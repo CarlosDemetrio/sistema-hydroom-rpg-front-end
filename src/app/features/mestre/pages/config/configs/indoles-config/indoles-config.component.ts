@@ -89,7 +89,7 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
               maxlength="200" placeholder="Como esta índole age na história"></textarea>
           </div>
 
-          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" />
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" [editando]="editMode()" />
           <!-- Enter salva: os botões ficam no rodapé, fora do formulário -->
           <button type="submit" class="hidden" tabindex="-1" aria-hidden="true"></button>
         </div>
@@ -134,7 +134,7 @@ export class IndolesConfigComponent extends ConfigSimplesBase<IndoleConfig, Indo
   }
 
   protected override validadoresDoNome(item: IndoleConfig | undefined): ValidatorFn[] {
-    return [Validators.minLength(2), Validators.maxLength(50), this.nomeUnico(item)];
+    return [Validators.maxLength(50), this.nomeUnico(item)];
   }
 
   protected override pedidoDeOrdem(jogoId: number, pedido: ReordenarRequest) {

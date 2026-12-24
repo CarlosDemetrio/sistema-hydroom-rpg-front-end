@@ -129,7 +129,7 @@ const COR_PADRAO = '#6c757d';
               placeholder="Opcional"></textarea>
           </div>
 
-          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" />
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" [editando]="editMode()" />
           <!-- Enter salva: os botões ficam no rodapé, fora do formulário -->
           <button type="submit" class="hidden" tabindex="-1" aria-hidden="true"></button>
         </div>

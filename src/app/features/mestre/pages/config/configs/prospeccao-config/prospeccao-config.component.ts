@@ -114,7 +114,7 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
               maxlength="200" placeholder="Quando e como usar este dado"></textarea>
           </div>
 
-          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" />
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" [editando]="editMode()" />
           <!-- Enter salva: os botões ficam no rodapé, fora do formulário -->
           <button type="submit" class="hidden" tabindex="-1" aria-hidden="true"></button>
         </div>
@@ -165,7 +165,7 @@ export class ProspeccaoConfigComponent extends ConfigSimplesBase<DadoProspeccaoC
   }
 
   protected override validadoresDoNome(item: DadoProspeccaoConfig | undefined): ValidatorFn[] {
-    return [Validators.minLength(2), Validators.maxLength(20), this.nomeUnico(item)];
+    return [Validators.maxLength(20), this.nomeUnico(item)];
   }
 
   protected override pedidoDeOrdem(jogoId: number, pedido: ReordenarRequest) {

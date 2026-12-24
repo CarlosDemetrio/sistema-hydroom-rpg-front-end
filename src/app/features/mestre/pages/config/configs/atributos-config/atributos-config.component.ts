@@ -4,6 +4,7 @@ import {
   FormGroup,
   ReactiveFormsModule,
   ValidationErrors,
+  ValidatorFn,
   Validators,
 } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
@@ -29,7 +30,6 @@ import { AtributoConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import {
   uppercaseValidator,
-  uniqueNameValidator,
 } from '@shared/validators/config-validators';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
@@ -190,11 +190,14 @@ function resumoDoAtributo(a: AtributoConfig): string {
             <textarea
               pTextarea
               id="descricao"
-              formControlName="descricao"
+              formControlName="descricao" maxlength="500"
               [rows]="3"
               placeholder="Descreva o atributo e seu papel no sistema..."
               [autoResize]="true"
             ></textarea>
+            @if (erro('descricao', 'a descrição'); as mensagem) {
+              <small id="descricao-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
+            }
           </div>
 
           <!-- Divider: campos avançados -->
@@ -215,6 +218,9 @@ function resumoDoAtributo(a: AtributoConfig): string {
               fraseResultado="o ímpeto é"
               textoVazio="Sem fórmula, o ímpeto vale 0."
             />
+            @if (formulaLonga(); as mensagem) {
+              <small id="formulaImpeto-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
+            }
           </div>
 
           <!-- Descrição Ímpeto -->
@@ -223,11 +229,14 @@ function resumoDoAtributo(a: AtributoConfig): string {
             <textarea
               pTextarea
               id="descricaoImpeto"
-              formControlName="descricaoImpeto"
+              formControlName="descricaoImpeto" maxlength="200"
               [rows]="2"
               placeholder="Explica como o ímpeto é calculado..."
               [autoResize]="true"
             ></textarea>
+            @if (erro('descricaoImpeto', 'a descrição do ímpeto'); as mensagem) {
+              <small id="descricaoImpeto-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
+            }
           </div>
 
           <!-- Valor Mínimo / Máximo -->
@@ -251,7 +260,7 @@ function resumoDoAtributo(a: AtributoConfig): string {
             }
           </div>
 
-          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" />
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" [editando]="editMode()" />
 
         </div>
 
@@ -279,7 +288,15 @@ export class AtributosConfigComponent extends ConfigSimplesBase<
   protected readonly estiloDialogo = DIALOGO_SIMPLES;
 
   protected override motivoDoBloqueio(): string | null {
+    const longa = this.formulaLonga();
+    if (longa) return longa;
     return this.erroFormula() ? 'Corrija a fórmula do ímpeto para salvar.' : null;
+  }
+
+  protected formulaLonga(): string | null {
+    return this.form.get('formulaImpeto')?.errors?.['maxlength']
+      ? 'A fórmula do ímpeto passa de 100 caracteres.'
+      : null;
   }
 
   protected erroFormula(): string | null {
@@ -345,24 +362,9 @@ export class AtributosConfigComponent extends ConfigSimplesBase<
     }, { validators: faixaValida });
   }
 
-  // ---- Sobrescreve openDialog para injetar uniqueNameValidator ----
-
-  override openDialog(item?: AtributoConfig): void {
-    super.openDialog(item);
-
-    const nomeControl = this.form.get('nome');
-    if (nomeControl) {
-      const currentId = item?.id ?? null;
-      nomeControl.setValidators([
-        Validators.required,
-        Validators.minLength(3),
-        Validators.maxLength(50),
-        uniqueNameValidator(this.items(), currentId),
-      ]);
-      nomeControl.updateValueAndValidity();
-    }
+  protected override validadoresDoNome(item: AtributoConfig | undefined): ValidatorFn[] {
+    return [Validators.minLength(3), Validators.maxLength(50), this.nomeUnico(item)];
   }
-
 
   protected override pedidoDeOrdem(jogoId: number, pedido: ReordenarRequest) {
     return this.configApi.reordenarAtributos(jogoId, pedido);

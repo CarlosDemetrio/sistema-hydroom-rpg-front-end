@@ -153,14 +153,17 @@ import {
             <textarea
               pTextarea
               id="descricao"
-              formControlName="descricao"
+              formControlName="descricao" maxlength="500"
               [rows]="3"
               placeholder="Descreva a aptidão e seu papel no sistema..."
               [autoResize]="true"
             ></textarea>
+            @if (erro('descricao', 'a descrição'); as mensagem) {
+              <small id="descricao-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
+            }
           </div>
 
-          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" />
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" [editando]="editMode()" />
 
         </div>
       </form>

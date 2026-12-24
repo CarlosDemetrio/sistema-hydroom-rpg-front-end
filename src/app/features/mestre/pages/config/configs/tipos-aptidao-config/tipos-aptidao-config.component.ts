@@ -105,11 +105,14 @@ import {
 
           <div class="flex flex-column gap-2">
             <label for="descricao" class="font-semibold">Descrição</label>
-            <textarea pTextarea id="descricao" formControlName="descricao" [rows]="3" [autoResize]="true"
+            <textarea pTextarea id="descricao" formControlName="descricao" maxlength="500" [rows]="3" [autoResize]="true"
               placeholder="Descreva o tipo de aptidão e quais aptidões ele engloba..."></textarea>
+            @if (erro('descricao', 'a descrição'); as mensagem) {
+              <small id="descricao-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
+            }
           </div>
 
-          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" />
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" [editando]="editMode()" />
 
         </div>
       </form>
@@ -171,14 +174,14 @@ export class TiposAptidaoConfigComponent extends ConfigSimplesBase<TipoAptidao, 
 
   protected buildForm(): FormGroup {
     return this.fb.group({
-      nome:          ['', [Validators.required, Validators.minLength(2), Validators.maxLength(50)]],
+      nome:          ['', [Validators.required, Validators.maxLength(50)]],
       descricao:     ['', [Validators.maxLength(500)]],
       ordemExibicao: [null, [Validators.min(1)]],
     });
   }
 
   protected override validadoresDoNome(item: TipoAptidao | undefined): ValidatorFn[] {
-    return [Validators.minLength(2), Validators.maxLength(50), this.nomeUnico(item)];
+    return [Validators.maxLength(50), this.nomeUnico(item)];
   }
 
   protected override mensagemDeExclusao(item: TipoAptidao | undefined): string {

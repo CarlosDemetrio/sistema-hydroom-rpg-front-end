@@ -196,6 +196,9 @@ import {
               fraseResultado="o bônus é"
               textoVazio="Sem fórmula, este bônus vale 0."
             />
+            @if (formulaLonga(); as mensagem) {
+              <small id="formulaBase-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
+            }
           </div>
 
           <!-- Descrição -->
@@ -204,14 +207,17 @@ import {
             <textarea
               pTextarea
               id="descricao"
-              formControlName="descricao"
+              formControlName="descricao" maxlength="500"
               [rows]="3"
               placeholder="Descreva o bônus e como ele é aplicado..."
               [autoResize]="true"
             ></textarea>
+            @if (erro('descricao', 'a descrição'); as mensagem) {
+              <small id="descricao-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
+            }
           </div>
 
-          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" />
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" [editando]="editMode()" />
 
         </div>
       </form>
@@ -263,6 +269,8 @@ export class BonusConfigComponent extends ConfigSimplesBase<
   }
 
   protected override motivoDoBloqueio(): string | null {
+    const longa = this.formulaLonga();
+    if (longa) return longa;
     return this.erroFormula() ? 'Corrija a fórmula para salvar.' : null;
   }
 
@@ -283,6 +291,12 @@ export class BonusConfigComponent extends ConfigSimplesBase<
     const msg = error?.message ?? error?.error
       ?? `Erro ${status ?? ''}: não foi possível salvar o bônus`;
     this.toastService.error(msg, 'Erro ao salvar');
+  }
+
+  protected formulaLonga(): string | null {
+    return this.form.get('formulaBase')?.errors?.['maxlength']
+      ? 'A fórmula passa de 200 caracteres.'
+      : null;
   }
 
   protected erroFormula(): string | null {

@@ -16,6 +16,10 @@ import { erroDoCampo } from './formulario-config';
 type ItemDeConfig = JogoScopedConfig & { nome?: string; ordemExibicao?: number };
 type Ordem = { itemId: number; novaOrdem: number }[];
 
+/** Nome feito só de espaços é nome vazio */
+const semSoEspacos: ValidatorFn = ({ value }) =>
+  typeof value === 'string' && value !== '' && !value.trim() ? { required: true } : null;
+
 /** O que as telas de configuração de um formulário curto têm em comum */
 @Directive()
 export abstract class ConfigSimplesBase<
@@ -76,7 +80,7 @@ export abstract class ConfigSimplesBase<
     }
 
     const nome = this.form.get('nome');
-    nome?.setValidators([Validators.required, ...this.validadoresDoNome(item)]);
+    nome?.setValidators([Validators.required, semSoEspacos, ...this.validadoresDoNome(item)]);
     nome?.updateValueAndValidity();
   }
 

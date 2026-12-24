@@ -130,7 +130,7 @@ function formatPorcentagem(v: number | null): string {
             }
           </div>
 
-          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" />
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" [editando]="editMode()" />
 
         </div>
       </form>
@@ -172,7 +172,7 @@ export class MembrosCorpoConfigComponent extends ConfigSimplesBase<MembroCorpoCo
 
   protected buildForm(): FormGroup {
     return this.fb.group({
-      nome:              ['', [Validators.required, Validators.minLength(2), Validators.maxLength(50)]],
+      nome:              ['', [Validators.required, Validators.maxLength(50)]],
       porcentagemVida:   [75, [Validators.required, Validators.min(1), Validators.max(100)]],
       ordemExibicao:     [null, [Validators.min(1)]],
     });
@@ -197,7 +197,7 @@ export class MembrosCorpoConfigComponent extends ConfigSimplesBase<MembroCorpoCo
   }
 
   protected override validadoresDoNome(item: MembroCorpoConfig | undefined): ValidatorFn[] {
-    return [Validators.minLength(2), Validators.maxLength(50), this.nomeUnico(item)];
+    return [Validators.maxLength(50), this.nomeUnico(item)];
   }
 
   /** O campo é de 0 a 100; o servidor guarda de 0 a 1 */

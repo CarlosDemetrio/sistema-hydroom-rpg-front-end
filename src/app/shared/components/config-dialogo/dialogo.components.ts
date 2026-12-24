@@ -5,7 +5,7 @@ import { FieldsetModule } from 'primeng/fieldset';
 import { InputNumberModule } from 'primeng/inputnumber';
 
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { ESTILOS_FORMULARIO } from './formulario-config';
+import { ESTILOS_FORMULARIO, erroDoCampo } from './formulario-config';
 
 // @Input em vez de input(): o JIT dos testes não liga inputs de signal em componente filho
 
@@ -52,8 +52,9 @@ export class RodapeDialogoComponent {
   selector: 'app-campo-ordem',
   standalone: true,
   imports: [ReactiveFormsModule, AjudaComponent, FieldsetModule, InputNumberModule],
+  styles: ESTILOS_FORMULARIO,
   template: `
-    <p-fieldset legend="Mais opções" [toggleable]="true" [collapsed]="true">
+    <p-fieldset legend="Mais opções" [toggleable]="true" [collapsed]="!erro">
       <div class="flex flex-column gap-2">
         <div class="flex align-items-center gap-1">
           <label for="ordemExibicao" class="font-semibold">Ordem de exibição</label>
@@ -61,7 +62,12 @@ export class RodapeDialogoComponent {
         </div>
         <p-input-number inputId="ordemExibicao" [formControl]="controle" [showButtons]="true"
           [min]="minimo" inputmode="numeric" />
-        <small class="text-color-secondary">Sem número, o item vai para o fim da lista.</small>
+        @if (erro; as mensagem) {
+          <small id="ordemExibicao-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
+        }
+        @if (!editando) {
+          <small class="text-color-secondary">Sem número, o item vai para o fim da lista.</small>
+        }
       </div>
     </p-fieldset>
   `,
@@ -69,4 +75,9 @@ export class RodapeDialogoComponent {
 export class CampoOrdemComponent {
   @Input({ required: true }) controle!: FormControl<number | null>;
   @Input() minimo = 1;
+  @Input() editando = false;
+
+  get erro(): string | null {
+    return erroDoCampo(this.controle, 'a ordem');
+  }
 }
