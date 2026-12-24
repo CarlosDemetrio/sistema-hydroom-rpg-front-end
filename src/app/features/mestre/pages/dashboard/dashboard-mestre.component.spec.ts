@@ -1,295 +1,380 @@
-import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
-import { Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+/** Painel da sessão: renderiza o template de verdade. */
+import { Component, Input, signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
+import { fireEvent, render, screen } from '@testing-library/angular';
+import { MessageService } from 'primeng/api';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { DashboardMestreComponent } from './dashboard-mestre.component';
+import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { JogosApiService } from '@core/services/api/jogos-api.service';
+import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
-import { DashboardMestre } from '@core/models/jogo.model';
-import { MessageService } from 'primeng/api';
+import { Ficha, FichaEstadoCombate, FichaResumo } from '@core/models';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { prepararAjuda } from '@shared/ajuda/ajuda.testing';
 
-// ============================================================
-// Mock data
-// ============================================================
-
-const dashboardMock: DashboardMestre = {
-  totalFichas: 8,
-  totalParticipantes: 5,
-  fichasPorNivel: { 1: 3, 2: 4, 3: 1 },
-  ultimasAlteracoes: [
-    { fichaId: 10, nome: 'Thorin o Bravo', dataUltimaAlteracao: '2026-04-10T14:30:00' },
-    { fichaId: 11, nome: 'Elara a Sábia', dataUltimaAlteracao: '2026-04-09T10:00:00' },
-  ],
-};
-
-const jogoAtualMock = { id: 42, nome: 'Campanha Épica', ativo: true };
-
-// ============================================================
-// Mock factories
-// ============================================================
-
-function criarJogosApiMock(dashboard: DashboardMestre = dashboardMock) {
-  return {
-    getDashboard: vi.fn().mockReturnValue(of(dashboard)),
-  };
+// JIT não enxerga input(): sem isto o vazio não recebe o texto do pai
+for (const nome of ['icon', 'message', 'description', 'actionLabel']) {
+  Input({ isSignal: true, alias: nome } as Input)(EmptyStateComponent.prototype, nome);
 }
 
-function criarCurrentGameServiceMock(temJogo = true) {
-  return {
-    hasCurrentGame: signal(temJogo).asReadonly(),
-    currentGameId: signal<number | null>(temJogo ? 42 : null).asReadonly(),
-    currentGame: signal(temJogo ? jogoAtualMock : null).asReadonly(),
-  };
+@Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
+class BarraStub {
+  @Input() principal!: AcaoBarra;
 }
 
-// ============================================================
-// Helper de configuração do TestBed
-// ============================================================
+function ficha(id: number, nome: string, extra: Partial<Ficha> = {}): Ficha {
+  return {
+    id, jogoId: 10, nome, jogadorId: 40 + id, nivel: 2, xp: 1000, isNpc: false, status: 'ATIVA',
+    ...extra,
+  } as Ficha;
+}
 
-const TEMPLATE_STUB = `
-  <div>
-    @if (!hasGame()) { <p data-testid="sem-jogo">Nenhum jogo selecionado</p> }
-    @if (hasGame() && isLoading()) { <p data-testid="carregando">Carregando...</p> }
-    @if (hasGame() && !isLoading() && dashboard()) {
-      <div data-testid="dashboard-content">
-        <span data-testid="total-fichas">{{ dashboard()!.totalFichas }}</span>
-        <span data-testid="total-participantes">{{ dashboard()!.totalParticipantes }}</span>
-      </div>
-    }
-  </div>
-`;
+function resumo(id: number, extra: Partial<FichaResumo> = {}): FichaResumo {
+  return {
+    id, nivel: 2, xp: 1000, vidaAtual: 14, vidaTotal: 18, essenciaAtual: 3, essenciaTotal: 4,
+    ...extra,
+  } as FichaResumo;
+}
 
-function configurarTestBed(temJogo = true, dashboardData: DashboardMestre = dashboardMock) {
-  const jogosApiMock = criarJogosApiMock(dashboardData);
-  const currentGameServiceMock = criarCurrentGameServiceMock(temJogo);
-  const routerMock = { navigate: vi.fn() };
-  const messageServiceMock = { add: vi.fn(), clear: vi.fn() };
+const erro = () => throwError(() => new Error('sem rede'));
 
-  TestBed.configureTestingModule({
-    imports: [DashboardMestreComponent],
+interface Opcoes {
+  fichas?: Ficha[];
+  celular?: boolean;
+  semJogo?: boolean;
+  combate?: Partial<FichaEstadoCombate>;
+}
+
+async function montar(opcoes: Opcoes = {}) {
+  const fichas = opcoes.fichas ?? [ficha(1, 'Aria'), ficha(2, 'Bruno')];
+  const servidor = new Map(fichas.map((f) => [f.id, resumo(f.id)]));
+  const somar = (id: number, xp: number) => {
+    const atual = servidor.get(id)!;
+    const total = atual.xp + xp;
+    const novo = { ...atual, xp: total, nivel: total >= 1100 ? 3 : atual.nivel };
+    servidor.set(id, novo);
+    return of(novo);
+  };
+
+  const fichasApi = {
+    listFichas: vi.fn(() => of(fichas)),
+    getFichaResumo: vi.fn((id: number) => of(servidor.get(id)!)),
+    getEstadoCombate: vi.fn(() => of({ membros: [], ...opcoes.combate } as unknown as FichaEstadoCombate)),
+    concederXp: vi.fn(somar),
+  };
+  const jogosApi = {
+    listParticipantes: vi.fn(() =>
+      of([
+        { id: 5, usuarioId: 99, nomeUsuario: 'Ana', role: 'JOGADOR', status: 'PENDENTE' },
+        { id: 6, usuarioId: 41, nomeUsuario: 'Carla', role: 'JOGADOR', status: 'APROVADO' },
+      ]),
+    ),
+    aprovarParticipante: vi.fn(() => of({})),
+    rejeitarParticipante: vi.fn(() => of({})),
+  };
+  const prospeccaoApi = {
+    listarPendentesJogo: vi.fn(() =>
+      of([{ usoId: 7, fichaId: 1, personagemNome: 'Aria', dadoNome: '1 d6' }]),
+    ),
+    confirmar: vi.fn(() => of({})),
+    reverter: vi.fn(() => of({})),
+  };
+  const jogoId = signal<number | null>(opcoes.semJogo ? null : 10);
+
+  const tela = await render(DashboardMestreComponent, {
+    configureTestBed: (tb) =>
+      tb.overrideComponent(DashboardMestreComponent, {
+        remove: { imports: [BarraAcoesComponent] },
+        add: { imports: [BarraStub] },
+      }),
     providers: [
-      { provide: JogosApiService, useValue: jogosApiMock },
-      { provide: CurrentGameService, useValue: currentGameServiceMock },
-      { provide: Router, useValue: routerMock },
-      { provide: MessageService, useValue: messageServiceMock },
+      provideRouter([]),
+      { provide: TelaCelular, useValue: { celular: signal(!!opcoes.celular), deitado: signal(false) } },
+      { provide: FichasApiService, useValue: fichasApi },
+      { provide: JogosApiService, useValue: jogosApi },
+      { provide: ProspeccaoApiService, useValue: prospeccaoApi },
+      {
+        provide: CurrentGameService,
+        useValue: {
+          currentGameId: jogoId,
+          currentGame: signal({ id: 10, nome: 'Klayrah' }),
+        },
+      },
+      { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn() } },
     ],
   });
 
-  TestBed.overrideTemplate(DashboardMestreComponent, TEMPLATE_STUB);
+  const assentar = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r));
+    tela.fixture.detectChanges();
+  };
+  await assentar();
 
-  const fixture = TestBed.createComponent(DashboardMestreComponent);
-  const component = fixture.componentInstance;
+  const barra = () => tela.fixture.debugElement.query(By.directive(BarraStub))?.componentInstance as BarraStub | undefined;
+  const tocar = async (nome: string | RegExp) => {
+    fireEvent.click(screen.getByRole('button', { name: nome }));
+    await assentar();
+  };
+  const darXp = async (valor: number) => {
+    tela.fixture.componentInstance.valorXp.set(valor);
+    await tocar(/^Dar XP$/);
+  };
+  const marcar = async (nome: string) => {
+    fireEvent.click(screen.getByRole('checkbox', { name: nome }));
+    await assentar();
+  };
+  const linha = (nome: string) => screen.getByRole('listitem', { name: nome });
 
-  return { fixture, component, jogosApiMock, routerMock, currentGameServiceMock };
+  return { ...tela, fichasApi, jogosApi, prospeccaoApi, servidor, somar, assentar, barra, tocar, darXp, marcar, linha, jogoId };
 }
 
-// ============================================================
-// Testes
-// ============================================================
-
 describe('DashboardMestreComponent', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  // ----------------------------------------------------------
-  // Inicialização
-  // ----------------------------------------------------------
-
-  describe('ngOnInit()', () => {
-    it('deve chamar getDashboard() ao iniciar quando há jogo selecionado', () => {
-      const { component, jogosApiMock } = configurarTestBed(true);
-
-      component.ngOnInit();
-
-      expect(jogosApiMock.getDashboard).toHaveBeenCalledWith(42);
-    });
-
-    it('NÃO deve chamar getDashboard() ao iniciar quando não há jogo selecionado', () => {
-      const { component, jogosApiMock } = configurarTestBed(false);
-
-      component.ngOnInit();
-
-      expect(jogosApiMock.getDashboard).not.toHaveBeenCalled();
-    });
+  beforeAll(() => prepararAjuda());
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  // ----------------------------------------------------------
-  // carregarDashboard()
-  // ----------------------------------------------------------
+  it('ao dar 100 XP à primeira de 2 fichas, só o resumo dela é relido e a linha mostra o novo nível', async () => {
+    const t = await montar();
+    t.fichasApi.getFichaResumo.mockClear();
 
-  describe('carregarDashboard()', () => {
-    it('deve popular dashboard signal após carregamento bem-sucedido', () => {
-      const { component } = configurarTestBed(true);
+    await t.tocar('Dar XP a Aria');
+    await t.darXp(100);
 
-      component.carregarDashboard();
+    expect(t.fichasApi.concederXp).toHaveBeenCalledExactlyOnceWith(1, 100);
+    expect(t.fichasApi.getFichaResumo.mock.calls.every(([id]) => id === 1)).toBe(true);
+    expect(t.linha('Aria').textContent).toContain('Subiu para o nível 3');
+    expect(t.linha('Aria').textContent).toContain('Nv 3');
+    expect(t.linha('Bruno').textContent).toContain('Nv 2');
+  });
 
-      expect(component['dashboard']()).toEqual(dashboardMock);
+  it('mostra nível, vida, essência e jogador de cada personagem', async () => {
+    const t = await montar();
+
+    const texto = t.linha('Aria').textContent;
+    expect(texto).toContain('Nv 2');
+    expect(texto).toContain('14/18');
+    expect(texto).toContain('3/4');
+    expect(texto).toContain('Carla');
+  });
+
+  it('com falha no 2º de 3, entrega aos outros dois e não repete quem já recebeu', async () => {
+    const t = await montar({ fichas: [ficha(1, 'Aria'), ficha(2, 'Bruno'), ficha(3, 'Cora')] });
+    t.fichasApi.concederXp.mockImplementation((id, xp) => (id === 2 ? erro() : t.somar(id, xp)));
+
+    await t.marcar('Selecionar todos');
+    await t.tocar('Dar XP a 3');
+    await t.darXp(500);
+
+    expect(t.fichasApi.concederXp.mock.calls.map(([id]) => id)).toEqual([1, 2, 3]);
+    expect(screen.getByRole('alert').textContent).toContain('Não foi para: Bruno');
+    expect(t.linha('Bruno').textContent).toContain('XP não enviado');
+
+    t.fichasApi.concederXp.mockClear();
+    t.fichasApi.concederXp.mockImplementation(t.somar);
+    await t.tocar('Tentar de novo');
+
+    expect(t.fichasApi.concederXp).toHaveBeenCalledExactlyOnceWith(2, 500);
+    expect(t.linha('Bruno').textContent).not.toContain('XP não enviado');
+  });
+
+  it('resposta perdida: se o XP já subiu, conta como entregue e não soma de novo', async () => {
+    const t = await montar();
+    t.fichasApi.concederXp.mockImplementation((id, xp) => {
+      t.somar(id, xp);
+      return erro();
     });
 
-    it('deve definir isLoading=false após carregamento bem-sucedido', () => {
-      const { component } = configurarTestBed(true);
+    await t.tocar('Dar XP a Aria');
+    await t.darXp(100);
 
-      component.carregarDashboard();
+    expect(t.fichasApi.concederXp).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
+    expect(t.servidor.get(1)!.xp).toBe(1100);
+  });
 
-      expect(component['isLoading']()).toBe(false);
+  it('sem rede também para reler, ao tentar de novo confere antes de reenviar', async () => {
+    const t = await montar();
+    t.fichasApi.concederXp.mockImplementation((id, xp) => {
+      t.somar(id, xp);
+      t.fichasApi.getFichaResumo.mockImplementation(erro);
+      return erro();
     });
 
-    it('deve definir isLoading=false em caso de erro', () => {
-      TestBed.configureTestingModule({
-        imports: [DashboardMestreComponent],
-        providers: [
-          { provide: JogosApiService, useValue: { getDashboard: vi.fn().mockReturnValue(throwError(() => new Error('Server error'))) } },
-          { provide: CurrentGameService, useValue: criarCurrentGameServiceMock(true) },
-          { provide: Router, useValue: { navigate: vi.fn() } },
-          { provide: MessageService, useValue: { add: vi.fn() } },
+    await t.tocar('Dar XP a Aria');
+    await t.darXp(100);
+    expect(screen.getByRole('alert').textContent).toContain('Não foi para: Aria');
+
+    t.fichasApi.getFichaResumo.mockImplementation((id) => of(t.servidor.get(id)!));
+    await t.tocar('Tentar de novo');
+
+    expect(t.fichasApi.concederXp).toHaveBeenCalledOnce();
+  });
+
+  it('trava o envio enquanto ele está em curso', async () => {
+    const t = await montar();
+    const resposta = new Subject<FichaResumo>();
+    t.fichasApi.concederXp.mockReturnValue(resposta);
+
+    await t.tocar('Dar XP a Aria');
+    await t.darXp(100);
+
+    const botao = screen.getByRole('button', { name: /^Dar XP$/ }) as HTMLButtonElement;
+    expect(botao.disabled).toBe(true);
+    expect(document.body.textContent).toContain('Enviando 1 de 1');
+  });
+
+  it('morta não entra em "Todos" e fica recolhida em "Fora de jogo"', async () => {
+    const t = await montar({ fichas: [ficha(1, 'Aria'), ficha(2, 'Bruno', { status: 'MORTA' })] });
+
+    expect(screen.queryByRole('listitem', { name: 'Bruno' })).toBeNull();
+    await t.marcar('Selecionar todos');
+    await t.tocar('Dar XP a 1');
+    await t.darXp(100);
+
+    expect(t.fichasApi.concederXp).toHaveBeenCalledExactlyOnceWith(1, 100);
+    await t.tocar(/Fora de jogo \(1\)/);
+    expect(t.linha('Bruno').textContent).toContain('Morta');
+  });
+
+  it('NPCs ficam recolhidos e só são lidos ao abrir', async () => {
+    const t = await montar({ fichas: [ficha(1, 'Aria'), ficha(2, 'Ogro', { isNpc: true, jogadorId: null })] });
+
+    expect(t.fichasApi.getFichaResumo).not.toHaveBeenCalledWith(2);
+    await t.tocar(/NPCs \(1\)/);
+
+    expect(t.fichasApi.getFichaResumo).toHaveBeenCalledWith(2);
+    expect(t.linha('Ogro').textContent).toContain('14/18');
+  });
+
+  it('aprovar o pedido tira a linha da lista, mesmo que a próxima leitura ainda o traga', async () => {
+    const t = await montar();
+
+    await t.tocar('Aprovar Ana');
+    await t.tocar('Atualizar');
+
+    expect(t.jogosApi.aprovarParticipante).toHaveBeenCalledWith(10, 5);
+    expect(screen.queryByText('Ana quer entrar')).toBeNull();
+  });
+
+  it('recusar pede confirmação antes de chamar a API', async () => {
+    const t = await montar();
+
+    await t.tocar('Recusar Ana');
+    expect(t.jogosApi.rejeitarParticipante).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Recusar o pedido de Ana?');
+
+    await t.tocar('Recusar pedido');
+    expect(t.jogosApi.rejeitarParticipante).toHaveBeenCalledWith(10, 5);
+    expect(screen.queryByText('Ana quer entrar')).toBeNull();
+  });
+
+  it('confirma e devolve o uso de prospecção sem abrir a ficha', async () => {
+    const t = await montar();
+
+    await t.tocar('Confirmar 1 d6 de Aria');
+
+    expect(t.prospeccaoApi.confirmar).toHaveBeenCalledWith(1, 7);
+    expect(screen.queryByText('Aria usou 1 d6')).toBeNull();
+  });
+
+  it('resumo que falha mostra "Não carregou" só na linha dele e deixa tentar de novo', async () => {
+    const t = await montar({ fichas: [] });
+    expect(document.body.textContent).toContain('Nenhum personagem ainda');
+    t.fichasApi.listFichas.mockReturnValue(of([ficha(1, 'Aria'), ficha(2, 'Bruno')]));
+    t.fichasApi.getFichaResumo.mockImplementation((id) => (id === 2 ? erro() : of(resumo(id))));
+
+    await t.tocar('Atualizar');
+    expect(t.linha('Aria').textContent).toContain('14/18');
+    expect(t.linha('Bruno').textContent).toContain('Não carregou');
+
+    t.fichasApi.getFichaResumo.mockImplementation((id) => of(resumo(id)));
+    await t.tocar('Tentar de novo Bruno');
+    expect(t.linha('Bruno').textContent).toContain('14/18');
+  });
+
+  it('etiqueta só o membro ferido ou perdido', async () => {
+    const t = await montar({
+      combate: {
+        membros: [
+          { membroCorpoConfigId: 1, nome: 'Cabeça', vida: 9, danoRecebido: 0, vidaRestante: 9, perdido: false },
+          { membroCorpoConfigId: 2, nome: 'Braço direito', vida: 9, danoRecebido: 5, vidaRestante: 4, perdido: false },
+          { membroCorpoConfigId: 3, nome: 'Perna', vida: 9, danoRecebido: 9, vidaRestante: 0, perdido: true },
         ],
-      });
-      TestBed.overrideTemplate(DashboardMestreComponent, TEMPLATE_STUB);
-
-      const fixture = TestBed.createComponent(DashboardMestreComponent);
-      const component = fixture.componentInstance;
-
-      component.carregarDashboard();
-
-      expect(component['isLoading']()).toBe(false);
+      } as Partial<FichaEstadoCombate>,
     });
 
-    it('NÃO deve chamar a API quando não há jogoId', () => {
-      const { component, jogosApiMock } = configurarTestBed(false);
-
-      component.carregarDashboard();
-
-      expect(jogosApiMock.getDashboard).not.toHaveBeenCalled();
-    });
+    const texto = t.linha('Aria').textContent;
+    expect(texto).toContain('Braço direito 4/9');
+    expect(texto).toContain('Perdido: Perna');
+    expect(texto).not.toContain('Cabeça');
   });
 
-  // ----------------------------------------------------------
-  // fichasPorNivelEntries (computed)
-  // ----------------------------------------------------------
+  it('relê a cada 30 s e no foco, nunca com a aba escondida', async () => {
+    vi.useFakeTimers();
+    const fichasApiVista = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const montagem = montar();
+    await vi.runOnlyPendingTimersAsync();
+    for (let i = 0; i < 6; i++) await vi.advanceTimersByTimeAsync(1);
+    const t = await montagem;
+    const leituras = () => t.fichasApi.listFichas.mock.calls.length;
+    const antes = leituras();
 
-  describe('fichasPorNivelEntries()', () => {
-    it('deve converter o Record em array ordenado por nível', () => {
-      const { component } = configurarTestBed(true);
-      component.carregarDashboard();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(leituras()).toBe(antes + 1);
 
-      const entries = component['fichasPorNivelEntries']();
+    window.dispatchEvent(new Event('focus'));
+    expect(leituras()).toBe(antes + 2);
 
-      expect(entries).toEqual([
-        { nivel: 1, quantidade: 3 },
-        { nivel: 2, quantidade: 4 },
-        { nivel: 3, quantidade: 1 },
-      ]);
-    });
-
-    it('deve retornar array vazio quando dashboard é null', () => {
-      const { component } = configurarTestBed(false);
-
-      const entries = component['fichasPorNivelEntries']();
-
-      expect(entries).toEqual([]);
-    });
-
-    it('deve ordenar os níveis em ordem crescente', () => {
-      const dashboardComNiveisDesordenados: DashboardMestre = {
-        ...dashboardMock,
-        fichasPorNivel: { 5: 1, 2: 3, 1: 2 },
-      };
-
-      TestBed.configureTestingModule({
-        imports: [DashboardMestreComponent],
-        providers: [
-          { provide: JogosApiService, useValue: criarJogosApiMock(dashboardComNiveisDesordenados) },
-          { provide: CurrentGameService, useValue: criarCurrentGameServiceMock(true) },
-          { provide: Router, useValue: { navigate: vi.fn() } },
-          { provide: MessageService, useValue: { add: vi.fn() } },
-        ],
-      });
-      TestBed.overrideTemplate(DashboardMestreComponent, TEMPLATE_STUB);
-
-      const fixture = TestBed.createComponent(DashboardMestreComponent);
-      const component = fixture.componentInstance;
-      component.carregarDashboard();
-
-      const entries = component['fichasPorNivelEntries']();
-      const niveis = entries.map(e => e.nivel);
-
-      expect(niveis).toEqual([1, 2, 5]);
-    });
+    fichasApiVista.mockReturnValue('hidden');
+    await vi.advanceTimersByTimeAsync(90_000);
+    window.dispatchEvent(new Event('focus'));
+    expect(leituras()).toBe(antes + 2);
   });
 
-  // ----------------------------------------------------------
-  // ultimasAlteracoes (computed)
-  // ----------------------------------------------------------
+  it('trocar de jogo recarrega o painel do jogo novo', async () => {
+    const t = await montar();
 
-  describe('ultimasAlteracoes()', () => {
-    it('deve retornar as últimas alterações do dashboard', () => {
-      const { component } = configurarTestBed(true);
-      component.carregarDashboard();
+    t.jogoId.set(11);
+    await t.assentar();
 
-      const alteracoes = component['ultimasAlteracoes']();
-
-      expect(alteracoes).toHaveLength(2);
-      expect(alteracoes[0].nome).toBe('Thorin o Bravo');
-      expect(alteracoes[1].nome).toBe('Elara a Sábia');
-    });
-
-    it('deve retornar array vazio quando dashboard é null', () => {
-      const { component } = configurarTestBed(false);
-
-      expect(component['ultimasAlteracoes']()).toEqual([]);
-    });
+    expect(t.fichasApi.listFichas).toHaveBeenLastCalledWith(11);
   });
 
-  // ----------------------------------------------------------
-  // verFicha()
-  // ----------------------------------------------------------
+  it('sem jogo pede para escolher um e não chama a API', async () => {
+    const t = await montar({ semJogo: true, celular: true });
 
-  describe('verFicha()', () => {
-    it('deve navegar para a rota da ficha do mestre', () => {
-      const { component, routerMock } = configurarTestBed(true);
-
-      component.verFicha(10);
-
-      expect(routerMock.navigate).toHaveBeenCalledWith(['/mestre/fichas', 10]);
-    });
+    expect(document.body.textContent).toContain('Escolha um jogo');
+    expect(t.fichasApi.listFichas).not.toHaveBeenCalled();
+    expect(t.barra()).toBeUndefined();
   });
 
-  // ----------------------------------------------------------
-  // formatarData()
-  // ----------------------------------------------------------
+  it('no celular o "Dar XP ao grupo" fica só na barra e conta a seleção', async () => {
+    const t = await montar({ celular: true });
 
-  describe('formatarData()', () => {
-    it('deve formatar uma data ISO em formato pt-BR', () => {
-      const { component } = configurarTestBed(true);
+    expect(screen.queryByRole('button', { name: 'Dar XP ao grupo' })).toBeNull();
+    expect(t.barra()!.principal.rotulo).toBe('Dar XP ao grupo');
 
-      const resultado = component['formatarData']('2026-04-10T14:30:00');
+    await t.marcar('Selecionar Bruno');
+    expect(t.barra()!.principal.rotulo).toBe('Dar XP a 1');
 
-      expect(resultado).toMatch(/10\/04\/2026/);
-    });
-
-    it('deve retornar string vazia para input vazio', () => {
-      const { component } = configurarTestBed(true);
-
-      expect(component['formatarData']('')).toBe('');
-    });
+    t.barra()!.principal.executar();
+    await t.assentar();
+    await t.darXp(100);
+    expect(t.fichasApi.concederXp).toHaveBeenCalledExactlyOnceWith(2, 100);
   });
 
-  // ----------------------------------------------------------
-  // currentGameName (computed)
-  // ----------------------------------------------------------
+  it('sem personagem em jogo a barra fica desabilitada com o motivo', async () => {
+    const t = await montar({ fichas: [], celular: true });
 
-  describe('currentGameName()', () => {
-    it('deve retornar o nome do jogo atual quando selecionado', () => {
-      const { component } = configurarTestBed(true);
-
-      expect(component['currentGameName']()).toBe('Campanha Épica');
-    });
-
-    it('deve retornar null quando não há jogo selecionado', () => {
-      const { component } = configurarTestBed(false);
-
-      expect(component['currentGameName']()).toBeNull();
-    });
+    expect(t.barra()!.principal.desabilitada).toBe('Nenhum personagem em jogo');
   });
 });
