@@ -5,6 +5,10 @@ import { PrimeNG } from 'primeng/config';
 import { DrawerModule } from 'primeng/drawer';
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { appConfig } from './app.config';
+import { ServidorService } from '@core/services/servidor.service';
+import { RECARREGAR, SERVIDOR_RESPONDE } from '@core/services/versao-nova.service';
+import { Router } from '@angular/router';
+import { InstalarService } from '@core/services/instalar.service';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -16,8 +20,50 @@ class TelaComGaveta {
 }
 
 describe('appConfig', () => {
+  // Sem o dublê, a leitura que acorda o servidor vira um pedido de verdade e o app nunca estabiliza
+  const iniciar = vi.fn();
+  const ouvirInstalacao = vi.fn();
+  const recarregar = vi.fn();
+
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: appConfig.providers });
+    iniciar.mockClear();
+    ouvirInstalacao.mockClear();
+    recarregar.mockClear();
+    sessionStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [
+        appConfig.providers,
+        { provide: ServidorService, useValue: { iniciar } },
+        { provide: InstalarService, useValue: { iniciar: ouvirInstalacao } },
+        { provide: RECARREGAR, useValue: recarregar },
+        { provide: SERVIDOR_RESPONDE, useValue: () => Promise.resolve(true) },
+      ],
+    });
+  });
+
+  it('acorda o servidor na abertura', () => {
+    TestBed.inject(LOCALE_ID);
+
+    expect(iniciar).toHaveBeenCalledTimes(1);
+  });
+
+  // Sem isto o Android nunca convida: o navegador oferece uma vez, logo na abertura
+  it('ouve a oferta de instalação na abertura', () => {
+    TestBed.inject(LOCALE_ID);
+
+    expect(ouvirInstalacao).toHaveBeenCalledTimes(1);
+  });
+
+  it('pedaço que não vem numa troca de tela recarrega no destino', async () => {
+    const router = TestBed.inject(Router);
+    router.resetConfig([{
+      path: 'nova',
+      loadComponent: () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
+    }]);
+
+    await router.navigateByUrl('/nova').catch(() => {});
+
+    await vi.waitFor(() => expect(recarregar).toHaveBeenCalledExactlyOnceWith('/nova'));
   });
 
   it('usa pt-BR como locale padrão', () => {

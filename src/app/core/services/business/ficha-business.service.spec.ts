@@ -177,8 +177,8 @@ describe('FichaBusinessService', () => {
         { provide: FichasApiService, useValue: fichasApiMock },
         { provide: FichasStore, useValue: fichasStoreMock },
         { provide: AuthService, useValue: authServiceMock },
-        { provide: ContextService, useValue: { ehMestreAtivo: signal(mestreNoJogo), contextOptions: signal(contextos) } },
-        { provide: CurrentGameService, useValue: { currentGameId: signal(jogoAtual) } },
+        { provide: ContextService, useValue: { ehMestreAtivo: signal(mestreNoJogo), contextOptions: signal(contextos), selecionar: vi.fn() } },
+        { provide: CurrentGameService, useValue: { currentGameId: signal(jogoAtual), selectGame: vi.fn() } },
       ],
     });
 
@@ -787,6 +787,22 @@ describe('FichaBusinessService', () => {
       service.criarNpc(10, { jogoId: 10, nome: 'Goblin' }, ctx).subscribe();
 
       expect(fichasApiMock['criarNpc']).toHaveBeenCalledWith(10, { jogoId: 10, nome: 'Goblin' }, ctx);
+    });
+  });
+
+  describe('irParaConfiguracaoDoJogo', () => {
+    const mestre = { key: '5-MESTRE', type: 'MESTRE' };
+
+    it('entra no jogo da ficha como Mestre', () => {
+      configurarTestBed(null, [], null, false, 1, [{ key: '5-JOGADOR', type: 'JOGADOR' }, mestre]);
+      service.irParaConfiguracaoDoJogo(5);
+      expect(TestBed.inject(ContextService).selecionar).toHaveBeenCalledWith(mestre);
+    });
+
+    it('sem papel de Mestre no jogo (ADMIN de fora) só troca o jogo', () => {
+      configurarTestBed();
+      service.irParaConfiguracaoDoJogo(5);
+      expect(TestBed.inject(CurrentGameService).selectGame).toHaveBeenCalledWith(5);
     });
   });
 });

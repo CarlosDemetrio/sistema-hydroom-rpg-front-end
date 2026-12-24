@@ -5,18 +5,21 @@ import { FormsModule } from '@angular/forms';
 import { ToolbarModule } from 'primeng/toolbar';
 import { ButtonModule } from 'primeng/button';
 import { AvatarModule } from 'primeng/avatar';
+import { BadgeModule } from 'primeng/badge';
 import { MenuModule } from 'primeng/menu';
 import { Select, SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
 import { MenuItem } from 'primeng/api';
 import { ThemeService } from '@services/theme.service';
 import { AuthService } from '@services/auth.service';
+import { AdminApiService } from '@core/services/api/admin-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
 import { filter } from 'rxjs';
 import { GuiaPrimeirosPassosComponent } from '@shared/ajuda/guia-primeiros-passos.component';
 import { GuiaService } from '@shared/ajuda/guia.service';
+import { VoltarInstaladoComponent } from '@shared/components/instalar/voltar-instalado.component';
 import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-toggle.component';
 
 /**
@@ -31,14 +34,16 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
     ToolbarModule,
     ButtonModule,
     AvatarModule,
+    BadgeModule,
     MenuModule,
     SelectModule,
     TagModule,
     GuiaPrimeirosPassosComponent,
-    ThemeToggleComponent
+    ThemeToggleComponent,
+    VoltarInstaladoComponent
   ],
   template: `
-    <p-toolbar class="border-none border-bottom-1 surface-border">
+    <p-toolbar class="topo">
       <div class="flex align-items-center gap-2 w-full">
         @if (mostrarMenu()) {
           <p-button
@@ -52,9 +57,11 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
           ></p-button>
         }
 
+        <app-voltar-instalado class="flex-shrink-0" />
+
         <button
           type="button"
-          class="hidden md:flex align-items-center gap-2 cursor-pointer border-none bg-transparent p-0 flex-shrink-0"
+          class="marca hidden md:flex align-items-center gap-2 cursor-pointer border-none bg-transparent p-0 flex-shrink-0"
           [style]="alvoDeToque"
           aria-label="Ir para o início"
           (click)="navigateHome()"
@@ -62,7 +69,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
           <span class="flex align-items-center justify-content-center border-circle surface-100 text-color w-3rem h-3rem">
             <i class="pi pi-book text-xl" aria-hidden="true"></i>
           </span>
-          <span class="text-xl font-bold text-primary hidden xl:block">RPG Ficha Controlador</span>
+          <span class="text-xl font-bold hidden xl:block">RPG Ficha Controlador</span>
         </button>
 
         @if (authService.isAuthenticated()) {
@@ -125,13 +132,13 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
 
           <button
             type="button"
-            class="flex align-items-center justify-content-center gap-2 cursor-pointer border-none bg-transparent p-0 flex-shrink-0"
+            class="marca flex align-items-center justify-content-center gap-2 cursor-pointer border-none bg-transparent p-0 flex-shrink-0"
             [style]="alvoDeToque"
             aria-label="Menu do usuário"
             aria-haspopup="menu"
             (click)="userMenu.toggle($event)"
           >
-            <span class="hidden lg:inline text-color font-semibold">{{ authService.currentUser()?.nome }}</span>
+            <span class="hidden lg:inline font-semibold">{{ authService.currentUser()?.nome }}</span>
             <span class="relative">
               <p-avatar
                 [label]="getInitials()"
@@ -143,10 +150,10 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
               <!-- Administrador atuando dentro de um jogo -->
               @if (contextService.isAdminInAlternateContext()) {
                 <span
-                  class="absolute top-0 right-0 border-circle bg-red-600 text-white text-xs font-bold flex align-items-center justify-content-center"
-                  style="width: 1.25rem; height: 1.25rem; font-size: 0.55rem; transform: translate(30%, -30%);"
+                  class="absolute top-0 right-0"
+                  style="transform: translate(30%, -30%);"
                   title="Administrador em contexto alternativo"
-                >ADM</span>
+                ><p-badge value="ADM" severity="secondary" /></span>
               }
             </span>
           </button>
@@ -165,6 +172,34 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
     }
   `,
   styles: [`
+    /* Faixa verde do topo: tokens do toolbar e dos botões de texto, sem repintar o PrimeNG */
+    .topo {
+      --p-toolbar-background: var(--app-faixa);
+      --p-toolbar-border-color: var(--app-faixa);
+      --p-toolbar-color: var(--app-faixa-texto);
+      --p-toolbar-border-radius: 0;
+      --p-button-text-primary-color: var(--app-faixa-texto);
+      --p-button-text-primary-hover-background: rgb(255 255 255 / .1);
+      --p-button-text-primary-active-background: rgb(255 255 255 / .16);
+      --p-button-text-secondary-color: var(--app-faixa-texto);
+      --p-button-text-secondary-hover-background: rgb(255 255 255 / .1);
+      --p-button-text-secondary-active-background: rgb(255 255 255 / .16);
+      --p-button-primary-focus-ring-color: var(--app-traco);
+      --p-button-secondary-focus-ring-color: var(--app-traco);
+      --p-select-focus-border-color: var(--app-traco);
+    }
+
+    /* Foco de teclado que se vê sobre o verde: marca e conta não são botões do PrimeNG */
+    .topo button:focus-visible,
+    .topo a:focus-visible {
+      outline: 2px solid var(--app-traco);
+      outline-offset: 2px;
+    }
+
+    .marca {
+      color: var(--app-faixa-texto);
+    }
+
     /* A lista abre fora do componente, no body */
     ::ng-deep .menu-usuario .p-menu-item-link {
       min-height: 44px;
@@ -187,6 +222,7 @@ export class HeaderComponent implements OnInit {
   private readonly themeService = inject(ThemeService);
   private readonly router = inject(Router);
   private readonly guia = inject(GuiaService);
+  private readonly adminApi = inject(AdminApiService);
 
   readonly mostrarMenu = input(true);
   readonly menuToggle = output<void>();
@@ -219,7 +255,9 @@ export class HeaderComponent implements OnInit {
     ...(this.authService.currentUser()?.tipoUsuario === 'ADMIN' ? [
       { separator: true },
       {
-        label: 'Painel Admin',
+        label: this.adminApi.totalPendentes()
+          ? `Painel Admin (${this.adminApi.totalPendentes()} aguardando)`
+          : 'Painel Admin',
         icon: 'pi pi-shield',
         command: () => this.router.navigate(['/admin/usuarios'])
       },
@@ -249,6 +287,9 @@ export class HeaderComponent implements OnInit {
   }
 
   ngOnInit() {
+    if (this.authService.currentUser()?.tipoUsuario === 'ADMIN') {
+      this.adminApi.atualizarPendentes();
+    }
     if (this.authService.isAuthenticated()) {
       this.jogoService.loadJogos().subscribe({
         next: () => this.currentGameService.reconcileSelection(),

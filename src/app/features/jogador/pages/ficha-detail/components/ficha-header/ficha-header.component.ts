@@ -2,183 +2,130 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
   output,
 } from '@angular/core';
-import { BadgeModule } from 'primeng/badge';
+import { MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { MenuModule } from 'primeng/menu';
 import { TagModule } from 'primeng/tag';
-import { TooltipModule } from 'primeng/tooltip';
 import { Ficha, FichaResumo } from '@models/ficha.model';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { FaixaComponent } from '../../../../../../shared/components/tema/faixa.component';
 import { EmblemaComponent } from '../../../../../../shared/components/tema/emblema.component';
 
+import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
 @Component({
   selector: 'app-ficha-header',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    FaixaComponent,
-    EmblemaComponent,
-    BadgeModule,
-    ButtonModule,
-    TagModule,
-    TooltipModule,
-  ],
+  imports: [VoltarDaTelaDirective, FaixaComponent, EmblemaComponent, ButtonModule, MenuModule, TagModule],
   template: `
-    <div class="ficha-header-wrapper" [class.level-up-animating]="animandoLevelUp()">
-      <!-- Faixa do personagem -->
-      <app-faixa class="sangra">
+    <app-faixa [class.level-up-animating]="animandoLevelUp()">
+      <p-button antes appVoltarDaTela icon="pi pi-arrow-left" severity="secondary" [text]="true" [rounded]="true"
+        styleClass="toque" ariaLabel="Voltar" (onClick)="voltarClick.emit()" />
+      @if (!tela.celular()) {
         <app-emblema emblema chave="raca" [nome]="ficha().nome" />
-        <div titulo>
-          <h1>{{ ficha().nome }}</h1>
+      }
+      <div titulo>
+        <h1>{{ ficha().nome }}</h1>
+        @if (!tela.celular()) {
           <p class="resumo">{{ origem() }}</p>
-        </div>
-        <div class="numeros flex flex-wrap align-items-center mt-2">
-          <span class="flex align-items-center gap-2">
-            <i class="pi pi-heart-fill vida" aria-hidden="true"></i>
-            <span><strong>{{ resumo().vidaAtual }} / {{ resumo().vidaTotal }}</strong> de Vida</span>
-          </span>
-          <span class="flex align-items-center gap-2">
-            <i class="pi pi-bolt essencia" aria-hidden="true"></i>
-            <span><strong>{{ resumo().essenciaAtual }} / {{ resumo().essenciaTotal }}</strong> de Essência</span>
-          </span>
-        </div>
-      </app-faixa>
-
-      <!-- Badge de pontos pendentes para distribuir -->
-      @if (temPontosPendentes()) {
-        <div class="flex justify-end mb-2">
-          <p-button
-            [label]="labelPontosPendentes()"
-            icon="pi pi-arrow-circle-up"
-            severity="warn"
-            size="small"
-            aria-label="Pontos para distribuir"
-            (onClick)="abrirLevelUpDialog.emit()"
-          />
-        </div>
-      }
-      <!-- Situação -->
-      <div class="flex align-items-center gap-2 flex-wrap">
-        <p-tag [value]="'Nv. ' + ficha().nivel" severity="info" [attr.aria-label]="'Nível ' + ficha().nivel" />
-        <p-tag [value]="statusLabel()" [severity]="statusSeverity()" [attr.aria-label]="'Status da ficha: ' + statusLabel()" />
-        @if (ficha().isNpc) {
-          <p-tag value="NPC" severity="warn" />
         }
-        <span class="text-color-secondary">XP: {{ resumo().xp }}</span>
-        <span class="flex align-items-center gap-2">
-          <span class="text-color-secondary">Ameaça:</span>
-          <p-badge [value]="resumo().ameacaTotal.toString()" severity="danger" />
-        </span>
+        @if (ficha().status !== 'ATIVA' || ficha().isNpc) {
+          <div class="flex flex-wrap gap-2 mt-1">
+            @if (etiqueta(); as tag) {
+              <p-tag [value]="tag.rotulo" [severity]="tag.severidade" />
+            }
+            @if (ficha().isNpc) {
+              <p-tag value="NPC" severity="secondary" />
+            }
+          </div>
+        }
       </div>
-
-      <!-- Action buttons -->
-      @if (podeEditar() || podeDeletar() || podeDuplicar() || mostrarBotaoVisibilidade() || podeResetar()) {
-        <div class="flex gap-2 mt-3 flex-wrap">
-          @if (podeEditar()) {
-            <p-button
-              label="Editar"
-              icon="pi pi-pencil"
-              outlined
-              size="small"
-              [attr.aria-label]="'Editar ficha de ' + ficha().nome"
-              (onClick)="editarClick.emit()"
-            />
-          }
-          @if (podeDuplicar()) {
-            <p-button
-              label="Duplicar"
-              icon="pi pi-copy"
-              text
-              size="small"
-              [attr.aria-label]="'Duplicar ficha ' + ficha().nome"
-              (onClick)="duplicarClick.emit()"
-            />
-          }
-          @if (podeResetar()) {
-            <p-button
-              label="Resetar Estado"
-              icon="pi pi-refresh"
-              text
-              severity="warn"
-              size="small"
-              [loading]="resetando()"
-              [attr.aria-label]="'Resetar estado de combate da ficha ' + ficha().nome"
-              (onClick)="resetarClick.emit()"
-            />
-          }
-          @if (podeDeletar()) {
-            <p-button
-              label="Deletar"
-              icon="pi pi-trash"
-              text
-              severity="danger"
-              size="small"
-              [attr.aria-label]="'Deletar ficha de ' + ficha().nome"
-              (onClick)="deletarClick.emit()"
-            />
-          }
-          <!-- Botao visibilidade NPC (mobile only, lg+ usa painel lateral) -->
-          @if (mostrarBotaoVisibilidade()) {
-            <p-button
-              label="Visibilidade"
-              icon="pi pi-eye"
-              text
-              size="small"
-              styleClass="lg:hidden"
-              [attr.aria-label]="'Configurar visibilidade do NPC ' + ficha().nome"
-              (onClick)="visibilidadeClick.emit()"
-            />
-            <!-- Badge visibilidade (desktop) -->
-            <div class="hidden lg:flex items-center gap-1" aria-label="Status de visibilidade do NPC">
-              @if (ficha().visivelGlobalmente) {
-                <p-tag
-                  value="Visivel para todos"
-                  severity="success"
-                  icon="pi pi-eye"
-                />
-              } @else {
-                <p-tag
-                  value="Acesso restrito"
-                  severity="warn"
-                  icon="pi pi-eye-slash"
-                />
-              }
-            </div>
-          }
-        </div>
+      <div canto class="flex align-items-center gap-3">
+        @if (tela.celular()) {
+          <p class="nivel m-0 text-center">
+            <strong>{{ resumo().nivel }}</strong>
+            <span>Nível</span>
+          </p>
+        } @else {
+          <p class="grande m-0"><i class="pi pi-heart-fill vida" aria-hidden="true"></i>
+            <strong>{{ resumo().vidaAtual }}</strong>&ngsp;<span>Vida, de {{ resumo().vidaTotal }}</span></p>
+          <p class="grande m-0"><i class="pi pi-bolt essencia" aria-hidden="true"></i>
+            <strong>{{ resumo().essenciaAtual }}</strong>&ngsp;<span>Essência, de {{ resumo().essenciaTotal }}</span></p>
+        }
+        @if (itens().length) {
+          <p-button icon="pi pi-ellipsis-v" severity="secondary" [text]="true" [rounded]="true"
+            styleClass="toque" ariaLabel="Ações da ficha" [loading]="resetando()"
+            (onClick)="menu.toggle($event)" />
+          <p-menu #menu [popup]="true" appendTo="body" [model]="itens()" />
+        }
+      </div>
+      @if (tela.celular() && mostrarVida()) {
+        <button type="button" class="linha-vida" (click)="vidaClick.emit()">
+          <span><i class="pi pi-heart-fill vida" aria-hidden="true"></i>
+            <strong>{{ resumo().vidaAtual }}</strong> de {{ resumo().vidaTotal }} de Vida</span>
+          <span><i class="pi pi-bolt essencia" aria-hidden="true"></i>
+            <strong>{{ resumo().essenciaAtual }}</strong> de {{ resumo().essenciaTotal }} de Essência</span>
+        </button>
       }
-    </div>
+    </app-faixa>
   `,
   styles: [`
-    .ficha-header-wrapper {
-      padding: 1rem;
-      background: var(--app-cartao);
-      border-bottom: 1px solid var(--app-linha);
+    :host {
+      display: block;
     }
 
-    .sangra {
-      margin: -1rem -1rem 1rem;
+    :host ::ng-deep .toque {
+      min-width: 44px;
+      min-height: 44px;
     }
 
-    .numeros {
-      gap: 4px 16px;
+    .nivel strong,
+    .nivel span {
+      display: block;
     }
 
-    .numeros strong {
+    .nivel strong {
       font-size: 24px;
+      line-height: 1;
     }
 
-    /* rosa e lilás: o vermelho e o roxo do tema não leem sobre o verde */
-    .vida { color: var(--p-red-300); }
-    .essencia { color: var(--p-purple-300); }
-
-    @media (min-width: 768px) {
-      .numeros strong {
-        font-size: 36px;
-      }
+    .nivel span,
+    .grande span {
+      font-size: 14px;
+      color: var(--app-faixa-apoio);
     }
+
+    .grande strong {
+      font-size: 36px;
+      margin: 0 4px;
+    }
+
+    .linha-vida {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 16px;
+      width: 100%;
+      min-height: 44px;
+      align-items: center;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .linha-vida strong {
+      font-size: 20px;
+    }
+
+    /* sobre o verde, vida e essência usam o tom claro nos dois modos */
+    .vida { color: var(--app-faixa-vida); }
+    .essencia { color: var(--app-faixa-essencia); }
 
     @keyframes levelUpFlash {
       0%   { box-shadow: 0 0 0 0 var(--yellow-400); }
@@ -192,78 +139,62 @@ import { EmblemaComponent } from '../../../../../../shared/components/tema/emble
   `],
 })
 export class FichaHeaderComponent {
+  protected readonly tela = inject(TelaCelular);
+
   ficha = input.required<Ficha>();
   resumo = input.required<FichaResumo>();
+  /** No celular, vida e essência no topo; a aba Sessão já mostra grande */
+  mostrarVida = input<boolean>(true);
   podeEditar = input<boolean>(false);
   podeDeletar = input<boolean>(false);
   podeDuplicar = input<boolean>(false);
-  /** Quando true, exibe badge de visibilidade NPC (desktop) e botao para abrir drawer (mobile). */
   mostrarBotaoVisibilidade = input<boolean>(false);
-  /** Quando true, exibe o botao "Resetar Estado" (Mestre only). */
   podeResetar = input<boolean>(false);
-  /** Indica que o reset esta em andamento (exibe loading no botao). */
+  podeConcederXp = input<boolean>(false);
+  podeMarcar = input<boolean>(false);
   resetando = input<boolean>(false);
-  /** Quando true, aplica animação CSS de level-up no wrapper. */
   animandoLevelUp = input<boolean>(false);
-  /** Pontos de atributo disponíveis para distribuir (exibe badge quando > 0). */
-  pontosAtributoDisponiveis = input<number>(0);
-  /** Pontos de aptidão disponíveis para distribuir (exibe badge quando > 0). */
-  pontosAptidaoDisponiveis = input<number>(0);
 
+  voltarClick = output<void>();
+  vidaClick = output<void>();
   editarClick = output<void>();
   deletarClick = output<void>();
   duplicarClick = output<void>();
-  /** Emitido ao clicar no botao visibilidade (mobile only). */
   visibilidadeClick = output<void>();
-  /** Emitido ao clicar em "Resetar Estado" (Mestre only). */
   resetarClick = output<void>();
-  /** Emitido ao clicar no badge de pontos pendentes. */
-  abrirLevelUpDialog = output<void>();
+  concederXpClick = output<void>();
+  marcarClick = output<'MORTA' | 'ABANDONADA'>();
 
-  /** Label legível do status da ficha. */
-  protected statusLabel = computed<string>(() => {
-    const status = this.ficha().status;
-    switch (status) {
-      case 'RASCUNHO':   return 'Rascunho';
-      case 'ATIVA':      return 'Ativa';
-      case 'MORTA':      return 'Morta';
-      case 'ABANDONADA': return 'Abandonada';
-      default:           return 'Ativa';
+  protected itens = computed<MenuItem[]>(() => {
+    const comuns: MenuItem[] = [
+      { visible: this.podeEditar(), label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarClick.emit() },
+      { visible: this.podeDuplicar(), label: 'Duplicar', icon: 'pi pi-copy', command: () => this.duplicarClick.emit() },
+      { visible: this.podeConcederXp(), label: 'Conceder XP', icon: 'pi pi-plus', command: () => this.concederXpClick.emit() },
+      { visible: this.mostrarBotaoVisibilidade(), label: 'Visibilidade do NPC', icon: 'pi pi-eye', command: () => this.visibilidadeClick.emit() },
+      { visible: this.podeResetar(), label: 'Restaurar vida e essência', icon: 'pi pi-refresh', command: () => this.resetarClick.emit() },
+    ].filter((i) => i.visible);
+    const perigo: MenuItem[] = [
+      { visible: this.podeMarcar(), label: 'Marcar como morto', icon: 'pi pi-times-circle', command: () => this.marcarClick.emit('MORTA') },
+      { visible: this.podeMarcar(), label: 'Marcar como abandonado', icon: 'pi pi-sign-out', command: () => this.marcarClick.emit('ABANDONADA') },
+      { visible: this.podeDeletar(), label: 'Excluir ficha', icon: 'pi pi-trash', command: () => this.deletarClick.emit() },
+    ].filter((i) => i.visible);
+    return comuns.length && perigo.length ? [...comuns, { separator: true }, ...perigo] : [...comuns, ...perigo];
+  });
+
+  /** Ativa não leva etiqueta */
+  protected etiqueta = computed<{ rotulo: string; severidade: 'warn' | 'danger' | 'secondary' } | null>(() => {
+    switch (this.ficha().status) {
+      case 'RASCUNHO':   return { rotulo: 'Rascunho', severidade: 'warn' };
+      case 'MORTA':      return { rotulo: 'Morta', severidade: 'danger' };
+      case 'ABANDONADA': return { rotulo: 'Abandonada', severidade: 'secondary' };
+      default:           return null;
     }
   });
 
-  /** Severity do p-tag de status. COMPLETA (legado) tratada como ATIVA. */
-  protected statusSeverity = computed<'warn' | 'success' | 'danger' | 'secondary'>(() => {
-    const status = this.ficha().status;
-    switch (status) {
-      case 'RASCUNHO':   return 'warn';
-      case 'ATIVA':      return 'success';
-      case 'MORTA':      return 'danger';
-      case 'ABANDONADA': return 'secondary';
-      default:           return 'success';
-    }
-  });
-
-  /** Indica se há pontos pendentes para distribuir. */
-  protected temPontosPendentes = computed(() =>
-    this.pontosAtributoDisponiveis() > 0 || this.pontosAptidaoDisponiveis() > 0
-  );
-
-  /** Label descritivo para o badge de pontos pendentes. */
-  protected labelPontosPendentes = computed(() => {
-    const partes: string[] = [];
-    if (this.pontosAtributoDisponiveis() > 0) {
-      partes.push(`${this.pontosAtributoDisponiveis()} atrib.`);
-    }
-    if (this.pontosAptidaoDisponiveis() > 0) {
-      partes.push(`${this.pontosAptidaoDisponiveis()} apt.`);
-    }
-    return partes.join(' + ') + ' para distribuir';
-  });
-
-  /** Raça, classe, índole e presença, o que houver. */
+  /** Raça, classe, índole, presença (o que houver) e nível */
   protected origem = computed(() => {
     const f = this.ficha();
-    return [f.racaNome, f.classeNome, f.indoleNome, f.presencaNome].filter(Boolean).join(' · ');
+    return [f.racaNome, f.classeNome, f.indoleNome, f.presencaNome, `nível ${this.resumo().nivel}`]
+      .filter(Boolean).join(', ');
   });
 }

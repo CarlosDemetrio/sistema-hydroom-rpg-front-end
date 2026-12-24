@@ -1,32 +1,43 @@
 import { signal } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { AdminApiService } from '@core/services/api/admin-api.service';
 import { provideRouter } from '@angular/router';
-import { render, screen } from '@testing-library/angular';
+import { render, screen, within } from '@testing-library/angular';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { SidebarComponent } from './sidebar.component';
+import { InstalarService } from '@core/services/instalar.service';
 import { AuthService } from '@services/auth.service';
 import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 
 describe('SidebarComponent — menu único por papel', () => {
-  async function abrir(op: { mestre: boolean; jogoId?: number | null; admin?: boolean; falha?: boolean }) {
+  async function abrir(op: { mestre: boolean; jogoId?: number | null; admin?: boolean; falha?: boolean; modo?: 'sistema' | 'iphone' | null }) {
+    const instalar = vi.fn();
     const mestre = signal(op.mestre);
     const jogoId = signal<number | null>(op.jogoId === undefined ? 7 : op.jogoId);
     const carregarPendentes = vi.fn(() => op.falha ? throwError(() => new Error('rede')) : of(3));
     const { fixture } = await render(SidebarComponent, {
       providers: [
         provideRouter([]),
+        { provide: InstalarService, useValue: { modo: signal(op.modo ?? null), instalar } },
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: AuthService, useValue: { currentUser: signal({ tipoUsuario: op.admin ? 'ADMIN' : 'USUARIO' }) } },
         { provide: ContextService, useValue: { ehMestreAtivo: mestre } },
         { provide: CurrentGameService, useValue: { currentGameId: jogoId } },
         { provide: ParticipanteBusinessService, useValue: { carregarPendentes, totalPendentes: () => op.falha ? 0 : 3 } },
       ],
     });
-    return { fixture, mestre, jogoId, carregarPendentes };
+    return { fixture, mestre, jogoId, carregarPendentes, instalar };
   }
 
-  const links = () => screen.getAllByRole('link').map(a => [
+  // Só o menu: os links de crédito do "Sobre" ficam fora da navegação
+  const menu = () => screen.getByRole('navigation', { name: 'Menu principal' });
+  const links = () => within(menu()).getAllByRole('link').map(a => [
     a.querySelector('.rotulo')?.textContent?.trim(), a.getAttribute('href'),
   ]);
 
@@ -62,6 +73,32 @@ describe('SidebarComponent — menu único por papel', () => {
     expect(carregarPendentes).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['Jogador', { mestre: false }],
+    ['Mestre', { mestre: true }],
+    ['Mestre sem jogo', { mestre: true, jogoId: null }],
+  ])('"Sobre" com o crédito dos ícones, fora do menu: %s', async (_papel, op) => {
+    await abrir(op);
+
+    expect(screen.getByText('Sobre').tagName).toBe('SUMMARY');
+    expect(screen.getByRole('link', { name: 'game-icons.net' }).getAttribute('href')).toBe('https://game-icons.net');
+    expect(screen.getByRole('link', { name: 'CC BY 3.0' }).closest('nav')).toBeNull();
+  });
+
+  it('com como instalar, o menu tem o item fixo, que chama o serviço', async () => {
+    const { instalar } = await abrir({ mestre: false, modo: 'iphone' });
+
+    within(menu()).getByRole('button', { name: 'Instalar no celular' }).click();
+
+    expect(instalar).toHaveBeenCalledTimes(1);
+  });
+
+  it('sem como instalar, o menu não tem o item', async () => {
+    await abrir({ mestre: false });
+
+    expect(screen.queryByRole('button', { name: 'Instalar no celular' })).toBeNull();
+  });
+
   it('Admin tem também a administração', async () => {
     await abrir({ mestre: true, admin: true });
 
@@ -86,5 +123,15 @@ describe('SidebarComponent — menu único por papel', () => {
 
     expect(links()).toHaveLength(6);
     expect(screen.queryByLabelText(/pendente/)).toBeNull();
+  });
+
+  it('Admin vê no menu quantas contas aguardam liberação', async () => {
+    const { fixture } = await abrir({ mestre: false, admin: true });
+    const api = TestBed.inject(AdminApiService);
+    api.atualizarPendentes();
+    TestBed.inject(HttpTestingController).expectOne('/api/v1/admin/usuarios/pendentes/contagem').flush({ total: 2 });
+    fixture.detectChanges();
+
+    expect(screen.getByRole('link', { name: /Administração/ }).textContent).toContain('2');
   });
 });

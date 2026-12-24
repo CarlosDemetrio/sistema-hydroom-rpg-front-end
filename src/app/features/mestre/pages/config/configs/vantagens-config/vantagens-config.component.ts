@@ -5,7 +5,6 @@ import { RouterLink } from '@angular/router';
 import { Observable, catchError, concatMap, finalize, forkJoin, from, map, of, tap, throwError, toArray } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { Dialog, DialogModule } from 'primeng/dialog';
@@ -63,7 +62,6 @@ interface TipoPreRequisitoOpcao {
     ReactiveFormsModule,
     RouterLink,
     ButtonModule,
-    CardModule,
     CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
@@ -83,7 +81,6 @@ interface TipoPreRequisitoOpcao {
   ],
   providers: [ConfirmationService],
   template: `
-    <p-card class="card-rpg card-rpg--accented">
 
       @if (!hasGame()) {
         <p-message severity="warn" styleClass="mb-3 w-full">
@@ -159,7 +156,6 @@ interface TipoPreRequisitoOpcao {
         </ng-template>
       </app-base-config-table>
 
-    </p-card>
 
     <!-- DIALOG -->
     <p-dialog
@@ -533,10 +529,10 @@ interface TipoPreRequisitoOpcao {
               styleClass="w-full" (onClick)="pedirFechar()" />
             @if (!editMode()) {
               <p-button label="Salvar e criar outro" severity="secondary" styleClass="w-full"
-                [disabled]="!!motivoSalvar() || loading()" (onClick)="save(true)" />
+                [disabled]="loading()" (onClick)="save(true)" />
             }
             <p-button label="Salvar" icon="pi pi-check" styleClass="w-full" [loading]="loading()"
-              [disabled]="!!motivoSalvar()" (onClick)="save()" />
+              (onClick)="save()" />
           </div>
         </div>
       </ng-template>
@@ -1151,6 +1147,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       acceptLabel,
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept,
     });
   }
@@ -1257,6 +1254,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, remover',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.deletarEfeito(efeito),
     });
   }
@@ -1285,6 +1283,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, excluir',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.delete(id),
     });
   }

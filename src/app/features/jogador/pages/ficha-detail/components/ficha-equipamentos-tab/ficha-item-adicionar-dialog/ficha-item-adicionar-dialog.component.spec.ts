@@ -11,6 +11,7 @@ import { fireEvent } from '@testing-library/angular';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog.component';
 
 const item = (id: number, nome: string, raridadeId = 1) => ({
@@ -61,6 +62,33 @@ const botao = (texto: string, raiz: ParentNode = document) =>
 const opcao = (nome: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => textoDe(o).includes(nome))!;
 
+describe('FichaItemAdicionarDialogComponent: limites', () => {
+  beforeEach(() => {
+    window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as any;
+    api = {
+      listItens: vi.fn(() => of({ content: [item(1, 'Espada longa')], totalElements: 201 })),
+      listRaridadesItem: vi.fn(() => of(raridades)),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ConfigApiService, useValue: api },
+        { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+  });
+
+  it('avisa quando o catalogo veio cortado', async () => {
+    await montar();
+    expect(textoDe(conteudo())).toContain('Mostrando 1 de 201 itens do jogo');
+  });
+});
+
 describe('FichaItemAdicionarDialogComponent', () => {
   beforeEach(() => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as any;
@@ -69,7 +97,11 @@ describe('FichaItemAdicionarDialogComponent', () => {
       listRaridadesItem: vi.fn(() => of(raridades)),
     };
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: ConfigApiService, useValue: api }],
+      providers: [
+        provideRouter([]),
+        { provide: ConfigApiService, useValue: api },
+        { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
+      ],
     });
   });
 

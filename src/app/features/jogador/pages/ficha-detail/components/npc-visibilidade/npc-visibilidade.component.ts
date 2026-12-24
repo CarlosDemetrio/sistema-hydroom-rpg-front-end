@@ -47,8 +47,6 @@ interface ParticipanteOption {
  * - fichaId: ID do NPC (obrigatório)
  * - jogoId: ID do jogo (obrigatório) para carregar participantes aprovados
  * - visivelGlobalmente: estado inicial (sincronizado da ficha)
- * - jogadoresComAcesso: não é usado; o painel carrega a própria lista para saber
- *   se ela chegou, falhou ou é de outro NPC
  *
  * Output:
  * - visibilidadeAtualizada: emitido ao salvar com sucesso
@@ -75,14 +73,16 @@ interface ParticipanteOption {
 
     <div class="flex flex-column gap-3" aria-label="Painel de visibilidade do NPC">
 
-      <!-- Header -->
-      <div class="flex align-items-center gap-2">
-        <i class="pi pi-eye text-primary" aria-hidden="true"></i>
-        <span class="font-semibold text-lg">Visibilidade para Jogadores</span>
-        <app-ajuda chave="ficha.visibilidade" />
-      </div>
+      <!-- No diálogo quem dá o título e a ajuda é o cabeçalho dele -->
+      @if (comBotao()) {
+        <div class="flex align-items-center gap-2">
+          <i class="pi pi-eye text-primary" aria-hidden="true"></i>
+          <span class="font-semibold text-lg">Visibilidade para Jogadores</span>
+          <app-ajuda chave="ficha.visibilidade" />
+        </div>
 
-      <p-divider />
+        <p-divider />
+      }
 
       <!-- Toggle: Visível globalmente (a linha inteira é o alvo do toque) -->
       <label
@@ -176,14 +176,16 @@ interface ParticipanteOption {
         }
       }
 
-      <p-button
-        label="Salvar visibilidade"
-        icon="pi pi-save"
-        [fluid]="true"
-        [disabled]="estado() !== 'ok' || !houveAlteracao()"
-        [loading]="salvando()"
-        (onClick)="salvar()"
-      />
+      @if (comBotao()) {
+        <p-button
+          label="Salvar visibilidade"
+          icon="pi pi-save"
+          [fluid]="true"
+          [disabled]="!podeSalvar()"
+          [loading]="salvando()"
+          (onClick)="salvar()"
+        />
+      }
     </div>
   `,
 })
@@ -192,7 +194,8 @@ export class NpcVisibilidadeComponent {
   fichaId = input.required<number>();
   jogoId = input.required<number>();
   visivelGlobalmente = input<boolean>(false);
-  jogadoresComAcesso = input<JogadorAcessoItem[]>([]);
+  /** false quando o botão fica no rodapé do diálogo */
+  comBotao = input(true);
 
   // ---- Outputs ----
   visibilidadeAtualizada = output<NpcVisibilidadeUpdate>();
@@ -207,7 +210,7 @@ export class NpcVisibilidadeComponent {
   protected jogadoresSelecionados = signal<number[]>([]);
 
   // ---- Estado auxiliar ----
-  protected salvando = signal<boolean>(false);
+  readonly salvando = signal<boolean>(false);
   /** Só com 'ok' dá para editar e salvar: a lista enviada substitui a gravada. */
   protected estado = signal<'carregando' | 'erro' | 'ok'>('carregando');
   protected participantes = signal<Participante[]>([]);
@@ -256,6 +259,8 @@ export class NpcVisibilidadeComponent {
       idsSelecionados.some((id, idx) => id !== idsOriginais[idx]);
     return globalMudou || jogadoresMudaram;
   });
+
+  readonly podeSalvar = computed(() => this.estado() === 'ok' && this.houveAlteracao());
 
   constructor() {
     effect(onCleanup => {
@@ -311,7 +316,7 @@ export class NpcVisibilidadeComponent {
     this.jogadoresSelecionados.set(ids ?? []);
   }
 
-  protected salvar(): void {
+  salvar(): void {
     if (this.estado() !== 'ok' || !this.houveAlteracao() || this.salvando()) return;
 
     const fichaId = this.fichaId();

@@ -1,672 +1,444 @@
 /**
- * FichaSessaoTabComponent — Spec
- *
- * NOTA JIT (Armadilha 1): input.required() em ngOnInit() dispara NG0950 em JIT
- * porque Zone.js executa ngOnInit antes dos inputs serem atribuidos.
- * Solucao: detectChangesOnRender: false + setSignalInput() antes de detectChanges().
- *
- * NOTA (Armadilha timer/polling): timer(30000, 30000) exige fake timers para nao
- * deixar o teste pendurado. Usamos vi.useFakeTimers() + vi.runAllTimers() quando
- * necessario testar o polling, e vi.useRealTimers() no afterEach.
- *
- * Cenarios cobertos:
- * 1.  Exibe vida atual e total do resumo no template
- * 2.  Exibe essencia atual e total do resumo no template
- * 3.  Botao Salvar chama atualizarVida com os valores corretos
- * 4.  Toast de sucesso apos salvar
- * 5.  Botao Salvar fica desabilitado quando dirty=false
- * 6.  Botao Salvar fica habilitado apos alterar um valor (dirty=true)
- * 7.  Botao "Resetar (Mestre)" visivel apenas quando isMestre=true
- * 8.  Resetar chama resetarEstado e atualiza vida/essencia
- * 9.  Polling nao sobrescreve valores quando dirty=true
- * 10. vidaPercent calculado corretamente
- * 11. Carrega danoRecebido real dos membros via getEstadoCombate ao inicializar
+ * Aba Sessão. Os inputs são atribuídos direto no sinal porque o Vitest (JIT) não
+ * liga input() pelo template; pelo mesmo motivo a barra do celular vira um dublê.
  */
-
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component, Input, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { render, screen } from '@testing-library/angular';
-import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
-import { of, throwError } from 'rxjs';
-import { vi, describe, it, expect, afterEach, beforeEach } from 'vitest';
-import { MessageService } from 'primeng/api';
+import { provideRouter } from '@angular/router';
+import { fireEvent, render, screen } from '@testing-library/angular';
+import { Confirmation, ConfirmationService } from 'primeng/api';
+import { of } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { FichaSessaoTabComponent } from './ficha-sessao-tab.component';
+import { FichaEstadoCombate, FichaResumo } from '@core/models/ficha.model';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigStore } from '@core/stores/config.store';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
-import { FichaResumo, FichaEstadoCombate } from '@core/models/ficha.model';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { FichaSessaoTabComponent } from './ficha-sessao-tab.component';
 
-// ============================================================
-// Helper JIT (Armadilha 1 — input.required())
-// ============================================================
+const URL_FICHA = '/api/v1/fichas/7';
+const URL_ESTADO = `${URL_FICHA}/estado-combate`;
+const URL_ACOES = `${URL_FICHA}/sessao/acoes`;
+const URL_REGRAS = '/api/v1/jogos/1/regras';
 
-function setSignalInput<T>(component: unknown, inputName: string, value: T): void {
-  const signalFn = (component as Record<string, unknown>)[inputName];
-  if (signalFn && (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol]) {
-    const node = (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol] as {
-      applyValueToInputSignal: (node: unknown, v: T) => void;
-    };
-    node.applyValueToInputSignal(node, value);
-  }
+@Component({
+  selector: 'app-barra-acoes',
+  standalone: true,
+  template: `
+    <div data-testid="barra">
+      <ng-content select="[estado]" />
+      <button type="button" [disabled]="!!principal.desabilitada" (click)="principal.executar()">{{ principal.rotulo }}</button>
+      <button type="button" [disabled]="!!secundaria?.desabilitada" (click)="secundaria?.executar()">{{ secundaria?.rotulo }}</button>
+      @for (acao of mais; track acao.id) {
+        <button type="button" [disabled]="!!acao.desabilitada" (click)="acao.executar()">{{ acao.rotulo }}</button>
+      }
+    </div>
+  `,
+})
+class BarraDubleComponent {
+  @Input() principal!: AcaoBarra;
+  @Input() secundaria: AcaoBarra | null = null;
+  @Input() mais: AcaoBarra[] = [];
 }
 
-// ============================================================
-// Dados de teste
-// ============================================================
+@Component({ selector: 'app-ajuda', standalone: true, template: '' })
+class AjudaDubleComponent {
+  @Input() chave = '';
+  @Input() valores: unknown;
+}
 
-function criarResumo(overrides: Partial<FichaResumo> = {}): FichaResumo {
+function setSignalInput(component: unknown, nome: string, valor: unknown): void {
+  const sinal = (component as Record<string, Record<symbol, unknown>>)[nome];
+  const node = sinal[SIGNAL_SYM as symbol] as { applyValueToInputSignal: (n: unknown, v: unknown) => void };
+  node.applyValueToInputSignal(node, valor);
+}
+
+function armazenamento(): Storage {
+  const dados = new Map<string, string>();
   return {
-    id: 1,
-    nome: 'Aldric',
-    nivel: 3,
-    xp: 300,
-    racaNome: 'Humano',
-    classeNome: 'Guerreiro',
-    atributosTotais: {},
-    bonusTotais: {},
-    vidaTotal: 100,
-    vidaAtual: 80,
-    essenciaTotal: 50,
-    essenciaAtual: 30,
-    ameacaTotal: 5,
-    pontosVantagemDisponiveis: 0,
-    pontosAtributoDisponiveis: 0,
-    pontosAptidaoDisponiveis: 0,
-    ...overrides,
+    get length() { return dados.size; },
+    key: (i: number) => [...dados.keys()][i] ?? null,
+    getItem: (k: string) => dados.get(k) ?? null,
+    setItem: (k: string, v: string) => void dados.set(k, String(v)),
+    removeItem: (k: string) => void dados.delete(k),
+    clear: () => dados.clear(),
   };
 }
 
-const resumoPadrao = criarResumo();
+const RESUMO = {
+  id: 7, nome: 'Aria', nivel: 2, xp: 0, vidaTotal: 18, vidaAtual: 18, essenciaTotal: 4, essenciaAtual: 4,
+  atributosTotais: {}, bonusTotais: { BBA: 6, Defesa: 2 },
+} as unknown as FichaResumo;
 
-const membrosCorpoMock = [
-  { id: 1, jogoId: 10, nome: 'Cabeca', porcentagemVida: 0.1, ordemExibicao: 1, dataCriacao: '', dataUltimaAtualizacao: '' },
-  { id: 2, jogoId: 10, nome: 'Torso', porcentagemVida: 0.4, ordemExibicao: 2, dataCriacao: '', dataUltimaAtualizacao: '' },
-];
-
-function criarEstadoCombate(overrides: Partial<FichaEstadoCombate> = {}): FichaEstadoCombate {
+function estado(p: Partial<FichaEstadoCombate> = {}, danoBraco = 0): FichaEstadoCombate {
   return {
-    vidaAtual: 80,
-    vidaTotal: 100,
-    essenciaAtual: 30,
-    essenciaTotal: 50,
-    membros: [
-      { membroCorpoConfigId: 1, nome: 'Cabeca', vida: 10, danoRecebido: 5, vidaRestante: 5 },
-      { membroCorpoConfigId: 2, nome: 'Torso', vida: 40, danoRecebido: 10, vidaRestante: 30 },
-    ],
-    ...overrides,
+    vidaAtual: 18, vidaTotal: 18, essenciaAtual: 4, essenciaTotal: 4, podeEditar: true,
+    membros: [{ membroCorpoConfigId: 2, nome: 'Braço direito', vida: 9, danoRecebido: danoBraco, vidaRestante: 9 - danoBraco }],
+    ...p,
   };
 }
 
-const estadoCombatePadrao = criarEstadoCombate();
-
-// ============================================================
-// Mock factories
-// ============================================================
-
-function criarFichasApiMock(overrides: Record<string, unknown> = {}) {
-  return {
-    getFichaResumo: vi.fn().mockReturnValue(of(resumoPadrao)),
-    atualizarVida: vi.fn().mockReturnValue(of(resumoPadrao)),
-    resetarEstado: vi.fn().mockReturnValue(of(criarResumo({ vidaAtual: 100, essenciaAtual: 50 }))),
-    getEstadoCombate: vi.fn().mockReturnValue(of(estadoCombatePadrao)),
-    ...overrides,
-  };
-}
-
-function criarConfigStoreMock(membros = membrosCorpoMock) {
-  return {
-    membrosCorpo: vi.fn().mockReturnValue(membros),
-  };
-}
-
-function criarToastServiceMock() {
-  return {
-    success: vi.fn(),
-    error: vi.fn(),
-  };
-}
-
-// ============================================================
-// Helper de render (JIT-safe)
-// ============================================================
-
-type RenderOptions = {
-  fichaId?: number;
-  resumo?: FichaResumo;
+interface Opcoes {
+  inicial?: FichaEstadoCombate | null;
   isMestre?: boolean;
-  fichasApiOverride?: Record<string, unknown>;
-  membros?: typeof membrosCorpoMock;
-};
-
-async function renderComponent(opts: RenderOptions = {}) {
-  const {
-    fichaId = 1,
-    resumo = resumoPadrao,
-    isMestre = false,
-    fichasApiOverride = {},
-    membros = membrosCorpoMock,
-  } = opts;
-
-  const fichasApi = criarFichasApiMock(fichasApiOverride);
-  const configStore = criarConfigStoreMock(membros);
-  const toastService = criarToastServiceMock();
-
-  const result = await render(FichaSessaoTabComponent, {
-    schemas: [NO_ERRORS_SCHEMA],
-    detectChangesOnRender: false,
-    providers: [
-      MessageService,
-      { provide: FichasApiService, useValue: fichasApi },
-      { provide: ConfigStore, useValue: configStore },
-      { provide: ToastService, useValue: toastService },
-    ],
-  });
-
-  const component = result.fixture.componentInstance;
-
-  // Atribuir inputs ANTES de detectChanges (fix JIT NG0950)
-  setSignalInput(component, 'fichaId', fichaId);
-  setSignalInput(component, 'resumo', resumo);
-  setSignalInput(component, 'isMestre', isMestre);
-
-  result.fixture.detectChanges();
-  await result.fixture.whenStable();
-
-  return { ...result, component, fichasApi, configStore, toastService };
+  celular?: boolean;
+  status?: string;
+  regras?: object;
 }
-
-// ============================================================
-// Testes
-// ============================================================
 
 describe('FichaSessaoTabComponent', () => {
+  let http: HttpTestingController;
+  const toast = { info: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() };
+  const atributos = vi.fn();
+  const alterado = vi.fn();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('localStorage', armazenamento());
+    vi.clearAllMocks();
+    atributos.mockReturnValue(of([{ id: 1, atributoNome: 'Força', atributoAbreviacao: 'FOR', impeto: 2.5 }]));
+  });
 
   afterEach(() => {
-    vi.useRealTimers();
     TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    visibilidade('visible');
   });
 
-  // ----------------------------------------------------------
-  // 1. Exibicao de vida
-  // ----------------------------------------------------------
+  function visibilidade(valor: 'visible' | 'hidden'): void {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => valor });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
 
-  describe('exibicao de vida', () => {
-    it('deve exibir vida atual e total no template', async () => {
-      await renderComponent({
-        resumo: criarResumo({ vidaAtual: 80, vidaTotal: 100 }),
-      });
-
-      // O texto "80 / 100" aparece no resumo de texto da barra
-      expect(screen.getAllByText(/80\s*\/\s*100/).length).toBeGreaterThan(0);
+  async function montar(opcoes: Opcoes = {}) {
+    const { inicial = estado(), isMestre = false, celular = false, status = 'ATIVA', regras } = opcoes;
+    const view = await render(FichaSessaoTabComponent, {
+      detectChangesOnRender: false,
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: AuthService, useValue: { currentUser: signal({ id: 3 }), expirarSessao: vi.fn() } },
+        { provide: ToastService, useValue: toast },
+        { provide: FichasApiService, useValue: { getAtributos: atributos } },
+        { provide: FichaBusinessService, useValue: { canEdit: () => true } },
+        { provide: ConfigStore, useValue: { atributos: signal([{ abreviacao: 'VIG', nome: 'Vigor' }]) } },
+        { provide: TelaCelular, useValue: { celular: signal(celular), deitado: signal(false) } },
+      ],
+      configureTestBed: (tb) => {
+        tb.overrideComponent(FichaSessaoTabComponent, {
+          remove: { imports: [BarraAcoesComponent, AjudaComponent] },
+          add: { imports: [BarraDubleComponent, AjudaDubleComponent] },
+        });
+      },
     });
+    const component = view.fixture.componentInstance;
+    setSignalInput(component, 'fichaId', 7);
+    setSignalInput(component, 'resumo', RESUMO);
+    setSignalInput(component, 'isMestre', isMestre);
+    component.estadoAlterado.subscribe(alterado);
+    http = TestBed.inject(HttpTestingController);
+    const atualizar = () => view.fixture.detectChanges();
+    atualizar();
 
-    it('deve inicializar vidaAtualEditando com o valor do estado-combate', async () => {
-      const { component } = await renderComponent({
-        resumo: criarResumo({ vidaAtual: 75, vidaTotal: 100 }),
-        fichasApiOverride: {
-          getEstadoCombate: vi.fn().mockReturnValue(of(criarEstadoCombate({ vidaAtual: 75, vidaTotal: 100 }))),
-        },
+    http.expectOne(URL_FICHA).flush({ id: 7, jogoId: 1, status, jogadorId: 3 });
+    if (regras) http.expectOne(URL_REGRAS).flush(regras);
+    else http.expectOne(URL_REGRAS).flush({}, { status: 404, statusText: 'Not Found' });
+    if (inicial) http.expectOne(URL_ESTADO).flush(inicial);
+    atualizar();
+
+    const passar = (ms = 800) => { vi.advanceTimersByTime(ms); atualizar(); };
+    const clicar = (nome: string | RegExp) => {
+      fireEvent.click(screen.getByRole('button', { name: nome }));
+      atualizar();
+    };
+    const ler = (e: FichaEstadoCombate) => { http.expectOne(URL_ESTADO).flush(e); atualizar(); };
+    const texto = () => (view.container.textContent ?? '').replace(/\s+/g, ' ');
+    /** Responde o envio aberto com o estado de agora; `resultados` por ação, na ordem */
+    const enviado = (depois: FichaEstadoCombate, resultados: object[] = []) => {
+      const req = http.expectOne(URL_ACOES);
+      const acoes = req.request.body.acoes as { id: string; valor?: number; tipo: string }[];
+      req.flush({
+        estado: depois,
+        resultados: acoes.map((a, i) => ({
+          id: a.id, vida: a.tipo === 'VIDA' ? a.valor : 0, essencia: 0, membroId: null, membro: 0, motivo: null,
+          ...resultados[i],
+        })),
       });
+      atualizar();
+      return acoes.map(({ id: _id, ...resto }) => resto);
+    };
+    return { ...view, component, atualizar, passar, clicar, ler, texto, enviado };
+  }
 
-      const comp = component as unknown as { vidaAtualEditando: () => number };
-      expect(comp.vidaAtualEditando()).toBe(75);
-    });
-
-    it('deve calcular vidaPercent corretamente', async () => {
-      const { component } = await renderComponent({
-        resumo: criarResumo({ vidaAtual: 50, vidaTotal: 100 }),
-        fichasApiOverride: {
-          getEstadoCombate: vi.fn().mockReturnValue(of(criarEstadoCombate({ vidaAtual: 50, vidaTotal: 100 }))),
-        },
-      });
-
-      const comp = component as unknown as { vidaPercent: () => number };
-      expect(comp.vidaPercent()).toBe(50);
-    });
-
-    it('deve retornar vidaPercent=0 quando vidaTotal=0 (sem divisao por zero)', async () => {
-      const { component } = await renderComponent({
-        resumo: criarResumo({ vidaAtual: 0, vidaTotal: 0 }),
-      });
-
-      const comp = component as unknown as { vidaPercent: () => number };
-      expect(comp.vidaPercent()).toBe(0);
-    });
+  it('mostra vida e essência, sem "Salvar estado"', async () => {
+    const t = await montar();
+    expect(t.texto()).toContain('18 / 18');
+    expect(t.texto()).toContain('4 / 4');
+    expect(t.texto()).not.toContain('Salvar estado');
   });
 
-  // ----------------------------------------------------------
-  // 2. Exibicao de essencia
-  // ----------------------------------------------------------
-
-  describe('exibicao de essencia', () => {
-    it('deve exibir essencia atual e total no template', async () => {
-      await renderComponent({
-        resumo: criarResumo({ essenciaAtual: 30, essenciaTotal: 50 }),
-      });
-
-      expect(screen.getAllByText(/30\s*\/\s*50/).length).toBeGreaterThan(0);
-    });
-
-    it('deve inicializar essenciaAtualEditando com o valor do estado-combate', async () => {
-      const { component } = await renderComponent({
-        resumo: criarResumo({ essenciaAtual: 20, essenciaTotal: 50 }),
-        fichasApiOverride: {
-          getEstadoCombate: vi.fn().mockReturnValue(of(criarEstadoCombate({ essenciaAtual: 20, essenciaTotal: 50 }))),
-        },
-      });
-
-      const comp = component as unknown as { essenciaAtualEditando: () => number };
-      expect(comp.essenciaAtualEditando()).toBe(20);
-    });
-
-    it('deve retornar essenciaPercent=0 quando essenciaTotal=0', async () => {
-      const { component } = await renderComponent({
-        resumo: criarResumo({ essenciaAtual: 0, essenciaTotal: 0 }),
-      });
-
-      const comp = component as unknown as { essenciaPercent: () => number };
-      expect(comp.essenciaPercent()).toBe(0);
-    });
+  it('dez toques em −1 geram um POST, sem toast, e avisam o cabeçalho', async () => {
+    const t = await montar();
+    for (let i = 0; i < 10; i++) t.clicar('Perder 1 de vida');
+    expect(t.texto()).toContain('8 / 18');
+    t.passar();
+    expect(t.enviado(estado({ vidaAtual: 8 }))).toHaveLength(10);
+    expect(t.texto()).toContain('Salvo às');
+    expect(alterado).toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.info).not.toHaveBeenCalled();
   });
 
-  // ----------------------------------------------------------
-  // 3. Botao Salvar — chamada da API
-  // ----------------------------------------------------------
-
-  describe('salvar estado', () => {
-    it('deve chamar atualizarVida com vidaAtual, essenciaAtual e membros ao salvar', async () => {
-      const { component, fichasApi } = await renderComponent({
-        fichaId: 42,
-        resumo: criarResumo({ vidaAtual: 80, essenciaAtual: 30 }),
-      });
-
-      // Marca dirty para habilitar o botao
-      const comp = component as unknown as { dirty: () => boolean; dirty: { set: (v: boolean) => void } };
-      (component as unknown as { dirty: { set: (v: boolean) => void } }).dirty.set(true);
-
-      (component as unknown as { salvar: () => void }).salvar();
-      await (component as { fixture?: { whenStable: () => Promise<void> } }).fixture?.whenStable?.();
-
-      expect(fichasApi.atualizarVida).toHaveBeenCalledWith(42, expect.objectContaining({
-        vidaAtual: 80,
-        essenciaAtual: 30,
-        membros: expect.any(Array),
-      }));
-    });
-
-    it('deve incluir os membros no payload do salvar', async () => {
-      const { component, fichasApi } = await renderComponent({
-        fichaId: 1,
-        membros: membrosCorpoMock,
-      });
-
-      (component as unknown as { dirty: { set: (v: boolean) => void } }).dirty.set(true);
-      (component as unknown as { salvar: () => void }).salvar();
-
-      expect(fichasApi.atualizarVida).toHaveBeenCalledWith(1, expect.objectContaining({
-        membros: expect.arrayContaining([
-          expect.objectContaining({ membroCorpoConfigId: 1 }),
-          expect.objectContaining({ membroCorpoConfigId: 2 }),
-        ]),
-      }));
-    });
-
-    it('deve exibir toast de sucesso apos salvar com sucesso', async () => {
-      const { component, toastService } = await renderComponent({ fichaId: 1 });
-
-      (component as unknown as { dirty: { set: (v: boolean) => void } }).dirty.set(true);
-      (component as unknown as { salvar: () => void }).salvar();
-
-      expect(toastService.success).toHaveBeenCalledWith('Estado de combate salvo com sucesso!');
-    });
-
-    it('deve limpar dirty apos salvar com sucesso', async () => {
-      const { component } = await renderComponent({ fichaId: 1 });
-
-      (component as unknown as { dirty: { set: (v: boolean) => void } }).dirty.set(true);
-      (component as unknown as { salvar: () => void }).salvar();
-
-      const comp = component as unknown as { dirty: () => boolean };
-      expect(comp.dirty()).toBe(false);
-    });
-
-    it('deve manter salvando=false apos erro', async () => {
-      const { component } = await renderComponent({
-        fichaId: 1,
-        fichasApiOverride: {
-          atualizarVida: vi.fn().mockReturnValue(throwError(() => new Error('fail'))),
-        },
-      });
-
-      (component as unknown as { dirty: { set: (v: boolean) => void } }).dirty.set(true);
-      (component as unknown as { salvar: () => void }).salvar();
-
-      const comp = component as unknown as { salvando: () => boolean };
-      expect(comp.salvando()).toBe(false);
-    });
+  it('o "Desfazer" diz o que volta e volta', async () => {
+    const t = await montar();
+    t.clicar('Perder 5 de vida');
+    t.clicar('Desfazer −5 de vida');
+    expect(t.texto()).toContain('18 / 18');
   });
 
-  // ----------------------------------------------------------
-  // 4. Botao Salvar — estado de habilitacao
-  // ----------------------------------------------------------
-
-  describe('estado do botao salvar', () => {
-    it('deve inicializar com dirty=false (botao desabilitado)', async () => {
-      const { component } = await renderComponent();
-
-      const comp = component as unknown as { dirty: () => boolean };
-      expect(comp.dirty()).toBe(false);
-    });
-
-    it('deve marcar dirty=true ao chamar marcarDirty()', async () => {
-      const { component } = await renderComponent();
-
-      (component as unknown as { marcarDirty: () => void }).marcarDirty();
-
-      const comp = component as unknown as { dirty: () => boolean };
-      expect(comp.dirty()).toBe(true);
-    });
+  it('(8) dano igual à vida do membro mostra "Perdido" na linha e no cartão de vida', async () => {
+    const t = await montar({ inicial: estado({}, 4) });
+    t.clicar(/^Braço direito/);
+    t.component['aplicarNoMembro'](5);
+    t.atualizar();
+    expect(t.texto()).toContain('Perdido: Braço direito');
+    expect(t.texto()).toContain('Braço direito perdido.');
+    expect(t.container.querySelector('.membro.perdido')?.textContent).toContain('Perdido');
   });
 
-  // ----------------------------------------------------------
-  // 5. Botao Resetar — visibilidade e comportamento
-  // ----------------------------------------------------------
-
-  describe('botao resetar', () => {
-    it('deve exibir botao "Resetar (Mestre)" quando isMestre=true', async () => {
-      await renderComponent({ isMestre: true });
-
-      expect(screen.getByText('Resetar (Mestre)')).toBeTruthy();
-    });
-
-    it('NAO deve exibir botao "Resetar (Mestre)" quando isMestre=false', async () => {
-      await renderComponent({ isMestre: false });
-
-      expect(screen.queryByText('Resetar (Mestre)')).toBeNull();
-    });
-
-    it('deve chamar resetarEstado ao resetar', async () => {
-      const { component, fichasApi } = await renderComponent({ fichaId: 7, isMestre: true });
-
-      (component as unknown as { resetar: () => void }).resetar();
-
-      expect(fichasApi.resetarEstado).toHaveBeenCalledWith(7);
-    });
-
-    it('deve atualizar vida e essencia ao maximo apos resetar', async () => {
-      const { component } = await renderComponent({
-        fichaId: 1,
-        isMestre: true,
-        fichasApiOverride: {
-          resetarEstado: vi.fn().mockReturnValue(
-            of(criarResumo({ vidaAtual: 100, vidaTotal: 100, essenciaAtual: 50, essenciaTotal: 50 }))
-          ),
-        },
-      });
-
-      (component as unknown as { resetar: () => void }).resetar();
-
-      const comp = component as unknown as {
-        vidaAtualEditando: () => number;
-        essenciaAtualEditando: () => number;
-      };
-      expect(comp.vidaAtualEditando()).toBe(100);
-      expect(comp.essenciaAtualEditando()).toBe(50);
-    });
-
-    it('deve zerar dano dos membros apos resetar', async () => {
-      const { component } = await renderComponent({ fichaId: 1, isMestre: true });
-
-      // Primeiro marca algum dano
-      (component as unknown as { onDanoMembroChange: (id: number, v: number) => void })
-        .onDanoMembroChange(1, 20);
-
-      // Reseta
-      (component as unknown as { resetar: () => void }).resetar();
-
-      const comp = component as unknown as { membros: () => Array<{ danoRecebido: number }> };
-      const membros = comp.membros();
-      expect(membros.every(m => m.danoRecebido === 0)).toBe(true);
-    });
+  it('(10) dano por membro desligado: só vida e essência, sem "Onde?", envio só de vida', async () => {
+    const t = await montar({ regras: { usaDanoPorMembro: false }, inicial: estado({}, 9) });
+    expect(t.texto().toLowerCase()).not.toContain('membro');
+    expect(t.texto()).not.toContain('Perdido');
+    t.clicar('Outro valor de vida');
+    expect(document.body.textContent).not.toContain('Onde?');
+    t.component['valor'].set(3);
+    t.component['confirmarValor'](false);
+    t.passar();
+    expect(t.enviado(estado({ vidaAtual: 15 }, 9))).toEqual([{ tipo: 'VIDA', valor: -3 }]);
   });
 
-  // ----------------------------------------------------------
-  // 6. Polling — nao sobrescreve edicao ativa
-  // Nota: usa vi.useFakeTimers() localmente para controlar o timer(30000).
-  // ----------------------------------------------------------
-
-  describe('polling de 30s', () => {
-    it('NAO deve sobrescrever vida/essencia quando dirty=true (usuario editando)', async () => {
-      vi.useFakeTimers();
-
-      const resumoInicial = criarResumo({ vidaAtual: 80, essenciaAtual: 30 });
-      const resumoPolling = criarResumo({ vidaAtual: 60, essenciaAtual: 20 });
-
-      const fichasApi = criarFichasApiMock({
-        getFichaResumo: vi.fn().mockReturnValue(of(resumoPolling)),
-      });
-
-      const result = await render(FichaSessaoTabComponent, {
-        schemas: [NO_ERRORS_SCHEMA],
-        detectChangesOnRender: false,
-        providers: [
-          MessageService,
-          { provide: FichasApiService, useValue: fichasApi },
-          { provide: ConfigStore, useValue: criarConfigStoreMock() },
-          { provide: ToastService, useValue: criarToastServiceMock() },
-        ],
-      });
-
-      const component = result.fixture.componentInstance;
-      setSignalInput(component, 'fichaId', 1);
-      setSignalInput(component, 'resumo', resumoInicial);
-      setSignalInput(component, 'isMestre', false);
-
-      result.fixture.detectChanges();
-
-      // Marca dirty (usuario esta editando)
-      (component as unknown as { dirty: { set: (v: boolean) => void } }).dirty.set(true);
-
-      // Avanca 30s para disparar o polling
-      vi.advanceTimersByTime(30_000);
-      result.fixture.detectChanges();
-
-      const comp = component as unknown as {
-        vidaAtualEditando: () => number;
-        essenciaAtualEditando: () => number;
-      };
-
-      // Valores NAO devem ter sido sobrescritos pelo polling
-      expect(comp.vidaAtualEditando()).toBe(80);
-      expect(comp.essenciaAtualEditando()).toBe(30);
-
-      vi.useRealTimers();
-    });
-
-    it('deve atualizar vida/essencia quando NAO ha edicao pendente (dirty=false)', async () => {
-      vi.useFakeTimers();
-
-      const resumoInicial = criarResumo({ vidaAtual: 80, essenciaAtual: 30 });
-      const resumoPolling = criarResumo({ vidaAtual: 60, essenciaAtual: 20 });
-
-      const fichasApi = criarFichasApiMock({
-        getFichaResumo: vi.fn().mockReturnValue(of(resumoPolling)),
-      });
-
-      const result = await render(FichaSessaoTabComponent, {
-        schemas: [NO_ERRORS_SCHEMA],
-        detectChangesOnRender: false,
-        providers: [
-          MessageService,
-          { provide: FichasApiService, useValue: fichasApi },
-          { provide: ConfigStore, useValue: criarConfigStoreMock() },
-          { provide: ToastService, useValue: criarToastServiceMock() },
-        ],
-      });
-
-      const component = result.fixture.componentInstance;
-      setSignalInput(component, 'fichaId', 1);
-      setSignalInput(component, 'resumo', resumoInicial);
-      setSignalInput(component, 'isMestre', false);
-
-      result.fixture.detectChanges();
-
-      // dirty=false (padrao) — polling pode sobrescrever
-
-      vi.advanceTimersByTime(30_000);
-      result.fixture.detectChanges();
-
-      const comp = component as unknown as {
-        vidaAtualEditando: () => number;
-        essenciaAtualEditando: () => number;
-      };
-
-      expect(comp.vidaAtualEditando()).toBe(60);
-      expect(comp.essenciaAtualEditando()).toBe(20);
-
-      vi.useRealTimers();
-    });
+  it('(10b) desligar com a gaveta aberta a fecha na próxima leitura', async () => {
+    const t = await montar();
+    t.clicar(/^Braço direito/);
+    expect(t.component['membroNaGaveta']()?.nome).toBe('Braço direito');
+    t.passar(30_000);
+    http.expectOne(URL_REGRAS).flush({ usaDanoPorMembro: false });
+    t.ler(estado());
+    expect(t.component['membroNaGaveta']()).toBeNull();
   });
 
-  // ----------------------------------------------------------
-  // 7. Membros do corpo
-  // ----------------------------------------------------------
-
-  // ----------------------------------------------------------
-  // 8. Estado de combate real — GET /estado-combate
-  // ----------------------------------------------------------
-
-  describe('carregamento do estado de combate real', () => {
-    it('deve carregar danoRecebido real dos membros ao inicializar', async () => {
-      const estadoComDano = criarEstadoCombate({
-        membros: [
-          { membroCorpoConfigId: 1, nome: 'Cabeca', vida: 10, danoRecebido: 7, vidaRestante: 3 },
-          { membroCorpoConfigId: 2, nome: 'Torso', vida: 40, danoRecebido: 15, vidaRestante: 25 },
-        ],
-      });
-
-      const { component, fichasApi } = await renderComponent({
-        fichaId: 42,
-        membros: membrosCorpoMock,
-        fichasApiOverride: {
-          getEstadoCombate: vi.fn().mockReturnValue(of(estadoComDano)),
-        },
-      });
-
-      expect(fichasApi.getEstadoCombate).toHaveBeenCalledWith(42);
-
-      const comp = component as unknown as {
-        membros: () => Array<{ membroCorpoConfigId: number; danoRecebido: number }>;
-      };
-      const membros = comp.membros();
-      expect(membros.find(m => m.membroCorpoConfigId === 1)?.danoRecebido).toBe(7);
-      expect(membros.find(m => m.membroCorpoConfigId === 2)?.danoRecebido).toBe(15);
-    });
-
-    it('deve usar danoRecebido=0 para membros sem estado no backend', async () => {
-      const estadoSemMembro2 = criarEstadoCombate({
-        membros: [
-          { membroCorpoConfigId: 1, nome: 'Cabeca', vida: 10, danoRecebido: 3, vidaRestante: 7 },
-          // Membro 2 ausente no estado — deve receber danoRecebido=0
-        ],
-      });
-
-      const { component } = await renderComponent({
-        membros: membrosCorpoMock,
-        fichasApiOverride: {
-          getEstadoCombate: vi.fn().mockReturnValue(of(estadoSemMembro2)),
-        },
-      });
-
-      const comp = component as unknown as {
-        membros: () => Array<{ membroCorpoConfigId: number; danoRecebido: number }>;
-      };
-      expect(comp.membros().find(m => m.membroCorpoConfigId === 2)?.danoRecebido).toBe(0);
-    });
-
-    it('deve atualizar vidaAtual e essenciaAtual com os valores do estado-combate', async () => {
-      const estadoAtualizado = criarEstadoCombate({ vidaAtual: 45, essenciaAtual: 12 });
-
-      const { component } = await renderComponent({
-        resumo: criarResumo({ vidaAtual: 80, essenciaAtual: 30 }),
-        fichasApiOverride: {
-          getEstadoCombate: vi.fn().mockReturnValue(of(estadoAtualizado)),
-        },
-      });
-
-      const comp = component as unknown as {
-        vidaAtualEditando: () => number;
-        essenciaAtualEditando: () => number;
-      };
-      expect(comp.vidaAtualEditando()).toBe(45);
-      expect(comp.essenciaAtualEditando()).toBe(12);
-    });
-
-    it('deve manter valores editados quando estado-combate retornar erro', async () => {
-      const { component } = await renderComponent({
-        resumo: criarResumo({ vidaAtual: 80, essenciaAtual: 30 }),
-        fichasApiOverride: {
-          getEstadoCombate: vi.fn().mockReturnValue(throwError(() => new Error('network error'))),
-        },
-      });
-
-      const comp = component as unknown as {
-        vidaAtualEditando: () => number;
-        essenciaAtualEditando: () => number;
-      };
-      // Fallback: mantém os valores do resumo original
-      expect(comp.vidaAtualEditando()).toBe(80);
-      expect(comp.essenciaAtualEditando()).toBe(30);
-    });
+  it('erro na primeira leitura: não mostra zero, oferece tentar e o ciclo continua (MB-40)', async () => {
+    const t = await montar({ inicial: null });
+    http.expectOne(URL_ESTADO).error(new ProgressEvent('error'), { status: 0 });
+    t.atualizar();
+    expect(t.texto()).toContain('Não foi possível carregar vida e essência.');
+    expect(t.texto()).not.toContain('0 / 0');
+    t.passar(30_000);
+    http.expectOne(URL_REGRAS).flush({});
+    t.ler(estado());
+    expect(t.texto()).toContain('18 / 18');
   });
 
-  // ----------------------------------------------------------
-  // Membros do corpo
-  // ----------------------------------------------------------
+  it('tela oculta não lê; ao voltar lê na hora (MB-41)', async () => {
+    const t = await montar();
+    visibilidade('hidden');
+    t.passar(90_000);
+    http.expectNone(URL_ESTADO);
+    visibilidade('visible');
+    http.expectOne(URL_ESTADO);
+  });
 
-  describe('membros do corpo', () => {
-    it('deve inicializar membros com danoRecebido=0 quando estado-combate retorna membros sem dano', async () => {
-      const estadoSemDano = criarEstadoCombate({
-        membros: [
-          { membroCorpoConfigId: 1, nome: 'Cabeca', vida: 10, danoRecebido: 0, vidaRestante: 10 },
-          { membroCorpoConfigId: 2, nome: 'Torso', vida: 40, danoRecebido: 0, vidaRestante: 40 },
-        ],
-      });
+  it('sem rede conta as mudanças guardadas', async () => {
+    const t = await montar();
+    for (let i = 0; i < 3; i++) t.clicar('Perder 1 de vida');
+    t.passar();
+    http.expectOne(URL_ACOES).error(new ProgressEvent('error'), { status: 0 });
+    t.atualizar();
+    expect(t.texto()).toContain('Sem conexão. 3 mudanças guardadas neste aparelho.');
+  });
 
-      const { component } = await renderComponent({
-        membros: membrosCorpoMock,
-        fichasApiOverride: {
-          getEstadoCombate: vi.fn().mockReturnValue(of(estadoSemDano)),
-        },
-      });
+  it('envio recusado: diz o que não foi salvo, trava os botões e "Descartar" libera', async () => {
+    const t = await montar({ celular: true });
+    t.clicar('Perder 5 de vida');
+    t.clicar('Perder 1 de essência');
+    t.passar();
+    http.expectOne(URL_ACOES).flush({ message: 'Acesso negado' }, { status: 403, statusText: 'x' });
+    t.atualizar();
+    t.ler(estado());
+    expect(t.texto()).toContain('Não foi salvo: −5 de vida, −1 de essência. Acesso negado');
+    expect(t.texto()).toContain('18 / 18');
+    for (const nome of ['Perder 1 de vida', 'Aplicar dano', 'Curar', 'Gastar essência']) {
+      expect((screen.getByRole('button', { name: nome }) as HTMLButtonElement).disabled).toBe(true);
+    }
+    t.clicar('Descartar');
+    expect((screen.getByRole('button', { name: 'Perder 1 de vida' }) as HTMLButtonElement).disabled).toBe(false);
+  });
 
-      const comp = component as unknown as { membros: () => Array<{ danoRecebido: number }> };
-      expect(comp.membros().every(m => m.danoRecebido === 0)).toBe(true);
-    });
+  it('o que não entrou aparece com o motivo até o "Entendi"; o que entrou em parte, só o motivo', async () => {
+    const t = await montar();
+    t.clicar('Perder 5 de vida');
+    t.clicar('Perder 1 de vida');
+    t.passar();
+    t.enviado(estado(), [
+      { vida: 0, motivo: 'Esta ficha está morta e não recebe mudanças.' },
+      { vida: -1, motivo: 'O membro não existe mais; só a vida voltou.' },
+    ]);
+    expect(t.texto()).toContain('Não entrou: −5 de vida. Esta ficha está morta e não recebe mudanças.');
+    expect(t.texto()).not.toContain('Não entrou: −1');
+    expect(t.texto()).toContain('só a vida voltou.');
+    t.clicar('Entendi');
+    expect(t.texto()).not.toContain('Não entrou');
+  });
 
-    it('deve atualizar danoRecebido ao chamar onDanoMembroChange', async () => {
-      const { component } = await renderComponent({ membros: membrosCorpoMock });
+  it('avisa quando a vida muda por fora', async () => {
+    const t = await montar();
+    t.passar(30_000);
+    http.expectOne(URL_REGRAS).flush({});
+    t.ler(estado({ vidaAtual: 12 }));
+    expect(toast.info).toHaveBeenCalledTimes(1);
+    expect(toast.info.mock.calls[0][0]).toBe('Sua vida mudou: 18 → 12.');
+  });
 
-      (component as unknown as { onDanoMembroChange: (id: number, v: number) => void })
-        .onDanoMembroChange(1, 15);
+  it('(T1) morta no meio da sessão: os botões somem na leitura seguinte', async () => {
+    const t = await montar();
+    t.passar(30_000);
+    http.expectOne(URL_REGRAS).flush({});
+    t.ler(estado({ podeEditar: false }));
+    expect(screen.queryByRole('button', { name: 'Perder 1 de vida' })).toBeNull();
+  });
 
-      const comp = component as unknown as { membros: () => Array<{ membroCorpoConfigId: number; danoRecebido: number }> };
-      const membro = comp.membros().find(m => m.membroCorpoConfigId === 1);
-      expect(membro?.danoRecebido).toBe(15);
-    });
+  it('(T2) ficha não lida: sem botões, e relê no ciclo', async () => {
+    const t = await montar();
+    t.component['abrir'](7);
+    t.component['fila']()!.ficha.set(null);
+    t.component['ciclo']();
+    http.expectOne(URL_FICHA).error(new ProgressEvent('error'), { status: 0 });
+    http.match(URL_ESTADO).forEach((r) => r.flush(estado()));
+    t.component['fila']()!.ficha.set(null);
+    t.atualizar();
+    expect(screen.queryByRole('button', { name: 'Perder 1 de vida' })).toBeNull();
+    t.component['ciclo']();
+    http.expectOne(URL_FICHA).flush({ id: 7, jogoId: 1, status: 'ATIVA', jogadorId: 3 });
+  });
 
-    it('deve exibir nomes dos membros quando existem configuracoes', async () => {
-      await renderComponent({ membros: membrosCorpoMock });
+  it('(T3) leitura que falha não diz "Salvo"', async () => {
+    const t = await montar();
+    t.clicar('Perder 1 de vida');
+    t.passar();
+    t.enviado(estado({ vidaAtual: 17 }));
+    t.passar(30_000);
+    http.expectOne(URL_REGRAS).flush({});
+    http.expectOne(URL_ESTADO).flush({}, { status: 403, statusText: 'x' });
+    t.atualizar();
+    expect(t.texto()).toContain('Última leitura às');
+    expect(t.texto()).not.toContain('Salvo');
+  });
 
-      expect(screen.getByText('Cabeca')).toBeTruthy();
-      expect(screen.getByText('Torso')).toBeTruthy();
-    });
+  it('Enter no diálogo aberto com os dois botões não aplica nada', async () => {
+    const t = await montar();
+    t.clicar('Outro valor de vida');
+    t.component['valor'].set(3);
+    t.atualizar();
+    fireEvent.keyDown(document.querySelector('#sessao-valor')!, { key: 'Enter' });
+    t.atualizar();
+    expect(t.component['dialogo']()).not.toBeNull();
+    expect(t.component['fila']()!.pendentes()).toBe(0);
+  });
 
-    it('NAO deve exibir secao de membros quando lista esta vazia', async () => {
-      await renderComponent({ membros: [] });
+  it('QA-63: restaurar pede confirmação; cancelar não chama a API', async () => {
+    const t = await montar({ isMestre: true, inicial: estado({ vidaAtual: 5 }) });
+    const servico = t.fixture.debugElement.injector.get(ConfirmationService);
+    let pergunta!: Confirmation;
+    vi.spyOn(servico, 'confirm').mockImplementation((c) => { pergunta = c; return servico; });
 
-      expect(screen.queryByText('Membros do Corpo')).toBeNull();
-    });
+    t.clicar('Restaurar tudo');
+    expect(pergunta.message).toBe('Restaurar vida, essência e membros de Aria ao máximo?');
+    http.expectNone(URL_ACOES);
+    pergunta.accept!();
+    expect(t.enviado(estado())).toEqual([{ tipo: 'RESTAURAR' }]);
+  });
+
+  it('restaurar é reversível: sem cor de aviso no botão nem de perigo na barra', async () => {
+    const t = await montar({ isMestre: true });
+    expect(screen.getByRole('button', { name: 'Restaurar tudo' }).className).not.toContain('p-button-warn');
+    expect(t.component['mais']().find((a) => a.id === 'restaurar')?.perigo).toBeFalsy();
+  });
+
+  it('jogador não vê "Restaurar tudo"', async () => {
+    await montar();
+    expect(screen.queryByRole('button', { name: 'Restaurar tudo' })).toBeNull();
+  });
+
+  it('ficha morta: números sem botões e sem barra', async () => {
+    const t = await montar({ status: 'MORTA', celular: true, inicial: estado({ podeEditar: false }) });
+    expect(t.texto()).toContain('18 / 18');
+    expect(screen.queryByRole('button', { name: 'Perder 1 de vida' })).toBeNull();
+    expect(screen.queryByTestId('barra')).toBeNull();
+  });
+
+  it('no celular a barra leva dano, cura e essência; o "Outro" sai dos cartões', async () => {
+    const t = await montar({ celular: true, isMestre: true });
+    for (const nome of ['Aplicar dano', 'Curar', 'Gastar essência', 'Recuperar essência', 'Restaurar tudo']) {
+      expect(screen.getByRole('button', { name: nome })).toBeTruthy();
+    }
+    expect(screen.queryByRole('button', { name: 'Outro valor de vida' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Outro valor de essência' })).toBeNull();
+    t.clicar('Aplicar dano');
+    expect(t.component['dialogo']()).toEqual({ recurso: 'vida', modo: 'tirar' });
+    expect(document.body.textContent).toContain('Onde?');
+  });
+
+  it('"Para rolar" vem aberto, antes dos membros, e o ímpeto só ao abrir', async () => {
+    const t = await montar();
+    const titulos = Array.from(t.container.querySelectorAll('h3')).map((h) => h.textContent?.trim());
+    expect(titulos.indexOf('Para rolar')).toBeGreaterThan(-1);
+    expect(titulos.indexOf('Para rolar')).toBeLessThan(titulos.indexOf('Membros do corpo'));
+    expect(t.texto()).toContain('+6BBA');
+    expect(atributos).not.toHaveBeenCalled();
+    t.clicar('Ímpetos');
+    expect(atributos).toHaveBeenCalledTimes(1);
+    expect(t.texto()).toContain('Força (FOR)');
+    expect(t.texto()).toContain('2,5');
+  });
+
+  it('(M4) o campo "Quanto" para em 100000', async () => {
+    const t = await montar();
+    t.clicar('Outro valor de vida');
+    expect(document.querySelector('#sessao-valor')!.getAttribute('aria-valuemax')).toBe('100000');
+  });
+
+  it('(B4) resposta da ficha antiga não marca a nova como lida', async () => {
+    const t = await montar();
+    t.component['abrir'](7);
+    t.component['ciclo']();
+    const antiga = http.expectOne(URL_FICHA);
+    http.match(URL_ESTADO).forEach((r) => r.flush(estado()));
+    t.component['abrir'](8);
+    antiga.flush({ id: 7, jogoId: 1, status: 'ATIVA', jogadorId: 3 });
+    http.match(URL_REGRAS);
+    expect(() => t.component['ciclo']()).not.toThrow();
+    http.expectOne('/api/v1/fichas/8');
+  });
+
+  it('(B7) restaurar confirmado vale para a ficha que abriu a pergunta', async () => {
+    const t = await montar({ isMestre: true, inicial: estado({ vidaAtual: 5 }) });
+    const servico = t.fixture.debugElement.injector.get(ConfirmationService);
+    let pergunta!: Confirmation;
+    vi.spyOn(servico, 'confirm').mockImplementation((c) => { pergunta = c; return servico; });
+    t.clicar('Restaurar tudo');
+    t.component['abrir'](8);
+    pergunta.accept!();
+    http.expectOne(URL_ACOES);
+    http.expectNone('/api/v1/fichas/8/sessao/acoes');
   });
 });

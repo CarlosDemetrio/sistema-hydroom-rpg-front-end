@@ -972,6 +972,20 @@ describe('EfeitoFormComponent', () => {
       expect(comp.calcularPreview()).toBe(4 - 2);
     });
 
+    it('com campo faltando, "Salvar efeito" fica ligado, não envia e diz o que falta', async () => {
+      const { fixture } = await renderEfeitoForm();
+      const comp = fixture.componentInstance;
+      const salvo = vi.fn();
+      comp.efeitoSalvo.subscribe(salvo);
+
+      selecionarTipo(comp, 'BONUS_ATRIBUTO');
+      comp.salvar();
+
+      expect(salvo).not.toHaveBeenCalled();
+      expect(comp.tentouSubmeter()).toBe(true);
+      expect(comp.oQueFalta()).toBe('Escolha o atributo que recebe o bônus.');
+    });
+
     it('não leva valor digitado para o efeito de dado', async () => {
       const { fixture } = await renderEfeitoForm();
       const comp = fixture.componentInstance;

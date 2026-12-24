@@ -192,6 +192,25 @@ export function custoVantagem(p: {
   return soma;
 }
 
+/**
+ * Vida atual depois de gravar, como o vidaAtualAposGravar do back: valor informado é o final (até o
+ * total); sem ele, o dano novo sai da vida atual (negativo devolve), entre zero e o total.
+ */
+export function vidaAtualAposGravar(p: {
+  vidaTotal: number;
+  vidaAtual: number;
+  informada: number | null;
+  danoNovo: number;
+}): number {
+  if (p.informada !== null) return Math.min(p.informada, p.vidaTotal);
+  return Math.max(0, Math.min(p.vidaTotal, p.vidaAtual - p.danoNovo));
+}
+
+/** Membro perdido: tem vida e o dano chegou nela */
+export function membroPerdido(vida: number, dano: number): boolean {
+  return vida > 0 && dano >= vida;
+}
+
 /** Vida ou essência atual depois que o total muda, como o ajustarAtual do back. */
 function ajustarAtual(rascunho: boolean, atual: number, antes: number, depois: number): number {
   if (!rascunho) return Math.min(atual, depois);
@@ -250,7 +269,7 @@ export function aplicarDistribuicao(
       vida = vidaDoMembro(vidaTotalNova, porcentagem, extra);
     }
     const membro = { ...m, vida };
-    if (m.danoRecebido !== undefined) membro.perdido = vida > 0 && m.danoRecebido >= vida;
+    if (m.danoRecebido !== undefined) membro.perdido = membroPerdido(vida, m.danoRecebido);
     return membro;
   });
 

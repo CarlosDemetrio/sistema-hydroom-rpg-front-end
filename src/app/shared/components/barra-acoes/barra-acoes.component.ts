@@ -110,6 +110,8 @@ function abreTeclado(alvo: EventTarget | null): boolean {
 
     .botoes {
       display: flex;
+      /* sem espaço para os dois numa linha, empilha em vez de quebrar o texto */
+      flex-wrap: wrap;
       gap: 8px;
     }
 
@@ -120,11 +122,11 @@ function abreTeclado(alvo: EventTarget | null): boolean {
     }
 
     .principal {
-      flex: 1 1 0;
+      flex: 999 1 auto;
     }
 
     .secundaria {
-      flex: 0 1 auto;
+      flex: 1 1 auto;
     }
 
     .mais {

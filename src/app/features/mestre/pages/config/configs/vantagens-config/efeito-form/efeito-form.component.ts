@@ -356,7 +356,7 @@ interface EfeitoFormState {
                 <div class="flex align-items-center gap-2">
                   <p-tag
                     [value]="opt.tipo === 'atributo' ? 'ATR' : 'BÔN'"
-                    [severity]="opt.tipo === 'atributo' ? 'info' : 'warn'"
+                    severity="secondary"
                     styleClass="text-xs"
                   />
                   <span>{{ opt.nome }}</span>
@@ -369,7 +369,7 @@ interface EfeitoFormState {
                 <div class="flex align-items-center gap-2">
                   <p-tag
                     [value]="opt.tipo === 'atributo' ? 'ATR' : 'BÔN'"
-                    [severity]="opt.tipo === 'atributo' ? 'info' : 'warn'"
+                    severity="secondary"
                     styleClass="text-xs"
                   />
                   <span>{{ opt.nome }}</span>
@@ -423,6 +423,10 @@ interface EfeitoFormState {
 
       }
 
+      @if (tentouSubmeter() && !podeSubmeter()) {
+        <small class="text-red-500" role="alert">{{ oQueFalta() }}</small>
+      }
+
       <!-- Ações -->
       <div class="flex flex-column-reverse sm:flex-row sm:justify-content-end gap-2 pt-2">
         <p-button
@@ -437,7 +441,7 @@ interface EfeitoFormState {
           label="Salvar efeito"
           icon="pi pi-check"
           [loading]="salvando()"
-          [disabled]="!podeSubmeter() || salvando()"
+          [disabled]="salvando()"
           (onClick)="salvar()"
         />
       </div>
@@ -594,6 +598,20 @@ export class EfeitoFormComponent {
       if (!this.form.formulaCustomizada.trim()) return false;
     }
     return true;
+  }
+
+  /** Primeiro campo que impede salvar, por escrito */
+  oQueFalta(): string {
+    const tipo = this.tipoSelecionado();
+    if (!tipo) return 'Escolha o tipo de efeito.';
+    if (tipo === 'BONUS_ATRIBUTO' && !this.form.atributoAlvoId) return 'Escolha o atributo que recebe o bônus.';
+    if (tipo === 'BONUS_APTIDAO' && !this.form.aptidaoAlvoId) return 'Escolha a aptidão que recebe o bônus.';
+    if (tipo === 'BONUS_DERIVADO' && !this.form.bonusAlvoId) return 'Escolha o bônus calculado.';
+    if (tipo === 'BONUS_VIDA_MEMBRO' && !this.form.membroAlvoId) return 'Escolha o membro do corpo.';
+    if (tipo === 'FORMULA_CUSTOMIZADA') {
+      return this.form.campoAlvoFormula ? 'Escreva a fórmula.' : 'Escolha o campo que a fórmula altera.';
+    }
+    return 'Informe o valor fixo ou o valor por nível.';
   }
 
   // ============================================================

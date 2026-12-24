@@ -6,7 +6,6 @@ import { RouterLink } from '@angular/router';
 import { forkJoin, tap } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { Dialog, DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -43,7 +42,6 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
     FormsModule,
     ReactiveFormsModule,
     ButtonModule,
-    CardModule,
     ConfirmDialogModule,
     DialogModule,
     InputNumberModule,
@@ -77,7 +75,6 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
     }
   `,
   template: `
-    <p-card class="card-rpg card-rpg--accented">
 
       @if (!hasGame()) {
         <p-message severity="warn" styleClass="mb-3 w-full">
@@ -101,7 +98,6 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
         (onSearch)="searchQuery.set($event)"
       />
 
-    </p-card>
 
     <!-- DIALOG -->
     <p-dialog
@@ -147,7 +143,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
               (collapsedChange)="alternarSecao('bonus', !$event)">
               <div class="flex flex-column gap-3">
                 <div class="flex align-items-center gap-1">
-                  <div class="rpg-section-title">Bônus por nível da classe</div>
+                  <div class="text-xl font-semibold">Bônus por nível da classe</div>
                   <app-ajuda chave="config.classe.bonus" />
                 </div>
 
@@ -209,7 +205,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
               (collapsedChange)="alternarSecao('aptidoes', !$event)">
               <div class="flex flex-column gap-3">
                 <div class="flex align-items-center gap-1">
-                  <div class="rpg-section-title">Aptidões com bônus de classe</div>
+                  <div class="text-xl font-semibold">Aptidões com bônus de classe</div>
                   <app-ajuda chave="config.classe.aptidoes" />
                 </div>
 
@@ -259,7 +255,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
             <p-fieldset [toggleable]="true" [legend]="legendaPontos()" [collapsed]="!aberta('pontos')"
               (collapsedChange)="alternarSecao('pontos', !$event)">
               <div class="flex align-items-center gap-1">
-                <div class="rpg-section-title">Pontos extras por nível</div>
+                <div class="text-xl font-semibold">Pontos extras por nível</div>
                 <app-ajuda chave="config.classe.pontos" />
               </div>
               <app-pontos-nivel [pontos]="pontosConfig()" [carregando]="carregandoPontos()" [erro]="erroPontos()"
@@ -270,7 +266,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
               (collapsedChange)="alternarSecao('vantagens', !$event)">
               <div class="flex flex-column gap-3">
                 <div class="flex align-items-center gap-1">
-                  <div class="rpg-section-title">Vantagens concedidas por nível</div>
+                  <div class="text-xl font-semibold">Vantagens concedidas por nível</div>
                   <app-ajuda chave="config.classe.vantagens" />
                 </div>
                 <small class="text-color-secondary">
@@ -623,6 +619,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Fechar e descartar',
       rejectLabel: 'Voltar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.closeDrawer(),
     });
   }
@@ -864,6 +861,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, remover',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => {
         const classeId = this.selectedClasse()?.id;
         if (!classeId) return;
@@ -914,6 +912,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, remover',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => {
         const classeId = this.selectedClasse()?.id;
         if (!classeId) return;
@@ -940,6 +939,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, remover',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept,
     });
   }
@@ -964,6 +964,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, excluir',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.delete(id),
     });
   }

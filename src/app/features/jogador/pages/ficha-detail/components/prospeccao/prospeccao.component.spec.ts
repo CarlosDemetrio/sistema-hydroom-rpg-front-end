@@ -1,640 +1,316 @@
 /**
- * ProspeccaoComponent — Spec
- *
- * NOTA JIT (Armadilha 1): input.required() em ngOnInit() dispara NG0950 em JIT
- * porque Zone.js executa ngOnInit antes dos inputs serem atribuidos.
- * Solucao: detectChangesOnRender: false + setSignalInput() antes de detectChanges().
- *
- * Foco dos testes:
- * - Renderizacao inicial: tabela de usos, estado vazio, loading
- * - Fluxo Mestre: botao "Conceder Dado" visivel, dialogo, confirmar/reverter usos
- * - Fluxo Jogador: selector de dado visivel, botao usar desabilitado sem selecao
- * - Helpers de template: labelStatus, severityStatus
- * - Chamadas HTTP: listarUsos, conceder, confirmar, reverter, usar
+ * Dados de prospecção na aba Sessão. Os inputs são atribuídos direto no sinal porque o
+ * Vitest (JIT) não liga input() pelo template.
  */
+import { Component, Input, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { render, screen } from '@testing-library/angular';
-import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
-import { of, throwError, Subject } from 'rxjs';
-import { vi, describe, it, expect, afterEach } from 'vitest';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { MessageService } from 'primeng/api';
+import { provideRouter, Router } from '@angular/router';
+import { fireEvent, render, screen } from '@testing-library/angular';
+import { Confirmation, ConfirmationService } from 'primeng/api';
+import { Observable, Subject, of, throwError } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ProspeccaoComponent } from './prospeccao.component';
-import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
-import { ConfigApiService } from '@core/services/api/config-api.service';
-import { AuthService } from '@services/auth.service';
 import { ProspeccaoUsoResponse } from '@core/models/ficha.model';
-import { DadoProspeccaoConfig } from '@core/models/config.models';
+import { ConfigApiService } from '@core/services/api/config-api.service';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
+import { ProspeccaoApiService, ProspeccaoSaldo } from '@core/services/api/prospeccao.api.service';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { ToastService } from '@services/toast.service';
+import { ProspeccaoComponent } from './prospeccao.component';
 
-// ============================================================
-// Helper JIT (Armadilha 1 — input.required())
-// ============================================================
-
-function setSignalInput<T>(component: unknown, inputName: string, value: T): void {
-  const signalFn = (component as Record<string, unknown>)[inputName];
-  if (signalFn && (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol]) {
-    const node = (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol] as {
-      applyValueToInputSignal: (node: unknown, v: T) => void;
-    };
-    node.applyValueToInputSignal(node, value);
-  }
+@Component({ selector: 'app-ajuda', standalone: true, template: '' })
+class AjudaDubleComponent {
+  @Input() chave = '';
+  @Input() valores: unknown;
 }
 
-// ============================================================
-// Dados de teste
-// ============================================================
-
-const usosPendentes: ProspeccaoUsoResponse[] = [
-  {
-    usoId: 1,
-    dadoNome: 'D6',
-    dadoProspeccaoConfigId: 10,
-    fichaId: 3,
-    personagemNome: 'Aldric',
-    status: 'PENDENTE',
-    criadoEm: '2026-04-01T10:00:00',
-  },
-];
-
-const usosConfirmados: ProspeccaoUsoResponse[] = [
-  {
-    usoId: 2,
-    dadoNome: 'D8',
-    dadoProspeccaoConfigId: 11,
-    fichaId: 3,
-    personagemNome: 'Aldric',
-    status: 'CONFIRMADO',
-    criadoEm: '2026-04-02T12:00:00',
-  },
-];
-
-const usosVariados: ProspeccaoUsoResponse[] = [...usosPendentes, ...usosConfirmados];
-
-const dadoD6: DadoProspeccaoConfig = {
-  id: 10,
-  jogoId: 5,
-  nome: 'D6',
-  descricao: 'Dado de seis faces',
-  numeroFaces: 6,
-  ordemExibicao: 1,
-  dataCriacao: '2026-01-01T00:00:00',
-  dataUltimaAtualizacao: '2026-01-01T00:00:00',
-};
-
-const dadosConfig: DadoProspeccaoConfig[] = [dadoD6];
-
-const fichaResumoMock = {
-  id: 3,
-  nome: 'Aldric',
-  nivel: 5,
-  xp: 1000,
-  racaNome: 'Humano',
-  classeNome: 'Guerreiro',
-  atributosTotais: {},
-  bonusTotais: {},
-  vidaAtual: 100,
-  vidaTotal: 100,
-  essenciaAtual: 50,
-  essenciaTotal: 50,
-  ameacaTotal: 10,
-  pontosAtributoDisponiveis: 2,
-  pontosAptidaoDisponiveis: 1,
-  pontosVantagemDisponiveis: 3,
-};
-
-// ============================================================
-// Mock factories
-// ============================================================
-
-function criarProspeccaoApiMock(overrides: Record<string, unknown> = {}) {
-  return {
-    listarUsos: vi.fn().mockReturnValue(of(usosVariados)),
-    conceder: vi.fn().mockReturnValue(of(fichaResumoMock)),
-    usar: vi.fn().mockReturnValue(of(usosPendentes[0])),
-    confirmar: vi.fn().mockReturnValue(of({ ...usosPendentes[0], status: 'CONFIRMADO' })),
-    reverter: vi.fn().mockReturnValue(of({ ...usosPendentes[0], status: 'REVERTIDO' })),
-    listarPendentesJogo: vi.fn().mockReturnValue(of(usosPendentes)),
-    ...overrides,
-  };
+function setSignalInput(component: unknown, nome: string, valor: unknown): void {
+  const sinal = (component as Record<string, Record<symbol, unknown>>)[nome];
+  const node = sinal[SIGNAL_SYM as symbol] as { applyValueToInputSignal: (n: unknown, v: unknown) => void };
+  node.applyValueToInputSignal(node, valor);
 }
 
-function criarConfigApiMock() {
-  return {
-    listDadosProspeccao: vi.fn().mockReturnValue(of(dadosConfig)),
-  };
-}
+const d6 = (quantidade: number): ProspeccaoSaldo =>
+  ({ dadoProspeccaoConfigId: 10, dadoNome: 'Dado de sorte', numeroFaces: 6, quantidade });
+const d20 = (quantidade: number): ProspeccaoSaldo =>
+  ({ dadoProspeccaoConfigId: 11, dadoNome: 'D20', numeroFaces: 20, quantidade });
 
-function criarAuthServiceMock(isMestre = false) {
-  return {
-    isMestre: vi.fn().mockReturnValue(isMestre),
-    currentUser: vi.fn().mockReturnValue({ id: '99', role: isMestre ? 'MESTRE' : 'JOGADOR' }),
-  };
-}
+const uso = (p: Partial<ProspeccaoUsoResponse> = {}): ProspeccaoUsoResponse => ({
+  usoId: 1, dadoNome: 'Dado de sorte', dadoProspeccaoConfigId: 10, fichaId: 3, personagemNome: 'Aldric',
+  status: 'PENDENTE', criadoEm: '2026-12-24T21:10:00', ...p,
+});
 
-// ============================================================
-// Helper de render (JIT-safe)
-// ============================================================
-
-type RenderOptions = {
-  fichaId?: number;
-  jogoId?: number;
+interface Opcoes {
   isMestre?: boolean;
-  prospeccaoApiOverride?: Record<string, unknown>;
-};
-
-async function renderComponent(opts: RenderOptions = {}) {
-  const {
-    fichaId = 3,
-    jogoId = 5,
-    isMestre = false,
-    prospeccaoApiOverride = {},
-  } = opts;
-
-  const prospeccaoApi = criarProspeccaoApiMock(prospeccaoApiOverride);
-  const configApi = criarConfigApiMock();
-  const authService = criarAuthServiceMock(isMestre);
-
-  const result = await render(ProspeccaoComponent, {
-    schemas: [NO_ERRORS_SCHEMA],
-    detectChangesOnRender: false,
-    providers: [
-      MessageService,
-      { provide: ProspeccaoApiService, useValue: prospeccaoApi },
-      { provide: ConfigApiService, useValue: configApi },
-      { provide: AuthService, useValue: authService },
-    ],
-  });
-
-  const component = result.fixture.componentInstance;
-
-  // Atribuir inputs ANTES de detectChanges (fix JIT NG0950)
-  setSignalInput(component, 'fichaId', fichaId);
-  setSignalInput(component, 'jogoId', jogoId);
-
-  result.fixture.detectChanges();
-  await result.fixture.whenStable();
-
-  return { ...result, component, prospeccaoApi, configApi, authService };
+  saldo?: ProspeccaoSaldo[] | Observable<ProspeccaoSaldo[]>;
+  usos?: ProspeccaoUsoResponse[];
+  dadosDoJogo?: object[];
 }
-
-// ============================================================
-// Testes
-// ============================================================
 
 describe('ProspeccaoComponent', () => {
+  const toast = { info: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() };
+  const api = {
+    listarSaldo: vi.fn(), listarUsos: vi.fn(), conceder: vi.fn(), usar: vi.fn(),
+    confirmar: vi.fn(), reverter: vi.fn(),
+  };
+  const config = { listDadosProspeccao: vi.fn() };
+
+  function rede(online: boolean): void {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
+    window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+  }
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
 
   afterEach(() => {
     TestBed.resetTestingModule();
+    rede(true);
   });
 
-  // ----------------------------------------------------------
-  // Renderizacao inicial
-  // ----------------------------------------------------------
+  async function montar(opcoes: Opcoes = {}) {
+    const { isMestre = false, saldo = [d6(2)], usos = [], dadosDoJogo = [{ id: 10, nome: 'Dado de sorte' }] } = opcoes;
+    api.listarSaldo.mockReturnValue(Array.isArray(saldo) ? of(saldo) : saldo);
+    api.listarUsos.mockReturnValue(of(usos));
+    config.listDadosProspeccao.mockReturnValue(of(dadosDoJogo));
 
-  describe('renderizacao inicial', () => {
-    it('chama listarUsos ao inicializar', async () => {
-      const { prospeccaoApi } = await renderComponent({ fichaId: 3 });
-      expect(prospeccaoApi.listarUsos).toHaveBeenCalledWith(3);
+    const view = await render(ProspeccaoComponent, {
+      detectChangesOnRender: false,
+      providers: [
+        provideRouter([]),
+        { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: () => {} } },
+        { provide: ProspeccaoApiService, useValue: api },
+        { provide: ConfigApiService, useValue: config },
+        { provide: ToastService, useValue: toast },
+        { provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } },
+      ],
+      configureTestBed: (tb) => {
+        tb.overrideComponent(ProspeccaoComponent, {
+          remove: { imports: [AjudaComponent] },
+          add: { imports: [AjudaDubleComponent] },
+        });
+      },
     });
+    const component = view.fixture.componentInstance;
+    setSignalInput(component, 'fichaId', 3);
+    setSignalInput(component, 'jogoId', 5);
+    setSignalInput(component, 'isMestre', isMestre);
+    const atualizar = () => view.fixture.detectChanges();
+    atualizar();
 
-    it('chama listDadosProspeccao com jogoId correto apos carregar usos', async () => {
-      const { configApi } = await renderComponent({ jogoId: 5 });
-      expect(configApi.listDadosProspeccao).toHaveBeenCalledWith(5);
-    });
+    const pergunta: { atual?: Confirmation } = {};
+    const confirmacao = view.fixture.debugElement.injector.get(ConfirmationService);
+    vi.spyOn(confirmacao, 'confirm').mockImplementation((c) => { pergunta.atual = c; return confirmacao; });
 
-    it('exibe nomes dos dados nos usos carregados', async () => {
-      const { fixture } = await renderComponent();
-      const content = fixture.nativeElement.textContent as string;
-      expect(content).toContain('D6');
-      expect(content).toContain('D8');
-    });
+    const texto = () => (view.container.textContent ?? '').replace(/\s+/g, ' ');
+    const botao = (nome: string | RegExp) => screen.getByRole('button', { name: nome }) as HTMLButtonElement;
+    const clicar = (nome: string | RegExp) => { fireEvent.click(botao(nome)); atualizar(); };
+    return { ...view, component, atualizar, texto, botao, clicar, pergunta };
+  }
 
-    it('exibe skeleton durante o carregamento', async () => {
-      // Subject que nunca emite — simula requisicao pendente
-      const pendente$ = new Subject<ProspeccaoUsoResponse[]>();
-      const slowApi = criarProspeccaoApiMock({
-        listarUsos: vi.fn().mockReturnValue(pendente$.asObservable()),
-      });
-
-      const result = await render(ProspeccaoComponent, {
-        schemas: [NO_ERRORS_SCHEMA],
-        detectChangesOnRender: false,
-        providers: [
-          MessageService,
-          { provide: ProspeccaoApiService, useValue: slowApi },
-          { provide: ConfigApiService, useValue: criarConfigApiMock() },
-          { provide: AuthService, useValue: criarAuthServiceMock() },
-        ],
-      });
-
-      setSignalInput(result.fixture.componentInstance, 'fichaId', 3);
-      setSignalInput(result.fixture.componentInstance, 'jogoId', 5);
-      result.fixture.detectChanges();
-
-      // Enquanto pendente$, carregando=true e skeleton deve aparecer
-      const comp = result.fixture.componentInstance as unknown as { carregando: () => boolean };
-      expect(comp.carregando()).toBe(true);
-
-      const skeleton = result.fixture.nativeElement.querySelector('p-skeleton');
-      expect(skeleton).not.toBeNull();
-    });
-
-    it('exibe mensagem de estado vazio quando nao ha usos', async () => {
-      await renderComponent({
-        prospeccaoApiOverride: {
-          listarUsos: vi.fn().mockReturnValue(of([])),
-        },
-      });
-      // Mensagem de estado vazio deve estar presente
-      const textos = screen.getAllByRole('status');
-      expect(textos.length).toBeGreaterThan(0);
-    });
+  it('mostra quanto há de cada dado; o jogador não vê o zerado', async () => {
+    const t = await montar({ saldo: [d6(2), d20(0)] });
+    expect(api.listarSaldo).toHaveBeenCalledWith(3);
+    expect(t.texto()).toContain('Dado de sorte');
+    expect(t.texto()).toContain('d6');
+    expect(t.texto()).toContain('2 disponíveis');
+    expect(t.texto()).not.toContain('D20');
   });
 
-  // ----------------------------------------------------------
-  // Fluxo Mestre
-  // ----------------------------------------------------------
-
-  describe('fluxo Mestre', () => {
-    it('exibe botao "Conceder Dado" quando e Mestre', async () => {
-      await renderComponent({ isMestre: true });
-      expect(screen.getByRole('button', { name: /Conceder Dado/i })).toBeTruthy();
-    });
-
-    it('nao exibe botao "Conceder Dado" quando e Jogador', async () => {
-      await renderComponent({ isMestre: false });
-      const btn = screen.queryByRole('button', { name: /Conceder Dado/i });
-      expect(btn).toBeNull();
-    });
-
-    it('abre dialog de conceder ao clicar no botao', async () => {
-      const { component, fixture } = await renderComponent({ isMestre: true });
-
-      const comp = component as unknown as {
-        abrirDialogConceder: () => void;
-        showDialogConceder: () => boolean;
-      };
-
-      comp.abrirDialogConceder();
-      fixture.detectChanges();
-
-      expect(comp.showDialogConceder()).toBe(true);
-    });
-
-    it('chama conceder com dados corretos ao executar', async () => {
-      const { component, fixture, prospeccaoApi } = await renderComponent({ isMestre: true });
-
-      const comp = component as unknown as {
-        dadoConcederSelecionadoId: { set: (v: number) => void };
-        quantidadeConceder: { set: (v: number) => void };
-        executarConceder: () => void;
-      };
-
-      comp.dadoConcederSelecionadoId.set(10);
-      comp.quantidadeConceder.set(3);
-      comp.executarConceder();
-
-      await fixture.whenStable();
-
-      expect(prospeccaoApi.conceder).toHaveBeenCalledWith(3, {
-        dadoProspeccaoConfigId: 10,
-        quantidade: 3,
-      });
-    });
-
-    it('chama confirmar com fichaId e usoId corretos', async () => {
-      const { component, fixture, prospeccaoApi } = await renderComponent({ isMestre: true });
-
-      const comp = component as unknown as {
-        confirmarUsoMestre: (uso: ProspeccaoUsoResponse) => void;
-      };
-
-      comp.confirmarUsoMestre(usosPendentes[0]);
-      await fixture.whenStable();
-
-      expect(prospeccaoApi.confirmar).toHaveBeenCalledWith(3, 1);
-    });
-
-    it('chama reverter com fichaId e usoId corretos', async () => {
-      const { component, fixture, prospeccaoApi } = await renderComponent({ isMestre: true });
-
-      const comp = component as unknown as {
-        reverterUsoMestre: (uso: ProspeccaoUsoResponse) => void;
-      };
-
-      comp.reverterUsoMestre(usosPendentes[0]);
-      await fixture.whenStable();
-
-      expect(prospeccaoApi.reverter).toHaveBeenCalledWith(3, 1);
-    });
-
-    it('atualiza status do uso ao confirmar com sucesso', async () => {
-      const { component, fixture } = await renderComponent({ isMestre: true });
-
-      const comp = component as unknown as {
-        confirmarUsoMestre: (uso: ProspeccaoUsoResponse) => void;
-        usos: () => ProspeccaoUsoResponse[];
-      };
-
-      comp.confirmarUsoMestre(usosPendentes[0]);
-      await fixture.whenStable();
-
-      const usoAtualizado = comp.usos().find(u => u.usoId === 1);
-      expect(usoAtualizado?.status).toBe('CONFIRMADO');
-    });
-
-    it('atualiza status do uso ao reverter com sucesso', async () => {
-      const { component, fixture } = await renderComponent({ isMestre: true });
-
-      const comp = component as unknown as {
-        reverterUsoMestre: (uso: ProspeccaoUsoResponse) => void;
-        usos: () => ProspeccaoUsoResponse[];
-      };
-
-      comp.reverterUsoMestre(usosPendentes[0]);
-      await fixture.whenStable();
-
-      const usoAtualizado = comp.usos().find(u => u.usoId === 1);
-      expect(usoAtualizado?.status).toBe('REVERTIDO');
-    });
-
-    it('reseta confirmandoId quando confirmar falha', async () => {
-      const { component, fixture } = await renderComponent({
-        isMestre: true,
-        prospeccaoApiOverride: {
-          confirmar: vi.fn().mockReturnValue(throwError(() => new Error('HTTP 500'))),
-        },
-      });
-
-      const comp = component as unknown as {
-        confirmarUsoMestre: (uso: ProspeccaoUsoResponse) => void;
-        confirmandoId: () => number | null;
-      };
-
-      comp.confirmarUsoMestre(usosPendentes[0]);
-      await fixture.whenStable();
-
-      expect(comp.confirmandoId()).toBeNull();
-    });
-
-    it('calcula totalPendentes corretamente', async () => {
-      const { component } = await renderComponent({ isMestre: true });
-
-      const comp = component as unknown as {
-        totalPendentes: () => number;
-      };
-
-      // usosVariados tem 1 pendente e 1 confirmado
-      expect(comp.totalPendentes()).toBe(1);
-    });
+  it('o Mestre vê também o zerado, sem "Usar" nele', async () => {
+    const t = await montar({ isMestre: true, saldo: [d6(1), d20(0)] });
+    expect(t.texto()).toContain('1 disponível');
+    expect(t.texto()).toContain('D20');
+    expect(screen.getAllByRole('button', { name: /^Usar/ })).toHaveLength(1);
   });
 
-  // ----------------------------------------------------------
-  // Fluxo Jogador
-  // ----------------------------------------------------------
-
-  describe('fluxo Jogador', () => {
-    it('nao exibe botao "Conceder Dado" para Jogador', async () => {
-      await renderComponent({ isMestre: false });
-      const btn = screen.queryByRole('button', { name: /Conceder Dado/i });
-      expect(btn).toBeNull();
-    });
-
-    it('exibe selector de dado quando ha dados disponiveis (Jogador)', async () => {
-      const { fixture } = await renderComponent({ isMestre: false });
-      const select = fixture.nativeElement.querySelector('p-select');
-      expect(select).not.toBeNull();
-    });
-
-    it('confirmarUso abre dialog de confirmacao quando dado esta selecionado', async () => {
-      const { component, fixture } = await renderComponent({ isMestre: false });
-
-      const comp = component as unknown as {
-        dadoSelecionadoId: { set: (v: number) => void };
-        confirmarUso: () => void;
-        showDialogConfirmacaoUso: () => boolean;
-      };
-
-      comp.dadoSelecionadoId.set(10);
-      comp.confirmarUso();
-      fixture.detectChanges();
-
-      expect(comp.showDialogConfirmacaoUso()).toBe(true);
-    });
-
-    it('confirmarUso nao abre dialog quando nenhum dado esta selecionado', async () => {
-      const { component, fixture } = await renderComponent({ isMestre: false });
-
-      const comp = component as unknown as {
-        confirmarUso: () => void;
-        showDialogConfirmacaoUso: () => boolean;
-      };
-
-      comp.confirmarUso();
-      fixture.detectChanges();
-
-      expect(comp.showDialogConfirmacaoUso()).toBe(false);
-    });
-
-    it('chama usar API com dadoProspeccaoConfigId correto', async () => {
-      const { component, fixture, prospeccaoApi } = await renderComponent({ isMestre: false });
-
-      const comp = component as unknown as {
-        dadoSelecionadoId: { set: (v: number) => void };
-        executarUso: () => void;
-      };
-
-      comp.dadoSelecionadoId.set(10);
-      comp.executarUso();
-      await fixture.whenStable();
-
-      expect(prospeccaoApi.usar).toHaveBeenCalledWith(3, { dadoProspeccaoConfigId: 10 });
-    });
-
-    it('adiciona novo uso ao inicio da lista apos usar com sucesso', async () => {
-      const { component, fixture } = await renderComponent({ isMestre: false });
-
-      const comp = component as unknown as {
-        dadoSelecionadoId: { set: (v: number) => void };
-        executarUso: () => void;
-        usos: () => ProspeccaoUsoResponse[];
-      };
-
-      const qtdAntes = comp.usos().length;
-      comp.dadoSelecionadoId.set(10);
-      comp.executarUso();
-      await fixture.whenStable();
-
-      // novo uso foi adicionado no inicio
-      expect(comp.usos().length).toBe(qtdAntes + 1);
-    });
-
-    it('reseta usando=false e fecha dialog apos usar com sucesso', async () => {
-      const { component, fixture } = await renderComponent({ isMestre: false });
-
-      const comp = component as unknown as {
-        dadoSelecionadoId: { set: (v: number) => void };
-        executarUso: () => void;
-        usando: () => boolean;
-        showDialogConfirmacaoUso: () => boolean;
-      };
-
-      comp.dadoSelecionadoId.set(10);
-      comp.executarUso();
-      await fixture.whenStable();
-
-      expect(comp.usando()).toBe(false);
-      expect(comp.showDialogConfirmacaoUso()).toBe(false);
-    });
-
-    it('reseta usando=false quando usar falha', async () => {
-      const { component, fixture } = await renderComponent({
-        isMestre: false,
-        prospeccaoApiOverride: {
-          usar: vi.fn().mockReturnValue(throwError(() => new Error('HTTP 422'))),
-        },
-      });
-
-      const comp = component as unknown as {
-        dadoSelecionadoId: { set: (v: number) => void };
-        executarUso: () => void;
-        usando: () => boolean;
-      };
-
-      comp.dadoSelecionadoId.set(10);
-      comp.executarUso();
-      await fixture.whenStable();
-
-      expect(comp.usando()).toBe(false);
-    });
-
-    it('dadoParaUso retorna o dado correto quando selecionado', async () => {
-      const { component, fixture } = await renderComponent({ isMestre: false });
-
-      const comp = component as unknown as {
-        dadoSelecionadoId: { set: (v: number) => void };
-        dadoParaUso: () => DadoProspeccaoConfig | null;
-      };
-
-      comp.dadoSelecionadoId.set(10);
-      fixture.detectChanges();
-
-      expect(comp.dadoParaUso()?.nome).toBe('D6');
-    });
-
-    it('dadoParaUso retorna null quando nenhum dado selecionado', async () => {
-      const { component } = await renderComponent({ isMestre: false });
-
-      const comp = component as unknown as {
-        dadoParaUso: () => DadoProspeccaoConfig | null;
-      };
-
-      expect(comp.dadoParaUso()).toBeNull();
-    });
+  it('jogador sem nenhum dado: explica quem concede', async () => {
+    const t = await montar({ saldo: [d6(0)] });
+    expect(t.texto()).toContain('Você não tem dados. O Mestre concede durante a sessão.');
+    expect(screen.queryByRole('button', { name: /Conceder/ })).toBeNull();
   });
 
-  // ----------------------------------------------------------
-  // Helpers de template
-  // ----------------------------------------------------------
-
-  describe('helpers de template', () => {
-    it('labelStatus retorna "Pendente" para PENDENTE', async () => {
-      const { component } = await renderComponent();
-      const comp = component as unknown as {
-        labelStatus: (s: string) => string;
-      };
-      expect(comp.labelStatus('PENDENTE')).toBe('Pendente');
-    });
-
-    it('labelStatus retorna "Confirmado" para CONFIRMADO', async () => {
-      const { component } = await renderComponent();
-      const comp = component as unknown as {
-        labelStatus: (s: string) => string;
-      };
-      expect(comp.labelStatus('CONFIRMADO')).toBe('Confirmado');
-    });
-
-    it('labelStatus retorna "Revertido" para REVERTIDO', async () => {
-      const { component } = await renderComponent();
-      const comp = component as unknown as {
-        labelStatus: (s: string) => string;
-      };
-      expect(comp.labelStatus('REVERTIDO')).toBe('Revertido');
-    });
-
-    it('severityStatus retorna "warn" para PENDENTE', async () => {
-      const { component } = await renderComponent();
-      const comp = component as unknown as {
-        severityStatus: (s: string) => string;
-      };
-      expect(comp.severityStatus('PENDENTE')).toBe('warn');
-    });
-
-    it('severityStatus retorna "success" para CONFIRMADO', async () => {
-      const { component } = await renderComponent();
-      const comp = component as unknown as {
-        severityStatus: (s: string) => string;
-      };
-      expect(comp.severityStatus('CONFIRMADO')).toBe('success');
-    });
-
-    it('severityStatus retorna "secondary" para REVERTIDO', async () => {
-      const { component } = await renderComponent();
-      const comp = component as unknown as {
-        severityStatus: (s: string) => string;
-      };
-      expect(comp.severityStatus('REVERTIDO')).toBe('secondary');
-    });
-
-    it('formatarData retorna string vazia para entrada vazia', async () => {
-      const { component } = await renderComponent();
-      const comp = component as unknown as {
-        formatarData: (s: string) => string;
-      };
-      expect(comp.formatarData('')).toBe('');
-    });
-
-    it('formatarData retorna string formatada para data valida', async () => {
-      const { component } = await renderComponent();
-      const comp = component as unknown as {
-        formatarData: (s: string) => string;
-      };
-      const resultado = comp.formatarData('2026-04-01T10:00:00');
-      expect(resultado).toContain('2026');
-      expect(resultado).toContain('04');
-    });
+  it('conceder 2 mostra "2 disponíveis" sem reabrir', async () => {
+    const t = await montar({ isMestre: true, saldo: [] });
+    api.conceder.mockReturnValue(of({}));
+    t.clicar('Conceder');
+    api.listarSaldo.mockReturnValue(of([d6(2)]));
+    t.component['dadoEscolhido'].set(10);
+    t.component['quantidade'].set(2);
+    t.atualizar();
+    t.clicar('Conceder 2');
+    expect(api.conceder).toHaveBeenCalledWith(3, { dadoProspeccaoConfigId: 10, quantidade: 2 });
+    expect(t.texto()).toContain('2 disponíveis');
+    expect(toast.success).toHaveBeenCalledTimes(1);
   });
 
-  // ----------------------------------------------------------
-  // Erros de API
-  // ----------------------------------------------------------
+  it('jogo sem dados de prospecção: diz e leva a cadastrar', async () => {
+    const t = await montar({ isMestre: true, saldo: [], dadosDoJogo: [] });
+    t.clicar('Conceder');
+    expect(document.body.textContent).toContain('Este jogo não tem dados de prospecção.');
+    expect(document.body.querySelector('a[href="/mestre/config/prospeccao"]')).not.toBeNull();
+  });
 
-  describe('tratamento de erros', () => {
-    it('exibe conteudo mesmo quando listarUsos falha (erro nao bloqueia renderizacao)', async () => {
-      const { fixture } = await renderComponent({
-        prospeccaoApiOverride: {
-          listarUsos: vi.fn().mockReturnValue(throwError(() => new Error('HTTP 500'))),
-        },
-      });
+  it('usar pede confirmação e cai para 1', async () => {
+    const t = await montar();
+    api.usar.mockReturnValue(of(uso()));
+    t.clicar('Usar Dado de sorte');
+    expect(t.pergunta.atual!.message).toBe('Usar 1 Dado de sorte? Só o Mestre pode devolver.');
+    expect(api.usar).not.toHaveBeenCalled();
 
-      await fixture.whenStable();
-      fixture.detectChanges();
+    api.listarSaldo.mockReturnValue(of([d6(1)]));
+    api.listarUsos.mockReturnValue(of([uso()]));
+    t.pergunta.atual!.accept!();
+    t.atualizar();
+    expect(api.usar).toHaveBeenCalledWith(3, { dadoProspeccaoConfigId: 10 });
+    expect(t.texto()).toContain('1 disponível');
+    expect(toast.info).toHaveBeenCalledWith('Dado de sorte usado. Aguardando o Mestre.');
+  });
 
-      // O componente nao deve estar no estado de loading
-      const comp = fixture.componentInstance as unknown as { carregando: () => boolean };
-      expect(comp.carregando()).toBe(false);
-    });
+  it('o botão "Usar" trava durante a chamada e a falha não repete o aviso', async () => {
+    const t = await montar();
+    const resposta = new Subject<ProspeccaoUsoResponse>();
+    api.usar.mockReturnValue(resposta);
+    t.clicar('Usar Dado de sorte');
+    t.pergunta.atual!.accept!();
+    t.atualizar();
+    expect(t.botao('Usar Dado de sorte').disabled).toBe(true);
+    resposta.error(new Error('recusado'));
+    t.atualizar();
+    expect(t.botao('Usar Dado de sorte').disabled).toBe(false);
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(api.listarSaldo).toHaveBeenCalledTimes(2);
+  });
 
-    it('nao chama listDadosProspeccao quando listarUsos falha', async () => {
-      const { configApi } = await renderComponent({
-        prospeccaoApiOverride: {
-          listarUsos: vi.fn().mockReturnValue(throwError(() => new Error('HTTP 500'))),
-        },
-      });
+  it('sem rede, "Usar" fica desabilitado com o motivo, e volta com a rede', async () => {
+    const t = await montar();
+    rede(false);
+    t.atualizar();
+    expect(t.botao('Usar Dado de sorte').disabled).toBe(true);
+    expect(t.texto()).toContain('Sem conexão');
+    rede(true);
+    t.atualizar();
+    expect(t.botao('Usar Dado de sorte').disabled).toBe(false);
+    expect(api.listarSaldo).toHaveBeenCalledTimes(2);
+  });
 
-      // configs nao sao carregadas quando usos falham
-      expect(configApi.listDadosProspeccao).not.toHaveBeenCalled();
-    });
+  it('o histórico escreve o estado; só o Mestre confirma ou reverte', async () => {
+    const usos = [uso(), uso({ usoId: 2, status: 'CONFIRMADO' }), uso({ usoId: 3, status: 'REVERTIDO' })];
+    const t = await montar({ usos });
+    expect(t.texto()).toContain('Histórico (3)');
+    for (const rotulo of ['Aguardando o Mestre', 'Confirmado', 'Devolvido', '24/12 21:10']) {
+      expect(t.texto()).toContain(rotulo);
+    }
+    expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reverter' })).toBeNull();
+  });
+
+  it('Mestre com pendente: histórico aberto; reverter devolve o dado na tela', async () => {
+    const t = await montar({ isMestre: true, saldo: [d6(0)], usos: [uso()] });
+    api.reverter.mockReturnValue(of(uso({ status: 'REVERTIDO' })));
+    api.listarSaldo.mockReturnValue(of([d6(1)]));
+    api.listarUsos.mockReturnValue(of([uso({ status: 'REVERTIDO' })]));
+    t.clicar('Reverter');
+    expect(api.reverter).toHaveBeenCalledWith(3, 1);
+    expect(t.texto()).toContain('1 disponível');
+    expect(t.texto()).toContain('Devolvido');
+  });
+
+  it('confirmar muda o estado do uso', async () => {
+    const t = await montar({ isMestre: true, usos: [uso()] });
+    api.confirmar.mockReturnValue(of(uso({ status: 'CONFIRMADO' })));
+    api.listarUsos.mockReturnValue(of([uso({ status: 'CONFIRMADO' })]));
+    t.clicar('Confirmar');
+    expect(api.confirmar).toHaveBeenCalledWith(3, 1);
+    expect(t.texto()).toContain('Confirmado');
+    expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull();
+  });
+
+  it('"recarregar" novo relê em silêncio, sem esqueleto', async () => {
+    const t = await montar();
+    const lenta = new Subject<ProspeccaoSaldo[]>();
+    api.listarSaldo.mockReturnValue(lenta);
+    setSignalInput(t.component, 'recarregar', 1);
+    t.atualizar();
+    expect(api.listarSaldo).toHaveBeenCalledTimes(2);
+    expect(t.texto()).toContain('2 disponíveis');
+    expect(t.container.querySelector('p-skeleton')).toBeNull();
+    lenta.next([d6(5)]);
+    lenta.complete();
+    t.atualizar();
+    expect(t.texto()).toContain('5 disponíveis');
+  });
+
+  it('relê quando o app volta à tela', async () => {
+    await montar();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(api.listarSaldo).toHaveBeenCalledTimes(2);
+  });
+
+  it('primeira leitura que falha: não diz que não há dados e oferece tentar', async () => {
+    const t = await montar({ saldo: throwError(() => new Error('rede')) });
+    expect(t.texto()).toContain('Não foi possível carregar os dados de prospecção.');
+    expect(t.texto()).not.toContain('Você não tem dados');
+    api.listarSaldo.mockReturnValue(of([d6(2)]));
+    t.clicar('Tentar novamente');
+    expect(t.texto()).toContain('2 disponíveis');
+  });
+
+  it('releitura que falha mantém o que estava na tela', async () => {
+    const t = await montar();
+    api.listarSaldo.mockReturnValue(throwError(() => new Error('rede')));
+    setSignalInput(t.component, 'recarregar', 1);
+    t.atualizar();
+    expect(t.texto()).toContain('2 disponíveis');
+  });
+
+  it('resposta atrasada da ficha anterior não aparece na atual', async () => {
+    const antiga = new Subject<ProspeccaoSaldo[]>();
+    const t = await montar({ saldo: antiga });
+    api.listarSaldo.mockReturnValue(of([d20(4)]));
+    setSignalInput(t.component, 'fichaId', 8);
+    t.atualizar();
+    antiga.next([d6(9)]);
+    antiga.complete();
+    t.atualizar();
+    expect(t.texto()).toContain('4 disponíveis');
+    expect(t.texto()).not.toContain('9 disponíveis');
+  });
+
+  it('resposta atrasada de "Conceder" não fecha o diálogo aberto depois', async () => {
+    const t = await montar({ isMestre: true });
+    const lenta = new Subject<unknown>();
+    api.conceder.mockReturnValue(lenta);
+    t.clicar('Conceder');
+    t.component['dadoEscolhido'].set(10);
+    t.atualizar();
+    t.clicar('Conceder 1');
+    t.clicar('Cancelar');
+    t.clicar('Conceder');
+    lenta.next({});
+    t.atualizar();
+    expect(t.component['concedendo']()).toBe(true);
+  });
+
+  it('"Cadastrar" troca para o jogo da ficha antes de ir à configuração', async () => {
+    const t = await montar({ isMestre: true, saldo: [], dadosDoJogo: [] });
+    const irPara = vi.spyOn(TestBed.inject(FichaBusinessService), 'irParaConfiguracaoDoJogo');
+    t.clicar(/Conceder/);
+    // sem navegar de verdade: a rota terminaria depois do teste
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    fireEvent.click(screen.getByRole('link', { name: 'Cadastrar', hidden: true }));
+    expect(irPara).toHaveBeenCalledWith(5);
+  });
+
+  it('releitura que falha com saldo na tela avisa que os números podem estar velhos', async () => {
+    const t = await montar();
+    api.listarSaldo.mockReturnValue(throwError(() => ({ status: 500 })));
+    t.component['carregar']();
+    t.atualizar();
+    expect(t.texto()).toContain('Não foi possível atualizar');
+    expect(t.texto()).toContain('Dado de sorte');
   });
 });

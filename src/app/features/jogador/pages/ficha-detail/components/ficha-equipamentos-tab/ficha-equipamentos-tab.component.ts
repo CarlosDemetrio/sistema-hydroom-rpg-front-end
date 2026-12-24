@@ -130,7 +130,7 @@ import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog
             [value]="percentual()"
             [showValue]="false"
             [style]="{ height: '8px' }"
-            [color]="store.sobrecarregado() ? 'var(--app-perda, var(--p-red-600))' : 'var(--p-primary-color)'"
+            [color]="store.sobrecarregado() ? 'var(--app-perda)' : 'var(--p-primary-color)'"
             [attr.aria-label]="'Carga: ' + store.pesoTotal() + ' de ' + limite() + ' kg'"
           />
           @if (!store.sobrecarregado() && percentual() >= 80) {
@@ -139,14 +139,14 @@ import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog
         }
         @if (store.sobrecarregado()) {
           <p-message severity="warn" icon="pi pi-exclamation-triangle">
-            Você está carregando mais que o limite.
+            {{ ehDono() ? 'Você está carregando mais que o limite.' : 'Carregando mais que o limite.' }}
           </p-message>
         }
       </section>
 
       @if (store.totalItens() === 0) {
         <app-empty-state
-          message="Sua mochila está vazia."
+          message="A mochila está vazia."
           description="Armas, armaduras e tudo o que o personagem carrega aparecem aqui."
           [actionLabel]="!tela.celular() && podeAdicionar() ? 'Adicionar item' : ''"
           (action)="store.abrirDialogAdicionar()"
@@ -268,6 +268,8 @@ export class FichaEquipamentosTabComponent implements OnInit {
   jogoId = input.required<number>();
   podeEditar = input.required<boolean>();
   isMestre = input.required<boolean>();
+  /** false quando quem vê não é o dono: o aviso fala da ficha, não de quem lê */
+  ehDono = input(true);
   /** Falso quando a aba está escondida: o conteúdo continua no DOM e não pode deixar a barra */
   ativa = input(true);
 

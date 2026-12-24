@@ -48,7 +48,18 @@ import { BeiraComponent } from './beira.component';
       --p-button-text-secondary-hover-background: rgb(255 255 255 / .1);
       --p-button-outlined-primary-hover-background: rgb(255 255 255 / .1);
       --p-button-outlined-secondary-hover-background: rgb(255 255 255 / .1);
+      /* apertado: sem isto o Aura pinta o fundo claro e o texto da faixa some */
+      --p-button-text-primary-active-background: rgb(255 255 255 / .16);
+      --p-button-text-secondary-active-background: rgb(255 255 255 / .16);
+      --p-button-outlined-primary-active-background: rgb(255 255 255 / .16);
+      --p-button-outlined-secondary-active-background: rgb(255 255 255 / .16);
+      /* foco de teclado que se vê sobre o verde */
+      --p-button-primary-focus-ring-color: var(--app-traco);
+      --p-button-secondary-focus-ring-color: var(--app-traco);
+      --ajuda-cor: var(--app-faixa-texto);
+      --ajuda-foco: var(--app-traco);
     }
+    :host ::ng-deep a:focus-visible { outline: 2px solid var(--app-traco); outline-offset: 2px; }
     .faixa { background: var(--app-faixa); color: var(--app-faixa-texto); padding: 8px 16px 12px; }
     .nome { min-width: 8rem; }
     :host ::ng-deep h1 { font-size: 30px; line-height: 1.2; margin: 0; overflow-wrap: anywhere; }

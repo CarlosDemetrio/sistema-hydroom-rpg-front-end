@@ -84,7 +84,8 @@ type Aba = (typeof ABAS)[number];
           (action)="voltarAosJogos()"
         />
       } @else {
-        <app-page-header [title]="jogo()!.nome" backRoute="/mestre/jogos" [subtitle]="resumoParticipantes()">
+        <app-page-header [title]="jogo()!.nome" backRoute="/mestre/jogos" [subtitle]="resumoParticipantes()"
+          class="-mx-3 -mt-3 md:-mx-4 md:-mt-4 mb-3">
           @if (!souSoJogador()) {
           <div acoes class="flex gap-2">
             <p-button
@@ -472,6 +473,7 @@ export class JogoDetailComponent implements OnInit {
       acceptLabel: 'Excluir',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       // Os erros (inclusive o 409) aparecem pelo interceptor
       accept: () => {
         this.jogoFacade.deleteJogo(this.jogoId()!).pipe(
@@ -564,6 +566,7 @@ export class JogoDetailComponent implements OnInit {
       acceptLabel: pedido.acao,
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => {
         pedido.executar().pipe(
           takeUntilDestroyed(this.destroyRef)
@@ -594,7 +597,7 @@ export class JogoDetailComponent implements OnInit {
       PENDENTE: 'warn',
       APROVADO: 'success',
       REJEITADO: 'danger',
-      BANIDO: 'secondary'
+      BANIDO: 'danger'
     };
     return severities[status] ?? 'secondary';
   }

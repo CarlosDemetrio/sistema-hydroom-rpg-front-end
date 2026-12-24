@@ -216,7 +216,7 @@ describe('RaridadesItemConfigComponent', () => {
   });
 
   // ----------------------------------------------------------
-  // 3. Color picker — corPreview, corPickerValue e corTextoContraste
+  // 3. Color picker — corPreview e corPickerValue
   // ----------------------------------------------------------
 
   describe('color picker — PrimeNG p-colorpicker', () => {
@@ -230,18 +230,6 @@ describe('RaridadesItemConfigComponent', () => {
       fixture.detectChanges();
 
       expect(comp.corPreview()).toBe('#9d9d9d');
-    });
-
-    it('corTextoContraste deve ser definido após abrir dialog', async () => {
-      const { fixture } = await renderRaridades();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      comp.openDialog();
-      fixture.detectChanges();
-
-      const contraste = comp.corTextoContraste();
-      expect(contraste === '#000000' || contraste === '#ffffff').toBe(true);
     });
 
     it('onColorPickerNgModelChange deve atualizar o campo cor com prefixo #', async () => {
@@ -278,30 +266,6 @@ describe('RaridadesItemConfigComponent', () => {
       fixture.detectChanges();
 
       expect(comp.corPickerValue()).toBe('0070DD');
-    });
-
-    it('corTextoContraste deve retornar preto para cor clara', async () => {
-      const { fixture } = await renderRaridades();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      comp.openDialog();
-      comp.onColorPickerNgModelChange('ffffff');
-      fixture.detectChanges();
-
-      expect(comp.corTextoContraste()).toBe('#000000');
-    });
-
-    it('corTextoContraste deve retornar branco para cor escura', async () => {
-      const { fixture } = await renderRaridades();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      comp.openDialog();
-      comp.onColorPickerNgModelChange('000000');
-      fixture.detectChanges();
-
-      expect(comp.corTextoContraste()).toBe('#ffffff');
     });
 
     it('openDialog em modo edição deve sincronizar corFormValue com a cor do item', async () => {

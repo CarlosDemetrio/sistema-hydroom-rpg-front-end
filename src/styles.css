@@ -598,3 +598,9 @@ input:-webkit-autofill:focus {
   -webkit-text-fill-color: var(--app-texto);
   caret-color: var(--app-texto);
 }
+
+/* Sanfona fechada: o PrimeNG só esconde o conteúdo (visibility e max-height 0), que
+   continuava esticando a rolagem com um branco do tamanho da lista. */
+.p-accordioncontent[data-p-active='false'] {
+  overflow: hidden;
+}

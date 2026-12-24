@@ -299,13 +299,20 @@ export class FichaBusinessService {
   }
 
   /** Papel no jogo informado, que pode não ser o jogo atual. */
-  private ehMestreNoJogo(jogoId: number): boolean {
+  ehMestreNoJogo(jogoId: number): boolean {
     if (jogoId === this.currentGameService.currentGameId()) {
       return this.contextService.ehMestreAtivo();
     }
     return this.contextService
       .contextOptions()
       .some(o => o.type === 'ADMIN' || o.key === `${jogoId}-MESTRE`);
+  }
+
+  /** Antes de abrir a configuração: o jogo da ficha, como Mestre */
+  irParaConfiguracaoDoJogo(jogoId: number): void {
+    const mestre = this.contextService.contextOptions().find((o) => o.key === `${jogoId}-MESTRE`);
+    if (mestre) this.contextService.selecionar(mestre);
+    else this.currentGameService.selectGame(jogoId); // ADMIN sem participação
   }
 
   hasJogo(ficha: Ficha): boolean {

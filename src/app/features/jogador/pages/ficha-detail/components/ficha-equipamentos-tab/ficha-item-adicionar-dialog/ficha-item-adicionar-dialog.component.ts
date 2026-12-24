@@ -30,6 +30,7 @@ import {
   AdicionarFichaItemCustomizadoRequest,
 } from '@core/models/ficha-item.model';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 
 /**
  * Diálogo de adicionar item à mochila (semi-smart): carrega o catálogo e emite o pedido;
@@ -190,7 +191,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
           @if (raridades().length === 0) {
             <p-message severity="warn" icon="pi pi-exclamation-triangle">
               Cadastre uma raridade antes de criar o item.
-              <a routerLink="/mestre/config/raridades-item" class="font-semibold">Cadastrar raridades</a>
+              <a routerLink="/mestre/config/raridades-item" class="font-semibold" (click)="irParaOJogoDaFicha()">Cadastrar raridades</a>
             </p-message>
           } @else {
             <div class="flex flex-column gap-2">
@@ -226,6 +227,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
                 [ngModel]="proprioPeso()"
                 (ngModelChange)="proprioPeso.set($event ?? 0)"
                 [min]="0"
+                [max]="999.99"
                 [maxFractionDigits]="2"
                 inputmode="decimal"
                 inputStyleClass="w-full"
@@ -272,7 +274,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
           @if (todosItens().length === 0) {
             <p class="m-0">Este jogo não tem itens cadastrados.</p>
             @if (isMestre()) {
-              <a routerLink="/mestre/config/itens" class="font-semibold">Cadastrar itens</a>
+              <a routerLink="/mestre/config/itens" class="font-semibold" (click)="irParaOJogoDaFicha()">Cadastrar itens</a>
             }
           } @else {
             <div class="flex align-items-center gap-1">
@@ -299,6 +301,11 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
               [ngModel]="filtroTipo()"
               (ngModelChange)="filtroTipo.set($event)"
             />
+            }
+            @if (totalNoJogo() > todosItens().length) {
+              <p class="text-sm text-color-secondary m-0">
+                Mostrando {{ todosItens().length }} de {{ totalNoJogo() }} itens do jogo.
+              </p>
             }
             <p-listbox
               ariaLabel="Itens do jogo"
@@ -364,6 +371,12 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
   `,
 })
 export class FichaItemAdicionarDialogComponent implements OnInit {
+  private readonly configuracao = inject(FichaBusinessService);
+  /** A configuração abre no jogo do topo, que pode não ser o da ficha */
+  protected irParaOJogoDaFicha(): void {
+    this.configuracao.irParaConfiguracaoDoJogo(this.jogoId());
+  }
+
   visivel = model.required<boolean>();
   jogoId = input.required<number>();
   isMestre = input.required<boolean>();
@@ -375,6 +388,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   private configApi = inject(ConfigApiService);
 
   protected todosItens = signal<ItemConfigResumo[]>([]);
+  protected totalNoJogo = signal(0);
   protected raridades = signal<RaridadeItemConfig[]>([]);
   protected carregando = signal(false);
   protected falhou = signal(false);
@@ -424,6 +438,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     ]).subscribe({
       next: ([pagina, raridades]) => {
         this.todosItens.set(pagina.content);
+        this.totalNoJogo.set(pagina.totalElements);
         this.raridades.set(raridades);
         this.carregando.set(false);
       },

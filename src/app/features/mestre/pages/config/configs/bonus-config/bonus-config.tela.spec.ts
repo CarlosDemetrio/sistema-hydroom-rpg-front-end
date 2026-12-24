@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 
 import { BonusConfigComponent } from './bonus-config.component';
 import { BonusConfigService } from '@core/services/business/config';
-import { botao, montarTela, texto } from '@shared/components/config-dialogo/tela.spec-helper';
+import { montarTela, texto, principal } from '@shared/components/config-dialogo/tela.spec-helper';
 
 const bba = {
   id: 6, jogoId: 10, nome: 'Ataque', sigla: 'BBA', formulaBase: 'FOR / 3',
@@ -31,13 +31,13 @@ describe('Tela de Bônus', () => {
     expect(comp.variaveis()).toEqual([{ sigla: 'FOR', label: 'Força' }]);
   });
 
-  it('fórmula com sigla que não existe desabilita o salvar', async () => {
+  it('fórmula com sigla que não existe diz por que não salva', async () => {
     const { abrir, escreverFormula } = await montar();
     await abrir(bba);
 
     await escreverFormula('DES / 2');
 
-    expect(botao('Salvar')!.disabled).toBe(true);
+    expect(principal()!.disabled).toBe(false);
     expect(texto()).toContain('Corrija a fórmula para salvar.');
   });
 

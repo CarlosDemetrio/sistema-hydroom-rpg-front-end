@@ -5,7 +5,6 @@ import { ConfirmationService } from 'primeng/api';
 import { MessageModule } from 'primeng/message';
 import { BadgeModule } from 'primeng/badge';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -63,7 +62,6 @@ interface SelectOption<T> {
     BadgeModule,
     BarraAcoesComponent,
     ButtonModule,
-    CardModule,
     CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
@@ -90,16 +88,7 @@ interface SelectOption<T> {
   `,
   ],
   template: `
-    <p-card class="card-rpg card-rpg--accented">
 
-      @if (hasGame()) {
-        <div class="surface-100 flex align-items-center gap-2 mb-3 p-2 border-round">
-          <i class="pi pi-book text-primary text-sm"></i>
-          <span class="text-sm font-semibold text-primary">
-            Configurando: {{ currentGameName() }}
-          </span>
-        </div>
-      }
 
       @if (!hasGame()) {
         <div class="surface-100 flex align-items-center gap-3 p-4 border-round mb-4">
@@ -285,7 +274,6 @@ interface SelectOption<T> {
         </p-table>
       }
 
-    </p-card>
 
     @if (tela.celular() && hasGame() && !carga.erro()) {
       <app-barra-acoes [principal]="acaoNovo" />
@@ -568,6 +556,7 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, excluir',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.delete(id),
     });
   }
