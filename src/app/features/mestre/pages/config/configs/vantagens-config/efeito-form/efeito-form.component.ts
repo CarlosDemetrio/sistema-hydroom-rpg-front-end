@@ -144,6 +144,13 @@ interface EfeitoFormState {
         }
       </div>
 
+      @if (!dadosCarregados()) {
+        <div class="flex flex-wrap align-items-center gap-2">
+          <small role="status">As listas do jogo não carregaram.</small>
+          <p-button label="Tentar novamente" severity="secondary" [outlined]="true" (onClick)="tentarNovamente.emit()" />
+        </div>
+      }
+
       @if (tipoSelecionado()) {
 
         <!-- Alvo: Atributo -->
@@ -164,7 +171,7 @@ interface EfeitoFormState {
               [filter]="atributosDisponiveis().length > 8"
               [(ngModel)]="form.atributoAlvoId"
             />
-            @if (!atributosDisponiveis().length) {
+            @if (dadosCarregados() && !atributosDisponiveis().length) {
               <small class="text-color-secondary">
                 O jogo não tem atributos.
                 <a routerLink="/mestre/config/atributos" class="font-semibold">Cadastrar atributos</a>
@@ -191,7 +198,7 @@ interface EfeitoFormState {
               [filter]="aptidoesDisponiveis().length > 8"
               [(ngModel)]="form.aptidaoAlvoId"
             />
-            @if (!aptidoesDisponiveis().length) {
+            @if (dadosCarregados() && !aptidoesDisponiveis().length) {
               <small class="text-color-secondary">
                 O jogo não tem aptidões.
                 <a routerLink="/mestre/config/aptidoes" class="font-semibold">Cadastrar aptidões</a>
@@ -218,7 +225,7 @@ interface EfeitoFormState {
               [filter]="bonusDisponiveis().length > 8"
               [(ngModel)]="form.bonusAlvoId"
             />
-            @if (!bonusDisponiveis().length) {
+            @if (dadosCarregados() && !bonusDisponiveis().length) {
               <small class="text-color-secondary">
                 O jogo não tem bônus.
                 <a routerLink="/mestre/config/bonus" class="font-semibold">Cadastrar bônus</a>
@@ -245,7 +252,7 @@ interface EfeitoFormState {
               [filter]="membrosDisponiveis().length > 8"
               [(ngModel)]="form.membroAlvoId"
             />
-            @if (!membrosDisponiveis().length) {
+            @if (dadosCarregados() && !membrosDisponiveis().length) {
               <small class="text-color-secondary">
                 O jogo não tem membros do corpo.
                 <a routerLink="/mestre/config/membros-corpo" class="font-semibold">Cadastrar membros do corpo</a>
@@ -429,7 +436,8 @@ interface EfeitoFormState {
           styleClass="w-full"
           label="Salvar efeito"
           icon="pi pi-check"
-          [disabled]="!podeSubmeter()"
+          [loading]="salvando()"
+          [disabled]="!podeSubmeter() || salvando()"
           (onClick)="salvar()"
         />
       </div>
@@ -454,6 +462,11 @@ export class EfeitoFormComponent {
   // Outputs
   // ============================================================
 
+  /** Listas vazias só querem dizer "não cadastrado" depois de carregadas */
+  dadosCarregados = input(true);
+  salvando = input(false);
+
+  tentarNovamente = output<void>();
   efeitoSalvo = output<CriarVantagemEfeitoDto>();
   cancelar    = output<void>();
 
@@ -609,7 +622,7 @@ export class EfeitoFormComponent {
 
   salvar(): void {
     this.tentouSubmeter.set(true);
-    if (!this.podeSubmeter()) return;
+    if (!this.podeSubmeter() || this.salvando()) return;
     const tipo = this.tipoSelecionado()!;
 
     // Para FORMULA_CUSTOMIZADA, mapeia o campo alvo selecionado para a FK correta

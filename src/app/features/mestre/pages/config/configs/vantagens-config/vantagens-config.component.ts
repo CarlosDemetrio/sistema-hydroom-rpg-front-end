@@ -1,14 +1,14 @@
-import { Component, computed, effect, inject, Injector, runInInjectionContext, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, Injector, runInInjectionContext, signal, untracked, viewChild } from '@angular/core';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { Observable, concatMap, finalize, forkJoin, from, map, of, tap, toArray } from 'rxjs';
+import { Observable, catchError, concatMap, finalize, forkJoin, from, map, of, tap, throwError, toArray } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { FieldsetModule } from 'primeng/fieldset';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
@@ -18,6 +18,7 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
 
+import { ConfigLoadState } from '../../../../../../shared/components/base-config/config-load-state.service';
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
 import {
   BaseConfigTableComponent,
@@ -181,6 +182,7 @@ interface TipoPreRequisitoOpcao {
                   pInputText
                   id="nome"
                   formControlName="nome"
+                  maxlength="100"
                   class="w-full"
                   placeholder="Ex: Treinamento Ofensivo"
                   [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
@@ -205,7 +207,7 @@ interface TipoPreRequisitoOpcao {
                   optionLabel="nome"
                   optionValue="id"
                   placeholder="Selecione a categoria..."
-                  emptyMessage="Nenhuma categoria cadastrada"
+                  [emptyMessage]="apoioCarregado() ? 'Nenhuma categoria cadastrada' : 'Não carregou'"
                   appendTo="body"
                   styleClass="w-full"
                   class="w-full"
@@ -277,6 +279,9 @@ interface TipoPreRequisitoOpcao {
           </form>
 
           <app-quem-pode
+            [carregado]="apoioCarregado()"
+            [falhou]="carga.erroApoio()"
+            (tentarNovamente)="carga.tentarNovamente()"
             [racas]="opcoesRaca()"
             [classes]="opcoesClasse()"
             [(racasMarcadas)]="quemRacas"
@@ -285,7 +290,7 @@ interface TipoPreRequisitoOpcao {
 
           <div class="flex flex-column gap-1" [formGroup]="form">
             <label for="descricao" class="font-semibold">Descrição</label>
-            <textarea pTextarea id="descricao" formControlName="descricao" [rows]="3" class="w-full"
+            <textarea pTextarea id="descricao" formControlName="descricao" maxlength="1000" [rows]="3" class="w-full"
               placeholder="O que o jogador lê antes de comprar" [autoResize]="true"></textarea>
           </div>
 
@@ -326,6 +331,9 @@ interface TipoPreRequisitoOpcao {
                     <p class="font-semibold mb-3 mt-0">Novo efeito</p>
                     <app-efeito-form
                       [vantagemId]="selectedVantagem()!.id"
+                      [dadosCarregados]="apoioCarregado()"
+                      [salvando]="salvandoEfeito()"
+                      (tentarNovamente)="carga.tentarNovamente()"
                       [nivelMaximoVantagem]="selectedVantagem()!.nivelMaximo"
                       [atributosDisponiveis]="atributosConfig()"
                       [aptidoesDisponiveis]="aptidoesConfig()"
@@ -333,7 +341,7 @@ interface TipoPreRequisitoOpcao {
                       [membrosDisponiveis]="membrosConfig()"
                       [dadosDisponiveis]="dadosConfig()"
                       (efeitoSalvo)="onEfeitoSalvo($event)"
-                      (cancelar)="mostrarFormAdicionarEfeito.set(false)"
+                      (cancelar)="cancelarEfeito()"
                     />
                   </div>
                 } @else {
@@ -429,7 +437,7 @@ interface TipoPreRequisitoOpcao {
                             <p-select inputId="pr-atributo" [options]="atributosConfig()"
                               [ngModel]="novoPreRequisitoAtributoId()" (ngModelChange)="novoPreRequisitoAtributoId.set($event)"
                               optionLabel="nome" optionValue="id" placeholder="Selecione o atributo..."
-                              emptyMessage="Nenhum atributo cadastrado" appendTo="body" styleClass="w-full" class="w-full" />
+                              [emptyMessage]="apoioCarregado() ? 'Nenhum atributo cadastrado' : 'Não carregou'" appendTo="body" styleClass="w-full" class="w-full" />
                           </div>
                         }
                         @case ('APTIDAO') {
@@ -438,7 +446,7 @@ interface TipoPreRequisitoOpcao {
                             <p-select inputId="pr-aptidao" [options]="aptidoesConfig()"
                               [ngModel]="novoPreRequisitoAptidaoId()" (ngModelChange)="novoPreRequisitoAptidaoId.set($event)"
                               optionLabel="nome" optionValue="id" placeholder="Selecione a aptidão..."
-                              emptyMessage="Nenhuma aptidão cadastrada" appendTo="body" [filter]="true"
+                              [emptyMessage]="apoioCarregado() ? 'Nenhuma aptidão cadastrada' : 'Não carregou'" appendTo="body" [filter]="true"
                               styleClass="w-full" class="w-full" />
                           </div>
                         }
@@ -458,7 +466,8 @@ interface TipoPreRequisitoOpcao {
                     </div>
 
                     <div class="flex flex-wrap gap-2">
-                      <p-button label="Adicionar" icon="pi pi-plus" [disabled]="!preRequisitoFormValido()"
+                      <p-button label="Adicionar" icon="pi pi-plus" [loading]="adicionandoRequisito()"
+                        [disabled]="!preRequisitoFormValido() || adicionandoRequisito()"
                         (onClick)="addPreRequisito()" data-testid="btn-confirmar-adicionar-prerequisito" />
                       <p-button label="Cancelar" severity="secondary" [outlined]="true"
                         (onClick)="cancelarAdicionarPreRequisito()" />
@@ -499,7 +508,7 @@ interface TipoPreRequisitoOpcao {
               </div>
               <div class="col-12 flex flex-column gap-1 p-0">
                 <label for="descricaoEfeito" class="font-semibold">Resumo do efeito</label>
-                <textarea pTextarea id="descricaoEfeito" formControlName="descricaoEfeito" [rows]="2" class="w-full"
+                <textarea pTextarea id="descricaoEfeito" formControlName="descricaoEfeito" maxlength="500" [rows]="2" class="w-full"
                   placeholder="Ex: +1 em BBA por nível" [autoResize]="true"></textarea>
               </div>
             </div>
@@ -521,7 +530,7 @@ interface TipoPreRequisitoOpcao {
           }
           <div class="flex flex-column-reverse sm:flex-row sm:justify-content-end gap-2 w-full">
             <p-button [label]="editMode() ? 'Fechar' : 'Cancelar'" severity="secondary" [outlined]="true"
-              styleClass="w-full" (onClick)="closeDrawer()" />
+              styleClass="w-full" (onClick)="pedirFechar()" />
             @if (!editMode()) {
               <p-button label="Salvar e criar outro" severity="secondary" styleClass="w-full"
                 [disabled]="!!motivoSalvar() || loading()" (onClick)="save(true)" />
@@ -544,6 +553,9 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   private confirmationService = inject(ConfirmationService);
   private configApi = inject(ConfigApiService);
   private injector = inject(Injector);
+  protected carga = inject(ConfigLoadState);
+  protected adicionandoRequisito = signal(false);
+  protected salvandoEfeito = signal(false);
 
   protected drawerVisible            = signal(false);
   protected loading                  = signal(false);
@@ -573,8 +585,6 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   protected novoPreRequisitoTipo     = signal<TipoPreRequisito | null>(null);
   protected novoPreRequisitoVantagemId  = signal<number | null>(null);
   protected novoPreRequisitoNivelMinimo = signal<number>(1);
-  protected novoPreRequisitoRacaId   = signal<number | null>(null);
-  protected novoPreRequisitoClasseId = signal<number | null>(null);
   protected novoPreRequisitoAtributoId = signal<number | null>(null);
   protected novoPreRequisitoAptidaoId  = signal<number | null>(null);
   protected novoPreRequisitoValorMinimo = signal<number | null>(null);
@@ -714,8 +724,6 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     if (!tipo) return false;
     switch (tipo) {
       case 'VANTAGEM':  return this.novoPreRequisitoVantagemId() != null;
-      case 'RACA':      return this.novoPreRequisitoRacaId() != null;
-      case 'CLASSE':    return this.novoPreRequisitoClasseId() != null;
       case 'ATRIBUTO':  return this.novoPreRequisitoAtributoId() != null && this.novoPreRequisitoValorMinimo() != null;
       case 'NIVEL':     return this.novoPreRequisitoValorMinimo() != null;
       case 'APTIDAO':   return this.novoPreRequisitoAptidaoId() != null && this.novoPreRequisitoValorMinimo() != null;
@@ -728,13 +736,13 @@ export class VantagensConfigComponent extends BaseConfigComponent<
 
   protected buildForm(): FormGroup {
     return this.fb.group({
-      nome:                ['', [Validators.required, Validators.minLength(3), Validators.maxLength(50)]],
+      nome:                ['', [Validators.required, Validators.minLength(3), Validators.maxLength(100)]],
       sigla:               ['', [Validators.minLength(2), Validators.maxLength(5)]],
       categoriaVantagemId: [null, [Validators.required]],
       nivelMaximo:         [1,    [Validators.required, Validators.min(1)]],
       formulaCusto:        ['',   [Validators.maxLength(100)]],
       descricaoEfeito:     ['',   [Validators.maxLength(500)]],
-      descricao:           ['',   [Validators.maxLength(500)]],
+      descricao:           ['',   [Validators.maxLength(1000)]],
       ordemExibicao:       [null, [Validators.min(1)]],
       tipoVantagem:        ['VANTAGEM'],
     });
@@ -747,14 +755,12 @@ export class VantagensConfigComponent extends BaseConfigComponent<
         this.form.patchValue({ tipoVantagem: insolitus ? 'INSOLITUS' : 'VANTAGEM' });
         const formulaCusto = this.form.get('formulaCusto');
         if (insolitus) {
+          // a fórmula digitada fica guardada: desmarcar devolve
           formulaCusto?.disable();
-          formulaCusto?.setValue('');
-          this.formulaCusto.set('');
-          this.formulaValida.set(true);
         } else {
           formulaCusto?.enable();
-          // "0" é o que se grava para Insólitus: deixaria a vantagem de graça sem ninguém ver
-          if (formulaCusto?.value === '0') this.definirFormula('');
+          // o que vale é o que o editor mostra, nunca o "0" gravado para Insólitus
+          formulaCusto?.setValue(untracked(() => this.formulaCusto()));
         }
       });
     });
@@ -831,6 +837,14 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   private formEfeito = viewChild(EfeitoFormComponent);
   /** Muda ao abrir e ao fechar: resposta de um diálogo já fechado não mexe no atual */
   private sessao = 0;
+  private dialogo = viewChild(Dialog);
+
+  /** Chame antes do pedido; depois diz se a resposta ainda é deste diálogo e deste jogo */
+  private guardaDoDialogo(): () => boolean {
+    const sessao = this.sessao;
+    const jogoId = this.currentGameId();
+    return () => sessao === this.sessao && jogoId === this.currentGameId();
+  }
 
   openDrawer(item?: VantagemConfig): void {
     this.sessao++;
@@ -848,6 +862,9 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     this.efeitos.set([]);
     this.mostrarFormAdicionarEfeito.set(false);
     this.resetFormPreRequisito();
+    this.adicionandoRequisito.set(false);
+    this.salvandoEfeito.set(false);
+    this.loadingEfeitos.set(false);
     this.drawerVisible.set(true);
     if (item?.id) {
       this.carregarEfeitos(item.id);
@@ -870,8 +887,18 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     this.closeDialog();
   }
 
+  /** Fechar pelo botão, pelo X ou pelo Esc: o que não foi adicionado não some calado */
+  protected pedirFechar(): boolean {
+    if (this.temItemNaoAdicionado()) return false;
+    this.closeDrawer();
+    return true;
+  }
+
   protected onDrawerVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDrawer();
+    if (visible || this.pedirFechar()) return;
+    // o p-dialog já se escondeu sozinho: mostra de novo
+    const dialogo = this.dialogo();
+    if (dialogo) dialogo.visible = true;
   }
 
   override openDialog(item?: VantagemConfig): void {
@@ -882,7 +909,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       nomeControl.setValidators([
         Validators.required,
         Validators.minLength(3),
-        Validators.maxLength(50),
+        Validators.maxLength(100),
         uniqueNameValidator(this.items(), currentId),
       ]);
       nomeControl.updateValueAndValidity();
@@ -914,7 +941,8 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     const racas = this.quemRacas();
     const classes = this.quemClasses();
     const atuais = this.selectedVantagem()?.preRequisitos ?? [];
-    const sessao = this.sessao;
+    const vale = this.guardaDoDialogo();
+    let quemFalhou = false;
 
     this.loading.set(true);
     this.errosApi.set([]);
@@ -922,12 +950,20 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       .pipe(
         // a partir daqui ela existe: repetir o "Salvar" não pode criar outra
         tap((v) => {
-          if (!criando || sessao !== this.sessao) return;
+          if (!criando || !vale()) return;
           this.editMode.set(true);
           this.currentEditId.set(v.id);
           this.selectedVantagem.set({ ...v, preRequisitos: v.preRequisitos ?? [] });
         }),
-        concatMap((v) => this.gravarQuemPode(v.id, atuais, racas, classes).pipe(map(() => v))),
+        concatMap((v) =>
+          this.gravarQuemPode(v.id, atuais, racas, classes, vale).pipe(
+            map(() => v),
+            catchError((e) => {
+              quemFalhou = true;
+              return throwError(() => e);
+            }),
+          ),
+        ),
         finalize(() => this.loading.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -935,7 +971,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
         next: (v) => {
           this.toastService.success(`Vantagem ${criando ? 'criada' : 'atualizada'} com sucesso`, 'Sucesso');
           this.loadData();
-          if (sessao !== this.sessao) return;
+          if (!vale()) return;
           if (criando && criarOutro) {
             this.recomecar(bruto.categoriaVantagemId);
           } else if (criando) {
@@ -948,15 +984,21 @@ export class VantagensConfigComponent extends BaseConfigComponent<
         },
         // o toast vem do interceptor; aqui só os erros de cada campo e o que ficou salvo
         error: (e: { error?: { errors?: Record<string, string> } }) => {
-          if (sessao !== this.sessao) {
+          if (!vale()) {
             this.loadData();
             return;
           }
-          this.errosApi.set(Object.values(e?.error?.errors ?? {}));
+          const campos = Object.values(e?.error?.errors ?? {});
+          this.errosApi.set(
+            quemFalhou
+              ? ['Quem pode ter não foi gravado por completo: toque em Salvar de novo.', ...campos]
+              : campos,
+          );
           const id = this.selectedVantagem()?.id;
           if (id) {
             this.loadData();
-            this.refreshSelectedVantagem(id, true);
+            // a marcação do Mestre fica: só o que está salvo é relido
+            this.refreshSelectedVantagem(id);
           }
         },
       });
@@ -969,7 +1011,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     if (!requisito && !efeito) return false;
     (requisito ? this.requisitosFechado : this.efeitosFechado).set(false);
     const oQue = requisito ? 'pré-requisito' : 'efeito';
-    this.errosApi.set([`O ${oQue} ainda não foi adicionado. Toque em ${requisito ? 'Adicionar' : 'Salvar efeito'} ou Cancelar antes de salvar.`]);
+    this.errosApi.set([`O ${oQue} ainda não foi adicionado. Toque em ${requisito ? 'Adicionar' : 'Salvar efeito'} ou Cancelar antes de salvar ou fechar.`]);
     return true;
   }
 
@@ -985,11 +1027,25 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     atuais: VantagemPreRequisito[],
     racas: number[],
     classes: number[],
+    vale: () => boolean,
   ): Observable<unknown> {
     const { adicionar, remover } = mudancasQuemPode(atuais, racas, classes);
+    // cada um que dá certo fica anotado: "Salvar de novo" não repete
+    const anotar = (mudar: (salvos: VantagemPreRequisito[]) => VantagemPreRequisito[]) => {
+      if (!vale()) return;
+      this.selectedVantagem.update((v) => v && { ...v, preRequisitos: mudar(v.preRequisitos ?? []) });
+    };
     const pedidos: Observable<unknown>[] = [
-      ...adicionar.map((dto) => this.configApi.addVantagemPreRequisito(vantagemId, dto)),
-      ...remover.map((id) => this.configApi.removeVantagemPreRequisito(vantagemId, id)),
+      ...adicionar.map((dto) =>
+        this.configApi
+          .addVantagemPreRequisito(vantagemId, dto)
+          .pipe(tap((salvo) => anotar((lista) => [...lista, { ...dto, ...salvo }]))),
+      ),
+      ...remover.map((id) =>
+        this.configApi
+          .removeVantagemPreRequisito(vantagemId, id)
+          .pipe(tap(() => anotar((lista) => lista.filter((p) => p.id !== id)))),
+      ),
     ];
     return pedidos.length ? from(pedidos).pipe(concatMap((p) => p), toArray()) : of([]);
   }
@@ -1003,10 +1059,6 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     switch (pr.tipo) {
       case 'VANTAGEM':
         return `Vantagem: ${pr.requisitoNome ?? '(excluído)'} (nível ${pr.nivelMinimo ?? 1})`;
-      case 'RACA':
-        return `Raça: ${pr.racaNome ?? '(excluído)'}`;
-      case 'CLASSE':
-        return `Classe: ${pr.classeNome ?? '(excluído)'}`;
       case 'ATRIBUTO':
         return `${pr.atributoAbreviacao ?? pr.atributoNome ?? '(excluído)'} \u2265 ${pr.valorMinimo ?? '?'}`;
       case 'NIVEL':
@@ -1021,8 +1073,6 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   onTipoPreRequisitoChange(): void {
     this.novoPreRequisitoVantagemId.set(null);
     this.novoPreRequisitoNivelMinimo.set(1);
-    this.novoPreRequisitoRacaId.set(null);
-    this.novoPreRequisitoClasseId.set(null);
     this.novoPreRequisitoAtributoId.set(null);
     this.novoPreRequisitoAptidaoId.set(null);
     this.novoPreRequisitoValorMinimo.set(null);
@@ -1031,7 +1081,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   addPreRequisito(): void {
     const vantagemId = this.selectedVantagem()?.id;
     const tipo = this.novoPreRequisitoTipo();
-    if (!vantagemId || !tipo) return;
+    if (!vantagemId || !tipo || this.adicionandoRequisito()) return;
 
     const dto: AddPreRequisitoDto = { tipo };
 
@@ -1039,12 +1089,6 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       case 'VANTAGEM':
         dto.requisitoId = this.novoPreRequisitoVantagemId()!;
         dto.nivelMinimo    = this.novoPreRequisitoNivelMinimo();
-        break;
-      case 'RACA':
-        dto.racaId = this.novoPreRequisitoRacaId()!;
-        break;
-      case 'CLASSE':
-        dto.classeId = this.novoPreRequisitoClasseId()!;
         break;
       case 'ATRIBUTO':
         dto.atributoId   = this.novoPreRequisitoAtributoId()!;
@@ -1059,15 +1103,24 @@ export class VantagensConfigComponent extends BaseConfigComponent<
         break;
     }
 
+    const vale = this.guardaDoDialogo();
+    this.adicionandoRequisito.set(true);
     this.configApi.addVantagemPreRequisito(vantagemId, dto)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        finalize(() => vale() && this.adicionandoRequisito.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
         next: () => {
-          this.resetFormPreRequisito();
-          this.refreshSelectedVantagem(vantagemId);
           this.toastService.success('Pré-requisito adicionado', 'Sucesso');
           this.loadData();
+          if (!vale()) return;
+          this.resetFormPreRequisito();
+          this.errosApi.set([]);
+          this.refreshSelectedVantagem(vantagemId);
         },
+        // o aviso vem do interceptor; o formulário continua preenchido
+        error: () => undefined,
       });
   }
 
@@ -1105,6 +1158,12 @@ export class VantagensConfigComponent extends BaseConfigComponent<
 
   cancelarAdicionarPreRequisito(): void {
     this.resetFormPreRequisito();
+    this.errosApi.set([]);
+  }
+
+  protected cancelarEfeito(): void {
+    this.mostrarFormAdicionarEfeito.set(false);
+    this.errosApi.set([]);
   }
 
   private resetFormPreRequisito(): void {
@@ -1112,22 +1171,20 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     this.novoPreRequisitoTipo.set(null);
     this.novoPreRequisitoVantagemId.set(null);
     this.novoPreRequisitoNivelMinimo.set(1);
-    this.novoPreRequisitoRacaId.set(null);
-    this.novoPreRequisitoClasseId.set(null);
     this.novoPreRequisitoAtributoId.set(null);
     this.novoPreRequisitoAptidaoId.set(null);
     this.novoPreRequisitoValorMinimo.set(null);
   }
 
-  private refreshSelectedVantagem(vantagemId: number, remarcar = false): void {
+  private refreshSelectedVantagem(vantagemId: number): void {
+    const vale = this.guardaDoDialogo();
     this.configApi.getVantagem(vantagemId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (v) => {
           // o diálogo pode já estar em outra vantagem
-          if (this.selectedVantagem()?.id !== vantagemId) return;
+          if (!vale() || this.selectedVantagem()?.id !== vantagemId) return;
           this.selectedVantagem.set(v);
-          if (remarcar) this.marcarQuemPode(v);
         },
       });
   }
@@ -1139,31 +1196,40 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   private carregarEfeitos(vantagemId: number): void {
     const jogoId = this.currentGameId();
     if (!jogoId) return;
+    const vale = this.guardaDoDialogo();
     this.loadingEfeitos.set(true);
     this.configApi.listVantagemEfeitos(jogoId, vantagemId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lista) => {
+          if (!vale()) return;
           this.efeitos.set(lista);
           this.loadingEfeitos.set(false);
         },
-        error: () => this.loadingEfeitos.set(false),
+        error: () => vale() && this.loadingEfeitos.set(false),
       });
   }
 
   onEfeitoSalvo(dto: CriarVantagemEfeitoDto): void {
     const vantagemId = this.selectedVantagem()?.id;
     const jogoId     = this.currentGameId();
-    if (!vantagemId || !jogoId) return;
+    if (!vantagemId || !jogoId || this.salvandoEfeito()) return;
 
+    const vale = this.guardaDoDialogo();
+    this.salvandoEfeito.set(true);
     this.configApi.criarVantagemEfeito(jogoId, vantagemId, dto)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        finalize(() => vale() && this.salvandoEfeito.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
         next: () => {
-          this.mostrarFormAdicionarEfeito.set(false);
-          this.carregarEfeitos(vantagemId);
           this.toastService.success('Efeito adicionado com sucesso', 'Sucesso');
+          if (!vale()) return;
+          this.cancelarEfeito();
+          this.carregarEfeitos(vantagemId);
         },
+        error: () => undefined,
       });
   }
 
@@ -1201,11 +1267,12 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     const jogoId     = this.currentGameId();
     if (!vantagemId || !jogoId) return;
 
+    const vale = this.guardaDoDialogo();
     this.configApi.deletarVantagemEfeito(jogoId, vantagemId, efeito.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.carregarEfeitos(vantagemId);
+          if (vale()) this.carregarEfeitos(vantagemId);
           this.toastService.success('Efeito removido com sucesso', 'Sucesso');
         },
       });

@@ -297,7 +297,7 @@ function criarConfigApiMock(opts: {
 function criarCurrentGameServiceMock(temJogo = true) {
   const jogoAtual = temJogo ? { id: 10, nome: 'Campanha Teste', ativo: true } : null;
   return {
-    currentGameId:  () => (temJogo ? 10 : null),
+    currentGameId:  signal<number | null>(temJogo ? 10 : null),
     hasCurrentGame: () => temJogo,
     currentGame:    () => jogoAtual,
     availableGames: signal([]).asReadonly(),
@@ -342,7 +342,7 @@ async function renderVantagens(opts: {
     ],
   });
 
-  return { ...result, configApiMock, toastServiceMock };
+  return { ...result, configApiMock, toastServiceMock, currentGameServiceMock };
 }
 
 // ============================================================
@@ -371,13 +371,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       expect(comp.labelPreRequisito(prVantagem)).toBe('Vantagem: Chama Sagrada (nível 2)');
     });
 
-    it('deve retornar label correto para tipo RACA', () => {
-      expect(comp.labelPreRequisito(prRaca)).toBe('Raça: Elfo');
-    });
 
-    it('deve retornar label correto para tipo CLASSE', () => {
-      expect(comp.labelPreRequisito(prClasse)).toBe('Classe: Mago');
-    });
 
     it('deve retornar label correto para tipo ATRIBUTO usando abreviação', () => {
       expect(comp.labelPreRequisito(prAtributo)).toBe('FOR \u2265 14');
@@ -481,17 +475,6 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       expect(screen.getByText('Vantagem: Chama Sagrada (nível 2)')).toBeTruthy();
     });
 
-    it('deve exibir chip com label para tipo RACA', async () => {
-      const { fixture } = await renderVantagens();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      comp.selectedVantagem.set({ ...vantagemTCOMock, preRequisitos: [prRaca] });
-      comp.drawerVisible.set(true);
-      fixture.detectChanges();
-
-      expect(screen.getByText('Raça: Elfo')).toBeTruthy();
-    });
 
     it('deve exibir chip com label para tipo ATRIBUTO com abreviação', async () => {
       const { fixture } = await renderVantagens();
@@ -534,12 +517,12 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.selectedVantagem.set({ ...vantagemTCOMock, preRequisitos: [prVantagem, prRaca, prNivel] });
+      comp.selectedVantagem.set({ ...vantagemTCOMock, preRequisitos: [prVantagem, prAtributo, prNivel] });
       comp.drawerVisible.set(true);
       fixture.detectChanges();
 
       expect(screen.getByText('Vantagem: Chama Sagrada (nível 2)')).toBeTruthy();
-      expect(screen.getByText('Raça: Elfo')).toBeTruthy();
+      expect(screen.getByText('FOR \u2265 14')).toBeTruthy();
       expect(screen.getByText('Nível \u2265 5')).toBeTruthy();
     });
   });
@@ -562,31 +545,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       expect(screen.getByTestId('campos-tipo-VANTAGEM')).toBeTruthy();
     });
 
-    it('deve exibir campos de RACA quando tipo selecionado é RACA', async () => {
-      const { fixture } = await renderVantagens();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
 
-      comp.openDrawer(vantagemTCOMock);
-      comp.mostrarFormAdicionarPreRequisito.set(true);
-      comp.novoPreRequisitoTipo.set('RACA');
-      fixture.detectChanges();
-
-      expect(screen.getByTestId('campos-tipo-RACA')).toBeTruthy();
-    });
-
-    it('deve exibir campos de CLASSE quando tipo selecionado é CLASSE', async () => {
-      const { fixture } = await renderVantagens();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      comp.openDrawer(vantagemTCOMock);
-      comp.mostrarFormAdicionarPreRequisito.set(true);
-      comp.novoPreRequisitoTipo.set('CLASSE');
-      fixture.detectChanges();
-
-      expect(screen.getByTestId('campos-tipo-CLASSE')).toBeTruthy();
-    });
 
     it('deve exibir campos de ATRIBUTO quando tipo selecionado é ATRIBUTO', async () => {
       const { fixture } = await renderVantagens();
@@ -680,27 +639,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       expect(comp.preRequisitoFormValido()).toBe(true);
     });
 
-    it('deve ser true para RACA com raça selecionada', async () => {
-      const { fixture } = await renderVantagens();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
 
-      comp.novoPreRequisitoTipo.set('RACA');
-      comp.novoPreRequisitoRacaId.set(3);
-
-      expect(comp.preRequisitoFormValido()).toBe(true);
-    });
-
-    it('deve ser true para CLASSE com classe selecionada', async () => {
-      const { fixture } = await renderVantagens();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      comp.novoPreRequisitoTipo.set('CLASSE');
-      comp.novoPreRequisitoClasseId.set(4);
-
-      expect(comp.preRequisitoFormValido()).toBe(true);
-    });
 
     it('deve ser false para ATRIBUTO sem valorMinimo', async () => {
       const { fixture } = await renderVantagens();
@@ -784,37 +723,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       expect(configApiMock.addVantagemPreRequisito).toHaveBeenCalledWith(10, esperado);
     });
 
-    it('deve chamar addVantagemPreRequisito com dto correto para tipo RACA', async () => {
-      const addSubj = new Subject<VantagemPreRequisito>();
-      const { fixture, configApiMock } = await renderVantagens({ addPreRequisitoSubject: addSubj });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
 
-      comp.selectedVantagem.set(vantagemTCOMock);
-      comp.novoPreRequisitoTipo.set('RACA');
-      comp.novoPreRequisitoRacaId.set(3);
-
-      comp.addPreRequisito();
-
-      const esperado: AddPreRequisitoDto = { tipo: 'RACA', racaId: 3 };
-      expect(configApiMock.addVantagemPreRequisito).toHaveBeenCalledWith(10, esperado);
-    });
-
-    it('deve chamar addVantagemPreRequisito com dto correto para tipo CLASSE', async () => {
-      const addSubj = new Subject<VantagemPreRequisito>();
-      const { fixture, configApiMock } = await renderVantagens({ addPreRequisitoSubject: addSubj });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      comp.selectedVantagem.set(vantagemTCOMock);
-      comp.novoPreRequisitoTipo.set('CLASSE');
-      comp.novoPreRequisitoClasseId.set(4);
-
-      comp.addPreRequisito();
-
-      const esperado: AddPreRequisitoDto = { tipo: 'CLASSE', classeId: 4 };
-      expect(configApiMock.addVantagemPreRequisito).toHaveBeenCalledWith(10, esperado);
-    });
 
     it('deve chamar addVantagemPreRequisito com dto correto para tipo ATRIBUTO', async () => {
       const addSubj = new Subject<VantagemPreRequisito>();
@@ -1208,19 +1117,20 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       expect(comp.form.get('formulaCusto').disabled).toBe(true);
     });
 
-    it('deve limpar formulaCusto ao marcar isInsolitus=true', async () => {
+    it('marcar e desmarcar Insólitus não apaga a fórmula', async () => {
       const { fixture } = await renderVantagens();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
       comp.openDrawer(vantagemTCOMock);
-      comp.form.get('formulaCusto').setValue('nivel * 2');
-      fixture.detectChanges();
-
+      comp.definirFormula('nivel * 3');
       comp.isInsolitus.set(true);
-      fixture.detectChanges();
+      TestBed.tick();
+      comp.isInsolitus.set(false);
+      TestBed.tick();
 
-      expect(comp.form.get('formulaCusto').value).toBe('');
+      expect(comp.form.get('formulaCusto').value).toBe('nivel * 3');
+      expect(comp.formulaCusto()).toBe('nivel * 3');
     });
 
     it('deve reabilitar formulaCusto ao desmarcar isInsolitus', async () => {
@@ -1557,5 +1467,158 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
         expect(api['addVantagemPreRequisito']).toHaveBeenCalledWith(50, { tipo: 'RACA', racaId: 3 });
       },
     );
+  });
+
+  // ----------------------------------------------------------
+  // FE-9, revisão: respostas atrasadas, pendências e gravação parcial
+  // ----------------------------------------------------------
+
+  describe('revisão: respostas atrasadas, pendências e gravação parcial', () => {
+    const vantagemA: VantagemConfig = { ...vantagemTCOMock, preRequisitos: [] };
+    const vantagemB: VantagemConfig = {
+      ...vantagemTCOMock,
+      id: 77,
+      nome: 'Outra',
+      preRequisitos: [{ ...prRaca, id: 900, vantagemId: 77 }],
+    };
+
+    async function preparar() {
+      const tela = await renderVantagens({ vantagens: [vantagemA, vantagemB] });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = tela.fixture.componentInstance as any;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = tela.configApiMock as any;
+      api.updateVantagem = vi.fn().mockReturnValue(of(vantagemA));
+      api.createVantagem = vi.fn().mockReturnValue(of({ ...vantagemA, id: 50 }));
+      api.criarVantagemEfeito = vi.fn().mockReturnValue(of({}));
+      api.addVantagemPreRequisito.mockReturnValue(of(prRaca));
+      return { ...tela, comp, api };
+    }
+
+    it('A1: salvar A, fechar e abrir B não apaga os pré-requisitos de B', async () => {
+      const { comp, api } = await preparar();
+      const resposta = new Subject<VantagemConfig>();
+      api.updateVantagem.mockReturnValue(resposta);
+      comp.openDrawer(vantagemA);
+      comp.quemRacas.set([3]);
+      comp.save();
+
+      comp.closeDrawer();
+      comp.openDrawer(vantagemB);
+      resposta.next(vantagemA);
+      resposta.complete();
+
+      expect(api.removeVantagemPreRequisito).not.toHaveBeenCalled();
+      expect(comp.drawerVisible()).toBe(true);
+      expect(comp.selectedVantagem().id).toBe(77);
+      expect(comp.selectedVantagem().preRequisitos.map((p: VantagemPreRequisito) => p.id)).toEqual([900]);
+    });
+
+    it('A2: "criar outro" não reabre o diálogo depois de trocar de jogo', async () => {
+      const { comp, api, currentGameServiceMock } = await preparar();
+      const resposta = new Subject<VantagemConfig>();
+      api.createVantagem.mockReturnValue(resposta);
+      comp.openDrawer();
+      comp.form.patchValue({ nome: 'Dom', categoriaVantagemId: 1 });
+      comp.definirFormula('2');
+      comp.save(true);
+
+      currentGameServiceMock.currentGameId.set(11);
+      TestBed.tick();
+      resposta.next({ ...vantagemA, id: 50 });
+      resposta.complete();
+
+      expect(comp.drawerVisible()).toBe(false);
+    });
+
+    it('A2: pré-requisito, efeito e lista de efeitos atrasados não mexem no diálogo seguinte', async () => {
+      const { comp, api } = await preparar();
+      const requisito = new Subject<VantagemPreRequisito>();
+      const efeito = new Subject<unknown>();
+      const lista = new Subject<unknown[]>();
+      api.addVantagemPreRequisito.mockReturnValue(requisito);
+      api.criarVantagemEfeito.mockReturnValue(efeito);
+      api.listVantagemEfeitos.mockReturnValueOnce(lista);
+      comp.openDrawer(vantagemA);
+      comp.novoPreRequisitoTipo.set('NIVEL');
+      comp.novoPreRequisitoValorMinimo.set(2);
+      comp.addPreRequisito();
+      comp.onEfeitoSalvo({ tipoEfeito: 'DADO_UP' });
+
+      comp.closeDrawer();
+      comp.openDrawer(vantagemB);
+      comp.mostrarFormAdicionarPreRequisito.set(true);
+      comp.mostrarFormAdicionarEfeito.set(true);
+      requisito.next(prNivel);
+      efeito.next({});
+      lista.next([{ id: 1, tipoEfeito: 'DADO_UP' }]);
+
+      expect(comp.mostrarFormAdicionarPreRequisito()).toBe(true);
+      expect(comp.mostrarFormAdicionarEfeito()).toBe(true);
+      expect(comp.efeitos()).toEqual([]);
+      expect(api.getVantagem).not.toHaveBeenCalled();
+    });
+
+    it('A3: Fechar, X e Esc avisam e mantêm o que foi preenchido', async () => {
+      const { comp } = await preparar();
+      comp.openDrawer(vantagemA);
+      comp.mostrarFormAdicionarPreRequisito.set(true);
+      comp.novoPreRequisitoTipo.set('NIVEL');
+      comp.novoPreRequisitoValorMinimo.set(4);
+
+      comp.pedirFechar();
+      comp.onDrawerVisibleChange(false);
+
+      expect(comp.drawerVisible()).toBe(true);
+      expect(comp.novoPreRequisitoValorMinimo()).toBe(4);
+      expect(comp.errosApi()[0]).toContain('salvar ou fechar');
+
+      comp.cancelarAdicionarPreRequisito();
+      expect(comp.errosApi()).toEqual([]);
+      comp.pedirFechar();
+      expect(comp.drawerVisible()).toBe(false);
+    });
+
+    it('M1 e M2: falha no meio mantém a marcação e o reenvio não repete o que já gravou', async () => {
+      const { comp, api } = await preparar();
+      api.getVantagem.mockReturnValue(new Subject());
+      api.addVantagemPreRequisito
+        .mockReturnValueOnce(of({ id: 601, vantagemId: 10, tipo: 'RACA', racaId: 3 }))
+        .mockReturnValueOnce(throwError(() => ({ error: {} })))
+        .mockReturnValue(of({ id: 602, vantagemId: 10, tipo: 'CLASSE', classeId: 4 }));
+      comp.openDrawer(vantagemA);
+      comp.quemRacas.set([3]);
+      comp.quemClasses.set([4]);
+
+      comp.save();
+
+      expect(comp.drawerVisible()).toBe(true);
+      expect(comp.quemRacas()).toEqual([3]);
+      expect(comp.quemClasses()).toEqual([4]);
+      expect(comp.errosApi()).toContain('Quem pode ter não foi gravado por completo: toque em Salvar de novo.');
+
+      api.addVantagemPreRequisito.mockClear();
+      comp.save();
+
+      expect(api.addVantagemPreRequisito.mock.calls).toEqual([[10, { tipo: 'CLASSE', classeId: 4 }]]);
+      expect(comp.drawerVisible()).toBe(false);
+    });
+
+    it('B4: toque duplo em Adicionar e em Salvar efeito manda um pedido só', async () => {
+      const { comp, api } = await preparar();
+      api.addVantagemPreRequisito.mockReturnValue(new Subject());
+      api.criarVantagemEfeito.mockReturnValue(new Subject());
+      comp.openDrawer(vantagemA);
+      comp.novoPreRequisitoTipo.set('NIVEL');
+      comp.novoPreRequisitoValorMinimo.set(2);
+
+      comp.addPreRequisito();
+      comp.addPreRequisito();
+      comp.onEfeitoSalvo({ tipoEfeito: 'DADO_UP' });
+      comp.onEfeitoSalvo({ tipoEfeito: 'DADO_UP' });
+
+      expect(api.addVantagemPreRequisito).toHaveBeenCalledTimes(1);
+      expect(api.criarVantagemEfeito).toHaveBeenCalledTimes(1);
+    });
   });
 });

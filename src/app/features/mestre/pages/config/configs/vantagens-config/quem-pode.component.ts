@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, input, model } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { ButtonModule } from 'primeng/button';
 import { MultiSelectModule } from 'primeng/multiselect';
 
 import { AjudaComponent } from '../../../../../../shared/ajuda/ajuda.component';
@@ -16,7 +17,7 @@ export interface OpcaoQuemPode {
   selector: 'app-quem-pode',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, MultiSelectModule, AjudaComponent],
+  imports: [FormsModule, RouterLink, ButtonModule, MultiSelectModule, AjudaComponent],
   template: `
     <div class="flex flex-column gap-3 border-1 surface-border border-round p-3">
       <div class="flex align-items-center gap-1">
@@ -24,6 +25,17 @@ export interface OpcaoQuemPode {
         <app-ajuda chave="config.vantagem.quemPode" />
       </div>
 
+      @if (!carregado()) {
+        <div class="flex flex-column align-items-start gap-2">
+          <small class="text-color-secondary" role="status">
+            {{ falhou() ? 'Raças e classes não carregaram. A restrição salva continua valendo.' : 'Carregando raças e classes...' }}
+          </small>
+          @if (falhou()) {
+            <p-button label="Tentar novamente" icon="pi pi-refresh" severity="secondary" [outlined]="true"
+              (onClick)="tentarNovamente.emit()" />
+          }
+        </div>
+      } @else {
       <div class="grid m-0">
         <div class="col-12 md:col-6 flex flex-column gap-1 p-0 md:pr-2 mb-2 md:mb-0">
           <label for="quem-racas" class="text-sm font-semibold">Raças</label>
@@ -78,6 +90,7 @@ export interface OpcaoQuemPode {
       </div>
 
       <p class="m-0 font-semibold" aria-live="polite" data-testid="frase-quem-pode">{{ frase() }}</p>
+      }
     </div>
   `,
 })
@@ -86,6 +99,10 @@ export class QuemPodeComponent {
   classes = input<OpcaoQuemPode[]>([]);
   racasMarcadas = model<number[]>([]);
   classesMarcadas = model<number[]>([]);
+  /** Sem os dados de apoio não dá para afirmar que o jogo não tem raças */
+  carregado = input(true);
+  falhou = input(false);
+  tentarNovamente = output<void>();
 
   protected frase = computed(() => {
     const nomes = (opcoes: OpcaoQuemPode[], ids: number[]) =>

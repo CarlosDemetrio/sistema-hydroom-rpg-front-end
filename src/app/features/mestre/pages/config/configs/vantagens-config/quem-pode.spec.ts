@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/angular';
+import { describe, expect, it, vi } from 'vitest';
+import { Component, ɵSIGNAL as SIGNAL } from '@angular/core';
+
+import { AjudaComponent } from '../../../../../../shared/ajuda/ajuda.component';
+import { QuemPodeComponent } from './quem-pode.component';
 
 import { fraseQuemPode, rotuloQuemPode, mudancasQuemPode } from './quem-pode';
 
@@ -32,3 +37,40 @@ describe('quem pode ter', () => {
     expect(mudancasQuemPode(atuais, [3], [4])).toEqual({ adicionar: [], remover: [] });
   });
 });
+
+@Component({ selector: 'app-ajuda', standalone: true, template: '' })
+class AjudaStubComponent {}
+
+describe('app-quem-pode sem os dados de apoio', () => {
+  it('diz que não carregou e deixa tentar de novo, sem afirmar que o jogo não tem raças', async () => {
+    const tentar = vi.fn();
+    const { fixture } = await render(QuemPodeComponent, {
+      componentProperties: {},
+      configureTestBed: (tb) => {
+        tb.overrideComponent(QuemPodeComponent, {
+          remove: { imports: [AjudaComponent] },
+          add: { imports: [AjudaStubComponent] },
+        });
+      },
+      detectChangesOnRender: false,
+    });
+    const comp = fixture.componentInstance;
+    comp.tentarNovamente.subscribe(tentar);
+    definir(comp, 'carregado', false);
+    definir(comp, 'falhou', true);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('não carregaram');
+    expect(fixture.nativeElement.textContent).not.toContain('não tem raças');
+    expect(screen.queryByTestId('frase-quem-pode')).toBeNull();
+    screen.getByRole('button', { name: /Tentar novamente/ }).click();
+    expect(tentar).toHaveBeenCalled();
+  });
+});
+
+/** Em JIT o input() não recebe binding: escreve direto no signal */
+function definir(componente: object, nome: string, valor: unknown): void {
+  const sinal = (componente as Record<string, object>)[nome] as unknown as Record<symbol, unknown>;
+  const no = sinal[SIGNAL as symbol] as { applyValueToInputSignal(n: unknown, v: unknown): void };
+  no.applyValueToInputSignal(no, valor);
+}
