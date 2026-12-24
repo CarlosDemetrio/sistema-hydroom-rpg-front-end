@@ -5,6 +5,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { of } from 'rxjs';
+import { vi } from 'vitest';
 
 import { FichaWizardComponent } from './ficha-wizard.component';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
@@ -15,6 +16,7 @@ import { ToastService } from '@services/toast.service';
 
 function montar() {
   const vazio = () => of([]);
+  const resumo = vi.fn(() => of({ nivel: 1, pontosVantagemDisponiveis: 4 }));
   TestBed.configureTestingModule({
     providers: [
       { provide: Router, useValue: { navigate: () => undefined } },
@@ -27,7 +29,7 @@ function montar() {
         useValue: {
           getFicha: () =>
             of({ id: 7, nome: 'Aria', racaId: 1, classeId: 1, generoId: 1, indoleId: 1, presencaId: 1, nivel: 1, status: 'RASCUNHO' }),
-          getFichaResumo: () => of({ nivel: 1, pontosVantagemDisponiveis: 4 }),
+          getFichaResumo: resumo,
           getAtributos: vazio,
           getAptidoes: vazio,
           listVantagens: vazio,
@@ -42,7 +44,7 @@ function montar() {
   });
   const c = TestBed.runInInjectionContext(() => new FichaWizardComponent());
   c.ngOnInit();
-  return c;
+  return Object.assign(c, { resumo });
 }
 
 describe('Casca: passo de vantagens', () => {
@@ -65,13 +67,33 @@ describe('Casca: passo de vantagens', () => {
     c.irPara(1);
     c.avancar();
     c.sair();
+    const stepper = { value: { set: vi.fn() } };
+    c.tocarNoPasso(2, stepper);
 
     expect(c.passo()).toBe(4);
+    expect(stepper.value.set).toHaveBeenCalledWith(4);
     expect(c.secundaria()?.desabilitada).toBe('Aguarde a compra terminar.');
     expect(c.principal().desabilitada).toBe('Aguarde a compra terminar.');
 
     c.comprando.set(false);
     c.avancar();
     expect(c.passo()).toBe(5);
+  });
+
+  it('passo destruído no meio da compra: solta a trava e relê o saldo', () => {
+    const c = montar();
+    c.irPara(4);
+    TestBed.tick();
+    c.comprando.set(true);
+    TestBed.tick();
+    c.resumo.mockClear();
+    c.resumo.mockReturnValue(of({ nivel: 1, pontosVantagemDisponiveis: 1 }));
+
+    c.passo.set(2);
+    TestBed.tick();
+
+    expect(c.comprando()).toBe(false);
+    expect(c.resumo).toHaveBeenCalledOnce();
+    expect(c.pontosVantagem()).toBe(1);
   });
 });

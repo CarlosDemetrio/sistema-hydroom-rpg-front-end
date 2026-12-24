@@ -775,6 +775,19 @@ export class FichaWizardComponent implements OnInit {
         this.semCalculo.set(!retrato);
       });
 
+    // O passo de vantagens sumiu no meio de uma compra: ele não vai avisar o fim,
+    // e o servidor pode já ter gravado
+    effect(() => {
+      const montado = this.passo() === 4 && this.saldoPronto();
+      if (montado) return;
+      untracked(() => {
+        if (!this.comprando()) return;
+        this.comprando.set(false);
+        this.carregarSaldo(this.fichaId()!);
+        this.atualizarRetrato();
+      });
+    });
+
     // Regra mudada pelo Mestre no meio da criação: o cálculo do servidor é outro
     effect(() => {
       this.regras.atributos();
