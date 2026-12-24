@@ -93,7 +93,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
       <div class="flex flex-wrap column-gap-3 text-sm mt-2">
         @for (vital of vitais(); track vital.nome) {
           <span>
-            {{ vital.nome }} <strong>{{ vital.depois }}</strong>
+            {{ vital.nome }} <strong [style.color]="cores[vital.nome]">{{ vital.depois }}</strong>
             @if (vital.depois !== vital.antes) {
               &ngsp;<span>{{ diferenca(vital) }}</span>
             }
@@ -140,6 +140,12 @@ export class BarraSaldoComponent {
     }
     return [this.total() > 0 ? `de ${this.total()}` : '', cada].filter(Boolean).join(', ');
   });
+
+  /** Vida e Essência têm sempre a mesma cor no app */
+  protected readonly cores: Record<string, string> = {
+    Vida: 'var(--app-vida)',
+    Essência: 'var(--app-essencia)',
+  };
 
   protected readonly excesso = computed(() => !this.semLimite() && this.restantes() < 0);
 

@@ -570,6 +570,8 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
         />
         <p-button
           label="Continuar aqui"
+          severity="secondary"
+          [outlined]="true"
           [style]="{ minHeight: '44px' }"
           (onClick)="responder(false)"
         />
