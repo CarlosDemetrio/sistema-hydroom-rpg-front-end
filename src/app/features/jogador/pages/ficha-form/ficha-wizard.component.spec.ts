@@ -528,13 +528,14 @@ describe('Casca da criação de personagem', () => {
       [false, false, '/jogador/fichas'],
       [true, false, '/mestre/fichas'],
       [true, true, '/mestre/fichas'],
-    ])('concluir (mestre %s, NPC %s) abre a ficha com aviso', (mestre, isNpc, rota) => {
+    ])('concluir (mestre %s, NPC %s) abre a ficha com aviso', async (mestre, isNpc, rota) => {
       const { c, navegar, toast } = montar({ id: '7', mestre, ficha: { isNpc } });
       c.irPara(5);
 
       c.avancar();
 
-      expect(navegar).toHaveBeenCalledWith([rota, 7]);
+      // Primeiro o histórico recua os passos; a ficha abre em seguida
+      await vi.waitFor(() => expect(navegar).toHaveBeenCalledWith([rota, 7], { replaceUrl: true }));
       expect(toast.success).toHaveBeenCalledWith('Aria: ficha concluída.');
     });
 

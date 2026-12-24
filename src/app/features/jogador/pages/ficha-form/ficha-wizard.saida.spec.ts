@@ -315,4 +315,22 @@ describe('Saída da criação (Router e interceptor de verdade)', () => {
     await assentar();
     expect(router.url).toContain('/jogador/fichas/criar');
   });
+
+  it('depois de concluir, o "voltar" não reabre o assistente', async () => {
+    const { c, http, router, location } = await abrir('/jogador/fichas/criar?fichaId=42&passo=2');
+    responderCarga(http);
+    c.irPara(5);
+    await assentar();
+    responderCarga(http);
+    c.concluir();
+    http.expectOne((r) => r.url.endsWith('/completar')).flush(ficha);
+    await assentar();
+    await assentar();
+    expect(router.url).toBe('/jogador/fichas/42');
+
+    location.back();
+    await assentar();
+
+    expect(router.url).toBe('/jogador/fichas');
+  });
 });

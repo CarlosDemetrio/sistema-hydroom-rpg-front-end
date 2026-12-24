@@ -1404,7 +1404,7 @@ export class FichaWizardComponent implements OnInit {
 
   private aoNavegarNoHistorico(url: string): void {
     const [caminho, query] = url.split('?');
-    if (caminho !== this.caminho) return;
+    if (this.liberado || caminho !== this.caminho) return;
     const pedido = Number(new URLSearchParams(query).get('passo')) || 1;
     const atual = this.passo();
     if (pedido === atual) return;
@@ -1426,6 +1426,23 @@ export class FichaWizardComponent implements OnInit {
         else this.location.historyGo(atual - destino);
       },
     );
+  }
+
+  /** Os passos saem do histórico: o "voltar" da ficha não reabre o assistente */
+  private abrirNoLugarDaCriacao(rota: (string | number)[]): void {
+    const abrir = () => void this.router.navigate(rota, { replaceUrl: true });
+    const estado = this.location.getState() as { passoCriacao?: number } | null;
+    const recuo = (estado?.passoCriacao ?? 1) - 1;
+    if (!recuo) {
+      abrir();
+      return;
+    }
+    const volta = this.location.subscribe(() => {
+      (volta as { unsubscribe(): void }).unsubscribe();
+      // Depois da navegação que o próprio roteador agenda para esse "voltar"
+      setTimeout(abrir);
+    });
+    this.location.historyGo(-recuo);
   }
 
   irParaLista(): void {
@@ -1717,7 +1734,7 @@ export class FichaWizardComponent implements OnInit {
           const area = this.ehMestre() || this.ehNpc() ? '/mestre/fichas' : '/jogador/fichas';
           this.liberado = true;
           apagarRascunho();
-          this.router.navigate([area, id]);
+          this.abrirNoLugarDaCriacao([area, id]);
         },
         error: (erro: ErroHttp) => {
           this.criando.set(false);
