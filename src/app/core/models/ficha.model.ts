@@ -290,6 +290,35 @@ export interface FichaEstadoCombate {
   essenciaAtual: number;
   essenciaTotal: number;
   membros: MembroEstado[];
+  /** Quem pediu pode escrever e a ficha não está morta nem abandonada */
+  podeEditar?: boolean;
+}
+
+/** Um toque da aba Sessão. Em `valor`, negativo tira e positivo devolve. */
+export interface AcaoSessao {
+  /** Gerado no aparelho: repetir o mesmo id não aplica de novo */
+  id: string;
+  tipo: 'VIDA' | 'ESSENCIA' | 'MEMBRO' | 'DESFAZER' | 'RESTAURAR';
+  valor?: number;
+  membroId?: number;
+  /** DESFAZER: id da ação a desfazer */
+  alvo?: string;
+}
+
+/** Efeito real de uma ação; `motivo` explica o que não entrou */
+export interface ResultadoAcaoSessao {
+  id: string;
+  vida: number;
+  essencia: number;
+  membroId: number | null;
+  membro: number;
+  motivo: string | null;
+}
+
+/** Resposta de POST /api/v1/fichas/{id}/sessao/acoes */
+export interface AcoesSessaoResposta {
+  estado: FichaEstadoCombate;
+  resultados: ResultadoAcaoSessao[];
 }
 
 /**

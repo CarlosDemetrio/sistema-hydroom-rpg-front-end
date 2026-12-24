@@ -1,17 +1,17 @@
 /**
- * Fila da aba Sessão: cada toque é uma ação com todos os seus efeitos, vale na tela
- * na hora e fica em `sessao:<usuarioId>:<fichaId>` até o servidor confirmar.
+ * Fila da aba Sessão: cada toque vira uma ação com id próprio, fica no aparelho até o
+ * servidor confirmar e é aplicada lá. Repetir, atrasar ou mandar de duas abas não conta
+ * duas vezes, porque o servidor reconhece o id.
  *
- * Para gravar, lê o servidor, soma as variações pendentes, limita a 0..total e manda
- * o valor final. Antes do PUT guarda { base, alvo }: se a resposta se perder, a
- * próxima leitura diz se já gravou, sem aplicar duas vezes.
+ * Guardado: `sessao:<usuarioId>:<fichaId>:acao:<id>`, uma chave por ação, e
+ * `sessao:<usuarioId>:<fichaId>` com o último estado visto, regras e a pilha de desfazer.
  */
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable } from 'rxjs';
+import { Observable, timeout } from 'rxjs';
 
-import { AtualizarVidaDto, Ficha, FichaEstadoCombate, MembroEstado } from '@core/models/ficha.model';
+import { AcaoSessao, AcoesSessaoResposta, Ficha, FichaEstadoCombate, MembroEstado } from '@core/models/ficha.model';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
 import { AuthService } from '@services/auth.service';
@@ -37,31 +37,38 @@ export interface Toque {
   membro?: { id: number; dano: number };
 }
 
-export interface Acao {
-  id: string;
+/** A ação como fica no aparelho; `nome` é só para o texto e não vai no envio */
+export interface Acao extends AcaoSessao {
+  nome?: string;
+  /** DESFAZER: efeito real do alvo, quando já se sabe */
+  efeito?: Efeito;
+}
+
+/** O que uma ação mudou (negativo tira), com o nome do membro para o texto */
+export interface Efeito {
   vida: number;
   essencia: number;
-  membro?: { id: number; dano: number; nome: string };
+  membro: number;
+  nome?: string;
 }
 
-interface Valores {
-  vidaAtual?: number;
-  essenciaAtual?: number;
-  membros?: { membroCorpoConfigId: number; danoRecebido: number }[];
+/** Toque que ainda pode ser desfeito; `efeito` é o do servidor, quando já veio */
+interface Desfazivel {
+  acao: Acao;
+  efeito?: Efeito;
 }
 
-interface Envio {
-  ids: string[];
-  base: Valores;
-  alvo: Valores;
+export interface Recusa {
+  acao: Acao;
+  motivo: string;
+  /** Entrou só uma parte */
+  parcial: boolean;
 }
 
-export type Situacao = 'parada' | 'salvando' | 'sem-conexao' | 'falhou' | 'recusada' | 'conflito';
+export type Situacao = 'parada' | 'salvando' | 'sem-conexao' | 'falhou' | 'recusada';
 
 interface Guardado {
-  pendentes: Acao[];
-  envio: Envio | null;
-  desfazer: Acao[];
+  desfazer: Desfazivel[];
   visto: FichaEstadoCombate | null;
   lidoEm: number | null;
   salvoEm: number | null;
@@ -70,71 +77,109 @@ interface Guardado {
 }
 
 const ESPERA_DO_TOQUE = 800;
+/** Ação de outra aba: dá tempo de ela mesma enviar antes */
+const ESPERA_DE_OUTRA_ABA = 3000;
 const ESPERAS = [2000, 5000, 15000, 30000];
+const TEMPO_LIMITE = 15_000;
+/** O servidor esquece os ids aos 30 dias: depois disso o reenvio contaria de novo */
+const VALIDADE = 25 * 24 * 60 * 60 * 1000;
+const LOTE = 50;
 const PILHA = 20;
 
 const limitar = (valor: number, maximo: number) => Math.max(0, Math.min(valor, maximo));
 const silencioso = () => ({ context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) });
-const soma = (acoes: Acao[], campo: 'vida' | 'essencia') => acoes.reduce((t, a) => t + a[campo], 0);
-const comSinal = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 
-function somaMembro(acoes: Acao[], id: number): number {
-  return acoes.reduce((t, a) => t + (a.membro?.id === id ? a.membro.dano : 0), 0);
+let contador = 0;
+/** A ordem alfabética dos ids é a ordem dos toques */
+function novoId(): string {
+  contador = (contador + 1) % 1000;
+  return `${Date.now().toString(36)}-${String(contador).padStart(3, '0')}-${Math.random().toString(36).slice(2, 8)}`;
 }
+const tocadoEm = (id: string) => parseInt(id.split('-')[0], 36);
+
+/** O que o toque pediu, sem corte */
+export function pedido(a: Acao): Efeito {
+  const valor = a.valor ?? 0;
+  return {
+    vida: a.tipo === 'VIDA' ? valor : 0,
+    essencia: a.tipo === 'ESSENCIA' ? valor : 0,
+    membro: a.tipo === 'MEMBRO' ? valor : 0,
+    nome: a.nome,
+  };
+}
+
+const semEfeito = (e: Efeito) => !e.vida && !e.essencia && !e.membro;
 
 function membroCom(m: MembroEstado, dano: number): MembroEstado {
   return { ...m, danoRecebido: dano, vidaRestante: Math.max(0, m.vida - dano), perdido: m.vida > 0 && dano >= m.vida };
 }
 
-/** O estado do servidor com as ações por cima */
-function somar(base: FichaEstadoCombate, acoes: Acao[]): FichaEstadoCombate {
-  return {
-    ...base,
-    vidaAtual: limitar(base.vidaAtual + soma(acoes, 'vida'), base.vidaTotal),
-    essenciaAtual: limitar(base.essenciaAtual + soma(acoes, 'essencia'), base.essenciaTotal),
-    membros: base.membros.map((m) => membroCom(m, Math.max(0, m.danoRecebido + somaMembro(acoes, m.membroCorpoConfigId)))),
+function cheio(e: FichaEstadoCombate): boolean {
+  return e.vidaAtual >= e.vidaTotal && e.essenciaAtual >= e.essenciaTotal && e.membros.every((m) => !m.danoRecebido);
+}
+
+/**
+ * A única conta do aparelho: o estado visto com as pendentes em ordem, cada uma cortada
+ * em 0..total. Nunca vai no envio; a resposta do servidor a substitui.
+ */
+function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao) {
+  let { vidaAtual: vida, essenciaAtual: essencia, membros } = visto;
+  const efeitos = new Map<string, Efeito>();
+
+  const mudarVida = (v: number) => {
+    const antes = Math.min(vida, visto.vidaTotal);
+    vida = v ? limitar(antes + v, visto.vidaTotal) : vida;
+    return v ? vida - antes : 0;
   };
+  const mudarEssencia = (v: number) => {
+    const antes = Math.min(essencia, visto.essenciaTotal);
+    essencia = v ? limitar(antes + v, visto.essenciaTotal) : essencia;
+    return v ? essencia - antes : 0;
+  };
+  /** Devolve quanto o dano do membro mudou, no sinal de `valor` */
+  const mudarMembro = (id: number | undefined, valor: number) => {
+    let mudou = 0;
+    membros = membros.map((m) => {
+      if (m.membroCorpoConfigId !== id) return m;
+      const dano = Math.max(0, m.danoRecebido - valor);
+      mudou = m.danoRecebido - dano;
+      return membroCom(m, dano);
+    });
+    return mudou;
+  };
+
+  for (const a of acoes) {
+    const efeito: Efeito = { vida: 0, essencia: 0, membro: 0, nome: a.nome };
+    if (a.tipo === 'VIDA') efeito.vida = mudarVida(a.valor!);
+    else if (a.tipo === 'ESSENCIA') efeito.essencia = mudarEssencia(a.valor!);
+    else if (a.tipo === 'MEMBRO') {
+      if (regras.usaDanoPorMembro) efeito.membro = mudarMembro(a.membroId, a.valor!);
+      const naVida = regras.usaDanoPorMembro ? efeito.membro : a.valor!;
+      if (regras.danoMembroAfetaVidaTotal) efeito.vida = mudarVida(naVida);
+    } else if (a.tipo === 'DESFAZER') {
+      const real = a.efeito ?? efeitos.get(a.alvo!);
+      if (real) {
+        efeito.vida = mudarVida(-real.vida);
+        efeito.essencia = mudarEssencia(-real.essencia);
+        if (regras.usaDanoPorMembro) efeito.membro = mudarMembro(a.membroId, -real.membro);
+      }
+    }
+    efeitos.set(a.id, efeito);
+  }
+  return { estado: { ...visto, vidaAtual: vida, essenciaAtual: essencia, membros }, efeitos };
 }
 
-/** O estado do servidor tem os valores que foram (ou iam ser) gravados? */
-function confere(estado: FichaEstadoCombate, v: Valores): boolean {
-  return (v.vidaAtual === undefined || estado.vidaAtual === v.vidaAtual)
-    && (v.essenciaAtual === undefined || estado.essenciaAtual === v.essenciaAtual)
-    && (v.membros ?? []).every((m) =>
-      estado.membros.find((e) => e.membroCorpoConfigId === m.membroCorpoConfigId)?.danoRecebido === m.danoRecebido);
-}
-
-/** Só o que muda; com membros, a vida vai junto para o back não descontar de novo */
-function alvoEBase(estado: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao): { alvo: Valores; base: Valores } {
-  const depois = somar(estado, acoes);
-  const alvo: Valores = {};
-  const base: Valores = {};
-
-  const membros = regras.usaDanoPorMembro
-    ? depois.membros.filter((m, i) => m.danoRecebido !== estado.membros[i].danoRecebido)
-    : [];
-  if (membros.length) {
-    alvo.membros = membros.map((m) => ({ membroCorpoConfigId: m.membroCorpoConfigId, danoRecebido: m.danoRecebido }));
-    base.membros = estado.membros
-      .filter((m) => membros.some((n) => n.membroCorpoConfigId === m.membroCorpoConfigId))
-      .map((m) => ({ membroCorpoConfigId: m.membroCorpoConfigId, danoRecebido: m.danoRecebido }));
-  }
-  if (membros.length || depois.vidaAtual !== estado.vidaAtual) {
-    alvo.vidaAtual = depois.vidaAtual;
-    base.vidaAtual = estado.vidaAtual;
-  }
-  if (depois.essenciaAtual !== estado.essenciaAtual) {
-    alvo.essenciaAtual = depois.essenciaAtual;
-    base.essenciaAtual = estado.essenciaAtual;
-  }
-  return { alvo, base };
+/** Só o que o contrato aceita */
+function paraEnvio({ id, tipo, valor, membroId, alvo }: Acao): AcaoSessao {
+  if (tipo === 'DESFAZER') return { id, tipo, alvo };
+  if (tipo === 'RESTAURAR') return { id, tipo };
+  return { id, tipo, valor, ...(tipo === 'MEMBRO' && { membroId }) };
 }
 
 export class FilaFicha {
   private readonly _visto = signal<FichaEstadoCombate | null>(null);
   private readonly _pendentes = signal<Acao[]>([]);
-  private readonly _envio = signal<Envio | null>(null);
-  private readonly _desfazer = signal<Acao[]>([]);
+  private readonly _desfazer = signal<Desfazivel[]>([]);
   private readonly _situacao = signal<Situacao>('parada');
   private readonly _regras = signal<RegrasSessao>(REGRAS_PADRAO);
 
@@ -144,8 +189,12 @@ export class FilaFicha {
   readonly lidoEm = signal<number | null>(null);
   readonly salvoEm = signal<number | null>(null);
   readonly erroLeitura = signal(false);
-  /** Mensagem do servidor quando recusa a gravação */
+  /** A última leitura falhou: o que está na tela pode estar velho */
+  readonly leituraFalhou = signal(false);
+  /** Mensagem do servidor quando recusa o envio inteiro */
   readonly mensagem = signal('');
+  /** Ações que o servidor não aplicou (ou aplicou em parte), à espera do "Entendi" */
+  readonly recusas = signal<Recusa[]>([]);
   readonly restaurando = signal(false);
   /** Vida mudada por outra pessoa, sem nada pendente aqui */
   readonly mudancaExterna = signal<{ de: number; para: number } | null>(null);
@@ -153,39 +202,38 @@ export class FilaFicha {
   readonly versao = signal(0);
 
   readonly pendentes = computed(() => this._pendentes().length);
-  readonly proximoDesfazer = computed(() => this._desfazer().at(-1) ?? null);
+  readonly naoSalvas = computed(() => (this._situacao() === 'recusada' ? this._pendentes() : []));
+
+  private readonly conta = computed(() => {
+    const visto = this._visto();
+    return visto && simular(visto, this._pendentes(), this._regras());
+  });
 
   /** O que a tela mostra */
-  readonly estado = computed(() => {
-    const visto = this._visto();
-    if (!visto) return null;
-    // Em conflito não se sabe se o envio entrou, e recusado não entrou: mostra o servidor sem ele
-    const parado = this._situacao() === 'conflito' || this._situacao() === 'recusada';
-    const fora = parado ? this.doEnvio() : new Set<string>();
-    return somar(visto, this._pendentes().filter((a) => !fora.has(a.id)));
-  });
+  readonly estado = computed(() =>
+    // Recusado não entrou: mostra o servidor sem as pendentes
+    this._situacao() === 'recusada' ? this._visto() : (this.conta()?.estado ?? null));
 
-  readonly conflito = computed(() => {
-    const envio = this._envio();
-    const visto = this._visto();
-    if (this._situacao() !== 'conflito' || !envio || !visto) return '';
-    const acoes = this._pendentes().filter((a) => envio.ids.includes(a.id));
-    const [vida, essencia] = [soma(acoes, 'vida'), soma(acoes, 'essencia')];
-    const oQue = envio.alvo.vidaAtual !== undefined ? 'A vida' : 'A essência';
-    const agora = envio.alvo.vidaAtual !== undefined ? visto.vidaAtual : visto.essenciaAtual;
-    const mudanca = comSinal(envio.alvo.vidaAtual !== undefined ? vida : essencia);
-    return `${oQue} mudou no servidor: agora é ${agora}. Sua mudança de ${mudanca} ainda não foi confirmada.`;
-  });
-
-  readonly mudancaEmConflito = computed(() => {
-    const acoes = this._pendentes().filter((a) => this._envio()?.ids.includes(a.id));
-    return comSinal(soma(acoes, 'vida') || soma(acoes, 'essencia'));
+  readonly proximoDesfazer = computed<Efeito | null>(() => {
+    const topo = this._desfazer().at(-1);
+    if (!topo) return null;
+    if (topo.efeito) return topo.efeito;
+    const simulado = this.conta()?.efeitos.get(topo.acao.id);
+    return simulado && !semEfeito(simulado) ? simulado : pedido(topo.acao);
   });
 
   private ocupada = false;
   private tentativas = 0;
   private relogio?: ReturnType<typeof setTimeout>;
   private encerrada = false;
+  /** Ids que chegaram a ser guardados: se sumirem de lá, outra aba os confirmou */
+  private readonly guardadas = new Set<string>();
+  /** Lote a repetir depois de uma falha passageira */
+  private lote: string[] = [];
+  /** O guardado aceitou a última gravação; senão vale a memória */
+  private persistiu = true;
+  /** "Restaurar tudo" pedido: espera a chamada em andamento. Nunca vai para o aparelho. */
+  private aoRestaurar: { aoFalhar?: () => void } | null = null;
 
   constructor(
     private readonly fichaId: number,
@@ -194,68 +242,46 @@ export class FilaFicha {
     private readonly usuarioAtual: () => number,
     private readonly aoExpirar: () => void,
   ) {
-    this.carregar();
+    this.recarregar();
     if (this._pendentes().length) this.agendar(0);
-  }
-
-  /** Ações do envio em aberto e o que as desfaz */
-  private doEnvio(): Set<string> {
-    return new Set(this._envio()?.ids.flatMap((id) => [id, `${id}-volta`]));
   }
 
   private get url(): string {
     return `${environment.apiUrl}/fichas/${this.fichaId}`;
   }
 
-  /** Aplica o toque e devolve o nome do membro que acabou de ficar perdido */
+  private get chave(): string {
+    return `sessao:${this.usuarioId}:${this.fichaId}`;
+  }
+
+  /** Guarda o pedido, sem corte, e devolve o nome do membro que acabou de ficar perdido */
   aplicar(toque: Toque): string | null {
+    this.recarregar();
     const antes = this.estado();
-    if (!antes) return null;
-    const acao: Acao = { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, vida: 0, essencia: 0 };
-    let perdido: string | null = null;
+    if (!antes || this._situacao() === 'recusada') return null;
 
-    if (toque.vida) acao.vida = limitar(antes.vidaAtual + toque.vida, antes.vidaTotal) - antes.vidaAtual;
-    if (toque.essencia) {
-      acao.essencia = limitar(antes.essenciaAtual + toque.essencia, antes.essenciaTotal) - antes.essenciaAtual;
-    }
+    let acao: Acao | null = null;
     const membro = toque.membro && antes.membros.find((m) => m.membroCorpoConfigId === toque.membro!.id);
-    if (toque.membro && membro) {
-      const dano = Math.max(-membro.danoRecebido, toque.membro.dano);
-      if (dano) {
-        acao.membro = { id: membro.membroCorpoConfigId, dano, nome: membro.nome };
-        if (this._regras().danoMembroAfetaVidaTotal) {
-          // `|| 0` para não guardar -0
-          acao.vida = limitar(antes.vidaAtual - dano, antes.vidaTotal) - antes.vidaAtual || 0;
-        }
-        const depois = membroCom(membro, membro.danoRecebido + dano);
-        if (depois.perdido && !membro.perdido) perdido = membro.nome;
-      }
-    }
-    if (!acao.vida && !acao.essencia && !acao.membro) return null;
+    if (toque.membro && membro && toque.membro.dano) {
+      acao = { id: novoId(), tipo: 'MEMBRO', membroId: membro.membroCorpoConfigId, valor: -toque.membro.dano, nome: membro.nome };
+    } else if (toque.vida) acao = { id: novoId(), tipo: 'VIDA', valor: toque.vida };
+    else if (toque.essencia) acao = { id: novoId(), tipo: 'ESSENCIA', valor: toque.essencia };
+    if (!acao) return null;
 
-    this._pendentes.update((p) => [...p, acao]);
-    this._desfazer.update((p) => [...p, acao].slice(-PILHA));
-    this.mudouAqui();
-    return perdido;
+    this._desfazer.update((p) => [...p, { acao: acao! }].slice(-PILHA));
+    this.enfileirar(acao);
+
+    const depois = membro && this.estado()?.membros.find((m) => m.membroCorpoConfigId === membro.membroCorpoConfigId);
+    return depois?.perdido && !membro!.perdido ? membro!.nome : null;
   }
 
   desfazer(): void {
-    const acao = this.proximoDesfazer();
-    if (!acao) return;
+    this.recarregar();
+    const topo = this._desfazer().at(-1);
+    if (!topo || this._situacao() === 'recusada') return;
     this._desfazer.update((p) => p.slice(0, -1));
-
-    const aindaAqui = this._pendentes().some((a) => a.id === acao.id) && !this._envio()?.ids.includes(acao.id);
-    if (aindaAqui) {
-      this._pendentes.update((p) => p.filter((a) => a.id !== acao.id));
-    } else {
-      this._pendentes.update((p) => [...p, {
-        id: `${acao.id}-volta`,
-        vida: -acao.vida || 0,
-        essencia: -acao.essencia || 0,
-        membro: acao.membro && { ...acao.membro, dano: -acao.membro.dano },
-      }]);
-    }
-    this.mudouAqui();
+    const { id, valor, membroId, nome } = topo.acao;
+    this.enfileirar({ id: novoId(), tipo: 'DESFAZER', alvo: id, valor, membroId, nome, efeito: topo.efeito });
   }
 
   definirRegras(regras: RegrasSessao): void {
@@ -266,22 +292,22 @@ export class FilaFicha {
     this.salvar();
   }
 
-  /** Sem o endpoint ou com erro, as duas ligadas; sem rede, vale a última lida */
+  /** Sem o endpoint, as duas ligadas; com outro erro, vale a última lida */
   lerRegras(jogoId: number): void {
     const url = `${environment.apiUrl}/jogos/${jogoId}/regras`;
-    this.http.get<Partial<RegrasSessao> | null>(url, silencioso()).subscribe({
+    this.http.get<Partial<RegrasSessao> | null>(url, silencioso()).pipe(timeout(TEMPO_LIMITE)).subscribe({
       next: (r) => this.definirRegras({
         usaDanoPorMembro: r?.usaDanoPorMembro !== false,
         danoMembroAfetaVidaTotal: r?.danoMembroAfetaVidaTotal !== false,
       }),
-      error: (erro: HttpErrorResponse) => {
-        if (erro.status !== 0) this.definirRegras(REGRAS_PADRAO);
+      error: (erro: unknown) => {
+        if (erro instanceof HttpErrorResponse && erro.status === 404) this.definirRegras(REGRAS_PADRAO);
       },
     });
   }
 
   lerFicha(): Observable<Ficha> {
-    return this.http.get<Ficha>(this.url, silencioso());
+    return this.http.get<Ficha>(this.url, silencioso()).pipe(timeout(TEMPO_LIMITE));
   }
 
   definirFicha(ficha: DadosFicha): void {
@@ -289,194 +315,249 @@ export class FilaFicha {
     this.salvar();
   }
 
-  /** Lê o servidor e, havendo fila, grava. Um de cada vez. */
+  /** Havendo fila, envia; sem ela, lê o servidor. Com um envio já marcado, espera por ele. */
   ler(): void {
     if (this.ocupada || this.encerrada || this.usuarioAtual() !== this.usuarioId) return;
-    clearTimeout(this.relogio);
-    this.ocupada = true;
-    if (this._pendentes().length && this._situacao() !== 'recusada' && this._situacao() !== 'conflito') {
-      this._situacao.set('salvando');
+    this.recarregar();
+    if (this._pendentes().length && this._situacao() !== 'recusada') {
+      if (this.relogio === undefined) this.enviar();
+      return;
     }
-    this.http.get<FichaEstadoCombate>(`${this.url}/estado-combate`, silencioso()).subscribe({
-      next: (estado) => this.reconciliar(estado),
-      error: (erro: HttpErrorResponse) => this.falhar(erro, false),
-    });
+    this.buscar();
   }
 
-  /** Grava agora, a pedido: volta da rede, app de volta à tela ou "Tentar agora" */
+  /** Envia agora: volta da rede, app de volta à tela ou "Tentar agora" */
   tentarAgora(): void {
-    if (this._pendentes().length && this._situacao() !== 'recusada') this.ler();
+    this.recarregar();
+    if (this.ocupada || !this._pendentes().length || this._situacao() === 'recusada') return;
+    this.enviar();
   }
 
-  aplicarConflito(): void {
-    this._envio.set(null);
-    this._situacao.set('parada');
-    this.salvar();
-    this.ler();
-  }
-
-  /** Joga fora o que o servidor recusou ou o que ficou em dúvida */
-  descartar(): void {
-    const fora = this._envio() ? this.doEnvio() : new Set(this._pendentes().map((a) => a.id));
-    this._pendentes.update((p) => p.filter((a) => !fora.has(a.id)));
-    this._desfazer.update((p) => p.filter((a) => !fora.has(a.id)));
-    this._envio.set(null);
-    this._situacao.set('parada');
+  /** O usuário pede para enviar de novo o que o servidor recusou */
+  repetir(): void {
     this.mensagem.set('');
-    this.salvar();
-    if (this._pendentes().length) this.agendar(0);
+    this._situacao.set('parada');
+    this.lote = [];
+    this.tentarAgora();
   }
 
-  /** Só o Mestre: o servidor enche tudo e a fila deste aparelho deixa de valer */
+  /** Joga fora o que o servidor recusou */
+  descartar(): void {
+    const fora = this._pendentes();
+    this._desfazer.update((p) => p.filter((d) => !fora.some((a) => a.id === d.acao.id)));
+    this.remover(fora.map((a) => a.id));
+    this.lote = [];
+    this.mensagem.set('');
+    this._situacao.set('parada');
+    this.salvar();
+  }
+
+  entendi(): void {
+    this.recusas.set([]);
+  }
+
+  /** Só o Mestre: vai junto das pendentes, uma vez só */
   restaurar(aoFalhar?: () => void): void {
-    if (this.ocupada) return;
-    clearTimeout(this.relogio);
-    this.ocupada = true;
+    if (this._situacao() === 'recusada') return;
+    this.aoRestaurar = { aoFalhar };
     this.restaurando.set(true);
-    this.http.post(`${this.url}/resetar-estado`, {}, silencioso()).subscribe({
-      next: () => {
-        this._pendentes.set([]);
-        this._desfazer.set([]);
-        this._envio.set(null);
-        this._visto.set(null);
-        this._situacao.set('parada');
-        this.salvoEm.set(Date.now());
-        this.restaurando.set(false);
-        this.ocupada = false;
-        this.salvar();
-        this.ler();
+    if (!this.ocupada) this.enviar();
+  }
+
+  /** Outra aba mexeu no guardado desta ficha */
+  aoMudarGuardado(chave: string | null): void {
+    if (chave !== this.chave && !chave?.startsWith(`${this.chave}:`)) return;
+    this.recarregar();
+    if (this._pendentes().length && this.relogio === undefined && !this.ocupada) this.agendar(ESPERA_DE_OUTRA_ABA);
+  }
+
+  private buscar(): void {
+    this.ocupada = true;
+    this.http.get<FichaEstadoCombate>(`${this.url}/estado-combate`, silencioso()).pipe(timeout(TEMPO_LIMITE)).subscribe({
+      next: (estado) => {
+        const antes = this._visto();
+        this.recarregar();
+        this.ver(estado);
+        if (antes && antes.vidaAtual !== estado.vidaAtual && !this._pendentes().length) {
+          this.mudancaExterna.set({ de: antes.vidaAtual, para: estado.vidaAtual });
+        }
+        // Tudo cheio de repente: alguém restaurou, e não há mais o que desfazer
+        if (antes && !cheio(antes) && cheio(estado)) this._desfazer.set([]);
+        if (antes && JSON.stringify(antes) !== JSON.stringify(estado)) this.versao.update((v) => v + 1);
+        if (this._situacao() !== 'recusada') this._situacao.set('parada');
+        this.liberar();
       },
-      error: () => {
-        this.restaurando.set(false);
+      error: (erro: unknown) => {
+        const status = erro instanceof HttpErrorResponse ? erro.status : 0;
         this.ocupada = false;
-        aoFalhar?.();
-        this.ler();
+        this.leituraFalhou.set(true);
+        if (!this._visto()) this.erroLeitura.set(true);
+        if (status === 401) this.aoExpirar();
+        if (this._situacao() !== 'recusada') this._situacao.set(status === 0 ? 'sem-conexao' : 'parada');
+        if (this.aoRestaurar) this.enviar();
+        else if (this._pendentes().length && this._situacao() !== 'recusada') this.agendar(ESPERA_DO_TOQUE);
       },
     });
   }
 
-  private reconciliar(estado: FichaEstadoCombate): void {
-    const antes = this._visto();
-    const envio = this._envio();
+  private enviar(): void {
+    if (this.ocupada || this.encerrada || this.usuarioAtual() !== this.usuarioId) return;
+    this.cancelarEspera();
+    const pendentes = this._pendentes();
+    const repetido = pendentes.filter((a) => this.lote.includes(a.id));
+    const acoes = repetido.length ? repetido : pendentes.slice(0, LOTE);
+    const restauracao = this.aoRestaurar && acoes.length === pendentes.length && acoes.length < LOTE
+      ? this.aoRestaurar : null;
+    if (restauracao) this.aoRestaurar = null;
+    if (!acoes.length && !restauracao) return;
+
+    this.ocupada = true;
+    this._situacao.set('salvando');
+    this.lote = acoes.map((a) => a.id);
+    const corpo = [
+      ...acoes.map(paraEnvio),
+      ...(restauracao ? [{ id: novoId(), tipo: 'RESTAURAR' as const }] : []),
+    ];
+    this.http.post<AcoesSessaoResposta>(`${this.url}/sessao/acoes`, { acoes: corpo }, silencioso())
+      .pipe(timeout(TEMPO_LIMITE))
+      .subscribe({
+        next: (resposta) => this.confirmar(resposta, acoes, !!restauracao),
+        error: (erro: unknown) => this.falhar(erro, restauracao),
+      });
+  }
+
+  private confirmar(resposta: AcoesSessaoResposta, acoes: Acao[], restaurou: boolean): void {
+    this.recarregar();
+    this.ver(resposta.estado);
+    this.salvoEm.set(Date.now());
+    this.tentativas = 0;
+    this.lote = [];
+
+    const porId = new Map(resposta.resultados.map((r) => [r.id, r]));
+    this._desfazer.update((pilha) => (restaurou ? [] : pilha.flatMap((d) => {
+      const r = porId.get(d.acao.id);
+      if (!r) return [d];
+      const efeito: Efeito = { vida: r.vida, essencia: r.essencia, membro: r.membro, nome: d.acao.nome };
+      return semEfeito(efeito) ? [] : [{ ...d, efeito }];
+    })));
+    const recusas = acoes.flatMap((acao) => {
+      const r = porId.get(acao.id);
+      return r?.motivo ? [{ acao, motivo: r.motivo, parcial: !!(r.vida || r.essencia || r.membro) }] : [];
+    });
+    if (recusas.length) this.recusas.update((antes) => [...antes, ...recusas]);
+
+    // Desfazer que ainda não saiu, de um alvo que acabou de ser confirmado: já se sabe o que volta
+    this._pendentes().forEach((a) => {
+      const r = a.tipo === 'DESFAZER' && porId.get(a.alvo!);
+      if (r) this.guardar({ ...a, efeito: { vida: r.vida, essencia: r.essencia, membro: r.membro } });
+    });
+
+    // O estado vai para o aparelho antes de as ações saírem: outra aba nunca vê o valor velho sem elas
+    this.salvar();
+    this.remover(acoes.map((a) => a.id));
+    if (restaurou) this.restaurando.set(false);
+    this._situacao.set('parada');
+    this.versao.update((v) => v + 1);
+    this.liberar();
+  }
+
+  private falhar(erro: unknown, restauracao: { aoFalhar?: () => void } | null): void {
+    const status = erro instanceof HttpErrorResponse ? erro.status : 0;
+    this.ocupada = false;
+    if (status === 401) this.aoExpirar();
+    const passageiro = status === 0 || status === 401 || status === 408 || status === 429 || status >= 500;
+
+    if (restauracao) {
+      // Não se repete sozinho: um "Restaurar" perdido curaria todo mundo mais tarde
+      this.restaurando.set(false);
+      restauracao.aoFalhar?.();
+      this.lote = [];
+      this._situacao.set('parada');
+      this.buscar();
+      if (this._pendentes().length) this.agendar(ESPERAS[0]);
+      return;
+    }
+    if (passageiro) {
+      this._situacao.set(status === 0 ? 'sem-conexao' : 'falhou');
+      if (status !== 401) this.agendar(ESPERAS[Math.min(this.tentativas++, ESPERAS.length - 1)]);
+    } else {
+      const http = erro as HttpErrorResponse;
+      this.mensagem.set(http.error?.message ?? `O servidor recusou a mudança (erro ${status}).`);
+      this.lote = [];
+      this._situacao.set('recusada');
+      this.versao.update((v) => v + 1);
+    }
+    this.salvar();
+  }
+
+  private ver(estado: FichaEstadoCombate): void {
     this._visto.set(estado);
     this.lidoEm.set(Date.now());
     this.erroLeitura.set(false);
-    const novo = !!antes && JSON.stringify(antes) !== JSON.stringify(estado);
-
-    if (this._situacao() === 'recusada') return this.liberar(novo);
-    if (envio) {
-      if (confere(estado, envio.alvo)) {
-        this.confirmar(envio);
-      } else if (!confere(estado, envio.base)) {
-        this._situacao.set('conflito');
-        return this.liberar(novo);
-      } else {
-        this._envio.set(null);
-      }
-    } else if (antes && !this._pendentes().length && antes.vidaAtual !== estado.vidaAtual) {
-      this.mudancaExterna.set({ de: antes.vidaAtual, para: estado.vidaAtual });
-    }
-
-    this.tentativas = 0;
-    const pendentes = this._pendentes();
-    const { alvo, base } = alvoEBase(estado, pendentes, this._regras());
-    if (!pendentes.length || confere(estado, alvo)) {
-      this._pendentes.set([]);
-      this._situacao.set('parada');
-      return this.liberar(novo);
-    }
-    this.enviar({ ids: pendentes.map((a) => a.id), base, alvo });
+    this.leituraFalhou.set(false);
   }
 
-  private enviar(envio: Envio): void {
-    this._envio.set(envio);
-    this._situacao.set('salvando');
-    this.salvar();
-    this.http.put(`${this.url}/vida`, envio.alvo as AtualizarVidaDto, silencioso()).subscribe({
-      next: () => {
-        this.tentativas = 0;
-        const visto = this._visto()!;
-        this._visto.set({
-          ...visto,
-          vidaAtual: envio.alvo.vidaAtual ?? visto.vidaAtual,
-          essenciaAtual: envio.alvo.essenciaAtual ?? visto.essenciaAtual,
-          membros: visto.membros.map((m) => {
-            const gravado = envio.alvo.membros?.find((g) => g.membroCorpoConfigId === m.membroCorpoConfigId);
-            return gravado ? membroCom(m, gravado.danoRecebido) : m;
-          }),
-        });
-        this.confirmar(envio);
-        this._situacao.set('parada');
-        this.liberar(true);
-      },
-      error: (erro: HttpErrorResponse) => this.falhar(erro, true),
-    });
-  }
-
-  private confirmar(envio: Envio): void {
-    this._pendentes.update((p) => p.filter((a) => !envio.ids.includes(a.id)));
-    this._envio.set(null);
-    this.salvoEm.set(Date.now());
-    this.versao.update((v) => v + 1);
-  }
-
-  private liberar(novoValor: boolean): void {
+  private liberar(): void {
     this.ocupada = false;
-    if (novoValor) this.versao.update((v) => v + 1);
     this.salvar();
-    const parada = this._situacao() === 'parada';
-    // Toque que chegou durante o envio
-    if (parada && this._pendentes().length) this.agendar(ESPERA_DO_TOQUE);
+    if (this.aoRestaurar) this.enviar();
+    // Toque que chegou durante a chamada
+    else if (this._pendentes().length && this._situacao() !== 'recusada') this.agendar(ESPERA_DO_TOQUE);
   }
 
-  private falhar(erro: HttpErrorResponse, gravando: boolean): void {
-    this.ocupada = false;
-    const passageiro = erro.status === 0 || erro.status >= 500 || erro.status === 408 || erro.status === 429;
-    if (!this._visto()) this.erroLeitura.set(true);
-    if (erro.status === 401) this.aoExpirar();
-
-    if (!this._pendentes().length) {
-      this._situacao.set(erro.status === 0 ? 'sem-conexao' : 'parada');
-      return;
-    }
-    if (passageiro || erro.status === 401) {
-      this._situacao.set(erro.status === 0 ? 'sem-conexao' : 'falhou');
-      if (erro.status !== 401) this.agendar(ESPERAS[Math.min(this.tentativas++, ESPERAS.length - 1)]);
-    } else {
-      // O servidor disse não: o envio não entrou
-      if (gravando) this.versao.update((v) => v + 1);
-      this.mensagem.set(erro.error?.message ?? `O servidor recusou a mudança (erro ${erro.status}).`);
-      this._situacao.set('recusada');
-    }
+  private enfileirar(acao: Acao): void {
+    this._pendentes.update((p) => [...p, acao]);
+    this.guardar(acao);
     this.salvar();
-  }
-
-  private mudouAqui(): void {
-    this.salvar();
-    const situacao = this._situacao();
-    if (situacao === 'recusada' || situacao === 'conflito') return;
+    if (this._situacao() === 'recusada') return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) this._situacao.set('sem-conexao');
-    if (!this.ocupada) this.agendar(ESPERA_DO_TOQUE);
+    // Entre uma tentativa e outra, o toque novo vai depois: a espera não recomeça
+    if (!this.ocupada && !(this.tentativas && this.relogio !== undefined)) this.agendar(ESPERA_DO_TOQUE);
+  }
+
+  /** Uma chave por ação: uma aba nunca apaga a da outra */
+  private guardar(acao: Acao): void {
+    this._pendentes.update((p) => p.map((a) => (a.id === acao.id ? acao : a)));
+    try {
+      localStorage.setItem(`${this.chave}:acao:${acao.id}`, JSON.stringify(acao));
+      this.guardadas.add(acao.id);
+    } catch {
+      // Sem espaço ou bloqueado: a ação vive só na memória
+    }
+  }
+
+  private remover(ids: string[]): void {
+    this._pendentes.update((p) => p.filter((a) => !ids.includes(a.id)));
+    for (const id of ids) {
+      this.guardadas.delete(id);
+      try {
+        localStorage.removeItem(`${this.chave}:acao:${id}`);
+      } catch {
+        // Bloqueado: já saiu da memória
+      }
+    }
   }
 
   private agendar(ms: number): void {
+    this.cancelarEspera();
+    this.relogio = setTimeout(() => {
+      this.relogio = undefined;
+      this.ler();
+    }, ms);
+  }
+
+  private cancelarEspera(): void {
     clearTimeout(this.relogio);
-    this.relogio = setTimeout(() => this.ler(), ms);
+    this.relogio = undefined;
   }
 
   encerrar(): void {
     this.encerrada = true;
-    clearTimeout(this.relogio);
-  }
-
-  private get chave(): string {
-    return `sessao:${this.usuarioId}:${this.fichaId}`;
+    this.cancelarEspera();
   }
 
   private salvar(): void {
     const dados: Guardado = {
-      pendentes: this._pendentes(),
-      envio: this._envio(),
       desfazer: this._desfazer(),
       visto: this._visto(),
       lidoEm: this.lidoEm(),
@@ -486,26 +567,53 @@ export class FilaFicha {
     };
     try {
       localStorage.setItem(this.chave, JSON.stringify(dados));
+      this.persistiu = true;
     } catch {
-      // Sem espaço ou bloqueado: a fila segue só na memória
+      this.persistiu = false;
     }
   }
 
-  private carregar(): void {
+  /** Traz do aparelho o que esta ou outra aba guardou */
+  private recarregar(): void {
+    let dados: Guardado | null;
+    const guardado: Acao[] = [];
     try {
-      const dados = JSON.parse(localStorage.getItem(this.chave) ?? 'null') as Guardado | null;
-      if (!dados) return;
-      this._pendentes.set(dados.pendentes ?? []);
-      this._envio.set(dados.envio ?? null);
-      this._desfazer.set(dados.desfazer ?? []);
-      this._visto.set(dados.visto ?? null);
-      this.lidoEm.set(dados.lidoEm ?? null);
-      this.salvoEm.set(dados.salvoEm ?? null);
-      this._regras.set(dados.regras ?? REGRAS_PADRAO);
-      this.ficha.set(dados.ficha ?? null);
+      dados = JSON.parse(localStorage.getItem(this.chave) ?? 'null') as Guardado | null;
+      for (let i = 0; i < localStorage.length; i++) {
+        const chave = localStorage.key(i);
+        if (chave?.startsWith(`${this.chave}:acao:`)) guardado.push(JSON.parse(localStorage.getItem(chave)!) as Acao);
+      }
     } catch {
-      // Guardado ilegível: começa do zero
+      return; // Bloqueado ou ilegível: fica o que está na memória
     }
+
+    if (dados && this.persistiu) {
+      if ((dados.lidoEm ?? 0) >= (this.lidoEm() ?? 0)) {
+        this._visto.set(dados.visto ?? null);
+        this.lidoEm.set(dados.lidoEm ?? null);
+        this.salvoEm.set(dados.salvoEm ?? null);
+      }
+      this._desfazer.set(dados.desfazer ?? []);
+      this._regras.set(dados.regras ?? REGRAS_PADRAO);
+      if (dados.ficha) this.ficha.set(dados.ficha);
+    }
+
+    const ids = new Set(guardado.map((a) => a.id));
+    const soNaMemoria = this._pendentes().filter((a) => !ids.has(a.id) && !this.guardadas.has(a.id));
+    ids.forEach((id) => this.guardadas.add(id));
+    const todas = [...guardado, ...soNaMemoria].sort((a, b) => (a.id < b.id ? -1 : 1));
+    if (JSON.stringify(todas) === JSON.stringify(this._pendentes())) return;
+    this._pendentes.set(todas);
+    this.descartarVencidas();
+  }
+
+  private descartarVencidas(): void {
+    const vencidas = this._pendentes().filter((a) => Date.now() - tocadoEm(a.id) > VALIDADE);
+    if (!vencidas.length) return;
+    this.remover(vencidas.map((a) => a.id));
+    this.recusas.update((antes) => [...antes, ...vencidas.map((acao) => ({
+      acao, parcial: false, motivo: 'Ficou guardado por mais de 25 dias e não foi enviado.',
+    }))]);
   }
 }
 
@@ -523,10 +631,13 @@ export class FilaSessaoService {
         this.filas.forEach((fila) => fila.tentarAgora());
       }
     };
+    const outraAba = (e: StorageEvent) => this.filas.forEach((fila) => fila.aoMudarGuardado(e.key));
     window.addEventListener('online', retomar);
+    window.addEventListener('storage', outraAba);
     document.addEventListener('visibilitychange', retomar);
     inject(DestroyRef).onDestroy(() => {
       window.removeEventListener('online', retomar);
+      window.removeEventListener('storage', outraAba);
       document.removeEventListener('visibilitychange', retomar);
       this.filas.forEach((fila) => fila.encerrar());
     });

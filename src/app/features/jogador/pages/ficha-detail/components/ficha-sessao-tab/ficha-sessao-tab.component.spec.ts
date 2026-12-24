@@ -25,7 +25,7 @@ import { FichaSessaoTabComponent } from './ficha-sessao-tab.component';
 
 const URL_FICHA = '/api/v1/fichas/7';
 const URL_ESTADO = `${URL_FICHA}/estado-combate`;
-const URL_VIDA = `${URL_FICHA}/vida`;
+const URL_ACOES = `${URL_FICHA}/sessao/acoes`;
 const URL_REGRAS = '/api/v1/jogos/1/regras';
 
 @Component({
@@ -34,8 +34,8 @@ const URL_REGRAS = '/api/v1/jogos/1/regras';
   template: `
     <div data-testid="barra">
       <ng-content select="[estado]" />
-      <button type="button" (click)="principal.executar()">{{ principal.rotulo }}</button>
-      <button type="button" (click)="secundaria?.executar()">{{ secundaria?.rotulo }}</button>
+      <button type="button" [disabled]="!!principal.desabilitada" (click)="principal.executar()">{{ principal.rotulo }}</button>
+      <button type="button" [disabled]="!!secundaria?.desabilitada" (click)="secundaria?.executar()">{{ secundaria?.rotulo }}</button>
       @for (acao of mais; track acao.id) {
         <button type="button" [disabled]="!!acao.desabilitada" (click)="acao.executar()">{{ acao.rotulo }}</button>
       }
@@ -79,7 +79,7 @@ const RESUMO = {
 
 function estado(p: Partial<FichaEstadoCombate> = {}, danoBraco = 0): FichaEstadoCombate {
   return {
-    vidaAtual: 18, vidaTotal: 18, essenciaAtual: 4, essenciaTotal: 4,
+    vidaAtual: 18, vidaTotal: 18, essenciaAtual: 4, essenciaTotal: 4, podeEditar: true,
     membros: [{ membroCorpoConfigId: 2, nome: 'Braço direito', vida: 9, danoRecebido: danoBraco, vidaRestante: 9 - danoBraco }],
     ...p,
   };
@@ -162,7 +162,21 @@ describe('FichaSessaoTabComponent', () => {
     };
     const ler = (e: FichaEstadoCombate) => { http.expectOne(URL_ESTADO).flush(e); atualizar(); };
     const texto = () => (view.container.textContent ?? '').replace(/\s+/g, ' ');
-    return { ...view, component, atualizar, passar, clicar, ler, texto };
+    /** Responde o envio aberto com o estado de agora; `resultados` por ação, na ordem */
+    const enviado = (depois: FichaEstadoCombate, resultados: object[] = []) => {
+      const req = http.expectOne(URL_ACOES);
+      const acoes = req.request.body.acoes as { id: string; valor?: number; tipo: string }[];
+      req.flush({
+        estado: depois,
+        resultados: acoes.map((a, i) => ({
+          id: a.id, vida: a.tipo === 'VIDA' ? a.valor : 0, essencia: 0, membroId: null, membro: 0, motivo: null,
+          ...resultados[i],
+        })),
+      });
+      atualizar();
+      return acoes.map(({ id: _id, ...resto }) => resto);
+    };
+    return { ...view, component, atualizar, passar, clicar, ler, texto, enviado };
   }
 
   it('mostra vida e essência, sem "Salvar estado"', async () => {
@@ -172,16 +186,12 @@ describe('FichaSessaoTabComponent', () => {
     expect(t.texto()).not.toContain('Salvar estado');
   });
 
-  it('dez toques em −1 geram um PUT, sem toast, e avisam o cabeçalho', async () => {
+  it('dez toques em −1 geram um POST, sem toast, e avisam o cabeçalho', async () => {
     const t = await montar();
     for (let i = 0; i < 10; i++) t.clicar('Perder 1 de vida');
     expect(t.texto()).toContain('8 / 18');
     t.passar();
-    t.ler(estado());
-    const put = http.expectOne(URL_VIDA);
-    expect(put.request.body).toEqual({ vidaAtual: 8 });
-    put.flush({});
-    t.atualizar();
+    expect(t.enviado(estado({ vidaAtual: 8 }))).toHaveLength(10);
     expect(t.texto()).toContain('Salvo às');
     expect(alterado).toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
@@ -205,7 +215,7 @@ describe('FichaSessaoTabComponent', () => {
     expect(t.container.querySelector('.membro.perdido')?.textContent).toContain('Perdido');
   });
 
-  it('(10) dano por membro desligado: só vida e essência, sem "Onde?", PUT sem membros', async () => {
+  it('(10) dano por membro desligado: só vida e essência, sem "Onde?", envio só de vida', async () => {
     const t = await montar({ regras: { usaDanoPorMembro: false }, inicial: estado({}, 9) });
     expect(t.texto().toLowerCase()).not.toContain('membro');
     expect(t.texto()).not.toContain('Perdido');
@@ -214,8 +224,7 @@ describe('FichaSessaoTabComponent', () => {
     t.component['valor'].set(3);
     t.component['confirmarValor'](false);
     t.passar();
-    t.ler(estado({}, 9));
-    expect(http.expectOne(URL_VIDA).request.body).toEqual({ vidaAtual: 15 });
+    expect(t.enviado(estado({ vidaAtual: 15 }, 9))).toEqual([{ tipo: 'VIDA', valor: -3 }]);
   });
 
   it('(10b) desligar com a gaveta aberta a fecha na próxima leitura', async () => {
@@ -253,32 +262,96 @@ describe('FichaSessaoTabComponent', () => {
     const t = await montar();
     for (let i = 0; i < 3; i++) t.clicar('Perder 1 de vida');
     t.passar();
-    http.expectOne(URL_ESTADO).error(new ProgressEvent('error'), { status: 0 });
+    http.expectOne(URL_ACOES).error(new ProgressEvent('error'), { status: 0 });
     t.atualizar();
     expect(t.texto()).toContain('Sem conexão. 3 mudanças guardadas neste aparelho.');
   });
 
-  it('conflito mostra o valor do servidor com "Aplicar" e "Descartar"', async () => {
-    const t = await montar();
+  it('envio recusado: diz o que não foi salvo, trava os botões e "Descartar" libera', async () => {
+    const t = await montar({ celular: true });
     t.clicar('Perder 5 de vida');
+    t.clicar('Perder 1 de essência');
     t.passar();
-    t.ler(estado());
-    http.expectOne(URL_VIDA).error(new ProgressEvent('error'), { status: 0 });
-    t.passar(2000);
-    t.ler(estado({ vidaAtual: 12 }));
-    expect(t.texto()).toContain('A vida mudou no servidor: agora é 12.');
-    t.clicar('Aplicar −5');
-    t.ler(estado({ vidaAtual: 12 }));
-    expect(http.expectOne(URL_VIDA).request.body).toEqual({ vidaAtual: 7 });
+    http.expectOne(URL_ACOES).flush({ message: 'Acesso negado' }, { status: 403, statusText: 'x' });
+    t.atualizar();
+    expect(t.texto()).toContain('Não foi salvo: −5 de vida, −1 de essência. Acesso negado');
+    expect(t.texto()).toContain('18 / 18');
+    for (const nome of ['Perder 1 de vida', 'Aplicar dano', 'Curar', 'Gastar essência']) {
+      expect((screen.getByRole('button', { name: nome }) as HTMLButtonElement).disabled).toBe(true);
+    }
+    t.clicar('Descartar');
+    expect((screen.getByRole('button', { name: 'Perder 1 de vida' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('avisa quando o Mestre muda a vida', async () => {
+  it('o que não entrou aparece com o motivo até o "Entendi"; o que entrou em parte, só o motivo', async () => {
+    const t = await montar();
+    t.clicar('Perder 5 de vida');
+    t.clicar('Perder 1 de vida');
+    t.passar();
+    t.enviado(estado(), [
+      { vida: 0, motivo: 'Esta ficha está morta e não recebe mudanças.' },
+      { vida: -1, motivo: 'O membro não existe mais; só a vida voltou.' },
+    ]);
+    expect(t.texto()).toContain('Não entrou: −5 de vida. Esta ficha está morta e não recebe mudanças.');
+    expect(t.texto()).not.toContain('Não entrou: −1');
+    expect(t.texto()).toContain('só a vida voltou.');
+    t.clicar('Entendi');
+    expect(t.texto()).not.toContain('Não entrou');
+  });
+
+  it('avisa quando a vida muda por fora', async () => {
     const t = await montar();
     t.passar(30_000);
     http.expectOne(URL_REGRAS).flush({});
     t.ler(estado({ vidaAtual: 12 }));
     expect(toast.info).toHaveBeenCalledTimes(1);
-    expect(toast.info.mock.calls[0][0]).toBe('O Mestre mudou sua vida: 18 → 12.');
+    expect(toast.info.mock.calls[0][0]).toBe('Sua vida mudou: 18 → 12.');
+  });
+
+  it('(T1) morta no meio da sessão: os botões somem na leitura seguinte', async () => {
+    const t = await montar();
+    t.passar(30_000);
+    http.expectOne(URL_REGRAS).flush({});
+    t.ler(estado({ podeEditar: false }));
+    expect(screen.queryByRole('button', { name: 'Perder 1 de vida' })).toBeNull();
+  });
+
+  it('(T2) ficha não lida: sem botões, e relê no ciclo', async () => {
+    const t = await montar();
+    t.component['abrir'](7);
+    t.component['fila']()!.ficha.set(null);
+    t.component['ciclo']();
+    http.expectOne(URL_FICHA).error(new ProgressEvent('error'), { status: 0 });
+    http.match(URL_ESTADO).forEach((r) => r.flush(estado()));
+    t.component['fila']()!.ficha.set(null);
+    t.atualizar();
+    expect(screen.queryByRole('button', { name: 'Perder 1 de vida' })).toBeNull();
+    t.component['ciclo']();
+    http.expectOne(URL_FICHA).flush({ id: 7, jogoId: 1, status: 'ATIVA', jogadorId: 3 });
+  });
+
+  it('(T3) leitura que falha não diz "Salvo"', async () => {
+    const t = await montar();
+    t.clicar('Perder 1 de vida');
+    t.passar();
+    t.enviado(estado({ vidaAtual: 17 }));
+    t.passar(30_000);
+    http.expectOne(URL_REGRAS).flush({});
+    http.expectOne(URL_ESTADO).flush({}, { status: 403, statusText: 'x' });
+    t.atualizar();
+    expect(t.texto()).toContain('Última leitura às');
+    expect(t.texto()).not.toContain('Salvo');
+  });
+
+  it('Enter no diálogo aberto com os dois botões não aplica nada', async () => {
+    const t = await montar();
+    t.clicar('Outro valor de vida');
+    t.component['valor'].set(3);
+    t.atualizar();
+    fireEvent.keyDown(document.querySelector('#sessao-valor')!, { key: 'Enter' });
+    t.atualizar();
+    expect(t.component['dialogo']()).not.toBeNull();
+    expect(t.component['fila']()!.pendentes()).toBe(0);
   });
 
   it('QA-63: restaurar pede confirmação; cancelar não chama a API', async () => {
@@ -289,9 +362,9 @@ describe('FichaSessaoTabComponent', () => {
 
     t.clicar('Restaurar tudo');
     expect(pergunta.message).toBe('Restaurar vida, essência e membros de Aria ao máximo?');
-    http.expectNone(`${URL_FICHA}/resetar-estado`);
+    http.expectNone(URL_ACOES);
     pergunta.accept!();
-    http.expectOne(`${URL_FICHA}/resetar-estado`).flush({});
+    expect(t.enviado(estado())).toEqual([{ tipo: 'RESTAURAR' }]);
   });
 
   it('jogador não vê "Restaurar tudo"', async () => {
@@ -300,7 +373,7 @@ describe('FichaSessaoTabComponent', () => {
   });
 
   it('ficha morta: números sem botões e sem barra', async () => {
-    const t = await montar({ status: 'MORTA', celular: true });
+    const t = await montar({ status: 'MORTA', celular: true, inicial: estado({ podeEditar: false }) });
     expect(t.texto()).toContain('18 / 18');
     expect(screen.queryByRole('button', { name: 'Perder 1 de vida' })).toBeNull();
     expect(screen.queryByTestId('barra')).toBeNull();
@@ -318,10 +391,14 @@ describe('FichaSessaoTabComponent', () => {
     expect(document.body.textContent).toContain('Onde?');
   });
 
-  it('números de combate abrem recolhidos e buscam o ímpeto só ao abrir', async () => {
+  it('"Para rolar" vem aberto, antes dos membros, e o ímpeto só ao abrir', async () => {
     const t = await montar();
+    const titulos = Array.from(t.container.querySelectorAll('h3')).map((h) => h.textContent?.trim());
+    expect(titulos.indexOf('Para rolar')).toBeGreaterThan(-1);
+    expect(titulos.indexOf('Para rolar')).toBeLessThan(titulos.indexOf('Membros do corpo'));
+    expect(t.texto()).toContain('+6BBA');
     expect(atributos).not.toHaveBeenCalled();
-    t.clicar(/Números de combate/);
+    t.clicar('Ímpetos');
     expect(atributos).toHaveBeenCalledTimes(1);
     expect(t.texto()).toContain('Força (FOR)');
     expect(t.texto()).toContain('2,5');
