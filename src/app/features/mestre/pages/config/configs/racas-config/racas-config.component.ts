@@ -632,7 +632,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
   );
 
   protected atributosDisponiveis = computed(() => {
-    const ja = new Set((this.selectedRaca()?.bonusAtributos ?? []).map((b) => b.atributoConfigId));
+    const ja = new Set((this.selectedRaca()?.bonusAtributos ?? []).map((b) => b.atributoId));
     return this.todosAtributos().filter((a) => !ja.has(a.id));
   });
 
@@ -745,7 +745,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
     const racaId = this.selectedRaca()?.id;
     const atributoId = this.selectedAtributoId();
     if (!racaId || !atributoId) return;
-    this.configApi.addRacaBonusAtributo(racaId, { atributoConfigId: atributoId, bonus: this.bonusValor() })
+    this.configApi.addRacaBonusAtributo(racaId, { atributoId, bonus: this.bonusValor() })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {

@@ -40,16 +40,14 @@ const bonusConfigMock: BonusConfig = {
 
 const classeBonusMock: ClasseBonusConfig = {
   id: 10,
-  classeId: 1,
-  bonusConfigId: 2,
+  bonusId: 2,
   bonusNome: 'B.B.A',
   valorPorNivel: 1.5,
 };
 
 const classeAptidaoMock: ClasseAptidaoBonus = {
   id: 20,
-  classeId: 1,
-  aptidaoConfigId: 5,
+  aptidaoId: 5,
   aptidaoNome: 'Furtividade',
   bonus: 2,
 };
@@ -346,7 +344,7 @@ describe('ClassesConfigComponent', () => {
       expect(configApiMock.addClasseBonus).not.toHaveBeenCalled();
     });
 
-    it('deve chamar configApi.addClasseBonus com bonusConfigId e valorPorNivel quando válido', async () => {
+    it('deve chamar configApi.addClasseBonus com bonusId e valorPorNivel quando válido', async () => {
       const { fixture, configApiMock } = await renderClasses();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
@@ -359,7 +357,7 @@ describe('ClassesConfigComponent', () => {
 
       expect(configApiMock.addClasseBonus).toHaveBeenCalledWith(
         classeVazia.id,
-        { bonusConfigId: 2, valorPorNivel: 0.5 },
+        { bonusId: 2, valorPorNivel: 0.5 },
       );
     });
 
@@ -411,7 +409,7 @@ describe('ClassesConfigComponent', () => {
       expect(configApiMock.addClasseAptidaoBonus).not.toHaveBeenCalled();
     });
 
-    it('deve chamar configApi.addClasseAptidaoBonus com aptidaoConfigId e bonus zero', async () => {
+    it('deve chamar configApi.addClasseAptidaoBonus com aptidaoId e bonus zero', async () => {
       const { fixture, configApiMock } = await renderClasses();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
@@ -424,7 +422,7 @@ describe('ClassesConfigComponent', () => {
 
       expect(configApiMock.addClasseAptidaoBonus).toHaveBeenCalledWith(
         classeVazia.id,
-        { aptidaoConfigId: 5, bonus: 0 },
+        { aptidaoId: 5, bonus: 0 },
       );
     });
 
@@ -441,7 +439,7 @@ describe('ClassesConfigComponent', () => {
 
       expect(configApiMock.addClasseAptidaoBonus).toHaveBeenCalledWith(
         classeVazia.id,
-        { aptidaoConfigId: 5, bonus: 3 },
+        { aptidaoId: 5, bonus: 3 },
       );
     });
 

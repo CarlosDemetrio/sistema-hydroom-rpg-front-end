@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { ConfigApiService } from './config-api.service';
+import { environment } from '../../../../environments/environment';
 import { AtributoConfig, CreateAtributoDto, UpdateAtributoDto } from '@core/models/atributo-config.model';
 import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import {
@@ -637,6 +638,32 @@ describe('ConfigApiService', () => {
       expect(req.request.url).not.toContain('/api/jogos/');
       expect(req.request.url).not.toContain('/config/');
       req.flush([]);
+    });
+  });
+
+  // ============================================================
+  // CT-08: rotas /api/jogos/... precisam do host da API em produção
+  // ============================================================
+
+  describe('rotas por jogo com a API em outro host', () => {
+    const apiUrlOriginal = environment.apiUrl;
+    let publicado: ConfigApiService;
+
+    beforeEach(() => {
+      environment.apiUrl = 'https://api.exemplo.test/api/v1';
+      publicado = TestBed.runInInjectionContext(() => new ConfigApiService());
+    });
+
+    afterEach(() => (environment.apiUrl = apiUrlOriginal));
+
+    it.each([
+      ['categorias de vantagem', (s: ConfigApiService) => s.listCategoriasVantagem(10), 'categorias-vantagem'],
+      ['pontos de vantagem', (s: ConfigApiService) => s.listPontosVantagem(10), 'pontos-vantagem'],
+      ['habilidades', (s: ConfigApiService) => s.listHabilidades(10), 'habilidades'],
+    ])('%s usa o host da API', (_nome, chamar, recurso) => {
+      chamar(publicado).subscribe();
+
+      httpMock.expectOne(`https://api.exemplo.test/api/jogos/10/config/${recurso}`).flush([]);
     });
   });
 });

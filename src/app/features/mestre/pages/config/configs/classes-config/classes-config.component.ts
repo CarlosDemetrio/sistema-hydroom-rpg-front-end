@@ -259,7 +259,7 @@ import { ClasseEquipInicialComponent } from './classe-equipamento-inicial/classe
                         <span class="text-sm text-color-secondary">
                           +{{ bonus.valorPorNivel | number:'1.0-2' }} por nível
                         </span>
-                        @if (getBonusFormula(bonus.bonusConfigId); as formula) {
+                        @if (getBonusFormula(bonus.bonusId); as formula) {
                           <code class="text-xs text-color-secondary font-mono">{{ formula }}</code>
                         }
                       </div>
@@ -573,12 +573,12 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   });
 
   protected bonusDisponiveis = computed(() => {
-    const ja = new Set((this.selectedClasse()?.bonusConfig ?? []).map((b) => b.bonusConfigId));
+    const ja = new Set((this.selectedClasse()?.bonusConfig ?? []).map((b) => b.bonusId));
     return this.todosBonus().filter((b) => !ja.has(b.id));
   });
 
   protected aptidoesDisponiveis = computed(() => {
-    const ja = new Set((this.selectedClasse()?.aptidaoBonus ?? []).map((a) => a.aptidaoConfigId));
+    const ja = new Set((this.selectedClasse()?.aptidaoBonus ?? []).map((a) => a.aptidaoId));
     return this.todasAptidoes().filter((a) => !ja.has(a.id));
   });
 
@@ -593,9 +593,9 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   protected getEntityName(): string { return 'Classe'; }
   protected getEntityNamePlural(): string { return 'Classes'; }
 
-  /** Retorna a formulaBase do BonusConfig correspondente ao bonusConfigId, ou null se não tiver. */
-  protected getBonusFormula(bonusConfigId: number): string | null {
-    return this.todosBonus().find((b) => b.id === bonusConfigId)?.formulaBase ?? null;
+  /** Retorna a formulaBase do BonusConfig correspondente ao bonusId, ou null se não tiver. */
+  protected getBonusFormula(bonusId: number): string | null {
+    return this.todosBonus().find((b) => b.id === bonusId)?.formulaBase ?? null;
   }
 
   protected buildForm(): FormGroup {
@@ -718,7 +718,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     const bonusId = this.selectedBonusId();
     const valorPorNivel = this.valorPorNivelInput();
     if (!classeId || !bonusId || valorPorNivel <= 0) return;
-    this.configApi.addClasseBonus(classeId, { bonusConfigId: bonusId, valorPorNivel })
+    this.configApi.addClasseBonus(classeId, { bonusId, valorPorNivel })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
@@ -748,7 +748,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     const aptidaoId = this.selectedAptidaoId();
     const bonus = this.bonusAptidaoInput();
     if (!classeId || !aptidaoId || bonus < 0) return;
-    this.configApi.addClasseAptidaoBonus(classeId, { aptidaoConfigId: aptidaoId, bonus })
+    this.configApi.addClasseAptidaoBonus(classeId, { aptidaoId, bonus })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {

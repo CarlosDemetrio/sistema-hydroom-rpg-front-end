@@ -34,30 +34,26 @@ import { CurrentGameService } from '@core/services/current-game.service';
 
 const bonusPositivo: RacaBonusAtributo = {
   id: 30,
-  racaId: 1,
-  atributoConfigId: 3,
+  atributoId: 3,
   atributoNome: 'Vigor',
   bonus: 2,
 };
 
 const bonusNegativo: RacaBonusAtributo = {
   id: 31,
-  racaId: 1,
-  atributoConfigId: 4,
+  atributoId: 4,
   atributoNome: 'Força',
   bonus: -1,
 };
 
 const classePermitida: RacaClassePermitida = {
   id: 40,
-  racaId: 1,
   classeId: 7,
   classeNome: 'Mago',
 };
 
 const outraClassePermitida: RacaClassePermitida = {
   id: 41,
-  racaId: 1,
   classeId: 8,
   classeNome: 'Arqueiro',
 };
