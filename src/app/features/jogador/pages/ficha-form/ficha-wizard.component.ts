@@ -14,7 +14,7 @@ import { Location, NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, Observable, of, Subject } from 'rxjs';
-import { catchError, map, switchMap } from 'rxjs/operators';
+import { catchError, debounceTime, map, switchMap } from 'rxjs/operators';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { DialogModule } from 'primeng/dialog';
@@ -311,7 +311,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
         </p-stepper>
 
         <div class="grid m-0">
-          <div class="col-12 px-0" [class.lg:col-8]="passo() < 4" [class.lg:pr-3]="passo() < 4">
+          <div class="col-12 px-0" [class.lg:col-8]="comResumo()" [class.lg:pr-3]="comResumo()">
             <div data-passo [attr.inert]="ocupado() ? '' : null">
             @if (passo() === 1) {
               <app-step-identificacao
@@ -345,6 +345,9 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                     [isMestre]="ehMestre()"
                     [semNiveis]="semNiveis()"
                     [semLimite]="semLimite()"
+                    [calculo]="calculo()"
+                    [formulas]="formulasBonus()"
+                    [semConferencia]="semConferencia()"
                     (atributosChanged)="atributos.itens.set($event)"
                   />
                 }
@@ -502,8 +505,8 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
             }
           </div>
 
-          <!-- Os cartões de vantagem precisam da largura toda, e a revisão já é o resumo -->
-          @if (!tela.celular() && passo() < 4) {
+          <!-- Atributos tem o painel de bônus, vantagens precisam da largura e a revisão já é o resumo -->
+          @if (!tela.celular() && comResumo()) {
             <aside class="hidden lg:block lg:col-4 px-0" aria-label="Resumo do personagem">
               <p-card class="resumo">
                 <app-resumo-ao-vivo
@@ -651,6 +654,8 @@ export class FichaWizardComponent implements OnInit {
   /** O passo 1 como está no servidor: sem mudança, não há o que mandar */
   private passo1Salvo = '';
   private readonly pedirRetrato$ = new Subject<number>();
+  private readonly conferido = signal<{ chave: string; ficha: FichaPreview | null } | null>(null);
+  private readonly pedirConferencia$ = new Subject<Record<number, number>>();
 
   // ----------------------------------------------------------
   // Regras do jogo (ConfigStore)
@@ -774,6 +779,8 @@ export class FichaWizardComponent implements OnInit {
     };
   });
 
+  protected readonly comResumo = computed(() => this.passo() === 1 || this.passo() === 3);
+
   readonly detalheResumo = computed(() => {
     const f = this.formRevisao();
     return [f.racaNome, f.classeNome].filter(Boolean).join(' · ');
@@ -786,23 +793,51 @@ export class FichaWizardComponent implements OnInit {
       this.vantagensProntas(),
   );
 
-  /** Vida, essência e ameaça: o salvo (antes) e o que está na tela (depois), sem gravar */
-  readonly vitais = computed<Vital[]>(() => {
-    const retrato = this.retrato();
-    if (!retrato) return [];
-
-    const base: SnapshotFicha = { ...retrato, aptidoes: [], rascunho: this.status() === 'RASCUNHO' };
-    const atributos = Object.fromEntries(
+  /** Pontos de atributo que estão na tela, pela chave do preview */
+  private readonly atributoBase = computed<Record<number, number>>(() =>
+    Object.fromEntries(
       this.atributos
         .itens()
         .filter((a) => a.id !== undefined)
-        .map((a) => [a.id!, { base: a.base }]),
+        .map((a) => [a.id!, a.base]),
+    ),
+  );
+
+  /** A ficha com o que está na tela: calculada no aparelho na hora, conferida pelo servidor depois */
+  readonly calculo = computed<FichaPreview | null>(() => {
+    const retrato = this.retrato();
+    if (!retrato) return null;
+
+    const conferido = this.conferido();
+    if (conferido?.chave === JSON.stringify(this.atributoBase()) && conferido.ficha) {
+      return conferido.ficha;
+    }
+    const base: SnapshotFicha = { ...retrato, aptidoes: [], rascunho: this.status() === 'RASCUNHO' };
+    const atributos = Object.fromEntries(
+      Object.entries(this.atributoBase()).map(([id, valor]) => [id, { base: valor }]),
     );
     const agora = aplicarDistribuicao(base, { atributos, aptidoes: {} }, this.regrasCalculo());
+    // Os nomes e siglas são os do preview; o cálculo local só mexe nos números
+    return { ...retrato, ...agora, nivel: retrato.nivel, xp: retrato.xp } as FichaPreview;
+  });
+
+  /** O servidor não respondeu para o que está na tela */
+  readonly semConferencia = computed(() => {
+    const conferido = this.conferido();
+    return !!conferido && !conferido.ficha && conferido.chave === JSON.stringify(this.atributoBase());
+  });
+
+  readonly formulasBonus = computed(() => this.regrasCalculo().formulasBonus);
+
+  /** Vida, essência e ameaça: o salvo (antes) e o que está na tela (depois), sem gravar */
+  readonly vitais = computed<Vital[]>(() => {
+    const retrato = this.retrato();
+    const agora = this.calculo();
+    if (!retrato || !agora) return [];
     return [
-      { nome: 'Vida', antes: base.vida.vidaTotal, depois: agora.vida.vidaTotal },
-      { nome: 'Essência', antes: base.essencia.total, depois: agora.essencia.total },
-      { nome: 'Ameaça', antes: base.ameaca.total, depois: agora.ameaca.total },
+      { nome: 'Vida', antes: retrato.vida.vidaTotal, depois: agora.vida.vidaTotal },
+      { nome: 'Essência', antes: retrato.essencia.total, depois: agora.essencia.total },
+      { nome: 'Ameaça', antes: retrato.ameaca.total, depois: agora.ameaca.total },
     ];
   });
 
@@ -914,6 +949,27 @@ export class FichaWizardComponent implements OnInit {
         this.semCalculo.set(!retrato);
       });
 
+    this.pedirConferencia$
+      .pipe(
+        debounceTime(400),
+        switchMap((atributoBase) =>
+          this.fichasApi.previewFicha(this.fichaId()!, { atributoBase }).pipe(
+            catchError(() => of(null)),
+            map((ficha) => ({ chave: JSON.stringify(atributoBase), ficha })),
+          ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((conferido) => this.conferido.set(conferido));
+
+    // Um toque muda a tela na hora; o servidor confere quando a pessoa parar
+    effect(() => {
+      const atributoBase = this.atributoBase();
+      untracked(() => {
+        if (this.passo() === 2 && this.atributos.mudou()) this.pedirConferencia$.next(atributoBase);
+      });
+    });
+
     // O passo de vantagens sumiu no meio de uma compra: ele não vai avisar o fim,
     // e o servidor pode já ter gravado
     effect(() => {
@@ -934,6 +990,7 @@ export class FichaWizardComponent implements OnInit {
       this.regras.membrosCorpo();
       this.regras.niveis();
       untracked(() => {
+        this.conferido.set(null);
         if (this.passo() > 1) this.atualizarRetrato();
       });
     });
