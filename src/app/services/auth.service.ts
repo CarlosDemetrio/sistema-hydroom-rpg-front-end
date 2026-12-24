@@ -71,9 +71,12 @@ export class AuthService {
   }
 
   login() {
-    // Salvar URL atual para redirecionar após login
-    const currentUrl = window.location.pathname + window.location.search;
-    sessionStorage.setItem('REDIRECT_URL', currentUrl);
+    // Guarda a tela atual para voltar a ela depois do login, sem apagar o destino
+    // que o authGuard já salvou nem gravar a própria tela de login.
+    const { pathname, search } = window.location;
+    if (pathname !== '/login' && !sessionStorage.getItem('REDIRECT_URL')) {
+      sessionStorage.setItem('REDIRECT_URL', pathname + search);
+    }
 
     // ✅ FIX: Usar URL absoluta do backend para OAuth2
     // Navegador acessa diretamente localhost:8080, não passa pelo proxy Docker
