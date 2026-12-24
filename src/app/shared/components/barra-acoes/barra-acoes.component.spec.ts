@@ -112,6 +112,25 @@ describe('BarraAcoesComponent', () => {
     expect(document.activeElement).toBe(mais);
   });
 
+  it('escolher a única ação de "Mais", que então some, não deixa máscara nem trava', async () => {
+    const limpar = acao({
+      id: 'limpar',
+      rotulo: 'Limpar filtros',
+      executar: () => definir(fixture.componentInstance, 'mais', []),
+    });
+    const fixture: ComponentFixture<BarraAcoesComponent> = montar({ principal: acao(), mais: [limpar] });
+    porTexto('Mais').click();
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(porTexto('Limpar filtros')).toBeTruthy());
+
+    porTexto('Limpar filtros').click();
+    fixture.detectChanges();
+
+    expect(porTexto('Mais')).toBeUndefined();
+    await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull());
+    expect(document.body.classList.contains('p-overflow-hidden')).toBe(false);
+  });
+
   it('esconde com o teclado aberto, não em caixa de marcar, e volta ao sair', () => {
     vi.useFakeTimers();
     const fixture = montar({ principal: acao() });
