@@ -1,5 +1,8 @@
 /** Template de verdade: o spec principal usa um stub e não enxerga a tela. */
 import { fireEvent, render, screen } from '@testing-library/angular';
+import { Component, Input, Type, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
@@ -8,26 +11,63 @@ import { ItensConfigComponent } from './itens-config.component';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
+import { AJUDA } from '@shared/ajuda/ajuda.textos';
+import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
-async function abrir(loadItems = vi.fn().mockReturnValue(of([]))) {
+@Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
+class BarraStub {
+  @Input() principal!: AcaoBarra;
+  @Input() mais: AcaoBarra[] = [];
+}
+
+/** Só o sinal de celular e o dublê da barra: o JIT não liga input() do filho */
+const noCelular = (componente: Type<unknown>) => ({
+  providers: [{ provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } }],
+  configureTestBed: (tb: TestBed) =>
+    tb.overrideComponent(componente, {
+      remove: { imports: [BarraAcoesComponent] },
+      add: { imports: [BarraStub] },
+    }),
+});
+
+const item = {
+  id: 7, jogoId: 10, nome: 'Espada', raridadeId: 1, tipoId: 2, peso: 1.5, valor: 50,
+  duracaoPadrao: 10, nivelMinimo: 3, propriedades: 'versátil', descricao: 'Ferro', ordemExibicao: 4,
+  efeitos: [], requisitos: [],
+};
+
+async function abrir(
+  loadItems = vi.fn().mockReturnValue(of([])),
+  raridades: unknown[] = [],
+  celular = false,
+  temJogo = true,
+) {
   const vazio = vi.fn().mockReturnValue(of([]));
+  const updateItem = vi.fn().mockReturnValue(of({}));
+  const extra = celular ? noCelular(ItensConfigComponent) : undefined;
   const r = await render(ItensConfigComponent, {
+    configureTestBed: extra?.configureTestBed,
     providers: [
+      ...(extra?.providers ?? []),
       provideRouter([]),
       {
         provide: ItemConfigService,
         useValue: {
           loadItems,
           createItem: vi.fn().mockReturnValue(of({})),
+          updateItem,
+          getItem: vi.fn().mockReturnValue(of(item)),
           currentGameId: () => 10,
-          hasCurrentGame: () => true,
+          hasCurrentGame: () => temJogo,
           currentGame: () => ({ nome: 'Campanha' }),
         },
       },
       {
         provide: ConfigApiService,
         useValue: {
-          listRaridadesItem: vazio,
+          listRaridadesItem: vi.fn().mockReturnValue(of(raridades)),
           listTiposItem: vazio,
           listAtributos: vazio,
           listAptidoes: vazio,
@@ -37,7 +77,14 @@ async function abrir(loadItems = vi.fn().mockReturnValue(of([]))) {
       { provide: ToastService, useValue: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } },
     ],
   });
-  return { ...r, loadItems };
+  const atualizar = async () => {
+    r.fixture.detectChanges();
+    await r.fixture.whenStable();
+    r.fixture.detectChanges();
+  };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const comp = r.fixture.componentInstance as any;
+  return { ...r, comp, atualizar, loadItems, updateItem };
 }
 
 const link = (nome: string) => screen.getAllByRole('link', { name: new RegExp(nome) })[0].getAttribute('href');
@@ -55,7 +102,87 @@ describe('ItensConfigComponent — tela', () => {
     );
   });
 
+  beforeAll(prepararAjuda);
+  afterEach(() => vi.restoreAllMocks());
   afterAll(() => vi.unstubAllGlobals());
+
+  it('o "?" da tela abre o texto pelo toque', async () => {
+    const { atualizar } = await abrir();
+
+    expect(await tocarNaAjuda('config.item.tela', atualizar)).toContain(AJUDA['config.item.tela'].texto);
+  });
+
+  it.each(['config.item.peso', 'config.item.durabilidade', 'config.item.efeitos'] as const)(
+    'o "?" %s abre o texto pelo toque',
+    async (chave) => {
+      const { comp, atualizar } = await abrir();
+      comp.editItem(item);
+      await atualizar();
+      if (chave === 'config.item.efeitos') {
+        comp.activeTab.set('efeitos');
+        await atualizar();
+      }
+
+      expect(await tocarNaAjuda(chave, atualizar)).toContain(AJUDA[chave].texto);
+    },
+  );
+
+  it('valor, durabilidade e nível mínimo só aceitam inteiro', async () => {
+    const { comp, atualizar } = await abrir();
+    comp.openDialog();
+    await atualizar();
+
+    for (const id of ['item-valor', 'item-duracaoPadrao', 'item-nivelMinimo']) {
+      const campo = document.getElementById(id) as HTMLInputElement;
+      campo.focus();
+      fireEvent.keyPress(campo, { key: ',', code: 'Comma', which: 44, charCode: 44 });
+      fireEvent.input(campo, { target: { value: '2,5' } });
+      fireEvent.blur(campo);
+      expect(campo.value).not.toContain(',');
+    }
+  });
+
+  it('a aba volta a "Dados" ao abrir outro item (FM-81)', async () => {
+    const { comp, atualizar } = await abrir();
+    comp.editItem(item);
+    await atualizar();
+    const aba = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) =>
+      t.textContent?.includes('Efeitos'),
+    )!;
+    aba.click();
+    await atualizar();
+    expect(comp.activeTab()).toBe('efeitos');
+
+    comp.closeDialog();
+    comp.openDialog();
+    expect(comp.activeTab()).toBe('dados');
+  });
+
+  it('escolher a raridade no select mostra a cor dela (FM-08)', async () => {
+    const { comp, atualizar } = await abrir(undefined, [{ id: 1, nome: 'Comum', cor: '#9d9d9d' }]);
+    comp.openDialog();
+    await atualizar();
+
+    fireEvent.click(document.querySelector('#item-raridade')!.closest('p-select')!);
+    await atualizar();
+    fireEvent.click(screen.getByRole('option', { name: 'Comum', hidden: true }));
+    await atualizar();
+
+    expect(comp.raridadeSelecionadaCor()).toBe('#9d9d9d');
+    expect(comp.form.value.raridadeId).toBe(1);
+  });
+
+  it('editar um item envia todos os campos, com o id dele', async () => {
+    const { comp, atualizar, updateItem } = await abrir();
+    comp.editItem(item);
+    await atualizar();
+
+    comp.save();
+
+    const fora = ['id', 'jogoId', 'efeitos', 'requisitos'];
+    const campos = Object.fromEntries(Object.entries(item).filter(([nome]) => !fora.includes(nome)));
+    expect(updateItem).toHaveBeenCalledWith(item.id, campos);
+  });
 
   it('jogo vazio diz o que falta e leva até lá', async () => {
     await abrir();
@@ -88,5 +215,61 @@ describe('ItensConfigComponent — tela', () => {
     expect(rodape.textContent).toContain('Cancelar');
     expect(document.body.textContent).toContain('deixe vazio para indestrutível');
     expect(document.body.textContent).not.toContain('null =');
+  });
+
+  it('Valor Fixo do efeito aceita negativo pelo toque: botões dos lados', async () => {
+    const { comp, atualizar } = await abrir();
+    comp.editItem(item);
+    await atualizar();
+    comp.activeTab.set('efeitos');
+    comp.novoEfeitoTipo.set('BONUS_VIDA');
+    await atualizar();
+
+    const campo = document.querySelector('.p-inputnumber-horizontal');
+    expect(campo).toBeTruthy();
+    fireEvent.mouseDown(campo!.querySelector('.p-inputnumber-decrement-button')!);
+    fireEvent.mouseUp(campo!.querySelector('.p-inputnumber-decrement-button')!);
+    await atualizar();
+
+    expect(comp.novoEfeitoValorFixo()).toBeLessThan(0);
+  });
+
+  const barras = (f: { debugElement: any }) => f.debugElement.queryAll(By.directive(BarraStub));
+
+  it('no celular, o único "Novo Item" é o da barra, e ele abre o diálogo', async () => {
+    const { fixture } = await abrir(undefined, [], true);
+
+    expect(screen.queryByRole('button', { name: /Novo Item/ })).toBeNull();
+    expect(barras(fixture)).toHaveLength(1);
+    const barra: BarraStub = barras(fixture)[0].componentInstance;
+    expect(barra.principal.rotulo).toBe('Novo Item');
+    expect(barra.mais).toEqual([]);
+    barra.principal.executar();
+    fixture.detectChanges();
+    expect((fixture.componentInstance as any).dialogVisible()).toBe(true);
+  });
+
+  it('no celular, com filtro, "Limpar filtros" vai para "Mais" e fica no estado vazio', async () => {
+    const { fixture } = await abrir(undefined, [], true);
+    fireEvent.input(screen.getByRole('textbox', { name: 'Buscar item por nome' }), { target: { value: 'zzz' } });
+    fixture.detectChanges();
+
+    // O da linha de filtros desceu para a barra; o do estado vazio é o que resolve ali
+    const noVazio = screen.getByRole('button', { name: /Limpar filtros/ });
+    expect(noVazio.closest('.rpg-empty-state')).toBeTruthy();
+    const barra: BarraStub = barras(fixture)[0].componentInstance;
+    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Limpar filtros']);
+    barra.mais[0].executar();
+    fixture.detectChanges();
+    expect(barra.mais).toEqual([]);
+  });
+
+  it.each([
+    ['sem jogo', vi.fn().mockReturnValue(of([])), false],
+    ['com a lista em erro', vi.fn().mockReturnValue(throwError(() => new Error('x'))), true],
+  ])('no celular, %s, não há barra', async (_, carga, temJogo) => {
+    const { fixture } = await abrir(carga, [], true, temJogo);
+
+    expect(barras(fixture)).toHaveLength(0);
   });
 });

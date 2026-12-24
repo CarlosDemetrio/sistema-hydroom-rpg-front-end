@@ -47,6 +47,8 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
     return runInInjectionContext(injector, () => roleGuard(route, state)) as GuardResult;
   };
 
+  const decidir = () => currentGameService.hasCurrentGame() || dispensaJogo ? conferirPapel() : listaDeJogos();
+
   // Quem acabou de ser aprovado escolhe um jogo que ainda não consta entre os aprovados
   // da sessão: recarrega o usuário antes de concluir que o jogo não vale.
   const desejado = jogoDoEndereco ?? currentGameService.currentGameId();
@@ -60,12 +62,10 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
     switchMap(() => jogoBusinessService.loadJogos()),
     map(() => {
       currentGameService.reconcileSelection();
-      return currentGameService.hasCurrentGame() || dispensaJogo ? conferirPapel() : listaDeJogos();
+      return decidir();
     }),
     // O aviso do erro já saiu pelo interceptor, que também leva ao login no 401.
-    catchError((erro: HttpErrorResponse) => {
-      if (erro.status === 401) return of(false);
-      return of(dispensaJogo ? conferirPapel() : listaDeJogos());
-    })
+    // Com o jogo atual já carregado, uma falha de rede não tira a pessoa do caminho.
+    catchError((erro: HttpErrorResponse) => of(erro.status === 401 ? false : decidir()))
   );
 };

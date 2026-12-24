@@ -10,9 +10,11 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
-import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, catchError, debounceTime, distinctUntilChanged, finalize, of, switchMap } from 'rxjs';
 
-import { TableModule, TableLazyLoadEvent } from 'primeng/table';
+import { PaginatorModule } from 'primeng/paginator';
+import { IconFieldModule } from 'primeng/iconfield';
+import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
@@ -23,7 +25,6 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { ToastModule } from 'primeng/toast';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { MessageModule } from 'primeng/message';
-import { TooltipModule } from 'primeng/tooltip';
 import { ConfirmationService, MessageService } from 'primeng/api';
 
 import { AuthService } from '@services/auth.service';
@@ -48,7 +49,7 @@ interface TipoUsuarioOption {
  * AdminUsuariosComponent — Painel de gerenciamento de usuários (ADMIN only).
  *
  * Funcionalidades:
- * - Tabela lazy com paginação (20 por página)
+ * - Lista paginada no servidor (10, 20 ou 50 por página)
  * - Busca com debounce 400ms
  * - Filtro por tipo de usuário (TODOS, USUARIO, ADMIN)
  * - Alterar tipo/role de usuário via dialog
@@ -62,7 +63,9 @@ interface TipoUsuarioOption {
   imports: [
     FormsModule,
     DatePipe,
-    TableModule,
+    PaginatorModule,
+    IconFieldModule,
+    InputIconModule,
     InputTextModule,
     SelectModule,
     TagModule,
@@ -73,201 +76,138 @@ interface TipoUsuarioOption {
     ToastModule,
     ConfirmDialogModule,
     MessageModule,
-    TooltipModule,
   ],
   providers: [ConfirmationService, MessageService],
   template: `
     <p-toast></p-toast>
     <p-confirmDialog></p-confirmDialog>
 
-    <div class="mb-4">
-      <h1 class="text-3xl font-bold m-0 mb-1">Usuários</h1>
-      <p class="text-color-secondary m-0">Gerencie os usuários cadastrados na plataforma</p>
-    </div>
+    <div class="p-3 md:p-4">
+      <h1 class="text-2xl md:text-3xl font-bold m-0 mb-1">Usuários</h1>
+      <p class="text-color-secondary mt-0 mb-3">Quem pode entrar no sistema e com qual papel</p>
 
-    <!-- Filtros -->
-    <div class="flex flex-wrap gap-3 mb-4">
-      <span class="p-input-icon-left flex-1" style="min-width: 16rem">
-        <i class="pi pi-search"></i>
-        <input
-          pInputText
-          type="text"
-          [(ngModel)]="searchValue"
-          (ngModelChange)="onSearchChange($event)"
-          placeholder="Buscar por nome ou email..."
-          class="w-full"
-          aria-label="Buscar usuários"
+      <div class="flex flex-column md:flex-row gap-2 mb-3">
+        <p-iconfield class="flex-1">
+          <p-inputicon class="pi pi-search" />
+          <input
+            pInputText
+            type="search"
+            class="w-full"
+            placeholder="Buscar por nome ou e-mail"
+            aria-label="Buscar usuários"
+            [(ngModel)]="searchValue"
+            (ngModelChange)="onSearchChange($event)"
+          />
+        </p-iconfield>
+        <p-select
+          class="md:w-15rem"
+          ariaLabel="Filtrar por tipo de usuário"
+          [(ngModel)]="tipoFiltro"
+          [options]="tipoFiltroOptions"
+          optionLabel="label"
+          optionValue="value"
+          (ngModelChange)="onFiltroChange()"
         />
-      </span>
+      </div>
 
-      <p-select
-        [(ngModel)]="tipoFiltro"
-        [options]="tipoFiltroOptions"
-        optionLabel="label"
-        optionValue="value"
-        (ngModelChange)="onFiltroChange()"
-        placeholder="Filtrar por tipo"
-        style="min-width: 12rem"
-        aria-label="Filtrar por tipo de usuário"
-      ></p-select>
-    </div>
-
-    <!-- Tabela lazy -->
-    <p-table
-      [value]="usuarios()"
-      [lazy]="true"
-      [loading]="loading()"
-      [totalRecords]="totalRecords()"
-      [rows]="pageSize"
-      [paginator]="true"
-      [rowsPerPageOptions]="[10, 20, 50]"
-      (onLazyLoad)="onLazyLoad($event)"
-      dataKey="id"
-      styleClass="p-datatable-sm"
-      [tableStyle]="{ 'min-width': '60rem' }"
-    >
-      <ng-template #header>
-        <tr>
-          <th style="width: 3.5rem"></th>
-          <th pSortableColumn="nome">Nome <p-sortIcon field="nome"></p-sortIcon></th>
-          <th>Email</th>
-          <th style="width: 9rem">Tipo</th>
-          <th style="width: 8rem">Role</th>
-          <th style="width: 8rem">Status</th>
-          <th style="width: 7rem">Criado em</th>
-          <th style="width: 12rem" class="text-center">Ações</th>
-        </tr>
-      </ng-template>
-
-      <ng-template #body let-usuario>
-        @if (loading()) {
-          <tr>
-            @for (col of skeletonCols; track col) {
-              <td><p-skeleton height="1.5rem"></p-skeleton></td>
-            }
-          </tr>
-        } @else {
-          <tr>
-            <!-- Avatar -->
-            <td>
+      @if (loading()) {
+        <div class="flex flex-column gap-2">
+          @for (linha of [1, 2, 3]; track linha) {
+            <p-skeleton height="4rem" />
+          }
+        </div>
+      } @else if (erroCarga()) {
+        <div class="flex flex-column align-items-start gap-3">
+          <p-message severity="error">Não foi possível carregar os usuários.</p-message>
+          <p-button label="Tentar novamente" icon="pi pi-refresh" [outlined]="true" (onClick)="carregarUsuarios()" />
+        </div>
+      } @else {
+        @for (usuario of usuarios(); track usuario.id) {
+          <div class="flex flex-column md:flex-row md:align-items-center gap-2 py-3 border-bottom-1 surface-border">
+            <div class="flex align-items-center gap-3 flex-1 min-w-0">
               <p-avatar
+                class="flex-shrink-0"
                 [image]="usuario.imagemUrl || undefined"
-                [label]="getInitials(usuario.nome)"
+                [label]="usuario.imagemUrl ? undefined : getInitials(usuario.nome)"
                 shape="circle"
-                size="normal"
-                [style]="{ 'background-color': usuario.imagemUrl ? 'transparent' : '#6366f1', 'color': '#fff' }"
-              ></p-avatar>
-            </td>
-
-            <!-- Nome -->
-            <td>
-              <span class="font-semibold">{{ usuario.nome }}</span>
-              @if (isCurrentUser(usuario.id)) {
-                <span
-                  class="ml-2 text-xs text-color-secondary border-round px-1 py-0"
-                  style="background: var(--surface-200)"
-                >Você</span>
-              }
-            </td>
-
-            <!-- Email -->
-            <td class="text-color-secondary text-sm">{{ usuario.email }}</td>
-
-            <!-- Tipo -->
-            <td>
-              @if (usuario.tipoUsuario === 'ADMIN') {
-                <p-tag value="ADMIN" severity="danger" [rounded]="true"></p-tag>
-              } @else {
-                <p-tag value="USUÁRIO" severity="secondary" [rounded]="true"></p-tag>
-              }
-            </td>
-
-            <!-- Role -->
-            <td>
-              <p-tag
-                [value]="usuario.role"
-                [severity]="usuario.role === 'MESTRE' ? 'warn' : 'info'"
-                [rounded]="true"
-              ></p-tag>
-            </td>
-
-            <!-- Status -->
-            <td>
-              <p-tag
-                [value]="usuario.status"
-                [severity]="usuario.status === 'ATIVO' ? 'success' : 'danger'"
-                [rounded]="true"
-              ></p-tag>
-            </td>
-
-            <!-- Criado em -->
-            <td class="text-sm text-color-secondary">
-              {{ usuario.criadoEm | date: 'dd/MM/yyyy' }}
-            </td>
-
-            <!-- Ações -->
-            <td class="text-center">
-              <div class="flex gap-2 justify-content-center">
-                <p-button
-                  icon="pi pi-user-edit"
-                  [text]="true"
-                  [rounded]="true"
-                  size="small"
-                  severity="secondary"
-                  pTooltip="Alterar tipo de usuário"
-                  tooltipPosition="top"
-                  [disabled]="isCurrentUser(usuario.id)"
-                  (onClick)="abrirDialogAlterarTipo(usuario)"
-                  aria-label="Alterar tipo do usuário"
-                ></p-button>
-
-                @if (usuario.status === 'ATIVO') {
-                  <p-button
-                    icon="pi pi-ban"
-                    [text]="true"
-                    [rounded]="true"
-                    size="small"
-                    severity="danger"
-                    pTooltip="Banir usuário"
-                    tooltipPosition="top"
-                    [disabled]="isCurrentUser(usuario.id)"
-                    (onClick)="confirmarBanir(usuario)"
-                    aria-label="Banir usuário"
-                  ></p-button>
-                } @else {
-                  <p-button
-                    icon="pi pi-check-circle"
-                    [text]="true"
-                    [rounded]="true"
-                    size="small"
-                    severity="success"
-                    pTooltip="Desbanir usuário"
-                    tooltipPosition="top"
-                    [disabled]="isCurrentUser(usuario.id)"
-                    (onClick)="confirmarDesbanir(usuario)"
-                    aria-label="Desbanir usuário"
-                  ></p-button>
-                }
+              />
+              <div class="flex flex-column min-w-0">
+                <span class="font-semibold" style="overflow-wrap: anywhere">
+                  {{ usuario.nome }}{{ isCurrentUser(usuario.id) ? ' (você)' : '' }}
+                </span>
+                <span class="text-sm text-color-secondary" style="overflow-wrap: anywhere">{{ usuario.email }}</span>
+                <span class="text-sm text-color-secondary">Criado em {{ usuario.criadoEm | date: 'dd/MM/yyyy' }}</span>
               </div>
-            </td>
-          </tr>
-        }
-      </ng-template>
-
-      <ng-template #emptymessage>
-        <tr>
-          <td colspan="8">
-            <div class="flex flex-column align-items-center justify-content-center py-6 gap-3 text-color-secondary">
-              <i class="pi pi-users text-4xl"></i>
-              <span class="text-lg font-semibold">Nenhum usuário encontrado</span>
-              @if (searchValue || tipoFiltro !== 'TODOS') {
-                <span class="text-sm">Tente ajustar os filtros de busca</span>
+            </div>
+            <div class="flex flex-wrap align-items-center gap-2">
+              @if (usuario.tipoUsuario === 'ADMIN') {
+                <p-tag value="Administrador" severity="danger" />
+              }
+              <p-tag
+                [value]="usuario.role === 'MESTRE' ? 'Mestre' : 'Jogador'"
+                [severity]="usuario.role === 'MESTRE' ? 'warn' : 'info'"
+              />
+              <p-tag
+                [value]="usuario.status === 'ATIVO' ? 'Ativo' : 'Banido'"
+                [severity]="usuario.status === 'ATIVO' ? 'success' : 'danger'"
+              />
+            </div>
+            <div class="flex gap-2">
+              <p-button
+                label="Alterar tipo"
+                icon="pi pi-user-edit"
+                severity="secondary"
+                [outlined]="true"
+                [disabled]="isCurrentUser(usuario.id)"
+                (onClick)="abrirDialogAlterarTipo(usuario)"
+              />
+              @if (usuario.status === 'ATIVO') {
+                <p-button
+                  label="Banir"
+                  icon="pi pi-ban"
+                  severity="danger"
+                  [outlined]="true"
+                  [loading]="enviando().has(usuario.id)"
+                  [disabled]="isCurrentUser(usuario.id) || enviando().has(usuario.id)"
+                  (onClick)="confirmarBanir(usuario)"
+                />
+              } @else {
+                <p-button
+                  label="Desbanir"
+                  icon="pi pi-check-circle"
+                  severity="success"
+                  [outlined]="true"
+                  [loading]="enviando().has(usuario.id)"
+                  [disabled]="isCurrentUser(usuario.id) || enviando().has(usuario.id)"
+                  (onClick)="confirmarDesbanir(usuario)"
+                />
               }
             </div>
-          </td>
-        </tr>
-      </ng-template>
-    </p-table>
+            @if (isCurrentUser(usuario.id)) {
+              <small class="text-color-secondary">Você não pode alterar a si mesmo</small>
+            }
+          </div>
+        } @empty {
+          <div class="flex flex-column align-items-center text-center py-6 gap-3 text-color-secondary">
+            <i class="pi pi-users text-4xl" aria-hidden="true"></i>
+            <span class="text-lg font-semibold">Nenhum usuário encontrado</span>
+            @if (searchValue || tipoFiltro !== 'TODOS') {
+              <span class="text-sm">Tente outra busca ou outro tipo.</span>
+            }
+          </div>
+        }
+      }
+
+      @if (totalRecords() > 10) {
+        <p-paginator
+          [first]="primeiro()"
+          [rows]="linhas()"
+          [totalRecords]="totalRecords()"
+          [rowsPerPageOptions]="[10, 20, 50]"
+          (onPageChange)="onLazyLoad($event)"
+        />
+      }
+    </div>
 
     <!-- Dialog: alterar tipo -->
     <p-dialog
@@ -287,7 +227,6 @@ interface TipoUsuarioOption {
               [label]="getInitials(usuarioSelecionado()!.nome)"
               shape="circle"
               size="large"
-              [style]="{ 'background-color': '#6366f1', 'color': '#fff' }"
             ></p-avatar>
             <div>
               <p class="m-0 font-semibold">{{ usuarioSelecionado()!.nome }}</p>
@@ -328,23 +267,20 @@ interface TipoUsuarioOption {
             </div>
           }
 
-          <div class="flex justify-content-end gap-2 pt-2">
-            <p-button
-              label="Cancelar"
-              severity="secondary"
-              [text]="true"
-              (onClick)="fecharDialog()"
-            ></p-button>
-            <p-button
-              label="Confirmar"
-              icon="pi pi-check"
-              [loading]="salvando()"
-              [disabled]="!novoTipoSelecionado"
-              (onClick)="confirmarAlterarTipo()"
-            ></p-button>
-          </div>
         </div>
       }
+      <ng-template #footer>
+        <div class="flex justify-content-between gap-2 w-full">
+          <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fecharDialog()" />
+          <p-button
+            label="Confirmar"
+            icon="pi pi-check"
+            [loading]="salvando()"
+            [disabled]="!novoTipoSelecionado"
+            (onClick)="confirmarAlterarTipo()"
+          />
+        </div>
+      </ng-template>
     </p-dialog>
   `,
 })
@@ -355,8 +291,9 @@ export class AdminUsuariosComponent implements OnInit {
   private readonly messageService = inject(MessageService);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly pageSize = 20;
-  readonly skeletonCols = [1, 2, 3, 4, 5, 6, 7, 8];
+  primeiro = signal(0);
+  linhas = signal(20);
+  erroCarga = signal(false);
 
   // ---- State ----
   usuarios = signal<UsuarioAdmin[]>([]);
@@ -367,11 +304,16 @@ export class AdminUsuariosComponent implements OnInit {
   // ---- Filters ----
   searchValue = '';
   tipoFiltro = 'TODOS';
-  private currentPage = 0;
 
   private searchSubject = new Subject<string>();
 
   // ---- Dialog ----
+  /** Uma consulta por vez: a nova cancela a anterior, que podia chegar depois */
+  private readonly consulta$ = new Subject<void>();
+
+  /** Usuários com Banir ou Desbanir a caminho */
+  enviando = signal<ReadonlySet<number>>(new Set<number>());
+
   dialogVisible = false;
   usuarioSelecionado = signal<UsuarioAdmin | null>(null);
   novoTipoSelecionado: 'USUARIO' | 'ADMIN' | null = null;
@@ -401,20 +343,36 @@ export class AdminUsuariosComponent implements OnInit {
   ];
 
   ngOnInit(): void {
+    this.consulta$.pipe(
+      switchMap(() => this.adminApi
+        .listar(this.primeiro() / this.linhas(), this.linhas(), this.searchValue, this.tipoFiltro)
+        .pipe(catchError(() => of(null)))),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(page => {
+      this.loading.set(false);
+      if (!page) {
+        this.erroCarga.set(true);
+        return;
+      }
+      this.usuarios.set(page.content);
+      this.totalRecords.set(page.totalElements);
+    });
+
     this.searchSubject.pipe(
       debounceTime(400),
       distinctUntilChanged(),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe(() => {
-      this.currentPage = 0;
+      this.primeiro.set(0);
       this.carregarUsuarios();
     });
 
     this.carregarUsuarios();
   }
 
-  onLazyLoad(event: TableLazyLoadEvent): void {
-    this.currentPage = (event.first ?? 0) / (event.rows ?? this.pageSize);
+  onLazyLoad(event: { first?: number; rows?: number }): void {
+    this.primeiro.set(event.first ?? 0);
+    this.linhas.set(event.rows ?? this.linhas());
     this.carregarUsuarios();
   }
 
@@ -423,7 +381,7 @@ export class AdminUsuariosComponent implements OnInit {
   }
 
   onFiltroChange(): void {
-    this.currentPage = 0;
+    this.primeiro.set(0);
     this.carregarUsuarios();
   }
 
@@ -501,7 +459,7 @@ export class AdminUsuariosComponent implements OnInit {
   confirmarDesbanir(usuario: UsuarioAdmin): void {
     this.confirmationService.confirm({
       message: `Deseja desbanir o usuário "${usuario.nome}"? Ele voltará a ter acesso à plataforma.`,
-      header: 'Confirmar desbanimeto',
+      header: 'Confirmar desbanimento',
       icon: 'pi pi-check-circle',
       acceptButtonProps: { label: 'Desbanir', severity: 'success' },
       rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
@@ -510,7 +468,11 @@ export class AdminUsuariosComponent implements OnInit {
   }
 
   private alterarStatus(usuario: UsuarioAdmin, status: 'ATIVO' | 'BANIDO'): void {
-    this.adminApi.alterarStatus(usuario.id, status).subscribe({
+    if (this.enviando().has(usuario.id)) return;
+    this.enviando.update(ids => new Set(ids).add(usuario.id));
+    this.adminApi.alterarStatus(usuario.id, status).pipe(
+      finalize(() => this.enviando.update(ids => new Set([...ids].filter(i => i !== usuario.id)))),
+    ).subscribe({
       next: updated => {
         this.usuarios.update(list =>
           list.map(u => (u.id === updated.id ? updated : u)),
@@ -525,20 +487,9 @@ export class AdminUsuariosComponent implements OnInit {
     });
   }
 
-  private carregarUsuarios(): void {
+  carregarUsuarios(): void {
     this.loading.set(true);
-
-    this.adminApi
-      .listar(this.currentPage, this.pageSize, this.searchValue, this.tipoFiltro)
-      .subscribe({
-        next: page => {
-          this.usuarios.set(page.content);
-          this.totalRecords.set(page.totalElements);
-          this.loading.set(false);
-        },
-        error: () => {
-          this.loading.set(false);
-        },
-      });
+    this.erroCarga.set(false);
+    this.consulta$.next();
   }
 }

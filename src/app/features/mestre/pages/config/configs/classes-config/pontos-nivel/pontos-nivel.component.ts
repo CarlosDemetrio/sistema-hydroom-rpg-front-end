@@ -24,6 +24,12 @@ export interface SalvarPontosDoNivel {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, ButtonModule, InputNumberModule, MessageModule, SkeletonModule],
+  styles: `
+    /* Campo em que se digita não leva setas; a altura é a do toque */
+    :host ::ng-deep .p-inputnumber-input {
+      min-height: 44px;
+    }
+  `,
   template: `
     <div class="flex flex-column gap-3">
       <small class="text-color-secondary">
@@ -66,17 +72,17 @@ export interface SalvarPontosDoNivel {
           </div>
           <div class="col-12 md:col-4 flex flex-column gap-1">
             <label for="pontos-nivel" class="text-sm font-semibold">Nível</label>
-            <p-inputnumber inputId="pontos-nivel" [(ngModel)]="nivel" [showButtons]="true" [min]="1"
+            <p-inputnumber inputId="pontos-nivel" [(ngModel)]="nivel" [min]="1"
               styleClass="w-full" inputStyleClass="w-full" />
           </div>
           <div class="col-12 md:col-4 flex flex-column gap-1">
             <label for="pontos-atributo" class="text-sm font-semibold">Pontos de atributo</label>
-            <p-inputnumber inputId="pontos-atributo" [(ngModel)]="atributo" [showButtons]="true" [min]="0"
+            <p-inputnumber inputId="pontos-atributo" [(ngModel)]="atributo" [min]="0"
               styleClass="w-full" inputStyleClass="w-full" />
           </div>
           <div class="col-12 md:col-4 flex flex-column gap-1">
             <label for="pontos-vantagem" class="text-sm font-semibold">Pontos de vantagem</label>
-            <p-inputnumber inputId="pontos-vantagem" [(ngModel)]="vantagem" [showButtons]="true" [min]="0"
+            <p-inputnumber inputId="pontos-vantagem" [(ngModel)]="vantagem" [min]="0"
               styleClass="w-full" inputStyleClass="w-full" />
           </div>
           <div class="col-12 flex flex-column-reverse sm:flex-row justify-content-end gap-2">
@@ -114,6 +120,17 @@ export class PontosNivelComponent {
       this.pontos();
       untracked(() => this.limpar());
     });
+  }
+
+  /** Há algo digitado que ainda não foi adicionado nem salvo? */
+  temPendencia(): boolean {
+    const id = this.editando();
+    const base = this.pontos().find((p) => p.id === id) ?? { nivel: 1, pontosAtributo: 0, pontosVantagem: 0 };
+    return (
+      (this.nivel() ?? base.nivel) !== base.nivel ||
+      (this.atributo() ?? 0) !== base.pontosAtributo ||
+      (this.vantagem() ?? 0) !== base.pontosVantagem
+    );
   }
 
   protected editar(p: PontosDoNivel): void {

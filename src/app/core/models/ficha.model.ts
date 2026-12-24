@@ -16,7 +16,8 @@ export type FichaStatus = 'RASCUNHO' | 'ATIVA' | 'MORTA' | 'ABANDONADA';
 export interface JogadorAcessoItem {
   jogadorId: number;
   jogadorNome: string;
-  nomePersonagem: string;
+  /** null quando o jogador ainda não tem ficha no jogo. */
+  nomePersonagem: string | null;
 }
 
 /**
@@ -30,12 +31,13 @@ export interface FichaVisibilidadeResponse {
 }
 
 /**
- * DTO para atualizar acesso individual de um jogador a um NPC.
+ * DTO para atualizar o acesso dos jogadores a um NPC.
  * Alinhado com backend AtualizarVisibilidadeRequest.
  */
 export interface AtualizarVisibilidadeDto {
-  jogadorId: number;
-  temAcesso: boolean;
+  jogadoresIds: number[];
+  /** true: a lista enviada passa a ser a única com acesso. */
+  substituir: boolean;
 }
 
 /**
@@ -173,6 +175,8 @@ export interface FichaVantagemResponse {
   nivelAtual: number;
   nivelMaximo: number;
   custoPago: number;
+  /** null no nível máximo ou quando a fórmula de custo é inválida. */
+  custoProximoNivel?: number | null;
   /** Tipo da vantagem: VANTAGEM (normal) ou INSOLITUS (concedida gratuitamente pelo Mestre). */
   tipoVantagem?: 'VANTAGEM' | 'INSOLITUS';
 }
@@ -272,6 +276,8 @@ export interface MembroEstado {
   vida: number;
   danoRecebido: number;
   vidaRestante: number;
+  /** Verdadeiro quando o dano alcançou a vida do membro. */
+  perdido?: boolean;
 }
 
 /**
@@ -284,4 +290,78 @@ export interface FichaEstadoCombate {
   essenciaAtual: number;
   essenciaTotal: number;
   membros: MembroEstado[];
+}
+
+/**
+ * Corpo de PUT /api/v1/fichas/{id}/vida. O que não vai não muda.
+ * `vidaAtual` presente é o valor final; ausente, o back desconta a diferença do dano dos membros.
+ */
+export interface AtualizarVidaDto {
+  vidaAtual?: number;
+  essenciaAtual?: number;
+  /** Só os membros que mudaram. */
+  membros?: { membroCorpoConfigId: number; danoRecebido: number }[];
+}
+
+// ==================== VANTAGENS DISPONÍVEIS ====================
+
+/** Item de GET /api/v1/fichas/{id}/vantagens/disponiveis. */
+export interface VantagemDisponivel {
+  vantagemConfigId: number;
+  nivelAtual: number;
+  nivelMaximo: number;
+  custoProximoNivel: number | null;
+  podeComprar: boolean;
+  motivos: string[];
+  /** Listas vazias: livre para todos. */
+  exclusivaDe?: { racas: string[]; classes: string[] };
+  foraDoPerfil?: boolean;
+  irregular?: boolean;
+}
+
+// ==================== PRÉVIA ====================
+
+/** Corpo de POST /api/v1/fichas/{id}/preview. Chaves: FichaAtributo.id e FichaAptidao.id. */
+export interface FichaPreviewDto {
+  atributoBase?: Record<number, number>;
+  aptidaoBase?: Record<number, number>;
+}
+
+/** Espelho de dto/response/FichaPreviewResponse.java. */
+export interface FichaPreview {
+  fichaId: number;
+  nivel: number;
+  xp: number;
+  atributos: {
+    fichaAtributoId: number;
+    atributoConfigId: number;
+    nome: string;
+    abreviacao: string;
+    base: number;
+    nivel: number;
+    outros: number;
+    total: number;
+    impeto: number;
+  }[];
+  bonus: {
+    fichaBonusId: number;
+    bonusConfigId: number;
+    nome: string;
+    sigla: string;
+    base: number;
+    vantagens: number;
+    classe: number;
+    itens: number;
+    gloria: number;
+    outros: number;
+    total: number;
+  }[];
+  vida: {
+    vt: number;
+    outros: number;
+    vidaTotal: number;
+    membros: { fichaVidaMembroId: number; membroConfigId: number; nome: string; vida: number }[];
+  };
+  essencia: { vantagens: number; outros: number; total: number };
+  ameaca: { itens: number; titulos: number; renascimentos: number; outros: number; total: number };
 }

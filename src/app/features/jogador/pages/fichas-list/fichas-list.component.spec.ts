@@ -1,583 +1,315 @@
-/**
- * FichasListComponent — Spec
- *
- * NOTA JIT: Usamos overrideTemplate para substituir o template por um stub
- * minimo, evitando NG0950 dos sub-componentes PrimeNG (Toast, etc.)
- * em modo JIT. Os testes focam na logica do Smart Component: signals,
- * badges de status, canEdit() e navegacao.
- */
+/** FichasListComponent: renderiza o template de verdade. */
+import { Component, Input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { render } from '@testing-library/angular';
-import { of } from 'rxjs';
-import { vi } from 'vitest';
-import { provideRouter, Routes } from '@angular/router';
-import { Component } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
+import { fireEvent, render, screen } from '@testing-library/angular';
+import { of, throwError } from 'rxjs';
+import { vi } from 'vitest';
 
 import { FichasListComponent } from './fichas-list.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { AuthService } from '@services/auth.service';
-import { Ficha } from '@core/models/ficha.model';
-import { MessageService } from 'primeng/api';
+import { Ficha } from '@core/models';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
-// ============================================================
-// Stub component para rotas de teste
-// ============================================================
+@Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
+class BarraStub {
+  @Input() principal!: AcaoBarra;
+}
 
-@Component({ standalone: true, template: '' })
-class StubComponent {}
-
-const ROTAS_TESTE: Routes = [
-  { path: 'jogador/fichas/criar', component: StubComponent },
-  { path: 'jogador/fichas/:id',   component: StubComponent },
-];
-
-// ============================================================
-// Template stub com todos os badges de status e canEdit()
-// ============================================================
-
-const TEMPLATE_STUB = `
-  <div>
-    @if (!hasGame()) {
-      <p>Nenhum jogo selecionado</p>
-    }
-    @for (ficha of fichasFiltradas(); track ficha.id) {
-      <div class="ficha-card" [attr.data-id]="ficha.id">
-        <span class="ficha-nome">{{ ficha.nome }}</span>
-
-        @if (ficha.status === 'RASCUNHO') {
-          <span
-            class="badge-rascunho"
-            [attr.aria-label]="'Continuar criando ' + ficha.nome"
-            (click)="$event.stopPropagation(); retomar(ficha)"
-            role="button"
-          >Incompleta</span>
-        }
-        @if (ficha.status === 'ATIVA') {
-          <span class="badge-ativa" [attr.aria-label]="'Status: Ativa — ' + ficha.nome">Ativa</span>
-        }
-        @if (ficha.status === 'MORTA') {
-          <span class="badge-morta" [attr.aria-label]="'Status: Morta — ' + ficha.nome">Morta</span>
-        }
-        @if (ficha.status === 'ABANDONADA') {
-          <span class="badge-abandonada" [attr.aria-label]="'Status: Abandonada — ' + ficha.nome">Abandonada</span>
-        }
-
-        <button class="btn-ver" (click)="verFicha(ficha.id!)">Ver</button>
-        @if (canEdit(ficha)) {
-          <button class="btn-editar" (click)="editarFicha(ficha.id!)">Editar</button>
-        }
-      </div>
-    }
-    @if (fichasFiltradas().length === 0 && !searchTerm()) {
-      <p>Sua aventura começa aqui</p>
-    }
-  </div>
-`;
-
-// ============================================================
-// Mock data
-// ============================================================
-
-const jogoAtualMock = { id: 10, nome: 'Campanha Epica', ativo: true };
-
-const fichaBase: Ficha = {
+const base: Ficha = {
   id: 1,
   jogoId: 10,
-  nome: 'Guerreiro das Sombras',
+  nome: 'Aria',
   jogadorId: 42,
   racaId: 1,
   racaNome: 'Humano',
   classeId: 1,
   classeNome: 'Guerreiro',
   generoId: 1,
-  generoNome: 'Masculino',
+  generoNome: 'Feminino',
   indoleId: 1,
-  indoleNome: 'Corajoso',
+  indoleNome: 'Boa',
   presencaId: 1,
   presencaNome: 'Sutil',
-  nivel: 1,
-  xp: 0,
+  nivel: 2,
+  xp: 3500,
   renascimentos: 0,
   isNpc: false,
   descricao: null,
   status: 'ATIVA',
-  dataCriacao: '2024-01-01T00:00:00',
-  dataUltimaAtualizacao: '2024-01-01T00:00:00',
+  dataCriacao: '2026-01-01T00:00:00',
+  dataUltimaAtualizacao: '2026-01-01T00:00:00',
 };
 
-const fichaAtivaMock: Ficha = { ...fichaBase, id: 1, nome: 'Guerreiro das Sombras', status: 'ATIVA' };
-const fichaRascunhoMock: Ficha = { ...fichaBase, id: 2, nome: 'Mago Aprendiz', status: 'RASCUNHO' };
-const fichaRascunho2Mock: Ficha = { ...fichaBase, id: 3, nome: 'Druida Perdido', status: 'RASCUNHO' };
-const fichaMortaMock: Ficha = { ...fichaBase, id: 4, nome: 'Paladino Caido', status: 'MORTA' };
-const fichaAbandonadaMock: Ficha = { ...fichaBase, id: 5, nome: 'Arqueiro Exilado', status: 'ABANDONADA' };
-
-// ============================================================
-// Mock factories
-// ============================================================
-
-function criarCurrentGameServiceMock(temJogo = true) {
-  return {
-    hasCurrentGame: () => temJogo,
-    currentGameId:  () => (temJogo ? 10 : null),
-    currentGame:    () => (temJogo ? jogoAtualMock : null),
-  };
-}
-
-function criarFichaServiceMock(fichas: Ficha[] = []) {
-  return {
-    fichas:    () => fichas,
-    loading:   () => false,
-    error:     () => null,
-    loadFichas: vi.fn().mockReturnValue(of(fichas)),
-    deleteFicha: vi.fn().mockReturnValue(of(void 0)),
-  };
-}
-
-function criarAuthServiceMock(userId = 42) {
-  return {
-    currentUser: () => ({ id: String(userId), nome: 'Jogador Teste' }),
-    isMestre: () => false,
-  };
-}
-
-// ============================================================
-// Helper de render
-// ============================================================
-
-async function renderFichasListComponent(overrides: {
-  temJogo?: boolean;
+interface Opcoes {
   fichas?: Ficha[];
-  userId?: number;
-} = {}) {
-  const { temJogo = true, fichas = [], userId = 42 } = overrides;
+  temJogo?: boolean;
+  falhaInicial?: boolean;
+  celular?: boolean;
+}
 
-  const fichaService = criarFichaServiceMock(fichas);
-  const currentGameService = criarCurrentGameServiceMock(temJogo);
-  const authService = criarAuthServiceMock(userId);
+async function montar(opcoes: Opcoes = {}) {
+  const { fichas = [base], temJogo = true } = opcoes;
+  const lista = signal<Ficha[]>([]);
+  const carregar = () => {
+    lista.set(fichas);
+    return of(fichas);
+  };
+  const fichaService = { fichas: lista, loadFichas: vi.fn(carregar) };
+  if (opcoes.falhaInicial) {
+    fichaService.loadFichas.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+  }
+  const router = { navigate: vi.fn() };
+  const currentGameId = signal<number | null>(temJogo ? 10 : null);
 
-  const result = await render(FichasListComponent, {
-    configureTestBed: (tb) => {
-      tb.overrideTemplate(FichasListComponent, TEMPLATE_STUB);
-    },
+  const resultado = await render(FichasListComponent, {
+    // O JIT não liga input() do filho: a barra vira um dublê
+    configureTestBed: (tb) =>
+      tb.overrideComponent(FichasListComponent, {
+        remove: { imports: [BarraAcoesComponent] },
+        add: { imports: [BarraStub] },
+      }),
     providers: [
-      provideRouter(ROTAS_TESTE),
-      { provide: FichaBusinessService,  useValue: fichaService },
-      { provide: CurrentGameService,    useValue: currentGameService },
-      { provide: AuthService,           useValue: authService },
-      MessageService,
+      { provide: TelaCelular, useValue: { celular: signal(!!opcoes.celular), deitado: signal(false) } },
+      { provide: FichaBusinessService, useValue: fichaService },
+      {
+        provide: CurrentGameService,
+        useValue: {
+          currentGameId,
+          hasCurrentGame: signal(temJogo),
+          currentGame: signal(temJogo ? { id: 10, nome: 'Klayrah' } : null),
+        },
+      },
+      { provide: AuthService, useValue: { currentUser: signal({ id: 42 }) } },
+      { provide: Router, useValue: router },
     ],
   });
-
-  const router = TestBed.inject(Router);
-
-  return { ...result, fichaService, router };
+  const atualizar = () => resultado.fixture.detectChanges();
+  const tocar = (nome: string | RegExp) => {
+    fireEvent.click(screen.getByRole('button', { name: nome }));
+    atualizar();
+  };
+  return { ...resultado, fichaService, router, currentGameId, atualizar, tocar };
 }
 
-// ============================================================
-// Testes
-// ============================================================
-
 describe('FichasListComponent', () => {
-
-  // -----------------------------------------------------------
-  // Badges de status — visibilidade
-  // -----------------------------------------------------------
-
-  describe('badge RASCUNHO', () => {
-
-    it('exibe badge "Incompleta" para ficha com status RASCUNHO', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaRascunhoMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const badge = fixture.nativeElement.querySelector('.badge-rascunho');
-      expect(badge).not.toBeNull();
-      expect(badge.textContent.trim()).toBe('Incompleta');
-    });
-
-    it('nao exibe badge RASCUNHO para ficha com status ATIVA', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaAtivaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(fixture.nativeElement.querySelector('.badge-rascunho')).toBeNull();
-    });
-
-    it('exibe badge RASCUNHO apenas nas fichas com status correto (mix de status)', async () => {
-      const { fixture } = await renderFichasListComponent({
-        fichas: [fichaAtivaMock, fichaRascunhoMock, fichaRascunho2Mock],
-      });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const badges = fixture.nativeElement.querySelectorAll('.badge-rascunho');
-      expect(badges.length).toBe(2);
-    });
-
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
   });
 
-  describe('badge ATIVA', () => {
+  it('tocar na linha abre a ficha', async () => {
+    const tela = await montar();
 
-    it('exibe badge "Ativa" para ficha com status ATIVA', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaAtivaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
+    fireEvent.click(screen.getByText('Humano · Guerreiro'));
 
-      const badge = fixture.nativeElement.querySelector('.badge-ativa');
-      expect(badge).not.toBeNull();
-      expect(badge.textContent.trim()).toBe('Ativa');
-    });
-
-    it('badge ATIVA tem aria-label correto', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaAtivaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const badge = fixture.nativeElement.querySelector('.badge-ativa');
-      expect(badge.getAttribute('aria-label')).toBe('Status: Ativa — Guerreiro das Sombras');
-    });
-
-    it('nao exibe badge ATIVA para ficha com status RASCUNHO', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaRascunhoMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(fixture.nativeElement.querySelector('.badge-ativa')).toBeNull();
-    });
-
+    expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas', 1]);
   });
 
-  describe('badge MORTA', () => {
+  it('mostra jogo, nível e XP', async () => {
+    await montar();
 
-    it('exibe badge "Morta" para ficha com status MORTA', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaMortaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const badge = fixture.nativeElement.querySelector('.badge-morta');
-      expect(badge).not.toBeNull();
-      expect(badge.textContent.trim()).toBe('Morta');
-    });
-
-    it('badge MORTA tem aria-label correto', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaMortaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const badge = fixture.nativeElement.querySelector('.badge-morta');
-      expect(badge.getAttribute('aria-label')).toBe('Status: Morta — Paladino Caido');
-    });
-
-    it('nao exibe badge MORTA para ficha com status ATIVA', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaAtivaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(fixture.nativeElement.querySelector('.badge-morta')).toBeNull();
-    });
-
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Klayrah');
+    expect(screen.getByText('Nv 2')).toBeTruthy();
+    expect(screen.getByText('3.500 XP')).toBeTruthy();
   });
 
-  describe('badge ABANDONADA', () => {
+  it('rascunho mostra "Continuar", que abre a criação sem abrir a ficha', async () => {
+    const tela = await montar({ fichas: [{ ...base, id: 2, status: 'RASCUNHO' }] });
+    expect(screen.getByText('Rascunho')).toBeTruthy();
+    expect(screen.getByText('Falta concluir')).toBeTruthy();
 
-    it('exibe badge "Abandonada" para ficha com status ABANDONADA', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaAbandonadaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
+    tela.tocar('Continuar');
 
-      const badge = fixture.nativeElement.querySelector('.badge-abandonada');
-      expect(badge).not.toBeNull();
-      expect(badge.textContent.trim()).toBe('Abandonada');
+    expect(tela.router.navigate).toHaveBeenCalledTimes(1);
+    expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas/criar'], {
+      queryParams: { fichaId: 2 },
     });
-
-    it('badge ABANDONADA tem aria-label correto', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaAbandonadaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const badge = fixture.nativeElement.querySelector('.badge-abandonada');
-      expect(badge.getAttribute('aria-label')).toBe('Status: Abandonada — Arqueiro Exilado');
-    });
-
-    it('nao exibe badge ABANDONADA para ficha com status ATIVA', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaAtivaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(fixture.nativeElement.querySelector('.badge-abandonada')).toBeNull();
-    });
-
   });
 
-  describe('mix completo de status', () => {
+  it('o menu da ficha leva a editar', async () => {
+    const tela = await montar();
 
-    it('cada ficha exibe exatamente o badge correto para o seu status', async () => {
-      const { fixture } = await renderFichasListComponent({
-        fichas: [fichaAtivaMock, fichaRascunhoMock, fichaMortaMock, fichaAbandonadaMock],
-      });
-      fixture.detectChanges();
-      await fixture.whenStable();
+    tela.tocar('Opções de Aria');
+    fireEvent.click(screen.getByText('Editar'));
 
-      expect(fixture.nativeElement.querySelectorAll('.badge-ativa').length).toBe(1);
-      expect(fixture.nativeElement.querySelectorAll('.badge-rascunho').length).toBe(1);
-      expect(fixture.nativeElement.querySelectorAll('.badge-morta').length).toBe(1);
-      expect(fixture.nativeElement.querySelectorAll('.badge-abandonada').length).toBe(1);
-    });
-
+    expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas', 1, 'edit']);
   });
 
-  // -----------------------------------------------------------
-  // canEdit() — fichas editaveis vs. estados finais
-  // -----------------------------------------------------------
-
-  describe('canEdit()', () => {
-
-    it('retorna true para ficha com status ATIVA', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaAtivaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(fixture.componentInstance.canEdit(fichaAtivaMock)).toBe(true);
+  it('ficha morta ou abandonada vai para o fim, com etiqueta e sem menu', async () => {
+    const { container } = await montar({
+      fichas: [
+        { ...base, id: 3, nome: 'Caído', status: 'MORTA' },
+        { ...base, id: 4, nome: 'Sumido', status: 'ABANDONADA' },
+        base,
+      ],
     });
 
-    it('retorna true para ficha com status RASCUNHO', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaRascunhoMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(fixture.componentInstance.canEdit(fichaRascunhoMock)).toBe(true);
-    });
-
-    it('retorna false para ficha com status MORTA', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaMortaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(fixture.componentInstance.canEdit(fichaMortaMock)).toBe(false);
-    });
-
-    it('retorna false para ficha com status ABANDONADA', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaAbandonadaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(fixture.componentInstance.canEdit(fichaAbandonadaMock)).toBe(false);
-    });
-
-    it('botao Editar visivel para ficha ATIVA', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaAtivaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(fixture.nativeElement.querySelector('.btn-editar')).not.toBeNull();
-    });
-
-    it('botao Editar ausente para ficha MORTA', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaMortaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(fixture.nativeElement.querySelector('.btn-editar')).toBeNull();
-    });
-
-    it('botao Editar ausente para ficha ABANDONADA', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaAbandonadaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(fixture.nativeElement.querySelector('.btn-editar')).toBeNull();
-    });
-
-    it('botao Editar visivel para ficha RASCUNHO', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaRascunhoMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(fixture.nativeElement.querySelector('.btn-editar')).not.toBeNull();
-    });
-
+    const nomes = [...container.querySelectorAll('.nome.text-lg')].map((h) => h.textContent?.trim());
+    expect(nomes).toEqual(['Aria', 'Caído', 'Sumido']);
+    expect(screen.getByText('Morta')).toBeTruthy();
+    expect(screen.getByText('Abandonada')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Opções de Caído' })).toBeNull();
   });
 
-  // -----------------------------------------------------------
-  // Ausencia de botao Excluir
-  // -----------------------------------------------------------
-
-  describe('sem botao Excluir (INCONS-02)', () => {
-
-    it('nao existe botao de excluir na lista para ficha ATIVA', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaAtivaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const excluir = fixture.nativeElement.querySelector('.btn-excluir, [data-excluir], [aria-label*="xclu"]');
-      expect(excluir).toBeNull();
+  it('mostra os NPCs liberados, mas não a ficha de outro jogador nem de outro jogo', async () => {
+    await montar({
+      fichas: [
+        { ...base, id: 5, nome: 'Ferreiro', jogadorId: null, isNpc: true, jogadorTemAcessoStats: true },
+        { ...base, id: 6, nome: 'Vulto', jogadorId: null, isNpc: true, jogadorTemAcessoStats: false },
+        { ...base, id: 7, nome: 'Alheia', jogadorId: 99 },
+        { ...base, id: 8, nome: 'Antiga', jogoId: 11 },
+      ],
     });
 
-    it('nao existe botao de excluir para ficha MORTA', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaMortaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const excluir = fixture.nativeElement.querySelector('.btn-excluir, [data-excluir], [aria-label*="xclu"]');
-      expect(excluir).toBeNull();
-    });
-
-    it('nao existe confirmarExclusao ou excluirFicha como metodos publicos no componente', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const inst = fixture.componentInstance as Record<string, unknown>;
-      expect(inst['confirmarExclusao']).toBeUndefined();
-      expect(inst['excluirFicha']).toBeUndefined();
-    });
-
+    expect(screen.getByText('Aliado')).toBeTruthy();
+    expect(screen.getByText('O Mestre ainda não liberou esta ficha')).toBeTruthy();
+    expect(screen.queryByText('Alheia')).toBeNull();
+    expect(screen.queryByText('Antiga')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Opções de Ferreiro' })).toBeNull();
   });
 
-  // -----------------------------------------------------------
-  // badge RASCUNHO — acessibilidade e interacao
-  // -----------------------------------------------------------
+  it('busca só aparece com mais de 6 fichas', async () => {
+    await montar();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
 
-  describe('badge RASCUNHO — acessibilidade', () => {
-
-    it('badge tem aria-label com nome da ficha', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaRascunhoMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const badge = fixture.nativeElement.querySelector('.badge-rascunho');
-      expect(badge.getAttribute('aria-label')).toBe('Continuar criando Mago Aprendiz');
+    const tela = await montar({
+      fichas: Array.from({ length: 7 }, (_, i) => ({ ...base, id: i + 1, nome: `Herói ${i + 1}` })),
     });
+    fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar ficha' }), { target: { value: 'zzz' } });
+    tela.atualizar();
 
-    it('badge tem role="button"', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaRascunhoMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const badge = fixture.nativeElement.querySelector('.badge-rascunho');
-      expect(badge.getAttribute('role')).toBe('button');
-    });
-
+    expect(screen.getByText('Nenhuma ficha com esse nome.')).toBeTruthy();
+    tela.tocar('Limpar busca');
+    expect(screen.getByText('Herói 1')).toBeTruthy();
   });
 
-  // -----------------------------------------------------------
-  // metodo retomar()
-  // -----------------------------------------------------------
+  it('erro ao carregar não vira "crie seu primeiro personagem"', async () => {
+    const tela = await montar({ falhaInicial: true });
+    expect(screen.queryByRole('button', { name: 'Criar personagem' })).toBeNull();
 
-  describe('metodo retomar()', () => {
+    tela.tocar('Tentar novamente');
 
-    it('navega para /jogador/fichas/criar com fichaId na queryParam', async () => {
-      const { fixture, router } = await renderFichasListComponent({ fichas: [fichaRascunhoMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const navigateSpy = vi.spyOn(router, 'navigate');
-      fixture.componentInstance.retomar(fichaRascunhoMock);
-
-      expect(navigateSpy).toHaveBeenCalledWith(
-        ['/jogador/fichas/criar'],
-        { queryParams: { fichaId: fichaRascunhoMock.id } },
-      );
-    });
-
-    it('clicar no badge chama retomar() com a ficha correta', async () => {
-      const { fixture } = await renderFichasListComponent({ fichas: [fichaRascunhoMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const retomarSpy = vi.spyOn(fixture.componentInstance, 'retomar');
-      const badge = fixture.nativeElement.querySelector('.badge-rascunho') as HTMLElement;
-      badge.click();
-      fixture.detectChanges();
-
-      expect(retomarSpy).toHaveBeenCalledWith(expect.objectContaining({ id: fichaRascunhoMock.id }));
-    });
-
+    expect(screen.getByText('Aria')).toBeTruthy();
   });
 
-  // -----------------------------------------------------------
-  // sem jogo selecionado
-  // -----------------------------------------------------------
+  it('sem fichas convida a criar', async () => {
+    const tela = await montar({ fichas: [] });
+    expect(screen.getByText('Crie seu primeiro personagem. Leva poucos minutos.')).toBeTruthy();
 
-  describe('sem jogo selecionado', () => {
+    tela.tocar('Criar personagem');
 
-    it('exibe aviso "Nenhum jogo selecionado" quando nao ha jogo', async () => {
-      const { fixture } = await renderFichasListComponent({ temJogo: false });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(fixture.nativeElement.textContent).toContain('Nenhum jogo selecionado');
-    });
-
-    it('nao exibe fichas quando nao ha jogo selecionado', async () => {
-      const { fixture } = await renderFichasListComponent({
-        temJogo: false,
-        fichas: [fichaAtivaMock],
-      });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const cards = fixture.nativeElement.querySelectorAll('.ficha-card');
-      expect(cards.length).toBe(0);
-    });
-
+    expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas/nova']);
   });
 
-  // -----------------------------------------------------------
-  // filtragem por jogo e jogador
-  // -----------------------------------------------------------
+  it('sem jogo leva à lista de jogos e não pede fichas', async () => {
+    const tela = await montar({ temJogo: false });
 
-  describe('filtragem por jogo e jogador', () => {
+    tela.tocar('Ver jogos');
 
-    it('exibe apenas fichas do jogo atual (jogoId correto)', async () => {
-      const fichaOutroJogo: Ficha = { ...fichaBase, id: 99, jogoId: 999, nome: 'Outro Jogo' };
-      const { fixture } = await renderFichasListComponent({
-        fichas: [fichaAtivaMock, fichaOutroJogo],
-      });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const cards = fixture.nativeElement.querySelectorAll('.ficha-card');
-      expect(cards.length).toBe(1);
-      expect(fixture.nativeElement.textContent).toContain(fichaAtivaMock.nome);
-      expect(fixture.nativeElement.textContent).not.toContain(fichaOutroJogo.nome);
-    });
-
-    it('exibe apenas fichas do jogador atual', async () => {
-      const fichaOutroJogador: Ficha = { ...fichaBase, id: 100, jogadorId: 99, nome: 'Ficha Alheia' };
-      const { fixture } = await renderFichasListComponent({
-        fichas: [fichaAtivaMock, fichaOutroJogador],
-        userId: 42,
-      });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const cards = fixture.nativeElement.querySelectorAll('.ficha-card');
-      expect(cards.length).toBe(1);
-      expect(fixture.nativeElement.textContent).toContain(fichaAtivaMock.nome);
-    });
-
+    expect(tela.fichaService.loadFichas).not.toHaveBeenCalled();
+    expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/jogos']);
   });
 
-  // -----------------------------------------------------------
-  // metodo verFicha()
-  // -----------------------------------------------------------
+  it('não oferece excluir ficha', async () => {
+    const tela = await montar();
 
-  describe('metodo verFicha()', () => {
+    tela.tocar('Opções de Aria');
 
-    it('navega para /jogador/fichas/:id ao chamar verFicha()', async () => {
-      const { fixture, router } = await renderFichasListComponent({ fichas: [fichaAtivaMock] });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const navigateSpy = vi.spyOn(router, 'navigate');
-      fixture.componentInstance.verFicha(fichaAtivaMock.id);
-
-      expect(navigateSpy).toHaveBeenCalledWith(['/jogador/fichas', fichaAtivaMock.id]);
-    });
-
+    expect(screen.queryByText(/Excluir|Deletar/)).toBeNull();
   });
 
+  const npc: Ficha = { ...base, id: 6, nome: 'Vulto', jogadorId: null, isNpc: true };
+
+  it('NPC não liberado não é botão nem link e explica o motivo', async () => {
+    const tela = await montar({ fichas: [base, { ...npc, jogadorTemAcessoStats: false }] });
+
+    expect(screen.getByText('Vulto').closest('button, a')).toBeNull();
+    expect(screen.getByText('O Mestre ainda não liberou esta ficha')).toBeTruthy();
+    fireEvent.click(screen.getByText('Vulto'));
+    expect(tela.router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('só com NPC visível ainda convida a criar, com o NPC abaixo', async () => {
+    await montar({ fichas: [{ ...npc, jogadorTemAcessoStats: true }] });
+
+    const convite = screen.getByText('Crie seu primeiro personagem. Leva poucos minutos.');
+    const nome = screen.getByText('Vulto');
+    expect(convite.compareDocumentPosition(nome) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Criar personagem' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Nova ficha' })).toBeNull();
+  });
+
+  it('trocar de jogo zera a busca', async () => {
+    const muitas = Array.from({ length: 7 }, (_, i) => ({ ...base, id: i + 1, nome: `Herói ${i + 1}` }));
+    const tela = await montar({ fichas: [...muitas, { ...base, id: 20, jogoId: 11, nome: 'Outra mesa' }] });
+    fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar ficha' }), { target: { value: 'zzz' } });
+    tela.atualizar();
+
+    tela.currentGameId.set(11);
+    TestBed.tick();
+    tela.atualizar();
+
+    expect(screen.getByText('Outra mesa')).toBeTruthy();
+  });
+
+  it('jogador sem nenhuma ficha vê só o convite, sem falar em busca', async () => {
+    await montar({ fichas: [] });
+
+    expect(screen.queryByText('Nenhuma ficha com esse nome.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Limpar busca' })).toBeNull();
+  });
+
+  it('com a busca preenchida o campo continua, mesmo com poucas fichas', async () => {
+    const muitas = Array.from({ length: 7 }, (_, i) => ({ ...base, id: i + 1, nome: `Herói ${i + 1}` }));
+    const tela = await montar({ fichas: muitas });
+    fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar ficha' }), { target: { value: 'Herói 1' } });
+
+    tela.fichaService.fichas.set(muitas.slice(0, 2));
+    tela.atualizar();
+
+    expect(screen.getByRole('searchbox', { name: 'Buscar ficha' })).toBeTruthy();
+  });
+
+  const barras = (tela: Awaited<ReturnType<typeof montar>>) => tela.fixture.debugElement.queryAll(By.directive(BarraStub));
+
+  it('no celular, sem ficha própria, a barra diz "Criar personagem" e o botão do meio some', async () => {
+    const tela = await montar({ fichas: [], celular: true });
+
+    expect(screen.queryByRole('button', { name: /Criar personagem/ })).toBeNull();
+    const principal: AcaoBarra = barras(tela)[0].componentInstance.principal;
+    expect(principal.rotulo).toBe('Criar personagem');
+    principal.executar();
+    expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas/nova']);
+  });
+
+  it('no celular, com ficha, a barra diz "Nova ficha" e não há rodapé repetido', async () => {
+    const tela = await montar({ celular: true });
+
+    expect(screen.queryByRole('button', { name: /Nova ficha/ })).toBeNull();
+    expect(barras(tela)).toHaveLength(1);
+    expect(barras(tela)[0].componentInstance.principal.rotulo).toBe('Nova ficha');
+  });
+
+  it.each([
+    ['sem jogo', { temJogo: false }],
+    ['com a lista em erro', { falhaInicial: true }],
+  ])('no celular, %s, não há barra', async (_, opcoes) => {
+    const tela = await montar({ ...opcoes, celular: true });
+
+    expect(barras(tela)).toHaveLength(0);
+  });
+
+  it('no computador não há barra', async () => {
+    const tela = await montar();
+
+    expect(barras(tela)).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /Nova ficha/ })).toBeTruthy();
+  });
 });

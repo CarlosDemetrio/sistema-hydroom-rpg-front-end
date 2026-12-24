@@ -213,4 +213,25 @@ describe('BaseConfigComponent', () => {
       expect(loadItems).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('ordem recusada', () => {
+    it('relê a lista só quando é do jogo aberto e não resta pedido em voo', () => {
+      criar();
+      const estado = TestBed.inject(ConfigLoadState);
+      loadItems.mockClear();
+
+      estado.reordenacaoIniciou(2);
+      estado.reordenacaoTerminou(2, true);
+      expect(loadItems).not.toHaveBeenCalled();
+
+      estado.reordenacaoIniciou(1);
+      estado.reordenacaoIniciou(1);
+      estado.reordenacaoTerminou(1, true);
+      expect(loadItems).not.toHaveBeenCalled();
+      estado.reordenacaoTerminou(1, false);
+
+      expect(loadItems).toHaveBeenCalledTimes(1);
+      expect(estado.ordensDescartadas()).toBe(1);
+    });
+  });
 });

@@ -1,43 +1,80 @@
-import { Component, ChangeDetectionStrategy, DestroyRef, inject, signal, computed, OnInit } from '@angular/core';
-import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  Injector,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import {
+  AbstractControl,
+  FormBuilder,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidationErrors,
+  Validators,
+} from '@angular/forms';
+import { HttpContext } from '@angular/common/http';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
+import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
-import { DividerModule } from 'primeng/divider';
+import { FieldsetModule } from 'primeng/fieldset';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
+import { SkeletonModule } from 'primeng/skeleton';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
-import { TooltipModule } from 'primeng/tooltip';
+import { TextareaModule } from 'primeng/textarea';
+import { ToggleSwitchModule } from 'primeng/toggleswitch';
+import { AtributoConfig } from '@core/models/atributo-config.model';
 import { Ficha } from '@core/models/ficha.model';
 import { NpcDificuldadeConfig } from '@core/models/npc-dificuldade-config.model';
 import { NpcCreateDto } from '@core/models/dtos/ficha.dto';
 import { ClassePersonagem, Raca, GeneroConfig, IndoleConfig, PresencaConfig } from '@core/models/config.models';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
+import { AuthService } from '@services/auth.service';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 
-/**
- * NPCs Component (Mestre)
- *
- * Lista e criação de NPCs do jogo atual.
- * SMART COMPONENT — injeta serviços diretamente.
- *
- * Endpoints:
- * - GET  /api/v1/jogos/{jogoId}/npcs              — carregado via FichaBusinessService.loadNpcs()
- * - POST /api/v1/jogos/{jogoId}/npcs              — criado via FichaBusinessService.criarNpc()
- * - GET  /api/jogos/{jogoId}/config/npc-dificuldades — via ConfigApiService.listNpcDificuldades()
- * - GET  /api/v1/configuracoes/atributos?jogoId=  — via ConfigApiService.listAtributos()
- */
+/** Etapa que falhou depois de o NPC já existir: repetir o POST criaria outro */
+interface Pendencia {
+  fichaId: number;
+  etapa: 'atributos' | 'completar';
+}
+
+/** O erro aparece dentro do diálogo; o toast do interceptor seria um segundo aviso */
+const semToast = () => new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
+
+interface ErroApi {
+  status?: number;
+  error?: { message?: string; errors?: Record<string, string> | null };
+}
+
+/** Conta o que sobra depois de tirar os espaços, que é o que vai para o servidor */
+function nomePreenchido({ value }: AbstractControl): ValidationErrors | null {
+  const nome = String(value ?? '').trim();
+  if (!nome) return { required: true };
+  return nome.length < 2 ? { minlength: true } : null;
+}
+
+const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'presencaId'] as const;
+
 @Component({
   selector: 'app-npcs',
   standalone: true,
@@ -45,414 +82,566 @@ import { PageHeaderComponent } from '@shared/components/page-header/page-header.
   imports: [
     ReactiveFormsModule,
     ButtonModule,
-    CardModule,
     ConfirmDialogModule,
     DialogModule,
-    DividerModule,
+    FieldsetModule,
     InputNumberModule,
     InputTextModule,
+    MessageModule,
     SelectModule,
+    SkeletonModule,
     TableModule,
     TagModule,
-    TooltipModule,
+    TextareaModule,
+    ToggleSwitchModule,
+    AjudaComponent,
     EmptyStateComponent,
     LoadingSpinnerComponent,
     PageHeaderComponent,
   ],
   providers: [ConfirmationService],
+  styles: `
+    /* Toque: px, porque a fonte raiz é de 14 px */
+    :host ::ng-deep .p-fieldset-toggle-button {
+      min-height: 44px;
+    }
+  `,
   template: `
-    <div class="p-4">
+    <div class="p-3 md:p-4">
 
-      <!-- Page Header -->
-      <div class="flex justify-content-between align-items-center">
-        <app-page-header title="NPCs" backRoute="/mestre/jogos" />
+      <app-page-header title="NPCs" backRoute="/mestre/jogos">
         <p-button
+          acoes
           label="Novo NPC"
           icon="pi pi-plus"
           (onClick)="abrirDrawer()"
           [disabled]="!hasGame()"
-        ></p-button>
-      </div>
+        />
+      </app-page-header>
 
       @if (currentGameName()) {
-        <p class="text-color-secondary m-0 mb-4">
-          Personagens não-jogadores do jogo
-          <span class="font-semibold text-primary"> — {{ currentGameName() }}</span>
+        <p class="text-color-secondary mt-0 mb-3">
+          Personagens do Mestre em <span class="font-semibold text-primary">{{ currentGameName() }}</span>
         </p>
       }
 
-      <!-- Aviso: sem jogo selecionado -->
       @if (!hasGame()) {
-        <p-card>
-          <div class="flex align-items-center gap-3 p-4 border-round surface-100">
-            <i class="pi pi-exclamation-triangle text-2xl" style="color: var(--p-amber-400)"></i>
-            <div>
-              <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
-              <p class="text-sm text-color-secondary m-0">Selecione um jogo no cabeçalho para gerenciar NPCs.</p>
-            </div>
+        <p-message severity="warn">
+          <div>
+            <p class="font-semibold m-0">Nenhum jogo selecionado</p>
+            <p class="text-sm m-0">Escolha um jogo no cabeçalho para ver os NPCs.</p>
           </div>
-        </p-card>
-      } @else {
-
-        <!-- Conteúdo principal -->
-        <p-card>
-
-          @if (isLoading()) {
-            <app-loading-spinner message="Carregando NPCs..."></app-loading-spinner>
-          } @else if (npcs().length === 0) {
-            <app-empty-state
-              icon="pi pi-users"
-              message="Nenhum NPC criado"
-              description="Clique em 'Novo NPC' para criar o primeiro personagem não-jogador deste jogo."
-            ></app-empty-state>
-          } @else {
-            <p-table
-              [value]="npcs()"
-              [rowHover]="true"
-              [paginator]="true"
-              [rows]="10"
-              [rowsPerPageOptions]="[5, 10, 20]"
-              dataKey="id"
-            >
-              <ng-template #header>
-                <tr>
-                  <th>Nome</th>
-                  <th>Raça</th>
-                  <th>Classe</th>
-                  <th>Nível</th>
-                  <th>Tipo</th>
-                  <th class="text-center">Ações</th>
-                </tr>
-              </ng-template>
-
-              <ng-template #body let-npc>
-                <tr>
-                  <td>
-                    <span class="font-semibold">{{ npc.nome }}</span>
-                  </td>
-                  <td>
-                    @if (npc.racaNome) {
-                      {{ npc.racaNome }}
-                    } @else {
-                      <span class="text-color-secondary">—</span>
-                    }
-                  </td>
-                  <td>
-                    @if (npc.classeNome) {
-                      {{ npc.classeNome }}
-                    } @else {
-                      <span class="text-color-secondary">—</span>
-                    }
-                  </td>
-                  <td>{{ npc.nivel }}</td>
-                  <td>
-                    <p-tag value="NPC" severity="warn" icon="pi pi-users"></p-tag>
-                  </td>
-                  <td class="text-center">
-                    <p-button
-                      icon="pi pi-eye"
-                      [rounded]="true"
-                      [text]="true"
-                      pTooltip="Ver Ficha"
-                      tooltipPosition="top"
-                      (onClick)="verFicha(npc.id)"
-                    ></p-button>
-                    <p-button
-                      icon="pi pi-trash"
-                      [rounded]="true"
-                      [text]="true"
-                      severity="danger"
-                      pTooltip="Excluir NPC"
-                      tooltipPosition="top"
-                      (onClick)="confirmarExclusao(npc)"
-                      [attr.aria-label]="'Excluir NPC ' + npc.nome"
-                    ></p-button>
-                  </td>
-                </tr>
-              </ng-template>
-
-              <ng-template #emptymessage>
-                <tr>
-                  <td colspan="6" class="text-center p-4">Nenhum NPC encontrado</td>
-                </tr>
-              </ng-template>
-            </p-table>
-          }
-
-        </p-card>
-      }
-
-    </div>
-
-    <!-- Confirm Dialog: Exclusão de NPC -->
-    <p-confirmDialog></p-confirmDialog>
-
-    <!-- Dialog: Criar NPC -->
-    <p-dialog
-      [visible]="drawerVisible()"
-      (visibleChange)="onDrawerVisibleChange($event)"
-      header="Novo NPC"
-      [modal]="true"
-      [draggable]="false"
-      [resizable]="false"
-      [style]="{ width: '38rem', maxWidth: '95vw' }"
-    >
-      <form [formGroup]="form" (ngSubmit)="salvar()">
-        <div class="flex flex-column gap-4 p-2">
-
-          <!-- Nome -->
-          <div class="flex flex-column gap-2">
-            <label for="npc-nome" class="font-semibold">
-              Nome <span class="text-red-400">*</span>
-            </label>
-            <input
-              pInputText
-              id="npc-nome"
-              formControlName="nome"
-              placeholder="Ex: Goblin Chefe"
-              [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
-              aria-label="Nome do NPC"
-            />
-            @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
-              <small class="text-red-400">
-                @if (form.get('nome')?.errors?.['required']) { Campo obrigatório }
-                @if (form.get('nome')?.errors?.['minlength']) { Mínimo de 2 caracteres }
-                @if (form.get('nome')?.errors?.['maxlength']) { Máximo de 100 caracteres }
-              </small>
-            }
-          </div>
-
-          <!-- Nível de Dificuldade -->
-          <div class="flex flex-column gap-2">
-            <label for="npc-dificuldade" class="font-semibold">Nível de Dificuldade</label>
-            <p-select
-              inputId="npc-dificuldade"
-              formControlName="dificuldadeId"
-              [options]="dificuldadesOptions()"
-              optionLabel="label"
-              optionValue="value"
-              placeholder="Selecione um nível (opcional)"
-              [showClear]="true"
-              class="w-full"
-              aria-label="Nível de Dificuldade do NPC"
-              (onChange)="onDificuldadeChange($event.value)"
-            ></p-select>
-            @if (dificuldadeSelecionada()) {
-              <small class="text-color-secondary">
-                <i class="pi pi-info-circle mr-1"></i>
-                Foco: {{ dificuldadeSelecionada()!.foco === 'FISICO' ? 'Físico' : 'Mágico' }} — atributos preenchidos automaticamente (editáveis)
-              </small>
-            }
-          </div>
-
-          <!-- Raça -->
-          <div class="flex flex-column gap-2">
-            <label for="npc-raca" class="font-semibold">Raça</label>
-            <p-select
-              inputId="npc-raca"
-              formControlName="racaId"
-              [options]="racasOptions()"
-              optionLabel="label"
-              optionValue="value"
-              placeholder="Selecione uma raça (opcional)"
-              [showClear]="true"
-              class="w-full"
-              aria-label="Raça do NPC"
-            ></p-select>
-          </div>
-
-          <!-- Classe -->
-          <div class="flex flex-column gap-2">
-            <label for="npc-classe" class="font-semibold">Classe</label>
-            <p-select
-              inputId="npc-classe"
-              formControlName="classeId"
-              [options]="classesOptions()"
-              optionLabel="label"
-              optionValue="value"
-              placeholder="Selecione uma classe (opcional)"
-              [showClear]="true"
-              class="w-full"
-              aria-label="Classe do NPC"
-            ></p-select>
-          </div>
-
-          <!-- Gênero -->
-          <div class="flex flex-column gap-2">
-            <label for="npc-genero" class="font-semibold">Gênero</label>
-            <p-select
-              inputId="npc-genero"
-              formControlName="generoId"
-              [options]="generosOptions()"
-              optionLabel="label"
-              optionValue="value"
-              placeholder="Selecione um gênero (opcional)"
-              [showClear]="true"
-              class="w-full"
-              aria-label="Gênero do NPC"
-            ></p-select>
-          </div>
-
-          <!-- Índole -->
-          <div class="flex flex-column gap-2">
-            <label for="npc-indole" class="font-semibold">Índole</label>
-            <p-select
-              inputId="npc-indole"
-              formControlName="indoleId"
-              [options]="indolesOptions()"
-              optionLabel="label"
-              optionValue="value"
-              placeholder="Selecione uma índole (opcional)"
-              [showClear]="true"
-              class="w-full"
-              aria-label="Índole do NPC"
-            ></p-select>
-          </div>
-
-          <!-- Presença -->
-          <div class="flex flex-column gap-2">
-            <label for="npc-presenca" class="font-semibold">Presença</label>
-            <p-select
-              inputId="npc-presenca"
-              formControlName="presencaId"
-              [options]="presencasOptions()"
-              optionLabel="label"
-              optionValue="value"
-              placeholder="Selecione uma presença (opcional)"
-              [showClear]="true"
-              class="w-full"
-              aria-label="Presença do NPC"
-            ></p-select>
-          </div>
-
-          <!-- Seção: Atributos Base -->
-          @if (atributosForm.length > 0) {
-            <p-divider></p-divider>
-            <div>
-              <p class="font-semibold m-0 mb-3">
-                <i class="pi pi-sliders-h mr-2 text-primary"></i>
-                Atributos Base
-              </p>
-              <div class="grid">
-                @for (atributo of atributosForm; track atributo.atributoId) {
-                  <div class="col-6 md:col-4">
-                    <div class="flex flex-column gap-1">
-                      <label
-                        [for]="'npc-attr-' + atributo.atributoId"
-                        class="text-sm font-medium"
-                        [title]="atributo.atributoNome"
-                      >
-                        {{ atributo.atributoAbreviacao }}
-                      </label>
-                      <p-inputnumber
-                        [inputId]="'npc-attr-' + atributo.atributoId"
-                        [formControlName]="'atributo_' + atributo.atributoId"
-                        [min]="0"
-                        [max]="999"
-                        [showButtons]="false"
-                        inputStyleClass="w-full text-center"
-                        [aria-label]="atributo.atributoNome"
-                      ></p-inputnumber>
-                    </div>
-                  </div>
+        </p-message>
+      } @else if (isLoading()) {
+        <app-loading-spinner message="Carregando NPCs..." />
+      } @else if (erroLista()) {
+        <div class="flex flex-column align-items-start gap-3">
+          <p-message severity="error">Não foi possível carregar os NPCs.</p-message>
+          <p-button label="Tentar novamente" icon="pi pi-refresh" [outlined]="true" (onClick)="carregarNpcs()" />
+        </div>
+      } @else if (npcs().length === 0) {
+        <app-empty-state
+          icon="pi pi-users"
+          message="Nenhum NPC criado"
+          description="NPCs são os monstros, aliados e figurantes que você controla na mesa."
+          actionLabel="Criar NPC"
+          (action)="abrirDrawer()"
+        />
+      } @else if (celular()) {
+        <div class="flex flex-column">
+          @for (npc of npcs(); track npc.id) {
+            <div class="flex flex-column gap-2 py-3 border-bottom-1 surface-border" data-testid="npc-card">
+              <div class="flex align-items-center justify-content-between gap-2">
+                <span class="font-semibold flex-1 min-w-0" style="overflow-wrap: anywhere">{{ npc.nome }}</span>
+                @if (npc.status === 'RASCUNHO') {
+                  <p-tag value="Rascunho" severity="warn" />
                 }
+              </div>
+              <span class="text-sm text-color-secondary">{{ resumoNpc(npc) }}</span>
+              <div class="flex flex-wrap gap-2">
+                <p-button label="Ver ficha" icon="pi pi-eye" [outlined]="true" (onClick)="verFicha(npc.id)" />
+                @if (npc.status === 'RASCUNHO') {
+                  <p-button label="Continuar" icon="pi pi-pencil" (onClick)="continuar(npc.id)" />
+                }
+                <p-button
+                  label="Excluir"
+                  icon="pi pi-trash"
+                  class="ml-auto"
+                  [text]="true"
+                  severity="danger"
+                  [ariaLabel]="'Excluir NPC ' + npc.nome"
+                  (onClick)="confirmarExclusao(npc)"
+                />
               </div>
             </div>
           }
+        </div>
+      } @else {
+        <p-table
+          [value]="npcs()"
+          [rowHover]="true"
+          [paginator]="npcs().length > 10"
+          [rows]="10"
+          dataKey="id"
+        >
+          <ng-template #header>
+            <tr>
+              <th>Nome</th>
+              <th>Raça e classe</th>
+              <th>Situação</th>
+              <th class="text-right">Ações</th>
+            </tr>
+          </ng-template>
+          <ng-template #body let-npc>
+            <tr>
+              <td class="font-semibold">{{ npc.nome }}</td>
+              <td>{{ resumoNpc(npc) }}</td>
+              <td>
+                @if (npc.status === 'RASCUNHO') {
+                  <p-tag value="Rascunho" severity="warn" />
+                }
+              </td>
+              <td>
+                <div class="flex justify-content-end gap-2">
+                  @if (npc.status === 'RASCUNHO') {
+                    <p-button label="Continuar" icon="pi pi-pencil" [text]="true" (onClick)="continuar(npc.id)" />
+                  }
+                  <p-button label="Ver ficha" icon="pi pi-eye" [text]="true" (onClick)="verFicha(npc.id)" />
+                  <p-button
+                    icon="pi pi-trash"
+                    [text]="true"
+                    severity="danger"
+                    [ariaLabel]="'Excluir NPC ' + npc.nome"
+                    (onClick)="confirmarExclusao(npc)"
+                  />
+                </div>
+              </td>
+            </tr>
+          </ng-template>
+        </p-table>
+      }
+    </div>
 
+    <p-confirmDialog />
+
+    <p-dialog
+      [visible]="drawerVisible()"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      [closable]="false"
+      [closeOnEscape]="false"
+      [style]="{ width: '56rem' }"
+      [breakpoints]="{ '960px': '95vw' }"
+    >
+      <ng-template #header>
+        <span class="font-semibold text-xl">Novo NPC</span>
+        <p-button
+          icon="pi pi-times"
+          [text]="true"
+          severity="secondary"
+          ariaLabel="Fechar"
+          [disabled]="isSaving()"
+          (onClick)="tentarFechar()"
+        />
+      </ng-template>
+
+      <form [formGroup]="form" (ngSubmit)="salvar()" (keydown.escape)="tentarFechar()" novalidate>
+        @if (pendencia(); as p) {
+          <p-message severity="warn" class="block mb-3">
+            O NPC foi criado, mas
+            {{ p.etapa === 'atributos' ? 'os atributos não foram gravados.' : 'não foi concluído.' }}
+            {{ erroSalvar() }}
+          </p-message>
+        } @else if (erroSalvar()) {
+          <p-message severity="error" class="block mb-3">{{ erroSalvar() }}</p-message>
+        }
+        @if (erroConfig()) {
+          <div class="flex flex-wrap align-items-center gap-2 mb-3">
+            <p-message severity="error">Não foi possível carregar as configurações do jogo.</p-message>
+            <p-button label="Tentar novamente" [text]="true" (onClick)="carregarDificuldadesEAtributos()" />
+          </div>
+        }
+
+        <p class="text-sm text-color-secondary mt-0">
+          * obrigatório. Raça, classe, gênero, índole e presença são necessários para concluir a ficha.
+        </p>
+
+        @if (faltaParaConcluir(); as falta) {
+          <p-message severity="warn" class="block mb-3">Este NPC ficará em rascunho: falta {{ falta }}.</p-message>
+        }
+
+        @if (carregandoConfig()) {
+          <div class="flex flex-column gap-3">
+            <p-skeleton height="3rem" />
+            <p-skeleton height="3rem" />
+            <p-skeleton height="3rem" />
+          </div>
+        }
+
+        <div class="grid">
+          <div class="col-12 lg:col-5 flex flex-column gap-3">
+            <div class="flex flex-column gap-2">
+              <label for="npc-nome" class="font-semibold">Nome *</label>
+              <input
+                pInputText
+                id="npc-nome"
+                formControlName="nome"
+                class="w-full"
+                maxlength="100"
+                autocomplete="off"
+                aria-label="Nome do NPC"
+                (focus)="selecionarTexto($event)"
+              />
+              @if (form.controls['nome'].touched && form.controls['nome'].errors; as erros) {
+                <small class="text-red-500">
+                  @if (erros['required']) {
+                    Campo obrigatório
+                  } @else {
+                    Use de 2 a 100 caracteres
+                  }
+                </small>
+              }
+              @if (erroCampos()['nome']; as mensagem) {
+                <small class="text-red-500">{{ mensagem }}</small>
+              }
+            </div>
+
+            @if (dificuldades().length > 0) {
+              <div class="flex flex-column gap-2">
+                <div class="flex align-items-center gap-1">
+                  <label for="npc-dificuldade" class="font-semibold">Dificuldade</label>
+                  <app-ajuda chave="npc.dificuldade" />
+                </div>
+                <p-select
+                  inputId="npc-dificuldade"
+                  formControlName="dificuldadeId"
+                  class="w-full"
+                  appendTo="body"
+                  [options]="dificuldadesOptions()"
+                  optionLabel="label"
+                  optionValue="value"
+                  placeholder="Sem modelo"
+                  [showClear]="true"
+                  ariaLabel="Nível de Dificuldade do NPC"
+                  (onChange)="onDificuldadeChange($event.value)"
+                />
+                @if (dificuldadeSelecionada(); as d) {
+                  <small class="text-color-secondary">Valores de {{ d.nome }}. Você pode mudar.</small>
+                }
+              </div>
+            } @else if (!carregandoConfig() && !erroConfig()) {
+              <small class="text-color-secondary">Nenhuma dificuldade cadastrada.</small>
+            }
+
+            @if (racas().length > 0) {
+              <div class="flex flex-column gap-2">
+                <label for="npc-raca" class="font-semibold">Raça</label>
+                <p-select
+                  inputId="npc-raca"
+                  formControlName="racaId"
+                  class="w-full"
+                  appendTo="body"
+                  [options]="racasOptions()"
+                  optionLabel="label"
+                  optionValue="value"
+                  ariaLabel="Raça do NPC"
+                  (onChange)="onRacaChange()"
+                />
+                @if (erroCampos()['racaId']; as mensagem) {
+                  <small class="text-red-500">{{ mensagem }}</small>
+                }
+              </div>
+            } @else if (!carregandoConfig() && !erroConfig()) {
+              <small class="text-color-secondary">
+                Este jogo não tem raças. O NPC será criado sem raça.
+                <a href="/mestre/config/racas" (click)="irPara($event, '/mestre/config/racas')">Cadastrar raças</a>
+              </small>
+            }
+
+            @if (classesOptions().length > 0) {
+              <div class="flex flex-column gap-2">
+                <label for="npc-classe" class="font-semibold">Classe</label>
+                <p-select
+                  inputId="npc-classe"
+                  formControlName="classeId"
+                  class="w-full"
+                  appendTo="body"
+                  [options]="classesOptions()"
+                  optionLabel="label"
+                  optionValue="value"
+                  ariaLabel="Classe do NPC"
+                />
+                @if (erroCampos()['classeId']; as mensagem) {
+                  <small class="text-red-500">{{ mensagem }}</small>
+                }
+              </div>
+            } @else if (classes().length > 0) {
+              <small class="text-color-secondary">
+                A raça {{ racaEscolhida()?.nome }} não tem nenhuma classe permitida.
+                <a href="/mestre/config/racas" (click)="irPara($event, '/mestre/config/racas')">Ajustar a raça</a>
+              </small>
+            } @else if (!carregandoConfig() && !erroConfig()) {
+              <small class="text-color-secondary">
+                Este jogo não tem classes. O NPC será criado sem classe.
+                <a href="/mestre/config/classes" (click)="irPara($event, '/mestre/config/classes')">Cadastrar classes</a>
+              </small>
+            }
+          </div>
+
+          <div class="col-12 lg:col-7">
+            @if (atributos().length > 0) {
+              <p-fieldset
+                [legend]="'Atributos · ' + resumoAtributos()"
+                [toggleable]="true"
+                [collapsed]="atributosRecolhidos()"
+                (collapsedChange)="atributosRecolhidos.set($event)"
+              >
+                <div class="grid">
+                  @for (atributo of atributos(); track atributo.id) {
+                    <div class="col-12 md:col-6 flex align-items-center justify-content-between gap-2">
+                      <label [for]="'npc-attr-' + atributo.id" class="flex flex-column flex-1 min-w-0">
+                        <span class="font-medium" style="overflow-wrap: anywhere">
+                          {{ atributo.nome }} ({{ atributo.abreviacao }})
+                        </span>
+                        <small class="text-color-secondary">{{ faixa(atributo) }}</small>
+                        @if (erroCampos()['atributo_' + atributo.id]; as mensagem) {
+                          <small class="text-red-500">{{ mensagem }}</small>
+                        }
+                      </label>
+                      <p-inputnumber
+                        class="flex-shrink-0"
+                        [inputId]="'npc-attr-' + atributo.id"
+                        [formControlName]="'atributo_' + atributo.id"
+                        [min]="atributo.valorMinimo ?? 0"
+                        [max]="atributo.valorMaximo ?? 999"
+                        [showButtons]="true"
+                        buttonLayout="horizontal"
+                        incrementButtonIcon="pi pi-plus"
+                        decrementButtonIcon="pi pi-minus"
+                        [inputStyle]="{ width: '4rem', 'text-align': 'center' }"
+                        [ariaLabel]="atributo.nome"
+                      />
+                    </div>
+                  }
+                </div>
+              </p-fieldset>
+            } @else if (!carregandoConfig() && !erroConfig()) {
+              <small class="text-color-secondary">
+                Este jogo ainda não tem atributos.
+                <a href="/mestre/config/atributos" (click)="irPara($event, '/mestre/config/atributos')">Cadastrar atributos</a>
+              </small>
+            }
+          </div>
         </div>
 
-        <div class="flex justify-content-end gap-2 mt-5 pt-4 border-top-1 surface-border">
-          <p-button
-            label="Cancelar"
-            severity="secondary"
-            [outlined]="true"
-            type="button"
-            (onClick)="fecharDrawer()"
-          ></p-button>
-          <p-button
-            label="Criar NPC"
-            icon="pi pi-check"
-            type="submit"
-            [loading]="isSaving()"
-          ></p-button>
-        </div>
+        <p-fieldset
+          legend="Mais detalhes: gênero, índole, presença, descrição e visibilidade"
+          [toggleable]="true"
+          [collapsed]="detalhesRecolhidos()"
+          (collapsedChange)="detalhesRecolhidos.set($event)"
+        >
+          <div class="grid">
+            @if (generos().length > 0) {
+              <div class="col-12 md:col-4 flex flex-column gap-2">
+                <label for="npc-genero" class="font-semibold">Gênero</label>
+                <p-select inputId="npc-genero" formControlName="generoId" class="w-full" appendTo="body"
+                  [options]="generosOptions()" optionLabel="label" optionValue="value" ariaLabel="Gênero do NPC" />
+                @if (erroCampos()['generoId']; as mensagem) {
+                  <small class="text-red-500">{{ mensagem }}</small>
+                }
+              </div>
+            } @else if (!carregandoConfig() && !erroConfig()) {
+              <small class="col-12 text-color-secondary">
+                Este jogo não tem gêneros. <a href="/mestre/config/generos" (click)="irPara($event, '/mestre/config/generos')">Cadastrar gêneros</a>
+              </small>
+            }
+            @if (indoles().length > 0) {
+              <div class="col-12 md:col-4 flex flex-column gap-2">
+                <label for="npc-indole" class="font-semibold">Índole</label>
+                <p-select inputId="npc-indole" formControlName="indoleId" class="w-full" appendTo="body"
+                  [options]="indolesOptions()" optionLabel="label" optionValue="value" ariaLabel="Índole do NPC" />
+                @if (erroCampos()['indoleId']; as mensagem) {
+                  <small class="text-red-500">{{ mensagem }}</small>
+                }
+              </div>
+            } @else if (!carregandoConfig() && !erroConfig()) {
+              <small class="col-12 text-color-secondary">
+                Este jogo não tem índoles. <a href="/mestre/config/indoles" (click)="irPara($event, '/mestre/config/indoles')">Cadastrar índoles</a>
+              </small>
+            }
+            @if (presencas().length > 0) {
+              <div class="col-12 md:col-4 flex flex-column gap-2">
+                <label for="npc-presenca" class="font-semibold">Presença</label>
+                <p-select inputId="npc-presenca" formControlName="presencaId" class="w-full" appendTo="body"
+                  [options]="presencasOptions()" optionLabel="label" optionValue="value" ariaLabel="Presença do NPC" />
+                @if (erroCampos()['presencaId']; as mensagem) {
+                  <small class="text-red-500">{{ mensagem }}</small>
+                }
+              </div>
+            } @else if (!carregandoConfig() && !erroConfig()) {
+              <small class="col-12 text-color-secondary">
+                Este jogo não tem presenças. <a href="/mestre/config/presencas" (click)="irPara($event, '/mestre/config/presencas')">Cadastrar presenças</a>
+              </small>
+            }
+            <div class="col-12 flex flex-column gap-2">
+              <label for="npc-descricao" class="font-semibold">Descrição</label>
+              <textarea pTextarea id="npc-descricao" formControlName="descricao" rows="3" maxlength="2000"
+                class="w-full"></textarea>
+              @if (erroCampos()['descricao']; as mensagem) {
+                <small class="text-red-500">{{ mensagem }}</small>
+              }
+            </div>
+            <div class="col-12 flex align-items-center gap-2">
+              <p-toggleswitch inputId="npc-visivel" formControlName="visivelGlobalmente" />
+              <label for="npc-visivel" class="flex align-items-center" style="min-height: 44px">Visível para os jogadores</label>
+              <app-ajuda chave="npc.visivel" />
+            </div>
+          </div>
+        </p-fieldset>
       </form>
+
+      <ng-template #footer>
+        @if (motivoSemCriar(); as motivo) {
+          <small class="block w-full mb-2 text-color-secondary">{{ motivo }}</small>
+        }
+        <div class="flex justify-content-between gap-2 w-full">
+          @if (pendencia()) {
+            <p-button label="Abrir a ficha" [text]="true" severity="secondary" (onClick)="abrirCriado()" />
+            <p-button label="Tentar novamente" icon="pi pi-refresh" [loading]="isSaving()" (onClick)="salvar()" />
+          } @else {
+            <p-button label="Cancelar" [text]="true" severity="secondary" [disabled]="isSaving()" (onClick)="tentarFechar()" />
+            <p-button label="Criar NPC" icon="pi pi-check" [loading]="isSaving()" [disabled]="carregandoConfig() || erroConfig()" (onClick)="salvar()" />
+          }
+        </div>
+      </ng-template>
     </p-dialog>
   `,
 })
 export class NpcsComponent implements OnInit {
   private fb = inject(FormBuilder);
+  private injector = inject(Injector);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
   private fichaService = inject(FichaBusinessService);
+  private fichasApi = inject(FichasApiService);
   private configApiService = inject(ConfigApiService);
   private currentGameService = inject(CurrentGameService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
 
-  // State
   npcs = signal<Ficha[]>([]);
   isLoading = signal(false);
+  erroLista = signal(false);
   isSaving = signal(false);
   drawerVisible = signal(false);
+  erroSalvar = signal<string | null>(null);
+  pendencia = signal<Pendencia | null>(null);
+  atributosRecolhidos = signal(false);
+  detalhesRecolhidos = signal(true);
+  /** Erros do servidor que têm um campo certo na tela */
+  erroCampos = signal<Record<string, string>>({});
 
+  // Configurações carregadas aqui: o ConfigStore não é populado nesta rota
+  carregandoConfig = signal(false);
+  erroConfig = signal(false);
   dificuldades = signal<NpcDificuldadeConfig[]>([]);
   dificuldadeSelecionada = signal<NpcDificuldadeConfig | null>(null);
-
-  // Dados de configuração carregados localmente (não vêm do ConfigStore, que não é populado nesta rota)
+  atributos = signal<AtributoConfig[]>([]);
   racas = signal<Raca[]>([]);
   classes = signal<ClassePersonagem[]>([]);
   generos = signal<GeneroConfig[]>([]);
   indoles = signal<IndoleConfig[]>([]);
   presencas = signal<PresencaConfig[]>([]);
 
-  /** Atributos exibidos na seção "Atributos Base" (sincronizados com o form) */
-  atributosForm: Array<{ atributoId: number; atributoNome: string; atributoAbreviacao: string }> = [];
+  /** Abaixo de 768 px a lista vira cartões */
+  celular = signal(false);
 
-  // Current game
   hasGame = this.currentGameService.hasCurrentGame;
   currentGameId = this.currentGameService.currentGameId;
   currentGameName = computed(() => this.currentGameService.currentGame()?.nome ?? null);
 
-  // Config options for selects (computed a partir de signals locais)
-  racasOptions = computed(() =>
-    this.racas().map(r => ({ label: r.nome, value: r.id }))
-  );
+  form: FormGroup<Record<string, AbstractControl>> = this.fb.group<Record<string, AbstractControl>>({
+    nome: new FormControl('', [nomePreenchido, Validators.maxLength(100)]),
+    dificuldadeId: new FormControl(null),
+    racaId: new FormControl(null),
+    classeId: new FormControl(null),
+    generoId: new FormControl(null),
+    indoleId: new FormControl(null),
+    presencaId: new FormControl(null),
+    descricao: new FormControl(''),
+    visivelGlobalmente: new FormControl(false),
+  });
 
-  classesOptions = computed(() =>
-    this.classes().map(c => ({ label: c.nome, value: c.id }))
-  );
+  /** `getRawValue`: campo desabilitado durante o envio continua valendo */
+  private valores = toSignal(this.form.valueChanges.pipe(map(() => this.form.getRawValue())), {
+    initialValue: this.form.getRawValue(),
+  });
 
-  generosOptions = computed(() =>
-    this.generos().map(g => ({ label: g.nome, value: g.id }))
-  );
+  racasOptions = computed(() => this.racas().map((r) => ({ label: r.nome, value: r.id })));
 
-  indolesOptions = computed(() =>
-    this.indoles().map(i => ({ label: i.nome, value: i.id }))
-  );
+  /** Só as classes que a raça escolhida aceita; raça sem restrição aceita todas */
+  classesOptions = computed(() => {
+    const racaId = this.valores()['racaId'];
+    const permitidas = this.racas().find((r) => r.id === racaId)?.classesPermitidas ?? [];
+    const ids = new Set(permitidas.map((p) => p.classeId));
+    return this.classes()
+      .filter((c) => ids.size === 0 || ids.has(c.id))
+      .map((c) => ({ label: c.nome, value: c.id }));
+  });
 
-  presencasOptions = computed(() =>
-    this.presencas().map(p => ({ label: p.nome, value: p.id }))
-  );
+  generosOptions = computed(() => this.generos().map((g) => ({ label: g.nome, value: g.id })));
+  indolesOptions = computed(() => this.indoles().map((i) => ({ label: i.nome, value: i.id })));
+  presencasOptions = computed(() => this.presencas().map((p) => ({ label: p.nome, value: p.id })));
 
   dificuldadesOptions = computed(() =>
-    this.dificuldades().map(d => ({
-      label: `${d.nome} (${d.foco === 'FISICO' ? 'Físico' : 'Mágico'})`,
+    this.dificuldades().map((d) => ({
+      label: `${d.nome} · foco ${d.foco === 'FISICO' ? 'físico' : 'mágico'}`,
       value: d.id,
-    }))
+    })),
   );
 
-  // Form
-  form: FormGroup = this.fb.group({
-    nome:         ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
-    dificuldadeId:[null],
-    racaId:       [null],
-    classeId:     [null],
-    generoId:     [null],
-    indoleId:     [null],
-    presencaId:   [null],
+  racaEscolhida = computed(() => this.racas().find((r) => r.id === this.valores()['racaId']));
+
+  /** O que o jogo não tem e impede concluir a ficha; `null` quando nada falta */
+  faltaParaConcluir = computed(() => {
+    if (this.carregandoConfig() || this.erroConfig()) return null;
+    return this.listar([
+      this.racas().length === 0 && 'raça',
+      this.classesOptions().length === 0 && 'classe',
+      this.generos().length === 0 && 'gênero',
+      this.indoles().length === 0 && 'índole',
+      this.presencas().length === 0 && 'presença',
+    ]);
   });
+
+  private listar(itens: (string | false)[]): string | null {
+    const nomes = itens.filter((i): i is string => !!i);
+    if (nomes.length < 2) return nomes[0] ?? null;
+    return `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`;
+  }
+
+  motivoSemCriar = computed(() => {
+    if (this.carregandoConfig()) return 'Aguarde as configurações do jogo carregarem.';
+    if (this.erroConfig()) return 'Para criar, carregue as configurações com "Tentar novamente".';
+    return null;
+  });
+
+  resumoAtributos = computed(() => {
+    const valores = this.valores();
+    return this.atributos()
+      .map((a) => `${a.abreviacao} ${valores['atributo_' + a.id] ?? a.valorMinimo ?? 0}`)
+      .join(' · ');
+  });
+
+  constructor() {
+    const consulta = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 767px)') : null;
+    if (!consulta) return;
+    this.celular.set(consulta.matches);
+    const atualizar = (evento: MediaQueryListEvent) => this.celular.set(evento.matches);
+    consulta.addEventListener?.('change', atualizar);
+    this.destroyRef.onDestroy(() => consulta.removeEventListener?.('change', atualizar));
+  }
 
   ngOnInit(): void {
     if (this.hasGame()) {
@@ -466,7 +655,9 @@ export class NpcsComponent implements OnInit {
     if (!jogoId) return;
 
     this.isLoading.set(true);
-    this.fichaService.loadNpcs(jogoId)
+    this.erroLista.set(false);
+    this.fichaService
+      .loadNpcs(jogoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lista) => {
@@ -474,8 +665,8 @@ export class NpcsComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: () => {
+          this.erroLista.set(true);
           this.isLoading.set(false);
-          this.toastService.error('Erro ao carregar NPCs');
         },
       });
   }
@@ -484,136 +675,332 @@ export class NpcsComponent implements OnInit {
     const jogoId = this.currentGameId();
     if (!jogoId) return;
 
-    // Carrega dificuldades — falha silenciosa, campo fica sem opções mas não bloqueia o form
-    this.configApiService.listNpcDificuldades(jogoId)
+    this.carregandoConfig.set(true);
+    this.erroConfig.set(false);
+    const ou = <T>(pedido: Observable<T[]>) =>
+      pedido.pipe(
+        catchError(() => {
+          this.erroConfig.set(true);
+          return of([] as T[]);
+        }),
+      );
+
+    forkJoin({
+      dificuldades: ou(this.configApiService.listNpcDificuldades(jogoId)),
+      atributos: ou(this.configApiService.listAtributos(jogoId)),
+      racas: ou(this.configApiService.listRacas(jogoId)),
+      classes: ou(this.configApiService.listClasses(jogoId)),
+      generos: ou(this.configApiService.listGeneros(jogoId)),
+      indoles: ou(this.configApiService.listIndoles(jogoId)),
+      presencas: ou(this.configApiService.listPresencas(jogoId)),
+    })
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (lista) => this.dificuldades.set(lista),
+      .subscribe((config) => {
+        for (const atributo of config.atributos) {
+          this.form.addControl(`atributo_${atributo.id}`, new FormControl(atributo.valorMinimo ?? 0));
+        }
+        this.dificuldades.set(config.dificuldades);
+        this.atributos.set(config.atributos);
+        this.racas.set(config.racas);
+        this.classes.set(config.classes);
+        this.generos.set(config.generos);
+        this.indoles.set(config.indoles);
+        this.presencas.set(config.presencas);
+        this.carregandoConfig.set(false);
+        // Diálogo aberto antes de a configuração chegar (ou em nova tentativa)
+        if (this.drawerVisible() && !this.pendencia()) {
+          this.preencherNaoTocados();
+        }
       });
-
-    // Carrega atributos — falha silenciosa, seção de atributos fica vazia mas não bloqueia o form
-    this.configApiService.listAtributos(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (atributos) => {
-          this.atributosForm = atributos.map(a => ({
-            atributoId: a.id,
-            atributoNome: a.nome,
-            atributoAbreviacao: a.abreviacao,
-          }));
-          // Adiciona um FormControl por atributo
-          for (const atributo of this.atributosForm) {
-            this.form.addControl(`atributo_${atributo.atributoId}`, this.fb.control(null));
-          }
-        },
-      });
-
-    // Carrega opções dos selects — essencial para os campos Raça, Classe, Gênero, Índole e Presença
-    this.configApiService.listRacas(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (lista) => this.racas.set(lista) });
-
-    this.configApiService.listClasses(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (lista) => this.classes.set(lista) });
-
-    this.configApiService.listGeneros(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (lista) => this.generos.set(lista) });
-
-    this.configApiService.listIndoles(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (lista) => this.indoles.set(lista) });
-
-    this.configApiService.listPresencas(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (lista) => this.presencas.set(lista) });
   }
 
   onDificuldadeChange(dificuldadeId: number | null): void {
-    if (!dificuldadeId) {
-      this.dificuldadeSelecionada.set(null);
-      return;
-    }
-
-    const dificuldade = this.dificuldades().find(d => d.id === dificuldadeId) ?? null;
+    const dificuldade = this.dificuldades().find((d) => d.id === dificuldadeId) ?? null;
     this.dificuldadeSelecionada.set(dificuldade);
+    this.atributosRecolhidos.set(dificuldade !== null);
 
-    if (!dificuldade) return;
+    for (const atributo of this.atributos()) {
+      const doModelo = dificuldade?.valoresAtributo.find((v) => v.atributoId === atributo.id)?.valorBase;
+      this.form.controls[`atributo_${atributo.id}`].setValue(doModelo ?? atributo.valorMinimo ?? 0);
+    }
+  }
 
-    // Auto-preenche os atributos com os valores base da dificuldade selecionada
-    for (const valorAtributo of dificuldade.valoresAtributo) {
-      const controlName = `atributo_${valorAtributo.atributoId}`;
-      const control = this.form.get(controlName);
-      if (control) {
-        control.setValue(valorAtributo.valorBase);
-      }
+  onRacaChange(): void {
+    const opcoes = this.classesOptions();
+    const atual = this.form.controls['classeId'].value;
+    if (!opcoes.some((o) => o.value === atual)) {
+      this.form.controls['classeId'].setValue(opcoes[0]?.value ?? null);
     }
   }
 
   abrirDrawer(): void {
-    this.form.reset();
-    this.form.markAsUntouched();
+    this.form.enable();
+    this.pendencia.set(null);
+    this.erroSalvar.set(null);
+    this.erroCampos.set({});
+    this.detalhesRecolhidos.set(true);
     this.dificuldadeSelecionada.set(null);
+    this.atributosRecolhidos.set(false);
+    this.form.reset(this.padroes(`NPC ${this.npcs().length + 1}`));
+    this.onRacaChange();
+    this.form.markAsPristine();
+    this.form.markAsUntouched();
     this.drawerVisible.set(true);
+  }
+
+  private padroes(nome: string): Record<string, unknown> {
+    const atributos = Object.fromEntries(
+      this.atributos().map((a) => [`atributo_${a.id}`, a.valorMinimo ?? 0]),
+    );
+    return {
+      nome,
+      dificuldadeId: null,
+      racaId: this.racas()[0]?.id ?? null,
+      classeId: null,
+      generoId: this.generos()[0]?.id ?? null,
+      indoleId: this.indoles()[0]?.id ?? null,
+      presencaId: this.presencas()[0]?.id ?? null,
+      descricao: '',
+      visivelGlobalmente: false,
+      ...atributos,
+    };
+  }
+
+  private preencherNaoTocados(): void {
+    const padroes = this.padroes(this.form.controls['nome'].value);
+    for (const [campo, valor] of Object.entries(padroes)) {
+      const controle = this.form.controls[campo];
+      if (!controle.dirty) controle.setValue(valor);
+    }
+    this.onRacaChange();
+    this.reaplicarDificuldade();
+  }
+
+  /** Os valores do modelo entram sem marcar o campo, e os padrões acabaram de cobri-los */
+  private reaplicarDificuldade(): void {
+    const id = this.form.controls['dificuldadeId'].value;
+    const dificuldade = this.dificuldades().find((d) => d.id === id) ?? null;
+    this.dificuldadeSelecionada.set(dificuldade);
+    for (const valor of dificuldade?.valoresAtributo ?? []) {
+      const controle = this.form.controls[`atributo_${valor.atributoId}`];
+      if (controle && !controle.dirty) controle.setValue(valor.valorBase);
+    }
+  }
+
+  irPara(evento: Event, rota: string): void {
+    evento.preventDefault();
+    this.tentarFechar(() => this.router.navigate([rota]));
+  }
+
+  /** Com o formulário alterado, confirma antes de fechar (e antes de sair por um link) */
+  tentarFechar(depois?: () => void): void {
+    if (this.isSaving()) return;
+    const fechar = () => {
+      this.fecharDrawer();
+      depois?.();
+    };
+    if (!this.form.dirty || this.pendencia()) {
+      fechar();
+      return;
+    }
+    this.confirmationService.confirm({
+      header: 'Descartar as alterações?',
+      message: 'O NPC ainda não foi criado.',
+      acceptLabel: 'Descartar',
+      rejectLabel: 'Continuar editando',
+      acceptButtonProps: { severity: 'danger' },
+      accept: fechar,
+    });
   }
 
   fecharDrawer(): void {
     this.drawerVisible.set(false);
-    this.form.reset();
-    this.form.markAsUntouched();
-    this.dificuldadeSelecionada.set(null);
   }
 
-  onDrawerVisibleChange(visible: boolean): void {
-    if (!visible) {
-      this.fecharDrawer();
-    }
+  selecionarTexto(evento: FocusEvent): void {
+    (evento.target as HTMLInputElement).select();
+  }
+
+  faixa(atributo: AtributoConfig): string {
+    return `mín. ${atributo.valorMinimo ?? 0} · máx. ${atributo.valorMaximo ?? 999}`;
+  }
+
+  resumoNpc(npc: Ficha): string {
+    return [npc.racaNome, npc.classeNome, `Nível ${npc.nivel}`].filter(Boolean).join(' · ');
   }
 
   salvar(): void {
+    // Sem a configuração inteira o NPC nasceria zerado e, pior, Ativo
+    if (this.isSaving() || this.carregandoConfig() || this.erroConfig()) return;
+
+    const pendencia = this.pendencia();
+    if (pendencia) {
+      this.iniciarEnvio();
+      if (pendencia.etapa === 'atributos') this.gravarAtributos(pendencia.fichaId);
+      else this.concluir(pendencia.fichaId);
+      return;
+    }
+
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.toastService.warning('Preencha todos os campos obrigatórios', 'Atenção');
+      document.getElementById('npc-nome')?.focus();
       return;
     }
 
     const jogoId = this.currentGameId();
     if (!jogoId) return;
 
+    const v = this.form.getRawValue();
     const dto: NpcCreateDto = {
       jogoId,
-      nome:       this.form.value.nome,
-      racaId:     this.form.value.racaId ?? null,
-      classeId:   this.form.value.classeId ?? null,
-      generoId:   this.form.value.generoId ?? null,
-      indoleId:   this.form.value.indoleId ?? null,
-      presencaId: this.form.value.presencaId ?? null,
+      nome: v['nome'].trim(),
+      racaId: v['racaId'] ?? null,
+      classeId: v['classeId'] ?? null,
+      generoId: v['generoId'] ?? null,
+      indoleId: v['indoleId'] ?? null,
+      presencaId: v['presencaId'] ?? null,
+      descricao: v['descricao']?.trim() || undefined,
+      visivelGlobalmente: !!v['visivelGlobalmente'],
     };
 
-    this.isSaving.set(true);
-    this.fichaService.criarNpc(jogoId, dto)
+    this.iniciarEnvio();
+    this.fichaService
+      .criarNpc(jogoId, dto, semToast())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (npcCriado) => {
-          this.npcs.update(lista => [...lista, npcCriado]);
-          this.isSaving.set(false);
-          this.fecharDrawer();
-          this.toastService.success(`NPC "${npcCriado.nome}" criado com sucesso`);
+        next: (npc) => {
+          this.npcs.update((lista) => [...lista, npc]);
+          this.gravarAtributos(npc.id);
         },
-        error: () => {
-          this.isSaving.set(false);
-          this.toastService.error('Erro ao criar NPC');
-        },
+        error: (erro) => this.falhou(erro),
       });
+  }
+
+  private gravarAtributos(fichaId: number): void {
+    const atributos = this.atributos().map((a) => ({
+      atributoConfigId: a.id,
+      base: this.form.controls[`atributo_${a.id}`].value ?? a.valorMinimo ?? 0,
+    }));
+    if (atributos.length === 0) {
+      this.concluir(fichaId);
+      return;
+    }
+    this.fichasApi
+      .atualizarAtributos(fichaId, atributos, semToast())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.concluir(fichaId),
+        error: (erro) => this.falhou(erro, { fichaId, etapa: 'atributos' }),
+      });
+  }
+
+  /** O NPC nasce Ativo quando nada falta; sem algum dos cinco, fica em rascunho */
+  private concluir(fichaId: number): void {
+    const v = this.form.getRawValue();
+    if (CAMPOS_PARA_CONCLUIR.some((campo) => v[campo] == null)) {
+      this.terminar(fichaId);
+      return;
+    }
+    this.fichasApi
+      .completar(fichaId, semToast())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.terminar(fichaId),
+        error: (erro) => this.falhou(erro, { fichaId, etapa: 'completar' }),
+      });
+  }
+
+  private terminar(fichaId: number): void {
+    const nome = this.form.getRawValue()['nome'].trim();
+    const falta = this.faltaParaConcluir();
+    this.isSaving.set(false);
+    this.fecharDrawer();
+    this.toastService.success(
+      falta ? `${nome} criado. Ficará em rascunho: falta ${falta}.` : `${nome} criado.`,
+    );
+    this.verFicha(fichaId);
+  }
+
+  private iniciarEnvio(): void {
+    this.erroSalvar.set(null);
+    this.erroCampos.set({});
+    this.isSaving.set(true);
+    this.form.disable();
+  }
+
+  private falhou(erro: ErroApi, pendencia: Pendencia | null = null): void {
+    this.isSaving.set(false);
+    this.pendencia.set(pendencia);
+    this.form.enable();
+    if (pendencia) {
+      this.atributosRecolhidos.set(false);
+      // Os dados do NPC já foram gravados: só os atributos ainda mudam
+      for (const [nome, controle] of Object.entries(this.form.controls)) {
+        if (!nome.startsWith('atributo_')) controle.disable();
+      }
+    }
+    this.mostrarErro(erro);
+  }
+
+  /** Cada erro aparece uma vez: no campo dele ou, sem campo, no alto do diálogo */
+  private mostrarErro(erro: ErroApi): void {
+    if (erro?.status === 401) {
+      this.expirarSessao();
+      return;
+    }
+    const mensagem =
+      erro?.status === 0
+        ? 'Sem conexão com o servidor. Verifique sua internet.'
+        : (erro?.error?.message ?? 'Não foi possível salvar. Tente de novo.');
+    const campos: Record<string, string> = {};
+    for (const [campo, texto] of Object.entries(erro?.error?.errors ?? {})) {
+      const nome = this.form.controls[campo] ? campo : `${campo}Id`;
+      if (this.form.controls[nome]?.enabled) campos[nome] = texto;
+    }
+    const citado = /^Atributo '(.+?)'/.exec(mensagem)?.[1];
+    const atributo = this.atributos().find((a) => a.nome === citado);
+    if (atributo) campos[`atributo_${atributo.id}`] = mensagem;
+
+    const primeiro = Object.keys(campos)[0];
+    this.erroCampos.set(campos);
+    const semCampo = Object.values(erro?.error?.errors ?? {}).join('; ');
+    this.erroSalvar.set(primeiro ? null : semCampo || mensagem);
+    if (!primeiro) return;
+    if (primeiro.startsWith('atributo_')) this.atributosRecolhidos.set(false);
+    if (['generoId', 'indoleId', 'presencaId', 'descricao'].includes(primeiro)) {
+      this.detalhesRecolhidos.set(false);
+    }
+    this.rolarAte(primeiro);
+  }
+
+  /** Sem o interceptor, a sessão expirada é tratada aqui, do mesmo jeito que lá */
+  private expirarSessao(): void {
+    this.injector.get(AuthService).expirarSessao(this.router.url);
+    this.toastService.info('Sua sessão expirou. Faça login novamente.');
+    this.router.navigate(['/login']);
+  }
+
+  private rolarAte(campo: string): void {
+    const id = campo.startsWith('atributo_')
+      ? campo.replace('atributo_', 'npc-attr-')
+      : `npc-${campo.replace(/Id$/, '')}`;
+    // Depois de a seção abrir
+    setTimeout(() => document.getElementById(id)?.scrollIntoView?.({ block: 'center' }));
+  }
+
+  abrirCriado(): void {
+    const pendencia = this.pendencia();
+    if (!pendencia) return;
+    this.fecharDrawer();
+    this.verFicha(pendencia.fichaId);
   }
 
   confirmarExclusao(npc: Ficha): void {
     this.confirmationService.confirm({
-      message: `Tem certeza que deseja excluir o NPC "${npc.nome}"?`,
-      header: 'Confirmar Exclusão',
+      header: 'Excluir NPC',
+      message: `Excluir o NPC "${npc.nome}"?`,
       icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Sim, excluir',
+      acceptLabel: 'Excluir',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
       accept: () => this.excluirNpc(npc),
@@ -621,17 +1008,24 @@ export class NpcsComponent implements OnInit {
   }
 
   excluirNpc(npc: Ficha): void {
-    this.fichaService.deleteFicha(npc.id)
+    this.fichaService
+      .deleteFicha(npc.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.npcs.update(lista => lista.filter(n => n.id !== npc.id));
-          this.toastService.success(`NPC "${npc.nome}" excluído com sucesso`);
+          this.npcs.update((lista) => lista.filter((n) => n.id !== npc.id));
+          this.toastService.success(`NPC "${npc.nome}" excluído.`);
         },
+        // A mensagem do servidor (409) já aparece pelo interceptor
+        error: () => undefined,
       });
   }
 
   verFicha(fichaId: number): void {
     this.router.navigate(['/mestre/fichas', fichaId]);
+  }
+
+  continuar(fichaId: number): void {
+    this.router.navigate(['/mestre/fichas', fichaId, 'edit']);
   }
 }

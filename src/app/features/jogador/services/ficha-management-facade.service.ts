@@ -6,6 +6,7 @@ import { FichasApiService, FichaFilters } from '@core/services/api/fichas-api.se
 import { Ficha } from '@core/models/ficha.model';
 import { CreateFichaDto, UpdateFichaDto } from '@core/models/dtos/ficha.dto';
 import { AuthService } from '@services/auth.service';
+import { ContextService } from '@core/services/context.service';
 
 /**
  * Ficha Management Facade Service
@@ -20,6 +21,7 @@ export class FichaManagementFacadeService {
   private fichasStore = inject(FichasStore);
   private fichasApi = inject(FichasApiService);
   private authService = inject(AuthService);
+  private contextService = inject(ContextService);
 
   // Exposed state
   fichas = this.fichasStore.fichas;
@@ -29,7 +31,7 @@ export class FichaManagementFacadeService {
 
   minhasFichas = computed(() => {
     const user = this.authService.currentUser();
-    const isMestre = this.authService.isMestre();
+    const isMestre = this.contextService.ehMestreAtivo();
 
     if (isMestre) {
       return this.fichasStore.fichas();

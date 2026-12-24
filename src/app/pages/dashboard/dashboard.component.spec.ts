@@ -6,6 +6,7 @@ import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DashboardComponent } from './dashboard.component';
 import { AuthService, UserInfo } from '@services/auth.service';
+import { GuiaService } from '@shared/ajuda/guia.service';
 import { ToastService } from '@services/toast.service';
 import { JogosStore } from '@core/stores/jogos.store';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
@@ -14,7 +15,7 @@ const jogo = (jogoId: number, role: 'MESTRE' | 'JOGADOR', statusParticipacao = '
   ({ jogoId, jogoNome: `Campanha ${jogoId}`, roles: [role], statusParticipacao });
 
 describe('DashboardComponent (Home)', () => {
-  const router = { navigate: vi.fn(), navigateByUrl: vi.fn() };
+  const router = { url: '/dashboard', navigate: vi.fn(), navigateByUrl: vi.fn(), currentNavigation: signal<object | null>(null) };
   let loadJogos: ReturnType<typeof vi.fn<() => unknown>>;
 
   beforeEach(() => {
@@ -22,14 +23,16 @@ describe('DashboardComponent (Home)', () => {
     sessionStorage.clear();
     router.navigate.mockClear();
     router.navigateByUrl.mockClear();
+    router.currentNavigation.set(null);
   });
 
-  async function abrir(usuario: UserInfo, falha = false) {
+  async function abrir(usuario: UserInfo, falha = false, antes?: () => void) {
     const jogos = (usuario.jogos ?? []).map(j => ({
       id: j.jogoId, nome: j.jogoNome, descricao: null, totalParticipantes: 1, ativo: true, meuRole: 'MESTRE' as const,
     }));
     loadJogos = vi.fn(() => {
       if (falha) return throwError(() => new Error('rede'));
+      antes?.();
       TestBed.inject(JogosStore).setJogos(jogos);
       return of(jogos);
     });
@@ -86,5 +89,69 @@ describe('DashboardComponent (Home)', () => {
     expect(screen.queryByText('Crie seu primeiro jogo')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     expect(loadJogos).toHaveBeenCalledTimes(2);
+  });
+
+  describe('guia de primeiros passos', () => {
+    // O guia só abre sozinho para quem tem id: é ele que lembra quem já viu.
+    const mestre: UserInfo = { id: 7, nome: 'M', email: 'm@t', role: 'MESTRE', jogos: [jogo(1, 'MESTRE')] };
+    const fechar = () => fireEvent.click(screen.getByRole('button', { name: 'Fechar o guia' }));
+
+    it.each([
+      ['Mestre', { ...mestre, jogos: [] }],
+      ['Jogador', { ...mestre, role: 'JOGADOR', jogos: [] }],
+      ['Jogador', { ...mestre, jogos: [jogo(1, 'JOGADOR')] }],
+    ] as [string, UserInfo][])('abre sozinho na primeira vez, no papel do jogo atual: %s', async (papel, usuario) => {
+      await abrir(usuario);
+
+      expect(await screen.findByText(`Primeiros passos do ${papel}`)).toBeTruthy();
+    });
+
+    it('com jogo atual, espera o guia fechar para ir ao painel', async () => {
+      const { fixture } = await abrir(mestre);
+      await screen.findByText('Primeiros passos do Mestre');
+      expect(router.navigateByUrl).not.toHaveBeenCalled();
+
+      fechar();
+      fixture.detectChanges();
+
+      expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/mestre/dashboard', { replaceUrl: true });
+    });
+
+    it('"Ir" leva ao passo, sem a home desviar para o painel', async () => {
+      const { fixture } = await abrir(mestre);
+      router.navigateByUrl.mockImplementation(() => router.currentNavigation.set({}));
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Ir: Confira as regras' }));
+      fixture.detectChanges();
+
+      expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/mestre/config');
+      router.navigateByUrl.mockReset();
+    });
+
+    it('da segunda vez não abre: vai direto ao painel', async () => {
+      localStorage.setItem('guia-visto-7-mestre', '1');
+      await abrir(mestre);
+
+      expect(screen.queryByText('Primeiros passos do Mestre')).toBeNull();
+      expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/mestre/dashboard', { replaceUrl: true });
+    });
+
+    it('reaberto pelo menu do usuário, fica na tela mesmo com jogo atual', async () => {
+      localStorage.setItem('guia-visto-7-mestre', '1');
+      await abrir(mestre, false, () => TestBed.inject(GuiaService).abrir('mestre'));
+
+      expect(await screen.findByText('Primeiros passos do Mestre')).toBeTruthy();
+      expect(router.navigateByUrl).not.toHaveBeenCalled();
+    });
+
+    it('sair da home com o guia aberto o fecha, para não reaparecer depois', async () => {
+      const { fixture } = await abrir(mestre);
+      await screen.findByText('Primeiros passos do Mestre');
+      const guia = TestBed.inject(GuiaService);
+
+      fixture.destroy();
+
+      expect(guia.visivel()).toBe(false);
+    });
   });
 });

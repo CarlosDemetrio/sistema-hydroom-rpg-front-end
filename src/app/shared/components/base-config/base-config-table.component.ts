@@ -5,6 +5,7 @@ import {
   computed,
   signal,
   inject,
+  Injector,
   contentChild,
   linkedSignal,
   effect,
@@ -27,25 +28,20 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
-import { MessageService } from 'primeng/api';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { ConfigLoadState } from './config-load-state.service';
+import { TABELA_EM_CARTOES } from '../../styles/tabela-em-cartoes.styles';
 import { AjudaComponent } from '../../ajuda/ajuda.component';
 import { AjudaChave, AjudaValores } from '../../ajuda/ajuda.textos';
-
-/**
- * Título do toast de erro que as telas usam quando o servidor recusa a nova
- * ordem. É o sinal para a tabela voltar à ordem anterior.
- */
-const TOAST_DE_REORDENACAO = 'Reordenação';
+import { AcaoBarra, BarraAcoesComponent } from '../barra-acoes/barra-acoes.component';
+import { TelaCelular } from '../barra-acoes/tela-celular.service';
+import { CurrentGameService } from '@core/services/current-game.service';
 
 /** Ordem aplicada na tela e ainda não refletida em `items()` */
 interface OrdemNaTela {
   /** Ids na sequência em que `items()` os entrega */
   fonte: number[];
   posicoes: Map<number, number>;
-  anterior: OrdemNaTela | null;
 }
 
 /** A lista é a mesma de antes (talvez filtrada ou mapeada), sem resposta nova */
@@ -106,6 +102,7 @@ export interface ConfigTableColumn {
   standalone: true,
   imports: [
     AjudaComponent,
+    BarraAcoesComponent,
     FormsModule,
     ButtonModule,
     IconFieldModule,
@@ -119,7 +116,8 @@ export interface ConfigTableColumn {
     TooltipModule,
   ],
   // O template da tela só cobre algumas colunas: nas outras vale o conteúdo padrão
-  styles: `
+  styles: [
+    `
     :host ::ng-deep .linha-nova > td {
       background: color-mix(in srgb, var(--p-primary-color) 12%, transparent);
     }
@@ -128,44 +126,10 @@ export interface ConfigTableColumn {
       display: none;
     }
 
-    /* No celular cada linha vira um cartão: sem rolagem horizontal */
+  `,
+    `
     @media (max-width: 767px) {
-      :host ::ng-deep .p-datatable-table,
-      :host ::ng-deep .p-datatable-tbody,
-      :host ::ng-deep .p-datatable-tbody > tr,
-      :host ::ng-deep .p-datatable-tbody > tr > td {
-        display: block;
-        width: 100%;
-        min-width: 0;
-      }
-
-      :host ::ng-deep .p-datatable-thead {
-        display: none;
-      }
-
-      :host ::ng-deep .p-datatable-tbody > tr {
-        border-bottom: 1px solid var(--app-surface-border);
-        padding: 0.5rem 0;
-      }
-
-      :host ::ng-deep .p-datatable-tbody > tr > td {
-        border: 0;
-        padding: 0.25rem 0.5rem;
-        overflow-wrap: anywhere;
-      }
-
-      :host ::ng-deep .p-datatable-tbody > tr > td[data-label] {
-        display: flex;
-        justify-content: space-between;
-        gap: 1rem;
-        text-align: right;
-      }
-
       td[data-label]::before {
-        content: attr(data-label);
-        font-weight: 600;
-        text-align: left;
-        color: var(--app-text-secondary);
         /* "Descrição" não parte ao meio; rótulo longo quebra entre palavras */
         flex-shrink: 0;
         max-width: 50%;
@@ -178,6 +142,8 @@ export interface ConfigTableColumn {
       }
     }
   `,
+    TABELA_EM_CARTOES,
+  ],
   template: `
     <!-- ================================================================
          HEADER: título + botão Novo + busca
@@ -217,14 +183,19 @@ export interface ConfigTableColumn {
           />
         </p-icon-field>
 
-        <!-- Botão Novo -->
-        <p-button
-          [label]="labelNovo()"
-          icon="pi pi-plus"
-          (onClick)="onCreate.emit()"
-        />
+        <!-- Botão Novo: no celular ele desce para a barra -->
+        @if (!tela.celular()) {
+          <p-button
+            [label]="labelNovo()"
+            icon="pi pi-plus"
+            (onClick)="onCreate.emit()"
+          />
+        }
       </div>
     </div>
+
+    <!-- Filtros próprios da tela, entre o título e a lista -->
+    <ng-content select="[filtros]" />
 
     <!-- No computador o aviso está na alça de arraste, que o celular não tem -->
     @if (canReorder() && searchTerm()) {
@@ -258,7 +229,7 @@ export interface ConfigTableColumn {
     }
 
     <!-- ERRO DE CARGA: nunca se parece com lista vazia -->
-    @if (!carregando() && estadoCarga.erro()) {
+    @if (!carregando() && estadoCarga.erroItens()) {
       <p-message severity="error">
         <div class="flex flex-wrap align-items-center gap-3">
           <span>Não foi possível carregar os dados de {{ titulo() }}.</span>
@@ -274,10 +245,26 @@ export interface ConfigTableColumn {
       </p-message>
     }
 
+    @if (!carregando() && !estadoCarga.erroItens() && estadoCarga.erroApoio()) {
+      <p-message severity="warn" styleClass="mb-3">
+        <div class="flex flex-wrap align-items-center gap-3">
+          <span>Parte dos dados não carregou: os formulários podem ficar incompletos.</span>
+          <p-button
+            label="Tentar novamente"
+            icon="pi pi-refresh"
+            size="small"
+            severity="secondary"
+            [outlined]="true"
+            (onClick)="estadoCarga.tentarNovamente()"
+          />
+        </div>
+      </p-message>
+    }
+
     <!-- ================================================================
          TABELA — exibida quando loading = false
     ================================================================ -->
-    @if (!carregando() && !estadoCarga.erro()) {
+    @if (!carregando() && !estadoCarga.erroItens()) {
       <p-table
         [value]="linhas()"
         [rowHover]="true"
@@ -417,10 +404,10 @@ export interface ConfigTableColumn {
             <td [attr.colspan]="emptyColspan()" class="p-0">
               <div class="rpg-empty-state">
                 <i class="pi pi-inbox rpg-empty-state__icon"></i>
-                @if (searchTerm()) {
+                @if (searchTerm() || filtrado()) {
                   <p class="rpg-empty-state__title">Nenhum resultado para a busca</p>
                   <p class="rpg-empty-state__subtitle">
-                    Ajuste ou limpe a busca para ver os registros.
+                    Ajuste ou limpe a busca{{ filtrado() ? ' e os filtros' : '' }} para ver os registros.
                   </p>
                 } @else {
                   <p class="rpg-empty-state__title">Nenhum registro cadastrado em {{ titulo() }}</p>
@@ -431,17 +418,23 @@ export interface ConfigTableColumn {
                     Clique em "{{ labelNovo() }}" para criar o primeiro registro.
                   </p>
                 }
-                <p-button
-                  [label]="labelNovo()"
-                  icon="pi pi-plus"
-                  size="small"
-                  (onClick)="onCreate.emit()"
-                />
+                @if (!tela.celular()) {
+                  <p-button
+                    [label]="labelNovo()"
+                    icon="pi pi-plus"
+                    size="small"
+                    (onClick)="onCreate.emit()"
+                  />
+                }
               </div>
             </td>
           </tr>
         </ng-template>
       </p-table>
+    }
+
+    @if (temBarra()) {
+      <app-barra-acoes [principal]="acaoNovo()" />
     }
   `,
 })
@@ -471,6 +464,9 @@ export class BaseConfigTableComponent {
 
   /** Definição das colunas dinâmicas */
   columns: InputSignal<ConfigTableColumn[]> = input.required<ConfigTableColumn[]>();
+
+  /** A tela filtrou a lista por conta própria: vazio não é "nada cadastrado" */
+  filtrado: InputSignal<boolean> = input<boolean>(false);
 
   /** Habilita drag-and-drop para reordenação de linhas */
   canReorder: InputSignal<boolean> = input<boolean>(false);
@@ -508,16 +504,35 @@ export class BaseConfigTableComponent {
   protected searchTerm = signal('');
   protected estadoCarga = inject(ConfigLoadState);
 
+  protected readonly tela = inject(TelaCelular);
+  private readonly injetor = inject(Injector);
+
+  /** O serviço só é pedido no celular: no computador a tabela não depende do jogo */
+  protected temBarra = computed(() => {
+    if (!this.tela.celular() || this.estadoCarga.erroItens()) return false;
+    const jogo = untracked(() => this.injetor.get(CurrentGameService));
+    return jogo.hasCurrentGame();
+  });
+
+  protected acaoNovo = computed<AcaoBarra>(() => ({
+    id: 'novo',
+    rotulo: this.labelNovo(),
+    icone: 'pi pi-plus',
+    executar: () => this.onCreate.emit(),
+  }));
+
   /** A carga feita pela base também vale, além do input da tela */
   protected carregando = computed(() => this.loading() || this.estadoCarga.carregando());
 
   /** Template opcional da tela para desenhar células (`<ng-template #customCell>`) */
   protected customCell = contentChild<TemplateRef<unknown>>('customCell');
 
-  private ordemNaTela = linkedSignal<any[], OrdemNaTela | null>({
-    source: () => this.items(),
-    computation: (itens, antes) =>
-      antes?.value && mesmaFonte(itens, antes.value.fonte) ? antes.value : null,
+  private ordemNaTela = linkedSignal<{ itens: any[]; descartes: number }, OrdemNaTela | null>({
+    source: () => ({ itens: this.items(), descartes: this.estadoCarga.ordensDescartadas() }),
+    computation: ({ itens, descartes }, antes) =>
+      antes?.value && antes.source.descartes === descartes && mesmaFonte(itens, antes.value.fonte)
+        ? antes.value
+        : null,
   });
 
   /** Sempre um array novo: o p-table reordena o que recebe */
@@ -544,15 +559,6 @@ export class BaseConfigTableComponent {
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {
-    inject(MessageService, { optional: true })
-      ?.messageObserver.pipe(takeUntilDestroyed())
-      .subscribe((mensagem) => {
-        const recusou = [mensagem]
-          .flat()
-          .some((m) => m.severity === 'error' && m.summary === TOAST_DE_REORDENACAO);
-        if (recusou) this.ordemNaTela.update((ordem) => ordem?.anterior ?? null);
-      });
-
     effect(() => {
       const itens = this.items();
       untracked(() => this.irAoItemCriado(itens));
@@ -633,7 +639,6 @@ export class BaseConfigTableComponent {
     this.ordemNaTela.set({
       fonte: anterior?.fonte ?? this.items().map((item) => item.id),
       posicoes: new Map(payload.map((p) => [p.itemId, p.novaOrdem])),
-      anterior,
     });
 
     this.onReorder.emit(payload);

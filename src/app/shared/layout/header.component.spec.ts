@@ -14,6 +14,7 @@ import { AuthService, UserInfo } from '@services/auth.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
 import { ContextService, ContextOption } from '@core/services/context.service';
+import { GuiaService } from '@shared/ajuda/guia.service';
 import { JogoResumo } from '@core/models/jogo.model';
 
 // ================================================================
@@ -42,6 +43,7 @@ function createMockContextService(
     contextOptions: signal(opts).asReadonly(),
     activeContext: signal<ContextOption | null>(active).asReadonly(),
     activeRole: signal(active?.type ?? null).asReadonly(),
+    ehMestreAtivo: signal(active?.type === 'MESTRE' || active?.type === 'ADMIN').asReadonly(),
     hasMultipleContexts: signal(opts.length > 1).asReadonly(),
     isAdminMode: signal(active?.type === 'ADMIN').asReadonly(),
     isAdminInAlternateContext: signal(
@@ -203,5 +205,25 @@ describe('HeaderComponent', () => {
     await abrir(mestreMock, [ctxMestreOpt, ctxJogadorOpt]);
 
     expect(screen.getByText('Escolha o jogo')).toBeTruthy();
+  });
+
+  it.each([
+    ['mestre', mestreMock, ctxMestreOpt],
+    // O papel é o do jogo atual, e não o do cadastro.
+    ['jogador', mestreMock, ctxJogadorOpt],
+  ] as const)('"Primeiros passos" fica antes de "Sair" e abre o guia de %s na home', async (papel, user, opcao) => {
+    const { navegar, fixture } = await abrir(user, [opcao], opcao.key);
+    const guia = TestBed.inject(GuiaService);
+    fireEvent.click(screen.getByRole('button', { name: 'Menu do usuário' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const itens = Array.from(document.querySelectorAll('.menu-usuario .p-menu-item-label')).map(e => e.textContent?.trim());
+    expect(itens.slice(-2)).toEqual(['Primeiros passos', 'Sair']);
+    fireEvent.click(screen.getByText('Primeiros passos'));
+
+    expect(guia.visivel()).toBe(true);
+    expect(guia.papel()).toBe(papel);
+    expect(navegar).toHaveBeenCalledExactlyOnceWith(['/dashboard']);
   });
 });

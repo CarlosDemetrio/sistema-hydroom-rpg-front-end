@@ -9,12 +9,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
-import { SkeletonModule } from 'primeng/skeleton';
-import { TableModule } from 'primeng/table';
-import { TagModule } from 'primeng/tag';
-import { TooltipModule } from 'primeng/tooltip';
-import { BadgeModule } from 'primeng/badge';
+import { MessageModule } from 'primeng/message';
 import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
 import { ProspeccaoUsoResponse, ProspeccaoUsoStatus } from '@core/models/ficha.model';
 import { CurrentGameService } from '@core/services/current-game.service';
@@ -37,43 +32,24 @@ import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.comp
   selector: 'app-prospeccao-pendentes',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    BadgeModule,
-    ButtonModule,
-    CardModule,
-    SkeletonModule,
-    TableModule,
-    TagModule,
-    TooltipModule,
-    EmptyStateComponent,
-    LoadingSpinnerComponent,
-  ],
+  imports: [ButtonModule, MessageModule, EmptyStateComponent, LoadingSpinnerComponent],
   template: `
-    <div class="p-4">
-
-      <!-- Page Header -->
-      <div class="flex justify-content-between align-items-center mb-4">
+    <div class="p-3 md:p-4">
+      <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-3 mb-3">
         <div>
-          <h1 class="text-3xl font-bold m-0 mb-2">
-            <i class="pi pi-clock text-primary mr-2" aria-hidden="true"></i>
-            Prospecções Pendentes
+          <h1 class="text-2xl md:text-3xl font-bold m-0 mb-1">
+            Prospecções pendentes
             @if (totalPendentes() > 0) {
-              <p-badge
-                [value]="totalPendentes()"
-                severity="warn"
-                class="ml-2"
-                [pTooltip]="totalPendentes() + ' uso(s) aguardando revisão'"
-              />
+              ({{ totalPendentes() }})
             }
           </h1>
           <p class="text-color-secondary m-0">
-            Gerencie os usos de prospecção que aguardam confirmação
+            Dados usados pelos jogadores que esperam você confirmar ou reverter
             @if (currentGameName()) {
               <span class="font-semibold text-primary"> — {{ currentGameName() }}</span>
             }
           </p>
         </div>
-
         <p-button
           label="Atualizar"
           icon="pi pi-refresh"
@@ -82,121 +58,60 @@ import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.comp
           [loading]="isLoading()"
           [disabled]="!hasGame()"
           (onClick)="carregarPendentes()"
-          aria-label="Recarregar lista de prospecções pendentes"
         />
       </div>
 
-      <!-- Aviso: sem jogo selecionado -->
       @if (!hasGame()) {
-        <p-card>
-          <div class="flex align-items-center gap-3 p-4 border-round surface-100">
-            <i class="pi pi-exclamation-triangle text-2xl" style="color: var(--p-amber-400)" aria-hidden="true"></i>
-            <div>
-              <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
-              <p class="text-sm text-color-secondary m-0">Selecione um jogo no cabeçalho para gerenciar prospecções.</p>
-            </div>
-          </div>
-        </p-card>
+        <p-message severity="warn">Nenhum jogo selecionado. Escolha um jogo no cabeçalho.</p-message>
+      } @else if (isLoading()) {
+        <app-loading-spinner message="Carregando prospecções pendentes..." />
+      } @else if (erroCarga()) {
+        <div class="flex flex-column align-items-start gap-3">
+          <p-message severity="error">Não foi possível carregar os pedidos.</p-message>
+          <p-button label="Tentar novamente" icon="pi pi-refresh" [outlined]="true" (onClick)="carregarPendentes()" />
+        </div>
+      } @else if (pendentes().length === 0) {
+        <app-empty-state
+          icon="pi pi-check-circle"
+          message="Nenhum uso pendente"
+          description="Quando um jogador usar um dado de prospecção, o pedido aparece aqui."
+        />
       } @else {
-
-        <!-- Conteúdo principal -->
-        <p-card>
-          @if (isLoading()) {
-            <app-loading-spinner message="Carregando prospecções pendentes..." />
-          } @else if (pendentes().length === 0) {
-            <app-empty-state
-              icon="pi pi-check-circle"
-              message="Nenhum uso pendente"
-              description="Todos os usos de prospecção foram revisados ou nenhum jogador usou dados ainda."
-            />
-          } @else {
-            <p-table
-              [value]="pendentes()"
-              [rowHover]="true"
-              [paginator]="pendentes().length > 10"
-              [rows]="10"
-              [rowsPerPageOptions]="[5, 10, 20]"
-              dataKey="usoId"
-              styleClass="p-datatable-sm"
-              aria-label="Lista de usos de prospecção pendentes"
-            >
-              <ng-template #header>
-                <tr>
-                  <th scope="col">Personagem</th>
-                  <th scope="col" class="hidden md:table-cell">Dado</th>
-                  <th scope="col" class="hidden lg:table-cell">Data do Uso</th>
-                  <th scope="col">Status</th>
-                  <th scope="col" class="text-center">Ações</th>
-                </tr>
-              </ng-template>
-
-              <ng-template #body let-uso>
-                <tr [attr.aria-label]="'Uso pendente de ' + uso.personagemNome + ' — ' + uso.dadoNome">
-                  <td>
-                    <div class="flex flex-column gap-1">
-                      <span class="font-semibold">{{ uso.personagemNome }}</span>
-                      <span class="text-xs text-color-secondary md:hidden">{{ uso.dadoNome }}</span>
-                    </div>
-                  </td>
-                  <td class="hidden md:table-cell">
-                    <span class="font-medium">{{ uso.dadoNome }}</span>
-                  </td>
-                  <td class="hidden lg:table-cell text-sm text-color-secondary">
-                    {{ formatarData(uso.criadoEm) }}
-                  </td>
-                  <td>
-                    <p-tag
-                      value="Pendente"
-                      severity="warn"
-                      [rounded]="true"
-                      icon="pi pi-clock"
-                    />
-                  </td>
-                  <td class="text-center">
-                    <div class="flex justify-content-center gap-2">
-                      <p-button
-                        icon="pi pi-check"
-                        severity="success"
-                        [text]="true"
-                        [rounded]="true"
-                        size="small"
-                        [loading]="confirmandoId() === uso.usoId"
-                        [disabled]="confirmandoId() !== null || revertendoId() !== null"
-                        (onClick)="confirmar(uso)"
-                        [pTooltip]="'Confirmar uso de ' + uso.dadoNome + ' por ' + uso.personagemNome"
-                        tooltipPosition="top"
-                        aria-label="Confirmar uso"
-                      />
-                      <p-button
-                        icon="pi pi-undo"
-                        severity="danger"
-                        [text]="true"
-                        [rounded]="true"
-                        size="small"
-                        [loading]="revertendoId() === uso.usoId"
-                        [disabled]="confirmandoId() !== null || revertendoId() !== null"
-                        (onClick)="reverter(uso)"
-                        [pTooltip]="'Reverter uso de ' + uso.dadoNome + ' — restaura quantidade'"
-                        tooltipPosition="top"
-                        aria-label="Reverter uso"
-                      />
-                    </div>
-                  </td>
-                </tr>
-              </ng-template>
-
-              <ng-template #emptymessage>
-                <tr>
-                  <td colspan="5" class="text-center p-4 text-color-secondary">
-                    Nenhum uso pendente encontrado
-                  </td>
-                </tr>
-              </ng-template>
-            </p-table>
+        <ul class="list-none m-0 p-0" aria-label="Usos de prospecção pendentes">
+          @for (uso of pendentes(); track uso.usoId) {
+            <li class="flex flex-column md:flex-row md:align-items-center gap-2 py-3 border-bottom-1 surface-border">
+              <div class="flex flex-column flex-1 min-w-0">
+                <span class="font-semibold" style="overflow-wrap: anywhere">{{ uso.personagemNome }}</span>
+                <span class="text-sm text-color-secondary">{{ uso.dadoNome }} · {{ formatarData(uso.criadoEm) }}</span>
+              </div>
+              <div class="flex gap-2">
+                <p-button
+                  label="Confirmar"
+                  icon="pi pi-check"
+                  class="flex-1"
+                  [fluid]="true"
+                  [ariaLabel]="'Confirmar ' + uso.dadoNome + ' de ' + uso.personagemNome"
+                  [loading]="confirmandoId() === uso.usoId"
+                  [disabled]="confirmandoId() !== null || revertendoId() !== null"
+                  (onClick)="confirmar(uso)"
+                />
+                <p-button
+                  label="Reverter"
+                  icon="pi pi-undo"
+                  severity="danger"
+                  class="flex-1"
+                  [fluid]="true"
+                  [outlined]="true"
+                  [ariaLabel]="'Reverter ' + uso.dadoNome + ' de ' + uso.personagemNome"
+                  [loading]="revertendoId() === uso.usoId"
+                  [disabled]="confirmandoId() !== null || revertendoId() !== null"
+                  (onClick)="reverter(uso)"
+                />
+              </div>
+            </li>
           }
-        </p-card>
+        </ul>
       }
-
     </div>
   `,
 })
@@ -209,6 +124,7 @@ export class ProspeccaoPendentesComponent implements OnInit {
   // Estado
   protected readonly pendentes = signal<ProspeccaoUsoResponse[]>([]);
   protected readonly isLoading = signal(false);
+  protected readonly erroCarga = signal(false);
   protected readonly confirmandoId = signal<number | null>(null);
   protected readonly revertendoId = signal<number | null>(null);
 
@@ -231,6 +147,7 @@ export class ProspeccaoPendentesComponent implements OnInit {
     if (!jogoId) return;
 
     this.isLoading.set(true);
+    this.erroCarga.set(false);
     this.prospeccaoApi
       .listarPendentesJogo(jogoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -241,6 +158,7 @@ export class ProspeccaoPendentesComponent implements OnInit {
         },
         error: () => {
           // Interceptor exibe o toast de erro automaticamente
+          this.erroCarga.set(true);
           this.isLoading.set(false);
         },
       });

@@ -85,6 +85,7 @@ export abstract class BaseConfigComponent<
     this.estadoCarga.limpar();
     this.destroyRef.onDestroy(() => this.estadoCarga.limpar());
     this.observarTrocaDeJogo();
+    this.observarOrdemRecusada();
 
     if (!this.hasGame()) {
       this.toastService.warning(
@@ -122,6 +123,19 @@ export abstract class BaseConfigComponent<
     this.apoioAtual = pedido.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       error: () => this.estadoCarga.falhou(() => this.carregarApoio(), 'apoio'),
     });
+  }
+
+  /** A ordem gravada é a do servidor: relê em vez de adivinhar o que ficou salvo */
+  private observarOrdemRecusada(): void {
+    this.estadoCarga.recusas$
+      .pipe(
+        filter((jogoId) => jogoId === this.currentGameId()),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.estadoCarga.descartarOrdem();
+        this.loadData();
+      });
   }
 
   private observarTrocaDeJogo(): void {
