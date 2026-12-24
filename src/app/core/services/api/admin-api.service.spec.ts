@@ -69,21 +69,21 @@ describe('AdminApiService', () => {
       req.flush(pageStub);
     });
 
-    it('deve incluir parâmetro tipoUsuario quando não for TODOS', () => {
+    it('deve enviar o parâmetro tipo, o nome que o back lê, quando não for TODOS', () => {
       service.listar(0, 20, undefined, 'ADMIN').subscribe();
 
       const req = httpMock.expectOne(r =>
-        r.url === BASE_URL && r.params.get('tipoUsuario') === 'ADMIN',
+        r.url === BASE_URL && r.params.get('tipo') === 'ADMIN' && !r.params.has('tipoUsuario'),
       );
       expect(req.request.method).toBe('GET');
       req.flush(pageStub);
     });
 
-    it('não deve incluir tipoUsuario quando for TODOS', () => {
+    it('não deve incluir tipo quando for TODOS', () => {
       service.listar(0, 20, undefined, 'TODOS').subscribe();
 
       const req = httpMock.expectOne(r =>
-        r.url === BASE_URL && !r.params.has('tipoUsuario'),
+        r.url === BASE_URL && !r.params.has('tipo'),
       );
       expect(req.request.method).toBe('GET');
       req.flush(pageStub);

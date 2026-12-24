@@ -1,6 +1,8 @@
-import { Injectable, inject, computed, signal } from '@angular/core';
+import { Injectable, inject, computed, effect, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { switchMap } from 'rxjs/operators';
 import { AuthService } from '@services/auth.service';
+import { ToastService } from '@services/toast.service';
 import { CurrentGameService } from './current-game.service';
 import { JogoContextoApiService } from './api/jogo-contexto-api.service';
 
@@ -24,6 +26,14 @@ export interface ContextOption {
   tagIcon: string;
 }
 
+const CHAVE_PAPEL = 'papelPreferido';
+
+/**
+ * Contexto ativo: "onde estou e quem sou".
+ *
+ * Não guarda jogo nenhum: tudo é derivado do jogo atual (CurrentGameService), do papel
+ * preferido e do modo administrador. Por isso cabeçalho, guards e telas nunca divergem.
+ */
 @Injectable({ providedIn: 'root' })
 export class ContextService {
   private auth = inject(AuthService);
@@ -31,10 +41,19 @@ export class ContextService {
   private currentGameService = inject(CurrentGameService);
   private jogoContextoApi = inject(JogoContextoApiService);
 
-  private _forceAdminContext = signal(false);
-  private _contextKey = signal<string | null>(
-    sessionStorage.getItem('contextKey')
-  );
+  private toast = inject(ToastService);
+
+  /** Papel a usar quando a pessoa é Mestre e Jogador no mesmo jogo. */
+  private _papelPreferido = signal<string | null>(sessionStorage.getItem(CHAVE_PAPEL));
+
+  constructor() {
+    effect(() => {
+      if (this.auth.saiu()) {
+        this._papelPreferido.set(null);
+        sessionStorage.removeItem(CHAVE_PAPEL);
+      }
+    });
+  }
 
   /** Lista de todos os contextos disponíveis para o usuário atual. */
   contextOptions = computed<ContextOption[]>(() => {
@@ -56,7 +75,8 @@ export class ContextService {
     }
 
     // Jogos em que o usuário participa (via campo jogos do /usuarios/me)
-    const jogos = user.jogos ?? [];
+    // Pedido pendente, recusado ou banido não dá acesso ao jogo.
+    const jogos = (user.jogos ?? []).filter(j => j.statusParticipacao === 'APROVADO');
     for (const jogo of jogos) {
       const roles = jogo.roles?.length ? jogo.roles : [];
       for (const role of roles) {
@@ -75,18 +95,45 @@ export class ContextService {
     return options;
   });
 
-  /** Contexto atualmente ativo. Fallback para o primeiro da lista. */
-  activeContext = computed<ContextOption | null>(() => {
-    const key = this._contextKey();
-    const opts = this.contextOptions();
-    if (!opts.length) return null;
-    return opts.find(o => o.key === key) ?? opts[0];
+  /** Jogo atual com o papel que a pessoa usa nele, também durante o modo administrador. */
+  private contextoDoJogo = computed<ContextOption | null>(() => {
+    const jogoId = this.currentGameService.currentGameId();
+    const doJogo = this.contextOptions().filter(o => o.jogoId !== undefined && o.jogoId === jogoId);
+    return doJogo.find(o => o.type === this._papelPreferido())
+      ?? doJogo.find(o => o.type === this.auth.currentUser()?.role)
+      ?? doJogo[0]
+      ?? null;
   });
 
-  /** Role do contexto ativo. */
+  /** Há um jogo para onde voltar ao deixar a administração. */
+  temJogoParaVoltar = computed(() => this.contextoDoJogo() !== null);
+
+  /**
+   * Contexto do jogo atual. `null` quando não há jogo atual.
+   * O ADMIN fica no contexto de administrador até escolher um jogo.
+   */
+  activeContext = computed<ContextOption | null>(() => {
+    const admin = this.contextOptions().find(o => o.type === 'ADMIN') ?? null;
+    if (admin && this.currentGameService.modoAdmin() !== false) return admin;
+    return this.contextoDoJogo() ?? admin;
+  });
+
+  /**
+   * Papel ativo. Sem jogo atual vale o papel do cadastro, para o Mestre poder criar o
+   * primeiro jogo e o Jogador poder procurar um.
+   */
   activeRole = computed<ContextType | null>(() =>
-    this.activeContext()?.type ?? null
+    this.activeContext()?.type ?? this.auth.currentUser()?.role ?? null
   );
+
+  /**
+   * Age como Mestre no jogo atual (o ADMIN tem os mesmos acessos do Mestre).
+   * Use este, e não `AuthService.isMestre()`, que é o papel do cadastro.
+   */
+  ehMestreAtivo = computed(() => ['MESTRE', 'ADMIN'].includes(this.activeRole() ?? ''));
+
+  /** Age como Jogador no jogo atual. */
+  ehJogadorAtivo = computed(() => this.activeRole() === 'JOGADOR');
 
   /** Verdadeiro quando o contexto ativo é ADMIN. */
   isAdminMode = computed(() => this.activeContext()?.type === 'ADMIN');
@@ -119,64 +166,73 @@ export class ContextService {
   );
 
   /**
-   * Troca o contexto ativo e navega para a rota correspondente.
-   * Persiste a chave no sessionStorage.
+   * Troca o jogo atual e o papel, e navega para o painel do papel.
    *
    * Caso especial: se o key termina em '-JOGADOR' e a opção não existe ainda
-   * (Mestre ainda não tem JP de Jogador criado), chama entrarComoJogador()
-   * primeiro e recarrega as opções antes de trocar.
+   * (Mestre sem participação de Jogador), entra como jogador primeiro.
    */
   switchContext(key: string): void {
     const opt = this.contextOptions().find(o => o.key === key);
 
-    if (!opt && key.endsWith('-JOGADOR')) {
+    if (opt) {
+      this.ativar(opt);
+      return;
+    }
+
+    if (key.endsWith('-JOGADOR')) {
       const jogoId = parseInt(key.split('-')[0], 10);
       if (!isNaN(jogoId)) {
-        this._entrarComoJogador(jogoId, key);
-        return;
+        this.entrarComoJogador(jogoId, key);
       }
-    }
-
-    if (!opt) return;
-
-    this._contextKey.set(key);
-    sessionStorage.setItem('contextKey', key);
-
-    if (opt.jogoId) {
-      this.currentGameService.selectGame(opt.jogoId);
-    }
-
-    if (opt.type === 'ADMIN') {
-      this._forceAdminContext.set(true);
-      this.router.navigate(['/admin/usuarios']);
-    } else if (opt.type === 'MESTRE') {
-      this._forceAdminContext.set(false);
-      this.router.navigate(['/mestre/dashboard']);
-    } else {
-      this._forceAdminContext.set(false);
-      this.router.navigate(['/jogador/fichas']);
     }
   }
 
-  /**
-   * Cria o JP(JOGADOR) para o Mestre no jogo via API e, ao concluir,
-   * recarrega o userInfo para atualizar contextOptions antes de re-tentar switchContext.
-   * Em caso de erro 409 (JP já existe mas não está em contextOptions ainda),
-   * tenta o switchContext diretamente — o getUserInfo deve ter resolvido o estado.
-   */
-  private _entrarComoJogador(jogoId: number, targetKey: string): void {
-    this.jogoContextoApi.entrarComoJogador(jogoId).subscribe({
+  /** Troca o jogo atual e o papel sem sair da tela (ex.: nas configurações). */
+  selecionar(opt: ContextOption): void {
+    if (opt.jogoId === undefined) return;
+    this._papelPreferido.set(opt.type);
+    sessionStorage.setItem(CHAVE_PAPEL, opt.type);
+    this.currentGameService.selectGame(opt.jogoId);
+  }
+
+  /** Deixa a administração: volta ao jogo atual ou, sem nenhum, à lista de jogos. */
+  voltarAoJogo(): void {
+    const opt = this.contextoDoJogo();
+    if (opt) {
+      this.ativar(opt);
+    } else {
+      this.router.navigate(['/mestre/jogos']);
+    }
+  }
+
+  private ativar(opt: ContextOption): void {
+    if (opt.type === 'ADMIN') {
+      this.currentGameService.entrarModoAdmin();
+      this.router.navigate(['/admin/usuarios']);
+      return;
+    }
+
+    this.selecionar(opt);
+    this.router.navigate([opt.type === 'MESTRE' ? '/mestre/dashboard' : '/jogador/fichas']);
+  }
+
+  /** Uma tentativa só: se algo falhar, avisa e para. */
+  private entrarComoJogador(jogoId: number, key: string): void {
+    const falhou = (mensagem?: string) =>
+      this.toast.error(mensagem ?? 'Não foi possível entrar como jogador neste jogo.');
+
+    this.jogoContextoApi.entrarComoJogador(jogoId).pipe(
+      switchMap(() => this.auth.getUserInfo())
+    ).subscribe({
       next: () => {
-        this.auth.getUserInfo().subscribe(() => {
-          this.switchContext(targetKey);
-        });
+        const opt = this.contextOptions().find(o => o.key === key);
+        if (opt) {
+          this.ativar(opt);
+        } else {
+          falhou();
+        }
       },
-      error: () => {
-        // 409 = JP já existe — recarregar userInfo e tentar de novo
-        this.auth.getUserInfo().subscribe(() => {
-          this.switchContext(targetKey);
-        });
-      },
+      error: (err: { error?: { message?: string } }) => falhou(err?.error?.message),
     });
   }
 }

@@ -35,7 +35,7 @@ export interface AlterarStatusRequest {
  * API Service para administração de usuários.
  *
  * Endpoints do backend (todos sob /api/v1/admin):
- * - GET  /admin/usuarios?page=&size=&search=&tipoUsuario=  — listar com paginação e filtros
+ * - GET  /admin/usuarios?page=&size=&search=&tipo=         — listar com paginação e filtros
  * - PUT  /admin/usuarios/{id}/tipo-usuario                 — alterar tipo/role do usuário
  * - PUT  /admin/usuarios/{id}/status                       — banir ou desbanir usuário
  */
@@ -62,7 +62,7 @@ export class AdminApiService {
       params = params.set('search', search.trim());
     }
     if (tipoUsuario && tipoUsuario !== 'TODOS') {
-      params = params.set('tipoUsuario', tipoUsuario);
+      params = params.set('tipo', tipoUsuario);
     }
 
     return this.http.get<PageResponse<UsuarioAdmin>>(this.baseUrl, { params });

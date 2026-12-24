@@ -1,23 +1,13 @@
 /**
- * HeaderComponent (layout) — Spec
- *
- * Cobre comportamentos do header após S027-T9:
- * - shouldShowGameSelector(): exibe seletor de jogo para Mestre sem multi-contexto
- * - Seletor "Visualizar como" substituído pelo ContextService
- * - Badge ADM visível quando admin está em contexto alternativo
- * - Widget estático de contexto único
- *
- * Nota: hasBothRoles() foi removido em S027-T9 (substituído por ContextService).
+ * HeaderComponent (layout) — um seletor de contexto só, em todos os tamanhos de tela.
  */
 
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
-import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { render, screen } from '@testing-library/angular';
+import { Router, provideRouter } from '@angular/router';
+import { fireEvent, render, screen } from '@testing-library/angular';
 import { of } from 'rxjs';
-import { vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { HeaderComponent } from './header.component';
 import { AuthService, UserInfo } from '@services/auth.service';
@@ -50,7 +40,7 @@ function createMockContextService(
   const active = activeKey ? opts.find(o => o.key === activeKey) ?? opts[0] ?? null : opts[0] ?? null;
   return {
     contextOptions: signal(opts).asReadonly(),
-    activeContext: signal(active).asReadonly(),
+    activeContext: signal<ContextOption | null>(active).asReadonly(),
     activeRole: signal(active?.type ?? null).asReadonly(),
     hasMultipleContexts: signal(opts.length > 1).asReadonly(),
     isAdminMode: signal(active?.type === 'ADMIN').asReadonly(),
@@ -63,30 +53,21 @@ function createMockContextService(
 }
 
 const mestreMock: UserInfo = {
-  name: 'Carlos Mestre',
+  nome: 'Carlos Mestre',
   email: 'mestre@example.com',
   role: 'MESTRE',
 };
 
 const jogadorMock: UserInfo = {
-  name: 'Ana Jogadora',
+  nome: 'Ana Jogadora',
   email: 'jogadora@example.com',
   role: 'JOGADOR',
 };
 
 const adminMock: UserInfo = {
-  name: 'Admin User',
+  nome: 'Admin User',
   email: 'admin@example.com',
   tipoUsuario: 'ADMIN',
-};
-
-const jogoAtualMock: JogoResumo = {
-  id: 1,
-  nome: 'Campanha dos Heróis',
-  descricao: 'Uma grande aventura',
-  totalParticipantes: 5,
-  ativo: true,
-  meuRole: 'MESTRE',
 };
 
 const ctxMestreOpt: ContextOption = {
@@ -121,126 +102,106 @@ function createMockJogoBusinessService() {
   };
 }
 
-// ================================================================
-// Testes — shouldShowGameSelector()
-// ================================================================
+const ctxJogadorOpt: ContextOption = {
+  key: '2-JOGADOR',
+  type: 'JOGADOR',
+  jogoId: 2,
+  label: 'Outra Mesa',
+  tagLabel: 'Jogador',
+  tagSeverity: 'info',
+  tagIcon: 'pi pi-user',
+};
 
-describe('HeaderComponent — shouldShowGameSelector()', () => {
-  it('retorna true para Mestre sem múltiplos contextos', () => {
-    TestBed.configureTestingModule({
-      providers: [
-        provideRouter([]),
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        { provide: AuthService, useValue: createMockAuthService(mestreMock) },
-        { provide: CurrentGameService, useValue: createMockCurrentGameService() },
-        { provide: JogoBusinessService, useValue: createMockJogoBusinessService() },
-        { provide: ContextService, useValue: createMockContextService([ctxMestreOpt], '1-MESTRE') },
-      ],
-    });
-
-    const comp = TestBed.createComponent(HeaderComponent).componentInstance;
-    expect(comp.shouldShowGameSelector()).toBe(true);
+describe('HeaderComponent', () => {
+  // O jsdom não tem matchMedia, que o PrimeNG consulta ao abrir a lista.
+  beforeAll(() => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   });
+  afterAll(() => vi.unstubAllGlobals());
 
-  it('retorna false para Jogador (não tem acesso a seletor de jogo)', () => {
-    TestBed.configureTestingModule({
+  async function abrir(user: UserInfo | null, opcoes: ContextOption[] = [], ativo: string | null = null) {
+    const contexto = createMockContextService(opcoes, ativo);
+    if (!ativo) contexto.activeContext = signal<ContextOption | null>(null).asReadonly();
+    const jogos = createMockJogoBusinessService();
+    const jogoAtual = createMockCurrentGameService();
+    const resultado = await render(HeaderComponent, {
       providers: [
         provideRouter([]),
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        { provide: AuthService, useValue: createMockAuthService(jogadorMock) },
-        { provide: CurrentGameService, useValue: createMockCurrentGameService() },
-        { provide: JogoBusinessService, useValue: createMockJogoBusinessService() },
-        { provide: ContextService, useValue: createMockContextService() },
+        { provide: AuthService, useValue: createMockAuthService(user) },
+        { provide: CurrentGameService, useValue: jogoAtual },
+        { provide: JogoBusinessService, useValue: jogos },
+        { provide: ContextService, useValue: contexto },
       ],
     });
-
-    const comp = TestBed.createComponent(HeaderComponent).componentInstance;
-    expect(comp.shouldShowGameSelector()).toBe(false);
-  });
-});
-
-// ================================================================
-// Testes — template
-// ================================================================
-
-describe('HeaderComponent — template', () => {
-  async function renderWithUser(
-    user: UserInfo | null,
-    options?: {
-      currentGameService?: ReturnType<typeof createMockCurrentGameService>;
-      jogoBusinessService?: ReturnType<typeof createMockJogoBusinessService>;
-      contextService?: ReturnType<typeof createMockContextService>;
-    }
-  ) {
-    const mockAuth = createMockAuthService(user);
-    const mockCurrentGame = options?.currentGameService ?? createMockCurrentGameService();
-    const mockJogoBusiness = options?.jogoBusinessService ?? createMockJogoBusinessService();
-    const mockContext = options?.contextService ?? createMockContextService();
-    return render(HeaderComponent, {
-      providers: [
-        provideRouter([]),
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        { provide: AuthService, useValue: mockAuth },
-        { provide: CurrentGameService, useValue: mockCurrentGame },
-        { provide: JogoBusinessService, useValue: mockJogoBusiness },
-        { provide: ContextService, useValue: mockContext },
-      ],
-    });
+    await resultado.fixture.whenStable();
+    resultado.fixture.detectChanges();
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    return { ...resultado, contexto, jogos, jogoAtual, navegar };
   }
 
-  it('não exibe seletor "Visualizar como" (foi substituído por ContextService)', async () => {
-    await renderWithUser(mestreMock);
-    expect(screen.queryByText(/Visualizar como/i)).toBeNull();
+  const seletor = () => document.querySelector<HTMLElement>('p-select')!;
+  const abrirSeletor = async (fixture: ComponentFixture<unknown>) => {
+    fireEvent.click(seletor());
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
+  it('carrega os jogos de qualquer pessoa conectada, inclusive o Jogador', async () => {
+    const { jogos, jogoAtual } = await abrir(jogadorMock);
+
+    expect(jogos.loadJogos).toHaveBeenCalledOnce();
+    expect(jogoAtual.reconcileSelection).toHaveBeenCalled();
   });
 
-  it('não exibe seletor "Visualizar como" para usuário JOGADOR', async () => {
-    await renderWithUser(jogadorMock);
-    expect(screen.queryByText(/Visualizar como/i)).toBeNull();
+  it('não carrega jogos sem sessão', async () => {
+    const { jogos } = await abrir(null);
+
+    expect(jogos.loadJogos).not.toHaveBeenCalled();
+    expect(seletor()).toBeNull();
   });
 
-  it('não exibe seletor "Visualizar como" quando não autenticado', async () => {
-    await renderWithUser(null);
-    expect(screen.queryByText(/Visualizar como/i)).toBeNull();
-  });
+  it('mostra o nome do jogo e o papel uma vez só', async () => {
+    await abrir(mestreMock, [ctxMestreOpt], '1-MESTRE');
 
-  it('exibe o contexto de jogo atual para usuário MESTRE (único contexto)', async () => {
-    await renderWithUser(mestreMock, {
-      currentGameService: createMockCurrentGameService(jogoAtualMock, [jogoAtualMock]),
-      contextService: createMockContextService([ctxMestreOpt], '1-MESTRE'),
-    });
-
-    expect(screen.getByText(/Jogo atual/i)).toBeTruthy();
-    // "Campanha dos Heróis" aparece tanto no seletor de jogo quanto no widget de contexto
-    expect(screen.getAllByText('Campanha dos Heróis').length).toBeGreaterThan(0);
-  });
-
-  it('não exibe contexto de jogo atual para usuário JOGADOR', async () => {
-    await renderWithUser(jogadorMock, {
-      currentGameService: createMockCurrentGameService(jogoAtualMock, [jogoAtualMock]),
-      contextService: createMockContextService(),
-    });
-
+    expect(screen.getAllByText('Campanha dos Heróis')).toHaveLength(1);
+    expect(screen.getAllByText('Mestre')).toHaveLength(1);
     expect(screen.queryByText(/Jogo atual/i)).toBeNull();
   });
 
-  it('exibe tag do contexto único (widget estático) quando há apenas 1 contexto', async () => {
-    const ctxJogadorOpt: ContextOption = {
-      key: '1-JOGADOR',
-      type: 'JOGADOR',
-      jogoId: 1,
-      label: 'Campanha dos Heróis',
-      tagLabel: 'Jogador',
-      tagSeverity: 'info',
-      tagIcon: 'pi pi-user',
-    };
+  it('o seletor não some em nenhuma largura', async () => {
+    await abrir(jogadorMock, [ctxJogadorOpt], '2-JOGADOR');
 
-    await renderWithUser(jogadorMock, {
-      contextService: createMockContextService([ctxJogadorOpt], '1-JOGADOR'),
-    });
+    for (let e: HTMLElement | null = seletor(); e; e = e.parentElement) {
+      expect(e.classList.contains('hidden')).toBe(false);
+    }
+  });
 
-    expect(screen.getByText('Jogador')).toBeTruthy();
+  it('trocar o contexto usa o ContextService', async () => {
+    const { contexto, fixture } = await abrir(mestreMock, [ctxMestreOpt, ctxJogadorOpt], '1-MESTRE');
+
+    await abrirSeletor(fixture);
+    fireEvent.click(screen.getByText('Outra Mesa'));
+
+    expect(contexto.switchContext).toHaveBeenCalledExactlyOnceWith('2-JOGADOR');
+  });
+
+  it.each([
+    ['Mestre', mestreMock, true],
+    ['Admin', adminMock, true],
+    ['Jogador', jogadorMock, false],
+  ] as const)('%s: rodapé do seletor com "Encontrar jogo" e, se puder, "Criar jogo"', async (_p, user, cria) => {
+    const { navegar, fixture } = await abrir(user);
+
+    await abrirSeletor(fixture);
+    expect(screen.queryByRole('button', { name: 'Criar jogo', hidden: true }) !== null).toBe(cria);
+    fireEvent.click(screen.getByRole('button', { name: 'Encontrar jogo', hidden: true }));
+
+    expect(navegar).toHaveBeenCalledWith(['/jogador/jogos']);
+  });
+
+  it('sem jogo escolhido, convida a escolher', async () => {
+    await abrir(mestreMock, [ctxMestreOpt, ctxJogadorOpt]);
+
+    expect(screen.getByText('Escolha o jogo')).toBeTruthy();
   });
 });

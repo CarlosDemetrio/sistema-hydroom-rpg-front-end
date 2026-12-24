@@ -8,9 +8,9 @@ import { DashboardComponent } from './pages/dashboard/dashboard.component';
 import { ProfileComponent } from './pages/profile/profile.component';
 import { NotFoundComponent } from './pages/not-found/not-found.component';
 import { UnauthorizedComponent } from './pages/unauthorized/unauthorized.component';
+import { IndisponivelComponent } from './pages/indisponivel/indisponivel.component';
 import { OAuthCallbackComponent } from './pages/oauth-callback/oauth-callback.component';
 import { MainLayoutComponent } from './shared/layout/main-layout.component';
-import { MestreLayoutComponent } from './features/mestre/mestre-layout.component';
 import { AdminLayoutComponent } from './shared/layout/admin-layout.component';
 
 /** Rotas filhas do ConfigLayoutComponent — reutilizadas na entrada raiz independente */
@@ -126,71 +126,69 @@ export const routes: Routes = [
         component: ProfileComponent
       },
 
+      // Valem para o papel do cadastro, com qualquer jogo atual ou nenhum:
+      // sem elas o Mestre não cria o primeiro jogo nem o Jogador encontra um.
+      {
+        path: 'mestre/jogos',
+        pathMatch: 'full',
+        canActivate: [roleGuard],
+        data: { roleCadastro: 'MESTRE' },
+        loadComponent: () => import('./features/mestre/pages/jogos-list/jogos-list.component').then(m => m.JogosListComponent)
+      },
+      {
+        path: 'mestre/jogos/novo',
+        canActivate: [roleGuard],
+        data: { roleCadastro: 'MESTRE' },
+        loadComponent: () => import('./features/mestre/pages/jogo-form/jogo-form.component').then(m => m.JogoFormComponent)
+      },
+      {
+        path: 'jogador/jogos',
+        loadComponent: () => import('./features/jogador/pages/jogos-disponiveis/jogos-disponiveis.component').then(m => m.JogosDisponiveisComponent)
+      },
+
       // Mestre Routes
       {
         path: 'mestre',
-        canActivate: [roleGuard],
+        canActivate: [currentGameGuard],
+        // Confere a cada navegação, também entre as telas do grupo.
+        runGuardsAndResolvers: 'always',
         data: { roles: ['MESTRE'] },
         children: [
           {
             path: '',
-            redirectTo: 'jogos',
+            redirectTo: '/mestre/jogos',
             pathMatch: 'full'
           },
 
-          // Rotas com MestreLayoutComponent (sidebar contextual do Mestre)
           {
-            path: '',
-            component: MestreLayoutComponent,
-            children: [
-              {
-                path: 'jogos',
-                loadComponent: () => import('./features/mestre/pages/jogos-list/jogos-list.component').then(m => m.JogosListComponent)
-              },
-              {
-                path: 'jogos/novo',
-                loadComponent: () => import('./features/mestre/pages/jogo-form/jogo-form.component').then(m => m.JogoFormComponent)
-              },
-              {
-                path: 'jogos/:id',
-                loadComponent: () => import('./features/mestre/pages/jogo-detail/jogo-detail.component').then(m => m.JogoDetailComponent)
-              },
-              {
-                path: 'jogos/:id/edit',
-                loadComponent: () => import('./features/mestre/pages/jogo-form/jogo-form.component').then(m => m.JogoFormComponent)
-              },
-              {
-                path: 'dashboard',
-                loadComponent: () => import('./features/mestre/pages/dashboard/dashboard-mestre.component').then(m => m.DashboardMestreComponent),
-                canActivate: [currentGameGuard]
-              },
-              {
-                path: 'npcs',
-                loadComponent: () => import('./features/mestre/pages/npcs/npcs.component').then(m => m.NpcsComponent),
-                canActivate: [currentGameGuard]
-              },
-              {
-                path: 'prospeccao-pendentes',
-                loadComponent: () => import('./features/mestre/pages/prospeccao-pendentes/prospeccao-pendentes.component').then(m => m.ProspeccaoPendentesComponent),
-                canActivate: [currentGameGuard]
-              },
-            ]
+            path: 'jogos/:id',
+            data: { jogoDoEndereco: true },
+            loadComponent: () => import('./features/mestre/pages/jogo-detail/jogo-detail.component').then(m => m.JogoDetailComponent)
           },
-
-          // Rotas de ficha — sem sidebar contextual do Mestre (layout global)
+          {
+            path: 'jogos/:id/edit',
+            data: { jogoDoEndereco: true },
+            loadComponent: () => import('./features/mestre/pages/jogo-form/jogo-form.component').then(m => m.JogoFormComponent)
+          },
+          {
+            path: 'dashboard',
+            loadComponent: () => import('./features/mestre/pages/dashboard/dashboard-mestre.component').then(m => m.DashboardMestreComponent)
+          },
+          {
+            path: 'npcs',
+            loadComponent: () => import('./features/mestre/pages/npcs/npcs.component').then(m => m.NpcsComponent)
+          },
+          {
+            path: 'prospeccao-pendentes',
+            loadComponent: () => import('./features/mestre/pages/prospeccao-pendentes/prospeccao-pendentes.component').then(m => m.ProspeccaoPendentesComponent)
+          },
           {
             path: 'fichas/criar',
-            loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent),
-            canActivate: [currentGameGuard]
-          },
-          {
-            path: 'fichas/criar-npc',
-            loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent),
-            canActivate: [currentGameGuard],
-            data: { npc: true }
+            loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
           },
           {
             path: 'fichas/:id',
+            data: { semJogo: true },
             loadComponent: () => import('./features/jogador/pages/ficha-detail/ficha-detail.component').then(m => m.FichaDetailComponent)
           },
           {
@@ -204,7 +202,9 @@ export const routes: Routes = [
       // Jogador Routes
       {
         path: 'jogador',
-        canActivate: [roleGuard],
+        canActivate: [currentGameGuard],
+        // Confere a cada navegação, também entre as telas do grupo.
+        runGuardsAndResolvers: 'always',
         data: { roles: ['JOGADOR'] },
         children: [
           {
@@ -218,7 +218,7 @@ export const routes: Routes = [
           },
           {
             path: 'fichas/nova',
-            loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
+            redirectTo: 'fichas/criar'
           },
           {
             path: 'fichas/criar',
@@ -233,13 +233,8 @@ export const routes: Routes = [
             loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
           },
           {
-            path: 'jogos',
-            loadComponent: () => import('./features/jogador/pages/jogos-disponiveis/jogos-disponiveis.component').then(m => m.JogosDisponiveisComponent)
-          },
-          {
             path: 'habilidades',
-            loadComponent: () => import('./features/jogador/pages/habilidades/jogador-habilidades.component').then(m => m.JogadorHabilidadesComponent),
-            canActivate: [currentGameGuard]
+            loadComponent: () => import('./features/jogador/pages/habilidades/jogador-habilidades.component').then(m => m.JogadorHabilidadesComponent)
           }
         ]
       }
@@ -250,29 +245,43 @@ export const routes: Routes = [
   // para que o ConfigLayoutComponent ocupe 100% da viewport sem layout global
   {
     path: 'mestre/config',
-    loadComponent: () => import('./features/mestre/pages/config/config-layout.component').then(m => m.ConfigLayoutComponent),
-    canActivate: [authGuard, roleGuard, currentGameGuard],
-    data: { roles: ['MESTRE'] },
-    children: CONFIG_ROUTES
+    // Guards do mesmo array rodam em paralelo: o authGuard fica um nível acima para o
+    // usuário já estar carregado quando os outros decidirem (F5 e link direto).
+    canActivate: [authGuard],
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./features/mestre/pages/config/config-layout.component').then(m => m.ConfigLayoutComponent),
+        canActivate: [currentGameGuard],
+        data: { roles: ['MESTRE'] },
+        children: CONFIG_ROUTES
+      }
+    ]
   },
 
   // Admin Routes — fora do MainLayoutComponent para usar AdminLayoutComponent próprio
   {
     path: 'admin',
-    component: AdminLayoutComponent,
-    canActivate: [authGuard, adminGuard],
+    canActivate: [authGuard],
     children: [
       {
         path: '',
-        redirectTo: 'usuarios',
-        pathMatch: 'full'
-      },
-      {
-        path: 'usuarios',
-        loadComponent: () =>
-          import('./features/admin/pages/usuarios/admin-usuarios.component').then(
-            m => m.AdminUsuariosComponent,
-          ),
+        component: AdminLayoutComponent,
+        canActivate: [adminGuard],
+        children: [
+          {
+            path: '',
+            redirectTo: 'usuarios',
+            pathMatch: 'full'
+          },
+          {
+            path: 'usuarios',
+            loadComponent: () =>
+              import('./features/admin/pages/usuarios/admin-usuarios.component').then(
+                m => m.AdminUsuariosComponent,
+              ),
+          },
+        ],
       },
     ],
   },
@@ -280,6 +289,10 @@ export const routes: Routes = [
   {
     path: 'unauthorized',
     component: UnauthorizedComponent
+  },
+  {
+    path: 'indisponivel',
+    component: IndisponivelComponent
   },
   {
     path: '404',

@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { errorInterceptor } from './error.interceptor';
+import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
@@ -16,7 +17,8 @@ describe('errorInterceptor', () => {
     warning: ReturnType<typeof vi.fn>;
     success: ReturnType<typeof vi.fn>;
   };
-  let router: { navigate: ReturnType<typeof vi.fn> };
+  let router: { navigate: ReturnType<typeof vi.fn>; url: string; currentNavigation: ReturnType<typeof vi.fn> };
+  let expirarSessao: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     toastService = {
@@ -25,14 +27,16 @@ describe('errorInterceptor', () => {
       warning: vi.fn(),
       success: vi.fn()
     };
-    router = { navigate: vi.fn() };
+    router = { navigate: vi.fn(), url: '/mestre/npcs?x=1', currentNavigation: vi.fn(() => null) };
+    expirarSessao = vi.fn();
 
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([errorInterceptor])),
         provideHttpClientTesting(),
         { provide: ToastService, useValue: toastService },
-        { provide: Router, useValue: router }
+        { provide: Router, useValue: router },
+        { provide: AuthService, useValue: { expirarSessao } }
       ]
     });
 
@@ -51,16 +55,41 @@ describe('errorInterceptor', () => {
       expect(router.navigate).toHaveBeenCalledWith(['/login']);
       expect(toastService.error).not.toHaveBeenCalled();
     });
+
+    it('guarda a tela aberta para voltar a ela depois do login', () => {
+      http.get('/api/v1/jogos').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/jogos').flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(expirarSessao).toHaveBeenCalledExactlyOnceWith('/mestre/npcs?x=1');
+    });
+
+    it('durante uma navegação, guarda a tela pedida', () => {
+      router.currentNavigation.mockReturnValue({ extractedUrl: '/mestre/dashboard' });
+      http.get('/api/v1/jogos').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/jogos').flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(expirarSessao).toHaveBeenCalledExactlyOnceWith('/mestre/dashboard');
+    });
   });
 
   describe('403 Forbidden', () => {
-    it('navega para /unauthorized sem toast', () => {
+    it('mostra a mensagem do back e não tira a pessoa da tela', () => {
+      http.get('/api/v1/jogos').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/jogos').flush(
+        { message: 'Apenas o Mestre do jogo pode realizar esta ação.' },
+        { status: 403, statusText: 'Forbidden' },
+      );
+
+      expect(toastService.error).toHaveBeenCalledExactlyOnceWith('Apenas o Mestre do jogo pode realizar esta ação.');
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('usa um texto padrão quando o back não manda mensagem', () => {
       http.get('/api/v1/jogos').subscribe({ error: () => {} });
       httpMock.expectOne('/api/v1/jogos').flush(null, { status: 403, statusText: 'Forbidden' });
 
-      expect(router.navigate).toHaveBeenCalledWith(['/unauthorized']);
-      expect(toastService.error).not.toHaveBeenCalled();
-      expect(toastService.info).not.toHaveBeenCalled();
+      expect(toastService.error).toHaveBeenCalledExactlyOnceWith('Você não tem permissão para fazer isso.');
+      expect(router.navigate).not.toHaveBeenCalled();
     });
   });
 
@@ -79,8 +108,46 @@ describe('errorInterceptor', () => {
       http.get('/api/v1/jogos/999').subscribe({ error: () => {} });
       httpMock.expectOne('/api/v1/jogos/999').flush(null, { status: 404, statusText: 'Not Found' });
 
-      expect(toastService.warning).toHaveBeenCalled();
+      expect(toastService.warning).toHaveBeenCalledWith('Recurso não encontrado.');
       expect(toastService.error).not.toHaveBeenCalled();
+    });
+
+    it('usa a mensagem do back quando ela vem no corpo', () => {
+      http.get('/api/v1/jogos/999').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/jogos/999').flush(
+        { message: 'Jogo não encontrado: 999' },
+        { status: 404, statusText: 'Not Found' },
+      );
+
+      expect(toastService.warning).toHaveBeenCalledExactlyOnceWith('Jogo não encontrado: 999');
+    });
+  });
+
+  describe('400 Bad Request', () => {
+    function responder400(corpo: unknown) {
+      http.post('/api/v1/jogos', {}).subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/jogos').flush(corpo as object, { status: 400, statusText: 'Bad Request' });
+    }
+
+    it('lista as mensagens dos campos quando o back manda errors', () => {
+      responder400({
+        message: 'Dados inválidos',
+        errors: { nome: 'Nome é obrigatório', jogoId: 'Jogo é obrigatório' },
+      });
+
+      expect(toastService.error).toHaveBeenCalledExactlyOnceWith('Nome é obrigatório; Jogo é obrigatório');
+    });
+
+    it('não repete a mesma mensagem de campos diferentes', () => {
+      responder400({ message: 'Dados inválidos', errors: { a: 'Campo obrigatório', b: 'Campo obrigatório' } });
+
+      expect(toastService.error).toHaveBeenCalledExactlyOnceWith('Campo obrigatório');
+    });
+
+    it.each([{}, null, undefined])('usa a mensagem do corpo quando errors é %s', (errors) => {
+      responder400({ message: 'Fórmula inválida', errors });
+
+      expect(toastService.error).toHaveBeenCalledExactlyOnceWith('Fórmula inválida');
     });
   });
 

@@ -1,13 +1,22 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
-import { inject } from '@angular/core';
+import { Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
+import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+
+/** Junta as mensagens dos campos (`errors`) da resposta 400, sem repetir. */
+function mensagensDosCampos(error: HttpErrorResponse): string | null {
+  const errors = error.error?.errors as Record<string, string> | null | undefined;
+  const mensagens = [...new Set(Object.values(errors ?? {}))].filter(Boolean);
+  return mensagens.length ? mensagens.join('; ') : null;
+}
 
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const toast = inject(ToastService);
+  const injector = inject(Injector);
 
   const skip = req.context.get(SKIP_ERROR_INTERCEPTOR);
 
@@ -19,20 +28,25 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
       switch (error.status) {
         case 401:
+          // Durante uma navegação, o destino é a tela pedida, e não a que ainda está aberta.
+          // O AuthService só é buscado aqui: ele também usa o HttpClient.
+          injector.get(AuthService).expirarSessao(router.currentNavigation()?.extractedUrl.toString() ?? router.url);
           toast.info('Sua sessão expirou. Faça login novamente.');
           router.navigate(['/login']);
           break;
         case 403:
-          router.navigate(['/unauthorized']);
+          // Quem decide sair da tela são os guards: a chamada negada pode ser secundária.
+          toast.error(error.error?.message ?? 'Você não tem permissão para fazer isso.');
           break;
         case 0:
           toast.error('Sem conexão com o servidor. Verifique sua internet.');
           break;
         case 404:
-          toast.warning('Recurso não encontrado.');
+          toast.warning(error.error?.message ?? 'Recurso não encontrado.');
           break;
         default: {
-          const message = error.error?.message
+          const message = (error.status === 400 ? mensagensDosCampos(error) : null)
+            ?? error.error?.message
             ?? error.error?.error
             ?? `Erro ${error.status}: ${error.statusText || 'Erro inesperado'}`;
           toast.error(message);

@@ -1,10 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { JogoBusinessService } from './jogo-business.service';
 import { JogosStore } from '@core/stores/jogos.store';
 import { JogosApiService } from '@core/services/api/jogos-api.service';
+import { AuthService, UserInfo } from '@services/auth.service';
+import { CurrentGameService } from '@core/services/current-game.service';
 import { JogoResumo, Jogo } from '@core/models/jogo.model';
 import { CreateJogoDto, UpdateJogoDto } from '@core/models/dtos/jogo.dto';
 
@@ -79,10 +81,24 @@ describe('JogoBusinessService', () => {
   let jogosStoreMock: ReturnType<typeof criarJogosStoreMock>;
   let jogosApiMock: { [key: string]: ReturnType<typeof vi.fn> };
 
-  function configurarTestBed(jogosIniciais: JogoResumo[] = []) {
+  let authMock: { currentUser: () => UserInfo | null; setCurrentUser: ReturnType<typeof vi.fn>; getUserInfo: ReturnType<typeof vi.fn> };
+  let jogoAtualMock: { currentGameId: ReturnType<typeof vi.fn>; selectGame: ReturnType<typeof vi.fn>; clearGame: ReturnType<typeof vi.fn>; reconcileSelection: ReturnType<typeof vi.fn> };
+
+  function configurarTestBed(jogosIniciais: JogoResumo[] = [], usuario: UserInfo | null = null) {
+    authMock = {
+      currentUser: () => usuario,
+      setCurrentUser: vi.fn((u: UserInfo) => (usuario = u)),
+      getUserInfo: vi.fn().mockReturnValue(of(usuario)),
+    };
+    jogoAtualMock = {
+      currentGameId: vi.fn().mockReturnValue(null),
+      selectGame: vi.fn(),
+      clearGame: vi.fn(),
+      reconcileSelection: vi.fn(),
+    };
     jogosStoreMock = criarJogosStoreMock(jogosIniciais);
     jogosApiMock = {
-      listJogos: vi.fn(),
+      listJogos: vi.fn().mockReturnValue(of(jogosIniciais)),
       listMeusJogos: vi.fn(),
       getJogo: vi.fn(),
       createJogo: vi.fn(),
@@ -105,6 +121,8 @@ describe('JogoBusinessService', () => {
         JogoBusinessService,
         { provide: JogosStore, useValue: jogosStoreMock },
         { provide: JogosApiService, useValue: jogosApiMock },
+        { provide: AuthService, useValue: authMock },
+        { provide: CurrentGameService, useValue: jogoAtualMock },
       ],
     });
 
@@ -279,6 +297,83 @@ describe('JogoBusinessService', () => {
       service.deleteJogo(1).subscribe();
 
       expect(jogosStoreMock.removeJogo).toHaveBeenCalledWith(1);
+    });
+  });
+
+  // ============================================================
+  // Sincronia com o usuário e o jogo atual
+  // ============================================================
+
+  describe('depois de criar, editar ou excluir', () => {
+    const mestre: UserInfo = {
+      nome: 'Mestre', email: 'm@test.com', role: 'MESTRE',
+      jogos: [{ jogoId: 1, jogoNome: 'Campanha dos Heróis', roles: ['MESTRE'], statusParticipacao: 'APROVADO' }],
+    };
+
+    it('criar recarrega a lista e o usuário, e o jogo criado vira o atual', () => {
+      configurarTestBed();
+      jogosApiMock['createJogo'].mockReturnValue(of(jogoDetalheStub));
+
+      service.createJogo({ nome: 'Nova' }).subscribe();
+
+      expect(jogosApiMock['listJogos']).toHaveBeenCalledTimes(1);
+      expect(authMock.getUserInfo).toHaveBeenCalledTimes(1);
+      expect(jogoAtualMock.selectGame).toHaveBeenCalledExactlyOnceWith(1);
+    });
+
+    it('editar recarrega a lista e o usuário, sem trocar o jogo atual', () => {
+      configurarTestBed();
+      jogosApiMock['updateJogo'].mockReturnValue(of(jogoDetalheStub));
+
+      service.updateJogo(1, { nome: 'Outro' }).subscribe();
+
+      expect(jogosApiMock['listJogos']).toHaveBeenCalledTimes(1);
+      expect(authMock.getUserInfo).toHaveBeenCalledTimes(1);
+      expect(jogoAtualMock.selectGame).not.toHaveBeenCalled();
+    });
+
+    it('falha ao recarregar não transforma a gravação em erro', () => {
+      configurarTestBed();
+      jogosApiMock['createJogo'].mockReturnValue(of(jogoDetalheStub));
+      jogosApiMock['listJogos'].mockReturnValue(throwError(() => new Error('rede')));
+      authMock.getUserInfo.mockReturnValue(throwError(() => new Error('rede')));
+      const emitidos: Jogo[] = [];
+
+      service.createJogo({ nome: 'Nova' }).subscribe(j => emitidos.push(j));
+
+      expect(emitidos).toEqual([jogoDetalheStub]);
+      expect(jogoAtualMock.selectGame).toHaveBeenCalledWith(1);
+    });
+
+    it('excluir o jogo atual limpa a seleção', () => {
+      configurarTestBed([jogoResumoStub], mestre);
+      jogoAtualMock.currentGameId.mockReturnValue(1);
+      jogosApiMock['deleteJogo'].mockReturnValue(of(undefined));
+
+      service.deleteJogo(1).subscribe();
+
+      expect(jogoAtualMock.clearGame).toHaveBeenCalledTimes(1);
+      expect(jogoAtualMock.reconcileSelection).toHaveBeenCalled();
+    });
+
+    it('excluir outro jogo mantém a seleção', () => {
+      configurarTestBed([jogoResumoStub], mestre);
+      jogoAtualMock.currentGameId.mockReturnValue(2);
+      jogosApiMock['deleteJogo'].mockReturnValue(of(undefined));
+
+      service.deleteJogo(1).subscribe();
+
+      expect(jogoAtualMock.clearGame).not.toHaveBeenCalled();
+    });
+
+    it('o jogo excluído sai do contexto mesmo se o back falhar ou ainda o listar', () => {
+      configurarTestBed([jogoResumoStub], mestre);
+      jogosApiMock['deleteJogo'].mockReturnValue(of(undefined));
+      authMock.getUserInfo.mockReturnValue(throwError(() => new Error('500')));
+
+      service.deleteJogo(1).subscribe();
+
+      expect(authMock.currentUser()?.jogos).toEqual([]);
     });
   });
 });

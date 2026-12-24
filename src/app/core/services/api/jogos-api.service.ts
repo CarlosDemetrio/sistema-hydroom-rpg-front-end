@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import {
@@ -11,6 +11,7 @@ import {
 } from '@core/models/jogo.model';
 import { Participante, StatusParticipante } from '@core/models/participante.model';
 import { CreateJogoDto, UpdateJogoDto, DuplicarJogoDto } from '@core/models/dtos/jogo.dto';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
 
 /**
@@ -160,10 +161,12 @@ export class JogosApiService {
    * GET /api/v1/jogos/{jogoId}/participantes/meu-status
    * Retorna a participação do usuário autenticado neste jogo.
    * Retorna null quando o usuário não tem nenhuma participação (404).
+   * Fora do toast global: quem chama trata o erro.
    */
   meuStatusParticipacao(jogoId: number): Observable<Participante | null> {
     return this.http.get<Participante>(
-      `${this.baseUrl}/${jogoId}/participantes/meu-status`
+      `${this.baseUrl}/${jogoId}/participantes/meu-status`,
+      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) }
     ).pipe(
       catchError((err: HttpErrorResponse) => {
         if (err.status === 404) return of(null);
