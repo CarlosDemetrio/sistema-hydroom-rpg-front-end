@@ -1290,7 +1290,8 @@ export class FichaWizardComponent implements OnInit {
     chave: (item: T) => number,
   ): void {
     const bases = this.aRecuperar?.[campo];
-    if (!bases) return;
+    // Lista vazia é parte desligada no servidor: o guardado espera ela voltar
+    if (!bases || !lista.itens().length) return;
     const { valor, conflito } = reporMudancas(
       porChave(lista.itens(), chave),
       bases,

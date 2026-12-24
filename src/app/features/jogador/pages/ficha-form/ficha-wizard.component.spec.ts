@@ -1113,6 +1113,7 @@ describe('Casca da criação de personagem', () => {
       expect(toast.warning).toHaveBeenCalledExactlyOnceWith(SEM);
       expect(c.aptidoes.itens()[0].base).toBe(5);
       expect(api.atualizarAptidoes).not.toHaveBeenCalled();
+      expect(JSON.parse(sessionStorage.getItem('CRIACAO_RASCUNHO:10:false:7')!).aptidoes).toEqual({ 9: 5 });
 
       desligadas.set([]);
       TestBed.tick();
@@ -1138,5 +1139,36 @@ describe('Casca da criação de personagem', () => {
       expect(toast.warning).toHaveBeenCalledExactlyOnceWith(SEM);
     });
 
+    const guardarAptidao = () => {
+      const { c } = montar({ id: '7' });
+      c.irPara(3);
+      marcarAptidao(c);
+      TestBed.resetTestingModule();
+    };
+
+    it('recarregar com a parte desligada guarda os pontos para quando ela voltar', () => {
+      guardarAptidao();
+
+      const { c, desligadas } = montar({ id: '7', desligadas: ['APTIDOES'] });
+      expect(c.passo()).toBe(4);
+      desligadas.set([]);
+      TestBed.tick();
+      c.irPara(3);
+
+      expect(c.aptidoes.itens()[0].base).toBe(5);
+    });
+
+    it('o servidor já desligou e o aparelho ainda não sabe: a lista vazia não consome o guardado', () => {
+      guardarAptidao();
+
+      const { c, desligadas, toast } = montar({ id: '7', api: { getAptidoes: vi.fn(() => of([])) } });
+      expect(c.passo()).toBe(3);
+      desligadas.set(['APTIDOES']);
+      TestBed.tick();
+
+      expect(c.passo()).toBe(4);
+      expect(JSON.parse(sessionStorage.getItem('CRIACAO_RASCUNHO:10:false:7')!).aptidoes).toEqual({ 9: 5 });
+      expect(toast.info).toHaveBeenCalledExactlyOnceWith('Recuperamos o que você tinha preenchido');
+    });
   });
 });
