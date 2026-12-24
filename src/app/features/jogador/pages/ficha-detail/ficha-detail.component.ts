@@ -225,6 +225,11 @@ const SECOES_DO_DIARIO = [
                       />
                       @if (loadingAtributos()) {
                         <div class="p-3"><p-skeleton height="10rem" /></div>
+                      } @else if (erroAtributos() && !atributos().length) {
+                        <div role="alert" class="p-3">
+                          <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar os atributos"
+                            description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
+                        </div>
                       } @else {
                         <app-ficha-atributos-tab
                           [atributos]="atributos()"
@@ -235,6 +240,11 @@ const SECOES_DO_DIARIO = [
                       }
                       @if (loadingAptidoes()) {
                         <div class="p-3"><p-skeleton height="10rem" /></div>
+                      } @else if (erroAptidoes() && !aptidoes().length) {
+                        <div role="alert" class="p-3">
+                          <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar as aptidões"
+                            description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
+                        </div>
                       } @else {
                         <app-ficha-aptidoes-tab [aptidoes]="aptidoes()" />
                       }
@@ -563,6 +573,8 @@ export class FichaDetailComponent implements OnInit {
   protected loadingAtributos = signal(false);
   protected loadingAptidoes = signal(false);
   protected erro = signal<'sem-acesso' | 'falha' | null>(null);
+  protected erroAtributos = signal(false);
+  protected erroAptidoes = signal(false);
   protected abaAtiva = signal<Aba>('sessao');
   /** Abas já abertas: só elas existem e só elas pedem dados */
   protected visitadas = signal<ReadonlySet<Aba>>(new Set());
@@ -778,7 +790,9 @@ export class FichaDetailComponent implements OnInit {
     this.router.navigate([], { relativeTo: this.route, queryParams: { aba }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
-  private carregarListas(id: number): void {
+  protected carregarListas(id: number): void {
+    this.erroAtributos.set(false);
+    this.erroAptidoes.set(false);
     this.loadingAtributos.set(this.atributos().length === 0);
     this.fichaBusinessService.loadAtributos(id).subscribe({
       next: (atributos) => {
@@ -786,7 +800,11 @@ export class FichaDetailComponent implements OnInit {
         this.atributos.set(atributos);
         this.loadingAtributos.set(false);
       },
-      error: () => this.loadingAtributos.set(false),
+      error: () => {
+        if (id !== this.fichaId()) return;
+        this.erroAtributos.set(true);
+        this.loadingAtributos.set(false);
+      },
     });
     this.loadingAptidoes.set(this.aptidoes().length === 0);
     this.fichaBusinessService.loadAptidoes(id).subscribe({
@@ -795,7 +813,11 @@ export class FichaDetailComponent implements OnInit {
         this.aptidoes.set(aptidoes);
         this.loadingAptidoes.set(false);
       },
-      error: () => this.loadingAptidoes.set(false),
+      error: () => {
+        if (id !== this.fichaId()) return;
+        this.erroAptidoes.set(true);
+        this.loadingAptidoes.set(false);
+      },
     });
   }
 

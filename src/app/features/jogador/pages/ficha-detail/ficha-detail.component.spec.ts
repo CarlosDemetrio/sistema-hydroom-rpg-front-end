@@ -8,7 +8,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { vi } from 'vitest';
 
@@ -282,6 +282,39 @@ describe('FichaDetailComponent', () => {
       const t = montar({ mestreEm: [10], ficha: { isNpc: true } });
       t.tela['onVisibilidadeAtualizada'](update);
       expect(t.tela['versaoVisibilidade']()).toBe(0);
+    });
+  });
+
+  describe('falha ao ler atributos e aptidões', () => {
+    const falha = () => throwError(() => ({ status: 500 }));
+
+    it('marca o erro, e tentar de novo limpa', () => {
+      const t = montar();
+      t.atributos.mockReturnValueOnce(falha() as never);
+      t.aptidoes.mockReturnValueOnce(falha() as never);
+      t.tela['onTabChange']('ficha');
+      expect(t.tela['erroAtributos']()).toBe(true);
+      expect(t.tela['erroAptidoes']()).toBe(true);
+      expect(t.tela['loadingAtributos']()).toBe(false);
+      t.tela['carregarListas'](1);
+      expect(t.tela['erroAtributos']()).toBe(false);
+      expect(t.tela['erroAptidoes']()).toBe(false);
+    });
+
+    it('erro atrasado da ficha anterior não mexe na atual', () => {
+      const t = montar();
+      const atributos = new Subject<never>();
+      const aptidoes = new Subject<never>();
+      t.atributos.mockReturnValueOnce(atributos);
+      t.aptidoes.mockReturnValueOnce(aptidoes);
+      t.tela['onTabChange']('ficha');
+      t.tela['fichaId'].set(99);
+      atributos.error({ status: 500 });
+      aptidoes.error({ status: 500 });
+      expect(t.tela['erroAtributos']()).toBe(false);
+      expect(t.tela['erroAptidoes']()).toBe(false);
+      expect(t.tela['loadingAtributos']()).toBe(true);
+      expect(t.tela['loadingAptidoes']()).toBe(true);
     });
   });
 
