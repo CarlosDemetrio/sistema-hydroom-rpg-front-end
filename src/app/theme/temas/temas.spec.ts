@@ -32,6 +32,15 @@ describe.each(TEMAS.map((t) => [t.nome, t] as const))('Tema %s', (_nome, tema) =
     };
   });
 
+  it('a cor da barra do navegador é a da faixa', () => {
+    expect([app('--app-faixa', 'light'), app('--app-faixa', 'dark')]).toEqual([tema.barra, tema.barra]);
+  });
+
+  it('o emblema com runa não depende da fonte do aparelho', () => {
+    const titulo = /--app-fonte-titulo:([^;]+);/.exec(preset.css())?.[1] ?? '';
+    expect(titulo.includes('Noto Sans Runic')).toBe(tema.id === 'runa');
+  });
+
   it.each(['light', 'dark'] as const)('%s: texto a 4,5:1 na faixa, na ação, nas etiquetas e nas barras', (modo) => {
     const { primary } = preset.semantic.colorScheme[modo];
     const cartao = modo === 'light' ? '#FFFFFF' : preset.semantic.colorScheme.dark.surface[900];

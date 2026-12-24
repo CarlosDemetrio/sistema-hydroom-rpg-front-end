@@ -168,8 +168,19 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
       </div>
     </p-toolbar>
 
-    @if (aparenciaAberta()) {
-      <app-aparencia (fechar)="aparenciaAberta.set(false)" />
+    <!-- A gaveta vem num pedaço à parte, adiantado quando o navegador fica livre -->
+    @defer (when aparenciaAberta(); prefetch on idle) {
+      @if (aparenciaAberta()) {
+        <app-aparencia (fechar)="aparenciaAberta.set(false)" />
+      }
+    } @loading {
+      <div role="status" class="fixed top-0 right-0 mt-7 mr-3 z-5 surface-card shadow-4 border-round p-3">
+        <i class="pi pi-spin pi-spinner mr-2" aria-hidden="true"></i>Abrindo Aparência
+      </div>
+    } @error {
+      <div role="status" class="fixed top-0 right-0 mt-7 mr-3 z-5 surface-card shadow-4 border-round p-3">
+        Não deu para abrir Aparência. Recarregue a página.
+      </div>
     }
 
     @if (guiaAqui()) {

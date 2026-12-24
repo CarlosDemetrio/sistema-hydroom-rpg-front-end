@@ -1,15 +1,19 @@
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 
 import { desenhos, DESENHOS_ESCAMA } from '@shared/components/tema/desenhos';
-import { ThemeService } from './theme.service';
+import { TEMA_PADRAO, temaPorId } from '../theme/temas';
+import { TEMA_ABERTURA, temaDaAbertura, ThemeService } from './theme.service';
 
 describe('ThemeService: tema e aparência', () => {
   const escuro = () => document.documentElement.classList.contains('app-dark');
 
+  /** Como o main.ts: baixa o tema guardado e só então sobe o app. */
   async function novo(): Promise<ThemeService> {
+    const { id } = await temaDaAbertura();
     TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: TEMA_ABERTURA, useValue: id }] });
     const servico = TestBed.inject(ThemeService);
-    await servico.iniciar();
     TestBed.tick();
     return servico;
   }
@@ -67,14 +71,36 @@ describe('ThemeService: tema e aparência', () => {
     window.matchMedia = antes;
   });
 
-  it('a cor do navegador acompanha o tema e o modo', async () => {
+  it.each([
+    ['trava', () => new Promise<never>(() => undefined)],
+    ['falha', () => Promise.reject(new TypeError('Failed to fetch dynamically imported module'))],
+  ])('se o tema guardado %s na abertura, abre em Escama sem esquecer a escolha', async (_caso, carregar) => {
+    localStorage.setItem('app-tema', 'runa');
+    const espiao = vi.spyOn(temaPorId('runa'), 'carregar').mockImplementation(carregar);
+
+    const tema = await temaDaAbertura(10);
+
+    expect(tema.id).toBe('escama');
+    expect(tema.preset).toBe(TEMA_PADRAO.preset);
+    expect(localStorage.getItem('app-tema')).toBe('runa');
+    espiao.mockRestore();
+  });
+
+  it('a cor do navegador é a da faixa de cada tema, no claro e no escuro', async () => {
     document.head.insertAdjacentHTML('beforeend', '<meta name="theme-color" content="#000000">');
     const servico = await novo();
 
     await servico.escolherTema('runa');
     TestBed.tick();
 
-    expect(document.querySelector('meta[name="theme-color"]')!.getAttribute('content')).toBe('#151712');
+    const cor = () => document.querySelector('meta[name="theme-color"]')!.getAttribute('content');
+    expect(cor()).toBe('#23261F');
+    servico.escolherAparencia('claro');
+    TestBed.tick();
+    expect(cor()).toBe('#23261F');
+    await servico.escolherTema('animus');
+    TestBed.tick();
+    expect(cor()).toBe('#38184F');
     document.querySelector('meta[name="theme-color"]')!.remove();
   });
 });

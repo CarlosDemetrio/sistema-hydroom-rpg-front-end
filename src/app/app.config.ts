@@ -6,7 +6,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { providePrimeNG } from 'primeng/config';
 import { Translation } from 'primeng/api';
 import { TEMA_PADRAO } from './theme/temas';
-import { escuroGuardado, ThemeService } from './services/theme.service';
+import { escuroGuardado, TEMA_ABERTURA, TemaDeAbertura } from './services/theme.service';
 
 import { routes } from './app.routes';
 import { OPCOES_DO_ROTEADOR } from './roteador.config';
@@ -156,7 +156,8 @@ if (typeof document !== 'undefined') {
   document.documentElement.classList.toggle('app-dark', escuroGuardado());
 }
 
-export const appConfig: ApplicationConfig = {
+/** `tema` é o que o main.ts baixou: o PrimeNG já nasce com ele, sem piscar o padrão. */
+export const configurarApp = (tema: TemaDeAbertura = TEMA_PADRAO): ApplicationConfig => ({
   providers: [
     { provide: LOCALE_ID, useValue: 'pt-BR' },
     provideRouter(
@@ -181,7 +182,7 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => inject(InstalarService).iniciar()),
     providePrimeNG({
       theme: {
-        preset: TEMA_PADRAO.preset,
+        preset: tema.preset,
         options: {
           // Selector usado para ativar dark mode — deve coincidir com o que o ThemeService usa
           darkModeSelector: '.app-dark',
@@ -194,8 +195,9 @@ export const appConfig: ApplicationConfig = {
       // Sem isto a lista abre dentro do cartão e sai cortada pela borda dele
       overlayAppendTo: 'body'
     }),
-    // Depois do PrimeNG: o tema guardado entra antes da primeira tela, sem piscar o padrão
-    provideAppInitializer(() => inject(ThemeService).iniciar()),
+    { provide: TEMA_ABERTURA, useValue: tema.id },
     MessageService
   ]
-};
+});
+
+export const appConfig = configurarApp();

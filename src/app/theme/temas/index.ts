@@ -14,8 +14,8 @@ export interface Tema {
   id: TemaId;
   nome: string;
   amostra: { forma: string; fundo: string; traco: string };
-  /** --app-fundo em cada modo, para o theme-color. */
-  fundo: { claro: string; escuro: string };
+  /** --app-faixa (igual no claro e no escuro): a barra do sistema acompanha o cabeçalho. */
+  barra: string;
   carregar(): Promise<TemaCarregado>;
 }
 
@@ -23,19 +23,19 @@ export const TEMAS: readonly Tema[] = [
   {
     id: 'escama', nome: 'Escama',
     amostra: { forma: DESENHOS_ESCAMA.forma, fundo: '#114534', traco: '#F19B64' },
-    fundo: { claro: '#E4ECE7', escuro: '#0B1914' },
+    barra: '#114534',
     carregar: async () => ({ preset: ESCAMA_PRESET, desenhos: DESENHOS_ESCAMA }),
   },
   {
     id: 'runa', nome: 'Runa',
     amostra: { forma: 'M10 2h44l8 8v44l-8 8H10l-8-8V10z', fundo: '#23261F', traco: '#CBD546' },
-    fundo: { claro: '#E9EBE4', escuro: '#151712' },
+    barra: '#23261F',
     carregar: () => import('./runa').then((t) => ({ preset: t.RUNA_PRESET, desenhos: t.DESENHOS_RUNA })),
   },
   {
     id: 'animus', nome: 'Animus',
     amostra: { forma: 'M32 2a30 30 0 1 1 0 60a30 30 0 1 1 0-60z', fundo: '#38184F', traco: '#F0C987' },
-    fundo: { claro: '#ECE6EF', escuro: '#170E1D' },
+    barra: '#38184F',
     carregar: () => import('./animus').then((t) => ({ preset: t.ANIMUS_PRESET, desenhos: t.DESENHOS_ANIMUS })),
   },
 ];

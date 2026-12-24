@@ -1,11 +1,12 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, inject, Output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, inject, Output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MessageService } from 'primeng/api';
 import { DrawerModule } from 'primeng/drawer';
 import { RadioButtonModule } from 'primeng/radiobutton';
 import { SelectButtonModule } from 'primeng/selectbutton';
 
 import { Aparencia, ThemeService } from '@services/theme.service';
-import { TEMAS } from '../../../theme/temas';
+import { TEMAS, TemaId } from '../../../theme/temas';
 
 /** Claro, escuro ou igual ao aparelho, e o tema. Vale na hora. Gaveta embaixo no celular. */
 @Component({
@@ -52,8 +53,8 @@ import { TEMAS } from '../../../theme/temas';
                 name="tema"
                 [inputId]="'tema-' + opcao.id"
                 [value]="opcao.id"
-                [ngModel]="tema.temaId()"
-                (onClick)="tema.escolherTema(opcao.id)"
+                [ngModel]="marcado()"
+                (onClick)="escolher(opcao.id)"
               />
             </label>
           }
@@ -66,11 +67,23 @@ export class AparenciaComponent {
   @Output() fechar = new EventEmitter<void>();
 
   protected readonly tema = inject(ThemeService);
+  private readonly avisos = inject(MessageService);
   protected readonly temas = TEMAS;
+  /** A marca segue o toque; se o tema não vier, volta para o que está na tela. */
+  protected readonly marcado = signal(this.tema.temaId());
   protected readonly celular = window.matchMedia?.('(max-width: 767px)').matches ?? false;
   protected readonly aparencias: { nome: string; valor: Aparencia }[] = [
     { nome: 'Claro', valor: 'claro' },
     { nome: 'Escuro', valor: 'escuro' },
     { nome: 'Aparelho', valor: 'aparelho' },
   ];
+
+  protected async escolher(id: TemaId): Promise<void> {
+    this.marcado.set(id);
+    const baixou = await this.tema.escolherTema(id);
+    if (!baixou) {
+      this.avisos.add({ severity: 'error', summary: 'Aparência', detail: 'Não deu para baixar o tema. Recarregue a página.' });
+    }
+    this.marcado.set(this.tema.temaId());
+  }
 }

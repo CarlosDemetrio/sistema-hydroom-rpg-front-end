@@ -8,7 +8,7 @@ const CSS = `
 @font-face { font-family: 'Fira Sans'; font-weight: 600 900; font-display: swap; src: url('/fontes/fira-sans-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Noto Sans Runic'; font-weight: 400; font-display: swap; src: url('/fontes/noto-sans-runic-runic-400-normal.woff2') format('woff2'); }
 :root {
-  --app-fonte-titulo: 'Grenze', Georgia, serif; --app-peso-titulo: 700; --app-fonte: 'Fira Sans', system-ui, sans-serif;
+  --app-fonte-titulo: 'Grenze', 'Noto Sans Runic', Georgia, serif; --app-peso-titulo: 700; --app-fonte: 'Fira Sans', system-ui, sans-serif;
   --app-faixa: #23261F; --app-faixa-texto: #F4F5F0; --app-faixa-apoio: #B7BCAB; --app-traco: #CBD546;
   --app-ja-veio: #33372E; --app-pontos: #848F1B; --app-perda: #A8321F; --app-vida: #A8321F; --app-essencia: #6A4BA8;
   --app-emblema: #23261F; --app-ornamento: #B3B7A9; --app-fundo: #E9EBE4;
