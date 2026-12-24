@@ -1075,4 +1075,48 @@ describe('NpcsComponent', () => {
       expect(navigate).toHaveBeenCalledWith(['/login']);
     });
   });
+
+  describe('"Tentar novamente" com dificuldade escolhida', () => {
+    const falhaUmaVez = (depois: unknown) => vi.fn()
+      .mockReturnValueOnce(throwError(() => new Error('HTTP 500')))
+      .mockReturnValue(of(depois));
+
+    function escolher(comp: NpcsComponent) {
+      comp.abrirDrawer();
+      comp.form.controls['dificuldadeId'].setValue(dificuldadeFisicaMock.id);
+      comp.form.controls['dificuldadeId'].markAsDirty();
+      comp.onDificuldadeChange(dificuldadeFisicaMock.id);
+    }
+
+    it('quando falhou outra lista, os atributos continuam os da dificuldade', async () => {
+      const { fixture } = await renderNpcsComponent({
+        configApiServiceOverride: { listPresencas: falhaUmaVez(presencasMock) },
+      });
+      const comp = fixture.componentInstance;
+      escolher(comp);
+      comp.form.controls['atributo_102'].setValue(9);
+      comp.form.controls['atributo_102'].markAsDirty();
+
+      comp.carregarDificuldadesEAtributos();
+
+      expect(comp.form.getRawValue()).toEqual(expect.objectContaining({
+        atributo_101: 5, atributo_102: 9, atributo_103: 2,
+      }));
+    });
+
+    it('quando falhou a própria lista de atributos, eles chegam com a dificuldade', async () => {
+      const { fixture } = await renderNpcsComponent({
+        configApiServiceOverride: { listAtributos: falhaUmaVez(atributosMock) },
+      });
+      const comp = fixture.componentInstance;
+      escolher(comp);
+
+      comp.carregarDificuldadesEAtributos();
+
+      expect(comp.form.getRawValue()).toEqual(expect.objectContaining({
+        atributo_101: 5, atributo_102: 4, atributo_103: 2,
+      }));
+      expect(comp.dificuldadeSelecionada()?.id).toBe(dificuldadeFisicaMock.id);
+    });
+  });
 });

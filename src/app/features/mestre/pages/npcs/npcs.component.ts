@@ -757,6 +757,18 @@ export class NpcsComponent implements OnInit {
       if (!controle.dirty) controle.setValue(valor);
     }
     this.onRacaChange();
+    this.reaplicarDificuldade();
+  }
+
+  /** Os valores do modelo entram sem marcar o campo, e os padrões acabaram de cobri-los */
+  private reaplicarDificuldade(): void {
+    const id = this.form.controls['dificuldadeId'].value;
+    const dificuldade = this.dificuldades().find((d) => d.id === id) ?? null;
+    this.dificuldadeSelecionada.set(dificuldade);
+    for (const valor of dificuldade?.valoresAtributo ?? []) {
+      const controle = this.form.controls[`atributo_${valor.atributoId}`];
+      if (controle && !controle.dirty) controle.setValue(valor.valorBase);
+    }
   }
 
   irPara(evento: Event, rota: string): void {
