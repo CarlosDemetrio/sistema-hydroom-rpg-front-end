@@ -1,3 +1,4 @@
+import { Component, computed, signal } from '@angular/core';
 import { render } from '@testing-library/angular';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -7,6 +8,7 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
   registrarInputs,
+  registrarOutputs,
   setInput,
 } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { EfeitosEscolhaComponent } from '../efeitos-escolha/efeitos-escolha.component';
@@ -15,6 +17,22 @@ import { StepIdentificacaoComponent } from './step-identificacao.component';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarInputs(EfeitosEscolhaComponent, ['raca', 'classe', 'nivelFicha']);
+registrarInputs(StepIdentificacaoComponent, [
+  'jogoId',
+  'generos',
+  'racas',
+  'classesFiltradas',
+  'indoles',
+  'presencas',
+  'isMestre',
+  'dadosIniciais',
+  'aplicarPadroes',
+  'carregando',
+  'erroCarga',
+  'npcTravado',
+  'nivelFicha',
+]);
+registrarOutputs(StepIdentificacaoComponent, ['formChanged', 'racaSelecionada', 'recarregar']);
 
 const item = (id: number, nome: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -262,5 +280,76 @@ describe('StepIdentificacaoComponent', () => {
       expect(t.texto()).toContain('não dá mais para trocar');
       expect((t.container.querySelector('#isNpc') as HTMLInputElement).disabled).toBe(true);
     });
+  });
+});
+
+/** Liga o passo como o assistente faz: devolve os dados e filtra as classes pela raça */
+@Component({
+  standalone: true,
+  imports: [StepIdentificacaoComponent],
+  template: `
+    <app-step-identificacao
+      [jogoId]="1"
+      [generos]="lista"
+      [racas]="racas"
+      [classesFiltradas]="filtradas()"
+      [indoles]="lista"
+      [presencas]="lista"
+      [aplicarPadroes]="true"
+      [dadosIniciais]="form()"
+      (formChanged)="form.set($event); emissoes = emissoes + 1"
+      (racaSelecionada)="racaId.set($event)"
+    />
+  `,
+})
+class PaiComponent {
+  readonly lista = [item(1, 'Único')];
+  readonly racas = racas;
+  readonly form = signal<FormPasso1>({ ...vazio, isNpc: true });
+  readonly racaId = signal<number | null>(null);
+  emissoes = 0;
+  readonly filtradas = computed(() => {
+    const ids = racas.find((r) => r.id === this.racaId())?.['classesPermitidas'] as
+      | { classeId: number }[]
+      | undefined;
+    return ids?.length ? classes.filter((c) => ids.some((p) => p.classeId === c.id)) : classes;
+  });
+}
+
+describe('StepIdentificacaoComponent ligado ao assistente', () => {
+  it('preenche o NPC, troca a classe junto com a raça e para de emitir', async () => {
+    const vazia = vi.fn(() => of([]));
+    const r = await render(PaiComponent, {
+      providers: [
+        provideRouter([]),
+        {
+          provide: ConfigApiService,
+          useValue: {
+            listRacaPontosConfig: vazia,
+            listRacaVantagensPreDefinidas: vazia,
+            listClassePontosConfig: vazia,
+            listClasseVantagensPreDefinidas: vazia,
+          },
+        },
+      ],
+    });
+    const assentar = async () => {
+      for (let i = 0; i < 4; i++) {
+        r.fixture.detectChanges();
+        await r.fixture.whenStable();
+      }
+    };
+    await assentar();
+    const pai = r.fixture.componentInstance;
+    expect(pai.form()).toMatchObject({ racaId: 1, classeId: 1, generoId: 1 });
+
+    const passo = r.fixture.debugElement.children[0].componentInstance as StepIdentificacaoComponent;
+    passo.onRacaChange(2);
+    await assentar();
+
+    expect(pai.form()).toMatchObject({ racaId: 2, classeId: 3 });
+    const depois = pai.emissoes;
+    await assentar();
+    expect(pai.emissoes).toBe(depois);
   });
 });
