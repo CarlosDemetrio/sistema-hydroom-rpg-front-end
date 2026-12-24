@@ -101,10 +101,10 @@ describe('JogosDisponiveisComponent', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: poucoMovimento && query === '(prefers-reduced-motion: reduce)',
       media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
     }));
   });
 
