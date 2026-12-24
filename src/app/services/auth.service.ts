@@ -31,6 +31,36 @@ interface DestinoGuardado {
 }
 
 const CHAVE_DESTINO = 'REDIRECT_URL';
+/** De quem são as regras e a fila guardadas no aparelho. */
+const CHAVE_DONO = 'usuarioId';
+
+function chavesDoAparelho(): string[] {
+  try {
+    return Object.keys(localStorage).filter((c) => c.startsWith('regras:') || c.startsWith('sessao:'));
+  } catch {
+    return [];
+  }
+}
+
+function apagarDoAparelho(): void {
+  try {
+    chavesDoAparelho().forEach((c) => localStorage.removeItem(c));
+    localStorage.removeItem('currentGameId');
+  } catch {
+    // bloqueado
+  }
+}
+
+/** Antes de qualquer leitura: o que é de outra pessoa não aparece para quem entrou. */
+function conferirDono(id: number): void {
+  try {
+    const dono = localStorage.getItem(CHAVE_DONO);
+    if (dono !== null && dono !== String(id)) apagarDoAparelho();
+    localStorage.setItem(CHAVE_DONO, String(id));
+  } catch {
+    // bloqueado
+  }
+}
 
 function lerDestino(): DestinoGuardado | null {
   try {
@@ -73,6 +103,7 @@ export class AuthService {
   private http = inject(HttpClient);
 
   setCurrentUser(user: UserInfo | null) {
+    if (user?.id !== undefined) conferirDono(user.id);
     this.currentUserSignal.set(user);
     if (user) this._saiu.set(false);
     // ✅ NÃO salvar em localStorage - estado vem do backend via session cookie
@@ -138,7 +169,14 @@ export class AuthService {
     this.setCurrentUser(null);
   }
 
-  logout(): Observable<any> {
+  /** Mudanças da Sessão que o servidor ainda não recebeu. */
+  mudancasPorEnviar(): number {
+    const meu = `sessao:${this.currentUser()?.id ?? 0}:`;
+    return chavesDoAparelho().filter((c) => c.startsWith(meu) && c.includes(':acao:')).length;
+  }
+
+  /** `apagar: false` para a saída automática: é a mesma pessoa voltando. */
+  logout({ apagar = true } = {}): Observable<any> {
     const url = `${this.apiUrl}/auth/logout`;
 
     return this.http.post(url, {}, { withCredentials: true }).pipe(
@@ -146,6 +184,7 @@ export class AuthService {
       catchError((erro: HttpErrorResponse) => erro.status === 401 ? of(null) : throwError(() => erro)),
       tap(() => {
         sessionStorage.removeItem(CHAVE_DESTINO);
+        if (apagar) apagarDoAparelho();
         this.setCurrentUser(null);
         this._saiu.set(true);
       })

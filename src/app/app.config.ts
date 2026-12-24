@@ -8,6 +8,7 @@ import { Translation } from 'primeng/api';
 import { TEMA_PADRAO } from './theme/temas';
 
 import { routes } from './app.routes';
+import { clienteIdInterceptor } from '@core/services/tempo-real/cliente-id.interceptor';
 import { authInterceptor } from './interceptors/auth.interceptor';
 import { acordarInterceptor } from './interceptors/acordar.interceptor';
 import { ServidorService } from '@core/services/servidor.service';
@@ -163,7 +164,8 @@ export const appConfig: ApplicationConfig = {
         errorInterceptor,    // Error handling automático
         acordarInterceptor,  // Repete enquanto o servidor acorda (depois do erro: só avisa o final)
         authInterceptor,     // Auth (já existente)
-        reordenacaoInterceptor // Só observa: ordem recusada pelo servidor
+        reordenacaoInterceptor, // Só observa: ordem recusada pelo servidor
+        clienteIdInterceptor // Identifica a aba nos eventos de tempo real
       ])
     ),
     // Acorda o servidor já na abertura, sem segurar a tela pela resposta

@@ -1,6 +1,8 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { ToastModule } from 'primeng/toast';
+import { AuthService } from '@services/auth.service';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { ThemeService } from '@services/theme.service';
 import { AvisoAcordandoComponent } from '@shared/components/aviso-acordando/aviso-acordando.component';
 
@@ -15,5 +17,25 @@ export class App {
     // O serviço aplica o tema salvo ao nascer; sem isto, telas sem o botão de tema
     // (configurações, login) abriam sempre no escuro.
     inject(ThemeService);
+    this.ligarTempoReal();
+  }
+
+  /** Canal só com a conta ativa; sair, sessão caída ou conta pendente fecham. */
+  private ligarTempoReal(): void {
+    const auth = inject(AuthService);
+    const canal = inject(TempoRealService);
+    const quem = computed(() => {
+      const usuario = auth.currentUser();
+      return usuario && (usuario.status ?? 'ATIVO') === 'ATIVO' ? (usuario.id ?? usuario.email) : null;
+    });
+    // Aprovado, banido ou removido: os papéis de quem usa mudam
+    canal.doJogo('participantes').subscribe(() => auth.getUserInfo().subscribe({ error: () => {} }));
+    effect(() => {
+      const id = quem();
+      untracked(() => {
+        canal.desligar();
+        if (id !== null) canal.ligar();
+      });
+    });
   }
 }
