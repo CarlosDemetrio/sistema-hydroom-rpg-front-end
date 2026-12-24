@@ -441,7 +441,7 @@ interface Grupo {
             [min]="1"
             [useGrouping]="false"
             [fluid]="true"
-            [disabled]="!!enviando() || falhas().length > 0"
+            [disabled]="!!enviando() || houveFalha()"
             [ngModel]="valorXp()"
             [ngModelOptions]="{ standalone: true }"
             (ngModelChange)="valorXp.set($event)"
@@ -459,27 +459,29 @@ interface Grupo {
 
         @if (enviando(); as progresso) {
           <p class="m-0" aria-live="polite">Enviando {{ progresso.atual }} de {{ progresso.total }}…</p>
-        } @else if (falhas().length > 0) {
-          <p class="m-0" role="alert" style="color: var(--app-perda, var(--p-red-500))">
+        } @else if (houveFalha()) {
+          <p class="m-0" role="alert" [style.color]="falhas().length > 0 ? 'var(--app-perda, var(--p-red-500))' : null">
             @if (entregues() > 0) { XP entregue a {{ contar(entregues()) }}. }
-            Não foi para: {{ nomes(falhas()) }}.
+            @if (falhas().length > 0) { Não foi para: {{ nomes(falhas()) }}. }
           </p>
         }
       </form>
 
       <ng-template #footer>
         <p-button
-          [label]="falhas().length > 0 ? 'Fechar' : 'Cancelar'"
+          [label]="houveFalha() ? 'Fechar' : 'Cancelar'"
           severity="secondary"
           [text]="true"
           [disabled]="!!enviando()"
           (onClick)="fecharXp()"
         />
-        <p-button
-          [label]="falhas().length > 0 ? 'Tentar de novo' : 'Dar XP'"
-          [loading]="!!enviando()"
-          (onClick)="enviarXp()"
-        />
+        @if (!houveFalha() || falhas().length > 0 || enviando()) {
+          <p-button
+            [label]="houveFalha() ? 'Tentar de novo' : 'Dar XP'"
+            [loading]="!!enviando()"
+            (onClick)="enviarXp()"
+          />
+        }
       </ng-template>
     </p-dialog>
 
@@ -549,6 +551,8 @@ export class DashboardMestreComponent {
   protected readonly dialogoAberto = signal(false);
   protected readonly destinatarios = signal<number[]>([]);
   protected readonly falhas = signal<number[]>([]);
+  /** O lote terminou com alguém de fora: o diálogo passa a ser o do resultado */
+  protected readonly houveFalha = signal(false);
   protected readonly entregues = signal(0);
   protected readonly faltaValor = signal(false);
   protected readonly enviando = signal<{ atual: number; total: number } | null>(null);
@@ -744,6 +748,36 @@ export class DashboardMestreComponent {
 
   private mudarLinha(fichaId: number, mudanca: Linha): void {
     this.linhas.update((l) => ({ ...l, [fichaId]: { ...l[fichaId], ...mudanca } }));
+    if (mudanca.resumo) this.conferirEnvio(fichaId, mudanca.resumo);
+  }
+
+  /** Envio sem confirmação que a leitura mostra ter chegado deixa de estar pendente */
+  private conferirEnvio(fichaId: number, resumo: FichaResumo): void {
+    const pendencia = this.semConfirmacao.get(fichaId);
+    // Durante um envio quem confere é o próprio envio
+    if (this.enviando() || !pendencia || resumo.xp < pendencia.xp + pendencia.valor) return;
+
+    this.semConfirmacao.delete(fichaId);
+    this.marcarNaoEnviado(fichaId, false);
+    this.marcar(fichaId, false);
+    this.anotarNivel(fichaId, pendencia.nivel, resumo.nivel);
+    if (this.falhas().includes(fichaId)) {
+      this.falhas.update((f) => f.filter((id) => id !== fichaId));
+      this.entregues.update((n) => n + 1);
+    }
+  }
+
+  private marcarNaoEnviado(fichaId: number, marcado: boolean): void {
+    this.naoEnviados.update((n) => {
+      const novo = new Set(n);
+      if (marcado) novo.add(fichaId);
+      else novo.delete(fichaId);
+      return novo;
+    });
+  }
+
+  private anotarNivel(fichaId: number, antes: number, depois: number): void {
+    if (depois > antes) this.subiu.update((s) => ({ ...s, [fichaId]: depois }));
   }
 
   private feridos(estado: FichaEstadoCombate): Membro[] {
@@ -837,6 +871,7 @@ export class DashboardMestreComponent {
     if (this.enviando() || alvos.length === 0) return;
     this.destinatarios.set(alvos);
     this.falhas.set([]);
+    this.houveFalha.set(false);
     this.entregues.set(0);
     this.faltaValor.set(false);
     this.valorXp.set(this.ultimoXp());
@@ -855,7 +890,11 @@ export class DashboardMestreComponent {
     if (!valor || valor < 1) return;
 
     const epoca = this.epoca;
-    const alvos = this.falhas().length > 0 ? this.falhas() : this.destinatarios();
+    // Só "Tentar de novo" confere o envio anterior; uma rodada nova sempre soma
+    const repetindo = this.houveFalha();
+    const alvos = repetindo ? this.falhas() : this.destinatarios();
+    if (alvos.length === 0) return;
+    if (!repetindo) alvos.forEach((id) => this.semConfirmacao.delete(id));
     const falhas: number[] = [];
     this.guardarUltimoXp(valor);
 
@@ -871,16 +910,12 @@ export class DashboardMestreComponent {
         falhas.push(fichaId);
         this.marcar(fichaId, true);
       }
-      this.naoEnviados.update((n) => {
-        const novo = new Set(n);
-        if (entregue) novo.delete(fichaId);
-        else novo.add(fichaId);
-        return novo;
-      });
+      this.marcarNaoEnviado(fichaId, !entregue);
     }
 
     this.enviando.set(null);
     this.falhas.set(falhas);
+    this.houveFalha.set(falhas.length > 0);
     if (falhas.length === 0) {
       this.dialogoAberto.set(false);
       this.toast.success(`XP entregue a ${this.contar(this.entregues())}.`);
@@ -892,11 +927,12 @@ export class DashboardMestreComponent {
     const antes = await this.reler(fichaId);
     if (!antes || epoca !== this.epoca) return false;
 
+    // Só existe ao repetir: a rodada nova apaga as pendências antes de começar
     const anterior = this.semConfirmacao.get(fichaId);
-    const partida = anterior?.valor === valor ? anterior : { xp: antes.xp, nivel: antes.nivel, valor };
+    const partida = anterior ?? { xp: antes.xp, nivel: antes.nivel, valor };
     const chegou = (resumo: FichaResumo) => resumo.xp >= partida.xp + valor;
 
-    let depois: FichaResumo | null = anterior?.valor === valor && chegou(antes) ? antes : null;
+    let depois: FichaResumo | null = anterior && chegou(antes) ? antes : null;
     if (!depois) {
       try {
         depois = await firstValueFrom(this.fichasApi.concederXp(fichaId, valor));
@@ -915,10 +951,7 @@ export class DashboardMestreComponent {
     this.semConfirmacao.delete(fichaId);
     this.novaLeitura(fichaId);
     this.mudarLinha(fichaId, { resumo: depois, falhou: false });
-    if (depois.nivel > partida.nivel) {
-      const nivel = depois.nivel;
-      this.subiu.update((s) => ({ ...s, [fichaId]: nivel }));
-    }
+    this.anotarNivel(fichaId, partida.nivel, depois.nivel);
     return true;
   }
 

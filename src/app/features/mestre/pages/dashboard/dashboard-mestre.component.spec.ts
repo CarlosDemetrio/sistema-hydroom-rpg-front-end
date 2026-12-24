@@ -270,6 +270,48 @@ describe('DashboardMestreComponent', () => {
     expect(t.fichasApi.concederXp).toHaveBeenCalledOnce();
   });
 
+  /** Grava no servidor, mas nem a resposta nem a releitura chegam */
+  function perderResposta(t: Awaited<ReturnType<typeof montar>>) {
+    t.fichasApi.concederXp.mockImplementationOnce((id, xp) => {
+      t.somar(id, xp);
+      t.fichasApi.getFichaResumo.mockImplementationOnce(erro);
+      return erro();
+    });
+  }
+
+  it('depois de falha ambígua e diálogo fechado, uma nova rodada igual envia', async () => {
+    const t = await montar();
+    perderResposta(t);
+    await t.tocar('Dar XP a Aria');
+    await t.darXp(100);
+    await t.tocar('Fechar');
+
+    await t.tocar('Dar XP a Aria');
+    await t.darXp(100);
+
+    expect(t.fichasApi.concederXp).toHaveBeenCalledTimes(2);
+    expect(t.servidor.get(1)!.xp).toBe(1200);
+    expect(t.linha('Aria').textContent).not.toContain('XP não enviado');
+  });
+
+  it('a leitura que mostra que o XP chegou tira a marca e não deixa reenviar', async () => {
+    const t = await montar();
+    perderResposta(t);
+    await t.tocar('Dar XP a Aria');
+    await t.darXp(100);
+    expect(t.linha('Aria').textContent).toContain('XP não enviado');
+
+    t.fixture.componentInstance['atualizar']();
+    await t.assentar();
+
+    expect(t.linha('Aria').textContent).not.toContain('XP não enviado');
+    expect(t.linha('Aria').textContent).toContain('Subiu para o nível 3');
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Dar XP$/ })).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('XP entregue a 1 personagem.');
+    expect(t.fichasApi.concederXp).toHaveBeenCalledOnce();
+  });
+
   it('trava o envio enquanto ele está em curso', async () => {
     const t = await montar();
     const resposta = new Subject<FichaResumo>();
