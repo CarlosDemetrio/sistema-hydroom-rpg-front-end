@@ -33,6 +33,17 @@ describe('App — aviso (toast)', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('router-outlet')).toBeTruthy();
   });
 
+  it('aplica o tema escolhido em qualquer tela, mesmo sem o botão de tema', () => {
+    localStorage.setItem('app-theme', 'light');
+    document.documentElement.classList.add('app-dark');
+
+    TestBed.createComponent(App);
+    TestBed.tick();
+
+    expect(document.documentElement.classList.contains('app-dark')).toBe(false);
+    localStorage.removeItem('app-theme');
+  });
+
   it('abre no canto superior direito', () => {
     expect((criarToast().componentInstance as Toast).position).toBe('top-right');
   });
