@@ -1,0 +1,247 @@
+import {
+  aplicarDistribuicao,
+  arred2,
+  cabeNoTeto,
+  custoProximoNivel,
+  custoVantagem,
+  RegrasCalculo,
+  saldoDePontos,
+  SnapshotFicha,
+  valorDaFormula,
+} from './calculo-ficha';
+
+const VIG = 1;
+const SAB = 2;
+const FOR = 3;
+
+const regras: RegrasCalculo = {
+  atributoVidaId: VIG,
+  atributoEssenciaId: SAB,
+  formulasImpeto: { [VIG]: 'total/3', [SAB]: null, [FOR]: 'total*3' },
+  formulasBonus: { 10: '(FOR+VIG)/2' },
+  porcentagensMembros: { 20: 0.29, 21: 0.5 },
+};
+
+function snapshot(): SnapshotFicha {
+  const atributo = (id: number, abreviacao: string, total: number, impeto: number) => ({
+    fichaAtributoId: id + 100,
+    atributoConfigId: id,
+    nome: abreviacao,
+    abreviacao,
+    base: total,
+    nivel: 0,
+    outros: 0,
+    total,
+    impeto,
+  });
+  return {
+    fichaId: 1,
+    nivel: 2,
+    xp: 0,
+    atributos: [atributo(VIG, 'VIG', 10, 3.33), atributo(SAB, 'SAB', 7, 0), atributo(FOR, 'FOR', 6, 18)],
+    aptidoes: [{ id: 30, aptidaoConfigId: 5, aptidaoNome: 'Furtividade', base: 2, sorte: 1, classe: 1, total: 4 }],
+    // base 8 (fórmula atual) + 3 de vantagem
+    bonus: [
+      { fichaBonusId: 40, bonusConfigId: 10, nome: 'BBA', sigla: 'BBA', base: 8, vantagens: 3, classe: 0, itens: 0, gloria: 0, outros: 0, total: 11 },
+    ],
+    vida: {
+      vt: 0,
+      outros: 0,
+      vidaTotal: 100,
+      membros: [
+        { fichaVidaMembroId: 50, membroConfigId: 20, nome: 'Cabeça', vida: 29 },
+        // 50% de 100 mais 4 de vantagem
+        { fichaVidaMembroId: 51, membroConfigId: 21, nome: 'Tronco', vida: 54 },
+      ],
+    },
+    essencia: { vantagens: 0, outros: 0, total: 10 },
+    ameaca: { itens: 0, titulos: 0, renascimentos: 0, outros: 0, total: 2 },
+  };
+}
+
+const nada = { atributos: {}, aptidoes: {} };
+
+describe('arred2 e valorDaFormula', () => {
+  it('arredonda a duas casas', () => {
+    expect(arred2(10 / 3)).toBe(3.33);
+  });
+
+  it('devolve 0 quando a fórmula é vazia, ausente ou inválida', () => {
+    expect(valorDaFormula('', {})).toBe(0);
+    expect(valorDaFormula(null, {})).toBe(0);
+    expect(valorDaFormula('FOR+', { FOR: 1 })).toBe(0);
+  });
+});
+
+describe('custoVantagem', () => {
+  it('no modo TOTAL a fórmula dá o custo no nível', () => {
+    expect(custoVantagem({ formula: 'nivel*2', custoBase: 0, nivel: 3, modo: 'TOTAL' })).toBe(6);
+  });
+
+  it('no modo POR_NIVEL soma o custo de cada nível, cada um arredondado para cima', () => {
+    expect(custoVantagem({ formula: 'nivel*1.5', custoBase: 0, nivel: 3, modo: 'POR_NIVEL' })).toBe(10);
+  });
+
+  it('trata custo base ausente como 0', () => {
+    expect(custoVantagem({ formula: 'custo_base+nivel', custoBase: null, nivel: 2, modo: 'TOTAL' })).toBe(2);
+  });
+
+  it('devolve null quando não dá para calcular', () => {
+    for (const formula of ['', null, 'XYZ*2', '1/0']) {
+      expect(custoVantagem({ formula, custoBase: 0, nivel: 1, modo: 'TOTAL' })).toBeNull();
+      expect(custoVantagem({ formula, custoBase: 0, nivel: 2, modo: 'POR_NIVEL' })).toBeNull();
+    }
+  });
+});
+
+describe('saldoDePontos', () => {
+  it('desconta só a diferença entre a tela e o servidor', () => {
+    expect(saldoDePontos(5, [3, 2], [4, 4])).toBe(2);
+  });
+
+  it('diminuir devolve ponto', () => {
+    expect(saldoDePontos(0, [3, 2], [1, 2])).toBe(2);
+  });
+
+  it('não esconde saldo negativo', () => {
+    expect(saldoDePontos(-3, [5], [4])).toBe(-2);
+    expect(saldoDePontos(1, [0], [4])).toBe(-3);
+  });
+
+  it('sem limites não há saldo', () => {
+    expect(saldoDePontos(0, [0], [9], true)).toBeNull();
+  });
+});
+
+describe('cabeNoTeto', () => {
+  const valores = { base: 6, nivel: 3, adicionados: 1 };
+
+  it('a soma dos três pode chegar ao teto, não passar', () => {
+    expect(cabeNoTeto(valores, 10)).toBe(true);
+    expect(cabeNoTeto(valores, 9)).toBe(false);
+  });
+
+  it('sem limitador ou sem limites, cabe', () => {
+    expect(cabeNoTeto(valores, null)).toBe(true);
+    expect(cabeNoTeto(valores, 1, true)).toBe(true);
+  });
+});
+
+describe('custoProximoNivel', () => {
+  const vantagem = { formula: 'nivel*3', custoBase: 0, modo: 'TOTAL' as const };
+
+  it('cobra o custo do próximo nível menos o que a ficha já pagou', () => {
+    expect(custoProximoNivel({ ...vantagem, nivelAtual: 1, custoPago: 3 })).toBe(3);
+  });
+
+  it('vantagem dada de graça cobra o custo inteiro do próximo nível', () => {
+    expect(custoProximoNivel({ ...vantagem, nivelAtual: 1, custoPago: 0 })).toBe(6);
+  });
+
+  it('sem a vantagem, é o custo do nível 1', () => {
+    expect(custoProximoNivel({ ...vantagem, nivelAtual: 0, custoPago: 0 })).toBe(3);
+  });
+
+  it('no modo POR_NIVEL parte da soma dos níveis', () => {
+    expect(
+      custoProximoNivel({ ...vantagem, modo: 'POR_NIVEL', nivelAtual: 2, custoPago: 9 }),
+    ).toBe(9);
+  });
+
+  it('devolve null quando a fórmula falha', () => {
+    expect(custoProximoNivel({ ...vantagem, formula: 'XYZ', nivelAtual: 1, custoPago: 0 })).toBeNull();
+  });
+});
+
+describe('aplicarDistribuicao', () => {
+  it('sem mudança devolve o snapshot igual, sem alterar o original', () => {
+    const base = snapshot();
+    expect(aplicarDistribuicao(base, nada, regras)).toEqual(snapshot());
+    expect(base).toEqual(snapshot());
+  });
+
+  it('+1 em VIG soma 1 na vida e ajusta os membros, mantendo o bônus de cada um', () => {
+    // 29% de 103 = 29; 50% de 103 = 51, mais 4 de vantagem
+    const antes = snapshot();
+    antes.vida.vidaTotal = 103;
+    antes.vida.membros[1].vida = 55;
+    const depois = aplicarDistribuicao(
+      antes,
+      { atributos: { [VIG + 100]: { base: 11 } }, aptidoes: {} },
+      regras,
+    );
+    expect(depois.atributos[0]).toMatchObject({ base: 11, total: 11, impeto: 3.67 });
+    expect(depois.vida.vidaTotal).toBe(104);
+    expect(depois.vida.membros.map((m) => m.vida)).toEqual([30, 56]);
+  });
+
+  it('variação de nivel conta no total e a essência segue o piso da média', () => {
+    const depois = aplicarDistribuicao(
+      snapshot(),
+      { atributos: { [SAB + 100]: { nivel: 1 } }, aptidoes: {} },
+      regras,
+    );
+    // piso((10+7)/2)=8 para piso((10+8)/2)=9
+    expect(depois.essencia.total).toBe(11);
+    expect(depois.vida.vidaTotal).toBe(100);
+  });
+
+  it('bônus com parcela de vantagem mantém a parcela', () => {
+    const depois = aplicarDistribuicao(
+      snapshot(),
+      { atributos: { [FOR + 100]: { base: 10 } }, aptidoes: {} },
+      regras,
+    );
+    expect(depois.bonus[0]).toMatchObject({ base: 10, vantagens: 3, total: 13 });
+  });
+
+  it('aptidão soma a variação de base ao total', () => {
+    const depois = aplicarDistribuicao(snapshot(), { atributos: {}, aptidoes: { 30: 5 } }, regras);
+    expect(depois.aptidoes[0]).toMatchObject({ base: 5, total: 7 });
+  });
+
+  describe('vida e essência atuais', () => {
+    const comAtuais = (rascunho: boolean): SnapshotFicha => {
+      const s = snapshot();
+      s.rascunho = rascunho;
+      s.vida.vidaAtual = 70;
+      s.essencia.essenciaAtual = 6;
+      s.vida.membros[0].danoRecebido = 29;
+      s.vida.membros[1].danoRecebido = 0;
+      return s;
+    };
+    const maisDois = { atributos: { [VIG + 100]: { base: 12 } }, aptidoes: {} };
+    const menosQuatro = { atributos: { [VIG + 100]: { base: 6 } }, aptidoes: {} };
+
+    it('em rascunho o atual acompanha o total, mantendo o que foi perdido', () => {
+      const depois = aplicarDistribuicao(comAtuais(true), maisDois, regras);
+      expect(depois.vida.vidaAtual).toBe(72);
+      expect(depois.essencia.essenciaAtual).toBe(7);
+    });
+
+    it('em rascunho o atual não fica negativo', () => {
+      const s = comAtuais(true);
+      s.vida.vidaAtual = 1;
+      expect(aplicarDistribuicao(s, menosQuatro, regras).vida.vidaAtual).toBe(0);
+    });
+
+    it('fora do rascunho o atual só é limitado ao novo total', () => {
+      expect(aplicarDistribuicao(comAtuais(false), maisDois, regras).vida.vidaAtual).toBe(70);
+      const cheia = comAtuais(false);
+      cheia.vida.vidaAtual = 100;
+      expect(aplicarDistribuicao(cheia, menosQuatro, regras).vida.vidaAtual).toBe(96);
+    });
+
+    it('marca o membro perdido quando o dano alcança a vida', () => {
+      const depois = aplicarDistribuicao(comAtuais(false), nada, regras);
+      expect(depois.vida.membros.map((m) => m.perdido)).toEqual([true, false]);
+    });
+
+    it('campo ausente fica ausente', () => {
+      const depois = aplicarDistribuicao(snapshot(), maisDois, regras);
+      expect('vidaAtual' in depois.vida).toBe(false);
+      expect('essenciaAtual' in depois.essencia).toBe(false);
+      expect('perdido' in depois.vida.membros[0]).toBe(false);
+    });
+  });
+});
