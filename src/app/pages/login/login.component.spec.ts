@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { LoginComponent } from './login.component';
 import { AuthService } from '@services/auth.service';
 import { ServidorService } from '@core/services/servidor.service';
@@ -29,6 +29,13 @@ describe('LoginComponent com o servidor dormindo', () => {
         { provide: Router, useValue: { navigate: vi.fn() } },
       ],
     });
+  });
+
+  it.each([[{ error: 'true' }, true], [{}, false]])('(FE-57) endereço %o: diz que não entrou %s', (query, esperado) => {
+    TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } });
+    TestBed.configureTestingModule({ providers: [{ provide: ActivatedRoute, useValue: {} }] });
+
+    expect((abrir() as unknown as { naoEntrou: boolean }).naoEntrou).toBe(esperado);
   });
 
   it('lê o servidor ao abrir e só vai ao Google depois da resposta', () => {
