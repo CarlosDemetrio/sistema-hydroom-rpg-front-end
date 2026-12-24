@@ -5,6 +5,13 @@ import { catchError, throwError } from 'rxjs';
 import { ToastService } from '@services/toast.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
+/** Junta as mensagens dos campos (`errors`) da resposta 400, sem repetir. */
+function mensagensDosCampos(error: HttpErrorResponse): string | null {
+  const errors = error.error?.errors as Record<string, string> | null | undefined;
+  const mensagens = [...new Set(Object.values(errors ?? {}))].filter(Boolean);
+  return mensagens.length ? mensagens.join('; ') : null;
+}
+
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const toast = inject(ToastService);
@@ -23,16 +30,18 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           router.navigate(['/login']);
           break;
         case 403:
-          router.navigate(['/unauthorized']);
+          // Quem decide sair da tela são os guards: a chamada negada pode ser secundária.
+          toast.error(error.error?.message ?? 'Você não tem permissão para fazer isso.');
           break;
         case 0:
           toast.error('Sem conexão com o servidor. Verifique sua internet.');
           break;
         case 404:
-          toast.warning('Recurso não encontrado.');
+          toast.warning(error.error?.message ?? 'Recurso não encontrado.');
           break;
         default: {
-          const message = error.error?.message
+          const message = (error.status === 400 ? mensagensDosCampos(error) : null)
+            ?? error.error?.message
             ?? error.error?.error
             ?? `Erro ${error.status}: ${error.statusText || 'Erro inesperado'}`;
           toast.error(message);
