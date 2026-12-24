@@ -1,5 +1,15 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ContentChild,
+  inject,
+  input,
+  output,
+  signal,
+  TemplateRef,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AccordionModule } from 'primeng/accordion';
 import { BadgeModule } from 'primeng/badge';
@@ -132,7 +142,7 @@ let proximoId = 0;
         @if (motivoSemDividir(); as motivo) {
           <span class="mr-2">{{ motivo }}</span>
         }
-        @if (!temAlgoParaZerar()) {
+        @if (!temAlgoParaZerar() && !linha) {
           <span>Nada para zerar.</span>
         }
       </small>
@@ -178,8 +188,17 @@ let proximoId = 0;
     <ng-template #lista let-linhas>
       <div class="grid m-0">
         @for (item of $any(linhas); track item.id) {
-          <div class="col-12 xl:col-6 px-0 xl:px-2 py-0">
-            <div class="linha flex align-items-center gap-2 py-2">
+          <div class="col-12 px-0 py-0" [class.xl:col-6]="!linha" [class.xl:px-2]="!linha">
+            <div class="linha py-2">
+            <div class="flex align-items-center gap-2">
+              @if (linha) {
+                <div class="flex-1 min-w-0">
+                  <ng-container [ngTemplateOutlet]="linha" [ngTemplateOutletContext]="{ $implicit: item }" />
+                  @if (excedidos().has(item.id)) {
+                    <small class="block font-semibold" role="alert">Máximo aqui: {{ maximo(item) }}</small>
+                  }
+                </div>
+              } @else {
               <div class="flex-1 min-w-0">
                 <div class="nome font-semibold">
                   <span>{{ item.nome }}</span>
@@ -194,6 +213,7 @@ let proximoId = 0;
                   <small class="block font-semibold" role="alert">Máximo aqui: {{ maximo(item) }}</small>
                 }
               </div>
+              }
               <div class="flex align-items-center gap-1 flex-shrink-0">
                 <p-button
                   icon="pi pi-minus"
@@ -214,7 +234,7 @@ let proximoId = 0;
                   [useGrouping]="false"
                   [allowEmpty]="true"
                   [ariaLabel]="item.nome"
-                  [inputStyle]="{ width: '56px', height: '44px', textAlign: 'center' }"
+                  [inputStyle]="{ width: linha ? '44px' : '56px', height: '44px', textAlign: 'center' }"
                 />
                 <p-button
                   icon="pi pi-plus"
@@ -226,6 +246,10 @@ let proximoId = 0;
                   (onClick)="somar(item, 1)"
                 />
               </div>
+            </div>
+            @if (rodape) {
+              <ng-container [ngTemplateOutlet]="rodape" [ngTemplateOutletContext]="{ $implicit: item }" />
+            }
             </div>
           </div>
         }
@@ -241,6 +265,11 @@ export class DistribuidorPontosComponent {
   semLimite = input(false);
 
   mudou = output<MudancaPontos[]>();
+
+  /** Quem hospeda pode desenhar o lado esquerdo da linha; os controles continuam os mesmos */
+  @ContentChild('linha') protected linha?: TemplateRef<{ $implicit: ItemDistribuivel }>;
+  /** Linha inteira embaixo de cada item */
+  @ContentChild('rodape') protected rodape?: TemplateRef<{ $implicit: ItemDistribuivel }>;
 
   protected readonly tela = inject(TelaCelular);
   protected readonly idBase = `distribuidor-${proximoId++}`;

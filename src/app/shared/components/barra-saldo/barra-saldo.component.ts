@@ -27,8 +27,49 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
       background: var(--p-content-background);
       border-bottom: 1px solid var(--p-content-border-color);
     }
+
+    .titulo {
+      font-family: var(--app-fonte-titulo);
+      font-size: 24px;
+      line-height: 1.2;
+    }
+
+    .numero {
+      font-size: 30px;
+      font-weight: 600;
+    }
+
+    @media (min-width: 768px) {
+      .titulo {
+        font-size: 30px;
+      }
+
+      .numero {
+        font-size: 48px;
+      }
+    }
   `,
   template: `
+    @if (titulo(); as nomeDoPasso) {
+      <div class="flex align-items-center justify-content-between gap-2">
+        <div class="flex align-items-center flex-shrink-0">
+          <h2 class="titulo m-0">{{ nomeDoPasso }}</h2>
+          <ng-content select="[ajuda]" />
+        </div>
+        <div class="flex align-items-center justify-content-end gap-2 min-w-0" role="status">
+          @if (excesso()) {
+            <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+          }
+          @if (total() > 0 || semLimite()) {
+            <span class="numero">{{ numero() }}</span>&ngsp;
+          }
+          <span class="text-sm line-height-2">
+            <span class="block">{{ legenda() }}</span>&ngsp;
+            <span class="block text-color-secondary">{{ complemento() }}</span>
+          </span>
+        </div>
+      </div>
+    } @else {
     <div class="text-sm text-color-secondary">{{ rotulo() }}</div>
     <div class="flex align-items-center gap-1">
       <span class="font-bold text-lg" role="status">
@@ -47,6 +88,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
         ariaLabel="Pontos usados"
       />
     }
+    }
     @if (vitais().length) {
       <div class="flex flex-wrap column-gap-3 text-sm mt-2">
         @for (vital of vitais(); track vital.nome) {
@@ -59,6 +101,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
         }
       </div>
     }
+    <ng-content />
   `,
 })
 export class BarraSaldoComponent {
@@ -69,6 +112,34 @@ export class BarraSaldoComponent {
   vitais = input<Vital[]>([]);
   /** NPC: o saldo só informa */
   semLimite = input(false);
+  /** Com título, o saldo vira o cabeçalho do passo: número grande ao lado */
+  titulo = input('');
+  /** Teto por item, para "até 10 em cada" */
+  teto = input<number | null>(null);
+
+  protected readonly numero = computed(() => {
+    const restantes = this.restantes();
+    if (this.semLimite()) return this.total() - restantes;
+    return Math.abs(restantes);
+  });
+
+  protected readonly legenda = computed(() => {
+    const n = this.numero();
+    const um = n === 1;
+    if (this.semLimite()) return um ? 'ponto gasto' : 'pontos gastos';
+    if (this.restantes() < 0) return `${um ? 'ponto' : 'pontos'} a mais`;
+    if (this.total() <= 0) return 'Sem pontos para distribuir';
+    return `${um ? 'ponto' : 'pontos'} para usar`;
+  });
+
+  protected readonly complemento = computed(() => {
+    const teto = this.teto();
+    const cada = teto === null ? '' : `até ${teto} em cada`;
+    if (this.semLimite()) {
+      return [`sugerido: ${this.total()}`, cada && `${cada} (sugestão)`].filter(Boolean).join(', ');
+    }
+    return [this.total() > 0 ? `de ${this.total()}` : '', cada].filter(Boolean).join(', ');
+  });
 
   protected readonly excesso = computed(() => !this.semLimite() && this.restantes() < 0);
 
