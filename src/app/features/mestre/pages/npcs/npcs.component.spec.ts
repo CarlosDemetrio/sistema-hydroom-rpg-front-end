@@ -837,4 +837,76 @@ describe('NpcsComponent', () => {
     });
   });
 
+
+  describe('configuração incompleta ou que não carregou', () => {
+    const falha = () => vi.fn().mockReturnValue(throwError(() => new Error('HTTP 500')));
+
+    it('com erro ao carregar, não cria: nasceria zerado e Ativo', async () => {
+      const { fixture, fichaService } = await renderNpcsComponent({
+        configApiServiceOverride: { listAtributos: falha() },
+      });
+      const comp = fixture.componentInstance;
+
+      comp.abrirDrawer();
+      fixture.detectChanges();
+      comp.salvar();
+
+      expect(fichaService.criarNpc).not.toHaveBeenCalled();
+      expect((screen.getByRole('button', { name: /Criar NPC/i }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('"Tentar novamente" só preenche o que não foi tocado', async () => {
+      const listRacas = vi.fn()
+        .mockReturnValueOnce(throwError(() => new Error('HTTP 500')))
+        .mockReturnValue(of(racasMock));
+      const { fixture } = await renderNpcsComponent({ configApiServiceOverride: { listRacas } });
+      const comp = fixture.componentInstance;
+      comp.abrirDrawer();
+      comp.form.controls['nome'].setValue('Chefe');
+      comp.form.controls['descricao'].setValue('Manco');
+      comp.form.controls['descricao'].markAsDirty();
+      comp.form.controls['classeId'].setValue(4);
+      comp.form.controls['classeId'].markAsDirty();
+
+      comp.carregarDificuldadesEAtributos();
+
+      expect(comp.form.getRawValue()).toEqual(expect.objectContaining({
+        nome: 'Chefe', descricao: 'Manco', classeId: 4, racaId: 2,
+      }));
+    });
+
+    it('avisa fora de "Mais detalhes" e no toast que ficará em rascunho', async () => {
+      const { fixture, toastService } = await renderNpcsComponent({
+        configApiServiceOverride: {
+          listGeneros: vi.fn().mockReturnValue(of([])),
+          listPresencas: vi.fn().mockReturnValue(of([])),
+        },
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fixture.detectChanges();
+      expect(screen.getByText('Este NPC ficará em rascunho: falta gênero e presença.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
+
+      expect(toastService.success).toHaveBeenCalledWith(
+        'NPC 1 criado. Ficará em rascunho: falta gênero e presença.',
+      );
+    });
+
+    it('raça sem classe disponível tem mensagem própria', async () => {
+      const { fixture } = await renderNpcsComponent({
+        configApiServiceOverride: {
+          listRacas: vi.fn().mockReturnValue(of([
+            { id: 2, nome: 'Goblin', classesPermitidas: [{ id: 1, classeId: 99, classeNome: 'Sumida' }] },
+          ])),
+        },
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fixture.detectChanges();
+
+      expect(screen.getByText(/A raça Goblin não tem nenhuma classe permitida/)).toBeTruthy();
+      expect(screen.queryByText(/Este jogo não tem classes/)).toBeNull();
+    });
+  });
 });

@@ -234,6 +234,10 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
           * obrigatório. Raça, classe, gênero, índole e presença são necessários para concluir a ficha.
         </p>
 
+        @if (faltaParaConcluir(); as falta) {
+          <p-message severity="warn" class="block mb-3">Este NPC ficará em rascunho: falta {{ falta }}.</p-message>
+        }
+
         @if (carregandoConfig()) {
           <div class="flex flex-column gap-3">
             <p-skeleton height="3rem" />
@@ -330,6 +334,11 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   ariaLabel="Classe do NPC"
                 />
               </div>
+            } @else if (classes().length > 0) {
+              <small class="text-color-secondary">
+                A raça {{ racaEscolhida()?.nome }} não tem nenhuma classe permitida.
+                <a routerLink="/mestre/config/racas">Ajustar a raça</a>
+              </small>
             } @else if (!carregandoConfig() && !erroConfig()) {
               <small class="text-color-secondary">
                 Este jogo não tem classes. O NPC será criado sem classe.
@@ -437,7 +446,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
             <p-button label="Tentar novamente" icon="pi pi-refresh" [loading]="isSaving()" (onClick)="salvar()" />
           } @else {
             <p-button label="Cancelar" [text]="true" severity="secondary" [disabled]="isSaving()" (onClick)="tentarFechar()" />
-            <p-button label="Criar NPC" icon="pi pi-check" [loading]="isSaving()" [disabled]="carregandoConfig()" (onClick)="salvar()" />
+            <p-button label="Criar NPC" icon="pi pi-check" [loading]="isSaving()" [disabled]="carregandoConfig() || erroConfig()" (onClick)="salvar()" />
           }
         </div>
       </ng-template>
@@ -520,6 +529,26 @@ export class NpcsComponent implements OnInit {
     })),
   );
 
+  racaEscolhida = computed(() => this.racas().find((r) => r.id === this.valores()['racaId']));
+
+  /** O que o jogo não tem e impede concluir a ficha; `null` quando nada falta */
+  faltaParaConcluir = computed(() => {
+    if (this.carregandoConfig() || this.erroConfig()) return null;
+    return this.listar([
+      this.racas().length === 0 && 'raça',
+      this.classesOptions().length === 0 && 'classe',
+      this.generos().length === 0 && 'gênero',
+      this.indoles().length === 0 && 'índole',
+      this.presencas().length === 0 && 'presença',
+    ]);
+  });
+
+  private listar(itens: (string | false)[]): string | null {
+    const nomes = itens.filter((i): i is string => !!i);
+    if (nomes.length < 2) return nomes[0] ?? null;
+    return `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`;
+  }
+
   resumoAtributos = computed(() => {
     const valores = this.valores();
     return this.atributos()
@@ -600,9 +629,9 @@ export class NpcsComponent implements OnInit {
         this.indoles.set(config.indoles);
         this.presencas.set(config.presencas);
         this.carregandoConfig.set(false);
-        // Diálogo aberto antes de a configuração chegar: preenche sem apagar o que foi digitado
+        // Diálogo aberto antes de a configuração chegar (ou em nova tentativa)
         if (this.drawerVisible() && !this.pendencia()) {
-          this.aplicarPadroes(this.form.controls['nome'].value);
+          this.preencherNaoTocados();
         }
       });
   }
@@ -632,17 +661,18 @@ export class NpcsComponent implements OnInit {
     this.erroSalvar.set(null);
     this.dificuldadeSelecionada.set(null);
     this.atributosRecolhidos.set(false);
-    this.aplicarPadroes(`NPC ${this.npcs().length + 1}`);
+    this.form.reset(this.padroes(`NPC ${this.npcs().length + 1}`));
+    this.onRacaChange();
     this.form.markAsPristine();
     this.form.markAsUntouched();
     this.drawerVisible.set(true);
   }
 
-  private aplicarPadroes(nome: string): void {
+  private padroes(nome: string): Record<string, unknown> {
     const atributos = Object.fromEntries(
       this.atributos().map((a) => [`atributo_${a.id}`, a.valorMinimo ?? 0]),
     );
-    this.form.reset({
+    return {
       nome,
       dificuldadeId: null,
       racaId: this.racas()[0]?.id ?? null,
@@ -653,7 +683,15 @@ export class NpcsComponent implements OnInit {
       descricao: '',
       visivelGlobalmente: false,
       ...atributos,
-    });
+    };
+  }
+
+  private preencherNaoTocados(): void {
+    const padroes = this.padroes(this.form.controls['nome'].value);
+    for (const [campo, valor] of Object.entries(padroes)) {
+      const controle = this.form.controls[campo];
+      if (!controle.dirty) controle.setValue(valor);
+    }
     this.onRacaChange();
   }
 
@@ -690,7 +728,8 @@ export class NpcsComponent implements OnInit {
   }
 
   salvar(): void {
-    if (this.isSaving() || this.carregandoConfig()) return;
+    // Sem a configuração inteira o NPC nasceria zerado e, pior, Ativo
+    if (this.isSaving() || this.carregandoConfig() || this.erroConfig()) return;
 
     const pendencia = this.pendencia();
     if (pendencia) {
@@ -774,9 +813,12 @@ export class NpcsComponent implements OnInit {
 
   private terminar(fichaId: number): void {
     const nome = this.form.getRawValue()['nome'].trim();
+    const falta = this.faltaParaConcluir();
     this.isSaving.set(false);
     this.fecharDrawer();
-    this.toastService.success(`${nome} criado.`);
+    this.toastService.success(
+      falta ? `${nome} criado. Ficará em rascunho: falta ${falta}.` : `${nome} criado.`,
+    );
     this.verFicha(fichaId);
   }
 
