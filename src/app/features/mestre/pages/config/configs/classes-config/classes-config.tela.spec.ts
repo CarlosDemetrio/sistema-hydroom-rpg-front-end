@@ -1,7 +1,7 @@
 /**
  * Tela de Classes com o template real (sem a tabela e os filhos, que têm spec próprio).
  */
-import { render, screen } from '@testing-library/angular';
+import { fireEvent, render, screen } from '@testing-library/angular';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
@@ -15,6 +15,8 @@ import { BaseConfigTableComponent } from '@shared/components/base-config/base-co
 import { ClasseConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
+import { AJUDA } from '@shared/ajuda/ajuda.textos';
+import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
 
 const classe = {
   id: 1, jogoId: 10, nome: 'Guerreiro', descricao: '', ordemExibicao: 1,
@@ -36,8 +38,10 @@ async function montar(apoio: { bonus?: unknown[] } = {}) {
     currentGameId: () => 10,
     hasCurrentGame: () => true,
     currentGame: () => ({ id: 10, nome: 'Campanha' }),
+    createItem: vi.fn().mockReturnValue(of({ ...classe, id: 2, nome: 'Mago' })),
   };
   const api = {
+    reordenarClasses: vi.fn().mockReturnValue(of(void 0)),
     listBonus: vi.fn().mockReturnValue(of(apoio.bonus ?? [])),
     listAptidoes: vi.fn().mockReturnValue(of([])),
     listVantagens: vi.fn().mockReturnValue(of([])),
@@ -73,17 +77,159 @@ async function montar(apoio: { bonus?: unknown[] } = {}) {
     await result.fixture.whenStable();
     result.fixture.detectChanges();
   };
-  const abrir = async (aba: string, item: unknown = classe) => {
+  const abrir = async (secao: string, item: unknown = classe) => {
     comp.openDrawer(item);
-    comp.onTabChange(aba);
+    if (secao !== 'dados') comp.alternarSecao(secao, true);
     await atualizar();
   };
-  return { ...result, comp, api, confirmacao, abrir, atualizar };
+  return { ...result, comp, api, service, confirmacao, abrir, atualizar };
 }
 
 const texto = () => document.body.textContent ?? '';
 
 describe('Tela de Classes', () => {
+  beforeAll(prepararAjuda);
+  afterEach(() => vi.restoreAllMocks());
+
+  it('o "?" da tela vai para o título da lista', async () => {
+    const { container } = await montar();
+    const tabela = container.querySelector('app-base-config-table') as unknown as { ajuda: string };
+
+    expect(tabela.ajuda).toBe('config.classe.tela');
+  });
+
+  it.each([
+    ['dados', 'config.ordemExibicao'],
+    ['bonus', 'config.classe.bonus'],
+    ['aptidoes', 'config.classe.aptidoes'],
+    ['pontos', 'config.classe.pontos'],
+    ['vantagens', 'config.classe.vantagens'],
+  ] as const)('o "?" de %s abre o texto pelo toque', async (secao, chave) => {
+    const { abrir, comp, atualizar } = await montar();
+    await abrir(secao);
+    if (secao === 'dados') {
+      comp.alternarSecao('opcoes', true);
+      await atualizar();
+    }
+
+    expect(await tocarNaAjuda(chave, atualizar)).toContain(AJUDA[chave].texto);
+  });
+
+  it('seções vêm recolhidas e dizem o efeito de estarem vazias', async () => {
+    const { abrir, comp } = await montar();
+    comp.items.set([{ ...classe, bonusConfig: [], aptidaoBonus: [] }]);
+    await abrir('dados');
+
+    expect(document.querySelectorAll('p-tabs').length).toBe(0);
+    expect(texto()).toContain('Bônus por nível (0): a classe não soma bônus');
+    expect(texto()).toContain('Aptidões (0): sem bônus em aptidões');
+    expect(texto()).toContain('Pontos por nível (0): só os da tabela de níveis');
+    expect(texto()).toContain('Vantagens iniciais (0): nenhuma de graça');
+    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(6);
+    expect(document.querySelector('app-classe-equip-inicial')).toBeNull();
+  });
+
+  it('ao reabrir, as seções voltam recolhidas', async () => {
+    const { abrir, comp, atualizar } = await montar();
+    await abrir('bonus');
+    expect(comp.aberta('bonus')).toBe(true);
+
+    comp.closeDrawer();
+    comp.openDrawer();
+    await atualizar();
+
+    expect(comp.aberta('bonus')).toBe(false);
+  });
+
+  it('resume a classe em uma linha', async () => {
+    const { comp } = await montar();
+
+    expect(comp.linhas()[0].resumo).toBe('+1,5 B.B.A por nível · +2 Furtividade');
+    expect(comp.columns.map((c: { field: string }) => c.field)).toEqual(['ordemExibicao', 'nome', 'resumo']);
+  });
+
+  it('"Salvar e criar outro" grava, limpa e avança a ordem, só no Novo', async () => {
+    const { comp, service, atualizar } = await montar();
+    comp.openDrawer();
+    await atualizar();
+    comp.form.patchValue({ nome: 'Mago', ordemExibicao: 2 });
+
+    fireEvent.click(screen.getByRole('button', { name: /Salvar e criar outro/ }));
+    await atualizar();
+
+    expect(service.createItem).toHaveBeenCalledWith(expect.objectContaining({ nome: 'Mago' }));
+    expect(comp.drawerVisible()).toBe(true);
+    expect(comp.editMode()).toBe(false);
+    expect(comp.form.value).toEqual({ nome: '', descricao: '', ordemExibicao: 3 });
+    expect(document.activeElement?.id).toBe('nome');
+
+    comp.closeDrawer();
+    comp.openDrawer(classe);
+    await atualizar();
+    expect(screen.queryByRole('button', { name: /Salvar e criar outro/ })).toBeNull();
+  });
+
+  it('"Criar Classe" mantém o diálogo aberto e abre os bônus, como antes', async () => {
+    const { comp, atualizar } = await montar();
+    comp.openDrawer();
+    await atualizar();
+    comp.form.patchValue({ nome: 'Mago' });
+
+    fireEvent.click(screen.getByRole('button', { name: /Criar Classe/ }));
+    await atualizar();
+
+    expect(comp.drawerVisible()).toBe(true);
+    expect(comp.editMode()).toBe(true);
+    expect(comp.aberta('bonus')).toBe(true);
+  });
+
+  it('"Salvar e criar outro" com nome inválido não grava', async () => {
+    const { comp, service, atualizar } = await montar();
+    comp.openDrawer();
+    await atualizar();
+
+    comp.save(true);
+
+    expect(service.createItem).not.toHaveBeenCalled();
+    expect(comp.form.get('nome').touched).toBe(true);
+  });
+
+  it('ordem recusada volta à do servidor', async () => {
+    const { comp, service, api } = await montar();
+    api.reordenarClasses.mockReturnValue(throwError(() => ({ status: 500 })));
+    service.loadItems.mockReturnValue(of([{ ...classe, nome: 'Do servidor' }]));
+
+    comp.handleReorder([{ itemId: 1, novaOrdem: 1 }]);
+
+    expect(comp.items()[0].nome).toBe('Do servidor');
+  });
+
+  it('resposta que chega depois de trocar de jogo é ignorada', async () => {
+    const { comp, service } = await montar();
+    const pendente = new Subject();
+    service.loadItems.mockReturnValue(pendente);
+    comp.handleReorder([{ itemId: 1, novaOrdem: 1 }]);
+    service.currentGameId = () => 11;
+    Object.defineProperty(comp, 'currentGameId', { value: () => 11 });
+
+    pendente.next([]);
+
+    expect(comp.items().length).toBe(1);
+  });
+
+  it('reordenar recarrega sem trocar a lista pelo esqueleto', async () => {
+    const { comp, service, api } = await montar();
+    const pendente = new Subject();
+    service.loadItems.mockReturnValue(pendente);
+    const estado = comp.estadoCarga;
+
+    comp.handleReorder([{ itemId: 1, novaOrdem: 1 }]);
+
+    expect(api.reordenarClasses).toHaveBeenCalled();
+    expect(service.loadItems).toHaveBeenCalledTimes(2);
+    expect(estado.carregando()).toBe(false);
+  });
+
   it('não tem cabeçalho de página repetido nem o campo Ativo, que o back ignora', async () => {
     const { abrir, container, comp } = await montar();
     await abrir('dados');
@@ -135,7 +281,7 @@ describe('Tela de Classes', () => {
   it('falha ao carregar vantagens da classe oferece tentar de novo', async () => {
     const { abrir, api } = await montar();
     api.listClasseVantagensPreDefinidas.mockReturnValue(throwError(() => ({ status: 500 })));
-    await abrir('vantagens-predefinidas');
+    await abrir('vantagens');
 
     expect(screen.getByRole('button', { name: /Tentar novamente/ })).toBeTruthy();
     expect(texto()).not.toContain('Nenhuma vantagem pré-definida');
@@ -143,7 +289,7 @@ describe('Tela de Classes', () => {
 
   it('edita os pontos de um nível, como na raça', async () => {
     const { comp, api, abrir } = await montar();
-    await abrir('pontos-nivel');
+    await abrir('pontos');
     const dto = { nivel: 1, pontosAtributo: 2, pontosVantagem: 1 };
 
     comp.salvarPontos({ id: 7, dto });
@@ -154,7 +300,7 @@ describe('Tela de Classes', () => {
   it('vantagens carregando não parecem lista vazia', async () => {
     const { abrir, api } = await montar();
     api.listClasseVantagensPreDefinidas.mockReturnValue(new Subject());
-    await abrir('vantagens-predefinidas');
+    await abrir('vantagens');
 
     expect(texto()).not.toContain('Nenhuma vantagem pré-definida');
   });

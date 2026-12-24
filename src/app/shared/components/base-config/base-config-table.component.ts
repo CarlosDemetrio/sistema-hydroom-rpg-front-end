@@ -31,6 +31,7 @@ import { MessageService } from 'primeng/api';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { ConfigLoadState } from './config-load-state.service';
+import { TABELA_EM_CARTOES } from '../../styles/tabela-em-cartoes.styles';
 import { AjudaComponent } from '../../ajuda/ajuda.component';
 import { AjudaChave, AjudaValores } from '../../ajuda/ajuda.textos';
 
@@ -119,7 +120,8 @@ export interface ConfigTableColumn {
     TooltipModule,
   ],
   // O template da tela só cobre algumas colunas: nas outras vale o conteúdo padrão
-  styles: `
+  styles: [
+    `
     :host ::ng-deep .linha-nova > td {
       background: color-mix(in srgb, var(--p-primary-color) 12%, transparent);
     }
@@ -128,44 +130,10 @@ export interface ConfigTableColumn {
       display: none;
     }
 
-    /* No celular cada linha vira um cartão: sem rolagem horizontal */
+  `,
+    `
     @media (max-width: 767px) {
-      :host ::ng-deep .p-datatable-table,
-      :host ::ng-deep .p-datatable-tbody,
-      :host ::ng-deep .p-datatable-tbody > tr,
-      :host ::ng-deep .p-datatable-tbody > tr > td {
-        display: block;
-        width: 100%;
-        min-width: 0;
-      }
-
-      :host ::ng-deep .p-datatable-thead {
-        display: none;
-      }
-
-      :host ::ng-deep .p-datatable-tbody > tr {
-        border-bottom: 1px solid var(--app-surface-border);
-        padding: 0.5rem 0;
-      }
-
-      :host ::ng-deep .p-datatable-tbody > tr > td {
-        border: 0;
-        padding: 0.25rem 0.5rem;
-        overflow-wrap: anywhere;
-      }
-
-      :host ::ng-deep .p-datatable-tbody > tr > td[data-label] {
-        display: flex;
-        justify-content: space-between;
-        gap: 1rem;
-        text-align: right;
-      }
-
       td[data-label]::before {
-        content: attr(data-label);
-        font-weight: 600;
-        text-align: left;
-        color: var(--app-text-secondary);
         /* "Descrição" não parte ao meio; rótulo longo quebra entre palavras */
         flex-shrink: 0;
         max-width: 50%;
@@ -178,6 +146,8 @@ export interface ConfigTableColumn {
       }
     }
   `,
+    TABELA_EM_CARTOES,
+  ],
   template: `
     <!-- ================================================================
          HEADER: título + botão Novo + busca

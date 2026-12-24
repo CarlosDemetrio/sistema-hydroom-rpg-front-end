@@ -1,7 +1,7 @@
 /**
  * Tela de Raças com o template real (sem a tabela e o filho, que têm spec próprio).
  */
-import { render, screen } from '@testing-library/angular';
+import { fireEvent, render, screen } from '@testing-library/angular';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -14,6 +14,8 @@ import { BaseConfigTableComponent } from '@shared/components/base-config/base-co
 import { RacaConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
+import { AJUDA } from '@shared/ajuda/ajuda.textos';
+import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
 
 const raca = {
   id: 1, jogoId: 10, nome: 'Elfo', descricao: '', ordemExibicao: 1,
@@ -35,6 +37,7 @@ async function montar() {
     currentGameId: () => 10,
     hasCurrentGame: () => true,
     currentGame: () => ({ id: 10, nome: 'Campanha' }),
+    createItem: vi.fn().mockReturnValue(of({ ...raca, id: 2, nome: 'Anão' })),
   };
   const api = {
     listAtributos: vi.fn().mockReturnValue(of([{ id: 5, nome: 'Força' }])),
@@ -71,30 +74,83 @@ async function montar() {
     result.fixture.detectChanges();
   };
   const abrir = async (aba: string) => {
-    comp.openDrawer(raca);
-    comp.onTabChange(aba);
+    comp.openDrawer(comp.items()[0]);
+    if (aba !== 'dados') comp.alternarSecao(aba, true);
     await atualizar();
   };
-  return { ...result, comp, api, confirmacao, abrir, atualizar };
+  return { ...result, comp, api, service, confirmacao, abrir, atualizar };
 }
 
 const texto = () => document.body.textContent ?? '';
 
 describe('Tela de Raças', () => {
-  it('a aba escolhida pelo usuário é lembrada e zera ao reabrir (FM-81)', async () => {
-    const { abrir, comp, atualizar } = await montar();
-    await abrir('dados');
-    const aba = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) =>
-      t.textContent?.includes('Classes'),
-    )!;
+  beforeAll(prepararAjuda);
+  afterEach(() => vi.restoreAllMocks());
 
-    aba.click();
+  it('o "?" da tela vai para o título da lista', async () => {
+    const { container } = await montar();
+    const tabela = container.querySelector('app-base-config-table') as unknown as { ajuda: string };
+
+    expect(tabela.ajuda).toBe('config.raca.tela');
+  });
+
+  it.each([
+    ['opcoes', 'config.ordemExibicao'],
+    ['bonus', 'config.raca.bonusAtributo'],
+    ['classes', 'config.raca.classesPermitidas'],
+    ['pontos', 'config.raca.pontos'],
+    ['vantagens', 'config.raca.vantagens'],
+  ] as const)('o "?" de %s abre o texto pelo toque', async (secao, chave) => {
+    const { abrir, atualizar } = await montar();
+    await abrir(secao);
+
+    expect(await tocarNaAjuda(chave, atualizar)).toContain(AJUDA[chave].texto);
+  });
+
+  it('seções vêm recolhidas, dizem o efeito de vazias e voltam assim ao reabrir', async () => {
+    const { abrir, comp, atualizar } = await montar();
+    comp.items.set([{ ...raca, bonusAtributos: [], classesPermitidas: [] }]);
+    await abrir('dados');
+
+    expect(texto()).toContain('Classes permitidas (0): todas');
+    expect(texto()).toContain('Bônus em atributos (0): não altera atributos');
+    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(5);
+
+    const legenda = [...document.querySelectorAll<HTMLElement>('.p-fieldset-legend button')].find((b) =>
+      b.textContent?.includes('Classes permitidas'),
+    )!;
+    legenda.click();
     await atualizar();
-    expect(comp.activeTab()).toBe('classes-permitidas');
+    expect(comp.aberta('classes')).toBe(true);
 
     comp.closeDrawer();
     comp.openDrawer();
-    expect(comp.activeTab()).toBe('dados');
+    expect(comp.aberta('classes')).toBe(false);
+  });
+
+  it('resume a raça em uma linha', async () => {
+    const { comp } = await montar();
+    comp.items.set([
+      { ...comp.items()[0], bonusAtributos: [{ atributoNome: 'Força', bonus: 1 }], classesPermitidas: [{}, {}] },
+    ]);
+
+    expect(comp.racasComInfo()[0].resumo).toBe('+1 Força · 2 classes');
+    expect(comp.columns.map((c: { field: string }) => c.field)).toEqual(['ordemExibicao', 'nome', 'resumo']);
+  });
+
+  it('"Salvar e criar outro" grava, limpa e avança a ordem', async () => {
+    const { comp, service, atualizar } = await montar();
+    comp.openDrawer();
+    await atualizar();
+    comp.form.patchValue({ nome: 'Anão', ordemExibicao: 2 });
+
+    fireEvent.click(screen.getByRole('button', { name: /Salvar e criar outro/ }));
+    await atualizar();
+
+    expect(service.createItem).toHaveBeenCalled();
+    expect(comp.editMode()).toBe(false);
+    expect(comp.form.value).toEqual({ nome: '', descricao: '', ordemExibicao: 3 });
+    expect(document.activeElement?.id).toBe('nome');
   });
 
   it('não tem o campo Ativo', async () => {
@@ -107,14 +163,14 @@ describe('Tela de Raças', () => {
 
   it('penalidade é digitada com botões: o teclado do iOS não tem sinal de menos', async () => {
     const { abrir } = await montar();
-    await abrir('bonus-atributos');
+    await abrir('bonus');
 
     expect(document.querySelector('.p-inputnumber-horizontal')).toBeTruthy();
   });
 
   it('diz o que falta cadastrar e leva até lá', async () => {
     const { abrir } = await montar();
-    await abrir('classes-permitidas');
+    await abrir('classes');
 
     expect(texto()).toContain('Este jogo ainda não tem classes');
     expect(screen.getByRole('link', { name: 'Cadastrar classes' }).getAttribute('href')).toBe(
@@ -127,7 +183,7 @@ describe('Tela de Raças', () => {
     ['removeRacaClasse', 'removeRacaClassePermitida', 40],
   ])('%s pergunta antes de remover', async (metodo, chamada, id) => {
     const { abrir, comp, api, confirmacao } = await montar();
-    await abrir('bonus-atributos');
+    await abrir('bonus');
     const pergunta = vi.spyOn(confirmacao, 'confirm').mockReturnValue(confirmacao);
     const remover = api[chamada as 'removeRacaBonusAtributo'];
 
@@ -140,7 +196,7 @@ describe('Tela de Raças', () => {
 
   it('valor de atributo apagado não pode ser adicionado', async () => {
     const { abrir, comp, api, atualizar } = await montar();
-    await abrir('bonus-atributos');
+    await abrir('bonus');
     comp.selectedAtributoId.set(5);
     comp.bonusValor.set(null);
     await atualizar();

@@ -6,6 +6,8 @@ import { vi } from 'vitest';
 import { TiposItemConfigComponent } from './tipos-item-config.component';
 import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';
 import { ToastService } from '@services/toast.service';
+import { AJUDA } from '@shared/ajuda/ajuda.textos';
+import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
 
 async function abrir(loadItems = vi.fn().mockReturnValue(of([]))) {
   return render(TiposItemConfigComponent, {
@@ -25,6 +27,17 @@ async function abrir(loadItems = vi.fn().mockReturnValue(of([]))) {
 }
 
 describe('TiposItemConfigComponent — tela', () => {
+  beforeAll(prepararAjuda);
+  afterEach(() => vi.restoreAllMocks());
+
+  it('o "?" da tela abre o texto pelo toque', async () => {
+    const { fixture } = await abrir();
+
+    const aberto = await tocarNaAjuda('config.tipoItem.tela', () => fixture.detectChanges());
+
+    expect(aberto).toContain(AJUDA['config.tipoItem.tela'].texto);
+  });
+
   it('erro de carga oferece tentar de novo e não parece lista vazia', async () => {
     const carga = vi.fn().mockReturnValueOnce(throwError(() => new Error('x'))).mockReturnValue(of([]));
     const { fixture } = await abrir(carga);
