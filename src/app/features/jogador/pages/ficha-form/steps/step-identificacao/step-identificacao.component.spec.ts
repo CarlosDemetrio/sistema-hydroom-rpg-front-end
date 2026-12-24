@@ -410,3 +410,8 @@ describe('StepIdentificacaoComponent ligado ao assistente', () => {
     expect(pai.emissoes).toBe(depois);
   });
 });
+  it('a chave de NPC não encolhe ao lado do rótulo (390 px)', async () => {
+    const t = await montar({ isMestre: true });
+    expect(t.container.querySelector('p-toggleswitch')!.classList).toContain('flex-shrink-0');
+  });
+
