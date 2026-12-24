@@ -348,14 +348,31 @@ describe('DashboardMestreComponent', () => {
     expect(t.linha('Ogro').textContent).toContain('14/18');
   });
 
-  it('aprovar o pedido tira a linha da lista, mesmo que a próxima leitura ainda o traga', async () => {
+  it('aprovar tira a linha, e a leitura que saiu antes não a traz de volta', async () => {
     const t = await montar();
+    const antiga = new Subject<unknown[]>();
+    const lista = [{ id: 5, usuarioId: 99, nomeUsuario: 'Ana', role: 'JOGADOR', status: 'PENDENTE' }];
+    t.jogosApi.listParticipantes.mockReturnValueOnce(antiga as never);
+    await t.tocar('Atualizar');
 
     await t.tocar('Aprovar Ana');
-    await t.tocar('Atualizar');
+    antiga.next(lista);
+    await t.assentar();
 
     expect(t.jogosApi.aprovarParticipante).toHaveBeenCalledWith(10, 5);
     expect(screen.queryByText('Ana quer entrar')).toBeNull();
+  });
+
+  it('recusado que pede de novo reaparece na leitura seguinte', async () => {
+    const t = await montar();
+    await t.tocar('Recusar Ana');
+    await t.tocar('Recusar pedido');
+    expect(screen.queryByText('Ana quer entrar')).toBeNull();
+
+    // O back reaproveita o registro: o pedido novo volta com o mesmo id
+    await t.tocar('Atualizar');
+
+    expect(screen.getByText('Ana quer entrar')).toBeTruthy();
   });
 
   it('recusar pede confirmação antes de chamar a API', async () => {

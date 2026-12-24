@@ -516,8 +516,11 @@ export class DashboardMestreComponent {
   protected readonly linhas = signal<Record<number, Linha>>({});
   private readonly participantes = signal<Participante[]>([]);
   private readonly pendentes = signal<ProspeccaoUsoResponse[]>([]);
-  /** Pedidos já respondidos: leitura que saiu antes não os traz de volta */
-  private readonly resolvidos = signal<ReadonlySet<string>>(new Set());
+  /**
+   * Pedidos já respondidos e o ciclo da resposta: leitura que saiu antes não os
+   * traz de volta; a que começar depois vale, porque o back reaproveita o registro.
+   */
+  private readonly resolvidos = signal<ReadonlyMap<string, number>>(new Map());
   protected readonly resolvendo = signal<ReadonlySet<string>>(new Set());
 
   protected readonly entradas = computed(() =>
@@ -622,7 +625,7 @@ export class DashboardMestreComponent {
     this.linhas.set({});
     this.participantes.set([]);
     this.pendentes.set([]);
-    this.resolvidos.set(new Set());
+    this.resolvidos.set(new Map());
     this.resolvendo.set(new Set());
     this.selecionados.set(new Set());
     this.abertos.set(new Set());
@@ -660,13 +663,17 @@ export class DashboardMestreComponent {
 
     this.leitura.listParticipantes(jogoId).subscribe({
       next: (lista) => {
-        if (epoca === this.epoca) this.participantes.set(lista);
+        if (epoca !== this.epoca) return;
+        this.participantes.set(lista);
+        this.esquecerResolvidos('p', ciclo);
       },
       error: (erro) => this.falhouLeitura(erro, epoca),
     });
     this.leitura.listarPendentesJogo(jogoId).subscribe({
       next: (lista) => {
-        if (epoca === this.epoca) this.pendentes.set(lista);
+        if (epoca !== this.epoca) return;
+        this.pendentes.set(lista);
+        this.esquecerResolvidos('u', ciclo);
       },
       error: (erro) => this.falhouLeitura(erro, epoca),
     });
@@ -693,6 +700,12 @@ export class DashboardMestreComponent {
         this.atualizando.set(false);
       },
     });
+  }
+
+  private esquecerResolvidos(tipo: 'p' | 'u', ciclo: number): void {
+    this.resolvidos.update(
+      (r) => new Map([...r].filter(([chave, resolvidoNo]) => !chave.startsWith(tipo) || resolvidoNo >= ciclo)),
+    );
   }
 
   private falhouLeitura(erro: { status?: number }, epoca: number): void {
@@ -855,7 +868,7 @@ export class DashboardMestreComponent {
     chamada.subscribe({
       next: () => {
         if (epoca !== this.epoca) return;
-        this.resolvidos.update((r) => new Set(r).add(chave));
+        this.resolvidos.update((r) => new Map(r).set(chave, this.ciclo));
         soltar();
       },
       // O interceptor mostra o erro; o pedido continua na lista
