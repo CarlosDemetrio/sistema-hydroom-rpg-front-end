@@ -124,6 +124,7 @@ describe('JogosDisponiveisComponent', () => {
     tela.tocar('Entrar');
 
     expect(tela.jogo.selectGame).toHaveBeenCalledWith(1);
+    expect(tela.toast.success).toHaveBeenCalledWith('Jogo "Klayrah" selecionado!');
     expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas']);
   });
 

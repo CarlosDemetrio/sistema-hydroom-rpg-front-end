@@ -432,6 +432,7 @@ export class JogosDisponiveisComponent implements OnInit {
 
   protected selecionarJogo(jogo: JogoResumo): void {
     this.currentGameService.selectGame(jogo.id);
+    this.toastService.success(`Jogo "${jogo.nome}" selecionado!`);
     this.router.navigate(['/jogador/fichas']);
   }
 
