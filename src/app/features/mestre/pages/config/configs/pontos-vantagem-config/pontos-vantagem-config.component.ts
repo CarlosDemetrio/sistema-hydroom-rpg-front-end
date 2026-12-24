@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
@@ -11,7 +10,7 @@ import { MessageModule } from 'primeng/message';
 import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
 
-import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
+import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
   BaseConfigTableComponent,
   ConfigTableColumn,
@@ -23,7 +22,6 @@ import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
   erroDoCampo,
-  focar,
 } from '@shared/components/config-dialogo/formulario-config';
 
 @Component({
@@ -136,7 +134,7 @@ import {
             <label for="nivel" class="font-semibold">
               Nível <span class="obrigatorio">*</span>
             </label>
-            <p-input-number inputId="nivel" formControlName="nivel" [showButtons]="true" [min]="1" />
+            <p-input-number #primeiroCampo inputId="nivel" formControlName="nivel" [showButtons]="true" [min]="1" />
             <small class="text-color-secondary">Cada nível tem um só registro.</small>
             @if (erro('nivel', 'o nível'); as mensagem) {
               <small id="nivel-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
@@ -169,15 +167,15 @@ import {
               label="Salvar e criar outro"
               severity="secondary"
               type="button"
-              [loading]="salvando()"
-              (onClick)="save(true)"
+              [loading]="saving()"
+              (onClick)="salvarECriarOutro()"
             />
           }
           <p-button
             label="Salvar"
             icon="pi pi-check"
             type="button"
-            [loading]="salvando()"
+            [loading]="saving()"
             (onClick)="save()"
           />
           </div>
@@ -188,17 +186,13 @@ import {
     <p-confirmDialog />
   `,
 })
-export class PontosVantagemConfigComponent extends BaseConfigComponent<
+export class PontosVantagemConfigComponent extends ConfigSimplesBase<
   PontosVantagemConfig,
   PontosVantagemConfigService
 > {
   protected service = inject(PontosVantagemConfigService);
-  private confirmationService = inject(ConfirmationService);
 
-  protected drawerVisible = signal(false);
   protected loading = signal(false);
-  protected searchQuery = signal('');
-  protected salvando = signal(false);
   protected readonly estiloDialogo = DIALOGO_SIMPLES;
 
   readonly columns: ConfigTableColumn[] = [
@@ -251,46 +245,8 @@ export class PontosVantagemConfigComponent extends BaseConfigComponent<
     });
   }
 
-  openDrawer(item?: PontosVantagemConfig): void {
-    this.openDialog(item);
-    this.drawerVisible.set(true);
-  }
-
-  closeDrawer(): void {
-    this.drawerVisible.set(false);
-    this.closeDialog();
-  }
-
-  protected onDrawerVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDrawer();
-  }
-
-  override save(criarOutro = false): void {
-    if (this.form.invalid) {
-      super.save();
-      return;
-    }
-    const data = this.form.value;
-    const operation$ = this.editMode()
-      ? this.service.updateItem(this.currentEditId()!, data)
-      : this.service.createItem(data);
-
-    this.salvando.set(true);
-    operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        this.salvando.set(false);
-        this.toastService.success(`Configuração ${this.editMode() ? 'atualizada' : 'criada'} com sucesso`, 'Sucesso');
-        if (criarOutro) {
-          this.openDrawer();
-          this.form.patchValue({ nivel: data.nivel + 1 });
-          focar('nivel');
-        } else {
-          this.closeDrawer();
-        }
-        this.loadData();
-      },
-      error: () => this.salvando.set(false),
-    });
+  protected override aoPrepararProximo(dados: Record<string, unknown>): void {
+    this.form.patchValue({ nivel: (dados['nivel'] as number) + 1 });
   }
 
   protected erro(campo: string, nome: string): string | null {

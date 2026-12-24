@@ -2,6 +2,7 @@ import { Directive, ElementRef, ViewChild, inject, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ValidatorFn, Validators } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
+import { InputNumber } from 'primeng/inputnumber';
 import { Observable } from 'rxjs';
 
 import { JogoScopedConfig } from '@core/models/config-base.model';
@@ -11,7 +12,7 @@ import { BaseConfigComponent } from '@shared/components/base-config/base-config.
 import { markFormGroupTouched } from '@shared/utils/form-helpers';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
 
-type ItemDeConfig = JogoScopedConfig & { nome: string; ordemExibicao?: number };
+type ItemDeConfig = JogoScopedConfig & { nome?: string; ordemExibicao?: number };
 type Ordem = { itemId: number; novaOrdem: number }[];
 
 /** O que as telas de configuração de um formulário curto têm em comum */
@@ -26,8 +27,11 @@ export abstract class ConfigSimplesBase<
   saving = signal(false);
   searchQuery = signal('');
 
-  @ViewChild('nomeInput') private nomeInput?: ElementRef<HTMLInputElement>;
+  /** Onde o cursor volta depois de "Salvar e criar outro" */
+  @ViewChild('primeiroCampo') private primeiroCampo?: ElementRef<HTMLInputElement> | InputNumber;
   private ordemOriginal: number | null = null;
+  /** Muda a cada abertura e fechamento: a resposta de um envio antigo não mexe no diálogo */
+  private abertura = 0;
 
   /** "Índole criada", "Gênero criado" */
   protected readonly feminino: boolean = false;
@@ -37,8 +41,10 @@ export abstract class ConfigSimplesBase<
     return this.form.get('ordemExibicao') as FormControl<number | null>;
   }
 
-  /** Limites do nome, iguais aos do servidor */
-  protected abstract validadoresDoNome(item: T | undefined): ValidatorFn[];
+  /** Limites do nome, iguais aos do servidor; telas sem nome ficam com a lista vazia */
+  protected validadoresDoNome(_item: T | undefined): ValidatorFn[] {
+    return [];
+  }
 
   protected pedidoDeOrdem(_jogoId: number, _pedido: ReordenarRequest): Observable<void> | null {
     return null;
@@ -59,17 +65,30 @@ export abstract class ConfigSimplesBase<
   }
 
   override openDialog(item?: T): void {
+    this.novaAbertura();
     super.openDialog(item);
     this.ordemOriginal = item?.ordemExibicao ?? null;
-    if (!item) this.form.patchValue({ ordemExibicao: this.proximaOrdem() });
+    if (!item && this.form.contains('ordemExibicao')) {
+      this.form.patchValue({ ordemExibicao: this.proximaOrdem() });
+    }
 
-    const nome = this.form.get('nome')!;
-    nome.setValidators([Validators.required, ...this.validadoresDoNome(item)]);
-    nome.updateValueAndValidity();
+    const nome = this.form.get('nome');
+    nome?.setValidators([Validators.required, ...this.validadoresDoNome(item)]);
+    nome?.updateValueAndValidity();
+  }
+
+  override closeDialog(): void {
+    this.novaAbertura();
+    super.closeDialog();
+  }
+
+  private novaAbertura(): void {
+    this.abertura++;
+    this.saving.set(false);
   }
 
   protected nomeUnico(item: T | undefined): ValidatorFn {
-    return uniqueNameValidator(this.items(), item?.id ?? null);
+    return uniqueNameValidator(this.items() as (T & { nome: string })[], item?.id ?? null);
   }
 
   private proximaOrdem(): number {
@@ -87,6 +106,7 @@ export abstract class ConfigSimplesBase<
   /** O que vai no corpo do POST ou do PUT */
   protected montarDados(): Record<string, unknown> {
     const valor = this.form.value;
+    if (!this.form.contains('ordemExibicao')) return { ...valor };
     return { ...valor, ordemExibicao: valor.ordemExibicao ?? this.ordemOriginal ?? this.proximaOrdem() };
   }
 
@@ -96,13 +116,26 @@ export abstract class ConfigSimplesBase<
       : this.service.createItem(dados);
   }
 
-  /** O toast do erro já vem do interceptor */
-  protected aoFalhar(_erro: unknown): void {
+  /** Há algo no diálogo que impede gravar (fórmula inválida, falta um cadastro) */
+  protected bloqueado(): boolean {
+    return false;
+  }
+
+  /** O que "Salvar e criar outro" ainda preenche no diálogo novo */
+  protected aoPrepararProximo(_dados: Record<string, unknown>): void {
+    // só o que o formulário já traz
+  }
+
+  /**
+   * O toast do erro já vem do interceptor. `noDialogo` diz se o diálogo que
+   * enviou ainda está na tela; se não, nada dele pode mudar.
+   */
+  protected aoFalhar(_erro: unknown, _noDialogo: boolean): void {
     // nada além de liberar o botão
   }
 
   private gravar(criarOutro: boolean): void {
-    if (this.saving()) return;
+    if (this.saving() || this.bloqueado()) return;
     if (this.form.invalid) {
       markFormGroupTouched(this.form);
       this.toastService.warning('Preencha todos os campos obrigatórios', 'Atenção');
@@ -110,30 +143,43 @@ export abstract class ConfigSimplesBase<
     }
 
     const editando = this.editMode();
+    const abertura = this.abertura;
+    const jogoId = this.currentGameId();
+    const mesmoJogo = () => jogoId === this.currentGameId();
+    const noDialogo = () => abertura === this.abertura && mesmoJogo();
+    const dados = this.montarDados();
     this.saving.set(true);
-    this.enviar(this.montarDados())
+    this.enviar(dados)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (salvo) => {
-          this.saving.set(false);
           const acao = (editando ? 'atualizad' : 'criad') + (this.feminino ? 'a' : 'o');
           this.toastService.success(`${this.getEntityName()} ${acao} com sucesso`, 'Sucesso');
+          // Trocou de jogo: a lista e o diálogo já são do outro
+          if (!mesmoJogo()) return;
 
-          if (criarOutro && this.drawerVisible()) {
-            // Já entra na lista: a próxima ordem e o nome repetido dependem dele
-            this.items.update((lista) => [...lista, salvo]);
-            this.openDialog();
-            this.nomeInput?.nativeElement.focus();
-          } else {
-            this.closeDrawer();
+          if (noDialogo()) {
+            this.saving.set(false);
+            if (criarOutro) this.prepararProximo(salvo, dados);
+            else this.closeDrawer();
           }
           this.loadData();
         },
         error: (erro) => {
-          this.saving.set(false);
-          this.aoFalhar(erro);
+          const aqui = noDialogo();
+          if (aqui) this.saving.set(false);
+          this.aoFalhar(erro, aqui);
         },
       });
+  }
+
+  private prepararProximo(salvo: T, dados: Record<string, unknown>): void {
+    // Já entra na lista: a próxima ordem e o nome repetido dependem dele
+    this.items.update((lista) => [...lista, salvo]);
+    this.openDialog();
+    this.aoPrepararProximo(dados);
+    const campo = this.primeiroCampo;
+    (campo instanceof InputNumber ? campo.input : campo)?.nativeElement.focus();
   }
 
   protected mensagemDeExclusao(_item: T | undefined): string {

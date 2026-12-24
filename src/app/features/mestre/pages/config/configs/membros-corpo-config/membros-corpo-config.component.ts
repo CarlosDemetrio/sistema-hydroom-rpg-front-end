@@ -1,30 +1,27 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { FieldsetModule } from 'primeng/fieldset';
 import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 
-import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
+import { CampoOrdemComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
   BaseConfigTableComponent,
   ConfigTableColumn,
 } from '@shared/components/base-config/base-config-table.component';
-import { MembroCorpoConfig } from '@core/models';
+import { MembroCorpoConfig, ReordenarRequest } from '@core/models';
 import { MembroCorpoConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
   erroDoCampo,
-  focar,
 } from '@shared/components/config-dialogo/formulario-config';
 
 /** Formata porcentagem como "75%" */
@@ -38,7 +35,6 @@ function formatPorcentagem(v: number | null): string {
   standalone: true,
   imports: [
     AjudaComponent,
-    FieldsetModule,
     ReactiveFormsModule,
     ButtonModule,
     CardModule,
@@ -47,6 +43,7 @@ function formatPorcentagem(v: number | null): string {
     InputNumberModule,
     InputTextModule,
     BaseConfigTableComponent,
+    CampoOrdemComponent,
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
@@ -105,7 +102,7 @@ function formatPorcentagem(v: number | null): string {
           <div class="flex flex-column gap-2">
             <label for="nome" class="font-semibold">Nome <span class="obrigatorio">*</span></label>
             <input
-              pInputText id="nome" formControlName="nome" placeholder="Ex: Cabeça"
+              #primeiroCampo pInputText id="nome" formControlName="nome" placeholder="Ex: Cabeça"
               [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
             />
             @if (erro('nome', 'o nome'); as mensagem) {
@@ -137,15 +134,7 @@ function formatPorcentagem(v: number | null): string {
             }
           </div>
 
-          <p-fieldset legend="Mais opções" [toggleable]="true" [collapsed]="true">
-            <div class="flex flex-column gap-2">
-              <div class="flex align-items-center gap-1">
-                <label for="ordemExibicao" class="font-semibold">Ordem de exibição</label>
-                <app-ajuda chave="config.ordemExibicao" />
-              </div>
-              <p-input-number inputId="ordemExibicao" formControlName="ordemExibicao" [showButtons]="true" [min]="1" />
-            </div>
-          </p-fieldset>
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" />
 
         </div>
       </form>
@@ -159,15 +148,15 @@ function formatPorcentagem(v: number | null): string {
               label="Salvar e criar outro"
               severity="secondary"
               type="button"
-              [loading]="salvando()"
-              (onClick)="save(true)"
+              [loading]="saving()"
+              (onClick)="salvarECriarOutro()"
             />
           }
           <p-button
             label="Salvar"
             icon="pi pi-check"
             type="button"
-            [loading]="salvando()"
+            [loading]="saving()"
             (onClick)="save()"
           />
           </div>
@@ -178,15 +167,11 @@ function formatPorcentagem(v: number | null): string {
     <p-confirmDialog />
   `,
 })
-export class MembrosCorpoConfigComponent extends BaseConfigComponent<MembroCorpoConfig, MembroCorpoConfigService> {
+export class MembrosCorpoConfigComponent extends ConfigSimplesBase<MembroCorpoConfig, MembroCorpoConfigService> {
   protected service = inject(MembroCorpoConfigService);
-  private confirmationService = inject(ConfirmationService);
   private configApi = inject(ConfigApiService);
 
-  protected drawerVisible = signal(false);
   protected loading = signal(false);
-  protected searchQuery = signal('');
-  protected salvando = signal(false);
   protected readonly estiloDialogo = DIALOGO_SIMPLES;
 
   readonly columns: ConfigTableColumn[] = [
@@ -216,7 +201,7 @@ export class MembrosCorpoConfigComponent extends BaseConfigComponent<MembroCorpo
     });
   }
 
-  openDrawer(item?: MembroCorpoConfig): void {
+  override openDrawer(item?: MembroCorpoConfig): void {
     if (item) {
       // Converte 0-1 para 0-100 ao abrir para edição
       const pct = item.porcentagemVida != null ? Math.round(item.porcentagemVida * 100) : 75;
@@ -234,54 +219,14 @@ export class MembrosCorpoConfigComponent extends BaseConfigComponent<MembroCorpo
     if (original) this.openDrawer({ ...original, ordemExibicao: item.ordemExibicao });
   }
 
-  closeDrawer(): void {
-    this.drawerVisible.set(false);
-    this.closeDialog();
+  protected override validadoresDoNome(item: MembroCorpoConfig | undefined): ValidatorFn[] {
+    return [Validators.minLength(2), Validators.maxLength(50), this.nomeUnico(item)];
   }
 
-  protected onDrawerVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDrawer();
-  }
-
-  override openDialog(item?: any): void {
-    super.openDialog(item);
-    const ctrl = this.form.get('nome');
-    if (ctrl) {
-      const originalItem = item?.id ? this.items().find((m) => m.id === item.id) : undefined;
-      ctrl.setValidators([Validators.required, Validators.minLength(2), Validators.maxLength(50), uniqueNameValidator(this.items(), originalItem?.id ?? null)]);
-      ctrl.updateValueAndValidity();
-    }
-  }
-
-  override save(criarOutro = false): void {
-    if (this.form.invalid) {
-      super.save();
-      return;
-    }
-    // Converte 0-100 de volta para 0-1 antes de enviar
-    const raw = this.form.value;
-    const data = { ...raw, porcentagemVida: raw.porcentagemVida / 100 };
-    const operation$ = this.editMode()
-      ? this.service.updateItem(this.currentEditId()!, data)
-      : this.service.createItem(data);
-
-    this.salvando.set(true);
-    operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        this.salvando.set(false);
-        this.toastService.success(`Membro ${this.editMode() ? 'atualizado' : 'criado'} com sucesso`, 'Sucesso');
-        if (criarOutro) {
-          const ordem = data.ordemExibicao;
-          this.openDrawer();
-          this.form.patchValue({ ordemExibicao: ordem ? ordem + 1 : null });
-          focar('nome');
-        } else {
-          this.closeDrawer();
-        }
-        this.loadData();
-      },
-      error: () => this.salvando.set(false),
-    });
+  /** O campo é de 0 a 100; o servidor guarda de 0 a 1 */
+  protected override montarDados(): Record<string, unknown> {
+    const dados = super.montarDados();
+    return { ...dados, porcentagemVida: (dados['porcentagemVida'] as number) / 100 };
   }
 
   protected erro(campo: string, nome: string): string | null {
@@ -300,21 +245,7 @@ export class MembrosCorpoConfigComponent extends BaseConfigComponent<MembroCorpo
     });
   }
 
-  protected handleReorder(payload: { itemId: number; novaOrdem: number }[]): void {
-    const jogoId = this.currentGameId();
-    if (!jogoId || payload.length === 0) return;
-    this.configApi.reordenarMembrosCorpo(jogoId, { itens: payload.map((p) => ({ id: p.itemId, ordemExibicao: p.novaOrdem })) })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => {
-          this.toastService.success('Ordem salva com sucesso.', 'Reordenação');
-          this.loadData();
-        },
-        // O título "Reordenação" é o sinal para a tabela voltar à ordem anterior
-        error: () => {
-          this.toastService.error('Erro ao salvar a ordem.', 'Reordenação');
-          this.loadData();
-        },
-      });
+  protected override pedidoDeOrdem(jogoId: number, pedido: ReordenarRequest) {
+    return this.configApi.reordenarMembrosCorpo(jogoId, pedido);
   }
 }

@@ -81,7 +81,7 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
         <div class="flex flex-column gap-4">
           <div class="flex flex-column gap-2">
             <label for="nome" class="font-semibold">Nome <span class="text-red-500">*</span></label>
-            <input #nomeInput pInputText id="nome" formControlName="nome" placeholder="Ex: Prospecção d6"
+            <input #primeiroCampo pInputText id="nome" formControlName="nome" placeholder="Ex: Prospecção d6"
               maxlength="20" autocomplete="off" />
             @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
               <small class="text-red-500">
@@ -167,7 +167,7 @@ export class ProspeccaoConfigComponent extends ConfigSimplesBase<DadoProspeccaoC
     });
   }
 
-  protected validadoresDoNome(item: DadoProspeccaoConfig | undefined): ValidatorFn[] {
+  protected override validadoresDoNome(item: DadoProspeccaoConfig | undefined): ValidatorFn[] {
     return [Validators.minLength(2), Validators.maxLength(20), this.nomeUnico(item)];
   }
 

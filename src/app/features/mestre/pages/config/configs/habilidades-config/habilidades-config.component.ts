@@ -85,7 +85,7 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
         <div class="flex flex-column gap-4">
           <div class="flex flex-column gap-2">
             <label for="nome" class="font-semibold">Nome <span class="text-red-500">*</span></label>
-            <input #nomeInput pInputText id="nome" formControlName="nome" placeholder="Ex: Golpe Brutal"
+            <input #primeiroCampo pInputText id="nome" formControlName="nome" placeholder="Ex: Golpe Brutal"
               maxlength="100" autocomplete="off" />
             @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
               <small class="text-red-500">Informe o nome.</small>
@@ -169,7 +169,7 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
   }
 
   /** Nome repetido é respondido pelo servidor, dentro do formulário */
-  protected validadoresDoNome(): ValidatorFn[] {
+  protected override validadoresDoNome(): ValidatorFn[] {
     return [Validators.maxLength(100)];
   }
 
@@ -208,9 +208,9 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
       : this.configApi.createHabilidade(jogoId, dto, semInterceptor);
   }
 
-  protected override aoFalhar(erro: unknown): void {
+  protected override aoFalhar(erro: unknown, noDialogo: boolean): void {
     const { status, error } = (erro ?? {}) as { status?: number; error?: { message?: string } };
-    if (status === 409) {
+    if (status === 409 && noDialogo) {
       this.mensagemConflito.set(error?.message ?? 'Já existe uma habilidade com este nome neste jogo.');
       return;
     }

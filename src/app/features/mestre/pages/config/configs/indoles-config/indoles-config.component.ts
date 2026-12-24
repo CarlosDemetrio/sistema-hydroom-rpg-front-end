@@ -76,7 +76,7 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
         <div class="flex flex-column gap-4">
           <div class="flex flex-column gap-2">
             <label for="nome" class="font-semibold">Nome <span class="text-red-500">*</span></label>
-            <input #nomeInput pInputText id="nome" formControlName="nome" placeholder="Ex: Bondoso"
+            <input #primeiroCampo pInputText id="nome" formControlName="nome" placeholder="Ex: Bondoso"
               maxlength="50" autocomplete="off" />
             @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
               <small class="text-red-500">
@@ -138,7 +138,7 @@ export class IndolesConfigComponent extends ConfigSimplesBase<IndoleConfig, Indo
     });
   }
 
-  protected validadoresDoNome(item: IndoleConfig | undefined): ValidatorFn[] {
+  protected override validadoresDoNome(item: IndoleConfig | undefined): ValidatorFn[] {
     return [Validators.minLength(2), Validators.maxLength(50), this.nomeUnico(item)];
   }
 

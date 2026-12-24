@@ -1,10 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { tap } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { FieldsetModule } from 'primeng/fieldset';
 import { CardModule } from 'primeng/card';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -13,29 +11,25 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { TextareaModule } from 'primeng/textarea';
 
-import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
+import { CampoOrdemComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
   BaseConfigTableComponent,
   ConfigTableColumn,
 } from '@shared/components/base-config/base-config-table.component';
-import { TipoAptidao } from '@core/models';
+import { TipoAptidao, ReordenarRequest } from '@core/models';
 import { TipoAptidaoConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import { uniqueNameValidator } from '@shared/validators/config-validators';
-import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
   erroDoCampo,
-  focar,
 } from '@shared/components/config-dialogo/formulario-config';
 
 @Component({
   selector: 'app-tipos-aptidao-config',
   standalone: true,
   imports: [
-    AjudaComponent,
-    FieldsetModule,
     ReactiveFormsModule,
     ButtonModule,
     CardModule,
@@ -46,6 +40,7 @@ import {
     InputTextModule,
     TextareaModule,
     BaseConfigTableComponent,
+    CampoOrdemComponent,
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
@@ -104,7 +99,7 @@ import {
           <div class="flex flex-column gap-2">
             <label for="nome" class="font-semibold">Nome <span class="obrigatorio">*</span></label>
             <input
-              pInputText id="nome" formControlName="nome" placeholder="Ex: Física"
+              #primeiroCampo pInputText id="nome" formControlName="nome" placeholder="Ex: Física"
               [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
             />
             @if (erro('nome', 'o nome'); as mensagem) {
@@ -118,15 +113,7 @@ import {
               placeholder="Descreva o tipo de aptidão e quais aptidões ele engloba..."></textarea>
           </div>
 
-          <p-fieldset legend="Mais opções" [toggleable]="true" [collapsed]="true">
-            <div class="flex flex-column gap-2">
-              <div class="flex align-items-center gap-1">
-                <label for="ordemExibicao" class="font-semibold">Ordem de exibição</label>
-                <app-ajuda chave="config.ordemExibicao" />
-              </div>
-              <p-input-number inputId="ordemExibicao" formControlName="ordemExibicao" [showButtons]="true" [min]="1" />
-            </div>
-          </p-fieldset>
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" />
 
         </div>
       </form>
@@ -140,15 +127,15 @@ import {
               label="Salvar e criar outro"
               severity="secondary"
               type="button"
-              [loading]="salvando()"
-              (onClick)="save(true)"
+              [loading]="saving()"
+              (onClick)="salvarECriarOutro()"
             />
           }
           <p-button
             label="Salvar"
             icon="pi pi-check"
             type="button"
-            [loading]="salvando()"
+            [loading]="saving()"
             (onClick)="save()"
           />
           </div>
@@ -159,15 +146,11 @@ import {
     <p-confirmDialog />
   `,
 })
-export class TiposAptidaoConfigComponent extends BaseConfigComponent<TipoAptidao, TipoAptidaoConfigService> {
+export class TiposAptidaoConfigComponent extends ConfigSimplesBase<TipoAptidao, TipoAptidaoConfigService> {
   protected service = inject(TipoAptidaoConfigService);
-  private confirmationService = inject(ConfirmationService);
   private configApi = inject(ConfigApiService);
 
-  protected drawerVisible = signal(false);
   protected loading = signal(false);
-  protected searchQuery = signal('');
-  protected salvando = signal(false);
   protected readonly estiloDialogo = DIALOGO_SIMPLES;
 
   readonly columns: ConfigTableColumn[] = [
@@ -217,56 +200,8 @@ export class TiposAptidaoConfigComponent extends BaseConfigComponent<TipoAptidao
     });
   }
 
-  openDrawer(item?: TipoAptidao): void {
-    this.openDialog(item);
-    this.drawerVisible.set(true);
-  }
-
-  closeDrawer(): void {
-    this.drawerVisible.set(false);
-    this.closeDialog();
-  }
-
-  protected onDrawerVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDrawer();
-  }
-
-  override openDialog(item?: TipoAptidao): void {
-    super.openDialog(item);
-    const ctrl = this.form.get('nome');
-    if (ctrl) {
-      ctrl.setValidators([Validators.required, Validators.minLength(2), Validators.maxLength(50), uniqueNameValidator(this.items(), item?.id ?? null)]);
-      ctrl.updateValueAndValidity();
-    }
-  }
-
-  override save(criarOutro = false): void {
-    if (this.form.invalid) {
-      super.save();
-      return;
-    }
-    const data = this.form.value;
-    const operation$ = this.editMode()
-      ? this.service.updateItem(this.currentEditId()!, data)
-      : this.service.createItem(data);
-
-    this.salvando.set(true);
-    operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        this.salvando.set(false);
-        this.toastService.success(`Tipo de Aptidão ${this.editMode() ? 'atualizado' : 'criado'} com sucesso`, 'Sucesso');
-        if (criarOutro) {
-          const ordem = data.ordemExibicao;
-          this.openDrawer();
-          this.form.patchValue({ ordemExibicao: ordem ? ordem + 1 : null });
-          focar('nome');
-        } else {
-          this.closeDrawer();
-        }
-        this.loadData();
-      },
-      error: () => this.salvando.set(false),
-    });
+  protected override validadoresDoNome(item: TipoAptidao | undefined): ValidatorFn[] {
+    return [Validators.minLength(2), Validators.maxLength(50), this.nomeUnico(item)];
   }
 
   protected erro(campo: string, nome: string): string | null {
@@ -291,21 +226,7 @@ export class TiposAptidaoConfigComponent extends BaseConfigComponent<TipoAptidao
     });
   }
 
-  protected handleReorder(payload: { itemId: number; novaOrdem: number }[]): void {
-    const jogoId = this.currentGameId();
-    if (!jogoId || payload.length === 0) return;
-    this.configApi.reordenarTiposAptidao(jogoId, { itens: payload.map((p) => ({ id: p.itemId, ordemExibicao: p.novaOrdem })) })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => {
-          this.toastService.success('Ordem salva com sucesso.', 'Reordenação');
-          this.loadData();
-        },
-        // O título "Reordenação" é o sinal para a tabela voltar à ordem anterior
-        error: () => {
-          this.toastService.error('Erro ao salvar a ordem.', 'Reordenação');
-          this.loadData();
-        },
-      });
+  protected override pedidoDeOrdem(jogoId: number, pedido: ReordenarRequest) {
+    return this.configApi.reordenarTiposAptidao(jogoId, pedido);
   }
 }

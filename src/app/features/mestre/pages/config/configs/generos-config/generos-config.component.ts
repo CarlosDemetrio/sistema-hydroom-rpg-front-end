@@ -76,7 +76,7 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
         <div class="flex flex-column gap-4">
           <div class="flex flex-column gap-2">
             <label for="nome" class="font-semibold">Nome <span class="text-red-500">*</span></label>
-            <input #nomeInput pInputText id="nome" formControlName="nome" placeholder="Ex: Feminino"
+            <input #primeiroCampo pInputText id="nome" formControlName="nome" placeholder="Ex: Feminino"
               maxlength="50" autocomplete="off" />
             @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
               <small class="text-red-500">
@@ -137,7 +137,7 @@ export class GenerosConfigComponent extends ConfigSimplesBase<GeneroConfig, Gene
     });
   }
 
-  protected validadoresDoNome(item: GeneroConfig | undefined): ValidatorFn[] {
+  protected override validadoresDoNome(item: GeneroConfig | undefined): ValidatorFn[] {
     return [Validators.minLength(2), Validators.maxLength(50), this.nomeUnico(item)];
   }
 

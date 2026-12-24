@@ -43,7 +43,7 @@ describe('Tela de Níveis', () => {
     await abrir();
     comp.form.patchValue({ nivel: 4 });
 
-    comp.save(true);
+    comp.salvarECriarOutro();
     await atualizar();
 
     expect(comp.form.get('nivel').value).toBe(5);

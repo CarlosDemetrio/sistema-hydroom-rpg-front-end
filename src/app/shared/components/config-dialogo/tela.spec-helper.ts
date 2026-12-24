@@ -2,7 +2,7 @@
  * Monta uma tela de configuração com o template real. Ficam de fora os filhos com
  * signal inputs (tabela, ajuda e editor), que não recebem binding em JIT e têm spec próprio.
  */
-import { NO_ERRORS_SCHEMA, Type } from '@angular/core';
+import { NO_ERRORS_SCHEMA, Type, signal } from '@angular/core';
 import { render } from '@testing-library/angular';
 import { provideRouter } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
@@ -11,6 +11,7 @@ import { vi } from 'vitest';
 
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
+import { CampoOrdemComponent } from './dialogo.components';
 import { FormulaEditorComponent } from '@shared/components/formula-editor/formula-editor.component';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
@@ -20,13 +21,14 @@ export async function montarTela<C>(
   servico: Type<unknown>,
   { itens = [] as unknown[], api = {} as Record<string, unknown> } = {},
 ) {
+  const jogo = signal<number | null>(10);
   const service = {
     loadItems: vi.fn(() => of(itens)),
-    createItem: vi.fn(() => of({})),
+    createItem: vi.fn((dados: object) => of({ id: 99, ...dados })),
     updateItem: vi.fn(() => of({})),
     deleteItem: vi.fn(() => of(void 0)),
-    currentGameId: () => 10,
-    hasCurrentGame: () => true,
+    currentGameId: () => jogo(),
+    hasCurrentGame: () => jogo() !== null,
     currentGame: () => ({ id: 10, nome: 'Campanha' }),
   };
   const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
@@ -35,6 +37,10 @@ export async function montarTela<C>(
     configureTestBed: (tb) => {
       tb.overrideComponent(tela, {
         remove: { imports: [AjudaComponent, BaseConfigTableComponent, FormulaEditorComponent] },
+        add: { schemas: [NO_ERRORS_SCHEMA] },
+      });
+      tb.overrideComponent(CampoOrdemComponent, {
+        remove: { imports: [AjudaComponent] },
         add: { schemas: [NO_ERRORS_SCHEMA] },
       });
     },
@@ -64,7 +70,7 @@ export async function montarTela<C>(
       .triggerEventHandler('formulaChange', formula);
     await atualizar();
   };
-  return { ...result, comp, service, toast, confirmacao, abrir, atualizar, escreverFormula };
+  return { ...result, comp, jogo, service, toast, confirmacao, abrir, atualizar, escreverFormula };
 }
 
 export const texto = () => document.body.textContent ?? '';

@@ -96,7 +96,7 @@ const COR_PADRAO = '#6c757d';
         <div class="flex flex-column gap-4">
           <div class="flex flex-column gap-2">
             <label for="nome" class="font-semibold">Nome <span class="text-red-500">*</span></label>
-            <input #nomeInput pInputText id="nome" formControlName="nome" placeholder="Ex: Combate"
+            <input #primeiroCampo pInputText id="nome" formControlName="nome" placeholder="Ex: Combate"
               maxlength="100" autocomplete="off" />
             @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
               <small class="text-red-500">
@@ -211,7 +211,7 @@ export class CategoriaVantagemConfigComponent extends ConfigSimplesBase<
     });
   }
 
-  protected validadoresDoNome(item: CategoriaVantagem | undefined): ValidatorFn[] {
+  protected override validadoresDoNome(item: CategoriaVantagem | undefined): ValidatorFn[] {
     return [Validators.maxLength(100), this.nomeUnico(item)];
   }
 

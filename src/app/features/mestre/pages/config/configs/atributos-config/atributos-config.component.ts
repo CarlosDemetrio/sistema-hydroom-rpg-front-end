@@ -6,10 +6,8 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { FieldsetModule } from 'primeng/fieldset';
 import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -18,14 +16,15 @@ import { InputTextModule } from 'primeng/inputtext';
 import { TextareaModule } from 'primeng/textarea';
 import { TooltipModule } from 'primeng/tooltip';
 
-import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
+import { CampoOrdemComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
   BaseConfigTableComponent,
   ConfigTableColumn,
 } from '@shared/components/base-config/base-config-table.component';
 import { FormulaEditorComponent } from '@shared/components/formula-editor/formula-editor.component';
 import { compilarFormula } from '@shared/components/formula-editor/formula-parser';
-import { AtributoConfig } from '@core/models';
+import { AtributoConfig, ReordenarRequest } from '@core/models';
 import { AtributoConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import {
@@ -37,7 +36,6 @@ import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
   erroDoCampo,
-  focar,
   emMaiusculas,
 } from '@shared/components/config-dialogo/formulario-config';
 
@@ -73,7 +71,6 @@ function resumoDoAtributo(a: AtributoConfig): string {
   standalone: true,
   imports: [
     AjudaComponent,
-    FieldsetModule,
     ReactiveFormsModule,
     ButtonModule,
     CardModule,
@@ -84,6 +81,7 @@ function resumoDoAtributo(a: AtributoConfig): string {
     TextareaModule,
     TooltipModule,
     BaseConfigTableComponent,
+    CampoOrdemComponent,
     FormulaEditorComponent,
   ],
   providers: [ConfirmationService],
@@ -156,6 +154,7 @@ function resumoDoAtributo(a: AtributoConfig): string {
               Nome <span class="obrigatorio">*</span>
             </label>
             <input
+              #primeiroCampo
               pInputText
               id="nome"
               formControlName="nome"
@@ -258,15 +257,7 @@ function resumoDoAtributo(a: AtributoConfig): string {
             }
           </div>
 
-          <p-fieldset legend="Mais opções" [toggleable]="true" [collapsed]="true">
-            <div class="flex flex-column gap-2">
-              <div class="flex align-items-center gap-1">
-                <label for="ordemExibicao" class="font-semibold">Ordem de exibição</label>
-                <app-ajuda chave="config.ordemExibicao" />
-              </div>
-              <p-input-number inputId="ordemExibicao" formControlName="ordemExibicao" [showButtons]="true" [min]="1" />
-            </div>
-          </p-fieldset>
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" />
 
         </div>
 
@@ -285,16 +276,16 @@ function resumoDoAtributo(a: AtributoConfig): string {
               label="Salvar e criar outro"
               severity="secondary"
               type="button"
-              [loading]="salvando()"
+              [loading]="saving()"
             [disabled]="!!erroFormula()"
-              (onClick)="save(true)"
+              (onClick)="salvarECriarOutro()"
             />
           }
           <p-button
             label="Salvar"
             icon="pi pi-check"
             type="button"
-            [loading]="salvando()"
+            [loading]="saving()"
             [disabled]="!!erroFormula()"
             (onClick)="save()"
           />
@@ -306,20 +297,20 @@ function resumoDoAtributo(a: AtributoConfig): string {
     <p-confirmDialog />
   `,
 })
-export class AtributosConfigComponent extends BaseConfigComponent<
+export class AtributosConfigComponent extends ConfigSimplesBase<
   AtributoConfig,
   AtributoConfigService
 > {
   protected service = inject(AtributoConfigService);
-  private confirmationService = inject(ConfirmationService);
   private configApi = inject(ConfigApiService);
 
   // ---- Estado ----
-  protected drawerVisible = signal(false);
   protected loading = signal(false);
-  protected searchQuery = signal('');
-  protected salvando = signal(false);
   protected readonly estiloDialogo = DIALOGO_SIMPLES;
+
+  protected override bloqueado(): boolean {
+    return !!this.erroFormula();
+  }
 
   protected erroFormula(): string | null {
     const formula: string = this.form.get('formulaImpeto')?.value ?? '';
@@ -384,22 +375,6 @@ export class AtributosConfigComponent extends BaseConfigComponent<
     }, { validators: faixaValida });
   }
 
-  // ---- Drawer ----
-
-  openDrawer(item?: AtributoConfig): void {
-    this.openDialog(item);
-    this.drawerVisible.set(true);
-  }
-
-  closeDrawer(): void {
-    this.drawerVisible.set(false);
-    this.closeDialog();
-  }
-
-  protected onDrawerVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDrawer();
-  }
-
   // ---- Sobrescreve openDialog para injetar uniqueNameValidator ----
 
   override openDialog(item?: AtributoConfig): void {
@@ -418,38 +393,6 @@ export class AtributosConfigComponent extends BaseConfigComponent<
     }
   }
 
-  // ---- Salvar ----
-
-  override save(criarOutro = false): void {
-    if (this.erroFormula()) return;
-    if (this.form.invalid) {
-      super.save();
-      return;
-    }
-    const data = this.form.value;
-    const operation$ = this.editMode()
-      ? this.service.updateItem(this.currentEditId()!, data)
-      : this.service.createItem(data);
-
-    this.salvando.set(true);
-    operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        this.salvando.set(false);
-        this.toastService.success(`Atributo ${this.editMode() ? 'atualizado' : 'criado'} com sucesso`, 'Sucesso');
-        if (criarOutro) {
-          const ordem = data.ordemExibicao;
-          this.openDrawer();
-          this.form.patchValue({ ordemExibicao: ordem ? ordem + 1 : null });
-          focar('nome');
-        } else {
-          this.closeDrawer();
-        }
-        this.loadData();
-      },
-      error: () => this.salvando.set(false),
-    });
-  }
-
   protected erro(campo: string, nome: string): string | null {
     return erroDoCampo(this.form.get(campo), nome);
   }
@@ -466,25 +409,7 @@ export class AtributosConfigComponent extends BaseConfigComponent<
     });
   }
 
-  // ---- Reordenação em batch ----
-  // Nota: o endpoint de reordenação PATCH /atributos/reordenar será implementado
-  // quando o ConfigApiService expor o método. Por ora, exibe toast informativo.
-
-  protected handleReorder(payload: { itemId: number; novaOrdem: number }[]): void {
-    const jogoId = this.currentGameId();
-    if (!jogoId || payload.length === 0) return;
-    this.configApi.reordenarAtributos(jogoId, { itens: payload.map((p) => ({ id: p.itemId, ordemExibicao: p.novaOrdem })) })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => {
-          this.toastService.success('Ordem salva com sucesso.', 'Reordenação');
-          this.loadData();
-        },
-        // O título "Reordenação" é o sinal para a tabela voltar à ordem anterior
-        error: () => {
-          this.toastService.error('Erro ao salvar a ordem.', 'Reordenação');
-          this.loadData();
-        },
-      });
+  protected override pedidoDeOrdem(jogoId: number, pedido: ReordenarRequest) {
+    return this.configApi.reordenarAtributos(jogoId, pedido);
   }
 }
