@@ -4,6 +4,7 @@ import { provideHttpClientTesting, HttpTestingController } from '@angular/common
 import { JogosApiService } from './jogos-api.service';
 import { Jogo, JogoResumo, MeuJogo } from '@core/models/jogo.model';
 import { Participante } from '@core/models/participante.model';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { CreateJogoDto, UpdateJogoDto } from '@core/models/dtos/jogo.dto';
 
 const BASE_URL = '/api/v1';
@@ -434,6 +435,14 @@ describe('JogosApiService', () => {
         .flush(null, { status: 404, statusText: 'Not Found' });
 
       expect(resultado).toBeNull();
+    });
+
+    it('não passa pelo toast global: sem participação é resposta esperada (404)', () => {
+      service.meuStatusParticipacao(1).subscribe();
+
+      const req = httpMock.expectOne(`${BASE_URL}/jogos/1/participantes/meu-status`);
+      expect(req.request.context.get(SKIP_ERROR_INTERCEPTOR)).toBe(true);
+      req.flush(participanteStub);
     });
   });
 
