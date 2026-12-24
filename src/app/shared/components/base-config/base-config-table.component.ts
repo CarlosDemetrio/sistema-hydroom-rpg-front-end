@@ -4,19 +4,56 @@ import {
   output,
   computed,
   signal,
+  inject,
+  contentChild,
+  linkedSignal,
+  effect,
+  untracked,
+  TemplateRef,
   InputSignal,
   OutputEmitterRef,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 import { ButtonModule } from 'primeng/button';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
+import { MessageService } from 'primeng/api';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
+import { ConfigLoadState } from './config-load-state.service';
+
+/**
+ * Título do toast de erro que as telas usam quando o servidor recusa a nova
+ * ordem. É o sinal para a tabela voltar à ordem anterior.
+ */
+const TOAST_DE_REORDENACAO = 'Reordenação';
+
+/** Ordem aplicada na tela e ainda não refletida em `items()` */
+interface OrdemNaTela {
+  /** Ids na sequência em que `items()` os entrega */
+  fonte: number[];
+  posicoes: Map<number, number>;
+  anterior: OrdemNaTela | null;
+}
+
+/** A lista é a mesma de antes (talvez filtrada ou mapeada), sem resposta nova */
+function mesmaFonte(itens: any[], fonte: number[]): boolean {
+  let ultima = -1;
+  return itens.every((item) => {
+    const posicao = fonte.indexOf(item?.id);
+    const emSequencia = posicao > ultima;
+    ultima = posicao;
+    return emSequencia;
+  });
+}
 
 /** Definição de coluna para a tabela genérica */
 export interface ConfigTableColumn {
@@ -69,11 +106,69 @@ export interface ConfigTableColumn {
     IconFieldModule,
     InputIconModule,
     InputTextModule,
+    MessageModule,
+    NgTemplateOutlet,
     SkeletonModule,
     TableModule,
     TagModule,
     TooltipModule,
   ],
+  // O template da tela só cobre algumas colunas: nas outras vale o conteúdo padrão
+  styles: `
+    :host ::ng-deep .linha-nova > td {
+      background: color-mix(in srgb, var(--p-primary-color) 12%, transparent);
+    }
+
+    .celula-custom:not(:empty) + .celula-padrao {
+      display: none;
+    }
+
+    /* No celular cada linha vira um cartão: sem rolagem horizontal */
+    @media (max-width: 767px) {
+      :host ::ng-deep .p-datatable-table,
+      :host ::ng-deep .p-datatable-tbody,
+      :host ::ng-deep .p-datatable-tbody > tr,
+      :host ::ng-deep .p-datatable-tbody > tr > td {
+        display: block;
+        width: 100%;
+        min-width: 0;
+      }
+
+      :host ::ng-deep .p-datatable-thead {
+        display: none;
+      }
+
+      :host ::ng-deep .p-datatable-tbody > tr {
+        border-bottom: 1px solid var(--app-surface-border);
+        padding: 0.5rem 0;
+      }
+
+      :host ::ng-deep .p-datatable-tbody > tr > td {
+        border: 0;
+        padding: 0.25rem 0.5rem;
+        overflow-wrap: anywhere;
+      }
+
+      :host ::ng-deep .p-datatable-tbody > tr > td[data-label] {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        text-align: right;
+      }
+
+      td[data-label]::before {
+        content: attr(data-label);
+        font-weight: 600;
+        text-align: left;
+        color: var(--app-text-secondary);
+      }
+
+      /* Arrastar linha não funciona com o toque */
+      .coluna-arraste {
+        display: none !important;
+      }
+    }
+  `,
   template: `
     <!-- ================================================================
          HEADER: título + botão Novo + busca
@@ -94,9 +189,9 @@ export interface ConfigTableColumn {
       </div>
 
       <!-- Controles direita: busca + botão novo -->
-      <div class="flex align-items-center gap-2 flex-wrap">
+      <div class="flex align-items-center gap-2 flex-wrap w-full md:w-auto">
         <!-- Campo de busca -->
-        <p-icon-field iconPosition="left">
+        <p-icon-field iconPosition="left" class="flex-1 md:flex-none">
           <p-inputicon class="pi pi-search" />
           <input
             pInputText
@@ -104,7 +199,7 @@ export interface ConfigTableColumn {
             [placeholder]="'Buscar ' + titulo().toLowerCase() + '...'"
             [(ngModel)]="searchTerm"
             (ngModelChange)="onSearchChange($event)"
-            class="w-14rem"
+            class="w-full md:w-14rem"
           />
         </p-icon-field>
 
@@ -120,7 +215,7 @@ export interface ConfigTableColumn {
     <!-- ================================================================
          SKELETON — exibido enquanto loading = true
     ================================================================ -->
-    @if (loading()) {
+    @if (carregando()) {
       <div class="flex flex-column gap-2">
         <!-- Cabeçalho fake -->
         <div class="flex gap-3 px-3 py-2">
@@ -141,20 +236,39 @@ export interface ConfigTableColumn {
       </div>
     }
 
+    <!-- ERRO DE CARGA: nunca se parece com lista vazia -->
+    @if (!carregando() && estadoCarga.erro()) {
+      <p-message severity="error">
+        <div class="flex flex-wrap align-items-center gap-3">
+          <span>Não foi possível carregar os dados de {{ titulo() }}.</span>
+          <p-button
+            label="Tentar novamente"
+            icon="pi pi-refresh"
+            size="small"
+            severity="secondary"
+            [outlined]="true"
+            (onClick)="estadoCarga.tentarNovamente()"
+          />
+        </div>
+      </p-message>
+    }
+
     <!-- ================================================================
          TABELA — exibida quando loading = false
     ================================================================ -->
-    @if (!loading()) {
+    @if (!carregando() && !estadoCarga.erro()) {
       <p-table
-        [value]="items()"
+        [value]="linhas()"
         [rowHover]="true"
-        [paginator]="items().length > rowsPerPage()"
-        [rows]="rowsPerPage()"
-        [rowsPerPageOptions]="[5, 10, 25, 50]"
+        [paginator]="linhas().length > menorPagina()"
+        [rows]="linhasPorPagina()"
+        [first]="primeiraLinha()"
+        (onPage)="mudarPagina($event)"
+        [rowsPerPageOptions]="opcoesDeLinhas()"
         [reorderableColumns]="false"
-        (onRowReorder)="handleRowReorder($event)"
+        (onRowReorder)="handleRowReorder()"
         class="rpg-table"
-        responsiveLayout="scroll"
+        [scrollable]="true"
       >
         <!-- ---- CABEÇALHO ---- -->
         <ng-template #header>
@@ -178,22 +292,35 @@ export interface ConfigTableColumn {
 
         <!-- ---- CORPO ---- -->
         <ng-template #body let-item let-index="rowIndex">
-          <tr [pReorderableRow]="index">
+          <tr [pReorderableRow]="index" [class.linha-nova]="item.id === idNovo()">
 
             <!-- Drag handle -->
             @if (canReorder()) {
-              <td>
-                <span
-                  class="pi pi-bars rpg-drag-handle"
-                  pReorderableRowHandle
-                  pTooltip="Arrastar para reordenar"
-                ></span>
+              <td class="coluna-arraste">
+                @if (searchTerm()) {
+                  <span
+                    class="pi pi-bars text-color-secondary opacity-40"
+                    pTooltip="Limpe a busca para reordenar"
+                  ></span>
+                } @else {
+                  <span
+                    class="pi pi-bars rpg-drag-handle"
+                    pReorderableRowHandle
+                    pTooltip="Arrastar para reordenar"
+                  ></span>
+                }
               </td>
             }
 
             <!-- Colunas dinâmicas -->
             @for (col of columns(); track col.field) {
-              <td>
+              <td [attr.data-label]="col.header">
+                @if (customCell(); as celula) {
+                  <span class="celula-custom"><ng-container
+                    *ngTemplateOutlet="celula; context: { $implicit: item, col: col }"
+                  /></span>
+                }
+                <span class="celula-padrao">
                 <!-- Detecta se é campo de sigla/abreviação para estilizar como badge -->
                 @if (isAbreviacaoField(col.field)) {
                   <span class="badge-atributo">{{ item[col.field] ?? '—' }}</span>
@@ -208,14 +335,39 @@ export interface ConfigTableColumn {
                 } @else {
                   <span>{{ item[col.field] ?? '—' }}</span>
                 }
+                </span>
               </td>
             }
 
             <!-- Ações -->
             <td class="text-center">
               <div class="flex gap-1 justify-content-center">
+                <!-- No toque, subir e descer substituem o arraste -->
+                @if (canReorder() && !searchTerm()) {
+                  <p-button
+                    class="md:hidden"
+                    icon="pi pi-arrow-up"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="secondary"
+                    [ariaLabel]="'Subir ' + (item.nome ?? 'registro')"
+                    [disabled]="index === 0"
+                    (onClick)="mover(index, -1)"
+                  />
+                  <p-button
+                    class="md:hidden"
+                    icon="pi pi-arrow-down"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="secondary"
+                    [ariaLabel]="'Descer ' + (item.nome ?? 'registro')"
+                    [disabled]="index === linhas().length - 1"
+                    (onClick)="mover(index, 1)"
+                  />
+                }
                 <p-button
                   icon="pi pi-pencil"
+                  [ariaLabel]="'Editar ' + (item.nome ?? 'registro')"
                   [rounded]="true"
                   [text]="true"
                   severity="secondary"
@@ -225,6 +377,7 @@ export interface ConfigTableColumn {
                 />
                 <p-button
                   icon="pi pi-trash"
+                  [ariaLabel]="'Excluir ' + (item.nome ?? 'registro')"
                   [rounded]="true"
                   [text]="true"
                   severity="danger"
@@ -243,12 +396,20 @@ export interface ConfigTableColumn {
             <td [attr.colspan]="emptyColspan()" class="p-0">
               <div class="rpg-empty-state">
                 <i class="pi pi-inbox rpg-empty-state__icon"></i>
-                <p class="rpg-empty-state__title">
-                  Nenhum(a) {{ titulo().toLowerCase() }} cadastrado(a)
-                </p>
-                <p class="rpg-empty-state__subtitle">
-                  Clique em "{{ labelNovo() }}" para criar o primeiro registro.
-                </p>
+                @if (searchTerm()) {
+                  <p class="rpg-empty-state__title">Nenhum resultado para a busca</p>
+                  <p class="rpg-empty-state__subtitle">
+                    Ajuste ou limpe a busca para ver os registros.
+                  </p>
+                } @else {
+                  <p class="rpg-empty-state__title">Nenhum registro cadastrado em {{ titulo() }}</p>
+                  @if (subtitulo()) {
+                    <p class="rpg-empty-state__subtitle">{{ subtitulo() }}</p>
+                  }
+                  <p class="rpg-empty-state__subtitle">
+                    Clique em "{{ labelNovo() }}" para criar o primeiro registro.
+                  </p>
+                }
                 <p-button
                   [label]="labelNovo()"
                   icon="pi pi-plus"
@@ -320,6 +481,77 @@ export class BaseConfigTableComponent {
   // ----------------------------------------------------------------
 
   protected searchTerm = signal('');
+  protected estadoCarga = inject(ConfigLoadState);
+
+  /** A carga feita pela base também vale, além do input da tela */
+  protected carregando = computed(() => this.loading() || this.estadoCarga.carregando());
+
+  /** Template opcional da tela para desenhar células (`<ng-template #customCell>`) */
+  protected customCell = contentChild<TemplateRef<unknown>>('customCell');
+
+  private ordemNaTela = linkedSignal<any[], OrdemNaTela | null>({
+    source: () => this.items(),
+    computation: (itens, antes) =>
+      antes?.value && mesmaFonte(itens, antes.value.fonte) ? antes.value : null,
+  });
+
+  /** Sempre um array novo: o p-table reordena o que recebe */
+  protected linhas = computed<any[]>(() => {
+    const itens = [...this.items()];
+    const posicoes = this.ordemNaTela()?.posicoes;
+    if (!posicoes) return itens;
+
+    // ordemExibicao acompanha: "Editar" não pode regravar a posição antiga
+    return itens
+      .sort((a, b) => posicoes.get(a.id)! - posicoes.get(b.id)!)
+      .map((item) =>
+        'ordemExibicao' in item ? { ...item, ordemExibicao: posicoes.get(item.id) } : item,
+      );
+  });
+
+  protected linhasPorPagina = linkedSignal(() => this.rowsPerPage());
+  protected menorPagina = computed(() => Math.min(this.rowsPerPage(), this.linhasPorPagina()));
+
+  protected primeiraLinha = signal(0);
+  protected idNovo = signal<number | null>(null);
+  private idsVistos = new Set<number>();
+
+  constructor() {
+    inject(MessageService, { optional: true })
+      ?.messageObserver.pipe(takeUntilDestroyed())
+      .subscribe((mensagem) => {
+        const recusou = [mensagem]
+          .flat()
+          .some((m) => m.severity === 'error' && m.summary === TOAST_DE_REORDENACAO);
+        if (recusou) this.ordemNaTela.update((ordem) => ordem?.anterior ?? null);
+      });
+
+    effect(() => {
+      const itens = this.items();
+      untracked(() => this.irAoItemCriado(itens));
+    });
+  }
+
+  /** Um único id nunca visto, depois da primeira carga, é o item que acabou de ser criado */
+  private irAoItemCriado(itens: any[]): void {
+    const novos = itens.filter((item) => item?.id != null && !this.idsVistos.has(item.id));
+    const jaCarregou = this.idsVistos.size > 0;
+    novos.forEach((item) => this.idsVistos.add(item.id));
+    if (!jaCarregou || novos.length !== 1 || this.searchTerm()) return;
+
+    const posicao = itens.indexOf(novos[0]);
+    this.idNovo.set(novos[0].id);
+    this.primeiraLinha.set(posicao - (posicao % this.linhasPorPagina()));
+  }
+
+  protected mudarPagina(evento: { first: number; rows: number }): void {
+    this.primeiraLinha.set(evento.first);
+    this.linhasPorPagina.set(evento.rows);
+  }
+
+  protected opcoesDeLinhas = computed(() =>
+    [...new Set([5, 10, 25, 50, this.rowsPerPage()])].sort((a, b) => a - b),
+  );
 
   /** Linha de skeleton: array fixo de 8 elementos para @for */
   protected skeletonRows = computed(() => Array.from({ length: 8 }, (_, i) => i));
@@ -337,16 +569,31 @@ export class BaseConfigTableComponent {
     this.onSearch.emit(term);
   }
 
-  /** Converte o evento nativo do p-table rowReorder para o formato do output */
-  protected handleRowReorder(event: { dragIndex?: number; dropIndex?: number }): void {
-    if (event.dragIndex == null || event.dropIndex == null) return;
-    const reordered = [...this.items()];
-    const moved = reordered.splice(event.dragIndex, 1)[0];
-    reordered.splice(event.dropIndex, 0, moved);
+  protected mover(indice: number, passo: -1 | 1): void {
+    const linhas = [...this.linhas()];
+    [linhas[indice], linhas[indice + passo]] = [linhas[indice + passo], linhas[indice]];
+    this.gravarOrdem(linhas);
+  }
 
-    const payload: { itemId: number; novaOrdem: number }[] = reordered
+  /** O p-table já reordenou `linhas()` antes de emitir: só numerar */
+  protected handleRowReorder(): void {
+    this.gravarOrdem(this.linhas());
+  }
+
+  private gravarOrdem(linhas: any[]): void {
+    // Com busca, a lista é parcial e numerar 1..n repetiria a ordem dos ocultos
+    if (this.searchTerm()) return;
+
+    const payload = linhas
       .filter((item) => item?.id != null)
       .map((item, index) => ({ itemId: item.id as number, novaOrdem: index + 1 }));
+
+    const anterior = this.ordemNaTela();
+    this.ordemNaTela.set({
+      fonte: anterior?.fonte ?? this.items().map((item) => item.id),
+      posicoes: new Map(payload.map((p) => [p.itemId, p.novaOrdem])),
+      anterior,
+    });
 
     this.onReorder.emit(payload);
   }

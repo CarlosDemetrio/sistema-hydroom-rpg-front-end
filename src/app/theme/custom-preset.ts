@@ -4,7 +4,7 @@ import Aura from '@primeng/themes/aura';
 /**
  * Custom Preset – Klayrah RPG Design System
  *
- * Light mode : primary = Sky  (azul vibrante, #0ea5e9)
+ * Light mode : primary = Sky 700 (#0369a1, 4,5:1 ou mais sobre fundo claro)
  * Dark mode  : primary = Amber/Gold (#f59e0b) — identidade RPG de mesa
  *
  * Surface:
@@ -60,10 +60,10 @@ export const CustomPreset = definePreset(Aura, {
           950: '{zinc.950}'
         },
         primary: {
-          color:         '{sky.500}',
+          color:         '{sky.700}',
           contrastColor: '#ffffff',
-          hoverColor:    '{sky.600}',
-          activeColor:   '{sky.700}'
+          hoverColor:    '{sky.800}',
+          activeColor:   '{sky.900}'
         },
         highlight: {
           background:      '{sky.50}',
