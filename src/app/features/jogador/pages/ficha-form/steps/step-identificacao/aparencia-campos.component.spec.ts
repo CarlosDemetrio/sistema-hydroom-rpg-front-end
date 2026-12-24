@@ -1,0 +1,144 @@
+import { render } from '@testing-library/angular';
+import { vi } from 'vitest';
+
+import { APARENCIA_VAZIA } from '@core/calculo/aparencia';
+import { Aparencia } from '@core/models/aparencia.model';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import {
+  registrarInputs,
+  registrarOutputs,
+  setInput,
+} from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { AparenciaCamposComponent } from './aparencia-campos.component';
+
+registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarInputs(AparenciaCamposComponent, ['valor', 'raca', 'isMestre', 'mostrarErros', 'isNpc', 'errosServidor']);
+registrarOutputs(AparenciaCamposComponent, ['mudou']);
+
+const raca = (id: number, nome: string, extra: Record<string, unknown> = {}) => ({ id, nome, ...extra });
+const ikaruz = raca(1, 'Ikarúz', {
+  alturaMin: 100,
+  alturaMax: 140,
+  coresOlhos: ['azul-celeste', 'violeta'],
+});
+const livre = raca(2, 'Humano');
+
+async function montar(inputs: Record<string, unknown> = {}) {
+  const r = await render(AparenciaCamposComponent, { detectChangesOnRender: false });
+  const comp = r.fixture.componentInstance;
+  const emitido = vi.fn<(a: Aparencia) => void>();
+  comp.mudou.subscribe(emitido);
+  const atualizar = async (novos: Record<string, unknown>) => {
+    for (const [nome, valor] of Object.entries(novos)) setInput(comp, nome, valor);
+    r.fixture.detectChanges();
+    await r.fixture.whenStable();
+    r.fixture.detectChanges();
+  };
+  await atualizar({ valor: APARENCIA_VAZIA, raca: ikaruz, ...inputs });
+  const el = r.fixture.nativeElement as HTMLElement;
+  const texto = () => el.textContent!.replace(/\s+/g, ' ');
+  const ultimo = () => emitido.mock.calls.at(-1)![0];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const c = comp as any;
+  return { ...r, c, el, texto, ultimo, atualizar, emitido };
+}
+
+describe('AparenciaCamposComponent', () => {
+  it('altura: digitada em metros sai em centímetros e volta em metros', async () => {
+    const t = await montar();
+    t.c.mudarAltura(1.72);
+    expect(t.ultimo().altura).toBe(172);
+
+    await t.atualizar({ valor: { ...APARENCIA_VAZIA, altura: 172 } });
+    expect(t.el.querySelector<HTMLInputElement>('#aparencia-altura')!.value).toBe('1,72 m');
+  });
+
+  it('a idade abre o teclado de números inteiros', async () => {
+    const t = await montar();
+
+    expect(t.el.querySelector('#aparencia-idade')!.getAttribute('inputmode')).toBe('numeric');
+  });
+
+  it('mostra a faixa da raça e avisa o que está fora dela', async () => {
+    const t = await montar({ valor: { ...APARENCIA_VAZIA, altura: 190 } });
+
+    expect(t.texto()).toContain('de 1,00 a 1,40 m');
+    expect(t.texto()).toContain('Altura 1,90 m fora da faixa de Ikarúz');
+    expect(t.texto()).toContain('Ajuste o valor ou peça uma exceção ao Mestre.');
+    expect(t.el.querySelector('p-toggleswitch')).toBeNull();
+  });
+
+  it('Mestre com violação pode aceitar mesmo assim; jogador liberado vê que o Mestre liberou', async () => {
+    const mestre = await montar({ isMestre: true, valor: { ...APARENCIA_VAZIA, altura: 190 } });
+    expect(mestre.texto()).toContain('Aceitar mesmo assim (exceção do Mestre)');
+    mestre.c.liberar(true);
+    expect(mestre.ultimo().foraDaRacaLiberado).toBe(true);
+
+    await mestre.atualizar({
+      isMestre: false,
+      valor: { ...APARENCIA_VAZIA, altura: 190, foraDaRacaLiberado: true },
+    });
+    expect(mestre.texto()).toContain('O Mestre liberou');
+  });
+
+  it('jogador que muda um valor perde a exceção; o Mestre não', async () => {
+    const liberada = { ...APARENCIA_VAZIA, altura: 190, foraDaRacaLiberado: true };
+    const jogador = await montar({ valor: liberada });
+    jogador.c.mudarAltura(2);
+    expect(jogador.ultimo().foraDaRacaLiberado).toBe(false);
+
+    await jogador.atualizar({ isMestre: true });
+    jogador.c.mudarAltura(2.1);
+    expect(jogador.ultimo().foraDaRacaLiberado).toBe(true);
+  });
+
+  it('raça com lista mostra só as cores dela, mais o valor já gravado', async () => {
+    const t = await montar({ valor: { ...APARENCIA_VAZIA, olhos: 'verdes' } });
+
+    expect(t.c.opcoes('olhos')).toEqual(['azul-celeste', 'violeta', 'verdes']);
+    expect(t.el.querySelector('p-select #aparencia-olhos, p-select input#aparencia-olhos')).toBeTruthy();
+    // sem lista: campo livre
+    expect(t.el.querySelector('input#aparencia-cabelo[pinputtext]')).toBeTruthy();
+  });
+
+  it('cor gravada que só difere em caixa e acento fica selecionada sem duplicar', async () => {
+    const t = await montar({ valor: { ...APARENCIA_VAZIA, olhos: 'Azul-Celeste' } });
+
+    expect(t.c.opcoes('olhos')).toEqual(['Azul-Celeste', 'violeta']);
+  });
+
+  it('jogador não digita fora da lista, Mestre digita', async () => {
+    const jogador = await montar();
+    expect(jogador.el.querySelector('p-select input#aparencia-olhos')).toBeNull();
+
+    await jogador.atualizar({ isMestre: true });
+    expect(jogador.el.querySelector('p-select input#aparencia-olhos')).toBeTruthy();
+  });
+
+  it('trocar de raça mantém os valores e lista o que deixou de valer', async () => {
+    const valor = { ...APARENCIA_VAZIA, altura: 180, olhos: 'verdes' };
+    const t = await montar({ raca: livre, valor });
+    expect(t.texto()).not.toContain('deixou de valer');
+
+    await t.atualizar({ raca: ikaruz });
+
+    expect(t.texto()).toContain('Com Ikarúz, deixou de valer: altura, olhos.');
+    expect(t.emitido).not.toHaveBeenCalled();
+  });
+
+  it('o motivo do servidor aparece no próprio campo', async () => {
+    const t = await montar({ errosServidor: { altura: 'Altura não pode ser apagada' } });
+
+    expect(t.texto()).toContain('Altura não pode ser apagada');
+  });
+
+  it('obrigatórios levam asterisco, menos no NPC, e avisam quando pedido', async () => {
+    const t = await montar({ mostrarErros: true });
+    expect(t.texto()).toContain('Altura *');
+    expect(t.texto()).toContain('Informe a altura.');
+
+    await t.atualizar({ isNpc: true });
+    expect(t.texto()).not.toContain('Altura *');
+    expect(t.texto()).not.toContain('Informe a altura.');
+  });
+});
