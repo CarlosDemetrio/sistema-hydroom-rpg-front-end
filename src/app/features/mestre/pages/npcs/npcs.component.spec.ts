@@ -1,7 +1,7 @@
 import { Component, Input } from '@angular/core';
 import { render, screen, fireEvent } from '@testing-library/angular';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { provideRouter } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
@@ -907,6 +907,76 @@ describe('NpcsComponent', () => {
 
       expect(screen.getByText(/A raça Goblin não tem nenhuma classe permitida/)).toBeTruthy();
       expect(screen.queryByText(/Este jogo não tem classes/)).toBeNull();
+    });
+  });
+
+  describe('erros e envio', () => {
+    const erro = (message: string, errors?: Record<string, string>) =>
+      vi.fn().mockReturnValue(throwError(() => ({ error: { message, errors } })));
+
+    it('erro do servidor vai para o campo, que rola até a vista, sem segundo aviso', async () => {
+      const rolar = vi.fn();
+      Element.prototype.scrollIntoView = rolar;
+      const { fixture } = await renderNpcsComponent({
+        fichaServiceOverride: { criarNpc: erro('Erro de validação', { nome: 'Já existe um NPC com esse nome' }) },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
+      fixture.detectChanges();
+      await new Promise((r) => setTimeout(r));
+
+      expect(screen.getAllByText('Já existe um NPC com esse nome')).toHaveLength(1);
+      expect(screen.queryByText('Erro de validação')).toBeNull();
+      expect(rolar).toHaveBeenCalled();
+    });
+
+    it('erro de um atributo aparece nele, junto de um aviso só', async () => {
+      const { fixture } = await renderNpcsComponent({
+        fichasApiOverride: {
+          atualizarAtributos: erro("Atributo 'Força': valor base 80 excede o limitador do nível 1 (10)"),
+        },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.erroCampos()['atributo_101']).toContain('limitador');
+      expect(document.querySelectorAll('p-message')).toHaveLength(1);
+    });
+
+    it('falha ao concluir: repete só o completar, sem novo POST nem PUT', async () => {
+      const completar = vi.fn()
+        .mockReturnValueOnce(throwError(() => ({ error: { message: 'Ficha incompleta' } })))
+        .mockReturnValue(of(npcMock));
+      const { fixture, fichaService, fichasApi, navigate } = await renderNpcsComponent({
+        fichasApiOverride: { completar },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
+      fixture.detectChanges();
+      expect(screen.getByText(/não foi concluído/)).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('button', { name: /Tentar novamente/i }));
+
+      expect(fichaService.criarNpc).toHaveBeenCalledTimes(1);
+      expect(fichasApi.atualizarAtributos).toHaveBeenCalledTimes(1);
+      expect(completar).toHaveBeenCalledTimes(2);
+      expect(navigate).toHaveBeenCalledWith(['/mestre/fichas', npcMock.id]);
+    });
+
+    it('trava o formulário durante o envio e destrava no erro', async () => {
+      const resposta = new Subject<Ficha>();
+      const { fixture } = await renderNpcsComponent({
+        fichaServiceOverride: { criarNpc: vi.fn().mockReturnValue(resposta) },
+      });
+      const comp = fixture.componentInstance;
+      comp.abrirDrawer();
+
+      comp.salvar();
+      expect(comp.form.disabled).toBe(true);
+
+      resposta.error({ error: { message: 'falhou' } });
+      expect(comp.form.enabled).toBe(true);
     });
   });
 });

@@ -10,7 +10,7 @@ import {
 import { AbstractControl, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { Observable, catchError, forkJoin, of } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -44,6 +44,10 @@ import { PageHeaderComponent } from '@shared/components/page-header/page-header.
 interface Pendencia {
   fichaId: number;
   etapa: 'atributos' | 'completar';
+}
+
+interface ErroApi {
+  error?: { message?: string; errors?: Record<string, string> | null };
 }
 
 const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'presencaId'] as const;
@@ -218,9 +222,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
           <p-message severity="warn" class="block mb-3">
             O NPC foi criado, mas
             {{ p.etapa === 'atributos' ? 'os atributos não foram gravados.' : 'não foi concluído.' }}
+            {{ erroSalvar() }}
           </p-message>
-        }
-        @if (erroSalvar()) {
+        } @else if (erroSalvar()) {
           <p-message severity="error" class="block mb-3">{{ erroSalvar() }}</p-message>
         }
         @if (erroConfig()) {
@@ -269,6 +273,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   }
                 </small>
               }
+              @if (erroCampos()['nome']; as mensagem) {
+                <small class="text-red-500">{{ mensagem }}</small>
+              }
             </div>
 
             @if (dificuldades().length > 0) {
@@ -312,6 +319,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   ariaLabel="Raça do NPC"
                   (onChange)="onRacaChange()"
                 />
+                @if (erroCampos()['racaId']; as mensagem) {
+                  <small class="text-red-500">{{ mensagem }}</small>
+                }
               </div>
             } @else if (!carregandoConfig() && !erroConfig()) {
               <small class="text-color-secondary">
@@ -333,6 +343,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   optionValue="value"
                   ariaLabel="Classe do NPC"
                 />
+                @if (erroCampos()['classeId']; as mensagem) {
+                  <small class="text-red-500">{{ mensagem }}</small>
+                }
               </div>
             } @else if (classes().length > 0) {
               <small class="text-color-secondary">
@@ -363,6 +376,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                           {{ atributo.nome }} ({{ atributo.abreviacao }})
                         </span>
                         <small class="text-color-secondary">{{ faixa(atributo) }}</small>
+                        @if (erroCampos()['atributo_' + atributo.id]; as mensagem) {
+                          <small class="text-red-500">{{ mensagem }}</small>
+                        }
                       </label>
                       <p-inputnumber
                         class="flex-shrink-0"
@@ -390,13 +406,21 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
           </div>
         </div>
 
-        <p-fieldset legend="Mais detalhes" [toggleable]="true" [collapsed]="true">
+        <p-fieldset
+          legend="Mais detalhes"
+          [toggleable]="true"
+          [collapsed]="detalhesRecolhidos()"
+          (collapsedChange)="detalhesRecolhidos.set($event)"
+        >
           <div class="grid">
             @if (generos().length > 0) {
               <div class="col-12 md:col-4 flex flex-column gap-2">
                 <label for="npc-genero" class="font-semibold">Gênero</label>
                 <p-select inputId="npc-genero" formControlName="generoId" class="w-full" appendTo="body"
                   [options]="generosOptions()" optionLabel="label" optionValue="value" ariaLabel="Gênero do NPC" />
+                @if (erroCampos()['generoId']; as mensagem) {
+                  <small class="text-red-500">{{ mensagem }}</small>
+                }
               </div>
             } @else if (!carregandoConfig() && !erroConfig()) {
               <small class="col-12 text-color-secondary">
@@ -408,6 +432,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                 <label for="npc-indole" class="font-semibold">Índole</label>
                 <p-select inputId="npc-indole" formControlName="indoleId" class="w-full" appendTo="body"
                   [options]="indolesOptions()" optionLabel="label" optionValue="value" ariaLabel="Índole do NPC" />
+                @if (erroCampos()['indoleId']; as mensagem) {
+                  <small class="text-red-500">{{ mensagem }}</small>
+                }
               </div>
             } @else if (!carregandoConfig() && !erroConfig()) {
               <small class="col-12 text-color-secondary">
@@ -419,6 +446,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                 <label for="npc-presenca" class="font-semibold">Presença</label>
                 <p-select inputId="npc-presenca" formControlName="presencaId" class="w-full" appendTo="body"
                   [options]="presencasOptions()" optionLabel="label" optionValue="value" ariaLabel="Presença do NPC" />
+                @if (erroCampos()['presencaId']; as mensagem) {
+                  <small class="text-red-500">{{ mensagem }}</small>
+                }
               </div>
             } @else if (!carregandoConfig() && !erroConfig()) {
               <small class="col-12 text-color-secondary">
@@ -429,6 +459,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
               <label for="npc-descricao" class="font-semibold">Descrição</label>
               <textarea pTextarea id="npc-descricao" formControlName="descricao" rows="3" maxlength="2000"
                 class="w-full"></textarea>
+              @if (erroCampos()['descricao']; as mensagem) {
+                <small class="text-red-500">{{ mensagem }}</small>
+              }
             </div>
             <div class="col-12 flex align-items-center gap-2">
               <p-toggleswitch inputId="npc-visivel" formControlName="visivelGlobalmente" />
@@ -472,6 +505,9 @@ export class NpcsComponent implements OnInit {
   erroSalvar = signal<string | null>(null);
   pendencia = signal<Pendencia | null>(null);
   atributosRecolhidos = signal(false);
+  detalhesRecolhidos = signal(true);
+  /** Erros do servidor que têm um campo certo na tela */
+  erroCampos = signal<Record<string, string>>({});
 
   // Configurações carregadas aqui: o ConfigStore não é populado nesta rota
   carregandoConfig = signal(false);
@@ -504,7 +540,10 @@ export class NpcsComponent implements OnInit {
     visivelGlobalmente: new FormControl(false),
   });
 
-  private valores = toSignal(this.form.valueChanges, { initialValue: this.form.value });
+  /** `getRawValue`: campo desabilitado durante o envio continua valendo */
+  private valores = toSignal(this.form.valueChanges.pipe(map(() => this.form.getRawValue())), {
+    initialValue: this.form.getRawValue(),
+  });
 
   racasOptions = computed(() => this.racas().map((r) => ({ label: r.nome, value: r.id })));
 
@@ -659,6 +698,8 @@ export class NpcsComponent implements OnInit {
     this.form.enable();
     this.pendencia.set(null);
     this.erroSalvar.set(null);
+    this.erroCampos.set({});
+    this.detalhesRecolhidos.set(true);
     this.dificuldadeSelecionada.set(null);
     this.atributosRecolhidos.set(false);
     this.form.reset(this.padroes(`NPC ${this.npcs().length + 1}`));
@@ -733,8 +774,7 @@ export class NpcsComponent implements OnInit {
 
     const pendencia = this.pendencia();
     if (pendencia) {
-      this.erroSalvar.set(null);
-      this.isSaving.set(true);
+      this.iniciarEnvio();
       if (pendencia.etapa === 'atributos') this.gravarAtributos(pendencia.fichaId);
       else this.concluir(pendencia.fichaId);
       return;
@@ -763,8 +803,7 @@ export class NpcsComponent implements OnInit {
       visivelGlobalmente: !!v['visivelGlobalmente'],
     };
 
-    this.erroSalvar.set(null);
-    this.isSaving.set(true);
+    this.iniciarEnvio();
     this.fichaService
       .criarNpc(jogoId, dto)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -822,11 +861,17 @@ export class NpcsComponent implements OnInit {
     this.verFicha(fichaId);
   }
 
-  /** O aviso em toast vem do interceptor; aqui o erro fica junto dos campos */
-  private falhou(erro: { error?: { message?: string } }, pendencia: Pendencia | null = null): void {
+  private iniciarEnvio(): void {
+    this.erroSalvar.set(null);
+    this.erroCampos.set({});
+    this.isSaving.set(true);
+    this.form.disable();
+  }
+
+  private falhou(erro: ErroApi, pendencia: Pendencia | null = null): void {
     this.isSaving.set(false);
-    this.erroSalvar.set(erro?.error?.message ?? 'Não foi possível salvar. Tente de novo.');
     this.pendencia.set(pendencia);
+    this.form.enable();
     if (pendencia) {
       this.atributosRecolhidos.set(false);
       // Os dados do NPC já foram gravados: só os atributos ainda mudam
@@ -834,6 +879,38 @@ export class NpcsComponent implements OnInit {
         if (!nome.startsWith('atributo_')) controle.disable();
       }
     }
+    this.mostrarErro(erro);
+  }
+
+  /** Cada erro aparece uma vez: no campo dele ou, sem campo, no alto do diálogo */
+  private mostrarErro(erro: ErroApi): void {
+    const mensagem = erro?.error?.message ?? 'Não foi possível salvar. Tente de novo.';
+    const campos: Record<string, string> = {};
+    for (const [campo, texto] of Object.entries(erro?.error?.errors ?? {})) {
+      const nome = this.form.controls[campo] ? campo : `${campo}Id`;
+      if (this.form.controls[nome]?.enabled) campos[nome] = texto;
+    }
+    const citado = /^Atributo '(.+?)'/.exec(mensagem)?.[1];
+    const atributo = this.atributos().find((a) => a.nome === citado);
+    if (atributo) campos[`atributo_${atributo.id}`] = mensagem;
+
+    const primeiro = Object.keys(campos)[0];
+    this.erroCampos.set(campos);
+    this.erroSalvar.set(primeiro ? null : mensagem);
+    if (!primeiro) return;
+    if (primeiro.startsWith('atributo_')) this.atributosRecolhidos.set(false);
+    if (['generoId', 'indoleId', 'presencaId', 'descricao'].includes(primeiro)) {
+      this.detalhesRecolhidos.set(false);
+    }
+    this.rolarAte(primeiro);
+  }
+
+  private rolarAte(campo: string): void {
+    const id = campo.startsWith('atributo_')
+      ? campo.replace('atributo_', 'npc-attr-')
+      : `npc-${campo.replace(/Id$/, '')}`;
+    // Depois de a seção abrir
+    setTimeout(() => document.getElementById(id)?.scrollIntoView?.({ block: 'center' }));
   }
 
   abrirCriado(): void {
