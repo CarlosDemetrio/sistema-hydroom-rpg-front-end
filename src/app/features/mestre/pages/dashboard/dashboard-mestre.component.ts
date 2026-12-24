@@ -28,11 +28,13 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
  *
  * Endpoint: GET /api/v1/jogos/{id}/dashboard
  */
+import { FaixaComponent } from '../../../../shared/components/tema/faixa.component';
+
 @Component({
   selector: 'app-dashboard-mestre',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
+  imports: [FaixaComponent, 
     ButtonModule,
     CardModule,
     SkeletonModule,
@@ -45,21 +47,18 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
     <div class="p-4">
 
       <!-- Cabeçalho -->
-      <div class="flex justify-content-between align-items-center mb-4">
-        <div>
-          <h1 class="text-3xl font-bold m-0 mb-2">
-            <i class="pi pi-chart-bar text-primary mr-2" aria-hidden="true"></i>
-            Dashboard
-          </h1>
-          <p class="text-color-secondary m-0">
+      <app-faixa class="block -mx-4 -mt-4 mb-4">
+        <div titulo>
+          <h1>Dashboard</h1>
+          <p class="resumo">
             Visão geral do jogo
             @if (currentGameName()) {
-              <span class="font-semibold text-primary"> — {{ currentGameName() }}</span>
+              <span class="font-semibold"> — {{ currentGameName() }}</span>
             }
           </p>
         </div>
-
         <p-button
+          acoes
           label="Atualizar"
           icon="pi pi-refresh"
           severity="secondary"
@@ -69,7 +68,7 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
           (onClick)="carregarDashboard()"
           aria-label="Recarregar dados do dashboard"
         />
-      </div>
+      </app-faixa>
 
       <!-- Aviso: sem jogo selecionado -->
       @if (!hasGame()) {

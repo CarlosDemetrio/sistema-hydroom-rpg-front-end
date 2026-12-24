@@ -32,12 +32,13 @@ import { JogoPublico, JogosPublicosService } from './jogos-publicos.service';
 
 /** Com mais jogos abertos que isto, aparece a busca. */
 const MINIMO_PARA_BUSCA = 8;
+import { FaixaComponent } from '../../../../shared/components/tema/faixa.component';
 
 @Component({
   selector: 'app-jogos-disponiveis',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
+  imports: [FaixaComponent, 
     AjudaComponent,
     ButtonModule,
     ConfirmDialogModule,
@@ -69,22 +70,24 @@ const MINIMO_PARA_BUSCA = 8;
   `,
   template: `
     <div class="p-3 md:p-4">
-      <div class="flex align-items-center justify-content-between gap-2 mb-3">
-        <div class="flex align-items-center gap-1">
-          <h1 class="text-2xl font-bold m-0">Jogos</h1>
+      <app-faixa class="block -mx-3 -mt-3 md:-mx-4 md:-mt-4 mb-3">
+        <div titulo class="flex align-items-center gap-1">
+          <h1>Jogos</h1>
           <app-ajuda chave="jogador.jogos" />
         </div>
         <p-button
+          canto
           icon="pi pi-refresh"
           ariaLabel="Atualizar"
+          severity="secondary"
           [rounded]="true"
           [text]="true"
-          [style]="{ 'min-width': '2.75rem', 'min-height': '2.75rem' }"
+          [style]="{ 'min-width': '44px', 'min-height': '44px' }"
           [loading]="atualizando()"
           [disabled]="!online()"
           (onClick)="carregar()"
         />
-      </div>
+      </app-faixa>
 
       @if (!online()) {
         <p class="apoio mt-0" role="status"><i class="pi pi-wifi mr-2" aria-hidden="true"></i>Sem conexão</p>
