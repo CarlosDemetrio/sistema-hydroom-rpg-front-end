@@ -945,14 +945,25 @@ app-indisponivel > div {
 }
 
 /* No celular e no toque, o aviso fica abaixo do cabeçalho (66px) e do X do diálogo (80px) e
-   acima do rodapé do diálogo. !important vence o top inline do PrimeNG. */
+   acima do rodapé do diálogo. !important vence o top inline do PrimeNG.
+   O mais novo aparece em cima, sempre inteiro. O que não cabe é cortado embaixo e aparece
+   quando os de cima somem: com o toque passando para a tela, a pilha não teria como rolar. */
 @media (max-width: 767px), (pointer: coarse) {
   .p-toast {
     top: calc(88px + env(safe-area-inset-top)) !important;
     max-height: calc(100dvh - 88px - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    overflow: hidden;
   }
 
+  .p-toast > * {
+    flex-shrink: 0;
+  }
+}
+
+@media (pointer: coarse) {
   /* O toque no aviso contava como "mouse em cima" e parava o tempo dele. Agora ele passa para
      a tela de baixo; só o X responde. */
   .p-toast,
