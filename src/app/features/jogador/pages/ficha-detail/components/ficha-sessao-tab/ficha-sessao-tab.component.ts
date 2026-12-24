@@ -146,7 +146,7 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
             <section class="cartao" aria-labelledby="sessao-essencia">
               <ng-container *ngTemplateOutlet="cabecalho; context: {
                 recurso: 'essencia', titulo: 'Essência', atual: e.essenciaAtual, total: e.essenciaTotal,
-                outro: !somenteLeitura()
+                outro: !somenteLeitura() && !celular()
               }" />
               <p-progressbar [value]="essenciaPercent()" [showValue]="false" styleClass="barra-essencia"
                 [attr.aria-label]="'Essência: ' + e.essenciaAtual + ' de ' + e.essenciaTotal" />

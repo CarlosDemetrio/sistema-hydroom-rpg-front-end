@@ -380,13 +380,13 @@ describe('FichaSessaoTabComponent', () => {
     expect(screen.queryByTestId('barra')).toBeNull();
   });
 
-  it('no celular a barra leva dano, cura e essência; o "Outro" da vida sai do cartão', async () => {
+  it('no celular a barra leva dano, cura e essência; o "Outro" sai dos cartões', async () => {
     const t = await montar({ celular: true, isMestre: true });
     for (const nome of ['Aplicar dano', 'Curar', 'Gastar essência', 'Recuperar essência', 'Restaurar tudo']) {
       expect(screen.getByRole('button', { name: nome })).toBeTruthy();
     }
     expect(screen.queryByRole('button', { name: 'Outro valor de vida' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Outro valor de essência' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Outro valor de essência' })).toBeNull();
     t.clicar('Aplicar dano');
     expect(t.component['dialogo']()).toEqual({ recurso: 'vida', modo: 'tirar' });
     expect(document.body.textContent).toContain('Onde?');
