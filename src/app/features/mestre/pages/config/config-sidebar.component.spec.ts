@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Component, signal } from '@angular/core';
+import { HttpContext } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { render, screen, within } from '@testing-library/angular';
 import { MessageService } from 'primeng/api';
@@ -7,6 +8,7 @@ import { Subject, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfigSidebarComponent } from './config-sidebar.component';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { CurrentGameService } from '@core/services/current-game.service';
 
 @Component({ template: '' })
@@ -25,8 +27,8 @@ describe('ConfigSidebarComponent', () => {
   async function abrir(quantidades: Record<string, number> = {}, jogo: number | null = 7) {
     const jogoId = signal<number | null>(jogo);
     const api = {
-      ...Object.fromEntries(LISTAS.map(l => [l, vi.fn((_jogoId: number): unknown => itens(quantidades[l] ?? 0))])),
-      listItens: vi.fn((_jogoId: number): unknown => of({ content: [{}], totalElements: quantidades['listItens'] ?? 0 })),
+      ...Object.fromEntries(LISTAS.map(l => [l, vi.fn((..._args: unknown[]): unknown => itens(quantidades[l] ?? 0))])),
+      listItens: vi.fn((..._args: unknown[]): unknown => of({ content: [{}], totalElements: quantidades['listItens'] ?? 0 })),
     } as Record<string, ReturnType<typeof vi.fn>>;
     const { fixture } = await render(ConfigSidebarComponent, {
       providers: [
@@ -61,7 +63,7 @@ describe('ConfigSidebarComponent', () => {
   it('conta os itens do jogo atual, inclusive o catálogo paginado', async () => {
     const { api } = await abrir({ listAtributos: 7, listItens: 42 });
 
-    expect(api['listAtributos']).toHaveBeenCalledWith(7);
+    expect(api['listAtributos']).toHaveBeenCalledWith(7, undefined, expect.any(HttpContext));
     expect(link('Atributos').querySelector('p-badge')?.textContent).toContain('7');
     expect(link('Catálogo de itens').querySelector('p-badge')?.textContent).toContain('42');
   });
@@ -85,7 +87,7 @@ describe('ConfigSidebarComponent', () => {
     jogoId.set(8);
     fixture.detectChanges();
 
-    expect(api['listAtributos']).toHaveBeenLastCalledWith(8);
+    expect(api['listAtributos']).toHaveBeenLastCalledWith(8, undefined, expect.any(HttpContext));
     expect(link('Atributos').querySelector('p-badge')).toBeNull();
     resposta.next([{}, {}]);
     fixture.detectChanges();
@@ -115,6 +117,15 @@ describe('ConfigSidebarComponent', () => {
     expect(link('Atributos').querySelector('p-badge')?.textContent).toContain('7');
     expect(link('Classes').querySelector('p-badge')).toBeNull();
     expect(link('Classes').textContent).not.toContain('Falta');
+  });
+
+  it('nenhuma contagem passa pelo aviso global de erro', async () => {
+    const { api } = await abrir();
+
+    for (const [nome, chamada] of Object.entries(api)) {
+      const contexto = chamada.mock.lastCall?.find(a => a instanceof HttpContext) as HttpContext | undefined;
+      expect(contexto?.get(SKIP_ERROR_INTERCEPTOR), nome).toBe(true);
+    }
   });
 
   it('não busca nada sem jogo, e não cita siglas que o jogo não tem', async () => {

@@ -67,12 +67,12 @@ export class ConfigApiService {
   // ===== Atributos =====
   // Base: /api/v1/configuracoes/atributos
 
-  listAtributos(jogoId: number, nome?: string): Observable<AtributoConfig[]> {
+  listAtributos(jogoId: number, nome?: string, context?: HttpContext): Observable<AtributoConfig[]> {
     let params = new HttpParams().set('jogoId', jogoId.toString());
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<AtributoConfig[]>(`${this.configUrl}/atributos`, { params });
+    return this.http.get<AtributoConfig[]>(`${this.configUrl}/atributos`, { params, context });
   }
 
   getAtributo(id: number): Observable<AtributoConfig> {
@@ -98,12 +98,12 @@ export class ConfigApiService {
   // ===== Aptidões =====
   // Base: /api/v1/configuracoes/aptidoes
 
-  listAptidoes(jogoId: number, nome?: string): Observable<AptidaoConfig[]> {
+  listAptidoes(jogoId: number, nome?: string, context?: HttpContext): Observable<AptidaoConfig[]> {
     let params = new HttpParams().set('jogoId', jogoId.toString());
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<AptidaoConfig[]>(`${this.configUrl}/aptidoes`, { params });
+    return this.http.get<AptidaoConfig[]>(`${this.configUrl}/aptidoes`, { params, context });
   }
 
   getAptidao(id: number): Observable<AptidaoConfig> {
@@ -129,9 +129,9 @@ export class ConfigApiService {
   // ===== Tipos de Aptidão =====
   // Base: /api/v1/configuracoes/tipos-aptidao
 
-  listTiposAptidao(jogoId: number): Observable<TipoAptidao[]> {
+  listTiposAptidao(jogoId: number, context?: HttpContext): Observable<TipoAptidao[]> {
     const params = new HttpParams().set('jogoId', jogoId.toString());
-    return this.http.get<TipoAptidao[]>(`${this.configUrl}/tipos-aptidao`, { params });
+    return this.http.get<TipoAptidao[]>(`${this.configUrl}/tipos-aptidao`, { params, context });
   }
 
   getTipoAptidao(id: number): Observable<TipoAptidao> {
@@ -157,9 +157,9 @@ export class ConfigApiService {
   // ===== Níveis =====
   // Base: /api/v1/configuracoes/niveis
 
-  listNiveis(jogoId: number): Observable<NivelConfig[]> {
+  listNiveis(jogoId: number, context?: HttpContext): Observable<NivelConfig[]> {
     const params = new HttpParams().set('jogoId', jogoId.toString());
-    return this.http.get<NivelConfig[]>(`${this.configUrl}/niveis`, { params });
+    return this.http.get<NivelConfig[]>(`${this.configUrl}/niveis`, { params, context });
   }
 
   getNivel(id: number): Observable<NivelConfig> {
@@ -188,12 +188,12 @@ export class ConfigApiService {
   // ===== Classes =====
   // Base: /api/v1/configuracoes/classes
 
-  listClasses(jogoId: number, nome?: string): Observable<ClassePersonagem[]> {
+  listClasses(jogoId: number, nome?: string, context?: HttpContext): Observable<ClassePersonagem[]> {
     let params = new HttpParams().set('jogoId', jogoId.toString());
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<ClassePersonagem[]>(`${this.configUrl}/classes`, { params });
+    return this.http.get<ClassePersonagem[]>(`${this.configUrl}/classes`, { params, context });
   }
 
   getClasse(id: number): Observable<ClassePersonagem> {
@@ -274,12 +274,12 @@ export class ConfigApiService {
   // ===== Vantagens =====
   // Base: /api/v1/configuracoes/vantagens
 
-  listVantagens(jogoId: number, nome?: string): Observable<VantagemConfig[]> {
+  listVantagens(jogoId: number, nome?: string, context?: HttpContext): Observable<VantagemConfig[]> {
     let params = new HttpParams().set('jogoId', jogoId.toString());
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<VantagemConfig[]>(`${this.configUrl}/vantagens`, { params });
+    return this.http.get<VantagemConfig[]>(`${this.configUrl}/vantagens`, { params, context });
   }
 
   getVantagem(id: number): Observable<VantagemConfig> {
@@ -319,8 +319,8 @@ export class ConfigApiService {
   // ATENÇÃO: URL diferente — sem /v1/ e com jogoId no path
   // Base: /api/jogos/{jogoId}/config/categorias-vantagem
 
-  listCategoriasVantagem(jogoId: number): Observable<CategoriaVantagem[]> {
-    return this.http.get<CategoriaVantagem[]>(`/api/jogos/${jogoId}/config/categorias-vantagem`);
+  listCategoriasVantagem(jogoId: number, context?: HttpContext): Observable<CategoriaVantagem[]> {
+    return this.http.get<CategoriaVantagem[]>(`/api/jogos/${jogoId}/config/categorias-vantagem`, { context });
   }
 
   getCategoriaVantagem(jogoId: number, id: number): Observable<CategoriaVantagem> {
@@ -343,8 +343,8 @@ export class ConfigApiService {
   // ATENÇÃO: URL diferente — sem /v1/ e com jogoId no path
   // Base: /api/jogos/{jogoId}/config/pontos-vantagem
 
-  listPontosVantagem(jogoId: number): Observable<PontosVantagemConfig[]> {
-    return this.http.get<PontosVantagemConfig[]>(`/api/jogos/${jogoId}/config/pontos-vantagem`);
+  listPontosVantagem(jogoId: number, context?: HttpContext): Observable<PontosVantagemConfig[]> {
+    return this.http.get<PontosVantagemConfig[]>(`/api/jogos/${jogoId}/config/pontos-vantagem`, { context });
   }
 
   getPontosVantagem(jogoId: number, id: number): Observable<PontosVantagemConfig> {
@@ -366,12 +366,12 @@ export class ConfigApiService {
   // ===== Raças =====
   // Base: /api/v1/configuracoes/racas
 
-  listRacas(jogoId: number, nome?: string): Observable<Raca[]> {
+  listRacas(jogoId: number, nome?: string, context?: HttpContext): Observable<Raca[]> {
     let params = new HttpParams().set('jogoId', jogoId.toString());
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<Raca[]>(`${this.configUrl}/racas`, { params });
+    return this.http.get<Raca[]>(`${this.configUrl}/racas`, { params, context });
   }
 
   getRaca(id: number): Observable<Raca> {
@@ -452,9 +452,9 @@ export class ConfigApiService {
   // ===== Dados de Prospecção =====
   // Base: /api/v1/configuracoes/dados-prospeccao
 
-  listDadosProspeccao(jogoId: number): Observable<DadoProspeccaoConfig[]> {
+  listDadosProspeccao(jogoId: number, context?: HttpContext): Observable<DadoProspeccaoConfig[]> {
     const params = new HttpParams().set('jogoId', jogoId.toString());
-    return this.http.get<DadoProspeccaoConfig[]>(`${this.configUrl}/dados-prospeccao`, { params });
+    return this.http.get<DadoProspeccaoConfig[]>(`${this.configUrl}/dados-prospeccao`, { params, context });
   }
 
   getDadoProspeccao(id: number): Observable<DadoProspeccaoConfig> {
@@ -480,12 +480,12 @@ export class ConfigApiService {
   // ===== Presenças =====
   // Base: /api/v1/configuracoes/presencas
 
-  listPresencas(jogoId: number, nome?: string): Observable<PresencaConfig[]> {
+  listPresencas(jogoId: number, nome?: string, context?: HttpContext): Observable<PresencaConfig[]> {
     let params = new HttpParams().set('jogoId', jogoId.toString());
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<PresencaConfig[]>(`${this.configUrl}/presencas`, { params });
+    return this.http.get<PresencaConfig[]>(`${this.configUrl}/presencas`, { params, context });
   }
 
   getPresenca(id: number): Observable<PresencaConfig> {
@@ -511,12 +511,12 @@ export class ConfigApiService {
   // ===== Gêneros =====
   // Base: /api/v1/configuracoes/generos
 
-  listGeneros(jogoId: number, nome?: string): Observable<GeneroConfig[]> {
+  listGeneros(jogoId: number, nome?: string, context?: HttpContext): Observable<GeneroConfig[]> {
     let params = new HttpParams().set('jogoId', jogoId.toString());
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<GeneroConfig[]>(`${this.configUrl}/generos`, { params });
+    return this.http.get<GeneroConfig[]>(`${this.configUrl}/generos`, { params, context });
   }
 
   getGenero(id: number): Observable<GeneroConfig> {
@@ -542,12 +542,12 @@ export class ConfigApiService {
   // ===== Índoles =====
   // Base: /api/v1/configuracoes/indoles
 
-  listIndoles(jogoId: number, nome?: string): Observable<IndoleConfig[]> {
+  listIndoles(jogoId: number, nome?: string, context?: HttpContext): Observable<IndoleConfig[]> {
     let params = new HttpParams().set('jogoId', jogoId.toString());
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<IndoleConfig[]>(`${this.configUrl}/indoles`, { params });
+    return this.http.get<IndoleConfig[]>(`${this.configUrl}/indoles`, { params, context });
   }
 
   getIndole(id: number): Observable<IndoleConfig> {
@@ -573,12 +573,12 @@ export class ConfigApiService {
   // ===== Membros do Corpo =====
   // Base: /api/v1/configuracoes/membros-corpo
 
-  listMembrosCorpo(jogoId: number, nome?: string): Observable<MembroCorpoConfig[]> {
+  listMembrosCorpo(jogoId: number, nome?: string, context?: HttpContext): Observable<MembroCorpoConfig[]> {
     let params = new HttpParams().set('jogoId', jogoId.toString());
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<MembroCorpoConfig[]>(`${this.configUrl}/membros-corpo`, { params });
+    return this.http.get<MembroCorpoConfig[]>(`${this.configUrl}/membros-corpo`, { params, context });
   }
 
   getMembroCorpo(id: number): Observable<MembroCorpoConfig> {
@@ -604,12 +604,12 @@ export class ConfigApiService {
   // ===== Bônus =====
   // Base: /api/v1/configuracoes/bonus
 
-  listBonus(jogoId: number, nome?: string): Observable<BonusConfig[]> {
+  listBonus(jogoId: number, nome?: string, context?: HttpContext): Observable<BonusConfig[]> {
     let params = new HttpParams().set('jogoId', jogoId.toString());
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<BonusConfig[]>(`${this.configUrl}/bonus`, { params });
+    return this.http.get<BonusConfig[]>(`${this.configUrl}/bonus`, { params, context });
   }
 
   getBonus(id: number): Observable<BonusConfig> {
@@ -676,9 +676,9 @@ export class ConfigApiService {
   // ===== Raridades de Item =====
   // Base: /api/v1/configuracoes/raridades-item
 
-  listRaridadesItem(jogoId: number): Observable<RaridadeItemConfig[]> {
+  listRaridadesItem(jogoId: number, context?: HttpContext): Observable<RaridadeItemConfig[]> {
     const params = new HttpParams().set('jogoId', jogoId.toString());
-    return this.http.get<RaridadeItemConfig[]>(`${this.configUrl}/raridades-item`, { params });
+    return this.http.get<RaridadeItemConfig[]>(`${this.configUrl}/raridades-item`, { params, context });
   }
 
   getRaridadeItem(id: number): Observable<RaridadeItemConfig> {
@@ -700,9 +700,9 @@ export class ConfigApiService {
   // ===== Tipos de Item =====
   // Base: /api/v1/configuracoes/tipos-item
 
-  listTiposItem(jogoId: number): Observable<TipoItemConfig[]> {
+  listTiposItem(jogoId: number, context?: HttpContext): Observable<TipoItemConfig[]> {
     const params = new HttpParams().set('jogoId', jogoId.toString());
-    return this.http.get<TipoItemConfig[]>(`${this.configUrl}/tipos-item`, { params });
+    return this.http.get<TipoItemConfig[]>(`${this.configUrl}/tipos-item`, { params, context });
   }
 
   getTipoItem(id: number): Observable<TipoItemConfig> {
@@ -731,6 +731,7 @@ export class ConfigApiService {
     nomeQuery?: string,
     raridadeId?: number,
     categoriaItem?: CategoriaItem,
+    context?: HttpContext,
   ): Observable<PageResponse<ItemConfigResumo>> {
     let params = new HttpParams()
       .set('jogoId', jogoId.toString())
@@ -739,7 +740,7 @@ export class ConfigApiService {
     if (nomeQuery) params = params.set('nomeQuery', nomeQuery);
     if (raridadeId) params = params.set('raridadeId', raridadeId.toString());
     if (categoriaItem) params = params.set('categoriaItem', categoriaItem);
-    return this.http.get<PageResponse<ItemConfigResumo>>(`${this.configUrl}/itens`, { params });
+    return this.http.get<PageResponse<ItemConfigResumo>>(`${this.configUrl}/itens`, { params, context });
   }
 
   getItem(id: number): Observable<ItemConfigResponse> {
@@ -821,8 +822,8 @@ export class ConfigApiService {
   // Base: /api/jogos/{jogoId}/config/habilidades  (sem /v1/ — mesmo padrão de CategoriaVantagem)
   // Diferença: MESTRE e JOGADOR têm permissões simétricas (POST, PUT, DELETE)
 
-  listHabilidades(jogoId: number): Observable<HabilidadeConfig[]> {
-    return this.http.get<HabilidadeConfig[]>(`/api/jogos/${jogoId}/config/habilidades`);
+  listHabilidades(jogoId: number, context?: HttpContext): Observable<HabilidadeConfig[]> {
+    return this.http.get<HabilidadeConfig[]>(`/api/jogos/${jogoId}/config/habilidades`, { context });
   }
 
   getHabilidade(jogoId: number, id: number): Observable<HabilidadeConfig> {

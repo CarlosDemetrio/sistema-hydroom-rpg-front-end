@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { HttpContext } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { MessageService } from 'primeng/api';
@@ -6,6 +7,10 @@ import { BadgeModule } from 'primeng/badge';
 import { EMPTY, Observable, catchError, filter, map, merge, switchMap } from 'rxjs';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+
+/** São 19 buscas de apoio de uma vez: se falharem, não viram 19 avisos de erro na tela. */
+const semAviso = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
 
 interface ItemConfig {
   rota: string;
@@ -83,46 +88,46 @@ export class ConfigSidebarComponent {
     {
       nome: 'Base',
       itens: [
-        { rota: 'atributos', label: 'Atributos', descricao: 'Força, Agilidade, Vigor etc.', icon: 'pi pi-chart-bar', obrigatorio: true, contar: id => tamanho(this.api.listAtributos(id)) },
-        { rota: 'tipos-aptidao', label: 'Tipos de aptidão', descricao: 'Física, Mental etc.', icon: 'pi pi-tags', contar: id => tamanho(this.api.listTiposAptidao(id)) },
-        { rota: 'aptidoes', label: 'Aptidões', descricao: 'Perícias e habilidades', icon: 'pi pi-star', obrigatorio: true, contar: id => tamanho(this.api.listAptidoes(id)) },
-        { rota: 'bonus', label: 'Bônus', descricao: 'Valores calculados por fórmula', icon: 'pi pi-plus-circle', contar: id => tamanho(this.api.listBonus(id)) },
-        { rota: 'membros-corpo', label: 'Membros do corpo', descricao: 'Cabeça, Braços, Pernas etc.', icon: 'pi pi-android', contar: id => tamanho(this.api.listMembrosCorpo(id)) },
+        { rota: 'atributos', label: 'Atributos', descricao: 'Força, Agilidade, Vigor etc.', icon: 'pi pi-chart-bar', obrigatorio: true, contar: id => tamanho(this.api.listAtributos(id, undefined, semAviso)) },
+        { rota: 'tipos-aptidao', label: 'Tipos de aptidão', descricao: 'Física, Mental etc.', icon: 'pi pi-tags', contar: id => tamanho(this.api.listTiposAptidao(id, semAviso)) },
+        { rota: 'aptidoes', label: 'Aptidões', descricao: 'Perícias e habilidades', icon: 'pi pi-star', obrigatorio: true, contar: id => tamanho(this.api.listAptidoes(id, undefined, semAviso)) },
+        { rota: 'bonus', label: 'Bônus', descricao: 'Valores calculados por fórmula', icon: 'pi pi-plus-circle', contar: id => tamanho(this.api.listBonus(id, undefined, semAviso)) },
+        { rota: 'membros-corpo', label: 'Membros do corpo', descricao: 'Cabeça, Braços, Pernas etc.', icon: 'pi pi-android', contar: id => tamanho(this.api.listMembrosCorpo(id, undefined, semAviso)) },
       ],
     },
     {
       nome: 'Personagem',
       itens: [
-        { rota: 'generos', label: 'Gêneros', descricao: 'Masculino, Feminino etc.', icon: 'pi pi-user', obrigatorio: true, contar: id => tamanho(this.api.listGeneros(id)) },
-        { rota: 'indoles', label: 'Índoles', descricao: 'Alinhamentos de personagem', icon: 'pi pi-heart', obrigatorio: true, contar: id => tamanho(this.api.listIndoles(id)) },
-        { rota: 'presencas', label: 'Presenças', descricao: 'Como o personagem se impõe', icon: 'pi pi-sparkles', obrigatorio: true, contar: id => tamanho(this.api.listPresencas(id)) },
-        { rota: 'classes', label: 'Classes', descricao: 'Guerreiro, Mago etc.', icon: 'pi pi-shield', obrigatorio: true, contar: id => tamanho(this.api.listClasses(id)) },
-        { rota: 'racas', label: 'Raças', descricao: 'Humano, Elfo etc.', icon: 'pi pi-users', obrigatorio: true, contar: id => tamanho(this.api.listRacas(id)) },
+        { rota: 'generos', label: 'Gêneros', descricao: 'Masculino, Feminino etc.', icon: 'pi pi-user', obrigatorio: true, contar: id => tamanho(this.api.listGeneros(id, undefined, semAviso)) },
+        { rota: 'indoles', label: 'Índoles', descricao: 'Alinhamentos de personagem', icon: 'pi pi-heart', obrigatorio: true, contar: id => tamanho(this.api.listIndoles(id, undefined, semAviso)) },
+        { rota: 'presencas', label: 'Presenças', descricao: 'Como o personagem se impõe', icon: 'pi pi-sparkles', obrigatorio: true, contar: id => tamanho(this.api.listPresencas(id, undefined, semAviso)) },
+        { rota: 'classes', label: 'Classes', descricao: 'Guerreiro, Mago etc.', icon: 'pi pi-shield', obrigatorio: true, contar: id => tamanho(this.api.listClasses(id, undefined, semAviso)) },
+        { rota: 'racas', label: 'Raças', descricao: 'Humano, Elfo etc.', icon: 'pi pi-users', obrigatorio: true, contar: id => tamanho(this.api.listRacas(id, undefined, semAviso)) },
       ],
     },
     {
       nome: 'Progressão',
       itens: [
-        { rota: 'niveis', label: 'Níveis', descricao: 'Progressão de XP', icon: 'pi pi-arrow-up', obrigatorio: true, contar: id => tamanho(this.api.listNiveis(id)) },
-        { rota: 'pontos-vantagem', label: 'Pontos de vantagem', descricao: 'Pontos ganhos por nível', icon: 'pi pi-star', contar: id => tamanho(this.api.listPontosVantagem(id)) },
-        { rota: 'categorias-vantagem', label: 'Categorias de vantagem', descricao: 'Combate, Magia, Social etc.', icon: 'pi pi-tag', contar: id => tamanho(this.api.listCategoriasVantagem(id)) },
-        { rota: 'vantagens', label: 'Vantagens', descricao: 'Vantagens e insólitus', icon: 'pi pi-star-fill', contar: id => tamanho(this.api.listVantagens(id)) },
+        { rota: 'niveis', label: 'Níveis', descricao: 'Progressão de XP', icon: 'pi pi-arrow-up', obrigatorio: true, contar: id => tamanho(this.api.listNiveis(id, semAviso)) },
+        { rota: 'pontos-vantagem', label: 'Pontos de vantagem', descricao: 'Pontos ganhos por nível', icon: 'pi pi-star', contar: id => tamanho(this.api.listPontosVantagem(id, semAviso)) },
+        { rota: 'categorias-vantagem', label: 'Categorias de vantagem', descricao: 'Combate, Magia, Social etc.', icon: 'pi pi-tag', contar: id => tamanho(this.api.listCategoriasVantagem(id, semAviso)) },
+        { rota: 'vantagens', label: 'Vantagens', descricao: 'Vantagens e insólitus', icon: 'pi pi-star-fill', contar: id => tamanho(this.api.listVantagens(id, undefined, semAviso)) },
       ],
     },
     {
       nome: 'Sessão',
       itens: [
-        { rota: 'prospeccao', label: 'Prospecção', descricao: 'Sistema de dados', icon: 'pi pi-box', contar: id => tamanho(this.api.listDadosProspeccao(id)) },
-        { rota: 'habilidades', label: 'Habilidades', descricao: 'Ataques, técnicas e manobras', icon: 'pi pi-bolt', contar: id => tamanho(this.api.listHabilidades(id)) },
+        { rota: 'prospeccao', label: 'Prospecção', descricao: 'Sistema de dados', icon: 'pi pi-box', contar: id => tamanho(this.api.listDadosProspeccao(id, semAviso)) },
+        { rota: 'habilidades', label: 'Habilidades', descricao: 'Ataques, técnicas e manobras', icon: 'pi pi-bolt', contar: id => tamanho(this.api.listHabilidades(id, semAviso)) },
       ],
     },
     {
       nome: 'Equipamentos',
       itens: [
-        { rota: 'raridades-item', label: 'Raridades', descricao: 'Comum, Raro, Épico etc.', icon: 'pi pi-star', contar: id => tamanho(this.api.listRaridadesItem(id)) },
-        { rota: 'tipos-item', label: 'Tipos de item', descricao: 'Espada, Armadura, Poção etc.', icon: 'pi pi-tag', contar: id => tamanho(this.api.listTiposItem(id)) },
+        { rota: 'raridades-item', label: 'Raridades', descricao: 'Comum, Raro, Épico etc.', icon: 'pi pi-star', contar: id => tamanho(this.api.listRaridadesItem(id, semAviso)) },
+        { rota: 'tipos-item', label: 'Tipos de item', descricao: 'Espada, Armadura, Poção etc.', icon: 'pi pi-tag', contar: id => tamanho(this.api.listTiposItem(id, semAviso)) },
         // Lista paginada: basta o total.
-        { rota: 'itens', label: 'Catálogo de itens', descricao: 'Itens disponíveis no jogo', icon: 'pi pi-box', contar: id => this.api.listItens(id, 0, 1).pipe(map(p => p.totalElements)) },
+        { rota: 'itens', label: 'Catálogo de itens', descricao: 'Itens disponíveis no jogo', icon: 'pi pi-box', contar: id => this.api.listItens(id, 0, 1, undefined, undefined, undefined, semAviso).pipe(map(p => p.totalElements)) },
       ],
     },
   ];
