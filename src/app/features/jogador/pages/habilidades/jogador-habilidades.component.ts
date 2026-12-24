@@ -9,8 +9,6 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { ButtonModule } from 'primeng/button';
-import { SkeletonModule } from 'primeng/skeleton';
 import { Subscription } from 'rxjs';
 
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -23,12 +21,14 @@ import { AjudaComponent } from '../../../../shared/ajuda';
  * Criar, editar e excluir ficam na configuração do Mestre.
  */
 import { FaixaComponent } from '../../../../shared/components/tema/faixa.component';
+import { CarregandoComponent } from '@shared/components/estados/carregando.component';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
 
 @Component({
   selector: 'app-jogador-habilidades',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FaixaComponent, AjudaComponent, ButtonModule, SkeletonModule],
+  imports: [CarregandoComponent, EmptyStateComponent, FaixaComponent, AjudaComponent],
   styles: `
     .linha {
       min-height: 56px;
@@ -54,21 +54,32 @@ import { FaixaComponent } from '../../../../shared/components/tema/faixa.compone
       </app-faixa>
 
       @if (!currentGameId()) {
-        <div class="flex flex-column align-items-center text-center gap-3 py-5">
-          <p class="m-0">Escolha um jogo para ver as habilidades.</p>
-          <p-button label="Ver jogos" [style]="toque" (onClick)="verJogos()" />
-        </div>
+        <app-empty-state
+          icon="pi pi-book"
+          message="Nenhum jogo escolhido"
+          description="Escolha um jogo para ver as habilidades."
+          actionLabel="Ver jogos"
+          (action)="verJogos()"
+        />
       } @else if (loading()) {
-        <div class="flex flex-column gap-3" aria-busy="true">
-          @for (item of [1, 2, 3]; track item) {
-            <p-skeleton height="3.5rem" />
-          }
-        </div>
+        <app-carregando rotulo="Carregando as habilidades" />
       } @else if (erro()) {
-        <div class="flex flex-column align-items-center text-center gap-3 py-5">
-          <p class="m-0">Não foi possível carregar as habilidades.</p>
-          <p-button label="Tentar novamente" icon="pi pi-refresh" [style]="toque" (onClick)="recarregar()" />
+        <div role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-triangle"
+            message="Não foi possível carregar as habilidades"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            actionIcon="pi pi-refresh"
+            (action)="recarregar()"
+          />
         </div>
+      } @else if (habilidades().length === 0) {
+        <app-empty-state
+          icon="pi pi-bolt"
+          message="O Mestre ainda não cadastrou habilidades."
+          description="Quando houver, aparecem aqui."
+        />
       } @else {
         <ul class="list-none p-0 m-0" style="max-width: 48rem">
           @for (habilidade of habilidades(); track habilidade.id) {
@@ -81,8 +92,6 @@ import { FaixaComponent } from '../../../../shared/components/tema/faixa.compone
                 <p class="texto apoio text-sm mt-1 mb-0">{{ habilidade.descricao }}</p>
               }
             </li>
-          } @empty {
-            <li class="py-3">O Mestre ainda não cadastrou habilidades.</li>
           }
         </ul>
       }
@@ -90,8 +99,6 @@ import { FaixaComponent } from '../../../../shared/components/tema/faixa.compone
   `,
 })
 export class JogadorHabilidadesComponent {
-  /** Alvo de toque de 44 px */
-  protected readonly toque = { 'min-height': '2.75rem' };
   private readonly configApi = inject(ConfigApiService);
   private readonly currentGameService = inject(CurrentGameService);
   private readonly router = inject(Router);

@@ -1,419 +1,801 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   computed,
   effect,
   inject,
   input,
+  output,
   signal,
+  untracked,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { timer } from 'rxjs';
-import { switchMap } from 'rxjs/operators';
+import { RouterLink } from '@angular/router';
+import { ConfirmationService } from 'primeng/api';
+import { AutoFocusModule } from 'primeng/autofocus';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
+import { MessageModule } from 'primeng/message';
 import { ProgressBarModule } from 'primeng/progressbar';
+import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
-import { FichaResumo, FichaEstadoCombate } from '@core/models/ficha.model';
-import { MembroCorpoConfig } from '@core/models/config.models';
+
+import { FichaAtributoResponse, FichaResumo, MembroEstado } from '@core/models/ficha.model';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { GAVETA } from '@shared/gaveta/gaveta';
+import { Acao, Efeito, FilaFicha, FilaSessaoService, Recusa, pedido } from './fila-sessao.service';
 
-/** Estado editável de um membro do corpo na sessão */
-interface MembroSessao {
-  membroCorpoConfigId: number;
-  nome: string;
-  danoRecebido: number;
+const CICLO_MS = 30_000;
+
+type Recurso = 'vida' | 'essencia';
+type Modo = 'tirar' | 'somar';
+
+interface Dialogo {
+  recurso: Recurso;
+  /** null = os dois botões; vindo da barra, o modo já vem escolhido */
+  modo: Modo | null;
 }
 
-const POLLING_INTERVAL_MS = 30_000;
+const hora = (ms: number) =>
+  new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+const percentual = (atual: number, total: number) =>
+  total > 0 ? Math.round(Math.max(0, Math.min(100, (atual / total) * 100))) : 0;
+
+const comSinal = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
+
+/** "−5 de vida", "dano de 9 em Braço direito" */
+function descrever(e: Efeito): { curto: string; longo: string } {
+  if (e.membro && e.nome) {
+    const n = Math.abs(e.membro);
+    return { curto: comSinal(e.membro), longo: `${e.membro < 0 ? 'dano' : 'cura'} de ${n} em ${e.nome}` };
+  }
+  const n = e.vida || e.essencia;
+  return { curto: comSinal(n), longo: `${comSinal(n)} de ${e.vida ? 'vida' : 'essência'}` };
+}
+
+const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrever(pedido(a)).longo);
 
 @Component({
   selector: 'app-ficha-sessao-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
     FormsModule,
+    RouterLink,
+    AjudaComponent,
+    AutoFocusModule,
+    BarraAcoesComponent,
     ButtonModule,
-    CardModule,
+    ConfirmDialogModule,
+    DialogModule,
+    GAVETA,
     InputNumberModule,
+    MessageModule,
     ProgressBarModule,
+    SelectModule,
     SkeletonModule,
     TagModule,
   ],
+  providers: [ConfirmationService],
   template: `
-    <div class="p-3 flex flex-col gap-4">
-
-      <!-- Cards de Vida e Essencia -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-
-        <!-- Card Vida -->
-        <p-card>
-          <ng-template #header>
-            <div class="flex items-center gap-2 px-4 pt-3">
-              <i class="pi pi-heart text-red-500"></i>
-              <span class="font-semibold text-lg">Vida</span>
+    @if (estado(); as e) {
+      <div class="sessao">
+        @if (situacao() === 'recusada') {
+          <p-message severity="error">
+            <div class="flex flex-column gap-2">
+              <span>Não foi salvo: {{ naoSalvas() }}. {{ fila()!.mensagem() }}</span>
+              <div class="flex flex-wrap gap-2">
+                <button pButton type="button" class="alvo" (click)="fila()!.repetir()">Tentar de novo</button>
+                <button pButton type="button" class="alvo" severity="secondary" (click)="fila()!.descartar()">
+                  Descartar
+                </button>
+              </div>
             </div>
-          </ng-template>
-
-          <div class="flex flex-col gap-3">
-            <div class="flex items-center gap-3">
-              <p-inputnumber
-                [(ngModel)]="vidaAtualEditando"
-                [min]="0"
-                [max]="resumo().vidaTotal"
-                [showButtons]="true"
-                buttonLayout="horizontal"
-                decrementButtonIcon="pi pi-minus"
-                incrementButtonIcon="pi pi-plus"
-                inputStyleClass="text-center font-bold text-xl w-20"
-                styleClass="flex-1"
-                aria-label="Vida atual"
-                (ngModelChange)="marcarDirty()"
-              />
-              <span class="text-color-secondary text-sm">
-                / <strong>{{ resumo().vidaTotal }}</strong>
-              </span>
+          </p-message>
+        }
+        @if (recusas().length) {
+          <p-message severity="error">
+            <div class="flex flex-column gap-2">
+              @for (texto of recusas(); track $index) {
+                <span>{{ texto }}</span>
+              }
+              <button pButton type="button" class="alvo align-self-start" severity="secondary" (click)="fila()!.entendi()">
+                Entendi
+              </button>
             </div>
+          </p-message>
+        }
 
-            <p-progressBar
-              [value]="vidaPercent()"
-              [showValue]="false"
-              class="vida-bar"
-              [attr.aria-label]="'Vida: ' + vidaAtualEditando() + ' de ' + resumo().vidaTotal"
-            />
+        <div class="grid m-0 gap-3 lg:gap-0 lg:flex-nowrap">
+          <div class="col-12 lg:col-6 p-0 lg:pr-2 flex flex-column gap-3">
+            <section class="cartao" aria-labelledby="sessao-vida">
+              <ng-container *ngTemplateOutlet="cabecalho; context: {
+                recurso: 'vida', titulo: 'Vida', atual: e.vidaAtual, total: e.vidaTotal,
+                outro: !somenteLeitura() && !celular()
+              }" />
+              <p-progressbar [value]="vidaPercent()" [showValue]="false" styleClass="barra-vida"
+                [attr.aria-label]="'Vida: ' + e.vidaAtual + ' de ' + e.vidaTotal" />
 
-            <div class="text-xs text-color-secondary text-right">
-              {{ vidaAtualEditando() }} / {{ resumo().vidaTotal }}
-            </div>
+              @if (e.vidaTotal <= 0) {
+                <p class="aviso">
+                  A vida deste jogo está em 0. {{ isMestre() ? 'Ajuste as regras do jogo.' : 'Avise o Mestre.' }}
+                </p>
+              } @else if (e.vidaAtual === 0) {
+                <p-tag severity="danger" icon="pi pi-times-circle" value="Sem vida" class="align-self-start" />
+              }
+              @if (perdidos().length) {
+                <p class="perdidos"><i class="pi pi-times-circle" aria-hidden="true"></i> Perdido: {{ perdidos() }}</p>
+              }
+              @if (!somenteLeitura()) {
+                <ng-container *ngTemplateOutlet="passos; context: { recurso: 'vida', nome: 'vida' }" />
+              }
+            </section>
+
+            <section class="cartao" aria-labelledby="sessao-essencia">
+              <ng-container *ngTemplateOutlet="cabecalho; context: {
+                recurso: 'essencia', titulo: 'Essência', atual: e.essenciaAtual, total: e.essenciaTotal,
+                outro: !somenteLeitura()
+              }" />
+              <p-progressbar [value]="essenciaPercent()" [showValue]="false" styleClass="barra-essencia"
+                [attr.aria-label]="'Essência: ' + e.essenciaAtual + ' de ' + e.essenciaTotal" />
+              @if (!somenteLeitura()) {
+                <ng-container *ngTemplateOutlet="passos; context: { recurso: 'essencia', nome: 'essência' }" />
+              }
+            </section>
+
+            @if (!celular()) {
+              <div class="linha linha-fixa">
+                <span aria-live="polite">{{ textoEstado() }}</span>
+                <ng-container *ngTemplateOutlet="acoesDeEstado; context: { curto: false }" />
+              </div>
+              @if (isMestre() && !somenteLeitura()) {
+                <button pButton type="button" class="alvo align-self-start" severity="warn" [outlined]="true"
+                  [disabled]="!!motivoRestaurar()" (click)="pedirRestauracao()">
+                  Restaurar tudo
+                </button>
+              }
+            }
           </div>
-        </p-card>
 
-        <!-- Card Essencia -->
-        <p-card>
-          <ng-template #header>
-            <div class="flex items-center gap-2 px-4 pt-3">
-              <i class="pi pi-bolt text-blue-500"></i>
-              <span class="font-semibold text-lg">Essencia</span>
-            </div>
-          </ng-template>
+          <div class="col-12 lg:col-6 p-0 lg:pl-2 flex flex-column gap-3">
+            <section class="cartao" aria-labelledby="sessao-rolar">
+              <div class="flex align-items-center gap-1">
+                <h3 id="sessao-rolar" class="titulo">Para rolar</h3>
+                <app-ajuda chave="sessao.combate" />
+              </div>
+              @if (bonus().length) {
+                <dl class="para-rolar">
+                  @for (b of bonus(); track b.nome) {
+                    <div><dd [class.negativo]="b.valor < 0">{{ b.texto }}</dd><dt>{{ b.nome }}</dt></div>
+                  }
+                </dl>
+              }
+              <button type="button" class="abre" [attr.aria-expanded]="impetosAbertos()" (click)="alternarImpetos()">
+                <i [class]="impetosAbertos() ? 'pi pi-chevron-down' : 'pi pi-chevron-right'" aria-hidden="true"></i>
+                <span>Ímpetos</span>
+              </button>
+              @if (impetosAbertos()) {
+                <dl class="impetos">
+                  @for (a of atributos(); track a.id) {
+                    <div><dt>Ímpeto de {{ a.atributoNome }} ({{ a.atributoAbreviacao }})</dt>
+                      <dd>{{ a.impeto.toLocaleString('pt-BR') }}</dd></div>
+                  }
+                </dl>
+                @if (erroAtributos()) {
+                  <button pButton type="button" class="alvo align-self-start" severity="secondary" (click)="carregarAtributos()">
+                    Tentar novamente
+                  </button>
+                }
+              }
+            </section>
 
-          <div class="flex flex-col gap-3">
-            <div class="flex items-center gap-3">
-              <p-inputnumber
-                [(ngModel)]="essenciaAtualEditando"
-                [min]="0"
-                [max]="resumo().essenciaTotal"
-                [showButtons]="true"
-                buttonLayout="horizontal"
-                decrementButtonIcon="pi pi-minus"
-                incrementButtonIcon="pi pi-plus"
-                inputStyleClass="text-center font-bold text-xl w-20"
-                styleClass="flex-1"
-                aria-label="Essencia atual"
-                (ngModelChange)="marcarDirty()"
-              />
-              <span class="text-color-secondary text-sm">
-                / <strong>{{ resumo().essenciaTotal }}</strong>
-              </span>
-            </div>
+            @if (usaMembros()) {
+              @if (e.membros.length) {
+                <section class="cartao" aria-labelledby="sessao-membros">
+                  <div class="flex align-items-center gap-1">
+                    <h3 id="sessao-membros" class="titulo">Membros do corpo</h3>
+                    <app-ajuda chave="sessao.membros" />
+                  </div>
+                  <ul class="lista">
+                    @for (m of e.membros; track m.membroCorpoConfigId) {
+                      <li>
+                        <button type="button" class="membro" [class.perdido]="m.perdido"
+                          [disabled]="somenteLeitura() || parado()" (click)="abrirMembro(m)">
+                          <span class="nome">{{ m.nome }}</span>
+                          <span class="numeros">
+                            {{ m.vidaRestante }} / {{ m.vida }}@if (m.danoRecebido) { · dano {{ m.danoRecebido }} }
+                          </span>
+                          @if (m.perdido) {
+                            <p-tag severity="danger" icon="pi pi-times-circle" value="Perdido" />
+                          }
+                          @if (!somenteLeitura()) {
+                            <i class="pi pi-chevron-right" aria-hidden="true"></i>
+                          }
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                </section>
+              } @else if (isMestre()) {
+                <section class="cartao">
+                  <p class="m-0">Este jogo não tem membros do corpo.</p>
+                  <a pButton class="alvo align-self-start" severity="secondary" routerLink="/mestre/config/membros-corpo">
+                    Cadastrar
+                  </a>
+                </section>
+              }
+            }
 
-            <p-progressBar
-              [value]="essenciaPercent()"
-              [showValue]="false"
-              class="essencia-bar"
-              [attr.aria-label]="'Essencia: ' + essenciaAtualEditando() + ' de ' + resumo().essenciaTotal"
-            />
-
-            <div class="text-xs text-color-secondary text-right">
-              {{ essenciaAtualEditando() }} / {{ resumo().essenciaTotal }}
-            </div>
           </div>
-        </p-card>
+        </div>
+
+        @if (celular() && !somenteLeitura() && ativa()) {
+          <app-barra-acoes [principal]="aplicarDano()" [secundaria]="curar()" [mais]="mais()"
+            rotulo="Ações da sessão">
+            <div estado class="linha">
+              <span class="resumo">
+                <i class="pi pi-heart" aria-hidden="true"></i><span class="so-leitor">Vida</span> {{ e.vidaAtual }}/{{ e.vidaTotal }}
+                <i class="pi pi-bolt ml-2" aria-hidden="true"></i><span class="so-leitor">Essência</span> {{ e.essenciaAtual }}/{{ e.essenciaTotal }}
+              </span>
+              <span class="mensagem" aria-live="polite">{{ aviso() ? '' : textoCurto() }}</span>
+              <ng-container *ngTemplateOutlet="acoesDeEstado; context: { curto: true }" />
+            </div>
+          </app-barra-acoes>
+        }
       </div>
 
-      <!-- Membros do Corpo -->
-      @if (membros().length > 0) {
-        <p-card>
-          <ng-template #header>
-            <div class="flex items-center gap-2 px-4 pt-3">
-              <i class="pi pi-user"></i>
-              <span class="font-semibold text-lg">Membros do Corpo</span>
+      <p-dialog [header]="tituloDialogo()" [visible]="!!dialogo()" (visibleChange)="$event || dialogo.set(null)"
+        [modal]="true" [draggable]="false" [style]="{ width: '24rem' }">
+        @if (dialogo(); as d) {
+          <div class="flex flex-column gap-3">
+            <div class="flex flex-column gap-1">
+              <label for="sessao-valor">Quanto</label>
+              <p-inputnumber inputId="sessao-valor" inputmode="numeric" [min]="1" [max]="100000" [useGrouping]="false"
+                [ngModel]="valor()" (ngModelChange)="valor.set($event)" (onInput)="valor.set(comoNumero($event.value))"
+                (keydown.enter)="d.modo && confirmarValor(d.modo === 'somar')"
+                [pAutoFocus]="true" styleClass="w-full" inputStyleClass="campo w-full" />
             </div>
-          </ng-template>
-
-          <div class="flex flex-col gap-3">
-            @for (membro of membros(); track membro.membroCorpoConfigId) {
-              <div class="flex items-center justify-between gap-3 p-2 surface-ground border-round">
-                <span class="font-medium min-w-24">{{ membro.nome }}</span>
-                <div class="flex items-center gap-2 flex-1 justify-end">
-                  <label [for]="'dano-' + membro.membroCorpoConfigId" class="text-sm text-color-secondary">
-                    Dano:
-                  </label>
-                  <p-inputnumber
-                    [inputId]="'dano-' + membro.membroCorpoConfigId"
-                    [(ngModel)]="membro.danoRecebido"
-                    [min]="0"
-                    [showButtons]="true"
-                    buttonLayout="horizontal"
-                    decrementButtonIcon="pi pi-minus"
-                    incrementButtonIcon="pi pi-plus"
-                    inputStyleClass="text-center w-16"
-                    [attr.aria-label]="'Dano recebido em ' + membro.nome"
-                    (ngModelChange)="onDanoMembroChange(membro.membroCorpoConfigId, $event)"
-                  />
-                </div>
+            @if (d.recurso === 'vida' && usaMembros() && e.membros.length) {
+              <div class="flex flex-column gap-1">
+                <label for="sessao-onde">Onde?</label>
+                <p-select inputId="sessao-onde" [options]="lugares()" optionLabel="nome" optionValue="id"
+                  [ngModel]="onde()" (ngModelChange)="onde.set($event)" appendTo="body" styleClass="w-full campo" />
               </div>
             }
           </div>
-        </p-card>
-      }
-
-      <!-- Acoes -->
-      <div class="flex items-center justify-between flex-wrap gap-3">
-        <div class="flex items-center gap-2">
-          <p-button
-            label="Salvar estado"
-            icon="pi pi-save"
-            [loading]="salvando()"
-            [disabled]="!dirty()"
-            (onClick)="salvar()"
-            aria-label="Salvar estado de combate da ficha"
-          />
-          @if (isMestre()) {
-            <p-button
-              label="Resetar (Mestre)"
-              icon="pi pi-refresh"
-              severity="warn"
-              outlined
-              [loading]="resetando()"
-              (onClick)="resetar()"
-              aria-label="Resetar estado de combate ao maximo (apenas Mestre)"
-            />
+        }
+        <ng-template #footer>
+          @if (dialogo(); as d) {
+            <button pButton type="button" class="alvo" severity="secondary" [text]="true" (click)="dialogo.set(null)">
+              Cancelar
+            </button>
+            @if (d.modo !== 'somar') {
+              <button pButton type="button" class="alvo" [disabled]="!valor()" (click)="confirmarValor(false)">
+                {{ d.recurso === 'vida' ? 'Aplicar dano' : 'Gastar' }}
+              </button>
+            }
+            @if (d.modo !== 'tirar') {
+              <button pButton type="button" class="alvo" severity="success" [disabled]="!valor()" (click)="confirmarValor(true)">
+                {{ d.recurso === 'vida' ? 'Curar' : 'Recuperar' }}
+              </button>
+            }
           }
-        </div>
+        </ng-template>
+      </p-dialog>
 
-        <div class="flex items-center gap-2 text-sm text-color-secondary">
-          <i class="pi pi-clock text-xs"></i>
-          <span>Ultima atualizacao: {{ ultimaAtualizacao() }}</span>
-          @if (pollingAtivo()) {
-            <p-tag value="Sincronizando" severity="info" class="text-xs" />
+      <p-drawer position="bottom" appendTo="body" ariaCloseLabel="Fechar"
+        [header]="membroNaGaveta()?.nome ?? ''" [style]="{ height: 'auto', maxHeight: '80dvh' }"
+        [modal]="true" [dismissible]="true" [blockScroll]="true"
+        [visible]="!!membroNaGaveta()" (visibleChange)="$event || membroAberto.set(null)">
+        <ng-template #content>
+          @if (membroNaGaveta(); as m) {
+            <div class="flex flex-column gap-2">
+              <p class="m-0 text-xl font-bold">
+                {{ m.vidaRestante }} / {{ m.vida }}
+                @if (m.perdido) {
+                  <p-tag severity="danger" icon="pi pi-times-circle" value="Perdido" class="ml-2" />
+                }
+              </p>
+              @if (afetaVida()) {
+                <p class="m-0">Vida total {{ e.vidaAtual }} / {{ e.vidaTotal }}</p>
+              }
+              <div class="passos tres">
+                <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(1)">Dano 1</button>
+                <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(5)">Dano 5</button>
+                <button pButton type="button" class="alvo" severity="secondary" [outlined]="true" (click)="abrirDoMembro(m)">Outro…</button>
+                <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-1)">Curar 1</button>
+                <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-5)">Curar 5</button>
+                <button pButton type="button" class="alvo" severity="success" [outlined]="true" [disabled]="!m.danoRecebido" (click)="aplicarNoMembro(-m.danoRecebido)">
+                  Curar o membro
+                </button>
+              </div>
+              <p class="m-0 aviso">
+                {{ afetaVida() ? 'Dano aqui também sai da vida total.' : 'Neste jogo, dano no membro não sai da vida total.' }}
+              </p>
+              <div class="linha">
+                <span aria-live="polite">{{ textoEstado() }}</span>
+                <ng-container *ngTemplateOutlet="acoesDeEstado; context: { curto: false }" />
+              </div>
+            </div>
           }
-        </div>
+        </ng-template>
+      </p-drawer>
+
+      <p-confirmdialog [style]="{ width: '24rem' }" />
+    } @else if (fila()?.erroLeitura()) {
+      <div class="sessao">
+        <p-message severity="error">Não foi possível carregar vida e essência.</p-message>
+        <button pButton type="button" class="alvo align-self-start" (click)="ciclo()">Tentar novamente</button>
       </div>
+    } @else {
+      <div class="sessao" aria-busy="true">
+        <p-skeleton height="9rem" />
+        <p-skeleton height="9rem" />
+        @for (i of [1, 2, 3]; track i) {
+          <p-skeleton height="3rem" />
+        }
+      </div>
+    }
 
-      @if (dirty()) {
-        <div class="flex items-center gap-2 p-2 border-round"
-             style="background: var(--yellow-50); border: 1px solid var(--yellow-200);">
-          <i class="pi pi-exclamation-triangle text-yellow-500"></i>
-          <span class="text-sm text-yellow-700">Ha alteracoes nao salvas.</span>
+    <ng-template #cabecalho let-recurso="recurso" let-titulo="titulo" let-atual="atual" let-total="total" let-outro="outro">
+      <div class="flex align-items-center justify-content-between gap-2">
+        <div class="flex align-items-center gap-1">
+          <h3 class="titulo" [id]="'sessao-' + recurso">{{ titulo }}</h3>
+          @if (recurso === 'vida') {
+            <app-ajuda chave="sessao.vida" [valores]="valoresAjuda()" />
+          } @else {
+            <app-ajuda chave="sessao.essencia" />
+          }
         </div>
+        <strong class="grande">{{ atual }} / {{ total }}</strong>
+        @if (outro) {
+          <button pButton type="button" class="alvo" severity="secondary" [text]="true"
+            [attr.aria-label]="'Outro valor de ' + (recurso === 'vida' ? 'vida' : 'essência')"
+            [disabled]="parado()" (click)="abrirDialogo(recurso)">
+            Outro…
+          </button>
+        }
+      </div>
+    </ng-template>
+
+    <ng-template #passos let-recurso="recurso" let-nome="nome">
+      <div class="passos">
+        @for (n of [-5, -1, 1, 5]; track n) {
+          <button pButton type="button" class="alvo passo" severity="secondary" [class.mais-um]="n === 1"
+            [attr.aria-label]="(n < 0 ? 'Perder ' : 'Recuperar ') + (n < 0 ? -n : n) + ' de ' + nome"
+            [disabled]="parado()" (click)="tocar(recurso, n)">
+            {{ n < 0 ? '−' + -n : '+' + n }}
+          </button>
+        }
+      </div>
+    </ng-template>
+
+    <ng-template #acoesDeEstado let-curto="curto">
+      @if (aviso()) {
+        <strong class="perdidos">{{ aviso() }}</strong>
       }
-    </div>
+      @if (situacao() === 'falhou') {
+        <button pButton type="button" class="alvo" severity="secondary" [text]="true" (click)="fila()!.tentarAgora()">
+          {{ curto ? 'Tentar' : 'Tentar agora' }}
+        </button>
+      }
+      @if (desfaz(); as d) {
+        @if (!somenteLeitura()) {
+          <button pButton type="button" class="alvo desfazer" severity="secondary" [outlined]="true"
+            [attr.aria-label]="'Desfazer ' + d.longo" (click)="desfazer()">
+            <i class="pi pi-undo" aria-hidden="true"></i>
+            <span>{{ curto ? d.curto : 'Desfazer ' + d.longo }}</span>
+          </button>
+        }
+      }
+    </ng-template>
   `,
   styles: [`
-    :host ::ng-deep .vida-bar .p-progressbar-value {
-      background: var(--green-500);
+    .sessao { display: flex; flex-direction: column; gap: 1rem; padding: 0.5rem 0; min-width: 0; }
+
+    .cartao {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      min-width: 0;
+      padding: 0.75rem;
+      background: var(--app-surface-card);
+      border: 1px solid var(--p-content-border-color);
+      border-radius: var(--p-content-border-radius);
     }
 
-    :host ::ng-deep .essencia-bar .p-progressbar-value {
-      background: var(--blue-400);
+    .titulo { margin: 0; font-size: 1.125rem; font-weight: 600; }
+    .grande { font-size: 2rem; line-height: 1.2; margin-left: auto; white-space: nowrap; }
+
+    .alvo { min-height: 44px; min-width: 44px; justify-content: center; touch-action: manipulation; }
+
+    .passos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+    .passos.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .passo { font-size: 1.25rem; font-weight: 700; }
+    .mais-um { margin-left: 0.25rem; }
+
+    :host ::ng-deep .barra-vida .p-progressbar-value { background: var(--p-green-500); }
+    :host ::ng-deep .barra-essencia .p-progressbar-value { background: var(--p-blue-400); }
+    :host ::ng-deep .barra-vida, :host ::ng-deep .barra-essencia { height: 0.75rem; }
+    ::ng-deep input.campo { font-size: 16px; min-height: 44px; }
+
+    .aviso { margin: 0; color: var(--app-text-secondary); }
+    .perdidos { margin: 0; font-weight: 600; color: var(--p-red-500); }
+
+    .lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+
+    .membro, .abre {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-height: 44px;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      touch-action: manipulation;
     }
 
-    :host ::ng-deep .p-card .p-card-body {
-      padding-top: 0.5rem;
+    .membro { width: 100%; padding: 0.25rem 0.5rem; border-left: 4px solid transparent; }
+    .membro:disabled { cursor: default; }
+    .membro.perdido { border-left-color: var(--p-red-500); }
+    .membro .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .membro .numeros { white-space: nowrap; }
+    .abre { align-self: flex-start; padding: 0; }
+
+    .para-rolar { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; text-align: center; }
+    .para-rolar dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
+    .para-rolar dt { font-size: 0.875rem; overflow-wrap: anywhere; }
+    .para-rolar .negativo { color: var(--app-perda); }
+    .impetos { margin: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+    .impetos div { display: flex; justify-content: space-between; gap: 0.5rem; }
+    .impetos dd { margin: 0; font-weight: 700; }
+
+    .linha { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 0.5rem; width: 100%; min-height: 44px; }
+    .linha .desfazer { margin-left: auto; }
+    .linha .resumo { white-space: nowrap; font-weight: 700; }
+    .linha .mensagem { flex: 1 1 0; min-width: 6rem; font-size: 0.875rem; color: var(--app-text-secondary); }
+
+    .linha-fixa { position: sticky; bottom: 0; }
+    .linha-fixa:has(button, span:not(:empty)) { background: var(--app-bg-solid); }
+
+    .so-leitor {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
   `],
 })
 export class FichaSessaoTabComponent {
-  private fichasApi = inject(FichasApiService);
-  private configStore = inject(ConfigStore);
-  private toastService = inject(ToastService);
-  private destroyRef = inject(DestroyRef);
+  private readonly filas = inject(FilaSessaoService);
+  private readonly fichasApi = inject(FichasApiService);
+  private readonly fichaBusiness = inject(FichaBusinessService);
+  private readonly configStore = inject(ConfigStore);
+  private readonly toast = inject(ToastService);
+  private readonly confirmacao = inject(ConfirmationService);
+  private readonly tela = inject(TelaCelular);
 
-  /** ID da ficha passado pelo componente pai */
   fichaId = input.required<number>();
-  /** Resumo atual da ficha (vida, essência totais e atuais) */
   resumo = input.required<FichaResumo>();
-  /** Indica se o usuário autenticado é Mestre */
   isMestre = input<boolean>(false);
+  /** A aba está aberta: só então lê o servidor e monta a barra */
+  ativa = input<boolean>(true);
+  /** Vida, essência ou membros mudaram no servidor */
+  estadoAlterado = output<void>();
 
-  /** Valores editáveis (desacoplados do resumo para não corromper edição durante polling) */
-  protected vidaAtualEditando = signal<number>(0);
-  protected essenciaAtualEditando = signal<number>(0);
+  protected readonly fila = signal<FilaFicha | null>(null);
+  protected readonly celular = this.tela.celular;
 
-  /** Lista de membros do corpo com dano editável */
-  protected membros = signal<MembroSessao[]>([]);
+  protected readonly estado = computed(() => this.fila()?.estado() ?? null);
+  protected readonly situacao = computed(() => this.fila()?.situacao() ?? 'parada');
+  /** Sem saber se pode, só os números */
+  protected readonly somenteLeitura = computed(() => {
+    const ficha = this.fila()?.ficha();
+    return !ficha || ficha.somenteLeitura || this.estado()?.podeEditar !== true;
+  });
+  /** Há um envio recusado: nada muda até a pessoa escolher */
+  protected readonly parado = computed(() => this.situacao() === 'recusada');
+  protected readonly naoSalvas = computed(() => (this.fila()?.naoSalvas() ?? []).map(descreverAcao).join(', '));
+  protected readonly recusas = computed(() => (this.fila()?.recusas() ?? []).map((r: Recusa) =>
+    r.parcial ? r.motivo : `Não entrou: ${descreverAcao(r.acao)}. ${r.motivo}`));
+  protected readonly usaMembros = computed(() => this.fila()?.regras().usaDanoPorMembro ?? true);
+  protected readonly afetaVida = computed(() => this.fila()?.regras().danoMembroAfetaVidaTotal ?? true);
 
-  /** Estado da UI */
-  protected salvando = signal(false);
-  protected resetando = signal(false);
-  protected dirty = signal(false);
-  protected pollingAtivo = signal(false);
-  protected ultimaAtualizacao = signal<string>('--:--:--');
-  /** Flag interna para inicializar apenas uma vez via effect */
-  private inicializado = signal(false);
+  protected readonly vidaPercent = computed(() => percentual(this.estado()?.vidaAtual ?? 0, this.estado()?.vidaTotal ?? 0));
+  protected readonly essenciaPercent = computed(() =>
+    percentual(this.estado()?.essenciaAtual ?? 0, this.estado()?.essenciaTotal ?? 0));
 
-  protected vidaPercent = computed(() => {
-    const total = this.resumo().vidaTotal;
-    if (total <= 0) return 0;
-    const atual = this.vidaAtualEditando();
-    return Math.round(Math.max(0, Math.min(100, (atual / total) * 100)));
+  protected readonly perdidos = computed(() =>
+    this.usaMembros()
+      ? (this.estado()?.membros ?? []).filter((m) => m.perdido).map((m) => m.nome).join(', ')
+      : '');
+
+  protected readonly desfaz = computed(() => {
+    const efeito = this.fila()?.proximoDesfazer();
+    if (!efeito || this.parado()) return null;
+    // Sem dano por membro, o desfazer só devolve o que a tela mostra
+    const visivel = this.usaMembros() ? efeito : { ...efeito, membro: 0 };
+    return visivel.vida || visivel.essencia || visivel.membro ? descrever(visivel) : null;
   });
 
-  protected essenciaPercent = computed(() => {
-    const total = this.resumo().essenciaTotal;
-    if (total <= 0) return 0;
-    const atual = this.essenciaAtualEditando();
-    return Math.round(Math.max(0, Math.min(100, (atual / total) * 100)));
+  protected readonly valoresAjuda = computed(() => ({
+    atributoVida: this.configStore.atributos().find((a) => a.abreviacao === 'VIG')?.nome,
+  }));
+
+  // ---- aviso de membro perdido, diálogo, gaveta e combate ----
+  protected readonly aviso = signal('');
+  protected readonly dialogo = signal<Dialogo | null>(null);
+  protected readonly valor = signal<number | null>(null);
+  protected readonly onde = signal(0);
+  protected readonly membroAberto = signal<number | null>(null);
+  protected readonly impetosAbertos = signal(false);
+  protected readonly atributos = signal<FichaAtributoResponse[]>([]);
+  protected readonly erroAtributos = signal(false);
+
+  protected readonly membroNaGaveta = computed(() =>
+    this.usaMembros()
+      ? (this.estado()?.membros.find((m) => m.membroCorpoConfigId === this.membroAberto()) ?? null)
+      : null);
+
+  protected readonly lugares = computed(() => [
+    { id: 0, nome: 'Geral (só a vida)' },
+    ...(this.estado()?.membros ?? []).map((m) => ({ id: m.membroCorpoConfigId, nome: m.nome })),
+  ]);
+
+  protected readonly tituloDialogo = computed(() => (this.dialogo()?.recurso === 'essencia' ? 'Essência' : 'Vida'));
+
+  protected readonly bonus = computed(() =>
+    Object.entries(this.resumo().bonusTotais ?? {})
+      .map(([nome, valor]) => ({ nome, valor, texto: valor ? comSinal(valor) : '0' })));
+
+  protected readonly textoEstado = computed(() => this.texto(false));
+  protected readonly textoCurto = computed(() => this.texto(true));
+
+  // ---- barra do celular ----
+  protected readonly aplicarDano = computed<AcaoBarra>(() => ({
+    id: 'dano', rotulo: 'Aplicar dano', icone: 'pi pi-bolt', desabilitada: this.motivoParado(),
+    executar: () => this.abrirDialogo('vida', 'tirar'),
+  }));
+  protected readonly curar = computed<AcaoBarra>(() => ({
+    id: 'curar', rotulo: 'Curar', icone: 'pi pi-heart', desabilitada: this.motivoParado(),
+    executar: () => this.abrirDialogo('vida', 'somar'),
+  }));
+  private readonly motivoParado = computed(() => (this.parado() ? 'Resolva o aviso acima' : undefined));
+  protected readonly motivoRestaurar = computed(() => {
+    if (this.parado()) return 'Resolva o aviso acima';
+    if (this.situacao() === 'sem-conexao') return 'Sem conexão';
+    if (this.situacao() === 'salvando' || this.fila()?.restaurando()) return 'Aguarde o salvamento';
+    return undefined;
   });
+  protected readonly mais = computed<AcaoBarra[]>(() => {
+    const acoes: AcaoBarra[] = [
+      { id: 'gastar', rotulo: 'Gastar essência', icone: 'pi pi-minus', desabilitada: this.motivoParado(),
+        executar: () => this.abrirDialogo('essencia', 'tirar') },
+      { id: 'recuperar', rotulo: 'Recuperar essência', icone: 'pi pi-plus', desabilitada: this.motivoParado(),
+        executar: () => this.abrirDialogo('essencia', 'somar') },
+    ];
+    if (this.isMestre()) {
+      acoes.push({
+        id: 'restaurar', rotulo: 'Restaurar tudo', icone: 'pi pi-refresh', perigo: true,
+        desabilitada: this.motivoRestaurar(), executar: () => this.pedirRestauracao(),
+      });
+    }
+    return acoes;
+  });
+
+  private versaoVista = 0;
+  private fichaLida = false;
 
   constructor() {
-    // Inicializa os valores editáveis na primeira vez que o resumo estiver disponível
     effect(() => {
-      if (this.inicializado()) return;
-      const r = this.resumo();
-      // Garante que o resumo tem valores antes de inicializar
-      if (!r) return;
-      this.vidaAtualEditando.set(r.vidaAtual);
-      this.essenciaAtualEditando.set(r.essenciaAtual);
-      this.atualizarUltimaAtualizacao();
-      // Inicializa membros com danoRecebido=0 imediatamente para renderização rápida,
-      // depois sobrescreve com os valores reais do backend via getEstadoCombate
-      this.inicializarMembros([]);
-      this.carregarEstadoCombate();
-      this.iniciarPolling();
-      this.inicializado.set(true);
+      const id = this.fichaId();
+      untracked(() => this.abrir(id));
     });
-  }
 
-  private inicializarMembros(estadoMembros: FichaEstadoCombate['membros']): void {
-    const configs: MembroCorpoConfig[] = this.configStore.membrosCorpo();
-    const lista: MembroSessao[] = configs.map(config => {
-      const estado = estadoMembros.find(m => m.membroCorpoConfigId === config.id);
-      return {
-        membroCorpoConfigId: config.id,
-        nome: config.nome,
-        danoRecebido: estado?.danoRecebido ?? 0,
+    // Lê ao abrir, a cada 30 s com a tela visível e ao voltar para o app
+    effect((aoSair) => {
+      if (!this.fila() || !this.ativa()) return;
+      untracked(() => this.ciclo());
+      const lerSeVisivel = () => {
+        if (document.visibilityState !== 'hidden') this.ciclo();
       };
+      const relogio = setInterval(lerSeVisivel, CICLO_MS);
+      document.addEventListener('visibilitychange', lerSeVisivel);
+      window.addEventListener('online', lerSeVisivel);
+      aoSair(() => {
+        clearInterval(relogio);
+        document.removeEventListener('visibilitychange', lerSeVisivel);
+        window.removeEventListener('online', lerSeVisivel);
+      });
     });
-    this.membros.set(lista);
-  }
 
-  private carregarEstadoCombate(): void {
-    this.fichasApi.getEstadoCombate(this.fichaId())
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (estado: FichaEstadoCombate) => {
-          // Atualiza vida/essência apenas se não há edição pendente
-          if (!this.dirty()) {
-            this.vidaAtualEditando.set(estado.vidaAtual);
-            this.essenciaAtualEditando.set(estado.essenciaAtual);
-          }
-          // Membros: sempre sobrescreve danoRecebido com valores reais (não afeta dirty da vida)
-          this.inicializarMembros(estado.membros);
-          this.atualizarUltimaAtualizacao();
-        },
-        error: () => {
-          // Falha silenciosa — mantém valores do resumo já populados
-        },
+    effect(() => {
+      const versao = this.fila()?.versao() ?? 0;
+      if (versao > this.versaoVista) untracked(() => this.estadoAlterado.emit());
+      this.versaoVista = versao;
+    });
+
+    effect(() => {
+      const fila = this.fila();
+      const mudanca = fila?.mudancaExterna();
+      if (!fila || !mudanca) return;
+      untracked(() => {
+        const quem = this.isMestre() ? 'A vida mudou' : 'Sua vida mudou';
+        this.toast.info(`${quem}: ${mudanca.de} → ${mudanca.para}.`);
+        fila.mudancaExterna.set(null);
       });
+    });
+
+    // Regra desligada com a gaveta aberta: fecha de vez
+    effect(() => {
+      if (!this.usaMembros()) untracked(() => this.membroAberto.set(null));
+    });
+
+    // Deixou de poder mudar (ficha morta, envio recusado): fecha o que estava aberto
+    effect(() => {
+      if (this.somenteLeitura() || this.parado()) {
+        untracked(() => {
+          this.dialogo.set(null);
+          this.membroAberto.set(null);
+        });
+      }
+    });
   }
 
-  private iniciarPolling(): void {
-    this.pollingAtivo.set(true);
-    timer(POLLING_INTERVAL_MS, POLLING_INTERVAL_MS)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        switchMap(() => this.fichasApi.getFichaResumo(this.fichaId()))
-      )
-      .subscribe({
-        next: (novoResumo) => {
-          // Atualiza apenas se o usuário não está com alterações pendentes (não sobrescreve edição ativa)
-          if (!this.dirty()) {
-            this.vidaAtualEditando.set(novoResumo.vidaAtual);
-            this.essenciaAtualEditando.set(novoResumo.essenciaAtual);
-          }
-          this.atualizarUltimaAtualizacao();
-        },
-        error: () => {
-          // Falha silenciosa — polling continuará na próxima iteração
-          this.pollingAtivo.set(false);
-        },
-      });
+  private abrir(fichaId: number): void {
+    const fila = this.filas.abrir(fichaId);
+    this.versaoVista = fila.versao();
+    this.fila.set(fila);
+    this.dialogo.set(null);
+    this.membroAberto.set(null);
+    this.impetosAbertos.set(false);
+    this.atributos.set([]);
+    this.aviso.set('');
+
+    this.fichaLida = false;
   }
 
-  private atualizarUltimaAtualizacao(): void {
-    const agora = new Date();
-    const h = agora.getHours().toString().padStart(2, '0');
-    const m = agora.getMinutes().toString().padStart(2, '0');
-    const s = agora.getSeconds().toString().padStart(2, '0');
-    this.ultimaAtualizacao.set(`${h}:${m}:${s}`);
-  }
-
-  protected marcarDirty(): void {
-    this.dirty.set(true);
-  }
-
-  protected onDanoMembroChange(membroId: number, valor: number): void {
-    this.membros.update(lista =>
-      lista.map(m =>
-        m.membroCorpoConfigId === membroId
-          ? { ...m, danoRecebido: valor ?? 0 }
-          : m
-      )
-    );
-    this.dirty.set(true);
-  }
-
-  protected salvar(): void {
-    if (this.salvando()) return;
-    this.salvando.set(true);
-
-    const dto = {
-      vidaAtual: this.vidaAtualEditando(),
-      essenciaAtual: this.essenciaAtualEditando(),
-      membros: this.membros().map(m => ({
-        membroCorpoConfigId: m.membroCorpoConfigId,
-        danoRecebido: m.danoRecebido,
-      })),
-    };
-
-    this.fichasApi.atualizarVida(this.fichaId(), dto).subscribe({
-      next: () => {
-        this.salvando.set(false);
-        this.dirty.set(false);
-        this.atualizarUltimaAtualizacao();
-        this.toastService.success('Estado de combate salvo com sucesso!');
+  /** Repetida a cada ciclo até responder uma vez: traz o jogo das regras */
+  private lerFicha(fila: FilaFicha): void {
+    fila.lerFicha().subscribe({
+      next: (ficha) => {
+        // Resposta atrasada da ficha anterior não marca a atual como lida
+        if (this.fila() === fila) this.fichaLida = true;
+        fila.definirFicha({ jogoId: ficha.jogoId, somenteLeitura: !this.fichaBusiness.canEdit(ficha) });
+        fila.lerRegras(ficha.jogoId);
       },
       error: () => {
-        this.salvando.set(false);
+        // Sem rede vale o que ficou guardado
       },
     });
   }
 
-  protected resetar(): void {
-    if (this.resetando()) return;
-    this.resetando.set(true);
+  protected comoNumero(valor: unknown): number | null {
+    return Number(valor) || null;
+  }
 
-    this.fichasApi.resetarEstado(this.fichaId()).subscribe({
-      next: (novoResumo) => {
-        this.vidaAtualEditando.set(novoResumo.vidaAtual);
-        this.essenciaAtualEditando.set(novoResumo.essenciaAtual);
-        this.membros.update(lista => lista.map(m => ({ ...m, danoRecebido: 0 })));
-        this.resetando.set(false);
-        this.dirty.set(false);
-        this.atualizarUltimaAtualizacao();
-        this.toastService.success('Estado de combate resetado ao maximo.');
-      },
-      error: () => {
-        this.resetando.set(false);
-      },
+  protected ciclo(): void {
+    const fila = this.fila();
+    if (!fila) return;
+    const ficha = fila.ficha();
+    if (!this.fichaLida || !ficha) this.lerFicha(fila);
+    else fila.lerRegras(ficha.jogoId);
+    fila.ler();
+  }
+
+  private texto(curto: boolean): string {
+    const fila = this.fila();
+    if (!fila) return '';
+    const n = fila.pendentes();
+    const lido = fila.lidoEm();
+    switch (fila.situacao()) {
+      case 'sem-conexao':
+        if (n) {
+          return curto
+            ? `Sem conexão · ${n} guardada${n > 1 ? 's' : ''}`
+            : `Sem conexão. ${n} mudança${n > 1 ? 's guardadas' : ' guardada'} neste aparelho.`;
+        }
+        return lido ? `Sem conexão. Última leitura às ${hora(lido)}` : 'Sem conexão.';
+      case 'falhou':
+        return 'Não salvou.';
+      case 'recusada':
+        return 'Não salvou.';
+    }
+    if (fila.restaurando() || n) return 'Salvando…';
+    if (fila.leituraFalhou() && lido) return `Última leitura às ${hora(lido)}`;
+    const salvo = fila.salvoEm();
+    if (!salvo) return '';
+    return curto ? '✓ Salvo' : `✓ Salvo às ${hora(salvo)}`;
+  }
+
+  protected tocar(recurso: Recurso, delta: number): void {
+    this.aviso.set('');
+    this.fila()?.aplicar({ [recurso]: delta });
+  }
+
+  protected desfazer(): void {
+    this.aviso.set('');
+    this.fila()?.desfazer();
+  }
+
+  protected abrirMembro(membro: MembroEstado): void {
+    this.membroAberto.set(membro.membroCorpoConfigId);
+  }
+
+  protected aplicarNoMembro(dano: number): void {
+    const id = this.membroAberto();
+    if (id !== null) this.ferir(id, dano);
+  }
+
+  protected abrirDoMembro(membro: MembroEstado): void {
+    this.membroAberto.set(null);
+    this.abrirDialogo('vida', null);
+    this.onde.set(membro.membroCorpoConfigId);
+  }
+
+  private ferir(id: number, dano: number): void {
+    this.aviso.set('');
+    const perdido = this.fila()?.aplicar({ membro: { id, dano } });
+    if (perdido) this.aviso.set(`${perdido} perdido.`);
+  }
+
+  protected abrirDialogo(recurso: Recurso, modo: Modo | null = null): void {
+    this.valor.set(null);
+    this.onde.set(0);
+    this.dialogo.set({ recurso, modo });
+  }
+
+  protected confirmarValor(somar: boolean): void {
+    const dialogo = this.dialogo();
+    const valor = this.valor();
+    if (!dialogo || !valor || valor < 1) return;
+    const delta = somar ? valor : -valor;
+    if (dialogo.recurso === 'vida' && this.usaMembros() && this.onde()) this.ferir(this.onde(), -delta);
+    else this.tocar(dialogo.recurso, delta);
+    this.dialogo.set(null);
+  }
+
+  protected pedirRestauracao(): void {
+    const oQue = this.usaMembros() && this.estado()?.membros.length ? 'vida, essência e membros' : 'vida e essência';
+    const fila = this.fila();
+    this.confirmacao.confirm({
+      header: 'Restaurar tudo',
+      message: `Restaurar ${oQue} de ${this.resumo().nome} ao máximo?`,
+      acceptLabel: 'Restaurar',
+      rejectLabel: 'Cancelar',
+      rejectButtonStyleClass: 'p-button-text p-button-secondary',
+      accept: () => fila?.restaurar(() =>
+        this.toast.error('Não foi possível confirmar a restauração. Confira os valores.')),
+    });
+  }
+
+  protected alternarImpetos(): void {
+    this.impetosAbertos.update((aberto) => !aberto);
+    if (this.impetosAbertos() && !this.atributos().length) this.carregarAtributos();
+  }
+
+  protected carregarAtributos(): void {
+    this.erroAtributos.set(false);
+    this.fichasApi.getAtributos(this.fichaId()).subscribe({
+      next: (atributos) => this.atributos.set(atributos),
+      error: () => this.erroAtributos.set(true),
     });
   }
 }

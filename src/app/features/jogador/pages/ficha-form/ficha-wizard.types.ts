@@ -21,30 +21,36 @@ export interface FormPasso2 {
 
 /**
  * Representa um atributo da ficha no estado editavel do Passo 3.
- * Mapeado a partir de FichaAtributoResponse para uso no wizard.
+ * Mapeada a partir de FichaAtributoResponse para uso no wizard.
  */
 export interface FichaAtributoEditavel {
-  /** ID do registro FichaAtributo no backend (para atualizacao em lote). */
+  /** ID do registro FichaAtributo (chave do preview). */
+  id?: number;
+  /** Pontos gastos no nível: contam no teto e no saldo, não são editáveis. */
+  nivel?: number;
+  /** ID da configuração do atributo (usado na atualização em lote). */
   atributoConfigId: number;
   atributoNome: string;
   atributoAbreviacao: string;
-  /** Pontos base distribuidos pelo jogador. Editavel. */
+  /** Pontos base distribuídos pelo jogador. Editável. */
   base: number;
-  /** Bonus de raca (somente leitura). */
+  /** Outros bônus: raça, vantagens e itens (somente leitura). */
   outros: number;
 }
 
 /**
  * Representa uma aptidao da ficha no estado editavel do Passo 4.
- * Mapeado a partir de FichaAptidaoResponse + AptidaoConfig para uso no wizard.
- * Apenas `base` e editavel — `sorte` e `classe` sao somente leitura.
+ * Mapeada a partir de FichaAptidaoResponse + AptidaoConfig para uso no wizard.
+ * Apenas `base` é editável — `sorte` e `classe` são somente leitura.
  */
 export interface FichaAptidaoEditavel {
+  /** ID do registro FichaAptidao (chave do preview). */
+  id?: number;
   aptidaoConfigId: number;
   aptidaoNome: string;
-  /** Nome do tipo de aptidao para agrupamento visual. Vem do AptidaoConfig (join no frontend). */
+  /** Nome do tipo de aptidão para agrupamento visual. Vem do AptidaoConfig (join no frontend). */
   tipoAptidaoNome: string;
-  /** Pontos base distribuidos pelo jogador. Editavel. */
+  /** Pontos base distribuídos pelo jogador. Editável. */
   base: number;
   /** Pontos de sorte (somente leitura). */
   sorte: number;
@@ -53,7 +59,7 @@ export interface FichaAptidaoEditavel {
 }
 
 /**
- * Agrupamento de aptidoes por tipo para exibicao no StepAptidoesComponent.
+ * Agrupamento de aptidões por tipo para exibição no StepAptidoesComponent.
  */
 export interface TipoAptidaoComAptidoes {
   tipoNome: string;

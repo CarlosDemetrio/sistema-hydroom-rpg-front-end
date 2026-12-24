@@ -14,6 +14,9 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { HabilidadeConfig } from '@core/models/habilidade-config.model';
 import { AjudaComponent } from '../../../../shared/ajuda';
+import { prepararEstados } from '@shared/components/estados/estados.testing';
+
+prepararEstados();
 
 @Component({ selector: 'app-ajuda', standalone: true, template: '' })
 class AjudaStub {

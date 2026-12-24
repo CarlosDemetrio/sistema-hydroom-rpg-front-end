@@ -1,166 +1,142 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  input,
-  output,
-} from '@angular/core';
-import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { MessageModule } from 'primeng/message';
-import { ProgressBarModule } from 'primeng/progressbar';
+
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { BarraSaldoComponent, Vital } from '@shared/components/barra-saldo/barra-saldo.component';
+import {
+  DistribuidorPontosComponent,
+  ItemDistribuivel,
+  MudancaPontos,
+} from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { FichaAtributoEditavel } from '../../ficha-wizard.types';
 
+const comSinal = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+
 /**
- * StepAtributosComponent (DUMB)
- *
- * Passo 3 do Wizard de Ficha: distribuicao de pontos de atributo base.
- *
- * Inputs:
- * - atributos: lista de atributos editaveis com valores atuais
- * - pontosDisponiveis: total de pontos que o jogador pode distribuir
- * - limitadorAtributo: valor maximo que qualquer atributo base pode atingir
- *
- * Outputs:
- * - atributosChanged: emite a lista atualizada a cada incremento/decremento
- *
- * Regras:
- * - base nao pode exceder limitadorAtributo
- * - soma de todos os base nao pode exceder pontosDisponiveis
- * - jogador pode reservar pontos (nao e obrigatorio gastar tudo)
- * - Sempre valido — nao bloqueia o avanco do wizard
+ * Passo de atributos (DUMB). Nunca bloqueia o avanço: ponto que sobra fica guardado.
  */
 @Component({
   selector: 'app-step-atributos',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    ButtonModule,
-    CardModule,
-    MessageModule,
-    ProgressBarModule,
-  ],
+  imports: [RouterLink, MessageModule, AjudaComponent, BarraSaldoComponent, DistribuidorPontosComponent],
+  styles: `
+    :host {
+      display: block;
+    }
+  `,
   template: `
-    <p-card>
-      <ng-template #header>
-        <div class="flex align-items-center justify-content-between p-3 pb-0">
-          <div class="flex align-items-center gap-2">
-            <i class="pi pi-sliders-h text-primary text-xl"></i>
-            <h3 class="text-xl font-bold m-0">Atributos</h3>
-          </div>
-          <div class="flex align-items-center gap-2">
-            <span class="text-color-secondary text-sm">Pontos utilizados:</span>
-            <span
-              class="font-bold text-lg"
-              [class.text-green-500]="pontosRestantes() > 0"
-              [class.text-orange-500]="pontosRestantes() === 0"
-            >
-              {{ pontosUtilizados() }} / {{ pontosDisponiveis() }}
-            </span>
-          </div>
-        </div>
-      </ng-template>
+    <div class="flex align-items-center gap-1">
+      <h2 class="text-xl font-bold my-2">Atributos</h2>
+      <app-ajuda chave="criacao.atributos" [valores]="{ teto: teto() }" />
+    </div>
 
-      <p-message
-        severity="info"
-        [text]="mensagemInfo()"
-        styleClass="mb-4 w-full"
-      ></p-message>
-
-      <div class="flex flex-column gap-3">
-        @for (atributo of atributos(); track atributo.atributoConfigId) {
-          <div class="border-1 border-200 border-round p-3">
-            <div class="flex align-items-center justify-content-between mb-2">
-              <div>
-                <span class="font-semibold">{{ atributo.atributoNome }}</span>
-                <span class="text-color-secondary text-sm ml-2">({{ atributo.atributoAbreviacao }})</span>
-              </div>
-              <div class="flex align-items-center gap-2">
-                <p-button
-                  icon="pi pi-minus"
-                  [rounded]="true"
-                  [text]="true"
-                  size="small"
-                  [disabled]="atributo.base <= 0"
-                  (onClick)="decrementar(atributo.atributoConfigId)"
-                  [attr.aria-label]="'Diminuir ' + atributo.atributoNome"
-                ></p-button>
-                <span
-                  class="font-bold text-xl"
-                  style="min-width: 2rem; text-align: center"
-                  [attr.aria-label]="atributo.atributoNome + ': ' + atributo.base"
-                >{{ atributo.base }}</span>
-                <p-button
-                  icon="pi pi-plus"
-                  [rounded]="true"
-                  [text]="true"
-                  size="small"
-                  [disabled]="atributo.base >= limitadorAtributo() || pontosRestantes() <= 0"
-                  (onClick)="incrementar(atributo.atributoConfigId)"
-                  [attr.aria-label]="'Aumentar ' + atributo.atributoNome"
-                ></p-button>
-              </div>
-            </div>
-            <p-progress-bar
-              [value]="calcularPercentual(atributo.base)"
-              [showValue]="false"
-              styleClass="h-1rem mb-2"
-            ></p-progress-bar>
-            <div class="flex justify-content-between text-sm text-color-secondary">
-              <span>Base: {{ atributo.base }} / {{ limitadorAtributo() }}</span>
-              @if (atributo.outros !== 0) {
-                <span>Bonus de raca: {{ atributo.outros > 0 ? '+' : '' }}{{ atributo.outros }}</span>
-              }
-            </div>
-          </div>
+    @if (semNiveis()) {
+      <p-message severity="warn" styleClass="w-full mb-3">
+        <span>Este jogo ainda não tem níveis configurados, por isso não há pontos de nível para distribuir.</span>
+        @if (isMestre()) {
+          <a routerLink="/mestre/config/niveis" class="inline-flex align-items-center font-semibold" style="min-height: 44px">
+            Configurar níveis
+          </a>
+        } @else {
+          <span>Fale com o Mestre.</span>
         }
-      </div>
-    </p-card>
+      </p-message>
+    }
+
+    @if (atributos().length === 0) {
+      <p>Este jogo ainda não tem atributos. Pode avançar; o Mestre cadastra depois.</p>
+      @if (isMestre()) {
+        <a routerLink="/mestre/config/atributos" class="inline-flex align-items-center font-semibold" style="min-height: 44px">
+          Cadastrar atributos
+        </a>
+      }
+    } @else {
+      <app-barra-saldo
+        [restantes]="restantes()"
+        [total]="pontosDisponiveis()"
+        [rotulo]="rotulo()"
+        [vitais]="vitais()"
+        [semLimite]="semLimite()"
+      />
+      @if (aviso(); as texto) {
+        <p class="text-color-secondary">{{ texto }}</p>
+      }
+      <app-distribuidor-pontos
+        class="block mt-3"
+        [itens]="itens()"
+        [restantes]="restantes()"
+        [teto]="teto()"
+        [semLimite]="semLimite()"
+        (mudou)="aplicar($event)"
+      />
+    }
   `,
 })
 export class StepAtributosComponent {
   atributos = input.required<FichaAtributoEditavel[]>();
+  /** Total de pontos do passo, incluindo os já gastos */
   pontosDisponiveis = input.required<number>();
-  limitadorAtributo = input.required<number>();
+  limitadorAtributo = input.required<number | null>();
+  vitais = input<Vital[]>([]);
+  isMestre = input(false);
+  semNiveis = input(false);
+  semLimite = input(false);
 
   atributosChanged = output<FichaAtributoEditavel[]>();
 
-  readonly pontosUtilizados = computed(() =>
-    this.atributos().reduce((sum, a) => sum + a.base, 0)
+  /** Sem níveis configurados não existe teto */
+  protected readonly teto = computed(() => (this.semNiveis() ? null : this.limitadorAtributo()));
+
+  protected readonly restantes = computed(
+    () => this.pontosDisponiveis() - this.atributos().reduce((s, a) => s + a.base + (a.nivel ?? 0), 0),
   );
 
-  readonly pontosRestantes = computed(() =>
-    Math.max(0, this.pontosDisponiveis() - this.pontosUtilizados())
-  );
-
-  readonly mensagemInfo = computed(() => {
-    const restantes = this.pontosRestantes();
-    const limitador = this.limitadorAtributo();
-    return `Voce tem ${restantes} ponto(s) restante(s). Limite por atributo: ${limitador}. Pontos nao usados ficam disponiveis para futuros niveis.`;
+  protected readonly rotulo = computed(() => {
+    const teto = this.teto();
+    if (teto === null) return 'Atributos';
+    return `${this.semLimite() ? 'Limite sugerido' : 'Limite'} por atributo: ${teto}`;
   });
 
-  calcularPercentual(base: number): number {
-    const limitador = this.limitadorAtributo();
-    if (limitador <= 0) return 0;
-    return (base / limitador) * 100;
-  }
+  protected readonly itens = computed<ItemDistribuivel[]>(() =>
+    this.atributos().map((a) => {
+      const nivel = a.nivel ?? 0;
+      const partes = [
+        nivel ? `Nível ${comSinal(nivel)}` : '',
+        a.outros ? `Outros bônus ${comSinal(a.outros)}` : '',
+        `total ${a.base + nivel + a.outros}`,
+      ];
+      return {
+        id: a.atributoConfigId,
+        nome: a.atributoNome,
+        sigla: a.atributoAbreviacao,
+        valor: a.base,
+        minimo: 0,
+        fixo: nivel,
+        detalhe: partes.filter(Boolean).join(' · '),
+      };
+    }),
+  );
 
-  incrementar(atributoConfigId: number): void {
-    const atualizado = this.atributos().map((a) => {
-      if (a.atributoConfigId !== atributoConfigId) return a;
-      if (a.base >= this.limitadorAtributo()) return a;
-      if (this.pontosRestantes() <= 0) return a;
-      return { ...a, base: a.base + 1 };
-    });
-    this.atributosChanged.emit(atualizado);
-  }
+  protected readonly aviso = computed(() => {
+    if (this.semLimite()) return null;
+    const restantes = this.restantes();
+    const teto = this.teto();
+    if (restantes <= 0) {
+      return this.pontosDisponiveis() === 0 ? 'Você não tem pontos para distribuir agora.' : null;
+    }
+    if (teto !== null && this.atributos().every((a) => a.base + (a.nivel ?? 0) >= teto)) {
+      const sobra = restantes === 1 ? 'O ponto que sobra fica guardado' : `Os ${restantes} pontos que sobram ficam guardados`;
+      return `Todos chegaram ao limite (${teto}). ${sobra}.`;
+    }
+    return null;
+  });
 
-  decrementar(atributoConfigId: number): void {
-    const atualizado = this.atributos().map((a) => {
-      if (a.atributoConfigId !== atributoConfigId) return a;
-      if (a.base <= 0) return a;
-      return { ...a, base: a.base - 1 };
-    });
-    this.atributosChanged.emit(atualizado);
+  protected aplicar(mudancas: MudancaPontos[]): void {
+    const valores = new Map(mudancas.map((m) => [m.id, m.valor]));
+    this.atributosChanged.emit(
+      this.atributos().map((a) => ({ ...a, base: valores.get(a.atributoConfigId) ?? a.base })),
+    );
   }
 }

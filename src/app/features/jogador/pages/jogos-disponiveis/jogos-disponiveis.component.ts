@@ -33,12 +33,16 @@ import { JogoPublico, JogosPublicosService } from './jogos-publicos.service';
 /** Com mais jogos abertos que isto, aparece a busca. */
 const MINIMO_PARA_BUSCA = 8;
 import { FaixaComponent } from '../../../../shared/components/tema/faixa.component';
+import { CarregandoComponent } from '@shared/components/estados/carregando.component';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { EstadoLinhaComponent } from '@shared/components/estados/estado-linha.component';
+import { TracoTituloComponent } from '@shared/components/tema/traco-titulo.component';
 
 @Component({
   selector: 'app-jogos-disponiveis',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FaixaComponent, 
+  imports: [TracoTituloComponent, CarregandoComponent, EmptyStateComponent, EstadoLinhaComponent, FaixaComponent, 
     AjudaComponent,
     ButtonModule,
     ConfirmDialogModule,
@@ -94,20 +98,23 @@ import { FaixaComponent } from '../../../../shared/components/tema/faixa.compone
       }
 
       @if (carregando()) {
-        <div class="flex flex-column gap-3" aria-busy="true">
-          @for (item of [1, 2, 3]; track item) {
-            <p-skeleton height="4.5rem" />
-          }
-        </div>
+        <app-carregando rotulo="Carregando os jogos" />
       } @else if (erro()) {
-        <div class="flex flex-column align-items-center text-center gap-3 py-5">
-          <p class="m-0">Não foi possível carregar os jogos.</p>
-          <p-button label="Tentar novamente" icon="pi pi-refresh" [style]="toque" (onClick)="carregar()" />
+        <div role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-triangle"
+            message="Não foi possível carregar os jogos"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            actionIcon="pi pi-refresh"
+            (action)="carregar()"
+          />
         </div>
       } @else {
         <div class="grid">
           <section class="col-12 lg:col-6" aria-labelledby="meus-jogos">
             <h2 id="meus-jogos" class="text-sm font-semibold uppercase apoio m-0">Meus jogos</h2>
+            <app-traco-titulo class="mb-2" />
 
             @if (jogos().length === 0) {
               <p>Você ainda não participa de nenhum jogo.</p>
@@ -182,7 +189,7 @@ import { FaixaComponent } from '../../../../shared/components/tema/faixa.compone
                       }
                       @case ('BANIDO') {
                         <div class="flex flex-column align-items-start gap-2">
-                          <p-tag severity="secondary" icon="pi pi-ban" value="Banido" />
+                          <p-tag severity="danger" icon="pi pi-ban" value="Banido" />
                           <span class="apoio">O Mestre não permite mais sua entrada.</span>
                         </div>
                       }
@@ -219,12 +226,10 @@ import { FaixaComponent } from '../../../../shared/components/tema/faixa.compone
 
           <section class="col-12 lg:col-6" aria-labelledby="jogos-abertos">
             <h2 id="jogos-abertos" class="text-sm font-semibold uppercase apoio m-0">Jogos abertos</h2>
+            <app-traco-titulo class="mb-2" />
 
             @if (erroAbertos()) {
-              <div class="flex flex-column align-items-start gap-2 py-3">
-                <span>Não foi possível carregar os jogos abertos.</span>
-                <p-button label="Tentar novamente" [style]="toque" [outlined]="true" (onClick)="carregar()" />
-              </div>
+              <app-estado-linha mensagem="Não foi possível carregar os jogos abertos." (tentar)="carregar()" />
             } @else {
               @if (disponiveis().length > minimoParaBusca || busca()) {
                 <input

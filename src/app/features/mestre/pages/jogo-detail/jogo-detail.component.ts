@@ -20,9 +20,10 @@ import { JogosStore } from '@core/stores/jogos.store';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
-import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { ToastService } from '@services/toast.service';
+import { CarregandoComponent } from '@shared/components/estados/carregando.component';
+import { TracoTituloComponent } from '@shared/components/tema/traco-titulo.component';
 
 type FiltroStatus = 'TODOS' | 'PENDENTE' | 'APROVADO' | 'REJEITADO' | 'BANIDO';
 
@@ -40,6 +41,8 @@ type Aba = (typeof ABAS)[number];
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TracoTituloComponent,
+    CarregandoComponent,
     DatePipe,
     FormsModule,
     ButtonModule,
@@ -51,7 +54,6 @@ type Aba = (typeof ABAS)[number];
     TagModule,
     AjudaComponent,
     EmptyStateComponent,
-    LoadingSpinnerComponent,
     PageHeaderComponent,
   ],
   providers: [ConfirmationService],
@@ -69,11 +71,17 @@ type Aba = (typeof ABAS)[number];
   template: `
     <div class="p-3 md:p-4">
       @if (carregando()) {
-        <app-loading-spinner message="Carregando jogo..." />
+        <app-carregando rotulo="Carregando o jogo" />
       } @else if (erroCarga()) {
-        <div class="flex flex-column align-items-start gap-3">
-          <p-message severity="error">Não foi possível carregar o jogo.</p-message>
-          <p-button label="Tentar novamente" icon="pi pi-refresh" [outlined]="true" (onClick)="carregar()" />
+        <div role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-triangle"
+            message="Não foi possível carregar o jogo"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            actionIcon="pi pi-refresh"
+            (action)="carregar()"
+          />
         </div>
       } @else if (!jogo()) {
         <app-empty-state
@@ -130,6 +138,7 @@ type Aba = (typeof ABAS)[number];
         @if (participantesPendentes().length > 0) {
           <section class="mb-4" aria-label="Pedidos de entrada">
             <h2 class="text-lg font-semibold mt-0 mb-2">Pedidos</h2>
+            <app-traco-titulo class="mb-2" />
             @for (pedido of participantesPendentes(); track pedido.id) {
               <div class="flex flex-wrap align-items-center gap-2 py-2 border-bottom-1 surface-border">
                 <div class="flex flex-column flex-1 min-w-0">
@@ -595,7 +604,7 @@ export class JogoDetailComponent implements OnInit {
       PENDENTE: 'warn',
       APROVADO: 'success',
       REJEITADO: 'danger',
-      BANIDO: 'secondary'
+      BANIDO: 'danger'
     };
     return severities[status] ?? 'secondary';
   }

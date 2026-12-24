@@ -27,6 +27,9 @@ import { AjudaComponent } from '../../ajuda/ajuda.component';
 import { AcaoBarra, BarraAcoesComponent } from '../barra-acoes/barra-acoes.component';
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { prepararEstados } from '@shared/components/estados/estados.testing';
+
+prepararEstados();
 
 // Em JIT o input() do filho não recebe binding: o stub confere o que o pai passa
 @Component({ selector: 'app-ajuda', standalone: true, template: '' })
@@ -472,7 +475,7 @@ describe('BaseConfigTableComponent — correções', () => {
 
   it('estado vazio diz para que serve a lista', async () => {
     const { fixture } = await renderTabela({ items: [], subtitulo: 'Usados no cálculo da ficha' });
-    const vazio = fixture.nativeElement.querySelector('.rpg-empty-state');
+    const vazio = fixture.nativeElement.querySelector('app-empty-state');
 
     expect(vazio.textContent).toContain('Usados no cálculo da ficha');
   });
@@ -482,7 +485,7 @@ describe('BaseConfigTableComponent — correções', () => {
     interno(comp).searchTerm.set('xyz');
     fixture.detectChanges();
 
-    const texto = fixture.nativeElement.querySelector('.rpg-empty-state').textContent;
+    const texto = fixture.nativeElement.querySelector('app-empty-state').textContent;
     expect(texto).toContain('Nenhum resultado');
     expect(texto).not.toContain('cadastrado');
   });

@@ -15,6 +15,9 @@ import { AJUDA } from '@shared/ajuda/ajuda.textos';
 import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { prepararEstados } from '@shared/components/estados/estados.testing';
+
+prepararEstados();
 
 @Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
 class BarraStub {
@@ -256,7 +259,7 @@ describe('ItensConfigComponent — tela', () => {
 
     // O da linha de filtros desceu para a barra; o do estado vazio é o que resolve ali
     const noVazio = screen.getByRole('button', { name: /Limpar filtros/ });
-    expect(noVazio.closest('.rpg-empty-state')).toBeTruthy();
+    expect(noVazio.closest('app-empty-state')).toBeTruthy();
     const barra: BarraStub = barras(fixture)[0].componentInstance;
     expect(barra.mais.map((a) => a.rotulo)).toEqual(['Limpar filtros']);
     barra.mais[0].executar();

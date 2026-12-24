@@ -15,6 +15,7 @@ function mensagensDosCampos(error: HttpErrorResponse): string | null {
 
 /** A pessoa precisa do texto para corrigir o que enviou; mesmo assim o aviso some sozinho. */
 export const TEMPO_PARA_CORRIGIR = 15000;
+const FALHOU = 'Não deu para concluir agora. Tente de novo em instantes.';
 const recusado = (metodo: string, status: number) => metodo !== 'GET' && [400, 409, 422].includes(status);
 
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
@@ -25,7 +26,18 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const skip = req.context.get(SKIP_ERROR_INTERCEPTOR);
 
   return next(req).pipe(
-    catchError((error: HttpErrorResponse) => {
+    catchError((recebido: HttpErrorResponse) => {
+      // Resposta 2xx que não deu para ler (uma página no lugar dos dados): o corpo traz o
+      // SyntaxError, que nenhuma tela pode mostrar. Sai daqui sem ele, para todas.
+      const error = recebido.status >= 200 && recebido.status < 300
+        ? new HttpErrorResponse({
+            status: recebido.status,
+            statusText: recebido.statusText,
+            headers: recebido.headers,
+            url: recebido.url ?? undefined,
+          })
+        : recebido;
+
       if (skip) {
         return throwError(() => error);
       }
@@ -51,8 +63,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         default: {
           const message = (error.status === 400 ? mensagensDosCampos(error) : null)
             ?? error.error?.message
-            ?? error.error?.error
-            ?? `Erro ${error.status}: ${error.statusText || 'Erro inesperado'}`;
+            ?? FALHOU;
           if (recusado(req.method, error.status)) toast.error(message, 'Erro', TEMPO_PARA_CORRIGIR);
           else toast.error(message);
           break;

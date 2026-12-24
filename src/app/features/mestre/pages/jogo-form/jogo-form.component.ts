@@ -7,9 +7,11 @@ import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { JogoManagementFacadeService } from '@features/mestre/services/jogo-management-facade.service';
 import { Textarea } from 'primeng/textarea';
-import {FormFieldErrorComponent, LoadingSpinnerComponent, PageHeaderComponent} from '@shared/components';
+import {FormFieldErrorComponent, PageHeaderComponent} from '@shared/components';
 import { ToastService } from '@services/toast.service';
 import { UpdateJogoDto } from '@core/models/dtos/jogo.dto';
+import { CarregandoComponent } from '@shared/components/estados/carregando.component';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
 
 /**
  * Jogo Form Component (Create/Edit)
@@ -22,12 +24,13 @@ import { UpdateJogoDto } from '@core/models/dtos/jogo.dto';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CarregandoComponent,
+    EmptyStateComponent,
     ReactiveFormsModule,
     ButtonModule,
     InputTextModule,
     Textarea,
     FormFieldErrorComponent,
-    LoadingSpinnerComponent,
     PageHeaderComponent,
     MessageModule,
   ],
@@ -40,11 +43,17 @@ import { UpdateJogoDto } from '@core/models/dtos/jogo.dto';
     <div class="p-3 md:p-4 mx-auto" style="max-width: 38rem">
 
       @if (carregando()) {
-        <app-loading-spinner message="Carregando jogo..." />
+        <app-carregando rotulo="Carregando o jogo" />
       } @else if (erroCarga()) {
-        <div class="flex flex-column align-items-start gap-3">
-          <p-message severity="error">Não foi possível carregar o jogo.</p-message>
-          <p-button label="Tentar novamente" icon="pi pi-refresh" [outlined]="true" (onClick)="loadJogo(jogoId()!)" />
+        <div role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-triangle"
+            message="Não foi possível carregar o jogo"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            actionIcon="pi pi-refresh"
+            (action)="loadJogo(jogoId()!)"
+          />
         </div>
       } @else if (souSoJogador()) {
         <div class="flex flex-column align-items-start gap-3">

@@ -319,10 +319,10 @@ export class BonusConfigComponent extends ConfigSimplesBase<
   protected override aoFalhar(erro: unknown): void {
     const { status, error } = (erro ?? {}) as {
       status?: number;
-      error?: { message?: string; error?: string };
+      error?: { message?: string };
     };
-    const msg = error?.message ?? error?.error
-      ?? `Erro ${status ?? ''}: não foi possível salvar o bônus`;
+    const msg = error?.message
+      ?? (status === 0 ? 'Sem conexão com o servidor. Verifique sua internet.' : 'Não foi possível salvar o bônus. Tente de novo.');
     this.toastService.error(msg, 'Erro ao salvar');
   }
 

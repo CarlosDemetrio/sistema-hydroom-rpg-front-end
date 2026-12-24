@@ -1,8 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { HttpClient, HttpContext, provideHttpClient, withInterceptors } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpContext,
+  HttpErrorResponse,
+  HttpRequest,
+  provideHttpClient,
+  withInterceptors,
+} from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
+import { throwError } from 'rxjs';
 import { TEMPO_PARA_CORRIGIR, errorInterceptor } from './error.interceptor';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
@@ -180,21 +188,39 @@ describe('errorInterceptor', () => {
       expect(toastService.error).toHaveBeenCalledWith('Erro de banco de dados');
     });
 
-    it('usa mensagem genérica com status quando backend não fornece message', () => {
+    it('usa um texto para gente quando o back não fornece message', () => {
       http.get('/api/v1/jogos').subscribe({ error: () => {} });
       httpMock.expectOne('/api/v1/jogos').flush(null, { status: 500, statusText: 'Server Error' });
 
-      expect(toastService.error).toHaveBeenCalledWith(expect.stringContaining('500'));
+      expect(toastService.error).toHaveBeenCalledWith('Não deu para concluir agora. Tente de novo em instantes.');
     });
 
-    it('usa campo error do backend como fallback quando message não está presente', () => {
+    it('não mostra o campo error, que vem em inglês técnico', () => {
       http.get('/api/v1/jogos').subscribe({ error: () => {} });
       httpMock.expectOne('/api/v1/jogos').flush(
         { error: 'Internal Server Error' },
         { status: 500, statusText: 'Server Error' }
       );
 
-      expect(toastService.error).toHaveBeenCalledWith('Internal Server Error');
+      expect(toastService.error).toHaveBeenCalledWith('Não deu para concluir agora. Tente de novo em instantes.');
+    });
+  });
+
+  describe('resposta que não dá para ler', () => {
+    it('não leva o SyntaxError para o aviso nem para quem chamou', () => {
+      const falha = new HttpErrorResponse({
+        status: 200,
+        statusText: 'OK',
+        error: { error: new SyntaxError('Unexpected token <'), text: '<html>' },
+      });
+      let recebido: HttpErrorResponse | undefined;
+
+      TestBed.runInInjectionContext(() =>
+        errorInterceptor(new HttpRequest('GET', '/api/v1/jogos'), () => throwError(() => falha)),
+      ).subscribe({ error: (erro) => (recebido = erro) });
+
+      expect(toastService.error).toHaveBeenCalledExactlyOnceWith('Não deu para concluir agora. Tente de novo em instantes.');
+      expect(recebido?.error).toBeNull();
     });
   });
 
@@ -203,7 +229,7 @@ describe('errorInterceptor', () => {
       http.get('/api/v1/jogos').subscribe({ error: () => {} });
       httpMock.expectOne('/api/v1/jogos').flush(null, { status: 422, statusText: 'Unprocessable Entity' });
 
-      expect(toastService.error).toHaveBeenCalledWith(expect.stringContaining('422'));
+      expect(toastService.error).toHaveBeenCalledWith('Não deu para concluir agora. Tente de novo em instantes.');
     });
   });
 

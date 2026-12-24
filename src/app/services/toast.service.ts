@@ -114,7 +114,7 @@ export class ToastService {
   }
 
   /**
-   * Exibe toast especial de level up com estilo dourado
+   * Aviso de subida de nível
    */
   levelUp(nivelNovo: number, nomeFicha: string): void {
     this.messageService.add({
@@ -122,7 +122,6 @@ export class ToastService {
       summary: `NÍVEL ${nivelNovo}!`,
       detail: `${nomeFicha} subiu para o Nível ${nivelNovo}! Distribua os pontos ganhos.`,
       life: 8000,
-      styleClass: 'level-up-toast',
     });
   }
 

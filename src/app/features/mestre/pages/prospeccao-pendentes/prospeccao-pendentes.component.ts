@@ -15,7 +15,7 @@ import { ProspeccaoUsoResponse, ProspeccaoUsoStatus } from '@core/models/ficha.m
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
-import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
+import { CarregandoComponent } from '@shared/components/estados/carregando.component';
 
 /**
  * ProspeccaoPendentesComponent — Smart Component (Mestre)
@@ -32,7 +32,7 @@ import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.comp
   selector: 'app-prospeccao-pendentes',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, MessageModule, EmptyStateComponent, LoadingSpinnerComponent],
+  imports: [ButtonModule, MessageModule, EmptyStateComponent, CarregandoComponent],
   template: `
     <div class="p-3 md:p-4">
       <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-3 mb-3">
@@ -64,11 +64,17 @@ import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.comp
       @if (!hasGame()) {
         <p-message severity="warn">Nenhum jogo selecionado. Escolha um jogo no cabeçalho.</p-message>
       } @else if (isLoading()) {
-        <app-loading-spinner message="Carregando prospecções pendentes..." />
+        <app-carregando rotulo="Carregando os pedidos" />
       } @else if (erroCarga()) {
-        <div class="flex flex-column align-items-start gap-3">
-          <p-message severity="error">Não foi possível carregar os pedidos.</p-message>
-          <p-button label="Tentar novamente" icon="pi pi-refresh" [outlined]="true" (onClick)="carregarPendentes()" />
+        <div role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-triangle"
+            message="Não foi possível carregar os pedidos"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            actionIcon="pi pi-refresh"
+            (action)="carregarPendentes()"
+          />
         </div>
       } @else if (pendentes().length === 0) {
         <app-empty-state

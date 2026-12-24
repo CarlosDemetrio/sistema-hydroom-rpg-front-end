@@ -13,6 +13,9 @@ import { AJUDA } from '@shared/ajuda/ajuda.textos';
 import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { prepararEstados } from '@shared/components/estados/estados.testing';
+
+prepararEstados();
 
 @Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
 class BarraStub {

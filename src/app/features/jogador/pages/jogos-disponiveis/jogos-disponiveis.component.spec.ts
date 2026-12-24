@@ -18,6 +18,9 @@ import { ToastService } from '@services/toast.service';
 import { JogoResumo } from '@core/models/jogo.model';
 import { StatusParticipante } from '@core/models/participante.model';
 import { AjudaComponent } from '../../../../shared/ajuda';
+import { prepararEstados } from '@shared/components/estados/estados.testing';
+
+prepararEstados();
 
 @Component({ selector: 'app-ajuda', standalone: true, template: '' })
 class AjudaStub {

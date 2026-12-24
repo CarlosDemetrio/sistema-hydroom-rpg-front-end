@@ -14,6 +14,9 @@ import { AuthService } from '@services/auth.service';
 import { Ficha } from '@core/models';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { prepararEstados } from '@shared/components/estados/estados.testing';
+
+prepararEstados();
 
 @Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
 class BarraStub {
@@ -113,7 +116,8 @@ describe('FichasListComponent', () => {
   it('mostra jogo, nível e XP', async () => {
     await montar();
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Klayrah');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Minhas fichas');
+    expect(screen.getByText('Klayrah', { exact: false, selector: '.resumo' })).toBeTruthy();
     expect(screen.getByText('Nv 2')).toBeTruthy();
     expect(screen.getByText('3.500 XP')).toBeTruthy();
   });

@@ -15,7 +15,6 @@ import { MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { MenuModule } from 'primeng/menu';
-import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import { Subscription } from 'rxjs';
 
@@ -25,6 +24,9 @@ import { AuthService } from '@services/auth.service';
 import { Ficha } from '@core/models';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { CarregandoComponent } from '@shared/components/estados/carregando.component';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { FaixaComponent } from '@shared/components/tema/faixa.component';
 
 /** Com mais fichas que isto, aparece a busca. */
 const MINIMO_PARA_BUSCA = 6;
@@ -33,7 +35,7 @@ const MINIMO_PARA_BUSCA = 6;
   selector: 'app-fichas-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BarraAcoesComponent, ButtonModule, InputTextModule, MenuModule, NgTemplateOutlet, SkeletonModule, TagModule],
+  imports: [CarregandoComponent, EmptyStateComponent, FaixaComponent, BarraAcoesComponent, ButtonModule, InputTextModule, MenuModule, NgTemplateOutlet, TagModule],
   styles: `
     .linha {
       min-height: 56px;
@@ -71,37 +73,46 @@ const MINIMO_PARA_BUSCA = 6;
   `,
   template: `
     <div class="p-3 md:p-4">
-      <h1 class="nome text-2xl font-bold mt-0 mb-3">
-        Minhas fichas
-        @if (currentGame(); as jogo) {
-          <span class="apoio font-normal">· {{ jogo.nome }}</span>
-        }
-      </h1>
-
-      @if (!hasGame()) {
-        <div class="flex flex-column align-items-center text-center gap-3 py-5">
-          <p class="m-0">Escolha um jogo para ver suas fichas.</p>
-          <p-button label="Ver jogos" [style]="toque" (onClick)="verJogos()" />
-        </div>
-      } @else if (fichasDoJogo().length === 0 && carregando()) {
-        <div class="flex flex-column gap-3" aria-busy="true">
-          @for (item of [1, 2, 3]; track item) {
-            <p-skeleton height="4.5rem" />
+      <app-faixa class="block -mx-3 -mt-3 md:-mx-4 md:-mt-4 mb-3">
+        <div titulo>
+          <h1>Minhas fichas</h1>
+          @if (currentGame(); as jogo) {
+            <p class="resumo nome">{{ jogo.nome }}</p>
           }
         </div>
+      </app-faixa>
+
+      @if (!hasGame()) {
+        <app-empty-state
+          icon="pi pi-book"
+          message="Nenhum jogo escolhido"
+          description="Escolha um jogo para ver suas fichas."
+          actionLabel="Ver jogos"
+          (action)="verJogos()"
+        />
+      } @else if (fichasDoJogo().length === 0 && carregando()) {
+        <app-carregando rotulo="Carregando suas fichas" />
       } @else if (fichasDoJogo().length === 0 && erro()) {
-        <div class="flex flex-column align-items-center text-center gap-3 py-5">
-          <p class="m-0">Não foi possível carregar as fichas.</p>
-          <p-button label="Tentar novamente" icon="pi pi-refresh" [style]="toque" (onClick)="recarregar()" />
+        <div role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-triangle"
+            message="Não foi possível carregar as fichas"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            actionIcon="pi pi-refresh"
+            (action)="recarregar()"
+          />
         </div>
       } @else {
         @if (fichasProprias() === 0) {
-          <div class="flex flex-column align-items-center text-center gap-3 py-5">
-            <p class="m-0">Crie seu primeiro personagem. Leva poucos minutos.</p>
-            @if (!tela.celular()) {
-              <p-button label="Criar personagem" icon="pi pi-plus" [style]="toque" (onClick)="criarFicha()" />
-            }
-          </div>
+          <app-empty-state
+            icon="pi pi-id-card"
+            message="Nenhum personagem ainda"
+            description="Crie seu primeiro personagem. Leva poucos minutos."
+            [actionLabel]="tela.celular() ? '' : 'Criar personagem'"
+            actionIcon="pi pi-plus"
+            (action)="criarFicha()"
+          />
         }
 
         @if (fichasDoJogo().length > minimoParaBusca || searchTerm()) {
@@ -117,10 +128,14 @@ const MINIMO_PARA_BUSCA = 6;
         }
 
         @if (fichasDoJogo().length > 0 && fichasFiltradas().length === 0) {
-          <div class="flex flex-column align-items-start gap-2 py-3">
-            <p class="m-0">Nenhuma ficha com esse nome.</p>
-            <p-button label="Limpar busca" [text]="true" [style]="toque" (onClick)="searchTerm.set('')" />
-          </div>
+          <app-empty-state
+            icon="pi pi-search"
+            message="Nenhuma ficha com esse nome."
+            description="A busca olha o nome do personagem."
+            actionLabel="Limpar busca"
+            [discreto]="true"
+            (action)="searchTerm.set('')"
+          />
         }
 
         <ul class="grid list-none p-0 my-0">

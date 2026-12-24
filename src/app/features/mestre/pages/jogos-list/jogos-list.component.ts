@@ -32,12 +32,13 @@ const MINIMO_PARA_BUSCA = 8;
  * SMART COMPONENT - usa JogoManagementFacadeService
  */
 import { FaixaComponent } from '../../../../shared/components/tema/faixa.component';
+import { TracoTituloComponent } from '@shared/components/tema/traco-titulo.component';
 
 @Component({
   selector: 'app-jogos-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FaixaComponent, 
+  imports: [TracoTituloComponent, FaixaComponent, 
     FormsModule,
     ButtonModule,
     ConfirmDialogModule,
@@ -108,7 +109,7 @@ import { FaixaComponent } from '../../../../shared/components/tema/faixa.compone
           </p-card>
         }
         @if (outros().length > 0) {
-          @if (atual()) { <h2 class="text-2xl font-semibold mt-4 mb-3">Outros jogos</h2> }
+          @if (atual()) { <h2 class="text-2xl font-semibold mt-4 mb-2">Outros jogos</h2><app-traco-titulo class="mb-3" /> }
           <ul class="grade list-none p-0 m-0">
             @for (jogo of outros(); track jogo.id) {
               <li>

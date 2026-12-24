@@ -1,498 +1,351 @@
-/**
- * FichaVantagensTabComponent — Spec
- *
- * Componente dumb: recebe dados via input() e emite eventos via output().
- *
- * NOTA JIT (Armadilha 1): O componente tem input.required() (vantagens).
- * Em JIT, Zone.js dispara CD antes do valor ser atribuido, causando NG0950.
- * Solucao: detectChangesOnRender: false + setSignalInput() antes de detectChanges().
- *
- * Cenarios cobertos:
- * 1.  Mestre ve botao "Conceder Insolitus"
- * 2.  Jogador NAO ve botao "Conceder Insolitus"
- * 3.  Estado vazio exibe mensagem adequada
- * 4.  Vantagens normais exibem custo pago
- * 5.  Vantagens INSOLITUS exibem "Concedida pelo Mestre" (sem custo)
- * 6.  Tag "Insolitus" exibida para vantagens do tipo INSOLITUS
- * 7.  Botao revogar visivel apenas para Mestre
- * 8.  Ao clicar revogar, emite revogarVantagem com id correto
- * 9.  Dialog abre ao clicar em Conceder Insolitus
- * 10. Dialog filtra vantagens por busca (via computed signal)
- * 11. Confirmar emite concederInsolitusConfirmado com vantagemConfigId
- * 12. insoliusSelecionadoId inicia null (botao desabilitado)
- * 13. resetarConcedendo(true) fecha o dialog e limpa selecao
- * --- T11 ---
- * 14. Badge severity="success" quando pontosVantagemRestantes > 0
- * 15. Badge severity="secondary" quando pontosVantagemRestantes = 0
- * 16. Botao "Subir Nivel" desabilitado quando custoPago > saldo
- * 17. Botao "Subir Nivel" habilitado quando custoPago <= saldo
- */
-
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
-import { render, screen, fireEvent } from '@testing-library/angular';
-import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
+import { provideRouter } from '@angular/router';
+import { fireEvent, render, screen } from '@testing-library/angular';
+import { Confirmation, ConfirmationService, MessageService } from 'primeng/api';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { FichaVantagensTabComponent } from './ficha-vantagens-tab.component';
-import { FichaVantagemResponse } from '@core/models/ficha.model';
-import { VantagemConfig } from '@core/models/vantagem-config.model';
+import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { registrarInputs, registrarOutputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { ConfigApiService } from '@core/services/api/config-api.service';
+import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { ToastService } from '@services/toast.service';
+import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
 
-// ============================================================
-// Helper JIT (Armadilha 1): atribuir valor a input.required() signal
-// antes do primeiro detectChanges().
-// ============================================================
+registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
+registrarOutputs(EmptyStateComponent, ['action']);
 
-function setSignalInput<T>(component: unknown, inputName: string, value: T): void {
-  const signalFn = (component as Record<string, unknown>)[inputName];
-  if (signalFn && (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol]) {
-    const node = (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol] as {
-      applyValueToInputSignal: (node: unknown, v: T) => void;
-    };
-    node.applyValueToInputSignal(node, value);
-  }
+@Component({ selector: 'app-step-vantagens', standalone: true, template: 'passo de vantagens' })
+class VantagensFalsas {
+  fichaId = input<number>();
+  jogoId = input<number>();
+  pontosDisponiveis = input<number>();
+  pontosAtualizados = output<number>();
+  comprando = output<boolean>();
+}
+registrarInputs(VantagensFalsas, ['fichaId', 'jogoId', 'pontosDisponiveis']);
+registrarOutputs(VantagensFalsas, ['pontosAtualizados', 'comprando']);
+
+const config = (id: number, nome: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  nome,
+  categoriaNome: 'Treinamento',
+  nivelMaximo: 5,
+  descricao: `Descrição de ${nome}`,
+  descricaoEfeito: `Efeito de ${nome}`,
+  tipoVantagem: 'VANTAGEM',
+  ...extra,
+});
+
+const minha = (id: number, nome: string, extra: Record<string, unknown> = {}): FichaVantagemResponse =>
+  ({
+    id: 100 + id,
+    vantagemConfigId: id,
+    nomeVantagem: nome,
+    nivelAtual: 1,
+    nivelMaximo: 5,
+    custoPago: 4,
+    ...extra,
+  }) as FichaVantagemResponse;
+
+const situacao = (id: number, extra: Partial<VantagemDisponivel> = {}): VantagemDisponivel => ({
+  vantagemConfigId: id,
+  nivelAtual: 1,
+  nivelMaximo: 5,
+  custoProximoNivel: 2,
+  podeComprar: true,
+  motivos: [],
+  ...extra,
+});
+
+interface Cenario {
+  compradas?: FichaVantagemResponse[];
+  disponiveis?: VantagemDisponivel[];
+  configs?: unknown[];
+  saldo?: number;
+  mestre?: boolean;
+  podeEditar?: boolean;
+  carga?: () => Observable<FichaVantagemResponse[]>;
+  ativa?: boolean;
 }
 
-// ============================================================
-// Dados de teste
-// ============================================================
+async function montar(cenario: Cenario = {}) {
+  const compradas = cenario.compradas ?? [minha(1, 'Combate Ofensivo')];
+  const fichasApi = {
+    getFicha: vi.fn(() => of({ id: 42, jogoId: 7, nome: 'Aria', isNpc: false })),
+    getFichaResumo: vi.fn(() => of({ pontosVantagemDisponiveis: cenario.saldo ?? 2 })),
+    listVantagens: vi.fn(cenario.carga ?? (() => of(compradas))),
+    listarVantagensDisponiveis: vi.fn(() => of(cenario.disponiveis ?? [situacao(1)])),
+    aumentarNivelVantagem: vi.fn(() => of(compradas[0])),
+    revogarVantagem: vi.fn(() => of(undefined)),
+    concederInsolitus: vi.fn(() => of(compradas[0])),
+  };
+  const configs = cenario.configs ?? [config(1, 'Combate Ofensivo')];
+  const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
 
-const vantagemNormalMock: FichaVantagemResponse = {
-  id: 1,
-  vantagemConfigId: 10,
-  nomeVantagem: 'Furia Berserker',
-  nivelAtual: 2,
-  nivelMaximo: 3,
-  custoPago: 4,
-  tipoVantagem: 'VANTAGEM',
-};
-
-const vantagemInsolutusMock: FichaVantagemResponse = {
-  id: 2,
-  vantagemConfigId: 20,
-  nomeVantagem: 'Visao Arcana',
-  nivelAtual: 1,
-  nivelMaximo: 1,
-  custoPago: 0,
-  tipoVantagem: 'INSOLITUS',
-};
-
-const insoliusConfigMock: VantagemConfig = {
-  id: 20,
-  jogoId: 10,
-  nome: 'Visao Arcana',
-  sigla: 'VA',
-  descricao: 'Ver o invisivel.',
-  categoriaVantagemId: 3,
-  categoriaNome: 'Magico',
-  nivelMaximo: 1,
-  formulaCusto: null,
-  descricaoEfeito: 'Permite ver criaturas e objetos invisiveis.',
-  ordemExibicao: 1,
-  tipoVantagem: 'INSOLITUS',
-  preRequisitos: [],
-  efeitos: [],
-  dataCriacao: '2024-01-01T00:00:00',
-  dataUltimaAtualizacao: '2024-01-01T00:00:00',
-};
-
-const insoliusConfig2Mock: VantagemConfig = {
-  ...insoliusConfigMock,
-  id: 21,
-  nome: 'Bencao Divina',
-  sigla: 'BD',
-  descricaoEfeito: 'Recebe bencao dos deuses.',
-};
-
-// ============================================================
-// Helper de render
-// Usa detectChangesOnRender: false + setSignalInput para evitar NG0950
-// em JIT antes de alimentar o input.required().
-// ============================================================
-
-type RenderOptions = {
-  vantagens?: FichaVantagemResponse[];
-  pontosVantagemRestantes?: number;
-  podeAumentarNivel?: boolean;
-  isMestre?: boolean;
-  vantagensInsolitusConfig?: VantagemConfig[];
-};
-
-async function renderComponent(opts: RenderOptions = {}) {
-  const result = await render(FichaVantagensTabComponent, {
-    schemas: [NO_ERRORS_SCHEMA],
+  TestBed.overrideComponent(FichaVantagensTabComponent, {
+    remove: { imports: [StepVantagensComponent] },
+    add: { imports: [VantagensFalsas] },
+  });
+  const { fixture } = await render(FichaVantagensTabComponent, {
     detectChangesOnRender: false,
+    providers: [
+      provideRouter([]),
+      { provide: FichasApiService, useValue: fichasApi },
+      { provide: ConfigApiService, useValue: { listVantagens: vi.fn(() => of(configs)) } },
+      { provide: ToastService, useValue: toast },
+      { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn() } },
+    ],
+  });
+  const comp = fixture.componentInstance;
+  const alteradas = vi.fn();
+  comp.vantagensAlteradas.subscribe(alteradas);
+  setInput(comp, 'fichaId', 42);
+  setInput(comp, 'jogoId', 7);
+  setInput(comp, 'isMestre', cenario.mestre ?? false);
+  setInput(comp, 'podeAumentarNivel', cenario.podeEditar ?? true);
+  setInput(comp, 'ativa', cenario.ativa ?? true);
+
+  const atualizar = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  await atualizar();
+
+  const confirmacoes: Confirmation[] = [];
+  const confirmacao = fixture.debugElement.injector.get(ConfirmationService);
+  vi.spyOn(confirmacao, 'confirm').mockImplementation((c) => {
+    confirmacoes.push(c);
+    return confirmacao;
   });
 
-  const component = result.fixture.componentInstance;
-
-  // Alimentar signals ANTES do primeiro detectChanges
-  setSignalInput(component, 'vantagens', opts.vantagens ?? []);
-  setSignalInput(component, 'pontosVantagemRestantes', opts.pontosVantagemRestantes ?? 0);
-  setSignalInput(component, 'podeAumentarNivel', opts.podeAumentarNivel ?? false);
-  setSignalInput(component, 'isMestre', opts.isMestre ?? false);
-  setSignalInput(component, 'vantagensInsolitusConfig', opts.vantagensInsolitusConfig ?? []);
-
-  result.fixture.detectChanges();
-
-  return result;
+  // A gaveta só monta o conteúdo depois de um ciclo
+  const clicar = async (nome: string | RegExp) => {
+    const alvo = await vi.waitFor(() => {
+      fixture.detectChanges();
+      return screen.getByRole('button', { name: nome });
+    });
+    alvo.click();
+    await atualizar();
+  };
+  return { fixture, comp, fichasApi, toast, alteradas, confirmacoes, clicar, atualizar, setInput };
 }
 
-// ============================================================
-// Testes
-// ============================================================
+const botao = (nome: string | RegExp) => screen.getByRole('button', { name: nome }) as HTMLButtonElement;
 
 describe('FichaVantagensTabComponent', () => {
-
-  afterEach(() => {
-    TestBed.resetTestingModule();
+  it('lista por categoria com nível e efeito, e mostra o saldo', async () => {
+    await montar();
+    expect(screen.getByText('Treinamento')).toBeTruthy();
+    expect(screen.getByText('nível 1 de 5')).toBeTruthy();
+    expect(screen.getByText('Efeito de Combate Ofensivo')).toBeTruthy();
+    expect(screen.getByTestId('saldo').textContent).toContain('2');
   });
 
-  // ----------------------------------------------------------
-  // 1 & 2. Visibilidade botao "Conceder Insolitus"
-  // ----------------------------------------------------------
-
-  describe('botao Conceder Insolitus', () => {
-    it('deve exibir botao "Conceder Insolitus" quando isMestre=true', async () => {
-      await renderComponent({ isMestre: true });
-
-      expect(screen.getByRole('button', { name: /Conceder Insolitus/i })).toBeTruthy();
-    });
-
-    it('NAO deve exibir botao "Conceder Insolitus" quando isMestre=false', async () => {
-      await renderComponent({ isMestre: false });
-
-      expect(screen.queryByRole('button', { name: /Conceder Insolitus/i })).toBeNull();
-    });
+  it('não carrega enquanto a aba não foi aberta', async () => {
+    const { fichasApi } = await montar({ ativa: false });
+    expect(fichasApi.listVantagens).not.toHaveBeenCalled();
   });
 
-  // ----------------------------------------------------------
-  // 3. Estado vazio
-  // ----------------------------------------------------------
-
-  describe('estado vazio', () => {
-    it('deve exibir mensagem de estado vazio quando nao ha vantagens', async () => {
-      await renderComponent({ vantagens: [] });
-
-      expect(screen.getByText(/Nenhuma vantagem concedida ainda/i)).toBeTruthy();
-    });
+  it('saldo 2 e próximo nível custando 2: "Subir" habilitado mesmo com 4 já pagos', async () => {
+    const { clicar, confirmacoes, fichasApi, alteradas, atualizar } = await montar();
+    await clicar(/Combate Ofensivo/);
+    await vi.waitFor(() => expect(botao('Subir para o nível 2 (2 pts)').disabled).toBe(false));
+    await clicar('Subir para o nível 2 (2 pts)');
+    expect(confirmacoes[0].message).toBe('Subir Combate Ofensivo por 2 pontos? Restam 0 depois. Só o Mestre pode desfazer.');
+    confirmacoes[0].accept!();
+    await atualizar();
+    expect(fichasApi.aumentarNivelVantagem).toHaveBeenCalledWith(42, 101);
+    expect(alteradas).toHaveBeenCalled();
   });
 
-  // ----------------------------------------------------------
-  // 4, 5, 6. Exibicao de vantagens
-  // ----------------------------------------------------------
-
-  describe('exibicao de vantagens', () => {
-    it('deve exibir custo pago para vantagem normal', async () => {
-      await renderComponent({ vantagens: [vantagemNormalMock] });
-
-      expect(screen.getByText(/Custo pago: 4 pontos/i)).toBeTruthy();
-    });
-
-    it('deve exibir "Concedida pelo Mestre" para vantagem INSOLITUS', async () => {
-      await renderComponent({ vantagens: [vantagemInsolutusMock] });
-
-      expect(screen.getByText(/Concedida pelo Mestre \(sem custo\)/i)).toBeTruthy();
-    });
-
-    it('deve exibir texto "Insolitus" para vantagem do tipo INSOLITUS', async () => {
-      await renderComponent({ vantagens: [vantagemInsolutusMock] });
-
-      expect(screen.getByText('Insolitus')).toBeTruthy();
-    });
+  it('sem saldo para o próximo nível: botão travado e o motivo escrito', async () => {
+    const { clicar } = await montar({ saldo: 1 });
+    await clicar(/Combate Ofensivo/);
+    await vi.waitFor(() => expect(botao('Subir para o nível 2 (2 pts)').disabled).toBe(true));
+    expect(screen.getByText('Falta 1 ponto.')).toBeTruthy();
   });
 
-  // ----------------------------------------------------------
-  // 7 & 8. Botao revogar
-  // ----------------------------------------------------------
-
-  describe('botao revogar', () => {
-    it('deve exibir p-button de revogar para cada vantagem quando isMestre=true', async () => {
-      const { fixture } = await renderComponent({
-        isMestre: true,
-        vantagens: [vantagemNormalMock, vantagemInsolutusMock],
-      });
-
-      // p-button nao propaga aria-label para o <button> interno no JSDOM.
-      // Verificamos via querySelector no host element da p-button.
-      const botoes = fixture.nativeElement.querySelectorAll(
-        'p-button[aria-label^="Revogar vantagem"]'
-      ) as NodeListOf<Element>;
-      expect(botoes.length).toBe(2);
+  it('usa os motivos do servidor quando ele diz que não pode', async () => {
+    const { clicar } = await montar({
+      disponiveis: [situacao(1, { podeComprar: false, motivos: ['Requer Força 5'] })],
     });
-
-    it('NAO deve exibir p-button de revogar quando isMestre=false', async () => {
-      const { fixture } = await renderComponent({
-        isMestre: false,
-        vantagens: [vantagemNormalMock],
-      });
-
-      const botoes = fixture.nativeElement.querySelectorAll(
-        'p-button[aria-label^="Revogar vantagem"]'
-      ) as NodeListOf<Element>;
-      expect(botoes.length).toBe(0);
-    });
-
-    it('deve emitir revogarVantagem com id correto ao clicar no botao revogar', async () => {
-      const { fixture } = await renderComponent({
-        isMestre: true,
-        vantagens: [vantagemNormalMock],
-      });
-
-      const component = fixture.componentInstance;
-      const revogarSpy = vi.fn();
-      component.revogarVantagem.subscribe(revogarSpy);
-
-      // Clicar no <button> interno do p-button de revogar
-      const pButton = fixture.nativeElement.querySelector(
-        `p-button[aria-label="Revogar vantagem ${vantagemNormalMock.nomeVantagem}"]`
-      ) as HTMLElement;
-      const botaoNativo = pButton.querySelector('button') as HTMLButtonElement;
-      fireEvent.click(botaoNativo);
-
-      expect(revogarSpy).toHaveBeenCalledWith(vantagemNormalMock.id);
-    });
+    await clicar(/Combate Ofensivo/);
+    await vi.waitFor(() => expect(botao('Subir para o nível 2 (2 pts)').disabled).toBe(true));
+    expect(screen.getByText('Requer Força 5')).toBeTruthy();
   });
 
-  // ----------------------------------------------------------
-  // 9. Dialog Conceder Insolitus abre
-  // ----------------------------------------------------------
-
-  describe('dialog Conceder Insolitus', () => {
-    it('deve abrir dialog (dialogInsoliusAberto=true) ao clicar em Conceder Insolitus', async () => {
-      const { fixture } = await renderComponent({
-        isMestre: true,
-        vantagensInsolitusConfig: [insoliusConfigMock],
-      });
-
-      const component = fixture.componentInstance;
-      const getAberto = () =>
-        (component as unknown as { dialogInsoliusAberto: { (): boolean } }).dialogInsoliusAberto();
-
-      expect(getAberto()).toBe(false);
-
-      const botao = screen.getByRole('button', { name: /Conceder Insolitus/i });
-      fireEvent.click(botao);
-      fixture.detectChanges();
-
-      expect(getAberto()).toBe(true);
-    });
+  it('sem saldo, "Comprar vantagem" fica desabilitado com o motivo', async () => {
+    await montar({ saldo: 0 });
+    expect(botao('Comprar vantagem').disabled).toBe(true);
+    expect(screen.getByText('Sem pontos de vantagem. Eles chegam ao subir de nível.')).toBeTruthy();
   });
 
-  // ----------------------------------------------------------
-  // 10. Filtro por busca no dialog (signal computed)
-  // ----------------------------------------------------------
-
-  describe('filtro de busca no dialog', () => {
-    it('deve filtrar vantagens pelo texto de busca via computed', async () => {
-      const { fixture } = await renderComponent({
-        isMestre: true,
-        vantagensInsolitusConfig: [insoliusConfigMock, insoliusConfig2Mock],
-      });
-
-      const component = fixture.componentInstance;
-
-      (component as unknown as { buscaInsolitus: { set: (v: string) => void } }).buscaInsolitus.set('visao');
-      fixture.detectChanges();
-
-      const disponiveis = (component as unknown as {
-        vantagensInsolitusDisponiveis: { (): VantagemConfig[] };
-      }).vantagensInsolitusDisponiveis();
-
-      expect(disponiveis).toHaveLength(1);
-      expect(disponiveis[0].nome).toBe('Visao Arcana');
-    });
-
-    it('deve retornar todas as vantagens quando busca esta vazia', async () => {
-      const { fixture } = await renderComponent({
-        isMestre: true,
-        vantagensInsolitusConfig: [insoliusConfigMock, insoliusConfig2Mock],
-      });
-
-      const component = fixture.componentInstance;
-      const disponiveis = (component as unknown as {
-        vantagensInsolitusDisponiveis: { (): VantagemConfig[] };
-      }).vantagensInsolitusDisponiveis();
-
-      expect(disponiveis).toHaveLength(2);
-    });
+  it('"Comprar vantagem" abre o passo de vantagens', async () => {
+    const { clicar } = await montar();
+    await clicar('Comprar vantagem');
+    expect(screen.getByText('passo de vantagens')).toBeTruthy();
   });
 
-  // ----------------------------------------------------------
-  // 11. Emissao de concederInsolitusConfirmado
-  // ----------------------------------------------------------
-
-  describe('confirmar concessao de Insolitus', () => {
-    it('deve emitir concederInsolitusConfirmado com id quando insoliusSelecionadoId definido', async () => {
-      const { fixture } = await renderComponent({
-        isMestre: true,
-        vantagensInsolitusConfig: [insoliusConfigMock],
-      });
-
-      const component = fixture.componentInstance;
-      const confirmadoSpy = vi.fn();
-      component.concederInsolitusConfirmado.subscribe(confirmadoSpy);
-
-      // Selecionar e confirmar diretamente
-      (component as unknown as { insoliusSelecionadoId: { set: (v: number) => void } })
-        .insoliusSelecionadoId.set(insoliusConfigMock.id);
-
-      (component as unknown as { confirmarConcederInsolitus: () => void })
-        .confirmarConcederInsolitus();
-
-      expect(confirmadoSpy).toHaveBeenCalledWith(insoliusConfigMock.id);
-    });
-
-    it('NAO deve emitir quando insoliusSelecionadoId e null', async () => {
-      const { fixture } = await renderComponent({ isMestre: true });
-
-      const component = fixture.componentInstance;
-      const confirmadoSpy = vi.fn();
-      component.concederInsolitusConfirmado.subscribe(confirmadoSpy);
-
-      (component as unknown as { confirmarConcederInsolitus: () => void })
-        .confirmarConcederInsolitus();
-
-      expect(confirmadoSpy).not.toHaveBeenCalled();
-    });
+  it('saldo negativo é explicado', async () => {
+    await montar({ saldo: -2 });
+    expect(screen.getByText('Você distribuiu 2 pontos a mais.')).toBeTruthy();
   });
 
-  // ----------------------------------------------------------
-  // 12. insoliusSelecionadoId inicia null
-  // ----------------------------------------------------------
-
-  describe('estado inicial do dialog', () => {
-    it('deve iniciar sem selecao — insoliusSelecionadoId null', async () => {
-      const { fixture } = await renderComponent({ isMestre: true });
-
-      const component = fixture.componentInstance;
-      const idSelecionado = (component as unknown as { insoliusSelecionadoId: { (): number | null } })
-        .insoliusSelecionadoId();
-      expect(idSelecionado).toBeNull();
-    });
+  it('jogador não revoga nem concede', async () => {
+    const { clicar } = await montar();
+    await clicar(/Combate Ofensivo/);
+    expect(screen.queryByRole('button', { name: 'Revogar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Conceder Insólitus' })).toBeNull();
   });
 
-  // ----------------------------------------------------------
-  // 13. resetarConcedendo fecha dialog e limpa selecao
-  // ----------------------------------------------------------
-
-  describe('resetarConcedendo', () => {
-    it('deve fechar o dialog e limpar selecao quando resetarConcedendo(true) e chamado', async () => {
-      const { fixture } = await renderComponent({
-        isMestre: true,
-        vantagensInsolitusConfig: [insoliusConfigMock],
-      });
-
-      const component = fixture.componentInstance;
-
-      // Abrir dialog e selecionar uma vantagem
-      (component as unknown as { dialogInsoliusAberto: { set: (v: boolean) => void } })
-        .dialogInsoliusAberto.set(true);
-      (component as unknown as { insoliusSelecionadoId: { set: (v: number) => void } })
-        .insoliusSelecionadoId.set(insoliusConfigMock.id);
-      fixture.detectChanges();
-
-      // Verificar que esta aberto e com selecao
-      expect(
-        (component as unknown as { dialogInsoliusAberto: { (): boolean } }).dialogInsoliusAberto()
-      ).toBe(true);
-
-      // Chamar resetarConcedendo(true)
-      component.resetarConcedendo(true);
-      fixture.detectChanges();
-
-      const aberto = (component as unknown as { dialogInsoliusAberto: { (): boolean } })
-        .dialogInsoliusAberto();
-      const selecionado = (component as unknown as { insoliusSelecionadoId: { (): number | null } })
-        .insoliusSelecionadoId();
-
-      expect(aberto).toBe(false);
-      expect(selecionado).toBeNull();
-    });
-
-    it('deve manter o dialog aberto quando resetarConcedendo(false) e chamado', async () => {
-      const { fixture } = await renderComponent({ isMestre: true });
-
-      const component = fixture.componentInstance;
-      (component as unknown as { dialogInsoliusAberto: { set: (v: boolean) => void } })
-        .dialogInsoliusAberto.set(true);
-
-      component.resetarConcedendo(false);
-      fixture.detectChanges();
-
-      const aberto = (component as unknown as { dialogInsoliusAberto: { (): boolean } })
-        .dialogInsoliusAberto();
-      expect(aberto).toBe(true);
-    });
+  it('Mestre revoga depois de confirmar, com o nome do personagem', async () => {
+    const { clicar, confirmacoes, fichasApi, alteradas, atualizar } = await montar({ mestre: true });
+    await clicar(/Combate Ofensivo/);
+    await clicar('Revogar');
+    expect(confirmacoes[0].message).toBe('Revogar Combate Ofensivo de Aria?');
+    expect(fichasApi.revogarVantagem).not.toHaveBeenCalled();
+    confirmacoes[0].accept!();
+    await atualizar();
+    expect(fichasApi.revogarVantagem).toHaveBeenCalledWith(42, 101);
+    expect(alteradas).toHaveBeenCalled();
   });
 
-  // ----------------------------------------------------------
-  // 14 & 15. Badge severity — T11
-  // ----------------------------------------------------------
-
-  describe('badge de pontos disponiveis (T11)', () => {
-    it('deve exibir badge com severity="success" quando pontosVantagemRestantes > 0', async () => {
-      const { fixture } = await renderComponent({
-        vantagens: [],
-        pontosVantagemRestantes: 5,
-      });
-
-      const badgeDebug = fixture.debugElement.query(By.css('p-badge'));
-      expect(badgeDebug).toBeTruthy();
-      expect(badgeDebug.componentInstance.severity()).toBe('success');
+  it('Mestre concede Insólitus que a ficha ainda não tem', async () => {
+    const { clicar, fichasApi, alteradas, atualizar } = await montar({
+      mestre: true,
+      configs: [config(1, 'Combate Ofensivo'), config(9, 'Visão no escuro', { tipoVantagem: 'INSOLITUS' })],
     });
-
-    it('deve exibir badge com severity="secondary" quando pontosVantagemRestantes = 0', async () => {
-      const { fixture } = await renderComponent({
-        vantagens: [],
-        pontosVantagemRestantes: 0,
-      });
-
-      const badgeDebug = fixture.debugElement.query(By.css('p-badge'));
-      expect(badgeDebug).toBeTruthy();
-      expect(badgeDebug.componentInstance.severity()).toBe('secondary');
-    });
+    await clicar('Conceder Insólitus');
+    expect(botao('Conceder').disabled).toBe(true);
+    fireEvent.click(screen.getByText('Visão no escuro'));
+    await atualizar();
+    await clicar('Conceder');
+    expect(fichasApi.concederInsolitus).toHaveBeenCalledWith(42, 9);
+    expect(alteradas).toHaveBeenCalled();
   });
 
-  // ----------------------------------------------------------
-  // 16 & 17. Botao "Subir Nivel" bloqueado por saldo — T11
-  // vantagemNormalMock: custoPago=4, nivelAtual=2, nivelMaximo=3, VANTAGEM
-  // ----------------------------------------------------------
-
-  describe('botao Subir Nivel e saldo (T11)', () => {
-    it('deve desabilitar botao "Subir Nivel" quando custoPago > pontosVantagemRestantes', async () => {
-      // custoPago=4 > pontosVantagemRestantes=2 => disabled
-      const { fixture } = await renderComponent({
-        vantagens: [vantagemNormalMock],
-        pontosVantagemRestantes: 2,
-        podeAumentarNivel: true,
-      });
-
-      const pButton = fixture.nativeElement.querySelector(
-        `p-button[aria-label="Subir nivel da vantagem ${vantagemNormalMock.nomeVantagem}"]`
-      ) as HTMLElement;
-      expect(pButton).toBeTruthy();
-
-      const botaoNativo = pButton.querySelector('button') as HTMLButtonElement;
-      expect(botaoNativo.disabled).toBe(true);
+  it('Insólitus aparece à parte, como dado pelo Mestre, sem "Subir"', async () => {
+    const { clicar } = await montar({
+      compradas: [minha(9, 'Visão no escuro', { tipoVantagem: 'INSOLITUS', custoPago: 0 })],
+      configs: [config(9, 'Visão no escuro', { tipoVantagem: 'INSOLITUS' })],
+      disponiveis: [],
     });
+    expect(screen.getByText('Insólitus')).toBeTruthy();
+    expect(screen.getByText('Dado pelo Mestre')).toBeTruthy();
+    await clicar(/Visão no escuro/);
+    expect(screen.queryByRole('button', { name: /Subir/ })).toBeNull();
+  });
 
-    it('deve habilitar botao "Subir Nivel" quando custoPago <= pontosVantagemRestantes', async () => {
-      // custoPago=4 <= pontosVantagemRestantes=10 => enabled
-      const { fixture } = await renderComponent({
-        vantagens: [vantagemNormalMock],
-        pontosVantagemRestantes: 10,
-        podeAumentarNivel: true,
-      });
+  it('vantagem excluída da configuração é marcada e não sobe', async () => {
+    const { clicar } = await montar({ configs: [] });
+    expect(screen.getByText('Combate Ofensivo (excluído)')).toBeTruthy();
+    await clicar(/Combate Ofensivo/);
+    expect(screen.queryByRole('button', { name: /Subir/ })).toBeNull();
+  });
 
-      const pButton = fixture.nativeElement.querySelector(
-        `p-button[aria-label="Subir nivel da vantagem ${vantagemNormalMock.nomeVantagem}"]`
-      ) as HTMLElement;
-      expect(pButton).toBeTruthy();
-
-      const botaoNativo = pButton.querySelector('button') as HTMLButtonElement;
-      expect(botaoNativo.disabled).toBe(false);
+  it('mostra a exclusividade e avisa quando saiu do perfil', async () => {
+    await montar({
+      disponiveis: [situacao(1, { exclusivaDe: { racas: ['Elfo'], classes: ['Mago'] }, irregular: true })],
     });
+    expect(screen.getByText(/Exclusiva: Elfo \+ Mago/)).toBeTruthy();
+    expect(screen.getByText(/Saiu do perfil do personagem/)).toBeTruthy();
+  });
+
+  it('vazio e erro', async () => {
+    await montar({ compradas: [] });
+    expect(screen.getByText('Nenhuma vantagem ainda')).toBeTruthy();
+  });
+
+  it('falha ao carregar oferece tentar de novo', async () => {
+    const { clicar, fichasApi } = await montar({ carga: () => throwError(() => new Error('x')) });
+    await clicar('Tentar novamente');
+    expect(fichasApi.listVantagens).toHaveBeenCalledTimes(2);
+  });
+
+  it('depois de subir, o botão só libera quando a releitura termina', async () => {
+    const releitura = new Subject<FichaVantagemResponse[]>();
+    let leituras = 0;
+    const { clicar, confirmacoes, atualizar } = await montar({
+      carga: () => (leituras++ === 0 ? of([minha(1, 'Combate Ofensivo')]) : releitura),
+    });
+    await clicar(/Combate Ofensivo/);
+    await clicar('Subir para o nível 2 (2 pts)');
+    confirmacoes[0].accept!();
+    await atualizar();
+    expect(botao('Subir para o nível 2 (2 pts)').disabled).toBe(true);
+
+    releitura.next([minha(1, 'Combate Ofensivo', { nivelAtual: 2 })]);
+    releitura.complete();
+    await atualizar();
+    expect(botao('Subir para o nível 3 (2 pts)').disabled).toBe(false);
+  });
+
+  it('comprando: o Esc não fecha o diálogo de compra', async () => {
+    const { fixture, clicar, atualizar } = await montar();
+    await clicar('Comprar vantagem');
+    const passo = fixture.debugElement.query((el) => el.componentInstance instanceof VantagensFalsas);
+    (passo.componentInstance as VantagensFalsas).comprando.emit(true);
+    await atualizar();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await atualizar();
+    expect(screen.getByText('passo de vantagens')).toBeTruthy();
+  });
+
+  it('depois de subir, relê a lista e mostra o nível novo', async () => {
+    let leituras = 0;
+    const { clicar, confirmacoes, atualizar } = await montar({
+      carga: () => of([minha(1, 'Combate Ofensivo', { nivelAtual: leituras++ === 0 ? 1 : 2 })]),
+    });
+    await clicar(/Combate Ofensivo/);
+    await clicar('Subir para o nível 2 (2 pts)');
+    confirmacoes[0].accept!();
+    await atualizar();
+    expect(screen.getByText('nível 2 de 5')).toBeTruthy();
+  });
+
+  it('confirmar duas vezes com a rede lenta compra um nível só', async () => {
+    const { clicar, confirmacoes, fichasApi, atualizar } = await montar();
+    fichasApi.aumentarNivelVantagem.mockImplementation(() => new Subject<FichaVantagemResponse>());
+    await clicar(/Combate Ofensivo/);
+    await clicar('Subir para o nível 2 (2 pts)');
+    confirmacoes[0].accept!();
+    confirmacoes[0].accept!();
+    await atualizar();
+    expect(fichasApi.aumentarNivelVantagem).toHaveBeenCalledTimes(1);
+  });
+
+  it('recusa do servidor relê e libera o botão', async () => {
+    const { clicar, confirmacoes, fichasApi, alteradas, atualizar } = await montar();
+    fichasApi.aumentarNivelVantagem.mockImplementation(() => throwError(() => new Error('recusa')));
+    await clicar(/Combate Ofensivo/);
+    await clicar('Subir para o nível 2 (2 pts)');
+    confirmacoes[0].accept!();
+    await atualizar();
+    expect(fichasApi.listVantagens).toHaveBeenCalledTimes(2);
+    expect(botao('Subir para o nível 2 (2 pts)').disabled).toBe(false);
+    expect(alteradas).not.toHaveBeenCalled();
+  });
+
+  it('comprar no diálogo avisa o pai e relê', async () => {
+    const { fixture, clicar, fichasApi, alteradas, atualizar } = await montar();
+    await clicar('Comprar vantagem');
+    const passo = fixture.debugElement.query((el) => el.componentInstance instanceof VantagensFalsas);
+    (passo.componentInstance as VantagensFalsas).pontosAtualizados.emit(0);
+    await atualizar();
+    expect(alteradas).toHaveBeenCalled();
+    expect(fichasApi.listVantagens).toHaveBeenCalledTimes(2);
+  });
+
+  it('os grupos alinham com o saldo: sem recuo nas bordas em tela larga', async () => {
+    await montar();
+    const grade = screen.getByText('Treinamento').closest('section')!.parentElement!;
+    expect(grade.classList).toContain('lg:-mx-2');
   });
 });

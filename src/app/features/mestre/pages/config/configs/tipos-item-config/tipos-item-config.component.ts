@@ -37,6 +37,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
 
 interface SelectOption<T> {
   label: string;
@@ -57,6 +58,7 @@ interface SelectOption<T> {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    EmptyStateComponent,
     AjudaComponent,
     ReactiveFormsModule,
     FormsModule,
@@ -264,21 +266,21 @@ interface SelectOption<T> {
           <ng-template #emptymessage>
             <tr>
               <td colspan="6" class="p-0">
-                <div class="rpg-empty-state">
-                  <i class="pi pi-inbox rpg-empty-state__icon"></i>
-                  @if (searchQuery()) {
-                    <p class="rpg-empty-state__title">Nenhum resultado para a busca</p>
-                    <p class="rpg-empty-state__subtitle">Ajuste ou limpe a busca para ver os tipos.</p>
-                  } @else {
-                    <p class="rpg-empty-state__title">Nenhum tipo de item cadastrado</p>
-                    <p class="rpg-empty-state__subtitle">
-                      O tipo diz o que o item é (Espada, Poção) e é obrigatório para criar itens.
-                    </p>
-                    @if (!tela.celular()) {
-                      <p-button label="Novo Tipo" icon="pi pi-plus" (onClick)="openDialog()" />
-                    }
-                  }
-                </div>
+                @if (searchQuery()) {
+                  <app-empty-state
+                    icon="pi pi-search"
+                    message="Nenhum resultado para a busca"
+                    description="Ajuste ou limpe a busca para ver os tipos."
+                  />
+                } @else {
+                  <app-empty-state
+                    message="Nenhum tipo de item cadastrado"
+                    description="O tipo diz o que o item é (Espada, Poção) e é obrigatório para criar itens."
+                    [actionLabel]="tela.celular() ? '' : 'Novo Tipo'"
+                    actionIcon="pi pi-plus"
+                    (action)="openDialog()"
+                  />
+                }
               </td>
             </tr>
           </ng-template>

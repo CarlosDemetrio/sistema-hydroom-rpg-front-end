@@ -57,6 +57,7 @@ import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { BonusConfig } from '@core/models/config.models';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
 
 interface SelectOption {
   label: string;
@@ -76,6 +77,7 @@ interface SelectOption {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    EmptyStateComponent,
     AjudaComponent,
     FormsModule,
     ReactiveFormsModule,
@@ -311,16 +313,20 @@ interface SelectOption {
           <ng-template #emptymessage>
             <tr>
               <td colspan="7">
-                <div class="rpg-empty-state">
-                  <i class="pi pi-inbox rpg-empty-state__icon"></i>
-                  @if (filtroAtivo()) {
-                    <p class="rpg-empty-state__title">Nenhum item encontrado com os filtros aplicados</p>
-                    <p-button label="Limpar filtros" icon="pi pi-times" (onClick)="limparFiltros()" />
-                  } @else {
-                    <p class="rpg-empty-state__title">Nenhum item cadastrado</p>
-                    <p class="rpg-empty-state__subtitle">
-                      O catálogo é de onde saem os equipamentos da mochila dos personagens.
-                    </p>
+                @if (filtroAtivo()) {
+                  <app-empty-state
+                    icon="pi pi-search"
+                    message="Nenhum item encontrado com os filtros aplicados"
+                    actionLabel="Limpar filtros"
+                    actionIcon="pi pi-times"
+                    [discreto]="true"
+                    (action)="limparFiltros()"
+                  />
+                } @else {
+                  <app-empty-state
+                    message="Nenhum item cadastrado"
+                    description="O catálogo é de onde saem os equipamentos da mochila dos personagens."
+                  >
                     @for (falta of faltaCadastrar(); track falta.rota) {
                       <p-button
                         [label]="'Cadastrar ' + falta.tela"
@@ -332,8 +338,8 @@ interface SelectOption {
                         <p-button label="Novo Item" icon="pi pi-plus" (onClick)="openDialog()" />
                       }
                     }
-                  }
-                </div>
+                  </app-empty-state>
+                }
               </td>
             </tr>
           </ng-template>
@@ -759,7 +765,7 @@ interface SelectOption {
                   @for (req of requisitos(); track req.id) {
                     <div class="surface-100 flex justify-content-between align-items-center gap-2 p-3 border-round">
                       <div class="flex flex-wrap align-items-center gap-2">
-                        <p-tag [value]="getTipoRequisitoLabel(req.tipo)" severity="warn" />
+                        <p-tag [value]="getTipoRequisitoLabel(req.tipo)" severity="secondary" />
                         @if (req.alvo) {
                           <span class="font-semibold text-sm">{{ req.alvo }}</span>
                         }

@@ -29,6 +29,7 @@ import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
 
+import { EmptyStateComponent } from '../empty-state.component';
 import { ConfigLoadState } from './config-load-state.service';
 import { TABELA_EM_CARTOES } from '../../styles/tabela-em-cartoes.styles';
 import { AjudaComponent } from '../../ajuda/ajuda.component';
@@ -101,6 +102,7 @@ export interface ConfigTableColumn {
   selector: 'app-base-config-table',
   standalone: true,
   imports: [
+    EmptyStateComponent,
     AjudaComponent,
     BarraAcoesComponent,
     FormsModule,
@@ -275,7 +277,6 @@ export interface ConfigTableColumn {
         [rowsPerPageOptions]="opcoesDeLinhas()"
         [reorderableColumns]="false"
         (onRowReorder)="handleRowReorder()"
-        class="rpg-table"
         [scrollable]="true"
       >
         <!-- ---- CABEÇALHO ---- -->
@@ -402,31 +403,25 @@ export interface ConfigTableColumn {
         <ng-template #emptymessage>
           <tr>
             <td [attr.colspan]="emptyColspan()" class="p-0">
-              <div class="rpg-empty-state">
-                <i class="pi pi-inbox rpg-empty-state__icon"></i>
-                @if (searchTerm() || filtrado()) {
-                  <p class="rpg-empty-state__title">Nenhum resultado para a busca</p>
-                  <p class="rpg-empty-state__subtitle">
-                    Ajuste ou limpe a busca{{ filtrado() ? ' e os filtros' : '' }} para ver os registros.
-                  </p>
-                } @else {
-                  <p class="rpg-empty-state__title">Nenhum registro cadastrado em {{ titulo() }}</p>
-                  @if (subtitulo()) {
-                    <p class="rpg-empty-state__subtitle">{{ subtitulo() }}</p>
-                  }
-                  <p class="rpg-empty-state__subtitle">
-                    Clique em "{{ labelNovo() }}" para criar o primeiro registro.
-                  </p>
-                }
-                @if (!tela.celular()) {
-                  <p-button
-                    [label]="labelNovo()"
-                    icon="pi pi-plus"
-                    size="small"
-                    (onClick)="onCreate.emit()"
-                  />
-                }
-              </div>
+              @if (searchTerm() || filtrado()) {
+                <app-empty-state
+                  icon="pi pi-search"
+                  message="Nenhum resultado para a busca"
+                  [description]="'Ajuste ou limpe a busca' + (filtrado() ? ' e os filtros' : '') + ' para ver os registros.'"
+                  [actionLabel]="tela.celular() ? '' : labelNovo()"
+                  actionIcon="pi pi-plus"
+                  (action)="onCreate.emit()"
+                />
+              } @else {
+                <app-empty-state
+                  icon="pi pi-inbox"
+                  [message]="'Nenhum registro cadastrado em ' + titulo()"
+                  [description]="(subtitulo() ? subtitulo() + '. ' : '') + 'Clique em “' + labelNovo() + '” para criar o primeiro registro.'"
+                  [actionLabel]="tela.celular() ? '' : labelNovo()"
+                  actionIcon="pi pi-plus"
+                  (action)="onCreate.emit()"
+                />
+              }
             </td>
           </tr>
         </ng-template>

@@ -49,8 +49,9 @@ import { AuthService } from '@services/auth.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
-import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
+import { CarregandoComponent } from '@shared/components/estados/carregando.component';
+import { EstadoLinhaComponent } from '@shared/components/estados/estado-linha.component';
 
 /** Etapa que falhou depois de o NPC já existir: repetir o POST criaria outro */
 interface Pendencia {
@@ -80,6 +81,8 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CarregandoComponent,
+    EstadoLinhaComponent,
     ReactiveFormsModule,
     ButtonModule,
     ConfirmDialogModule,
@@ -96,7 +99,6 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
     ToggleSwitchModule,
     AjudaComponent,
     EmptyStateComponent,
-    LoadingSpinnerComponent,
     PageHeaderComponent,
   ],
   providers: [ConfirmationService],
@@ -133,11 +135,17 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
           </div>
         </p-message>
       } @else if (isLoading()) {
-        <app-loading-spinner message="Carregando NPCs..." />
+        <app-carregando rotulo="Carregando NPCs" />
       } @else if (erroLista()) {
-        <div class="flex flex-column align-items-start gap-3">
-          <p-message severity="error">Não foi possível carregar os NPCs.</p-message>
-          <p-button label="Tentar novamente" icon="pi pi-refresh" [outlined]="true" (onClick)="carregarNpcs()" />
+        <div role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-triangle"
+            message="Não foi possível carregar os NPCs"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            actionIcon="pi pi-refresh"
+            (action)="carregarNpcs()"
+          />
         </div>
       } @else if (npcs().length === 0) {
         <app-empty-state
@@ -257,10 +265,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
           <p-message severity="error" class="block mb-3">{{ erroSalvar() }}</p-message>
         }
         @if (erroConfig()) {
-          <div class="flex flex-wrap align-items-center gap-2 mb-3">
-            <p-message severity="error">Não foi possível carregar as configurações do jogo.</p-message>
-            <p-button label="Tentar novamente" [text]="true" (onClick)="carregarDificuldadesEAtributos()" />
-          </div>
+          <app-estado-linha mensagem="Não foi possível carregar as configurações do jogo." (tentar)="carregarDificuldadesEAtributos()" />
         }
 
         <p class="text-sm text-color-secondary mt-0">

@@ -21,7 +21,6 @@ import { TagModule } from 'primeng/tag';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { AvatarModule } from 'primeng/avatar';
-import { SkeletonModule } from 'primeng/skeleton';
 import { ToastModule } from 'primeng/toast';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { MessageModule } from 'primeng/message';
@@ -29,6 +28,8 @@ import { ConfirmationService, MessageService } from 'primeng/api';
 
 import { AuthService } from '@services/auth.service';
 import { AdminApiService, UsuarioAdmin } from '@core/services/api/admin-api.service';
+import { CarregandoComponent } from '@shared/components/estados/carregando.component';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
 
 interface TipoOption {
   label: string;
@@ -61,6 +62,8 @@ interface TipoUsuarioOption {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CarregandoComponent,
+    EmptyStateComponent,
     FormsModule,
     DatePipe,
     PaginatorModule,
@@ -72,7 +75,6 @@ interface TipoUsuarioOption {
     ButtonModule,
     DialogModule,
     AvatarModule,
-    SkeletonModule,
     ToastModule,
     ConfirmDialogModule,
     MessageModule,
@@ -111,15 +113,17 @@ interface TipoUsuarioOption {
       </div>
 
       @if (loading()) {
-        <div class="flex flex-column gap-2">
-          @for (linha of [1, 2, 3]; track linha) {
-            <p-skeleton height="4rem" />
-          }
-        </div>
+        <app-carregando rotulo="Carregando os usuários" />
       } @else if (erroCarga()) {
-        <div class="flex flex-column align-items-start gap-3">
-          <p-message severity="error">Não foi possível carregar os usuários.</p-message>
-          <p-button label="Tentar novamente" icon="pi pi-refresh" [outlined]="true" (onClick)="carregarUsuarios()" />
+        <div role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-triangle"
+            message="Não foi possível carregar os usuários"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            actionIcon="pi pi-refresh"
+            (action)="carregarUsuarios()"
+          />
         </div>
       } @else {
         @for (usuario of usuarios(); track usuario.id) {
@@ -141,11 +145,11 @@ interface TipoUsuarioOption {
             </div>
             <div class="flex flex-wrap align-items-center gap-2">
               @if (usuario.tipoUsuario === 'ADMIN') {
-                <p-tag value="Administrador" severity="danger" />
+                <p-tag value="Administrador" severity="secondary" />
               }
               <p-tag
                 [value]="usuario.role === 'MESTRE' ? 'Mestre' : 'Jogador'"
-                [severity]="usuario.role === 'MESTRE' ? 'warn' : 'info'"
+                severity="secondary"
               />
               <p-tag
                 [value]="usuario.status === 'ATIVO' ? 'Ativo' : 'Banido'"
