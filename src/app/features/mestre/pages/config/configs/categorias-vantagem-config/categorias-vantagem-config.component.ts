@@ -156,8 +156,8 @@ export class CategoriaVantagemConfigComponent extends ConfigSimplesBase<
   /** Cor do exemplo, acompanhando o seletor e o campo */
   protected corValue = signal<string>(COR_PADRAO);
 
-  /** categoriaId -> quantidade de vantagens que a usam */
-  protected vantagensCount = signal(new Map<number, number>());
+  /** categoriaId -> vantagens que a usam; `null` enquanto não carregou, para não mostrar um zero falso */
+  protected vantagensCount = signal<Map<number, number> | null>(null);
 
   readonly columns: ConfigTableColumn[] = [
     { field: 'nome', header: 'Nome' },
@@ -173,8 +173,9 @@ export class CategoriaVantagemConfigComponent extends ConfigSimplesBase<
 
   protected linhas = computed(() =>
     this.filteredItems().map((c) => {
-      const total = this.vantagensCount().get(c.id) ?? 0;
-      return { ...c, quantidade: total === 1 ? '1 vantagem' : `${total} vantagens` };
+      const mapa = this.vantagensCount();
+      const total = mapa?.get(c.id) ?? 0;
+      return { ...c, quantidade: mapa && (total === 1 ? '1 vantagem' : `${total} vantagens`) };
     }),
   );
 
@@ -191,7 +192,7 @@ export class CategoriaVantagemConfigComponent extends ConfigSimplesBase<
   }
 
   protected override limparDadosDeApoio(): void {
-    this.vantagensCount.set(new Map());
+    this.vantagensCount.set(null);
   }
 
   protected getEntityName(): string { return 'Categoria'; }
@@ -246,9 +247,14 @@ export class CategoriaVantagemConfigComponent extends ConfigSimplesBase<
   }
 
   protected override mensagemDeExclusao(item: CategoriaVantagem | undefined): string {
-    const total = item ? (this.vantagensCount().get(item.id) ?? 0) : 0;
+    const regra = 'Só é possível excluir categoria sem vantagens.';
+    const mapa = this.vantagensCount();
+    if (!mapa) {
+      return `As vantagens ainda não carregaram, então não dá para saber se alguma usa esta categoria. ${regra}`;
+    }
+    const total = item ? (mapa.get(item.id) ?? 0) : 0;
     if (total === 0) return 'Tem certeza que deseja excluir esta Categoria de Vantagem?';
     const uso = total === 1 ? '1 vantagem usa' : `${total} vantagens usam`;
-    return `${uso} esta categoria. Se o servidor não deixar excluir, troque a categoria delas antes. Deseja continuar?`;
+    return `${uso} esta categoria. ${regra}`;
   }
 }

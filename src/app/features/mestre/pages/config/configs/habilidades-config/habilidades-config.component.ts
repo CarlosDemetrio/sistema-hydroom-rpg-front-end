@@ -8,7 +8,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { TextareaModule } from 'primeng/textarea';
 import { ConfirmationService } from 'primeng/api';
-import { Observable } from 'rxjs';
+import { Observable, tap } from 'rxjs';
 
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
@@ -95,7 +95,7 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
           <div class="flex flex-column gap-2">
             <label for="danoEfeito" class="font-semibold">Dano ou efeito</label>
             <input pInputText id="danoEfeito" formControlName="danoEfeito"
-              placeholder="Ex: 2D6+FOR de dano físico" maxlength="500" autocomplete="off" />
+              [placeholder]="exemploDeEfeito()" maxlength="500" autocomplete="off" />
             <small class="text-color-secondary">Só texto: o sistema não calcula. Vazio, a lista mostra um traço.</small>
           </div>
 
@@ -135,6 +135,23 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
   protected override readonly ordemObrigatoria = true;
   protected readonly mensagemConflito = signal('');
   protected readonly erroConflito = computed(() => !!this.mensagemConflito());
+
+  /** Sigla do primeiro atributo do jogo, para o exemplo de dano */
+  private siglaDeExemplo = signal<string | null>(null);
+  protected readonly exemploDeEfeito = computed(() => {
+    const sigla = this.siglaDeExemplo();
+    return sigla ? `Ex: 2D6+${sigla} de dano físico` : '';
+  });
+
+  protected override dadosDeApoio(jogoId: number) {
+    return this.configApi
+      .listAtributos(jogoId)
+      .pipe(tap((atributos) => this.siglaDeExemplo.set(atributos[0]?.abreviacao ?? null)));
+  }
+
+  protected override limparDadosDeApoio(): void {
+    this.siglaDeExemplo.set(null);
+  }
 
   readonly columns: ConfigTableColumn[] = [
     { field: 'nome', header: 'Nome' },

@@ -85,6 +85,7 @@ function criarConfigApiMock(
 ) {
   return {
     listHabilidades:   vi.fn().mockReturnValue(of(habilidades)),
+    listAtributos: vi.fn().mockReturnValue(of([])),
     createHabilidade:  vi.fn().mockReturnValue(of(golpeBrutalMock)),
     updateHabilidade:  vi.fn().mockReturnValue(of(golpeBrutalMock)),
     deleteHabilidade:  vi.fn().mockReturnValue(of(void 0)),
@@ -357,6 +358,7 @@ describe('HabilidadesConfigComponent', () => {
     it('deve definir erroConflito como true em erro 409', async () => {
       const configApiMock = {
         listHabilidades:  vi.fn().mockReturnValue(of([golpeBrutalMock])),
+        listAtributos: vi.fn().mockReturnValue(of([])),
         createHabilidade: vi.fn().mockReturnValue(throwError(() => ({ status: 409 }))),
         updateHabilidade: vi.fn(),
         deleteHabilidade: vi.fn(),
