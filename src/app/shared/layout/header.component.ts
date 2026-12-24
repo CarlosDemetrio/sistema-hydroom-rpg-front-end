@@ -19,6 +19,7 @@ import { JogoBusinessService } from '@core/services/business/jogo-business.servi
 import { filter } from 'rxjs';
 import { GuiaPrimeirosPassosComponent } from '@shared/ajuda/guia-primeiros-passos.component';
 import { GuiaService } from '@shared/ajuda/guia.service';
+import { VoltarInstaladoComponent } from '@shared/components/instalar/voltar-instalado.component';
 import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-toggle.component';
 
 /**
@@ -38,7 +39,8 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
     SelectModule,
     TagModule,
     GuiaPrimeirosPassosComponent,
-    ThemeToggleComponent
+    ThemeToggleComponent,
+    VoltarInstaladoComponent
   ],
   template: `
     <p-toolbar class="topo">
@@ -54,6 +56,8 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
             class="lg:hidden flex-shrink-0"
           ></p-button>
         }
+
+        <app-voltar-instalado class="flex-shrink-0" />
 
         <button
           type="button"

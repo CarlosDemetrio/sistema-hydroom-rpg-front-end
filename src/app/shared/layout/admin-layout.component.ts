@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { ContextService } from '@core/services/context.service';
+import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
 import { HeaderComponent } from '@shared/layout/header.component';
 
 /**
@@ -14,7 +15,7 @@ import { HeaderComponent } from '@shared/layout/header.component';
   selector: 'app-admin-layout',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, ButtonModule, HeaderComponent],
+  imports: [VoltarDaTelaDirective, RouterOutlet, ButtonModule, HeaderComponent],
   template: `
     <div class="surface-ground" style="min-height: 100dvh">
       <!-- A administração tem uma tela só: não há menu para abrir. -->
@@ -30,6 +31,7 @@ import { HeaderComponent } from '@shared/layout/header.component';
         <!-- Única saída no celular, onde não há menu nem botão de início -->
         <p-button
           class="ml-auto flex-shrink-0"
+          appVoltarDaTela
           icon="pi pi-arrow-left"
           [label]="contexto.temJogoParaVoltar() ? 'Voltar ao jogo' : 'Ver jogos'"
           [text]="true"

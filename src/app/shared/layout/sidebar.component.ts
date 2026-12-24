@@ -4,6 +4,7 @@ import { BadgeModule } from 'primeng/badge';
 import { AuthService } from '@services/auth.service';
 import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { InstalarService } from '@core/services/instalar.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { AdminApiService } from '@core/services/api/admin-api.service';
 
@@ -43,6 +44,16 @@ interface ItemMenu {
           }
         </a>
       }
+      @if (instalar.modo()) {
+        <button
+          type="button"
+          class="item-menu flex align-items-center gap-3 px-3 py-2 border-round text-color border-none bg-transparent cursor-pointer text-left"
+          (click)="instalar.instalar()"
+        >
+          <i class="pi pi-download text-xl" aria-hidden="true"></i>
+          <span class="rotulo font-medium flex-1">Instalar no celular</span>
+        </button>
+      }
     </nav>
     <details class="sobre px-4 pb-3">
       <summary>Sobre</summary>
@@ -57,6 +68,8 @@ interface ItemMenu {
     .sobre { color: var(--app-apagado); font-size: 14px; }
     .sobre summary { min-height: 44px; line-height: 44px; cursor: pointer; }
     .sobre a { color: inherit; }
+
+    button.item-menu { font: inherit; }
 
     .item-menu {
       min-height: 44px;
@@ -75,6 +88,7 @@ interface ItemMenu {
   `],
 })
 export class SidebarComponent {
+  protected readonly instalar = inject(InstalarService);
   private readonly auth = inject(AuthService);
   private readonly contexto = inject(ContextService);
   private readonly currentGameService = inject(CurrentGameService);

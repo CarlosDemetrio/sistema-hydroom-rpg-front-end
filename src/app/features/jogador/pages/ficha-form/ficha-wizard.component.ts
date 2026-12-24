@@ -40,6 +40,8 @@ import {
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ContextService } from '@core/services/context.service';
+import { VersaoNovaService } from '@core/services/versao-nova.service';
+import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
@@ -156,6 +158,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(window:beforeunload)': 'aoFechar($event)' },
   imports: [
+    VoltarDaTelaDirective,
     NgTemplateOutlet,
     ButtonModule,
     CardModule,
@@ -238,6 +241,10 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
   `,
   template: `
     <div class="casca p-3 md:p-5">
+      <!-- Do passo 2 em diante o rodapé tem o "Voltar": o cabeçalho não põe outro -->
+      @if (passo() > 1) {
+        <span appVoltarDaTela hidden></span>
+      }
       <header class="flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
         <div class="min-w-0">
           <h1 class="text-3xl md:text-4xl font-semibold m-0">{{ titulo() }}</h1>
@@ -906,6 +913,9 @@ export class FichaWizardComponent implements OnInit {
   });
 
   constructor() {
+    // Recarga por versão nova: antes, grava o que está na tela
+    this.destroyRef.onDestroy(inject(VersaoNovaService).antesDeSair(() => this.gravarAntesDaRecarga()));
+
     this.pedirRetrato$
       .pipe(
         switchMap((id) => this.fichasApi.previewFicha(id, {}).pipe(catchError(() => of(null)))),
@@ -1372,6 +1382,19 @@ export class FichaWizardComponent implements OnInit {
           .querySelector(seletor)
           ?.scrollIntoView?.({ block: 'center' }),
       350,
+    );
+  }
+
+  /** `false` quando há algo na tela que não deu para gravar */
+  private gravarAntesDaRecarga(): Promise<boolean> {
+    // Quem escolheu sair sem gravar já respondeu
+    if (this.liberado) return Promise.resolve(true);
+    if (this.ocupado() || this.comprando() || this.semNomeParaGuardar()) return Promise.resolve(false);
+    return new Promise((resolver) =>
+      this.salvarEntao(
+        () => resolver(true),
+        () => resolver(false),
+      ),
     );
   }
 
