@@ -47,6 +47,7 @@ interface Opcoes {
   status?: StatusParticipante | null;
   jogoAtual?: number | null;
   falhaInicial?: boolean;
+  perdido?: number;
 }
 
 async function montar(opcoes: Opcoes = {}) {
@@ -63,7 +64,7 @@ async function montar(opcoes: Opcoes = {}) {
   };
   const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   const router = { navigate: vi.fn() };
-  const jogo = { currentGameId: signal(jogoAtual), selectGame: vi.fn() };
+  const jogo = { currentGameId: signal(jogoAtual), selectGame: vi.fn(), jogoPerdido: signal<number | null>(opcoes.perdido ?? null) };
 
   const resultado = await render(JogosDisponiveisComponent, {
     configureTestBed: (tb) => {
@@ -239,6 +240,25 @@ describe('JogosDisponiveisComponent', () => {
 
     expect(screen.getByText('O Mestre não permite mais sua entrada.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Pedir|Entrar|Cancelar/ })).toBeNull();
+  });
+
+  it.each([
+    ['BANIDO' as const, `Você não participa mais de ${meuJogo.nome}. O Mestre não permite mais sua entrada.`],
+    ['PENDENTE' as const, `Sua entrada em ${meuJogo.nome} está aguardando o Mestre.`],
+  ])('(FE-57) recarregou %s no jogo escolhido: explica por que caiu aqui', async (status, texto) => {
+    await montar({ meus: [meuJogo], status, perdido: meuJogo.id });
+
+    expect(screen.getByText(texto)).toBeTruthy();
+  });
+
+  it('(FE-57) removido do jogo escolhido: explica; jogo só desativado não', async () => {
+    await montar({ perdido: 999 });
+    expect(screen.getByText('Você não participa mais do jogo que estava aberto.')).toBeTruthy();
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+
+    await montar({ meus: [meuJogo], status: 'APROVADO', perdido: meuJogo.id });
+    expect(screen.queryByText(/Você não participa mais/)).toBeNull();
   });
 
   it('sem participação diz "Sem participação" em vez de carregar para sempre', async () => {

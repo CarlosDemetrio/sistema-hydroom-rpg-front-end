@@ -62,6 +62,10 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
     switchMap(() => jogoBusinessService.loadJogos()),
     map(() => {
       currentGameService.reconcileSelection();
+      if (desejado !== null && jogoDoEndereco === null
+        && !currentGameService.availableGames().some(j => j.id === desejado)) {
+        currentGameService.jogoPerdido.set(desejado);
+      }
       return decidir();
     }),
     // O aviso do erro já saiu pelo interceptor, que também leva ao login no 401.
