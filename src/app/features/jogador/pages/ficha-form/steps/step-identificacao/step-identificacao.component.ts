@@ -74,6 +74,12 @@ const juntar = (nomes: string[]) =>
     AjudaComponent,
     EfeitosEscolhaComponent,
   ],
+  styles: `
+    /* O botão de abrir a descrição não é um .p-button: fora da regra global de toque */
+    :host ::ng-deep .p-fieldset-toggle-button {
+      min-height: 44px;
+    }
+  `,
   template: `
     <div class="flex align-items-center gap-1">
       <h2 class="text-xl font-bold my-2">Quem é</h2>
@@ -93,7 +99,6 @@ const juntar = (nomes: string[]) =>
           <p-button
             label="Tentar novamente"
             icon="pi pi-refresh"
-            styleClass="min-h-3rem"
             (onClick)="recarregar.emit()"
           />
         </div>

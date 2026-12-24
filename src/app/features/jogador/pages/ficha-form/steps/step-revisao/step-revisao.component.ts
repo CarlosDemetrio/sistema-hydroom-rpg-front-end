@@ -73,7 +73,6 @@ const sobra = (n: number, tipo: string) =>
           <p-button
             label="Voltar e usar"
             severity="warn"
-            styleClass="min-h-3rem"
             [outlined]="true"
             [ariaLabel]="'Voltar e usar pontos de ' + aviso.tipo"
             (onClick)="editarPasso.emit(aviso.passo)"
@@ -90,7 +89,6 @@ const sobra = (n: number, tipo: string) =>
               label="Editar"
               icon="pi pi-pencil"
               ariaLabel="Editar quem é"
-              styleClass="min-h-3rem"
               [text]="true"
               (onClick)="editarPasso.emit(numeracao().identificacao)"
             />
@@ -109,7 +107,6 @@ const sobra = (n: number, tipo: string) =>
               label="Editar"
               icon="pi pi-pencil"
               ariaLabel="Editar atributos"
-              styleClass="min-h-3rem"
               [text]="true"
               (onClick)="editarPasso.emit(numeracao().atributos)"
             />
@@ -125,7 +122,7 @@ const sobra = (n: number, tipo: string) =>
             <p-button
               [label]="verTodos() ? 'Ver menos' : 'Ver todos'"
               [ariaLabel]="verTodos() ? 'Ver menos atributos' : 'Ver todos os atributos'"
-              styleClass="min-h-3rem mt-1"
+              styleClass="mt-1"
               [text]="true"
               (onClick)="verTodos.set(!verTodos())"
             />
@@ -140,7 +137,6 @@ const sobra = (n: number, tipo: string) =>
               label="Editar"
               icon="pi pi-pencil"
               ariaLabel="Editar aptidões"
-              styleClass="min-h-3rem"
               [text]="true"
               (onClick)="editarPasso.emit(numeracao().aptidoes)"
             />
@@ -162,7 +158,6 @@ const sobra = (n: number, tipo: string) =>
               label="Editar"
               icon="pi pi-pencil"
               ariaLabel="Editar vantagens"
-              styleClass="min-h-3rem"
               [text]="true"
               (onClick)="editarPasso.emit(numeracao().vantagens)"
             />
