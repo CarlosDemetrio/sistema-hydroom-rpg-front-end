@@ -176,4 +176,18 @@ describe('DistribuidorPontosComponent', () => {
     expect(screen.getByText('(FOR)')).toBeTruthy();
     expect(screen.getByText('Outros bônus +5')).toBeTruthy();
   });
+
+  it('ação desabilitada diz o motivo em texto', async () => {
+    await montar([item(1, { valor: 2 })], { total: 2 });
+    expect(botao('Dividir o que sobra por igual').disabled).toBe(true);
+    expect(screen.getByText('Não há pontos sobrando para dividir.')).toBeTruthy();
+  });
+
+  it('com todos no limite, diz que não há o que dividir nem zerar', async () => {
+    await montar([item(1, { fixo: 3 })], { total: 10, teto: 3 });
+    expect(botao('Dividir o que sobra por igual').disabled).toBe(true);
+    expect(screen.getByText('Todos já estão no limite.')).toBeTruthy();
+    expect(botao('Zerar').disabled).toBe(true);
+    expect(screen.getByText('Nada para zerar.')).toBeTruthy();
+  });
 });

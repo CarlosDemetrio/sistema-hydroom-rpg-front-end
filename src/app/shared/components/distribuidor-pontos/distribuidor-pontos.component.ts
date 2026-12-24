@@ -90,25 +90,25 @@ let proximoId = 0;
           />
         </p-iconfield>
         @if (temGrupos()) {
-          <div class="flex align-items-center gap-2 min-h-3rem">
+          <div class="flex align-items-center gap-2" style="min-height: 44px">
             <p-toggleswitch
               [inputId]="idBase + '-so-com-pontos'"
               [ngModel]="soComPontos()"
               (ngModelChange)="soComPontos.set($event)"
             />
-            <label [for]="idBase + '-so-com-pontos'">Só com pontos</label>
+            <label class="flex align-items-center" style="min-height: 44px" [for]="idBase + '-so-com-pontos'">Só com pontos</label>
           </div>
         }
       </div>
     }
 
-    <div class="flex flex-wrap gap-2 mb-2">
+    <div class="flex flex-wrap gap-2">
       <p-button
         label="Dividir o que sobra por igual"
         icon="pi pi-share-alt"
         severity="secondary"
         [outlined]="true"
-        [disabled]="restantes() <= 0"
+        [disabled]="!!motivoSemDividir()"
         (onClick)="dividir()"
       />
       <p-button
@@ -120,6 +120,14 @@ let proximoId = 0;
         (onClick)="zerar()"
       />
     </div>
+    <small class="block text-color-secondary mb-2">
+      @if (motivoSemDividir(); as motivo) {
+        <span class="mr-2">{{ motivo }}</span>
+      }
+      @if (!temAlgoParaZerar()) {
+        <span>Nada para zerar.</span>
+      }
+    </small>
 
     @if (visiveis().length === 0) {
       <div class="text-center py-4">
@@ -232,6 +240,13 @@ export class DistribuidorPontosComponent {
   protected readonly temGrupos = computed(() => this.itens().some((i) => i.grupo));
   protected readonly temBusca = computed(() => this.temGrupos() || this.itens().length > 10);
   protected readonly temAlgoParaZerar = computed(() => this.itens().some((i) => i.valor > i.minimo));
+
+  protected readonly motivoSemDividir = computed(() => {
+    if (this.restantes() <= 0) return 'Não há pontos sobrando para dividir.';
+    const teto = this.semLimite() ? null : this.teto();
+    const todosNoTeto = teto !== null && this.itens().every((i) => i.fixo + i.valor >= teto);
+    return todosNoTeto ? 'Todos já estão no limite.' : null;
+  });
 
   protected readonly visiveis = computed(() => {
     const termo = semAcento(this.busca().trim());
