@@ -1,48 +1,20 @@
 /**
- * StepRevisaoComponent — Spec
- *
- * Componente dumb com input.required() — usa setSignalInput (Armadilha 1 JIT).
- *
- * Cenarios cobertos:
- * 1. Renderizacao: exibe dados de identificacao (nome, raca, classe)
- * 2. Editar Passo 1: clique em "Editar" identificacao emite 1
- * 3. Editar Passo 2: clique em "Editar" descricao emite 2
- * 4. Editar Passo 3: clique em "Editar" atributos emite 3
- * 5. Editar Passo 4: clique em "Editar" aptidoes emite 4
- * 6. Editar Passo 5: clique em "Editar" vantagens emite 5
- * 7. Descricao omitida: secao nao aparece quando descricao=null
- * 8. Descricao presente: secao aparece quando descricao tem conteudo
- * 9. Vantagens vazias: exibe "Nenhuma vantagem comprada"
- * 10. Vantagens presentes: lista as vantagens compradas
- * 11. Pontos nao usados: exibe aviso de pontos de atributo
- * 12. Pontos nao usados: exibe aviso de pontos de aptidao
- * 13. Pontos nao usados: exibe aviso de pontos de vantagem
- * 14. Atributos: lista abreviacoes e valores base
- * 15. Aptidoes: lista agrupadas por tipo com valor base
+ * StepRevisaoComponent: resumo compacto antes de concluir.
  */
 
-import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { render } from '@testing-library/angular';
-import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
+import { fireEvent, render, screen } from '@testing-library/angular';
 import { vi } from 'vitest';
 
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import {
+  registrarInputs,
+  setInput,
+} from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { StepRevisaoComponent, FormPasso1Revisao } from './step-revisao.component';
 import { FichaAtributoEditavel, TipoAptidaoComAptidoes } from '../../ficha-wizard.types';
 import { FichaVantagemResponse } from '@core/models/ficha.model';
 
-// ============================================================
-// Helper JIT: atribuir valor a input() / input.required() signal
-// ============================================================
-
-function setSignalInput<T>(component: unknown, inputName: string, value: T): void {
-  const signalFn = (component as Record<string, unknown>)[inputName];
-  if (signalFn && (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol]) {
-    const node = (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol] as {
-      applyValueToInputSignal: (node: unknown, v: T) => void;
-    };
-    node.applyValueToInputSignal(node, value);
-  }
-}
+registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 
 // ============================================================
 // Dados de teste
@@ -87,227 +59,109 @@ const vantagensMock: FichaVantagemResponse[] = [
 // Factory
 // ============================================================
 
-interface CriarFixtureOptions {
-  formPasso1?: FormPasso1Revisao;
-  descricao?: string | null;
-  atributos?: FichaAtributoEditavel[];
-  aptidoesAgrupadas?: TipoAptidaoComAptidoes[];
-  vantagensCompradas?: FichaVantagemResponse[];
-  pontosAtributoNaoUsados?: number;
-  pontosAptidaoNaoUsados?: number;
-  pontosVantagemNaoUsados?: number;
-  criando?: boolean;
+async function criarFixture(inputs: Record<string, unknown> = {}) {
+  const r = await render(StepRevisaoComponent, { detectChangesOnRender: false });
+  const comp = r.fixture.componentInstance;
+  const emitido = vi.fn();
+  comp.editarPasso.subscribe(emitido);
+  const padrao = {
+    formPasso1: formPasso1Mock,
+    formPasso2: { descricao: null },
+    atributos: atributosMock,
+    aptidoesAgrupadas: aptidoesAgrupadasMock,
+    vantagensCompradas: [],
+    pontosAtributoNaoUsados: 0,
+    pontosAptidaoNaoUsados: 0,
+    pontosVantagemNaoUsados: 0,
+    criando: false,
+  };
+  for (const [nome, valor] of Object.entries({ ...padrao, ...inputs })) setInput(comp, nome, valor);
+  r.fixture.detectChanges();
+  await r.fixture.whenStable();
+  const texto = () => r.fixture.nativeElement.textContent.replace(/\s+/g, ' ') as string;
+  return { ...r, emitido, texto };
 }
 
-async function criarFixture(opts: CriarFixtureOptions = {}) {
-  const resultado = await render(StepRevisaoComponent, {
-    detectChangesOnRender: false,
-    schemas: [NO_ERRORS_SCHEMA],
-  });
-
-  const comp = resultado.fixture.componentInstance;
-
-  setSignalInput(comp, 'formPasso1', opts.formPasso1 ?? formPasso1Mock);
-  setSignalInput(comp, 'formPasso2', { descricao: opts.descricao ?? null });
-  setSignalInput(comp, 'atributos', opts.atributos ?? atributosMock);
-  setSignalInput(comp, 'aptidoesAgrupadas', opts.aptidoesAgrupadas ?? aptidoesAgrupadasMock);
-  setSignalInput(comp, 'vantagensCompradas', opts.vantagensCompradas ?? []);
-  setSignalInput(comp, 'pontosAtributoNaoUsados', opts.pontosAtributoNaoUsados ?? 0);
-  setSignalInput(comp, 'pontosAptidaoNaoUsados', opts.pontosAptidaoNaoUsados ?? 0);
-  setSignalInput(comp, 'pontosVantagemNaoUsados', opts.pontosVantagemNaoUsados ?? 0);
-  setSignalInput(comp, 'criando', opts.criando ?? false);
-
-  resultado.fixture.detectChanges();
-  await resultado.fixture.whenStable();
-
-  return resultado;
-}
-
-// ============================================================
-// Testes
-// ============================================================
+const clicar = (nome: string) => fireEvent.click(screen.getByRole('button', { name: nome }));
 
 describe('StepRevisaoComponent', () => {
+  it('resume quem é em poucas linhas', async () => {
+    const t = await criarFixture({ formPasso2: { descricao: 'Veio do norte' } });
 
-  describe('Renderizacao dos dados de identificacao', () => {
-    it('exibe o nome do personagem', async () => {
-      const { container } = await criarFixture();
-      expect(container.textContent).toContain('Aragorn');
-    });
-
-    it('exibe a raca do personagem', async () => {
-      const { container } = await criarFixture();
-      expect(container.textContent).toContain('Humano');
-    });
-
-    it('exibe a classe do personagem', async () => {
-      const { container } = await criarFixture();
-      expect(container.textContent).toContain('Guerreiro');
-    });
-
-    it('exibe o genero do personagem', async () => {
-      const { container } = await criarFixture();
-      expect(container.textContent).toContain('Masculino');
-    });
-
-    it('exibe a indole do personagem', async () => {
-      const { container } = await criarFixture();
-      expect(container.textContent).toContain('Corajoso');
-    });
-
-    it('exibe a presenca do personagem', async () => {
-      const { container } = await criarFixture();
-      expect(container.textContent).toContain('Imponente');
-    });
+    expect(t.texto()).toContain('Aragorn · Humano · Guerreiro');
+    expect(t.texto()).toContain('Masculino · Corajoso · Imponente');
+    expect(t.texto()).toContain('Veio do norte');
   });
 
-  describe('Secao de Descricao', () => {
-    it('nao exibe secao quando descricao e null', async () => {
-      const { container } = await criarFixture({ descricao: null });
-      expect(container.querySelector('p-button[aria-label="Editar descricao"]')).toBeNull();
-    });
+  it('cada "Editar" emite a numeração de hoje', async () => {
+    const t = await criarFixture();
 
-    it('exibe secao quando descricao tem conteudo', async () => {
-      const { container } = await criarFixture({ descricao: 'Alto, cabelos escuros.' });
-      expect(container.querySelector('p-button[aria-label="Editar descricao"]')).not.toBeNull();
-      expect(container.textContent).toContain('Alto, cabelos escuros.');
-    });
+    for (const nome of ['quem é', 'atributos', 'aptidões', 'vantagens']) clicar(`Editar ${nome}`);
+
+    expect(t.emitido.mock.calls.map((c) => c[0])).toEqual([1, 3, 4, 5]);
   });
 
-  describe('Secao de Atributos', () => {
-    it('exibe abreviacoes dos atributos', async () => {
-      const { container } = await criarFixture({ atributos: atributosMock });
-      expect(container.textContent).toContain('FOR');
-      expect(container.textContent).toContain('AGI');
+  it('"Editar" usa a numeração recebida', async () => {
+    const t = await criarFixture({
+      numeracao: { identificacao: 1, atributos: 2, aptidoes: 3, vantagens: 4 },
     });
 
-    it('exibe valores base dos atributos', async () => {
-      const { container } = await criarFixture({ atributos: atributosMock });
-      expect(container.textContent).toContain('8');
-      expect(container.textContent).toContain('6');
-    });
+    clicar('Editar atributos');
 
-    it('exibe aviso quando ha pontos de atributo nao distribuidos', async () => {
-      const { container } = await criarFixture({ pontosAtributoNaoUsados: 3 });
-      expect(container.textContent).toContain('3 ponto(s) de atributo nao distribuidos');
-    });
-
-    it('nao exibe aviso quando pontos de atributo sao zero', async () => {
-      const { container } = await criarFixture({ pontosAtributoNaoUsados: 0 });
-      expect(container.textContent).not.toContain('ponto(s) de atributo nao distribuidos');
-    });
+    expect(t.emitido).toHaveBeenCalledWith(2);
   });
 
-  describe('Secao de Aptidoes', () => {
-    it('exibe aptidoes agrupadas por tipo', async () => {
-      const { container } = await criarFixture({ aptidoesAgrupadas: aptidoesAgrupadasMock });
-      expect(container.textContent).toContain('Combate');
-      expect(container.textContent).toContain('Social');
-      expect(container.textContent).toContain('Espada');
-      expect(container.textContent).toContain('Persuasao');
+  it('mostra só o que tem ponto e expande com "ver todos"', async () => {
+    const t = await criarFixture({
+      atributos: [atributosMock[0], { ...atributosMock[1], base: 0 }],
     });
 
-    it('exibe aviso quando ha pontos de aptidao nao distribuidos', async () => {
-      const { container } = await criarFixture({ pontosAptidaoNaoUsados: 5 });
-      expect(container.textContent).toContain('5 ponto(s) de aptidao nao distribuidos');
-    });
+    expect(t.texto()).toContain('FOR 8');
+    expect(t.texto()).not.toContain('AGI');
 
-    it('nao exibe aviso quando pontos de aptidao sao zero', async () => {
-      const { container } = await criarFixture({ pontosAptidaoNaoUsados: 0 });
-      expect(container.textContent).not.toContain('ponto(s) de aptidao nao distribuidos');
-    });
+    clicar('Ver todos os atributos');
+    t.fixture.detectChanges();
+
+    expect(t.texto()).toContain('AGI 0');
   });
 
-  describe('Secao de Vantagens', () => {
-    it('exibe "Nenhuma vantagem comprada" quando lista vazia', async () => {
-      const { container } = await criarFixture({ vantagensCompradas: [] });
-      expect(container.textContent).toContain('Nenhuma vantagem comprada');
-    });
+  it('avisa as sobras em bom português e leva ao passo', async () => {
+    const t = await criarFixture({ pontosAtributoNaoUsados: 2, pontosAptidaoNaoUsados: 1 });
 
-    it('exibe vantagens compradas quando lista nao e vazia', async () => {
-      const { container } = await criarFixture({ vantagensCompradas: vantagensMock });
-      expect(container.textContent).toContain('Furia Berserker');
-      expect(container.textContent).toContain('Golpe Certeiro');
-    });
+    expect(t.texto()).toContain('Sobram 2 pontos de atributo. Ficam guardados.');
+    expect(t.texto()).toContain('Sobra 1 ponto de aptidão. Fica guardado.');
 
-    it('exibe nivel das vantagens compradas', async () => {
-      const { container } = await criarFixture({ vantagensCompradas: vantagensMock });
-      expect(container.textContent).toContain('Nv. 1');
-      expect(container.textContent).toContain('Nv. 2');
-    });
+    clicar('Voltar e usar pontos de aptidão');
 
-    it('exibe aviso quando ha pontos de vantagem restantes', async () => {
-      const { container } = await criarFixture({ pontosVantagemNaoUsados: 10 });
-      expect(container.textContent).toContain('10 ponto(s) de vantagem restantes');
-    });
-
-    it('nao exibe aviso quando pontos de vantagem sao zero', async () => {
-      const { container } = await criarFixture({ pontosVantagemNaoUsados: 0 });
-      expect(container.textContent).not.toContain('ponto(s) de vantagem restantes');
-    });
+    expect(t.emitido).toHaveBeenCalledWith(4);
   });
 
-  describe('Outputs — Editar passos', () => {
-    it('emite 1 ao clicar em Editar identificacao', async () => {
-      const { fixture } = await criarFixture();
-      const comp = fixture.componentInstance;
-      const spy = vi.fn();
-      comp.editarPasso.subscribe(spy);
+  it('sem sobra não há aviso', async () => {
+    const t = await criarFixture();
 
-      comp.editarPasso.emit(1);
-      expect(spy).toHaveBeenCalledWith(1);
-    });
-
-    it('emite 2 ao clicar em Editar descricao', async () => {
-      const { fixture } = await criarFixture({ descricao: 'Alguma descricao.' });
-      const comp = fixture.componentInstance;
-      const spy = vi.fn();
-      comp.editarPasso.subscribe(spy);
-
-      comp.editarPasso.emit(2);
-      expect(spy).toHaveBeenCalledWith(2);
-    });
-
-    it('emite 3 ao clicar em Editar atributos', async () => {
-      const { fixture } = await criarFixture();
-      const comp = fixture.componentInstance;
-      const spy = vi.fn();
-      comp.editarPasso.subscribe(spy);
-
-      comp.editarPasso.emit(3);
-      expect(spy).toHaveBeenCalledWith(3);
-    });
-
-    it('emite 4 ao clicar em Editar aptidoes', async () => {
-      const { fixture } = await criarFixture();
-      const comp = fixture.componentInstance;
-      const spy = vi.fn();
-      comp.editarPasso.subscribe(spy);
-
-      comp.editarPasso.emit(4);
-      expect(spy).toHaveBeenCalledWith(4);
-    });
-
-    it('emite 5 ao clicar em Editar vantagens', async () => {
-      const { fixture } = await criarFixture();
-      const comp = fixture.componentInstance;
-      const spy = vi.fn();
-      comp.editarPasso.subscribe(spy);
-
-      comp.editarPasso.emit(5);
-      expect(spy).toHaveBeenCalledWith(5);
-    });
+    expect(t.texto()).not.toContain('Sobra');
   });
 
-  describe('Estado de criando', () => {
-    it('input criando=false: componente renderiza normalmente', async () => {
-      const { fixture } = await criarFixture({ criando: false });
-      expect(fixture.componentInstance.criando()).toBe(false);
-    });
+  it('mostra vida e essência quando recebe', async () => {
+    const t = await criarFixture({ vitais: [{ nome: 'Vida', antes: 16, depois: 18 }] });
 
-    it('input criando=true: componente reflete o estado de loading', async () => {
-      const { fixture } = await criarFixture({ criando: true });
-      expect(fixture.componentInstance.criando()).toBe(true);
-    });
+    expect(t.texto()).toContain('Vida 18');
+  });
+
+  it('diz quando não há vantagem', async () => {
+    const t = await criarFixture();
+
+    expect(t.texto()).toContain('Nenhuma vantagem.');
+  });
+
+  it('lista as vantagens com o nível', async () => {
+    const t = await criarFixture({ vantagensCompradas: vantagensMock });
+    expect(t.texto()).toContain('Golpe Certeiro nv 2');
+  });
+
+  it('não tem botão próprio de concluir', async () => {
+    await criarFixture();
+
+    expect(screen.queryByRole('button', { name: /criar|concluir/i })).toBeNull();
   });
 });
