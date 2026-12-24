@@ -12,6 +12,9 @@ export const roleGuard: CanActivateFn = (route, _state) => {
   const requiredRole = route.data['role'] as string | undefined;
   const requiredRoles = route.data['roles'] as string[] | undefined;
 
+  // Papel do cadastro: vale com qualquer jogo atual (ex.: o Mestre criar o primeiro jogo)
+  const roleCadastro = route.data['roleCadastro'] as string | undefined;
+
   const user = authService.currentUser();
 
   if (!user) {
@@ -21,6 +24,12 @@ export const roleGuard: CanActivateFn = (route, _state) => {
   // ADMIN bypassa qualquer role guard
   if (user.tipoUsuario === 'ADMIN') {
     return true;
+  }
+
+  if (roleCadastro) {
+    return user.role === roleCadastro || contextService.activeRole() === roleCadastro
+      ? true
+      : router.createUrlTree(['/unauthorized']);
   }
 
   if (!requiredRole && (!requiredRoles || requiredRoles.length === 0)) {

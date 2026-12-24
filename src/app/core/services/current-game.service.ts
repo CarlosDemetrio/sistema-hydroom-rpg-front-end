@@ -1,57 +1,79 @@
-import { Injectable, inject, signal, computed, effect } from '@angular/core';
-import { JogoBusinessService } from './business/jogo-business.service';
+import { Injectable, inject, signal, computed, effect, untracked } from '@angular/core';
+import { JogosStore } from '@core/stores/jogos.store';
+import { AuthService } from '@services/auth.service';
+
+const CHAVE_JOGO = 'currentGameId';
+const CHAVE_MODO_ADMIN = 'modoAdmin';
 
 /**
  * Current Game Service
  *
- * 🎯 CORE DO SISTEMA - Gerencia o "Jogo Atual"
+ * Única fonte do "jogo atual" do sistema.
  *
- * Conceito:
- * - Usuário seleciona um jogo ativo
- * - Tod o o sistema mostra apenas dados desse jogo
- * - Persiste no localStorage
- * - Mestre pode trocar entre jogos
- * - Jogador vê apenas jogos que participa
- *
- * Responsabilidades:
- * - Signal do jogo atual
- * - Computed de fichas/participantes do jogo atual
- * - Persistência no localStorage
+ * - O jogo escolhido fica no localStorage e vale para todas as telas.
+ * - O papel e o contexto do cabeçalho são derivados daqui pelo ContextService:
+ *   trocar o jogo em qualquer lugar troca também o contexto.
+ * - Só entram os jogos em que a participação do usuário está APROVADA.
+ * - Com um único jogo aprovado, ele é o atual sem precisar escolher.
+ * - Ao sair de propósito, a escolha é apagada; sessão expirada a mantém.
  */
 @Injectable({
   providedIn: 'root'
 })
 export class CurrentGameService {
-  private jogoService = inject(JogoBusinessService);
+  private jogosStore = inject(JogosStore);
+  private auth = inject(AuthService);
 
-  // Signal do jogo atual selecionado
+  /** Jogo escolhido, antes de conferir se ainda é válido. */
   private _currentGameId = signal<number | null>(this.loadFromStorage());
+
+  /** ADMIN operando fora de qualquer jogo. `null`: ainda não escolheu nesta sessão. */
+  private _modoAdmin = signal<boolean | null>(this.loadModoAdmin());
+
+  /** Ids dos jogos com participação aprovada; `null` enquanto o usuário não foi carregado. */
+  private jogosAprovados = computed<Set<number> | null>(() => {
+    const participacoes = this.auth.currentUser()?.jogos;
+    if (!participacoes) return null;
+    return new Set(
+      participacoes.filter(p => p.statusParticipacao === 'APROVADO').map(p => p.jogoId)
+    );
+  });
+
+  // Jogos disponíveis para seleção (ativos e com participação aprovada)
+  availableGames = computed(() => {
+    const aprovados = this.jogosAprovados();
+    return this.jogosStore.jogos().filter(j => j.ativo && (!aprovados || aprovados.has(j.id)));
+  });
+
+  // ID do jogo atual (read-only)
+  currentGameId = computed(() => {
+    const escolhido = this._currentGameId();
+    if (escolhido !== null) return escolhido;
+    const aprovados = this.jogosAprovados();
+    return aprovados?.size === 1 ? [...aprovados][0] : null;
+  });
 
   // Jogo atual completo (computed)
   currentGame = computed(() => {
-    const id = this._currentGameId();
+    const id = this.currentGameId();
     if (!id) return null;
     return this.availableGames().find(j => j.id === id) || null;
   });
 
-  // ID do jogo atual (read-only)
-  currentGameId = computed(() => this._currentGameId());
-
-  // Jogos disponíveis para seleção (apenas ATIVO)
-  availableGames = computed(() =>
-    this.jogoService.jogos().filter(j => j.ativo)
-  );
-
   // Verifica se há jogo selecionado
   hasCurrentGame = computed(() => this.currentGame() !== null);
 
+  modoAdmin = this._modoAdmin.asReadonly();
+
   constructor() {
-    // Mantém a seleção alinhada com a lista atual de jogos disponíveis.
+    // Mantém a seleção alinhada com a lista de jogos disponíveis.
     // Se houver apenas um jogo ativo, seleciona automaticamente.
     // Se houver vários e a seleção for inválida, limpa para o usuário escolher explicitamente.
+    // Só a lista dispara a conferência: quem acabou de ser aprovado escolhe o jogo antes de
+    // a lista ser recarregada pelo currentGameGuard.
     effect(() => {
       if (this.availableGames().length > 0) {
-        this.syncSelection(false);
+        untracked(() => this.syncSelection(false));
       }
     });
 
@@ -59,9 +81,20 @@ export class CurrentGameService {
     effect(() => {
       const id = this._currentGameId();
       if (id !== null) {
-        this.saveToStorage(id);
+        localStorage.setItem(CHAVE_JOGO, id.toString());
       } else {
-        localStorage.removeItem('currentGameId');
+        localStorage.removeItem(CHAVE_JOGO);
+      }
+    });
+
+    // Quem entrar depois no mesmo navegador não herda o jogo de quem saiu.
+    // Sessão expirada não passa por aqui: depois do login a pessoa segue no mesmo jogo.
+    effect(() => {
+      if (this.auth.saiu()) {
+        untracked(() => {
+          this.clearGame();
+          this.setModoAdmin(null);
+        });
       }
     });
   }
@@ -71,10 +104,11 @@ export class CurrentGameService {
   // ============================================
 
   /**
-   * Seleciona um jogo como atual
+   * Seleciona um jogo como atual. Sai do modo administrador.
    */
   selectGame(gameId: number) {
     this._currentGameId.set(gameId);
+    this.setModoAdmin(false);
   }
 
   /**
@@ -82,7 +116,12 @@ export class CurrentGameService {
    */
   clearGame() {
     this._currentGameId.set(null);
-    localStorage.removeItem('currentGameId');
+    localStorage.removeItem(CHAVE_JOGO);
+  }
+
+  /** Passa a operar como administrador, fora de qualquer jogo. */
+  entrarModoAdmin() {
+    this.setModoAdmin(true);
   }
 
   /**
@@ -94,16 +133,26 @@ export class CurrentGameService {
   }
 
   // ============================================
-  // PERSISTENCE (localStorage)
+  // PERSISTENCE
   // ============================================
 
-  private saveToStorage(gameId: number) {
-    localStorage.setItem('currentGameId', gameId.toString());
+  private loadFromStorage(): number | null {
+    const stored = localStorage.getItem(CHAVE_JOGO);
+    return stored ? parseInt(stored, 10) : null;
   }
 
-  private loadFromStorage(): number | null {
-    const stored = localStorage.getItem('currentGameId');
-    return stored ? parseInt(stored, 10) : null;
+  private loadModoAdmin(): boolean | null {
+    const stored = sessionStorage.getItem(CHAVE_MODO_ADMIN);
+    return stored === null ? null : stored === 'true';
+  }
+
+  private setModoAdmin(valor: boolean | null) {
+    this._modoAdmin.set(valor);
+    if (valor === null) {
+      sessionStorage.removeItem(CHAVE_MODO_ADMIN);
+    } else {
+      sessionStorage.setItem(CHAVE_MODO_ADMIN, String(valor));
+    }
   }
 
   private syncSelection(clearWhenNoGames: boolean) {
@@ -122,7 +171,7 @@ export class CurrentGameService {
     }
 
     if (games.length === 1) {
-      this.selectGame(games[0].id!);
+      this._currentGameId.set(games[0].id);
       return;
     }
 

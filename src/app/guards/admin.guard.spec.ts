@@ -3,6 +3,7 @@ import { Router, UrlTree } from '@angular/router';
 import { signal } from '@angular/core';
 import { vi } from 'vitest';
 import { adminGuard } from './admin.guard';
+import { CurrentGameService } from '@core/services/current-game.service';
 import { AuthService } from '@services/auth.service';
 import type { UserInfo } from '@services/auth.service';
 
@@ -19,12 +20,14 @@ function createRouterMock() {
 
 function runGuard(
   authService: ReturnType<typeof createAuthServiceMock>,
-  router: ReturnType<typeof createRouterMock>
+  router: ReturnType<typeof createRouterMock>,
+  entrarModoAdmin = vi.fn()
 ): boolean | UrlTree {
   TestBed.configureTestingModule({
     providers: [
       { provide: AuthService, useValue: authService },
       { provide: Router, useValue: router },
+      { provide: CurrentGameService, useValue: { entrarModoAdmin } },
     ],
   });
 
@@ -41,7 +44,7 @@ describe('adminGuard', () => {
 
   it('permite acesso quando tipoUsuario é ADMIN', () => {
     const auth = createAuthServiceMock({
-      name: 'Admin', email: 'admin@test.com', tipoUsuario: 'ADMIN'
+      nome: 'Admin', email: 'admin@test.com', tipoUsuario: 'ADMIN'
     });
     const router = createRouterMock();
 
@@ -51,9 +54,22 @@ describe('adminGuard', () => {
     expect(router.createUrlTree).not.toHaveBeenCalled();
   });
 
+  it('entra no modo administrador, e só quem é administrador', () => {
+    const entrar = vi.fn();
+    const pessoa = (tipoUsuario: 'ADMIN' | 'USUARIO') =>
+      createAuthServiceMock({ nome: 'P', email: 'p@test.com', tipoUsuario });
+
+    runGuard(pessoa('USUARIO'), createRouterMock(), entrar);
+    expect(entrar).not.toHaveBeenCalled();
+
+    TestBed.resetTestingModule();
+    runGuard(pessoa('ADMIN'), createRouterMock(), entrar);
+    expect(entrar).toHaveBeenCalledOnce();
+  });
+
   it('redireciona para /unauthorized quando tipoUsuario é USUARIO (MESTRE)', () => {
     const auth = createAuthServiceMock({
-      name: 'Mestre', email: 'mestre@test.com', tipoUsuario: 'MESTRE'
+      nome: 'Mestre', email: 'mestre@test.com', tipoUsuario: 'USUARIO', role: 'MESTRE'
     });
     const router = createRouterMock();
 
@@ -65,7 +81,7 @@ describe('adminGuard', () => {
 
   it('redireciona para /unauthorized quando tipoUsuario é JOGADOR', () => {
     const auth = createAuthServiceMock({
-      name: 'Jogador', email: 'jogador@test.com', tipoUsuario: 'JOGADOR'
+      nome: 'Jogador', email: 'jogador@test.com', tipoUsuario: 'USUARIO', role: 'JOGADOR'
     });
     const router = createRouterMock();
 
@@ -77,7 +93,7 @@ describe('adminGuard', () => {
 
   it('redireciona para /unauthorized quando tipoUsuario é null', () => {
     const auth = createAuthServiceMock({
-      name: 'User', email: 'user@test.com', tipoUsuario: null
+      nome: 'User', email: 'user@test.com', tipoUsuario: null
     });
     const router = createRouterMock();
 
@@ -99,7 +115,7 @@ describe('adminGuard', () => {
 
   it('redireciona para /unauthorized quando tipoUsuario não está definido (undefined)', () => {
     const auth = createAuthServiceMock({
-      name: 'User', email: 'user@test.com'
+      nome: 'User', email: 'user@test.com'
       // tipoUsuario undefined
     });
     const router = createRouterMock();

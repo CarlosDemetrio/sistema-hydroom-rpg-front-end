@@ -13,7 +13,7 @@ export class NotFoundComponent {
   private router = inject(Router);
 
   goHome() {
-    this.router.navigate(['/home']);
+    this.router.navigate(['/dashboard']);
   }
 
   goBack() {

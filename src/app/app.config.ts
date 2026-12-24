@@ -1,8 +1,11 @@
-import { ApplicationConfig } from '@angular/core';
+import { ApplicationConfig, LOCALE_ID } from '@angular/core';
+import { registerLocaleData } from '@angular/common';
+import localePt from '@angular/common/locales/pt';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideAnimations } from '@angular/platform-browser/animations';
 import { providePrimeNG } from 'primeng/config';
+import { Translation } from 'primeng/api';
 import { CustomPreset } from './theme/custom-preset';
 
 import { routes } from './app.routes';
@@ -12,6 +15,137 @@ import { errorInterceptor } from './interceptors/error.interceptor';
 import { reordenacaoInterceptor } from './shared/components/base-config/reordenacao.interceptor';
 import { MessageService } from 'primeng/api';
 
+// Sem estes dados, qualquer pipe que peça pt-BR lança erro e derruba a tela.
+registerLocaleData(localePt, 'pt-BR');
+
+/** Textos padrão do PrimeNG. `aria` substitui o bloco inteiro, por isso vem completo. */
+const TRADUCAO_PRIMENG: Translation = {
+  startsWith: 'Começa com',
+  contains: 'Contém',
+  notContains: 'Não contém',
+  endsWith: 'Termina com',
+  equals: 'Igual a',
+  notEquals: 'Diferente de',
+  noFilter: 'Sem filtro',
+  lt: 'Menor que',
+  lte: 'Menor ou igual a',
+  gt: 'Maior que',
+  gte: 'Maior ou igual a',
+  is: 'É',
+  isNot: 'Não é',
+  before: 'Antes de',
+  after: 'Depois de',
+  dateIs: 'Data igual a',
+  dateIsNot: 'Data diferente de',
+  dateBefore: 'Data antes de',
+  dateAfter: 'Data depois de',
+  clear: 'Limpar',
+  apply: 'Aplicar',
+  matchAll: 'Atender a todos',
+  matchAny: 'Atender a qualquer um',
+  addRule: 'Adicionar regra',
+  removeRule: 'Remover regra',
+  accept: 'Sim',
+  reject: 'Não',
+  choose: 'Escolher',
+  completed: 'Concluído',
+  upload: 'Enviar',
+  cancel: 'Cancelar',
+  pending: 'Pendente',
+  dayNames: ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'],
+  dayNamesShort: ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'],
+  dayNamesMin: ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'],
+  monthNames: ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'],
+  monthNamesShort: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'],
+  chooseYear: 'Escolher ano',
+  chooseMonth: 'Escolher mês',
+  chooseDate: 'Escolher data',
+  prevDecade: 'Década anterior',
+  nextDecade: 'Próxima década',
+  prevYear: 'Ano anterior',
+  nextYear: 'Próximo ano',
+  prevMonth: 'Mês anterior',
+  nextMonth: 'Próximo mês',
+  prevHour: 'Hora anterior',
+  nextHour: 'Próxima hora',
+  prevMinute: 'Minuto anterior',
+  nextMinute: 'Próximo minuto',
+  prevSecond: 'Segundo anterior',
+  nextSecond: 'Próximo segundo',
+  dateFormat: 'dd/mm/yy',
+  today: 'Hoje',
+  weekHeader: 'Sem',
+  weak: 'Fraca',
+  medium: 'Média',
+  strong: 'Forte',
+  passwordPrompt: 'Digite uma senha',
+  emptyMessage: 'Nenhum item disponível',
+  searchMessage: 'Há resultados disponíveis',
+  selectionMessage: '{0} itens selecionados',
+  emptySelectionMessage: 'Nenhum item selecionado',
+  emptySearchMessage: 'Nenhum resultado encontrado',
+  emptyFilterMessage: 'Nenhum resultado encontrado',
+  fileChosenMessage: 'Arquivos',
+  noFileChosenMessage: 'Nenhum arquivo escolhido',
+  aria: {
+    trueLabel: 'Verdadeiro',
+    falseLabel: 'Falso',
+    nullLabel: 'Não selecionado',
+    star: '1 estrela',
+    stars: '{star} estrelas',
+    selectAll: 'Todos os itens selecionados',
+    unselectAll: 'Nenhum item selecionado',
+    close: 'Fechar',
+    previous: 'Anterior',
+    next: 'Próximo',
+    navigation: 'Navegação',
+    scrollTop: 'Voltar ao topo',
+    moveTop: 'Mover para o início',
+    moveUp: 'Mover para cima',
+    moveDown: 'Mover para baixo',
+    moveBottom: 'Mover para o fim',
+    moveToTarget: 'Mover para o destino',
+    moveToSource: 'Mover para a origem',
+    moveAllToTarget: 'Mover todos para o destino',
+    moveAllToSource: 'Mover todos para a origem',
+    pageLabel: 'Página {page}',
+    firstPageLabel: 'Primeira página',
+    lastPageLabel: 'Última página',
+    nextPageLabel: 'Próxima página',
+    prevPageLabel: 'Página anterior',
+    rowsPerPageLabel: 'Linhas por página',
+    previousPageLabel: 'Página anterior',
+    jumpToPageDropdownLabel: 'Escolher a página',
+    jumpToPageInputLabel: 'Digitar a página',
+    selectRow: 'Linha selecionada',
+    unselectRow: 'Linha não selecionada',
+    expandRow: 'Linha expandida',
+    collapseRow: 'Linha recolhida',
+    showFilterMenu: 'Mostrar filtros',
+    hideFilterMenu: 'Esconder filtros',
+    filterOperator: 'Operador do filtro',
+    filterConstraint: 'Condição do filtro',
+    editRow: 'Editar linha',
+    saveEdit: 'Salvar edição',
+    cancelEdit: 'Cancelar edição',
+    listView: 'Ver em lista',
+    gridView: 'Ver em grade',
+    slide: 'Slide',
+    slideNumber: '{slideNumber}',
+    zoomImage: 'Ampliar imagem',
+    zoomIn: 'Aproximar',
+    zoomOut: 'Afastar',
+    rotateRight: 'Girar para a direita',
+    rotateLeft: 'Girar para a esquerda',
+    listLabel: 'Lista de opções',
+    selectColor: 'Escolher uma cor',
+    removeLabel: 'Remover',
+    browseFiles: 'Procurar arquivos',
+    maximizeLabel: 'Maximizar',
+    minimizeLabel: 'Minimizar'
+  }
+};
+
 // Aplica dark mode por padrão ao inicializar o app (antes da hidratação Angular).
 // O ThemeService pode remover/adicionar 'app-dark' dinamicamente depois.
 if (typeof document !== 'undefined') {
@@ -20,6 +154,7 @@ if (typeof document !== 'undefined') {
 
 export const appConfig: ApplicationConfig = {
   providers: [
+    { provide: LOCALE_ID, useValue: 'pt-BR' },
     provideRouter(routes),
     provideHttpClient(
       withInterceptors([
@@ -39,6 +174,7 @@ export const appConfig: ApplicationConfig = {
           cssLayer: false
         }
       },
+      translation: TRADUCAO_PRIMENG,
       ripple: true,
       inputStyle: 'outlined',
       overlayOptions: {

@@ -1,264 +1,170 @@
-import { Component, computed, inject, output } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { HttpContext } from '@angular/common/http';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { MessageService } from 'primeng/api';
 import { BadgeModule } from 'primeng/badge';
-import { ButtonModule } from 'primeng/button';
-import { ConfigStore } from '@core/stores/config.store';
+import { EMPTY, Observable, catchError, filter, map, merge, switchMap } from 'rxjs';
+import { ConfigApiService } from '@core/services/api/config-api.service';
+import { CurrentGameService } from '@core/services/current-game.service';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
-/**
- * Config Sidebar Component
- *
- * Menu lateral com itens de configuração e badges de contagem.
- *
- * Features:
- * - Navegação via routerLink
- * - Ícones para cada tipo de config
- * - Highlight no item ativo (routerLinkActive)
- * - Badges de contagem vindos do ConfigStore
- * - Ordem lógica de dependência entre configs
- * - BUG-001: nav com overflow-y: auto para scroll quando há muitos itens
- * - BUG-004: botão de fechar em mobile (emit closeRequest para o layout pai)
- */
+/** São 19 buscas de apoio de uma vez: se falharem, não viram 19 avisos de erro na tela. */
+const semAviso = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
+
+interface ItemConfig {
+  rota: string;
+  label: string;
+  descricao: string;
+  icon: string;
+  /** Sem pelo menos um item, nenhuma ficha pode ser criada. */
+  obrigatorio?: boolean;
+  contar: (jogoId: number) => Observable<number>;
+}
+
+/** Menu das configurações, em grupos na ordem em que o Mestre preenche, com a contagem de cada tela. */
 @Component({
   selector: 'app-config-sidebar',
   standalone: true,
-  imports: [
-    RouterLink,
-    RouterLinkActive,
-    BadgeModule,
-    ButtonModule,
-  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, RouterLinkActive, BadgeModule],
   template: `
-    <div class="surface-card sidebar-container">
-      <!-- Header do sidebar -->
-      <div class="p-3 border-bottom-1 surface-border flex align-items-center justify-content-between">
-        <h3 class="m-0 text-lg font-semibold">Configurações</h3>
-        <!-- Botão de fechar visível apenas em mobile (lg:hidden) — BUG-004 -->
-        <p-button
-          icon="pi pi-times"
-          severity="secondary"
-          [text]="true"
-          [rounded]="true"
-          size="small"
-          class="lg:hidden"
-          ariaLabel="Fechar menu de configurações"
-          (onClick)="closeRequest.emit()"
-        />
-      </div>
-
-      <!-- nav com overflow-y: auto — BUG-001 -->
-      <nav class="p-2 nav-scroll" aria-label="Menu de configurações">
-        @for (item of menuItems(); track item.route) {
-          <a
-            [routerLink]="item.route"
-            routerLinkActive="active-menu-item"
-            class="flex align-items-center gap-3 p-3 border-round cursor-pointer text-color no-underline hover:surface-hover transition-colors transition-duration-150"
-            (click)="closeRequest.emit()"
-          >
-            <i [class]="item.icon + ' text-xl flex-shrink-0'" aria-hidden="true"></i>
-            <div class="flex-1 min-w-0">
-              <span class="flex align-items-center justify-content-between w-full gap-2">
-                <span class="font-semibold">{{ item.label }}</span>
-                @if (item.count > 0) {
-                  <p-badge [value]="item.count.toString()" severity="secondary" />
-                }
+    <nav class="p-2" aria-label="Menu de configurações">
+      @for (grupo of grupos; track grupo.nome) {
+        <div role="group" [attr.aria-label]="grupo.nome" class="mb-3">
+          <div class="px-3 py-2 text-sm font-semibold text-color-secondary" aria-hidden="true">{{ grupo.nome }}</div>
+          @for (item of grupo.itens; track item.rota) {
+            @let total = contagens()[item.rota];
+            @let falta = item.obrigatorio && total === 0;
+            <a
+              [routerLink]="'/mestre/config/' + item.rota"
+              routerLinkActive="item-ativo"
+              ariaCurrentWhenActive="page"
+              class="item-menu flex align-items-center gap-3 px-3 py-2 border-round text-color no-underline"
+            >
+              <i [class]="item.icon + ' text-xl flex-shrink-0'" aria-hidden="true"></i>
+              <span class="flex-1 min-w-0">
+                <span class="block font-semibold">{{ item.label }}</span>
+                <span class="descricao block text-sm text-color-secondary">{{ falta ? 'Falta para criar fichas' : item.descricao }}</span>
               </span>
-              <div class="text-sm text-color-secondary">{{ item.description }}</div>
-            </div>
-            <i class="pi pi-chevron-right text-color-secondary flex-shrink-0" aria-hidden="true"></i>
-          </a>
-        }
-
-        <div class="p-3 mt-2 border-top-1 surface-border">
-          <span class="text-xs font-semibold text-color-secondary uppercase tracking-wide">
-            Configuração de Equipamentos
-          </span>
+              @if (total || falta) {
+                <p-badge [value]="'' + total" [severity]="falta ? 'warn' : 'secondary'" />
+              }
+            </a>
+          }
         </div>
-
-        @for (item of equipMenuItems; track item.route) {
-          <a
-            [routerLink]="item.route"
-            routerLinkActive="active-menu-item"
-            class="flex align-items-center gap-3 p-3 border-round cursor-pointer text-color no-underline hover:surface-hover transition-colors transition-duration-150"
-            (click)="closeRequest.emit()"
-          >
-            <i [class]="item.icon + ' text-xl flex-shrink-0'" aria-hidden="true"></i>
-            <div class="flex-1 min-w-0">
-              <span class="flex align-items-center justify-content-between w-full">
-                <span class="font-semibold">{{ item.label }}</span>
-              </span>
-              <div class="text-sm text-color-secondary">{{ item.description }}</div>
-            </div>
-            <i class="pi pi-chevron-right text-color-secondary flex-shrink-0" aria-hidden="true"></i>
-          </a>
-        }
-      </nav>
-    </div>
+      }
+    </nav>
   `,
   styles: [`
-    /* BUG-001: sidebar com altura que permite scroll interno */
-    .sidebar-container {
-      display: flex;
-      flex-direction: column;
-      height: 100%;
+    .item-menu {
+      min-height: 44px;
     }
 
-    /* BUG-001: nav ocupa o espaço restante e rola quando necessário */
-    .nav-scroll {
-      flex: 1;
-      overflow-y: auto;
-      overflow-x: hidden;
+    .item-menu:hover {
+      background: var(--app-surface-100);
     }
 
-    .active-menu-item {
-      background: var(--primary-color);
-      color: var(--primary-color-text) !important;
+    .item-ativo,
+    .item-ativo:hover {
+      background: var(--p-primary-color);
+      color: var(--p-primary-contrast-color) !important;
     }
 
-    .active-menu-item i,
-    .active-menu-item .text-color-secondary {
-      color: var(--primary-color-text) !important;
+    .item-ativo .descricao {
+      color: inherit !important;
     }
   `]
 })
 export class ConfigSidebarComponent {
-  private readonly configStore = inject(ConfigStore);
+  private readonly api = inject(ConfigApiService);
+  private readonly currentGameService = inject(CurrentGameService);
+  private readonly router = inject(Router);
 
-  /** BUG-004: emite quando o usuário clica em um link ou no botão fechar (mobile) */
-  readonly closeRequest = output<void>();
+  /** Quantidade por tela; sem valor enquanto não chegou ou se a busca falhou. */
+  protected readonly contagens = signal<Partial<Record<string, number>>>({});
 
-  protected readonly equipMenuItems = [
+  protected readonly grupos: { nome: string; itens: ItemConfig[] }[] = [
     {
-      label: 'Raridades de Item',
-      description: 'Comum, Raro, Épico, etc.',
-      icon: 'pi pi-star',
-      route: '/mestre/config/raridades-item',
+      nome: 'Base',
+      itens: [
+        { rota: 'atributos', label: 'Atributos', descricao: 'Força, Agilidade, Vigor etc.', icon: 'pi pi-chart-bar', obrigatorio: true, contar: id => tamanho(this.api.listAtributos(id, undefined, semAviso)) },
+        { rota: 'tipos-aptidao', label: 'Tipos de aptidão', descricao: 'Física, Mental etc.', icon: 'pi pi-tags', contar: id => tamanho(this.api.listTiposAptidao(id, semAviso)) },
+        { rota: 'aptidoes', label: 'Aptidões', descricao: 'Perícias e habilidades', icon: 'pi pi-star', obrigatorio: true, contar: id => tamanho(this.api.listAptidoes(id, undefined, semAviso)) },
+        { rota: 'bonus', label: 'Bônus', descricao: 'Valores calculados por fórmula', icon: 'pi pi-plus-circle', contar: id => tamanho(this.api.listBonus(id, undefined, semAviso)) },
+        { rota: 'membros-corpo', label: 'Membros do corpo', descricao: 'Cabeça, Braços, Pernas etc.', icon: 'pi pi-android', contar: id => tamanho(this.api.listMembrosCorpo(id, undefined, semAviso)) },
+      ],
     },
     {
-      label: 'Tipos de Item',
-      description: 'Espada, Armadura, Poção, etc.',
-      icon: 'pi pi-tag',
-      route: '/mestre/config/tipos-item',
+      nome: 'Personagem',
+      itens: [
+        { rota: 'generos', label: 'Gêneros', descricao: 'Masculino, Feminino etc.', icon: 'pi pi-user', obrigatorio: true, contar: id => tamanho(this.api.listGeneros(id, undefined, semAviso)) },
+        { rota: 'indoles', label: 'Índoles', descricao: 'Alinhamentos de personagem', icon: 'pi pi-heart', obrigatorio: true, contar: id => tamanho(this.api.listIndoles(id, undefined, semAviso)) },
+        { rota: 'presencas', label: 'Presenças', descricao: 'Como o personagem se impõe', icon: 'pi pi-sparkles', obrigatorio: true, contar: id => tamanho(this.api.listPresencas(id, undefined, semAviso)) },
+        { rota: 'classes', label: 'Classes', descricao: 'Guerreiro, Mago etc.', icon: 'pi pi-shield', obrigatorio: true, contar: id => tamanho(this.api.listClasses(id, undefined, semAviso)) },
+        { rota: 'racas', label: 'Raças', descricao: 'Humano, Elfo etc.', icon: 'pi pi-users', obrigatorio: true, contar: id => tamanho(this.api.listRacas(id, undefined, semAviso)) },
+      ],
     },
     {
-      label: 'Catálogo de Itens',
-      description: 'Todos os itens disponíveis no jogo',
-      icon: 'pi pi-box',
-      route: '/mestre/config/itens',
+      nome: 'Progressão',
+      itens: [
+        { rota: 'niveis', label: 'Níveis', descricao: 'Progressão de XP', icon: 'pi pi-arrow-up', obrigatorio: true, contar: id => tamanho(this.api.listNiveis(id, semAviso)) },
+        { rota: 'pontos-vantagem', label: 'Pontos de vantagem', descricao: 'Pontos ganhos por nível', icon: 'pi pi-star', contar: id => tamanho(this.api.listPontosVantagem(id, semAviso)) },
+        { rota: 'categorias-vantagem', label: 'Categorias de vantagem', descricao: 'Combate, Magia, Social etc.', icon: 'pi pi-tag', contar: id => tamanho(this.api.listCategoriasVantagem(id, semAviso)) },
+        { rota: 'vantagens', label: 'Vantagens', descricao: 'Vantagens e insólitus', icon: 'pi pi-star-fill', contar: id => tamanho(this.api.listVantagens(id, undefined, semAviso)) },
+      ],
+    },
+    {
+      nome: 'Sessão',
+      itens: [
+        { rota: 'prospeccao', label: 'Prospecção', descricao: 'Sistema de dados', icon: 'pi pi-box', contar: id => tamanho(this.api.listDadosProspeccao(id, semAviso)) },
+        { rota: 'habilidades', label: 'Habilidades', descricao: 'Ataques, técnicas e manobras', icon: 'pi pi-bolt', contar: id => tamanho(this.api.listHabilidades(id, semAviso)) },
+      ],
+    },
+    {
+      nome: 'Equipamentos',
+      itens: [
+        { rota: 'raridades-item', label: 'Raridades', descricao: 'Comum, Raro, Épico etc.', icon: 'pi pi-star', contar: id => tamanho(this.api.listRaridadesItem(id, semAviso)) },
+        { rota: 'tipos-item', label: 'Tipos de item', descricao: 'Espada, Armadura, Poção etc.', icon: 'pi pi-tag', contar: id => tamanho(this.api.listTiposItem(id, semAviso)) },
+        // Lista paginada: basta o total.
+        { rota: 'itens', label: 'Catálogo de itens', descricao: 'Itens disponíveis no jogo', icon: 'pi pi-box', contar: id => this.api.listItens(id, 0, 1, undefined, undefined, undefined, semAviso).pipe(map(p => p.totalElements)) },
+      ],
     },
   ];
 
-  protected readonly menuItems = computed(() => [
-    {
-      label: 'Tipos de Aptidão',
-      description: 'Física, Mental, etc.',
-      icon: 'pi pi-tags',
-      route: '/mestre/config/tipos-aptidao',
-      count: this.configStore.tiposAptidao().length,
-    },
-    {
-      label: 'Atributos',
-      description: 'FOR, DES, CON, INT, SAB, CAR',
-      icon: 'pi pi-chart-bar',
-      route: '/mestre/config/atributos',
-      count: this.configStore.atributos().length,
-    },
-    {
-      label: 'Aptidões',
-      description: 'Perícias e habilidades',
-      icon: 'pi pi-star',
-      route: '/mestre/config/aptidoes',
-      count: this.configStore.aptidoes().length,
-    },
-    {
-      label: 'Bônus',
-      description: 'Modificadores de atributos',
-      icon: 'pi pi-plus-circle',
-      route: '/mestre/config/bonus',
-      count: this.configStore.bonus().length,
-    },
-    {
-      label: 'Classes',
-      description: 'Guerreiro, Mago, etc.',
-      icon: 'pi pi-shield',
-      route: '/mestre/config/classes',
-      count: this.configStore.classes().length,
-    },
-    {
-      label: 'Raças',
-      description: 'Humano, Elfo, etc.',
-      icon: 'pi pi-users',
-      route: '/mestre/config/racas',
-      count: this.configStore.racas().length,
-    },
-    {
-      label: 'Vantagens',
-      description: 'Vantagens e desvantagens',
-      icon: 'pi pi-star-fill',
-      route: '/mestre/config/vantagens',
-      count: this.configStore.vantagens().length,
-    },
-    {
-      label: 'Categorias de Vantagem',
-      description: 'Combate, Magia, Social, etc.',
-      icon: 'pi pi-tag',
-      route: '/mestre/config/categorias-vantagem',
-      count: this.configStore.categoriasVantagem().length,
-    },
-    {
-      label: 'Pontos de Vantagem',
-      description: 'Pontos ganhos por nível',
-      icon: 'pi pi-star',
-      route: '/mestre/config/pontos-vantagem',
-      count: this.configStore.pontosVantagem().length,
-    },
-    {
-      label: 'Níveis',
-      description: 'Progressão de XP',
-      icon: 'pi pi-arrow-up',
-      route: '/mestre/config/niveis',
-      count: this.configStore.niveis().length,
-    },
-    {
-      label: 'Gêneros',
-      description: 'Masculino, Feminino, etc.',
-      icon: 'pi pi-user',
-      route: '/mestre/config/generos',
-      count: this.configStore.generos().length,
-    },
-    {
-      label: 'Índoles',
-      description: 'Alinhamentos de personagem',
-      icon: 'pi pi-heart',
-      route: '/mestre/config/indoles',
-      count: this.configStore.indoles().length,
-    },
-    {
-      label: 'Presenças',
-      description: 'Habilidades especiais',
-      icon: 'pi pi-sparkles',
-      route: '/mestre/config/presencas',
-      count: this.configStore.presencas().length,
-    },
-    {
-      label: 'Prospecção',
-      description: 'Sistema de dados',
-      icon: 'pi pi-box',
-      route: '/mestre/config/prospeccao',
-      count: this.configStore.dadosProspeccao().length,
-    },
-    {
-      label: 'Membros do Corpo',
-      description: 'Cabeça, Braços, Pernas, etc.',
-      icon: 'pi pi-android',
-      route: '/mestre/config/membros-corpo',
-      count: this.configStore.membrosCorpo().length,
-    },
-    {
-      label: 'Habilidades',
-      description: 'Ataques, técnicas e manobras',
-      icon: 'pi pi-bolt',
-      route: '/mestre/config/habilidades',
-      count: 0,
-    },
-  ]);
+  private readonly itens = this.grupos.flatMap(g => g.itens);
+
+  constructor() {
+    toObservable(this.currentGameService.currentGameId).pipe(
+      switchMap(jogoId => {
+        this.contagens.set({});
+        return jogoId === null ? EMPTY : merge(...this.itens.map(item => this.contar(item, jogoId)));
+      }),
+      takeUntilDestroyed(),
+    ).subscribe();
+
+    // As telas avisam "salvo" ou "excluído" por toast de sucesso: é a hora de recontar a aberta.
+    inject(MessageService).messageObserver.pipe(
+      filter(m => [m].flat().some(aviso => aviso.severity === 'success')),
+      switchMap(() => {
+        const aberta = this.router.url.split(/[?#]/)[0].split('/').pop();
+        const item = this.itens.find(i => i.rota === aberta);
+        const jogoId = this.currentGameService.currentGameId();
+        return item && jogoId !== null ? this.contar(item, jogoId) : EMPTY;
+      }),
+      takeUntilDestroyed(),
+    ).subscribe();
+  }
+
+  /** Falha em uma contagem só deixa aquele item sem número. */
+  private contar(item: ItemConfig, jogoId: number): Observable<unknown> {
+    return item.contar(jogoId).pipe(
+      map(total => this.contagens.update(c => ({ ...c, [item.rota]: total }))),
+      catchError(() => EMPTY),
+    );
+  }
+}
+
+function tamanho(lista: Observable<unknown[]>): Observable<number> {
+  return lista.pipe(map(itens => itens.length));
 }

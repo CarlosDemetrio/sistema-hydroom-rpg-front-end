@@ -1,8 +1,8 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
-import { HttpClient, HttpContext } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { Observable, of, throwError } from 'rxjs';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
-import { tap } from 'rxjs/operators';
+import { catchError, tap } from 'rxjs/operators';
 import { environment } from '@env/environment';
 
 export interface JogoMembro {
@@ -12,13 +12,14 @@ export interface JogoMembro {
   statusParticipacao: string;
 }
 
+/** Mesmo formato do UsuarioResponse do back (GET /usuarios/me). */
 export interface UserInfo {
-  id?: string;
-  name: string;
+  id?: number;
+  nome: string;
   email: string;
-  picture?: string;
+  imagemUrl?: string | null;
   role?: 'MESTRE' | 'JOGADOR';
-  tipoUsuario?: 'ADMIN' | 'MESTRE' | 'JOGADOR' | null;
+  tipoUsuario?: 'USUARIO' | 'ADMIN' | null;
   status?: 'ATIVO' | 'BANIDO';
   jogos?: JogoMembro[];
 }
@@ -49,10 +50,15 @@ export class AuthService {
     && this.currentUser()?.tipoUsuario !== 'ADMIN'
   );
 
+  private _saiu = signal(false);
+  /** A pessoa saiu de propósito. Sessão expirada não conta: ela volta para o mesmo jogo. */
+  public saiu = this._saiu.asReadonly();
+
   private http = inject(HttpClient);
 
   setCurrentUser(user: UserInfo | null) {
     this.currentUserSignal.set(user);
+    if (user) this._saiu.set(false);
     // ✅ NÃO salvar em localStorage - estado vem do backend via session cookie
   }
 
@@ -70,9 +76,12 @@ export class AuthService {
   }
 
   login() {
-    // Salvar URL atual para redirecionar após login
-    const currentUrl = window.location.pathname + window.location.search;
-    sessionStorage.setItem('REDIRECT_URL', currentUrl);
+    // Guarda a tela atual para voltar a ela depois do login, sem apagar o destino
+    // que o authGuard já salvou nem gravar a própria tela de login.
+    const { pathname, search } = window.location;
+    if (pathname !== '/login' && !sessionStorage.getItem('REDIRECT_URL')) {
+      sessionStorage.setItem('REDIRECT_URL', pathname + search);
+    }
 
     // ✅ FIX: Usar URL absoluta do backend para OAuth2
     // Navegador acessa diretamente localhost:8080, não passa pelo proxy Docker
@@ -80,12 +89,24 @@ export class AuthService {
     window.location.href = `${this.backendUrl}/oauth2/authorization/google`;
   }
 
+  /** Sessão perdida: guarda para onde voltar depois do login. Quem chama leva ao /login. */
+  expirarSessao(destino: string) {
+    if (destino && !destino.startsWith('/login')) {
+      sessionStorage.setItem('REDIRECT_URL', destino);
+    }
+    this.setCurrentUser(null);
+  }
+
   logout(): Observable<any> {
     const url = `${this.apiUrl}/auth/logout`;
 
     return this.http.post(url, {}, { withCredentials: true }).pipe(
+      // 401: a sessão já tinha acabado, e a pessoa quer sair do mesmo jeito.
+      catchError((erro: HttpErrorResponse) => erro.status === 401 ? of(null) : throwError(() => erro)),
       tap(() => {
+        sessionStorage.removeItem('REDIRECT_URL');
         this.setCurrentUser(null);
+        this._saiu.set(true);
       })
     );
   }

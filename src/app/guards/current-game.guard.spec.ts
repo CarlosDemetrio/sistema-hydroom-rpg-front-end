@@ -1,82 +1,149 @@
 import { TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
 import { UrlTree, provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
-import { Observable, of, firstValueFrom } from 'rxjs';
-import { vi } from 'vitest';
+import { Observable, firstValueFrom, of, throwError } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { currentGameGuard } from './current-game.guard';
+import { AuthService, UserInfo } from '@services/auth.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { JogosStore } from '@core/stores/jogos.store';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
+import { ToastService } from '@services/toast.service';
+import { JogoResumo } from '@core/models/jogo.model';
 
-function createCurrentGameServiceMock(initialHasCurrentGame = false) {
-  const hasCurrentGameSignal = signal(initialHasCurrentGame);
+const jogo = (id: number): JogoResumo => ({
+  id, nome: `Jogo ${id}`, descricao: null, totalParticipantes: 1, ativo: true, meuRole: 'JOGADOR',
+});
 
-  return {
-    hasCurrentGame: hasCurrentGameSignal.asReadonly(),
-    reconcileSelection: vi.fn(),
-    __setHasCurrentGame(value: boolean) {
-      hasCurrentGameSignal.set(value);
-    },
-  };
-}
-
-function createJogoBusinessServiceMock() {
-  return {
-    loadJogos: vi.fn().mockReturnValue(of([])),
-  };
-}
+const usuario = (role: 'MESTRE' | 'JOGADOR', ...jogos: [number, string][]): UserInfo => ({
+  nome: 'Ana', email: 'ana@test.com', role,
+  jogos: jogos.map(([jogoId, statusParticipacao]) => ({
+    jogoId, jogoNome: `Jogo ${jogoId}`, roles: ['JOGADOR'], statusParticipacao,
+  })),
+});
 
 describe('currentGameGuard', () => {
-  afterEach(() => {
-    TestBed.resetTestingModule();
-    vi.clearAllMocks();
+  const user = signal<UserInfo | null>(null);
+  let getUserInfo: ReturnType<typeof vi.fn<() => unknown>>;
+  let loadJogos: ReturnType<typeof vi.fn<() => unknown>>;
+
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
   });
 
-  async function executeGuard(options?: {
-    currentGameService?: ReturnType<typeof createCurrentGameServiceMock>;
-    jogoBusinessService?: ReturnType<typeof createJogoBusinessServiceMock>;
-  }) {
-    const currentGameService = options?.currentGameService ?? createCurrentGameServiceMock();
-    const jogoBusinessService = options?.jogoBusinessService ?? createJogoBusinessServiceMock();
+  afterEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
 
+  async function executar(u: UserInfo, jogos: JogoResumo[], salvo?: number, erro?: unknown, recarregado = u, rota: object = { data: {}, params: {} }) {
+    user.set(u);
+    if (salvo) localStorage.setItem('currentGameId', String(salvo));
+    getUserInfo = vi.fn(() => {
+      user.set(recarregado);
+      return of(recarregado);
+    });
+    loadJogos = vi.fn(() => {
+      if (erro) return throwError(() => erro);
+      TestBed.inject(JogosStore).setJogos(jogos);
+      TestBed.tick();
+      return of(jogos);
+    });
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
-        { provide: CurrentGameService, useValue: currentGameService },
-        { provide: JogoBusinessService, useValue: jogoBusinessService },
+        { provide: ToastService, useValue: {} },
+        { provide: AuthService, useValue: { currentUser: user.asReadonly(), saiu: signal(false), getUserInfo: () => getUserInfo() } },
+        { provide: JogoBusinessService, useValue: { loadJogos: () => loadJogos() } },
+      ],
+    });
+    const resultado = await TestBed.runInInjectionContext(() =>
+      firstValueFrom(currentGameGuard(rota as never, {} as never) as Observable<boolean | UrlTree>)
+    );
+    return resultado instanceof UrlTree ? resultado.toString() : resultado;
+  }
+
+  it('libera quando há jogo atual', async () => {
+    expect(await executar(usuario('JOGADOR', [1, 'APROVADO']), [jogo(1)])).toBe(true);
+    expect(loadJogos).toHaveBeenCalledOnce();
+    expect(getUserInfo).not.toHaveBeenCalled();
+  });
+
+  it('sem jogo, leva o Jogador para a busca de jogos', async () => {
+    expect(await executar(usuario('JOGADOR'), [])).toBe('/jogador/jogos');
+  });
+
+  it('sem jogo, leva o Mestre para os jogos dele', async () => {
+    expect(await executar(usuario('MESTRE'), [])).toBe('/mestre/jogos');
+  });
+
+  it('com vários jogos e nenhum escolhido, pede a escolha', async () => {
+    const u = usuario('JOGADOR', [1, 'APROVADO'], [2, 'APROVADO']);
+    expect(await executar(u, [jogo(1), jogo(2)])).toBe('/jogador/jogos');
+  });
+
+  it('quem acabou de ser aprovado entra no jogo escolhido: recarrega o usuário antes de decidir', async () => {
+    const antes = usuario('JOGADOR', [1, 'APROVADO'], [2, 'APROVADO'], [3, 'PENDENTE']);
+    const depois = usuario('JOGADOR', [1, 'APROVADO'], [2, 'APROVADO'], [3, 'APROVADO']);
+
+    expect(await executar(antes, [jogo(1), jogo(2), jogo(3)], 3, undefined, depois)).toBe(true);
+    expect(TestBed.inject(CurrentGameService).currentGameId()).toBe(3);
+  });
+
+  it('confere o papel no jogo já corrigido, e não no que estava guardado', async () => {
+    const u = usuario('MESTRE', [2, 'APROVADO']);
+    const rota = { data: { roles: ['MESTRE'] } };
+
+    expect(await executar(u, [jogo(2)], 99, undefined, u, rota)).toBe('/unauthorized');
+    expect(TestBed.inject(CurrentGameService).currentGameId()).toBe(2);
+  });
+
+  describe('tela com o jogo no endereço', () => {
+    const rota = (id: number) => ({ data: {}, firstChild: { data: { jogoDoEndereco: true }, params: { id: String(id) } } });
+    const mestreEm = (jogoId: number): UserInfo => ({
+      ...usuario('JOGADOR'),
+      jogos: [
+        { jogoId, jogoNome: `Jogo ${jogoId}`, roles: ['MESTRE', 'JOGADOR'], statusParticipacao: 'APROVADO' },
+        { jogoId: 2, jogoNome: 'Jogo 2', roles: ['JOGADOR'], statusParticipacao: 'APROVADO' },
       ],
     });
 
-    const result = await TestBed.runInInjectionContext(() =>
-      firstValueFrom(
-        currentGameGuard({} as never, {} as never) as Observable<boolean | UrlTree>
-      )
-    );
-
-    return { result, currentGameService, jogoBusinessService };
-  }
-
-  it('deve permitir acesso quando ha jogo atual valido apos carregar os jogos', async () => {
-    const currentGameService = createCurrentGameServiceMock(false);
-    currentGameService.reconcileSelection.mockImplementation(() => {
-      currentGameService.__setHasCurrentGame(true);
+    it('jogo ativo passa a ser o atual', async () => {
+      const u = mestreEm(1);
+      expect(await executar(u, [jogo(1), jogo(2)], 2, undefined, u, rota(1))).toBe(true);
+      expect(TestBed.inject(CurrentGameService).currentGameId()).toBe(1);
     });
 
-    const { result, jogoBusinessService } = await executeGuard({ currentGameService });
+    it('jogo inativo abre, sem virar o atual', async () => {
+      const u = mestreEm(1);
+      expect(await executar(u, [{ ...jogo(1), ativo: false }, jogo(2)], 2, undefined, u, rota(1))).toBe(true);
+      expect(TestBed.inject(CurrentGameService).currentGameId()).toBe(2);
+    });
 
-    expect(jogoBusinessService.loadJogos).toHaveBeenCalledOnce();
-    expect(currentGameService.reconcileSelection).toHaveBeenCalledOnce();
-    expect(result).toBe(true);
+    it('administrador abre jogo de que não participa, sem trocar o atual', async () => {
+      const u: UserInfo = { ...usuario('JOGADOR', [2, 'APROVADO']), tipoUsuario: 'ADMIN' };
+      expect(await executar(u, [jogo(2)], 2, undefined, u, rota(1))).toBe(true);
+      expect(TestBed.inject(CurrentGameService).currentGameId()).toBe(2);
+    });
   });
 
-  it('deve redirecionar para /mestre/jogos quando nao houver jogo atual valido', async () => {
-    const currentGameService = createCurrentGameServiceMock(false);
+  it('tela com `semJogo` abre sem jogo atual', async () => {
+    const rota = { data: {}, firstChild: { data: { semJogo: true } } };
+    const u = usuario('MESTRE');
 
-    const { result, jogoBusinessService } = await executeGuard({ currentGameService });
+    expect(await executar(u, [], undefined, undefined, u, rota)).toBe(true);
+  });
 
-    expect(jogoBusinessService.loadJogos).toHaveBeenCalledOnce();
-    expect(currentGameService.reconcileSelection).toHaveBeenCalledOnce();
-    expect(result).toBeInstanceOf(UrlTree);
-    expect((result as UrlTree).toString()).toBe('/mestre/jogos');
+  it('erro ao carregar os jogos: leva à lista de jogos do papel, sem quebrar a navegação', async () => {
+    const erro = new HttpErrorResponse({ status: 500 });
+    expect(await executar(usuario('JOGADOR', [1, 'APROVADO']), [], 1, erro)).toBe('/jogador/jogos');
+  });
+
+  it('erro 401: só cancela, quem leva ao login é o interceptor', async () => {
+    const erro = new HttpErrorResponse({ status: 401 });
+    expect(await executar(usuario('JOGADOR', [1, 'APROVADO']), [], 1, erro)).toBe(false);
   });
 });
