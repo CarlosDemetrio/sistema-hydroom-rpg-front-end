@@ -1,8 +1,10 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { tap } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { FieldsetModule } from 'primeng/fieldset';
 import { CardModule } from 'primeng/card';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -10,7 +12,6 @@ import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { TextareaModule } from 'primeng/textarea';
-import { TooltipModule } from 'primeng/tooltip';
 
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
 import {
@@ -21,11 +22,20 @@ import { TipoAptidao } from '@core/models';
 import { TipoAptidaoConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import {
+  DIALOGO_SIMPLES,
+  ESTILOS_FORMULARIO,
+  erroDoCampo,
+  focar,
+} from '../atributos-config/formulario-config';
 
 @Component({
   selector: 'app-tipos-aptidao-config',
   standalone: true,
   imports: [
+    AjudaComponent,
+    FieldsetModule,
     ReactiveFormsModule,
     ButtonModule,
     CardModule,
@@ -35,10 +45,10 @@ import { uniqueNameValidator } from '@shared/validators/config-validators';
     InputNumberModule,
     InputTextModule,
     TextareaModule,
-    TooltipModule,
     BaseConfigTableComponent,
   ],
   providers: [ConfirmationService],
+  styles: ESTILOS_FORMULARIO,
   template: `
     <p-card class="card-rpg card-rpg--accented">
 
@@ -61,8 +71,9 @@ import { uniqueNameValidator } from '@shared/validators/config-validators';
 
       <app-base-config-table
         [titulo]="'Tipos de Aptidão'"
-        [subtitulo]="'Categorias para agrupar as aptidões (ex: Física, Mental)'"
+        [subtitulo]="'Grupos que organizam as aptidões na ficha. Cadastre os tipos antes das aptidões.'"
         [labelNovo]="'Novo Tipo'"
+        ajuda="config.tipoAptidao.tela"
         [items]="filteredItems()"
         [loading]="loading()"
         [columns]="columns"
@@ -84,30 +95,20 @@ import { uniqueNameValidator } from '@shared/validators/config-validators';
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
-      [style]="{ width: '30rem', maxWidth: '95vw' }"
+      [style]="estiloDialogo"
     >
       <form [formGroup]="form" (ngSubmit)="save()">
-        <div class="flex flex-column gap-4 p-2">
-
-          <div class="flex align-items-center gap-3 p-3 border-round surface-100">
-            <i class="pi pi-info-circle text-primary"></i>
-            <small class="text-color-secondary">
-              Os tipos de aptidão agrupam as aptidões por categoria.
-              Ex: o tipo "Física" engloba Atletismo, Acrobacia, Furtividade, etc.
-            </small>
-          </div>
+        <button type="submit" hidden aria-hidden="true"></button>
+        <div class="flex flex-column gap-4">
 
           <div class="flex flex-column gap-2">
-            <label for="nome" class="font-semibold">Nome <span class="text-red-400">*</span></label>
+            <label for="nome" class="font-semibold">Nome <span class="obrigatorio">*</span></label>
             <input
               pInputText id="nome" formControlName="nome" placeholder="Ex: Física"
               [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
             />
-            @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
-              <small class="text-red-400">
-                @if (form.get('nome')?.errors?.['required']) { Campo obrigatório }
-                @if (form.get('nome')?.errors?.['uniqueName']) { Este nome já está em uso }
-              </small>
+            @if (erro('nome', 'o nome'); as mensagem) {
+              <small id="nome-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
@@ -117,18 +118,42 @@ import { uniqueNameValidator } from '@shared/validators/config-validators';
               placeholder="Descreva o tipo de aptidão e quais aptidões ele engloba..."></textarea>
           </div>
 
-          <div class="flex flex-column gap-2">
-            <label for="ordemExibicao" class="font-semibold">Ordem de Exibição</label>
-            <p-input-number inputId="ordemExibicao" formControlName="ordemExibicao" [showButtons]="true" [min]="1" />
-          </div>
+          <p-fieldset legend="Mais opções" [toggleable]="true" [collapsed]="true">
+            <div class="flex flex-column gap-2">
+              <div class="flex align-items-center gap-1">
+                <label for="ordemExibicao" class="font-semibold">Ordem de exibição</label>
+                <app-ajuda chave="config.ordemExibicao" />
+              </div>
+              <p-input-number inputId="ordemExibicao" formControlName="ordemExibicao" [showButtons]="true" [min]="1" />
+            </div>
+          </p-fieldset>
 
-        </div>
-
-        <div class="flex justify-content-end gap-2 mt-5 pt-4 border-top-1 surface-border">
-          <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button" (onClick)="closeDrawer()" />
-          <p-button [label]="editMode() ? 'Salvar Alterações' : 'Criar Tipo'" icon="pi pi-check" type="submit" />
         </div>
       </form>
+
+      <ng-template #footer>
+        <div class="flex flex-column gap-2 w-full">
+          <div class="flex flex-column-reverse sm:flex-row justify-content-end gap-2">
+          <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button" (onClick)="closeDrawer()" />
+          @if (!editMode()) {
+            <p-button
+              label="Salvar e criar outro"
+              severity="secondary"
+              type="button"
+              [loading]="salvando()"
+              (onClick)="save(true)"
+            />
+          }
+          <p-button
+            label="Salvar"
+            icon="pi pi-check"
+            type="button"
+            [loading]="salvando()"
+            (onClick)="save()"
+          />
+          </div>
+        </div>
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog />
@@ -142,17 +167,43 @@ export class TiposAptidaoConfigComponent extends BaseConfigComponent<TipoAptidao
   protected drawerVisible = signal(false);
   protected loading = signal(false);
   protected searchQuery = signal('');
+  protected salvando = signal(false);
+  protected readonly estiloDialogo = DIALOGO_SIMPLES;
 
   readonly columns: ConfigTableColumn[] = [
-    { field: 'ordemExibicao', header: 'Ordem', width: '5rem' },
-    { field: 'nome',          header: 'Nome' },
-    { field: 'descricao',     header: 'Descrição' },
+    { field: 'nome',   header: 'Nome' },
+    { field: 'resumo', header: 'Aptidões', width: '12rem' },
   ];
+
+  /** Aptidões por tipo; `null` enquanto não carregou, para não mostrar um zero falso */
+  private porTipo = signal<Map<number, number> | null>(null);
+
+  protected override dadosDeApoio(jogoId: number) {
+    return this.configApi.listAptidoes(jogoId).pipe(
+      tap((aptidoes) => {
+        const mapa = new Map<number, number>();
+        for (const a of aptidoes) mapa.set(a.tipoAptidaoId, (mapa.get(a.tipoAptidaoId) ?? 0) + 1);
+        this.porTipo.set(mapa);
+      }),
+    );
+  }
+
+  protected override limparDadosDeApoio(): void {
+    this.porTipo.set(null);
+  }
+
+  private quantidade(tipoId: number): string | null {
+    const total = this.porTipo()?.get(tipoId) ?? (this.porTipo() ? 0 : null);
+    if (total === null) return null;
+    if (total === 0) return 'Nenhuma aptidão';
+    return total === 1 ? '1 aptidão' : `${total} aptidões`;
+  }
 
   protected filteredItems = computed(() => {
     const q = this.searchQuery().toLowerCase().trim();
-    if (!q) return this.items();
-    return this.items().filter((t) => t.nome?.toLowerCase().includes(q) || (t.descricao ?? '').toLowerCase().includes(q));
+    const linhas = this.items().map((t) => ({ ...t, resumo: this.quantidade(t.id) }));
+    if (!q) return linhas;
+    return linhas.filter((t) => t.nome?.toLowerCase().includes(q) || (t.descricao ?? '').toLowerCase().includes(q));
   });
 
   protected getEntityName(): string { return 'Tipo de Aptidão'; }
@@ -189,25 +240,48 @@ export class TiposAptidaoConfigComponent extends BaseConfigComponent<TipoAptidao
     }
   }
 
-  override save(): void {
-    if (this.form.invalid) { super.save(); return; }
+  override save(criarOutro = false): void {
+    if (this.form.invalid) {
+      super.save();
+      return;
+    }
     const data = this.form.value;
-    const op$ = this.editMode() ? this.service.updateItem(this.currentEditId()!, data) : this.service.createItem(data);
-    this.loading.set(true);
-    op$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    const operation$ = this.editMode()
+      ? this.service.updateItem(this.currentEditId()!, data)
+      : this.service.createItem(data);
+
+    this.salvando.set(true);
+    operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
+        this.salvando.set(false);
         this.toastService.success(`Tipo de Aptidão ${this.editMode() ? 'atualizado' : 'criado'} com sucesso`, 'Sucesso');
-        this.closeDrawer();
+        if (criarOutro) {
+          const ordem = data.ordemExibicao;
+          this.openDrawer();
+          this.form.patchValue({ ordemExibicao: ordem ? ordem + 1 : null });
+          focar('nome');
+        } else {
+          this.closeDrawer();
+        }
         this.loadData();
-        this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: () => this.salvando.set(false),
     });
+  }
+
+  protected erro(campo: string, nome: string): string | null {
+    return erroDoCampo(this.form.get(campo), nome);
+  }
+
+  private avisoDeExclusao(id: number): string {
+    const total = this.porTipo()?.get(id);
+    const uso = total ? ` Ele agrupa ${this.quantidade(id)}.` : '';
+    return `Excluir este Tipo de Aptidão?${uso} Só é possível excluir um tipo sem aptidões ligadas a ele.`;
   }
 
   override confirmDelete(id: number): void {
     this.confirmationService.confirm({
-      message: 'Tem certeza que deseja excluir este Tipo de Aptidão? As aptidões vinculadas ficarão sem tipo.',
+      message: this.avisoDeExclusao(id),
       header: 'Confirmar Exclusão',
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Sim, excluir',
@@ -223,8 +297,15 @@ export class TiposAptidaoConfigComponent extends BaseConfigComponent<TipoAptidao
     this.configApi.reordenarTiposAptidao(jogoId, { itens: payload.map((p) => ({ id: p.itemId, ordemExibicao: p.novaOrdem })) })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.toastService.success('Ordem salva com sucesso.', 'Reordenação'),
-        error: () => this.toastService.error('Erro ao salvar a ordem.', 'Reordenação'),
+        next: () => {
+          this.toastService.success('Ordem salva com sucesso.', 'Reordenação');
+          this.loadData();
+        },
+        // O título "Reordenação" é o sinal para a tabela voltar à ordem anterior
+        error: () => {
+          this.toastService.error('Erro ao salvar a ordem.', 'Reordenação');
+          this.loadData();
+        },
       });
   }
 }
