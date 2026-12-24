@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ToolbarModule } from 'primeng/toolbar';
 import { ButtonModule } from 'primeng/button';
 import { AvatarModule } from 'primeng/avatar';
+import { BadgeModule } from 'primeng/badge';
 import { MenuModule } from 'primeng/menu';
 import { Select, SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
@@ -31,6 +32,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
     ToolbarModule,
     ButtonModule,
     AvatarModule,
+    BadgeModule,
     MenuModule,
     SelectModule,
     TagModule,
@@ -143,10 +145,10 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
               <!-- Administrador atuando dentro de um jogo -->
               @if (contextService.isAdminInAlternateContext()) {
                 <span
-                  class="absolute top-0 right-0 border-circle bg-red-600 text-white text-xs font-bold flex align-items-center justify-content-center"
-                  style="width: 1.25rem; height: 1.25rem; font-size: 0.55rem; transform: translate(30%, -30%);"
+                  class="absolute top-0 right-0"
+                  style="transform: translate(30%, -30%);"
                   title="Administrador em contexto alternativo"
-                >ADM</span>
+                ><p-badge value="ADM" severity="secondary" /></span>
               }
             </span>
           </button>

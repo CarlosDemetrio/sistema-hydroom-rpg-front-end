@@ -619,6 +619,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Fechar e descartar',
       rejectLabel: 'Voltar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.closeDrawer(),
     });
   }
@@ -860,6 +861,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, remover',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => {
         const classeId = this.selectedClasse()?.id;
         if (!classeId) return;
@@ -910,6 +912,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, remover',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => {
         const classeId = this.selectedClasse()?.id;
         if (!classeId) return;
@@ -936,6 +939,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, remover',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept,
     });
   }
@@ -960,6 +964,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, excluir',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.delete(id),
     });
   }

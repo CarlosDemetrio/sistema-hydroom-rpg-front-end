@@ -31,7 +31,8 @@ describe('AdminLayoutComponent', () => {
 
     const faixa = screen.getByRole('banner', { name: 'Área de administração' });
     expect(faixa.textContent).toContain('Painel de Administração');
-    expect(faixa.textContent).toContain('ADMIN');
+    // sem a segunda etiqueta: o topo já diz que é administrador
+    expect(faixa.querySelector('p-tag')).toBeNull();
   });
 
   it.each([[true, 'Voltar ao jogo'], [false, 'Ver jogos']])(
