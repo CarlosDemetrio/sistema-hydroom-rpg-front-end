@@ -69,6 +69,9 @@ interface Cenario {
   mestre?: boolean;
   carga?: () => Observable<VantagemDisponivel[]>;
   compra?: () => Observable<FichaVantagemResponse>;
+  npc?: boolean;
+  /** Saldo que o próprio passo lê; o padrão é o mesmo que o pai passou */
+  saldoDoResumo?: number;
 }
 
 async function montar(cenario: Cenario = {}) {
@@ -82,8 +85,13 @@ async function montar(cenario: Cenario = {}) {
     listarVantagensDisponiveis: vi.fn(cenario.carga ?? (() => of(disponiveis))),
     comprarVantagem: vi.fn(cenario.compra ?? (() => of(comprada(1, 'Combate Ofensivo')))),
     aumentarNivelVantagem: vi.fn(() => of(comprada(1, 'Combate Ofensivo', { nivelAtual: 2 }))),
+    getFicha: vi.fn(() => of({ isNpc: cenario.npc ?? false })),
     getFichaResumo: vi.fn(() => of({ pontosVantagemDisponiveis: 2 })),
   };
+  // A primeira leitura é a da carga; as seguintes, depois da compra
+  fichasApi.getFichaResumo.mockReturnValueOnce(
+    of({ pontosVantagemDisponiveis: cenario.saldoDoResumo ?? cenario.saldo ?? 6 }),
+  );
   const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
 
   const resultado = await render(StepVantagensComponent, {
@@ -208,6 +216,7 @@ describe('StepVantagensComponent', () => {
 
   it('na recusa o saldo volta, o item continua e o componente não repete o toast', async () => {
     const t = await montar({ compra: () => throwError(() => ({ status: 422, error: { message: 'Pontos insuficientes' } })) });
+    t.fichasApi.getFichaResumo.mockReturnValue(of({ pontosVantagemDisponiveis: 6 }));
 
     await t.clicar('Comprar Combate Ofensivo');
     await t.aceitar();
@@ -371,15 +380,79 @@ describe('StepVantagensComponent', () => {
     expect(t.texto()).not.toContain('Combate Ofensivo');
   });
 
-  it('NPC compra além do saldo: a tela não fala em falta de pontos', async () => {
-    const t = await montar({ saldo: 0, disponiveis: [disponivel(1, { custoProximoNivel: 4 })] });
+  it('NPC compra além do saldo: sem falar em falta de pontos nem em sugerido', async () => {
+    const t = await montar({ npc: true, saldo: 0, disponiveis: [disponivel(1, { custoProximoNivel: 4 })] });
 
-    expect(t.texto()).toContain('Gastos: 0 (sugerido: 0)');
+    expect(t.texto()).toContain('NPC não tem limite de pontos. Gastos: 0 pontos.');
+    expect(t.texto()).not.toContain('sugerido');
     expect(t.texto()).not.toContain('Você não tem pontos de vantagem agora.');
 
     await t.clicar('Comprar Combate Ofensivo');
 
     expect(t.confirmacoes[0].message).toContain('NPC não tem limite de pontos.');
+  });
+
+  it('jogador com o resumo do assistente atrasado não vira NPC', async () => {
+    const t = await montar({ saldo: 0, saldoDoResumo: 6 });
+
+    expect(t.texto()).not.toContain('NPC');
+    expect(t.texto()).toContain('Restam 6 de 6 pontos');
+  });
+
+  it('o Insólitus dado pelo Mestre aparece em "Minhas", sem botão de subir', async () => {
+    const t = await montar({
+      configs: [config(1, 'Dom Divino', { tipoVantagem: 'INSOLITUS' }), config(2, 'Ataque Poderoso')],
+      compradas: [comprada(1, 'Dom Divino', { origem: 'MESTRE', custoPago: 0 })],
+      disponiveis: [disponivel(1, { nivelAtual: 1 }), disponivel(2)],
+    });
+
+    expect(t.texto()).toMatch(/Posso comprar ?1/);
+    expect(t.texto()).toMatch(/Ainda não ?0/);
+    await t.clicar(/Minhas/);
+
+    expect(t.texto()).toContain('Dom Divino');
+    expect(t.texto()).toContain('Dado pelo Mestre');
+    expect(screen.queryByRole('button', { name: 'Subir Dom Divino de nível' })).toBeNull();
+  });
+
+  it('a busca não liga para acento', async () => {
+    const t = await montar({
+      configs: [config(1, 'Força Bruta'), config(2, 'Ataque Poderoso')],
+      disponiveis: [disponivel(1), disponivel(2)],
+    });
+
+    fireEvent.input(screen.getByRole('textbox', { name: 'Buscar vantagem' }), { target: { value: 'forca' } });
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Força Bruta');
+    expect(t.texto()).not.toContain('Ataque Poderoso');
+  });
+
+  it('na recusa, vale o saldo que o servidor tem agora, e o assistente é avisado', async () => {
+    const t = await montar({ compra: () => throwError(() => ({ status: 422 })) });
+    t.fichasApi.getFichaResumo.mockReturnValue(of({ pontosVantagemDisponiveis: 1 }));
+
+    await t.clicar('Comprar Combate Ofensivo');
+    await t.aceitar();
+
+    expect(t.texto()).toContain('Resta 1 de');
+    expect(t.emitido).toHaveBeenCalledWith(1);
+  });
+
+  it('se a lista não recarregar, não deixa comprar com custo antigo e oferece tentar de novo', async () => {
+    const t = await montar();
+    t.fichasApi.listarVantagensDisponiveis.mockReturnValueOnce(throwError(() => new Error('rede')));
+
+    await t.clicar('Comprar Combate Ofensivo');
+    await t.aceitar();
+
+    expect(t.texto()).toContain('Não foi possível atualizar a lista de vantagens.');
+    expect(screen.queryByRole('button', { name: 'Comprar Combate Ofensivo' })).toBeNull();
+
+    await t.clicar('Tentar novamente');
+
+    expect(t.texto()).not.toContain('Não foi possível atualizar');
+    expect(screen.getByRole('button', { name: 'Comprar Combate Ofensivo' })).toBeTruthy();
   });
 
   it('também compra pelo diálogo de detalhes, que fecha antes de confirmar', async () => {

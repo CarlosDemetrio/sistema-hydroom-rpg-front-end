@@ -34,6 +34,7 @@ import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { BarraSaldoComponent } from '@shared/components/barra-saldo/barra-saldo.component';
+import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 
 type Aba = 'comprar' | 'aindaNao' | 'minhas';
 
@@ -140,12 +141,16 @@ const ORIGENS: Record<string, string> = {
           <a pButton routerLink="/mestre/config/vantagens" class="justify-content-center">Criar vantagens</a>
         }
       } @else {
-        <app-barra-saldo
-          rotulo="Pontos de vantagem"
-          [restantes]="saldo()"
-          [total]="totalDePontos()"
-          [semLimite]="semLimite()"
-        />
+        @if (semLimite()) {
+          <p class="m-0 font-semibold" role="status">NPC não tem limite de pontos. Gastos: {{ pontosGastosNoTotal() }}.</p>
+        } @else {
+          <app-barra-saldo rotulo="Pontos de vantagem" [restantes]="saldo()" [total]="totalDePontos()" />
+        }
+
+        @if (desatualizado()) {
+          <p-message severity="warn">Não foi possível atualizar a lista de vantagens.</p-message>
+          <p-button label="Tentar novamente" icon="pi pi-refresh" [fluid]="true" (onClick)="carregar()" />
+        }
 
         <p-selectbutton
           [options]="abas()"
@@ -439,6 +444,9 @@ export class StepVantagensComponent implements OnInit {
   private readonly saldoConfirmado = linkedSignal(() => this.pontosDisponiveis());
   /** Custo da compra em andamento, descontado já no toque */
   private readonly pendente = signal(0);
+  private readonly npc = signal(false);
+  /** A recarga depois da compra falhou: os custos na tela podem ser os antigos */
+  protected readonly desatualizado = signal(false);
 
   protected readonly saldo = computed(() => this.saldoConfirmado() - this.pendente());
 
@@ -448,22 +456,19 @@ export class StepVantagensComponent implements OnInit {
 
   protected readonly totalDePontos = computed(() => this.saldoConfirmado() + this.gastos());
 
-  /** O servidor só libera acima do saldo quando a ficha não tem limite (NPC) */
-  protected readonly semLimite = computed(
-    () =>
-      this.saldoConfirmado() < 0 ||
-      (this.emAndamento() === null &&
-        this.disponiveis().some((d) => d.podeComprar && (d.custoProximoNivel ?? 0) > this.saldoConfirmado())),
-  );
+  /** NPC: o saldo só informa, o servidor deixa comprar além dele */
+  protected readonly semLimite = computed(() => this.npc());
+
+  protected readonly pontosGastosNoTotal = computed(() => pontos(this.gastos()));
 
   protected readonly isMestre = computed(() => this.authService.isMestre());
 
-  /** Todas as vantagens do jogo, menos Insólitus (só o Mestre concede) */
+  /** As vantagens do jogo; Insólitus só quando o Mestre já deu */
   protected readonly itens = computed<Item[]>(() => {
     const situacoes = new Map(this.disponiveis().map((d) => [d.vantagemConfigId, d]));
     const minhas = new Map(this.compradas().map((v) => [v.vantagemConfigId, v]));
     return this.configs()
-      .filter((c) => c.tipoVantagem !== 'INSOLITUS')
+      .filter((c) => c.tipoVantagem !== 'INSOLITUS' || minhas.has(c.id))
       .map((c) => ({
         id: c.id,
         nome: c.nome,
@@ -523,6 +528,7 @@ export class StepVantagensComponent implements OnInit {
     if (this.filtrando()) return 'Nenhuma vantagem encontrada com essa busca.';
     if (this.aba() === 'minhas') return 'Você ainda não tem vantagens.';
     if (this.aba() === 'aindaNao') return 'Não há vantagens bloqueadas para este personagem.';
+    if (this.semLimite()) return "Nada para comprar agora. Veja em 'Ainda não' o que falta.";
     return `Nada para comprar com ${pontos(Math.max(0, this.saldo()))}. Veja em 'Ainda não' o que falta.`;
   });
 
@@ -533,15 +539,21 @@ export class StepVantagensComponent implements OnInit {
   protected carregar(): void {
     this.carregando.set(true);
     this.falhou.set(false);
+    this.desatualizado.set(false);
 
     forkJoin({
       configs: this.configApi.listVantagens(this.jogoId()),
       compradas: this.fichasApi.listVantagens(this.fichaId()),
       disponiveis: this.fichasApi.listarVantagensDisponiveis(this.fichaId()),
+      ficha: this.fichasApi.getFicha(this.fichaId()),
+      // Sem o resumo vale o saldo que o pai passou
+      resumo: this.fichasApi.getFichaResumo(this.fichaId()).pipe(catchError(() => of(null))),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ configs, compradas, disponiveis }) => {
+        next: ({ configs, compradas, disponiveis, ficha, resumo }) => {
+          this.npc.set(ficha.isNpc);
+          if (resumo) this.saldoConfirmado.set(resumo.pontosVantagemDisponiveis);
           this.configs.set(configs);
           this.compradas.set(compradas);
           this.disponiveis.set(disponiveis);
@@ -593,6 +605,7 @@ export class StepVantagensComponent implements OnInit {
   }
 
   protected origem(item: Item): string | null {
+    if (item.config.tipoVantagem === 'INSOLITUS') return 'Dado pelo Mestre';
     return ORIGENS[item.minha?.origem ?? ''] ?? null;
   }
 
@@ -609,6 +622,7 @@ export class StepVantagensComponent implements OnInit {
   }
 
   protected podeAgir(item: Item): boolean {
+    if (this.desatualizado() || item.config.tipoVantagem === 'INSOLITUS') return false;
     return item.situacao?.podeComprar === true;
   }
 
@@ -702,8 +716,10 @@ export class StepVantagensComponent implements OnInit {
       .subscribe(({ compradas, disponiveis, resumo }) => {
         if (compradas) this.compradas.set(compradas);
         if (disponiveis) this.disponiveis.set(disponiveis);
-        if (saldoEsperado !== null) {
-          const saldo = resumo?.pontosVantagemDisponiveis ?? saldoEsperado;
+        this.desatualizado.set(!compradas || !disponiveis);
+        // Na recusa não há saldo esperado: vale o que o servidor disser
+        const saldo = resumo?.pontosVantagemDisponiveis ?? saldoEsperado;
+        if (saldo !== null) {
           this.saldoConfirmado.set(saldo);
           this.pendente.set(0);
           this.pontosAtualizados.emit(saldo);
@@ -714,12 +730,12 @@ export class StepVantagensComponent implements OnInit {
   }
 
   private filtrados(itens: Item[]): Item[] {
-    const termo = this.busca().trim().toLocaleLowerCase('pt-BR');
+    const termo = semAcento(this.busca().trim());
     const categoria = this.categoria();
     return itens.filter(
       (i) =>
         (categoria === TODAS || i.categoria === categoria) &&
-        (!termo || i.nome.toLocaleLowerCase('pt-BR').includes(termo)),
+        (!termo || semAcento(i.nome).includes(termo)),
     );
   }
 }
