@@ -43,6 +43,38 @@ describe('Tema Escama', () => {
     }
   });
 
+  it('etiqueta e selo: mesma cor por sentido, texto a 4,5:1 nos dois modos, e "info" é o neutro', () => {
+    const { tag, badge } = preset.components;
+    for (const esquema of ['light', 'dark']) {
+      const modo = tag.colorScheme[esquema];
+      expect(modo.info).toEqual(modo.secondary);
+      // primary e contrast ficam com o Aura; as cinco da paleta valem igual para etiqueta e selo
+      for (const sentido of ['secondary', 'info', 'warn', 'success', 'danger']) {
+        expect(badge.colorScheme[esquema][sentido]).toEqual(modo[sentido]);
+        expect(contraste(modo[sentido].background, modo[sentido].color)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('perigo só em texto e aviso "info" se leem nos dois modos', () => {
+    const { button, message } = preset.components;
+    const { light, dark } = preset.semantic.colorScheme;
+    for (const fundo of [light.surface[0], light.surface[100]]) {
+      expect(contraste(button.colorScheme.light.text.danger.color, fundo)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contraste(button.colorScheme.dark.text.danger.color, dark.surface[900])).toBeGreaterThanOrEqual(4.5);
+    for (const modo of ['light', 'dark']) {
+      const { background, color } = message.colorScheme[modo].info;
+      expect(contraste(background, color)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('a roda de carregando é de uma cor só', () => {
+    for (const modo of ['light', 'dark']) {
+      expect(new Set(Object.values(preset.components.progressspinner.colorScheme[modo].root))).toEqual(new Set(['{primary.color}']));
+    }
+  });
+
   it('a raiz é de 16 px e o styles.css não repete cor do tema', () => {
     const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
     expect(styles).toContain('font-size: 16px;');

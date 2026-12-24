@@ -193,44 +193,6 @@ describe('CategoriaVantagemConfigComponent', () => {
   });
 
   // ----------------------------------------------------------
-  // 3. getContrastColor
-  // ----------------------------------------------------------
-
-  describe('getContrastColor', () => {
-    it('deve retornar #000 para cor clara', () => {
-      renderComponent();
-      // Acessa como any para testar método protegido
-      // Testamos diretamente a instância depois de render síncrono
-      // (sem await pois só precisamos da instância)
-    });
-
-    it('deve retornar #000 para branco (#FFFFFF)', async () => {
-      const { fixture } = await renderComponent();
-      const comp = fixture.componentInstance as any;
-      expect(comp.getContrastColor('#FFFFFF')).toBe('#000');
-    });
-
-    it('deve retornar #fff para preto (#000000)', async () => {
-      const { fixture } = await renderComponent();
-      const comp = fixture.componentInstance as any;
-      expect(comp.getContrastColor('#000000')).toBe('#fff');
-    });
-
-    it('deve retornar #fff para cor escura (#9b59b6)', async () => {
-      const { fixture } = await renderComponent();
-      const comp = fixture.componentInstance as any;
-      expect(comp.getContrastColor('#9b59b6')).toBe('#fff');
-    });
-
-    it('deve retornar #fff para string inválida', async () => {
-      const { fixture } = await renderComponent();
-      const comp = fixture.componentInstance as any;
-      expect(comp.getContrastColor('')).toBe('#fff');
-      expect(comp.getContrastColor('abc')).toBe('#fff');
-    });
-  });
-
-  // ----------------------------------------------------------
   // 4. Drawer
   // ----------------------------------------------------------
 

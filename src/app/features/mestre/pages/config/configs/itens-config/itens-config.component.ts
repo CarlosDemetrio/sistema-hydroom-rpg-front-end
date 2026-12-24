@@ -759,7 +759,7 @@ interface SelectOption {
                   @for (req of requisitos(); track req.id) {
                     <div class="surface-100 flex justify-content-between align-items-center gap-2 p-3 border-round">
                       <div class="flex flex-wrap align-items-center gap-2">
-                        <p-tag [value]="getTipoRequisitoLabel(req.tipo)" severity="warn" />
+                        <p-tag [value]="getTipoRequisitoLabel(req.tipo)" severity="secondary" />
                         @if (req.alvo) {
                           <span class="font-semibold text-sm">{{ req.alvo }}</span>
                         }
