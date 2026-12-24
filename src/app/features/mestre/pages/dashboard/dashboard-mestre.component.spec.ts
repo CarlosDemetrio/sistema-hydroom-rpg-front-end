@@ -8,6 +8,7 @@ import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { DashboardMestreComponent } from './dashboard-mestre.component';
+import { PainelLeituraService } from './painel-leitura.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { JogosApiService } from '@core/services/api/jogos-api.service';
 import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
@@ -42,7 +43,48 @@ function resumo(id: number, extra: Partial<FichaResumo> = {}): FichaResumo {
   } as FichaResumo;
 }
 
-const erro = () => throwError(() => new Error('sem rede'));
+const erro = (status = 0) => throwError(() => ({ status }));
+
+/** Relógio de mão: o ciclo de 30 s e o "agora" andam quando o teste manda */
+function relogio() {
+  let agora = new Date(2026, 11, 24, 21, 14).getTime();
+  vi.spyOn(Date, 'now').mockImplementation(() => agora);
+  const original = window.setInterval.bind(window);
+  let ciclo: (() => void) | undefined;
+  vi.spyOn(window, 'setInterval').mockImplementation(((fn: () => void, ms?: number) => {
+    if (ms !== 30_000) return original(fn, ms);
+    ciclo = fn;
+    return 0;
+  }) as typeof window.setInterval);
+  return {
+    passar: (segundos: number) => (agora += segundos * 1000),
+    ciclo: () => {
+      agora += 30_000;
+      ciclo!();
+    },
+  };
+}
+
+/** Observador de tela falso: o teste diz o que está à vista */
+function observador() {
+  const alvos = new Map<Element, IntersectionObserverCallback>();
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(private readonly avisar: IntersectionObserverCallback) {}
+      observe(alvo: Element) {
+        alvos.set(alvo, this.avisar);
+      }
+      disconnect() {
+        for (const [alvo, avisar] of alvos) if (avisar === this.avisar) alvos.delete(alvo);
+      }
+    },
+  );
+  return (nome: string, visivel: boolean) => {
+    const [alvo, avisar] = [...alvos].find(([a]) => a.getAttribute('aria-label') === nome)!;
+    avisar([{ isIntersecting: visivel, target: alvo } as IntersectionObserverEntry], {} as IntersectionObserver);
+  };
+}
 
 interface Opcoes {
   fichas?: Ficha[];
@@ -100,6 +142,14 @@ async function montar(opcoes: Opcoes = {}) {
       { provide: JogosApiService, useValue: jogosApi },
       { provide: ProspeccaoApiService, useValue: prospeccaoApi },
       {
+        provide: PainelLeituraService,
+        useValue: {
+          ...fichasApi,
+          listParticipantes: jogosApi.listParticipantes,
+          listarPendentesJogo: prospeccaoApi.listarPendentesJogo,
+        },
+      },
+      {
         provide: CurrentGameService,
         useValue: {
           currentGameId: jogoId,
@@ -140,6 +190,7 @@ describe('DashboardMestreComponent', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('ao dar 100 XP à primeira de 2 fichas, só o resumo dela é relido e a linha mostra o novo nível', async () => {
@@ -319,25 +370,104 @@ describe('DashboardMestreComponent', () => {
   });
 
   it('relê a cada 30 s e no foco, nunca com a aba escondida', async () => {
-    vi.useFakeTimers();
-    const fichasApiVista = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-    const montagem = montar();
-    await vi.runOnlyPendingTimersAsync();
-    for (let i = 0; i < 6; i++) await vi.advanceTimersByTimeAsync(1);
-    const t = await montagem;
+    const r = relogio();
+    const aba = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const t = await montar();
     const leituras = () => t.fichasApi.listFichas.mock.calls.length;
-    const antes = leituras();
 
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(leituras()).toBe(antes + 1);
-
+    r.ciclo();
+    expect(leituras()).toBe(2);
+    r.passar(11);
     window.dispatchEvent(new Event('focus'));
-    expect(leituras()).toBe(antes + 2);
+    expect(leituras()).toBe(3);
 
-    fichasApiVista.mockReturnValue('hidden');
-    await vi.advanceTimersByTimeAsync(90_000);
+    aba.mockReturnValue('hidden');
+    r.ciclo();
     window.dispatchEvent(new Event('focus'));
-    expect(leituras()).toBe(antes + 2);
+    expect(leituras()).toBe(3);
+  });
+
+  it('foco repetido em menos de 10 s não relê', async () => {
+    const r = relogio();
+    const t = await montar();
+    const leituras = () => t.fichasApi.listFichas.mock.calls.length;
+
+    r.passar(9);
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(leituras()).toBe(1);
+
+    r.passar(1);
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(leituras()).toBe(2);
+  });
+
+  it('leitura de fundo que falha avisa na tela, mantém os dados e tenta no ciclo seguinte', async () => {
+    const r = relogio();
+    const t = await montar();
+    t.fichasApi.listFichas.mockReturnValueOnce(erro());
+
+    r.ciclo();
+    await t.assentar();
+    expect(screen.getByRole('status').textContent).toContain('Sem conexão, última leitura às 21:14');
+    expect(t.linha('Aria').textContent).toContain('14/18');
+
+    r.ciclo();
+    await t.assentar();
+    expect(screen.queryByText(/Sem conexão/)).toBeNull();
+  });
+
+  it('em 429 não insiste: espera o próximo ciclo', async () => {
+    const r = relogio();
+    const t = await montar();
+    const leituras = () => t.fichasApi.listFichas.mock.calls.length;
+    t.fichasApi.listFichas.mockReturnValueOnce(erro(429));
+
+    r.ciclo();
+    await t.assentar();
+    r.passar(15);
+    window.dispatchEvent(new Event('focus'));
+    expect(leituras()).toBe(2);
+    expect(screen.queryByText(/Sem conexão/)).toBeNull();
+
+    r.ciclo();
+    expect(leituras()).toBe(3);
+  });
+
+  it('só lê o detalhe de quem está à vista', async () => {
+    const r = relogio();
+    const aVista = observador();
+    const t = await montar();
+    expect(t.fichasApi.getFichaResumo).not.toHaveBeenCalled();
+
+    aVista('Aria', true);
+    await t.assentar();
+    r.ciclo();
+    await t.assentar();
+
+    expect(t.fichasApi.getFichaResumo.mock.calls).toEqual([[1], [1]]);
+    expect(t.fichasApi.getEstadoCombate.mock.calls).toEqual([[1], [1]]);
+
+    aVista('Aria', false);
+    aVista('Bruno', true);
+    t.fichasApi.getFichaResumo.mockClear();
+    r.ciclo();
+    await t.assentar();
+    expect(t.fichasApi.getFichaResumo).not.toHaveBeenCalledWith(1);
+  });
+
+  it('NPC recolhido de novo deixa de ser lido', async () => {
+    const r = relogio();
+    const t = await montar({ fichas: [ficha(1, 'Aria'), ficha(2, 'Ogro', { isNpc: true, jogadorId: null })] });
+    await t.tocar(/NPCs \(1\)/);
+    await t.tocar(/NPCs \(1\)/);
+    t.fichasApi.getFichaResumo.mockClear();
+
+    r.ciclo();
+    await t.assentar();
+
+    expect(t.fichasApi.getFichaResumo.mock.calls).toEqual([[1]]);
   });
 
   it('trocar de jogo recarrega o painel do jogo novo', async () => {

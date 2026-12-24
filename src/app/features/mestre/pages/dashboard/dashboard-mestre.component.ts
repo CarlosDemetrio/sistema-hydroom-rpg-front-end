@@ -20,7 +20,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
-import { catchError, firstValueFrom, Observable, of } from 'rxjs';
+import { firstValueFrom, Observable } from 'rxjs';
 
 import { Ficha, FichaEstadoCombate, FichaResumo, ProspeccaoUsoResponse } from '@core/models/ficha.model';
 import { Participante } from '@core/models/participante.model';
@@ -33,9 +33,13 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { LinhaVisivelDirective } from './linha-visivel.directive';
+import { PainelLeituraService } from './painel-leitura.service';
 
 /** Leitura do servidor enquanto não há o canal de tempo real */
 const INTERVALO = 30_000;
+/** Voltar o foco de novo antes disso não relê */
+const ENTRE_FOCOS = 10_000;
 const CHAVE_ULTIMO_XP = 'painel-ultimo-xp';
 
 interface Membro {
@@ -79,6 +83,7 @@ interface Grupo {
     AjudaComponent,
     BarraAcoesComponent,
     EmptyStateComponent,
+    LinhaVisivelDirective,
   ],
   styles: `
     .alvo {
@@ -155,6 +160,12 @@ interface Grupo {
         }
       </header>
 
+      @if (semConexao() && ultimaLeitura()) {
+        <p class="mt-0 mb-3" role="status" style="color: var(--app-perda, var(--p-red-500))">
+          <i class="pi pi-wifi mr-2" aria-hidden="true"></i>Sem conexão, última leitura às {{ ultimaLeitura() }}
+        </p>
+      }
+
       @if (!jogoId()) {
         <app-empty-state
           icon="pi pi-book"
@@ -179,16 +190,11 @@ interface Grupo {
         </div>
       } @else {
         <div class="grid">
-          @if (temPedidos() || erroPedidos()) {
+          @if (temPedidos()) {
             <section class="col-12 lg:col-4 lg:flex-order-2" aria-label="Esperando você">
               <div class="titulo flex align-items-center">
                 <h2 class="text-2xl font-semibold m-0">Esperando você ({{ totalPedidos() }})</h2>
               </div>
-              @if (erroPedidos()) {
-                <p class="m-0" role="alert" style="color: var(--app-perda, var(--p-red-500))">
-                  Não foi possível conferir todos os pedidos. Toque em atualizar.
-                </p>
-              }
               <ul class="list-none p-0 m-0">
                 @for (pedido of entradas(); track pedido.id) {
                   <li class="flex flex-wrap align-items-center gap-2 py-2 border-bottom-1 surface-border">
@@ -242,7 +248,7 @@ interface Grupo {
 
           <section
             class="col-12 lg:flex-order-1"
-            [class.lg:col-8]="temPedidos() || erroPedidos()"
+            [class.lg:col-8]="temPedidos()"
             aria-label="Personagens"
           >
             <div class="titulo flex align-items-center gap-3">
@@ -302,6 +308,7 @@ interface Grupo {
       <li
         class="flex flex-wrap lg:flex-nowrap align-items-center gap-2 lg:gap-3 py-2 border-bottom-1 surface-border"
         [attr.aria-label]="ficha.nome"
+        (appLinhaVisivel)="aVista(ficha.id, $event)"
       >
         <div class="identidade flex flex-1 align-items-center gap-2 min-w-0">
           @if (podeReceber) {
@@ -374,7 +381,7 @@ interface Grupo {
                   [text]="true"
                   [ariaLabel]="'Tentar de novo ' + ficha.nome"
                   [style]="{ 'min-height': '44px' }"
-                  (onClick)="lerLinha(ficha.id)"
+                  (onClick)="tentarLinha(ficha.id)"
                 />
               </div>
             }
@@ -484,6 +491,7 @@ interface Grupo {
   `,
 })
 export class DashboardMestreComponent {
+  private readonly leitura = inject(PainelLeituraService);
   private readonly fichasApi = inject(FichasApiService);
   private readonly jogosApi = inject(JogosApiService);
   private readonly prospeccaoApi = inject(ProspeccaoApiService);
@@ -498,7 +506,8 @@ export class DashboardMestreComponent {
   protected readonly carregando = signal(false);
   protected readonly atualizando = signal(false);
   protected readonly erro = signal(false);
-  protected readonly erroPedidos = signal(false);
+  protected readonly semConexao = signal(false);
+  protected readonly ultimaLeitura = signal('');
   protected readonly pronto = computed(() => !this.carregando() && !this.erro());
 
   protected readonly fichas = signal<Ficha[]>([]);
@@ -564,6 +573,14 @@ export class DashboardMestreComponent {
   private epoca = 0;
   /** Última leitura pedida por ficha: resposta atrasada não passa por cima */
   private readonly leituras = new Map<number, number>();
+  /** Fichas à vista: só delas se lê o detalhe */
+  private readonly visiveis = new Set<number>();
+  private readonly lidaEm = new Map<number, number>();
+  private ultimoCiclo = 0;
+  private ciclo = 0;
+  private cicloComFalha = 0;
+  /** O servidor respondeu 429: nada de novo até o próximo ciclo */
+  private esperando = false;
 
   constructor() {
     effect(() => {
@@ -571,17 +588,23 @@ export class DashboardMestreComponent {
       untracked(() => this.trocarDeJogo(jogoId));
     });
 
-    const reler = () => {
-      if (document.visibilityState === 'visible') this.atualizar();
+    const visivel = () => document.visibilityState === 'visible';
+    const noRelogio = () => {
+      if (!visivel()) return;
+      this.esperando = false;
+      this.atualizar(false);
     };
-    const relogio = setInterval(reler, INTERVALO);
-    document.addEventListener('visibilitychange', reler);
-    window.addEventListener('focus', reler);
+    const noFoco = () => {
+      if (visivel() && !this.esperando && Date.now() - this.ultimoCiclo >= ENTRE_FOCOS) this.atualizar(false);
+    };
+    const relogio = setInterval(noRelogio, INTERVALO);
+    document.addEventListener('visibilitychange', noFoco);
+    window.addEventListener('focus', noFoco);
     inject(DestroyRef).onDestroy(() => {
       this.epoca++;
       clearInterval(relogio);
-      document.removeEventListener('visibilitychange', reler);
-      window.removeEventListener('focus', reler);
+      document.removeEventListener('visibilitychange', noFoco);
+      window.removeEventListener('focus', noFoco);
     });
   }
 
@@ -604,88 +627,110 @@ export class DashboardMestreComponent {
     this.dialogoAberto.set(false);
     this.enviando.set(null);
     this.erro.set(false);
-    this.erroPedidos.set(false);
+    this.semConexao.set(false);
+    this.ultimaLeitura.set('');
+    this.visiveis.clear();
+    this.lidaEm.clear();
+    this.esperando = false;
     this.atualizando.set(false);
     this.carregando.set(jogoId !== null);
     this.confirmacao.close();
     this.atualizar();
   }
 
-  protected atualizar(): void {
+  /** `pedida`: o Mestre tocou em atualizar. Sem isso é leitura de fundo. */
+  protected atualizar(pedida = true): void {
     const jogoId = this.jogoId();
     if (!jogoId || this.atualizando()) return;
 
     const epoca = this.epoca;
+    const ciclo = ++this.ciclo;
+    this.ultimoCiclo = Date.now();
+    if (pedida) this.esperando = false;
     this.atualizando.set(true);
-    if (this.erro()) {
+    // Na tela de erro, a tentativa de fundo não troca a mensagem por esqueleto
+    if (this.erro() && pedida) {
       this.erro.set(false);
       this.carregando.set(true);
     }
 
-    let falhouPedido = false;
-    let faltam = 2;
-    const pedidoLido = () => {
-      if (--faltam === 0) this.erroPedidos.set(falhouPedido);
-    };
-    const ouNada = <T>(origem: Observable<T>) =>
-      origem.pipe(
-        catchError(() => {
-          falhouPedido = true;
-          return of(null);
-        }),
-      );
-
-    ouNada(this.jogosApi.listParticipantes(jogoId)).subscribe((lista) => {
-      if (epoca !== this.epoca) return;
-      if (lista) this.participantes.set(lista);
-      pedidoLido();
+    this.leitura.listParticipantes(jogoId).subscribe({
+      next: (lista) => {
+        if (epoca === this.epoca) this.participantes.set(lista);
+      },
+      error: (erro) => this.falhouLeitura(erro, epoca),
     });
-    ouNada(this.prospeccaoApi.listarPendentesJogo(jogoId)).subscribe((lista) => {
-      if (epoca !== this.epoca) return;
-      if (lista) this.pendentes.set(lista);
-      pedidoLido();
+    this.leitura.listarPendentesJogo(jogoId).subscribe({
+      next: (lista) => {
+        if (epoca === this.epoca) this.pendentes.set(lista);
+      },
+      error: (erro) => this.falhouLeitura(erro, epoca),
     });
-
-    this.fichasApi.listFichas(jogoId).subscribe({
+    this.leitura.listFichas(jogoId).subscribe({
       next: (fichas) => {
         if (epoca !== this.epoca) return;
         this.fichas.set([...fichas].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
         const ativos = new Set(fichas.filter((f) => f.status === 'ATIVA').map((f) => f.id));
         this.selecionados.update((s) => new Set([...s].filter((id) => ativos.has(id))));
+        this.erro.set(false);
         this.carregando.set(false);
         this.atualizando.set(false);
-        this.emJogo().forEach((f) => this.lerLinha(f.id));
-        this.grupos()
-          .filter((g) => this.abertos().has(g.id))
-          .forEach((g) => g.fichas.forEach((f) => this.lerLinha(f.id)));
+        this.ultimaLeitura.set(new Date(Date.now()).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
+        if (this.cicloComFalha !== ciclo) this.semConexao.set(false);
+        const existem = new Set(fichas.map((f) => f.id));
+        this.visiveis.forEach((id) => existem.has(id) && this.lerLinha(id));
       },
-      error: () => {
+      error: (erro) => {
         if (epoca !== this.epoca) return;
+        this.falhouLeitura(erro, epoca);
         // Com o painel já na tela, a falha de uma releitura não apaga nada
-        this.erro.set(this.carregando());
+        this.erro.set(this.erro() || this.carregando());
         this.carregando.set(false);
         this.atualizando.set(false);
       },
     });
   }
 
+  private falhouLeitura(erro: { status?: number }, epoca: number): void {
+    if (epoca !== this.epoca) return;
+    if (erro.status === 429) {
+      this.esperando = true;
+    } else if (!erro.status || erro.status >= 500) {
+      this.cicloComFalha = this.ciclo;
+      this.semConexao.set(true);
+    }
+  }
+
+  protected aVista(fichaId: number, visivel: boolean): void {
+    if (!visivel) {
+      this.visiveis.delete(fichaId);
+      return;
+    }
+    this.visiveis.add(fichaId);
+    // Rolar para lá e para cá não relê o que acabou de ser lido
+    if (Date.now() - (this.lidaEm.get(fichaId) ?? -INTERVALO) >= INTERVALO) this.lerLinha(fichaId);
+  }
+
   protected lerLinha(fichaId: number): void {
+    if (this.esperando) return;
+    this.lidaEm.set(fichaId, Date.now());
     const leitura = this.novaLeitura(fichaId);
-    this.fichasApi.getFichaResumo(fichaId).subscribe({
+    const epoca = this.epoca;
+    this.leitura.getFichaResumo(fichaId).subscribe({
       next: (resumo) => {
         if (leitura()) this.mudarLinha(fichaId, { resumo, falhou: false });
       },
-      error: () => {
+      error: (erro) => {
+        this.falhouLeitura(erro, epoca);
         if (leitura()) this.mudarLinha(fichaId, { falhou: true });
       },
     });
-    const epoca = this.epoca;
-    this.fichasApi.getEstadoCombate(fichaId).subscribe({
+    this.leitura.getEstadoCombate(fichaId).subscribe({
       next: (estado) => {
         if (epoca === this.epoca) this.mudarLinha(fichaId, { membros: this.feridos(estado) });
       },
       // Sem o estado de combate a linha só fica sem as etiquetas
-      error: () => undefined,
+      error: (erro) => this.falhouLeitura(erro, epoca),
     });
   }
 
@@ -708,6 +753,11 @@ export class DashboardMestreComponent {
         texto: m.perdido ? `Perdido: ${m.nome}` : `${m.nome} ${m.vidaRestante}/${m.vida}`,
         perdido: !!m.perdido,
       }));
+  }
+
+  protected tentarLinha(fichaId: number): void {
+    this.esperando = false;
+    this.lerLinha(fichaId);
   }
 
   protected porcentagem(atual: number, total: number): number {
@@ -737,7 +787,6 @@ export class DashboardMestreComponent {
       else novo.delete(grupo.id);
       return novo;
     });
-    if (abrir) grupo.fichas.forEach((f) => this.lerLinha(f.id));
   }
 
   // ===== Pedidos =====
@@ -876,7 +925,7 @@ export class DashboardMestreComponent {
   private async reler(fichaId: number): Promise<FichaResumo | null> {
     const leitura = this.novaLeitura(fichaId);
     try {
-      const resumo = await firstValueFrom(this.fichasApi.getFichaResumo(fichaId));
+      const resumo = await firstValueFrom(this.leitura.getFichaResumo(fichaId));
       if (leitura()) this.mudarLinha(fichaId, { resumo, falhou: false });
       return resumo;
     } catch {
