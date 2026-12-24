@@ -45,20 +45,40 @@ export function reporMudancas<T extends object>(
   return { valor, repostos, conflito };
 }
 
-const CHAVE = 'CRIACAO_RASCUNHO';
+const PREFIXO = 'CRIACAO_RASCUNHO';
 
-export function lerRascunho<P>(): RascunhoCriacao<P> | null {
+/** Uma entrada por tela (jogo, NPC ou não, ficha): abrir uma não mexe no que a outra guardou */
+export type TelaDaCriacao = Pick<RascunhoCriacao, 'jogo' | 'npc' | 'fichaId'>;
+
+const chaveDe = ({ jogo, npc, fichaId }: TelaDaCriacao) =>
+  `${PREFIXO}:${jogo}:${npc}:${fichaId ?? 'nova'}`;
+
+export function lerRascunho<P>(tela: TelaDaCriacao): RascunhoCriacao<P> | null {
   try {
-    return JSON.parse(sessionStorage.getItem(CHAVE) ?? 'null');
+    return JSON.parse(sessionStorage.getItem(chaveDe(tela)) ?? 'null');
   } catch {
     return null;
   }
 }
 
 export function gravarRascunho<P>(rascunho: RascunhoCriacao<P>): void {
-  sessionStorage.setItem(CHAVE, JSON.stringify(rascunho));
+  sessionStorage.setItem(chaveDe(rascunho), JSON.stringify(rascunho));
 }
 
-export function apagarRascunho(): void {
-  sessionStorage.removeItem(CHAVE);
+export function apagarRascunho(tela: TelaDaCriacao): void {
+  sessionStorage.removeItem(chaveDe(tela));
+}
+
+/** Sair da conta apaga tudo; entrar com outra, o que não é dela */
+export function apagarRascunhos(menosDe?: number | null): void {
+  for (const chave of Object.keys(sessionStorage)) {
+    if (!chave.startsWith(PREFIXO)) continue;
+    let dono: unknown;
+    try {
+      dono = JSON.parse(sessionStorage.getItem(chave)!)?.usuario;
+    } catch {
+      dono = undefined;
+    }
+    if (menosDe === undefined || dono !== menosDe) sessionStorage.removeItem(chave);
+  }
 }

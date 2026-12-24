@@ -13,6 +13,7 @@ import {
 import { AuthService } from '@services/auth.service';
 import {
   apagarRascunho,
+  apagarRascunhos,
   gravarRascunho,
   lerRascunho,
   RascunhoCriacao,
@@ -1131,17 +1132,12 @@ export class FichaWizardComponent implements OnInit {
 
   private procurarRascunho(): void {
     this.dono = this.auth.currentUser()?.id ?? null;
-    const guardado = lerRascunho<FormPasso1>();
-    if (!guardado) return;
-    if (guardado.usuario !== this.dono) {
-      apagarRascunho();
-    } else if (
-      guardado.jogo === this.jogoId() &&
-      guardado.npc === this.npcRota() &&
-      guardado.fichaId === this.fichaId()
-    ) {
-      this.aRecuperar = guardado;
-    }
+    apagarRascunhos(this.dono);
+    this.aRecuperar = lerRascunho<FormPasso1>(this.estaTela());
+  }
+
+  private estaTela() {
+    return { jogo: this.jogoId(), npc: this.npcRota(), fichaId: this.fichaId() };
   }
 
   private avisarRecuperacao(mudouNoServidor = false): void {
@@ -1184,7 +1180,7 @@ export class FichaWizardComponent implements OnInit {
     const passo = this.passo();
 
     if (!passo1 && !atributos && !aptidoes) {
-      apagarRascunho();
+      apagarRascunho(this.estaTela());
       return;
     }
     gravarRascunho({
@@ -1371,7 +1367,7 @@ export class FichaWizardComponent implements OnInit {
     this.respostaDaSaida = null;
     if (sair) {
       this.liberado = true;
-      apagarRascunho();
+      apagarRascunho(this.estaTela());
     }
     if (resposta) {
       resposta(sair);
@@ -1711,6 +1707,8 @@ export class FichaWizardComponent implements OnInit {
       const dto: CreateFichaDto = { jogoId: this.jogoId(), ...escolhas, isNpc: f.isNpc };
       pedido = this.fichasApi.createFicha(this.jogoId(), dto).pipe(
         switchMap((ficha) => {
+          // A ficha passou a existir: a entrada "sem ficha" não vale mais
+          apagarRascunho(this.estaTela());
           this.fichaId.set(ficha.id);
           this.nivelFicha.set(ficha.nivel ?? 1);
           // Recarregar daqui em diante não abre um formulário em branco
@@ -1791,7 +1789,7 @@ export class FichaWizardComponent implements OnInit {
           );
           const area = this.ehMestre() || this.ehNpc() ? '/mestre/fichas' : '/jogador/fichas';
           this.liberado = true;
-          apagarRascunho();
+          apagarRascunho(this.estaTela());
           this.abrirNoLugarDaCriacao([area, id]);
         },
         error: (erro: ErroHttp) => {
