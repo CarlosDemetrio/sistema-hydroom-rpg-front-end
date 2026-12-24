@@ -5,7 +5,6 @@ import {
   effect,
   inject,
   input,
-  OnInit,
   output,
   signal,
   untracked,
@@ -20,6 +19,7 @@ import { TagModule } from 'primeng/tag';
 import { ToastModule } from 'primeng/toast';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { MessageService } from 'primeng/api';
+import { forkJoin } from 'rxjs';
 import {
   JogadorAcessoItem,
   NpcVisibilidadeUpdate,
@@ -39,15 +39,16 @@ interface ParticipanteOption {
  * NpcVisibilidadeComponent — DUMB/SMART hybrid
  *
  * Painel de controle de visibilidade de NPC para o Mestre.
- * - Toggle global: todos os jogadores veem os stats
- * - MultiSelect: quais jogadores têm acesso granular
+ * - Toggle global: o NPC aparece na lista de todos os jogadores
+ * - MultiSelect: quais jogadores podem ver os números
  * - Botão "Salvar" habilitado somente quando há alterações pendentes
  *
  * Inputs:
  * - fichaId: ID do NPC (obrigatório)
  * - jogoId: ID do jogo (obrigatório) para carregar participantes aprovados
  * - visivelGlobalmente: estado inicial (sincronizado da ficha)
- * - jogadoresComAcesso: quem já tem acesso (pode chegar depois do painel aberto)
+ * - jogadoresComAcesso: não é usado; o painel carrega a própria lista para saber
+ *   se ela chegou, falhou ou é de outro NPC
  *
  * Output:
  * - visibilidadeAtualizada: emitido ao salvar com sucesso
@@ -92,21 +93,21 @@ interface ParticipanteOption {
         <span class="flex flex-column gap-1">
           <span class="font-medium">Visível globalmente</span>
           <span class="text-sm text-color-secondary">
-            Todos os jogadores veem os stats deste NPC
+            Aparece na lista de todos os jogadores
           </span>
         </span>
         <p-toggleswitch
           inputId="visivel-global"
           [ngModel]="visivelGlobalmenteLocal()"
           (ngModelChange)="onToggleGlobal($event)"
+          [disabled]="estado() !== 'ok' || salvando()"
         />
       </label>
 
-      <!-- Acesso por jogador (somente quando não visível globalmente) -->
-      @if (!visivelGlobalmenteLocal()) {
+      <!-- Acesso aos números é por jogador, com o NPC na lista ou não -->
         <div class="flex flex-column gap-2">
           <label class="font-medium" for="jogadores-acesso">
-            Jogadores com acesso aos stats
+            Quem pode ver os números
           </label>
           <p-multiselect
             inputId="jogadores-acesso"
@@ -117,7 +118,8 @@ interface ParticipanteOption {
             optionValue="value"
             placeholder="Selecionar jogadores..."
             emptyMessage="Nenhum jogador aprovado neste jogo"
-            [loading]="carregandoParticipantes()"
+            [loading]="estado() === 'carregando'"
+            [disabled]="estado() !== 'ok' || salvando()"
             [showClear]="true"
             [fluid]="true"
             appendTo="body"
@@ -140,37 +142,52 @@ interface ParticipanteOption {
                 <div class="flex align-items-center flex-wrap gap-2">
                   <p-tag value="Acesso" severity="success" [rounded]="true" styleClass="text-xs" />
                   <span class="text-sm">{{ jogador.jogadorNome }}</span>
-                  @if (jogador.nomePersonagem) {
-                    <span class="text-sm text-color-secondary">({{ jogador.nomePersonagem }})</span>
-                  }
+                  <span class="text-sm text-color-secondary">
+                    ({{ jogador.nomePersonagem || 'sem ficha neste jogo' }})
+                  </span>
                 </div>
               }
             </div>
           }
         </div>
-      } @else {
-        <div class="flex align-items-center gap-2 p-3 border-1 surface-border border-round">
-          <i class="pi pi-info-circle text-primary" aria-hidden="true"></i>
-          <span class="text-sm text-color-secondary">
-            Todos os jogadores aprovados podem ver os stats deste NPC.
-          </span>
-        </div>
-      }
 
       <p-divider />
+
+      @switch (estado()) {
+        @case ('carregando') {
+          <span class="text-sm text-color-secondary" role="status">
+            Carregando quem já tem acesso. Salvar libera em seguida.
+          </span>
+        }
+        @case ('erro') {
+          <div class="flex flex-column gap-2" role="alert">
+            <span class="text-sm">
+              Não foi possível carregar quem tem acesso. Nada será gravado.
+            </span>
+            <p-button
+              label="Tentar novamente"
+              icon="pi pi-refresh"
+              severity="secondary"
+              [outlined]="true"
+              [fluid]="true"
+              (onClick)="tentarNovamente()"
+            />
+          </div>
+        }
+      }
 
       <p-button
         label="Salvar visibilidade"
         icon="pi pi-save"
         [fluid]="true"
-        [disabled]="!houveAlteracao()"
+        [disabled]="estado() !== 'ok' || !houveAlteracao()"
         [loading]="salvando()"
         (onClick)="salvar()"
       />
     </div>
   `,
 })
-export class NpcVisibilidadeComponent implements OnInit {
+export class NpcVisibilidadeComponent {
   // ---- Inputs ----
   fichaId = input.required<number>();
   jogoId = input.required<number>();
@@ -191,9 +208,14 @@ export class NpcVisibilidadeComponent implements OnInit {
 
   // ---- Estado auxiliar ----
   protected salvando = signal<boolean>(false);
-  protected carregandoParticipantes = signal<boolean>(false);
+  /** Só com 'ok' dá para editar e salvar: a lista enviada substitui a gravada. */
+  protected estado = signal<'carregando' | 'erro' | 'ok'>('carregando');
   protected participantes = signal<Participante[]>([]);
-  private participantesCarregados = signal<boolean>(false);
+  /** Lista de acessos deste NPC, como o servidor a devolveu. */
+  private acessos = signal<JogadorAcessoItem[]>([]);
+  private tentativa = signal(0);
+  /** Muda a cada recarga; um salvamento começado antes não segue adiante. */
+  private geracao = 0;
 
   // ---- Estado original (para detectar alterações) ----
   private visivelOriginal = signal<boolean>(false);
@@ -213,16 +235,16 @@ export class NpcVisibilidadeComponent implements OnInit {
   protected jogadoresComAcessoDetalhado = computed<JogadorAcessoItem[]>(() =>
     this.jogadoresOriginais().map(
       id =>
-        this.jogadoresComAcesso().find(j => j.jogadorId === id) ?? {
+        this.acessos().find(j => j.jogadorId === id) ?? {
           jogadorId: id,
           jogadorNome: this.participantes().find(p => p.usuarioId === id)?.nomeUsuario ?? 'Jogador',
-          nomePersonagem: '',
+          nomePersonagem: null,
         },
     )
   );
 
   protected semJogadores = computed(
-    () => this.participantesCarregados() && this.participantesOptions().length === 0
+    () => this.estado() === 'ok' && this.participantesOptions().length === 0
   );
 
   protected houveAlteracao = computed<boolean>(() => {
@@ -236,57 +258,53 @@ export class NpcVisibilidadeComponent implements OnInit {
   });
 
   constructor() {
-    // A lista de quem tem acesso costuma chegar depois de o painel abrir.
-    effect(() => {
-      const global = this.visivelGlobalmente();
-      const ids = this.jogadoresComAcesso().map(j => j.jogadorId);
-      untracked(() => this.receberDoServidor(global, ids));
+    effect(onCleanup => {
+      const fichaId = this.fichaId();
+      const jogoId = this.jogoId();
+      this.tentativa();
+
+      const carga = untracked(() => this.carregar(fichaId, jogoId));
+      onCleanup(() => carga.unsubscribe());
     });
   }
 
-  ngOnInit(): void {
-    this.carregarParticipantes();
+  protected tentarNovamente(): void {
+    this.tentativa.update(n => n + 1);
   }
 
-  /** Adota o estado salvo, mantendo por cima o que o Mestre mudou e ainda não salvou. */
-  private receberDoServidor(global: boolean, ids: number[]): void {
-    const antes = this.jogadoresOriginais();
-    const selecionados = this.jogadoresSelecionados();
-    const marcados = selecionados.filter(id => !antes.includes(id));
-    const desmarcados = antes.filter(id => !selecionados.includes(id));
-
-    this.jogadoresSelecionados.set(
-      [...new Set([...ids, ...marcados])].filter(id => !desmarcados.includes(id))
-    );
-    this.jogadoresOriginais.set(ids);
-
-    if (this.visivelGlobalmenteLocal() === this.visivelOriginal()) {
-      this.visivelGlobalmenteLocal.set(global);
-    }
+  /** Descarta o que era de antes e busca os acessos e os participantes. */
+  private carregar(fichaId: number, jogoId: number) {
+    const global = this.visivelGlobalmente();
+    this.geracao++;
+    this.estado.set('carregando');
+    this.salvando.set(false);
+    this.participantes.set([]);
+    this.acessos.set([]);
+    this.jogadoresSelecionados.set([]);
+    this.jogadoresOriginais.set([]);
+    this.visivelGlobalmenteLocal.set(global);
     this.visivelOriginal.set(global);
-  }
 
-  private carregarParticipantes(): void {
-    this.carregandoParticipantes.set(true);
-    this.jogosApi.listParticipantes(this.jogoId(), 'APROVADO').subscribe({
-      next: (lista) => {
-        this.participantes.set(lista);
-        this.participantesCarregados.set(true);
-        this.carregandoParticipantes.set(false);
+    return forkJoin({
+      visibilidade: this.visibilidadeApi.listarVisibilidade(fichaId),
+      participantes: this.jogosApi.listParticipantes(jogoId, 'APROVADO'),
+    }).subscribe({
+      next: ({ visibilidade, participantes }) => {
+        const ids = visibilidade.jogadoresComAcesso.map(j => j.jogadorId);
+        this.participantes.set(participantes);
+        this.acessos.set(visibilidade.jogadoresComAcesso);
+        this.jogadoresSelecionados.set(ids);
+        this.jogadoresOriginais.set(ids);
+        this.visivelGlobalmenteLocal.set(visibilidade.visivelGlobalmente);
+        this.visivelOriginal.set(visibilidade.visivelGlobalmente);
+        this.estado.set('ok');
       },
-      error: () => {
-        this.carregandoParticipantes.set(false);
-        // O interceptor avisa; o toggle global continua funcionando.
-      },
+      error: () => this.estado.set('erro'),
     });
   }
 
   protected onToggleGlobal(value: boolean): void {
     this.visivelGlobalmenteLocal.set(value);
-    // Ao ativar visibilidade global, limpamos a seleção granular local
-    if (value) {
-      this.jogadoresSelecionados.set([]);
-    }
   }
 
   protected onJogadoresChange(ids: number[]): void {
@@ -294,23 +312,24 @@ export class NpcVisibilidadeComponent implements OnInit {
   }
 
   protected salvar(): void {
-    if (!this.houveAlteracao() || this.salvando()) return;
+    if (this.estado() !== 'ok' || !this.houveAlteracao() || this.salvando()) return;
 
     const fichaId = this.fichaId();
     const visivelGlobalmente = this.visivelGlobalmenteLocal();
     const jogadoresSelecionados = this.jogadoresSelecionados();
 
     this.salvando.set(true);
+    const geracao = this.geracao;
 
     // Se o toggle global mudou, envia PATCH primeiro
     if (visivelGlobalmente !== this.visivelOriginal()) {
       this.visibilidadeApi.atualizarGlobal(fichaId, visivelGlobalmente).subscribe({
         next: () => {
+          if (geracao !== this.geracao) return;
           this.visivelOriginal.set(visivelGlobalmente);
           this.sincronizarAcessosGranulares(fichaId, jogadoresSelecionados, visivelGlobalmente);
         },
-        // A mensagem de erro é do interceptor.
-        error: () => this.salvando.set(false),
+        error: () => this.encerrarComErro(geracao),
       });
     } else {
       this.sincronizarAcessosGranulares(fichaId, jogadoresSelecionados, visivelGlobalmente);
@@ -322,22 +341,38 @@ export class NpcVisibilidadeComponent implements OnInit {
     idsSelecionados: number[],
     visivelGlobalmente: boolean,
   ): void {
-    // O back recusa a lista se houver quem já não participa do jogo.
-    const ids = this.participantesCarregados()
-      ? idsSelecionados.filter(id =>
-          this.participantes().some(p => p.usuarioId === id && p.status === 'APROVADO'))
-      : idsSelecionados;
     const originais = this.jogadoresOriginais();
+    const mesmos = (a: number[], b: number[]) => a.length === b.length && a.every(id => b.includes(id));
 
-    if (ids.length === originais.length && ids.every(id => originais.includes(id))) {
+    // A lista só vai quando o Mestre a mudou: o envio substitui o que está gravado.
+    if (mesmos(idsSelecionados, originais)) {
+      this.finalizarSalvamento(visivelGlobalmente, originais);
+      return;
+    }
+
+    // O back recusa a lista se houver quem já não participa do jogo.
+    const ids = idsSelecionados.filter(id =>
+      this.participantes().some(p => p.usuarioId === id && p.status === 'APROVADO'));
+
+    if (mesmos(ids, originais)) {
       this.finalizarSalvamento(visivelGlobalmente, ids);
       return;
     }
 
+    const geracao = this.geracao;
     this.visibilidadeApi.atualizarVisibilidade(fichaId, { jogadoresIds: ids, substituir: true }).subscribe({
-      next: () => this.finalizarSalvamento(visivelGlobalmente, ids),
-      error: () => this.salvando.set(false),
+      next: resposta => {
+        if (geracao !== this.geracao) return;
+        this.acessos.set(resposta.jogadoresComAcesso);
+        this.finalizarSalvamento(visivelGlobalmente, ids);
+      },
+      error: () => this.encerrarComErro(geracao),
     });
+  }
+
+  /** A mensagem de erro é do interceptor. */
+  private encerrarComErro(geracao: number): void {
+    if (geracao === this.geracao) this.salvando.set(false);
   }
 
   private finalizarSalvamento(

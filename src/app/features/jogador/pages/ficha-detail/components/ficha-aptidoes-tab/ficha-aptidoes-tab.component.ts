@@ -1,76 +1,136 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  input,
-} from '@angular/core';
-import { FieldsetModule } from 'primeng/fieldset';
-import { TableModule } from 'primeng/table';
-import { FichaAptidaoResponse } from '@models/ficha.model';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { AccordionModule } from 'primeng/accordion';
+import { InputTextModule } from 'primeng/inputtext';
 
-interface GrupoAptidao {
-  tipo: string;
-  aptidoes: FichaAptidaoResponse[];
-}
+import { FichaAptidaoResponse } from '@models/ficha.model';
+import { ConfigStore } from '@core/stores/config.store';
+import { AjudaComponent } from '@shared/ajuda';
+
+const semAcento = (texto: string) =>
+  texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
 
 @Component({
   selector: 'app-ficha-aptidoes-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FieldsetModule, TableModule],
+  imports: [AccordionModule, AjudaComponent, InputTextModule],
   template: `
-    <div class="p-3 flex flex-col gap-4">
+    <div class="p-3 flex flex-column gap-2">
+      <div class="flex align-items-center gap-1">
+        <h3 class="titulo">Aptidões</h3>
+        <app-ajuda chave="ficha.aptidoes" />
+      </div>
+
       @if (aptidoes().length === 0) {
-        <div class="flex flex-col items-center py-10 gap-3 text-center">
-          <i class="pi pi-list" style="font-size: 3rem; color: var(--text-color-secondary)"></i>
-          <p class="text-color-secondary m-0">Nenhuma aptidao distribuida ainda.</p>
-        </div>
+        <p class="m-0 py-4 text-center secundario">
+          Esta ficha ainda não tem aptidões. O Mestre precisa configurar as aptidões do jogo.
+        </p>
       } @else {
-        @for (grupo of aptidoesAgrupadas(); track grupo.tipo) {
-          <p-fieldset [legend]="grupo.tipo" [toggleable]="true">
-            <p-table
-              [value]="grupo.aptidoes"
-              class="p-datatable-sm"
-              responsiveLayout="scroll"
-            >
-              <ng-template #header>
-                <tr>
-                  <th>Aptidao</th>
-                  <th class="text-center">Base</th>
-                  <th class="text-center">Sorte</th>
-                  <th class="text-center">Classe</th>
-                  <th class="text-center">Total</th>
-                </tr>
-              </ng-template>
-              <ng-template #body let-apt>
-                <tr>
-                  <td>{{ apt.aptidaoNome }}</td>
-                  <td class="text-center font-mono">{{ apt.base }}</td>
-                  <td class="text-center font-mono">{{ apt.sorte }}</td>
-                  <td class="text-center font-mono">{{ apt.classe }}</td>
-                  <td class="text-center">
-                    <strong class="text-primary font-mono">{{ apt.total }}</strong>
-                  </td>
-                </tr>
-              </ng-template>
-            </p-table>
-          </p-fieldset>
-        }
+        <p-accordion>
+          <p-accordion-panel value="aptidoes">
+            <p-accordion-header>
+              {{ aptidoes().length === 1 ? 'Ver a aptidão' : 'Ver as ' + aptidoes().length + ' aptidões' }}
+            </p-accordion-header>
+            <p-accordion-content>
+              <input
+                pInputText
+                type="search"
+                inputmode="search"
+                class="w-full busca"
+                placeholder="Buscar aptidão"
+                aria-label="Buscar aptidão"
+                [value]="busca()"
+                (input)="busca.set($any($event.target).value)"
+              />
+              @for (grupo of grupos(); track grupo.tipo) {
+                @if (grupo.tipo) {
+                  <h4 class="tipo">{{ grupo.tipo }}</h4>
+                }
+                <ul class="list-none m-0 p-0">
+                  @for (a of grupo.aptidoes; track a.id) {
+                    <li class="linha">
+                      <div class="flex align-items-center justify-content-between gap-3">
+                        <span class="nome font-semibold">{{ a.aptidaoNome }}</span>
+                        <span class="total" [attr.aria-label]="'total ' + a.total">{{ a.total }}</span>
+                      </div>
+                      <div class="secundario">
+                        base {{ a.base }} · sorte {{ a.sorte }} · classe {{ a.classe }}
+                        @if (a.outros) {
+                          · outros {{ a.outros }}
+                        }
+                      </div>
+                    </li>
+                  }
+                </ul>
+              } @empty {
+                <p class="m-0 py-3 secundario">Nenhuma aptidão com esse nome.</p>
+              }
+            </p-accordion-content>
+          </p-accordion-panel>
+        </p-accordion>
       }
     </div>
   `,
+  styles: `
+    .titulo {
+      margin: 0.5rem 0;
+      font-size: 1rem;
+    }
+
+    .tipo {
+      margin: 1rem 0 0;
+      font-size: 0.875rem;
+      color: var(--app-text-secondary);
+    }
+
+    .busca {
+      min-height: 44px;
+    }
+
+    .secundario {
+      font-size: 0.875rem;
+      color: var(--app-text-secondary);
+    }
+
+    .linha {
+      min-height: 56px;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid var(--p-content-border-color);
+    }
+
+    .nome {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .total {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--p-primary-color);
+    }
+  `,
 })
 export class FichaAptidoesTabComponent {
+  private store = inject(ConfigStore);
+
   aptidoes = input.required<FichaAptidaoResponse[]>();
 
-  protected aptidoesAgrupadas = computed<GrupoAptidao[]>(() => {
-    const grupos = new Map<string, FichaAptidaoResponse[]>();
-    for (const apt of this.aptidoes()) {
-      // FichaAptidaoResponse does not include tipoAptidaoNome — group as "Geral" in Phase 1
-      const tipo = (apt as FichaAptidaoResponse & { tipoAptidaoNome?: string }).tipoAptidaoNome ?? 'Geral';
-      if (!grupos.has(tipo)) grupos.set(tipo, []);
-      grupos.get(tipo)!.push(apt);
+  protected busca = signal('');
+
+  protected grupos = computed(() => {
+    // A ficha não traz o tipo; vem das regras do jogo, quando já carregadas.
+    const tipos = new Map(this.store.aptidoes().map((c) => [c.id, c.tipoAptidaoNome]));
+    const temTipo = this.aptidoes().some((a) => tipos.get(a.aptidaoConfigId));
+    const termo = semAcento(this.busca());
+    const grupos = new Map<string, (FichaAptidaoResponse & { outros: number })[]>();
+
+    for (const a of this.aptidoes()) {
+      if (termo && !semAcento(a.aptidaoNome).includes(termo)) continue;
+      const tipo = temTipo ? (tipos.get(a.aptidaoConfigId) ?? 'Outras') : '';
+      const lista = grupos.get(tipo) ?? [];
+      lista.push({ ...a, outros: a.total - a.base - a.sorte - a.classe });
+      grupos.set(tipo, lista);
     }
-    return Array.from(grupos.entries()).map(([tipo, aptidoes]) => ({ tipo, aptidoes }));
+    return [...grupos].map(([tipo, aptidoes]) => ({ tipo, aptidoes }));
   });
 }

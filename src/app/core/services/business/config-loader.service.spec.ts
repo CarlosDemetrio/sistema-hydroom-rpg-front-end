@@ -93,4 +93,81 @@ describe('ConfigLoaderService', () => {
     expect(store.niveis()[0].id).toBe(2);
     expect(store.atributos()[0].id).toBe(2);
   });
+
+  describe('só a última carga vale', () => {
+    const niveis = (id: number) => [{ id }];
+
+    it('duas telas pedindo o mesmo jogo dividem o pedido em andamento', () => {
+      const resposta = new Subject<unknown[]>();
+      api['listNiveis'].mockReturnValue(resposta);
+      let prontos = 0;
+
+      loader.carregar(1).subscribe(() => prontos++);
+      loader.carregar(1).subscribe(() => prontos++);
+      resposta.next(niveis(5));
+      resposta.complete();
+
+      expect(api['listNiveis']).toHaveBeenCalledTimes(1);
+      expect(prontos).toBe(2);
+      expect(store.niveis()[0].id).toBe(5);
+    });
+
+    it('depois de terminar, um novo pedido busca de novo', () => {
+      loader.carregar(1).subscribe();
+      loader.carregar(1).subscribe();
+
+      expect(api['listNiveis']).toHaveBeenCalledTimes(2);
+    });
+
+    it('recarregar não reaproveita o pedido em andamento, e a resposta velha é descartada', () => {
+      const velha = new Subject<unknown[]>();
+      const nova = new Subject<unknown[]>();
+      api['listNiveis'].mockReturnValueOnce(velha).mockReturnValueOnce(nova);
+
+      loader.carregar(1).subscribe();
+      loader.recarregar(1).subscribe();
+      nova.next(niveis(2));
+      nova.complete();
+      velha.next(niveis(1));
+      velha.complete();
+
+      expect(api['listNiveis']).toHaveBeenCalledTimes(2);
+      expect(store.niveis()[0].id).toBe(2);
+    });
+
+    it('em A, B, A a primeira resposta de A não sobrescreve a última', () => {
+      const primeira = new Subject<unknown[]>();
+      api['listNiveis']
+        .mockReturnValueOnce(primeira)
+        .mockReturnValueOnce(new Subject())
+        .mockReturnValueOnce(of(niveis(3)));
+
+      loader.carregar(1).subscribe();
+      loader.carregar(2).subscribe();
+      loader.carregar(1).subscribe();
+      primeira.next(niveis(1));
+      primeira.complete();
+
+      expect(store.niveis()[0].id).toBe(3);
+      expect(store.jogoId()).toBe(1);
+    });
+  });
+
+  it('sair no meio da carga não deixa o store carregando', () => {
+    api['listNiveis'].mockReturnValue(new Subject());
+
+    loader.carregar(1).subscribe().unsubscribe();
+
+    expect(store.loading()).toBe(false);
+  });
+
+  it('a saída de uma carga antiga não apaga o carregando da atual', () => {
+    api['listNiveis'].mockReturnValue(new Subject());
+    const antiga = loader.carregar(1).subscribe();
+    loader.carregar(2).subscribe();
+
+    antiga.unsubscribe();
+
+    expect(store.loading()).toBe(true);
+  });
 });
