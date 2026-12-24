@@ -21,14 +21,43 @@ export interface AvaliacaoResult {
 
 export const DIVIDE_POR_ZERO = 'Divide por zero.';
 
+const um = (f: (x: number) => number) => ({ args: 1, aplicar: f });
+const dois = (f: (x: number, y: number) => number) => ({ args: 2, aplicar: f });
+
+/** min e max do back mais as funções nativas do exp4j 0.4.8. */
 const FUNCOES: Record<string, { args: number; aplicar: (...a: number[]) => number }> = {
-  min: { args: 2, aplicar: Math.min },
-  max: { args: 2, aplicar: Math.max },
-  floor: { args: 1, aplicar: Math.floor },
-  ceil: { args: 1, aplicar: Math.ceil },
-  abs: { args: 1, aplicar: Math.abs },
-  sqrt: { args: 1, aplicar: Math.sqrt },
+  min: dois(Math.min),
+  max: dois(Math.max),
+  pow: dois(Math.pow),
+  floor: um(Math.floor),
+  ceil: um(Math.ceil),
+  abs: um(Math.abs),
+  sqrt: um(Math.sqrt),
+  cbrt: um(Math.cbrt),
+  signum: um(Math.sign),
+  exp: um(Math.exp),
+  expm1: um(Math.expm1),
+  log: um(Math.log),
+  log1p: um(Math.log1p),
+  log10: um(Math.log10),
+  log2: um(Math.log2),
+  sin: um(Math.sin),
+  cos: um(Math.cos),
+  tan: um(Math.tan),
+  cot: um((x) => {
+    const t = Math.tan(x);
+    return t === 0 ? falhar(DIVIDE_POR_ZERO) : 1 / t;
+  }),
+  asin: um(Math.asin),
+  acos: um(Math.acos),
+  atan: um(Math.atan),
+  sinh: um(Math.sinh),
+  cosh: um(Math.cosh),
+  tanh: um(Math.tanh),
 };
+
+/** O back só aceita estas em maiúsculas; as demais, apenas em minúsculas. */
+const ACEITAM_MAIUSCULAS = ['min', 'max', 'abs', 'sqrt', 'ceil', 'floor'];
 
 /** Nomes que o sistema conhece, mas que nem todo cálculo recebe. */
 const NOMES_DO_SISTEMA = ['total', 'nivel', 'base', 'custo_base', 'nivel_vantagem'];
@@ -55,7 +84,8 @@ export function compilarFormula(formula: string, siglas: string[]): FormulaCompi
   const ehNome = (t: string) => /^[\p{L}_]/u.test(t);
 
   const binario = (op: string, a: No, b: No): No => {
-    if ((op === '/' || op === '%') && b.constante && b.calc({}) === 0) falhar(DIVIDE_POR_ZERO);
+    const divide = op === '/' || op === '%';
+    if (divide && b.constante && b.calc({}) === 0) falhar(DIVIDE_POR_ZERO);
     const contas: Record<string, (x: number, y: number) => number> = {
       '+': (x, y) => x + y,
       '-': (x, y) => x - y,
@@ -65,7 +95,14 @@ export function compilarFormula(formula: string, siglas: string[]): FormulaCompi
       '^': (x, y) => x ** y,
     };
     const conta = contas[op];
-    return { calc: (v) => conta(a.calc(v), b.calc(v)), constante: a.constante && b.constante };
+    const calc: Calculo = (v) => {
+      const x = a.calc(v);
+      const y = b.calc(v);
+      // Como no back, falha na hora: min() ou outra divisão não podem esconder o erro.
+      if (divide && y === 0) falhar(DIVIDE_POR_ZERO);
+      return conta(x, y);
+    };
+    return { calc, constante: a.constante && b.constante };
   };
 
   const soma = (): No => {
@@ -144,12 +181,17 @@ export function compilarFormula(formula: string, siglas: string[]): FormulaCompi
   const sobrou = (t: string): never => {
     if (t === ',') falhar('Use ponto nos números decimais (1.5), não vírgula.');
     if (t === ')') falhar('Há um ) sem o ( correspondente.');
-    if (ehNumero(t) || ehNome(t) || t === '(') falhar(`Falta um sinal entre ${tokens[pos - 1]} e ${t}.`);
+    if (ehNumero(t) || ehNome(t) || t === '(') {
+      falhar(`Falta um sinal entre ${tokens[pos - 1]} e ${t}. Para multiplicar, use *.`);
+    }
     return falhar(`O caractere ${t} não é aceito na fórmula.`);
   };
 
   const nome = (t: string): No => {
-    const funcao = t === t.toLowerCase() || t === t.toUpperCase() ? FUNCOES[t.toLowerCase()] : undefined;
+    const minusculo = t.toLowerCase();
+    const grafiaAceita =
+      t === minusculo || (t === t.toUpperCase() && ACEITAM_MAIUSCULAS.includes(minusculo));
+    const funcao = grafiaAceita && Object.hasOwn(FUNCOES, minusculo) ? FUNCOES[minusculo] : undefined;
     const sigla = porNome.get(t.toLowerCase());
 
     // Como no back, nome seguido de parêntese é função, mesmo que exista sigla igual.
@@ -197,12 +239,22 @@ export function compilarFormula(formula: string, siglas: string[]): FormulaCompi
 export function executar(
   compilada: FormulaCompilada,
   valores: Record<string, number>,
+  paraCima = false,
 ): AvaliacaoResult {
   if (!compilada.calcular) return { ok: false, erro: compilada.erro };
-  const bruto = compilada.calcular(valores);
-  if (!Number.isFinite(bruto)) return { ok: false, erro: DIVIDE_POR_ZERO };
-  // Mesmo arredondamento do back: 2 casas.
-  return { ok: true, resultado: Math.round(bruto * 100) / 100 };
+  let bruto: number;
+  try {
+    bruto = compilada.calcular(valores);
+  } catch (e) {
+    if (e instanceof ErroDeFormula) return { ok: false, erro: e.message };
+    throw e;
+  }
+  // No back, Math.round(NaN) dá 0 (ex.: sqrt(-1)).
+  if (Number.isNaN(bruto)) return { ok: true, resultado: 0 };
+  if (!Number.isFinite(bruto)) return { ok: false, erro: 'O resultado é grande demais.' };
+  // Mesmo arredondamento do back: 2 casas e, no custo, para cima. O + 0 evita "-0".
+  const duasCasas = Math.round(bruto * 100) / 100;
+  return { ok: true, resultado: (paraCima ? Math.ceil(duasCasas) : duasCasas) + 0 };
 }
 
 export function avaliarFormula(formula: string, valores: Record<string, number>): AvaliacaoResult {

@@ -90,11 +90,13 @@ let proximoId = 0;
           inputmode="text"
           style="font-family: var(--rpg-font-mono, monospace);"
           class="w-full"
-          aria-label="Campo de fórmula matemática"
           [attr.aria-invalid]="!!validationError()"
+          [attr.aria-describedby]="validationError() ? campoId + '-erro' : null"
         />
         @if (validationError()) {
-          <p-message severity="error" size="small">{{ validationError() }}</p-message>
+          <div [id]="campoId + '-erro'">
+            <p-message severity="error" size="small">{{ validationError() }}</p-message>
+          </div>
         } @else if (!formula().trim()) {
           @if (textoVazio()) {
             <small class="text-color-secondary">{{ textoVazio() }}</small>
@@ -162,8 +164,9 @@ let proximoId = 0;
                   inputmode="decimal"
                   class="formula-valor text-center"
                   [attr.aria-label]="'Valor de exemplo: ' + nomeNaFrase(variavel.sigla)"
-                  [ngModel]="getPreviewValue(variavel.sigla)"
+                  [ngModel]="valorNoCampo(variavel.sigla)"
                   (ngModelChange)="setPreviewValue(variavel.sigla, $event)"
+                  (blur)="restaurarValorVazio(variavel.sigla)"
                 />
                 <p-button
                   icon="pi pi-plus"
@@ -218,6 +221,8 @@ export class FormulaEditorComponent {
   fraseResultado = input<string>('o resultado é');
   tabelaNiveis = input<TabelaNiveis | undefined>(undefined);
   textoVazio = input<string>('');
+  /** Custo de vantagem: o back arredonda para cima. */
+  arredondarParaCima = input<boolean>(false);
   validationChange = output<boolean>();
 
   protected readonly campoId = `formula-editor-${proximoId++}`;
@@ -233,7 +238,7 @@ export class FormulaEditorComponent {
   /** Fórmula e variáveis já tratadas, para o effect não atropelar a digitação. */
   private tratada: string | null = null;
   protected validationError = signal<string | null>(null);
-  private previewValues = signal<Record<string, number>>({});
+  private previewValues = signal<Record<string, number | null>>({});
 
   protected todasVariaveis = computed<VariavelDinamica[]>(() => {
     const fixas = this.variaveisFixas().map((s) => ({ sigla: s, label: NOMES_FIXOS[s] ?? s }));
@@ -250,7 +255,7 @@ export class FormulaEditorComponent {
 
   protected previewResult = computed<AvaliacaoResult>(() => {
     if (!this.formula().trim()) return { ok: false };
-    return executar(this.compilada(), this.valores());
+    return executar(this.compilada(), this.valores(), this.arredondarParaCima());
   });
 
   protected variaveisDoExemplo = computed<VariavelDinamica[]>(() => {
@@ -281,7 +286,8 @@ export class FormulaEditorComponent {
     const quantidade = Math.max(0, Math.min(tabela.ate, MAXIMO_LINHAS));
     return Array.from({ length: quantidade }, (_, i) => {
       const nivel = i + 1;
-      const r = executar(this.compilada(), { ...this.valores(), [tabela.variavel]: nivel });
+      const valores = { ...this.valores(), [tabela.variavel]: nivel };
+      const r = executar(this.compilada(), valores, this.arredondarParaCima());
       return { nivel, valor: r.ok ? formatador.format(r.resultado!) : '—' };
     });
   });
@@ -354,11 +360,20 @@ export class FormulaEditorComponent {
     );
   }
 
+  /** Vazio enquanto se digita outro valor; a conta segue com o inicial. */
+  protected valorNoCampo(sigla: string): number | null {
+    return this.previewValues()[sigla] === null ? null : this.getPreviewValue(sigla);
+  }
+
   protected setPreviewValue(sigla: string, valor: number | null): void {
+    this.previewValues.update((prev) => ({ ...prev, [sigla]: valor }));
+  }
+
+  protected restaurarValorVazio(sigla: string): void {
+    if (this.previewValues()[sigla] !== null) return;
     this.previewValues.update((prev) => {
       const novo = { ...prev };
-      if (valor === null || valor === undefined) delete novo[sigla];
-      else novo[sigla] = Number(valor);
+      delete novo[sigla];
       return novo;
     });
   }

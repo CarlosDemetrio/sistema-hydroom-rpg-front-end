@@ -42,6 +42,7 @@ async function criarFixture(overrides: {
   fraseResultado?: string;
   tabelaNiveis?: { variavel: string; ate: number };
   textoVazio?: string;
+  arredondarParaCima?: boolean;
 } = {}) {
   const result = await render(FormulaEditorComponent, { detectChangesOnRender: false });
   const component = result.fixture.componentInstance;
@@ -120,10 +121,22 @@ describe('FormulaEditorComponent', () => {
       expect(component.formula()).toBe('total / 10');
     });
 
-    it('deve renderizar o atributo aria-label no input', async () => {
-      const { fixture } = await criarFixture();
-      const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
-      expect(input?.getAttribute('aria-label')).toContain('fórmula');
+    it('usa o rótulo visível como nome do campo', async () => {
+      const { el } = await criarFixture({ label: 'Fórmula de Ímpeto' });
+      const input = el.querySelector('input') as HTMLInputElement;
+      expect(input.hasAttribute('aria-label')).toBe(false);
+      expect(el.querySelector('label')!.getAttribute('for')).toBe(input.id);
+    });
+
+    it('liga a mensagem de erro ao campo', async () => {
+      const { el, component, atualizar } = await criarFixture();
+      const input = el.querySelector('input') as HTMLInputElement;
+      expect(input.hasAttribute('aria-describedby')).toBe(false);
+
+      component.formula.set('2 +');
+      await atualizar();
+      const id = input.getAttribute('aria-describedby')!;
+      expect(el.querySelector(`#${id}`)?.textContent).toContain('Falta um número');
     });
   });
 
@@ -242,6 +255,51 @@ describe('FormulaEditorComponent', () => {
       expect(el.querySelectorAll('[data-testid="tabela-niveis"] li')).toHaveLength(10);
     });
 
+    it('deixa o valor de exemplo vazio enquanto se digita outro', async () => {
+      const { el, texto, atualizar } = await criarFixture({
+        formula: 'total',
+        variaveisFixas: ['total'],
+      });
+      const campo = el.querySelector('input[type="number"]') as HTMLInputElement;
+      const digitar = async (valor: string) => {
+        campo.value = valor;
+        campo.dispatchEvent(new Event('input'));
+        await atualizar();
+      };
+
+      await digitar('8');
+      await digitar('');
+      expect(campo.value).toBe('');
+      await digitar('80');
+      expect(campo.value).toBe('80');
+      expect(texto()).toContain('Com total 80, o resultado é 80.');
+
+      await digitar('');
+      campo.dispatchEvent(new Event('blur'));
+      await atualizar();
+      expect(campo.value).toBe('10');
+    });
+
+    it('arredonda para cima no exemplo quando pedido', async () => {
+      const exemplo = await criarFixture({
+        formula: 'total / 3',
+        variaveisFixas: ['total'],
+        arredondarParaCima: true,
+      });
+      expect(exemplo.texto()).toContain('Com total 10, o resultado é 4.');
+    });
+
+    it('arredonda para cima na tabela quando pedido', async () => {
+      const tabela = await criarFixture({
+        formula: 'nivel_vantagem / 2',
+        variaveisFixas: ['nivel_vantagem'],
+        tabelaNiveis: { variavel: 'nivel_vantagem', ate: 3 },
+        arredondarParaCima: true,
+      });
+      const linhas = Array.from(tabela.el.querySelectorAll('[data-testid="tabela-niveis"] strong'));
+      expect(linhas.map((l) => l.textContent)).toEqual(['1', '1', '2']);
+    });
+
     it('diz o efeito do campo vazio', async () => {
       const { texto } = await criarFixture({ textoVazio: 'Sem fórmula, este bônus vale 0.' });
       expect(texto()).toContain('Sem fórmula, este bônus vale 0.');
@@ -259,10 +317,11 @@ describe('FormulaEditorComponent', () => {
       ['nivel * 2', 'nivel não pode ser usado nesta fórmula.'],
       ['FOR / 0', 'Divide por zero.'],
       ['(FOR + 1', 'Falta fechar um parêntese.'],
-      ['FOR 2', 'Falta um sinal entre FOR e 2.'],
+      ['FOR 2', 'Falta um sinal entre FOR e 2. Para multiplicar, use *.'],
+      ['2FOR', 'Falta um sinal entre 2 e FOR. Para multiplicar, use *.'],
       ['min(FOR)', 'min precisa de 2 valores separados por vírgula.'],
       ['FOR * 1,5', 'Use ponto nos números decimais (1.5), não vírgula.'],
-      ['pow(FOR, 2)', 'A função pow não existe. Use min, max, floor, ceil, abs ou sqrt.'],
+      ['xpto(FOR)', 'A função xpto não existe. Use min, max, floor, ceil, abs ou sqrt.'],
     ];
 
     it.each(casos)('%s', async (formula, mensagem) => {
@@ -548,6 +607,34 @@ describe('avaliarFormula (parser)', () => {
       ok: false,
       erro: 'Divide por zero.',
     });
+  });
+
+  it.each(['min(1 / (nivel - 3), 3)', '1 / (1 / (nivel - 3))', 'total % (nivel - 3)'])(
+    'não engole a divisão por zero de %s',
+    (formula) => {
+      expect(avaliarFormula(formula, vars)).toEqual({ ok: false, erro: 'Divide por zero.' });
+    },
+  );
+
+  it('devolve 0 para conta sem resultado, como o back', () => {
+    expect(avaliarFormula('sqrt(-1)', vars)).toEqual({ ok: true, resultado: 0 });
+  });
+
+  it('não chama de divisão por zero o que é grande demais', () => {
+    expect(avaliarFormula('log(0)', vars).erro).toBe('O resultado é grande demais.');
+  });
+
+  it.each<[string, number]>([
+    ['pow(2, 3)', 8],
+    ['log(exp(2))', 2],
+    ['log10(100) + log2(8) + log1p(0)', 5],
+    ['cbrt(27) + signum(-4) + expm1(0)', 2],
+    ['sin(0) + cos(0) + tan(0)', 1],
+    ['asin(0) + acos(1) + atan(0)', 0],
+    ['sinh(0) + cosh(0) + tanh(0)', 1],
+    ['cot(1)', 0.64],
+  ])('aceita a função do back em %s', (formula, esperado) => {
+    expect(avaliarFormula(formula, vars)).toEqual({ ok: true, resultado: esperado });
   });
 
   it.each(['total ++ 2', 'Min(1, 2)', 'alert(1)', 'total.constructor', '()', '2 )'])(
