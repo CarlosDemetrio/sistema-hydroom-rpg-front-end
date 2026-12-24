@@ -84,7 +84,8 @@ type Aba = (typeof ABAS)[number];
           (action)="voltarAosJogos()"
         />
       } @else {
-        <app-page-header [title]="jogo()!.nome" backRoute="/mestre/jogos" [subtitle]="resumoParticipantes()">
+        <app-page-header [title]="jogo()!.nome" backRoute="/mestre/jogos" [subtitle]="resumoParticipantes()"
+          class="-mx-3 -mt-3 md:-mx-4 md:-mt-4 mb-3">
           @if (!souSoJogador()) {
           <div acoes class="flex gap-2">
             <p-button

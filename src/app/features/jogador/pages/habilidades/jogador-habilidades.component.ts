@@ -22,11 +22,13 @@ import { AjudaComponent } from '../../../../shared/ajuda';
  * Catálogo de habilidades do jogo, para o jogador consultar na mesa.
  * Criar, editar e excluir ficam na configuração do Mestre.
  */
+import { FaixaComponent } from '../../../../shared/components/tema/faixa.component';
+
 @Component({
   selector: 'app-jogador-habilidades',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AjudaComponent, ButtonModule, SkeletonModule],
+  imports: [FaixaComponent, AjudaComponent, ButtonModule, SkeletonModule],
   styles: `
     .linha {
       min-height: 56px;
@@ -44,10 +46,12 @@ import { AjudaComponent } from '../../../../shared/ajuda';
   `,
   template: `
     <div class="p-3 md:p-4">
-      <div class="flex align-items-center gap-1 mb-3">
-        <h1 class="text-2xl font-bold m-0">Habilidades</h1>
-        <app-ajuda chave="habilidades.tela" />
-      </div>
+      <app-faixa class="block -mx-3 -mt-3 md:-mx-4 md:-mt-4 mb-3">
+        <div titulo class="flex align-items-center gap-1">
+          <h1>Habilidades</h1>
+          <app-ajuda chave="habilidades.tela" />
+        </div>
+      </app-faixa>
 
       @if (!currentGameId()) {
         <div class="flex flex-column align-items-center text-center gap-3 py-5">

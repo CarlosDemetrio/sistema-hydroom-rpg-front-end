@@ -109,7 +109,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
   template: `
     <div class="p-3 md:p-4">
 
-      <app-page-header title="NPCs" backRoute="/mestre/jogos">
+      <app-page-header title="NPCs" backRoute="/mestre/jogos" class="-mx-3 -mt-3 md:-mx-4 md:-mt-4 mb-3">
         <p-button
           acoes
           label="Novo NPC"

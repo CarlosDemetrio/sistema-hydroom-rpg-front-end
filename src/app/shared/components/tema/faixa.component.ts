@@ -52,6 +52,7 @@ import { BeiraComponent } from './beira.component';
     .faixa { background: var(--app-faixa); color: var(--app-faixa-texto); padding: 8px 16px 12px; }
     .nome { min-width: 8rem; }
     :host ::ng-deep h1 { font-size: 30px; line-height: 1.2; margin: 0; overflow-wrap: anywhere; }
+    :host ::ng-deep .ajuda-gatilho { color: var(--app-faixa-texto); }
     :host ::ng-deep .resumo { color: var(--app-faixa-apoio); margin: 0; }
     :host ::ng-deep [emblema] { width: 64px !important; height: 64px !important; --emblema-fundo: var(--app-traco); color: var(--app-faixa); }
     @media (min-width: 768px) {

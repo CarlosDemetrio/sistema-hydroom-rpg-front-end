@@ -1,8 +1,7 @@
 export const environment = {
   production: true,
-  // API URL dinamica - deriva do hostname do frontend
-  // Frontend: domain.com → Backend: api.domain.com
-  // Remove 'www.' se existir para montar o subdominio api.
-  apiUrl: `https://api.${window.location.hostname.replace(/^www\./, '')}/api/v1`,
-  backendUrl: `https://api.${window.location.hostname.replace(/^www\./, '')}`
+  // Tela e API no mesmo endereço (https://hydroon.com.br): tudo relativo.
+  // O servidor da frente precisa mandar /api, /oauth2 e /login/oauth2 para o backend.
+  apiUrl: '/api/v1',
+  backendUrl: ''
 };
