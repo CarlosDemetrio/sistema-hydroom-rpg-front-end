@@ -258,7 +258,7 @@ export interface ConfigTableColumn {
                             @if (isBooleanField(col.field, item)) {
                               {{ col.header }}
                             } @else {
-                              @if (isNumericField(col.field, item)) {
+                              @if (levaRotulo(col.field, item)) {
                                 {{ col.header }}
                               }
                               <ng-container *ngTemplateOutlet="valor; context: { item: item, col: col }" />
@@ -639,6 +639,11 @@ export class BaseConfigTableComponent {
       'isNpc',
     ];
     return booleanFields.includes(field) && typeof item?.[field] === 'boolean';
+  }
+
+  /** Número solto na linha do celular não diz o que é: vai com o nome da coluna */
+  protected levaRotulo(field: string, item: any): boolean {
+    return ['xp', 'acumulado'].includes(field) || this.isNumericField(field, item);
   }
 
   /** Campos que devem ser renderizados como valor numérico */

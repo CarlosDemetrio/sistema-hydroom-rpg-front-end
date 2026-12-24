@@ -948,5 +948,6 @@ describe('BaseConfigTableComponent — linhas no celular', () => {
 
     expect(el.querySelector('.titulo-linha')!.textContent?.replace(/\s+/g, ' ').trim()).toBe('Nível 2');
     expect(el.querySelector('button[aria-label="Ações de Nível 2"]')).not.toBeNull();
+    expect(el.querySelector('.apoio-linha')!.textContent?.replace(/\s+/g, ' ').trim()).toBe('XP 1.000');
   });
 });
