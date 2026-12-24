@@ -64,6 +64,14 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
     :host ::ng-deep .p-dialog-footer .p-button {
       min-height: 44px;
     }
+
+    /* Os três passos cabem em 360 px com o rótulo embaixo do número */
+    @media (max-width: 767.98px) {
+      :host ::ng-deep .p-step-header {
+        flex-direction: column;
+        gap: 7px;
+      }
+    }
   `,
   template: `
     <p-confirmdialog key="subirNivel" [style]="{ width: 'min(28rem, 92vw)' }" />
@@ -102,78 +110,64 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
       } @else if (passos().length === 0) {
         <p class="m-0 text-center py-4">Nível {{ nivel() }}! Nada para distribuir desta vez.</p>
       } @else {
-        <div class="grid m-0">
-          <div class="col-12 p-0" [class.lg:col-8]="passo() !== 'vantagens'">
-            <p class="text-color-secondary mt-0 mb-2" data-testid="efeito">{{ efeito() }}</p>
+        <p class="mt-0 mb-2" data-testid="efeito">{{ efeito() }}</p>
+        <p class="text-sm text-color-secondary mt-0 mb-3">{{ ganhos() }}</p>
 
-            <p-stepper [value]="indice() + 1" [linear]="true">
-              <p-step-list>
-                @for (p of passos(); track p; let i = $index) {
-                  <p-step [value]="i + 1">{{ rotulo(p) }}</p-step>
-                }
-              </p-step-list>
-            </p-stepper>
-
-            @switch (passo()) {
-              @case ('atributos') {
-                @if (saldoAtributos() < 0) {
-                  <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mt-3">{{ excesso(saldoAtributos()) }}</p-message>
-                }
-                <div class="my-3" role="status">
-                  <div class="text-sm text-color-secondary">
-                    Pontos para distribuir
-                    @if (teto() !== null) {
-                      · limite por atributo {{ teto() }}
-                    }
-                  </div>
-                  <div class="text-5xl md:text-6xl font-bold">{{ saldoAtributos() }}</div>
-                </div>
-                <app-distribuidor-pontos
-                  [itens]="itensAtributos()"
-                  [restantes]="saldoAtributos()"
-                  [teto]="teto()"
-                  [semLimite]="npc()"
-                  (mudou)="mudarAtributos($event)"
-                />
-              }
-              @case ('aptidoes') {
-                @if (saldoAptidoes() < 0) {
-                  <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mt-3">{{ excesso(saldoAptidoes()) }}</p-message>
-                }
-                <div class="my-3" role="status">
-                  <div class="text-sm text-color-secondary">Pontos para distribuir</div>
-                  <div class="text-5xl md:text-6xl font-bold">{{ saldoAptidoes() }}</div>
-                </div>
-                <app-distribuidor-pontos
-                  [itens]="itensAptidoes()"
-                  [restantes]="saldoAptidoes()"
-                  [semLimite]="npc()"
-                  (mudou)="mudarAptidoes($event)"
-                />
-              }
-              @case ('vantagens') {
-                <app-step-vantagens
-                  [fichaId]="fichaId()"
-                  [jogoId]="jogoId()"
-                  [pontosDisponiveis]="pontosVantagem()"
-                  (pontosAtualizados)="aoComprar($event)"
-                  (comprando)="comprando.set($event)"
-                />
-              }
+        <p-stepper [value]="indice() + 1" [linear]="true">
+          <p-step-list>
+            @for (p of passos(); track p; let i = $index) {
+              <p-step [value]="i + 1">{{ rotulo(p) }}</p-step>
             }
-          </div>
+          </p-step-list>
+        </p-stepper>
 
-          @if (passo() !== 'vantagens') {
-            <aside class="hidden lg:block col-4 py-0 pr-0">
-              <h3 class="text-xl font-semibold mt-0">O que você ganhou</h3>
-              <ul class="m-0 pl-3 flex flex-column gap-2">
-                @for (linha of ganhos(); track linha) {
-                  <li>{{ linha }}</li>
+        @switch (passo()) {
+          @case ('atributos') {
+            @if (saldoAtributos() < 0) {
+              <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mt-3">{{ excesso(saldoAtributos()) }}</p-message>
+            }
+            <div class="my-3" role="status">
+              <div class="text-sm text-color-secondary">
+                Pontos para distribuir
+                @if (teto() !== null) {
+                  · limite por atributo {{ teto() }}
                 }
-              </ul>
-            </aside>
+              </div>
+              <div class="text-5xl md:text-6xl font-bold">{{ saldoAtributos() }}</div>
+            </div>
+            <app-distribuidor-pontos
+              [itens]="itensAtributos()"
+              [restantes]="saldoAtributos()"
+              [teto]="teto()"
+              [semLimite]="npc()"
+              (mudou)="mudarAtributos($event)"
+            />
           }
-        </div>
+          @case ('aptidoes') {
+            @if (saldoAptidoes() < 0) {
+              <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mt-3">{{ excesso(saldoAptidoes()) }}</p-message>
+            }
+            <div class="my-3" role="status">
+              <div class="text-sm text-color-secondary">Pontos para distribuir</div>
+              <div class="text-5xl md:text-6xl font-bold">{{ saldoAptidoes() }}</div>
+            </div>
+            <app-distribuidor-pontos
+              [itens]="itensAptidoes()"
+              [restantes]="saldoAptidoes()"
+              [semLimite]="npc()"
+              (mudou)="mudarAptidoes($event)"
+            />
+          }
+          @case ('vantagens') {
+            <app-step-vantagens
+              [fichaId]="fichaId()"
+              [jogoId]="jogoId()"
+              [pontosDisponiveis]="pontosVantagem()"
+              (pontosAtualizados)="aoComprar($event)"
+              (comprando)="comprando.set($event)"
+            />
+          }
+        }
       }
 
       <ng-template #footer>
@@ -334,29 +328,34 @@ export class LevelUpDialogComponent implements OnInit {
     return snapshot && regras ? aplicarDistribuicao(snapshot, this.mudancas(), regras) : null;
   });
 
+  /** Vida e essência antes e depois, e os ímpetos que a distribuição mudou */
   protected readonly efeito = computed(() => {
     const antes = this.inicio()?.snapshot;
     const depois = this.previa();
     if (!antes || !depois) return '';
-    return `Vida ${antes.vida.vidaTotal} → ${depois.vida.vidaTotal} · Essência ${antes.essencia.total} → ${depois.essencia.total}`;
+    const partes = [
+      `Vida ${antes.vida.vidaTotal} → ${depois.vida.vidaTotal}`,
+      `Essência ${antes.essencia.total} → ${depois.essencia.total}`,
+    ];
+    for (const atributo of depois.atributos) {
+      const era = antes.atributos.find((a) => a.fichaAtributoId === atributo.fichaAtributoId);
+      if (era && era.impeto !== atributo.impeto) {
+        partes.push(`Ímpeto de ${atributo.nome} ${era.impeto} → ${atributo.impeto}`);
+      }
+    }
+    return partes.join(' · ');
   });
 
   protected readonly ganhos = computed(() => {
-    const inicio = this.inicio();
-    const depois = this.previa();
-    if (!inicio || !depois) return [];
-    const linhas = [
-      `${pontos(inicio.resumo.pontosAtributoDisponiveis)} de atributo`,
-      `${pontos(inicio.resumo.pontosAptidaoDisponiveis)} de aptidão`,
-      `${pontos(inicio.resumo.pontosVantagemDisponiveis)} de vantagem`,
+    const resumo = this.inicio()?.resumo;
+    if (!resumo) return '';
+    const ganhos: [number, string][] = [
+      [resumo.pontosAtributoDisponiveis, 'de atributo'],
+      [resumo.pontosAptidaoDisponiveis, 'de aptidão'],
+      [resumo.pontosVantagemDisponiveis, 'de vantagem'],
     ];
-    for (const atributo of depois.atributos) {
-      const antes = inicio.snapshot.atributos.find((a) => a.fichaAtributoId === atributo.fichaAtributoId);
-      if (antes && antes.impeto !== atributo.impeto) {
-        linhas.push(`Ímpeto de ${atributo.nome}: ${antes.impeto} → ${atributo.impeto}`);
-      }
-    }
-    return linhas;
+    const com = ganhos.filter(([n]) => n > 0).map(([n, tipo]) => `${pontos(n)} ${tipo}`);
+    return com.length ? `Para gastar: ${com.join(', ')}.` : '';
   });
 
   protected readonly rotuloPrincipal = computed(() => {
