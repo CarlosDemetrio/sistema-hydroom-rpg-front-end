@@ -30,12 +30,13 @@ export interface FichaVisibilidadeResponse {
 }
 
 /**
- * DTO para atualizar acesso individual de um jogador a um NPC.
+ * DTO para atualizar o acesso dos jogadores a um NPC.
  * Alinhado com backend AtualizarVisibilidadeRequest.
  */
 export interface AtualizarVisibilidadeDto {
-  jogadorId: number;
-  temAcesso: boolean;
+  jogadoresIds: number[];
+  /** true: a lista enviada passa a ser a única com acesso. */
+  substituir: boolean;
 }
 
 /**
