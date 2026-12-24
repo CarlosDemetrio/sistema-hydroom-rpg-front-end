@@ -61,10 +61,10 @@ describe('FichaAtributosTabComponent', () => {
     expect(texto()).toContain('Esta ficha ainda não tem atributos');
   });
 
-  it('pontos distribuídos a mais viram aviso', async () => {
+  it('não repete o aviso de pontos a mais, que a aba já dá em cima', async () => {
     const { texto } = await montar({
       atributos: [atributo(1, 'FOR')], pontosAtributoTotal: 5, pontosAtributoUsados: 7,
     });
-    expect(texto()).toContain('Você distribuiu 2 pontos a mais');
+    expect(texto()).not.toContain('a mais');
   });
 });

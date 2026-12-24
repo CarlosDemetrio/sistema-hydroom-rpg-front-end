@@ -441,7 +441,7 @@ export class FichaGaleriaTabComponent implements OnInit {
       acceptLabel: 'Excluir',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
-      rejectButtonProps: { severity: 'secondary', text: true },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () =>
         this.fichaBusinessService.deletarImagem(this.fichaId(), aberta.id).subscribe({
           next: () => {

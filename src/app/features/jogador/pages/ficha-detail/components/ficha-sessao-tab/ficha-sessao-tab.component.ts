@@ -231,7 +231,7 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
               } @else if (isMestre()) {
                 <section class="cartao">
                   <p class="m-0">Este jogo não tem membros do corpo.</p>
-                  <a pButton class="alvo align-self-start" severity="secondary" routerLink="/mestre/config/membros-corpo">
+                  <a pButton class="alvo align-self-start" severity="secondary" routerLink="/mestre/config/membros-corpo" (click)="irParaOJogoDaFicha()">
                     Cadastrar
                   </a>
                 </section>
@@ -432,7 +432,7 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
     ::ng-deep input.campo { font-size: 16px; min-height: 44px; }
 
     .aviso { margin: 0; color: var(--app-text-secondary); }
-    .perdidos { margin: 0; font-weight: 600; color: var(--p-red-500); }
+    .perdidos { margin: 0; font-weight: 600; color: var(--app-perda); }
 
     .lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 
@@ -452,7 +452,7 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
 
     .membro { width: 100%; padding: 0.25rem 0.5rem; border-left: 4px solid transparent; }
     .membro:disabled { cursor: default; }
-    .membro.perdido { border-left-color: var(--p-red-500); }
+    .membro.perdido { border-left-color: var(--app-perda); }
     .membro .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
     .membro .numeros { white-space: nowrap; }
     .abre { align-self: flex-start; padding: 0; }
@@ -484,6 +484,13 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
   `],
 })
 export class FichaSessaoTabComponent {
+  private readonly configuracao = inject(FichaBusinessService);
+  /** A configuração abre no jogo do topo, que pode não ser o da ficha */
+  protected irParaOJogoDaFicha(): void {
+    const jogo = this.jogoId();
+    if (jogo) this.configuracao.irParaConfiguracaoDoJogo(jogo);
+  }
+
   private readonly filas = inject(FilaSessaoService);
   private readonly fichasApi = inject(FichasApiService);
   private readonly fichaBusiness = inject(FichaBusinessService);
@@ -493,6 +500,7 @@ export class FichaSessaoTabComponent {
   private readonly tela = inject(TelaCelular);
 
   fichaId = input.required<number>();
+  jogoId = input<number>();
   resumo = input.required<FichaResumo>();
   isMestre = input<boolean>(false);
   /** A aba está aberta: só então lê o servidor e monta a barra */
@@ -780,7 +788,7 @@ export class FichaSessaoTabComponent {
       message: `Restaurar ${oQue} de ${this.resumo().nome} ao máximo?`,
       acceptLabel: 'Restaurar',
       rejectLabel: 'Cancelar',
-      rejectButtonStyleClass: 'p-button-text p-button-secondary',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => fila?.restaurar(() =>
         this.toast.error('Não foi possível confirmar a restauração. Confira os valores.')),
     });

@@ -182,6 +182,19 @@ describe('NpcVisibilidadeComponent', () => {
   // Renderizacao inicial
   // ----------------------------------------------------------
 
+  describe('dentro do diálogo', () => {
+    it('sem o botão próprio: quem salva é o rodapé, por podeSalvar() e salvar()', async () => {
+      const r = await renderComponent();
+      const no = (r.component as any)['comBotao'][SIGNAL_SYM];
+      no.applyValueToInputSignal(no, false);
+      r.fixture.detectChanges();
+      expect(screen.queryByRole('button', { name: /Salvar visibilidade/i })).toBeNull();
+      expect(r.component.podeSalvar()).toBe(false);
+      r.component['onToggleGlobal'](true);
+      expect(r.component.podeSalvar()).toBe(true);
+    });
+  });
+
   describe('renderizacao inicial', () => {
     it('exibe o titulo "Visibilidade para Jogadores"', async () => {
       await renderComponent();

@@ -4,7 +4,7 @@
  */
 import { Component, Input, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Confirmation, ConfirmationService } from 'primeng/api';
 import { Observable, Subject, of, throwError } from 'rxjs';
@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProspeccaoUsoResponse } from '@core/models/ficha.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ProspeccaoApiService, ProspeccaoSaldo } from '@core/services/api/prospeccao.api.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -79,6 +80,7 @@ describe('ProspeccaoComponent', () => {
       detectChangesOnRender: false,
       providers: [
         provideRouter([]),
+        { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: () => {} } },
         { provide: ProspeccaoApiService, useValue: api },
         { provide: ConfigApiService, useValue: config },
         { provide: ToastService, useValue: toast },
@@ -291,5 +293,24 @@ describe('ProspeccaoComponent', () => {
     lenta.next({});
     t.atualizar();
     expect(t.component['concedendo']()).toBe(true);
+  });
+
+  it('"Cadastrar" troca para o jogo da ficha antes de ir à configuração', async () => {
+    const t = await montar({ isMestre: true, saldo: [], dadosDoJogo: [] });
+    const irPara = vi.spyOn(TestBed.inject(FichaBusinessService), 'irParaConfiguracaoDoJogo');
+    t.clicar(/Conceder/);
+    // sem navegar de verdade: a rota terminaria depois do teste
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    fireEvent.click(screen.getByRole('link', { name: 'Cadastrar', hidden: true }));
+    expect(irPara).toHaveBeenCalledWith(5);
+  });
+
+  it('releitura que falha com saldo na tela avisa que os números podem estar velhos', async () => {
+    const t = await montar();
+    api.listarSaldo.mockReturnValue(throwError(() => ({ status: 500 })));
+    t.component['carregar']();
+    t.atualizar();
+    expect(t.texto()).toContain('Não foi possível atualizar');
+    expect(t.texto()).toContain('Dado de sorte');
   });
 });

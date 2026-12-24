@@ -308,6 +308,13 @@ export class FichaBusinessService {
       .some(o => o.type === 'ADMIN' || o.key === `${jogoId}-MESTRE`);
   }
 
+  /** Antes de abrir a configuração: o jogo da ficha, como Mestre */
+  irParaConfiguracaoDoJogo(jogoId: number): void {
+    const mestre = this.contextService.contextOptions().find((o) => o.key === `${jogoId}-MESTRE`);
+    if (mestre) this.contextService.selecionar(mestre);
+    else this.currentGameService.selectGame(jogoId); // ADMIN sem participação
+  }
+
   hasJogo(ficha: Ficha): boolean {
     return !!ficha.jogoId;
   }
