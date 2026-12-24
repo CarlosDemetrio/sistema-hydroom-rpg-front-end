@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 
 import { MembrosCorpoConfigComponent } from './membros-corpo-config.component';
 import { MembroCorpoConfigService } from '@core/services/business/config';
-import { montarTela } from '../atributos-config/tela.spec-helper';
+import { montarTela } from '@shared/components/config-dialogo/tela.spec-helper';
 
 const braco = { id: 1, jogoId: 10, nome: 'Braço', porcentagemVida: 0.25, ordemExibicao: 1 };
 

@@ -19,8 +19,8 @@ import {
 import { CategoriaVantagem } from '@core/models/config.models';
 import { CategoriaVantagemConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import { ConfigSimplesBase } from '../generos-config/config-simples.base';
-import { CampoOrdemComponent, RodapeDialogoComponent } from '../generos-config/dialogo.components';
+import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
+import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 
 /** Cor mostrada enquanto a categoria não tem uma */
 const COR_PADRAO = '#6c757d';

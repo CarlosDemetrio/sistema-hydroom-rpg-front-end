@@ -18,8 +18,8 @@ import {
 import { DadoProspeccaoConfig, ReordenarRequest } from '@core/models';
 import { ProspeccaoConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import { ConfigSimplesBase } from '../generos-config/config-simples.base';
-import { CampoOrdemComponent, RodapeDialogoComponent } from '../generos-config/dialogo.components';
+import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
+import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 
 /** Dados de mesa mais usados: um toque preenche as faces */
 const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];

@@ -1,6 +1,6 @@
 import { PontosVantagemConfigComponent } from './pontos-vantagem-config.component';
 import { PontosVantagemConfigService } from '@core/services/business/config';
-import { montarTela, texto } from '../atributos-config/tela.spec-helper';
+import { montarTela, texto } from '@shared/components/config-dialogo/tela.spec-helper';
 
 const ponto = { id: 1, jogoId: 10, nivel: 1, pontosGanhos: 2 };
 

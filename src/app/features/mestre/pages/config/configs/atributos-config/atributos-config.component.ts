@@ -39,7 +39,7 @@ import {
   erroDoCampo,
   focar,
   emMaiusculas,
-} from './formulario-config';
+} from '@shared/components/config-dialogo/formulario-config';
 
 /** O mínimo não pode passar do máximo; vazio de um lado não limita. */
 function faixaValida(grupo: AbstractControl): ValidationErrors | null {

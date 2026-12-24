@@ -17,8 +17,8 @@ import {
 import { IndoleConfig, ReordenarRequest } from '@core/models';
 import { IndoleConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import { ConfigSimplesBase } from '../generos-config/config-simples.base';
-import { CampoOrdemComponent, RodapeDialogoComponent } from '../generos-config/dialogo.components';
+import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
+import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 
 @Component({
   selector: 'app-indoles-config',

@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 
 import { TiposAptidaoConfigComponent } from './tipos-aptidao-config.component';
 import { TipoAptidaoConfigService } from '@core/services/business/config';
-import { montarTela } from '../atributos-config/tela.spec-helper';
+import { montarTela } from '@shared/components/config-dialogo/tela.spec-helper';
 
 const fisica = { id: 2, jogoId: 10, nome: 'Física', descricao: '', ordemExibicao: 1 };
 

@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 
 import { BonusConfigComponent } from './bonus-config.component';
 import { BonusConfigService } from '@core/services/business/config';
-import { botao, montarTela, texto } from '../atributos-config/tela.spec-helper';
+import { botao, montarTela, texto } from '@shared/components/config-dialogo/tela.spec-helper';
 
 const bba = {
   id: 6, jogoId: 10, nome: 'Ataque', sigla: 'BBA', formulaBase: 'FOR / 3',

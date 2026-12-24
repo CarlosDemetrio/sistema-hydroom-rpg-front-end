@@ -1,6 +1,6 @@
 import { NiveisConfigComponent } from './niveis-config.component';
 import { NivelConfigService } from '@core/services/business/config';
-import { botao, montarTela, texto } from '../atributos-config/tela.spec-helper';
+import { botao, montarTela, texto } from '@shared/components/config-dialogo/tela.spec-helper';
 
 const nivel = {
   id: 1, jogoId: 10, nivel: 2, xpNecessaria: 3000, pontosAtributo: 3, pontosAptidao: 1,

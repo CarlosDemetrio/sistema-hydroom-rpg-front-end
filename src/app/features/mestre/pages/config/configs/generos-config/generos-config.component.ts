@@ -17,8 +17,8 @@ import {
 import { GeneroConfig, ReordenarRequest } from '@core/models';
 import { GeneroConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import { ConfigSimplesBase } from './config-simples.base';
-import { CampoOrdemComponent, RodapeDialogoComponent } from './dialogo.components';
+import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
+import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 
 @Component({
   selector: 'app-generos-config',

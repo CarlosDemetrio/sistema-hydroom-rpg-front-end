@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 
 import { AtributosConfigComponent } from './atributos-config.component';
 import { AtributoConfigService } from '@core/services/business/config';
-import { botao, montarTela, texto } from './tela.spec-helper';
+import { botao, montarTela, texto } from '@shared/components/config-dialogo/tela.spec-helper';
 
 const forca = {
   id: 1, jogoId: 10, nome: 'Força', abreviacao: 'FOR', descricao: '', formulaImpeto: 'total / 10',

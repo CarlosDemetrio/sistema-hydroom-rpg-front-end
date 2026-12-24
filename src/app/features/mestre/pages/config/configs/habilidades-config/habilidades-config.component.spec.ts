@@ -11,7 +11,7 @@ import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { MessageService } from 'primeng/api';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { CampoOrdemComponent } from '../generos-config/dialogo.components';
+import { CampoOrdemComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';

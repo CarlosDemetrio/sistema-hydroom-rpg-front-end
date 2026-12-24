@@ -28,7 +28,7 @@ import {
   ESTILOS_FORMULARIO,
   erroDoCampo,
   focar,
-} from '../atributos-config/formulario-config';
+} from '@shared/components/config-dialogo/formulario-config';
 
 @Component({
   selector: 'app-tipos-aptidao-config',

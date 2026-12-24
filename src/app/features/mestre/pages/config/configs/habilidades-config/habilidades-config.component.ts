@@ -20,8 +20,8 @@ import { HabilidadeConfig } from '@core/models/habilidade-config.model';
 import { HabilidadeConfigService } from '@core/services/business/config/habilidade-config.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
-import { ConfigSimplesBase } from '../generos-config/config-simples.base';
-import { CampoOrdemComponent, RodapeDialogoComponent } from '../generos-config/dialogo.components';
+import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
+import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 
 /**
  * Catálogo de habilidades do jogo (tela do Mestre).

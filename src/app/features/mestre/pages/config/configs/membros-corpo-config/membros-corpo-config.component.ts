@@ -25,7 +25,7 @@ import {
   ESTILOS_FORMULARIO,
   erroDoCampo,
   focar,
-} from '../atributos-config/formulario-config';
+} from '@shared/components/config-dialogo/formulario-config';
 
 /** Formata porcentagem como "75%" */
 function formatPorcentagem(v: number | null): string {

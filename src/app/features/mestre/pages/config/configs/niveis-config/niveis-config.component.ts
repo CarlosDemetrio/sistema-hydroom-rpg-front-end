@@ -24,7 +24,7 @@ import {
   ESTILOS_FORMULARIO,
   erroDoCampo,
   focar,
-} from '../atributos-config/formulario-config';
+} from '@shared/components/config-dialogo/formulario-config';
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 

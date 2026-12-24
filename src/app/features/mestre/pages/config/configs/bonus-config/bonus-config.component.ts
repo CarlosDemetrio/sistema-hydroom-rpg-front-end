@@ -39,7 +39,7 @@ import {
   erroDoCampo,
   focar,
   emMaiusculas,
-} from '../atributos-config/formulario-config';
+} from '@shared/components/config-dialogo/formulario-config';
 
 /**
  * BUG-008 FIX: o save() usa SKIP_ERROR_INTERCEPTOR + error handler manual.

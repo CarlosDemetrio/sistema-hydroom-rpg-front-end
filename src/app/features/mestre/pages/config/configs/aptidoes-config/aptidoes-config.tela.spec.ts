@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 
 import { AptidoesConfigComponent } from './aptidoes-config.component';
 import { AptidaoConfigService } from '@core/services/business/config';
-import { botao, montarTela, texto } from '../atributos-config/tela.spec-helper';
+import { botao, montarTela, texto } from '@shared/components/config-dialogo/tela.spec-helper';
 
 const furtividade = {
   id: 1, jogoId: 10, nome: 'Furtividade', tipoAptidaoId: 2, tipoAptidaoNome: 'Física',
