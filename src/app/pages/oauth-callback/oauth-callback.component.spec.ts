@@ -7,14 +7,15 @@ import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 
 describe('OAuthCallbackComponent', () => {
-  let authService: { getUserInfo: ReturnType<typeof vi.fn>; consumirDestino: () => string | null };
+  let authService: { getUserInfo: ReturnType<typeof vi.fn>; consumirDestino: AuthService['consumirDestino']; destinoGuardado: AuthService['destinoGuardado'] };
   let router: { navigate: ReturnType<typeof vi.fn>; navigateByUrl: ReturnType<typeof vi.fn> };
   let toastService: { error: ReturnType<typeof vi.fn>; info: ReturnType<typeof vi.fn> };
 
-  const mockUser = { name: 'Carlos', email: 'carlos@test.com' };
+  const mockUser = { id: 1, name: 'Carlos', email: 'carlos@test.com' };
 
   beforeEach(() => {
-    authService = { getUserInfo: vi.fn(), consumirDestino: AuthService.prototype.consumirDestino };
+    const { consumirDestino, destinoGuardado } = AuthService.prototype;
+    authService = { getUserInfo: vi.fn(), consumirDestino, destinoGuardado };
     router = { navigate: vi.fn(), navigateByUrl: vi.fn() };
     toastService = { error: vi.fn(), info: vi.fn() };
 
@@ -41,7 +42,7 @@ describe('OAuthCallbackComponent', () => {
   });
 
   it('navega para REDIRECT_URL salvo no sessionStorage quando disponível', () => {
-    sessionStorage.setItem('REDIRECT_URL', '/mestre/jogos/42');
+    sessionStorage.setItem('REDIRECT_URL', JSON.stringify({ destino: '/mestre/jogos/42', usuario: 1 }));
     authService.getUserInfo.mockReturnValue(of(mockUser));
 
     const fixture = TestBed.createComponent(OAuthCallbackComponent);
@@ -51,11 +52,21 @@ describe('OAuthCallbackComponent', () => {
   });
 
   it('limpa REDIRECT_URL do sessionStorage após usar', () => {
-    sessionStorage.setItem('REDIRECT_URL', '/mestre/jogos/42');
+    sessionStorage.setItem('REDIRECT_URL', JSON.stringify({ destino: '/mestre/jogos/42', usuario: 1 }));
     authService.getUserInfo.mockReturnValue(of(mockUser));
 
     TestBed.createComponent(OAuthCallbackComponent).detectChanges();
 
+    expect(sessionStorage.getItem('REDIRECT_URL')).toBeNull();
+  });
+
+  it('outra pessoa não herda o destino', () => {
+    sessionStorage.setItem('REDIRECT_URL', JSON.stringify({ destino: '/mestre/jogos/42', usuario: 1 }));
+    authService.getUserInfo.mockReturnValue(of({ ...mockUser, id: 2 }));
+
+    TestBed.createComponent(OAuthCallbackComponent).detectChanges();
+
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/dashboard');
     expect(sessionStorage.getItem('REDIRECT_URL')).toBeNull();
   });
 
