@@ -803,8 +803,13 @@ export class FichaWizardComponent implements OnInit {
     const agora = aplicarDistribuicao(base, { atributos, aptidoes: {} }, this.regrasCalculo());
     return [
       { nome: 'Vida', antes: base.vida.vidaTotal, depois: agora.vida.vidaTotal },
-      { nome: 'Essência', antes: base.essencia.total, depois: agora.essencia.total },
-      { nome: 'Ameaça', antes: base.ameaca.total, depois: agora.ameaca.total },
+      // parte desligada no jogo vem nula e não ganha linha
+      ...(base.essencia && agora.essencia
+        ? [{ nome: 'Essência', antes: base.essencia.total, depois: agora.essencia.total }]
+        : []),
+      ...(base.ameaca && agora.ameaca
+        ? [{ nome: 'Ameaça', antes: base.ameaca.total, depois: agora.ameaca.total }]
+        : []),
     ];
   });
 
