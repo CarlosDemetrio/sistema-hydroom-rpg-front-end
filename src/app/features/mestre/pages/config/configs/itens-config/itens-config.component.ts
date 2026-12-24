@@ -11,7 +11,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ConfirmationService } from 'primeng/api';
 import { RouterLink } from '@angular/router';
 import { Subscription, forkJoin, tap } from 'rxjs';
-import { BadgeModule } from 'primeng/badge';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { CheckboxModule } from 'primeng/checkbox';
@@ -76,7 +75,6 @@ interface SelectOption {
   imports: [
     FormsModule,
     ReactiveFormsModule,
-    BadgeModule,
     ButtonModule,
     CardModule,
     CheckboxModule,
@@ -585,7 +583,8 @@ interface SelectOption {
 
                 <div class="flex flex-column gap-2">
                   <label class="font-semibold text-sm">Tipo de Efeito <span class="text-red-400">*</span></label>
-                  <p-select appendTo="body"
+                  <p-select
+                    appendTo="body"
                     [options]="tipoEfeitoOptions"
                     [(ngModel)]="novoEfeitoTipo"
                     optionLabel="label"
@@ -600,7 +599,8 @@ interface SelectOption {
                   @if (novoEfeitoTipo() === 'BONUS_ATRIBUTO') {
                     <div class="flex flex-column gap-2">
                       <label class="font-semibold text-sm">Atributo Alvo <span class="text-red-400">*</span></label>
-                      <p-select appendTo="body"
+                      <p-select
+                        appendTo="body"
                         [options]="atributosOptions()"
                         [(ngModel)]="novoEfeitoAtributoId"
                         optionLabel="label"
@@ -613,7 +613,8 @@ interface SelectOption {
                   @if (novoEfeitoTipo() === 'BONUS_APTIDAO') {
                     <div class="flex flex-column gap-2">
                       <label class="font-semibold text-sm">Aptidão Alvo <span class="text-red-400">*</span></label>
-                      <p-select appendTo="body"
+                      <p-select
+                        appendTo="body"
                         [options]="aptidoesOptions()"
                         [(ngModel)]="novoEfeitoAptidaoId"
                         optionLabel="label"
@@ -626,7 +627,8 @@ interface SelectOption {
                   @if (novoEfeitoTipo() === 'BONUS_DERIVADO') {
                     <div class="flex flex-column gap-2">
                       <label class="font-semibold text-sm">Bônus Derivado Alvo <span class="text-red-400">*</span></label>
-                      <p-select appendTo="body"
+                      <p-select
+                        appendTo="body"
                         [options]="bonusOptions()"
                         [(ngModel)]="novoEfeitoBonusId"
                         optionLabel="label"

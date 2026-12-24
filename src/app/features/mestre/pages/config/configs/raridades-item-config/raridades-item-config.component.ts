@@ -73,43 +73,45 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
         </div>
       }
 
-      <app-base-config-table
-        [titulo]="'Raridades de Item'"
-        [subtitulo]="'Dizem quão comum é cada item e se o jogador pode pegá-lo. Todo item precisa de uma.'"
-        [labelNovo]="'Nova Raridade'"
-        [items]="filteredItems()"
-        [columns]="columns"
-        (onCreate)="openDialog()"
-        (onEdit)="openDialog($event)"
-        (onDelete)="confirmDelete($event.id!)"
-        (onSearch)="searchQuery.set($event)"
-      >
-        <ng-template #customCell let-item let-col="col">
-          @switch (col.field) {
-            @case ('cor') {
-              <span class="inline-flex align-items-center gap-2">
-                <span
-                  class="inline-block border-round w-1rem h-1rem border-1 surface-border"
-                  [style.background-color]="item.cor"
-                ></span>
-                <code class="text-xs text-color-secondary">{{ item.cor }}</code>
-              </span>
+      @if (hasGame()) {
+        <app-base-config-table
+          [titulo]="'Raridades de Item'"
+          [subtitulo]="'Dizem quão comum é cada item e se o jogador pode pegá-lo. Todo item precisa de uma.'"
+          [labelNovo]="'Nova Raridade'"
+          [items]="filteredItems()"
+          [columns]="columns"
+          (onCreate)="openDialog()"
+          (onEdit)="openDialog($event)"
+          (onDelete)="confirmDelete($event.id!)"
+          (onSearch)="searchQuery.set($event)"
+        >
+          <ng-template #customCell let-item let-col="col">
+            @switch (col.field) {
+              @case ('cor') {
+                <span class="inline-flex align-items-center gap-2">
+                  <span
+                    class="inline-block border-round w-1rem h-1rem border-1 surface-border"
+                    [style.background-color]="item.cor"
+                  ></span>
+                  <code class="text-xs text-color-secondary">{{ item.cor }}</code>
+                </span>
+              }
+              @case ('podeJogadorAdicionar') {
+                <p-tag
+                  [value]="item.podeJogadorAdicionar ? 'Sim' : 'Não'"
+                  [severity]="item.podeJogadorAdicionar ? 'success' : 'danger'"
+                />
+              }
+              @case ('bonusAtributoMin') {
+                <span>{{ faixa(item.bonusAtributoMin, item.bonusAtributoMax) }}</span>
+              }
+              @case ('bonusDerivadoMin') {
+                <span>{{ faixa(item.bonusDerivadoMin, item.bonusDerivadoMax) }}</span>
+              }
             }
-            @case ('podeJogadorAdicionar') {
-              <p-tag
-                [value]="item.podeJogadorAdicionar ? 'Sim' : 'Não'"
-                [severity]="item.podeJogadorAdicionar ? 'success' : 'danger'"
-              />
-            }
-            @case ('bonusAtributoMin') {
-              <span>{{ faixa(item.bonusAtributoMin, item.bonusAtributoMax) }}</span>
-            }
-            @case ('bonusDerivadoMin') {
-              <span>{{ faixa(item.bonusDerivadoMin, item.bonusDerivadoMax) }}</span>
-            }
-          }
-        </ng-template>
-      </app-base-config-table>
+          </ng-template>
+        </app-base-config-table>
+      }
 
     </p-card>
 

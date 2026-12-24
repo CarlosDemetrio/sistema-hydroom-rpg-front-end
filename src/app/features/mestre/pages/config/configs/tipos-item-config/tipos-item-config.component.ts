@@ -325,7 +325,7 @@ interface SelectOption<T> {
               <label for="tipo-subcategoria" class="font-semibold">Subcategoria</label>
               <p-select
                 inputId="tipo-subcategoria"
-              appendTo="body"
+                appendTo="body"
                 formControlName="subcategoria"
                 [options]="subcategoriaOptions()"
                 optionLabel="label"
