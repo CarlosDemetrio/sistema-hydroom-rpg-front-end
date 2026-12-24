@@ -8,6 +8,7 @@ import {
   AdicionarFichaItemCustomizadoRequest,
   AlterarDurabilidadeRequest,
 } from '@core/models/ficha-item.model';
+import { environment } from '../../../../environments/environment';
 
 /**
  * HTTP Service para endpoints de inventario de fichas.
@@ -18,7 +19,7 @@ export class FichaItemService {
   private readonly http = inject(HttpClient);
 
   private base(fichaId: number): string {
-    return `/api/v1/fichas/${fichaId}/itens`;
+    return `${environment.apiUrl}/fichas/${fichaId}/itens`;
   }
 
   /**

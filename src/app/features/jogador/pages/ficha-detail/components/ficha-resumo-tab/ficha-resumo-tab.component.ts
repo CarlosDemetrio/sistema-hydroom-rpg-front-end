@@ -216,7 +216,7 @@ interface Progresso {
       display: inline-flex;
       align-items: center;
       min-height: 44px;
-      color: var(--p-primary-color);
+      color: var(--app-texto);
     }
 
     :host ::ng-deep .tentar {

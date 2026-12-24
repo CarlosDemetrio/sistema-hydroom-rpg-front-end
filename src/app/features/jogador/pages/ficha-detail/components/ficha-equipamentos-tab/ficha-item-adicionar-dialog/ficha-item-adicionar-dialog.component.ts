@@ -11,44 +11,32 @@ import {
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ButtonModule } from 'primeng/button';
+import { RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
+import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
+import { CheckboxModule } from 'primeng/checkbox';
 import { DialogModule } from 'primeng/dialog';
-import { InputTextModule } from 'primeng/inputtext';
 import { InputNumberModule } from 'primeng/inputnumber';
-import { SelectModule } from 'primeng/select';
-import { TableModule } from 'primeng/table';
-import { TagModule } from 'primeng/tag';
-import { TooltipModule } from 'primeng/tooltip';
-import { SkeletonModule } from 'primeng/skeleton';
+import { InputTextModule } from 'primeng/inputtext';
+import { ListboxModule } from 'primeng/listbox';
 import { MessageModule } from 'primeng/message';
+import { SelectModule } from 'primeng/select';
+import { SkeletonModule } from 'primeng/skeleton';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import {
-  ItemConfigResumo,
-  PageResponse,
-} from '@core/models/item-config.model';
+import { ItemConfigResumo } from '@core/models/item-config.model';
 import { RaridadeItemConfig } from '@core/models/raridade-item-config.model';
 import {
   AdicionarFichaItemRequest,
   AdicionarFichaItemCustomizadoRequest,
 } from '@core/models/ficha-item.model';
-import { CATEGORIA_LABELS } from '@core/models/tipo-item-config.model';
-
-interface SelectOption {
-  label: string;
-  value: unknown;
-}
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 
 /**
- * FichaItemAdicionarDialogComponent — Componente SEMI-SMART.
+ * Diálogo de adicionar item à mochila (semi-smart): carrega o catálogo e emite o pedido;
+ * quem grava é o pai, que só fecha o diálogo quando dá certo.
  *
- * Carrega o catalogo de itens do jogo via ConfigApiService.
- * Emite `adicionarItem` ou `adicionarCustomizado` para o componente pai executar.
- *
- * Regras de permissao:
- * - Jogador: so pode adicionar itens em que raridade.podeJogadorAdicionar === true.
- *   Demais itens exibem icone de cadeado.
- * - Mestre: pode adicionar qualquer item. Acesso ao campo "Forcar adicao".
- *   Pode tambem adicionar item customizado.
+ * Três telas: a lista do catálogo, o item escolhido e, só para o Mestre, o item próprio.
+ * O jogador só escolhe itens cuja raridade tenha `podeJogadorAdicionar`.
  */
 @Component({
   selector: 'app-ficha-item-adicionar-dialog',
@@ -57,330 +45,320 @@ interface SelectOption {
   imports: [
     DecimalPipe,
     FormsModule,
-    ButtonModule,
+    RouterLink,
+    ButtonDirective,
+    ButtonIcon,
+    ButtonLabel,
+    CheckboxModule,
     DialogModule,
-    InputTextModule,
     InputNumberModule,
-    SelectModule,
-    TableModule,
-    TagModule,
-    TooltipModule,
-    SkeletonModule,
+    InputTextModule,
+    ListboxModule,
     MessageModule,
+    SelectModule,
+    SkeletonModule,
+    AjudaComponent,
   ],
+  styles: `
+    .opcao {
+      flex: 1;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+
+    ::ng-deep .mochila-catalogo.p-listbox {
+      border: 0;
+      box-shadow: none;
+      background: transparent;
+    }
+
+    ::ng-deep .mochila-catalogo .p-listbox-list {
+      padding: 0;
+    }
+
+    ::ng-deep .mochila-catalogo .p-listbox-option {
+      padding-inline: 0;
+      border-bottom: 1px solid var(--p-content-border-color);
+    }
+
+    .raridade {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      margin-right: 7px;
+      border: 1px solid var(--p-content-border-color);
+    }
+
+    button[pButton] {
+      min-height: 44px;
+    }
+
+    ::ng-deep .mochila-quantidade .p-inputnumber-button {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    .motivo {
+      flex: 1 0 100%;
+      text-align: right;
+      color: var(--app-text-secondary);
+    }
+  `,
   template: `
     <p-dialog
-      header="Adicionar Item ao Inventario"
+      header="Adicionar item"
       [visible]="visivel()"
       (visibleChange)="visivel.set($event)"
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
-      [style]="{ width: 'min(700px, 100vw)' }"
-      [contentStyle]="{ 'padding-top': '0.5rem' }"
+      [style]="{ width: '38rem' }"
     >
-      <div class="flex flex-col gap-3">
-
-        <!-- Busca e filtros -->
-        <div class="flex flex-col gap-2">
-          <input
-            pInputText
-            type="text"
-            [ngModel]="filtroNome()"
-            (ngModelChange)="filtroNome.set($event)"
-            placeholder="Buscar item por nome..."
-            class="w-full"
-            aria-label="Buscar item por nome"
-          />
-          <div class="flex gap-2 align-items-center flex-wrap">
-            <p-select
-              [options]="opcoesRaridade()"
-              [ngModel]="filtroRaridadeId()"
-              (ngModelChange)="filtroRaridadeId.set($event)"
-              placeholder="Raridade"
-              optionLabel="label"
-              optionValue="value"
-              styleClass="flex-1"
-              aria-label="Filtrar por raridade"
-            />
-            <p-button
-              label="Limpar"
-              icon="pi pi-times"
-              size="small"
-              severity="secondary"
-              text
-              (onClick)="limparFiltros()"
-              aria-label="Limpar filtros"
+      <div class="flex flex-column gap-3 pt-1">
+        @if (carregando()) {
+          @for (_ of [1, 2, 3]; track $index) {
+            <p-skeleton height="44px" />
+          }
+        } @else if (falhou()) {
+          <p class="m-0">Não foi possível carregar os itens do jogo.</p>
+          <button pButton type="button" [outlined]="true" (click)="carregar()">
+            <i pButtonIcon class="pi pi-refresh" aria-hidden="true"></i>
+            <span pButtonLabel>Tentar novamente</span>
+          </button>
+        } @else if (itemSelecionado(); as item) {
+          <button pButton type="button" class="align-self-start" [text]="true" (click)="itemSelecionado.set(null)">
+            <i pButtonIcon class="pi pi-arrow-left" aria-hidden="true"></i>
+            <span pButtonLabel>Outro item</span>
+          </button>
+          <div class="flex flex-column gap-2">
+            <span class="font-semibold text-xl">{{ item.nome }}</span>
+            <span class="text-sm text-color-secondary">
+              <span class="raridade" aria-hidden="true" [style.background-color]="item.raridadeCor"></span>
+              {{ item.raridadeNome }} · {{ item.peso | number: '1.0-2' }} kg
+            </span>
+          </div>
+          <div class="flex flex-column gap-2">
+            <label for="quantidadeItem" class="font-semibold">Quantidade</label>
+            <p-inputnumber
+              inputId="quantidadeItem"
+              styleClass="mochila-quantidade"
+              [ngModel]="quantidade()"
+              (ngModelChange)="quantidade.set($event ?? 1)"
+              [min]="1"
+              [max]="99"
+              [showButtons]="true"
+              buttonLayout="horizontal"
+              incrementButtonIcon="pi pi-plus"
+              decrementButtonIcon="pi pi-minus"
+              inputmode="numeric"
+              [inputStyle]="{ width: '5rem', 'text-align': 'center' }"
             />
           </div>
-        </div>
-
-        <!-- Aviso para Jogador -->
-        @if (!isMestre()) {
-          <p-message
-            severity="info"
-            text="Itens com raridade restrita (cadeado) so podem ser adicionados pelo Mestre."
-          />
-        }
-
-        <!-- Tabela de itens -->
-        @if (loadingItens()) {
-          <div class="flex flex-col gap-2">
-            @for (_ of [1, 2, 3, 4]; track $index) {
-              <p-skeleton height="2.5rem" borderRadius="4px" />
-            }
+          <div class="flex flex-column gap-2">
+            <label for="notasItem" class="font-semibold">Notas (opcional)</label>
+            <input
+              pInputText
+              id="notasItem"
+              type="text"
+              maxlength="500"
+              class="w-full"
+              [ngModel]="notas()"
+              (ngModelChange)="notas.set($event)"
+            />
           </div>
+          @if (isMestre()) {
+            <div class="flex align-items-center gap-2" style="min-height: 44px">
+              <p-checkbox
+                inputId="forcarAdicao"
+                [binary]="true"
+                [ngModel]="forcarAdicao()"
+                (ngModelChange)="forcarAdicao.set($event)"
+              />
+              <label for="forcarAdicao" class="cursor-pointer py-2">Adicionar mesmo sem cumprir os requisitos</label>
+            </div>
+          }
+        } @else if (proprio()) {
+          <button pButton type="button" class="align-self-start" [text]="true" (click)="proprio.set(false)">
+            <i pButtonIcon class="pi pi-arrow-left" aria-hidden="true"></i>
+            <span pButtonLabel>Outro item</span>
+          </button>
+          @if (raridades().length === 0) {
+            <p-message severity="warn" icon="pi pi-exclamation-triangle">
+              Cadastre uma raridade antes de criar o item.
+              <a routerLink="/mestre/config/raridades-item" class="font-semibold">Cadastrar raridades</a>
+            </p-message>
+          } @else {
+            <div class="flex flex-column gap-2">
+              <label for="nomeProprio" class="font-semibold">Nome *</label>
+              <input
+                pInputText
+                id="nomeProprio"
+                type="text"
+                maxlength="100"
+                class="w-full"
+                [ngModel]="proprioNome()"
+                (ngModelChange)="proprioNome.set($event)"
+              />
+            </div>
+            <div class="flex flex-column gap-2">
+              <label for="raridadeProprio" class="font-semibold">Raridade *</label>
+              <p-select
+                inputId="raridadeProprio"
+                styleClass="w-full"
+                appendTo="body"
+                [options]="raridades()"
+                optionLabel="nome"
+                optionValue="id"
+                placeholder="Escolha"
+                [ngModel]="proprioRaridadeId()"
+                (ngModelChange)="proprioRaridadeId.set($event)"
+              />
+            </div>
+            <div class="flex flex-column gap-2">
+              <label for="pesoProprio" class="font-semibold">Peso (kg)</label>
+              <p-inputnumber
+                inputId="pesoProprio"
+                [ngModel]="proprioPeso()"
+                (ngModelChange)="proprioPeso.set($event ?? 0)"
+                [min]="0"
+                [maxFractionDigits]="2"
+                inputmode="decimal"
+                inputStyleClass="w-full"
+                styleClass="w-full"
+              />
+            </div>
+            <div class="flex flex-column gap-2">
+              <label for="quantidadeProprio" class="font-semibold">Quantidade</label>
+              <p-inputnumber
+                inputId="quantidadeProprio"
+                styleClass="mochila-quantidade"
+                [ngModel]="quantidade()"
+                (ngModelChange)="quantidade.set($event ?? 1)"
+                [min]="1"
+                [max]="99"
+                [showButtons]="true"
+                buttonLayout="horizontal"
+                incrementButtonIcon="pi pi-plus"
+                decrementButtonIcon="pi pi-minus"
+                inputmode="numeric"
+                [inputStyle]="{ width: '5rem', 'text-align': 'center' }"
+              />
+            </div>
+            <div class="flex flex-column gap-2">
+              <label for="notasProprio" class="font-semibold">Notas (opcional)</label>
+              <input
+                pInputText
+                id="notasProprio"
+                type="text"
+                maxlength="500"
+                class="w-full"
+                [ngModel]="notas()"
+                (ngModelChange)="notas.set($event)"
+              />
+            </div>
+          }
         } @else {
-          <p-table
-            [value]="itensFiltrados()"
-            [scrollable]="true"
-            scrollHeight="300px"
-            styleClass="p-datatable-sm p-datatable-hoverable"
-            [rowHover]="true"
-            aria-label="Catalogo de itens"
-          >
-            <ng-template #header>
-              <tr>
-                <th scope="col">Nome</th>
-                <th scope="col">Raridade</th>
-                <th scope="col">Peso</th>
-                <th scope="col" style="width: 80px"></th>
-              </tr>
-            </ng-template>
-            <ng-template #body let-item>
-              <tr>
-                <td>
-                  <div class="flex flex-col">
-                    <span class="font-medium text-sm">{{ item.nome }}</span>
-                    <span class="text-xs text-color-secondary">
-                      {{ categoriaLabel(item.categoria) }}
-                    </span>
-                  </div>
-                </td>
-                <td>
-                  <p-tag
-                    [value]="item.raridadeNome"
-                    [style]="{
-                      'background-color': item.raridadeCor + '22',
-                      'color': item.raridadeCor,
-                      'border': '1px solid ' + item.raridadeCor
-                    }"
-                    styleClass="text-xs"
-                  />
-                </td>
-                <td class="text-sm">
-                  {{ item.peso | number: '1.1-2' }} kg
-                </td>
-                <td>
-                  @if (podeAdicionarItem(item)) {
-                    <p-button
-                      icon="pi pi-plus"
-                      size="small"
-                      [attr.aria-label]="'Adicionar ' + item.nome"
-                      (onClick)="selecionarItem(item)"
-                    />
-                  } @else {
-                    <span
-                      class="pi pi-lock text-color-secondary"
-                      pTooltip="Apenas o Mestre pode adicionar este item"
-                      tooltipPosition="top"
-                      role="img"
-                      [attr.aria-label]="item.nome + ': requer Mestre'"
-                    ></span>
-                  }
-                </td>
-              </tr>
-            </ng-template>
-            <ng-template #emptymessage>
-              <tr>
-                <td colspan="4" class="text-center text-color-secondary p-4">
-                  Nenhum item encontrado com os filtros atuais.
-                </td>
-              </tr>
-            </ng-template>
-          </p-table>
-        }
-
-        <!-- Confirmacao de adicao (apos selecionar item) -->
-        @if (itemSelecionado()) {
-          <div
-            class="surface-section border-1 surface-border border-round p-3 flex flex-col gap-3"
-          >
-            <div class="flex align-items-center justify-content-between">
-              <span class="font-semibold">{{ itemSelecionado()!.nome }}</span>
-              <p-button
-                icon="pi pi-times"
-                size="small"
-                text
-                severity="secondary"
-                aria-label="Cancelar selecao"
-                (onClick)="itemSelecionado.set(null)"
-              />
-            </div>
-
-            <div class="flex gap-3 align-items-end">
-              <div class="flex flex-col gap-1 flex-1">
-                <label for="qtdAdicionar" class="text-sm font-medium">
-                  Quantidade
-                </label>
-                <p-inputnumber
-                  inputId="qtdAdicionar"
-                  [ngModel]="quantidade()"
-                  (ngModelChange)="quantidade.set($event ?? 1)"
-                  [min]="1"
-                  [max]="99"
-                  aria-label="Quantidade"
-                />
-              </div>
-              <div class="flex flex-col gap-1 flex-1">
-                <label for="notasAdicionar" class="text-sm font-medium">
-                  Notas (opcional)
-                </label>
-                <input
-                  pInputText
-                  id="notasAdicionar"
-                  type="text"
-                  [ngModel]="notas()"
-                  (ngModelChange)="notas.set($event)"
-                  placeholder="Observacoes..."
-                  class="w-full"
-                  aria-label="Notas do item"
-                />
-              </div>
-            </div>
-
+          @if (isMestre()) {
+            <button pButton type="button" class="align-self-start" [text]="true" (click)="abrirProprio()">
+              <i pButtonIcon class="pi pi-pencil" aria-hidden="true"></i>
+              <span pButtonLabel>Criar item só para esta ficha</span>
+            </button>
+          }
+          @if (todosItens().length === 0) {
+            <p class="m-0">Este jogo não tem itens cadastrados.</p>
             @if (isMestre()) {
-              <div class="flex align-items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="forcarAdicao"
-                  [ngModel]="forcarAdicao()"
-                  (ngModelChange)="forcarAdicao.set($event)"
-                  aria-label="Forcar adicao sem validacao de requisitos"
-                />
-                <label
-                  for="forcarAdicao"
-                  class="text-sm cursor-pointer"
-                  pTooltip="Bypassa validacao de requisitos ao adicionar"
-                  tooltipPosition="top"
-                >
-                  Forcar adicao (sem validar requisitos)
-                </label>
-              </div>
+              <a routerLink="/mestre/config/itens" class="font-semibold">Cadastrar itens</a>
             }
-
-            <p-button
-              label="Confirmar Adicao"
-              icon="pi pi-check"
+          } @else {
+            <div class="flex align-items-center gap-1">
+              <span class="font-semibold">Itens disponíveis</span>
+              <app-ajuda chave="mochila.raridade" />
+            </div>
+            @if (todosItens().length > 8) {
+            <input
+              pInputText
+              type="search"
               class="w-full"
-              (onClick)="confirmarAdicao()"
-              aria-label="Confirmar adicao do item selecionado"
+              placeholder="Buscar pelo nome"
+              aria-label="Buscar item pelo nome"
+              [ngModel]="filtroNome()"
+              (ngModelChange)="filtroNome.set($event)"
             />
-          </div>
-        }
-
-        <!-- Adicionar customizado (apenas Mestre) -->
-        @if (isMestre() && !itemSelecionado()) {
-          <div class="flex justify-content-end">
-            <p-button
-              label="+ Item Customizado"
-              icon="pi pi-pencil"
-              size="small"
-              severity="secondary"
-              outlined
-              (onClick)="abrirCustomizado.set(!abrirCustomizado())"
-              aria-label="Adicionar item customizado sem catalogo"
+            <p-select
+              styleClass="w-full"
+              appendTo="body"
+              ariaLabel="Tipo de item"
+              placeholder="Todos os tipos"
+              [showClear]="true"
+              [options]="tipos()"
+              [ngModel]="filtroTipo()"
+              (ngModelChange)="filtroTipo.set($event)"
             />
-          </div>
+            }
+            <p-listbox
+              ariaLabel="Itens do jogo"
+              styleClass="mochila-catalogo w-full"
+              scrollHeight="none"
+              emptyMessage="Nenhum item com esse filtro."
+              optionLabel="nome"
+              [options]="itensFiltrados()"
+              [optionDisabled]="bloqueado"
+              (onChange)="selecionarItem($event.value)"
+            >
+              <ng-template #item let-item>
+                <span class="opcao">
+                  <span class="flex flex-column">
+                    <span class="text-xl font-semibold">{{ item.nome }}</span>
+                    <span class="text-sm text-color-secondary">
+                      <span class="raridade" aria-hidden="true" [style.background-color]="item.raridadeCor"></span>
+                      {{ item.raridadeNome }} · {{ item.peso | number: '1.0-2' }} kg
+                    </span>
+                  </span>
+                  @if (podeAdicionarItem(item)) {
+                    <i class="pi pi-plus" aria-hidden="true"></i>
+                  } @else {
+                    <span class="text-sm flex-shrink-0">
+                      <i class="pi pi-lock" aria-hidden="true"></i> Só o Mestre
+                    </span>
+                  }
+                </span>
+              </ng-template>
+            </p-listbox>
+          }
         }
-
-        @if (isMestre() && abrirCustomizado()) {
-          <div
-            class="surface-section border-1 surface-border border-round p-3 flex flex-col gap-3"
-          >
-            <span class="font-semibold text-sm">Item Customizado</span>
-
-            <div class="flex flex-col gap-1">
-              <label for="nomeCustom" class="text-sm font-medium">Nome</label>
-              <input
-                pInputText
-                id="nomeCustom"
-                type="text"
-                [ngModel]="customNome()"
-                (ngModelChange)="customNome.set($event)"
-                placeholder="Nome do item..."
-                class="w-full"
-                aria-label="Nome do item customizado"
-              />
-            </div>
-
-            <div class="flex gap-3">
-              <div class="flex flex-col gap-1 flex-1">
-                <label for="customPeso" class="text-sm font-medium">
-                  Peso (kg)
-                </label>
-                <p-inputnumber
-                  inputId="customPeso"
-                  [ngModel]="customPeso()"
-                  (ngModelChange)="customPeso.set($event ?? 0)"
-                  [minFractionDigits]="1"
-                  [maxFractionDigits]="2"
-                  [min]="0"
-                  aria-label="Peso do item customizado"
-                />
-              </div>
-              <div class="flex flex-col gap-1 flex-1">
-                <label for="customQtd" class="text-sm font-medium">
-                  Quantidade
-                </label>
-                <p-inputnumber
-                  inputId="customQtd"
-                  [ngModel]="customQuantidade()"
-                  (ngModelChange)="customQuantidade.set($event ?? 1)"
-                  [min]="1"
-                  [max]="99"
-                  aria-label="Quantidade do item customizado"
-                />
-              </div>
-            </div>
-
-            <div class="flex flex-col gap-1">
-              <label for="customNotas" class="text-sm font-medium">
-                Notas (opcional)
-              </label>
-              <input
-                pInputText
-                id="customNotas"
-                type="text"
-                [ngModel]="customNotas()"
-                (ngModelChange)="customNotas.set($event)"
-                placeholder="Descricao ou observacoes..."
-                class="w-full"
-                aria-label="Notas do item customizado"
-              />
-            </div>
-
-            <p-button
-              label="Adicionar Item Customizado"
-              icon="pi pi-check"
-              class="w-full"
-              [disabled]="!customNome().trim()"
-              (onClick)="confirmarCustomizado()"
-              aria-label="Confirmar adicao do item customizado"
-            />
-          </div>
-        }
-
       </div>
 
       <ng-template #footer>
-        <p-button
-          label="Fechar"
-          severity="secondary"
-          outlined
-          (onClick)="visivel.set(false)"
-          aria-label="Fechar dialog de adicionar item"
-        />
+        <div class="flex flex-wrap justify-content-end gap-2 w-full">
+          @if (proprio() && raridades().length > 0 && faltaNoProprio(); as motivo) {
+            <span id="motivoProprio" class="motivo text-sm">{{ motivo }}</span>
+          }
+          <button pButton type="button" severity="secondary" [text]="true" (click)="visivel.set(false)">
+            <span pButtonLabel>{{ itemSelecionado() || proprio() ? 'Cancelar' : 'Fechar' }}</span>
+          </button>
+          @if (itemSelecionado()) {
+            <button pButton type="button" [disabled]="salvando()" (click)="confirmarAdicao()">
+              <i pButtonIcon [class]="salvando() ? 'pi pi-spin pi-spinner' : 'pi pi-check'" aria-hidden="true"></i>
+              <span pButtonLabel>Adicionar à mochila</span>
+            </button>
+          } @else if (proprio() && raridades().length > 0) {
+            <button
+              pButton
+              type="button"
+              [disabled]="salvando() || !!faltaNoProprio()"
+              [attr.aria-describedby]="faltaNoProprio() ? 'motivoProprio' : null"
+              (click)="confirmarCustomizado()"
+            >
+              <i pButtonIcon [class]="salvando() ? 'pi pi-spin pi-spinner' : 'pi pi-check'" aria-hidden="true"></i>
+              <span pButtonLabel>Criar e adicionar</span>
+            </button>
+          }
+        </div>
       </ng-template>
     </p-dialog>
   `,
@@ -389,73 +367,78 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   visivel = model.required<boolean>();
   jogoId = input.required<number>();
   isMestre = input.required<boolean>();
+  salvando = input(false);
 
   adicionarItem = output<AdicionarFichaItemRequest>();
   adicionarCustomizado = output<AdicionarFichaItemCustomizadoRequest>();
 
   private configApi = inject(ConfigApiService);
 
-  // Catalogo
   protected todosItens = signal<ItemConfigResumo[]>([]);
   protected raridades = signal<RaridadeItemConfig[]>([]);
-  protected loadingItens = signal(false);
+  protected carregando = signal(false);
+  protected falhou = signal(false);
 
-  // Filtros
   protected filtroNome = signal('');
-  protected filtroRaridadeId = signal<number | null>(null);
+  protected filtroTipo = signal<string | null>(null);
 
-  // Selecao para adicionar
   protected itemSelecionado = signal<ItemConfigResumo | null>(null);
   protected quantidade = signal(1);
   protected notas = signal('');
   protected forcarAdicao = signal(false);
 
-  // Customizado
-  protected abrirCustomizado = signal(false);
-  protected customNome = signal('');
-  protected customPeso = signal(0);
-  protected customQuantidade = signal(1);
-  protected customNotas = signal('');
+  protected proprio = signal(false);
+  protected proprioNome = signal('');
+  protected proprioRaridadeId = signal<number | null>(null);
+  protected proprioPeso = signal(0);
 
-  protected opcoesRaridade = computed<SelectOption[]>(() => [
-    { label: 'Todas as raridades', value: null },
-    ...this.raridades().map((r) => ({ label: r.nome, value: r.id })),
-  ]);
+  protected tipos = computed(() =>
+    [...new Set(this.todosItens().map((i) => i.tipoNome).filter(Boolean))].sort(),
+  );
 
   protected itensFiltrados = computed(() => {
     const nome = this.filtroNome().toLowerCase().trim();
-    const raridadeId = this.filtroRaridadeId();
-    return this.todosItens().filter((item) => {
-      const nomeOk = !nome || item.nome.toLowerCase().includes(nome);
-      const rarOk = !raridadeId || item.raridadeId === raridadeId;
-      return nomeOk && rarOk;
-    });
+    const tipo = this.filtroTipo();
+    return this.todosItens().filter(
+      (item) => (!nome || item.nome.toLowerCase().includes(nome)) && (!tipo || item.tipoNome === tipo),
+    );
+  });
+
+  protected faltaNoProprio = computed(() => {
+    if (!this.proprioNome().trim()) return 'Dê um nome ao item';
+    return this.proprioRaridadeId() == null ? 'Escolha a raridade' : '';
   });
 
   ngOnInit(): void {
-    this.carregarCatalogo();
+    this.carregar();
   }
 
-  private carregarCatalogo(): void {
+  protected carregar(): void {
     const jogoId = this.jogoId();
-    this.loadingItens.set(true);
-    this.configApi.listItens(jogoId, 0, 200).subscribe({
-      next: (page: PageResponse<ItemConfigResumo>) => {
-        this.todosItens.set(page.content);
-        this.loadingItens.set(false);
+    this.carregando.set(true);
+    this.falhou.set(false);
+    // Juntos: sem as raridades o jogador veria tudo trancado
+    forkJoin([
+      this.configApi.listItens(jogoId, 0, 200),
+      this.configApi.listRaridadesItem(jogoId),
+    ]).subscribe({
+      next: ([pagina, raridades]) => {
+        this.todosItens.set(pagina.content);
+        this.raridades.set(raridades);
+        this.carregando.set(false);
       },
-      error: () => this.loadingItens.set(false),
-    });
-    this.configApi.listRaridadesItem(jogoId).subscribe({
-      next: (r) => this.raridades.set(r),
+      error: () => {
+        this.falhou.set(true);
+        this.carregando.set(false);
+      },
     });
   }
+
+  protected readonly bloqueado = (item: ItemConfigResumo): boolean => !this.podeAdicionarItem(item);
 
   protected podeAdicionarItem(item: ItemConfigResumo): boolean {
     if (this.isMestre()) return true;
-    // Para o Jogador: verificar se a raridade do item permite
-    const raridade = this.raridades().find((r) => r.id === item.raridadeId);
-    return raridade?.podeJogadorAdicionar ?? false;
+    return this.raridades().find((r) => r.id === item.raridadeId)?.podeJogadorAdicionar ?? false;
   }
 
   protected selecionarItem(item: ItemConfigResumo): void {
@@ -463,6 +446,14 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     this.quantidade.set(1);
     this.notas.set('');
     this.forcarAdicao.set(false);
+  }
+
+  protected abrirProprio(): void {
+    this.proprio.set(true);
+    this.quantidade.set(1);
+    this.notas.set('');
+    const raridades = this.raridades();
+    this.proprioRaridadeId.set(raridades.length === 1 ? raridades[0].id : null);
   }
 
   protected confirmarAdicao(): void {
@@ -474,31 +465,17 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
       notas: this.notas() || undefined,
       forcarAdicao: this.forcarAdicao(),
     });
-    this.itemSelecionado.set(null);
   }
 
   protected confirmarCustomizado(): void {
-    if (!this.customNome().trim()) return;
+    const raridadeId = this.proprioRaridadeId();
+    if (this.faltaNoProprio() || raridadeId == null) return;
     this.adicionarCustomizado.emit({
-      nome: this.customNome().trim(),
-      raridadeId: this.raridades()[0]?.id ?? 1,
-      peso: this.customPeso(),
-      quantidade: this.customQuantidade(),
-      notas: this.customNotas() || undefined,
+      nome: this.proprioNome().trim(),
+      raridadeId,
+      peso: this.proprioPeso(),
+      quantidade: this.quantidade(),
+      notas: this.notas() || undefined,
     });
-    this.abrirCustomizado.set(false);
-    this.customNome.set('');
-    this.customPeso.set(0);
-    this.customQuantidade.set(1);
-    this.customNotas.set('');
-  }
-
-  protected limparFiltros(): void {
-    this.filtroNome.set('');
-    this.filtroRaridadeId.set(null);
-  }
-
-  protected categoriaLabel(categoria: string): string {
-    return CATEGORIA_LABELS[categoria as keyof typeof CATEGORIA_LABELS] ?? categoria;
   }
 }

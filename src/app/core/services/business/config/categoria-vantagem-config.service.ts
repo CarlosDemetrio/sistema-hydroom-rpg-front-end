@@ -39,20 +39,22 @@ export class CategoriaVantagemConfigService extends BaseConfigService<CategoriaV
 
   override createItem(data: Record<string, unknown>): Observable<CategoriaVantagem> {
     const jogoId = this.ensureGameSelected();
-    return this.configApi.createCategoriaVantagem(jogoId, {
-      nome: data['nome'] as string,
-      descricao: data['descricao'] as string | undefined,
-      cor: data['cor'] as string | undefined,
-    });
+    return this.configApi.createCategoriaVantagem(jogoId, this.corpo(data));
   }
 
   override updateItem(id: number, data: Record<string, unknown>): Observable<CategoriaVantagem> {
     const jogoId = this.ensureGameSelected();
-    return this.configApi.updateCategoriaVantagem(jogoId, id, {
-      nome: data['nome'] as string | undefined,
+    return this.configApi.updateCategoriaVantagem(jogoId, id, this.corpo(data));
+  }
+
+  /** Sem `ordemExibicao` o servidor grava a categoria sem posição */
+  private corpo(data: Record<string, unknown>) {
+    return {
+      nome: data['nome'] as string,
       descricao: data['descricao'] as string | undefined,
       cor: data['cor'] as string | undefined,
-    });
+      ordemExibicao: data['ordemExibicao'] as number | undefined,
+    };
   }
 
   override deleteItem(id: number): Observable<void> {

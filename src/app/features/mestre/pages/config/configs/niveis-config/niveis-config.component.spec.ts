@@ -216,28 +216,12 @@ describe('NiveisConfigComponent', () => {
       expect(colunas).toContain('XP');
     });
 
-    it('deve exibir coluna "Pts Attr."', async () => {
+    it('resume pontos e limitador na coluna "Ao subir"', async () => {
       const { fixture } = await renderNiveis();
       const comp = fixture.componentInstance;
 
       const colunas = comp.columns.map(c => c.header);
-      expect(colunas).toContain('Pts Attr.');
-    });
-
-    it('deve exibir coluna "Pts Apt."', async () => {
-      const { fixture } = await renderNiveis();
-      const comp = fixture.componentInstance;
-
-      const colunas = comp.columns.map(c => c.header);
-      expect(colunas).toContain('Pts Apt.');
-    });
-
-    it('deve exibir coluna "Limitador"', async () => {
-      const { fixture } = await renderNiveis();
-      const comp = fixture.componentInstance;
-
-      const colunas = comp.columns.map(c => c.header);
-      expect(colunas).toContain('Limitador');
+      expect(colunas).toContain('Ao subir');
     });
 
     it('deve exibir coluna "Renascer"', async () => {
@@ -248,11 +232,11 @@ describe('NiveisConfigComponent', () => {
       expect(colunas).toContain('Renascer');
     });
 
-    it('deve ter 6 colunas definidas (incluindo Renascer)', async () => {
+    it('deve ter 4 colunas definidas (nível mais 3 informações)', async () => {
       const { fixture } = await renderNiveis();
       const comp = fixture.componentInstance;
 
-      expect(comp.columns.length).toBe(6);
+      expect(comp.columns.length).toBe(4);
     });
   });
 
@@ -331,14 +315,14 @@ describe('NiveisConfigComponent', () => {
       expect(fixture.componentInstance.form.get('pontosAptidao')?.invalid).toBe(true);
     });
 
-    it('nivel acima de 35 deve ser inválido', async () => {
+    it('nivel 36 deve ser válido: não há máximo', async () => {
       const { fixture } = await renderNiveis();
 
       fixture.componentInstance.openDrawer();
       fixture.componentInstance.form.get('nivel')?.setValue(36);
       fixture.detectChanges();
 
-      expect(fixture.componentInstance.form.get('nivel')?.errors?.['max']).toBeTruthy();
+      expect(fixture.componentInstance.form.get('nivel')?.valid).toBe(true);
     });
 
     it('nivel negativo deve ser inválido', async () => {

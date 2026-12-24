@@ -86,7 +86,7 @@ import { AjudaComponent } from '@shared/ajuda';
       font-size: 1.75rem;
       font-weight: 700;
       line-height: 1.2;
-      color: var(--p-primary-color);
+      color: var(--app-texto);
     }
   `,
 })
