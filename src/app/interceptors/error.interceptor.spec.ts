@@ -1,5 +1,6 @@
 import { AcessoNegadoService } from '@core/services/acesso-negado.service';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { HttpClient, HttpContext, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -55,6 +56,19 @@ describe('errorInterceptor', () => {
   });
 
   afterEach(() => httpMock.verify());
+
+  it('envio silencioso (foto) recusado com 403: conta para o acesso, sem toast; 500 também calado', () => {
+    const ouvidos: (() => void)[] = [];
+    TestBed.inject(AcessoNegadoService).ouvir((avisar) => ouvidos.push(avisar));
+    for (const status of [403, 500]) {
+      http.post('/api/v1/fichas/1/imagens', {}).pipe(emSilencio()).subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/fichas/1/imagens').flush({ message: 'Não' }, { status, statusText: 'x' });
+    }
+
+    expect(ouvidos).toHaveLength(1);
+    ouvidos.forEach((avisar) => avisar());
+    expect(toastService.error).not.toHaveBeenCalled();
+  });
 
   it('(FE-57) com alguém ouvindo, o 403 fica com quem ouve, até o das chamadas sem aviso', () => {
     const ouvidos: (() => void)[] = [];

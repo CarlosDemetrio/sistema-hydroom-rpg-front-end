@@ -1,3 +1,4 @@
+import { leituraCalada } from '@core/services/tempo-real/leitura-calada';
 import { Location } from '@angular/common';
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { Injector, inject } from '@angular/core';
@@ -26,6 +27,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
   const skip = req.context.get(SKIP_ERROR_INTERCEPTOR);
 
+  // Só na hora do pedido se sabe: a resposta chega depois
+  const calada = leituraCalada();
+
   return next(req).pipe(
     catchError((error: HttpErrorResponse) => {
       // Vale para qualquer chamada, mesmo as que pulam este interceptor, e sem aviso:
@@ -47,16 +51,17 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         return throwError(() => error);
       }
 
-      // Também o das chamadas que pulam este interceptor: elas não avisam, mas contam
+      // Também o das chamadas que pulam este interceptor ou saem em silêncio: não avisam, mas contam
       if (error.status === 403) {
         // Quem decide sair da tela são os guards: a chamada negada pode ser secundária.
-        injector.get(AcessoNegadoService).negado(skip
+        injector.get(AcessoNegadoService).negado(skip || calada
           ? () => {}
           : () => toast.error(error.error?.message ?? 'Você não tem permissão para fazer isso.'));
         return throwError(() => error);
       }
 
-      if (skip) {
+      // Sessão vencida continua levando ao login
+      if (skip || (calada && error.status !== 401)) {
         return throwError(() => error);
       }
 

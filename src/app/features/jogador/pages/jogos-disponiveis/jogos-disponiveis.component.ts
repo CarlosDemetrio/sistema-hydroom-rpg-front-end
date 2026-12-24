@@ -1,3 +1,7 @@
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
+import { debounceTime } from 'rxjs';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { merge } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -375,6 +379,10 @@ export class JogosDisponiveisComponent implements OnInit {
   constructor() {
     // A explicação vale para esta visita
     this.destroyRef.onDestroy(() => this.currentGameService.jogoPerdido?.set(null));
+    const tempo = inject(TempoRealService);
+    merge(tempo.doJogo('participantes'), tempo.doJogo('jogo'))
+      .pipe(debounceTime(100), takeUntilDestroyed())
+      .subscribe(() => this.carregar(true));
     // O cartão do pedido muda de bloco: leva a pessoa até ele assim que aparece
     afterRenderEffect(() => {
       const id = this.irPara();
@@ -394,7 +402,7 @@ export class JogosDisponiveisComponent implements OnInit {
   }
 
   /** Depois da primeira carga, relê sem esconder a tela; se falhar, fica o que estava. */
-  protected carregar(): void {
+  protected carregar(calada = false): void {
     this.carga?.unsubscribe();
     if (!this.carregado) this.carregando.set(true);
     this.erro.set(false);
@@ -404,7 +412,7 @@ export class JogosDisponiveisComponent implements OnInit {
       this.jogosApi.listJogos(),
       this.publicosApi.listar().pipe(catchError(() => of(null))),
     ])
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(emSilencio(calada), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ([jogos, abertos]) => {
           this.carregado = true;

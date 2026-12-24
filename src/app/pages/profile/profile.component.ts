@@ -1,3 +1,6 @@
+import { ConfirmationService } from 'primeng/api';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { confirmarSaida } from '@shared/confirmar-saida';
 import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -27,8 +30,10 @@ import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tel
   selector: 'app-profile',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VoltarDaTelaDirective, ButtonModule, AvatarModule, DividerModule, TagModule, InputTextModule, FormsModule],
+  providers: [ConfirmationService],
+  imports: [VoltarDaTelaDirective, ConfirmDialogModule, ButtonModule, AvatarModule, DividerModule, TagModule, InputTextModule, FormsModule],
   template: `
+    <p-confirmDialog key="saida" />
     <div class="flex justify-content-center p-3">
       <div class="perfil w-full flex flex-column gap-4">
         <div class="flex flex-column align-items-center gap-2">
@@ -150,6 +155,7 @@ import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tel
   `
 })
 export class ProfileComponent implements OnInit {
+  private readonly confirmacao = inject(ConfirmationService);
   private authService = inject(AuthService);
   private http = inject(HttpClient);
   private router = inject(Router);
@@ -233,8 +239,10 @@ export class ProfileComponent implements OnInit {
   }
 
   logout() {
-    this.authService.logout().subscribe(() => {
-      this.router.navigate(['/login']);
+    confirmarSaida(this.confirmacao, this.authService.mudancasPorEnviar(), () => {
+      this.authService.logout().subscribe(() => {
+        this.router.navigate(['/login']);
+      });
     });
   }
 }

@@ -31,6 +31,36 @@ interface DestinoGuardado {
 }
 
 const CHAVE_DESTINO = 'REDIRECT_URL';
+/** De quem são as regras e a fila guardadas no aparelho. */
+const CHAVE_DONO = 'usuarioId';
+
+function chavesDoAparelho(): string[] {
+  try {
+    return Object.keys(localStorage).filter((c) => c.startsWith('regras:') || c.startsWith('sessao:'));
+  } catch {
+    return [];
+  }
+}
+
+function apagarDoAparelho(): void {
+  try {
+    chavesDoAparelho().forEach((c) => localStorage.removeItem(c));
+    localStorage.removeItem('currentGameId');
+  } catch {
+    // bloqueado
+  }
+}
+
+/** Antes de qualquer leitura: o que é de outra pessoa não aparece para quem entrou. */
+function conferirDono(id: number): void {
+  try {
+    const dono = localStorage.getItem(CHAVE_DONO);
+    if (dono !== null && dono !== String(id)) apagarDoAparelho();
+    localStorage.setItem(CHAVE_DONO, String(id));
+  } catch {
+    // bloqueado
+  }
+}
 
 /** 403 que o servidor dá a tudo enquanto o administrador não libera a conta. */
 export function ehContaPendente(erro: unknown): boolean {
@@ -44,13 +74,10 @@ export function ehContaBanida(erro: unknown): boolean {
     && erro.error?.codigo === 'CONTA_BANIDA';
 }
 
-/** Quem usou o aparelho por último: ao reabrir o app, o 401 chega antes do usuário. */
-const CHAVE_ULTIMO = 'usuarioId';
-
 /** A fila da aba Sessão (`sessao:<usuario>:...`) de quem foi bloqueado não é reenviada depois. */
 function apagarFilaDe(usuarioId: number | string | undefined | null): void {
   try {
-    const dono = usuarioId ?? localStorage.getItem(CHAVE_ULTIMO);
+    const dono = usuarioId ?? localStorage.getItem(CHAVE_DONO);
     if (dono === null) return;
     const chaves = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!);
     chaves.filter((c) => c.startsWith(`sessao:${dono}:`)).forEach((c) => localStorage.removeItem(c));
@@ -100,16 +127,10 @@ export class AuthService {
   private http = inject(HttpClient);
 
   setCurrentUser(user: UserInfo | null) {
+    if (user?.id !== undefined) conferirDono(user.id);
     this.currentUserSignal.set(user);
     if (user) this._saiu.set(false);
     if (user) this._bloqueada.set(false);
-    if (user?.id !== undefined) {
-      try {
-        localStorage.setItem(CHAVE_ULTIMO, String(user.id));
-      } catch {
-        // bloqueado
-      }
-    }
     // ✅ NÃO salvar em localStorage - estado vem do backend via session cookie
   }
 
@@ -202,7 +223,14 @@ export class AuthService {
     }
   }
 
-  logout(): Observable<any> {
+  /** Mudanças da Sessão que o servidor ainda não recebeu. */
+  mudancasPorEnviar(): number {
+    const meu = `sessao:${this.currentUser()?.id ?? 0}:`;
+    return chavesDoAparelho().filter((c) => c.startsWith(meu) && c.includes(':acao:')).length;
+  }
+
+  /** `apagar: false` para a saída automática: é a mesma pessoa voltando. */
+  logout({ apagar = true } = {}): Observable<any> {
     const url = `${this.apiUrl}/auth/logout`;
 
     return this.http.post(url, {}, { withCredentials: true }).pipe(
@@ -210,6 +238,7 @@ export class AuthService {
       catchError((erro: HttpErrorResponse) => erro.status === 401 ? of(null) : throwError(() => erro)),
       tap(() => {
         sessionStorage.removeItem(CHAVE_DESTINO);
+        if (apagar) apagarDoAparelho();
         this.setCurrentUser(null);
         this._saiu.set(true);
       })

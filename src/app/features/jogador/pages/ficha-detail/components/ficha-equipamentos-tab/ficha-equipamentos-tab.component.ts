@@ -314,6 +314,11 @@ export class FichaEquipamentosTabComponent implements OnInit {
     return item ? toViewModel(item) : null;
   });
 
+  /** Outra pessoa mexeu: relê sem mostrar carregamento. */
+  reler(): void {
+    this.store.reler(this.fichaId());
+  }
+
   ngOnInit(): void {
     this.store.carregar(this.fichaId());
   }

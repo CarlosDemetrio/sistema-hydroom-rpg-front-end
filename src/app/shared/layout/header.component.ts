@@ -1,3 +1,6 @@
+import { ConfirmationService } from 'primeng/api';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { confirmarSaida } from '@shared/confirmar-saida';
 import { Component, computed, inject, input, OnInit, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, Router } from '@angular/router';
@@ -29,7 +32,9 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
   selector: 'app-header',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [ConfirmationService],
   imports: [
+    ConfirmDialogModule,
     FormsModule,
     ToolbarModule,
     ButtonModule,
@@ -43,6 +48,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
     VoltarInstaladoComponent
   ],
   template: `
+    <p-confirmDialog key="saida" />
     <p-toolbar class="topo">
       <div class="flex align-items-center gap-2 w-full">
         @if (mostrarMenu()) {
@@ -221,6 +227,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
   `]
 })
 export class HeaderComponent implements OnInit {
+  private readonly confirmacao = inject(ConfirmationService);
   readonly authService = inject(AuthService);
   readonly contextService = inject(ContextService);
   private readonly currentGameService = inject(CurrentGameService);
@@ -349,8 +356,10 @@ export class HeaderComponent implements OnInit {
   }
 
   logout() {
-    this.authService.logout().subscribe(() => {
-      this.router.navigate(['/login']);
+    confirmarSaida(this.confirmacao, this.authService.mudancasPorEnviar(), () => {
+      this.authService.logout().subscribe(() => {
+        this.router.navigate(['/login']);
+      });
     });
   }
 }

@@ -1,3 +1,7 @@
+import { debounceTime } from 'rxjs';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EMPTY, switchMap, merge } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -599,6 +603,15 @@ export class DashboardMestreComponent {
   private esperando = false;
 
   constructor() {
+    const tempo = inject(TempoRealService);
+    toObservable(this.jogoId)
+      .pipe(
+        switchMap((id) => (id ? merge(tempo.fichasDoJogo(id), tempo.doJogo('participantes', id)) : EMPTY)),
+        debounceTime(100),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.atualizarPeloCanal());
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.depois));
     effect(() => {
       const jogoId = this.jogoId();
       untracked(() => this.trocarDeJogo(jogoId));
@@ -625,6 +638,16 @@ export class DashboardMestreComponent {
   }
 
   // ===== Leitura =====
+
+  private depois?: ReturnType<typeof setTimeout>;
+
+  /** Com uma leitura no ar, o aviso não se perde: lê de novo quando ela acabar */
+  private atualizarPeloCanal(): void {
+    clearTimeout(this.depois);
+    if (document.visibilityState !== 'visible') return;
+    if (this.atualizando()) this.depois = setTimeout(() => this.atualizarPeloCanal(), 500);
+    else this.atualizar(false);
+  }
 
   private trocarDeJogo(jogoId: number | null): void {
     this.epoca++;
@@ -703,8 +726,16 @@ export class DashboardMestreComponent {
       error: (erro) => {
         if (epoca !== this.epoca) return;
         this.falhouLeitura(erro, epoca);
-        // Com o painel já na tela, a falha de uma releitura não apaga nada
-        this.erro.set(this.erro() || this.carregando());
+        // Com o painel já na tela, a falha de uma releitura não apaga nada;
+        // sem acesso é outra coisa: o que está ali deixou de ser da pessoa
+        const semAcesso = erro.status === 403 || erro.status === 404;
+        if (semAcesso) {
+          this.fichas.set([]);
+          this.linhas.set({});
+          this.participantes.set([]);
+          this.pendentes.set([]);
+        }
+        this.erro.set(semAcesso || this.erro() || this.carregando());
         this.carregando.set(false);
         this.atualizando.set(false);
       },

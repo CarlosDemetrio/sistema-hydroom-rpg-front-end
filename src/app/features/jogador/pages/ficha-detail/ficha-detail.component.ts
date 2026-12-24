@@ -1,3 +1,4 @@
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -11,7 +12,6 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -31,6 +31,11 @@ import {
   FichaResumo,
   NpcVisibilidadeUpdate,
 } from '@models/ficha.model';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { AvisoMudouForaComponent } from '@shared/components/aviso-mudou-fora/aviso-mudou-fora.component';
+import { aoMudarFora } from '@core/services/tempo-real/quando-livre';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { EMPTY, filter, merge, switchMap, map } from 'rxjs';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
@@ -81,6 +86,7 @@ const SECOES_DO_DIARIO = [
   providers: [ConfirmationService],
   host: { '(document:keydown.escape)': 'aoApertarEscape()' },
   imports: [
+    AvisoMudouForaComponent,
     FormsModule,
     ButtonModule,
     ConfirmDialogModule,
@@ -143,6 +149,9 @@ const SECOES_DO_DIARIO = [
         }
       </div>
     } @else if (ficha() && resumo()) {
+      <div class="px-3">
+        <app-aviso-mudou-fora [visivel]="deFora.pendente()" (atualizar)="deFora.atualizar()" />
+      </div>
       <app-ficha-header
         [ficha]="ficha()!"
         [resumo]="resumo()!"
@@ -582,6 +591,11 @@ export class FichaDetailComponent implements OnInit {
   private documento = inject(DOCUMENT);
   protected readonly tela = inject(TelaCelular);
   private readonly diario = viewChild(FichaAnotacoesTabComponent);
+  private readonly abaVantagens = viewChild(FichaVantagensTabComponent);
+  private readonly abaSessao = viewChild(FichaSessaoTabComponent);
+  private readonly abaItens = viewChild(FichaEquipamentosTabComponent);
+  private readonly abaGaleria = viewChild(FichaGaleriaTabComponent);
+  private tempo = inject(TempoRealService);
   protected readonly painelDoDialogo = viewChild<NpcVisibilidadeComponent>('painelDoDialogo');
 
   protected readonly abas = ABAS;
@@ -727,10 +741,57 @@ export class FichaDetailComponent implements OnInit {
   private avisosSegurados: (() => void)[] = [];
   private sondando = false;
 
+  /** Muda só quando é outra ficha ou outro jogo */
+  private noCanal = computed(() => {
+    const f = this.ficha();
+    return f ? `${f.id}:${f.jogoId}` : null;
+  });
+  private noCanal$ = toObservable(this.noCanal).pipe(
+    map((chave) => chave?.split(':').map(Number) ?? null),
+  );
+
+  /** Vida, essência e dados não têm texto digitado: relê na hora */
+  private ouvirEstado(): void {
+    this.noCanal$
+      .pipe(
+        switchMap((c) => (c ? this.tempo.ficha(c[0]) : EMPTY)),
+        filter((parte) => parte === 'estado' || parte === 'prospeccao'),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((parte) => {
+        // Na Sessão, a leitura da própria aba já avisa quando o valor muda
+        if (parte === 'estado' && this.abaAtiva() === 'sessao' && !this.somenteResumo()) return;
+        this.estadoMudou.update((n) => n + 1);
+        this.relerResumo(true);
+      });
+  }
+
+  /** O resto espera a pessoa terminar o que está digitando */
+  protected readonly deFora = aoMudarFora(
+    this.noCanal$.pipe(
+      switchMap((c) =>
+        c
+          ? merge(
+              this.tempo.ficha(c[0]).pipe(filter((parte) => parte !== 'estado' && parte !== 'prospeccao')),
+              this.tempo.doJogo('fichas', c[1]),
+              this.tempo.doJogo('participantes', c[1]),
+              // Sem o 'tudo': na reconexão o serviço de regras já confere o pacote
+              this.tempo.versoesDasRegras().pipe(
+                filter((e) => e !== 'tudo' && e.jogoId === c[1]),
+                map(() => 'regras' as const),
+              ),
+            )
+          : EMPTY,
+      ),
+    ),
+    (mudancas) => this.relerDeFora(mudancas.includes('regras')),
+  );
+
   /** Só a resposta do último pedido de resumo vale */
   private pedidoResumo = 0;
 
   constructor() {
+    this.ouvirEstado();
     // A barra de abas avisa a altura: a barra de ações senta em cima e a página reserva o fim
     effect(() => {
       const fixa = this.abasEmbaixo() && !this.loading() && !this.erro() && !this.somenteResumo();
@@ -884,11 +945,45 @@ export class FichaDetailComponent implements OnInit {
     });
   }
 
-  protected relerResumo(): void {
+  /** Outra pessoa mexeu: relê o que está na tela sem recriar nada */
+  private relerDeFora(regrasMudaram: boolean): void {
+    const id = this.fichaId();
+    const atual = this.ficha();
+    if (!id || !atual) return;
+    if (regrasMudaram && !this.somenteResumo()) {
+      this.configLoader.recarregar(atual.jogoId).subscribe(() => this.relerDeFora(false));
+      return;
+    }
+    this.fichaBusinessService.loadFichaCompleta(id).pipe(emSilencio()).subscribe({
+      next: ({ ficha, resumo }) => {
+        if (id !== this.fichaId()) return;
+        this.ficha.set(ficha);
+        this.pedidoResumo++;
+        this.resumo.set(resumo);
+        this.estadoMudou.update((n) => n + 1);
+        if (this.somenteResumo()) return;
+        if (this.visitadas().has('ficha')) this.carregarListas(id, true);
+        this.abaSessao()?.atualizarFicha(ficha);
+        this.abaVantagens()?.relerDeFora(ficha, resumo);
+        this.abaItens()?.reler();
+        this.abaGaleria()?.reler();
+        this.diario()?.reler();
+      },
+      error: (erro: { status?: number; error?: { message?: string } }) => {
+        if (id !== this.fichaId() || (erro.status !== 403 && erro.status !== 404)) return;
+        // Quem saiu do jogo (ou voltou a pendente) é com a sonda, que precisa da ficha em tela
+        if (erro.status === 403 && erro.error?.message?.includes('não participa')) return;
+        this.ficha.set(null);
+        this.erro.set('sem-acesso');
+      },
+    });
+  }
+
+  protected relerResumo(calado = false): void {
     const id = this.fichaId();
     if (!id) return;
     const n = ++this.pedidoResumo;
-    this.fichasApiService.getFichaResumo(id).subscribe({
+    this.fichasApiService.getFichaResumo(id).pipe(emSilencio(calado)).subscribe({
       next: (resumo) => {
         if (id === this.fichaId() && n === this.pedidoResumo) this.resumo.set(resumo);
       },
@@ -917,11 +1012,13 @@ export class FichaDetailComponent implements OnInit {
     this.router.navigate([], { relativeTo: this.route, queryParams: { aba }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
-  protected carregarListas(id: number): void {
-    this.erroAtributos.set(false);
-    this.erroAptidoes.set(false);
+  protected carregarListas(id: number, calada = false): void {
+    if (!calada) {
+      this.erroAtributos.set(false);
+      this.erroAptidoes.set(false);
+    }
     this.loadingAtributos.set(this.atributos().length === 0);
-    this.fichaBusinessService.loadAtributos(id).subscribe({
+    this.fichaBusinessService.loadAtributos(id).pipe(emSilencio(calada)).subscribe({
       next: (atributos) => {
         if (id !== this.fichaId()) return;
         this.atributos.set(atributos);
@@ -929,12 +1026,13 @@ export class FichaDetailComponent implements OnInit {
       },
       error: () => {
         if (id !== this.fichaId()) return;
-        this.erroAtributos.set(true);
+        // Na releitura de fora, o que está na tela continua valendo
+        if (!calada) this.erroAtributos.set(true);
         this.loadingAtributos.set(false);
       },
     });
     this.loadingAptidoes.set(this.aptidoes().length === 0);
-    this.fichaBusinessService.loadAptidoes(id).subscribe({
+    this.fichaBusinessService.loadAptidoes(id).pipe(emSilencio(calada)).subscribe({
       next: (aptidoes) => {
         if (id !== this.fichaId()) return;
         this.aptidoes.set(aptidoes);
@@ -942,7 +1040,8 @@ export class FichaDetailComponent implements OnInit {
       },
       error: () => {
         if (id !== this.fichaId()) return;
-        this.erroAptidoes.set(true);
+        // Na releitura de fora, o que está na tela continua valendo
+        if (!calada) this.erroAptidoes.set(true);
         this.loadingAptidoes.set(false);
       },
     });

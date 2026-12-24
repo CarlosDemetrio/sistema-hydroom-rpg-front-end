@@ -152,6 +152,20 @@ describe('FichaDetailComponent', () => {
       vi.unstubAllGlobals();
     });
 
+    it('releitura do canal recusada antes da sonda responder: pendente não vira "saiu do jogo"', () => {
+      const t = montar({ aba: 'mochila' });
+      const sonda = new Subject<never>();
+      t.api.sondarFicha.mockReturnValue(sonda);
+      t.participantes.meuStatus.mockReturnValue(of({ status: 'PENDENTE' }));
+      vi.spyOn(TestBed.inject(FichaBusinessService), 'loadFichaCompleta').mockReturnValue(saiu());
+      negar();
+      t.tela['relerDeFora'](false);
+      expect(t.tela['erro']()).toBeNull();
+      sonda.error({ status: 403, error: { message: 'Você não participa mais deste jogo.' } });
+      expect(t.tela['erro']()).toBe('saiu');
+      expect(t.tela['aguardandoMestre']()).toBe(true);
+    });
+
     it('pendente lê que está aguardando o Mestre', () => {
       const t = montar();
       t.api.sondarFicha.mockReturnValue(saiu());
