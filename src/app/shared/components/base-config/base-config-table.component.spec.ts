@@ -21,6 +21,7 @@ import {
   ɵSIGNAL as SIGNAL_SYM,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MessageService } from 'primeng/api';
 import { vi } from 'vitest';
 
 import {
@@ -95,6 +96,7 @@ async function renderTabela(overrides: RenderOptions = {}) {
   // Render sem inputs — serão definidos via ɵSIGNAL após criação
   const result = await render(BaseConfigTableComponent, {
     detectChangesOnRender: false,
+    providers: [MessageService],
     schemas: [NO_ERRORS_SCHEMA],
   });
 
@@ -542,5 +544,108 @@ describe('BaseConfigTableComponent — correções', () => {
 
     expect(fixture.nativeElement.querySelector('tbody tr.linha-nova')).toBeNull();
     expect(fixture.nativeElement.querySelector('tbody').textContent).toContain('Item 1');
+  });
+
+  describe('ordem nova na tela', () => {
+    type Linha = { id: number; nome: string; ordemExibicao: number };
+    const ordem = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll('tbody tr td[data-label="Nome"]')).map((td) =>
+        td.textContent!.trim(),
+      );
+    const descer = (el: HTMLElement, nome: string) =>
+      el.querySelector<HTMLButtonElement>(`button[aria-label="Descer ${nome}"]`)!.click();
+
+    async function preparar() {
+      const tela = await renderTabela({ canReorder: true });
+      const el: HTMLElement = tela.fixture.nativeElement;
+      const passar = async (items: unknown[], busca = '') => {
+        interno(tela.comp).searchTerm.set(busca);
+        setSignalInput(tela.comp, 'items', items);
+        tela.fixture.detectChanges();
+        await tela.fixture.whenStable();
+      };
+      const mover = async (nome: string) => {
+        descer(el, nome);
+        tela.fixture.detectChanges();
+        await tela.fixture.whenStable();
+      };
+      return { ...tela, el, passar, mover };
+    }
+
+    it('reordenar, buscar, limpar e reordenar de novo parte da ordem salva', async () => {
+      const { el, passar, mover, onReorderSpy } = await preparar();
+      await mover('Força');
+
+      await passar([itensMock[0], itensMock[1]], 'r');
+      expect(ordem(el)).toEqual(['Destreza', 'Força']);
+      await passar([...itensMock]);
+      expect(ordem(el)).toEqual(['Destreza', 'Força', 'Constituição']);
+
+      await mover('Força');
+      expect(onReorderSpy).toHaveBeenLastCalledWith([
+        { itemId: 2, novaOrdem: 1 },
+        { itemId: 3, novaOrdem: 2 },
+        { itemId: 1, novaOrdem: 3 },
+      ]);
+    });
+
+    it('vale para lista mapeada, com objetos novos a cada cálculo', async () => {
+      const { el, passar, mover } = await preparar();
+      await mover('Força');
+      await passar(itensMock.map((i) => ({ ...i })));
+
+      expect(ordem(el)).toEqual(['Destreza', 'Força', 'Constituição']);
+    });
+
+    it('editar depois de reordenar leva a ordem nova, não a antiga', async () => {
+      const { el, mover, comp, onEditSpy } = await preparar();
+      await mover('Força');
+      el.querySelector<HTMLButtonElement>('button[aria-label="Editar Força"]')!.click();
+
+      expect(comp).toBeTruthy();
+      expect((onEditSpy.mock.calls[0][0] as Linha).ordemExibicao).toBe(2);
+    });
+
+    it('resposta nova do servidor vale mais que a ordem da tela', async () => {
+      const { el, passar, mover } = await preparar();
+      await mover('Força');
+      await passar([itensMock[2], itensMock[0], itensMock[1]]);
+
+      expect(ordem(el)).toEqual(['Constituição', 'Força', 'Destreza']);
+    });
+
+    it('volta à ordem anterior quando o servidor recusa', async () => {
+      const { el, fixture, mover } = await preparar();
+      await mover('Força');
+      await mover('Força');
+
+      TestBed.inject(MessageService).add({ severity: 'error', summary: 'Reordenação' });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      // só a última tentativa é desfeita: a primeira já tinha sido salva
+      expect(ordem(el)).toEqual(['Destreza', 'Força', 'Constituição']);
+    });
+  });
+
+  it('o tamanho de página escolhido vale para o item criado e sobrevive à recarga', async () => {
+    const itens = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, nome: `Item ${i + 1}` }));
+    const { fixture, comp } = await renderTabela({ items: itens });
+    const atualizar = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const tabela = () => fixture.debugElement.query((d) => d.name === 'p-table').componentInstance;
+
+    tabela().onPageChange({ first: 0, rows: 5 });
+    setSignalInput(comp, 'loading', true);
+    await atualizar();
+    setSignalInput(comp, 'items', [...itens, { id: 13, nome: 'Recém-criado' }]);
+    setSignalInput(comp, 'loading', false);
+    await atualizar();
+
+    expect(tabela().rows).toBe(5);
+    expect(tabela().first).toBe(10);
   });
 });

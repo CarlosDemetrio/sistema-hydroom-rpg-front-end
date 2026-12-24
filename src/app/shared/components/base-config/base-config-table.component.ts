@@ -25,8 +25,35 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
+import { MessageService } from 'primeng/api';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { ConfigLoadState } from './config-load-state.service';
+
+/**
+ * Título do toast de erro que as telas usam quando o servidor recusa a nova
+ * ordem. É o sinal para a tabela voltar à ordem anterior.
+ */
+const TOAST_DE_REORDENACAO = 'Reordenação';
+
+/** Ordem aplicada na tela e ainda não refletida em `items()` */
+interface OrdemNaTela {
+  /** Ids na sequência em que `items()` os entrega */
+  fonte: number[];
+  posicoes: Map<number, number>;
+  anterior: OrdemNaTela | null;
+}
+
+/** A lista é a mesma de antes (talvez filtrada ou mapeada), sem resposta nova */
+function mesmaFonte(itens: any[], fonte: number[]): boolean {
+  let ultima = -1;
+  return itens.every((item) => {
+    const posicao = fonte.indexOf(item?.id);
+    const emSequencia = posicao > ultima;
+    ultima = posicao;
+    return emSequencia;
+  });
+}
 
 /** Definição de coluna para a tabela genérica */
 export interface ConfigTableColumn {
@@ -233,10 +260,10 @@ export interface ConfigTableColumn {
       <p-table
         [value]="linhas()"
         [rowHover]="true"
-        [paginator]="linhas().length > rowsPerPage()"
-        [rows]="rowsPerPage()"
+        [paginator]="linhas().length > menorPagina()"
+        [rows]="linhasPorPagina()"
         [first]="primeiraLinha()"
-        (onPage)="primeiraLinha.set($event.first)"
+        (onPage)="mudarPagina($event)"
         [rowsPerPageOptions]="opcoesDeLinhas()"
         [reorderableColumns]="false"
         (onRowReorder)="handleRowReorder()"
@@ -462,14 +489,43 @@ export class BaseConfigTableComponent {
   /** Template opcional da tela para desenhar células (`<ng-template #customCell>`) */
   protected customCell = contentChild<TemplateRef<unknown>>('customCell');
 
-  /** Cópia da lista: o p-table reordena o array que recebe */
-  protected linhas = linkedSignal<any[]>(() => [...this.items()]);
+  private ordemNaTela = linkedSignal<any[], OrdemNaTela | null>({
+    source: () => this.items(),
+    computation: (itens, antes) =>
+      antes?.value && mesmaFonte(itens, antes.value.fonte) ? antes.value : null,
+  });
+
+  /** Sempre um array novo: o p-table reordena o que recebe */
+  protected linhas = computed<any[]>(() => {
+    const itens = [...this.items()];
+    const posicoes = this.ordemNaTela()?.posicoes;
+    if (!posicoes) return itens;
+
+    // ordemExibicao acompanha: "Editar" não pode regravar a posição antiga
+    return itens
+      .sort((a, b) => posicoes.get(a.id)! - posicoes.get(b.id)!)
+      .map((item) =>
+        'ordemExibicao' in item ? { ...item, ordemExibicao: posicoes.get(item.id) } : item,
+      );
+  });
+
+  protected linhasPorPagina = linkedSignal(() => this.rowsPerPage());
+  protected menorPagina = computed(() => Math.min(this.rowsPerPage(), this.linhasPorPagina()));
 
   protected primeiraLinha = signal(0);
   protected idNovo = signal<number | null>(null);
   private idsVistos = new Set<number>();
 
   constructor() {
+    inject(MessageService, { optional: true })
+      ?.messageObserver.pipe(takeUntilDestroyed())
+      .subscribe((mensagem) => {
+        const recusou = [mensagem]
+          .flat()
+          .some((m) => m.severity === 'error' && m.summary === TOAST_DE_REORDENACAO);
+        if (recusou) this.ordemNaTela.update((ordem) => ordem?.anterior ?? null);
+      });
+
     effect(() => {
       const itens = this.items();
       untracked(() => this.irAoItemCriado(itens));
@@ -485,7 +541,12 @@ export class BaseConfigTableComponent {
 
     const posicao = itens.indexOf(novos[0]);
     this.idNovo.set(novos[0].id);
-    this.primeiraLinha.set(posicao - (posicao % this.rowsPerPage()));
+    this.primeiraLinha.set(posicao - (posicao % this.linhasPorPagina()));
+  }
+
+  protected mudarPagina(evento: { first: number; rows: number }): void {
+    this.primeiraLinha.set(evento.first);
+    this.linhasPorPagina.set(evento.rows);
   }
 
   protected opcoesDeLinhas = computed(() =>
@@ -511,18 +572,28 @@ export class BaseConfigTableComponent {
   protected mover(indice: number, passo: -1 | 1): void {
     const linhas = [...this.linhas()];
     [linhas[indice], linhas[indice + passo]] = [linhas[indice + passo], linhas[indice]];
-    this.linhas.set(linhas);
-    this.handleRowReorder();
+    this.gravarOrdem(linhas);
   }
 
   /** O p-table já reordenou `linhas()` antes de emitir: só numerar */
   protected handleRowReorder(): void {
+    this.gravarOrdem(this.linhas());
+  }
+
+  private gravarOrdem(linhas: any[]): void {
     // Com busca, a lista é parcial e numerar 1..n repetiria a ordem dos ocultos
     if (this.searchTerm()) return;
 
-    const payload = this.linhas()
+    const payload = linhas
       .filter((item) => item?.id != null)
       .map((item, index) => ({ itemId: item.id as number, novaOrdem: index + 1 }));
+
+    const anterior = this.ordemNaTela();
+    this.ordemNaTela.set({
+      fonte: anterior?.fonte ?? this.items().map((item) => item.id),
+      posicoes: new Map(payload.map((p) => [p.itemId, p.novaOrdem])),
+      anterior,
+    });
 
     this.onReorder.emit(payload);
   }
