@@ -114,7 +114,11 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
               </label>
               <app-ajuda chave="config.nivel.numero" />
             </div>
-            <p-input-number #primeiroCampo inputId="nivel" formControlName="nivel" [showButtons]="true" [min]="0" />
+            <p-input-number #primeiroCampo inputId="nivel" formControlName="nivel" [readonly]="editMode()"
+              [showButtons]="!editMode()" [min]="0" />
+            @if (editMode()) {
+              <small class="text-color-secondary">O número não muda depois de criado. Para outro, crie um nível novo.</small>
+            }
             @if (erro('nivel', 'o nível'); as mensagem) {
               <small id="nivel-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
@@ -169,7 +173,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
               </label>
               <app-ajuda chave="config.nivel.limitador" />
             </div>
-            <p-input-number inputId="limitadorAtributo" formControlName="limitadorAtributo" [showButtons]="true" [min]="0" />
+            <p-input-number inputId="limitadorAtributo" formControlName="limitadorAtributo" [showButtons]="true" [min]="1" />
             <small class="text-color-secondary">Valor máximo de um atributo neste nível.</small>
             @if (erro('limitadorAtributo', 'o limite'); as mensagem) {
               <small id="limitadorAtributo-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
@@ -268,7 +272,7 @@ export class NiveisConfigComponent extends ConfigSimplesBase<
       xpNecessaria:         [0,    [Validators.required, Validators.min(0)]],
       pontosAtributo:       [3,    [Validators.required, Validators.min(0)]],
       pontosAptidao:        [3,    [Validators.required, Validators.min(0)]],
-      limitadorAtributo:    [10,   [Validators.required, Validators.min(0)]],
+      limitadorAtributo:    [10,   [Validators.required, Validators.min(1)]],
       permitirRenascimento: [false],
     });
   }
