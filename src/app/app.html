@@ -4,6 +4,7 @@
   position="top-right"
   [baseZIndex]="9999"
   [preventOpenDuplicates]="true"
+  [breakpoints]="{ '640px': { width: 'calc(100vw - 40px)' } }"
   style="
     --p-toast-info-background: color-mix(in srgb, var(--p-blue-500) 16%, var(--app-surface-card));
     --p-toast-success-background: color-mix(in srgb, var(--p-green-500) 16%, var(--app-surface-card));
