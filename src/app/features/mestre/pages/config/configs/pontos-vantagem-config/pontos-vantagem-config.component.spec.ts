@@ -310,13 +310,13 @@ describe('PontosVantagemConfigComponent', () => {
       expect(fixture.componentInstance.form.get('pontosGanhos')?.invalid).toBe(true);
     });
 
-    it('nivel acima de 35 deve ser inválido', async () => {
+    it('nivel 36 deve ser válido: não há máximo', async () => {
       const { fixture } = await renderComponent();
       fixture.componentInstance.openDrawer();
       fixture.componentInstance.form.get('nivel')?.setValue(36);
       fixture.detectChanges();
 
-      expect(fixture.componentInstance.form.get('nivel')?.errors?.['max']).toBeTruthy();
+      expect(fixture.componentInstance.form.get('nivel')?.valid).toBe(true);
     });
 
     it('nivel abaixo de 1 deve ser inválido', async () => {
