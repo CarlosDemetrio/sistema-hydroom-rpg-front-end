@@ -5,8 +5,7 @@ export const DIALOGO_SIMPLES = { width: '32rem', maxWidth: '95vw' };
 
 export const ESTILOS_FORMULARIO = `
   /* red-500 não chega a 4,5:1 no tema claro */
-  .erro-campo, .obrigatorio { color: var(--p-red-700); }
-  :host-context(.app-dark) .erro-campo, :host-context(.app-dark) .obrigatorio { color: var(--p-red-400); }
+  .erro-campo, .obrigatorio { color: var(--app-perda); }
   .campo-sigla { font-family: var(--rpg-font-mono); font-weight: 700; }
 `;
 

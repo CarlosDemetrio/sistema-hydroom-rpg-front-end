@@ -40,7 +40,7 @@ describe('Listas suspensas', () => {
 
   it('o cartão não corta o que passa da borda', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
-    expect(/\n\.p-card \{([^}]*)\}/.exec(css)![1]).not.toContain('overflow: hidden');
+    expect(css).not.toMatch(/\.p-card\b[^{}]*\{[^}]*overflow:\s*hidden/);
     expect(css).toContain(':-webkit-autofill');
   });
 });
