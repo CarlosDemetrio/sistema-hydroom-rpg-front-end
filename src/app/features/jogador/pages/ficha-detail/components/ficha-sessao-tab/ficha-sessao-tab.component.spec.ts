@@ -368,6 +368,12 @@ describe('FichaSessaoTabComponent', () => {
     expect(t.enviado(estado())).toEqual([{ tipo: 'RESTAURAR' }]);
   });
 
+  it('restaurar é reversível: sem cor de aviso no botão nem de perigo na barra', async () => {
+    const t = await montar({ isMestre: true });
+    expect(screen.getByRole('button', { name: 'Restaurar tudo' }).className).not.toContain('p-button-warn');
+    expect(t.component['mais']().find((a) => a.id === 'restaurar')?.perigo).toBeFalsy();
+  });
+
   it('jogador não vê "Restaurar tudo"', async () => {
     await montar();
     expect(screen.queryByRole('button', { name: 'Restaurar tudo' })).toBeNull();

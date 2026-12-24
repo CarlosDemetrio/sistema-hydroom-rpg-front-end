@@ -161,7 +161,7 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
                 <ng-container *ngTemplateOutlet="acoesDeEstado; context: { curto: false }" />
               </div>
               @if (isMestre() && !somenteLeitura()) {
-                <button pButton type="button" class="alvo align-self-start" severity="warn" [outlined]="true"
+                <button pButton type="button" class="alvo align-self-start" severity="secondary" [outlined]="true"
                   [disabled]="!!motivoRestaurar()" (click)="pedirRestauracao()">
                   Restaurar tudo
                 </button>
@@ -593,7 +593,7 @@ export class FichaSessaoTabComponent {
     ];
     if (this.isMestre()) {
       acoes.push({
-        id: 'restaurar', rotulo: 'Restaurar tudo', icone: 'pi pi-refresh', perigo: true,
+        id: 'restaurar', rotulo: 'Restaurar tudo', icone: 'pi pi-refresh',
         desabilitada: this.motivoRestaurar(), executar: () => this.pedirRestauracao(),
       });
     }

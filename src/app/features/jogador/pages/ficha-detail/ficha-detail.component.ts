@@ -911,7 +911,7 @@ export class FichaDetailComponent implements OnInit {
       header: 'Restaurar vida e essência',
       message: 'Vida, essência e dano dos membros voltam ao total. Não dá para desfazer.',
       icon: 'pi pi-refresh',
-      acceptButtonProps: { label: 'Restaurar', severity: 'warn' },
+      acceptButtonProps: { label: 'Restaurar' },
       rejectButtonProps: { label: 'Cancelar', severity: 'secondary', text: true },
       accept: () => this.executarResetarEstado(),
     });
