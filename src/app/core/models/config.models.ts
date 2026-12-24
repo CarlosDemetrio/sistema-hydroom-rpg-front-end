@@ -39,8 +39,7 @@ export interface CategoriaVantagem {
  */
 export interface ClasseBonusConfig {
   id: number;
-  classeId: number;
-  bonusConfigId: number;
+  bonusId: number;
   bonusNome: string;
   valorPorNivel: number;
 }
@@ -50,8 +49,7 @@ export interface ClasseBonusConfig {
  */
 export interface ClasseAptidaoBonus {
   id: number;
-  classeId: number;
-  aptidaoConfigId: number;
+  aptidaoId: number;
   aptidaoNome: string;
   bonus: number;
 }
@@ -79,8 +77,7 @@ export interface ClassePersonagem {
  */
 export interface RacaBonusAtributo {
   id: number;
-  racaId: number;
-  atributoConfigId: number;
+  atributoId: number;
   atributoNome: string;
   bonus: number;
 }
@@ -90,7 +87,6 @@ export interface RacaBonusAtributo {
  */
 export interface RacaClassePermitida {
   id: number;
-  racaId: number;
   classeId: number;
   classeNome: string;
 }

@@ -63,6 +63,8 @@ import { environment } from '@env/environment';
 export class ConfigApiService {
   private http = inject(HttpClient);
   private configUrl = `${environment.apiUrl}/configuracoes`;
+  /** Rotas `${this.jogosUrl}/...` não têm `/v1`, mas em produção a API fica em outro host */
+  private jogosUrl = `${environment.apiUrl.replace(/\/v1$/, '')}/jogos`;
 
   // ===== Atributos =====
   // Base: /api/v1/configuracoes/atributos
@@ -221,7 +223,7 @@ export class ConfigApiService {
     return this.http.get<ClasseBonusConfig[]>(`${this.configUrl}/classes/${classeId}/bonus`);
   }
 
-  addClasseBonus(classeId: number, dto: { bonusConfigId: number; valorPorNivel: number }): Observable<ClasseBonusConfig> {
+  addClasseBonus(classeId: number, dto: { bonusId: number; valorPorNivel: number }): Observable<ClasseBonusConfig> {
     return this.http.post<ClasseBonusConfig>(`${this.configUrl}/classes/${classeId}/bonus`, dto);
   }
 
@@ -233,7 +235,7 @@ export class ConfigApiService {
     return this.http.get<ClasseAptidaoBonus[]>(`${this.configUrl}/classes/${classeId}/aptidao-bonus`);
   }
 
-  addClasseAptidaoBonus(classeId: number, dto: { aptidaoConfigId: number; bonus: number }): Observable<ClasseAptidaoBonus> {
+  addClasseAptidaoBonus(classeId: number, dto: { aptidaoId: number; bonus: number }): Observable<ClasseAptidaoBonus> {
     return this.http.post<ClasseAptidaoBonus>(`${this.configUrl}/classes/${classeId}/aptidao-bonus`, dto);
   }
 
@@ -320,23 +322,23 @@ export class ConfigApiService {
   // Base: /api/jogos/{jogoId}/config/categorias-vantagem
 
   listCategoriasVantagem(jogoId: number): Observable<CategoriaVantagem[]> {
-    return this.http.get<CategoriaVantagem[]>(`/api/jogos/${jogoId}/config/categorias-vantagem`);
+    return this.http.get<CategoriaVantagem[]>(`${this.jogosUrl}/${jogoId}/config/categorias-vantagem`);
   }
 
   getCategoriaVantagem(jogoId: number, id: number): Observable<CategoriaVantagem> {
-    return this.http.get<CategoriaVantagem>(`/api/jogos/${jogoId}/config/categorias-vantagem/${id}`);
+    return this.http.get<CategoriaVantagem>(`${this.jogosUrl}/${jogoId}/config/categorias-vantagem/${id}`);
   }
 
   createCategoriaVantagem(jogoId: number, dto: { nome: string; descricao?: string; cor?: string }): Observable<CategoriaVantagem> {
-    return this.http.post<CategoriaVantagem>(`/api/jogos/${jogoId}/config/categorias-vantagem`, dto);
+    return this.http.post<CategoriaVantagem>(`${this.jogosUrl}/${jogoId}/config/categorias-vantagem`, dto);
   }
 
   updateCategoriaVantagem(jogoId: number, id: number, dto: { nome?: string; descricao?: string; cor?: string }): Observable<CategoriaVantagem> {
-    return this.http.put<CategoriaVantagem>(`/api/jogos/${jogoId}/config/categorias-vantagem/${id}`, dto);
+    return this.http.put<CategoriaVantagem>(`${this.jogosUrl}/${jogoId}/config/categorias-vantagem/${id}`, dto);
   }
 
   deleteCategoriaVantagem(jogoId: number, id: number): Observable<void> {
-    return this.http.delete<void>(`/api/jogos/${jogoId}/config/categorias-vantagem/${id}`);
+    return this.http.delete<void>(`${this.jogosUrl}/${jogoId}/config/categorias-vantagem/${id}`);
   }
 
   // ===== Pontos de Vantagem =====
@@ -344,23 +346,23 @@ export class ConfigApiService {
   // Base: /api/jogos/{jogoId}/config/pontos-vantagem
 
   listPontosVantagem(jogoId: number): Observable<PontosVantagemConfig[]> {
-    return this.http.get<PontosVantagemConfig[]>(`/api/jogos/${jogoId}/config/pontos-vantagem`);
+    return this.http.get<PontosVantagemConfig[]>(`${this.jogosUrl}/${jogoId}/config/pontos-vantagem`);
   }
 
   getPontosVantagem(jogoId: number, id: number): Observable<PontosVantagemConfig> {
-    return this.http.get<PontosVantagemConfig>(`/api/jogos/${jogoId}/config/pontos-vantagem/${id}`);
+    return this.http.get<PontosVantagemConfig>(`${this.jogosUrl}/${jogoId}/config/pontos-vantagem/${id}`);
   }
 
   createPontosVantagem(jogoId: number, dto: { nivel: number; pontosGanhos: number }): Observable<PontosVantagemConfig> {
-    return this.http.post<PontosVantagemConfig>(`/api/jogos/${jogoId}/config/pontos-vantagem`, dto);
+    return this.http.post<PontosVantagemConfig>(`${this.jogosUrl}/${jogoId}/config/pontos-vantagem`, dto);
   }
 
   updatePontosVantagem(jogoId: number, id: number, dto: { nivel?: number; pontosGanhos?: number }): Observable<PontosVantagemConfig> {
-    return this.http.put<PontosVantagemConfig>(`/api/jogos/${jogoId}/config/pontos-vantagem/${id}`, dto);
+    return this.http.put<PontosVantagemConfig>(`${this.jogosUrl}/${jogoId}/config/pontos-vantagem/${id}`, dto);
   }
 
   deletePontosVantagem(jogoId: number, id: number): Observable<void> {
-    return this.http.delete<void>(`/api/jogos/${jogoId}/config/pontos-vantagem/${id}`);
+    return this.http.delete<void>(`${this.jogosUrl}/${jogoId}/config/pontos-vantagem/${id}`);
   }
 
   // ===== Raças =====
@@ -399,7 +401,7 @@ export class ConfigApiService {
     return this.http.get<RacaBonusAtributo[]>(`${this.configUrl}/racas/${racaId}/bonus-atributos`);
   }
 
-  addRacaBonusAtributo(racaId: number, dto: { atributoConfigId: number; bonus: number }): Observable<RacaBonusAtributo> {
+  addRacaBonusAtributo(racaId: number, dto: { atributoId: number; bonus: number }): Observable<RacaBonusAtributo> {
     return this.http.post<RacaBonusAtributo>(`${this.configUrl}/racas/${racaId}/bonus-atributos`, dto);
   }
 
@@ -822,22 +824,22 @@ export class ConfigApiService {
   // Diferença: MESTRE e JOGADOR têm permissões simétricas (POST, PUT, DELETE)
 
   listHabilidades(jogoId: number): Observable<HabilidadeConfig[]> {
-    return this.http.get<HabilidadeConfig[]>(`/api/jogos/${jogoId}/config/habilidades`);
+    return this.http.get<HabilidadeConfig[]>(`${this.jogosUrl}/${jogoId}/config/habilidades`);
   }
 
   getHabilidade(jogoId: number, id: number): Observable<HabilidadeConfig> {
-    return this.http.get<HabilidadeConfig>(`/api/jogos/${jogoId}/config/habilidades/${id}`);
+    return this.http.get<HabilidadeConfig>(`${this.jogosUrl}/${jogoId}/config/habilidades/${id}`);
   }
 
   createHabilidade(jogoId: number, dto: CreateHabilidadeConfigDto, context?: HttpContext): Observable<HabilidadeConfig> {
-    return this.http.post<HabilidadeConfig>(`/api/jogos/${jogoId}/config/habilidades`, dto, { context });
+    return this.http.post<HabilidadeConfig>(`${this.jogosUrl}/${jogoId}/config/habilidades`, dto, { context });
   }
 
   updateHabilidade(jogoId: number, id: number, dto: UpdateHabilidadeConfigDto, context?: HttpContext): Observable<HabilidadeConfig> {
-    return this.http.put<HabilidadeConfig>(`/api/jogos/${jogoId}/config/habilidades/${id}`, dto, { context });
+    return this.http.put<HabilidadeConfig>(`${this.jogosUrl}/${jogoId}/config/habilidades/${id}`, dto, { context });
   }
 
   deleteHabilidade(jogoId: number, id: number): Observable<void> {
-    return this.http.delete<void>(`/api/jogos/${jogoId}/config/habilidades/${id}`);
+    return this.http.delete<void>(`${this.jogosUrl}/${jogoId}/config/habilidades/${id}`);
   }
 }

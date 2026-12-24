@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { ConfigApiService } from './config-api.service';
+import { environment } from '../../../../environments/environment';
 import { AtributoConfig, CreateAtributoDto, UpdateAtributoDto } from '@core/models/atributo-config.model';
 import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import {
@@ -389,16 +390,14 @@ describe('ConfigApiService', () => {
   describe('Sub-recursos de ClassePersonagem', () => {
     const classeBonusStub: ClasseBonusConfig = {
       id: 10,
-      classeId: 1,
-      bonusConfigId: 2,
+      bonusId: 2,
       bonusNome: 'B.B.A',
       valorPorNivel: 0.5,
     };
 
     const classeAptidaoBonusStub: ClasseAptidaoBonus = {
       id: 20,
-      classeId: 1,
-      aptidaoConfigId: 5,
+      aptidaoId: 5,
       aptidaoNome: 'Furtividade',
       bonus: 2,
     };
@@ -414,8 +413,8 @@ describe('ConfigApiService', () => {
     });
 
     describe('addClasseBonus', () => {
-      it('deve enviar POST com bonusConfigId e valorPorNivel', () => {
-        const dto = { bonusConfigId: 2, valorPorNivel: 0.5 };
+      it('deve enviar POST com bonusId e valorPorNivel', () => {
+        const dto = { bonusId: 2, valorPorNivel: 0.5 };
         service.addClasseBonus(1, dto).subscribe();
 
         const req = httpMock.expectOne(`${CONFIG_URL}/classes/1/bonus`);
@@ -425,13 +424,13 @@ describe('ConfigApiService', () => {
       });
 
       it('deve enviar valorPorNivel fracionário corretamente', () => {
-        const dto = { bonusConfigId: 3, valorPorNivel: 0.25 };
+        const dto = { bonusId: 3, valorPorNivel: 0.25 };
         let result: ClasseBonusConfig | undefined;
         service.addClasseBonus(1, dto).subscribe((r) => (result = r));
 
         const req = httpMock.expectOne(`${CONFIG_URL}/classes/1/bonus`);
         expect(req.request.body.valorPorNivel).toBe(0.25);
-        req.flush({ ...classeBonusStub, bonusConfigId: 3, valorPorNivel: 0.25 });
+        req.flush({ ...classeBonusStub, bonusId: 3, valorPorNivel: 0.25 });
 
         expect(result?.valorPorNivel).toBe(0.25);
       });
@@ -458,8 +457,8 @@ describe('ConfigApiService', () => {
     });
 
     describe('addClasseAptidaoBonus', () => {
-      it('deve enviar POST com aptidaoConfigId e bonus', () => {
-        const dto = { aptidaoConfigId: 5, bonus: 2 };
+      it('deve enviar POST com aptidaoId e bonus', () => {
+        const dto = { aptidaoId: 5, bonus: 2 };
         service.addClasseAptidaoBonus(1, dto).subscribe();
 
         const req = httpMock.expectOne(`${CONFIG_URL}/classes/1/aptidao-bonus`);
@@ -469,7 +468,7 @@ describe('ConfigApiService', () => {
       });
 
       it('deve enviar bonus zero corretamente', () => {
-        const dto = { aptidaoConfigId: 5, bonus: 0 };
+        const dto = { aptidaoId: 5, bonus: 0 };
         service.addClasseAptidaoBonus(1, dto).subscribe();
 
         const req = httpMock.expectOne(`${CONFIG_URL}/classes/1/aptidao-bonus`);
@@ -496,15 +495,13 @@ describe('ConfigApiService', () => {
   describe('Sub-recursos de Raça', () => {
     const racaBonusAtributoStub: RacaBonusAtributo = {
       id: 30,
-      racaId: 1,
-      atributoConfigId: 3,
+      atributoId: 3,
       atributoNome: 'Vigor',
       bonus: 2,
     };
 
     const racaClassePermitidaStub: RacaClassePermitida = {
       id: 40,
-      racaId: 1,
       classeId: 7,
       classeNome: 'Mago',
     };
@@ -520,8 +517,8 @@ describe('ConfigApiService', () => {
     });
 
     describe('addRacaBonusAtributo', () => {
-      it('deve enviar POST com atributoConfigId e bonus positivo', () => {
-        const dto = { atributoConfigId: 3, bonus: 2 };
+      it('deve enviar POST com atributoId e bonus positivo', () => {
+        const dto = { atributoId: 3, bonus: 2 };
         service.addRacaBonusAtributo(1, dto).subscribe();
 
         const req = httpMock.expectOne(`${CONFIG_URL}/racas/1/bonus-atributos`);
@@ -531,7 +528,7 @@ describe('ConfigApiService', () => {
       });
 
       it('deve enviar bonus negativo (penalidade) corretamente', () => {
-        const dto = { atributoConfigId: 3, bonus: -1 };
+        const dto = { atributoId: 3, bonus: -1 };
         let result: RacaBonusAtributo | undefined;
         service.addRacaBonusAtributo(1, dto).subscribe((r) => (result = r));
 
@@ -638,5 +635,33 @@ describe('ConfigApiService', () => {
       expect(req.request.url).not.toContain('/config/');
       req.flush([]);
     });
+  });
+
+  // ============================================================
+  // CT-08: rotas /api/jogos/... precisam do host da API em produção
+  // ============================================================
+
+  describe('rotas por jogo com a API em outro host', () => {
+    const apiUrlOriginal = environment.apiUrl;
+    let publicado: ConfigApiService;
+
+    beforeEach(() => {
+      environment.apiUrl = 'https://api.exemplo.test/api/v1';
+      publicado = TestBed.runInInjectionContext(() => new ConfigApiService());
+    });
+
+    afterEach(() => (environment.apiUrl = apiUrlOriginal));
+
+    for (const [nome, chamar, recurso] of [
+      ['categorias de vantagem', (s: ConfigApiService) => s.listCategoriasVantagem(10), 'categorias-vantagem'],
+      ['pontos de vantagem', (s: ConfigApiService) => s.listPontosVantagem(10), 'pontos-vantagem'],
+      ['habilidades', (s: ConfigApiService) => s.listHabilidades(10), 'habilidades'],
+    ] as const) {
+      it(`${nome} usa o host da API`, () => {
+        (chamar(publicado) as { subscribe(): unknown }).subscribe();
+
+        httpMock.expectOne(`https://api.exemplo.test/api/jogos/10/config/${recurso}`).flush([]);
+      });
+    }
   });
 });
