@@ -325,4 +325,10 @@ describe('FichasListComponent', () => {
     expect(cartao.querySelector('.nome')!.classList).toContain('text-xl');
     expect(cartao.querySelectorAll('.text-2xl, .text-3xl')).toHaveLength(0);
   });
+
+  it('a ação da ficha tem texto, como nas outras listas', async () => {
+    await montar();
+
+    expect(screen.getByRole('button', { name: 'Ações de Aria' }).textContent?.trim()).toBe('Ações');
+  });
 });

@@ -123,11 +123,11 @@ const MINIMO_PARA_BUSCA = 6;
                   @if (!ficha.isNpc && canEdit(ficha)) {
                     <p-button
                       icon="pi pi-ellipsis-v"
+                      label="Ações"
                       class="flex-shrink-0"
                       severity="secondary"
                       [ariaLabel]="'Ações de ' + ficha.nome"
                       [text]="true"
-                      [rounded]="true"
                       (onClick)="abrirMenu(menu, $event, ficha)"
                     />
                   }
