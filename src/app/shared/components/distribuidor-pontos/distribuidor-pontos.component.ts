@@ -82,6 +82,7 @@ let proximoId = 0;
           <input
             pInputText
             class="w-full"
+            style="min-height: 44px"
             type="text"
             aria-label="Buscar pelo nome"
             placeholder="Buscar pelo nome"
