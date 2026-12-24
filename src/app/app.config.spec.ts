@@ -20,4 +20,29 @@ describe('appConfig', () => {
     expect(pipe.transform(12345, '1.0-0', 'pt-BR')).toBe('12.345');
     expect(pipe.transform(1234.5, '1.1-1')).toBe('1.234,5');
   });
+
+  it('traduz os textos padrão do PrimeNG', () => {
+    const config = TestBed.inject(PrimeNG);
+
+    expect(config.getTranslation('emptyMessage')).toBe('Nenhum item disponível');
+    expect(config.getTranslation('emptyFilterMessage')).toBe('Nenhum resultado encontrado');
+    expect(config.getTranslation('accept')).toBe('Sim');
+    expect(config.getTranslation('reject')).toBe('Não');
+    expect(config.getTranslation('aria').close).toBe('Fechar');
+  });
+
+  it('não deixa nenhum texto padrão em inglês', () => {
+    const traduzido = TestBed.inject(PrimeNG).translation as Record<string, unknown>;
+    const original = TestBed.runInInjectionContext(() => new PrimeNG()).translation as Record<string, unknown>;
+    const iguaisPorNatureza = ['am', 'pm', 'fileSizeTypes', 'firstDayOfWeek'];
+
+    const naoTraduzidos = Object.keys(original).filter(
+      chave => !iguaisPorNatureza.includes(chave)
+        && JSON.stringify(traduzido[chave]) === JSON.stringify(original[chave]),
+    );
+
+    expect(naoTraduzidos).toEqual([]);
+    expect(Object.keys(traduzido['aria'] as object).sort())
+      .toEqual(Object.keys(original['aria'] as object).sort());
+  });
 });
