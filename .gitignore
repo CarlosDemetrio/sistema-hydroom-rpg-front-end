@@ -37,6 +37,9 @@ yarn-error.log
 # Vitest coverage reports
 coverage/
 /coverage
+
+# Cache do ESLint
+.eslintcache
 /libpeerconnection.log
 testem.log
 /typings
