@@ -16,7 +16,8 @@ export type FichaStatus = 'RASCUNHO' | 'ATIVA' | 'MORTA' | 'ABANDONADA';
 export interface JogadorAcessoItem {
   jogadorId: number;
   jogadorNome: string;
-  nomePersonagem: string;
+  /** null quando o jogador ainda não tem ficha no jogo. */
+  nomePersonagem: string | null;
 }
 
 /**
