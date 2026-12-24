@@ -61,12 +61,22 @@ describe('servidor acordando', () => {
     mock.expectOne('/api/v1/jogos').flush({});
   });
 
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])('%s com 503 sem Retry-After não repete a gravação', (metodo) => {
+    const falhou = vi.fn();
+    http.request(metodo, '/api/v1/jogos').subscribe({ error: falhou });
+
+    mock.expectOne('/api/v1/jogos').flush(null, { status: 503, statusText: 'x' });
+    vi.advanceTimersByTime(130_000);
+
+    mock.expectNone('/api/v1/jogos');
+    expect(falhou).toHaveBeenCalled();
+  });
+
   it.each([
-    ['POST', 502, undefined],
-    ['GET', 502, undefined],
-    ['POST', 503, undefined],
-    ['POST', 0, undefined],
-    ['POST', 504, undefined],
+    ['POST', 502],
+    ['GET', 502],
+    ['POST', 0],
+    ['POST', 504],
   ])('%s com %i nunca se repete sozinho', (metodo, status) => {
     const falhou = vi.fn();
     http.request(metodo, '/api/v1/jogos').subscribe({ error: falhou });

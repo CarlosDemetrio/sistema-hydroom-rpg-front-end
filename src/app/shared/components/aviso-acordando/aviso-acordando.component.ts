@@ -5,7 +5,10 @@ import { filter, map } from 'rxjs';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { ServidorService } from '@core/services/servidor.service';
 
-/** Antes da primeira tela ocupa a página toda; depois vira uma faixa que não tampa o que se digitou. */
+/**
+ * Fica no fluxo da página, acima de tudo, e empurra o resto para baixo: assim não tampa o
+ * cabeçalho, o X dos diálogos nem as barras fixas. Antes da primeira tela é o conteúdo dela.
+ */
 @Component({
   selector: 'app-aviso-acordando',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -14,9 +17,9 @@ import { ServidorService } from '@core/services/servidor.service';
     <div role="status">
       @if (servidor.acordando()) {
         <div
-          class="fixed left-0 right-0 top-0 flex align-items-center justify-content-center gap-3 p-3 surface-ground text-color"
-          [class]="navegou() ? 'flex-row shadow-4' : 'bottom-0 flex-column text-center'"
-          style="z-index: 10000; padding-top: max(1rem, env(safe-area-inset-top))"
+          class="flex align-items-center justify-content-center gap-3 p-3 surface-ground text-color"
+          [class]="navegou() ? 'flex-row' : 'flex-column text-center min-h-screen'"
+          style="pointer-events: none; padding-top: max(1rem, env(safe-area-inset-top))"
         >
           <p-progressSpinner
             [style]="navegou() ? { width: '24px', height: '24px' } : { width: '48px', height: '48px' }"
