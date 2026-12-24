@@ -1,129 +1,109 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  input,
-  output,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { ButtonModule } from 'primeng/button';
-import { ProgressSpinnerModule } from 'primeng/progressspinner';
+
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EstadoSalvamento } from '@features/jogador/pages/ficha-form/ficha-wizard.types';
 
+const AVISOS: Record<EstadoSalvamento, string> = {
+  idle: '',
+  salvando: 'Salvando…',
+  salvo: 'Rascunho salvo',
+  erro: 'Não foi salvo',
+};
+
+const ICONES: Record<EstadoSalvamento, string> = {
+  idle: '',
+  salvando: 'pi pi-spin pi-spinner',
+  salvo: 'pi pi-check-circle',
+  erro: 'pi pi-exclamation-triangle',
+};
+
 /**
- * WizardRodapeComponent (DUMB)
- *
- * Rodape de navegacao reutilizavel para o wizard de criacao de ficha.
- * Exibe o indicador de auto-save e os botoes de navegacao.
- *
- * Inputs:
- * - estadoSalvamento: estado atual do salvamento automatico
- * - passoAtual: numero do passo atual (1-based)
- * - totalPassos: total de passos do wizard
- * - podeAvancar: se o passo atual esta valido para avancar
- * - podeCriar: se deve exibir o botao "Criar Personagem" em vez de "Proximo"
- * - criando: se a request de criacao esta em andamento
- *
- * Outputs:
- * - avancar: emitido ao clicar "Proximo"
- * - voltar: emitido ao clicar "Voltar"
- * - criar: emitido ao clicar "Criar Personagem"
+ * Rodapé do assistente (dumb): no celular, a barra fixa de ações; no computador,
+ * os botões no fim do passo. O motivo de estar desabilitado fica sempre escrito.
  */
 @Component({
   selector: 'app-wizard-rodape',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, ProgressSpinnerModule],
+  imports: [ButtonModule, BarraAcoesComponent],
+  styles: `
+    :host {
+      display: block;
+    }
+
+    .rodape {
+      position: sticky;
+      bottom: 0;
+      z-index: 3;
+      background: var(--p-content-background);
+      border-top: 1px solid var(--p-content-border-color);
+    }
+  `,
   template: `
-    <div class="flex justify-content-between align-items-center mt-5 pt-4 border-top-1 border-200">
-
-      <!-- Botao Voltar -->
-      <div>
-        @if (passoAtual() > 1) {
+    @if (tela.celular()) {
+      <app-barra-acoes
+        [principal]="principal()"
+        [secundaria]="secundaria()"
+        [mais]="mais()"
+        rotulo="Navegação da criação"
+      >
+        <div estado class="flex align-items-center gap-2 text-sm" aria-live="polite">
+          @if (aviso()) {
+            <i [class]="icone()" aria-hidden="true"></i><span>{{ aviso() }}</span>
+          }
+        </div>
+      </app-barra-acoes>
+    } @else {
+      <div class="rodape flex flex-wrap align-items-center justify-content-between gap-3 mt-4 py-3">
+        <div class="flex align-items-center gap-2 text-sm" aria-live="polite">
+          @if (aviso()) {
+            <i [class]="icone()" aria-hidden="true"></i><span>{{ aviso() }}</span>
+          }
+        </div>
+        <div class="flex flex-wrap align-items-center justify-content-end gap-2 ml-auto">
+          @if (principal().desabilitada; as motivo) {
+            <span class="text-sm text-color-secondary">{{ motivo }}</span>
+          }
+          @if (secundaria(); as acao) {
+            <p-button
+              [label]="acao.rotulo"
+              [icon]="acao.icone"
+              severity="secondary"
+              [outlined]="true"
+              [style]="{ minHeight: '44px' }"
+              [disabled]="!!acao.desabilitada"
+              (onClick)="acao.executar()"
+            />
+          }
           <p-button
-            label="Voltar"
-            icon="pi pi-arrow-left"
-            [text]="true"
-            severity="secondary"
-            (onClick)="voltar.emit()"
-            [disabled]="estadoSalvamento() === 'salvando'"
-            aria-label="Voltar"
-          ></p-button>
-        } @else {
-          <span></span>
-        }
+            [label]="principal().rotulo"
+            [icon]="principal().icone"
+            [style]="{ minHeight: '44px' }"
+            [disabled]="!!principal().desabilitada"
+            [loading]="!!principal().carregando"
+            (onClick)="principal().executar()"
+          />
+        </div>
       </div>
-
-      <!-- Indicador de salvamento + Botao de acao -->
-      <div class="flex align-items-center gap-3">
-
-        <!-- Estado: salvando -->
-        @if (estadoSalvamento() === 'salvando') {
-          <div class="flex align-items-center gap-2 text-color-secondary">
-            <p-progress-spinner
-              strokeWidth="4"
-              animationDuration=".5s"
-              [style]="{ width: '20px', height: '20px' }"
-            ></p-progress-spinner>
-            <span class="text-sm">Salvando...</span>
-          </div>
-        }
-
-        <!-- Estado: salvo -->
-        @if (estadoSalvamento() === 'salvo') {
-          <div class="flex align-items-center gap-2 text-green-500">
-            <i class="pi pi-check-circle"></i>
-            <span class="text-sm">Salvo automaticamente</span>
-          </div>
-        }
-
-        <!-- Estado: erro -->
-        @if (estadoSalvamento() === 'erro') {
-          <div class="flex align-items-center gap-2 text-yellow-500">
-            <i class="pi pi-exclamation-triangle"></i>
-            <span class="text-sm">Erro ao salvar. Tente novamente.</span>
-          </div>
-        }
-
-        <!-- Estado: idle — espaco reservado para nao pular o layout -->
-        @if (estadoSalvamento() === 'idle') {
-          <span class="text-sm" style="visibility: hidden;">idle</span>
-        }
-
-        <!-- Botao Proximo ou Criar Personagem -->
-        @if (!podeCriar()) {
-          <p-button
-            label="Proximo"
-            icon="pi pi-arrow-right"
-            iconPos="right"
-            (onClick)="avancar.emit()"
-            [disabled]="!podeAvancar() || estadoSalvamento() === 'salvando'"
-            [loading]="estadoSalvamento() === 'salvando'"
-            aria-label="Proximo"
-          ></p-button>
-        } @else {
-          <p-button
-            label="Criar Personagem"
-            icon="pi pi-check"
-            severity="success"
-            (onClick)="criar.emit()"
-            [disabled]="criando()"
-            [loading]="criando()"
-            aria-label="Criar Personagem"
-          ></p-button>
-        }
-
-      </div>
-    </div>
+    }
   `,
 })
 export class WizardRodapeComponent {
-  readonly estadoSalvamento = input.required<EstadoSalvamento>();
-  readonly passoAtual = input.required<number>();
-  readonly totalPassos = input.required<number>();
-  readonly podeAvancar = input.required<boolean>();
-  readonly podeCriar = input<boolean>(false);
-  readonly criando = input<boolean>(false);
+  protected readonly tela = inject(TelaCelular);
 
-  readonly avancar = output<void>();
-  readonly voltar = output<void>();
-  readonly criar = output<void>();
+  readonly principal = input.required<AcaoBarra>();
+  readonly secundaria = input<AcaoBarra | null>(null);
+  /** Só no celular: no computador essas ações já estão na tela */
+  readonly mais = input<AcaoBarra[]>([]);
+  readonly estado = input<EstadoSalvamento>('idle');
+
+  protected aviso(): string {
+    return AVISOS[this.estado()];
+  }
+
+  protected icone(): string {
+    return ICONES[this.estado()];
+  }
 }
