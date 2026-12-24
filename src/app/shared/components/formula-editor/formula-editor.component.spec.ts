@@ -1,31 +1,16 @@
 /**
  * FormulaEditorComponent — Spec
  *
- * ABORDAGEM DE TESTES:
- * O componente usa `effect()` no constructor que sincroniza `previewValues` com
- * `todasVariaveis()`. Testes de renderização completa com PrimeNG InputNumber causam
- * loop de change detection no jsdom (processo CPU 99%). Por isso:
- * - InputNumberModule é excluído via componentImports + NO_ERRORS_SCHEMA
- * - Testes de lógica pura acessam métodos via `(component as any)` sem renderizar o template PrimeNG
- *
- * NOTA JIT: Em modo JIT (Vitest sem plugin Angular), `input()` API não registra
- * entradas no ɵcmp.inputs. Logo, componentInputs/setInput falham silenciosamente.
- * Usamos ɵSIGNAL (símbolo interno) para definir o valor nos nós signal diretamente
- * após a criação do componente, antes do primeiro detectChanges.
+ * NOTA JIT: em Vitest sem o plugin Angular, `input()` não registra entradas no
+ * ɵcmp.inputs; o valor é definido direto no nó do signal (ɵSIGNAL).
  */
 
-import { NO_ERRORS_SCHEMA, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { render } from '@testing-library/angular';
 import { vi } from 'vitest';
-import { ButtonModule } from 'primeng/button';
-import { InputTextModule } from 'primeng/inputtext';
-import { MessageModule } from 'primeng/message';
-import { TagModule } from 'primeng/tag';
-import { TooltipModule } from 'primeng/tooltip';
 
 import { FormulaEditorComponent, VariavelDinamica } from './formula-editor.component';
+import { avaliarFormula } from './formula-parser';
 
 // ============================================================
 // Helper: seta o valor de um signal input diretamente via nó interno
@@ -43,7 +28,7 @@ function setSignalInput<T>(component: unknown, inputName: string, value: T): voi
 }
 
 // ============================================================
-// Helper: render sem InputNumberModule (evita loop CD no jsdom)
+// Helper: render
 // ============================================================
 
 async function criarFixture(overrides: {
@@ -53,43 +38,32 @@ async function criarFixture(overrides: {
   label?: string;
   placeholder?: string;
   disabled?: boolean;
+  valoresExemplo?: Record<string, number>;
+  fraseResultado?: string;
+  tabelaNiveis?: { variavel: string; ate: number };
+  textoVazio?: string;
 } = {}) {
-  // Renderiza sem componentInputs — inputs são setados via ɵSIGNAL após criação
-  const result = await render(FormulaEditorComponent, {
-    // Exclui InputNumberModule para evitar loop de change detection no jsdom
-    componentImports: [
-      DecimalPipe,
-      FormsModule,
-      ButtonModule,
-      InputTextModule,
-      MessageModule,
-      TagModule,
-      TooltipModule,
-    ],
-    schemas: [NO_ERRORS_SCHEMA],
-    detectChangesOnRender: false,
-  });
-
+  const result = await render(FormulaEditorComponent, { detectChangesOnRender: false });
   const component = result.fixture.componentInstance;
 
-  // Define os valores dos signal inputs diretamente no nó do signal
-  setSignalInput(component, 'variaveisFixas',     overrides.variaveisFixas   ?? []);
-  setSignalInput(component, 'variaveisDinamicas', overrides.variaveisDinamicas ?? []);
-  setSignalInput(component, 'label',              overrides.label            ?? 'Fórmula');
-  setSignalInput(component, 'placeholder',        overrides.placeholder      ?? 'Ex: FOR + AGI / 2');
-  setSignalInput(component, 'disabled',           overrides.disabled         ?? false);
+  const { formula, ...entradas } = overrides;
+  for (const [nome, valor] of Object.entries(entradas)) {
+    setSignalInput(component, nome, valor);
+  }
+  if (formula !== undefined) component.formula.set(formula);
 
-  // Primeira detecção de mudanças após definir os inputs
-  result.fixture.detectChanges();
-  await result.fixture.whenStable();
-
-  if (overrides.formula !== undefined) {
-    component.formula.set(overrides.formula);
+  const atualizar = async () => {
     result.fixture.detectChanges();
     await result.fixture.whenStable();
-  }
+    result.fixture.detectChanges();
+  };
+  await atualizar();
 
-  return { fixture: result.fixture, component };
+  const el = result.fixture.nativeElement as HTMLElement;
+  const texto = () => (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const botoes = () => Array.from(el.querySelectorAll('[data-testid="variaveis"] button'));
+
+  return { fixture: result.fixture, component, el, texto, botoes, atualizar };
 }
 
 // ============================================================
@@ -172,161 +146,151 @@ describe('FormulaEditorComponent', () => {
   });
 
   // ----------------------------------------------------------
-  // 3. Computed: todasVariaveis
+  // 3. Variáveis e funções como botões
   // ----------------------------------------------------------
 
-  describe('computed todasVariaveis', () => {
-    it('deve mapear variáveis fixas com sigla=label', async () => {
-      const { component } = await criarFixture({ variaveisFixas: ['nivel', 'base'] });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const todas = (component as any).todasVariaveis() as VariavelDinamica[];
-      expect(todas).toHaveLength(2);
-      expect(todas[0]).toEqual({ sigla: 'nivel', label: 'nivel' });
-      expect(todas[1]).toEqual({ sigla: 'base', label: 'base' });
-    });
-
-    it('deve preservar label das variáveis dinâmicas', async () => {
-      const { component } = await criarFixture({
+  describe('botões de variáveis', () => {
+    it('mostra o nome das variáveis fixas e sigla com nome das dinâmicas', async () => {
+      const { botoes } = await criarFixture({
+        variaveisFixas: ['total', 'nivel'],
         variaveisDinamicas: [{ sigla: 'FOR', label: 'Força' }],
       });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const todas = (component as any).todasVariaveis() as VariavelDinamica[];
-      expect(todas[0]).toEqual({ sigla: 'FOR', label: 'Força' });
+      expect(botoes().map((b) => b.textContent?.trim())).toEqual(['Total', 'Nível', 'FOR Força']);
     });
 
-    it('deve combinar variáveis fixas e dinâmicas', async () => {
-      const { component } = await criarFixture({
+    it('insere a sigla ao tocar no botão', async () => {
+      const { component, botoes } = await criarFixture({ variaveisFixas: ['nivel'] });
+      (botoes()[0] as HTMLButtonElement).click();
+      expect(component.formula()).toBe('nivel');
+    });
+
+    it('não repete botões quando não há variáveis', async () => {
+      const { botoes } = await criarFixture();
+      expect(botoes()).toHaveLength(0);
+    });
+
+    it('oferece só funções que o back calcula', async () => {
+      const { el } = await criarFixture();
+      const funcoes = Array.from(el.querySelectorAll('[data-testid="funcoes"] button'));
+      expect(funcoes.map((b) => b.textContent?.trim())).toEqual(['min( , )', 'max( , )', 'floor( )']);
+    });
+  });
+
+  // ----------------------------------------------------------
+  // 4. Exemplo em frase e tabela por nível
+  // ----------------------------------------------------------
+
+  describe('exemplo', () => {
+    it('aceita min(total / 20, 3) e mostra o resultado', async () => {
+      const { texto } = await criarFixture({
+        formula: 'min(total / 20, 3)',
         variaveisFixas: ['total'],
+        valoresExemplo: { total: 80 },
+        fraseResultado: 'o ímpeto é',
+      });
+      expect(texto()).toContain('Com total 80, o ímpeto é 3.');
+      expect(texto()).toContain('Fórmula válida');
+    });
+
+    it('usa total 10, atributo 10 e nível 1 como valores iniciais', async () => {
+      const { texto } = await criarFixture({
+        formula: 'total + FOR + nivel',
+        variaveisFixas: ['total', 'nivel'],
         variaveisDinamicas: [{ sigla: 'FOR', label: 'Força' }],
       });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const todas = (component as any).todasVariaveis() as VariavelDinamica[];
-      expect(todas).toHaveLength(2);
-      expect(todas.map((v) => v.sigla)).toEqual(['total', 'FOR']);
+      expect(texto()).toContain('Com total 10, FOR 10 e nível 1, o resultado é 21.');
     });
 
-    it('deve retornar lista vazia quando não há variáveis de nenhum tipo', async () => {
-      const { component } = await criarFixture();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const todas = (component as any).todasVariaveis() as VariavelDinamica[];
-      expect(todas).toHaveLength(0);
-    });
-  });
-
-  // ----------------------------------------------------------
-  // 4. avaliarFormula (método privado)
-  // ----------------------------------------------------------
-
-  describe('avaliarFormula', () => {
-    it('deve retornar ok=true com resultado correto para expressão válida', async () => {
-      const { component } = await criarFixture();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = (component as any).avaliarFormula('total + nivel', { total: 5, nivel: 3 });
-      expect(result.ok).toBe(true);
-      expect(result.resultado).toBe(8);
+    it('muda a frase ao tocar em mais no valor de exemplo', async () => {
+      const { texto, el, atualizar } = await criarFixture({
+        formula: 'total / 10',
+        variaveisFixas: ['total'],
+      });
+      (el.querySelector('button[aria-label="Aumentar total"]') as HTMLButtonElement).click();
+      await atualizar();
+      expect(texto()).toContain('Com total 11, o resultado é 1,1.');
     });
 
-    it('deve calcular expressão com parênteses corretamente', async () => {
-      const { component } = await criarFixture();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = (component as any).avaliarFormula('(total + nivel) / 2', { total: 4, nivel: 2 });
-      expect(result.ok).toBe(true);
-      expect(result.resultado).toBe(3);
+    it('aceita sigla em minúsculas e funções em maiúsculas, como o back', async () => {
+      const { texto } = await criarFixture({
+        formula: 'MAX(for, 2)',
+        variaveisDinamicas: [{ sigla: 'FOR', label: 'Força' }],
+      });
+      expect(texto()).toContain('o resultado é 10.');
     });
 
-    it('deve retornar ok=false para divisão por zero', async () => {
-      const { component } = await criarFixture();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = (component as any).avaliarFormula('total / nivel', { total: 10, nivel: 0 });
-      expect(result.ok).toBe(false);
-      expect(result.erro).toBeTruthy();
+    it('mostra 2, 4, 6 na tabela por nível', async () => {
+      const { el } = await criarFixture({
+        formula: 'nivel_vantagem * 2',
+        variaveisFixas: ['nivel_vantagem'],
+        tabelaNiveis: { variavel: 'nivel_vantagem', ate: 3 },
+      });
+      const linhas = Array.from(el.querySelectorAll('[data-testid="tabela-niveis"] li'));
+      expect(linhas.map((l) => l.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+        'Nível 1: 2',
+        'Nível 2: 4',
+        'Nível 3: 6',
+      ]);
     });
 
-    it('deve retornar ok=false para expressão com sintaxe inválida', async () => {
-      const { component } = await criarFixture();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = (component as any).avaliarFormula('total +', { total: 5 });
-      expect(result.ok).toBe(false);
-      expect(result.erro).toContain('sintaxe');
+    it('limita a tabela a 10 níveis', async () => {
+      const { el } = await criarFixture({
+        formula: 'nivel_vantagem',
+        variaveisFixas: ['nivel_vantagem'],
+        tabelaNiveis: { variavel: 'nivel_vantagem', ate: 25 },
+      });
+      expect(el.querySelectorAll('[data-testid="tabela-niveis"] li')).toHaveLength(10);
     });
 
-    it('deve substituir variáveis corretamente sem substituição parcial (ordem: mais longo primeiro)', async () => {
-      const { component } = await criarFixture();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = (component as any).avaliarFormula('FOR + nivel', { FOR: 5, nivel: 3 });
-      expect(result.ok).toBe(true);
-      expect(result.resultado).toBe(8);
-    });
-
-    it('deve retornar ok=false para fórmula vazia (previewResult com fórmula vazia)', async () => {
-      const { component } = await criarFixture();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = (component as any).previewResult();
-      // Fórmula vazia retorna ok=false no previewResult (condição: !f.trim())
-      expect(result.ok).toBe(false);
+    it('diz o efeito do campo vazio', async () => {
+      const { texto } = await criarFixture({ textoVazio: 'Sem fórmula, este bônus vale 0.' });
+      expect(texto()).toContain('Sem fórmula, este bônus vale 0.');
     });
   });
 
   // ----------------------------------------------------------
-  // 5. previewResult (computed) — testado via lógica pura
+  // 5. Erros em português
   // ----------------------------------------------------------
 
-  describe('previewResult', () => {
-    it('deve retornar ok=false quando fórmula está vazia', async () => {
-      const { component } = await criarFixture({ variaveisFixas: ['total'] });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = (component as any).previewResult();
-      expect(result.ok).toBe(false);
+  describe('erros', () => {
+    const casos: [string, string][] = [
+      ['FOR +', 'Falta um número depois do +.'],
+      ['XYZ * 2', 'A sigla XYZ não existe neste jogo.'],
+      ['nivel * 2', 'nivel não pode ser usado nesta fórmula.'],
+      ['FOR / 0', 'Divide por zero.'],
+      ['(FOR + 1', 'Falta fechar um parêntese.'],
+      ['FOR 2', 'Falta um sinal entre FOR e 2.'],
+      ['min(FOR)', 'min precisa de 2 valores separados por vírgula.'],
+      ['FOR * 1,5', 'Use ponto nos números decimais (1.5), não vírgula.'],
+      ['pow(FOR, 2)', 'A função pow não existe. Use min, max, floor, ceil, abs ou sqrt.'],
+    ];
+
+    it.each(casos)('%s', async (formula, mensagem) => {
+      const { texto, component } = await criarFixture({
+        formula,
+        variaveisDinamicas: [{ sigla: 'FOR', label: 'Força' }],
+      });
+      expect(texto()).toContain(mensagem);
+      expect(texto()).not.toContain('Fórmula válida');
+      expect(component).toBeTruthy();
     });
 
-    it('deve calcular resultado correto com valores padrão (1) para cada variável', async () => {
-      const { component } = await criarFixture({
+    it('avisa o pai quando a fórmula carregada de fora é inválida', async () => {
+      const { component, atualizar } = await criarFixture({ variaveisFixas: ['total'] });
+      const spy = vi.fn();
+      component.validationChange.subscribe(spy);
+      component.formula.set('total +');
+      await atualizar();
+      expect(spy).toHaveBeenLastCalledWith(false);
+    });
+
+    it('não acusa divisão por zero que depende do valor das variáveis', async () => {
+      const { texto } = await criarFixture({
+        formula: 'total / (nivel - 1)',
         variaveisFixas: ['total', 'nivel'],
       });
-      component.formula.set('total + nivel');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = (component as any).previewResult();
-      expect(result.ok).toBe(true);
-      // total=1 + nivel=1 = 2
-      expect(result.resultado).toBe(2);
-    });
-
-    it('deve retornar ok=false para fórmula inválida', async () => {
-      const { component } = await criarFixture({
-        variaveisFixas: ['total'],
-      });
-      component.formula.set('total +');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = (component as any).previewResult();
-      expect(result.ok).toBe(false);
-    });
-  });
-
-  // ----------------------------------------------------------
-  // 6. getPreviewValue / setPreviewValue
-  // ----------------------------------------------------------
-
-  describe('getPreviewValue / setPreviewValue', () => {
-    it('deve retornar 1 como valor padrão para qualquer variável', async () => {
-      const { component } = await criarFixture({ variaveisFixas: ['total'] });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      expect((component as any).getPreviewValue('total')).toBe(1);
-    });
-
-    it('deve atualizar e retornar o novo valor após setPreviewValue', async () => {
-      const { component } = await criarFixture({ variaveisFixas: ['total'] });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (component as any).setPreviewValue('total', 42);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      expect((component as any).getPreviewValue('total')).toBe(42);
-    });
-
-    it('deve usar 1 como fallback quando valor setado é null/undefined', async () => {
-      const { component } = await criarFixture({ variaveisFixas: ['total'] });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (component as any).setPreviewValue('total', null as unknown as number);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      expect((component as any).getPreviewValue('total')).toBe(1);
+      expect(texto()).toContain('Fórmula válida');
+      expect(texto()).toContain('Com esses valores, a conta divide por zero.');
     });
   });
 
@@ -337,7 +301,7 @@ describe('FormulaEditorComponent', () => {
   describe('inserirVariavel', () => {
     it('deve inserir variável ao final da fórmula quando não há input nativo com cursor', async () => {
       const { component } = await criarFixture({ variaveisFixas: ['total'] });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).inserirVariavel('total');
       expect(component.formula()).toContain('total');
     });
@@ -347,7 +311,7 @@ describe('FormulaEditorComponent', () => {
         variaveisFixas: ['total'],
         disabled: true,
       });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).inserirVariavel('total');
       expect(component.formula()).toBe('');
     });
@@ -357,7 +321,7 @@ describe('FormulaEditorComponent', () => {
         variaveisFixas: ['total', 'nivel'],
       });
       component.formula.set('nivel');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).inserirVariavel('total');
       const resultado = component.formula();
       expect(resultado).toContain('nivel');
@@ -369,9 +333,9 @@ describe('FormulaEditorComponent', () => {
         variaveisFixas: ['total'],
       });
       component.formula.set('nivel ');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).inserirVariavel('total');
-      expect(component.formula()).not.toMatch(/  /);
+      expect(component.formula()).not.toContain('  ');
     });
 
     it('deve disparar validação após inserir variável', async () => {
@@ -381,7 +345,7 @@ describe('FormulaEditorComponent', () => {
       const validationSpy = vi.fn();
       component.validationChange.subscribe(validationSpy);
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).inserirVariavel('total');
 
       expect(validationSpy).toHaveBeenCalled();
@@ -398,7 +362,7 @@ describe('FormulaEditorComponent', () => {
       const spy = vi.fn();
       component.validationChange.subscribe(spy);
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).validarFormula('');
 
       expect(spy).toHaveBeenCalledWith(true);
@@ -409,7 +373,7 @@ describe('FormulaEditorComponent', () => {
       const spy = vi.fn();
       component.validationChange.subscribe(spy);
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).validarFormula('(total + nivel) / 2');
 
       expect(spy).toHaveBeenCalledWith(true);
@@ -420,7 +384,7 @@ describe('FormulaEditorComponent', () => {
       const spy = vi.fn();
       component.validationChange.subscribe(spy);
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).validarFormula('DESCONHECIDA / 2');
 
       expect(spy).toHaveBeenCalledWith(false);
@@ -431,7 +395,7 @@ describe('FormulaEditorComponent', () => {
       const spy = vi.fn();
       component.validationChange.subscribe(spy);
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).validarFormula('total ++ 2');
 
       expect(spy).toHaveBeenCalledWith(false);
@@ -440,11 +404,11 @@ describe('FormulaEditorComponent', () => {
     it('deve setar validationError com a sigla desconhecida', async () => {
       const { component, fixture } = await criarFixture({ variaveisFixas: ['total'] });
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).validarFormula('XPTO / 2');
       fixture.detectChanges();
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       const erro = (component as any).validationError();
       expect(erro).toContain('XPTO');
     });
@@ -452,13 +416,13 @@ describe('FormulaEditorComponent', () => {
     it('deve limpar validationError ao corrigir a fórmula', async () => {
       const { component, fixture } = await criarFixture({ variaveisFixas: ['total'] });
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).validarFormula('INVALIDA / 2');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).validarFormula('total / 2');
       fixture.detectChanges();
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       expect((component as any).validationError()).toBeNull();
     });
   });
@@ -476,7 +440,7 @@ describe('FormulaEditorComponent', () => {
       const { component } = await criarFixture({ variaveisFixas: ['total'] });
       vi.useFakeTimers();
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).onFormulaInput('total / 2');
 
       expect(component.formula()).toBe('total / 2');
@@ -490,7 +454,7 @@ describe('FormulaEditorComponent', () => {
       const spy = vi.fn();
       component.validationChange.subscribe(spy);
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).onFormulaInput('1 + 2');
 
       expect(spy).not.toHaveBeenCalled();
@@ -507,11 +471,11 @@ describe('FormulaEditorComponent', () => {
       const spy = vi.fn();
       component.validationChange.subscribe(spy);
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).onFormulaInput('1 + 2');
       vi.advanceTimersByTime(300);
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).onFormulaInput('1 + 3');
       vi.advanceTimersByTime(600);
 
@@ -528,7 +492,7 @@ describe('FormulaEditorComponent', () => {
       const spy = vi.fn();
       component.validationChange.subscribe(spy);
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).onFormulaInput('');
 
       // Sem avançar timer — deve ter emitido imediatamente
@@ -550,7 +514,7 @@ describe('FormulaEditorComponent', () => {
     it('deve exibir p-message quando há validationError', async () => {
       const { component, fixture } = await criarFixture({ variaveisFixas: ['total'] });
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       (component as any).validarFormula('INVALIDA / 2');
       fixture.detectChanges();
 
@@ -558,31 +522,38 @@ describe('FormulaEditorComponent', () => {
       expect(mensagem).not.toBeNull();
     });
   });
+});
 
-  // ----------------------------------------------------------
-  // 11. Chips de variáveis no template
-  // ----------------------------------------------------------
+describe('avaliarFormula (parser)', () => {
+  const vars = { total: 10, nivel: 3, FOR: 5 };
 
-  describe('chips de variáveis no template', () => {
-    it('não deve exibir chips quando não há variáveis', async () => {
-      const { fixture } = await criarFixture();
-      const chips = fixture.nativeElement.querySelectorAll('p-tag');
-      expect(chips.length).toBe(0);
-    });
+  it.each<[string, number]>([
+    ['total + nivel', 13],
+    ['(total + nivel) / 2', 6.5],
+    ['total + nivel * 2', 16],
+    ['-2 ^ 2', -4],
+    ['2 ^ 3 ^ 2', 512],
+    ['2 * -1', -2],
+    ['total % nivel', 1],
+    ['total / 3', 3.33],
+    ['ceil(total / 3) + floor(total / 3)', 7],
+    ['sqrt(abs(-16))', 4],
+    ['min(FOR, nivel) + max(FOR, nivel)', 8],
+  ])('%s = %s', (formula, esperado) => {
+    expect(avaliarFormula(formula, vars)).toEqual({ ok: true, resultado: esperado });
+  });
 
-    it('deve exibir um chip por variável fixa', async () => {
-      const { fixture } = await criarFixture({ variaveisFixas: ['total', 'nivel', 'base'] });
-      const chips = fixture.nativeElement.querySelectorAll('p-tag');
-      expect(chips.length).toBe(3);
-    });
-
-    it('deve exibir chips para a union de fixas e dinâmicas', async () => {
-      const { fixture } = await criarFixture({
-        variaveisFixas: ['total'],
-        variaveisDinamicas: [{ sigla: 'FOR', label: 'Força' }],
-      });
-      const chips = fixture.nativeElement.querySelectorAll('p-tag');
-      expect(chips.length).toBe(2);
+  it('acusa divisão por zero causada pelos valores', () => {
+    expect(avaliarFormula('total / nivel', { total: 10, nivel: 0 })).toEqual({
+      ok: false,
+      erro: 'Divide por zero.',
     });
   });
+
+  it.each(['total ++ 2', 'Min(1, 2)', 'alert(1)', 'total.constructor', '()', '2 )'])(
+    'recusa %s',
+    (formula) => {
+      expect(avaliarFormula(formula, vars).ok).toBe(false);
+    },
+  );
 });
