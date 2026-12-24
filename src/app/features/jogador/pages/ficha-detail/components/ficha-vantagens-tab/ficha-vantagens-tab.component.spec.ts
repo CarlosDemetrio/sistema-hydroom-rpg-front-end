@@ -342,4 +342,10 @@ describe('FichaVantagensTabComponent', () => {
     expect(alteradas).toHaveBeenCalled();
     expect(fichasApi.listVantagens).toHaveBeenCalledTimes(2);
   });
+
+  it('os grupos alinham com o saldo: sem recuo nas bordas em tela larga', async () => {
+    await montar();
+    const grade = screen.getByText('Treinamento').closest('section')!.parentElement!;
+    expect(grade.classList).toContain('lg:-mx-2');
+  });
 });

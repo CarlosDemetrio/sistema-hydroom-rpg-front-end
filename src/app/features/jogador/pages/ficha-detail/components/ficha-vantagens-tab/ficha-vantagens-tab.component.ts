@@ -214,7 +214,7 @@ const ORIGENS: Record<string, string> = {
           />
         }
 
-        <div class="grid m-0">
+        <div class="grid m-0 lg:-mx-2">
           @for (grupo of grupos(); track grupo.titulo) {
             <section class="col-12 lg:col-6 px-0 lg:px-2 py-0 mb-4">
               <h2 class="text-2xl font-semibold m-0">{{ grupo.titulo }}</h2>

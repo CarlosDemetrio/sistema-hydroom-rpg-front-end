@@ -134,18 +134,22 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
 
         @switch (passo()) {
           @case ('atributos') {
-            @if (saldoAtributos() < 0) {
-              <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mt-3">{{ excesso(saldoAtributos()) }}</p-message>
-            }
-            <div class="saldo py-2 mb-2" role="status">
-              <div class="text-sm text-color-secondary">
-                Pontos para distribuir
-                @if (teto() !== null) {
-                  · limite por atributo {{ teto() }}
-                }
+            @if (npc()) {
+              <p class="my-3 text-color-secondary">NPC não tem limite de pontos.</p>
+            } @else {
+              @if (saldoAtributos() < 0) {
+                <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mt-3">{{ excesso(saldoAtributos()) }}</p-message>
+              }
+              <div class="saldo py-2 mb-2" role="status">
+                <div class="text-sm text-color-secondary">
+                  Pontos para distribuir
+                  @if (teto() !== null) {
+                    · limite por atributo {{ teto() }}
+                  }
+                </div>
+                <div class="text-5xl md:text-6xl font-bold">{{ saldoAtributos() }}</div>
               </div>
-              <div class="text-5xl md:text-6xl font-bold">{{ saldoAtributos() }}</div>
-            </div>
+            }
             <app-distribuidor-pontos
               [itens]="itensAtributos()"
               [restantes]="saldoAtributos()"
@@ -155,13 +159,17 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
             />
           }
           @case ('aptidoes') {
-            @if (saldoAptidoes() < 0) {
-              <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mt-3">{{ excesso(saldoAptidoes()) }}</p-message>
+            @if (npc()) {
+              <p class="my-3 text-color-secondary">NPC não tem limite de pontos.</p>
+            } @else {
+              @if (saldoAptidoes() < 0) {
+                <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mt-3">{{ excesso(saldoAptidoes()) }}</p-message>
+              }
+              <div class="saldo py-2 mb-2" role="status">
+                <div class="text-sm text-color-secondary">Pontos para distribuir</div>
+                <div class="text-5xl md:text-6xl font-bold">{{ saldoAptidoes() }}</div>
+              </div>
             }
-            <div class="saldo py-2 mb-2" role="status">
-              <div class="text-sm text-color-secondary">Pontos para distribuir</div>
-              <div class="text-5xl md:text-6xl font-bold">{{ saldoAptidoes() }}</div>
-            </div>
             <app-distribuidor-pontos
               [itens]="itensAptidoes()"
               [restantes]="saldoAptidoes()"
@@ -418,7 +426,10 @@ export class LevelUpDialogComponent implements OnInit {
               });
               this.tipos.set(new Map(config.aptidoes.map((a) => [a.id, a.tipoAptidaoNome ?? 'Geral'])));
               this.teto.set(config.niveis.find((n) => n.nivel === ficha.nivel)?.limitadorAtributo ?? null);
-              if (config.niveis.length === 0) this.fechado.emit();
+              if (config.niveis.length === 0) {
+                this.toastService.info('Este jogo não tem níveis configurados. Peça ao Mestre para cadastrá-los.');
+                this.fechado.emit();
+              }
             }),
           ),
         ),

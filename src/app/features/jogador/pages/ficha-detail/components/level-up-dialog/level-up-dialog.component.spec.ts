@@ -235,9 +235,10 @@ describe('LevelUpDialogComponent', () => {
     expect(fechado).toHaveBeenCalled();
   });
 
-  it('jogo sem níveis: não abre', async () => {
-    const { fechado } = await montar({ niveis: [] });
+  it('jogo sem níveis: fecha e diz por quê', async () => {
+    const { fechado, toast } = await montar({ niveis: [] });
     expect(fechado).toHaveBeenCalled();
+    expect(toast.info).toHaveBeenCalledWith('Este jogo não tem níveis configurados. Peça ao Mestre para cadastrá-los.');
   });
 
   it('mostra a vida e a essência mudando', async () => {
@@ -346,5 +347,12 @@ describe('LevelUpDialogComponent', () => {
     expect(screen.getByText('Atributos')).toBeTruthy();
     expect(screen.getByText('Aptidões')).toBeTruthy();
     expect(screen.getByText('Vantagens')).toBeTruthy();
+  });
+
+  it('NPC não mostra saldo nem limite por atributo', async () => {
+    await montar({ npc: true, pontos: [0, 0, 0], teto: 10 });
+    expect(screen.queryByText('Pontos para distribuir', { exact: false })).toBeNull();
+    expect(screen.queryByText('limite por atributo', { exact: false })).toBeNull();
+    expect(screen.getByText('NPC não tem limite de pontos.')).toBeTruthy();
   });
 });
