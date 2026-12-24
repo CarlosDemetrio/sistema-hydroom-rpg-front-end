@@ -478,6 +478,12 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
 
             </div>
 
+            @if (faltando(); as texto) {
+              <p-message severity="warn" icon="pi pi-exclamation-triangle" data-faltando role="alert">
+                {{ texto }}
+              </p-message>
+            }
+
             @if (falha(); as f) {
               <p-message severity="error" styleClass="w-full mt-3">
                 <div class="flex flex-column align-items-start gap-2" role="alert" data-falha>
@@ -774,25 +780,25 @@ export class FichaWizardComponent implements OnInit {
 
   private readonly maiorVisto = signal(1);
 
+  /** Vale para o menu do celular e para o computador: tudo até o passo mais alto alcançado */
   readonly passos = computed(() => {
-    const liberado = this.fichaId() !== null && this.passo1Completo();
-    return NOMES.map((nome, i) => ({
-      numero: i + 1,
-      nome,
-      liberado: i === 0 || liberado,
-      feito: liberado && i + 1 < this.maiorVisto(),
-    }));
+    const ficha =
+      this.fichaId() !== null && (this.passo1Completo() || this.status() !== 'RASCUNHO');
+    return NOMES.map((nome, i) => {
+      const liberado = i === 0 || (ficha && i < this.maiorVisto());
+      return { numero: i + 1, nome, liberado, feito: liberado && i + 1 < this.maiorVisto() };
+    });
   });
 
   protected readonly nomeDoPasso = computed(() => NOMES[this.passo() - 1]);
 
-  /** No celular o menu troca as bolinhas: vai só a passo já feito, com as mesmas travas */
+  /** No celular o menu troca as bolinhas, com as mesmas travas */
   readonly menuDePassos = computed<MenuItem[]>(() => {
     const travado = this.ocupado() || this.comprando();
     return this.passos().map((p) => ({
       label: `${p.numero}. ${p.nome}`,
       icon: p.numero === this.passo() ? 'pi pi-map-marker' : p.feito ? 'pi pi-check' : 'pi pi-circle',
-      disabled: travado || p.numero === this.passo() || !p.liberado || !p.feito,
+      disabled: travado || p.numero === this.passo() || !p.liberado,
       command: () => this.irPara(p.numero),
     }));
   });
@@ -887,23 +893,33 @@ export class FichaWizardComponent implements OnInit {
   readonly ocupado = computed(() => this.estadoSalvamento() === 'salvando' || this.criando());
 
   /** Por que não dá para seguir. Campo faltando não entra aqui: mostra erro ao tocar. */
-  private readonly motivo = computed<string | undefined>(() => {
+  /** Só enquanto se espera o botão fica desligado */
+  private readonly espera = computed<string | undefined>(() => {
     if (this.comprando()) return 'Aguarde a compra terminar.';
     const passo = this.passo();
+    if (passo === 1 && this.carregandoRegras()) return 'Carregando as opções do jogo.';
+    if (passo === 2 && this.atributos.estado() === 'carregando') return 'Carregando os atributos.';
+    if (passo === 3 && this.aptidoes.estado() === 'carregando') return 'Carregando as aptidões.';
+    if (passo === 5 && !this.revisaoPronta()) return 'A revisão ainda não carregou.';
+    return undefined;
+  });
+
+  /** O que falta: o botão segue ligado e o toque mostra */
+  private readonly falta = computed<string | undefined>(() => {
+    const passo = this.passo();
     if (passo === 1) {
-      if (this.carregandoRegras()) return 'Carregando as opções do jogo.';
       if (this.erroRegras()) return 'As opções do jogo não carregaram.';
       const faltam = this.listasDoPasso1()
         .filter((l) => !l.lista.length)
         .map((l) => l.nome);
       return faltam.length ? `Falta cadastrar: ${juntar(faltam)}.` : undefined;
     }
-    if (passo === 2 && this.atributos.estado() === 'carregando') return 'Carregando os atributos.';
-    if (passo === 3 && this.aptidoes.estado() === 'carregando') return 'Carregando as aptidões.';
-    if (passo === 5 && !this.revisaoPronta()) return 'A revisão ainda não carregou.';
     if (passo === 5 && !this.semLimite()) return this.pontosAMais();
     return undefined;
   });
+
+  private readonly tocouSemPoder = signal(false);
+  readonly faltando = computed(() => (this.tocouSemPoder() ? this.falta() : undefined));
 
   private pontosAMais(): string | undefined {
     const falta = (nome: string, restantes: number) =>
@@ -930,7 +946,7 @@ export class FichaWizardComponent implements OnInit {
       descricao: curto ? proximo : undefined,
       icone: ultimo ? 'pi pi-check' : 'pi pi-arrow-right',
       executar: () => this.avancar(),
-      desabilitada: this.motivo(),
+      desabilitada: this.espera(),
       carregando: this.ocupado(),
     };
   });
@@ -1102,6 +1118,8 @@ export class FichaWizardComponent implements OnInit {
           this.perfilSalvo = `${ficha.racaId}/${ficha.classeId}`;
           this.passo1Salvo = JSON.stringify(escolhasDoPasso1(this.formPasso1()));
           this.carregandoFicha.set(false);
+          // Retomada: só o "Quem é" tem campo obrigatório, então o gravado já libera o resto
+          if (ficha.status !== 'RASCUNHO' || this.passo1Completo()) this.maiorVisto.set(NOMES.length);
           const pedido = Math.min(5, Math.max(1, this.passoPedido ?? 2));
           if (this.passo1Completo() && pedido > 1) this.mostrar(pedido);
           else this.registrarPasso(1);
@@ -1118,9 +1136,15 @@ export class FichaWizardComponent implements OnInit {
   // ----------------------------------------------------------
 
   avancar(): void {
-    if (this.ocupado() || this.motivo()) return;
-    if (this.passo() === 1 && !this.passo1Completo()) {
-      this.mostrarErros.set(true);
+    if (this.ocupado() || this.espera()) return;
+    const incompleto = this.passo() === 1 && !this.passo1Completo();
+    if (incompleto) this.mostrarErros.set(true);
+    if (this.falta()) {
+      this.tocouSemPoder.set(true);
+      this.rolarAte(incompleto ? '[data-erro]' : '[data-faltando]');
+      return;
+    }
+    if (incompleto) {
       this.rolarAte('[data-erro]');
       return;
     }
@@ -1336,6 +1360,7 @@ export class FichaWizardComponent implements OnInit {
     this.passo.set(passo);
     this.maiorVisto.update((maior) => Math.max(maior, passo));
     this.falha.set(null);
+    this.tocouSemPoder.set(false);
     this.carregarPasso(passo);
     this.registrarPasso(passo);
     setTimeout(() => this.elemento?.nativeElement.scrollIntoView?.({ block: 'start' }));
@@ -1593,7 +1618,7 @@ export class FichaWizardComponent implements OnInit {
 
   concluir(): void {
     const id = this.fichaId();
-    if (id === null || this.ocupado() || this.motivo()) return;
+    if (id === null || this.ocupado() || this.espera() || this.falta()) return;
     if (this.pedidoPendente()) {
       this.salvarEntao(() => this.concluir());
       return;

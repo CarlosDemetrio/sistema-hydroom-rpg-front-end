@@ -11,6 +11,8 @@ import { Route } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
+import { Menu } from 'primeng/menu';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 
@@ -23,6 +25,7 @@ import { ToastService } from '@services/toast.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
 
 @Component({ template: '' })
@@ -37,7 +40,7 @@ const atributo = {
   base: 3, nivel: 0, outros: 0,
 };
 
-async function abrir(url: string) {
+async function abrir(url: string, { comTemplate = false } = {}) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([
@@ -54,11 +57,17 @@ async function abrir(url: string) {
         useValue: { currentGame: () => ({ id: 10, nome: 'Klayrah' }), currentGameId: () => 10, hasCurrentGame: () => true },
       },
       { provide: ContextService, useValue: { ehMestreAtivo: () => false } },
+      ...(comTemplate
+        ? [{ provide: TelaCelular, useValue: { celular: () => true, deitado: () => false } }]
+        : []),
       { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } },
     ],
   });
   TestBed.overrideComponent(FichaWizardComponent, {
-    set: { imports: [], template: '', schemas: [NO_ERRORS_SCHEMA] },
+    set: comTemplate
+      ? // O template de verdade com o gatilho e o menu; o resto fica como elemento sem comportamento
+        { imports: [ButtonDirective, ButtonIcon, ButtonLabel, Menu], schemas: [NO_ERRORS_SCHEMA] }
+      : { imports: [], template: '', schemas: [NO_ERRORS_SCHEMA] },
   });
   const nome = (id: number) => ({ id, nome: `n${id}`, ordemExibicao: id });
   const store = TestBed.inject(ConfigStore) as unknown as {
@@ -254,5 +263,25 @@ describe('Saída da criação (Router e interceptor de verdade)', () => {
     c.responder(true);
     await assentar();
     expect(location.path()).toBe('/jogador/fichas');
+  });
+
+  it('no celular, o gatilho abre o menu e o item leva ao passo', async () => {
+    const { c, http, harness } = await abrir('/jogador/fichas/criar?fichaId=42&passo=2', { comTemplate: true });
+    responderCarga(http);
+    harness.detectChanges();
+    const gatilho = harness.routeNativeElement!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+    expect(gatilho.textContent).toContain('Passo 2 de 5: Atributos');
+
+    gatilho.click();
+    harness.detectChanges();
+    await assentar();
+    harness.detectChanges();
+    const item = [...document.querySelectorAll<HTMLElement>('.p-menu-item-link')].find((a) =>
+      a.textContent?.includes('1. Quem é'),
+    )!;
+    item.click();
+    await assentar();
+
+    expect(c.passo()).toBe(1);
   });
 });

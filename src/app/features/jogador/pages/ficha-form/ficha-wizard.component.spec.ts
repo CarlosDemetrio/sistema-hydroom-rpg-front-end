@@ -202,10 +202,16 @@ describe('Casca da criação de personagem', () => {
       expect(api.updateFicha).toHaveBeenLastCalledWith(7, expect.objectContaining({ descricao: '' }));
     });
 
-    it('falta de configuração trava o avanço com o motivo', () => {
-      const { c } = montar({ regras: { racas: [], indoles: [] } });
+    it('falta de configuração: o botão segue ligado e o toque diz o que falta, sem avançar', () => {
+      const { c, api } = montar({ regras: { racas: [], indoles: [] } });
+      expect(c.principal().desabilitada).toBeUndefined();
+      expect(c.faltando()).toBeUndefined();
 
-      expect(c.principal().desabilitada).toBe('Falta cadastrar: raças e índoles.');
+      c.principal().executar();
+
+      expect(c.faltando()).toBe('Falta cadastrar: raças e índoles.');
+      expect(c.passo()).toBe(1);
+      expect(api.createFicha).not.toHaveBeenCalled();
     });
 
     it('trocar de raça recarrega os atributos', () => {
@@ -549,15 +555,18 @@ describe('Casca da criação de personagem', () => {
       expect(updateFicha).toHaveBeenCalledOnce();
     });
 
-    it('pontos a mais só travam o Concluir, com quanto retirar', () => {
+    it('pontos a mais: Concluir segue ligado, diz quanto retirar e não conclui', () => {
       const getFichaResumo = () =>
         of({ nivel: 1, pontosAtributoDisponiveis: -8, pontosAptidaoDisponiveis: 1, pontosVantagemDisponiveis: 4 });
-      const { c } = montar({ id: '7', api: { getFichaResumo } });
+      const { c, api } = montar({ id: '7', api: { getFichaResumo } });
       expect(c.principal().desabilitada).toBeUndefined();
 
       c.irPara(5);
+      expect(c.principal().desabilitada).toBeUndefined();
+      c.principal().executar();
 
-      expect(c.principal().desabilitada).toBe('Atributos: 8 pontos a mais. Retire 8.');
+      expect(c.faltando()).toBe('Atributos: 8 pontos a mais. Retire 8.');
+      expect(api.completar).not.toHaveBeenCalled();
     });
   });
 
@@ -807,8 +816,8 @@ describe('Casca da criação de personagem', () => {
       expect(c.menuDePassos().map((i) => i.label)).toEqual([
         '1. Quem é', '2. Atributos', '3. Aptidões', '4. Vantagens', '5. Revisão',
       ]);
-      // O 2 é o atual; o 4 e o 5 ainda não foram feitos
-      expect(livres(c)).toEqual([true, false, true, false, false]);
+      // Rascunho retomado com o "Quem é" completo libera todos; o 2 é o atual
+      expect(livres(c)).toEqual([true, false, true, true, true]);
 
       c.menuDePassos()[0].command!({});
       expect(c.passo()).toBe(1);
@@ -823,6 +832,32 @@ describe('Casca da criação de personagem', () => {
     it('no computador o botão continua com o nome do passo', () => {
       const { c } = montar({ id: '7' });
       expect(c.principal().rotulo).toBe('Próximo: Aptidões');
+    });
+
+    it('ficha nova: libera até o mais alto alcançado, inclusive ele', () => {
+      const { c } = montar();
+      c.formPasso1.set({ ...preenchido });
+      c.avancar();
+      c.avancar();
+      c.irPara(2);
+
+      expect(livres(c)).toEqual([true, false, true, false, false]);
+      expect(c.passos().map((p) => p.liberado)).toEqual([true, true, true, false, false]);
+    });
+
+    it('recarregar no passo 1 com o "Quem é" completo não desliga o menu', () => {
+      const { c } = montar({ id: '7', query: { passo: '1' } });
+      expect(livres(c)).toEqual([false, true, true, true, true]);
+    });
+
+    it('ficha que não é rascunho libera todos', () => {
+      const { c } = montar({ id: '7', ficha: { status: 'ATIVA', presencaId: null } });
+      expect(c.passos().map((p) => p.liberado)).toEqual([true, true, true, true, true]);
+    });
+
+    it('rascunho incompleto só tem o primeiro', () => {
+      const { c } = montar({ id: '7', ficha: { racaId: null } });
+      expect(c.passos().map((p) => p.liberado)).toEqual([true, false, false, false, false]);
     });
 
     it('com compra em andamento, nenhum passo responde', () => {
