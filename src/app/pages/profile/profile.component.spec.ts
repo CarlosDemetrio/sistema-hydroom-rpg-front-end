@@ -279,4 +279,54 @@ describe('ProfileComponent', () => {
 
     expect(fixture.componentInstance.formatDate(undefined)).toBe('');
   });
+
+  // ---------------------------------------------------------------------------
+  // Celular (desenho TELAS-2 4.4)
+  // ---------------------------------------------------------------------------
+
+  function montar() {
+    const fixture = TestBed.createComponent(ProfileComponent);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('usa os rótulos "E-mail", "Tipo de conta" e "Situação"', () => {
+    const texto = (montar().nativeElement as HTMLElement).textContent;
+
+    expect(texto).toContain('E-mail');
+    expect(texto).toContain('Tipo de conta');
+    expect(texto).toContain('Situação');
+  });
+
+  it('deixa o e-mail longo quebrar em vez de estourar a tela', () => {
+    const element = montar().nativeElement as HTMLElement;
+
+    const quebraveis = Array.from(element.querySelectorAll('.quebra')).map(e => e.textContent?.trim());
+    expect(quebraveis).toContain('carlos@test.com');
+  });
+
+  it('na edição, o campo tem autocomplete de nome e os botões têm texto', async () => {
+    const fixture = montar();
+    fixture.componentInstance.iniciarEdicaoNome();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('input')?.getAttribute('autocomplete')).toBe('name');
+    const textos = Array.from(element.querySelectorAll('button')).map(b => b.textContent?.trim());
+    expect(textos).toContain('Salvar');
+    expect(textos).toContain('Cancelar');
+  });
+
+  it('mantém o texto digitado quando salvar falha', () => {
+    http.put.mockReturnValue(throwError(() => ({ status: 500 })));
+    const fixture = montar();
+
+    fixture.componentInstance.iniciarEdicaoNome();
+    fixture.componentInstance.nomeEditavel = 'Carlos Novo';
+    fixture.componentInstance.salvarNome();
+
+    expect(fixture.componentInstance.editandoNome()).toBe(true);
+    expect(fixture.componentInstance.nomeEditavel).toBe('Carlos Novo');
+  });
 });
