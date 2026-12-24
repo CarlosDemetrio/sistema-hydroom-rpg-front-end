@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
@@ -7,14 +7,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
-import { parteGuard } from './parte.guard';
+import { parteGuard, vigiarParteDaRota } from './parte.guard';
 
 @Component({ template: '' })
 class Vazio {}
 
 describe('parteGuard', () => {
-  async function ir(para: string, ligada: boolean, de?: string, falhaNaLeitura = false) {
+  async function ir(para: string, ligada: boolean, de?: string, falhaNaLeitura = false, guardada = false) {
     const toast = { warning: vi.fn() };
+    const reler = vi.fn();
+    const carregar = vi.fn(() => (falhaNaLeitura ? throwError(() => new Error('rede')) : of(undefined)));
     const prospeccao = { canActivate: [parteGuard], data: { parte: 'PROSPECCAO' }, component: Vazio };
     TestBed.configureTestingModule({
       providers: [
@@ -29,8 +31,10 @@ describe('parteGuard', () => {
         {
           provide: PartesJogoService,
           useValue: {
-            carregar: () => (falhaNaLeitura ? throwError(() => new Error('rede')) : of(undefined)),
+            carregar,
             ligada: () => ligada,
+            guardada: () => guardada,
+            reler,
           },
         },
         { provide: ToastService, useValue: toast },
@@ -39,7 +43,7 @@ describe('parteGuard', () => {
     const router = TestBed.inject(Router);
     if (de) await router.navigateByUrl(de);
     await router.navigateByUrl(para);
-    return { url: router.url, toast };
+    return { url: router.url, toast, reler, carregar };
   }
 
   it('parte ligada passa', async () => {
@@ -56,5 +60,48 @@ describe('parteGuard', () => {
 
   it('link direto desligado vai para o começo do papel, mesmo sem conseguir reler', async () => {
     expect((await ir('/jogador/prospeccao', false, undefined, true)).url).toBe('/jogador/fichas');
+  });
+
+  it('guardado como ligada: abre sem esperar o servidor e confere por trás', async () => {
+    const { url, reler, carregar } = await ir('/mestre/prospeccao-pendentes', true, undefined, false, true);
+    expect(url).toBe('/mestre/prospeccao-pendentes');
+    expect(carregar).not.toHaveBeenCalled();
+    expect(reler).toHaveBeenCalledWith(1);
+  });
+});
+
+describe('vigiarParteDaRota', () => {
+  it.each([
+    ['/jogador/habilidades', 'HABILIDADES', '/jogador/fichas'],
+    ['/mestre/prospeccao-pendentes', 'PROSPECCAO', '/mestre/dashboard'],
+    ['/mestre/config/aptidoes', 'APTIDOES', '/mestre/config/regras'],
+  ])('trocar para um jogo sem a parte tira de %s', async (tela, parte, destino) => {
+    const jogo = signal(1);
+    const toast = { warning: vi.fn() };
+    const reler = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: tela.slice(1), data: { parte }, component: Vazio },
+          { path: destino.slice(1), component: Vazio },
+        ]),
+        { provide: CurrentGameService, useValue: { currentGameId: jogo } },
+        { provide: PartesJogoService, useValue: { ligada: (_: string, id: number) => id === 1, reler } },
+        { provide: ToastService, useValue: toast },
+      ],
+    });
+    const router = TestBed.inject(Router);
+    TestBed.runInInjectionContext(() => vigiarParteDaRota());
+    await router.navigateByUrl(tela);
+    TestBed.tick();
+    expect(router.url).toBe(tela);
+
+    jogo.set(2);
+    TestBed.tick();
+    await new Promise((r) => setTimeout(r));
+
+    expect(router.url).toBe(destino);
+    expect(reler).toHaveBeenCalledWith(2);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
   });
 });

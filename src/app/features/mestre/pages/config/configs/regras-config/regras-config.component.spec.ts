@@ -1,10 +1,10 @@
 import { signal } from '@angular/core';
 import { fireEvent, render, screen } from '@testing-library/angular';
-import { map, of, timer } from 'rxjs';
+import { Subject, map, of, timer } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { CurrentGameService } from '@core/services/current-game.service';
-import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { type EfeitoParte, PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
 import { RegrasConfigComponent } from './regras-config.component';
 
@@ -35,7 +35,8 @@ describe('RegrasConfigComponent', () => {
       fixture.detectChanges();
     };
     await assentar();
-    return { partes, toast, chave, assentar };
+    const componente = fixture.componentInstance as unknown as Record<'trocar', (item: object, ligar: boolean) => void>;
+    return { partes, toast, chave, assentar, componente };
   }
 
   it('mostra só o que o servidor devolve e o catálogo conhece', async () => {
@@ -97,6 +98,31 @@ describe('RegrasConfigComponent', () => {
 
     expect(chave('Essência').checked).toBe(true);
     expect(toast.error).toHaveBeenCalledWith('Só o Mestre pode.');
+  });
+
+  it('com um desligar esperando o efeito, não começa outro', async () => {
+    const t = await abrir();
+    const respostas: Subject<EfeitoParte>[] = [];
+    t.partes.efeito.mockImplementation(() => {
+      respostas.push(new Subject<EfeitoParte>());
+      return respostas.at(-1)!;
+    });
+
+    fireEvent.click(t.chave('Essência'));
+    await t.assentar();
+    expect(t.chave('Ameaça').disabled).toBe(true);
+    // O navegador não deixa tocar; o método também recusa
+    t.componente['trocar']({ chave: 'AMEACA', nome: 'Ameaça' }, false);
+    await t.assentar();
+    expect(respostas).toHaveLength(1);
+    expect(t.chave('Ameaça').checked).toBe(true);
+
+    respostas[0].next({ parte: 'ESSENCIA', personagens: 0, mensagem: '' });
+    await t.assentar();
+    expect(t.chave('Ameaça').disabled).toBe(false);
+    fireEvent.click(t.chave('Ameaça'));
+    await t.assentar();
+    expect(respostas).toHaveLength(2);
   });
 
   it('a sub-opção some com o dano por membro desligado', async () => {

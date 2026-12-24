@@ -356,6 +356,12 @@ describe('Casca da criação de personagem', () => {
       expect(api.atualizarAtributos).not.toHaveBeenCalled();
     });
 
+    it('essência e ameaça desligadas na prévia: só a linha da vida', () => {
+      const { c } = montar({ id: '7', api: { previewFicha: () => of({ ...retrato, essencia: null, ameaca: null }) } });
+
+      expect(c.vitais().map((v) => v.nome)).toEqual(['Vida']);
+    });
+
     it('retrato novo descarta a conferência antiga do servidor', () => {
       const { c } = montar({ id: '7' });
       const antigo = c.calculo()!;

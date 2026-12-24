@@ -55,7 +55,7 @@ type Chave = Parte | typeof AFETA;
                     <span class="text-sm text-color-secondary">{{ item.frase }}</span>
                   </label>
                   <p-toggleswitch [inputId]="'parte-' + item.chave" [ngModel]="valores()[item.chave]"
-                    (ngModelChange)="trocar(item, $event)" [disabled]="gravando().has(item.chave)" />
+                    (ngModelChange)="trocar(item, $event)" [disabled]="gravando().has(item.chave) || !!perguntando()" />
                 </li>
                 @if (item.chave === 'DANO_MEMBRO' && valores().DANO_MEMBRO) {
                   <li class="flex align-items-center gap-3 pl-4 border-bottom-1 surface-border">
@@ -64,7 +64,7 @@ type Chave = Parte | typeof AFETA;
                       <span class="text-sm text-color-secondary">5 no braço tiram 5 do braço e 5 da vida.</span>
                     </label>
                     <p-toggleswitch inputId="parte-AFETA" [ngModel]="valores().AFETA"
-                      (ngModelChange)="trocarAfeta($event)" [disabled]="gravando().has('AFETA')" />
+                      (ngModelChange)="trocarAfeta($event)" [disabled]="gravando().has('AFETA') || !!perguntando()" />
                   </li>
                 }
               }
@@ -97,6 +97,8 @@ export class RegrasConfigComponent {
   protected readonly erro = signal(false);
   protected readonly valores = signal<Partial<Record<Chave, boolean>>>({});
   protected readonly gravando = signal<ReadonlySet<Chave>>(new Set());
+  /** Chave cujo desligar ainda espera o efeito ou a resposta */
+  protected readonly perguntando = signal<Chave | null>(null);
 
   protected readonly grupos = computed(() => {
     const conhecidas = PARTES.filter((p) => p.chave in this.valores());
@@ -126,11 +128,16 @@ export class RegrasConfigComponent {
   protected trocar(item: ItemCatalogo, ligar: boolean): void {
     const { chave } = item;
     if (!this.comecar(chave, ligar)) return;
-    const gravar = () => this.gravar(chave, ligar, { partes: { [chave]: ligar } });
+    const gravar = () => {
+      this.perguntando.set(null);
+      this.gravar(chave, ligar, { partes: { [chave]: ligar } });
+    };
     if (ligar) {
       gravar();
       return;
     }
+    // Só há um diálogo na tela: uma segunda pergunta apagaria a primeira sem resposta
+    this.perguntando.set(chave);
     this.partes.efeito(this.jogoId, chave).subscribe({
       next: (efeito) => {
         if (!efeito.personagens) {
@@ -146,10 +153,16 @@ export class RegrasConfigComponent {
           closable: false,
           closeOnEscape: false,
           accept: gravar,
-          reject: () => this.desfazer(chave, ligar),
+          reject: () => {
+            this.perguntando.set(null);
+            this.desfazer(chave, ligar);
+          },
         });
       },
-      error: (e) => this.falhar(chave, ligar, e),
+      error: (e) => {
+        this.perguntando.set(null);
+        this.falhar(chave, ligar, e);
+      },
     });
   }
 
@@ -158,7 +171,7 @@ export class RegrasConfigComponent {
   }
 
   private comecar(chave: Chave, ligar: boolean): boolean {
-    if (this.gravando().has(chave)) return false;
+    if (this.perguntando() || this.gravando().has(chave)) return false;
     this.valores.update((v) => ({ ...v, [chave]: ligar }));
     this.gravando.update((g) => new Set(g).add(chave));
     return true;

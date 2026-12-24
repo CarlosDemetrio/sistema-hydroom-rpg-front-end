@@ -58,6 +58,16 @@ export class PartesJogoService {
     return !this.doJogo(jogoId).desligadas.includes(parte);
   }
 
+  /** Já houve resposta deste jogo, agora ou em outra visita */
+  guardada(jogoId: number): boolean {
+    if (this.lidas()[jogoId]) return true;
+    try {
+      return localStorage.getItem(PREFIXO + jogoId) !== null;
+    } catch {
+      return false;
+    }
+  }
+
   danoMembroAfetaVidaTotal(jogoId?: number | null): boolean {
     return this.doJogo(jogoId).afetaVida;
   }
