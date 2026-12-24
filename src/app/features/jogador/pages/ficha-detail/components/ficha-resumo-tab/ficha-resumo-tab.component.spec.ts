@@ -1,0 +1,169 @@
+import { Component, Input, signal, ɵSIGNAL as SIGNAL } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { render, screen } from '@testing-library/angular';
+import { of } from 'rxjs';
+import { vi } from 'vitest';
+
+import { FichaResumoTabComponent } from './ficha-resumo-tab.component';
+import { AjudaComponent } from '@shared/ajuda';
+import { ConfigLoaderService } from '@core/services/business/config-loader.service';
+import { ConfigStore } from '@core/stores/config.store';
+import { Ficha, FichaResumo } from '@core/models/ficha.model';
+import { NivelConfig } from '@core/models/config.models';
+
+@Component({ selector: 'app-ajuda', template: '<span [attr.data-ajuda]="chave">{{ valores?.[\'atributoVida\'] }}</span>' })
+class AjudaStub {
+  @Input() chave = '';
+  @Input() valores: Record<string, unknown> | undefined;
+}
+
+function setSignalInput(component: unknown, nome: string, valor: unknown): void {
+  const sinal = (component as Record<string, unknown>)[nome] as Record<symbol, any>;
+  const no = sinal[SIGNAL as symbol];
+  no.applyValueToInputSignal(no, valor);
+}
+
+const nivel = (n: number, xpNecessaria: number) => ({ id: n, jogoId: 10, nivel: n, xpNecessaria }) as NivelConfig;
+const tabelaPadrao = [nivel(1, 1000), nivel(2, 3000), nivel(3, 6000)];
+
+const ficha = {
+  id: 1, jogoId: 10, racaNome: 'Humano', classeNome: 'Guerreiro',
+  indoleNome: 'Bom', presencaNome: 'Boa', isNpc: false,
+} as Ficha;
+
+const resumo = (over: Partial<FichaResumo> = {}): FichaResumo => ({
+  id: 1, nome: 'Aria', nivel: 1, xp: 0, racaNome: 'Humano', classeNome: 'Guerreiro',
+  atributosTotais: { FOR: 4 }, bonusTotais: { 'B.B.A': 6, Defesa: -1 },
+  vidaTotal: 18, vidaAtual: 18, essenciaTotal: 4, essenciaAtual: 4, ameacaTotal: 2,
+  pontosVantagemDisponiveis: 0, pontosAtributoDisponiveis: 0, pontosAptidaoDisponiveis: 0,
+  ...over,
+});
+
+interface Opcoes {
+  resumo?: FichaResumo;
+  ficha?: Ficha | null;
+  niveis?: NivelConfig[];
+  isMestre?: boolean;
+  store?: { jogoId?: number | null; loading?: boolean; error?: string | null; niveis?: NivelConfig[] };
+}
+
+async function montar(o: Opcoes = {}) {
+  const s = { jogoId: 10, loading: false, error: null, niveis: tabelaPadrao, ...o.store };
+  const carregar = vi.fn().mockReturnValue(of(undefined));
+  TestBed.overrideComponent(FichaResumoTabComponent, {
+    remove: { imports: [AjudaComponent] },
+    add: { imports: [AjudaStub] },
+  });
+  const r = await render(FichaResumoTabComponent, {
+    detectChangesOnRender: false,
+    providers: [
+      provideRouter([]),
+      { provide: ConfigLoaderService, useValue: { carregar } },
+      {
+        provide: ConfigStore,
+        useValue: {
+          jogoId: signal(s.jogoId), loading: signal(s.loading), error: signal(s.error),
+          niveis: signal(s.niveis),
+          atributos: signal([{ abreviacao: 'VIG', nome: 'Constituição' }]),
+        },
+      },
+    ],
+  });
+  const c = r.fixture.componentInstance;
+  setSignalInput(c, 'resumo', o.resumo ?? resumo());
+  setSignalInput(c, 'ficha', o.ficha === undefined ? ficha : o.ficha);
+  setSignalInput(c, 'isMestre', o.isMestre ?? false);
+  if (o.niveis) setSignalInput(c, 'niveis', o.niveis);
+  r.fixture.detectChanges();
+  return { ...r, carregar, texto: () => (r.container.textContent ?? '').replace(/\s+/g, ' ') };
+}
+
+const barra = (el: Element) => el.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow');
+
+describe('FichaResumoTabComponent', () => {
+  it('nível 1 e 0 XP na tabela padrão: faltam 3.000 XP e barra em 0%', async () => {
+    const { texto, container } = await montar();
+    expect(texto()).toContain('Faltam 3.000 XP para o nível 2');
+    expect(barra(container)).toBe('0');
+  });
+
+  it('nível 1 com 1.500 XP: barra em 50%', async () => {
+    const { container } = await montar({ resumo: resumo({ xp: 1500 }) });
+    expect(barra(container)).toBe('50');
+  });
+
+  it('acima do nível 1 a barra parte da XP do nível atual, mesmo com lacuna na sequência', async () => {
+    const { texto, container } = await montar({
+      resumo: resumo({ nivel: 2, xp: 4500 }),
+      store: { niveis: [nivel(2, 3000), nivel(5, 6000)] },
+    });
+    expect(texto()).toContain('Faltam 1.500 XP para o nível 5');
+    expect(barra(container)).toBe('50');
+  });
+
+  it('jogo sem níveis: texto próprio, sem barra, e o Mestre tem o atalho', async () => {
+    const { texto, container } = await montar({ store: { niveis: [] }, isMestre: true });
+    expect(texto()).toContain('Este jogo ainda não tem níveis configurados');
+    expect(texto()).not.toContain('Nível máximo');
+    expect(barra(container)).toBeUndefined();
+    expect(container.querySelector('a[href="/mestre/config/niveis"]')).not.toBeNull();
+  });
+
+  it('no último nível diz que é o máximo', async () => {
+    const { texto, container } = await montar({ resumo: resumo({ nivel: 3, xp: 9000 }) });
+    expect(texto()).toContain('Nível máximo');
+    expect(barra(container)).toBeUndefined();
+  });
+
+  it('falha ao carregar não vira "sem níveis"', async () => {
+    const { texto } = await montar({ store: { niveis: [], error: 'x' } });
+    expect(texto()).toContain('Não foi possível carregar os níveis');
+    expect(texto()).not.toContain('ainda não tem níveis');
+  });
+
+  it('pede as regras só quando o store é de outro jogo', async () => {
+    const { carregar } = await montar({ store: { jogoId: 99 } });
+    expect(carregar).toHaveBeenCalledWith(10);
+    TestBed.resetTestingModule();
+    expect((await montar()).carregar).not.toHaveBeenCalled();
+  });
+
+  it('mostra identificação, ameaça e bônus, sem repetir os atributos', async () => {
+    const { texto, container } = await montar();
+    expect(texto()).toContain('Humano · Guerreiro · Bom · Presença Boa');
+    expect(texto()).toMatch(/Ameaça.*2/);
+    expect(texto()).toContain('+6');
+    expect(texto()).toContain('-1');
+    expect(texto()).not.toContain('FOR');
+    expect(container.querySelector('table')).toBeNull();
+    const chaves = [...container.querySelectorAll('[data-ajuda]')].map((e) => e.getAttribute('data-ajuda'));
+    expect(chaves).toEqual(['ficha.nivel', 'ficha.vida', 'ficha.essencia', 'ficha.ameaca', 'ficha.bonus']);
+    expect(container.querySelector('[data-ajuda="ficha.vida"]')?.textContent).toBe('Constituição');
+  });
+
+  it('jogador vendo NPC: atributos do resumo, sem pedir regras', async () => {
+    const { texto, carregar } = await montar({
+      ficha: { ...ficha, isNpc: true }, store: { jogoId: null, niveis: [] },
+    });
+    expect(texto()).toContain('FOR');
+    expect(carregar).not.toHaveBeenCalled();
+    expect(texto()).not.toContain('níveis configurados');
+  });
+
+  it('avisa quando há pontos distribuídos a mais', async () => {
+    const { texto } = await montar({
+      resumo: resumo({ pontosAtributoDisponiveis: -2, pontosAptidaoDisponiveis: -1 }),
+    });
+    expect(texto()).toContain('Você distribuiu 2 pontos de atributo a mais');
+    expect(texto()).toContain('Você distribuiu 1 ponto de aptidão a mais');
+  });
+
+  it('o botão de XP do Mestre continua emitindo', async () => {
+    const { fixture } = await montar({ isMestre: true });
+    const emitido = vi.fn();
+    fixture.componentInstance.abrirDialogXp.subscribe(emitido);
+    screen.getByRole('button', { name: /conceder xp/i }).click();
+    expect(emitido).toHaveBeenCalled();
+  });
+});

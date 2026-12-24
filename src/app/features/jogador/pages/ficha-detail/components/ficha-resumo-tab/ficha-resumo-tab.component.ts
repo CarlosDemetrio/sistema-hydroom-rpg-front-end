@@ -2,280 +2,313 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
+  inject,
   input,
   output,
+  untracked,
 } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
+import { MessageModule } from 'primeng/message';
 import { ProgressBarModule } from 'primeng/progressbar';
-import { FichaAtributoResponse, FichaResumo } from '@models/ficha.model';
-import { NivelConfig } from '@core/models/config.models';
 
-interface BonusEntry {
-  nome: string;
-  valor: number;
+import { Ficha, FichaAtributoResponse, FichaResumo } from '@models/ficha.model';
+import { NivelConfig } from '@core/models/config.models';
+import { ConfigLoaderService } from '@core/services/business/config-loader.service';
+import { ConfigStore } from '@core/stores/config.store';
+import { AjudaComponent } from '@shared/ajuda';
+
+const numero = (n: number) => n.toLocaleString('pt-BR');
+const comSinal = (n: number) => (n >= 0 ? `+${numero(n)}` : numero(n));
+
+interface Progresso {
+  proximo: number;
+  xpProximo: number;
+  faltam: number;
+  percentual: number;
 }
 
 @Component({
   selector: 'app-ficha-resumo-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, CardModule, DecimalPipe, ProgressBarModule],
+  imports: [AjudaComponent, ButtonModule, MessageModule, ProgressBarModule, RouterLink],
   template: `
-    <div class="p-3 flex flex-col gap-4">
+    <div class="p-3 flex flex-column gap-3">
+      @if (identificacao(); as linha) {
+        <p class="m-0 identificacao">{{ linha }}</p>
+      }
 
-      <!-- Atributos Totais -->
-      <section>
-        <h3 class="section-title">Atributos Totais</h3>
+      @for (aviso of pontosAMais(); track aviso) {
+        <p-message severity="warn">{{ aviso }}</p-message>
+      }
 
-        @if (atributos().length === 0) {
-          <div class="empty-state flex flex-col items-center py-8 gap-3 text-center">
-            <i class="pi pi-list-check" style="font-size: 3rem; color: var(--text-color-secondary)"></i>
-            <p class="text-color-secondary m-0">Nenhum atributo distribuido ainda.</p>
+      <section aria-label="Nível e experiência">
+        <div class="flex align-items-center justify-content-between gap-2">
+          <div class="flex align-items-center flex-wrap gap-1">
+            <span class="font-semibold">Nível {{ resumo().nivel }} · {{ xp() }} XP</span>
+            <app-ajuda chave="ficha.nivel" [valores]="valoresXp()" />
           </div>
-        } @else {
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-            @for (atrib of atributos(); track atrib.atributoConfigId) {
-              <p-card class="atributo-card text-center">
-                <div class="flex flex-col items-center gap-1">
-                  <span class="atrib-abrev">{{ atrib.atributoAbreviacao }}</span>
-                  <span class="atrib-total">{{ atrib.total }}</span>
-                  <span class="atrib-impeto">imp: {{ atrib.impeto | number:'1.1-1' }}</span>
-                </div>
-              </p-card>
-            }
-          </div>
-        }
-      </section>
-
-      <!-- Bonus Derivados -->
-      <section>
-        <h3 class="section-title">Bonus Derivados</h3>
-
-        @if (bonusEntries().length === 0) {
-          <p class="text-color-secondary text-sm m-0">Nenhum bonus calculado.</p>
-        } @else {
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-            @for (entry of bonusEntries(); track entry.nome) {
-              <p-card class="bonus-card text-center">
-                <div class="flex flex-col items-center gap-1">
-                  <span class="bonus-nome">{{ entry.nome }}</span>
-                  <span class="bonus-valor">
-                    @if (entry.valor >= 0) { +{{ entry.valor }} } @else { {{ entry.valor }} }
-                  </span>
-                </div>
-              </p-card>
-            }
-          </div>
-        }
-      </section>
-
-      <!-- Painel de XP e Progressão -->
-      <section>
-        <div class="xp-panel">
-          <div class="flex items-center justify-between mb-1">
-            <div class="flex items-center gap-2">
-              <span class="stat-label">XP</span>
-              <span class="xp-valor">{{ resumo().xp | number:'1.0-0':'pt-BR' }}</span>
-              @if (proximoNivel(); as proximo) {
-                <span class="text-color-secondary text-sm">/ {{ proximo.xpNecessaria | number:'1.0-0':'pt-BR' }}</span>
-              }
-            </div>
-            @if (isMestre()) {
-              <p-button
-                label="+XP"
-                icon="pi pi-plus"
-                severity="secondary"
-                size="small"
-                aria-label="Conceder XP a esta ficha"
-                (onClick)="abrirDialogXp.emit()"
-              />
-            }
-          </div>
-          @if (proximoNivel()) {
-            <p-progressBar
-              [value]="progressoXp()"
-              [showValue]="false"
-              class="xp-bar"
-              [attr.aria-label]="'Progresso de XP: ' + progressoXp() + '%'"
-            />
-          } @else {
-            <p-progressBar
-              [value]="100"
-              [showValue]="false"
-              class="xp-bar xp-bar-max"
-              aria-label="Nivel maximo atingido"
+          @if (isMestre()) {
+            <p-button
+              label="XP"
+              icon="pi pi-plus"
+              severity="secondary"
+              ariaLabel="Conceder XP a esta ficha"
+              (onClick)="abrirDialogXp.emit()"
             />
           }
         </div>
+
+        @if (progresso(); as p) {
+          <p-progressbar
+            styleClass="barra-xp"
+            [value]="p.percentual"
+            [showValue]="false"
+            [attr.aria-label]="'Progresso de XP para o nível ' + p.proximo"
+          />
+          <p class="m-0 mt-1 secundario">Faltam {{ faltam() }} XP para o nível {{ p.proximo }}</p>
+        } @else {
+          @switch (situacaoNiveis()) {
+            @case ('maximo') {
+              <p class="m-0 mt-1 secundario">Nível máximo deste jogo.</p>
+            }
+            @case ('vazio') {
+              <p class="m-0 mt-1 secundario">Este jogo ainda não tem níveis configurados.</p>
+              @if (isMestre()) {
+                <a class="atalho" routerLink="/mestre/config/niveis">Configurar níveis</a>
+              }
+            }
+            @case ('erro') {
+              <p class="m-0 mt-1 secundario">Não foi possível carregar os níveis do jogo.</p>
+            }
+          }
+        }
       </section>
 
-      <section>
-        <h3 class="section-title">Estatisticas</h3>
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          <div class="stat-item">
-            <span class="stat-label">Vida Total</span>
-            <span class="stat-value">{{ resumo().vidaTotal }}</span>
+      <div class="grade">
+        <div class="quadro">
+          <div class="flex align-items-center gap-1">
+            <span class="secundario">Vida</span>
+            <app-ajuda chave="ficha.vida" [valores]="valoresAtributos()" />
           </div>
-          <div class="stat-item">
-            <span class="stat-label">Essencia Total</span>
-            <span class="stat-value">{{ resumo().essenciaTotal }}</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-label">Ameaca Total</span>
-            <span class="stat-value text-danger">{{ resumo().ameacaTotal }}</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-label">Nivel</span>
-            <span class="stat-value">{{ resumo().nivel }}</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-label">XP Total</span>
-            <span class="stat-value">{{ resumo().xp | number:'1.0-0':'pt-BR' }}</span>
-          </div>
+          <span class="numero">{{ resumo().vidaTotal }}</span>
         </div>
+        <div class="quadro">
+          <div class="flex align-items-center gap-1">
+            <span class="secundario">Essência</span>
+            <app-ajuda chave="ficha.essencia" [valores]="valoresAtributos()" />
+          </div>
+          <span class="numero">{{ resumo().essenciaTotal }}</span>
+        </div>
+        <div class="quadro">
+          <div class="flex align-items-center gap-1">
+            <span class="secundario">Ameaça</span>
+            <app-ajuda chave="ficha.ameaca" />
+          </div>
+          <span class="numero">{{ resumo().ameacaTotal }}</span>
+        </div>
+      </div>
+
+      @if (npcDeOutro()) {
+        <section>
+          <h3 class="titulo">Atributos</h3>
+          <div class="grade">
+            @for (item of atributosDoResumo(); track item.nome) {
+              <div class="quadro">
+                <span class="secundario">{{ item.nome }}</span>
+                <span class="numero">{{ item.valor }}</span>
+              </div>
+            }
+          </div>
+        </section>
+      }
+
+      <section>
+        <div class="flex align-items-center gap-1">
+          <h3 class="titulo">Bônus</h3>
+          <app-ajuda chave="ficha.bonus" />
+        </div>
+        @if (bonus().length === 0) {
+          <p class="m-0 secundario">Este jogo ainda não tem bônus configurados.</p>
+        } @else {
+          <div class="grade">
+            @for (item of bonus(); track item.nome) {
+              <div class="quadro">
+                <span class="secundario">{{ item.nome }}</span>
+                <span class="numero">{{ item.valor }}</span>
+              </div>
+            }
+          </div>
+        }
       </section>
     </div>
   `,
-  styles: [`
-    .section-title {
-      font-size: 0.75rem;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--text-color-secondary);
-      margin: 0 0 0.75rem 0;
+  styles: `
+    .identificacao,
+    .quadro span {
+      overflow-wrap: anywhere;
     }
 
-    :host ::ng-deep .atributo-card .p-card-body {
-      padding: 0.75rem;
-    }
-
-    .atrib-abrev {
-      font-family: monospace;
-      font-size: 0.75rem;
-      text-transform: uppercase;
-      color: var(--text-color-secondary);
-    }
-
-    .atrib-total {
-      font-family: monospace;
-      font-size: 2rem;
-      font-weight: 700;
-      color: var(--primary-color);
-      line-height: 1;
-    }
-
-    .atrib-impeto {
-      font-size: 0.75rem;
-      color: var(--text-color-secondary);
-    }
-
-    :host ::ng-deep .bonus-card .p-card-body {
-      padding: 0.5rem 0.75rem;
-    }
-
-    .bonus-nome {
+    .secundario {
       font-size: 0.875rem;
-      color: var(--text-color-secondary);
+      color: var(--app-text-secondary);
     }
 
-    .bonus-valor {
-      font-family: monospace;
-      font-size: 1.5rem;
-      font-weight: 700;
-      color: var(--primary-color);
-      line-height: 1;
+    .titulo {
+      margin: 0.5rem 0;
+      font-size: 1rem;
     }
 
-    .stat-item {
+    .grade {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.5rem;
+    }
+
+    .quadro {
       display: flex;
       flex-direction: column;
+      justify-content: space-between;
       gap: 0.25rem;
-      padding: 0.5rem 0.75rem;
-      border: 1px solid var(--surface-border);
-      border-radius: 6px;
-      background: var(--surface-card);
+      padding: 0.5rem;
+      border-bottom: 1px solid var(--p-content-border-color);
     }
 
-    .stat-label {
-      font-size: 0.75rem;
-      color: var(--text-color-secondary);
-    }
-
-    .stat-value {
-      font-family: monospace;
-      font-size: 1.25rem;
+    .numero {
+      font-size: 1.5rem;
       font-weight: 700;
-      color: var(--text-color);
+      line-height: 1.2;
     }
 
-    .stat-value.text-danger {
-      color: var(--red-500);
+    .atalho {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      color: var(--p-primary-color);
     }
 
-    .xp-panel {
-      padding: 0.75rem;
-      border: 1px solid var(--surface-border);
-      border-radius: 8px;
-      background: var(--surface-card);
-    }
-
-    .xp-valor {
-      font-family: monospace;
-      font-size: 1.125rem;
-      font-weight: 700;
-      color: var(--primary-color);
-    }
-
-    :host ::ng-deep .xp-bar .p-progressbar {
+    :host ::ng-deep .barra-xp {
       height: 0.5rem;
-      border-radius: 4px;
     }
-
-    :host ::ng-deep .xp-bar .p-progressbar-value {
-      background: var(--primary-color);
-    }
-
-    :host ::ng-deep .xp-bar-max .p-progressbar-value {
-      background: var(--yellow-500);
-    }
-  `],
+  `,
 })
 export class FichaResumoTabComponent {
-  atributos = input.required<FichaAtributoResponse[]>();
+  private store = inject(ConfigStore);
+  private loader = inject(ConfigLoaderService);
+
   resumo = input.required<FichaResumo>();
-  /** Quando true, exibe o botão [+XP] para conceder XP (apenas Mestre). */
+  /** Identificação do personagem; o jogo dela diz de onde vêm os níveis. */
+  ficha = input<Ficha | null>(null);
+  /** Os atributos ficam na aba de atributos; mantido enquanto o pai ainda o envia. */
+  atributos = input<FichaAtributoResponse[]>([]);
   isMestre = input<boolean>(false);
-  /** Lista de níveis para calcular o progresso de XP. */
+  /** Sem isto, usa os níveis do jogo da ficha. */
   niveis = input<NivelConfig[]>([]);
 
-  /** Emitido ao clicar no botão [+XP] (Mestre only). */
   abrirDialogXp = output<void>();
 
-  protected bonusEntries = computed<BonusEntry[]>(() => {
-    const totais = this.resumo().bonusTotais;
-    return Object.entries(totais).map(([nome, valor]) => ({ nome, valor }));
+  /** Jogador vendo NPC liberado: só o resumo, sem pedir mais nada ao servidor. */
+  protected npcDeOutro = computed(() => !!this.ficha()?.isNpc && !this.isMestre());
+
+  private regrasDaFicha = computed(() => {
+    const ficha = this.ficha();
+    return !!ficha && this.store.jogoId() === ficha.jogoId;
   });
 
-  /** Configuração do próximo nível, ou null se já está no nível máximo. */
-  protected proximoNivel = computed<NivelConfig | null>(() => {
-    const nivel = this.resumo().nivel;
-    return this.niveis().find(n => n.nivel === nivel + 1) ?? null;
+  private niveisDoJogo = computed(() => {
+    if (this.niveis().length) return this.niveis();
+    return this.regrasDaFicha() ? this.store.niveis() : [];
   });
 
-  /** Percentual de progresso de XP para o próximo nível (0–100). */
-  protected progressoXp = computed<number>(() => {
+  protected progresso = computed<Progresso | null>(() => {
+    const { nivel, xp } = this.resumo();
+    const niveis = this.niveisDoJogo();
+    const proximo = niveis
+      .filter((n) => n.nivel > nivel)
+      .sort((a, b) => a.nivel - b.nivel)[0];
+    if (!proximo) return null;
+    // No nível 1, onde todos nascem, a base é 0: a barra não recua ao passar de nível.
+    const base = nivel > 1 ? (niveis.find((n) => n.nivel === nivel)?.xpNecessaria ?? 0) : 0;
+    const faixa = proximo.xpNecessaria - base;
+    const percentual = faixa > 0 ? Math.round(((xp - base) / faixa) * 100) : 100;
+    return {
+      proximo: proximo.nivel,
+      xpProximo: proximo.xpNecessaria,
+      faltam: Math.max(0, proximo.xpNecessaria - xp),
+      percentual: Math.min(100, Math.max(0, percentual)),
+    };
+  });
+
+  protected situacaoNiveis = computed<'maximo' | 'vazio' | 'erro' | null>(() => {
+    if (this.niveisDoJogo().length) return 'maximo';
+    if (this.npcDeOutro() || !this.regrasDaFicha() || this.store.loading()) return null;
+    return this.store.error() ? 'erro' : 'vazio';
+  });
+
+  protected xp = computed(() => numero(this.resumo().xp));
+  protected faltam = computed(() => numero(this.progresso()?.faltam ?? 0));
+
+  protected valoresXp = computed(() => {
+    const proximo = this.progresso();
+    return { xp: this.xp(), xpProximo: proximo ? numero(proximo.xpProximo) : null };
+  });
+
+  protected valoresAtributos = computed(() => {
+    const atributos = this.regrasDaFicha() ? this.store.atributos() : [];
+    const nome = (sigla: string) => atributos.find((a) => a.abreviacao === sigla)?.nome;
+    return { atributoVida: nome('VIG'), atributoEssencia: nome('SAB') };
+  });
+
+  protected identificacao = computed(() => {
+    const ficha = this.ficha();
     const resumo = this.resumo();
-    const niveis = this.niveis();
-    const nivelAtual = niveis.find(n => n.nivel === resumo.nivel);
-    const proximoNivel = niveis.find(n => n.nivel === resumo.nivel + 1);
-    if (!nivelAtual || !proximoNivel) return 100;
-    const xpBase = nivelAtual.xpNecessaria;
-    const xpProximo = proximoNivel.xpNecessaria;
-    const diff = xpProximo - xpBase;
-    if (diff <= 0) return 100;
-    return Math.min(100, Math.max(0, Math.round(((resumo.xp - xpBase) / diff) * 100)));
+    return [
+      ficha?.racaNome ?? resumo.racaNome,
+      ficha?.classeNome ?? resumo.classeNome,
+      ficha?.indoleNome,
+      ficha?.presencaNome ? `Presença ${ficha.presencaNome}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
   });
+
+  protected bonus = computed(() =>
+    Object.entries(this.resumo().bonusTotais).map(([nome, valor]) => ({
+      nome,
+      valor: comSinal(valor),
+    })),
+  );
+
+  protected atributosDoResumo = computed(() =>
+    Object.entries(this.resumo().atributosTotais).map(([nome, valor]) => ({
+      nome,
+      valor: numero(valor),
+    })),
+  );
+
+  protected pontosAMais = computed(() => {
+    const resumo = this.resumo();
+    return [
+      { saldo: resumo.pontosAtributoDisponiveis, de: 'atributo' },
+      { saldo: resumo.pontosAptidaoDisponiveis, de: 'aptidão' },
+    ]
+      .filter((p) => p.saldo < 0)
+      .map((p) => `Você distribuiu ${-p.saldo} ${p.saldo === -1 ? 'ponto' : 'pontos'} de ${p.de} a mais.`);
+  });
+
+  constructor() {
+    effect(() => {
+      const ficha = this.ficha();
+      if (!ficha || this.npcDeOutro()) return;
+      // O estado do store fica fora do rastreio: senão uma carga com erro se repetiria sem fim.
+      untracked(() => {
+        const falhou = !!this.store.error() && !this.store.loading();
+        if (this.store.jogoId() !== ficha.jogoId || falhou) {
+          this.loader.carregar(ficha.jogoId).subscribe();
+        }
+      });
+    });
+  }
 }
