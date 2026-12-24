@@ -1,3 +1,5 @@
+import { NgTemplateOutlet } from '@angular/common';
+import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
@@ -442,6 +444,95 @@ describe('Casca da criação de personagem', () => {
 
       expect(c.falha()?.campos).toEqual(['Escolha a raça.']);
       expect(toast.error).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('gravação (revisão 3a: A1 e A2a)', () => {
+    it('ponto tocado durante o salvamento é gravado antes de avançar', () => {
+      const respostas = [new Subject<unknown[]>(), new Subject<unknown[]>()];
+      let vez = 0;
+      const atualizarAtributos = vi.fn(() => respostas[vez++]);
+      const { c } = montar({ id: '7', api: { atualizarAtributos } });
+      const subir = (base: number) =>
+        c.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base } : a)));
+
+      subir(4);
+      c.avancar();
+      subir(6);
+      respostas[0].next([]);
+      respostas[0].complete();
+
+      expect(c.passo()).toBe(2);
+      expect(atualizarAtributos).toHaveBeenCalledTimes(2);
+      expect(atualizarAtributos).toHaveBeenLastCalledWith(
+        7,
+        expect.arrayContaining([expect.objectContaining({ base: 6 })]),
+      );
+      respostas[1].next([]);
+      respostas[1].complete();
+      expect(c.passo()).toBe(3);
+    });
+
+    it('durante a gravação o passo fica travado, na tela e no "Mais"', () => {
+      TestBed.overrideComponent(FichaWizardComponent, {
+        set: { imports: [NgTemplateOutlet], schemas: [NO_ERRORS_SCHEMA] },
+      });
+      const resposta = new Subject<unknown[]>();
+      const { c } = montar({ id: '7', api: { atualizarAtributos: () => resposta } });
+      const fixture = TestBed.createComponent(FichaWizardComponent);
+      const tela = fixture.componentInstance;
+      fixture.detectChanges();
+      const passo = () => (fixture.nativeElement as HTMLElement).querySelector('[data-passo]')!;
+      expect(passo().hasAttribute('inert')).toBe(false);
+
+      tela.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base: 4 } : a)));
+      tela.avancar();
+      fixture.detectChanges();
+
+      expect(passo().hasAttribute('inert')).toBe(true);
+      expect(tela.mais().find((a) => a.id === 'zerar')?.desabilitada).toBe('Salvando…');
+      expect(c).toBeTruthy();
+    });
+
+    it('passo 1 sem mudança não é gravado de novo', () => {
+      const { c, api } = montar({ id: '7' });
+
+      c.irPara(1);
+      c.avancar();
+
+      expect(api.updateFicha).not.toHaveBeenCalled();
+      expect(c.passo()).toBe(2);
+    });
+
+    it('troca de raça recusada: diz o que fazer, desfaz e leva aos Atributos', () => {
+      const updateFicha = vi.fn(() => throwError(() => ({ status: 422, error: {} })));
+      const { c } = montar({ id: '7', api: { updateFicha } });
+      c.irPara(1);
+      c.formPasso1.update((f) => ({ ...f, racaId: 2, classeId: 2 }));
+
+      c.avancar();
+
+      expect(c.passo()).toBe(1);
+      expect(c.falha()?.troca).toBe(true);
+      expect(c.falha()?.mensagem).toContain('menos pontos');
+
+      c.desfazerTroca(2);
+
+      expect(c.formPasso1()).toEqual(expect.objectContaining({ racaId: 1, classeId: 1 }));
+      expect(c.falha()).toBeNull();
+      expect(c.passo()).toBe(2);
+      expect(updateFicha).toHaveBeenCalledOnce();
+    });
+
+    it('pontos a mais só travam o Concluir, com quanto retirar', () => {
+      const getFichaResumo = () =>
+        of({ nivel: 1, pontosAtributoDisponiveis: -8, pontosAptidaoDisponiveis: 1, pontosVantagemDisponiveis: 4 });
+      const { c } = montar({ id: '7', api: { getFichaResumo } });
+      expect(c.principal().desabilitada).toBeUndefined();
+
+      c.irPara(5);
+
+      expect(c.principal().desabilitada).toBe('Atributos: 8 pontos a mais. Retire 8.');
     });
   });
 });

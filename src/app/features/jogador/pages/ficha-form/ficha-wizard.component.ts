@@ -69,6 +69,8 @@ const NOMES = ['Quem é', 'Atributos', 'Aptidões', 'Vantagens', 'Revisão'];
 const NUMERACAO: NumeracaoPassos = { identificacao: 1, atributos: 2, aptidoes: 3, vantagens: 4 };
 
 interface Falha {
+  /** Raça ou classe recusada: oferece desfazer em vez de repetir */
+  troca?: boolean;
   mensagem: string;
   /** Erros por campo do 400 ao concluir */
   campos: string[];
@@ -90,6 +92,19 @@ function juntar(nomes: string[]): string {
  * Pontos de um passo (atributos ou aptidões): o que veio do servidor, o que está
  * na tela e o total do passo, fixado no carregamento (disponíveis + já gastos).
  */
+/** O que o passo 1 manda para o servidor */
+function escolhasDoPasso1(f: FormPasso1) {
+  return {
+    nome: f.nome.trim(),
+    generoId: f.generoId,
+    racaId: f.racaId,
+    classeId: f.classeId,
+    indoleId: f.indoleId,
+    presencaId: f.presencaId,
+    descricao: f.descricao ?? '',
+  };
+}
+
 function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido: () => number | null) {
   const estado = signal<'vazio' | 'carregando' | 'ok' | 'erro'>('vazio');
   const itens = signal<T[]>([]);
@@ -290,6 +305,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
 
         <div class="grid m-0">
           <div class="col-12 px-0" [class.lg:col-8]="passo() < 4" [class.lg:pr-3]="passo() < 4">
+            <div data-passo [attr.inert]="ocupado() ? '' : null">
             @if (passo() === 1) {
               <app-step-identificacao
                 [jogoId]="jogoId()"
@@ -428,6 +444,8 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
               }
             }
 
+            </div>
+
             @if (falha(); as f) {
               <p-message severity="error" styleClass="w-full mt-3">
                 <div class="flex flex-column align-items-start gap-2" role="alert" data-falha>
@@ -446,13 +464,32 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                       (onClick)="irPara(1)"
                     />
                   }
-                  <p-button
-                    label="Tentar novamente"
-                    icon="pi pi-refresh"
-                    severity="secondary"
-                    [outlined]="true"
-                    (onClick)="f.repetir()"
-                  />
+                  @if (f.troca) {
+                    <div class="flex flex-wrap gap-2">
+                      <p-button
+                        label="Desfazer a troca"
+                        icon="pi pi-undo"
+                        severity="secondary"
+                        [outlined]="true"
+                        (onClick)="desfazerTroca()"
+                      />
+                      <p-button
+                        label="Ir para Atributos"
+                        icon="pi pi-arrow-right"
+                        severity="secondary"
+                        [outlined]="true"
+                        (onClick)="desfazerTroca(2)"
+                      />
+                    </div>
+                  } @else {
+                    <p-button
+                      label="Tentar novamente"
+                      icon="pi pi-refresh"
+                      severity="secondary"
+                      [outlined]="true"
+                      (onClick)="f.repetir()"
+                    />
+                  }
                 </div>
               </p-message>
             }
@@ -572,6 +609,8 @@ export class FichaWizardComponent implements OnInit {
 
   private readonly retrato = signal<FichaPreview | null>(null);
   readonly semCalculo = signal(false);
+  /** O passo 1 como está no servidor: sem mudança, não há o que mandar */
+  private passo1Salvo = '';
   private readonly pedirRetrato$ = new Subject<number>();
 
   // ----------------------------------------------------------
@@ -745,8 +784,18 @@ export class FichaWizardComponent implements OnInit {
     if (passo === 2 && this.atributos.estado() === 'carregando') return 'Carregando os atributos.';
     if (passo === 3 && this.aptidoes.estado() === 'carregando') return 'Carregando as aptidões.';
     if (passo === 5 && !this.revisaoPronta()) return 'A revisão ainda não carregou.';
+    if (passo === 5 && !this.semLimite()) return this.pontosAMais();
     return undefined;
   });
+
+  private pontosAMais(): string | undefined {
+    const falta = (nome: string, restantes: number) =>
+      restantes < 0 ? `${nome}: ${-restantes} pontos a mais. Retire ${-restantes}.` : undefined;
+    return (
+      falta('Atributos', this.atributos.restantes()) ??
+      falta('Aptidões', this.aptidoes.restantes())
+    );
+  }
 
   readonly principal = computed<AcaoBarra>(() => {
     const passo = this.passo();
@@ -789,6 +838,8 @@ export class FichaWizardComponent implements OnInit {
     if (this.passo() === 3 && this.aptidoes.estado() === 'ok') {
       acoes.push(...this.atalhos(this.aptidoes, null));
     }
+    // Gravando, os pontos não mudam
+    if (this.ocupado()) acoes.forEach((a) => (a.desabilitada = 'Salvando…'));
     if (this.passo() < 5) {
       acoes.push({
         id: 'resumo',
@@ -901,6 +952,7 @@ export class FichaWizardComponent implements OnInit {
           this.status.set(ficha.status);
           this.nivelFicha.set(ficha.nivel ?? 1);
           this.perfilSalvo = `${ficha.racaId}/${ficha.classeId}`;
+          this.passo1Salvo = JSON.stringify(escolhasDoPasso1(this.formPasso1()));
           this.carregandoFicha.set(false);
           if (this.passo1Completo()) this.mostrar(2);
         },
@@ -1064,7 +1116,7 @@ export class FichaWizardComponent implements OnInit {
   // ----------------------------------------------------------
 
   private salvarEntao(depois: () => void): void {
-    const pedido = this.pedidoDoPasso();
+    const pedido = this.pedidoPendente();
     if (!pedido) {
       depois();
       return;
@@ -1075,10 +1127,21 @@ export class FichaWizardComponent implements OnInit {
     pedido.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.estadoSalvamento.set('salvo');
-        depois();
+        // Confere o que mudou enquanto gravava, antes de seguir
+        this.salvarEntao(depois);
       },
       error: (erro: ErroHttp) => {
         this.estadoSalvamento.set('erro');
+        if (erro.status === 422 && this.trocouPerfil()) {
+          this.mostrarFalha({
+            mensagem:
+              'A nova raça ou classe dá menos pontos do que você já gastou. Desfaça a troca e retire pontos nos Atributos antes de trocar.',
+            campos: [],
+            troca: true,
+            repetir: () => this.salvarEntao(depois),
+          });
+          return;
+        }
         this.mostrarFalha({
           mensagem: mensagemDe(erro),
           campos: [],
@@ -1105,18 +1168,23 @@ export class FichaWizardComponent implements OnInit {
     );
   }
 
-  /** O que o passo atual tem para gravar; null quando não há nada */
-  private pedidoDoPasso(): Observable<unknown> | null {
-    switch (this.passo()) {
-      case 1:
-        return this.pedidoPasso1();
-      case 2:
-        return this.pedidoAtributos();
-      case 3:
-        return this.pedidoAptidoes();
-      default:
-        return null;
-    }
+  /** O primeiro que falta gravar; null quando está tudo no servidor */
+  private pedidoPendente(): Observable<unknown> | null {
+    return this.pedidoPasso1() ?? this.pedidoAtributos() ?? this.pedidoAptidoes();
+  }
+
+  private trocouPerfil(): boolean {
+    const f = this.formPasso1();
+    return !!this.perfilSalvo && this.perfilSalvo !== `${f.racaId}/${f.classeId}`;
+  }
+
+  /** Volta a raça e a classe gravadas e, se pedido, vai para onde os pontos são retirados */
+  desfazerTroca(destino?: number): void {
+    const [racaId, classeId] = this.perfilSalvo.split('/').map(Number);
+    this.formPasso1.update((f) => ({ ...f, racaId, classeId }));
+    this.falha.set(null);
+    this.estadoSalvamento.set('idle');
+    if (destino) this.irPara(destino);
   }
 
   private pedidoPasso1(): Observable<unknown> | null {
@@ -1125,14 +1193,10 @@ export class FichaWizardComponent implements OnInit {
     // Para criar, o back só exige o nome: sair no meio não perde o que foi escolhido
     if (f.nome.trim().length < 2) return null;
 
-    const escolhas = {
-      nome: f.nome.trim(),
-      generoId: f.generoId,
-      racaId: f.racaId,
-      classeId: f.classeId,
-      indoleId: f.indoleId,
-      presencaId: f.presencaId,
-    };
+    const enviado = escolhasDoPasso1(f);
+    const marca = JSON.stringify(enviado);
+    if (id !== null && marca === this.passo1Salvo) return null;
+    const { descricao, ...escolhas } = enviado;
 
     let pedido: Observable<Ficha>;
     if (id === null) {
@@ -1141,17 +1205,22 @@ export class FichaWizardComponent implements OnInit {
         switchMap((ficha) => {
           this.fichaId.set(ficha.id);
           this.nivelFicha.set(ficha.nivel ?? 1);
-          return f.descricao
-            ? this.fichasApi.updateFicha(ficha.id, { descricao: f.descricao })
+          return descricao
+            ? this.fichasApi.updateFicha(ficha.id, { descricao })
             : of(ficha);
         }),
       );
     } else {
-      const dto: UpdateFichaDto = { ...escolhas, descricao: f.descricao ?? '' };
+      const dto: UpdateFichaDto = { ...escolhas, descricao };
       pedido = this.fichasApi.updateFicha(id, dto);
     }
 
-    return pedido.pipe(map(() => this.conferirPerfil(`${f.racaId}/${f.classeId}`)));
+    return pedido.pipe(
+      map(() => {
+        this.passo1Salvo = marca;
+        this.conferirPerfil(`${f.racaId}/${f.classeId}`);
+      }),
+    );
   }
 
   private conferirPerfil(perfil: string): void {
@@ -1192,6 +1261,10 @@ export class FichaWizardComponent implements OnInit {
   concluir(): void {
     const id = this.fichaId();
     if (id === null || this.ocupado() || this.motivo()) return;
+    if (this.pedidoPendente()) {
+      this.salvarEntao(() => this.concluir());
+      return;
+    }
 
     this.criando.set(true);
     this.falha.set(null);
