@@ -1866,11 +1866,8 @@ export class FichaWizardComponent implements OnInit {
             ? throwError(() => erro)
             : this.partes.carregar(this.jogoId()).pipe(
                 catchError(() => of(undefined)),
-                switchMap(() => {
-                  if (this.comAptidoes()) return throwError(() => erro);
-                  this.toastService.warning(SEM_APTIDOES);
-                  return of(null);
-                }),
+                // O aviso da recusa já saiu pelo interceptor
+                switchMap(() => (this.comAptidoes() ? throwError(() => erro) : of(null))),
               ),
         ),
       );

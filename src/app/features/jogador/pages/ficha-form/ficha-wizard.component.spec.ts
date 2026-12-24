@@ -1136,7 +1136,8 @@ describe('Casca da criação de personagem', () => {
 
       expect(c.passo()).toBe(4);
       expect(c.falha()).toBeNull();
-      expect(toast.warning).toHaveBeenCalledExactlyOnceWith(SEM);
+      // Quem avisa a recusa é o interceptor: um segundo aviso aqui sairia repetido
+      expect(toast.warning).not.toHaveBeenCalled();
     });
 
     const guardarAptidao = () => {
