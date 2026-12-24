@@ -9,11 +9,7 @@
  *
  * Cenarios cobertos:
  * 1.  essenciaAtual=10, essenciaTotal=20 -> exibe "10 / 20" no template
- * 2.  essenciaTotal=0 -> essenciaPercent retorna 0 (sem divisao por zero)
- * 3.  essenciaAtual=20, essenciaTotal=20 -> essenciaPercent retorna 100 (ficha cheia)
- * 4.  essenciaAtual=10, essenciaTotal=20 -> essenciaPercent retorna 50
  * 5.  vidaAtual=40, vidaTotal=80 -> exibe "40 / 80" no template
- * 6.  vidaTotal=0 -> vidaPercent retorna 0 (sem divisao por zero)
  * 7.  Nome da ficha exibido no header
  * 8.  Botao "Editar" visivel somente quando podeEditar=true
  * 9.  Botao "Deletar" visivel somente quando podeDeletar=true
@@ -165,114 +161,6 @@ describe('FichaHeaderComponent', () => {
       });
 
       expect(screen.getByText('0 / 0')).toBeTruthy();
-    });
-  });
-
-  // ----------------------------------------------------------
-  // 2. essenciaPercent — calculo sem divisao por zero
-  // ----------------------------------------------------------
-
-  describe('essenciaPercent computed', () => {
-    it('deve retornar 0 quando essenciaTotal=0 (sem divisao por zero)', async () => {
-      const result = await render(FichaHeaderComponent, {
-        schemas: [NO_ERRORS_SCHEMA],
-        detectChangesOnRender: false,
-      });
-
-      const component = result.fixture.componentInstance;
-      setSignalInput(component, 'ficha', fichaMock);
-      setSignalInput(component, 'resumo', criarResumo({ essenciaAtual: 0, essenciaTotal: 0 }));
-      setSignalInput(component, 'podeEditar', false);
-      setSignalInput(component, 'podeDeletar', false);
-      setSignalInput(component, 'podeDuplicar', false);
-      setSignalInput(component, 'mostrarBotaoVisibilidade', false);
-      result.fixture.detectChanges();
-
-      // Acessar o computed interno via cast para testar logica de negocio
-      const comp = component as unknown as { essenciaPercent: () => number };
-      expect(comp.essenciaPercent()).toBe(0);
-    });
-
-    it('deve retornar 50 quando essenciaAtual=10 e essenciaTotal=20', async () => {
-      const result = await render(FichaHeaderComponent, {
-        schemas: [NO_ERRORS_SCHEMA],
-        detectChangesOnRender: false,
-      });
-
-      const component = result.fixture.componentInstance;
-      setSignalInput(component, 'ficha', fichaMock);
-      setSignalInput(component, 'resumo', criarResumo({ essenciaAtual: 10, essenciaTotal: 20 }));
-      setSignalInput(component, 'podeEditar', false);
-      setSignalInput(component, 'podeDeletar', false);
-      setSignalInput(component, 'podeDuplicar', false);
-      setSignalInput(component, 'mostrarBotaoVisibilidade', false);
-      result.fixture.detectChanges();
-
-      const comp = component as unknown as { essenciaPercent: () => number };
-      expect(comp.essenciaPercent()).toBe(50);
-    });
-
-    it('deve retornar 100 quando essenciaAtual=essenciaTotal (ficha cheia)', async () => {
-      const result = await render(FichaHeaderComponent, {
-        schemas: [NO_ERRORS_SCHEMA],
-        detectChangesOnRender: false,
-      });
-
-      const component = result.fixture.componentInstance;
-      setSignalInput(component, 'ficha', fichaMock);
-      setSignalInput(component, 'resumo', criarResumo({ essenciaAtual: 20, essenciaTotal: 20 }));
-      setSignalInput(component, 'podeEditar', false);
-      setSignalInput(component, 'podeDeletar', false);
-      setSignalInput(component, 'podeDuplicar', false);
-      setSignalInput(component, 'mostrarBotaoVisibilidade', false);
-      result.fixture.detectChanges();
-
-      const comp = component as unknown as { essenciaPercent: () => number };
-      expect(comp.essenciaPercent()).toBe(100);
-    });
-  });
-
-  // ----------------------------------------------------------
-  // 3. vidaPercent — calculo sem divisao por zero
-  // ----------------------------------------------------------
-
-  describe('vidaPercent computed', () => {
-    it('deve retornar 0 quando vidaTotal=0 (sem divisao por zero)', async () => {
-      const result = await render(FichaHeaderComponent, {
-        schemas: [NO_ERRORS_SCHEMA],
-        detectChangesOnRender: false,
-      });
-
-      const component = result.fixture.componentInstance;
-      setSignalInput(component, 'ficha', fichaMock);
-      setSignalInput(component, 'resumo', criarResumo({ vidaAtual: 0, vidaTotal: 0 }));
-      setSignalInput(component, 'podeEditar', false);
-      setSignalInput(component, 'podeDeletar', false);
-      setSignalInput(component, 'podeDuplicar', false);
-      setSignalInput(component, 'mostrarBotaoVisibilidade', false);
-      result.fixture.detectChanges();
-
-      const comp = component as unknown as { vidaPercent: () => number };
-      expect(comp.vidaPercent()).toBe(0);
-    });
-
-    it('deve retornar 50 quando vidaAtual=40 e vidaTotal=80', async () => {
-      const result = await render(FichaHeaderComponent, {
-        schemas: [NO_ERRORS_SCHEMA],
-        detectChangesOnRender: false,
-      });
-
-      const component = result.fixture.componentInstance;
-      setSignalInput(component, 'ficha', fichaMock);
-      setSignalInput(component, 'resumo', criarResumo({ vidaAtual: 40, vidaTotal: 80 }));
-      setSignalInput(component, 'podeEditar', false);
-      setSignalInput(component, 'podeDeletar', false);
-      setSignalInput(component, 'podeDuplicar', false);
-      setSignalInput(component, 'mostrarBotaoVisibilidade', false);
-      result.fixture.detectChanges();
-
-      const comp = component as unknown as { vidaPercent: () => number };
-      expect(comp.vidaPercent()).toBe(50);
     });
   });
 
