@@ -5,6 +5,7 @@ import {
   computed,
   signal,
   inject,
+  Injector,
   contentChild,
   linkedSignal,
   effect,
@@ -31,6 +32,9 @@ import { TooltipModule } from 'primeng/tooltip';
 import { ConfigLoadState } from './config-load-state.service';
 import { AjudaComponent } from '../../ajuda/ajuda.component';
 import { AjudaChave, AjudaValores } from '../../ajuda/ajuda.textos';
+import { AcaoBarra, BarraAcoesComponent } from '../barra-acoes/barra-acoes.component';
+import { TelaCelular } from '../barra-acoes/tela-celular.service';
+import { CurrentGameService } from '@core/services/current-game.service';
 
 /** Ordem aplicada na tela e ainda não refletida em `items()` */
 interface OrdemNaTela {
@@ -97,6 +101,7 @@ export interface ConfigTableColumn {
   standalone: true,
   imports: [
     AjudaComponent,
+    BarraAcoesComponent,
     FormsModule,
     ButtonModule,
     IconFieldModule,
@@ -208,12 +213,14 @@ export interface ConfigTableColumn {
           />
         </p-icon-field>
 
-        <!-- Botão Novo -->
-        <p-button
-          [label]="labelNovo()"
-          icon="pi pi-plus"
-          (onClick)="onCreate.emit()"
-        />
+        <!-- Botão Novo: no celular ele desce para a barra -->
+        @if (!tela.celular()) {
+          <p-button
+            [label]="labelNovo()"
+            icon="pi pi-plus"
+            (onClick)="onCreate.emit()"
+          />
+        }
       </div>
     </div>
 
@@ -441,17 +448,23 @@ export interface ConfigTableColumn {
                     Clique em "{{ labelNovo() }}" para criar o primeiro registro.
                   </p>
                 }
-                <p-button
-                  [label]="labelNovo()"
-                  icon="pi pi-plus"
-                  size="small"
-                  (onClick)="onCreate.emit()"
-                />
+                @if (!tela.celular()) {
+                  <p-button
+                    [label]="labelNovo()"
+                    icon="pi pi-plus"
+                    size="small"
+                    (onClick)="onCreate.emit()"
+                  />
+                }
               </div>
             </td>
           </tr>
         </ng-template>
       </p-table>
+    }
+
+    @if (temBarra()) {
+      <app-barra-acoes [principal]="acaoNovo()" />
     }
   `,
 })
@@ -520,6 +533,23 @@ export class BaseConfigTableComponent {
 
   protected searchTerm = signal('');
   protected estadoCarga = inject(ConfigLoadState);
+
+  protected readonly tela = inject(TelaCelular);
+  private readonly injetor = inject(Injector);
+
+  /** O serviço só é pedido no celular: no computador a tabela não depende do jogo */
+  protected temBarra = computed(() => {
+    if (!this.tela.celular() || this.estadoCarga.erroItens()) return false;
+    const jogo = untracked(() => this.injetor.get(CurrentGameService));
+    return jogo.hasCurrentGame();
+  });
+
+  protected acaoNovo = computed<AcaoBarra>(() => ({
+    id: 'novo',
+    rotulo: this.labelNovo(),
+    icone: 'pi pi-plus',
+    executar: () => this.onCreate.emit(),
+  }));
 
   /** A carga feita pela base também vale, além do input da tela */
   protected carregando = computed(() => this.loading() || this.estadoCarga.carregando());
