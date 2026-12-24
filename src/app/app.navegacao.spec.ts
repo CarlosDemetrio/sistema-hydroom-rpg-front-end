@@ -77,6 +77,8 @@ describe('navegação dentro do app', () => {
   let sessao: UserInfo | null;
   /** A lista de jogos falha por rede. */
   let listaFora: boolean;
+  /** O /usuarios/me falha no servidor. */
+  let meFora: boolean;
   let harness: RouterTestingHarness;
 
   beforeEach(() => {
@@ -84,6 +86,7 @@ describe('navegação dentro do app', () => {
     sessionStorage.clear();
     nasceu.length = 0;
     listaFora = false;
+    meFora = false;
   });
 
   afterEach(() => {
@@ -100,6 +103,7 @@ describe('navegação dentro do app', () => {
     // Responde depois, como na rede: só assim aparece o guard que decide antes da hora.
     const back: HttpInterceptorFn = (req) => of(null).pipe(delay(1), switchMap(() => {
       if (listaFora && req.url.endsWith('/jogos')) return throwError(() => new HttpErrorResponse({ status: 0 }));
+      if (meFora && req.url.endsWith('/usuarios/me')) return throwError(() => new HttpErrorResponse({ status: 503 }));
       if (!sessao) return throwError(() => new HttpErrorResponse({ status: 401 }));
       if (req.url.endsWith('/usuarios/me')) return of(new HttpResponse({ body: { ...sessao } }));
       return of(new HttpResponse({
@@ -216,7 +220,7 @@ describe('navegação dentro do app', () => {
     await assentar();
 
     expect(router.url).toBe('/login');
-    expect(sessionStorage.getItem('REDIRECT_URL')).toBe('/mestre/config/classes');
+    expect(JSON.parse(sessionStorage.getItem('REDIRECT_URL')!)).toEqual({ destino: '/mestre/config/classes', usuario: 1 });
     expect(TestBed.inject(AuthService).isAuthenticated()).toBe(false);
     expect(localStorage.getItem('currentGameId')).toBe('3');
   });
@@ -230,7 +234,7 @@ describe('navegação dentro do app', () => {
     await assentar();
 
     expect(router.url).toBe('/login');
-    expect(sessionStorage.getItem('REDIRECT_URL')).toBe('/mestre/npcs');
+    expect(JSON.parse(sessionStorage.getItem('REDIRECT_URL')!)).toEqual({ destino: '/mestre/npcs', usuario: 1 });
   });
 
   it('jogo guardado não existe mais e sobra um em que é jogador: não abre o Painel do Mestre', async () => {
@@ -289,6 +293,167 @@ describe('navegação dentro do app', () => {
     expect(router.url).toBe(inicio);
   });
 
+  // O back sempre devolve a pessoa à raiz depois do login.
+  describe('destino guardado antes do login', () => {
+    const guardado = () => sessionStorage.getItem('REDIRECT_URL');
+    const guardar = (destino: string, usuario?: number) =>
+      sessionStorage.setItem('REDIRECT_URL', JSON.stringify({ destino, usuario }));
+    beforeEach(() => localStorage.setItem('guia-visto-1-mestre', '1'));
+
+    it.each(['/mestre/npcs', '/mestre/config/racas', '/mestre/jogos/1?aba=fichas'])('entrar pela raiz abre %s, uma vez só', async (destino) => {
+      guardar(destino);
+      sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
+      const { router } = await abrir('/');
+      await assentar();
+      expect(router.url).toBe(destino);
+      expect(guardado()).toBeNull();
+
+      await router.navigateByUrl('/');
+      await assentar();
+      expect(router.url).toBe('/mestre/dashboard');
+    });
+
+    it('o destino passa pelos guards', async () => {
+      guardar('/mestre/npcs');
+      sessao = { ...mestreNoCadastro(participacao(1, 'JOGADOR')), role: 'JOGADOR' };
+      const { router } = await abrir('/');
+      await assentar();
+
+      expect(router.url).toBe('/unauthorized');
+      expect(guardado()).toBeNull();
+    });
+
+    it.each(['https://outro.site/x', '//outro.site/x', '/\\outro.site', 'javascript:alert(1)', '/', '/dashboard', '/login'])(
+      'destino %s é descartado: vai ao painel', async (destino) => {
+        guardar(destino);
+        sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
+        const { router } = await abrir('/');
+        await assentar();
+
+        expect(router.url).toBe('/mestre/dashboard');
+        expect(guardado()).toBeNull();
+      });
+
+    it('quem abre outra tela fica nela, e o destino antigo não aparece depois', async () => {
+      guardar('/mestre/config/racas');
+      sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
+      const { router } = await abrir('/mestre/npcs');
+      await assentar();
+
+      expect(router.url).toBe('/mestre/npcs');
+      expect(guardado()).toBeNull();
+    });
+
+    it('sem sessão na raiz, o destino continua guardado para depois do login', async () => {
+      guardar('/mestre/config/racas');
+      sessao = null;
+      const { router } = await abrir('/');
+      await assentar();
+
+      expect(router.url).toBe('/login');
+      expect(JSON.parse(guardado()!).destino).toBe('/mestre/config/racas');
+    });
+  });
+
+  describe('destino guardado e quem entra depois', () => {
+    const guardado = () => sessionStorage.getItem('REDIRECT_URL');
+    const outraPessoa = (): UserInfo => ({ ...mestreNoCadastro(participacao(1, 'MESTRE')), id: 2 });
+    beforeEach(() => {
+      localStorage.setItem('guia-visto-1-mestre', '1');
+      localStorage.setItem('guia-visto-2-mestre', '1');
+    });
+
+    /** A sessão da pessoa 1 expira em /mestre/config/racas. */
+    async function expirar() {
+      sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
+      const app = await abrir('/mestre/npcs');
+      sessao = null;
+      await app.router.navigateByUrl('/mestre/config/racas');
+      await assentar();
+      expect(app.router.url).toBe('/login');
+      return app;
+    }
+
+    it('a mesma pessoa volta para a tela em que estava', async () => {
+      const { router } = await expirar();
+
+      sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
+      await router.navigateByUrl('/');
+      await assentar();
+
+      expect(router.url).toBe('/mestre/config/racas');
+    });
+
+    it('outra pessoa na mesma aba vai ao painel dela, e o destino some', async () => {
+      const { router } = await expirar();
+
+      sessao = outraPessoa();
+      await router.navigateByUrl('/');
+      await assentar();
+
+      expect(router.url).toBe('/mestre/dashboard');
+      expect(guardado()).toBeNull();
+    });
+
+    it('voltar do navegador na tela de login não apaga de quem era o destino', async () => {
+      const { router } = await expirar();
+      await router.navigateByUrl('/mestre/npcs');
+      await assentar();
+
+      sessao = outraPessoa();
+      await router.navigateByUrl('/');
+      await assentar();
+
+      expect(router.url).toBe('/mestre/dashboard');
+    });
+
+    it('conta banida gasta o destino: ele não fica para a próxima pessoa', async () => {
+      const { router } = await expirar();
+
+      sessao = { ...mestreNoCadastro(participacao(1, 'MESTRE')), status: 'BANIDO' };
+      await router.navigateByUrl('/');
+      await assentar();
+
+      expect(router.url).toBe('/unauthorized');
+      expect(guardado()).toBeNull();
+    });
+
+    describe('o servidor falha na volta do login', () => {
+      async function voltarComFalha() {
+        const { router } = await expirar();
+        meFora = true;
+        await router.navigateByUrl('/');
+        await assentar();
+        const destino = router.routerState.snapshot.root.queryParamMap.get('destino');
+        meFora = false;
+        return { router, destino };
+      }
+
+      it('tentar de novo abre a tela em que a pessoa estava', async () => {
+        const { router, destino } = await voltarComFalha();
+        expect(destino).toBe('/mestre/config/racas');
+
+        sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
+        await router.navigateByUrl(destino!);
+        await assentar();
+
+        expect(router.url).toBe('/mestre/config/racas');
+        expect(guardado()).toBeNull();
+      });
+
+      it('outra pessoa que tenta de novo vai ao painel dela', async () => {
+        const { router, destino } = await voltarComFalha();
+
+        sessao = outraPessoa();
+        await router.navigateByUrl(destino!);
+        await assentar();
+
+        expect(router.url).toBe('/mestre/dashboard');
+        expect(guardado()).toBeNull();
+      });
+    });
+  });
+
   describe('guia de primeiros passos', () => {
     const botao = (nome: string) =>
       Array.from(document.querySelectorAll('.p-dialog button')).find(b => b.getAttribute('aria-label') === nome) as HTMLButtonElement;
@@ -317,7 +482,7 @@ describe('navegação dentro do app', () => {
       expect(router.url).toBe('/mestre/jogos');
     });
 
-    it('reaberto pelo menu a partir de outra tela, aparece na home', async () => {
+    it('aberto antes de chegar à home, aparece nela', async () => {
       sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
       const { router } = await abrir('/mestre/npcs');
 
