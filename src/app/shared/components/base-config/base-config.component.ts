@@ -109,6 +109,7 @@ export abstract class BaseConfigComponent<
     if (item?.id) {
       this.editMode.set(true);
       this.currentEditId.set(item.id);
+      this.resetForm();
       this.form.patchValue(item);
     } else {
       this.editMode.set(false);
@@ -192,7 +193,8 @@ export abstract class BaseConfigComponent<
    * Reseta formulário
    */
   resetForm(): void {
-    this.form.reset();
+    // reset() sem valor leva tudo a null e apaga os padrões do formulário
+    this.form.reset(this.buildForm().getRawValue());
     this.form.markAsUntouched();
     this.form.markAsPristine();
   }
