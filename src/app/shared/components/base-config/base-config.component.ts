@@ -1,4 +1,4 @@
-import { Directive, DestroyRef, Injector, OnInit, inject, signal, computed } from '@angular/core';
+import { Directive, DestroyRef, Injector, OnInit, WritableSignal, inject, signal, computed } from '@angular/core';
 import { FormBuilder, FormGroup } from '@angular/forms';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Subscription, filter, tap } from 'rxjs';
@@ -38,7 +38,7 @@ export abstract class BaseConfigComponent<
   protected destroyRef = inject(DestroyRef);
   protected fb = inject(FormBuilder);
   protected toastService = inject(ToastService);
-  private injector = inject(Injector);
+  private injetorDaBase = inject(Injector);
   private estadoCarga = inject(ConfigLoadState);
   private cargaAtual?: Subscription;
 
@@ -50,9 +50,6 @@ export abstract class BaseConfigComponent<
   dialogVisible = signal(false);
   editMode = signal(false);
   currentEditId = signal<number | null>(null);
-  /** Telas que usam gaveta própria ligam o p-dialog a este signal */
-  protected drawerVisible = signal(false);
-  protected loading = signal(false);
 
   // Referências do jogo
   hasGame = computed(() => this.service.hasCurrentGame());
@@ -99,7 +96,7 @@ export abstract class BaseConfigComponent<
 
   private observarTrocaDeJogo(): void {
     let jogoCarregado = this.currentGameId();
-    toObservable(this.currentGameId, { injector: this.injector })
+    toObservable(this.currentGameId, { injector: this.injetorDaBase })
       .pipe(
         filter((jogoId) => jogoId !== jogoCarregado),
         tap((jogoId) => (jogoCarregado = jogoId)),
@@ -109,11 +106,20 @@ export abstract class BaseConfigComponent<
         // Nada do jogo anterior pode sobrar na tela: um "Salvar" gravaria no jogo errado
         this.cargaAtual?.unsubscribe();
         this.closeDialog();
+        this.fecharGaveta();
         this.items.set([]);
         this.estadoCarga.limpar();
-        this.loading.set(false);
         if (jogoId) this.loadData();
       });
+  }
+
+  /**
+   * Várias telas ligam o p-dialog a um `drawerVisible` próprio. Declarar o signal
+   * aqui exigiria `override` em todas elas (noImplicitOverride).
+   */
+  private fecharGaveta(): void {
+    const tela = this as unknown as { drawerVisible?: WritableSignal<boolean> };
+    tela.drawerVisible?.set(false);
   }
 
   /**
@@ -122,17 +128,15 @@ export abstract class BaseConfigComponent<
    */
   loadData(): void {
     this.cargaAtual?.unsubscribe();
-    this.estadoCarga.limpar();
-    this.loading.set(true);
+    this.estadoCarga.iniciou();
     this.cargaAtual = this.service.loadItems()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (items) => {
           this.items.set(items);
-          this.loading.set(false);
+          this.estadoCarga.limpar();
         },
         error: () => {
-          this.loading.set(false);
           this.estadoCarga.falhou(() => this.loadData());
         },
       });
@@ -161,7 +165,6 @@ export abstract class BaseConfigComponent<
    */
   closeDialog(): void {
     this.dialogVisible.set(false);
-    this.drawerVisible.set(false);
     this.resetForm();
   }
 
@@ -184,7 +187,7 @@ export abstract class BaseConfigComponent<
     operation$.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          const action = this.editMode() ? 'atualizado' : 'criado';
+          const action = this.participio(this.editMode() ? 'atualizad' : 'criad');
           this.toastService.success(
             `${this.getEntityName()} ${action} com sucesso`,
             'Sucesso'
@@ -218,13 +221,20 @@ export abstract class BaseConfigComponent<
       .subscribe({
         next: () => {
           this.toastService.success(
-            `${this.getEntityName()} excluído com sucesso`,
+            `${this.getEntityName()} ${this.participio('excluíd')} com sucesso`,
             'Sucesso'
           );
           this.loadData();
         }
         // Não precisa error handler - ErrorInterceptor cuida
       });
+  }
+
+  /** Concorda com o gênero do nome: "Classe excluída", "Nível excluído" */
+  private participio(radical: string): string {
+    const [nucleo] = this.getEntityName().split(' ');
+    const feminino = /(a|ade|agem|ção|são|dão)$/.test(nucleo) || ['Classe', 'Índole'].includes(nucleo);
+    return radical + (feminino ? 'a' : 'o');
   }
 
   /**

@@ -20,11 +20,14 @@ interface Nivel extends JogoScopedConfig {
 
 const jogoAtual = signal<number | null>(1);
 const loadItems = vi.fn<() => Observable<Nivel[]>>();
+let nomeDaEntidade = 'Nível';
+const aviso = vi.fn();
 
 @Directive()
 class TelaDeTeste extends BaseConfigComponent<Nivel, BaseConfigService<Nivel>> {
   protected service = {
     loadItems,
+    deleteItem: () => of(undefined),
     currentGameId: jogoAtual,
     hasCurrentGame: () => jogoAtual() !== null,
     currentGame: () => null,
@@ -37,10 +40,11 @@ class TelaDeTeste extends BaseConfigComponent<Nivel, BaseConfigService<Nivel>> {
       ativo: [true],
     });
   }
-  protected getEntityName(): string { return 'Nível'; }
+  protected getEntityName(): string { return nomeDaEntidade; }
   protected getEntityNamePlural(): string { return 'Níveis'; }
 
-  get carregando(): boolean { return this.loading(); }
+  // como nas telas reais: signal próprio, sem existir na base
+  protected drawerVisible = signal(false);
   get gaveta(): boolean { return this.drawerVisible(); }
   abrirGaveta(): void { this.drawerVisible.set(true); }
 }
@@ -59,7 +63,7 @@ describe('BaseConfigComponent', () => {
     jogoAtual.set(1);
     loadItems.mockReset().mockReturnValue(of([item]));
     TestBed.configureTestingModule({
-      providers: [{ provide: ToastService, useValue: { warning: vi.fn(), success: vi.fn() } }],
+      providers: [{ provide: ToastService, useValue: { warning: vi.fn(), success: aviso } }],
     });
   });
 
@@ -117,23 +121,45 @@ describe('BaseConfigComponent', () => {
   it('FM-16: fica carregando até os dados chegarem', () => {
     const resposta = new Subject<Nivel[]>();
     loadItems.mockReturnValue(resposta);
-    const tela = criar();
-    expect(tela.carregando).toBe(true);
+    criar();
+    const estado = TestBed.inject(ConfigLoadState);
+    expect(estado.carregando()).toBe(true);
 
     resposta.next([item]);
-    expect(tela.carregando).toBe(false);
+    expect(estado.carregando()).toBe(false);
   });
 
   it('erro de carga fica registrado e "Tentar novamente" recarrega', () => {
     loadItems.mockReturnValueOnce(throwError(() => new Error('falhou'))).mockReturnValue(of([item]));
     const tela = criar();
     const estado = TestBed.inject(ConfigLoadState);
-    expect(tela.carregando).toBe(false);
+    expect(estado.carregando()).toBe(false);
     expect(estado.erro()).toBe(true);
 
     estado.tentarNovamente();
 
     expect(estado.erro()).toBe(false);
     expect(tela.items()).toEqual([item]);
+  });
+
+  it.each([
+    ['Classe', 'excluída'],
+    ['Raça', 'excluída'],
+    ['Vantagem', 'excluída'],
+    ['Habilidade', 'excluída'],
+    ['Índole', 'excluída'],
+    ['Aptidão', 'excluída'],
+    ['Configuração de Pontos', 'excluída'],
+    ['Categoria de Vantagem', 'excluída'],
+    ['Nível', 'excluído'],
+    ['Bônus', 'excluído'],
+    ['Membro do Corpo', 'excluído'],
+    ['Tipo de Aptidão', 'excluído'],
+    ['Dado de Prospecção', 'excluído'],
+  ])('QA-73: "%s" concorda no aviso de exclusão', (nome, particípio) => {
+    nomeDaEntidade = nome;
+    criar().delete(1);
+    expect(aviso).toHaveBeenLastCalledWith(`${nome} ${particípio} com sucesso`, 'Sucesso');
+    nomeDaEntidade = 'Nível';
   });
 });
