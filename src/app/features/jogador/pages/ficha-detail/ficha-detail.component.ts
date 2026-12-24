@@ -354,12 +354,23 @@ const SECOES_DO_DIARIO = [
       >
         @if (drawerVisibilidadeAberto()) {
           <app-npc-visibilidade
+            #painelDoDialogo
+            [comBotao]="false"
             [fichaId]="fichaId()!"
             [jogoId]="ficha()!.jogoId"
             [visivelGlobalmente]="ficha()!.visivelGlobalmente ?? false"
             (visibilidadeAtualizada)="onVisibilidadeAtualizada($event)"
           />
         }
+        <ng-template #footer>
+          <p-button label="Fechar" severity="secondary" [text]="true" (onClick)="drawerVisibilidadeAberto.set(false)" />
+          <p-button
+            label="Salvar visibilidade"
+            [disabled]="!painelDoDialogo()?.podeSalvar()"
+            [loading]="!!painelDoDialogo()?.salvando()"
+            (onClick)="painelDoDialogo()?.salvar()"
+          />
+        </ng-template>
       </p-dialog>
     }
 
@@ -541,6 +552,7 @@ export class FichaDetailComponent implements OnInit {
   private documento = inject(DOCUMENT);
   protected readonly tela = inject(TelaCelular);
   private readonly diario = viewChild(FichaAnotacoesTabComponent);
+  protected readonly painelDoDialogo = viewChild<NpcVisibilidadeComponent>('painelDoDialogo');
 
   protected readonly abas = ABAS;
   protected readonly secoesDoDiario = SECOES_DO_DIARIO;
