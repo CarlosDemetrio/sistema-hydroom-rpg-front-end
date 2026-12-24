@@ -1,81 +1,64 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ConfirmationService } from 'primeng/api';
+import { Component, computed, inject } from '@angular/core';
+import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
-import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
-import { SelectModule } from 'primeng/select';
+import { MessageModule } from 'primeng/message';
 import { TextareaModule } from 'primeng/textarea';
-import { TooltipModule } from 'primeng/tooltip';
+import { ConfirmationService } from 'primeng/api';
 
-import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
   BaseConfigTableComponent,
   ConfigTableColumn,
 } from '@shared/components/base-config/base-config-table.component';
-import { DadoProspeccaoConfig } from '@core/models';
+import { DadoProspeccaoConfig, ReordenarRequest } from '@core/models';
 import { ProspeccaoConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import { uniqueNameValidator } from '@shared/validators/config-validators';
+import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
+import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
+import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 
-const FACES_OPTIONS = [
-  { label: 'd3 (3 faces)',  value: 3 },
-  { label: 'd4 (4 faces)',  value: 4 },
-  { label: 'd6 (6 faces)',  value: 6 },
-  { label: 'd8 (8 faces)',  value: 8 },
-  { label: 'd10 (10 faces)', value: 10 },
-  { label: 'd12 (12 faces)', value: 12 },
-];
+/** Dados de mesa mais usados: um toque preenche as faces */
+const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
 
 @Component({
   selector: 'app-prospeccao-config',
   standalone: true,
   imports: [
     ReactiveFormsModule,
+    AjudaComponent,
     ButtonModule,
     CardModule,
-    CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
     InputNumberModule,
     InputTextModule,
-    SelectModule,
+    MessageModule,
     TextareaModule,
-    TooltipModule,
     BaseConfigTableComponent,
+    CampoOrdemComponent,
+    RodapeDialogoComponent,
   ],
   providers: [ConfirmationService],
+  styles: ESTILOS_FORMULARIO,
   template: `
-    <p-card styleClass="card-rpg card-rpg--accented">
-
-      @if (hasGame()) {
-        <div class="flex align-items-center gap-2 mb-3 p-2 border-round surface-100">
-          <i class="pi pi-book text-primary text-sm"></i>
-          <span class="text-sm font-semibold text-primary">Configurando: {{ currentGameName() }}</span>
-        </div>
-      }
-
+    <p-card class="card-rpg card-rpg--accented">
       @if (!hasGame()) {
-        <div class="flex align-items-center gap-3 p-4 border-round surface-100 mb-4">
-          <i class="pi pi-exclamation-triangle text-2xl" style="color: var(--rpg-amber-400)"></i>
-          <div>
-            <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
-            <p class="text-sm text-color-secondary m-0">Selecione um jogo para gerenciar Dados de Prospecção.</p>
-          </div>
-        </div>
+        <p-message severity="warn" styleClass="mb-3 w-full">
+          Selecione um jogo no cabeçalho para gerenciar Dados de Prospecção.
+        </p-message>
       }
 
       <app-base-config-table
         [titulo]="'Dados de Prospecção'"
-        [subtitulo]="'Configure os dados especiais de prospecção — recurso raro concedido pelo Mestre'"
-        [labelNovo]="'Novo Dado'"
-        [items]="filteredItems()"
-        [loading]="loading()"
+        ajuda="config.prospeccao.tela"
+        [subtitulo]="'Dados extras e raros que o Mestre entrega ao jogador para uma jogada importante.'"
+        [labelNovo]="'Novo Dado de Prospecção'"
+        [items]="linhas()"
         [columns]="columns"
         [canReorder]="true"
         [rowsPerPage]="10"
@@ -85,7 +68,6 @@ const FACES_OPTIONS = [
         (onReorder)="handleReorder($event)"
         (onSearch)="searchQuery.set($event)"
       />
-
     </p-card>
 
     <p-dialog
@@ -95,178 +77,98 @@ const FACES_OPTIONS = [
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
-      [style]="{ width: '30rem', maxWidth: '95vw' }"
+      [style]="{ width: '32rem', maxWidth: '95vw' }"
     >
       <form [formGroup]="form" (ngSubmit)="save()">
-        <div class="flex flex-column gap-4 p-2">
-
-          <div class="flex align-items-center gap-3 p-3 border-round surface-100">
-            <i class="pi pi-info-circle text-primary"></i>
-            <small class="text-color-secondary">
-              Prospecção é um recurso extremamente raro que o Mestre concede.
-              O jogador o usa para somar um dado extra em uma jogada de alto risco.
-            </small>
-          </div>
-
+        <div class="flex flex-column gap-4">
           <div class="flex flex-column gap-2">
-            <label for="nome" class="font-semibold">Nome <span class="text-red-400">*</span></label>
-            <input
-              pInputText id="nome" formControlName="nome" placeholder="Ex: Prospecção d6"
-              [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
-            />
-            @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
-              <small class="text-red-400">
-                @if (form.get('nome')?.errors?.['required']) { Campo obrigatório }
-                @if (form.get('nome')?.errors?.['uniqueName']) { Este nome já está em uso }
-              </small>
+            <label for="nome" class="font-semibold">Nome <span class="obrigatorio">*</span></label>
+            <input #primeiroCampo pInputText id="nome" formControlName="nome" placeholder="Ex: Prospecção d6"
+              maxlength="20" autocomplete="off" />
+            @if (erro('nome', 'o nome'); as mensagem) {
+              <small id="nome-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
-          <!-- Tipo de dado -->
           <div class="flex flex-column gap-2">
-            <label for="numeroFaces" class="font-semibold">
-              Tipo de Dado <span class="text-red-400">*</span>
-            </label>
-            <p-select
-              inputId="numeroFaces"
-              formControlName="numeroFaces"
-              [options]="facesOptions"
-              optionLabel="label"
-              optionValue="value"
-              placeholder="Selecione o dado..."
-              [class.ng-invalid]="form.get('numeroFaces')?.invalid && form.get('numeroFaces')?.touched"
-            />
-            <small class="text-color-secondary">
-              Quanto mais faces, mais poderoso. d12 pode somar até 12 a uma jogada.
-            </small>
-            @if (form.get('numeroFaces')?.invalid && form.get('numeroFaces')?.touched) {
-              <small class="text-red-400">Campo obrigatório</small>
+            <div class="flex align-items-center gap-1">
+              <label for="numeroFaces" class="font-semibold">Número de faces <span class="obrigatorio">*</span></label>
+              <app-ajuda chave="config.prospeccao.faces" />
+            </div>
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Dados comuns">
+              @for (faces of dadosComuns; track faces) {
+                <p-button [label]="'d' + faces" severity="secondary" [outlined]="form.get('numeroFaces')?.value !== faces"
+                  [style]="{ minWidth: '44px', minHeight: '44px' }" (onClick)="escolherFaces(faces)" />
+              }
+            </div>
+            <p-input-number inputId="numeroFaces" formControlName="numeroFaces" [min]="1" [max]="100" inputmode="numeric"
+              placeholder="De 1 a 100" />
+            @if (erro('numeroFaces', 'o número de faces'); as mensagem) {
+              <small id="numeroFaces-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
-          <!-- Descrição -->
           <div class="flex flex-column gap-2">
             <label for="descricao" class="font-semibold">Descrição</label>
             <textarea pTextarea id="descricao" formControlName="descricao" [rows]="3" [autoResize]="true"
-              placeholder="Regras de uso deste dado de prospecção..."></textarea>
+              maxlength="200" placeholder="Quando e como usar este dado"></textarea>
           </div>
 
-          <div class="flex flex-column gap-2">
-            <label for="ordemExibicao" class="font-semibold">Ordem de Exibição</label>
-            <p-input-number inputId="ordemExibicao" formControlName="ordemExibicao" [showButtons]="true" [min]="1" />
-          </div>
-
-        </div>
-
-        <div class="flex justify-content-end gap-2 mt-5 pt-4 border-top-1 surface-border">
-          <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button" (onClick)="closeDrawer()" />
-          <p-button [label]="editMode() ? 'Salvar Alterações' : 'Criar Dado'" icon="pi pi-check" type="submit" />
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" [editando]="editMode()" />
+          <!-- Enter salva: os botões ficam no rodapé, fora do formulário -->
+          <button type="submit" class="hidden" tabindex="-1" aria-hidden="true"></button>
         </div>
       </form>
+      <ng-template #footer>
+        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
+          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog />
   `,
 })
-export class ProspeccaoConfigComponent extends BaseConfigComponent<DadoProspeccaoConfig, ProspeccaoConfigService> {
+export class ProspeccaoConfigComponent extends ConfigSimplesBase<DadoProspeccaoConfig, ProspeccaoConfigService> {
   protected service = inject(ProspeccaoConfigService);
-  private confirmationService = inject(ConfirmationService);
   private configApi = inject(ConfigApiService);
-
-  protected drawerVisible = signal(false);
-  protected loading = signal(false);
-  protected searchQuery = signal('');
-
-  readonly facesOptions = FACES_OPTIONS;
+  readonly dadosComuns = DADOS_COMUNS;
 
   readonly columns: ConfigTableColumn[] = [
-    { field: 'ordemExibicao', header: 'Ordem', width: '5rem' },
-    { field: 'nome',          header: 'Nome' },
-    { field: 'numeroFaces',   header: 'Dado', width: '6rem' },
-    { field: 'descricao',     header: 'Descrição' },
+    { field: 'nome', header: 'Nome' },
+    { field: 'dado', header: 'Dado', width: '6rem' },
   ];
 
   protected filteredItems = computed(() => {
     const q = this.searchQuery().toLowerCase().trim();
     if (!q) return this.items();
-    return this.items().filter((p) =>
-      p.nome?.toLowerCase().includes(q) ||
-      String(p.numeroFaces).includes(q) ||
-      (p.descricao ?? '').toLowerCase().includes(q),
+    return this.items().filter(
+      (i) => i.nome?.toLowerCase().includes(q) || (i.descricao ?? '').toLowerCase().includes(q) || `d${i.numeroFaces}`.includes(q),
     );
   });
+
+  protected linhas = computed(() => this.filteredItems().map((i) => ({ ...i, dado: `d${i.numeroFaces}` })));
+
+  protected escolherFaces(faces: number): void {
+    this.form.patchValue({ numeroFaces: faces });
+  }
 
   protected getEntityName(): string { return 'Dado de Prospecção'; }
   protected getEntityNamePlural(): string { return 'Dados de Prospecção'; }
 
   protected buildForm(): FormGroup {
     return this.fb.group({
-      nome:          ['', [Validators.required, Validators.minLength(2), Validators.maxLength(50)]],
-      numeroFaces:   [null, [Validators.required]],
-      descricao:     ['', [Validators.maxLength(500)]],
+      nome: [''],
+      numeroFaces: [null, [Validators.required, Validators.min(1), Validators.max(100)]],
+      descricao: ['', [Validators.maxLength(200)]],
       ordemExibicao: [null, [Validators.min(1)]],
     });
   }
 
-  openDrawer(item?: DadoProspeccaoConfig): void {
-    this.openDialog(item);
-    this.drawerVisible.set(true);
+  protected override validadoresDoNome(item: DadoProspeccaoConfig | undefined): ValidatorFn[] {
+    return [Validators.maxLength(20), this.nomeUnico(item)];
   }
 
-  closeDrawer(): void {
-    this.drawerVisible.set(false);
-    this.closeDialog();
-  }
-
-  protected onDrawerVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDrawer();
-  }
-
-  override openDialog(item?: DadoProspeccaoConfig): void {
-    super.openDialog(item);
-    const ctrl = this.form.get('nome');
-    if (ctrl) {
-      ctrl.setValidators([Validators.required, Validators.minLength(2), Validators.maxLength(50), uniqueNameValidator(this.items(), item?.id ?? null)]);
-      ctrl.updateValueAndValidity();
-    }
-  }
-
-  override save(): void {
-    if (this.form.invalid) { super.save(); return; }
-    const data = this.form.value;
-    const op$ = this.editMode() ? this.service.updateItem(this.currentEditId()!, data) : this.service.createItem(data);
-    this.loading.set(true);
-    op$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        this.toastService.success(`Dado de Prospecção ${this.editMode() ? 'atualizado' : 'criado'} com sucesso`, 'Sucesso');
-        this.closeDrawer();
-        this.loadData();
-        this.loading.set(false);
-      },
-      error: () => this.loading.set(false),
-    });
-  }
-
-  override confirmDelete(id: number): void {
-    this.confirmationService.confirm({
-      message: 'Tem certeza que deseja excluir este Dado de Prospecção?',
-      header: 'Confirmar Exclusão',
-      icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Sim, excluir',
-      rejectLabel: 'Cancelar',
-      acceptButtonProps: { severity: 'danger' },
-      accept: () => this.delete(id),
-    });
-  }
-
-  protected handleReorder(payload: { itemId: number; novaOrdem: number }[]): void {
-    const jogoId = this.currentGameId();
-    if (!jogoId || payload.length === 0) return;
-    this.configApi.reordenarDadosProspeccao(jogoId, { itens: payload.map((p) => ({ id: p.itemId, ordemExibicao: p.novaOrdem })) })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => this.toastService.success('Ordem salva com sucesso.', 'Reordenação'),
-        error: () => this.toastService.error('Erro ao salvar a ordem.', 'Reordenação'),
-      });
+  protected override pedidoDeOrdem(jogoId: number, pedido: ReordenarRequest) {
+    return this.configApi.reordenarDadosProspeccao(jogoId, pedido);
   }
 }

@@ -1,28 +1,28 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { SlicePipe } from '@angular/common';
-import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ConfirmationService } from 'primeng/api';
-import { ButtonModule } from 'primeng/button';
+import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { CardModule } from 'primeng/card';
 import { ColorPickerModule } from 'primeng/colorpicker';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
-import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
-import { TagModule } from 'primeng/tag';
+import { MessageModule } from 'primeng/message';
 import { TextareaModule } from 'primeng/textarea';
-import { TooltipModule } from 'primeng/tooltip';
+import { ConfirmationService } from 'primeng/api';
+import { tap } from 'rxjs';
 
-import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
 import {
   BaseConfigTableComponent,
   ConfigTableColumn,
 } from '@shared/components/base-config/base-config-table.component';
-import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { CategoriaVantagem } from '@core/models/config.models';
 import { CategoriaVantagemConfigService } from '@core/services/business/config';
-import { ConfigStore } from '@core/stores/config.store';
+import { ConfigApiService } from '@core/services/api/config-api.service';
+import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
+import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
+import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
+
+/** Cor mostrada enquanto a categoria não tem uma */
+const COR_PADRAO = '#6c757d';
 
 @Component({
   selector: 'app-categorias-vantagem-config',
@@ -30,52 +30,39 @@ import { ConfigStore } from '@core/stores/config.store';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
-    SlicePipe,
-    ButtonModule,
     CardModule,
     ColorPickerModule,
     ConfirmDialogModule,
     DialogModule,
-    InputNumberModule,
     InputTextModule,
-    TagModule,
+    MessageModule,
     TextareaModule,
-    TooltipModule,
     BaseConfigTableComponent,
-    PageHeaderComponent,
+    CampoOrdemComponent,
+    RodapeDialogoComponent,
   ],
   providers: [ConfirmationService],
+  // Alvo de toque do seletor de cor
+  styles: [ESTILOS_FORMULARIO, `
+    :host ::ng-deep .p-colorpicker-preview {
+      width: 44px;
+      height: 44px;
+    }
+  `],
   template: `
-    <app-page-header title="Categorias de Vantagem" backRoute="/mestre/config" />
     <p-card class="card-rpg card-rpg--accented">
-
-      @if (hasGame()) {
-        <div class="flex align-items-center gap-2 mb-3 p-2 border-round surface-100">
-          <i class="pi pi-book text-primary text-sm"></i>
-          <span class="text-sm font-semibold text-primary">
-            Configurando: {{ currentGameName() }}
-          </span>
-        </div>
-      }
-
       @if (!hasGame()) {
-        <div class="flex align-items-center gap-3 p-4 border-round surface-100 mb-4">
-          <i class="pi pi-exclamation-triangle text-2xl" style="color: var(--rpg-amber-400)"></i>
-          <div>
-            <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
-            <p class="text-sm text-color-secondary m-0">
-              Selecione um jogo no cabeçalho para gerenciar Categorias de Vantagem.
-            </p>
-          </div>
-        </div>
+        <p-message severity="warn" styleClass="mb-3 w-full">
+          Selecione um jogo no cabeçalho para gerenciar Categorias de Vantagem.
+        </p-message>
       }
 
       <app-base-config-table
         [titulo]="'Categorias de Vantagem'"
-        [subtitulo]="'Agrupe vantagens por tema: Combate, Magia, Social, etc.'"
+        ajuda="config.categoriaVantagem.tela"
+        [subtitulo]="'Grupos como Combate ou Magia, para achar vantagens mais rápido.'"
         [labelNovo]="'Nova Categoria'"
-        [items]="filteredItems()"
-        [loading]="loading()"
+        [items]="linhas()"
         [columns]="columns"
         [canReorder]="false"
         [rowsPerPage]="15"
@@ -85,235 +72,163 @@ import { ConfigStore } from '@core/stores/config.store';
         (onSearch)="searchQuery.set($event)"
       >
         <ng-template #customCell let-item let-col="col">
-          @if (col.field === 'cor') {
-            @if (item.cor) {
-              <span
-                class="inline-flex align-items-center gap-2 px-3 py-1 border-round text-sm font-semibold"
-                [style.background-color]="item.cor"
-                [style.color]="getContrastColor(item.cor)"
-              >
-                {{ item.nome }}
-              </span>
-            } @else {
-              <span class="text-color-secondary text-sm">Sem cor</span>
-            }
-          }
-          @if (col.field === 'descricao') {
-            <span
-              [pTooltip]="item.descricao ?? ''"
-              tooltipPosition="top"
-              [class.text-color-secondary]="!item.descricao"
-            >
-              {{ item.descricao ? (item.descricao.length > 60 ? (item.descricao | slice:0:60) + '...' : item.descricao) : '—' }}
-            </span>
-          }
-          @if (col.field === 'vantagensCount') {
-            <span class="font-semibold">{{ vantagensCount().get(item.id) ?? 0 }}</span>
+          @if (col.field === 'nome' && item.cor) {
+            <span class="inline-block px-3 py-1 border-round text-sm font-semibold"
+              [style.background-color]="item.cor" [style.color]="getContrastColor(item.cor)">{{ item.nome }}</span>
           }
         </ng-template>
       </app-base-config-table>
-
     </p-card>
 
-    <!-- DIALOG -->
     <p-dialog
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
-      [header]="editMode() ? 'Editar Categoria' : 'Nova Categoria de Vantagem'"
+      [header]="editMode() ? 'Editar Categoria' : 'Nova Categoria'"
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
-      [style]="{ width: '38rem', maxWidth: '95vw' }"
+      [style]="{ width: '32rem', maxWidth: '95vw' }"
     >
       <form [formGroup]="form" (ngSubmit)="save()">
-        <div class="flex flex-column gap-4 p-2">
-
-          <!-- Nome -->
+        <div class="flex flex-column gap-4">
           <div class="flex flex-column gap-2">
-            <label for="nome" class="font-semibold">
-              Nome <span class="text-red-400">*</span>
-            </label>
-            <input
-              pInputText
-              id="nome"
-              formControlName="nome"
-              placeholder="Ex.: Combate, Magia, Social..."
-              maxlength="100"
-            />
-            @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
-              <small class="text-red-400">Nome é obrigatório.</small>
+            <label for="nome" class="font-semibold">Nome <span class="obrigatorio">*</span></label>
+            <input #primeiroCampo pInputText id="nome" formControlName="nome" placeholder="Ex: Combate"
+              maxlength="100" autocomplete="off" />
+            @if (erro('nome', 'o nome'); as mensagem) {
+              <small id="nome-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
-          <!-- Descrição -->
           <div class="flex flex-column gap-2">
-            <label for="descricao" class="font-semibold">Descrição</label>
-            <textarea
-              pTextarea
-              id="descricao"
-              formControlName="descricao"
-              placeholder="Descrição opcional da categoria..."
-              rows="3"
-            ></textarea>
-          </div>
-
-          <!-- Cor -->
-          <div class="flex flex-column gap-2">
-            <label class="font-semibold">Cor da Categoria</label>
+            <label for="cor" class="font-semibold">Cor</label>
             <div class="flex align-items-center gap-3">
-              <p-colorPicker
-                formControlName="cor"
-                [inline]="false"
-                format="hex"
-                (onChange)="onColorChange($event.value)"
-              />
-              <input
-                pInputText
-                [value]="corValue()"
-                (input)="onColorHexInput($any($event.target).value)"
-                placeholder="#6c757d"
-                maxlength="7"
-                class="flex-1"
-              />
+              <p-colorpicker formControlName="cor" format="hex" defaultColor="6c757d" appendTo="body"
+                (onChange)="onColorChange($event.value)" />
+              <input pInputText id="cor" class="flex-1 min-w-0" [value]="form.get('cor')?.value ?? ''"
+                (input)="onColorHexInput($any($event.target).value)" placeholder="Sem cor" maxlength="7"
+                autocapitalize="off" autocomplete="off" spellcheck="false" />
             </div>
             @if (form.get('cor')?.errors?.['pattern']) {
-              <small class="text-red-400">Formato inválido. Use #RRGGBB (ex.: #FF5500).</small>
+              <small class="erro-campo">Use o formato #RRGGBB, como #FF5500.</small>
             }
-            <!-- Preview do chip -->
-            <div class="flex align-items-center gap-2 mt-2">
-              <span
-                class="inline-flex align-items-center gap-2 px-3 py-1 border-round text-sm font-semibold"
-                [style.background-color]="corValue()"
-                [style.color]="getContrastColor(corValue())"
-              >
-                {{ form.get('nome')?.value || 'Preview' }}
+            <div class="flex align-items-center gap-2">
+              <span class="inline-block px-3 py-1 border-round text-sm font-semibold"
+                [style.background-color]="corValue()" [style.color]="getContrastColor(corValue())">
+                {{ form.get('nome')?.value || 'Exemplo' }}
               </span>
-              <small class="text-color-secondary">Preview do chip</small>
+              <small class="text-color-secondary">Como aparece na lista</small>
             </div>
           </div>
 
-          <!-- Ordem de exibição -->
           <div class="flex flex-column gap-2">
-            <label for="ordemExibicao" class="font-semibold">Ordem de Exibição</label>
-            <p-input-number
-              inputId="ordemExibicao"
-              formControlName="ordemExibicao"
-              [showButtons]="true"
-              [min]="0"
-            />
-            <small class="text-color-secondary">Define a posição desta categoria na listagem.</small>
+            <label for="descricao" class="font-semibold">Descrição</label>
+            <textarea pTextarea id="descricao" formControlName="descricao" [rows]="3" [autoResize]="true"
+              placeholder="Opcional"></textarea>
           </div>
 
-        </div>
-
-        <div class="flex justify-content-end gap-2 mt-5 pt-4 border-top-1 surface-border">
-          <p-button
-            label="Cancelar"
-            severity="secondary"
-            [outlined]="true"
-            type="button"
-            (onClick)="closeDrawer()"
-          />
-          <p-button
-            [label]="editMode() ? 'Salvar Alterações' : 'Criar Categoria'"
-            icon="pi pi-check"
-            type="submit"
-          />
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" [editando]="editMode()" />
+          <!-- Enter salva: os botões ficam no rodapé, fora do formulário -->
+          <button type="submit" class="hidden" tabindex="-1" aria-hidden="true"></button>
         </div>
       </form>
+      <ng-template #footer>
+        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
+          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog />
   `,
 })
-export class CategoriaVantagemConfigComponent extends BaseConfigComponent<
+export class CategoriaVantagemConfigComponent extends ConfigSimplesBase<
   CategoriaVantagem,
   CategoriaVantagemConfigService
 > {
   protected service = inject(CategoriaVantagemConfigService);
-  private confirmationService = inject(ConfirmationService);
-  private configStore = inject(ConfigStore);
+  private configApi = inject(ConfigApiService);
 
-  protected drawerVisible = signal(false);
-  protected loading = signal(false);
-  protected searchQuery = signal('');
+  protected override readonly feminino = true;
+  protected override readonly ordemMinima = 0;
 
-  /** Cor selecionada pelo color picker — sincronizada com o formulário */
-  protected corValue = signal<string>('#6c757d');
+  /** Cor do exemplo, acompanhando o seletor e o campo */
+  protected corValue = signal<string>(COR_PADRAO);
+
+  /** categoriaId -> vantagens que a usam; `null` enquanto não carregou, para não mostrar um zero falso */
+  protected vantagensCount = signal<Map<number, number> | null>(null);
 
   readonly columns: ConfigTableColumn[] = [
-    { field: 'nome',          header: 'Nome',          width: '14rem' },
-    { field: 'cor',           header: 'Chip',          width: '12rem' },
-    { field: 'descricao',     header: 'Descrição',     width: '16rem' },
-    { field: 'ordemExibicao', header: 'Ordem',         width: '6rem' },
-    { field: 'vantagensCount', header: 'Vantagens',    width: '8rem' },
+    { field: 'nome', header: 'Nome' },
+    { field: 'quantidade', header: 'Vantagens' },
   ];
 
   protected filteredItems = computed(() => {
     const q = this.searchQuery().toLowerCase().trim();
-    if (!q) return this.items().slice().sort((a, b) => a.ordemExibicao - b.ordemExibicao);
     return this.items()
-      .filter((c) => c.nome.toLowerCase().includes(q))
+      .filter((c) => !q || c.nome.toLowerCase().includes(q))
       .sort((a, b) => a.ordemExibicao - b.ordemExibicao);
   });
 
-  /** Mapa categoriaId -> quantidade de vantagens vinculadas */
-  protected vantagensCount = computed(() => {
-    const mapa = new Map<number, number>();
-    for (const v of this.configStore.vantagens()) {
-      const catId = (v as any).categoriaVantagemId as number | undefined;
-      if (catId) {
-        mapa.set(catId, (mapa.get(catId) ?? 0) + 1);
-      }
-    }
-    return mapa;
-  });
+  protected linhas = computed(() =>
+    this.filteredItems().map((c) => {
+      const mapa = this.vantagensCount();
+      const total = mapa?.get(c.id) ?? 0;
+      return { ...c, quantidade: mapa && (total === 1 ? '1 vantagem' : `${total} vantagens`) };
+    }),
+  );
 
-  protected getEntityName(): string { return 'Categoria de Vantagem'; }
+  protected override dadosDeApoio(jogoId: number) {
+    return this.configApi.listVantagens(jogoId).pipe(
+      tap((vantagens) => {
+        const mapa = new Map<number, number>();
+        for (const { categoriaVantagemId: id } of vantagens) {
+          if (id) mapa.set(id, (mapa.get(id) ?? 0) + 1);
+        }
+        this.vantagensCount.set(mapa);
+      }),
+    );
+  }
+
+  protected override limparDadosDeApoio(): void {
+    this.vantagensCount.set(null);
+  }
+
+  protected getEntityName(): string { return 'Categoria'; }
   protected getEntityNamePlural(): string { return 'Categorias de Vantagem'; }
 
   protected buildForm(): FormGroup {
     return this.fb.group({
-      nome:           ['', [Validators.required, Validators.maxLength(100)]],
-      descricao:      [''],
-      cor:            ['#6c757d', [Validators.pattern(/^#[0-9A-Fa-f]{6}$/)]],
-      ordemExibicao:  [0,  [Validators.min(0)]],
+      nome: [''],
+      descricao: [''],
+      cor: [COR_PADRAO, [Validators.pattern(/^#[0-9A-Fa-f]{6}$/)]],
+      ordemExibicao: [null, [Validators.min(0)]],
     });
   }
 
-  openDrawer(item?: CategoriaVantagem): void {
-    this.openDialog(item);
-    if (item?.cor) {
-      this.corValue.set(item.cor);
-    } else {
-      this.corValue.set('#6c757d');
-    }
-    this.drawerVisible.set(true);
+  protected override validadoresDoNome(item: CategoriaVantagem | undefined): ValidatorFn[] {
+    return [Validators.maxLength(100), this.nomeUnico(item)];
   }
 
-  closeDrawer(): void {
-    this.drawerVisible.set(false);
-    this.closeDialog();
-    this.corValue.set('#6c757d');
+  override openDialog(item?: CategoriaVantagem): void {
+    super.openDialog(item);
+    if (item) this.form.patchValue({ cor: item.cor ?? '', descricao: item.descricao ?? '' });
+    this.corValue.set(item?.cor || COR_PADRAO);
   }
 
-  protected onDrawerVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDrawer();
-  }
-
-  /** Callback do p-colorpicker (retorna hex sem # em alguns modos) */
+  /** O seletor pode devolver o hexadecimal sem "#" */
   protected onColorChange(value: string | object | null | undefined): void {
     if (!value || typeof value !== 'string') return;
-    const normalized = value.startsWith('#') ? value : `#${value}`;
-    this.corValue.set(normalized);
-    this.form.patchValue({ cor: normalized });
+    this.definirCor(value);
   }
 
-  /** Callback do input de hex manual */
   protected onColorHexInput(value: string): void {
-    const normalized = value.startsWith('#') ? value : `#${value}`;
-    this.corValue.set(normalized);
-    this.form.patchValue({ cor: normalized });
+    this.definirCor(value);
+  }
+
+  private definirCor(value: string): void {
+    const cor = !value || value.startsWith('#') ? value : `#${value}`;
+    this.corValue.set(cor || COR_PADRAO);
+    this.form.patchValue({ cor });
   }
 
   /**
@@ -329,45 +244,15 @@ export class CategoriaVantagemConfigComponent extends BaseConfigComponent<
     return luminance > 128 ? '#000' : '#fff';
   }
 
-  override save(): void {
-    if (this.form.invalid) {
-      super.save();
-      return;
+  protected override mensagemDeExclusao(item: CategoriaVantagem | undefined): string {
+    const regra = 'Só é possível excluir categoria sem vantagens.';
+    const mapa = this.vantagensCount();
+    if (!mapa) {
+      return `As vantagens ainda não carregaram, então não dá para saber se alguma usa esta categoria. ${regra}`;
     }
-    const data = this.form.value;
-    const operation$ = this.editMode()
-      ? this.service.updateItem(this.currentEditId()!, data)
-      : this.service.createItem(data);
-
-    this.loading.set(true);
-    operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        const action = this.editMode() ? 'atualizada' : 'criada';
-        this.toastService.success(`Categoria ${action} com sucesso`, 'Sucesso');
-        this.closeDrawer();
-        this.loadData();
-        this.loading.set(false);
-      },
-      error: () => this.loading.set(false),
-    });
-  }
-
-  override confirmDelete(id: number): void {
-    const cat = this.items().find(c => c.id === id);
-    const qtdVantagens = cat ? (this.vantagensCount().get(cat.id) ?? 0) : 0;
-
-    const message = qtdVantagens > 0
-      ? `${qtdVantagens} vantagen(s) perderão a categoria ao excluir. Deseja continuar?`
-      : 'Tem certeza que deseja excluir esta Categoria de Vantagem?';
-
-    this.confirmationService.confirm({
-      message,
-      header: 'Confirmar Exclusão',
-      icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Sim, excluir',
-      rejectLabel: 'Cancelar',
-      acceptButtonProps: { severity: 'danger' },
-      accept: () => this.delete(id),
-    });
+    const total = item ? (mapa.get(item.id) ?? 0) : 0;
+    if (total === 0) return 'Tem certeza que deseja excluir esta Categoria de Vantagem?';
+    const uso = total === 1 ? '1 vantagem usa' : `${total} vantagens usam`;
+    return `${uso} esta categoria. ${regra}`;
   }
 }
