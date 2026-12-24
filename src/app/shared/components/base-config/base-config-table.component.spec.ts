@@ -728,6 +728,36 @@ describe('BaseConfigTableComponent — ajustes do QA no celular', () => {
     expect(rolar).toHaveBeenCalledTimes(1);
   });
 
+  it('R1: se a lista recarrega com esqueleto, rola quando a linha aparece', async () => {
+    const rolar = vi.fn();
+    Element.prototype.scrollIntoView = rolar;
+    const { fixture, comp } = await renderTabela({ items: muitos });
+
+    setSignalInput(comp, 'loading', true);
+    setSignalInput(comp, 'items', [...muitos, { id: 13, nome: 'Novíssimo' }]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(rolar).not.toHaveBeenCalled();
+
+    setSignalInput(comp, 'loading', false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(rolar).toHaveBeenCalledTimes(1);
+  });
+
+  it('R1: não rola na primeira carga nem ao editar', async () => {
+    const rolar = vi.fn();
+    Element.prototype.scrollIntoView = rolar;
+    const { fixture, comp } = await renderTabela({ items: muitos });
+
+    setSignalInput(comp, 'items', muitos.map((m) => ({ ...m, nome: `${m.nome} editado` })));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(rolar).not.toHaveBeenCalled();
+  });
+
   it('R2: o rótulo do cartão não encolhe nem quebra no meio da palavra', () => {
     const css = (BaseConfigTableComponent as any).ɵcmp.styles.join('\n') as string;
     const rotulo = css.match(/td\[data-label\][^{]*::?before\s*\{([^}]*)\}/)![1];
