@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Confirmation, ConfirmationService, MessageService } from 'primeng/api';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { FichaVantagensTabComponent } from './ficha-vantagens-tab.component';
@@ -266,5 +266,23 @@ describe('FichaVantagensTabComponent', () => {
     const { clicar, fichasApi } = await montar({ carga: () => throwError(() => new Error('x')) });
     await clicar('Tentar novamente');
     expect(fichasApi.listVantagens).toHaveBeenCalledTimes(2);
+  });
+
+  it('depois de subir, o botão só libera quando a releitura termina', async () => {
+    const releitura = new Subject<FichaVantagemResponse[]>();
+    let leituras = 0;
+    const { clicar, confirmacoes, atualizar } = await montar({
+      carga: () => (leituras++ === 0 ? of([minha(1, 'Combate Ofensivo')]) : releitura),
+    });
+    await clicar(/Combate Ofensivo/);
+    await clicar('Subir para o nível 2 (2 pts)');
+    confirmacoes[0].accept!();
+    await atualizar();
+    expect(botao('Subir para o nível 2 (2 pts)').disabled).toBe(true);
+
+    releitura.next([minha(1, 'Combate Ofensivo', { nivelAtual: 2 })]);
+    releitura.complete();
+    await atualizar();
+    expect(botao('Subir para o nível 3 (2 pts)').disabled).toBe(false);
   });
 });

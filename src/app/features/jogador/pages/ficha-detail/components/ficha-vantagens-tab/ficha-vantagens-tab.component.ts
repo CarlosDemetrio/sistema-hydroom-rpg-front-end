@@ -577,12 +577,20 @@ export class FichaVantagensTabComponent {
   }
 
   /** Relê sem esqueleto: a lista continua na tela */
-  private reler(): void {
-    this.ler().subscribe({ error: () => this.falhou.set(true) });
+  private reler(depois: () => void = () => undefined): void {
+    this.ler().subscribe({
+      next: () => depois(),
+      error: () => {
+        // O que está aberto ficou velho: fecha em vez de oferecer o custo antigo
+        this.selecionada.set(null);
+        this.falhou.set(true);
+        depois();
+      },
+    });
   }
 
-  private mudou(): void {
-    this.reler();
+  private mudou(depois?: () => void): void {
+    this.reler(depois);
     this.vantagensAlteradas.emit();
   }
 
@@ -654,16 +662,13 @@ export class FichaVantagensTabComponent {
       .aumentarNivelVantagem(this.fichaId(), linha.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
+        // O botão só libera depois da releitura: antes dela o rótulo e o custo são os velhos
         next: () => {
-          this.emAndamento.set(null);
           this.toastService.success(`${linha.nome} subiu de nível.`);
-          this.mudou();
+          this.mudou(() => this.emAndamento.set(null));
         },
-        error: () => {
-          this.emAndamento.set(null);
-          // Recusa: o que a tela mostrava pode estar velho
-          this.reler();
-        },
+        // Recusa: o que a tela mostrava pode estar velho
+        error: () => this.reler(() => this.emAndamento.set(null)),
       });
   }
 
