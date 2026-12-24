@@ -101,10 +101,10 @@ import { DadoProspeccaoConfig } from '@core/models/config.models';
     .dado-ativo {
       border-color: var(--p-primary-color) !important;
       background: color-mix(in srgb, var(--p-primary-color) 10%, transparent) !important;
-      color: var(--p-primary-color);
+      color: var(--app-texto);
 
       span.font-bold {
-        color: var(--p-primary-color);
+        color: var(--app-texto);
       }
     }
 
