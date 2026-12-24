@@ -2,620 +2,394 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
-  OnInit,
   signal,
+  untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { BadgeModule } from 'primeng/badge';
+import { RouterLink } from '@angular/router';
+import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
-import { DividerModule } from 'primeng/divider';
+import { FieldsetModule } from 'primeng/fieldset';
 import { InputNumberModule } from 'primeng/inputnumber';
-import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
-import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
-import { ToastModule } from 'primeng/toast';
-import { TooltipModule } from 'primeng/tooltip';
-import { MessageService } from 'primeng/api';
-import {
-  ProspeccaoUsoResponse,
-  ProspeccaoUsoStatus,
-  ConcederProspeccaoRequest,
-  UsarProspeccaoRequest,
-} from '@core/models/ficha.model';
+import { Observable, Subscription, forkJoin } from 'rxjs';
+
 import { DadoProspeccaoConfig } from '@core/models/config.models';
-import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
+import { ProspeccaoUsoResponse, ProspeccaoUsoStatus } from '@core/models/ficha.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import { AuthService } from '@services/auth.service';
+import { ProspeccaoApiService, ProspeccaoSaldo } from '@core/services/api/prospeccao.api.service';
+import { ToastService } from '@services/toast.service';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+
+const ESTADOS: Record<ProspeccaoUsoStatus, { rotulo: string; cor: 'warn' | 'success' | 'secondary' }> = {
+  PENDENTE: { rotulo: 'Aguardando o Mestre', cor: 'warn' },
+  CONFIRMADO: { rotulo: 'Confirmado', cor: 'success' },
+  REVERTIDO: { rotulo: 'Devolvido', cor: 'secondary' },
+};
 
 /**
- * ProspeccaoComponent — Smart Component
+ * Dados de prospecção, dentro da aba Sessão: quanto há de cada dado, usar, conceder e o
+ * histórico. Lê ao abrir, quando `recarregar` muda e quando o app volta à tela.
  *
- * Exibe e gerencia os dados de prospecção de uma ficha.
- *
- * Fluxo MESTRE:
- * - Conceder dados a uma ficha (dialog com quantidade)
- * - Ver todos os usos (PENDENTES, CONFIRMADOS, REVERTIDOS)
- * - Confirmar ou reverter usos PENDENTES
- *
- * Fluxo JOGADOR:
- * - Ver usos próprios com filtro por status
- * - Usar um dado disponível (requer confirmação)
- *
- * Inputs:
- * - fichaId: ID da ficha
- * - jogoId: ID do jogo (para carregar configs de dados)
- *
- * O componente carrega dados ao inicializar.
+ * Os erros de gravação são avisados pelo interceptor; aqui não se repete o aviso.
  */
 @Component({
   selector: 'app-prospeccao',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [MessageService],
   imports: [
     FormsModule,
-    BadgeModule,
+    RouterLink,
+    AjudaComponent,
     ButtonModule,
-    CardModule,
+    ConfirmDialogModule,
     DialogModule,
-    DividerModule,
+    FieldsetModule,
     InputNumberModule,
-    MessageModule,
     SelectModule,
     SkeletonModule,
-    TableModule,
     TagModule,
-    ToastModule,
-    TooltipModule,
   ],
+  providers: [ConfirmationService],
+  host: {
+    '(window:online)': 'aoMudarRede(true)',
+    '(window:offline)': 'aoMudarRede(false)',
+    '(document:visibilitychange)': 'aoVoltar()',
+  },
   template: `
-    <p-toast key="prospeccao" />
-
-    <!-- Loading -->
-    @if (carregando()) {
-      <div class="flex flex-col gap-3 p-3" aria-busy="true" aria-label="Carregando prospecção">
-        @for (_ of [1, 2, 3]; track $index) {
-          <p-skeleton height="3rem" borderRadius="8px" />
+    <section class="cartao" aria-labelledby="prospeccao-titulo">
+      <div class="flex align-items-center flex-wrap gap-1">
+        <h3 id="prospeccao-titulo" class="titulo">Dados de prospecção</h3>
+        <app-ajuda chave="sessao.prospeccao" />
+        @if (isMestre()) {
+          <button pButton type="button" class="alvo ml-auto" severity="secondary" (click)="abrirConcessao()">
+            <i class="pi pi-plus mr-2" aria-hidden="true"></i>Conceder
+          </button>
         }
       </div>
-    }
 
-    <!-- Conteúdo -->
-    @if (!carregando()) {
-      <div class="flex flex-col gap-4 p-3">
-
-        <!-- Header -->
-        <div class="flex items-center justify-between flex-wrap gap-2">
-          <div class="flex items-center gap-2">
-            <i class="pi pi-dice text-primary" aria-hidden="true"></i>
-            <span class="font-semibold text-lg">Dados de Prospecção</span>
-            @if (totalPendentes() > 0) {
-              <p-badge
-                [value]="totalPendentes()"
-                severity="warn"
-                pTooltip="Usos pendentes de revisão"
-              />
-            }
-          </div>
-
-          <!-- Botão conceder (Mestre only) -->
-          @if (isMestre()) {
-            <p-button
-              label="Conceder Dado"
-              icon="pi pi-plus"
-              size="small"
-              (onClick)="abrirDialogConceder()"
-              aria-label="Conceder dado de prospecção a esta ficha"
-            />
-          }
-        </div>
-
-        <!-- Fluxo JOGADOR: Usar dado disponível -->
-        @if (!isMestre() && dadosDisponiveis().length > 0) {
-          <div class="surface-50 border-round p-3 flex flex-col gap-3">
-            <span class="font-medium text-sm">Usar Dado de Prospecção</span>
-            <div class="flex items-end gap-2 flex-wrap">
-              <div class="flex flex-col gap-1 flex-1 min-w-0" style="min-width: 200px">
-                <label for="dado-select" class="text-sm text-color-secondary">Selecionar dado</label>
-                <p-select
-                  inputId="dado-select"
-                  [options]="dadosDisponiveis()"
-                  optionLabel="nome"
-                  optionValue="id"
-                  [(ngModel)]="dadoSelecionadoId"
-                  placeholder="Escolha um dado..."
-                  class="w-full"
-                  aria-label="Selecionar dado de prospecção para usar"
-                />
-              </div>
-              <p-button
-                label="Usar Dado"
-                icon="pi pi-play"
-                size="small"
-                [disabled]="dadoSelecionadoId() === null || usando()"
-                [loading]="usando()"
-                (onClick)="confirmarUso()"
-                aria-label="Registrar uso do dado selecionado"
-              />
-            </div>
-          </div>
-        }
-
-        <!-- Tabela de usos -->
-        @if (usos().length > 0) {
-          <p-table
-            [value]="usos()"
-            [rows]="10"
-            [paginator]="usos().length > 10"
-            styleClass="p-datatable-sm"
-            aria-label="Histórico de usos de dados de prospecção"
-          >
-            <ng-template #header>
-              <tr>
-                <th scope="col">Dado</th>
-                <th scope="col" class="hidden sm:table-cell">Personagem</th>
-                <th scope="col">Status</th>
-                <th scope="col" class="hidden md:table-cell">Data</th>
-                @if (isMestre()) {
-                  <th scope="col" class="text-right">Ações</th>
-                }
-              </tr>
-            </ng-template>
-
-            <ng-template #body let-uso>
-              <tr [attr.aria-label]="'Uso: ' + uso.dadoNome + ', status ' + uso.status">
-                <td>
-                  <span class="font-medium">{{ uso.dadoNome }}</span>
-                </td>
-                <td class="hidden sm:table-cell text-color-secondary">
-                  {{ uso.personagemNome }}
-                </td>
-                <td>
-                  <p-tag
-                    [value]="labelStatus(uso.status)"
-                    [severity]="severityStatus(uso.status)"
-                    [rounded]="true"
-                  />
-                </td>
-                <td class="hidden md:table-cell text-sm text-color-secondary">
-                  {{ formatarData(uso.criadoEm) }}
-                </td>
-                @if (isMestre()) {
-                  <td class="text-right">
-                    @if (uso.status === 'PENDENTE') {
-                      <div class="flex justify-end gap-1">
-                        <p-button
-                          icon="pi pi-check"
-                          size="small"
-                          severity="success"
-                          text
-                          [loading]="confirmandoId() === uso.usoId"
-                          [disabled]="confirmandoId() !== null || revertendoId() !== null"
-                          (onClick)="confirmarUsoMestre(uso)"
-                          [pTooltip]="'Confirmar uso de ' + uso.dadoNome"
-                          aria-label="Confirmar uso"
-                        />
-                        <p-button
-                          icon="pi pi-undo"
-                          size="small"
-                          severity="warn"
-                          text
-                          [loading]="revertendoId() === uso.usoId"
-                          [disabled]="confirmandoId() !== null || revertendoId() !== null"
-                          (onClick)="reverterUsoMestre(uso)"
-                          [pTooltip]="'Reverter uso de ' + uso.dadoNome"
-                          aria-label="Reverter uso"
-                        />
-                      </div>
-                    }
-                  </td>
-                }
-              </tr>
-            </ng-template>
-
-            <ng-template #emptymessage>
-              <tr>
-                <td [attr.colspan]="isMestre() ? 5 : 4" class="text-center text-color-secondary p-4">
-                  Nenhum uso registrado ainda.
-                </td>
-              </tr>
-            </ng-template>
-          </p-table>
+      @if (saldo() === null) {
+        @if (erro()) {
+          <p class="m-0" role="alert">Não foi possível carregar os dados de prospecção.</p>
+          <button pButton type="button" class="alvo align-self-start" severity="secondary" (click)="carregar()">
+            Tentar novamente
+          </button>
         } @else {
-          <!-- Estado vazio -->
-          <div
-            class="flex flex-col items-center justify-center gap-2 p-6 surface-50 border-round"
-            role="status"
-            aria-label="Nenhum uso registrado"
-          >
-            <i class="pi pi-inbox text-3xl text-color-secondary" aria-hidden="true"></i>
-            <span class="text-color-secondary text-sm">
-              @if (isMestre()) {
-                Nenhum uso registrado. Conceda dados de prospecção para começar.
-              } @else {
-                Nenhum dado de prospecção disponível no momento.
-              }
-            </span>
-          </div>
+          <p-skeleton height="3rem" />
+        }
+      } @else {
+        @if (linhas().length) {
+          <ul class="lista">
+            @for (d of linhas(); track d.dadoProspeccaoConfigId) {
+              <li>
+                <i class="pi pi-box" aria-hidden="true"></i>
+                <span class="nome">
+                  <strong>{{ d.dadoNome }}</strong>
+                  @if (d.dadoNome.toLowerCase() !== 'd' + d.numeroFaces) {
+                    <span class="apoio"> d{{ d.numeroFaces }}</span>
+                  }
+                  <span class="apoio block">{{ d.quantidade }} {{ d.quantidade === 1 ? 'disponível' : 'disponíveis' }}</span>
+                </span>
+                @if (d.quantidade > 0) {
+                  <span class="flex flex-column align-items-end">
+                    <button pButton type="button" class="alvo" [outlined]="true"
+                      [attr.aria-label]="'Usar ' + d.dadoNome" [disabled]="!online() || usando()"
+                      (click)="pedirUso(d)">
+                      Usar
+                    </button>
+                    @if (!online()) {
+                      <small class="apoio">Sem conexão</small>
+                    }
+                  </span>
+                }
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="m-0 apoio">
+            {{ isMestre() ? 'Esta ficha não tem dados. Use "Conceder".' : 'Você não tem dados. O Mestre concede durante a sessão.' }}
+          </p>
         }
 
-      </div>
-    }
+        @if (usos().length) {
+          <p-fieldset [legend]="'Histórico (' + usos().length + ')'" [toggleable]="true"
+            [collapsed]="!historicoAberto()">
+            <ul class="lista">
+              @for (u of usos(); track u.usoId) {
+                <li class="flex-wrap">
+                  <strong>{{ u.dadoNome }}</strong>
+                  <p-tag [value]="estados[u.status].rotulo" [severity]="estados[u.status].cor" />
+                  <span class="apoio">{{ quando(u.criadoEm) }}</span>
+                  @if (isMestre() && u.status === 'PENDENTE') {
+                    <span class="flex gap-2 w-full">
+                      <button pButton type="button" class="alvo" severity="secondary"
+                        [disabled]="resolvendo() !== null" (click)="resolver(u, true)">
+                        Confirmar
+                      </button>
+                      <button pButton type="button" class="alvo" severity="secondary" [outlined]="true"
+                        [disabled]="resolvendo() !== null" (click)="resolver(u, false)">
+                        Reverter
+                      </button>
+                    </span>
+                  }
+                </li>
+              }
+            </ul>
+          </p-fieldset>
+        }
+      }
+    </section>
 
-    <!-- Dialog: Conceder Dado (Mestre) -->
-    <p-dialog
-      header="Conceder Dado de Prospecção"
-      [visible]="showDialogConceder()"
-      (visibleChange)="showDialogConceder.set($event)"
-      [modal]="true"
-      [style]="{ 'min-width': '320px', width: '500px', 'max-width': '95vw' }"
-      [draggable]="false"
-      [resizable]="false"
-      aria-label="Dialog para conceder dado de prospecção"
-    >
-      <div class="flex flex-col gap-3">
-        <p class="text-color-secondary m-0 text-sm">
-          Selecione o dado e a quantidade a conceder para esta ficha.
-        </p>
-
-        <div class="flex flex-col gap-1">
-          <label for="dado-conceder" class="font-medium text-sm">Dado de Prospecção</label>
-          <p-select
-            inputId="dado-conceder"
-            [options]="dadosDisponiveis()"
-            optionLabel="nome"
-            optionValue="id"
-            [(ngModel)]="dadoConcederSelecionadoId"
-            placeholder="Selecione um dado..."
-            class="w-full"
-            [loading]="carregandoConfigs()"
-            aria-label="Selecionar tipo de dado de prospecção para conceder"
-          />
-        </div>
-
-        <div class="flex flex-col gap-1">
-          <label for="quantidade-conceder" class="font-medium text-sm">Quantidade</label>
-          <p-inputnumber
-            inputId="quantidade-conceder"
-            [(ngModel)]="quantidadeConceder"
-            [min]="1"
-            [max]="99"
-            [showButtons]="true"
-            class="w-full"
-            aria-label="Quantidade de dados a conceder (1 a 99)"
-          />
-        </div>
-      </div>
-
-      <ng-template #footer>
-        <p-button
-          label="Cancelar"
-          text
-          (onClick)="fecharDialogConceder()"
-          aria-label="Cancelar concessão"
-        />
-        <p-button
-          label="Conceder"
-          icon="pi pi-check"
-          [disabled]="dadoConcederSelecionadoId() === null"
-          [loading]="concedendo()"
-          (onClick)="executarConceder()"
-          aria-label="Confirmar concessão do dado"
-        />
-      </ng-template>
-    </p-dialog>
-
-    <!-- Dialog: Confirmar Uso (Jogador) -->
-    <p-dialog
-      header="Confirmar Uso de Dado"
-      [visible]="showDialogConfirmacaoUso()"
-      (visibleChange)="showDialogConfirmacaoUso.set($event)"
-      [modal]="true"
-      [style]="{ 'min-width': '320px', width: '440px', 'max-width': '95vw' }"
-      [draggable]="false"
-      [resizable]="false"
-      aria-label="Confirmação de uso de dado de prospecção"
-    >
-      @if (dadoParaUso()) {
-        <div class="flex flex-col gap-3">
-          <div class="flex items-center gap-2 p-3 surface-50 border-round">
-            <i class="pi pi-exclamation-triangle text-yellow-500 text-xl" aria-hidden="true"></i>
-            <div class="flex flex-col gap-1">
-              <span class="font-medium">Usar dado "{{ dadoParaUso()!.nome }}"?</span>
-              <span class="text-sm text-color-secondary">
-                Isso gastará 1 dado de {{ dadoParaUso()!.nome }}. O Mestre precisará confirmar o uso.
-              </span>
+    <p-dialog header="Conceder dado" [visible]="concedendo()" (visibleChange)="concedendo.set($event)"
+      [modal]="true" [draggable]="false" [position]="celular() ? 'bottom' : 'center'"
+      [style]="{ width: celular() ? '100vw' : '28rem', margin: celular() ? '0' : '' }">
+      @if (dadosDoJogo(); as dados) {
+        @if (dados.length) {
+          <div class="flex flex-column gap-3">
+            <div class="flex flex-column gap-1">
+              <label for="prospeccao-dado">Dado</label>
+              <p-select inputId="prospeccao-dado" [options]="dados" optionLabel="nome" optionValue="id"
+                [ngModel]="dadoEscolhido()" (ngModelChange)="dadoEscolhido.set($event)"
+                placeholder="Escolha o dado" appendTo="body" styleClass="w-full campo" />
+            </div>
+            <div class="flex flex-column gap-1">
+              <label for="prospeccao-quantidade">Quantidade</label>
+              <p-inputnumber inputId="prospeccao-quantidade" inputmode="numeric" [min]="1" [max]="99"
+                [useGrouping]="false" [ngModel]="quantidade()" (ngModelChange)="quantidade.set($event)"
+                (onInput)="quantidade.set(comoNumero($event.value))"
+                styleClass="w-full" inputStyleClass="campo w-full" />
             </div>
           </div>
-        </div>
+        } @else {
+          <p class="mt-0">Este jogo não tem dados de prospecção.</p>
+          <a pButton class="alvo" severity="secondary" routerLink="/mestre/config/prospeccao">Cadastrar</a>
+        }
+      } @else {
+        <p-skeleton height="6rem" />
       }
       <ng-template #footer>
-        <p-button
-          label="Cancelar"
-          text
-          (onClick)="showDialogConfirmacaoUso.set(false)"
-          aria-label="Cancelar uso do dado"
-        />
-        <p-button
-          label="Confirmar Uso"
-          icon="pi pi-play"
-          severity="warn"
-          [loading]="usando()"
-          (onClick)="executarUso()"
-          aria-label="Confirmar uso do dado de prospecção"
-        />
+        <button pButton type="button" class="alvo" severity="secondary" [text]="true" (click)="concedendo.set(false)">
+          Cancelar
+        </button>
+        <button pButton type="button" class="alvo" [disabled]="!podeConceder()" (click)="conceder()">
+          {{ 'Conceder ' + (quantidade() ?? '') }}
+        </button>
       </ng-template>
     </p-dialog>
+
+    <p-confirmdialog [style]="{ width: '24rem' }" />
   `,
+  styles: [`
+    :host { display: block; min-width: 0; }
+
+    .cartao {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      padding: 0.75rem;
+      background: var(--app-surface-card);
+      border: 1px solid var(--p-content-border-color);
+      border-radius: var(--p-content-border-radius);
+    }
+
+    .titulo { margin: 0; font-size: 1.125rem; font-weight: 600; }
+    .alvo { min-height: 44px; min-width: 44px; justify-content: center; touch-action: manipulation; }
+    .apoio { color: var(--app-text-secondary); }
+
+    .lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+    .lista li { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+    .lista .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+
+    ::ng-deep input.campo { font-size: 16px; min-height: 44px; }
+    ::ng-deep .p-select.campo { min-height: 44px; align-items: center; }
+    :host ::ng-deep .p-fieldset-toggle-button { min-height: 44px; }
+  `],
 })
-export class ProspeccaoComponent implements OnInit {
-  // ---- Inputs ----
+export class ProspeccaoComponent {
   fichaId = input.required<number>();
   jogoId = input.required<number>();
+  /** Papel no jogo desta ficha, que pode não ser o jogo aberto no topo */
+  isMestre = input<boolean>(false);
+  /** Cada valor novo relê saldo e histórico, sem esqueleto */
+  recarregar = input<number>(0);
 
-  // ---- Services ----
-  private readonly prospeccaoApi = inject(ProspeccaoApiService);
+  private readonly api = inject(ProspeccaoApiService);
   private readonly configApi = inject(ConfigApiService);
-  private readonly authService = inject(AuthService);
-  private readonly messageService = inject(MessageService);
+  private readonly toast = inject(ToastService);
+  private readonly confirmacao = inject(ConfirmationService);
+  private readonly tela = inject(TelaCelular);
 
-  // ---- Auth ----
-  protected isMestre = computed(() => this.authService.isMestre());
+  protected readonly celular = this.tela.celular;
+  protected readonly estados = ESTADOS;
 
-  // ---- Estado de dados ----
-  protected usos = signal<ProspeccaoUsoResponse[]>([]);
-  protected dadosDisponiveis = signal<DadoProspeccaoConfig[]>([]);
+  /** null = ainda não lido; nunca mostrar "não há dados" no lugar do que não carregou */
+  protected readonly saldo = signal<ProspeccaoSaldo[] | null>(null);
+  protected readonly usos = signal<ProspeccaoUsoResponse[]>([]);
+  protected readonly erro = signal(false);
+  protected readonly online = signal(navigator.onLine);
+  protected readonly usando = signal(false);
+  protected readonly resolvendo = signal<number | null>(null);
 
-  // ---- Estado de loading ----
-  protected carregando = signal(true);
-  protected carregandoConfigs = signal(false);
-  protected concedendo = signal(false);
-  protected usando = signal(false);
-  protected confirmandoId = signal<number | null>(null);
-  protected revertendoId = signal<number | null>(null);
+  protected readonly concedendo = signal(false);
+  protected readonly enviandoConcessao = signal(false);
+  protected readonly dadosDoJogo = signal<DadoProspeccaoConfig[] | null>(null);
+  protected readonly dadoEscolhido = signal<number | null>(null);
+  protected readonly quantidade = signal<number | null>(1);
 
-  // ---- Estado de dialogs ----
-  protected showDialogConceder = signal(false);
-  protected showDialogConfirmacaoUso = signal(false);
+  /** O jogador só vê o que tem; o Mestre vê também o que zerou */
+  protected readonly linhas = computed(() =>
+    (this.saldo() ?? []).filter((d) => this.isMestre() || d.quantidade > 0));
 
-  // ---- Estado de formulário ----
-  protected dadoConcederSelecionadoId = signal<number | null>(null);
-  protected quantidadeConceder = signal<number>(1);
-  protected dadoSelecionadoId = signal<number | null>(null);
+  protected readonly historicoAberto = computed(() =>
+    this.isMestre() && this.usos().some((u) => u.status === 'PENDENTE'));
 
-  // ---- Computed ----
-  protected totalPendentes = computed(
-    () => this.usos().filter(u => u.status === 'PENDENTE').length,
-  );
-
-  protected dadoParaUso = computed<DadoProspeccaoConfig | null>(() => {
-    const id = this.dadoSelecionadoId();
-    if (id === null) return null;
-    return this.dadosDisponiveis().find(d => d.id === id) ?? null;
+  protected readonly podeConceder = computed(() => {
+    const quantidade = this.quantidade() ?? 0;
+    return this.dadoEscolhido() !== null && quantidade >= 1 && quantidade <= 99 && !this.enviandoConcessao();
   });
 
-  ngOnInit(): void {
-    this.carregarDados();
-  }
+  private leitura?: Subscription;
+  private fichaNaTela: number | null = null;
+  /** Muda a cada abertura do diálogo: resposta atrasada não mexe no aberto depois */
+  private abertura = 0;
 
-  private carregarDados(): void {
-    this.carregando.set(true);
-    this.prospeccaoApi.listarUsos(this.fichaId()).subscribe({
-      next: (usos) => {
-        this.usos.set(usos);
-        this.carregando.set(false);
-        this.carregarConfigs();
-      },
-      error: () => {
-        this.carregando.set(false);
-        this.messageService.add({
-          key: 'prospeccao',
-          severity: 'error',
-          summary: 'Erro',
-          detail: 'Nao foi possivel carregar os usos de prospecção.',
-        });
-      },
+  constructor() {
+    effect(() => {
+      this.fichaId();
+      this.recarregar();
+      untracked(() => this.carregar());
     });
   }
 
-  private carregarConfigs(): void {
-    this.carregandoConfigs.set(true);
-    this.configApi.listDadosProspeccao(this.jogoId()).subscribe({
-      next: (dados) => {
-        this.dadosDisponiveis.set(dados);
-        this.carregandoConfigs.set(false);
-      },
-      error: () => {
-        this.carregandoConfigs.set(false);
-        // Falha silenciosa — lista de dados fica vazia mas não bloqueia a UI
-      },
-    });
-  }
-
-  // ---- Ações MESTRE ----
-
-  protected abrirDialogConceder(): void {
-    this.dadoConcederSelecionadoId.set(null);
-    this.quantidadeConceder.set(1);
-    this.showDialogConceder.set(true);
-  }
-
-  protected fecharDialogConceder(): void {
-    this.showDialogConceder.set(false);
-  }
-
-  protected executarConceder(): void {
-    const dadoId = this.dadoConcederSelecionadoId();
-    if (dadoId === null || this.concedendo()) return;
-
-    const req: ConcederProspeccaoRequest = {
-      dadoProspeccaoConfigId: dadoId,
-      quantidade: this.quantidadeConceder(),
-    };
-
-    this.concedendo.set(true);
-    this.prospeccaoApi.conceder(this.fichaId(), req).subscribe({
-      next: () => {
-        this.concedendo.set(false);
-        this.showDialogConceder.set(false);
-        this.messageService.add({
-          key: 'prospeccao',
-          severity: 'success',
-          summary: 'Dado concedido',
-          detail: `${req.quantidade} dado(s) concedido(s) com sucesso.`,
-        });
-        // Recarregar usos para refletir estado atualizado
-        this.carregarDados();
-      },
-      error: () => {
-        this.concedendo.set(false);
-        this.messageService.add({
-          key: 'prospeccao',
-          severity: 'error',
-          summary: 'Erro',
-          detail: 'Nao foi possivel conceder o dado de prospecção.',
-        });
-      },
-    });
-  }
-
-  protected confirmarUsoMestre(uso: ProspeccaoUsoResponse): void {
-    if (this.confirmandoId() !== null) return;
-
-    this.confirmandoId.set(uso.usoId);
-    this.prospeccaoApi.confirmar(this.fichaId(), uso.usoId).subscribe({
-      next: (atualizado) => {
-        this.usos.update(lista =>
-          lista.map(u => u.usoId === uso.usoId ? atualizado : u),
-        );
-        this.confirmandoId.set(null);
-        this.messageService.add({
-          key: 'prospeccao',
-          severity: 'success',
-          summary: 'Uso confirmado',
-          detail: `Uso de "${uso.dadoNome}" confirmado com sucesso.`,
-        });
-      },
-      error: () => {
-        this.confirmandoId.set(null);
-        this.messageService.add({
-          key: 'prospeccao',
-          severity: 'error',
-          summary: 'Erro',
-          detail: 'Nao foi possivel confirmar o uso.',
-        });
-      },
-    });
-  }
-
-  protected reverterUsoMestre(uso: ProspeccaoUsoResponse): void {
-    if (this.revertendoId() !== null) return;
-
-    this.revertendoId.set(uso.usoId);
-    this.prospeccaoApi.reverter(this.fichaId(), uso.usoId).subscribe({
-      next: (atualizado) => {
-        this.usos.update(lista =>
-          lista.map(u => u.usoId === uso.usoId ? atualizado : u),
-        );
-        this.revertendoId.set(null);
-        this.messageService.add({
-          key: 'prospeccao',
-          severity: 'success',
-          summary: 'Uso revertido',
-          detail: `Uso de "${uso.dadoNome}" revertido. Quantidade restaurada.`,
-        });
-      },
-      error: () => {
-        this.revertendoId.set(null);
-        this.messageService.add({
-          key: 'prospeccao',
-          severity: 'error',
-          summary: 'Erro',
-          detail: 'Nao foi possivel reverter o uso.',
-        });
-      },
-    });
-  }
-
-  // ---- Ações JOGADOR ----
-
-  protected confirmarUso(): void {
-    if (this.dadoSelecionadoId() === null) return;
-    this.showDialogConfirmacaoUso.set(true);
-  }
-
-  protected executarUso(): void {
-    const dadoId = this.dadoSelecionadoId();
-    if (dadoId === null || this.usando()) return;
-
-    const req: UsarProspeccaoRequest = { dadoProspeccaoConfigId: dadoId };
-
-    this.usando.set(true);
-    this.prospeccaoApi.usar(this.fichaId(), req).subscribe({
-      next: (novoUso) => {
-        this.usos.update(lista => [novoUso, ...lista]);
-        this.usando.set(false);
-        this.showDialogConfirmacaoUso.set(false);
-        this.dadoSelecionadoId.set(null);
-        this.messageService.add({
-          key: 'prospeccao',
-          severity: 'info',
-          summary: 'Dado usado',
-          detail: `Uso registrado com status PENDENTE. O Mestre irá confirmar.`,
-        });
-      },
-      error: () => {
-        this.usando.set(false);
-        this.messageService.add({
-          key: 'prospeccao',
-          severity: 'error',
-          summary: 'Erro',
-          detail: 'Nao foi possivel registrar o uso. Verifique se há dados disponíveis.',
-        });
-      },
-    });
-  }
-
-  // ---- Helpers de template ----
-
-  protected labelStatus(status: ProspeccaoUsoStatus): string {
-    const labels: Record<ProspeccaoUsoStatus, string> = {
-      PENDENTE: 'Pendente',
-      CONFIRMADO: 'Confirmado',
-      REVERTIDO: 'Revertido',
-    };
-    return labels[status] ?? status;
-  }
-
-  protected severityStatus(
-    status: ProspeccaoUsoStatus,
-  ): 'warn' | 'success' | 'secondary' {
-    const severities: Record<ProspeccaoUsoStatus, 'warn' | 'success' | 'secondary'> = {
-      PENDENTE: 'warn',
-      CONFIRMADO: 'success',
-      REVERTIDO: 'secondary',
-    };
-    return severities[status] ?? 'secondary';
-  }
-
-  protected formatarData(isoString: string): string {
-    if (!isoString) return '';
-    try {
-      return new Date(isoString).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return isoString;
+  protected carregar(): void {
+    const fichaId = this.fichaId();
+    if (fichaId !== this.fichaNaTela) {
+      this.fichaNaTela = fichaId;
+      this.saldo.set(null);
+      this.usos.set([]);
+      this.concedendo.set(false);
     }
+    this.erro.set(false);
+    // A leitura anterior é abandonada: resposta atrasada não sobrescreve a nova
+    this.leitura?.unsubscribe();
+    this.leitura = forkJoin({
+      saldo: this.api.listarSaldo(fichaId),
+      usos: this.api.listarUsos(fichaId),
+    }).subscribe({
+      next: ({ saldo, usos }) => {
+        this.saldo.set(saldo);
+        this.usos.set(usos);
+      },
+      error: () => this.erro.set(true),
+    });
+  }
+
+  protected aoMudarRede(online: boolean): void {
+    this.online.set(online);
+    if (online) this.carregar();
+  }
+
+  protected aoVoltar(): void {
+    if (document.visibilityState !== 'hidden') this.carregar();
+  }
+
+  // ---- usar ----
+
+  protected pedirUso(dado: ProspeccaoSaldo): void {
+    const fichaId = this.fichaId();
+    this.confirmacao.confirm({
+      header: 'Usar dado',
+      message: `Usar 1 ${dado.dadoNome}? Só o Mestre pode devolver.`,
+      acceptLabel: 'Usar',
+      rejectLabel: 'Cancelar',
+      rejectButtonStyleClass: 'p-button-text p-button-secondary',
+      accept: () => this.usar(fichaId, dado),
+    });
+  }
+
+  private usar(fichaId: number, dado: ProspeccaoSaldo): void {
+    if (this.usando() || !this.online()) return;
+    this.usando.set(true);
+    // Sem fila: o servidor confere o saldo na hora
+    this.api.usar(fichaId, { dadoProspeccaoConfigId: dado.dadoProspeccaoConfigId }).subscribe({
+      next: () => {
+        this.usando.set(false);
+        this.toast.info(`${dado.dadoNome} usado. Aguardando o Mestre.`);
+        this.carregar();
+      },
+      error: () => {
+        this.usando.set(false);
+        this.carregar();
+      },
+    });
+  }
+
+  // ---- Mestre ----
+
+  protected resolver(uso: ProspeccaoUsoResponse, confirmar: boolean): void {
+    if (this.resolvendo() !== null) return;
+    this.resolvendo.set(uso.usoId);
+    const chamada: Observable<ProspeccaoUsoResponse> = confirmar
+      ? this.api.confirmar(this.fichaId(), uso.usoId)
+      : this.api.reverter(this.fichaId(), uso.usoId);
+    chamada.subscribe({
+      next: () => {
+        this.resolvendo.set(null);
+        this.toast.success(confirmar ? 'Uso confirmado.' : `${uso.dadoNome} devolvido.`);
+        this.carregar();
+      },
+      error: () => {
+        this.resolvendo.set(null);
+        this.carregar();
+      },
+    });
+  }
+
+  protected abrirConcessao(): void {
+    this.dadoEscolhido.set(null);
+    this.quantidade.set(1);
+    this.dadosDoJogo.set(null);
+    this.concedendo.set(true);
+    const abertura = ++this.abertura;
+    this.configApi.listDadosProspeccao(this.jogoId()).subscribe({
+      next: (dados) => abertura === this.abertura && this.dadosDoJogo.set(dados),
+      error: () => abertura === this.abertura && this.concedendo.set(false),
+    });
+  }
+
+  protected conceder(): void {
+    if (!this.podeConceder()) return;
+    const fichaId = this.fichaId();
+    const quantidade = this.quantidade()!;
+    const abertura = this.abertura;
+    this.enviandoConcessao.set(true);
+    this.api.conceder(fichaId, { dadoProspeccaoConfigId: this.dadoEscolhido()!, quantidade }).subscribe({
+      next: () => {
+        this.enviandoConcessao.set(false);
+        this.toast.success(quantidade === 1 ? '1 dado concedido.' : `${quantidade} dados concedidos.`);
+        if (fichaId !== this.fichaId()) return;
+        if (abertura === this.abertura) this.concedendo.set(false);
+        this.carregar();
+      },
+      error: () => this.enviandoConcessao.set(false),
+    });
+  }
+
+  protected comoNumero(valor: unknown): number | null {
+    return Number(valor) || null;
+  }
+
+  protected quando(iso: string): string {
+    const data = new Date(iso);
+    const dia = data.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    return `${dia} ${data.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
   }
 }
