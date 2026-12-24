@@ -12,6 +12,7 @@ import { VersaoNovaService } from '@core/services/versao-nova.service';
 import { Router } from '@angular/router';
 import { Observable, map, timeout } from 'rxjs';
 
+import { membroPerdido, vidaAtualAposGravar } from '@core/calculo/calculo-ficha';
 import { AcaoSessao, AcoesSessaoResposta, Ficha, FichaEstadoCombate, MembroEstado } from '@core/models/ficha.model';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
@@ -132,7 +133,7 @@ export function pedido(a: Acao): Efeito {
 const semEfeito = (e: Efeito) => !e.vida && !e.essencia && !e.membro;
 
 function membroCom(m: MembroEstado, dano: number): MembroEstado {
-  return { ...m, danoRecebido: dano, vidaRestante: Math.max(0, m.vida - dano), perdido: m.vida > 0 && dano >= m.vida };
+  return { ...m, danoRecebido: dano, vidaRestante: Math.max(0, m.vida - dano), perdido: membroPerdido(m.vida, dano) };
 }
 
 /**
@@ -145,7 +146,9 @@ function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao)
 
   const mudarVida = (v: number) => {
     const antes = Math.min(vida, visto.vidaTotal);
-    vida = v ? limitar(antes + v, visto.vidaTotal) : vida;
+    vida = v
+      ? vidaAtualAposGravar({ vidaTotal: visto.vidaTotal, vidaAtual: antes, informada: null, danoNovo: -v })
+      : vida;
     return v ? vida - antes : 0;
   };
   const mudarEssencia = (v: number) => {
