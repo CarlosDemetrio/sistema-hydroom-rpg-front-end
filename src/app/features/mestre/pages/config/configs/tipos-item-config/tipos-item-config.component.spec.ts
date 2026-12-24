@@ -440,4 +440,40 @@ describe('TiposItemConfigComponent', () => {
       expect(comp.filteredItems().length).toBeGreaterThanOrEqual(1);
     });
   });
+
+  describe('FE-11', () => {
+    const comp = async () => {
+      const r = await renderTipos();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return { ...r, c: r.fixture.componentInstance as any };
+    };
+
+    it('FM-07: subcategorias aparecem ao escolher a categoria', async () => {
+      const { c } = await comp();
+      c.openDialog();
+      expect(c.subcategoriaOptions()).toEqual([]);
+
+      c.form.get('categoria').setValue('ARMA');
+      c.onCategoriaChange();
+
+      expect(c.subcategoriaOptions().length).toBeGreaterThan(0);
+    });
+
+    it('FM-07: editar já traz as subcategorias da categoria', async () => {
+      const { c } = await comp();
+      c.openDialog();
+      expect(c.subcategoriaOptions()).toEqual([]);
+
+      c.openDialog(tipoArmaMock);
+
+      expect(c.subcategoriaOptions().map((o: { value: string }) => o.value)).toContain('ESPADA');
+    });
+
+    it('tipo novo já vem com a próxima ordem', async () => {
+      const { c } = await comp();
+      c.openDialog();
+
+      expect(c.form.get('ordemExibicao').value).toBe(3);
+    });
+  });
 });
