@@ -70,7 +70,7 @@ export const LIGHT_THEME = {
   primaryContrast: '#ffffff',
 
   // Background
-  background: `linear-gradient(135deg, ${PRIMARY_COLORS[50]} 0%, ${PRIMARY_COLORS[100]} 50%, ${PRIMARY_COLORS[200]} 100%)`,
+  background: '#ebe8e8',
   backgroundSolid: LIGHT_SURFACE_COLORS[0],
 
   // Text
@@ -86,18 +86,18 @@ export const LIGHT_THEME = {
 
   // Gradients
   gradientPrimary: `linear-gradient(135deg, ${PRIMARY_COLORS[500]} 0%, ${PRIMARY_COLORS[600]} 100%)`,
-  gradientReverse: `linear-gradient(135deg, ${PRIMARY_COLORS[50]} 0%, ${PRIMARY_COLORS[100]} 100%)`,
+  gradientReverse: `linear-gradient(135deg, ${LIGHT_SURFACE_COLORS[100]} 0%, ${LIGHT_SURFACE_COLORS[100]} 100%)`,
 
   // Shadows
-  shadowCard: `0 4px 6px -1px rgba(14, 165, 233, 0.1), 0 2px 4px -2px rgba(14, 165, 233, 0.05)`,
-  shadowHover: `0 20px 25px -5px rgba(14, 165, 233, 0.15), 0 10px 10px -5px rgba(14, 165, 233, 0.08)`,
+  shadowCard: `0 4px 6px -1px rgba(34, 23, 25, 0.08), 0 2px 4px -2px rgba(34, 23, 25, 0.04)`,
+  shadowHover: `0 20px 25px -5px rgba(34, 23, 25, 0.12), 0 10px 10px -5px rgba(34, 23, 25, 0.06)`,
   shadowButton: `0 4px 6px -1px rgba(14, 165, 233, 0.3), 0 2px 4px -2px rgba(14, 165, 233, 0.2)`,
   shadowButtonHover: `0 10px 15px -3px rgba(14, 165, 233, 0.4), 0 4px 6px -4px rgba(14, 165, 233, 0.3)`,
   shadowFocus: `0 0 0 4px rgba(14, 165, 233, 0.2)`,
 
   // Highlight
-  highlight: PRIMARY_COLORS[50],
-  highlightHover: PRIMARY_COLORS[100],
+  highlight: LIGHT_SURFACE_COLORS[100],
+  highlightHover: LIGHT_SURFACE_COLORS[200],
 
   // Scrollbar
   scrollbarTrack: LIGHT_SURFACE_COLORS[100],

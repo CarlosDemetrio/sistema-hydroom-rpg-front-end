@@ -66,8 +66,8 @@ export const CustomPreset = definePreset(Aura, {
           activeColor:   '{sky.900}'
         },
         highlight: {
-          background:      '{sky.50}',
-          focusBackground: '{sky.100}',
+          background:      '{zinc.100}',
+          focusBackground: '{zinc.200}',
           color:           '{sky.700}',
           focusColor:      '{sky.800}'
         },

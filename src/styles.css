@@ -52,7 +52,7 @@
   --app-primary-contrast: #ffffff;
 
   /* ---- Background ---- */
-  --app-bg-gradient: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 50%, #bae6fd 100%);
+  --app-bg-gradient: #ebe8e8;
   --app-bg-solid: #ffffff;
 
   /* ---- Text ---- */
@@ -67,8 +67,8 @@
   --app-surface-border: #e4e4e7;
 
   /* ---- Shadows ---- */
-  --app-shadow-card:         0 4px 6px -1px rgba(14, 165, 233, 0.1), 0 2px 4px -2px rgba(14, 165, 233, 0.05);
-  --app-shadow-hover:        0 20px 25px -5px rgba(14, 165, 233, 0.15), 0 10px 10px -5px rgba(14, 165, 233, 0.08);
+  --app-shadow-card:         0 4px 6px -1px rgba(34, 23, 25, 0.08), 0 2px 4px -2px rgba(34, 23, 25, 0.04);
+  --app-shadow-hover:        0 20px 25px -5px rgba(34, 23, 25, 0.12), 0 10px 10px -5px rgba(34, 23, 25, 0.06);
   --app-shadow-button:       0 4px 6px -1px rgba(14, 165, 233, 0.3), 0 2px 4px -2px rgba(14, 165, 233, 0.2);
   --app-shadow-button-hover: 0 10px 15px -3px rgba(14, 165, 233, 0.4), 0 4px 6px -4px rgba(14, 165, 233, 0.3);
   --app-shadow-focus:        0 0 0 4px rgba(14, 165, 233, 0.2);
@@ -77,7 +77,7 @@
 
   /* ---- Gradients ---- */
   --app-gradient-primary: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
-  --app-gradient-reverse: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  --app-gradient-reverse: linear-gradient(135deg, #f0ecec 0%, #f0ecec 100%);
   --rpg-gradient-amber:   linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
   --rpg-gradient-dark:    linear-gradient(160deg, #0f1625 0%, #161d30 40%, #1e2740 100%);
 
@@ -243,6 +243,15 @@ body {
 
   /* Transição suave para mudanças de tema (light/dark) */
   transition: background 0.3s ease, color 0.3s ease;
+}
+
+/* Botão nativo (linha clicável, cartão) usa a letra do app, não a do navegador.
+   Especificidade zero: a classe de cada tela continua valendo. Os botões do PrimeNG ficam de fora,
+   porque vários não declaram tamanho e mudariam de altura. */
+:where(button:not([class*='p-button'], [class*='p-datepicker'], [class*='p-paginator'], [class*='p-inputnumber'], [class*='p-select'], [class*='p-togglebutton'], [class*='p-tab'], [class*='p-accordion'], [class*='p-dialog'], [class*='p-toast'], [class*='p-step'])) {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
 }
 
 /* ========================================
