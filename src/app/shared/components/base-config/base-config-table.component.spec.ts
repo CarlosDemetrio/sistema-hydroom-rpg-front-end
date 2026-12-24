@@ -12,13 +12,22 @@
  */
 
 import { render } from '@testing-library/angular';
-import { NO_ERRORS_SCHEMA, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
+import {
+  Component,
+  NO_ERRORS_SCHEMA,
+  TemplateRef,
+  ViewChild,
+  signal,
+  ɵSIGNAL as SIGNAL_SYM,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 
 import {
   BaseConfigTableComponent,
   ConfigTableColumn,
 } from './base-config-table.component';
+import { ConfigLoadState } from './config-load-state.service';
 
 // ============================================================
 // Dados de teste
@@ -360,5 +369,129 @@ describe('BaseConfigTableComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       expect((comp as any).emptyColspan()).toBe(5);
     });
+  });
+});
+
+// Em JIT o template do pai não liga inputs de signal; o #customCell é entregue direto
+@Component({
+  template: `
+    <ng-template #molde let-item let-col="col">
+      @if (col.field === 'acumulado') {
+        <b>{{ item.pontos * 10 }}</b>
+      }
+    </ng-template>
+  `,
+})
+class Molde {
+  @ViewChild('molde', { static: true }) molde!: TemplateRef<unknown>;
+}
+
+describe('BaseConfigTableComponent — correções', () => {
+  type Tabela = {
+    handleRowReorder(): void;
+    linhas(): { id: number }[];
+    searchTerm: { set(v: string): void };
+    opcoesDeLinhas(): number[];
+  };
+  const interno = (c: BaseConfigTableComponent) => c as unknown as Tabela;
+
+  it('FM-01: usa a ordem que o p-table já aplicou, sem mexer no array recebido', async () => {
+    const original = [...itensMock];
+    const { comp, onReorderSpy } = await renderTabela({ items: original, canReorder: true });
+    const linhas = interno(comp).linhas();
+
+    // o p-table move o 1º para o fim no próprio array antes de avisar
+    linhas.push(linhas.shift()!);
+    interno(comp).handleRowReorder();
+
+    expect(original.map((i) => i.id)).toEqual([1, 2, 3]);
+    expect(onReorderSpy).toHaveBeenCalledWith([
+      { itemId: 2, novaOrdem: 1 },
+      { itemId: 3, novaOrdem: 2 },
+      { itemId: 1, novaOrdem: 3 },
+    ]);
+  });
+
+  it('FM-02: com busca ativa não há como arrastar nem grava ordem', async () => {
+    const { fixture, comp, onReorderSpy } = await renderTabela({ canReorder: true });
+
+    interno(comp).searchTerm.set('for');
+    fixture.detectChanges();
+    interno(comp).handleRowReorder();
+
+    expect(fixture.nativeElement.querySelector('.rpg-drag-handle')).toBeNull();
+    expect(onReorderSpy).not.toHaveBeenCalled();
+  });
+
+  it('FM-15: o seletor de linhas inclui o valor em uso', async () => {
+    const { fixture, comp } = await renderTabela();
+    setSignalInput(comp, 'rowsPerPage', 15);
+    fixture.detectChanges();
+
+    expect(interno(comp).opcoesDeLinhas()).toEqual([5, 10, 15, 25, 50]);
+  });
+
+  it('QA-08: botões de ícone têm aria-label com o nome do item', async () => {
+    const { fixture } = await renderTabela();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('button[aria-label="Editar Força"]')).not.toBeNull();
+    expect(el.querySelector('button[aria-label="Excluir Força"]')).not.toBeNull();
+  });
+
+  it('FM-13/FM-54: usa #customCell e mantém o padrão onde o template não desenha', async () => {
+    const { fixture, comp } = await renderTabela({
+      items: [{ id: 1, nome: 'Primeiro', pontos: 4 }],
+      columns: [
+        { field: 'nome', header: 'Nome' },
+        { field: 'acumulado', header: 'Acumulado' },
+      ],
+    });
+    const molde = TestBed.createComponent(Molde);
+    molde.detectChanges();
+    (comp as unknown as { customCell: unknown }).customCell = signal(molde.componentInstance.molde);
+    setSignalInput(comp, 'titulo', 'Pontos');
+    fixture.detectChanges();
+    const [nome, acumulado] = Array.from<HTMLElement>(
+      fixture.nativeElement.querySelectorAll('tbody tr td'),
+    );
+    const visivel = (td: HTMLElement) => getComputedStyle(td.querySelector('.celula-padrao')!).display !== 'none';
+
+    expect(acumulado.querySelector('b')?.textContent).toBe('40');
+    expect(visivel(acumulado)).toBe(false);
+    expect(nome.textContent).toContain('Primeiro');
+    expect(visivel(nome)).toBe(true);
+  });
+
+  it('estado vazio diz para que serve a lista', async () => {
+    const { fixture } = await renderTabela({ items: [], subtitulo: 'Usados no cálculo da ficha' });
+    const vazio = fixture.nativeElement.querySelector('.rpg-empty-state');
+
+    expect(vazio.textContent).toContain('Usados no cálculo da ficha');
+  });
+
+  it('busca sem resultado não manda cadastrar', async () => {
+    const { fixture, comp } = await renderTabela({ items: [] });
+    interno(comp).searchTerm.set('xyz');
+    fixture.detectChanges();
+
+    const texto = fixture.nativeElement.querySelector('.rpg-empty-state').textContent;
+    expect(texto).toContain('Nenhum resultado');
+    expect(texto).not.toContain('cadastrado');
+  });
+
+  it('erro de carga mostra "Tentar novamente" no lugar da lista vazia', async () => {
+    const { fixture } = await renderTabela({ items: [] });
+    const repetir = vi.fn();
+    TestBed.inject(ConfigLoadState).falhou(repetir);
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('p-table')).toBeNull();
+    const botao = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tentar novamente'),
+    );
+    botao!.click();
+    expect(repetir).toHaveBeenCalledOnce();
   });
 });
