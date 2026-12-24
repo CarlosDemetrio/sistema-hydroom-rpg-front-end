@@ -494,4 +494,53 @@ describe('BaseConfigTableComponent — correções', () => {
     botao!.click();
     expect(repetir).toHaveBeenCalledOnce();
   });
+
+  it('celular: cada célula leva o nome da coluna para o layout em cartões', async () => {
+    const { fixture } = await renderTabela();
+    const celulas = Array.from<HTMLElement>(
+      fixture.nativeElement.querySelectorAll('tbody tr:first-child td[data-label]'),
+    );
+
+    expect(celulas.map((td) => td.dataset['label'])).toEqual(['Ordem', 'Nome', 'Sigla']);
+  });
+
+  it('MB-61: subir e descer reordenam pelo mesmo evento do arraste', async () => {
+    const { fixture, onReorderSpy } = await renderTabela({ canReorder: true });
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector<HTMLButtonElement>('button[aria-label="Subir Força"]')!.disabled).toBe(true);
+    el.querySelector<HTMLButtonElement>('button[aria-label="Descer Força"]')!.click();
+
+    expect(onReorderSpy).toHaveBeenCalledWith([
+      { itemId: 2, novaOrdem: 1 },
+      { itemId: 1, novaOrdem: 2 },
+      { itemId: 3, novaOrdem: 3 },
+    ]);
+  });
+
+  it('QA-21: vai até a página do item recém-criado e o destaca', async () => {
+    const itens = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, nome: `Item ${i + 1}` }));
+    const { fixture, comp } = await renderTabela({ items: itens });
+
+    setSignalInput(comp, 'items', [...itens, { id: 13, nome: 'Recém-criado' }]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const linha = fixture.nativeElement.querySelector('tbody tr.linha-nova');
+    expect(linha?.textContent).toContain('Recém-criado');
+  });
+
+  it('QA-21: a primeira carga e a volta da busca não mudam de página', async () => {
+    const itens = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, nome: `Item ${i + 1}` }));
+    const { fixture, comp } = await renderTabela({ items: [] });
+    for (const lista of [itens, itens.slice(11), itens]) {
+      setSignalInput(comp, 'items', lista);
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+
+    expect(fixture.nativeElement.querySelector('tbody tr.linha-nova')).toBeNull();
+    expect(fixture.nativeElement.querySelector('tbody').textContent).toContain('Item 1');
+  });
 });
