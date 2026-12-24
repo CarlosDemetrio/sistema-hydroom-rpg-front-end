@@ -955,6 +955,43 @@ app-indisponivel > div {
   margin-right: env(safe-area-inset-right);
 }
 
+/* No celular e no toque, o aviso fica abaixo do cabeçalho (66px) e do X do diálogo (80px) e
+   acima do rodapé do diálogo. !important vence o top inline do PrimeNG.
+   O mais novo aparece em cima, sempre inteiro. O que não cabe é cortado embaixo e aparece
+   quando os de cima somem: com o toque passando para a tela, a pilha não teria como rolar. */
+@media (max-width: 767px), (pointer: coarse) {
+  .p-toast {
+    top: calc(88px + env(safe-area-inset-top)) !important;
+    max-height: calc(100dvh - 88px - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    overflow: hidden;
+  }
+
+  .p-toast > * {
+    flex-shrink: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  /* O toque no aviso contava como "mouse em cima" e parava o tempo dele. Agora ele passa para
+     a tela de baixo; só o X responde. */
+  .p-toast,
+  .p-toast-message {
+    pointer-events: none;
+  }
+
+  .p-toast .p-toast-close-button {
+    pointer-events: auto;
+  }
+}
+
+/* Recebe o foco só por código, quando quem abriu a gaveta sumiu: o contorno cercaria a tela toda */
+main[tabindex='-1']:focus {
+  outline: none;
+}
+
 /* Gaveta: só o lado que encosta na borda da tela (embaixo, em cima e cheia: os dois) */
 .p-drawer:is(.p-drawer-left, .p-drawer-bottom, .p-drawer-top, .p-drawer-full)
   > :is(.p-drawer-header, .p-drawer-content, .p-drawer-footer) {

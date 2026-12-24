@@ -3,7 +3,7 @@ import { HttpClient, HttpContext, provideHttpClient, withInterceptors } from '@a
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { errorInterceptor } from './error.interceptor';
+import { TEMPO_PARA_CORRIGIR, errorInterceptor } from './error.interceptor';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
@@ -135,19 +135,37 @@ describe('errorInterceptor', () => {
         errors: { nome: 'Nome é obrigatório', jogoId: 'Jogo é obrigatório' },
       });
 
-      expect(toastService.error).toHaveBeenCalledExactlyOnceWith('Nome é obrigatório; Jogo é obrigatório');
+      expect(toastService.error).toHaveBeenCalledExactlyOnceWith('Nome é obrigatório; Jogo é obrigatório', 'Erro', TEMPO_PARA_CORRIGIR);
     });
 
     it('não repete a mesma mensagem de campos diferentes', () => {
       responder400({ message: 'Dados inválidos', errors: { a: 'Campo obrigatório', b: 'Campo obrigatório' } });
 
-      expect(toastService.error).toHaveBeenCalledExactlyOnceWith('Campo obrigatório');
+      expect(toastService.error).toHaveBeenCalledExactlyOnceWith('Campo obrigatório', 'Erro', TEMPO_PARA_CORRIGIR);
     });
 
     it.each([{}, null, undefined])('usa a mensagem do corpo quando errors é %s', (errors) => {
       responder400({ message: 'Fórmula inválida', errors });
 
-      expect(toastService.error).toHaveBeenCalledExactlyOnceWith('Fórmula inválida');
+      expect(toastService.error).toHaveBeenCalledExactlyOnceWith('Fórmula inválida', 'Erro', TEMPO_PARA_CORRIGIR);
+    });
+  });
+
+  describe('tempo do aviso', () => {
+    const responder = (metodo: string, status: number) => {
+      http.request(metodo, '/api/v1/jogos').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/jogos').flush({ message: 'Motivo' }, { status, statusText: 'x' });
+    };
+
+    it.each([['POST', 400], ['PUT', 409], ['PATCH', 422], ['DELETE', 409]] as const)(
+      '%s recusado com %s: dá tempo de ler e corrigir', (metodo, status) => {
+        responder(metodo, status);
+        expect(toastService.error).toHaveBeenCalledExactlyOnceWith('Motivo', 'Erro', TEMPO_PARA_CORRIGIR);
+      });
+
+    it.each([['GET', 400], ['POST', 500]] as const)('%s com %s: tempo padrão', (metodo, status) => {
+      responder(metodo, status);
+      expect(toastService.error).toHaveBeenCalledExactlyOnceWith('Motivo');
     });
   });
 

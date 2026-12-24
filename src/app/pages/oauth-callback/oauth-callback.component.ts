@@ -23,17 +23,14 @@ export class OAuthCallbackComponent implements OnInit {
   private toastService = inject(ToastService);
 
   ngOnInit() {
-    const redirectUrl = sessionStorage.getItem('REDIRECT_URL') || '/dashboard';
-    sessionStorage.removeItem('REDIRECT_URL');
-
     this.authService.getUserInfo().pipe(
       retry({
         count: 2,
         delay: (_, retryCount) => timer(retryCount * 300)
       })
     ).subscribe({
-      next: () => {
-        this.router.navigateByUrl(redirectUrl);
+      next: (user) => {
+        this.router.navigateByUrl(this.authService.consumirDestino(user.id) ?? '/dashboard');
       },
       error: () => {
         this.toastService.error('Não foi possível completar o login. Tente novamente.');

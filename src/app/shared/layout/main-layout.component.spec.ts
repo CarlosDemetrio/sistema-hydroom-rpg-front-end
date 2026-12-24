@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { By } from '@angular/platform-browser';
 import { Drawer } from 'primeng/drawer';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MainLayoutComponent } from './main-layout.component';
 import { HeaderComponent } from './header.component';
 import { SidebarComponent } from './sidebar.component';
@@ -60,5 +60,22 @@ describe('MainLayoutComponent', () => {
     harness.detectChanges();
 
     expect(gaveta().visible).toBe(false);
+  });
+
+  describe('girar o tablet', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('passando ao menu fixo com a gaveta aberta, ela fecha de verdade', async () => {
+      const consulta = Object.assign(new EventTarget(), { matches: false });
+      const matchMedia = vi.fn(() => consulta);
+      vi.stubGlobal('matchMedia', matchMedia);
+      const { harness, gaveta } = await abrirMenu();
+      expect(matchMedia).toHaveBeenCalledWith('(min-width: 992px)');
+
+      consulta.dispatchEvent(Object.assign(new Event('change'), { matches: true }));
+      harness.detectChanges();
+
+      expect(gaveta().visible).toBe(false);
+    });
   });
 });

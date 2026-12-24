@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, NavigationSkipped, Router, RouterOutlet } from '@angular/router';
 import { ButtonProps } from 'primeng/types/button';
-import { filter } from 'rxjs';
+import { EMPTY, filter, fromEvent } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { HeaderComponent } from '@shared/layout/header.component';
 import { SidebarComponent } from '@shared/layout/sidebar.component';
@@ -65,6 +65,12 @@ export class MainLayoutComponent {
   protected telaCriadaPara = '';
 
   constructor() {
+    // Do `lg` para cima o menu é fixo e a gaveta some por CSS: aberta, deixaria a máscara presa.
+    const telaLarga = globalThis.matchMedia?.('(min-width: 992px)');
+    (telaLarga ? fromEvent(telaLarga, 'change') : EMPTY)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.menuAberto.set(false));
+
     // NavigationSkipped: tocar no item da tela em que já se está também fecha.
     this.router.events.pipe(
       filter(e => e instanceof NavigationEnd || e instanceof NavigationSkipped),
