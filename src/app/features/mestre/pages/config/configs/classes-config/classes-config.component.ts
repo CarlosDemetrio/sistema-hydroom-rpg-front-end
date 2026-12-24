@@ -33,6 +33,7 @@ import { comSinal, Pendencia, legendaDaSecao, nomes, resumir } from './resumo-co
 import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { ClasseEquipInicialComponent } from './classe-equipamento-inicial/classe-equip-inicial.component';
 import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos-nivel.component';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 @Component({
   selector: 'app-classes-config',
@@ -201,57 +202,59 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
                 </div>
               </div>
             </p-fieldset>
-            <p-fieldset [toggleable]="true" [legend]="legendaAptidoes()" [collapsed]="!aberta('aptidoes')"
-              (collapsedChange)="alternarSecao('aptidoes', !$event)">
-              <div class="flex flex-column gap-3">
-                <div class="flex align-items-center gap-1">
-                  <div class="text-xl font-semibold">Aptidões com bônus de classe</div>
-                  <app-ajuda chave="config.classe.aptidoes" />
-                </div>
+            @if (comAptidoes()) {
+              <p-fieldset [toggleable]="true" [legend]="legendaAptidoes()" [collapsed]="!aberta('aptidoes')"
+                (collapsedChange)="alternarSecao('aptidoes', !$event)">
+                <div class="flex flex-column gap-3">
+                  <div class="flex align-items-center gap-1">
+                    <div class="text-xl font-semibold">Aptidões com bônus de classe</div>
+                    <app-ajuda chave="config.classe.aptidoes" />
+                  </div>
 
-                @for (apt of selectedClasse()?.aptidaoBonus ?? []; track apt.id) {
-                  <div class="flex justify-content-between align-items-center gap-2 p-3 surface-100 border-round">
-                        <div class="flex flex-wrap align-items-center gap-2">
-                          <span class="font-semibold">{{ apt.aptidaoNome }}</span>
-                          <span class="font-semibold text-green-500">+{{ apt.bonus }}</span>
+                  @for (apt of selectedClasse()?.aptidaoBonus ?? []; track apt.id) {
+                    <div class="flex justify-content-between align-items-center gap-2 p-3 surface-100 border-round">
+                          <div class="flex flex-wrap align-items-center gap-2">
+                            <span class="font-semibold">{{ apt.aptidaoNome }}</span>
+                            <span class="font-semibold text-green-500">+{{ apt.bonus }}</span>
+                          </div>
+                          <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger"
+                            [ariaLabel]="'Remover ' + apt.aptidaoNome" (onClick)="removeClasseAptidaoBonus(apt.id)" />
                         </div>
-                        <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger"
-                          [ariaLabel]="'Remover ' + apt.aptidaoNome" (onClick)="removeClasseAptidaoBonus(apt.id)" />
-                      </div>
-                } @empty {
-                  <div class="text-center p-3 text-color-secondary surface-50 border-round">Nenhuma aptidão com bônus. Personagens desta classe não ganham bônus em aptidões.</div>
-                }
+                  } @empty {
+                    <div class="text-center p-3 text-color-secondary surface-50 border-round">Nenhuma aptidão com bônus. Personagens desta classe não ganham bônus em aptidões.</div>
+                  }
 
-                @if (todasAptidoes().length === 0) {
-                  <p-message severity="warn">
-                    <span>
-                      Este jogo ainda não tem aptidões.
-                      <a routerLink="/mestre/config/aptidoes" class="font-semibold">Cadastrar aptidões</a>
-                    </span>
-                  </p-message>
-                } @else if (aptidoesDisponiveis().length === 0) {
-                  <small class="text-color-secondary">Todas as aptidões do jogo já estão nesta classe.</small>
-                }
+                  @if (todasAptidoes().length === 0) {
+                    <p-message severity="warn">
+                      <span>
+                        Este jogo ainda não tem aptidões.
+                        <a routerLink="/mestre/config/aptidoes" class="font-semibold">Cadastrar aptidões</a>
+                      </span>
+                    </p-message>
+                  } @else if (aptidoesDisponiveis().length === 0) {
+                    <small class="text-color-secondary">Todas as aptidões do jogo já estão nesta classe.</small>
+                  }
 
-                <div class="grid m-0">
-                  <div class="col-12 md:col-5 flex flex-column gap-1">
-                    <label for="aptidao-id" class="text-sm font-semibold">Aptidão</label>
-                    <p-select inputId="aptidao-id" [options]="aptidoesDisponiveis()" [(ngModel)]="selectedAptidaoId"
-                      optionLabel="nome" optionValue="id" placeholder="Selecione uma aptidão..."
-                      appendTo="body" class="w-full" emptyMessage="Nenhuma aptidão disponível" />
-                  </div>
-                  <div class="col-12 md:col-4 flex flex-column gap-1">
-                    <label for="aptidao-bonus" class="text-sm font-semibold">Bônus fixo</label>
-                    <p-inputnumber inputId="aptidao-bonus" [(ngModel)]="bonusAptidaoInput"
-                      [min]="0" styleClass="w-full" inputStyleClass="w-full" />
-                  </div>
-                  <div class="col-12 md:col-3 flex align-items-end">
-                    <p-button icon="pi pi-plus" label="Adicionar" styleClass="w-full" class="w-full"
-                      [disabled]="!selectedAptidaoId() || bonusAptidaoInput() === null || bonusAptidaoInput() < 0" (onClick)="addClasseAptidaoBonus()" />
+                  <div class="grid m-0">
+                    <div class="col-12 md:col-5 flex flex-column gap-1">
+                      <label for="aptidao-id" class="text-sm font-semibold">Aptidão</label>
+                      <p-select inputId="aptidao-id" [options]="aptidoesDisponiveis()" [(ngModel)]="selectedAptidaoId"
+                        optionLabel="nome" optionValue="id" placeholder="Selecione uma aptidão..."
+                        appendTo="body" class="w-full" emptyMessage="Nenhuma aptidão disponível" />
+                    </div>
+                    <div class="col-12 md:col-4 flex flex-column gap-1">
+                      <label for="aptidao-bonus" class="text-sm font-semibold">Bônus fixo</label>
+                      <p-inputnumber inputId="aptidao-bonus" [(ngModel)]="bonusAptidaoInput"
+                        [min]="0" styleClass="w-full" inputStyleClass="w-full" />
+                    </div>
+                    <div class="col-12 md:col-3 flex align-items-end">
+                      <p-button icon="pi pi-plus" label="Adicionar" styleClass="w-full" class="w-full"
+                        [disabled]="!selectedAptidaoId() || bonusAptidaoInput() === null || bonusAptidaoInput() < 0" (onClick)="addClasseAptidaoBonus()" />
+                    </div>
                   </div>
                 </div>
-              </div>
-            </p-fieldset>
+              </p-fieldset>
+            }
             <p-fieldset [toggleable]="true" [legend]="legendaPontos()" [collapsed]="!aberta('pontos')"
               (collapsedChange)="alternarSecao('pontos', !$event)">
               <div class="flex align-items-center gap-1">
@@ -378,6 +381,8 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   protected service = inject(ClasseConfigService);
   private confirmationService = inject(ConfirmationService);
   private configApi = inject(ConfigApiService);
+  private partes = inject(PartesJogoService);
+  protected comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.currentGameId()));
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected drawerVisible = signal(false);
@@ -435,7 +440,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
         ...(c.bonusConfig ?? []).map(
           (b) => `${comSinal(b.valorPorNivel)} ${b.bonusNome || '(excluído)'} por nível`,
         ),
-        ...(c.aptidaoBonus ?? []).map((a) => `${comSinal(a.bonus)} ${a.aptidaoNome || '(excluído)'}`),
+        ...((this.comAptidoes() && c.aptidaoBonus) || []).map((a) => `${comSinal(a.bonus)} ${a.aptidaoNome || '(excluído)'}`),
       ]) || 'Sem bônus',
     })),
   );

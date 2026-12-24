@@ -32,6 +32,7 @@ import {
 } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 type Passo = 'atributos' | 'aptidoes' | 'vantagens';
 
@@ -214,6 +215,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
 })
 export class LevelUpDialogComponent implements OnInit {
   private fichasApi = inject(FichasApiService);
+  private readonly partes = inject(PartesJogoService);
   private configApi = inject(ConfigApiService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
@@ -347,8 +349,10 @@ export class LevelUpDialogComponent implements OnInit {
     if (!antes || !depois) return '';
     const partes = [
       `Vida ${antes.vida.vidaTotal} → ${depois.vida.vidaTotal}`,
-      `Essência ${antes.essencia.total} → ${depois.essencia.total}`,
     ];
+    if (antes.essencia && depois.essencia) {
+      partes.push(`Essência ${antes.essencia.total} → ${depois.essencia.total}`);
+    }
     for (const atributo of depois.atributos) {
       const era = antes.atributos.find((a) => a.fichaAtributoId === atributo.fichaAtributoId);
       if (era && era.impeto !== atributo.impeto) {
@@ -438,7 +442,9 @@ export class LevelUpDialogComponent implements OnInit {
             ['aptidoes', resumo.pontosAptidaoDisponiveis !== 0],
             ['vantagens', resumo.pontosVantagemDisponiveis > 0],
           ];
-          this.passos.set(com.filter(([, tem]) => tem || this.npc()).map(([passo]) => passo));
+          const aptidoes = this.partes.ligada('APTIDOES', this.jogoId());
+          this.passos.set(com.filter(([passo, tem]) => (tem || this.npc()) && (aptidoes || passo !== 'aptidoes'))
+            .map(([passo]) => passo));
           this.indice.set(0);
           this.carregando.set(false);
         },

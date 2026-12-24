@@ -23,8 +23,8 @@ export interface FichaItemResponse {
   duracaoAtual: number | null;
   duracaoPadrao: number | null;
   quantidade: number;
-  peso: number;
-  pesoEfetivo: number;
+  peso: number | null;
+  pesoEfetivo: number | null;
   notas: string | null;
   adicionadoPor: string;
   raridadeId: number | null;
@@ -40,8 +40,8 @@ export interface FichaItemResponse {
 export interface FichaInventarioResponse {
   equipados: FichaItemResponse[];
   inventario: FichaItemResponse[];
-  pesoTotal: number;
-  capacidadeCarga: number;
+  pesoTotal: number | null;
+  capacidadeCarga: number | null;
   sobrecarregado: boolean;
 }
 

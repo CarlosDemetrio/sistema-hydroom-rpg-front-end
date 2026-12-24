@@ -53,6 +53,7 @@ import { FichaVantagensTabComponent } from './components/ficha-vantagens-tab/fic
 import { NpcVisibilidadeComponent } from './components/npc-visibilidade/npc-visibilidade.component';
 import { ProspeccaoComponent } from './components/prospeccao/prospeccao.component';
 import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-dialog.component';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 type Aba = 'sessao' | 'ficha' | 'vantagens' | 'mochila' | 'diario';
 
@@ -192,11 +193,13 @@ const SECOES_DO_DIARIO = [
                           [ativa]="abaAtiva() === 'sessao'"
                           (estadoAlterado)="aoMudarEstado()"
                         />
-                        @defer (on immediate) {
-                          <app-prospeccao [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
-                            [isMestre]="isMestre()" [recarregar]="estadoMudou()" />
-                        } @placeholder {
-                          <p-skeleton height="4rem" />
+                        @if (comProspeccao()) {
+                          @defer (on immediate) {
+                            <app-prospeccao [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
+                              [isMestre]="isMestre()" [recarregar]="estadoMudou()" />
+                          } @placeholder {
+                            <p-skeleton height="4rem" />
+                          }
                         }
                       }
                     }
@@ -236,15 +239,17 @@ const SECOES_DO_DIARIO = [
                           [pontosAtributoUsados]="pontosAtributo().usados"
                         />
                       }
-                      @if (loadingAptidoes()) {
-                        <div class="p-3"><p-skeleton height="10rem" /></div>
-                      } @else if (erroAptidoes() && !aptidoes().length) {
-                        <div role="alert" class="p-3">
-                          <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar as aptidões"
-                            description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
-                        </div>
-                      } @else {
-                        <app-ficha-aptidoes-tab [aptidoes]="aptidoes()" />
+                      @if (comAptidoes()) {
+                        @if (loadingAptidoes()) {
+                          <div class="p-3"><p-skeleton height="10rem" /></div>
+                        } @else if (erroAptidoes() && !aptidoes().length) {
+                          <div role="alert" class="p-3">
+                            <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar as aptidões"
+                              description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
+                          </div>
+                        } @else {
+                          <app-ficha-aptidoes-tab [aptidoes]="aptidoes()" />
+                        }
                       }
                     }
                   </ng-template>
@@ -420,7 +425,7 @@ const SECOES_DO_DIARIO = [
     >
       <div class="flex flex-column gap-3">
         <p class="text-color-secondary m-0">
-          Cria uma cópia desta ficha com atributos, aptidões e vantagens. A cópia começa como rascunho.
+          Cria uma cópia desta ficha com atributos{{ comAptidoes() ? ', aptidões' : '' }} e vantagens. A cópia começa como rascunho.
         </p>
         <div class="flex flex-column gap-2">
           <label for="novoNomeDuplicar" class="font-semibold">Nome da nova ficha</label>
@@ -541,6 +546,9 @@ export class FichaDetailComponent implements OnInit {
   protected readonly tela = inject(TelaCelular);
 
   protected readonly abas = ABAS;
+  private readonly partes = inject(PartesJogoService);
+  protected readonly comProspeccao = computed(() => this.partes.ligada('PROSPECCAO', this.ficha()?.jogoId));
+  protected readonly comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.ficha()?.jogoId));
   protected readonly secoesDoDiario = SECOES_DO_DIARIO;
 
   protected fichaId = signal<number | null>(null);
@@ -717,6 +725,8 @@ export class FichaDetailComponent implements OnInit {
         this.loading.set(false);
         if (this.somenteResumo()) return;
         this.configLoader.carregar(ficha.jogoId).subscribe();
+        // As regras são as do jogo da ficha, não as do jogo do topo
+        this.partes.reler(ficha.jogoId);
         const fora = ficha.status === 'RASCUNHO' || ficha.status === 'MORTA' || ficha.status === 'ABANDONADA';
         this.abrirAba(ABAS.find((a) => a.id === abaPedida)?.id ?? (fora ? 'ficha' : 'sessao'));
       },
@@ -889,10 +899,20 @@ export class FichaDetailComponent implements OnInit {
     });
   }
 
+  private textoDoReset(): { header: string; message: string } {
+    const essencia = this.resumo()?.essenciaTotal !== null;
+    const membros = this.partes.ligada('DANO_MEMBRO', this.ficha()?.jogoId);
+    const partes = ['Vida', ...(essencia ? ['essência'] : []), ...(membros ? ['dano dos membros'] : [])];
+    const lista = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} e ${partes.at(-1)}` : partes[0];
+    return {
+      header: essencia ? 'Restaurar vida e essência' : 'Restaurar vida',
+      message: `${lista} ${partes.length > 1 ? 'voltam' : 'volta'} ao total. Não dá para desfazer.`,
+    };
+  }
+
   protected abrirConfirmacaoReset(): void {
     this.confirmationService.confirm({
-      header: 'Restaurar vida e essência',
-      message: 'Vida, essência e dano dos membros voltam ao total. Não dá para desfazer.',
+      ...this.textoDoReset(),
       icon: 'pi pi-refresh',
       acceptButtonProps: { label: 'Restaurar' },
       rejectButtonProps: { label: 'Cancelar', severity: 'secondary', text: true },

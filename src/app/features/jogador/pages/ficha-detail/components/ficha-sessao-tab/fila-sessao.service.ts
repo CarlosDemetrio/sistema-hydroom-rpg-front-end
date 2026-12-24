@@ -149,8 +149,11 @@ function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao)
     return v ? vida - antes : 0;
   };
   const mudarEssencia = (v: number) => {
-    const antes = Math.min(essencia, visto.essenciaTotal);
-    essencia = v ? limitar(antes + v, visto.essenciaTotal) : essencia;
+    const total = visto.essenciaTotal;
+    // Desligada no jogo: o servidor não manda e não aplica
+    if (essencia === null || total === null) return 0;
+    const antes = Math.min(essencia, total);
+    essencia = v ? limitar(antes + v, total) : essencia;
     return v ? essencia - antes : 0;
   };
   /** Devolve quanto o dano do membro mudou, no sinal de `valor` */

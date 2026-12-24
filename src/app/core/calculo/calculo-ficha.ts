@@ -62,8 +62,9 @@ export interface SnapshotFicha {
       perdido?: boolean;
     }[];
   };
-  essencia: { vantagens: number; outros: number; total: number; essenciaAtual?: number };
-  ameaca: { itens: number; titulos: number; renascimentos: number; outros: number; total: number };
+  /** Essência e ameaça vêm `null` quando o Mestre as desligou */
+  essencia: { vantagens: number; outros: number; total: number; essenciaAtual?: number } | null;
+  ameaca: { itens: number; titulos: number; renascimentos: number; outros: number; total: number } | null;
 }
 
 /** O que das regras do jogo os cálculos precisam. As chaves são os ids das configurações. */
@@ -254,11 +255,6 @@ export function aplicarDistribuicao(
     return membro;
   });
 
-  const essenciaNova =
-    base.essencia.total +
-    baseDaEssencia(total(atributos, vidaId), total(atributos, essenciaId)) -
-    baseDaEssencia(total(base.atributos, vidaId), total(base.atributos, essenciaId));
-
   const rascunho = base.rascunho === true;
   const vida = { ...base.vida, vidaTotal: vidaTotalNova, membros };
   if (base.vida.vidaAtual !== undefined) {
@@ -269,14 +265,21 @@ export function aplicarDistribuicao(
       vidaTotalNova,
     );
   }
-  const essencia = { ...base.essencia, total: essenciaNova };
-  if (base.essencia.essenciaAtual !== undefined) {
-    essencia.essenciaAtual = ajustarAtual(
-      rascunho,
-      base.essencia.essenciaAtual,
-      base.essencia.total,
-      essenciaNova,
-    );
+  let essencia = base.essencia;
+  if (base.essencia) {
+    const essenciaNova =
+      base.essencia.total +
+      baseDaEssencia(total(atributos, vidaId), total(atributos, essenciaId)) -
+      baseDaEssencia(total(base.atributos, vidaId), total(base.atributos, essenciaId));
+    essencia = { ...base.essencia, total: essenciaNova };
+    if (base.essencia.essenciaAtual !== undefined) {
+      essencia.essenciaAtual = ajustarAtual(
+        rascunho,
+        base.essencia.essenciaAtual,
+        base.essencia.total,
+        essenciaNova,
+      );
+    }
   }
 
   return { ...base, atributos, aptidoes, bonus, vida, essencia };

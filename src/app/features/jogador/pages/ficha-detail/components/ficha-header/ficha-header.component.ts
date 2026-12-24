@@ -52,8 +52,10 @@ import { EmblemaComponent } from '../../../../../../shared/components/tema/emble
         } @else {
           <p class="grande m-0"><i class="pi pi-heart-fill vida" aria-hidden="true"></i>
             <strong>{{ resumo().vidaAtual }}</strong>&ngsp;<span>Vida, de {{ resumo().vidaTotal }}</span></p>
-          <p class="grande m-0"><i class="pi pi-bolt essencia" aria-hidden="true"></i>
-            <strong>{{ resumo().essenciaAtual }}</strong>&ngsp;<span>Essência, de {{ resumo().essenciaTotal }}</span></p>
+          @if (resumo().essenciaTotal !== null) {
+            <p class="grande m-0"><i class="pi pi-bolt essencia" aria-hidden="true"></i>
+              <strong>{{ resumo().essenciaAtual }}</strong>&ngsp;<span>Essência, de {{ resumo().essenciaTotal }}</span></p>
+          }
         }
         @if (itens().length) {
           <p-button icon="pi pi-ellipsis-v" severity="secondary" [text]="true" [rounded]="true"
@@ -66,8 +68,10 @@ import { EmblemaComponent } from '../../../../../../shared/components/tema/emble
         <button type="button" class="linha-vida" (click)="vidaClick.emit()">
           <span><i class="pi pi-heart-fill vida" aria-hidden="true"></i>
             <strong>{{ resumo().vidaAtual }}</strong> de {{ resumo().vidaTotal }} de Vida</span>
-          <span><i class="pi pi-bolt essencia" aria-hidden="true"></i>
-            <strong>{{ resumo().essenciaAtual }}</strong> de {{ resumo().essenciaTotal }} de Essência</span>
+          @if (resumo().essenciaTotal !== null) {
+            <span><i class="pi pi-bolt essencia" aria-hidden="true"></i>
+              <strong>{{ resumo().essenciaAtual }}</strong> de {{ resumo().essenciaTotal }} de Essência</span>
+          }
         </button>
       }
     </app-faixa>
@@ -170,7 +174,7 @@ export class FichaHeaderComponent {
       { visible: this.podeDuplicar(), label: 'Duplicar', icon: 'pi pi-copy', command: () => this.duplicarClick.emit() },
       { visible: this.podeConcederXp(), label: 'Conceder XP', icon: 'pi pi-plus', command: () => this.concederXpClick.emit() },
       { visible: this.mostrarBotaoVisibilidade(), label: 'Visibilidade do NPC', icon: 'pi pi-eye', command: () => this.visibilidadeClick.emit() },
-      { visible: this.podeResetar(), label: 'Restaurar vida e essência', icon: 'pi pi-refresh', command: () => this.resetarClick.emit() },
+      { visible: this.podeResetar(), label: this.resumo().essenciaTotal === null ? 'Restaurar vida' : 'Restaurar vida e essência', icon: 'pi pi-refresh', command: () => this.resetarClick.emit() },
     ].filter((i) => i.visible);
     const perigo: MenuItem[] = [
       { visible: this.podeMarcar(), label: 'Marcar como morto', icon: 'pi pi-times-circle', command: () => this.marcarClick.emit('MORTA') },

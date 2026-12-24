@@ -48,6 +48,7 @@ import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { EfeitoFormComponent, rotuloTipoEfeito } from './efeito-form/efeito-form.component';
 import { OpcaoQuemPode, QuemPodeComponent } from './quem-pode.component';
 import { mudancasQuemPode, rotuloQuemPode } from './quem-pode';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 interface TipoPreRequisitoOpcao {
   label: string;
@@ -548,6 +549,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   protected service = inject(VantagemConfigService);
   private confirmationService = inject(ConfirmationService);
   private configApi = inject(ConfigApiService);
+  private partes = inject(PartesJogoService);
   private injector = inject(Injector);
   protected carga = inject(ConfigLoadState);
   protected adicionandoRequisito = signal(false);
@@ -594,12 +596,17 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   protected racas            = signal<Raca[]>([]);
   protected classes          = signal<ClassePersonagem[]>([]);
 
-  readonly tiposPreRequisito: TipoPreRequisitoOpcao[] = [
+  private readonly todosPreRequisitos: TipoPreRequisitoOpcao[] = [
     { label: 'Vantagem',  value: 'VANTAGEM'  },
     { label: 'Atributo',  value: 'ATRIBUTO'  },
     { label: 'Nível',     value: 'NIVEL'     },
     { label: 'Aptidão',   value: 'APTIDAO'   },
   ];
+  private readonly preRequisitosDoJogo = computed(() => this.todosPreRequisitos.filter(
+    (t) => t.value !== 'APTIDAO' || this.partes.ligada('APTIDOES', this.currentGameId())));
+  get tiposPreRequisito(): TipoPreRequisitoOpcao[] {
+    return this.preRequisitosDoJogo();
+  }
 
   readonly columns: ConfigTableColumn[] = [
     { field: 'nome',     header: 'Nome' },
@@ -1242,6 +1249,8 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       efeito.valorPorNivel != null ? `${efeito.valorPorNivel} por nível` : '',
       efeito.formula ?? '',
       efeito.descricaoEfeito ?? '',
+      efeito.tipoEfeito === 'BONUS_VIDA_MEMBRO' && !this.partes.ligada('DANO_MEMBRO', this.currentGameId())
+        ? 'sem efeito: dano por membro desligado' : '',
     ].filter(Boolean).join(' · ');
   }
 

@@ -107,10 +107,10 @@ export interface FichaResumo {
   vidaTotal: number;
   /** Vida atual em combate. Igual a vidaTotal quando a ficha está com vida cheia. */
   vidaAtual: number;
-  essenciaTotal: number;
+  essenciaTotal: number | null;
   /** Essência atual (não gasta). Igual a essenciaTotal quando a ficha está com essência cheia. */
-  essenciaAtual: number;
-  ameacaTotal: number;
+  essenciaAtual: number | null;
+  ameacaTotal: number | null;
   /** Pontos de vantagem disponíveis para gastar. Calculado pelo backend (Spec 012/T5). */
   pontosVantagemDisponiveis: number;
   /** Pontos de atributo disponíveis para distribuir. Calculado pelo backend (Spec 012/T5). */
@@ -287,8 +287,8 @@ export interface MembroEstado {
 export interface FichaEstadoCombate {
   vidaAtual: number;
   vidaTotal: number;
-  essenciaAtual: number;
-  essenciaTotal: number;
+  essenciaAtual: number | null;
+  essenciaTotal: number | null;
   membros: MembroEstado[];
   /** Quem pediu pode escrever e a ficha não está morta nem abandonada */
   podeEditar?: boolean;
@@ -395,6 +395,7 @@ export interface FichaPreview {
     vidaTotal: number;
     membros: { fichaVidaMembroId: number; membroConfigId: number; nome: string; vida: number }[];
   };
-  essencia: { vantagens: number; outros: number; total: number };
-  ameaca: { itens: number; titulos: number; renascimentos: number; outros: number; total: number };
+  /** `null` com a parte desligada no jogo */
+  essencia: { vantagens: number; outros: number; total: number } | null;
+  ameaca: { itens: number; titulos: number; renascimentos: number; outros: number; total: number } | null;
 }

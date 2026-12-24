@@ -354,16 +354,18 @@ interface Grupo {
                     [attr.aria-label]="'Vida de ' + ficha.nome"
                   />
                 </div>
-                <div class="medidor">
-                  <span class="block text-sm mb-1"><i class="pi pi-bolt mr-1" aria-hidden="true"></i>Essência {{ resumo.essenciaAtual }}/{{ resumo.essenciaTotal }}</span>
-                  <p-progressbar
-                    [value]="porcentagem(resumo.essenciaAtual, resumo.essenciaTotal)"
-                    [showValue]="false"
-                    color="var(--app-essencia, var(--p-primary-color))"
-                    [style]="{ height: '7px' }"
-                    [attr.aria-label]="'Essência de ' + ficha.nome"
-                  />
-                </div>
+                @if (resumo.essenciaTotal !== null) {
+                  <div class="medidor">
+                    <span class="block text-sm mb-1"><i class="pi pi-bolt mr-1" aria-hidden="true"></i>Essência {{ resumo.essenciaAtual }}/{{ resumo.essenciaTotal }}</span>
+                    <p-progressbar
+                      [value]="porcentagem(resumo.essenciaAtual!, resumo.essenciaTotal)"
+                      [showValue]="false"
+                      color="var(--app-essencia, var(--p-primary-color))"
+                      [style]="{ height: '7px' }"
+                      [attr.aria-label]="'Essência de ' + ficha.nome"
+                    />
+                  </div>
+                }
               </div>
               @if (estado.membros?.length) {
                 <div class="flex flex-wrap gap-2 mt-2">

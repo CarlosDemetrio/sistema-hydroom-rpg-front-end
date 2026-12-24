@@ -143,17 +143,19 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
               }
             </section>
 
-            <section class="cartao" aria-labelledby="sessao-essencia">
-              <ng-container *ngTemplateOutlet="cabecalho; context: {
-                recurso: 'essencia', titulo: 'Essência', atual: e.essenciaAtual, total: e.essenciaTotal,
-                outro: !somenteLeitura() && !celular()
-              }" />
-              <p-progressbar [value]="essenciaPercent()" [showValue]="false" styleClass="barra-essencia"
-                [attr.aria-label]="'Essência: ' + e.essenciaAtual + ' de ' + e.essenciaTotal" />
-              @if (!somenteLeitura()) {
-                <ng-container *ngTemplateOutlet="passos; context: { recurso: 'essencia', nome: 'essência' }" />
-              }
-            </section>
+            @if (temEssencia()) {
+              <section class="cartao" aria-labelledby="sessao-essencia">
+                <ng-container *ngTemplateOutlet="cabecalho; context: {
+                  recurso: 'essencia', titulo: 'Essência', atual: e.essenciaAtual, total: e.essenciaTotal,
+                  outro: !somenteLeitura() && !celular()
+                }" />
+                <p-progressbar [value]="essenciaPercent()" [showValue]="false" styleClass="barra-essencia"
+                  [attr.aria-label]="'Essência: ' + e.essenciaAtual + ' de ' + e.essenciaTotal" />
+                @if (!somenteLeitura()) {
+                  <ng-container *ngTemplateOutlet="passos; context: { recurso: 'essencia', nome: 'essência' }" />
+                }
+              </section>
+            }
 
             @if (!celular()) {
               <div class="linha linha-fixa">
@@ -247,7 +249,9 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
             <div estado class="linha">
               <span class="resumo">
                 <i class="pi pi-heart" aria-hidden="true"></i><span class="so-leitor">Vida</span> {{ e.vidaAtual }}/{{ e.vidaTotal }}
-                <i class="pi pi-bolt ml-2" aria-hidden="true"></i><span class="so-leitor">Essência</span> {{ e.essenciaAtual }}/{{ e.essenciaTotal }}
+                @if (temEssencia()) {
+                  <i class="pi pi-bolt ml-2" aria-hidden="true"></i><span class="so-leitor">Essência</span> {{ e.essenciaAtual }}/{{ e.essenciaTotal }}
+                }
               </span>
               <span class="mensagem" aria-live="polite">{{ aviso() ? '' : textoCurto() }}</span>
               <ng-container *ngTemplateOutlet="acoesDeEstado; context: { curto: true }" />
@@ -515,6 +519,8 @@ export class FichaSessaoTabComponent {
   protected readonly naoSalvas = computed(() => (this.fila()?.naoSalvas() ?? []).map(descreverAcao).join(', '));
   protected readonly recusas = computed(() => (this.fila()?.recusas() ?? []).map((r: Recusa) =>
     r.parcial ? r.motivo : `Não entrou: ${descreverAcao(r.acao)}. ${r.motivo}`));
+  /** O servidor manda nulo com a essência desligada */
+  protected readonly temEssencia = computed(() => this.estado()?.essenciaTotal != null);
   protected readonly usaMembros = computed(() => this.fila()?.regras().usaDanoPorMembro ?? true);
   protected readonly afetaVida = computed(() => this.fila()?.regras().danoMembroAfetaVidaTotal ?? true);
 
@@ -531,7 +537,11 @@ export class FichaSessaoTabComponent {
     const efeito = this.fila()?.proximoDesfazer();
     if (!efeito || this.parado()) return null;
     // Sem dano por membro, o desfazer só devolve o que a tela mostra
-    const visivel = this.usaMembros() ? efeito : { ...efeito, membro: 0 };
+    const visivel = {
+      ...efeito,
+      membro: this.usaMembros() ? efeito.membro : 0,
+      essencia: this.temEssencia() ? efeito.essencia : 0,
+    };
     return visivel.vida || visivel.essencia || visivel.membro ? descrever(visivel) : null;
   });
 
@@ -585,7 +595,7 @@ export class FichaSessaoTabComponent {
     return undefined;
   });
   protected readonly mais = computed<AcaoBarra[]>(() => {
-    const acoes: AcaoBarra[] = [
+    const acoes: AcaoBarra[] = !this.temEssencia() ? [] : [
       { id: 'gastar', rotulo: 'Gastar essência', icone: 'pi pi-minus', desabilitada: this.motivoParado(),
         executar: () => this.abrirDialogo('essencia', 'tirar') },
       { id: 'recuperar', rotulo: 'Recuperar essência', icone: 'pi pi-plus', desabilitada: this.motivoParado(),
@@ -641,6 +651,10 @@ export class FichaSessaoTabComponent {
         this.toast.info(`${quem}: ${mudanca.de} → ${mudanca.para}.`);
         fila.mudancaExterna.set(null);
       });
+    });
+
+    effect(() => {
+      if (!this.temEssencia() && this.dialogo()?.recurso === 'essencia') untracked(() => this.dialogo.set(null));
     });
 
     // Regra desligada com a gaveta aberta: fecha de vez
@@ -773,7 +787,12 @@ export class FichaSessaoTabComponent {
   }
 
   protected pedirRestauracao(): void {
-    const oQue = this.usaMembros() && this.estado()?.membros.length ? 'vida, essência e membros' : 'vida e essência';
+    const partes = [
+      'vida',
+      ...(this.temEssencia() ? ['essência'] : []),
+      ...(this.usaMembros() && this.estado()?.membros.length ? ['membros'] : []),
+    ];
+    const oQue = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} e ${partes.at(-1)}` : partes[0];
     const fila = this.fila();
     this.confirmacao.confirm({
       header: 'Restaurar tudo',

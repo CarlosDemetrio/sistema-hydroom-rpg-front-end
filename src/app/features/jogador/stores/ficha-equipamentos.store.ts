@@ -23,8 +23,9 @@ import {
 interface FichaEquipamentosState {
   equipados: FichaItemResponse[];
   inventario: FichaItemResponse[];
-  pesoTotal: number;
-  capacidadeCarga: number;
+  /** `null` com peso e carga desligados */
+  pesoTotal: number | null;
+  capacidadeCarga: number | null;
   sobrecarregado: boolean;
   loading: boolean;
   erro: string | null;
@@ -99,8 +100,8 @@ export const FichaEquipamentosStore = signalStore(
           patchState(store, {
             equipados: resp.equipados,
             inventario: resp.inventario,
-            pesoTotal: Number(resp.pesoTotal),
-            capacidadeCarga: Number(resp.capacidadeCarga),
+            pesoTotal: resp.pesoTotal === null ? null : Number(resp.pesoTotal),
+            capacidadeCarga: resp.capacidadeCarga === null ? null : Number(resp.capacidadeCarga),
             sobrecarregado: resp.sobrecarregado,
             loading: false,
             erro: null,
