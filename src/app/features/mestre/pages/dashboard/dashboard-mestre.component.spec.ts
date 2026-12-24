@@ -533,6 +533,20 @@ describe('DashboardMestreComponent', () => {
     expect(t.fichasApi.getFichaResumo).not.toHaveBeenCalledWith(1);
   });
 
+  it('XP ao grupo alcança também quem está fora da vista', async () => {
+    const aVista = observador();
+    const t = await montar();
+    aVista('Aria', true);
+    await t.assentar();
+    expect(t.fichasApi.getFichaResumo).not.toHaveBeenCalledWith(2);
+
+    await t.tocar('Dar XP ao grupo');
+    await t.darXp(100);
+
+    expect(t.fichasApi.concederXp.mock.calls).toEqual([[1, 100], [2, 100]]);
+    expect(t.servidor.get(2)!.xp).toBe(1100);
+  });
+
   it('NPC recolhido de novo deixa de ser lido', async () => {
     const r = relogio();
     const t = await montar({ fichas: [ficha(1, 'Aria'), ficha(2, 'Ogro', { isNpc: true, jogadorId: null })] });
