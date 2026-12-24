@@ -43,14 +43,14 @@ import { TooltipModule } from 'primeng/tooltip';
         pTooltip="Voltar"
         tooltipPosition="right"
       />
-      <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-3 flex-1">
+      <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-3 flex-1 min-w-0">
         <div class="flex flex-column gap-1">
-          <h1 class="text-3xl font-bold m-0">{{ title() }}</h1>
+          <h1 class="text-2xl md:text-3xl font-bold m-0">{{ title() }}</h1>
           @if (subtitle()) {
             <p class="text-color-secondary m-0">{{ subtitle() }}</p>
           }
         </div>
-        <div class="flex flex-wrap gap-2">
+        <div class="flex flex-column md:flex-row flex-wrap gap-2 w-full md:w-auto">
           <ng-content select="[acoes]" />
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/angular';
+import { render, screen } from '@testing-library/angular';
 import { NO_ERRORS_SCHEMA, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { Router } from '@angular/router';
 import { Location } from '@angular/common';

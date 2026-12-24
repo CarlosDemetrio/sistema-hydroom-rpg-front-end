@@ -35,7 +35,9 @@ import { ButtonModule } from 'primeng/button';
       </div>
 
       @if (actionLabel()) {
-        <p-button [label]="actionLabel()" (onClick)="action.emit()" />
+        <div class="w-full md:w-auto">
+          <p-button [label]="actionLabel()" [fluid]="true" (onClick)="action.emit()" />
+        </div>
       }
     </div>
   `
