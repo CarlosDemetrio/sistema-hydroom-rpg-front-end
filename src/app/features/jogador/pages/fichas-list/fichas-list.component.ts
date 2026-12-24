@@ -62,11 +62,6 @@ const MINIMO_PARA_BUSCA = 6;
       outline: 2px solid var(--p-primary-color);
     }
 
-    /* O menu vai para o body */
-    ::ng-deep .menu-ficha .p-menu-item-link {
-      min-height: 2.75rem;
-    }
-
     .rodape {
       background: var(--app-bg-solid);
       border-top: 1px solid var(--p-content-border-color);
@@ -217,7 +212,7 @@ const MINIMO_PARA_BUSCA = 6;
                     }
     </ng-template>
 
-    <p-menu #menu styleClass="menu-ficha" [model]="opcoes()" [popup]="true" appendTo="body" />
+    <p-menu #menu [model]="opcoes()" [popup]="true" appendTo="body" />
   `,
 })
 export class FichasListComponent {
