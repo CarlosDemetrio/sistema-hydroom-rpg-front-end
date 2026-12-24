@@ -1,0 +1,76 @@
+import { ChangeDetectionStrategy, Component, EventEmitter, inject, Output } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { DrawerModule } from 'primeng/drawer';
+import { RadioButtonModule } from 'primeng/radiobutton';
+import { SelectButtonModule } from 'primeng/selectbutton';
+
+import { Aparencia, ThemeService } from '@services/theme.service';
+import { TEMAS } from '../../../theme/temas';
+
+/** Claro, escuro ou igual ao aparelho, e o tema. Vale na hora. Gaveta embaixo no celular. */
+@Component({
+  selector: 'app-aparencia',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, DrawerModule, RadioButtonModule, SelectButtonModule],
+  styles: [`
+    .opcoes { --p-togglebutton-content-padding: 0.5rem; }
+    :host ::ng-deep .opcoes .p-togglebutton { min-height: 44px; flex: 1; }
+    .tema { min-height: 56px; }
+  `],
+  template: `
+    <p-drawer
+      [visible]="true"
+      (visibleChange)="$event || fechar.emit()"
+      [position]="celular ? 'bottom' : 'right'"
+      header="Aparência"
+      [style]="celular ? { height: 'auto', maxHeight: '88vh' } : { width: '28rem' }"
+    >
+      <div class="flex flex-column gap-3">
+        <p-selectbutton
+          class="opcoes"
+          [fluid]="true"
+          [options]="aparencias"
+          optionLabel="nome"
+          optionValue="valor"
+          [allowEmpty]="false"
+          aria-label="Claro ou escuro"
+          [ngModel]="tema.aparencia()"
+          (ngModelChange)="tema.escolherAparencia($event)"
+        />
+
+        <fieldset class="border-none p-0 m-0 flex flex-column gap-1">
+          <legend class="font-semibold mb-2 p-0">Tema</legend>
+          @for (opcao of temas; track opcao.id) {
+            <label class="tema flex align-items-center gap-3 cursor-pointer" [for]="'tema-' + opcao.id">
+              <svg width="48" height="48" viewBox="-4 -4 72 72" aria-hidden="true">
+                <rect x="-4" y="-4" width="72" height="72" rx="8" [attr.fill]="opcao.amostra.fundo" />
+                <path [attr.d]="opcao.amostra.forma" [attr.fill]="opcao.amostra.traco" />
+              </svg>
+              <span class="flex-1">{{ opcao.nome }}</span>
+              <p-radiobutton
+                name="tema"
+                [inputId]="'tema-' + opcao.id"
+                [value]="opcao.id"
+                [ngModel]="tema.temaId()"
+                (onClick)="tema.escolherTema(opcao.id)"
+              />
+            </label>
+          }
+        </fieldset>
+      </div>
+    </p-drawer>
+  `,
+})
+export class AparenciaComponent {
+  @Output() fechar = new EventEmitter<void>();
+
+  protected readonly tema = inject(ThemeService);
+  protected readonly temas = TEMAS;
+  protected readonly celular = window.matchMedia?.('(max-width: 767px)').matches ?? false;
+  protected readonly aparencias: { nome: string; valor: Aparencia }[] = [
+    { nome: 'Claro', valor: 'claro' },
+    { nome: 'Escuro', valor: 'escuro' },
+    { nome: 'Aparelho', valor: 'aparelho' },
+  ];
+}

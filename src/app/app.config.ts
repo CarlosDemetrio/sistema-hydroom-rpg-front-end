@@ -6,6 +6,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { providePrimeNG } from 'primeng/config';
 import { Translation } from 'primeng/api';
 import { TEMA_PADRAO } from './theme/temas';
+import { escuroGuardado, ThemeService } from './services/theme.service';
 
 import { routes } from './app.routes';
 import { authInterceptor } from './interceptors/auth.interceptor';
@@ -147,10 +148,9 @@ const TRADUCAO_PRIMENG: Translation = {
   }
 };
 
-// Aplica dark mode por padrão ao inicializar o app (antes da hidratação Angular).
-// O ThemeService pode remover/adicionar 'app-dark' dinamicamente depois.
+// Claro ou escuro já certo antes de o Angular subir; o ThemeService segue daí.
 if (typeof document !== 'undefined') {
-  document.documentElement.classList.add('app-dark');
+  document.documentElement.classList.toggle('app-dark', escuroGuardado());
 }
 
 export const appConfig: ApplicationConfig = {
@@ -183,6 +183,8 @@ export const appConfig: ApplicationConfig = {
       // Sem isto a lista abre dentro do cartão e sai cortada pela borda dele
       overlayAppendTo: 'body'
     }),
+    // Depois do PrimeNG: o tema guardado entra antes da primeira tela, sem piscar o padrão
+    provideAppInitializer(() => inject(ThemeService).iniciar()),
     MessageService
   ]
 };

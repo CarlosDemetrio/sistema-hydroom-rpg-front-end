@@ -1,94 +1,92 @@
-import { Injectable, signal, effect, inject, PLATFORM_ID } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { computed, effect, Injectable, signal } from '@angular/core';
+import { usePreset } from '@primeng/themes';
+
+import { desenhos } from '@shared/components/tema/desenhos';
+import { temaPorId, TemaId } from '../theme/temas';
+
+export type Aparencia = 'claro' | 'escuro' | 'aparelho';
+
+const CHAVE_APARENCIA = 'app-theme';
+const CHAVE_TEMA = 'app-tema';
+const CLASSE_ESCURA = 'app-dark';
+
+/** Os valores já guardados ("dark" e "light") continuam valendo; sem nada, o app é escuro. */
+const GUARDADO: Record<Aparencia, string> = { claro: 'light', escuro: 'dark', aparelho: 'system' };
+
+function aparelhoEscuro(): boolean {
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true;
+}
+
+export function aparenciaGuardada(): Aparencia {
+  const valor = localStorage.getItem(CHAVE_APARENCIA);
+  return valor === 'light' ? 'claro' : valor === 'system' ? 'aparelho' : 'escuro';
+}
+
+export function escuroGuardado(): boolean {
+  const aparencia = aparenciaGuardada();
+  return aparencia === 'aparelho' ? aparelhoEscuro() : aparencia === 'escuro';
+}
 
 /**
- * Service para gerenciar o tema da aplicação (light/dark mode)
- *
- * Features:
- * - Detecta preferência do sistema (prefers-color-scheme)
- * - Persiste preferência do usuário no localStorage
- * - Aplica classe 'app-dark' no elemento html
- * - Signal reativo para componentes
+ * Duas escolhas separadas, guardadas no aparelho: a aparência (claro, escuro ou igual ao
+ * aparelho) e o tema.
  */
-@Injectable({
-  providedIn: 'root'
-})
+@Injectable({ providedIn: 'root' })
 export class ThemeService {
-  private platformId = inject(PLATFORM_ID);
-  private readonly THEME_KEY = 'app-theme';
-  private readonly DARK_CLASS = 'app-dark';
+  readonly aparencia = signal<Aparencia>(aparenciaGuardada());
+  readonly temaId = signal<TemaId>('escama');
 
-  // Signal para o estado do dark mode
-  isDarkMode = signal<boolean>(false);
+  private readonly doAparelho = signal(aparelhoEscuro());
+  readonly isDarkMode = computed(() =>
+    this.aparencia() === 'aparelho' ? this.doAparelho() : this.aparencia() === 'escuro');
+
+  private pedido = 0;
 
   constructor() {
-    // Só executa no browser (não no SSR)
-    if (isPlatformBrowser(this.platformId)) {
-      this.initializeTheme();
+    window.matchMedia?.('(prefers-color-scheme: dark)')
+      .addEventListener?.('change', (e) => this.doAparelho.set(e.matches));
 
-      // Effect para aplicar/remover classe quando o signal mudar
-      effect(() => {
-        const isDark = this.isDarkMode();
-        this.applyTheme(isDark);
-      });
-    }
+    effect(() => {
+      const escuro = this.isDarkMode();
+      document.documentElement.classList.toggle(CLASSE_ESCURA, escuro);
+      const { fundo } = temaPorId(this.temaId());
+      document.querySelectorAll('meta[name="theme-color"]')
+        .forEach((meta) => meta.setAttribute('content', escuro ? fundo.escuro : fundo.claro));
+    });
   }
 
-  /**
-   * Inicializa o tema baseado em:
-   * 1. Preferência salva no localStorage
-   * 2. Dark mode como padrão do app (identidade Klayrah RPG)
-   */
-  private initializeTheme(): void {
-    const savedTheme = localStorage.getItem(this.THEME_KEY);
-
-    if (savedTheme !== null) {
-      // Usa preferência salva
-      this.isDarkMode.set(savedTheme === 'dark');
-    } else {
-      // Dark mode é o padrão do app (sem preferência salva)
-      this.isDarkMode.set(true);
-    }
-
-    // Escuta mudanças na preferência do sistema (respeitado apenas quando há preferência salva como 'system')
-    // O padrão do app é dark; usuário pode alternar manualmente via ThemeToggle.
+  /** Aplica o tema guardado antes de a primeira tela ser desenhada. */
+  async iniciar(): Promise<void> {
+    const guardado = temaPorId(localStorage.getItem(CHAVE_TEMA)).id;
+    if (guardado !== this.temaId()) await this.aplicar(guardado);
   }
 
-  /**
-   * Aplica o tema adicionando/removendo a classe no elemento html
-   */
-  private applyTheme(isDark: boolean): void {
-    const htmlElement = document.documentElement;
-
-    if (isDark) {
-      htmlElement.classList.add(this.DARK_CLASS);
-    } else {
-      htmlElement.classList.remove(this.DARK_CLASS);
-    }
-
-    // Salva preferência
-    localStorage.setItem(this.THEME_KEY, isDark ? 'dark' : 'light');
+  async escolherTema(id: TemaId): Promise<void> {
+    if (await this.aplicar(id)) localStorage.setItem(CHAVE_TEMA, id);
   }
 
-  /**
-   * Alterna entre light e dark mode
-   */
+  escolherAparencia(aparencia: Aparencia): void {
+    this.doAparelho.set(aparelhoEscuro());
+    this.aparencia.set(aparencia);
+    localStorage.setItem(CHAVE_APARENCIA, GUARDADO[aparencia]);
+  }
+
   toggleTheme(): void {
-    this.isDarkMode.update(current => !current);
+    this.escolherAparencia(this.isDarkMode() ? 'claro' : 'escuro');
   }
 
-  /**
-   * Define o tema explicitamente
-   */
-  setTheme(isDark: boolean): void {
-    this.isDarkMode.set(isDark);
-  }
-
-  /**
-   * Reseta para o padrão do app (dark mode)
-   */
-  resetToDefault(): void {
-    localStorage.removeItem(this.THEME_KEY);
-    this.isDarkMode.set(true);
+  /** Sem rede para baixar o tema, fica o que está na tela. */
+  private async aplicar(id: TemaId): Promise<boolean> {
+    const pedido = ++this.pedido;
+    try {
+      const tema = await temaPorId(id).carregar();
+      if (pedido !== this.pedido) return false;
+      usePreset(tema.preset);
+      desenhos.set(tema.desenhos);
+      this.temaId.set(id);
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
