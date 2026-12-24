@@ -13,6 +13,7 @@ import { AuthService } from '@services/auth.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
+import { GuiaService } from '@shared/ajuda/guia.service';
 import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-toggle.component';
 
 /**
@@ -177,6 +178,7 @@ export class HeaderComponent implements OnInit {
   private readonly jogoService = inject(JogoBusinessService);
   private readonly themeService = inject(ThemeService);
   private readonly router = inject(Router);
+  private readonly guia = inject(GuiaService);
 
   readonly mostrarMenu = input(true);
   readonly menuToggle = output<void>();
@@ -213,6 +215,11 @@ export class HeaderComponent implements OnInit {
     ] : []),
     { separator: true },
     {
+      label: 'Primeiros passos',
+      icon: 'pi pi-question-circle',
+      command: () => this.abrirGuia()
+    },
+    {
       label: 'Sair',
       icon: 'pi pi-sign-out',
       command: () => this.logout()
@@ -248,6 +255,12 @@ export class HeaderComponent implements OnInit {
 
   navigateToProfile() {
     this.router.navigate(['/profile']);
+  }
+
+  /** O diálogo mora na home. Abre antes de navegar, para ela não seguir direto ao painel. */
+  private abrirGuia() {
+    this.guia.abrir(this.contextService.ehMestreAtivo() ? 'mestre' : 'jogador');
+    this.router.navigate(['/dashboard']);
   }
 
   login() {

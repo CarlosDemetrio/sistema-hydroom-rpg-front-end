@@ -1,4 +1,5 @@
 import { Injectable, computed, signal } from '@angular/core';
+import { Subject } from 'rxjs';
 
 /** O que a tela carrega: a lista principal e os dados de apoio dos formulários */
 export type ParteDaCarga = 'itens' | 'apoio';
@@ -15,8 +16,35 @@ export class ConfigLoadState {
   private readonly falhas = signal<Partial<Record<ParteDaCarga, () => void>>>({});
 
   readonly erro = computed(() => Object.keys(this.falhas()).length > 0);
+  /** A lista não veio: a tabela não pode aparecer */
+  readonly erroItens = computed(() => !!this.falhas().itens);
+  /** Só os dados dos formulários falharam: a lista continua valendo */
+  readonly erroApoio = computed(() => !!this.falhas().apoio);
   /** Só a lista principal troca a tabela por esqueleto */
   readonly carregando = signal(false);
+
+  private readonly pendentes = new Map<number, number>();
+  private readonly comFalha = new Set<number>();
+  /** Jogo cuja ordem o servidor recusou */
+  readonly recusas$ = new Subject<number>();
+  /** Muda quando a tabela deve largar a ordem feita na tela */
+  readonly ordensDescartadas = signal(0);
+
+  reordenacaoIniciou(jogoId: number): void {
+    this.pendentes.set(jogoId, (this.pendentes.get(jogoId) ?? 0) + 1);
+  }
+
+  /** Só avisa quando não resta pedido em voo: antes disso o servidor ainda pode mudar */
+  reordenacaoTerminou(jogoId: number, falhou: boolean): void {
+    const restam = (this.pendentes.get(jogoId) ?? 1) - 1;
+    this.pendentes.set(jogoId, restam);
+    if (falhou) this.comFalha.add(jogoId);
+    if (restam === 0 && this.comFalha.delete(jogoId)) this.recusas$.next(jogoId);
+  }
+
+  descartarOrdem(): void {
+    this.ordensDescartadas.update((n) => n + 1);
+  }
 
   iniciou(parte: ParteDaCarga = 'itens'): void {
     this.esquecer(parte);

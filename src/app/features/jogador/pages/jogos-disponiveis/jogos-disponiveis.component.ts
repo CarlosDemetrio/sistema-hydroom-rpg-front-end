@@ -1,309 +1,476 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  ElementRef,
+  OnInit,
+  afterRenderEffect,
   computed,
   inject,
-  OnInit,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { BadgeModule } from 'primeng/badge';
+import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
-import { MessageModule } from 'primeng/message';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { InputTextModule } from 'primeng/inputtext';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
-import { TooltipModule } from 'primeng/tooltip';
+import { Subscription, forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
+
 import { JogosApiService } from '@core/services/api/jogos-api.service';
-import { CurrentGameService } from '@core/services/current-game.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
+import { CurrentGameService } from '@core/services/current-game.service';
 import { JogoResumo } from '@core/models/jogo.model';
 import { StatusParticipante } from '@core/models/participante.model';
 import { ToastService } from '@services/toast.service';
+import { AjudaComponent } from '../../../../shared/ajuda';
+import { JogoPublico, JogosPublicosService } from './jogos-publicos.service';
+
+/** Com mais jogos abertos que isto, aparece a busca. */
+const MINIMO_PARA_BUSCA = 8;
 
 @Component({
   selector: 'app-jogos-disponiveis',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    BadgeModule,
+    AjudaComponent,
     ButtonModule,
-    CardModule,
-    MessageModule,
+    ConfirmDialogModule,
+    InputTextModule,
+    NgTemplateOutlet,
     SkeletonModule,
     TagModule,
-    TooltipModule,
   ],
+  providers: [ConfirmationService],
+  host: {
+    // Quem espera a aprovação volta ao aplicativo e já vê a resposta
+    '(window:focus)': 'carregar()',
+    '(window:online)': 'online.set(true); carregar()',
+    '(window:offline)': 'online.set(false)',
+  },
+  styles: `
+    .linha {
+      min-height: 56px;
+      border-bottom: 1px solid var(--p-content-border-color);
+    }
+
+    .nome {
+      overflow-wrap: anywhere;
+    }
+
+    .apoio {
+      color: var(--p-text-muted-color);
+    }
+  `,
   template: `
-    <div class="p-4">
-      <!-- Header -->
-      <div class="flex items-center justify-between mb-4">
-        <div>
-          <h1 class="text-2xl font-bold m-0">Jogos Disponíveis</h1>
-          <p class="text-color-secondary m-0 mt-1">Seus jogos e solicitações de participação</p>
+    <div class="p-3 md:p-4">
+      <div class="flex align-items-center justify-content-between gap-2 mb-3">
+        <div class="flex align-items-center gap-1">
+          <h1 class="text-2xl font-bold m-0">Jogos</h1>
+          <app-ajuda chave="jogador.jogos" />
         </div>
         <p-button
-          label="Atualizar"
           icon="pi pi-refresh"
-          outlined
-          size="small"
-          [loading]="loading()"
+          ariaLabel="Atualizar"
+          [rounded]="true"
+          [text]="true"
+          [style]="{ 'min-width': '2.75rem', 'min-height': '2.75rem' }"
+          [loading]="atualizando()"
+          [disabled]="!online()"
           (onClick)="carregar()"
         />
       </div>
 
-      <!-- Loading skeletons -->
-      @if (loading()) {
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          @for (_ of [1,2,3,4,5,6]; track $index) {
-            <p-card>
-              <div class="flex flex-col gap-3">
-                <p-skeleton width="70%" height="1.25rem" />
-                <p-skeleton width="50%" height="1rem" />
-                <div class="flex justify-between items-center mt-2">
-                  <p-skeleton width="80px" height="1.75rem" borderRadius="16px" />
-                  <p-skeleton width="100px" height="2rem" borderRadius="6px" />
-                </div>
-              </div>
-            </p-card>
+      @if (!online()) {
+        <p class="apoio mt-0" role="status"><i class="pi pi-wifi mr-2" aria-hidden="true"></i>Sem conexão</p>
+      }
+
+      @if (carregando()) {
+        <div class="flex flex-column gap-3" aria-busy="true">
+          @for (item of [1, 2, 3]; track item) {
+            <p-skeleton height="4.5rem" />
           }
         </div>
-      }
-
-      <!-- Error state -->
-      @if (!loading() && erro()) {
-        <p-message severity="error" [text]="erro()!" class="w-full mb-4" />
-        <div class="text-center">
-          <p-button label="Tentar novamente" icon="pi pi-refresh" outlined (onClick)="carregar()" />
+      } @else if (erro()) {
+        <div class="flex flex-column align-items-center text-center gap-3 py-5">
+          <p class="m-0">Não foi possível carregar os jogos.</p>
+          <p-button label="Tentar novamente" icon="pi pi-refresh" [style]="toque" (onClick)="carregar()" />
         </div>
-      }
+      } @else {
+        <div class="grid">
+          <section class="col-12 lg:col-6" aria-labelledby="meus-jogos">
+            <h2 id="meus-jogos" class="text-sm font-semibold uppercase apoio m-0">Meus jogos</h2>
 
-      <!-- Empty state -->
-      @if (!loading() && !erro() && jogos().length === 0) {
-        <div class="flex flex-col items-center justify-center py-16 gap-4">
-          <i class="pi pi-search" style="font-size: 4rem; color: var(--text-color-secondary)"></i>
-          <h3 class="text-xl font-semibold m-0">Nenhum jogo encontrado</h3>
-          <p class="text-color-secondary text-center m-0 max-w-md">
-            Você ainda não está em nenhum jogo. Peça ao Mestre para te adicionar ou aguarde um convite.
-          </p>
-        </div>
-      }
+            @if (jogos().length === 0) {
+              <p>Você ainda não participa de nenhum jogo.</p>
+            }
 
-      <!-- Jogos grid -->
-      @if (!loading() && !erro() && jogos().length > 0) {
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          @for (jogo of jogos(); track jogo.id) {
-            <p-card [style]="{'height': '100%'}">
-              <div class="flex flex-col gap-3 h-full">
-                <!-- Nome e ativo -->
-                <div class="flex items-start justify-between gap-2">
-                  <h3 class="text-lg font-semibold m-0 line-clamp-2">{{ jogo.nome }}</h3>
-                  @if (!jogo.ativo) {
-                    <p-tag severity="secondary" value="Inativo" />
-                  }
-                </div>
+            <ul class="list-none p-0 m-0">
+              @for (jogo of jogos(); track jogo.id) {
+                <li class="linha flex flex-column gap-2 py-3" tabindex="-1" [id]="'meu-jogo-' + jogo.id">
+                  <div class="flex align-items-start justify-content-between flex-wrap gap-2">
+                    <div class="flex-1 min-w-0">
+                      <h3 class="nome text-lg font-semibold line-height-2 m-0">{{ jogo.nome }}</h3>
+                      <p class="apoio text-sm mt-1 mb-0">{{ resumo(jogo.id, jogo.totalParticipantes) }}</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                      @if (!jogo.ativo) {
+                        <p-tag severity="secondary" value="Inativo" />
+                      }
+                      @if (jogo.meuRole === 'MESTRE') {
+                        <p-tag severity="info" icon="pi pi-crown" value="Mestre" />
+                      }
+                      @if (jogandoAqui(jogo)) {
+                        <p-tag severity="success" icon="pi pi-check" value="Jogando aqui" />
+                      }
+                    </div>
+                  </div>
 
-                <!-- Descrição -->
-                @if (jogo.descricao) {
-                  <p class="text-color-secondary text-sm m-0 line-clamp-2">{{ jogo.descricao }}</p>
-                }
-
-                <!-- Participantes -->
-                <div class="flex items-center gap-1 text-sm text-color-secondary">
-                  <i class="pi pi-users"></i>
-                  <span>{{ jogo.totalParticipantes }} participante{{ jogo.totalParticipantes !== 1 ? 's' : '' }}</span>
-                </div>
-
-                <!-- Spacer -->
-                <div class="flex-1"></div>
-
-                <!-- Ações -->
-                <div class="flex items-center justify-between mt-2 pt-3 border-t border-surface-200">
-                  <!-- Badge de status de participação -->
-                  @if (jogo.meuRole === 'JOGADOR') {
-                    @switch (getMeuStatus(jogo.id)) {
-                      @case ('PENDENTE') {
-                        <p-tag severity="warn" icon="pi pi-clock" value="Aguardando aprovação"
-                          [pTooltip]="'Sua solicitação está aguardando o Mestre'" />
+                  @if (jogo.meuRole === 'MESTRE') {
+                    <div class="flex flex-column sm:flex-row justify-content-end gap-2">
+                      <p-button
+                        label="Gerenciar"
+                        icon="pi pi-cog"
+                        class="block"
+                        [style]="toque"
+                        [outlined]="true"
+                        [fluid]="true"
+                        (onClick)="irParaJogo(jogo)"
+                      />
+                    </div>
+                  } @else if (falhou(jogo.id)) {
+                    <div class="flex flex-column sm:flex-row sm:align-items-center justify-content-between gap-2">
+                      <span class="apoio">Não deu para ver sua situação.</span>
+                      <p-button
+                        label="Tentar de novo"
+                        [style]="toque"
+                        class="block"
+                        [outlined]="true"
+                        [fluid]="true"
+                        (onClick)="consultarStatus(jogo.id)"
+                      />
+                    </div>
+                  } @else {
+                    @switch (statusDe(jogo.id)) {
+                      @case (undefined) {
+                        <p-skeleton height="2.75rem" />
                       }
                       @case ('APROVADO') {
-                        @if (jogoAtivo()?.id === jogo.id) {
-                          <p-tag severity="success" icon="pi pi-check" value="Jogo atual" />
-                        } @else {
-                          <p-tag severity="success" icon="pi pi-check" value="Aprovado" />
+                        @if (jogo.ativo) {
+                          <div class="flex flex-column sm:flex-row justify-content-end gap-2">
+                            <p-button
+                              label="Entrar"
+                              icon="pi pi-play"
+                              class="block"
+                              [style]="toque"
+                              [fluid]="true"
+                              (onClick)="selecionarJogo(jogo)"
+                            />
+                          </div>
                         }
                       }
-                      @case ('REJEITADO') {
-                        <p-tag severity="danger" icon="pi pi-times" value="Solicitação rejeitada"
-                          [pTooltip]="'Você pode re-solicitar entrada'" />
+                      @case ('PENDENTE') {
+                        <ng-container *ngTemplateOutlet="aguardando; context: { id: jogo.id }" />
                       }
                       @case ('BANIDO') {
-                        <p-tag severity="secondary" icon="pi pi-ban" value="Banido"
-                          [pTooltip]="'O Mestre te baniu deste jogo'" />
+                        <div class="flex flex-column align-items-start gap-2">
+                          <p-tag severity="secondary" icon="pi pi-ban" value="Banido" />
+                          <span class="apoio">O Mestre não permite mais sua entrada.</span>
+                        </div>
                       }
                       @default {
-                        <p-skeleton width="80px" height="1.75rem" borderRadius="16px" />
+                        <div class="flex flex-column sm:flex-row sm:align-items-center justify-content-between gap-2">
+                          <div>
+                            @if (statusDe(jogo.id) === 'REJEITADO') {
+                              <p-tag severity="danger" icon="pi pi-times" value="Pedido recusado" />
+                              <p class="apoio text-sm mt-1 mb-0">Fale com o Mestre e peça de novo.</p>
+                            } @else {
+                              <p-tag severity="secondary" value="Sem participação" />
+                            }
+                          </div>
+                          @if (jogo.ativo) {
+                            <p-button
+                              [label]="statusDe(jogo.id) === 'REJEITADO' ? 'Pedir de novo' : 'Pedir para entrar'"
+                              icon="pi pi-send"
+                              class="block"
+                              [style]="toque"
+                              [fluid]="true"
+                              [loading]="solicitando().has(jogo.id)"
+                              [disabled]="!online()"
+                              (onClick)="solicitarEntrada(jogo.id)"
+                            />
+                          }
+                        </div>
                       }
                     }
-                  } @else {
-                    <!-- MESTRE -->
-                    <p-tag severity="warn" icon="pi pi-crown" value="Mestre" />
                   }
+                </li>
+              }
+            </ul>
+          </section>
 
-                  <!-- Botões de ação -->
-                  <div class="flex gap-2">
-                    @if (podeEntrar(jogo)) {
-                      <p-button label="Entrar" icon="pi pi-play" size="small"
-                        (onClick)="selecionarJogo(jogo)" />
-                    }
-                    @if (podeSolicitar(jogo)) {
-                      <p-button
-                        label="Solicitar Entrada"
-                        icon="pi pi-send"
-                        size="small"
-                        [outlined]="true"
-                        severity="info"
-                        [loading]="solicitandoJogo() === jogo.id"
-                        (onClick)="solicitarEntrada(jogo)"
-                      />
-                    }
-                    @if (podeCancelar(jogo)) {
-                      <p-button
-                        label="Cancelar"
-                        icon="pi pi-times"
-                        size="small"
-                        [outlined]="true"
-                        severity="warn"
-                        (onClick)="cancelarSolicitacao(jogo)"
-                      />
-                    }
-                    @if (jogo.meuRole === 'MESTRE') {
-                      <p-button label="Gerenciar" icon="pi pi-cog" size="small" outlined
-                        (onClick)="irParaJogo(jogo)" />
-                    }
-                  </div>
-                </div>
+          <section class="col-12 lg:col-6" aria-labelledby="jogos-abertos">
+            <h2 id="jogos-abertos" class="text-sm font-semibold uppercase apoio m-0">Jogos abertos</h2>
+
+            @if (erroAbertos()) {
+              <div class="flex flex-column align-items-start gap-2 py-3">
+                <span>Não foi possível carregar os jogos abertos.</span>
+                <p-button label="Tentar novamente" [style]="toque" [outlined]="true" (onClick)="carregar()" />
               </div>
-            </p-card>
-          }
-        </div>
+            } @else {
+              @if (disponiveis().length > minimoParaBusca || busca()) {
+                <input
+                  pInputText
+                  type="search"
+                  class="w-full mt-2"
+                  aria-label="Buscar jogo"
+                  placeholder="Buscar jogo"
+                  [value]="busca()"
+                  (input)="buscar($event)"
+                />
+              }
 
-        <!-- TODO: backend precisa de endpoint GET /api/v1/jogos/publicos para mostrar
-             jogos disponíveis onde o usuário ainda não é participante e pode solicitar acesso.
-             Atualmente listJogos() retorna apenas jogos onde o usuário já tem um role.
-             Endpoint de solicitação: POST /api/v1/jogos/{jogoId}/participantes/solicitar -->
+              @if (disponiveis().length === 0) {
+                <p>
+                  {{ temPendente() ? 'Não há outros jogos abertos.' : 'Nenhum jogo aberto. Peça ao Mestre para criar um.' }}
+                </p>
+              } @else if (abertosFiltrados().length === 0) {
+                <p>Nenhum jogo com esse nome.</p>
+              }
+
+              <ul class="list-none p-0 m-0">
+                @for (jogo of abertosFiltrados(); track jogo.id) {
+                  <li class="linha flex flex-column gap-2 py-3">
+                    <div>
+                      <h3 class="nome text-lg font-semibold line-height-2 m-0">{{ jogo.nome }}</h3>
+                      <p class="apoio text-sm mt-1 mb-0">{{ resumo(jogo.id, jogo.totalJogadores) }}</p>
+                      @if (jogo.descricao) {
+                        <p class="nome text-sm mt-1 mb-0">{{ jogo.descricao }}</p>
+                      }
+                    </div>
+                    @if (statusDe(jogo.id) === 'PENDENTE') {
+                      <ng-container *ngTemplateOutlet="aguardando; context: { id: jogo.id }" />
+                    } @else {
+                      <div class="flex flex-column sm:flex-row justify-content-end gap-2">
+                        <p-button
+                          label="Pedir para entrar"
+                          icon="pi pi-send"
+                          class="block"
+                          [style]="toque"
+                          [fluid]="true"
+                          [loading]="solicitando().has(jogo.id)"
+                          [disabled]="!online()"
+                          (onClick)="solicitarEntrada(jogo.id)"
+                        />
+                      </div>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        </div>
       }
     </div>
+
+    <ng-template #aguardando let-id="id">
+      <div class="flex flex-column sm:flex-row sm:align-items-center justify-content-between gap-2">
+        <div role="status">
+          <p-tag severity="warn" icon="pi pi-clock" value="Aguardando o Mestre" />
+          <p class="apoio text-sm mt-1 mb-0">Quando o Mestre aprovar, o botão Entrar aparece aqui.</p>
+        </div>
+        <p-button
+          label="Cancelar pedido"
+          class="block"
+          [style]="toque"
+          severity="secondary"
+          [outlined]="true"
+          [fluid]="true"
+          [disabled]="!online()"
+          (onClick)="confirmarCancelamento(id)"
+        />
+      </div>
+    </ng-template>
+
+    <p-confirmDialog [style]="{ width: '30rem' }" [breakpoints]="{ '768px': '95vw' }" />
   `,
 })
 export class JogosDisponiveisComponent implements OnInit {
+  /** Alvo de toque de 44 px */
+  protected readonly toque = { 'min-height': '2.75rem' };
   private jogosApi = inject(JogosApiService);
-  private currentGameService = inject(CurrentGameService);
+  private publicosApi = inject(JogosPublicosService);
   private participanteService = inject(ParticipanteBusinessService);
+  private currentGameService = inject(CurrentGameService);
+  private confirmationService = inject(ConfirmationService);
   private toastService = inject(ToastService);
   private router = inject(Router);
+  private destroyRef = inject(DestroyRef);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  protected readonly minimoParaBusca = MINIMO_PARA_BUSCA;
 
   protected jogos = signal<JogoResumo[]>([]);
-  protected loading = signal(true);
-  protected erro = signal<string | null>(null);
-  protected statusPorJogo = signal<Map<number, StatusParticipante | null>>(new Map());
-  protected solicitandoJogo = signal<number | null>(null);
+  protected abertos = signal<JogoPublico[]>([]);
+  protected carregando = signal(true);
+  protected atualizando = signal(false);
+  protected erro = signal(false);
+  protected erroAbertos = signal(false);
+  protected busca = signal('');
+  protected online = signal(navigator.onLine);
+  protected solicitando = signal<ReadonlySet<number>>(new Set());
+  /** Jogo recém-pedido, à espera de aparecer em Meus jogos. */
+  private irPara = signal<number | null>(null);
 
-  protected jogoAtivo = computed(() => this.currentGameService.currentGame());
+  /** Sem a chave, ainda consultando; `null`, sem participação. */
+  private statusPorJogo = signal<ReadonlyMap<number, StatusParticipante | null>>(new Map());
+  private falhas = signal<ReadonlySet<number>>(new Set());
+  /** Só a lista de jogos abertos traz o nome do Mestre: guardado para quando o jogo muda de bloco. */
+  private mestres = new Map<number, string>();
+  private carga?: Subscription;
+  private consultas = new Map<number, Subscription>();
+  private carregado = false;
+
+  /** Se a lista de abertos ficou velha, o jogo que já é meu não aparece duas vezes. */
+  protected disponiveis = computed(() => {
+    const meus = new Set(this.jogos().map((j) => j.id));
+    return this.abertos().filter((j) => !meus.has(j.id));
+  });
+
+  protected abertosFiltrados = computed(() => {
+    const termo = this.busca().trim().toLocaleLowerCase('pt-BR');
+    return this.disponiveis().filter((j) => j.nome.toLocaleLowerCase('pt-BR').includes(termo));
+  });
+
+  protected temPendente = computed(() => this.jogos().some((j) => this.statusDe(j.id) === 'PENDENTE'));
+
+  constructor() {
+    // O cartão do pedido muda de bloco: leva a pessoa até ele assim que aparece
+    afterRenderEffect(() => {
+      const id = this.irPara();
+      this.jogos();
+      if (id === null) return;
+      const cartao = this.host.nativeElement.querySelector<HTMLElement>(`#meu-jogo-${id}`);
+      if (!cartao) return;
+      this.irPara.set(null);
+      const parado = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      cartao.scrollIntoView({ behavior: parado ? 'auto' : 'smooth', block: 'center' });
+      cartao.focus({ preventScroll: true });
+    });
+  }
 
   ngOnInit(): void {
     this.carregar();
   }
 
+  /** Depois da primeira carga, relê sem esconder a tela; se falhar, fica o que estava. */
   protected carregar(): void {
-    this.loading.set(true);
-    this.erro.set(null);
+    this.carga?.unsubscribe();
+    if (!this.carregado) this.carregando.set(true);
+    this.erro.set(false);
+    this.atualizando.set(true);
 
-    this.jogosApi.listJogos().subscribe({
-      next: (jogos) => {
-        this.jogos.set(jogos);
-        this.loading.set(false);
-        this.carregarStatusParticipacao(jogos);
-      },
-      error: () => {
-        this.erro.set('Não foi possível carregar os jogos. Verifique sua conexão.');
-        this.loading.set(false);
-      },
-    });
-  }
-
-  private carregarStatusParticipacao(jogos: JogoResumo[]): void {
-    jogos
-      .filter(j => j.meuRole === 'JOGADOR')
-      .forEach(j => {
-        this.participanteService.meuStatus(j.id).subscribe({
-          next: (participante) => {
-            this.statusPorJogo.update(map => {
-              const novoMap = new Map(map);
-              novoMap.set(j.id, participante?.status ?? null);
-              return novoMap;
-            });
-          },
-          error: () => {
-            // 404 = sem participação. Tratar como null.
-            this.statusPorJogo.update(map => {
-              const novoMap = new Map(map);
-              novoMap.set(j.id, null);
-              return novoMap;
-            });
-          },
-        });
+    this.carga = forkJoin([
+      this.jogosApi.listJogos(),
+      this.publicosApi.listar().pipe(catchError(() => of(null))),
+    ])
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ([jogos, abertos]) => {
+          this.carregado = true;
+          this.carregando.set(false);
+          this.atualizando.set(false);
+          this.jogos.set(jogos);
+          this.erroAbertos.set(abertos === null && this.abertos().length === 0);
+          if (abertos) this.guardarAbertos(abertos);
+          jogos.filter((j) => j.meuRole === 'JOGADOR').forEach((j) => this.consultarStatus(j.id));
+        },
+        error: () => {
+          this.carregando.set(false);
+          this.atualizando.set(false);
+          this.erro.set(!this.carregado);
+          this.irPara.set(null);
+        },
       });
   }
 
-  protected getMeuStatus(jogoId: number): StatusParticipante | null {
-    return this.statusPorJogo().get(jogoId) ?? null;
+  protected consultarStatus(jogoId: number): void {
+    this.cancelarConsulta(jogoId);
+    this.marcarFalha(jogoId, false);
+    this.consultas.set(
+      jogoId,
+      this.participanteService
+        .meuStatus(jogoId)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (participante) => this.definirStatus(jogoId, participante?.status ?? null),
+          error: () => this.marcarFalha(jogoId, true),
+        }),
+    );
   }
 
-  protected podeEntrar(jogo: JogoResumo): boolean {
-    return jogo.meuRole === 'JOGADOR' && jogo.ativo && this.getMeuStatus(jogo.id) === 'APROVADO';
+  protected statusDe(jogoId: number): StatusParticipante | null | undefined {
+    return this.statusPorJogo().get(jogoId);
   }
 
-  protected podeSolicitar(jogo: JogoResumo): boolean {
-    const status = this.getMeuStatus(jogo.id);
-    return jogo.meuRole === 'JOGADOR' && jogo.ativo && (status === null || status === 'REJEITADO');
+  protected falhou(jogoId: number): boolean {
+    return this.falhas().has(jogoId);
   }
 
-  protected podeCancelar(jogo: JogoResumo): boolean {
-    return jogo.meuRole === 'JOGADOR' && this.getMeuStatus(jogo.id) === 'PENDENTE';
+  protected jogandoAqui(jogo: JogoResumo): boolean {
+    return (
+      this.currentGameService.currentGameId() === jogo.id && this.statusDe(jogo.id) === 'APROVADO'
+    );
   }
 
-  protected solicitarEntrada(jogo: JogoResumo): void {
-    this.solicitandoJogo.set(jogo.id);
-    this.participanteService.solicitarParticipacao(jogo.id).subscribe({
-      next: () => {
-        this.statusPorJogo.update(map => {
-          const novoMap = new Map(map);
-          novoMap.set(jogo.id, 'PENDENTE');
-          return novoMap;
-        });
-        this.toastService.success('Solicitação enviada! Aguarde a aprovação do Mestre.');
-        this.solicitandoJogo.set(null);
-      },
-      error: (err: { error?: { message?: string } }) => {
-        const msg = err?.error?.message ?? 'Erro ao solicitar entrada';
-        this.toastService.error(msg);
-        this.solicitandoJogo.set(null);
-      },
-    });
+  protected resumo(jogoId: number, jogadores: number): string {
+    const mestre = this.mestres.get(jogoId);
+    const total = `${jogadores} ${jogadores === 1 ? 'jogador' : 'jogadores'}`;
+    return mestre ? `Mestre ${mestre} · ${total}` : total;
   }
 
-  protected cancelarSolicitacao(jogo: JogoResumo): void {
-    this.participanteService.cancelarSolicitacao(jogo.id).subscribe({
-      next: () => {
-        this.statusPorJogo.update(map => {
-          const novoMap = new Map(map);
-          novoMap.set(jogo.id, null);
-          return novoMap;
-        });
-        this.toastService.success('Solicitação cancelada.');
-      },
-      error: () => this.toastService.error('Erro ao cancelar solicitação'),
+  protected buscar(evento: Event): void {
+    this.busca.set((evento.target as HTMLInputElement).value);
+  }
+
+  protected solicitarEntrada(jogoId: number): void {
+    this.marcarSolicitando(jogoId, true);
+    this.participanteService
+      .solicitarParticipacao(jogoId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.marcarSolicitando(jogoId, false);
+          const mestre = this.mestres.get(jogoId);
+          const para = mestre ? `ao Mestre ${mestre}` : 'ao Mestre';
+          this.toastService.success(
+            `Pedido enviado ${para}. O jogo agora está em Meus jogos, no alto da tela.`,
+          );
+          this.busca.set('');
+          this.irPara.set(jogoId);
+          this.relerDepoisDaAcao(jogoId, 'PENDENTE');
+        },
+        // O aviso do erro sai pelo interceptor; a tela estava velha, então relê
+        error: () => {
+          this.marcarSolicitando(jogoId, false);
+          this.relerDepoisDaAcao(jogoId);
+        },
+      });
+  }
+
+  protected confirmarCancelamento(jogoId: number): void {
+    this.confirmationService.confirm({
+      header: 'Cancelar pedido',
+      message: 'O Mestre deixa de ver o seu pedido. Você pode pedir de novo depois.',
+      acceptLabel: 'Sim, cancelar',
+      rejectLabel: 'Voltar',
+      rejectButtonStyleClass: 'p-button-text p-button-secondary',
+      accept: () => this.cancelarSolicitacao(jogoId),
     });
   }
 
@@ -315,5 +482,64 @@ export class JogosDisponiveisComponent implements OnInit {
 
   protected irParaJogo(jogo: JogoResumo): void {
     this.router.navigate(['/mestre/jogos', jogo.id]);
+  }
+
+  private cancelarSolicitacao(jogoId: number): void {
+    this.participanteService
+      .cancelarSolicitacao(jogoId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.toastService.success('Pedido cancelado.');
+          this.relerDepoisDaAcao(jogoId, null);
+        },
+        error: () => this.relerDepoisDaAcao(jogoId),
+      });
+  }
+
+  /** O que foi lido antes da ação não vale mais: cancela, mostra o novo estado e relê. */
+  private relerDepoisDaAcao(jogoId: number, status?: StatusParticipante | null): void {
+    this.cancelarConsulta(jogoId);
+    if (status !== undefined) this.definirStatus(jogoId, status);
+    this.carregar();
+  }
+
+  private cancelarConsulta(jogoId: number): void {
+    this.consultas.get(jogoId)?.unsubscribe();
+  }
+
+  private marcarSolicitando(jogoId: number, solicitando: boolean): void {
+    this.solicitando.update((atual) => {
+      const novo = new Set(atual);
+      if (solicitando) novo.add(jogoId);
+      else novo.delete(jogoId);
+      return novo;
+    });
+  }
+
+  private guardarAbertos(abertos: JogoPublico[]): void {
+    abertos.forEach((j) => {
+      if (j.nomeMestre) this.mestres.set(j.id, j.nomeMestre);
+    });
+    // Jogo que voltou a ser aberto não carrega a situação antiga
+    this.statusPorJogo.update((mapa) => {
+      const novo = new Map(mapa);
+      abertos.forEach((j) => novo.delete(j.id));
+      return novo;
+    });
+    this.abertos.set(abertos);
+  }
+
+  private definirStatus(jogoId: number, status: StatusParticipante | null): void {
+    this.statusPorJogo.update((mapa) => new Map(mapa).set(jogoId, status));
+  }
+
+  private marcarFalha(jogoId: number, falhou: boolean): void {
+    this.falhas.update((atual) => {
+      const novo = new Set(atual);
+      if (falhou) novo.add(jogoId);
+      else novo.delete(jogoId);
+      return novo;
+    });
   }
 }

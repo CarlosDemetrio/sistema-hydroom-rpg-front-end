@@ -11,10 +11,10 @@ import {
   signal,
 } from '@angular/core';
 import { ButtonModule } from 'primeng/button';
-import { DrawerModule } from 'primeng/drawer';
 import { Popover, PopoverModule } from 'primeng/popover';
 
 import { AJUDA, AjudaChave, AjudaTexto, AjudaValores } from './ajuda.textos';
+import { GAVETA } from '../gaveta/gaveta';
 
 const MARCADOR = /\{(\w+)(?:\|([^}]*))?\}/g;
 
@@ -43,7 +43,7 @@ let fecharAberta: (() => void) | null = null;
   selector: 'app-ajuda',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, DrawerModule, PopoverModule],
+  imports: [ButtonModule, GAVETA, PopoverModule],
   styles: `
     /* 44 px de toque sem aumentar a linha onde o "?" está */
     :host {

@@ -11,7 +11,11 @@ export interface VantagemPreRequisito {
   vantagemId: number;
   tipo: TipoPreRequisito;
   // tipo VANTAGEM
+  requisitoId?: number;
+  requisitoNome?: string;
+  /** @deprecated o back nunca envia; só o passo de vantagens do wizard ainda lê. Apagar com ele. */
   preRequisitoId?: number;
+  /** @deprecated usar `requisitoNome` */
   preRequisitoNome?: string;
   nivelMinimo?: number;
   // tipo RACA
@@ -36,7 +40,7 @@ export interface VantagemPreRequisito {
  */
 export interface AddPreRequisitoDto {
   tipo: TipoPreRequisito;
-  preRequisitoId?: number;
+  requisitoId?: number;
   nivelMinimo?: number;
   racaId?: number;
   classeId?: number;
