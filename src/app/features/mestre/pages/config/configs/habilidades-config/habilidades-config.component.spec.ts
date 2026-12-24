@@ -7,7 +7,11 @@
  */
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
-import { signal } from '@angular/core';
+import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
+import { MessageService } from 'primeng/api';
+import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { CampoOrdemComponent } from '../generos-config/dialogo.components';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
@@ -524,6 +528,75 @@ describe('HabilidadesConfigComponent', () => {
 
       expect(comp.columns.map((c: { field: string }) => c.field)).toEqual(['ordemExibicao', 'nome', 'efeito']);
       expect(comp.linhas()[0].efeito).toBe('2D6+FOR de dano físico');
+    });
+  });
+
+  describe('diálogo de verdade', () => {
+    async function abrir() {
+      const api = criarConfigApiMock();
+      const result = await render(HabilidadesConfigComponent, {
+        configureTestBed: (tb) => {
+          tb.overrideComponent(HabilidadesConfigComponent, {
+            remove: { imports: [BaseConfigTableComponent, AjudaComponent] },
+            add: { schemas: [NO_ERRORS_SCHEMA] },
+          });
+          tb.overrideComponent(CampoOrdemComponent, {
+            remove: { imports: [AjudaComponent] },
+            add: { schemas: [NO_ERRORS_SCHEMA] },
+          });
+        },
+        providers: [
+          { provide: HabilidadeConfigService, useValue: criarHabilidadeServiceMock() },
+          { provide: ConfigApiService, useValue: api },
+          { provide: CurrentGameService, useValue: criarCurrentGameServiceMock() },
+          { provide: ToastService, useValue: criarToastServiceMock() },
+          MessageService,
+          ConfirmationService,
+        ],
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = result.fixture.componentInstance as any;
+      comp.openDrawer();
+      const atualizar = async () => {
+        result.fixture.detectChanges();
+        await result.fixture.whenStable();
+      };
+      await atualizar();
+      return { ...result, comp, api, atualizar };
+    }
+
+    afterEach(() => { document.body.innerHTML = ''; });
+
+    it('tem Salvar, Salvar e criar outro e Cancelar no rodapé', async () => {
+      await abrir();
+      const rodape = document.querySelector('.p-dialog-footer')?.textContent ?? '';
+      for (const rotulo of ['Salvar', 'Salvar e criar outro', 'Cancelar', ]) {
+        expect(rodape).toContain(rotulo);
+      }
+    });
+
+    it('Enter no formulário salva', async () => {
+      const { comp, api } = await abrir();
+      comp.form.patchValue({ nome: 'Investida' });
+      document.querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+      expect(api.createHabilidade).toHaveBeenCalledTimes(1);
+    });
+
+    it('o conflito de nome aparece escrito dentro do diálogo', async () => {
+      const { comp, api, atualizar } = await abrir();
+      api.createHabilidade.mockReturnValue(
+        throwError(() => ({ status: 409, error: { message: 'Nome já usado' } })),
+      );
+      comp.form.patchValue({ nome: 'Golpe Brutal' });
+      comp.save();
+      await atualizar();
+      expect(document.querySelector('.p-dialog')?.textContent).toContain('Nome já usado');
+    });
+
+    it('liga a ajuda da tela', async () => {
+      const { container } = await abrir();
+      expect(container.querySelector('app-base-config-table')?.getAttribute('ajuda'))
+        .toBe('config.habilidade.tela');
     });
   });
 });

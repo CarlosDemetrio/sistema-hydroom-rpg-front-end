@@ -38,6 +38,7 @@ const TELAS = [
     tela: GenerosConfigComponent,
     servico: GeneroConfigService,
     reordenar: 'reordenarGeneros',
+    ajuda: 'config.genero.tela',
     criado: 'Gênero criado com sucesso',
     extra: {},
   },
@@ -45,6 +46,7 @@ const TELAS = [
     tela: IndolesConfigComponent,
     servico: IndoleConfigService,
     reordenar: 'reordenarIndoles',
+    ajuda: 'config.indole.tela',
     criado: 'Índole criada com sucesso',
     extra: {},
   },
@@ -52,6 +54,7 @@ const TELAS = [
     tela: PresencasConfigComponent,
     servico: PresencaConfigService,
     reordenar: 'reordenarPresencas',
+    ajuda: 'config.presenca.tela',
     criado: 'Presença criada com sucesso',
     extra: {},
   },
@@ -59,6 +62,7 @@ const TELAS = [
     tela: ProspeccaoConfigComponent,
     servico: ProspeccaoConfigService,
     reordenar: 'reordenarDadosProspeccao',
+    ajuda: 'config.prospeccao.tela',
     criado: 'Dado de Prospecção criado com sucesso',
     extra: { numeroFaces: 20 },
   },
@@ -114,7 +118,7 @@ async function montar(tela: Type<unknown>, servico: unknown, temJogo = true) {
 const botao = (rotulo: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === rotulo);
 
-describe.each(TELAS)('$reordenar: tela simples', ({ tela, servico, reordenar, criado, extra }) => {
+describe.each(TELAS)('$reordenar: tela simples', ({ tela, servico, reordenar, ajuda, criado, extra }) => {
   afterEach(() => {
     TestBed.resetTestingModule();
     document.body.innerHTML = '';
@@ -129,6 +133,11 @@ describe.each(TELAS)('$reordenar: tela simples', ({ tela, servico, reordenar, cr
     const { comp, container } = await montar(tela, servico);
     expect(container.querySelector('app-page-header')).toBeNull();
     expect(comp.columns.map((c: { field: string }) => c.field)).not.toContain('descricao');
+  });
+
+  it('liga a ajuda da tela', async () => {
+    const { container } = await montar(tela, servico);
+    expect(container.querySelector('app-base-config-table')?.getAttribute('ajuda')).toBe(ajuda);
   });
 
   it('item novo já vem com a próxima ordem', async () => {
