@@ -644,8 +644,8 @@ export class FichaWizardComponent implements OnInit {
   private passoPedido: number | null = null;
   /** A pessoa já decidiu sair, com ou sem gravar */
   private liberado = false;
-  /** Para onde o "voltar" do navegador ia quando a saída foi pedida */
-  private voltandoPara: string | null = null;
+  /** Para onde os "voltar" do navegador iam enquanto se pedia a saída, o mais antigo por último */
+  private voltandoPara: string[] = [];
   private respostaDaSaida: ((sair: boolean) => void) | null = null;
   /** Pergunta antes de perder o que não está gravado */
   readonly confirmacao = signal<string | null>(null);
@@ -1169,8 +1169,15 @@ export class FichaWizardComponent implements OnInit {
   podeSair(): boolean | Promise<boolean> {
     if (this.liberado) return true;
     const navegacao = this.router.currentNavigation?.();
-    this.voltandoPara =
-      navegacao?.trigger === 'popstate' ? navegacao.extractedUrl.toString() : null;
+    const destino = navegacao?.trigger === 'popstate' ? navegacao.extractedUrl.toString() : null;
+    // Com a pergunta aberta, outro "voltar" só a fecha
+    if (destino !== null && this.confirmacao() !== null) {
+      this.voltandoPara.unshift(destino);
+      this.fecharPergunta();
+      setTimeout(() => this.devolverEndereco());
+      return false;
+    }
+    this.voltandoPara = destino === null ? [] : [destino];
     // A compra não pode ser abandonada: o passo seria destruído no meio do pedido
     if (this.comprando()) {
       setTimeout(() => this.devolverEndereco());
@@ -1215,16 +1222,25 @@ export class FichaWizardComponent implements OnInit {
 
   private devolverEndereco(): void {
     const passo = this.passo();
-    if (!this.voltandoPara) {
+    if (!this.voltandoPara.length) {
       this.location.replaceState(this.endereco(passo), '', { passoCriacao: passo });
       return;
     }
     // No "voltar", o roteador escreveu o endereço da criação por cima da tela anterior:
     // ela é reposta, e os passos entram de novo depois dela
-    this.location.replaceState(this.voltandoPara);
+    const [primeiro, ...depois] = this.voltandoPara;
+    this.location.replaceState(primeiro);
+    depois.forEach((url) => this.location.go(url));
     for (let n = 1; n <= passo; n++) {
       this.location.go(this.endereco(n), '', { passoCriacao: n });
     }
+  }
+
+  /** Fecha sem sair; quem esperava a resposta fica sabendo que não */
+  private fecharPergunta(): void {
+    this.confirmacao.set(null);
+    this.respostaDaSaida?.(false);
+    this.respostaDaSaida = null;
   }
 
   private perguntar(motivo: string): void {
@@ -1292,6 +1308,11 @@ export class FichaWizardComponent implements OnInit {
     const pedido = Number(new URLSearchParams(query).get('passo')) || 1;
     const atual = this.passo();
     if (pedido === atual) return;
+    if (this.confirmacao() !== null) {
+      this.fecharPergunta();
+      this.location.historyGo(atual - pedido);
+      return;
+    }
     if (this.ocupado() || this.comprando()) {
       this.location.historyGo(atual - pedido);
       return;

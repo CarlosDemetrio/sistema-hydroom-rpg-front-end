@@ -666,6 +666,20 @@ describe('Casca da criação de personagem', () => {
       expect(c.falha()?.mensagem).toContain('Sem conexão');
     });
 
+    it('com a pergunta aberta, o "voltar" entre passos só fecha a pergunta', () => {
+      const { c, historico } = montar({ id: '7', api: { atualizarAtributos: semRede } });
+      subir(c, 4);
+      c.sair();
+      expect(c.confirmacao()).not.toBeNull();
+
+      historico.back();
+
+      expect(c.confirmacao()).toBeNull();
+      expect(c.passo()).toBe(2);
+      expect(historico.path()).toContain('passo=2');
+      expect(c.atributos.itens()[0].base).toBe(4);
+    });
+
     it('sem rede, "Sair" pergunta antes de perder', () => {
       const { c, navegar } = montar({ id: '7', api: { atualizarAtributos: semRede } });
       subir(c, 4);

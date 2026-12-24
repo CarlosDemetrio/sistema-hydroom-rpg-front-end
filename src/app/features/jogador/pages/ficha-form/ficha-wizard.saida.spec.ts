@@ -231,4 +231,28 @@ describe('Saída da criação (Router e interceptor de verdade)', () => {
     expect(daCriacao).toHaveLength(4);
     daCriacao.forEach((r) => expect(r.canDeactivate).toEqual([sairDaCriacaoGuard]));
   });
+
+  it('um segundo "voltar" com a pergunta aberta só fecha a pergunta', async () => {
+    const { c, router, location } = await abrir('/jogador/fichas/criar');
+    c.formPasso1.update((f) => ({ ...f, nome: 'Aria' }));
+
+    location.back();
+    await assentar();
+    expect(c.confirmacao()).not.toBeNull();
+    location.back();
+    await assentar();
+
+    expect(c.confirmacao()).toBeNull();
+    expect(router.url).toContain('/jogador/fichas/criar');
+    expect(location.path()).toContain('passo=1');
+    expect(c.formPasso1().nome).toBe('Aria');
+
+    // O histórico ficou como era: sair de verdade cai na tela de onde a pessoa veio
+    location.back();
+    await assentar();
+    expect(c.confirmacao()).not.toBeNull();
+    c.responder(true);
+    await assentar();
+    expect(location.path()).toBe('/jogador/fichas');
+  });
 });
