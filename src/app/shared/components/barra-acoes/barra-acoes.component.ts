@@ -87,14 +87,16 @@ function abreTeclado(alvo: EventTarget | null): boolean {
       visibility: hidden;
     }
 
+    /* Só texto: a linha tem a altura da letra */
     .estado {
       display: flex;
       align-items: center;
-      min-height: 44px;
     }
 
-    .estado:empty {
-      display: none;
+    /* Sem texto não reserva nada; o elemento fica, para o leitor de tela */
+    .estado:empty,
+    .estado:has(> :only-child:empty) {
+      margin-bottom: -4px;
     }
 
     .motivo {

@@ -33,12 +33,17 @@ const ICONES: Record<EstadoSalvamento, string> = {
       display: block;
     }
 
+    /* Fora do fundo: a folga para o conteúdo não vira faixa do rodapé */
+    :host(.grudado) {
+      margin-top: 21px;
+    }
+
     /* No host: dentro dele o rodapé não teria para onde grudar */
     :host(.grudado) {
       position: sticky;
       bottom: 0;
       z-index: 3;
-      background: var(--p-content-background);
+      background: var(--app-bg-solid);
       border-top: 1px solid var(--p-content-border-color);
     }
   `,
@@ -58,7 +63,7 @@ const ICONES: Record<EstadoSalvamento, string> = {
         </div>
       </app-barra-acoes>
     } @else {
-      <div class="flex flex-wrap align-items-center justify-content-between gap-3 mt-4 py-3">
+      <div class="flex flex-wrap align-items-center justify-content-between gap-3 py-2">
         <div class="flex align-items-center gap-2 text-sm" aria-live="polite">
           @if (aviso()) {
             <i [class]="icone()" aria-hidden="true"></i><span>{{ aviso() }}</span>

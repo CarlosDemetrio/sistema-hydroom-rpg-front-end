@@ -120,6 +120,7 @@ let proximoId = 0;
       <div class="flex flex-wrap gap-2">
         <p-button
           label="Dividir o que sobra por igual"
+          [style]="{ minHeight: '44px' }"
           icon="pi pi-share-alt"
           severity="secondary"
           [outlined]="true"
@@ -128,6 +129,7 @@ let proximoId = 0;
         />
         <p-button
           label="Zerar"
+          [style]="{ minHeight: '44px' }"
           icon="pi pi-refresh"
           severity="secondary"
           [text]="true"
@@ -135,7 +137,7 @@ let proximoId = 0;
           (onClick)="zerar()"
         />
         @if (antesDeZerar()) {
-          <p-button label="Desfazer" icon="pi pi-undo" severity="secondary" [outlined]="true" (onClick)="desfazer()" />
+          <p-button label="Desfazer" [style]="{ minHeight: '44px' }" icon="pi pi-undo" severity="secondary" [outlined]="true" (onClick)="desfazer()" />
         }
       </div>
       <small class="block text-color-secondary mb-2">
