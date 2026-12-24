@@ -7,6 +7,9 @@ import { AuthService } from './auth.service';
 describe('AuthService', () => {
   let service: AuthService;
   let httpMock: HttpTestingController;
+  const guardado = () => JSON.parse(sessionStorage.getItem('REDIRECT_URL') ?? 'null') as { destino: string; usuario?: number } | null;
+  const guardar = (destino: string, usuario?: number) =>
+    sessionStorage.setItem('REDIRECT_URL', JSON.stringify({ destino, usuario }));
 
   beforeEach(() => {
     sessionStorage.clear();
@@ -43,12 +46,12 @@ describe('AuthService', () => {
     });
 
     it('mantém o destino já salvo pelo authGuard', () => {
-      sessionStorage.setItem('REDIRECT_URL', '/mestre/jogos/5');
+      guardar('/mestre/jogos/5');
       window.history.replaceState(null, '', '/login');
 
       service.login();
 
-      expect(sessionStorage.getItem('REDIRECT_URL')).toBe('/mestre/jogos/5');
+      expect(guardado()?.destino).toBe('/mestre/jogos/5');
     });
 
     it('não grava a própria tela de login como destino', () => {
@@ -56,7 +59,7 @@ describe('AuthService', () => {
 
       service.login();
 
-      expect(sessionStorage.getItem('REDIRECT_URL')).toBeNull();
+      expect(guardado()).toBeNull();
     });
 
     it('grava a tela atual quando não há destino salvo', () => {
@@ -64,7 +67,36 @@ describe('AuthService', () => {
 
       service.login();
 
-      expect(sessionStorage.getItem('REDIRECT_URL')).toBe('/jogador/fichas?x=1');
+      expect(guardado()?.destino).toBe('/jogador/fichas?x=1');
+    });
+  });
+
+  describe('de quem é o destino', () => {
+    it.each([
+      ['a mesma pessoa', 1, 1, '/mestre/npcs'],
+      ['outra pessoa', 1, 2, null],
+      ['não se sabe quem era', undefined, 2, '/mestre/npcs'],
+    ])('%s', (_caso, dono, quemEntrou, esperado) => {
+      guardar('/mestre/npcs', dono);
+
+      expect(service.consumirDestino(quemEntrou)).toBe(esperado);
+      expect(guardado()).toBeNull();
+    });
+
+    it('conteúdo que não é do app é descartado', () => {
+      sessionStorage.setItem('REDIRECT_URL', '/mestre/npcs');
+
+      expect(service.consumirDestino(1)).toBeNull();
+      expect(guardado()).toBeNull();
+    });
+
+    it('um segundo 401, já sem usuário, mantém o dono', () => {
+      service.setCurrentUser({ id: 1, nome: 'Carlos', email: 'c@teste.com' });
+
+      service.expirarSessao('/mestre/npcs');
+      service.expirarSessao('/mestre/jogos');
+
+      expect(guardado()).toEqual({ destino: '/mestre/jogos', usuario: 1 });
     });
   });
 
@@ -74,7 +106,7 @@ describe('AuthService', () => {
     it('expirada: guarda o destino e não conta como saída', () => {
       service.expirarSessao('/mestre/npcs');
 
-      expect(sessionStorage.getItem('REDIRECT_URL')).toBe('/mestre/npcs');
+      expect(guardado()?.destino).toBe('/mestre/npcs');
       expect(service.isAuthenticated()).toBe(false);
       expect(service.saiu()).toBe(false);
     });
@@ -83,18 +115,18 @@ describe('AuthService', () => {
       service.expirarSessao('/mestre/npcs');
       service.expirarSessao('/login');
 
-      expect(sessionStorage.getItem('REDIRECT_URL')).toBe('/mestre/npcs');
+      expect(guardado()?.destino).toBe('/mestre/npcs');
     });
 
     it.each([200, 401])('sair de propósito (back responde %s): não guarda destino e conta como saída', (status) => {
-      sessionStorage.setItem('REDIRECT_URL', '/mestre/npcs');
+      guardar('/mestre/npcs');
       const concluiu = vi.fn();
 
       service.logout().subscribe(concluiu);
       httpMock.expectOne('/api/v1/auth/logout').flush(null, { status, statusText: 'x' });
 
       expect(concluiu).toHaveBeenCalledOnce();
-      expect(sessionStorage.getItem('REDIRECT_URL')).toBeNull();
+      expect(guardado()).toBeNull();
       expect(service.isAuthenticated()).toBe(false);
       expect(service.saiu()).toBe(true);
     });

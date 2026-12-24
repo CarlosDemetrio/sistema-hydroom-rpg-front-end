@@ -13,6 +13,10 @@ function mensagensDosCampos(error: HttpErrorResponse): string | null {
   return mensagens.length ? mensagens.join('; ') : null;
 }
 
+/** A pessoa precisa do texto para corrigir o que enviou; mesmo assim o aviso some sozinho. */
+export const TEMPO_PARA_CORRIGIR = 15000;
+const recusado = (metodo: string, status: number) => metodo !== 'GET' && [400, 409, 422].includes(status);
+
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const toast = inject(ToastService);
@@ -49,7 +53,8 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             ?? error.error?.message
             ?? error.error?.error
             ?? `Erro ${error.status}: ${error.statusText || 'Erro inesperado'}`;
-          toast.error(message);
+          if (recusado(req.method, error.status)) toast.error(message, 'Erro', TEMPO_PARA_CORRIGIR);
+          else toast.error(message);
           break;
         }
       }
