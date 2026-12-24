@@ -187,6 +187,16 @@ describe('navegação dentro do app', () => {
     expect(nasceu).toEqual(['id=1 jogo=1', 'id=3 jogo=3']);
   });
 
+  it('administrador que não participa dos jogos também troca de tela ao trocar o :id', async () => {
+    sessao = { ...mestreNoCadastro(), tipoUsuario: 'ADMIN' };
+    const { router } = await abrir('/mestre/jogos/1');
+
+    await router.navigateByUrl('/mestre/jogos/3');
+    await assentar();
+
+    expect(nasceu).toEqual(['id=1 jogo=null', 'id=3 jogo=null']);
+  });
+
   it('sessão expira ao abrir uma tela: guarda o destino e o jogo atual', async () => {
     sessao = mestreNoCadastro(participacao(1, 'MESTRE'), participacao(3, 'MESTRE'));
     localStorage.setItem('currentGameId', '3');

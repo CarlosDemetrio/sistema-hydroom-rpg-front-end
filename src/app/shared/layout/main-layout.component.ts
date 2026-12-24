@@ -72,14 +72,16 @@ export class MainLayoutComponent {
     ).subscribe(() => {
       this.menuAberto.set(false);
       // As telas buscam os dados ao nascer. O roteador reaproveita a que já está aberta
-      // quando só o jogo muda: sem recriar, ela seguiria com o anterior.
+      // quando só o jogo ou o :id muda: sem recriar, ela seguiria com o anterior.
       if (this.telaCriadaPara !== this.contextoDaTela()) this.versaoDaTela.update(v => v + 1);
     });
   }
 
-  /** Aquilo de que a tela aberta depende: o jogo atual. */
+  /** Aquilo de que a tela aberta depende: o jogo atual e o :id do endereço. */
   protected contextoDaTela(): string {
-    return `${this.currentGameService.currentGameId()}`;
+    let rota = this.router.routerState.snapshot.root;
+    while (rota.firstChild) rota = rota.firstChild;
+    return `${this.currentGameService.currentGameId()}/${rota.params['id']}`;
   }
 
   protected abrirMenu(): void {
