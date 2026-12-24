@@ -232,7 +232,6 @@ interface TipoUsuarioOption {
                 <p-button
                   label="Desbanir"
                   icon="pi pi-check-circle"
-                  severity="success"
                   [outlined]="true"
                   [loading]="enviando().has(usuario.id)"
                   [disabled]="isCurrentUser(usuario.id) || enviando().has(usuario.id)"
@@ -546,7 +545,7 @@ export class AdminUsuariosComponent implements OnInit {
       message: `Deseja desbanir o usuário "${usuario.nome}"? Ele voltará a ter acesso à plataforma.`,
       header: 'Confirmar desbanimento',
       icon: 'pi pi-check-circle',
-      acceptButtonProps: { label: 'Desbanir', severity: 'success' },
+      acceptButtonProps: { label: 'Desbanir' },
       rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
       accept: () => this.alterarStatus(usuario, 'ATIVO'),
     });
