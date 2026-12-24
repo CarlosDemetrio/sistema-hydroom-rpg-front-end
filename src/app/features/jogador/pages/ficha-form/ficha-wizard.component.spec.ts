@@ -1,3 +1,5 @@
+import { gravarRascunho } from '@core/services/rascunho-criacao';
+import { AuthService } from '@services/auth.service';
 import { NgTemplateOutlet } from '@angular/common';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { Location } from '@angular/common';
@@ -93,11 +95,12 @@ interface Opcoes {
   ficha?: Record<string, unknown>;
   regras?: Record<string, unknown>;
   api?: Record<string, unknown>;
+  conta?: number;
 }
 
 function montar(o: Opcoes = {}) {
   const navegar = vi.fn();
-  const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn() };
+  const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   const ficha = { ...fichaBase, ...o.ficha };
   const api = {
     getFicha: vi.fn(() => of(ficha)),
@@ -139,6 +142,7 @@ function montar(o: Opcoes = {}) {
       },
       { provide: ContextService, useValue: { ehMestreAtivo: () => !!o.mestre } },
       { provide: ToastService, useValue: toast },
+      { provide: AuthService, useValue: { currentUser: () => ({ id: o.conta ?? 1 }) } },
       { provide: TelaCelular, useValue: { celular: () => !!o.celular, deitado: () => false } },
     ],
   });
@@ -170,6 +174,175 @@ const preenchido = {
 };
 
 describe('Casca da criação de personagem', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  describe('o que não foi gravado sobrevive a sessão caída e recarga (QA-FE-27)', () => {
+    const RECUPEROU = 'Recuperamos o que você tinha preenchido';
+    const remontar = (o: Opcoes = {}) => {
+      TestBed.resetTestingModule();
+      return montar(o);
+    };
+    const digitar = (c: FichaWizardComponent) => {
+      c.formPasso1.update((f) => ({ ...f, nome: 'Aria', racaId: 1 }));
+      TestBed.tick();
+    };
+
+    it('passo 1 antes de criar: volta preenchido, com aviso', () => {
+      digitar(montar().c);
+
+      const { c, toast } = remontar();
+
+      expect(c.formPasso1()).toMatchObject({ nome: 'Aria', racaId: 1 });
+      expect(toast.info).toHaveBeenCalledWith(RECUPEROU);
+    });
+
+    it('sem nada digitado não guarda nem avisa', () => {
+      montar();
+      const { toast } = remontar();
+      expect(toast.info).not.toHaveBeenCalled();
+    });
+
+    it('outra conta não recebe o que a anterior digitou, e ele é apagado', () => {
+      digitar(montar().c);
+
+      expect(remontar({ conta: 2 }).c.formPasso1().nome).toBe('');
+      expect(remontar().c.formPasso1().nome).toBe('');
+    });
+
+    it('gravar apaga', () => {
+      const { c } = montar();
+      c.formPasso1.set({ ...preenchido });
+      TestBed.tick();
+      c.avancar();
+
+      expect(remontar().toast.info).not.toHaveBeenCalled();
+    });
+
+    it('criar a ficha não deixa para trás o guardado do personagem sem ficha', () => {
+      const { c } = montar();
+      digitar(c);
+      c.formPasso1.set({ ...preenchido });
+      c.avancar();
+      TestBed.tick();
+
+      expect(remontar().c.formPasso1().nome).toBe('');
+    });
+
+    it('criar com descrição e a gravação dela falhar não perde o texto', () => {
+      const updateFicha = vi.fn(() => throwError(() => ({ status: 500 })));
+      const { c } = montar({ api: { updateFicha } });
+      c.formPasso1.set({ ...preenchido, descricao: 'Uma história' });
+      TestBed.tick();
+      c.avancar();
+      TestBed.tick();
+      expect(updateFicha).toHaveBeenCalled();
+
+      const depois = remontar({ id: '7', ficha: { descricao: null } });
+
+      expect(depois.c.formPasso1().descricao).toBe('Uma história');
+    });
+
+    it('sair sem salvar apaga', () => {
+      const { c } = montar();
+      digitar(c);
+      c.responder(true);
+
+      expect(remontar().c.formPasso1().nome).toBe('');
+    });
+
+    const atributos = (base6: number, base5 = 3) => ({
+      getAtributos: vi.fn(() => of([atributo(51, 5, base5), atributo(61, 6, base6)])),
+    });
+    const marcarPrimeiro = (c: FichaWizardComponent, base: number) => {
+      c.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base } : a)));
+      TestBed.tick();
+    };
+    const avisouMudanca = (toast: { info: ReturnType<typeof vi.fn> }) =>
+      toast.info.mock.calls.some(([texto]) => String(texto).includes('mudou no servidor'));
+
+    it('passo 1: repõe só o que a pessoa mudou; o resto é o do servidor', () => {
+      const antes = montar({ id: '7' }).c;
+      antes.formPasso1.update((f) => ({ ...f, nome: 'Aria Nova' }));
+      TestBed.tick();
+      const { c, toast } = remontar({ id: '7', ficha: { presencaId: 2, descricao: 'Do Mestre' } });
+
+      expect(c.formPasso1()).toMatchObject({ nome: 'Aria Nova', presencaId: 2, descricao: 'Do Mestre' });
+      expect(avisouMudanca(toast)).toBe(false);
+    });
+
+    it('passo 1: no mesmo campo vale o servidor, e o aviso diz', () => {
+      const { c } = montar({ id: '7' });
+      c.formPasso1.update((f) => ({ ...f, nome: 'Minha' }));
+      TestBed.tick();
+
+      const depois = remontar({ id: '7', ficha: { nome: 'Do Mestre' } });
+
+      expect(depois.c.formPasso1().nome).toBe('Do Mestre');
+      expect(avisouMudanca(depois.toast)).toBe(true);
+    });
+
+    it('pontos: o que o servidor mudou em outro atributo não é desfeito', () => {
+      marcarPrimeiro(montar({ id: '7', query: { passo: '2' }, api: atributos(0) }).c, 6);
+
+      const { c, toast } = remontar({ id: '7', api: atributos(4) });
+
+      expect(c.atributos.itens().map((a) => a.base)).toEqual([6, 4]);
+      expect(avisouMudanca(toast)).toBe(false);
+    });
+
+    it('pontos: no mesmo atributo vale o servidor, e o aviso diz', () => {
+      marcarPrimeiro(montar({ id: '7', query: { passo: '2' }, api: atributos(0) }).c, 6);
+
+      const { c, toast } = remontar({ id: '7', api: atributos(0, 5) });
+
+      expect(c.atributos.itens()[0].base).toBe(5);
+      expect(avisouMudanca(toast)).toBe(true);
+    });
+
+    it('abrir outra ficha não apaga o personagem novo que ficou por criar', () => {
+      digitar(montar().c);
+      remontar({ id: '7' });
+
+      expect(remontar().c.formPasso1().nome).toBe('Aria');
+    });
+
+    it.each([{}, { nome: null }])('guardado estragado (%o) é descartado sem derrubar a tela', (passo1) => {
+      gravarRascunho<unknown>({ usuario: 1, jogo: 10, npc: false, fichaId: null, passo: 1, passo1 });
+
+      const { c, toast } = montar();
+
+      expect(c.formPasso1().nome).toBe('');
+      expect(toast.info).not.toHaveBeenCalled();
+      expect(sessionStorage.length).toBe(0);
+    });
+
+    it('raça que o jogo não tem mais volta vazia, para ser cobrada', () => {
+      const { c } = montar();
+      digitar(c);
+      c.formPasso1.update((f) => ({ ...f, racaId: 99, classeId: 2 }));
+      TestBed.tick();
+
+      expect(remontar().c.formPasso1()).toMatchObject({ nome: 'Aria', racaId: null, classeId: 2 });
+    });
+
+    it('pontos marcados no passo aberto voltam ao recarregar, e concluir apaga', () => {
+      const { c } = montar({ id: '7', query: { passo: '2' } });
+      c.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base: 6 } : a)));
+      TestBed.tick();
+
+      const depois = remontar({ id: '7' });
+
+      expect(depois.c.passo()).toBe(2);
+      expect(depois.c.atributos.itens()[0].base).toBe(6);
+      expect(depois.c.atributos.mudou()).toBe(true);
+      expect(depois.toast.info).toHaveBeenCalledWith(RECUPEROU);
+
+      depois.c.irPara(5);
+      depois.c.concluir();
+      expect(remontar({ id: '7' }).toast.info).not.toHaveBeenCalled();
+    });
+  });
+
   describe('passo 1', () => {
     it('com campo faltando não grava e liga os erros', () => {
       const { c, api } = montar();
@@ -455,13 +628,14 @@ describe('Casca da criação de personagem', () => {
       [false, false, '/jogador/fichas'],
       [true, false, '/mestre/fichas'],
       [true, true, '/mestre/fichas'],
-    ])('concluir (mestre %s, NPC %s) abre a ficha com aviso', (mestre, isNpc, rota) => {
+    ])('concluir (mestre %s, NPC %s) abre a ficha com aviso', async (mestre, isNpc, rota) => {
       const { c, navegar, toast } = montar({ id: '7', mestre, ficha: { isNpc } });
       c.irPara(5);
 
       c.avancar();
 
-      expect(navegar).toHaveBeenCalledWith([rota, 7]);
+      // Primeiro o histórico recua os passos; a ficha abre em seguida
+      await vi.waitFor(() => expect(navegar).toHaveBeenCalledWith([rota, 7], { replaceUrl: true }));
       expect(toast.success).toHaveBeenCalledWith('Aria: ficha concluída.');
     });
 

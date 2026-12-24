@@ -1,3 +1,4 @@
+import { apagarRascunhos } from '@core/services/rascunho-criacao';
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
@@ -169,6 +170,7 @@ export class AuthService {
       catchError((erro: HttpErrorResponse) => erro.status === 401 ? of(null) : throwError(() => erro)),
       tap(() => {
         sessionStorage.removeItem(CHAVE_DESTINO);
+        apagarRascunhos();
         this.setCurrentUser(null);
         this._saiu.set(true);
       })
