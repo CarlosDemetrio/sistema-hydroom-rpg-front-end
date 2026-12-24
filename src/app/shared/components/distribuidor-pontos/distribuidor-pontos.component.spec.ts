@@ -190,4 +190,68 @@ describe('DistribuidorPontosComponent', () => {
     expect(botao('Zerar').disabled).toBe(true);
     expect(screen.getByText('Nada para zerar.')).toBeTruthy();
   });
+
+  describe('tecla a tecla', () => {
+    async function editar(valor: number) {
+      const t = await montar([item(1, { valor })]);
+      const campo = t.campo('Item 1');
+      const atualizar = async () => {
+        t.fixture.detectChanges();
+        await t.fixture.whenStable();
+      };
+      fireEvent.focus(campo);
+      // O foco seleciona tudo no quadro seguinte; aqui a pessoa já tocou no fim do número
+      await new Promise((r) => setTimeout(r));
+      campo.setSelectionRange(campo.value.length, campo.value.length);
+      const apagar = async () => {
+        fireEvent.keyDown(campo, { key: 'Backspace', code: 'Backspace', which: 8, keyCode: 8 });
+        await atualizar();
+      };
+      const teclar = async (tecla: string) => {
+        const code = tecla.charCodeAt(0);
+        fireEvent.keyPress(campo, { key: tecla, which: code, keyCode: code, charCode: code });
+        await atualizar();
+      };
+      const sair = async () => {
+        fireEvent.blur(campo);
+        await atualizar();
+      };
+      return { ...t, campo, apagar, teclar, sair };
+    }
+
+    it('apagar o 3 e digitar 5 fica 5, sem virar o máximo', async () => {
+      const t = await editar(3);
+
+      await t.apagar();
+      expect(t.campo.value).toBe('');
+      expect(t.valores()).toEqual([3]);
+      await t.teclar('5');
+
+      expect(t.campo.value).toBe('5');
+      expect(t.valores()).toEqual([5]);
+      expect(screen.queryByText(/Máximo aqui/)).toBeNull();
+    });
+
+    it('sair com o campo vazio devolve o número que valia', async () => {
+      const t = await editar(3);
+
+      await t.apagar();
+      await t.sair();
+
+      expect(t.campo.value).toBe('3');
+      expect(t.valores()).toEqual([3]);
+    });
+
+    it('depois de devolvido, digitar de novo continua valendo', async () => {
+      const t = await editar(3);
+      await t.apagar();
+      await t.sair();
+
+      fireEvent.focus(t.campo);
+      await new Promise((r) => setTimeout(r));
+      await t.teclar('8');
+
+      expect(t.valores()).toEqual([8]);
+    });
+  });
 });

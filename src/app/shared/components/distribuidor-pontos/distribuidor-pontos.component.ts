@@ -200,9 +200,10 @@ let proximoId = 0;
                   [ngModel]="item.valor"
                   (ngModelChange)="digitado(item, $event, campo)"
                   (onFocus)="aoFocar(item, $event)"
+                  (onBlur)="aoSair(item, campo)"
                   [min]="item.minimo"
                   [useGrouping]="false"
-                  [allowEmpty]="false"
+                  [allowEmpty]="true"
                   [ariaLabel]="item.nome"
                   [inputStyle]="{ width: '56px', height: '44px', textAlign: 'center' }"
                 />
@@ -315,6 +316,16 @@ export class DistribuidorPontosComponent {
     this.marcarExcesso(item.id, false);
     const campo = evento.target as HTMLInputElement;
     setTimeout(() => campo.select());
+  }
+
+  /**
+   * O campo pode ficar vazio enquanto se digita: proibir fazia o PrimeNG escrever 0,
+   * e o "5" seguinte virava 50. Saindo vazio, volta o número que valia.
+   */
+  protected aoSair(item: ItemDistribuivel, campo: InputNumber): void {
+    if (campo.input.nativeElement.value !== '') return;
+    campo.value = item.valor;
+    campo.input.nativeElement.value = String(item.valor);
   }
 
   /** Um ponto de cada vez, na ordem da lista, até acabar o saldo ou todos baterem no teto */
