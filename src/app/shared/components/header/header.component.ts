@@ -94,7 +94,7 @@ import {FormsModule} from '@angular/forms';
               class="surface-600 text-white"
             ></p-avatar>
             <div class="hidden lg:block">
-              <div class="font-semibold">{{ authService.currentUser()?.name }}</div>
+              <div class="font-semibold">{{ authService.currentUser()?.nome }}</div>
               <div class="text-sm text-color-secondary">{{ getUserRole() }}</div>
             </div>
             <i class="pi pi-chevron-down text-sm"></i>
@@ -166,7 +166,7 @@ export class HeaderComponent {
   }
 
   getUserInitials(): string {
-    const name = this.authService.currentUser()?.name || 'U';
+    const name = this.authService.currentUser()?.nome || 'U';
     return name.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
   }
 

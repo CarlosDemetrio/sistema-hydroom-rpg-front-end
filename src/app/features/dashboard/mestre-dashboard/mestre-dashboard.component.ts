@@ -23,7 +23,7 @@ import { AuthService } from '@services/auth.service';
         <div class="p-5 border-round-xl bg-primary-reverse">
           <h1 class="text-4xl font-bold mb-2 text-primary">
             <i class="pi pi-crown mr-2"></i>
-            Bem-vindo, Mestre {{ authService.currentUser()?.name }}!
+            Bem-vindo, Mestre {{ authService.currentUser()?.nome }}!
           </h1>
           <p class="text-xl text-color-secondary m-0">
             Gerencie suas campanhas e acompanhe seus jogadores

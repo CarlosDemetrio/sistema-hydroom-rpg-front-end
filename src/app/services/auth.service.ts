@@ -12,13 +12,14 @@ export interface JogoMembro {
   statusParticipacao: string;
 }
 
+/** Mesmo formato do UsuarioResponse do back (GET /usuarios/me). */
 export interface UserInfo {
-  id?: string;
-  name: string;
+  id?: number;
+  nome: string;
   email: string;
-  picture?: string;
+  imagemUrl?: string | null;
   role?: 'MESTRE' | 'JOGADOR';
-  tipoUsuario?: 'ADMIN' | 'MESTRE' | 'JOGADOR' | null;
+  tipoUsuario?: 'USUARIO' | 'ADMIN' | null;
   status?: 'ATIVO' | 'BANIDO';
   jogos?: JogoMembro[];
 }

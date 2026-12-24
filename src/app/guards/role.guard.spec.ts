@@ -66,7 +66,7 @@ describe('roleGuard', () => {
 
   it('ADMIN bypassa qualquer role guard (retorna true)', () => {
     const auth = createAuthServiceMock({
-      name: 'Admin', email: 'admin@test.com', tipoUsuario: 'ADMIN'
+      nome: 'Admin', email: 'admin@test.com', tipoUsuario: 'ADMIN'
     });
     const ctx = createContextServiceMock(null);
     const router = createRouterMock();
@@ -79,7 +79,7 @@ describe('roleGuard', () => {
 
   it('ADMIN bypassa roles (array) sem contexto ativo', () => {
     const auth = createAuthServiceMock({
-      name: 'Admin', email: 'admin@test.com', tipoUsuario: 'ADMIN'
+      nome: 'Admin', email: 'admin@test.com', tipoUsuario: 'ADMIN'
     });
     const ctx = createContextServiceMock(null);
     const router = createRouterMock();
@@ -91,7 +91,7 @@ describe('roleGuard', () => {
   });
 
   it('permite acesso quando sem roles requeridas (rota pública autenticada)', () => {
-    const auth = createAuthServiceMock({ name: 'User', email: 'user@test.com' });
+    const auth = createAuthServiceMock({ nome: 'User', email: 'user@test.com' });
     const ctx = createContextServiceMock('MESTRE');
     const router = createRouterMock();
 
@@ -102,7 +102,7 @@ describe('roleGuard', () => {
   });
 
   it('permite acesso com contexto MESTRE e rota requerendo MESTRE (role string)', () => {
-    const auth = createAuthServiceMock({ name: 'Mestre', email: 'mestre@test.com' });
+    const auth = createAuthServiceMock({ nome: 'Mestre', email: 'mestre@test.com' });
     const ctx = createContextServiceMock('MESTRE');
     const router = createRouterMock();
 
@@ -113,7 +113,7 @@ describe('roleGuard', () => {
   });
 
   it('bloqueia acesso com contexto JOGADOR em rota requerendo MESTRE (role string)', () => {
-    const auth = createAuthServiceMock({ name: 'Jogador', email: 'jogador@test.com' });
+    const auth = createAuthServiceMock({ nome: 'Jogador', email: 'jogador@test.com' });
     const ctx = createContextServiceMock('JOGADOR');
     const router = createRouterMock();
 
@@ -124,7 +124,7 @@ describe('roleGuard', () => {
   });
 
   it('permite acesso com contexto MESTRE e rota requerendo roles [MESTRE] (array)', () => {
-    const auth = createAuthServiceMock({ name: 'Mestre', email: 'mestre@test.com' });
+    const auth = createAuthServiceMock({ nome: 'Mestre', email: 'mestre@test.com' });
     const ctx = createContextServiceMock('MESTRE');
     const router = createRouterMock();
 
@@ -135,7 +135,7 @@ describe('roleGuard', () => {
   });
 
   it('bloqueia acesso com contexto JOGADOR em rota requerendo roles [MESTRE] (array)', () => {
-    const auth = createAuthServiceMock({ name: 'Jogador', email: 'jogador@test.com' });
+    const auth = createAuthServiceMock({ nome: 'Jogador', email: 'jogador@test.com' });
     const ctx = createContextServiceMock('JOGADOR');
     const router = createRouterMock();
 
@@ -146,7 +146,7 @@ describe('roleGuard', () => {
   });
 
   it('permite acesso com contexto JOGADOR em rota requerendo roles [MESTRE, JOGADOR]', () => {
-    const auth = createAuthServiceMock({ name: 'Jogador', email: 'jogador@test.com' });
+    const auth = createAuthServiceMock({ nome: 'Jogador', email: 'jogador@test.com' });
     const ctx = createContextServiceMock('JOGADOR');
     const router = createRouterMock();
 
@@ -157,7 +157,7 @@ describe('roleGuard', () => {
   });
 
   it('bloqueia quando contexto é null e há role requerida (array)', () => {
-    const auth = createAuthServiceMock({ name: 'User', email: 'user@test.com' });
+    const auth = createAuthServiceMock({ nome: 'User', email: 'user@test.com' });
     const ctx = createContextServiceMock(null);
     const router = createRouterMock();
 

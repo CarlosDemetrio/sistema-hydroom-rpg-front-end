@@ -39,7 +39,7 @@ import { CurrentGameService } from '@core/services/current-game.service';
         <div class="p-5 border-round-xl bg-primary-reverse">
           <h1 class="text-4xl font-bold mb-2 text-primary">
             <i class="pi pi-user mr-2"></i>
-            Bem-vindo, {{ authService.currentUser()?.name }}!
+            Bem-vindo, {{ authService.currentUser()?.nome }}!
           </h1>
           @if (hasGame()) {
             <p class="text-xl m-0 flex align-items-center gap-2">

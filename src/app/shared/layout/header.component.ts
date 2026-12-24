@@ -159,7 +159,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
 
           <div class="flex align-items-center gap-3 p-2 border-round-lg surface-100">
             <span class="hidden md:inline text-color font-semibold">
-              {{ authService.currentUser()?.name }}
+              {{ authService.currentUser()?.nome }}
             </span>
 
             <!-- Avatar com imagem do Google -->
@@ -167,12 +167,12 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
             <div class="relative">
               <p-avatar
                 [label]="getInitials()"
-                [image]="authService.currentUser()?.picture || undefined"
+                [image]="authService.currentUser()?.imagemUrl || undefined"
                 [shape]="'circle'"
                 [size]="'large'"
                 (click)="userMenu.toggle($event)"
                 class="cursor-pointer"
-                [style]="{ 'background-color': authService.currentUser()?.picture ? 'transparent' : '#0ea5e9' }"
+                [style]="{ 'background-color': authService.currentUser()?.imagemUrl ? 'transparent' : '#0ea5e9' }"
               ></p-avatar>
               @if (contextService.isAdminInAlternateContext()) {
                 <span
@@ -264,7 +264,7 @@ export class HeaderComponent implements OnInit {
   }
 
   getInitials(): string {
-    const name = this.authService.currentUser()?.name || '';
+    const name = this.authService.currentUser()?.nome || '';
     return name.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
   }
 

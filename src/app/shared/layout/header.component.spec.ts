@@ -63,19 +63,19 @@ function createMockContextService(
 }
 
 const mestreMock: UserInfo = {
-  name: 'Carlos Mestre',
+  nome: 'Carlos Mestre',
   email: 'mestre@example.com',
   role: 'MESTRE',
 };
 
 const jogadorMock: UserInfo = {
-  name: 'Ana Jogadora',
+  nome: 'Ana Jogadora',
   email: 'jogadora@example.com',
   role: 'JOGADOR',
 };
 
 const adminMock: UserInfo = {
-  name: 'Admin User',
+  nome: 'Admin User',
   email: 'admin@example.com',
   tipoUsuario: 'ADMIN',
 };

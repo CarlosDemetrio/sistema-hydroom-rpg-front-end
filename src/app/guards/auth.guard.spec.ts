@@ -7,7 +7,7 @@ import { authGuard } from './auth.guard';
 import { AuthService } from '@services/auth.service';
 import type { UserInfo } from '@services/auth.service';
 
-const userStub: UserInfo = { name: 'Mestre', email: 'mestre@test.com', role: 'MESTRE' };
+const userStub: UserInfo = { nome: 'Mestre', email: 'mestre@test.com', role: 'MESTRE' };
 const userAtivo: UserInfo = { ...userStub, status: 'ATIVO' };
 const userBanido: UserInfo = { ...userStub, status: 'BANIDO' };
 
