@@ -126,6 +126,34 @@ describe('FilaSessaoService', () => {
     vi.useRealTimers();
   });
 
+  it('conta pendente (403 CONTA_PENDENTE) guarda a fila, sem marcar como recusada', () => {
+    const fila = aberta();
+    fila.aplicar({ vida: -1 });
+    passar();
+    envio().req.flush({ codigo: 'CONTA_PENDENTE' }, { status: 403, statusText: 'x' });
+
+    expect(fila.pendentes()).toBe(1);
+    expect(fila.naoSalvas()).toEqual([]);
+    expect(chavesDeAcao()).toHaveLength(1);
+  });
+
+  it('pendente não envia a fila; liberada, envia o que ficou guardado', () => {
+    const fila = aberta();
+    fila.aplicar({ vida: -1 });
+    passar();
+    const primeiro = envio();
+    usuario.set({} as { id: number });
+    primeiro.req.flush({ codigo: 'CONTA_PENDENTE' }, { status: 403, statusText: 'x' });
+    passar(120_000);
+    fila.tentarAgora();
+    http.expectNone(URL_ACOES);
+
+    usuario.set({ id: 3 });
+    fila.ler();
+
+    expect(envio().corpo).toEqual([{ tipo: 'VIDA', valor: -1 }]);
+  });
+
   it('(1) dez toques em −1 geram um POST só, sem GET antes', () => {
     const fila = aberta();
     for (let i = 0; i < 10; i++) {

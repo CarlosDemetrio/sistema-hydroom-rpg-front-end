@@ -1,4 +1,8 @@
 import { signal } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { AdminApiService } from '@core/services/api/admin-api.service';
 import { provideRouter } from '@angular/router';
 import { render, screen, within } from '@testing-library/angular';
 import { of, throwError } from 'rxjs';
@@ -20,6 +24,8 @@ describe('SidebarComponent — menu único por papel', () => {
       providers: [
         provideRouter([]),
         { provide: InstalarService, useValue: { modo: signal(op.modo ?? null), instalar } },
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: AuthService, useValue: { currentUser: signal({ tipoUsuario: op.admin ? 'ADMIN' : 'USUARIO' }) } },
         { provide: ContextService, useValue: { ehMestreAtivo: mestre } },
         { provide: CurrentGameService, useValue: { currentGameId: jogoId } },
@@ -117,5 +123,15 @@ describe('SidebarComponent — menu único por papel', () => {
 
     expect(links()).toHaveLength(6);
     expect(screen.queryByLabelText(/pendente/)).toBeNull();
+  });
+
+  it('Admin vê no menu quantas contas aguardam liberação', async () => {
+    const { fixture } = await abrir({ mestre: false, admin: true });
+    const api = TestBed.inject(AdminApiService);
+    api.atualizarPendentes();
+    TestBed.inject(HttpTestingController).expectOne('/api/v1/admin/usuarios/pendentes/contagem').flush({ total: 2 });
+    fixture.detectChanges();
+
+    expect(screen.getByRole('link', { name: /Administração/ }).textContent).toContain('2');
   });
 });

@@ -15,6 +15,12 @@ export const authGuard: CanActivateFn = (_route, state) => {
       if (user) {
         authService.setCurrentUser(user);
 
+        // Antes de consumir o destino: ele só vale quando a conta for liberada
+        if (user.status === 'PENDENTE') {
+          authService.guardarParaDepois(state.url);
+          return router.createUrlTree(['/aguardando']);
+        }
+
         // Consome em qualquer entrada, até na de conta banida, para um destino antigo não
         // aparecer mais tarde nem ficar para a próxima pessoa.
         const guardado = authService.destinoGuardado();

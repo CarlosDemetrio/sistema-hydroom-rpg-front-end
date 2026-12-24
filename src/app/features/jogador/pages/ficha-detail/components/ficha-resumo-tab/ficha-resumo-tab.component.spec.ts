@@ -1,3 +1,4 @@
+import { ChangeDetectorRef } from '@angular/core';
 import { Component, Input, signal, ɵSIGNAL as SIGNAL } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -7,6 +8,7 @@ import { vi } from 'vitest';
 
 import { FichaResumoTabComponent } from './ficha-resumo-tab.component';
 import { AjudaComponent } from '@shared/ajuda';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { Ficha, FichaResumo } from '@core/models/ficha.model';
@@ -60,6 +62,7 @@ async function montar(o: Opcoes = {}) {
     providers: [
       provideRouter([]),
       { provide: ConfigLoaderService, useValue: { carregar } },
+      { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
       {
         provide: ConfigStore,
         useValue: {
@@ -157,6 +160,15 @@ describe('FichaResumoTabComponent', () => {
     });
     expect(texto()).toContain('Você distribuiu 2 pontos de atributo a mais');
     expect(texto()).toContain('Você distribuiu 1 ponto de aptidão a mais');
+  });
+
+  it('não repete o aviso de pontos a mais quando a tela já o dá em cima', async () => {
+    const { texto, fixture } = await montar({ resumo: resumo({ pontosAtributoDisponiveis: -2 }) });
+    setSignalInput(fixture.componentInstance, 'avisarExcesso', false);
+    // o sinal foi posto por fora: sem isto o OnPush não redesenha
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    expect(texto()).not.toContain('a mais');
   });
 
   it('falha ao carregar oferece "Tentar novamente", que pede as regras de novo', async () => {
