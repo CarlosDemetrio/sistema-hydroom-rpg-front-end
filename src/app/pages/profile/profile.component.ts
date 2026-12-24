@@ -1,7 +1,6 @@
 import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
 import { AvatarModule } from 'primeng/avatar';
 import { DividerModule } from 'primeng/divider';
@@ -27,118 +26,124 @@ interface UsuarioDetalhado {
   selector: 'app-profile',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CardModule, ButtonModule, AvatarModule, DividerModule, TagModule, InputTextModule, FormsModule],
+  imports: [ButtonModule, AvatarModule, DividerModule, TagModule, InputTextModule, FormsModule],
   template: `
-    <div class="flex justify-content-center align-items-center min-h-screen surface-ground p-3">
-      <p-card class="w-full md:w-6 lg:w-4">
-        <ng-template pTemplate="header">
-          <div class="flex flex-column align-items-center pt-4 gap-2">
-            <p-avatar
-              [image]="usuario()?.fotoPerfil"
-              [label]="getInitials()"
-              size="xlarge"
-              shape="circle"
-              class="surface-100"
-            ></p-avatar>
-            <span class="text-xs text-color-secondary">Foto gerenciada pelo Google</span>
-          </div>
-        </ng-template>
+    <div class="flex justify-content-center p-3">
+      <div class="perfil w-full flex flex-column gap-4">
+        <div class="flex flex-column align-items-center gap-2">
+          <p-avatar
+            [image]="usuario()?.fotoPerfil"
+            [label]="getInitials()"
+            size="xlarge"
+            shape="circle"
+            class="surface-100"
+          ></p-avatar>
+          <span class="text-xs text-color-secondary">Foto gerenciada pelo Google</span>
+        </div>
 
-        <div class="flex flex-column gap-4">
-          <!-- Nome com edição inline -->
-          <div class="flex flex-column gap-2">
-            <label class="text-sm font-semibold text-color-secondary">Nome</label>
-            @if (editandoNome()) {
-              <div class="flex gap-2 align-items-center">
-                <input
-                  pInputText
-                  [(ngModel)]="nomeEditavel"
-                  [maxlength]="100"
-                  placeholder="Nome (mínimo 2 caracteres)"
-                  class="flex-1"
-                  aria-label="Nome do usuário"
-                  (keydown.enter)="salvarNome()"
-                  (keydown.escape)="cancelarEdicaoNome()"
-                />
-                <p-button
-                  icon="pi pi-check"
-                  size="small"
-                  [loading]="salvandoNome()"
-                  [disabled]="nomeEditavel.trim().length < 2"
-                  (onClick)="salvarNome()"
-                  aria-label="Confirmar alteração de nome"
-                ></p-button>
-                <p-button
-                  icon="pi pi-times"
-                  size="small"
-                  severity="secondary"
-                  [outlined]="true"
-                  [disabled]="salvandoNome()"
-                  (onClick)="cancelarEdicaoNome()"
-                  aria-label="Cancelar edição de nome"
-                ></p-button>
-              </div>
-            } @else {
-              <div class="flex align-items-center gap-2">
-                <span class="text-xl font-bold text-color flex-1">{{ usuario()?.nome }}</span>
-                <p-button
-                  icon="pi pi-pencil"
-                  size="small"
-                  severity="secondary"
-                  [text]="true"
-                  (onClick)="iniciarEdicaoNome()"
-                  aria-label="Editar nome"
-                ></p-button>
-              </div>
-            }
-          </div>
-
-          <div class="flex flex-column gap-2">
-            <label class="text-sm font-semibold text-color-secondary">Email</label>
-            <div class="text-color">{{ usuario()?.email }}</div>
-          </div>
-
-          <div class="flex flex-column gap-2">
-            <label class="text-sm font-semibold text-color-secondary">Tipo de Conta</label>
-            <div>
-              <p-tag [value]="getRoleLabel()" [severity]="getRoleSeverity()" [icon]="getRoleIcon()"></p-tag>
-            </div>
-          </div>
-
-          <div class="flex flex-column gap-2">
-            <label class="text-sm font-semibold text-color-secondary">Status</label>
-            <div>
-              <p-tag
-                [value]="usuario()?.ativo ? 'Ativo' : 'Inativo'"
-                [severity]="usuario()?.ativo ? 'success' : 'secondary'"
-                [icon]="usuario()?.ativo ? 'pi pi-check' : 'pi pi-times'"
-              ></p-tag>
-            </div>
-          </div>
-
-          <p-divider></p-divider>
-
-          <div class="flex flex-column gap-2">
-            <label class="text-sm font-semibold text-color-secondary">Membro desde</label>
-            <div class="text-color">{{ formatDate(usuario()?.dataCriacao) }}</div>
-          </div>
-
-          @if (usuario()?.dataUltimaAtualizacao) {
-            <div class="flex flex-column gap-2">
-              <label class="text-sm font-semibold text-color-secondary">Ultima Atualizacao</label>
-              <div class="text-color">{{ formatDate(usuario()?.dataUltimaAtualizacao) }}</div>
+        <!-- Nome com edição inline -->
+        <div class="flex flex-column gap-2">
+          <label for="perfil-nome" class="text-sm font-semibold text-color-secondary">Nome</label>
+          @if (editandoNome()) {
+            <input
+              pInputText
+              id="perfil-nome"
+              autocomplete="name"
+              [(ngModel)]="nomeEditavel"
+              [maxlength]="100"
+              placeholder="Nome (mínimo 2 caracteres)"
+              class="w-full"
+              (keydown.enter)="salvarNome()"
+              (keydown.escape)="cancelarEdicaoNome()"
+            />
+            <p-button
+              label="Salvar"
+              icon="pi pi-check"
+              [fluid]="true"
+              [loading]="salvandoNome()"
+              [disabled]="nomeEditavel.trim().length < 2"
+              (onClick)="salvarNome()"
+            ></p-button>
+            <p-button
+              label="Cancelar"
+              icon="pi pi-times"
+              severity="secondary"
+              [outlined]="true"
+              [fluid]="true"
+              [disabled]="salvandoNome()"
+              (onClick)="cancelarEdicaoNome()"
+            ></p-button>
+          } @else {
+            <div class="flex align-items-center gap-2">
+              <span class="quebra text-xl font-bold text-color flex-1">{{ usuario()?.nome }}</span>
+              <p-button
+                icon="pi pi-pencil"
+                severity="secondary"
+                [text]="true"
+                (onClick)="iniciarEdicaoNome()"
+                ariaLabel="Editar nome"
+              ></p-button>
             </div>
           }
         </div>
 
-        <ng-template pTemplate="footer">
-          <div class="flex gap-2 justify-content-end">
-            <p-button label="Voltar" icon="pi pi-arrow-left" [outlined]="true" (onClick)="goBack()"></p-button>
-            <p-button label="Sair" icon="pi pi-sign-out" (onClick)="logout()"></p-button>
+        <div class="flex flex-column gap-2">
+          <span class="text-sm font-semibold text-color-secondary">E-mail</span>
+          <div class="quebra text-color">{{ usuario()?.email }}</div>
+        </div>
+
+        <div class="flex flex-column gap-2">
+          <span class="text-sm font-semibold text-color-secondary">Tipo de conta</span>
+          <div>
+            <p-tag [value]="getRoleLabel()" [severity]="getRoleSeverity()" [icon]="getRoleIcon()"></p-tag>
           </div>
-        </ng-template>
-      </p-card>
+        </div>
+
+        <div class="flex flex-column gap-2">
+          <span class="text-sm font-semibold text-color-secondary">Situação</span>
+          <div>
+            <p-tag
+              [value]="usuario()?.ativo ? 'Ativo' : 'Inativo'"
+              [severity]="usuario()?.ativo ? 'success' : 'secondary'"
+              [icon]="usuario()?.ativo ? 'pi pi-check' : 'pi pi-times'"
+            ></p-tag>
+          </div>
+        </div>
+
+        <p-divider></p-divider>
+
+        <div class="flex flex-column gap-2">
+          <span class="text-sm font-semibold text-color-secondary">Membro desde</span>
+          <div class="text-color">{{ formatDate(usuario()?.dataCriacao) }}</div>
+        </div>
+
+        @if (usuario()?.dataUltimaAtualizacao) {
+          <div class="flex flex-column gap-2">
+            <span class="text-sm font-semibold text-color-secondary">Última atualização</span>
+            <div class="text-color">{{ formatDate(usuario()?.dataUltimaAtualizacao) }}</div>
+          </div>
+        }
+
+        <div class="flex gap-2 justify-content-end">
+          <p-button label="Voltar" icon="pi pi-arrow-left" [outlined]="true" (onClick)="goBack()"></p-button>
+          <p-button label="Sair" icon="pi pi-sign-out" (onClick)="logout()"></p-button>
+        </div>
+      </div>
     </div>
+  `,
+  styles: `
+    .perfil { max-width: 30rem; }
+    .quebra { min-width: 0; overflow-wrap: anywhere; }
+
+    /* Moldura só a partir do tablet */
+    @media (min-width: 768px) {
+      .perfil {
+        padding: 1.5rem;
+        background: var(--app-surface-card);
+        border-radius: 16px;
+        box-shadow: var(--app-shadow-card);
+      }
+    }
   `
 })
 export class ProfileComponent implements OnInit {
