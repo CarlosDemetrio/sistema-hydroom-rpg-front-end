@@ -244,8 +244,8 @@ export class ConfigApiService {
   }
 
   // Sub-recursos de ClassePontosConfig
-  listClassePontosConfig(classeId: number): Observable<ClassePontosConfig[]> {
-    return this.http.get<ClassePontosConfig[]>(`${this.configUrl}/classes/${classeId}/pontos-config`);
+  listClassePontosConfig(classeId: number, context?: HttpContext): Observable<ClassePontosConfig[]> {
+    return this.http.get<ClassePontosConfig[]>(`${this.configUrl}/classes/${classeId}/pontos-config`, { context });
   }
 
   addClassePontosConfig(classeId: number, dto: ClassePontosConfigRequest): Observable<ClassePontosConfig> {
@@ -261,8 +261,8 @@ export class ConfigApiService {
   }
 
   // Sub-recursos de ClasseVantagemPreDefinida
-  listClasseVantagensPreDefinidas(classeId: number): Observable<ClasseVantagemPreDefinida[]> {
-    return this.http.get<ClasseVantagemPreDefinida[]>(`${this.configUrl}/classes/${classeId}/vantagens-predefinidas`);
+  listClasseVantagensPreDefinidas(classeId: number, context?: HttpContext): Observable<ClasseVantagemPreDefinida[]> {
+    return this.http.get<ClasseVantagemPreDefinida[]>(`${this.configUrl}/classes/${classeId}/vantagens-predefinidas`, { context });
   }
 
   addClasseVantagemPreDefinida(classeId: number, dto: ClasseVantagemPreDefinidaRequest): Observable<ClasseVantagemPreDefinida> {
@@ -422,8 +422,8 @@ export class ConfigApiService {
   }
 
   // Sub-recursos de Raça — Pontos por Nível
-  listRacaPontosConfig(racaId: number): Observable<RacaPontosConfig[]> {
-    return this.http.get<RacaPontosConfig[]>(`${this.configUrl}/racas/${racaId}/pontos-config`);
+  listRacaPontosConfig(racaId: number, context?: HttpContext): Observable<RacaPontosConfig[]> {
+    return this.http.get<RacaPontosConfig[]>(`${this.configUrl}/racas/${racaId}/pontos-config`, { context });
   }
 
   createRacaPontosConfig(racaId: number, dto: RacaPontosConfigRequest): Observable<RacaPontosConfig> {
@@ -439,8 +439,8 @@ export class ConfigApiService {
   }
 
   // Sub-recursos de Raça — Vantagens Pré-Definidas
-  listRacaVantagensPreDefinidas(racaId: number): Observable<RacaVantagemPreDefinida[]> {
-    return this.http.get<RacaVantagemPreDefinida[]>(`${this.configUrl}/racas/${racaId}/vantagens-predefinidas`);
+  listRacaVantagensPreDefinidas(racaId: number, context?: HttpContext): Observable<RacaVantagemPreDefinida[]> {
+    return this.http.get<RacaVantagemPreDefinida[]>(`${this.configUrl}/racas/${racaId}/vantagens-predefinidas`, { context });
   }
 
   createRacaVantagemPreDefinida(racaId: number, dto: RacaVantagemPreDefinidaRequest): Observable<RacaVantagemPreDefinida> {

@@ -14,4 +14,6 @@ export class TelaCelular {
   /** Tela estreita, ou celular deitado */
   readonly celular = consulta('(max-width: 767.98px), (pointer: coarse) and (max-height: 500px)');
   readonly deitado = consulta('(pointer: coarse) and (max-height: 500px)');
+  /** Largura em que a ficha põe o painel ao lado do conteúdo (o mesmo corte do CSS) */
+  readonly painelAoLado = consulta('(min-width: 992px)');
 }

@@ -3,6 +3,7 @@ import { HttpClient, HttpContext, provideHttpClient, withInterceptors } from '@a
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
+import { Location } from '@angular/common';
 import { TEMPO_PARA_CORRIGIR, errorInterceptor } from './error.interceptor';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
@@ -17,7 +18,7 @@ describe('errorInterceptor', () => {
     warning: ReturnType<typeof vi.fn>;
     success: ReturnType<typeof vi.fn>;
   };
-  let router: { navigate: ReturnType<typeof vi.fn>; url: string; currentNavigation: ReturnType<typeof vi.fn> };
+  let router: { navigate: ReturnType<typeof vi.fn>; currentNavigation: ReturnType<typeof vi.fn> };
   let expirarSessao: ReturnType<typeof vi.fn>;
   let marcarPendente: ReturnType<typeof vi.fn>;
 
@@ -28,7 +29,7 @@ describe('errorInterceptor', () => {
       warning: vi.fn(),
       success: vi.fn()
     };
-    router = { navigate: vi.fn(), url: '/mestre/npcs?x=1', currentNavigation: vi.fn(() => null) };
+    router = { navigate: vi.fn(), currentNavigation: vi.fn(() => null) };
     expirarSessao = vi.fn();
     marcarPendente = vi.fn();
 
@@ -38,7 +39,8 @@ describe('errorInterceptor', () => {
         provideHttpClientTesting(),
         { provide: ToastService, useValue: toastService },
         { provide: Router, useValue: router },
-        { provide: AuthService, useValue: { expirarSessao, marcarPendente } }
+        { provide: AuthService, useValue: { expirarSessao, marcarPendente } },
+        { provide: Location, useValue: { path: () => '/mestre/npcs?x=1' } }
       ]
     });
 

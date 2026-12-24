@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AccordionModule } from 'primeng/accordion';
 import { BadgeModule } from 'primeng/badge';
@@ -9,6 +9,8 @@ import { InputIconModule } from 'primeng/inputicon';
 import { InputNumber, InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
+
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 export interface ItemDistribuivel {
   id: number;
@@ -103,35 +105,38 @@ let proximoId = 0;
       </div>
     }
 
-    <div class="flex flex-wrap gap-2">
-      <p-button
-        label="Dividir o que sobra por igual"
-        icon="pi pi-share-alt"
-        severity="secondary"
-        [outlined]="true"
-        [disabled]="!!motivoSemDividir()"
-        (onClick)="dividir()"
-      />
-      <p-button
-        label="Zerar"
-        icon="pi pi-refresh"
-        severity="secondary"
-        [text]="true"
-        [disabled]="!temAlgoParaZerar()"
-        (onClick)="zerar()"
-      />
-      @if (antesDeZerar()) {
-        <p-button label="Desfazer" icon="pi pi-undo" severity="secondary" [outlined]="true" (onClick)="desfazer()" />
-      }
-    </div>
-    <small class="block text-color-secondary mb-2">
-      @if (motivoSemDividir(); as motivo) {
-        <span class="mr-2">{{ motivo }}</span>
-      }
-      @if (!temAlgoParaZerar()) {
-        <span>Nada para zerar.</span>
-      }
-    </small>
+    <!-- No celular estas ações ficam só no "Mais" da barra de quem hospeda -->
+    @if (!tela.celular()) {
+      <div class="flex flex-wrap gap-2">
+        <p-button
+          label="Dividir o que sobra por igual"
+          icon="pi pi-share-alt"
+          severity="secondary"
+          [outlined]="true"
+          [disabled]="!!motivoSemDividir()"
+          (onClick)="dividir()"
+        />
+        <p-button
+          label="Zerar"
+          icon="pi pi-refresh"
+          severity="secondary"
+          [text]="true"
+          [disabled]="!temAlgoParaZerar()"
+          (onClick)="zerar()"
+        />
+        @if (antesDeZerar()) {
+          <p-button label="Desfazer" icon="pi pi-undo" severity="secondary" [outlined]="true" (onClick)="desfazer()" />
+        }
+      </div>
+      <small class="block text-color-secondary mb-2">
+        @if (motivoSemDividir(); as motivo) {
+          <span class="mr-2">{{ motivo }}</span>
+        }
+        @if (!temAlgoParaZerar()) {
+          <span>Nada para zerar.</span>
+        }
+      </small>
+    }
 
     @if (visiveis().length === 0) {
       <div class="text-center py-4">
@@ -237,6 +242,7 @@ export class DistribuidorPontosComponent {
 
   mudou = output<MudancaPontos[]>();
 
+  protected readonly tela = inject(TelaCelular);
   protected readonly idBase = `distribuidor-${proximoId++}`;
   protected readonly busca = signal('');
   protected readonly soComPontos = signal(false);

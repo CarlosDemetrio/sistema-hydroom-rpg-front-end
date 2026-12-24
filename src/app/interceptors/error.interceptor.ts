@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
@@ -30,7 +31,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       // a tela de espera já diz o que aconteceu.
       if (ehContaPendente(error)) {
         injector.get(AuthService).marcarPendente(
-          router.currentNavigation()?.extractedUrl.toString() ?? router.url);
+          router.currentNavigation()?.extractedUrl.toString() ?? injector.get(Location).path());
         router.navigate(['/aguardando']);
         return throwError(() => error);
       }
@@ -42,8 +43,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       switch (error.status) {
         case 401:
           // Durante uma navegação, o destino é a tela pedida, e não a que ainda está aberta.
+          // Fora dela vale o endereço da barra: o passo da criação muda por Location, sem o Router.
           // O AuthService só é buscado aqui: ele também usa o HttpClient.
-          injector.get(AuthService).expirarSessao(router.currentNavigation()?.extractedUrl.toString() ?? router.url);
+          injector.get(AuthService).expirarSessao(router.currentNavigation()?.extractedUrl.toString() ?? injector.get(Location).path());
           toast.info('Sua sessão expirou. Faça login novamente.');
           router.navigate(['/login']);
           break;
