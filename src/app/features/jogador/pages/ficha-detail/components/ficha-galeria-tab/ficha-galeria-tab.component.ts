@@ -2,40 +2,36 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   input,
   OnInit,
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { finalize } from 'rxjs/operators';
+import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { FileUploadModule } from 'primeng/fileupload';
 import { InputTextModule } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
-import { FichaImagem, TipoImagem, UploadImagemDto } from '@core/models/ficha-imagem.model';
+import { FichaImagem, TipoImagem } from '@core/models/ficha-imagem.model';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ToastService } from '@services/toast.service';
+import { BarraAcoesComponent, AcaoBarra } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { ImagemCardComponent } from '../imagem-card/imagem-card.component';
+import { urlAmpliada } from '../imagem-card/imagem-url';
 
-interface TipoOption {
-  label: string;
-  value: TipoImagem;
-}
+const LIMITE = 20;
+const TAMANHO_MAXIMO = 10 * 1024 * 1024;
+const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra.`;
 
-/**
- * FichaGaleriaTabComponent — SMART (Container)
- *
- * Responsabilidades:
- * - Carrega imagens da ficha via FichaBusinessService
- * - Exibe avatar em destaque e grade de galeria
- * - Gerencia upload de novas imagens via FormData (Cloudinary)
- * - Exibe lightbox ao clicar em qualquer imagem
- * - Controla permissoes de adicionar/remover imagens por role e dono da ficha
- */
+/** FichaGaleriaTabComponent — SMART: avatar, grade, envio e imagem em tela cheia. */
 @Component({
   selector: 'app-ficha-galeria-tab',
   standalone: true,
@@ -43,268 +39,418 @@ interface TipoOption {
   imports: [
     FormsModule,
     ButtonModule,
-    CardModule,
+    ConfirmDialogModule,
     DialogModule,
     FileUploadModule,
     InputTextModule,
+    MessageModule,
     SelectButtonModule,
     SkeletonModule,
+    BarraAcoesComponent,
+    EmptyStateComponent,
     ImagemCardComponent,
   ],
+  providers: [ConfirmationService],
   template: `
-    <div class="p-3 flex flex-col gap-4">
-
-      <!-- Cabecalho: contador + botao adicionar -->
-      <div class="flex justify-between items-center">
-        <span class="text-sm text-color-secondary">{{ totalImagens() }}/20 imagens</span>
-        @if (podeAdicionarImagem()) {
+    <div class="flex flex-column gap-3">
+      <header class="flex align-items-center gap-3 flex-wrap">
+        <div class="flex-1 min-w-0">
+          <h2 class="text-2xl font-semibold m-0">Imagens</h2>
+          @if (!loading() && !erroCarga()) {
+            <span class="text-sm text-color-secondary">{{ totalImagens() }} de 20 imagens</span>
+          }
+        </div>
+        @if (mostrarAdicionar() && !tela.celular()) {
           <p-button
             label="Adicionar imagem"
-            icon="pi pi-upload"
-            outlined
-            size="small"
-            [disabled]="totalImagens() >= 20"
-            [attr.aria-label]="showAddForm() ? 'Fechar formulario de upload' : 'Abrir formulario de upload'"
-            (onClick)="showAddForm.set(!showAddForm())"
+            icon="pi pi-plus"
+            [disabled]="noLimite()"
+            (onClick)="abrirAdicionar()"
           />
         }
-      </div>
-
-      <!-- Formulario de upload -->
-      @if (showAddForm()) {
-        <p-card styleClass="border border-primary-200">
-          <div class="flex flex-col gap-3">
-            <p-fileupload
-              mode="basic"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              [maxFileSize]="10485760"
-              chooseLabel="Selecionar imagem (max 10MB)"
-              [auto]="false"
-              aria-label="Selecionar arquivo de imagem"
-              (onSelect)="onArquivoSelecionado($event)"
-            />
-            <input
-              pInputText
-              type="text"
-              placeholder="Titulo (opcional)"
-              class="w-full"
-              aria-label="Titulo da imagem"
-              [ngModel]="novoTitulo()"
-              (ngModelChange)="novoTitulo.set($event)"
-            />
-            <p-selectbutton
-              [options]="tipoOptions"
-              [ngModel]="novoTipo()"
-              (ngModelChange)="novoTipo.set($event)"
-              optionLabel="label"
-              optionValue="value"
-              aria-label="Tipo de imagem"
-            />
-            <div class="flex gap-2 justify-end">
-              <p-button label="Cancelar" text (onClick)="cancelarUpload()" />
-              <p-button
-                label="Fazer Upload"
-                icon="pi pi-cloud-upload"
-                [loading]="uploading()"
-                [disabled]="arquivoSelecionado() === null"
-                (onClick)="salvarImagem()"
-              />
-            </div>
-          </div>
-        </p-card>
+      </header>
+      @if (mostrarAdicionar() && noLimite() && !tela.celular()) {
+        <span class="text-sm text-color-secondary">{{ motivoLimite }}</span>
       }
 
-      <!-- Loading skeleton -->
       @if (loading()) {
-        <div class="grid grid-cols-3 gap-3" aria-busy="true" aria-label="Carregando imagens">
-          @for (_ of [1, 2, 3, 4, 5, 6]; track $index) {
-            <p-skeleton height="8rem" />
+        <div class="grid" aria-busy="true" aria-label="Carregando imagens">
+          @for (i of [1, 2, 3, 4]; track i) {
+            <div class="col-6 md:col-4 lg:col-3"><p-skeleton height="10rem" /></div>
           }
         </div>
-      }
-
-      <!-- Empty state -->
-      @else if (imagens().length === 0) {
-        <div class="flex flex-col items-center py-10 gap-3 text-center">
-          <i class="pi pi-images" style="font-size: 3rem; color: var(--text-color-secondary)" aria-hidden="true"></i>
-          <p class="text-color-secondary m-0">Nenhuma imagem adicionada ainda.</p>
-          @if (podeAdicionarImagem()) {
-            <p-button
-              label="Adicionar primeira imagem"
-              icon="pi pi-upload"
-              outlined
-              (onClick)="showAddForm.set(true)"
-            />
-          }
+      } @else if (erroCarga()) {
+        <div role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-circle"
+            message="Não foi possível carregar as imagens"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            (action)="carregarImagens()"
+          />
         </div>
-      }
-
-      <!-- Galeria com imagens -->
-      @else {
-        <!-- Avatar em destaque -->
-        @if (avatar()) {
-          <div>
-            <p class="text-sm font-semibold text-color-secondary mb-2 m-0">Avatar</p>
-            <div style="max-width: 280px;">
-              <app-imagem-card
-                [imagem]="avatar()!"
-                [podeEditar]="podeAdicionarImagem()"
-                [podeDeletar]="podeAdicionarImagem()"
-                (deletar)="deletarImagem($event)"
-                (expandir)="imagemExpandida.set($event)"
-              />
-            </div>
-          </div>
+      } @else if (imagens().length === 0) {
+        <app-empty-state
+          icon="pi pi-images"
+          message="Nenhuma imagem ainda"
+          [description]="podeAdicionarImagem() ? 'Coloque o retrato do seu personagem.' : ''"
+          [actionLabel]="tela.celular() || !podeAdicionarImagem() ? '' : 'Adicionar imagem'"
+          (action)="abrirAdicionar()"
+        />
+      } @else {
+        @if (avatar(); as retrato) {
+          <section class="flex flex-column gap-2">
+            <h3 class="text-xl font-semibold m-0">Avatar</h3>
+            <app-imagem-card class="avatar" [imagem]="retrato" (expandir)="abrirImagem($event)" />
+          </section>
         }
-
-        <!-- Grade de galeria -->
-        @if (galeria().length > 0) {
-          <div>
-            <p class="text-sm font-semibold text-color-secondary mb-2 m-0">Galeria</p>
-            <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+        @if (galeria().length) {
+          <section class="flex flex-column gap-2">
+            <h3 class="text-xl font-semibold m-0">Galeria</h3>
+            <div class="grid">
               @for (imagem of galeria(); track imagem.id) {
-                <app-imagem-card
-                  [imagem]="imagem"
-                  [podeEditar]="podeAdicionarImagem()"
-                  [podeDeletar]="podeAdicionarImagem()"
-                  (deletar)="deletarImagem($event)"
-                  (expandir)="imagemExpandida.set($event)"
-                />
+                <div class="col-6 md:col-4 lg:col-3">
+                  <app-imagem-card [imagem]="imagem" (expandir)="abrirImagem($event)" />
+                </div>
               }
             </div>
-          </div>
+          </section>
         }
       }
     </div>
 
-    <!-- Lightbox -->
+    @if (tela.celular() && mostrarAdicionar()) {
+      <app-barra-acoes [principal]="acaoAdicionar()" />
+    }
+
+    <p-confirmDialog />
+
+    <!-- Envio -->
     <p-dialog
-      [visible]="imagemExpandida() !== null"
-      (onHide)="imagemExpandida.set(null)"
+      header="Adicionar imagem"
+      [visible]="adicionando()"
+      (visibleChange)="$event || fecharAdicionar()"
       [modal]="true"
-      [maximizable]="true"
       [draggable]="false"
       [resizable]="false"
-      [header]="imagemExpandida()?.titulo ?? 'Imagem'"
-      [style]="{ maxWidth: '90vw' }"
+      [style]="{ width: '38rem' }"
     >
-      @if (imagemExpandida()) {
-        <div class="flex justify-center">
-          <img
-            [src]="imagemExpandida()!.urlCloudinary"
-            [alt]="imagemExpandida()!.titulo ?? 'Imagem do personagem'"
-            class="max-w-full"
-            style="max-height: 80vh; object-fit: contain;"
+      <div class="flex flex-column gap-3">
+        <p-fileupload
+          #envio
+          mode="basic"
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          chooseLabel="Escolher foto"
+          chooseIcon="pi pi-image"
+          (onSelect)="onArquivoSelecionado($event); envio.clear()"
+        />
+        @if (avisoArquivo()) {
+          <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ avisoArquivo() }}</p-message>
+        }
+        @if (previa()) {
+          <img class="previa" [src]="previa()" alt="Prévia da imagem escolhida" />
+        }
+        <div class="flex flex-column gap-2">
+          <label for="imagemTitulo" class="font-semibold">Título (opcional)</label>
+          <input
+            pInputText
+            id="imagemTitulo"
+            class="w-full"
+            maxlength="200"
+            autocomplete="off"
+            [ngModel]="novoTitulo()"
+            (ngModelChange)="novoTitulo.set($event)"
           />
         </div>
+        <p-selectbutton
+          ariaLabel="Tipo de imagem"
+          [options]="tipoOptions"
+          optionLabel="label"
+          optionValue="value"
+          [allowEmpty]="false"
+          [ngModel]="novoTipo()"
+          (ngModelChange)="novoTipo.set($event)"
+        />
+        @if (falhaEnvio()) {
+          <p-message severity="error" icon="pi pi-exclamation-circle">
+            Não foi possível enviar. A foto continua aqui.
+          </p-message>
+        }
+      </div>
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fecharAdicionar()" />
+        <p-button
+          [label]="falhaEnvio() ? 'Tentar novamente' : 'Enviar imagem'"
+          icon="pi pi-upload"
+          [loading]="uploading()"
+          (onClick)="salvarImagem()"
+        />
+      </ng-template>
+    </p-dialog>
+
+    <!-- Imagem em tela cheia -->
+    <p-dialog
+      [header]="imagemExpandida()?.titulo || 'Imagem'"
+      [visible]="imagemExpandida() !== null"
+      (visibleChange)="$event || fecharImagem()"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      [style]="{ width: '56rem' }"
+    >
+      @if (imagemExpandida(); as aberta) {
+        <div class="flex flex-column gap-3">
+          <img
+            class="ampliada"
+            [src]="ampliada(aberta.urlCloudinary)"
+            [alt]="aberta.titulo || 'Imagem do personagem'"
+          />
+          @if (tituloEmEdicao() !== null) {
+            <form class="flex flex-column gap-2" (ngSubmit)="salvarTitulo()">
+              <label for="novoTituloImagem" class="font-semibold">Título</label>
+              <input
+                pInputText
+                id="novoTituloImagem"
+                name="titulo"
+                class="w-full"
+                maxlength="200"
+                autocomplete="off"
+                [ngModel]="tituloEmEdicao()"
+                (ngModelChange)="tituloEmEdicao.set($event)"
+              />
+            </form>
+          }
+        </div>
       }
+      <ng-template #footer>
+        @if (podeAdicionarImagem()) {
+          @if (tituloEmEdicao() === null) {
+            <p-button label="Excluir" icon="pi pi-trash" severity="secondary" [text]="true" (onClick)="pedirExcluir()" />
+            <p-button label="Editar título" icon="pi pi-pencil" severity="secondary" [outlined]="true" (onClick)="editarTitulo()" />
+          } @else {
+            <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="tituloEmEdicao.set(null)" />
+            <p-button label="Salvar título" [loading]="salvandoTitulo()" (onClick)="salvarTitulo()" />
+          }
+        }
+      </ng-template>
     </p-dialog>
   `,
-  styles: [],
+  styles: [`
+    :host { display: block; }
+    .avatar { max-width: 280px; }
+    .previa { max-width: 100%; max-height: 40dvh; object-fit: contain; align-self: center; }
+    .ampliada { max-width: 100%; max-height: 80dvh; object-fit: contain; align-self: center; }
+    :host ::ng-deep .p-fileupload-basic-content { justify-content: flex-start; }
+    :host ::ng-deep .p-fileupload-basic-content > span { display: none; }
+  `],
 })
 export class FichaGaleriaTabComponent implements OnInit {
   private fichaBusinessService = inject(FichaBusinessService);
   private toastService = inject(ToastService);
+  private confirmationService = inject(ConfirmationService);
+  protected readonly tela = inject(TelaCelular);
 
-  // Inputs
   fichaId = input.required<number>();
   userRole = input.required<'MESTRE' | 'JOGADOR'>();
   userId = input.required<number>();
   fichaJogadorId = input.required<number | null>();
 
-  // Estado interno
-  imagens = signal<FichaImagem[]>([]);
-  loading = signal(false);
-  uploading = signal(false);
-  showAddForm = signal(false);
-  imagemExpandida = signal<FichaImagem | null>(null);
+  protected imagens = signal<FichaImagem[]>([]);
+  protected loading = signal(false);
+  protected erroCarga = signal(false);
 
-  // Form de upload
-  arquivoSelecionado = signal<File | null>(null);
-  novoTipo = signal<TipoImagem>('GALERIA');
-  novoTitulo = signal('');
+  // Envio
+  protected adicionando = signal(false);
+  protected uploading = signal(false);
+  protected arquivoSelecionado = signal<File | null>(null);
+  protected previa = signal('');
+  protected avisoArquivo = signal('');
+  protected falhaEnvio = signal(false);
+  protected novoTipo = signal<TipoImagem>('GALERIA');
+  protected novoTitulo = signal('');
+  /** Muda ao abrir e fechar: resposta atrasada não mexe no envio aberto depois. */
+  private abertura = 0;
 
-  // Computed
-  avatar = computed(() => this.imagens().find(i => i.tipoImagem === 'AVATAR') ?? null);
-  galeria = computed(() => this.imagens().filter(i => i.tipoImagem === 'GALERIA'));
-  totalImagens = computed(() => this.imagens().length);
-  podeAdicionarImagem = computed(() =>
-    this.userRole() === 'MESTRE' ||
-    (this.userId() !== null && this.userId() === this.fichaJogadorId())
+  // Tela cheia
+  protected imagemExpandida = signal<FichaImagem | null>(null);
+  protected tituloEmEdicao = signal<string | null>(null);
+  protected salvandoTitulo = signal(false);
+
+  protected avatar = computed(() => this.imagens().find((i) => i.tipoImagem === 'AVATAR') ?? null);
+  protected galeria = computed(() => this.imagens().filter((i) => i.tipoImagem === 'GALERIA'));
+  protected totalImagens = computed(() => this.imagens().length);
+  protected noLimite = computed(() => this.totalImagens() >= LIMITE);
+  protected podeAdicionarImagem = computed(
+    () => this.userRole() === 'MESTRE' || this.userId() === this.fichaJogadorId(),
+  );
+  protected mostrarAdicionar = computed(() => this.podeAdicionarImagem() && !this.loading() && !this.erroCarga());
+  protected acaoAdicionar = computed(
+    (): AcaoBarra => ({
+      id: 'adicionar-imagem',
+      rotulo: 'Adicionar imagem',
+      icone: 'pi pi-plus',
+      desabilitada: this.noLimite() ? MOTIVO_LIMITE : undefined,
+      executar: () => this.abrirAdicionar(),
+    }),
   );
 
-  tipoOptions: TipoOption[] = [
-    { label: 'Imagem de Galeria', value: 'GALERIA' },
-    { label: 'Avatar (imagem principal)', value: 'AVATAR' },
+  protected readonly motivoLimite = MOTIVO_LIMITE;
+  protected readonly ampliada = urlAmpliada;
+  protected readonly tipoOptions: Array<{ label: string; value: TipoImagem }> = [
+    { label: 'Galeria', value: 'GALERIA' },
+    { label: 'Avatar', value: 'AVATAR' },
   ];
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.soltarPrevia());
+  }
 
   ngOnInit(): void {
     this.carregarImagens();
   }
 
-  carregarImagens(): void {
+  protected carregarImagens(): void {
     this.loading.set(true);
-    this.fichaBusinessService.loadImagens(this.fichaId()).pipe(
-      finalize(() => this.loading.set(false))
-    ).subscribe({
-      next: imagens => this.imagens.set(imagens),
-      error: () => this.toastService.error('Nao foi possivel carregar as imagens da ficha.', 'Erro ao carregar imagens'),
+    this.erroCarga.set(false);
+    this.fichaBusinessService.loadImagens(this.fichaId()).subscribe({
+      next: (imagens) => {
+        this.imagens.set(imagens);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.erroCarga.set(true);
+        this.loading.set(false);
+      },
     });
   }
 
-  onArquivoSelecionado(event: { files?: File[] }): void {
-    const file = event.files?.[0] ?? null;
-    this.arquivoSelecionado.set(file);
+  // ===== ENVIO =====
+
+  protected abrirAdicionar(): void {
+    this.limparEnvio();
+    this.adicionando.set(true);
   }
 
-  cancelarUpload(): void {
-    this.showAddForm.set(false);
+  protected fecharAdicionar(): void {
+    this.limparEnvio();
+    this.adicionando.set(false);
+  }
+
+  private limparEnvio(): void {
+    this.abertura++;
+    this.soltarPrevia();
     this.arquivoSelecionado.set(null);
+    this.avisoArquivo.set('');
+    this.falhaEnvio.set(false);
+    this.uploading.set(false);
     this.novoTitulo.set('');
     this.novoTipo.set('GALERIA');
   }
 
-  salvarImagem(): void {
-    const arquivo = this.arquivoSelecionado();
+  private soltarPrevia(): void {
+    if (this.previa()) URL.revokeObjectURL(this.previa());
+    this.previa.set('');
+  }
+
+  protected onArquivoSelecionado(event: { files?: ArrayLike<File> }): void {
+    const arquivo = event.files?.[0];
     if (!arquivo) return;
+    this.soltarPrevia();
+    this.falhaEnvio.set(false);
+    const grande = arquivo.size > TAMANHO_MAXIMO;
+    this.avisoArquivo.set(grande ? 'A imagem passa de 10 MB. Escolha outra.' : '');
+    this.arquivoSelecionado.set(grande ? null : arquivo);
+    if (!grande) this.previa.set(URL.createObjectURL(arquivo));
+  }
 
-    const dto: UploadImagemDto = {
-      arquivo,
-      tipoImagem: this.novoTipo(),
-      titulo: this.novoTitulo().trim() || undefined,
-    };
-
+  protected salvarImagem(): void {
+    if (this.uploading()) return;
+    const arquivo = this.arquivoSelecionado();
+    if (!arquivo) {
+      if (!this.avisoArquivo()) this.avisoArquivo.set('Escolha uma foto para enviar.');
+      return;
+    }
+    const abertura = this.abertura;
     this.uploading.set(true);
-    this.fichaBusinessService.adicionarImagem(this.fichaId(), dto).pipe(
-      finalize(() => this.uploading.set(false))
-    ).subscribe({
-      next: novaImagem => {
-        // Se o novo upload for AVATAR, marcar o avatar anterior como GALERIA localmente
-        if (novaImagem.tipoImagem === 'AVATAR') {
-          this.imagens.update(list =>
-            list.map(i => i.tipoImagem === 'AVATAR' ? { ...i, tipoImagem: 'GALERIA' as TipoImagem } : i)
-          );
-        }
-        this.imagens.update(list => [...list, novaImagem]);
-        this.cancelarUpload();
-        this.toastService.success('Imagem adicionada com sucesso!', 'Imagem adicionada');
+    this.falhaEnvio.set(false);
+    this.fichaBusinessService
+      .adicionarImagem(this.fichaId(), {
+        arquivo,
+        tipoImagem: this.novoTipo(),
+        titulo: this.novoTitulo().trim() || undefined,
+      })
+      .subscribe({
+        next: (nova) => {
+          this.imagens.update((lista) => [
+            ...(nova.tipoImagem === 'AVATAR'
+              ? lista.map((i) => (i.tipoImagem === 'AVATAR' ? { ...i, tipoImagem: 'GALERIA' as TipoImagem } : i))
+              : lista),
+            nova,
+          ]);
+          this.toastService.success('Imagem adicionada.');
+          if (abertura === this.abertura) this.fecharAdicionar();
+        },
+        error: () => {
+          if (abertura !== this.abertura) return;
+          this.uploading.set(false);
+          this.falhaEnvio.set(true);
+        },
+      });
+  }
+
+  // ===== TELA CHEIA =====
+
+  protected abrirImagem(imagem: FichaImagem): void {
+    this.tituloEmEdicao.set(null);
+    this.salvandoTitulo.set(false);
+    this.imagemExpandida.set(imagem);
+  }
+
+  protected fecharImagem(): void {
+    this.imagemExpandida.set(null);
+    this.tituloEmEdicao.set(null);
+  }
+
+  protected editarTitulo(): void {
+    this.tituloEmEdicao.set(this.imagemExpandida()?.titulo ?? '');
+  }
+
+  protected salvarTitulo(): void {
+    const aberta = this.imagemExpandida();
+    const titulo = this.tituloEmEdicao();
+    if (!aberta || titulo === null || this.salvandoTitulo()) return;
+    this.salvandoTitulo.set(true);
+    this.fichaBusinessService.atualizarImagem(this.fichaId(), aberta.id, { titulo: titulo.trim() }).subscribe({
+      next: (salva) => {
+        this.imagens.update((lista) => lista.map((i) => (i.id === salva.id ? salva : i)));
+        this.toastService.success('Título salvo.');
+        if (this.imagemExpandida()?.id !== salva.id) return;
+        this.abrirImagem(salva);
       },
-      error: (err: { status?: number }) => {
-        const msg = err.status === 422
-          ? 'Limite de 20 imagens atingido'
-          : 'Nao foi possivel fazer o upload da imagem';
-        this.toastService.error(msg, 'Erro no upload');
-      },
+      error: () => this.salvandoTitulo.set(false),
     });
   }
 
-  deletarImagem(imagemId: number): void {
-    this.fichaBusinessService.deletarImagem(this.fichaId(), imagemId).subscribe({
-      next: () => {
-        this.imagens.update(list => list.filter(i => i.id !== imagemId));
-        this.toastService.success('Imagem removida com sucesso.', 'Imagem removida');
-      },
-      error: () => this.toastService.error('Nao foi possivel remover a imagem.', 'Erro ao remover'),
+  protected pedirExcluir(): void {
+    const aberta = this.imagemExpandida();
+    if (!aberta) return;
+    const nome = aberta.titulo ? `a imagem '${aberta.titulo}'` : 'esta imagem';
+    this.confirmationService.confirm({
+      header: 'Excluir imagem',
+      message: `Excluir ${nome}? Não dá para desfazer.`,
+      acceptLabel: 'Excluir',
+      rejectLabel: 'Cancelar',
+      acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', text: true },
+      accept: () =>
+        this.fichaBusinessService.deletarImagem(this.fichaId(), aberta.id).subscribe({
+          next: () => {
+            this.imagens.update((lista) => lista.filter((i) => i.id !== aberta.id));
+            if (this.imagemExpandida()?.id === aberta.id) this.fecharImagem();
+            this.toastService.success('Imagem excluída.');
+          },
+          error: () => {},
+        }),
     });
   }
 }

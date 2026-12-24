@@ -1,315 +1,407 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ConfirmationService, MenuItem, TreeNode } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { EditorModule } from 'primeng/editor';
+import { IconFieldModule } from 'primeng/iconfield';
+import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
+import { MenuModule } from 'primeng/menu';
+import { SelectModule } from 'primeng/select';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
-import { ToggleButtonModule } from 'primeng/togglebutton';
-import { CheckboxModule } from 'primeng/checkbox';
+import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { TreeModule } from 'primeng/tree';
-import { DividerModule } from 'primeng/divider';
-import { TreeNode } from 'primeng/api';
-import { Anotacao, CriarAnotacaoDto, AtualizarAnotacaoDto, TipoAnotacao } from '@models/anotacao.model';
+import { Anotacao, AtualizarAnotacaoDto, CriarAnotacaoDto, TipoAnotacao } from '@models/anotacao.model';
 import { AnotacaoPasta } from '@models/anotacao-pasta.model';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ToastService } from '@services/toast.service';
-import { AnotacaoCardComponent } from '@features/jogador/pages/ficha-detail/components/anotacao-card/anotacao-card.component';
+import { BarraAcoesComponent, AcaoBarra } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
+import { AnotacaoCardComponent } from '../anotacao-card/anotacao-card.component';
+import { ESTILOS_TEXTO, quemVe } from '../anotacao-card/anotacao-texto';
 
 type ModoDialog = 'criar' | 'editar';
 
-/**
- * FichaAnotacoesTabComponent — SMART (Container)
- *
- * Responsabilidades:
- * - Carrega anotações e pastas via FichaBusinessService
- * - Exibe árvore de pastas com p-tree para filtrar anotações
- * - Orquestra criação e edição via p-dialog com p-editor (Markdown WYSIWYG)
- * - Trata os outputs `abrirEdicao` e `deletar` do AnotacaoCardComponent (dumb)
- */
+interface PastaPlana {
+  pasta: AnotacaoPasta;
+  nivel: number;
+}
+
+const NIVEL_MAXIMO = 3;
+const TODAS = 0;
+
+function achatar(pastas: AnotacaoPasta[], nivel = 1): PastaPlana[] {
+  return pastas.flatMap((pasta) => [{ pasta, nivel }, ...achatar(pasta.subPastas ?? [], nivel + 1)]);
+}
+
+/** Texto visível, sem a formatação: `<p><br></p>` é vazio. */
+function textoPuro(html: string): string {
+  return html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;|\u00a0/g, ' ').trim();
+}
+
+/** FichaAnotacoesTabComponent — SMART: lista, leitura, editor e pastas das anotações. */
 @Component({
   selector: 'app-ficha-anotacoes-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    DatePipe,
     FormsModule,
     ButtonModule,
-    CardModule,
-    CheckboxModule,
+    ConfirmDialogModule,
     DialogModule,
-    DividerModule,
     EditorModule,
+    IconFieldModule,
+    InputIconModule,
     InputTextModule,
+    MenuModule,
+    SelectModule,
     SelectButtonModule,
     SkeletonModule,
-    ToggleButtonModule,
+    ToggleSwitchModule,
     TreeModule,
+    MarkdownPipe,
+    BarraAcoesComponent,
+    EmptyStateComponent,
     AnotacaoCardComponent,
   ],
+  providers: [ConfirmationService],
   template: `
-    <div class="p-3 flex flex-col gap-4">
-
-      <!-- Layout: sidebar pastas + lista anotações -->
-      <div class="flex gap-3 items-start">
-
-        <!-- Sidebar: Árvore de Pastas -->
-        @if (pastas().length > 0 || loadingPastas()) {
-          <div class="w-56 flex-shrink-0">
-            <p-card>
-              <div class="flex flex-col gap-2">
-                <span class="text-sm font-semibold text-color-secondary uppercase tracking-wide">
-                  Pastas
-                </span>
-
-                @if (loadingPastas()) {
-                  @for (_ of [1, 2, 3]; track $index) {
-                    <p-skeleton height="1.5rem" borderRadius="4px" />
-                  }
-                } @else {
-                  <!-- Opção "Todas" -->
-                  <button
-                    type="button"
-                    class="flex items-center gap-2 px-2 py-1 rounded text-sm cursor-pointer border-none bg-transparent w-full text-left hover:surface-hover"
-                    [class.font-semibold]="pastaSelecionada() === null"
-                    [attr.aria-pressed]="pastaSelecionada() === null"
-                    (click)="selecionarTodasPastas()"
-                    aria-label="Ver todas as anotacoes"
-                  >
-                    <i class="pi pi-inbox text-xs"></i>
-                    Todas
-                  </button>
-
-                  <p-tree
-                    [value]="pastaTreeNodes()"
-                    selectionMode="single"
-                    [selection]="pastaSelecionadaNode()"
-                    (onNodeSelect)="onPastaSelect($event)"
-                    (onNodeUnselect)="selecionarTodasPastas()"
-                    styleClass="text-sm border-none p-0"
-                    [attr.aria-label]="'Arvore de pastas de anotacoes'"
-                  />
-                }
-              </div>
-            </p-card>
-          </div>
+    <div class="flex flex-column gap-3">
+      <header class="flex align-items-center gap-2 flex-wrap">
+        <div class="flex-1 min-w-0">
+          <h2 class="text-2xl font-semibold m-0">Anotações</h2>
+          @if (!loading() && !erroCarga()) {
+            <span class="text-sm text-color-secondary">{{ contagem() }}</span>
+          }
+        </div>
+        <p-button
+          label="Pastas"
+          icon="pi pi-folder"
+          severity="secondary"
+          [text]="true"
+          ariaLabel="Ações de pasta"
+          (onClick)="menuPastas.toggle($event)"
+        />
+        <p-menu #menuPastas [popup]="true" appendTo="body" [model]="acoesDePasta()" />
+        @if (!tela.celular()) {
+          <p-button label="Nova anotação" icon="pi pi-plus" (onClick)="abrirDialogCriar()" />
         }
+      </header>
 
-        <!-- Coluna principal: botão + lista -->
-        <div class="flex-1 flex flex-col gap-3 min-w-0">
-
-          <!-- Barra de ações -->
-          <div class="flex items-center justify-between gap-2 flex-wrap">
-            @if (pastaSelecionada() !== null) {
-              <div class="flex items-center gap-2 text-sm text-color-secondary">
-                <i class="pi pi-folder-open"></i>
-                <span>{{ pastaSelecionada()!.nome }}</span>
-                <p-button
-                  icon="pi pi-times"
-                  text
-                  rounded
-                  size="small"
-                  (onClick)="selecionarTodasPastas()"
-                  aria-label="Limpar filtro de pasta"
-                />
-              </div>
-            } @else {
-              <span class="text-sm text-color-secondary">
-                {{ anotacoes().length }} anotacao(s)
-              </span>
-            }
-
-            <p-button
-              label="Nova Anotacao"
-              icon="pi pi-plus"
-              outlined
-              size="small"
-              (onClick)="abrirDialogCriar()"
-              aria-label="Abrir formulario de nova anotacao"
+      <div class="flex flex-column lg:flex-row gap-3">
+        @if (pastas().length) {
+          <div class="lg:hidden">
+            <p-select
+              ariaLabel="Pasta"
+              [options]="opcoesDePasta()"
+              [ngModel]="pastaSelecionadaId()"
+              (ngModelChange)="selecionarPasta($event)"
+              [fluid]="true"
             />
           </div>
+          <nav class="hidden lg:flex flex-column gap-2 pastas-lado" aria-label="Pastas">
+            <p-button
+              label="Todas as anotações"
+              icon="pi pi-inbox"
+              severity="secondary"
+              [text]="pastaSelecionadaId() !== 0"
+              [outlined]="pastaSelecionadaId() === 0"
+              [fluid]="true"
+              (onClick)="selecionarPasta(0)"
+            />
+            <p-tree
+              [value]="pastaTreeNodes()"
+              selectionMode="single"
+              [selection]="pastaSelecionadaNode()"
+              (onNodeSelect)="selecionarPasta($event.node.data.id)"
+              (onNodeUnselect)="selecionarPasta(0)"
+            />
+          </nav>
+        }
 
-          <!-- Lista de anotações -->
-          @if (loading()) {
-            @for (_ of [1, 2, 3]; track $index) {
-              <p-skeleton height="8rem" borderRadius="8px" />
-            }
-          } @else if (anotacoes().length === 0) {
-            <div class="flex flex-col items-center py-12 gap-3 text-center">
-              <i class="pi pi-book" style="font-size: 2.5rem; color: var(--text-color-secondary)"></i>
-              <p class="text-color-secondary m-0 text-sm">
-                @if (pastaSelecionada() !== null) {
-                  Nenhuma anotacao nesta pasta.
-                } @else {
-                  Nenhuma anotacao registrada ainda.
-                }
-              </p>
-              <p-button
-                label="Criar primeira anotacao"
-                icon="pi pi-plus"
-                outlined
-                size="small"
-                (onClick)="abrirDialogCriar()"
-                aria-label="Criar primeira anotacao"
+        <div class="flex-1 min-w-0 flex flex-column gap-3">
+          @if (mostrarBusca()) {
+            <p-iconfield class="busca">
+              <p-inputicon class="pi pi-search" />
+              <input
+                pInputText
+                type="search"
+                class="w-full"
+                placeholder="Buscar anotação"
+                aria-label="Buscar anotação"
+                [ngModel]="busca()"
+                (ngModelChange)="busca.set($event)"
               />
-            </div>
-          } @else {
-            <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-              @for (anotacao of anotacoes(); track anotacao.id) {
-                <app-anotacao-card
-                  [anotacao]="anotacao"
-                  [podeDeletar]="podeDeletarAnotacao(anotacao)"
-                  [userRole]="userRole()"
-                  [userId]="userId()"
-                  (abrirEdicao)="onAbrirEdicao($event)"
-                  (deletar)="deletarAnotacao($event)"
-                />
+            </p-iconfield>
+          }
+
+          @if (loading()) {
+            <div class="flex flex-column gap-3" aria-busy="true">
+              @for (i of [1, 2, 3]; track i) {
+                <p-skeleton height="7rem" />
               }
             </div>
+          } @else if (erroCarga()) {
+            <div role="alert">
+              <app-empty-state
+                icon="pi pi-exclamation-circle"
+                message="Não foi possível carregar as anotações"
+                description="Confira a conexão e tente de novo."
+                actionLabel="Tentar novamente"
+                (action)="recarregar()"
+              />
+            </div>
+          } @else if (anotacoes().length === 0) {
+            <app-empty-state
+              icon="pi pi-book"
+              [message]="pastaSelecionadaId() ? 'Nada nesta pasta.' : 'Nenhuma anotação ainda'"
+              [description]="pastaSelecionadaId() ? '' : 'Guarde aqui pistas, dívidas e promessas.'"
+              [actionLabel]="tela.celular() || pastaSelecionadaId() ? '' : 'Escrever a primeira'"
+              (action)="abrirDialogCriar()"
+            />
+          } @else if (anotacoesVisiveis().length === 0) {
+            <app-empty-state
+              icon="pi pi-search"
+              [message]="'Nenhuma anotação com “' + busca() + '”'"
+              actionLabel="Limpar busca"
+              (action)="busca.set('')"
+            />
+          } @else {
+            <ul class="grade list-none p-0 m-0">
+              @for (anotacao of anotacoesVisiveis(); track anotacao.id) {
+                <li>
+                  <app-anotacao-card
+                    [anotacao]="anotacao"
+                    [podeDeletar]="podeDeletarAnotacao(anotacao)"
+                    [userRole]="userRole()"
+                    [userId]="userId()"
+                    (abrir)="lendo.set($event)"
+                    (abrirEdicao)="onAbrirEdicao($event)"
+                    (deletar)="deletarAnotacao($event)"
+                  />
+                </li>
+              }
+            </ul>
           }
         </div>
       </div>
     </div>
 
-    <!-- ============================================================
-         Dialog: Criar / Editar Anotacao
-         ============================================================ -->
+    @if (tela.celular()) {
+      <app-barra-acoes [principal]="acaoNova" />
+    }
+
+    <p-confirmDialog />
+
+    <!-- Leitura -->
     <p-dialog
-      [(visible)]="dialogVisivel"
-      [header]="modoDialog() === 'criar' ? 'Nova Anotacao' : 'Editar Anotacao'"
+      [visible]="lendo() !== null"
+      (visibleChange)="$event || lendo.set(null)"
+      [header]="lendo()?.titulo ?? ''"
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
-      [style]="{ width: '680px', maxWidth: '95vw' }"
+      [style]="{ width: '38rem' }"
       styleClass="anotacao-dialog"
-      (onHide)="fecharDialog()"
-      aria-label="Dialog de anotacao"
     >
-      <div class="flex flex-col gap-4 pt-2">
+      @if (lendo(); as nota) {
+        <p class="text-sm text-color-secondary mt-0">
+          {{ nota.autorNome }} · {{ nota.dataCriacao | date: 'dd/MM/yyyy' }}
+          @if (quemVe(nota)) {
+            · {{ quemVe(nota) }}
+          }
+        </p>
+        <div class="texto-anotacao text-base" [innerHTML]="nota.conteudo | markdown"></div>
+      }
+      <ng-template #footer>
+        <p-button label="Fechar" severity="secondary" [text]="true" (onClick)="lendo.set(null)" />
+        @if (lendo(); as nota) {
+          @if (podeEditarAnotacao(nota)) {
+            <p-button label="Editar anotação" icon="pi pi-pencil" (onClick)="onAbrirEdicao(nota)" />
+          }
+        }
+      </ng-template>
+    </p-dialog>
 
-        <!-- Campo: Título -->
-        <div class="flex flex-col gap-1">
-          <label for="dialogTituloAnotacao" class="font-medium text-sm">
-            Titulo <span class="text-red-500">*</span>
-          </label>
+    <!-- Editor. Fecha só por pedirFechar(), para não perder texto. -->
+    <p-dialog
+      [visible]="dialogVisivel()"
+      [modal]="true"
+      [closable]="false"
+      [closeOnEscape]="false"
+      [draggable]="false"
+      [resizable]="false"
+      [style]="{ width: '56rem' }"
+      styleClass="anotacao-dialog"
+    >
+      <ng-template #header let-ariaLabelledBy="ariaLabelledBy">
+        <h2 [id]="ariaLabelledBy" class="flex-1 min-w-0 text-2xl font-semibold m-0">
+          {{ modoDialog() === 'criar' ? 'Nova anotação' : 'Editar anotação' }}
+        </h2>
+        <p-button
+          icon="pi pi-times"
+          ariaLabel="Fechar"
+          severity="secondary"
+          [text]="true"
+          [rounded]="true"
+          (onClick)="pedirFechar()"
+        />
+      </ng-template>
+
+      <div class="flex flex-column gap-3" (keydown.escape)="pedirFechar()">
+        <div class="flex flex-column gap-2">
+          <label for="anotacaoTitulo" class="font-semibold">Título *</label>
           <input
             pInputText
-            id="dialogTituloAnotacao"
-            type="text"
+            id="anotacaoTitulo"
+            class="w-full"
+            maxlength="200"
+            autocomplete="off"
             [ngModel]="dialogTitulo()"
             (ngModelChange)="dialogTitulo.set($event)"
-            placeholder="Titulo da anotacao"
-            class="w-full"
-            aria-label="Titulo da anotacao"
           />
+          @if (erroTitulo()) {
+            <small class="erro" role="alert">Dê um título à anotação.</small>
+          }
         </div>
 
-        <!-- Campo: Conteúdo (p-editor WYSIWYG) -->
-        <div class="flex flex-col gap-1">
-          <label class="font-medium text-sm">
-            Conteudo <span class="text-red-500">*</span>
-          </label>
+        <div class="flex flex-column gap-2">
+          <span class="font-semibold" id="anotacaoTexto">Texto *</span>
           <p-editor
+            aria-labelledby="anotacaoTexto"
+            placeholder="Escreva aqui…"
             [ngModel]="dialogConteudo()"
-            (ngModelChange)="dialogConteudo.set($event)"
-            [style]="{ height: '220px' }"
-            placeholder="Escreva o conteudo da anotacao..."
-            aria-label="Editor de conteudo da anotacao"
-          />
+            (ngModelChange)="aoEscrever($event)"
+            [style]="{ height: tela.celular() ? '40dvh' : '18rem' }"
+          >
+            <ng-template #header>
+              <span class="ql-formats">
+                <button type="button" class="ql-bold" aria-label="Negrito"></button>
+                <button type="button" class="ql-italic" aria-label="Itálico"></button>
+                <button type="button" class="ql-strike" aria-label="Tachado"></button>
+                <button type="button" class="ql-header" value="2" aria-label="Título"></button>
+                <button type="button" class="ql-list" value="bullet" aria-label="Lista com marcadores"></button>
+                <button type="button" class="ql-list" value="ordered" aria-label="Lista numerada"></button>
+                <button type="button" class="ql-blockquote" aria-label="Citação"></button>
+              </span>
+            </ng-template>
+          </p-editor>
+          @if (erroConteudo()) {
+            <small class="erro" role="alert">Escreva alguma coisa antes de salvar.</small>
+          }
         </div>
 
-        <!-- Campos exclusivos do MESTRE -->
         @if (userRole() === 'MESTRE') {
-          <p-divider />
-
-          <div class="flex flex-col gap-3">
-            <!-- Tipo: JOGADOR / MESTRE -->
-            <div class="flex flex-col gap-1">
-              <label class="font-medium text-sm">Tipo</label>
-              <p-selectbutton
-                [options]="tipoOptions"
-                [ngModel]="dialogTipo()"
-                (ngModelChange)="dialogTipo.set($event)"
-                optionLabel="label"
-                optionValue="value"
-                [disabled]="modoDialog() === 'editar'"
-                aria-label="Tipo de anotacao"
-              />
-              @if (modoDialog() === 'editar') {
-                <span class="text-xs text-color-secondary">
-                  O tipo nao pode ser alterado apos a criacao.
-                </span>
-              }
-            </div>
-
-            <!-- Visível para jogador (apenas em anotações do Mestre) -->
+          <div class="flex flex-column md:flex-row md:align-items-center gap-3">
+            @if (modoDialog() === 'criar') {
+              <div class="flex align-items-center gap-2">
+                <span class="font-semibold" id="anotacaoTipo">Tipo</span>
+                <p-selectbutton
+                  ariaLabelledBy="anotacaoTipo"
+                  [options]="tipoOptions"
+                  optionLabel="label"
+                  optionValue="value"
+                  [allowEmpty]="false"
+                  [ngModel]="dialogTipo()"
+                  (ngModelChange)="dialogTipo.set($event)"
+                />
+              </div>
+            } @else {
+              <span class="text-sm text-color-secondary">
+                Tipo: {{ dialogTipo() === 'MESTRE' ? 'Mestre' : 'Jogador' }} (não muda depois de criada)
+              </span>
+            }
             @if (dialogTipo() === 'MESTRE') {
-              <div class="flex items-center gap-3">
-                <p-togglebutton
+              <div class="flex align-items-center gap-2 linha-toque">
+                <p-toggleswitch
+                  inputId="anotacaoVisivel"
                   [ngModel]="dialogVisivelParaJogador()"
                   (ngModelChange)="dialogVisivelParaJogador.set($event)"
-                  onLabel="Visivel ao jogador"
-                  offLabel="Apenas Mestre"
-                  onIcon="pi pi-eye"
-                  offIcon="pi pi-eye-slash"
-                  aria-label="Visibilidade para o jogador"
                 />
+                <label for="anotacaoVisivel" class="linha-toque flex align-items-center">
+                  O jogador da ficha pode ler
+                </label>
               </div>
             }
           </div>
         }
-
-        <!-- Compartilhar com todos -->
-        <div class="flex items-center gap-2">
-          <p-checkbox
-            inputId="dialogVisivelParaTodos"
-            [ngModel]="dialogVisivelParaTodos()"
-            (ngModelChange)="dialogVisivelParaTodos.set($event)"
-            [binary]="true"
-          />
-          <label for="dialogVisivelParaTodos" class="text-sm cursor-pointer">
-            Compartilhar com todos os participantes
-          </label>
-        </div>
       </div>
 
-      <!-- Footer do dialog -->
-      <ng-template pTemplate="footer">
-        <div class="flex justify-end gap-2">
-          <p-button
-            label="Cancelar"
-            text
-            size="small"
-            (onClick)="fecharDialog()"
-            aria-label="Cancelar"
-          />
-          <p-button
-            [label]="modoDialog() === 'criar' ? 'Criar Anotacao' : 'Salvar Alteracoes'"
-            icon="pi pi-check"
-            size="small"
-            [loading]="salvando()"
-            [disabled]="!dialogTitulo().trim() || !dialogConteudo().trim()"
-            (onClick)="confirmarDialog()"
-            [attr.aria-label]="modoDialog() === 'criar' ? 'Criar anotacao' : 'Salvar edicao'"
-          />
-        </div>
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="pedirFechar()" />
+        <p-button
+          [label]="modoDialog() === 'criar' ? 'Criar anotação' : 'Salvar anotação'"
+          icon="pi pi-check"
+          [loading]="salvando()"
+          (onClick)="confirmarDialog()"
+        />
+      </ng-template>
+    </p-dialog>
+
+    <!-- Nome da pasta -->
+    <p-dialog
+      [visible]="pastaDialog() !== null"
+      (visibleChange)="$event || fecharPasta()"
+      [header]="pastaDialog()?.titulo ?? ''"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      [style]="{ width: '28rem' }"
+    >
+      <form class="flex flex-column gap-2" (ngSubmit)="salvarPasta()">
+        <label for="nomePasta" class="font-semibold">Nome da pasta *</label>
+        <input
+          pInputText
+          id="nomePasta"
+          name="nomePasta"
+          class="w-full"
+          maxlength="100"
+          autocomplete="off"
+          [ngModel]="nomePasta()"
+          (ngModelChange)="nomePasta.set($event)"
+        />
+        @if (erroNomePasta()) {
+          <small class="erro" role="alert">Dê um nome à pasta.</small>
+        }
+      </form>
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fecharPasta()" />
+        <p-button [label]="pastaDialog()?.botao ?? ''" [loading]="salvandoPasta()" (onClick)="salvarPasta()" />
       </ng-template>
     </p-dialog>
   `,
-  styles: [`
-    :host ::ng-deep .anotacao-dialog .p-editor {
-      border-radius: var(--content-border-radius);
-    }
-  `],
+  styles: [
+    ESTILOS_TEXTO,
+    `
+      :host { display: block; }
+      .grade {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+      }
+      .pastas-lado { width: 240px; flex-shrink: 0; }
+      .busca { display: block; max-width: 320px; }
+      @media (max-width: 767px) { .busca { max-width: none; } }
+      .erro { font-size: 0.875rem; color: var(--app-perda, var(--p-red-500)); }
+      .linha-toque { min-height: 44px; }
+      :host ::ng-deep .anotacao-dialog .p-dialog-title { overflow-wrap: anywhere; min-width: 0; }
+      :host ::ng-deep .anotacao-dialog .p-editor-toolbar.ql-toolbar { padding: 2px; }
+      :host ::ng-deep .anotacao-dialog .p-editor-toolbar .ql-formats { display: flex; margin: 0; }
+      :host ::ng-deep .anotacao-dialog .p-editor-toolbar .ql-formats button {
+        width: 44px;
+        height: 44px;
+        padding: 12px;
+      }
+      :host ::ng-deep .anotacao-dialog .ql-editor { font-size: 16px; }
+    `,
+  ],
 })
 export class FichaAnotacoesTabComponent {
   fichaId = input.required<number>();
@@ -318,214 +410,389 @@ export class FichaAnotacoesTabComponent {
 
   private fichaBusinessService = inject(FichaBusinessService);
   private toastService = inject(ToastService);
+  private confirmationService = inject(ConfirmationService);
+  protected readonly tela = inject(TelaCelular);
 
-  // ===== ESTADO PRINCIPAL =====
+  // ===== LISTA =====
   protected anotacoes = signal<Anotacao[]>([]);
   protected loading = signal(false);
-  protected salvando = signal(false);
+  protected erroCarga = signal(false);
+  protected busca = signal('');
+  protected lendo = signal<Anotacao | null>(null);
+  private pedidoDaLista = 0;
 
-  // ===== ESTADO DO DIALOG =====
+  protected mostrarBusca = computed(() => this.anotacoes().length > 8);
+  protected anotacoesVisiveis = computed(() => {
+    const termo = this.mostrarBusca() ? this.busca().trim().toLowerCase() : '';
+    if (!termo) return this.anotacoes();
+    return this.anotacoes().filter((a) => `${a.titulo} ${textoPuro(a.conteudo)}`.toLowerCase().includes(termo));
+  });
+  protected contagem = computed(() => {
+    const total = this.anotacoes().length;
+    return total === 1 ? '1 anotação' : `${total} anotações`;
+  });
+
+  // ===== PASTAS =====
+  protected pastas = signal<AnotacaoPasta[]>([]);
+  protected pastaSelecionadaId = signal<number>(TODAS);
+  private pastasPlanas = computed(() => achatar(this.pastas()));
+  private pastaAtual = computed(
+    () => this.pastasPlanas().find((p) => p.pasta.id === this.pastaSelecionadaId()) ?? null,
+  );
+  protected pastaTreeNodes = computed(() => this.converterParaTreeNode(this.pastas()));
+  protected pastaSelecionadaNode = computed(() => this.acharNo(this.pastaTreeNodes(), this.pastaSelecionadaId()));
+  protected opcoesDePasta = computed(() => [
+    { label: 'Pasta: Todas', value: TODAS },
+    ...this.pastasPlanas().map(({ pasta, nivel }) => ({
+      label: '\u00a0\u00a0\u00a0'.repeat(nivel - 1) + pasta.nome,
+      value: pasta.id,
+    })),
+  ]);
+  protected acoesDePasta = computed((): MenuItem[] => {
+    const atual = this.pastaAtual();
+    if (!atual) {
+      return [{ label: 'Nova pasta', icon: 'pi pi-plus', command: () => this.abrirNovaPasta(null) }];
+    }
+    const noLimite = atual.nivel >= NIVEL_MAXIMO;
+    return [
+      {
+        label: noLimite ? 'Nova pasta (limite de 3 níveis)' : 'Nova pasta dentro desta',
+        icon: 'pi pi-plus',
+        disabled: noLimite,
+        command: () => this.abrirNovaPasta(atual.pasta),
+      },
+      { label: 'Renomear pasta', icon: 'pi pi-pencil', command: () => this.abrirRenomear(atual.pasta) },
+      { separator: true },
+      { label: 'Excluir pasta', icon: 'pi pi-trash', command: () => this.excluirPasta(atual.pasta) },
+    ];
+  });
+
+  protected pastaDialog = signal<{ titulo: string; botao: string; pai: number | null; id: number | null } | null>(null);
+  protected nomePasta = signal('');
+  protected erroNomePasta = signal(false);
+  protected salvandoPasta = signal(false);
+
+  // ===== EDITOR =====
   protected dialogVisivel = signal(false);
   protected modoDialog = signal<ModoDialog>('criar');
   protected anotacaoEmEdicaoId = signal<number | null>(null);
-
-  // ===== CAMPOS DO DIALOG =====
   protected dialogTitulo = signal('');
   protected dialogConteudo = signal('');
   protected dialogTipo = signal<TipoAnotacao>('JOGADOR');
   protected dialogVisivelParaJogador = signal(false);
-  protected dialogVisivelParaTodos = signal(false);
-
-  // ===== PASTAS =====
-  protected pastas = signal<AnotacaoPasta[]>([]);
-  protected loadingPastas = signal(false);
-  protected pastaSelecionada = signal<AnotacaoPasta | null>(null);
-  protected pastaSelecionadaNode = signal<TreeNode | null>(null);
-
-  protected pastaTreeNodes = computed((): TreeNode[] =>
-    this.converterParaTreeNode(this.pastas())
-  );
+  protected salvando = signal(false);
+  private tentouSalvar = signal(false);
+  protected erroTitulo = computed(() => this.tentouSalvar() && !this.dialogTitulo().trim());
+  protected erroConteudo = computed(() => this.tentouSalvar() && !textoPuro(this.dialogConteudo()));
+  /** Muda ao abrir e fechar: resposta atrasada não mexe no diálogo aberto depois. */
+  private abertura = 0;
+  private original = '';
 
   protected readonly tipoOptions: Array<{ label: string; value: TipoAnotacao }> = [
     { label: 'Jogador', value: 'JOGADOR' },
     { label: 'Mestre', value: 'MESTRE' },
   ];
 
+  protected readonly acaoNova: AcaoBarra = {
+    id: 'nova-anotacao',
+    rotulo: 'Nova anotação',
+    icone: 'pi pi-plus',
+    executar: () => this.abrirDialogCriar(),
+  };
+
   constructor() {
     effect(() => {
       const id = this.fichaId();
-      if (id) {
-        this.carregarAnotacoes(id);
-        this.carregarPastas(id);
-      }
+      untracked(() => {
+        this.pastaSelecionadaId.set(TODAS);
+        this.lendo.set(null);
+        this.fecharDialog();
+        this.carregarAnotacoes();
+        if (id) this.carregarPastas();
+      });
     });
   }
 
   // ===== CARREGAMENTO =====
 
-  private carregarAnotacoes(fichaId: number, pastaPaiId?: number): void {
+  private carregarAnotacoes(): void {
+    const pedido = ++this.pedidoDaLista;
+    const pasta = this.pastaSelecionadaId() || undefined;
     this.loading.set(true);
-    this.fichaBusinessService.listarAnotacoes(fichaId, pastaPaiId).subscribe({
+    this.erroCarga.set(false);
+    this.fichaBusinessService.listarAnotacoes(this.fichaId(), pasta).subscribe({
       next: (anotacoes) => {
+        if (pedido !== this.pedidoDaLista) return;
         this.anotacoes.set(anotacoes);
         this.loading.set(false);
       },
       error: () => {
-        this.toastService.error('Nao foi possivel carregar as anotacoes.');
+        if (pedido !== this.pedidoDaLista) return;
+        this.anotacoes.set([]);
+        this.erroCarga.set(true);
         this.loading.set(false);
       },
     });
   }
 
-  private carregarPastas(fichaId: number): void {
-    this.loadingPastas.set(true);
-    this.fichaBusinessService.listarPastas(fichaId).subscribe({
+  private carregarPastas(): void {
+    const ficha = this.fichaId();
+    this.fichaBusinessService.listarPastas(ficha).subscribe({
       next: (pastas) => {
-        this.pastas.set(pastas);
-        this.loadingPastas.set(false);
+        if (ficha === this.fichaId()) this.pastas.set(pastas);
       },
-      error: () => {
-        // Falha silenciosa — pastas são feature adicional, não bloqueante
-        this.loadingPastas.set(false);
-      },
+      // Pastas são um filtro a mais: sem elas a lista continua valendo.
+      error: () => {},
     });
   }
 
-  // ===== PASTAS — SELEÇÃO =====
+  protected recarregar(): void {
+    this.carregarAnotacoes();
+    this.carregarPastas();
+  }
+
+  // ===== PASTAS =====
 
   protected converterParaTreeNode(pastas: AnotacaoPasta[]): TreeNode[] {
-    return pastas.map(p => ({
+    return pastas.map((p) => ({
       key: p.id.toString(),
       label: p.nome,
       data: p,
       icon: 'pi pi-folder',
-      children: p.subPastas?.length ? this.converterParaTreeNode(p.subPastas) : [],
+      expanded: true,
+      children: this.converterParaTreeNode(p.subPastas ?? []),
     }));
   }
 
-  protected onPastaSelect(event: { node: TreeNode }): void {
-    const pasta = event.node.data as AnotacaoPasta;
-    this.pastaSelecionada.set(pasta);
-    this.pastaSelecionadaNode.set(event.node);
-    this.carregarAnotacoes(this.fichaId(), pasta.id);
+  private acharNo(nos: TreeNode[], id: number): TreeNode | null {
+    for (const no of nos) {
+      const achado = no.data.id === id ? no : this.acharNo(no.children ?? [], id);
+      if (achado) return achado;
+    }
+    return null;
   }
 
-  protected selecionarTodasPastas(): void {
-    this.pastaSelecionada.set(null);
-    this.pastaSelecionadaNode.set(null);
-    this.carregarAnotacoes(this.fichaId());
+  protected selecionarPasta(id: number): void {
+    this.pastaSelecionadaId.set(id);
+    this.busca.set('');
+    this.carregarAnotacoes();
   }
 
-  // ===== DIALOG: ABERTURA =====
+  private abrirNovaPasta(pai: AnotacaoPasta | null): void {
+    this.nomePasta.set('');
+    this.erroNomePasta.set(false);
+    this.pastaDialog.set({
+      titulo: pai ? `Nova pasta em “${pai.nome}”` : 'Nova pasta',
+      botao: 'Criar pasta',
+      pai: pai?.id ?? null,
+      id: null,
+    });
+  }
+
+  private abrirRenomear(pasta: AnotacaoPasta): void {
+    this.nomePasta.set(pasta.nome);
+    this.erroNomePasta.set(false);
+    this.pastaDialog.set({ titulo: 'Renomear pasta', botao: 'Salvar nome', pai: null, id: pasta.id });
+  }
+
+  protected fecharPasta(): void {
+    this.pastaDialog.set(null);
+    this.salvandoPasta.set(false);
+  }
+
+  protected salvarPasta(): void {
+    const dialogo = this.pastaDialog();
+    if (!dialogo || this.salvandoPasta()) return;
+    const nome = this.nomePasta().trim();
+    this.erroNomePasta.set(!nome);
+    if (!nome) return;
+
+    const ficha = this.fichaId();
+    const pedido =
+      dialogo.id !== null
+        ? this.fichaBusinessService.atualizarPasta(ficha, dialogo.id, { nome })
+        : this.fichaBusinessService.criarPasta(ficha, dialogo.pai ? { nome, pastaPaiId: dialogo.pai } : { nome });
+
+    this.salvandoPasta.set(true);
+    pedido.subscribe({
+      next: () => {
+        if (ficha !== this.fichaId()) return;
+        if (this.pastaDialog() === dialogo) this.fecharPasta();
+        this.toastService.success(dialogo.id !== null ? 'Pasta renomeada.' : 'Pasta criada.');
+        this.carregarPastas();
+      },
+      error: () => {
+        if (this.pastaDialog() === dialogo) this.salvandoPasta.set(false);
+      },
+    });
+  }
+
+  private excluirPasta(pasta: AnotacaoPasta): void {
+    const ficha = this.fichaId();
+    this.confirmar(
+      'Excluir pasta',
+      `Excluir a pasta '${pasta.nome}'? As anotações e subpastas dela saem da pasta. Nada é apagado.`,
+      'Excluir',
+      () =>
+        this.fichaBusinessService.deletarPasta(ficha, pasta.id).subscribe({
+          next: () => {
+            if (ficha !== this.fichaId()) return;
+            this.toastService.success('Pasta excluída.');
+            this.carregarPastas();
+            this.selecionarPasta(TODAS);
+          },
+          error: () => {},
+        }),
+    );
+  }
+
+  // ===== EDITOR: ABRIR E FECHAR =====
 
   protected abrirDialogCriar(): void {
-    this.modoDialog.set('criar');
-    this.anotacaoEmEdicaoId.set(null);
-    this.resetDialogFields();
-    this.dialogVisivel.set(true);
+    this.abrirEditor('criar', null);
   }
 
   protected onAbrirEdicao(anotacao: Anotacao): void {
-    this.modoDialog.set('editar');
-    this.anotacaoEmEdicaoId.set(anotacao.id);
-    this.dialogTitulo.set(anotacao.titulo);
-    this.dialogConteudo.set(anotacao.conteudo);
-    this.dialogTipo.set(anotacao.tipoAnotacao);
-    this.dialogVisivelParaJogador.set(anotacao.visivelParaJogador);
-    this.dialogVisivelParaTodos.set(anotacao.visivelParaTodos ?? false);
+    this.lendo.set(null);
+    this.abrirEditor('editar', anotacao);
+  }
+
+  private abrirEditor(modo: ModoDialog, anotacao: Anotacao | null): void {
+    this.abertura++;
+    this.modoDialog.set(modo);
+    this.anotacaoEmEdicaoId.set(anotacao?.id ?? null);
+    this.dialogTitulo.set(anotacao?.titulo ?? '');
+    this.dialogConteudo.set(anotacao?.conteudo ?? '');
+    this.dialogTipo.set(anotacao?.tipoAnotacao ?? 'JOGADOR');
+    this.dialogVisivelParaJogador.set(anotacao?.visivelParaJogador ?? false);
+    this.tentouSalvar.set(false);
+    this.salvando.set(false);
+    this.original = this.retrato();
     this.dialogVisivel.set(true);
   }
 
   protected fecharDialog(): void {
+    this.abertura++;
     this.dialogVisivel.set(false);
-    this.resetDialogFields();
+    this.salvando.set(false);
   }
 
-  private resetDialogFields(): void {
-    this.dialogTitulo.set('');
-    this.dialogConteudo.set('');
-    this.dialogTipo.set('JOGADOR');
-    this.dialogVisivelParaJogador.set(false);
-    this.dialogVisivelParaTodos.set(false);
-    this.anotacaoEmEdicaoId.set(null);
+  protected pedirFechar(): void {
+    if (this.retrato() === this.original) {
+      this.fecharDialog();
+      return;
+    }
+    this.confirmar('Descartar anotação', 'Descartar o que você escreveu?', 'Descartar', () => this.fecharDialog(), 'Continuar escrevendo');
   }
 
-  // ===== DIALOG: CONFIRMAÇÃO =====
+  private retrato(): string {
+    return JSON.stringify([
+      this.dialogTitulo(),
+      this.dialogConteudo(),
+      this.dialogTipo(),
+      this.dialogVisivelParaJogador(),
+    ]);
+  }
+
+  /** O editor emite `null` quando fica vazio. */
+  protected aoEscrever(html: string | null): void {
+    this.dialogConteudo.set(html ?? '');
+  }
+
+  // ===== SALVAR =====
 
   protected confirmarDialog(): void {
-    if (this.modoDialog() === 'criar') {
-      this.salvarNovaAnotacao();
-    } else {
-      this.salvarEdicaoAnotacao();
-    }
-  }
+    if (this.salvando()) return;
+    this.tentouSalvar.set(true);
+    if (this.erroTitulo() || this.erroConteudo()) return;
 
-  private salvarNovaAnotacao(): void {
-    const dto: CriarAnotacaoDto = {
-      titulo: this.dialogTitulo().trim(),
-      conteudo: this.dialogConteudo().trim(),
-      tipoAnotacao: this.dialogTipo(),
-      visivelParaJogador: this.dialogVisivelParaJogador(),
-    };
-
-    this.salvando.set(true);
-    this.fichaBusinessService.criarAnotacao(this.fichaId(), dto).subscribe({
-      next: (nova) => {
-        this.anotacoes.update(list => [nova, ...list]);
-        this.toastService.success('Anotacao criada com sucesso!');
-        this.salvando.set(false);
-        this.fecharDialog();
-      },
-      error: () => {
-        this.toastService.error('Erro ao criar anotacao. Tente novamente.');
-        this.salvando.set(false);
-      },
-    });
-  }
-
-  private salvarEdicaoAnotacao(): void {
+    const ficha = this.fichaId();
+    const abertura = this.abertura;
     const id = this.anotacaoEmEdicaoId();
-    if (id === null) return;
+    const texto = { titulo: this.dialogTitulo().trim(), conteudo: this.dialogConteudo().trim() };
+    // Só a nota do Mestre tem essa escolha. `visivelParaTodos` não vai: o back grava mas não usa.
+    const visibilidade =
+      this.userRole() === 'MESTRE' && this.dialogTipo() === 'MESTRE'
+        ? { visivelParaJogador: this.dialogVisivelParaJogador() }
+        : {};
+    const pasta = this.pastaSelecionadaId();
 
-    const dto: AtualizarAnotacaoDto = {
-      titulo: this.dialogTitulo().trim(),
-      conteudo: this.dialogConteudo().trim(),
-      visivelParaJogador: this.dialogVisivelParaJogador(),
-      visivelParaTodos: this.dialogVisivelParaTodos(),
-    };
+    const pedido =
+      id === null
+        ? this.fichaBusinessService.criarAnotacao(ficha, {
+            ...texto,
+            ...visibilidade,
+            tipoAnotacao: this.dialogTipo(),
+            ...(pasta ? { pastaPaiId: pasta } : {}),
+          } satisfies CriarAnotacaoDto)
+        : this.fichaBusinessService.editarAnotacao(ficha, id, {
+            ...texto,
+            ...visibilidade,
+          } satisfies AtualizarAnotacaoDto);
 
     this.salvando.set(true);
-    this.fichaBusinessService.editarAnotacao(this.fichaId(), id, dto).subscribe({
-      next: (atualizada) => {
-        this.anotacoes.update(list =>
-          list.map(a => (a.id === atualizada.id ? atualizada : a))
-        );
-        this.toastService.success('Anotacao atualizada com sucesso!');
-        this.salvando.set(false);
-        this.fecharDialog();
+    pedido.subscribe({
+      next: (salva) => {
+        if (ficha !== this.fichaId()) return;
+        if (id !== null) {
+          this.anotacoes.update((lista) => lista.map((a) => (a.id === salva.id ? salva : a)));
+        } else if (pasta === this.pastaSelecionadaId()) {
+          this.anotacoes.update((lista) => [salva, ...lista]);
+        }
+        this.toastService.success(id === null ? 'Anotação criada.' : 'Anotação salva.');
+        if (abertura === this.abertura) this.fecharDialog();
       },
+      // O aviso vem do interceptor; o diálogo fica com o texto.
       error: () => {
-        this.toastService.error('Erro ao atualizar anotacao. Tente novamente.');
-        this.salvando.set(false);
+        if (abertura === this.abertura) this.salvando.set(false);
       },
     });
   }
 
-  // ===== REMOÇÃO =====
+  // ===== EXCLUIR =====
 
   protected deletarAnotacao(anotacaoId: number): void {
-    this.fichaBusinessService.deletarAnotacao(this.fichaId(), anotacaoId).subscribe({
-      next: () => {
-        this.anotacoes.update(list => list.filter(a => a.id !== anotacaoId));
-        this.toastService.success('Anotacao removida.');
-      },
-      error: () => {
-        this.toastService.error('Erro ao deletar anotacao.');
-      },
+    const anotacao = this.anotacoes().find((a) => a.id === anotacaoId);
+    if (!anotacao) return;
+    const ficha = this.fichaId();
+    this.confirmar(
+      'Excluir anotação',
+      `Excluir a anotação '${anotacao.titulo}'? Não dá para desfazer.`,
+      'Excluir',
+      () =>
+        this.fichaBusinessService.deletarAnotacao(ficha, anotacaoId).subscribe({
+          next: () => {
+            this.anotacoes.update((lista) => lista.filter((a) => a.id !== anotacaoId));
+            this.toastService.success('Anotação excluída.');
+          },
+          error: () => {},
+        }),
+    );
+  }
+
+  private confirmar(header: string, message: string, aceitar: string, accept: () => void, recusar = 'Cancelar'): void {
+    this.confirmationService.confirm({
+      header,
+      message,
+      acceptLabel: aceitar,
+      rejectLabel: recusar,
+      acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', text: true },
+      accept,
     });
   }
+
+  // ===== PERMISSÕES =====
 
   protected podeDeletarAnotacao(anotacao: Anotacao): boolean {
     return this.userRole() === 'MESTRE' || anotacao.autorId === this.userId();
+  }
+
+  protected podeEditarAnotacao(anotacao: Anotacao): boolean {
+    return this.podeDeletarAnotacao(anotacao);
+  }
+
+  protected quemVe(anotacao: Anotacao): string {
+    return quemVe(anotacao, this.userRole());
   }
 }
