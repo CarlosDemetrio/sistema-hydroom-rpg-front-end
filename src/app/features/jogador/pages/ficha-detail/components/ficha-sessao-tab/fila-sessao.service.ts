@@ -388,7 +388,10 @@ export class FilaFicha {
   }
 
   private buscar(): void {
-    if (this.usuarioAtual() !== this.usuarioId) return;
+    if (this.usuarioAtual() !== this.usuarioId) {
+      this.largarNaTroca();
+      return;
+    }
     this.ocupada = true;
     const pedidaEm = Date.now();
     this.http.get<FichaEstadoCombate>(`${this.url}/estado-combate`, silencioso())
@@ -430,9 +433,7 @@ export class FilaFicha {
   private enviar(): void {
     if (this.ocupada || this.encerrada) return;
     if (this.usuarioAtual() !== this.usuarioId) {
-      // Outra conta no aparelho: o pedido de restaurar não sobrevive à troca
-      this.aoRestaurar = null;
-      this.restaurando.set(false);
+      this.largarNaTroca();
       return;
     }
     this.cancelarEspera();
@@ -533,6 +534,12 @@ export class FilaFicha {
     this.salvar();
     // Recusado: a tela tem de mostrar o número do servidor
     if (!passageiro) this.buscar();
+  }
+
+  /** Outra conta no aparelho: o pedido de restaurar não sobrevive à troca */
+  private largarNaTroca(): void {
+    this.aoRestaurar = null;
+    this.restaurando.set(false);
   }
 
   private desistirDeRestaurar(pedido = this.aoRestaurar): void {

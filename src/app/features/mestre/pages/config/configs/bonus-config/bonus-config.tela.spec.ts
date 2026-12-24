@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 
 import { BonusConfigComponent } from './bonus-config.component';
 import { BonusConfigService } from '@core/services/business/config';
-import { botao, montarTela, texto } from '@shared/components/config-dialogo/tela.spec-helper';
+import { montarTela, texto, principal } from '@shared/components/config-dialogo/tela.spec-helper';
 
 const bba = {
   id: 6, jogoId: 10, nome: 'Ataque', sigla: 'BBA', formulaBase: 'FOR / 3',
@@ -37,7 +37,7 @@ describe('Tela de Bônus', () => {
 
     await escreverFormula('DES / 2');
 
-    expect(botao('Salvar')!.disabled).toBe(true);
+    expect(principal()!.disabled).toBe(true);
     expect(texto()).toContain('Corrija a fórmula para salvar.');
   });
 

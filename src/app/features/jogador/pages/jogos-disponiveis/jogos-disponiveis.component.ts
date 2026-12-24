@@ -182,7 +182,7 @@ import { FaixaComponent } from '../../../../shared/components/tema/faixa.compone
                       }
                       @case ('BANIDO') {
                         <div class="flex flex-column align-items-start gap-2">
-                          <p-tag severity="secondary" icon="pi pi-ban" value="Banido" />
+                          <p-tag severity="danger" icon="pi pi-ban" value="Banido" />
                           <span class="apoio">O Mestre não permite mais sua entrada.</span>
                         </div>
                       }

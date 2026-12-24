@@ -27,6 +27,22 @@ import { AjudaComponent } from '../../ajuda/ajuda.component';
 import { AcaoBarra, BarraAcoesComponent } from '../barra-acoes/barra-acoes.component';
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { EmptyStateComponent } from '../empty-state.component';
+import { registrarInputs, registrarOutputs } from '../distribuidor-pontos/signal-inputs.testing';
+
+registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
+registrarOutputs(EmptyStateComponent, ['action']);
+
+/** Abre o "Ações" da linha e devolve o item do menu (o menu vai para o body) */
+async function acao(fixture: { detectChanges(): void; whenStable(): Promise<unknown>; nativeElement: HTMLElement }, item: string, rotulo: string) {
+  fixture.nativeElement.querySelector<HTMLButtonElement>(`button[aria-label="Ações de ${item}"]`)!.click();
+  fixture.detectChanges();
+  await fixture.whenStable();
+  return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (el) => el.getAttribute('aria-label') === rotulo,
+  );
+}
+const clicarNoMenu = (item: HTMLElement) => item.querySelector<HTMLElement>('.p-menu-item-content')!.click();
 
 // Em JIT o input() do filho não recebe binding: o stub confere o que o pai passa
 @Component({ selector: 'app-ajuda', standalone: true, template: '' })
@@ -160,7 +176,7 @@ describe('BaseConfigTableComponent', () => {
       const { fixture } = await renderTabela();
       const el: HTMLElement = fixture.nativeElement;
 
-      expect(el.textContent).toContain('Ordem');
+      expect(el.textContent).not.toContain('Ordem');
       expect(el.textContent).toContain('Nome');
       expect(el.textContent).toContain('Sigla');
       expect(el.textContent).toContain('Ações');
@@ -294,11 +310,19 @@ describe('BaseConfigTableComponent', () => {
   // ----------------------------------------------------------
 
   describe('campo de busca', () => {
+    const nove = Array.from({ length: 9 }, (_, i) => ({ id: i + 1, nome: `Item ${i + 1}` }));
+
     it('deve exibir campo de busca com placeholder correto', async () => {
-      const { fixture } = await renderTabela();
+      const { fixture } = await renderTabela({ items: nove });
       const input: HTMLInputElement | null = fixture.nativeElement.querySelector('input[placeholder]');
 
       expect(input?.placeholder?.toLowerCase()).toContain('buscar');
+    });
+
+    it('com até 8 itens não há busca', async () => {
+      const { fixture } = await renderTabela({ items: nove.slice(0, 8) });
+
+      expect(fixture.nativeElement.querySelector('input[placeholder]')).toBeNull();
     });
 
     it('deve emitir evento onSearch ao emitir o output', async () => {
@@ -337,14 +361,12 @@ describe('BaseConfigTableComponent', () => {
   // ----------------------------------------------------------
 
   describe('renderização de colunas especiais', () => {
-    it('deve renderizar abreviação como badge-atributo', async () => {
+    it('a sigla é texto, não etiqueta', async () => {
       const { fixture } = await renderTabela();
       const container: HTMLElement = fixture.nativeElement;
 
-      const badges = container.querySelectorAll('.badge-atributo');
-      // 3 itens, cada um com abreviação = 3 badges
-      expect(badges.length).toBe(3);
-      expect(badges[0].textContent?.trim()).toBe('FOR');
+      expect(container.querySelector('.badge-atributo, p-tag')).toBeNull();
+      expect(container.querySelector('tbody td[data-label="Sigla"]')!.textContent?.trim()).toBe('FOR');
     });
 
     it('deve exibir "—" para campos com valor null/undefined', async () => {
@@ -367,14 +389,14 @@ describe('BaseConfigTableComponent', () => {
       const { comp } = await renderTabela({ items: [], canReorder: false });
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      expect((comp as any).emptyColspan()).toBe(4);
+      expect((comp as any).emptyColspan()).toBe(3);
     });
 
     it('deve calcular colspan correto com reordenação (colunas + 1 ação + 1 handle)', async () => {
       const { comp } = await renderTabela({ items: [], canReorder: true });
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      expect((comp as any).emptyColspan()).toBe(5);
+      expect((comp as any).emptyColspan()).toBe(4);
     });
   });
 });
@@ -426,7 +448,7 @@ describe('BaseConfigTableComponent — correções', () => {
     fixture.detectChanges();
     interno(comp).handleRowReorder();
 
-    expect(fixture.nativeElement.querySelector('.rpg-drag-handle')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[preorderablerowhandle]')).toBeNull();
     expect(onReorderSpy).not.toHaveBeenCalled();
   });
 
@@ -438,12 +460,22 @@ describe('BaseConfigTableComponent — correções', () => {
     expect(interno(comp).opcoesDeLinhas()).toEqual([5, 10, 15, 25, 50]);
   });
 
-  it('QA-08: botões de ícone têm aria-label com o nome do item', async () => {
-    const { fixture } = await renderTabela();
-    const el: HTMLElement = fixture.nativeElement;
+  it('QA-08: cada linha tem um "Ações" com o nome do item; editar e excluir ficam nele', async () => {
+    const { fixture, onEditSpy, onDeleteSpy } = await renderTabela();
 
-    expect(el.querySelector('button[aria-label="Editar Força"]')).not.toBeNull();
-    expect(el.querySelector('button[aria-label="Excluir Força"]')).not.toBeNull();
+    clicarNoMenu((await acao(fixture, 'Força', 'Editar'))!);
+    clicarNoMenu((await acao(fixture, 'Força', 'Excluir'))!);
+
+    expect(onEditSpy).toHaveBeenCalledWith(itensMock[0]);
+    expect(onDeleteSpy).toHaveBeenCalledWith(itensMock[0]);
+  });
+
+  it('o título é o h1 da página, sem ícone', async () => {
+    const { fixture } = await renderTabela();
+    const titulo: HTMLElement = fixture.nativeElement.querySelector('h1');
+
+    expect(titulo.textContent?.trim()).toBe('Atributos');
+    expect(titulo.querySelector('i')).toBeNull();
   });
 
   it('FM-13/FM-54: usa #customCell e mantém o padrão onde o template não desenha', async () => {
@@ -472,19 +504,21 @@ describe('BaseConfigTableComponent — correções', () => {
 
   it('estado vazio diz para que serve a lista', async () => {
     const { fixture } = await renderTabela({ items: [], subtitulo: 'Usados no cálculo da ficha' });
-    const vazio = fixture.nativeElement.querySelector('.rpg-empty-state');
+    const vazio = fixture.nativeElement.querySelector('app-empty-state');
 
     expect(vazio.textContent).toContain('Usados no cálculo da ficha');
   });
 
-  it('busca sem resultado não manda cadastrar', async () => {
-    const { fixture, comp } = await renderTabela({ items: [] });
+  it('busca sem resultado diz o que foi buscado e oferece limpar', async () => {
+    const { fixture, comp, onSearchSpy } = await renderTabela({ items: [] });
     interno(comp).searchTerm.set('xyz');
     fixture.detectChanges();
 
-    const texto = fixture.nativeElement.querySelector('.rpg-empty-state').textContent;
-    expect(texto).toContain('Nenhum resultado');
-    expect(texto).not.toContain('cadastrado');
+    const vazio: HTMLElement = fixture.nativeElement.querySelector('app-empty-state');
+    expect(vazio.textContent).toContain('com “xyz”');
+    expect(vazio.textContent).not.toContain('ainda');
+    vazio.querySelector<HTMLButtonElement>('button')!.click();
+    expect(onSearchSpy).toHaveBeenCalledWith('');
   });
 
   it('erro de carga mostra "Tentar novamente" no lugar da lista vazia', async () => {
@@ -502,21 +536,11 @@ describe('BaseConfigTableComponent — correções', () => {
     expect(repetir).toHaveBeenCalledOnce();
   });
 
-  it('celular: cada célula leva o nome da coluna para o layout em cartões', async () => {
-    const { fixture } = await renderTabela();
-    const celulas = Array.from<HTMLElement>(
-      fixture.nativeElement.querySelectorAll('tbody tr:first-child td[data-label]'),
-    );
-
-    expect(celulas.map((td) => td.dataset['label'])).toEqual(['Ordem', 'Nome', 'Sigla']);
-  });
-
-  it('MB-61: subir e descer reordenam pelo mesmo evento do arraste', async () => {
+  it('MB-61: subir e descer no "Ações" reordenam pelo mesmo evento do arraste', async () => {
     const { fixture, onReorderSpy } = await renderTabela({ canReorder: true });
-    const el: HTMLElement = fixture.nativeElement;
 
-    expect(el.querySelector<HTMLButtonElement>('button[aria-label="Subir Força"]')!.disabled).toBe(true);
-    el.querySelector<HTMLButtonElement>('button[aria-label="Descer Força"]')!.click();
+    expect((await acao(fixture, 'Força', 'Subir'))!.getAttribute('aria-disabled')).toBe('true');
+    clicarNoMenu((await acao(fixture, 'Força', 'Descer'))!);
 
     expect(onReorderSpy).toHaveBeenCalledWith([
       { itemId: 2, novaOrdem: 1 },
@@ -557,9 +581,6 @@ describe('BaseConfigTableComponent — correções', () => {
       Array.from(el.querySelectorAll('tbody tr td[data-label="Nome"]')).map((td) =>
         td.textContent!.trim(),
       );
-    const descer = (el: HTMLElement, nome: string) =>
-      el.querySelector<HTMLButtonElement>(`button[aria-label="Descer ${nome}"]`)!.click();
-
     async function preparar() {
       const tela = await renderTabela({ canReorder: true });
       const el: HTMLElement = tela.fixture.nativeElement;
@@ -570,7 +591,7 @@ describe('BaseConfigTableComponent — correções', () => {
         await tela.fixture.whenStable();
       };
       const mover = async (nome: string) => {
-        descer(el, nome);
+        clicarNoMenu((await acao(tela.fixture, nome, 'Descer'))!);
         tela.fixture.detectChanges();
         await tela.fixture.whenStable();
       };
@@ -603,9 +624,9 @@ describe('BaseConfigTableComponent — correções', () => {
     });
 
     it('editar depois de reordenar leva a ordem nova, não a antiga', async () => {
-      const { el, mover, comp, onEditSpy } = await preparar();
+      const { fixture, mover, comp, onEditSpy } = await preparar();
       await mover('Força');
-      el.querySelector<HTMLButtonElement>('button[aria-label="Editar Força"]')!.click();
+      clicarNoMenu((await acao(fixture, 'Força', 'Editar'))!);
 
       expect(comp).toBeTruthy();
       expect((onEditSpy.mock.calls[0][0] as Linha).ordemExibicao).toBe(2);
@@ -706,13 +727,13 @@ describe('BaseConfigTableComponent — ajuda', () => {
     expect(fixture.debugElement.query(By.directive(AjudaStub))).toBeNull();
   });
 
-  it('com chave, o "?" fica ao lado do h2 e recebe os valores', async () => {
+  it('com chave, o "?" fica ao lado do h1 e recebe os valores', async () => {
     const fixture = await montar('config.atributo.formulaImpeto');
 
     const stub = fixture.debugElement.query(By.directive(AjudaStub));
     expect(stub.componentInstance.chave).toBe('config.atributo.formulaImpeto');
     expect(stub.componentInstance.valores).toEqual({ atributo: 'Vigor' });
-    expect(stub.nativeElement.previousElementSibling.tagName).toBe('H2');
+    expect(stub.nativeElement.previousElementSibling.tagName).toBe('H1');
   });
 });
 
@@ -782,15 +803,6 @@ describe('BaseConfigTableComponent — ajustes do QA no celular', () => {
     await fixture.whenStable();
 
     expect(rolar).not.toHaveBeenCalled();
-  });
-
-  it('R2: o rótulo do cartão não encolhe nem quebra no meio da palavra', () => {
-    const css = (BaseConfigTableComponent as any).ɵcmp.styles.join('\n') as string;
-    const rotulo = css.match(/td\[data-label\][^{]*::?before\s*\{([^}]*)\}/)![1];
-
-    expect(rotulo).toMatch(/flex-shrink:\s*0/);
-    expect(rotulo).toMatch(/max-width:\s*50%/);
-    expect(rotulo).toMatch(/overflow-wrap:\s*normal/);
   });
 
   it('com busca ativa, explica no celular por que não dá para reordenar', async () => {
@@ -892,5 +904,83 @@ describe('BaseConfigTableComponent — barra de ações no celular', () => {
 
     expect(tela.barras()).toHaveLength(0);
     expect(tela.botoesNovo()).toHaveLength(2);
+  });
+});
+
+describe('BaseConfigTableComponent — linhas no celular', () => {
+  const niveis = [{ id: 1, nivel: 2, xp: '1.000', renasce: false, ordemExibicao: 1 }];
+
+  async function montar(items: unknown[], columns: ConfigTableColumn[]) {
+    const { fixture } = await render(BaseConfigTableComponent, {
+      detectChangesOnRender: false,
+      providers: [
+        MessageService,
+        { provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } },
+        { provide: CurrentGameService, useValue: { hasCurrentGame: signal(false) } },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    });
+    const comp = fixture.componentInstance;
+    setSignalInput(comp, 'titulo', 'Atributos');
+    setSignalInput(comp, 'items', items);
+    setSignalInput(comp, 'columns', columns);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('nome grande, apoio pequeno e um só "Ações", sem rótulo "Nome" nem a ordem', async () => {
+    const el = await montar(itensMock, colunasPadrao);
+    const linha = el.querySelector('tbody tr')!;
+
+    expect(el.querySelector('thead')?.textContent?.trim() ?? '').toBe('');
+    expect(linha.querySelector('.titulo-linha')!.textContent?.trim()).toBe('Força');
+    expect(linha.querySelector('.apoio-linha')!.textContent?.trim()).toBe('FOR');
+    expect(linha.querySelectorAll('button')).toHaveLength(1);
+    expect(linha.textContent).not.toContain('Nome');
+  });
+
+  it('sem coluna de nome, a primeira vira o título com o rótulo ("Nível 2")', async () => {
+    const el = await montar(niveis, [
+      { field: 'nivel', header: 'Nível' },
+      { field: 'xp', header: 'XP' },
+    ]);
+
+    expect(el.querySelector('.titulo-linha')!.textContent?.replace(/\s+/g, ' ').trim()).toBe('Nível 2');
+    expect(el.querySelector('button[aria-label="Ações de Nível 2"]')).not.toBeNull();
+    expect(el.querySelector('.apoio-linha')!.textContent?.replace(/\s+/g, ' ').trim()).toBe('XP 1.000');
+  });
+});
+
+describe('BaseConfigTableComponent — rótulo no celular', () => {
+  it('todo dado de apoio leva o nome da coluna, menos sigla e resumo', async () => {
+    const { fixture } = await render(BaseConfigTableComponent, {
+      detectChangesOnRender: false,
+      providers: [
+        MessageService,
+        { provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } },
+        { provide: CurrentGameService, useValue: { hasCurrentGame: signal(false) } },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    });
+    const comp = fixture.componentInstance;
+    setSignalInput(comp, 'titulo', 'Membros');
+    setSignalInput(comp, 'items', [
+      { id: 1, nome: 'Cabeça', sigla: 'CAB', resumo: 'Parte vital', porcentagemFormatada: '25%', faixa: '1 a 3' },
+    ]);
+    setSignalInput(comp, 'columns', [
+      { field: 'nome', header: 'Nome' },
+      { field: 'sigla', header: 'Sigla' },
+      { field: 'resumo', header: 'Resumo' },
+      { field: 'porcentagemFormatada', header: 'Vida' },
+      { field: 'faixa', header: 'Bônus derivado' },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const itens = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.apoio-item')].map((e) =>
+      e.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+    expect(itens).toEqual(['CAB', 'Parte vital', 'Vida 25%', 'Bônus derivado 1 a 3']);
   });
 });

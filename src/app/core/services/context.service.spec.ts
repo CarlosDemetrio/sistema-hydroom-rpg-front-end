@@ -183,7 +183,7 @@ describe('ContextService', () => {
       expect(opts).toHaveLength(1);
       expect(opts[0].key).toBe('admin');
       expect(opts[0].type).toBe('ADMIN');
-      expect(opts[0].tagSeverity).toBe('danger');
+      expect(opts[0].tagSeverity).toBe('secondary');
     });
 
     it('ADMIN com 2 jogos → 3 opções (admin + 2 jogos)', () => {
@@ -216,7 +216,7 @@ describe('ContextService', () => {
       expect(opts).toHaveLength(1);
       expect(opts[0].key).toBe('10-JOGADOR');
       expect(opts[0].type).toBe('JOGADOR');
-      expect(opts[0].tagSeverity).toBe('info');
+      expect(opts[0].tagSeverity).toBe('secondary');
     });
 
     it('usuário com roles MESTRE e JOGADOR no mesmo jogo → 2 opções para o jogo', () => {

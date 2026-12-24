@@ -4,7 +4,7 @@
       <ng-template pTemplate="header">
         <div class="flex flex-column align-items-center justify-content-center gap-2 md:gap-3 p-3 md:p-5 bg-primary-reverse">
           <div class="flex align-items-center justify-content-center border-circle bg-primary w-4rem h-4rem md:w-5rem md:h-5rem">
-            <i class="pi pi-book text-3xl md:text-4xl text-white"></i>
+            <i class="pi pi-book text-3xl md:text-4xl"></i>
           </div>
           <h1 class="text-2xl md:text-4xl font-bold m-0 text-primary text-center">Ficha Controlador RPG</h1>
           <p class="text-base md:text-lg text-color-secondary m-0 text-center">
@@ -26,10 +26,17 @@
             label="Entrar com Google"
             icon="pi pi-google"
             (onClick)="loginWithGoogle()"
+            [loading]="entrando()"
             class="w-full"
             [fluid]="true"
             [raised]="true">
           </p-button>
+
+          @if (falhou()) {
+            <p class="text-center text-color m-0" role="alert">
+              O servidor não respondeu. Toque em "Entrar com Google" para tentar de novo.
+            </p>
+          }
 
           <div class="text-center">
             <p class="text-sm text-color-secondary m-0">
@@ -41,7 +48,7 @@
         <div class="hidden md:flex flex-column gap-4 p-4 surface-100 border-round-lg">
           <div class="flex align-items-start gap-3">
             <div class="flex align-items-center justify-content-center border-circle bg-primary w-3rem h-3rem flex-shrink-0">
-              <i class="pi pi-users text-xl text-white"></i>
+              <i class="pi pi-users text-xl"></i>
             </div>
             <div>
               <h3 class="text-lg font-bold m-0 mb-2">Organize seus jogos</h3>
@@ -53,7 +60,7 @@
 
           <div class="flex align-items-start gap-3">
             <div class="flex align-items-center justify-content-center border-circle bg-primary w-3rem h-3rem flex-shrink-0">
-              <i class="pi pi-id-card text-xl text-white"></i>
+              <i class="pi pi-id-card text-xl"></i>
             </div>
             <div>
               <h3 class="text-lg font-bold m-0 mb-2">Crie fichas completas</h3>
@@ -65,7 +72,7 @@
 
           <div class="flex align-items-start gap-3">
             <div class="flex align-items-center justify-content-center border-circle bg-primary w-3rem h-3rem flex-shrink-0">
-              <i class="pi pi-shield text-xl text-white"></i>
+              <i class="pi pi-shield text-xl"></i>
             </div>
             <div>
               <h3 class="text-lg font-bold m-0 mb-2">Controle de permissões</h3>

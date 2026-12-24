@@ -147,7 +147,7 @@ describe.each(TELAS)('%s: igual às outras', (...tela) => {
     const t = await montar(tela);
     await t.abrir();
     const rotulos = [...document.querySelectorAll('app-rodape-dialogo button')].map((b) => b.textContent?.trim());
-    expect(rotulos).toEqual(['Cancelar', 'Salvar e criar outro', 'Salvar']);
+    expect(rotulos).toEqual(['Cancelar', 'Criar e abrir outro', expect.stringMatching(/^Criar /)]);
   });
 
   it('não tem a coluna Ordem', async () => {

@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 
 import { AtributosConfigComponent } from './atributos-config.component';
 import { AtributoConfigService } from '@core/services/business/config';
-import { botao, montarTela, texto } from '@shared/components/config-dialogo/tela.spec-helper';
+import { botao, montarTela, texto, principal } from '@shared/components/config-dialogo/tela.spec-helper';
 
 const forca = {
   id: 1, jogoId: 10, nome: 'Força', abreviacao: 'FOR', descricao: '', formulaImpeto: 'total / 10',
@@ -20,7 +20,7 @@ describe('Tela de Atributos', () => {
 
     const rodape = document.querySelector('.p-dialog-footer')!;
     expect(rodape.textContent).toContain('Cancelar');
-    expect(rodape.textContent).toContain('Salvar');
+    expect(rodape.textContent).toContain('Criar ');
     expect(comp.form.contains('ativo')).toBe(false);
   });
 
@@ -43,7 +43,7 @@ describe('Tela de Atributos', () => {
 
     await escreverFormula('total +');
 
-    expect(botao('Salvar')!.disabled).toBe(true);
+    expect(principal()!.disabled).toBe(true);
     expect(texto()).toContain('Corrija a fórmula do ímpeto para salvar.');
     comp.save();
     expect(service.updateItem).not.toHaveBeenCalled();
@@ -55,7 +55,7 @@ describe('Tela de Atributos', () => {
 
     await escreverFormula('min(total / 20, 3)');
 
-    expect(botao('Salvar')!.disabled).toBe(false);
+    expect(principal()!.disabled).toBe(false);
   });
 
   it('mínimo maior que máximo não salva e a mensagem aparece no campo (QA-30)', async () => {
@@ -86,7 +86,7 @@ describe('Tela de Atributos', () => {
     comp.form.patchValue({ nome: 'Agilidade', abreviacao: 'AGI', ordemExibicao: 2 });
     await atualizar();
 
-    botao('Salvar e criar outro')!.click();
+    botao('Criar e abrir outro')!.click();
     await atualizar();
 
     expect(service.createItem).toHaveBeenCalledTimes(1);
@@ -95,11 +95,11 @@ describe('Tela de Atributos', () => {
     expect(comp.form.get('ordemExibicao').value).toBe(3);
   });
 
-  it('editando não há "Salvar e criar outro"', async () => {
+  it('editando não há "Criar e abrir outro"', async () => {
     const { abrir } = await montar();
     await abrir(forca);
 
-    expect(botao('Salvar e criar outro')).toBeUndefined();
+    expect(botao('Criar e abrir outro')).toBeUndefined();
   });
 
   it.each([
