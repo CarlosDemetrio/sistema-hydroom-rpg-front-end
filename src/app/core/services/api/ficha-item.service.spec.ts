@@ -25,6 +25,7 @@ import {
   AdicionarFichaItemCustomizadoRequest,
   AlterarDurabilidadeRequest,
 } from '@core/models/ficha-item.model';
+import { environment } from '../../../../environments/environment';
 
 // ---------------------------------------------------------------------------
 // Dados de teste
@@ -163,5 +164,15 @@ describe('FichaItemService', () => {
     const req = httpMock.expectOne('/api/v1/fichas/10/itens/1');
     expect(req.request.method).toBe('DELETE');
     req.flush(null);
+  });
+  it('usa a URL da API publicada, e não um caminho relativo ao site (CT-08)', () => {
+    const original = environment.apiUrl;
+    environment.apiUrl = 'https://api.exemplo.test/api/v1';
+    try {
+      service.listarInventario(10).subscribe();
+      httpMock.expectOne('https://api.exemplo.test/api/v1/fichas/10/itens').flush(null);
+    } finally {
+      environment.apiUrl = original;
+    }
   });
 });
