@@ -30,6 +30,11 @@ export class OAuthCallbackComponent implements OnInit {
       })
     ).subscribe({
       next: (user) => {
+        // Pendente: o destino fica guardado até a liberação
+        if (user.status === 'PENDENTE') {
+          this.router.navigate(['/aguardando']);
+          return;
+        }
         this.router.navigateByUrl(this.authService.consumirDestino(user.id) ?? '/dashboard');
       },
       error: () => {

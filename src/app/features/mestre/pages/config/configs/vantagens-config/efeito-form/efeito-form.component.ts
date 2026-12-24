@@ -365,7 +365,7 @@ interface EfeitoFormState {
                 <div class="flex align-items-center gap-2">
                   <p-tag
                     [value]="opt.tipo === 'atributo' ? 'ATR' : 'BÔN'"
-                    [severity]="opt.tipo === 'atributo' ? 'info' : 'warn'"
+                    severity="secondary"
                     styleClass="text-xs"
                   />
                   <span>{{ opt.nome }}</span>
@@ -378,7 +378,7 @@ interface EfeitoFormState {
                 <div class="flex align-items-center gap-2">
                   <p-tag
                     [value]="opt.tipo === 'atributo' ? 'ATR' : 'BÔN'"
-                    [severity]="opt.tipo === 'atributo' ? 'info' : 'warn'"
+                    severity="secondary"
                     styleClass="text-xs"
                   />
                   <span>{{ opt.nome }}</span>

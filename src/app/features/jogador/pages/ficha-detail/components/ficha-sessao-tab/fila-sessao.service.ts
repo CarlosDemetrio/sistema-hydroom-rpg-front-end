@@ -15,7 +15,7 @@ import { AcaoSessao, AcoesSessaoResposta, Ficha, FichaEstadoCombate, MembroEstad
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
-import { AuthService } from '@services/auth.service';
+import { AuthService, ehContaPendente } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 
 export interface RegrasSessao {
@@ -508,7 +508,7 @@ export class FilaFicha {
     const status = statusDe(erro);
     this.ocupada = false;
     if (status === 401) this.aoExpirar();
-    const passageiro = status === 0 || status === 401 || status === 408 || status === 429 || status >= 500;
+    const passageiro = ehContaPendente(erro) || status === 0 || status === 401 || status === 408 || status === 429 || status >= 500;
 
     // Qualquer falha solta o restaurar, tenha ele saído ou não: um "Restaurar"
     // que fica à espera curaria todo mundo mais tarde

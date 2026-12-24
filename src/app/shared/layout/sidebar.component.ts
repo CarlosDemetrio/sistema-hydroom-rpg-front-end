@@ -7,6 +7,7 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import type { Parte } from '@core/services/regras/partes.catalogo';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
+import { AdminApiService } from '@core/services/api/admin-api.service';
 
 interface ItemMenu {
   label: string;
@@ -84,11 +85,18 @@ export class SidebarComponent {
   private readonly participanteService = inject(ParticipanteBusinessService);
   private readonly partes = inject(PartesJogoService);
 
+  private readonly adminApi = inject(AdminApiService);
+
   protected readonly itens = computed<ItemMenu[]>(() => {
     const itens = (this.contexto.ehMestreAtivo() ? this.itensMestre() : this.itensJogador())
       .filter((item) => !item.parte || this.partes.ligada(item.parte));
     return this.auth.currentUser()?.tipoUsuario === 'ADMIN'
-      ? [...itens, { label: 'Administração', icon: 'pi pi-shield', rota: '/admin/usuarios' }]
+      ? [...itens, {
+        label: 'Administração',
+        icon: 'pi pi-shield',
+        rota: '/admin/usuarios',
+        pendentes: this.adminApi.totalPendentes(),
+      }]
       : itens;
   });
 

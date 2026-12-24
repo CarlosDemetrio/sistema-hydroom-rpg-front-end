@@ -29,6 +29,7 @@ interface Progresso {
   faltam: number;
   percentual: number;
 }
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 
 @Component({
   selector: 'app-ficha-resumo-tab',
@@ -48,7 +49,7 @@ interface Progresso {
         <p class="m-0 identificacao">{{ linha }}</p>
       }
 
-      @for (aviso of pontosAMais(); track aviso) {
+      @for (aviso of avisarExcesso() ? pontosAMais() : []; track aviso) {
         <p-message severity="warn">{{ aviso }}</p-message>
       }
 
@@ -86,7 +87,7 @@ interface Progresso {
             @case ('vazio') {
               <p class="m-0 mt-1 secundario">Este jogo ainda não tem níveis configurados.</p>
               @if (isMestre()) {
-                <a class="atalho" routerLink="/mestre/config/niveis">Configurar níveis</a>
+                <a class="atalho" routerLink="/mestre/config/niveis" (click)="irParaOJogoDaFicha()">Configurar níveis</a>
               }
             }
             @case ('erro') {
@@ -240,6 +241,13 @@ interface Progresso {
   `,
 })
 export class FichaResumoTabComponent {
+  private readonly configuracao = inject(FichaBusinessService);
+  /** A configuração abre no jogo do topo, que pode não ser o da ficha */
+  protected irParaOJogoDaFicha(): void {
+    const jogo = this.ficha()?.jogoId;
+    if (jogo) this.configuracao.irParaConfiguracaoDoJogo(jogo);
+  }
+
   private store = inject(ConfigStore);
   private loader = inject(ConfigLoaderService);
 
@@ -249,6 +257,8 @@ export class FichaResumoTabComponent {
   /** Os atributos ficam na aba de atributos; mantido enquanto o pai ainda o envia. */
   atributos = input<FichaAtributoResponse[]>([]);
   isMestre = input<boolean>(false);
+  /** false quando a tela já diz, com o botão, que há pontos a retirar */
+  avisarExcesso = input(true);
   /** Sem isto, usa os níveis do jogo da ficha. */
   niveis = input<NivelConfig[]>([]);
 

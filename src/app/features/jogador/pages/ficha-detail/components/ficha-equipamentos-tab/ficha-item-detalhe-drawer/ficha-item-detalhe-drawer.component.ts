@@ -3,9 +3,10 @@ import {
   Component,
   inject,
   input,
+  computed,
+  linkedSignal,
   model,
   output,
-  signal,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -211,7 +212,8 @@ export class FichaItemDetalheDrawerComponent {
   alterarDurabilidade = output<{ itemId: number; request: AlterarDurabilidadeRequest }>();
 
   protected readonly tela = inject(TelaCelular);
-  protected decrementoValue = signal<number>(1);
+  /** Volta a 1 quando o item é outro; a releitura do mesmo item não apaga o digitado */
+  protected decrementoValue = linkedSignal({ source: computed(() => this.item()?.id), computation: () => 1 });
 
   protected onEquipar(itemId: number): void {
     this.equipar.emit(itemId);

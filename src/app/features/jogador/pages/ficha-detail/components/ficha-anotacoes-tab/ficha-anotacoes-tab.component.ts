@@ -50,6 +50,8 @@ function textoPuro(html: string): string {
   selector: 'app-ficha-anotacoes-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // F5, fechar a aba e voltar para fora do sistema não passam pela guarda da rota
+  host: { '(window:beforeunload)': 'avisarAoSair($event)' },
   imports: [
     DatePipe,
     FormsModule,
@@ -76,7 +78,8 @@ function textoPuro(html: string): string {
     <div class="flex flex-column gap-3">
       <header class="flex align-items-center gap-2 flex-wrap">
         <div class="flex-1 min-w-0">
-          <h2 class="text-2xl font-semibold m-0">Anotações</h2>
+          <!-- o seletor logo acima já diz "Anotações"; o título fica para o leitor de tela -->
+          <h2 class="p-hidden-accessible">Anotações</h2>
           @if (!loading() && !erroCarga()) {
             <span class="text-sm text-color-secondary">{{ contagem() }}</span>
           }
@@ -389,7 +392,7 @@ function textoPuro(html: string): string {
       .pastas-lado { width: 240px; flex-shrink: 0; }
       .busca { display: block; max-width: 320px; }
       @media (max-width: 767px) { .busca { max-width: none; } }
-      .erro { font-size: 0.875rem; color: var(--app-perda, var(--p-red-500)); }
+      .erro { font-size: 0.875rem; color: var(--app-perda); }
       .linha-toque { min-height: 44px; }
       :host ::ng-deep .anotacao-dialog .p-dialog-title { overflow-wrap: anywhere; min-width: 0; }
       :host ::ng-deep .anotacao-dialog .p-editor-toolbar.ql-toolbar { padding: 2px; }
@@ -685,6 +688,25 @@ export class FichaAnotacoesTabComponent {
     this.confirmar('Descartar anotação', 'Descartar o que você escreveu?', 'Descartar', () => this.fecharDialog(), 'Continuar escrevendo');
   }
 
+  /** Para a rota: sair com texto não salvo pergunta antes */
+  podeSair(): boolean | Promise<boolean> {
+    if (!this.temTextoNaoSalvo()) return true;
+    return new Promise((responder) =>
+      this.confirmar('Descartar anotação', 'Descartar o que você escreveu?', 'Descartar', () => {
+        this.fecharDialog();
+        responder(true);
+      }, 'Continuar escrevendo', () => responder(false)),
+    );
+  }
+
+  protected avisarAoSair(evento: Event): void {
+    if (this.temTextoNaoSalvo()) evento.preventDefault();
+  }
+
+  private temTextoNaoSalvo(): boolean {
+    return this.dialogVisivel() && this.retrato() !== this.original;
+  }
+
   private retrato(): string {
     return JSON.stringify([
       this.dialogTitulo(),
@@ -770,15 +792,18 @@ export class FichaAnotacoesTabComponent {
     );
   }
 
-  private confirmar(header: string, message: string, aceitar: string, accept: () => void, recusar = 'Cancelar'): void {
+  private confirmar(
+    header: string, message: string, aceitar: string, accept: () => void, recusar = 'Cancelar', reject?: () => void,
+  ): void {
     this.confirmationService.confirm({
       header,
       message,
       acceptLabel: aceitar,
       rejectLabel: recusar,
       acceptButtonProps: { severity: 'danger' },
-      rejectButtonProps: { severity: 'secondary', text: true },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept,
+      reject,
     });
   }
 

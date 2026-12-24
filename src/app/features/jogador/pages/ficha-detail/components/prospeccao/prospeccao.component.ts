@@ -24,6 +24,7 @@ import { Observable, Subscription, forkJoin } from 'rxjs';
 import { DadoProspeccaoConfig } from '@core/models/config.models';
 import { ProspeccaoUsoResponse, ProspeccaoUsoStatus } from '@core/models/ficha.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ProspeccaoApiService, ProspeccaoSaldo } from '@core/services/api/prospeccao.api.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
@@ -86,6 +87,12 @@ const ESTADOS: Record<ProspeccaoUsoStatus, { rotulo: string; cor: 'warn' | 'succ
           <p-skeleton height="3rem" />
         }
       } @else {
+        @if (erro()) {
+          <div class="flex flex-wrap align-items-center gap-2" role="alert">
+            <span class="flex-1">Não foi possível atualizar. Os números podem estar velhos.</span>
+            <button pButton type="button" class="alvo" severity="secondary" (click)="carregar()">Atualizar</button>
+          </div>
+        }
         @if (linhas().length) {
           <ul class="lista">
             @for (d of linhas(); track d.dadoProspeccaoConfigId) {
@@ -170,7 +177,8 @@ const ESTADOS: Record<ProspeccaoUsoStatus, { rotulo: string; cor: 'warn' | 'succ
           </div>
         } @else {
           <p class="mt-0">Este jogo não tem dados de prospecção.</p>
-          <a pButton class="alvo" severity="secondary" routerLink="/mestre/config/prospeccao">Cadastrar</a>
+          <a pButton class="alvo" severity="secondary" routerLink="/mestre/config/prospeccao"
+            (click)="irParaOJogoDaFicha()">Cadastrar</a>
         }
       } @else {
         <p-skeleton height="6rem" />
@@ -234,6 +242,7 @@ export class ProspeccaoComponent {
   protected readonly saldo = signal<ProspeccaoSaldo[] | null>(null);
   protected readonly usos = signal<ProspeccaoUsoResponse[]>([]);
   protected readonly erro = signal(false);
+  private readonly configuracao = inject(FichaBusinessService);
   protected readonly online = signal(navigator.onLine);
   protected readonly usando = signal(false);
   protected readonly resolvendo = signal<number | null>(null);
@@ -267,6 +276,11 @@ export class ProspeccaoComponent {
       this.recarregar();
       untracked(() => this.carregar());
     });
+  }
+
+  /** A configuração abre no jogo do topo, que pode não ser o da ficha */
+  protected irParaOJogoDaFicha(): void {
+    this.configuracao.irParaConfiguracaoDoJogo(this.jogoId());
   }
 
   protected carregar(): void {

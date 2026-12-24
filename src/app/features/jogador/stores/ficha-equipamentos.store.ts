@@ -136,8 +136,11 @@ export const FichaEquipamentosStore = signalStore(
           onSuccess?.();
           ler(fichaId, true);
         },
-        // O aviso do erro é do interceptor
-        error: liberar,
+        // O aviso do erro é do interceptor. Relê: o Mestre pode ter removido o item
+        error: () => {
+          liberar();
+          ler(fichaId, true);
+        },
       });
     }
 

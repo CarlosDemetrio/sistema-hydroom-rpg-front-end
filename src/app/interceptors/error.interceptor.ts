@@ -1,9 +1,10 @@
+import { Location } from '@angular/common';
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
-import { AuthService } from '@services/auth.service';
+import { AuthService, ehContaPendente } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
@@ -29,6 +30,14 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
     catchError((error: HttpErrorResponse) => {
       // Ação recusada: o Mestre pode ter desligado a parte agora
       if (error.status === 422) injector.get(PartesJogoService).relerLidas();
+      // Vale para qualquer chamada, mesmo as que pulam este interceptor, e sem aviso:
+      // a tela de espera já diz o que aconteceu.
+      if (ehContaPendente(error)) {
+        injector.get(AuthService).marcarPendente(
+          router.currentNavigation()?.extractedUrl.toString() ?? injector.get(Location).path());
+        router.navigate(['/aguardando']);
+        return throwError(() => error);
+      }
 
       if (skip) {
         return throwError(() => error);
@@ -37,8 +46,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       switch (error.status) {
         case 401:
           // Durante uma navegação, o destino é a tela pedida, e não a que ainda está aberta.
+          // Fora dela vale o endereço da barra: o passo da criação muda por Location, sem o Router.
           // O AuthService só é buscado aqui: ele também usa o HttpClient.
-          injector.get(AuthService).expirarSessao(router.currentNavigation()?.extractedUrl.toString() ?? router.url);
+          injector.get(AuthService).expirarSessao(router.currentNavigation()?.extractedUrl.toString() ?? injector.get(Location).path());
           toast.info('Sua sessão expirou. Faça login novamente.');
           router.navigate(['/login']);
           break;

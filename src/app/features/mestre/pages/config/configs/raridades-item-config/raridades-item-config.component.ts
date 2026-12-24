@@ -91,7 +91,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
               @case ('podeJogadorAdicionar') {
                 <p-tag
                   [value]="item.podeJogadorAdicionar ? 'Sim' : 'Não'"
-                  [severity]="item.podeJogadorAdicionar ? 'success' : 'danger'"
+                  [severity]="item.podeJogadorAdicionar ? 'success' : 'secondary'"
                 />
               }
               @case ('bonusAtributoMin') {

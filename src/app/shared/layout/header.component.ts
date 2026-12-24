@@ -11,6 +11,7 @@ import { TagModule } from 'primeng/tag';
 import { MenuItem } from 'primeng/api';
 import { ThemeService } from '@services/theme.service';
 import { AuthService } from '@services/auth.service';
+import { AdminApiService } from '@core/services/api/admin-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
@@ -173,6 +174,20 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
       --p-toolbar-border-radius: 0;
       --p-button-text-primary-color: var(--app-faixa-texto);
       --p-button-text-primary-hover-background: rgb(255 255 255 / .1);
+      --p-button-text-primary-active-background: rgb(255 255 255 / .16);
+      --p-button-text-secondary-color: var(--app-faixa-texto);
+      --p-button-text-secondary-hover-background: rgb(255 255 255 / .1);
+      --p-button-text-secondary-active-background: rgb(255 255 255 / .16);
+      --p-button-primary-focus-ring-color: var(--app-traco);
+      --p-button-secondary-focus-ring-color: var(--app-traco);
+      --p-select-focus-border-color: var(--app-traco);
+    }
+
+    /* Foco de teclado que se vê sobre o verde: marca e conta não são botões do PrimeNG */
+    .topo button:focus-visible,
+    .topo a:focus-visible {
+      outline: 2px solid var(--app-traco);
+      outline-offset: 2px;
     }
 
     .marca {
@@ -201,6 +216,7 @@ export class HeaderComponent implements OnInit {
   private readonly themeService = inject(ThemeService);
   private readonly router = inject(Router);
   private readonly guia = inject(GuiaService);
+  private readonly adminApi = inject(AdminApiService);
 
   readonly mostrarMenu = input(true);
   readonly menuToggle = output<void>();
@@ -233,7 +249,9 @@ export class HeaderComponent implements OnInit {
     ...(this.authService.currentUser()?.tipoUsuario === 'ADMIN' ? [
       { separator: true },
       {
-        label: 'Painel Admin',
+        label: this.adminApi.totalPendentes()
+          ? `Painel Admin (${this.adminApi.totalPendentes()} aguardando)`
+          : 'Painel Admin',
         icon: 'pi pi-shield',
         command: () => this.router.navigate(['/admin/usuarios'])
       },
@@ -263,6 +281,9 @@ export class HeaderComponent implements OnInit {
   }
 
   ngOnInit() {
+    if (this.authService.currentUser()?.tipoUsuario === 'ADMIN') {
+      this.adminApi.atualizarPendentes();
+    }
     if (this.authService.isAuthenticated()) {
       this.jogoService.loadJogos().subscribe({
         next: () => this.currentGameService.reconcileSelection(),

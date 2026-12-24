@@ -87,12 +87,12 @@ export type TagSeverity =
 
 /** Cores das categorias para badges */
 export const CATEGORIA_SEVERITY: Record<CategoriaItem, TagSeverity> = {
-  ARMA: 'danger',
+  ARMA: 'secondary',
   ARMADURA: 'secondary',
-  ACESSORIO: 'warn',
-  CONSUMIVEL: 'success',
-  FERRAMENTA: 'contrast',
-  AVENTURA: 'info',
+  ACESSORIO: 'secondary',
+  CONSUMIVEL: 'secondary',
+  FERRAMENTA: 'secondary',
+  AVENTURA: 'secondary',
 };
 
 /**

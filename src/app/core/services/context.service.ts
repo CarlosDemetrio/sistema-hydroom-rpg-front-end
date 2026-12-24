@@ -22,7 +22,7 @@ export interface ContextOption {
   jogoId?: number;
   label: string;
   tagLabel: string;
-  tagSeverity: 'danger' | 'warn' | 'info';
+  tagSeverity: 'secondary';
   tagIcon: string;
 }
 
@@ -69,7 +69,7 @@ export class ContextService {
         type: 'ADMIN',
         label: 'Administrador',
         tagLabel: 'ADMIN',
-        tagSeverity: 'danger',
+        tagSeverity: 'secondary',
         tagIcon: 'pi pi-shield'
       });
     }
@@ -86,7 +86,7 @@ export class ContextService {
           jogoId: jogo.jogoId,
           label: jogo.jogoNome,
           tagLabel: role === 'MESTRE' ? 'Mestre' : 'Jogador',
-          tagSeverity: role === 'MESTRE' ? 'warn' : 'info',
+          tagSeverity: 'secondary',
           tagIcon: role === 'MESTRE' ? 'pi pi-crown' : 'pi pi-user'
         });
       }

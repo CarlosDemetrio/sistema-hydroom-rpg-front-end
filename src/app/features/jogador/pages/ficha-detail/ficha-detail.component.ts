@@ -6,8 +6,10 @@ import {
   DOCUMENT,
   effect,
   inject,
+  linkedSignal,
   OnInit,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -75,6 +77,7 @@ const SECOES_DO_DIARIO = [
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
+  host: { '(document:keydown.escape)': 'aoApertarEscape()' },
   imports: [
     FormsModule,
     ButtonModule,
@@ -132,7 +135,7 @@ const SECOES_DO_DIARIO = [
         [podeEditar]="podeEditar()"
         [podeDeletar]="podeDeletar()"
         [podeDuplicar]="podeDuplicar()"
-        [mostrarBotaoVisibilidade]="mostrarPainelNpc()"
+        [mostrarBotaoVisibilidade]="mostrarPainelNpc() && !tela.painelAoLado()"
         [podeResetar]="podeResetar()"
         [podeConcederXp]="isMestre()"
         [podeMarcar]="podeMarcar()"
@@ -151,9 +154,9 @@ const SECOES_DO_DIARIO = [
 
       <div class="corpo" [class.corpo--com-painel]="mostrarPainelNpc()">
         <div class="min-w-0">
-          @if (ficha()!.status === 'RASCUNHO') {
+          @if (ficha()!.status === 'RASCUNHO' && !somenteResumo()) {
             <div class="faixa-estado">
-              <p-message severity="warn" icon="pi pi-pencil">Rascunho.</p-message>
+              <p-message severity="warn" icon="pi pi-pencil">Rascunho: falta concluir a criação do personagem.</p-message>
               <app-ajuda chave="ficha.status" />
               @if (podeEditar() && !tela.celular()) {
                 <p-button label="Continuar no assistente" (onClick)="continuarNoAssistente()" />
@@ -188,6 +191,7 @@ const SECOES_DO_DIARIO = [
                       @if (visitadas().has('sessao')) {
                         <app-ficha-sessao-tab
                           [fichaId]="fichaId()!"
+                          [jogoId]="ficha()!.jogoId"
                           [resumo]="resumo()!"
                           [isMestre]="isMestre()"
                           [ativa]="abaAtiva() === 'sessao'"
@@ -222,6 +226,7 @@ const SECOES_DO_DIARIO = [
                         [resumo]="resumo()!"
                         [ficha]="ficha()"
                         [isMestre]="isMestre()"
+                        [avisarExcesso]="!mostrarAvisoDePontos()"
                         (abrirDialogXp)="dialogXpVisivel.set(true)"
                       />
                       @if (loadingAtributos()) {
@@ -282,6 +287,7 @@ const SECOES_DO_DIARIO = [
                             [jogoId]="ficha()!.jogoId"
                             [podeEditar]="podeEditar()"
                             [isMestre]="isMestre()"
+                            [ehDono]="ficha()!.jogadorId === userIdNumber()"
                             [ativa]="abaAtiva() === 'mochila'"
                             (inventarioAlterado)="relerResumo()"
                           />
@@ -350,20 +356,39 @@ const SECOES_DO_DIARIO = [
       <p-dialog
         [visible]="drawerVisibilidadeAberto()"
         (visibleChange)="drawerVisibilidadeAberto.set($event)"
-        header="Visibilidade do NPC"
         [modal]="true"
         [draggable]="false"
         [resizable]="false"
         [style]="{ width: '30rem', maxWidth: '95vw' }"
+        [closable]="!painelDoDialogo()?.salvando()"
+        [closeOnEscape]="false"
       >
+        <ng-template #header let-ariaLabelledBy="ariaLabelledBy">
+          <div class="flex align-items-center gap-1">
+            <h2 [id]="ariaLabelledBy" class="text-2xl font-semibold m-0">Visibilidade do NPC</h2>
+            <app-ajuda chave="ficha.visibilidade" />
+          </div>
+        </ng-template>
         @if (drawerVisibilidadeAberto()) {
           <app-npc-visibilidade
+            #painelDoDialogo
+            [comBotao]="false"
             [fichaId]="fichaId()!"
             [jogoId]="ficha()!.jogoId"
             [visivelGlobalmente]="ficha()!.visivelGlobalmente ?? false"
             (visibilidadeAtualizada)="onVisibilidadeAtualizada($event)"
           />
         }
+        <ng-template #footer>
+          <p-button label="Fechar" severity="secondary" [text]="true" [disabled]="!!painelDoDialogo()?.salvando()"
+            (onClick)="drawerVisibilidadeAberto.set(false)" />
+          <p-button
+            label="Salvar visibilidade"
+            [disabled]="!painelDoDialogo()?.podeSalvar()"
+            [loading]="!!painelDoDialogo()?.salvando()"
+            (onClick)="painelDoDialogo()?.salvar()"
+          />
+        </ng-template>
       </p-dialog>
     }
 
@@ -407,6 +432,7 @@ const SECOES_DO_DIARIO = [
           [fichaId]="fichaId()!"
           [nivelNovo]="ficha()!.nivel"
           [fichaNome]="ficha()!.nome"
+          [ajuste]="rotuloDosPontos() === 'Ajustar pontos'"
           (fechado)="levelUpDialogVisivel.set(false)"
           (distribuicaoSalva)="atualizarTudo()"
           (navegarParaVantagens)="onTabChange('vantagens')"
@@ -544,6 +570,8 @@ export class FichaDetailComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
   private documento = inject(DOCUMENT);
   protected readonly tela = inject(TelaCelular);
+  private readonly diario = viewChild(FichaAnotacoesTabComponent);
+  protected readonly painelDoDialogo = viewChild<NpcVisibilidadeComponent>('painelDoDialogo');
 
   protected readonly abas = ABAS;
   private readonly partes = inject(PartesJogoService);
@@ -608,7 +636,11 @@ export class FichaDetailComponent implements OnInit {
   protected podeMarcar = computed(() => this.isMestre() && this.ficha()?.status === 'ATIVA');
   protected mostrarPainelNpc = computed(() => !!this.ficha()?.isNpc && this.isMestre());
   /** Jogador olhando um NPC liberado: só o resumo */
-  protected somenteResumo = computed(() => !!this.ficha()?.isNpc && !this.isMestre());
+  protected somenteResumo = linkedSignal<boolean, boolean>({
+    source: () => !!this.ficha()?.isNpc && !this.isMestre(),
+    // sessão caída não é troca de papel: a tela (e o texto aberto) fica como estava até o login
+    computation: (novo, anterior) => (this.authService.currentUser() ? novo : (anterior?.value ?? novo)),
+  });
   protected abasEmbaixo = computed(() => this.tela.celular() && !this.tela.deitado());
 
   protected nivelAtual = computed(() => {
@@ -697,6 +729,11 @@ export class FichaDetailComponent implements OnInit {
       this.limpar();
       this.carregarFicha(id, pedida);
     });
+  }
+
+  /** Guarda da rota: o voltar do aparelho não pode levar a anotação em andamento */
+  podeSair(): boolean | Promise<boolean> {
+    return this.diario()?.podeSair() ?? true;
   }
 
   private limpar(): void {
@@ -832,6 +869,11 @@ export class FichaDetailComponent implements OnInit {
     else raiz.style.removeProperty('--barra-abas-altura');
   }
 
+  /** O PrimeNG só lê closeOnEscape ao abrir e fecha por conta própria: o Escape é tratado aqui */
+  protected aoApertarEscape(): void {
+    if (!this.painelDoDialogo()?.salvando()) this.drawerVisibilidadeAberto.set(false);
+  }
+
   protected onVisibilidadeAtualizada(update: NpcVisibilidadeUpdate): void {
     this.ficha.update((f) => (f ? { ...f, visivelGlobalmente: update.visivelGlobalmente } : f));
     // Senão o painel continua com a lista antiga e, ao salvar, apaga o que o diálogo gravou.
@@ -894,7 +936,7 @@ export class FichaDetailComponent implements OnInit {
       message: `Excluir a ficha "${this.ficha()?.nome}"? Não dá para desfazer.`,
       icon: 'pi pi-exclamation-triangle',
       acceptButtonProps: { label: 'Excluir ficha', severity: 'danger' },
-      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', text: true },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
       accept: () => this.deletarFicha(),
     });
   }
@@ -915,7 +957,7 @@ export class FichaDetailComponent implements OnInit {
       ...this.textoDoReset(),
       icon: 'pi pi-refresh',
       acceptButtonProps: { label: 'Restaurar' },
-      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', text: true },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
       accept: () => this.executarResetarEstado(),
     });
   }
@@ -927,7 +969,7 @@ export class FichaDetailComponent implements OnInit {
       message: `Marcar "${this.ficha()?.nome}" como ${palavra}? A ficha continua guardada.`,
       icon: 'pi pi-exclamation-triangle',
       acceptButtonProps: { label: `Marcar como ${palavra}`, severity: 'danger' },
-      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', text: true },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
       accept: () => this.marcarStatus(status),
     });
   }
