@@ -1,4 +1,7 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
+
+/** O que a tela carrega: a lista principal e os dados de apoio dos formulários */
+export type ParteDaCarga = 'itens' | 'apoio';
 
 /**
  * Situação da carga da tela de configuração aberta.
@@ -8,28 +11,41 @@ import { Injectable, signal } from '@angular/core';
  */
 @Injectable({ providedIn: 'root' })
 export class ConfigLoadState {
-  readonly erro = signal(false);
-  readonly carregando = signal(false);
-  private repetir: () => void = () => undefined;
+  /** O que falhou, com o jeito de pedir de novo */
+  private readonly falhas = signal<Partial<Record<ParteDaCarga, () => void>>>({});
 
-  iniciou(): void {
-    this.erro.set(false);
-    this.carregando.set(true);
+  readonly erro = computed(() => Object.keys(this.falhas()).length > 0);
+  /** Só a lista principal troca a tabela por esqueleto */
+  readonly carregando = signal(false);
+
+  iniciou(parte: ParteDaCarga = 'itens'): void {
+    this.esquecer(parte);
+    if (parte === 'itens') this.carregando.set(true);
   }
 
-  falhou(repetir: () => void): void {
-    this.repetir = repetir;
-    this.carregando.set(false);
-    this.erro.set(true);
+  terminou(parte: ParteDaCarga = 'itens'): void {
+    this.esquecer(parte);
+    if (parte === 'itens') this.carregando.set(false);
+  }
+
+  falhou(repetir: () => void, parte: ParteDaCarga = 'itens'): void {
+    this.terminou(parte);
+    this.falhas.update((falhas) => ({ ...falhas, [parte]: repetir }));
   }
 
   limpar(): void {
-    this.erro.set(false);
+    this.falhas.set({});
     this.carregando.set(false);
   }
 
+  /** Repete só o que falhou */
   tentarNovamente(): void {
-    this.limpar();
-    this.repetir();
+    const repetir = Object.values(this.falhas());
+    this.falhas.set({});
+    repetir.forEach((pedir) => pedir());
+  }
+
+  private esquecer(parte: ParteDaCarga): void {
+    this.falhas.update(({ [parte]: _, ...resto }) => resto);
   }
 }

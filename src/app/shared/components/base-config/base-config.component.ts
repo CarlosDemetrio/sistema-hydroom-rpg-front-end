@@ -1,7 +1,7 @@
 import { Directive, DestroyRef, Injector, OnInit, WritableSignal, inject, signal, computed } from '@angular/core';
 import { FormBuilder, FormGroup } from '@angular/forms';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { Subscription, filter, tap } from 'rxjs';
+import { Observable, Subscription, filter, tap } from 'rxjs';
 import { JogoScopedConfig } from '@core/models/config-base.model';
 import { BaseConfigService } from '@core/services/business/config/base-config.service';
 import { IConfigComponent } from '@shared/interfaces/config-component.interface';
@@ -41,6 +41,7 @@ export abstract class BaseConfigComponent<
   private injetorDaBase = inject(Injector);
   private estadoCarga = inject(ConfigLoadState);
   private cargaAtual?: Subscription;
+  private apoioAtual?: Subscription;
 
   // Service específico (cada subclasse injeta o seu)
   protected abstract service: S;
@@ -91,7 +92,34 @@ export abstract class BaseConfigComponent<
       return;
     }
 
+    this.carregarApoio();
     this.loadData();
+  }
+
+  /**
+   * Gancho para os dados de apoio dos formulários (tipos, atributos, classes...).
+   * Devolva o pedido já guardando o resultado em um `tap`; a base assina na
+   * abertura e a cada troca de jogo, e oferece "Tentar novamente" se falhar.
+   */
+  protected dadosDeApoio(_jogoId: number): Observable<unknown> | null {
+    return null;
+  }
+
+  /** Apaga o que `dadosDeApoio` guardou, para nada do outro jogo sobrar */
+  protected limparDadosDeApoio(): void {
+    // sem dados de apoio por padrão
+  }
+
+  private carregarApoio(): void {
+    this.apoioAtual?.unsubscribe();
+    const jogoId = this.currentGameId();
+    const pedido = jogoId ? this.dadosDeApoio(jogoId) : null;
+    if (!pedido) return;
+
+    this.estadoCarga.iniciou('apoio');
+    this.apoioAtual = pedido.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      error: () => this.estadoCarga.falhou(() => this.carregarApoio(), 'apoio'),
+    });
   }
 
   private observarTrocaDeJogo(): void {
@@ -108,8 +136,12 @@ export abstract class BaseConfigComponent<
         this.closeDialog();
         this.fecharGaveta();
         this.items.set([]);
+        this.apoioAtual?.unsubscribe();
+        this.limparDadosDeApoio();
         this.estadoCarga.limpar();
-        if (jogoId) this.loadData();
+        if (!jogoId) return;
+        this.carregarApoio();
+        this.loadData();
       });
   }
 
@@ -134,7 +166,7 @@ export abstract class BaseConfigComponent<
       .subscribe({
         next: (items) => {
           this.items.set(items);
-          this.estadoCarga.limpar();
+          this.estadoCarga.terminou();
         },
         error: () => {
           this.estadoCarga.falhou(() => this.loadData());

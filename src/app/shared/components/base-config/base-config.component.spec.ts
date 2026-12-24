@@ -1,7 +1,7 @@
 import { Directive, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormGroup, Validators } from '@angular/forms';
-import { Observable, Subject, of, throwError } from 'rxjs';
+import { Observable, Subject, of, tap, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { JogoScopedConfig } from '@core/models/config-base.model';
@@ -21,6 +21,7 @@ interface Nivel extends JogoScopedConfig {
 const jogoAtual = signal<number | null>(1);
 const loadItems = vi.fn<() => Observable<Nivel[]>>();
 let nomeDaEntidade = 'Nível';
+const listarTipos = vi.fn<(jogoId: number) => Observable<string[]>>();
 const aviso = vi.fn();
 
 @Directive()
@@ -40,6 +41,14 @@ class TelaDeTeste extends BaseConfigComponent<Nivel, BaseConfigService<Nivel>> {
       ativo: [true],
     });
   }
+  tipos = signal<string[]>([]);
+  protected override dadosDeApoio(jogoId: number): Observable<unknown> {
+    return listarTipos(jogoId).pipe(tap((tipos) => this.tipos.set(tipos)));
+  }
+  protected override limparDadosDeApoio(): void {
+    this.tipos.set([]);
+  }
+
   protected getEntityName(): string { return nomeDaEntidade; }
   protected getEntityNamePlural(): string { return 'Níveis'; }
 
@@ -62,6 +71,7 @@ describe('BaseConfigComponent', () => {
   beforeEach(() => {
     jogoAtual.set(1);
     loadItems.mockReset().mockReturnValue(of([item]));
+    listarTipos.mockReset().mockImplementation((jogoId) => of([`tipo do jogo ${jogoId}`]));
     TestBed.configureTestingModule({
       providers: [{ provide: ToastService, useValue: { warning: vi.fn(), success: aviso } }],
     });
@@ -161,5 +171,46 @@ describe('BaseConfigComponent', () => {
     criar().delete(1);
     expect(aviso).toHaveBeenLastCalledWith(`${nome} ${particípio} com sucesso`, 'Sucesso');
     nomeDaEntidade = 'Nível';
+  });
+
+  describe('dados de apoio', () => {
+    it('carrega na abertura e de novo a cada troca de jogo', () => {
+      const tela = criar();
+      expect(tela.tipos()).toEqual(['tipo do jogo 1']);
+
+      jogoAtual.set(2);
+      TestBed.tick();
+      expect(tela.tipos()).toEqual(['tipo do jogo 2']);
+    });
+
+    it('limpa os do outro jogo e cancela o pedido anterior', () => {
+      const atrasada = new Subject<string[]>();
+      listarTipos.mockReturnValueOnce(atrasada).mockReturnValue(new Subject<string[]>());
+      const tela = criar();
+      tela.tipos.set(['do jogo 1']);
+
+      jogoAtual.set(2);
+      TestBed.tick();
+      atrasada.next(['atrasado']);
+
+      expect(tela.tipos()).toEqual([]);
+    });
+
+    it('o erro usa o mesmo "Tentar novamente", sem ser apagado pela lista', () => {
+      const lista = new Subject<Nivel[]>();
+      loadItems.mockReturnValue(lista);
+      listarTipos.mockReturnValueOnce(throwError(() => new Error('falhou')));
+      const tela = criar();
+      const estado = TestBed.inject(ConfigLoadState);
+
+      lista.next([item]);
+      expect(estado.erro()).toBe(true);
+
+      estado.tentarNovamente();
+      expect(estado.erro()).toBe(false);
+      expect(tela.tipos()).toEqual(['tipo do jogo 1']);
+      // a lista já tinha chegado: não é pedida de novo
+      expect(loadItems).toHaveBeenCalledTimes(1);
+    });
   });
 });
