@@ -725,5 +725,43 @@ describe('Casca da criação de personagem', () => {
 
       expect(fechar()).toBe(true);
     });
+
+    it('gravando, o "voltar" do navegador não troca de passo nem grava de novo', () => {
+      const gravacao = new Subject<never[]>();
+      const atualizarAtributos = vi.fn(() => gravacao);
+      const { c, historico } = montar({ id: '7', api: { atualizarAtributos } });
+      subir(c, 4);
+      c.avancar();
+
+      historico.back();
+
+      expect(c.passo()).toBe(2);
+      expect(historico.path()).toContain('passo=2');
+      expect(atualizarAtributos).toHaveBeenCalledOnce();
+    });
+
+    it('depois de concluir, a saída não grava nem pergunta', () => {
+      const conclusao = new Subject<unknown>();
+      const { c, api } = montar({ id: '7', api: { completar: vi.fn(() => conclusao) } });
+      c.irPara(5);
+      c.concluir();
+      subir(c, 4);
+
+      conclusao.next(undefined);
+
+      expect(c.podeSair()).toBe(true);
+      expect(api.atualizarAtributos).not.toHaveBeenCalled();
+    });
+
+    it('ficha criada com a descrição recusada: o endereço já leva o número dela', () => {
+      const updateFicha = vi.fn(() => throwError(() => ({ status: 500 })));
+      const { c, historico } = montar({ api: { updateFicha } });
+      c.formPasso1.set({ ...preenchido, descricao: 'Ruiva' });
+
+      c.avancar();
+
+      expect(c.passo()).toBe(1);
+      expect(historico.path()).toContain('fichaId=7');
+    });
   });
 });

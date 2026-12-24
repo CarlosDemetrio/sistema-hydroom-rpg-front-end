@@ -7,6 +7,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Location } from '@angular/common';
 import { provideLocationMocks, SpyLocation } from '@angular/common/testing';
 import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
+import { Route } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -15,6 +16,7 @@ import { vi } from 'vitest';
 
 import { FichaWizardComponent } from './ficha-wizard.component';
 import { sairDaCriacaoGuard } from './sair-da-criacao.guard';
+import { routes } from '../../../../app.routes';
 import { errorInterceptor } from '../../../../interceptors/error.interceptor';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
@@ -200,5 +202,33 @@ describe('Saída da criação (Router e interceptor de verdade)', () => {
     c.comprando.set(false);
     await router.navigateByUrl('/jogador/fichas');
     expect(router.url).toBe('/jogador/fichas');
+  });
+
+  it('fechar a aba com ponto por gravar pede confirmação ao navegador', async () => {
+    const { c, http } = await abrir('/jogador/fichas/criar?fichaId=42&passo=2');
+    responderCarga(http);
+    const fechar = () => {
+      const evento = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(evento);
+      return evento.defaultPrevented;
+    };
+    expect(fechar()).toBe(false);
+
+    c.atributos.itens.update((l) => l.map((a) => ({ ...a, base: 4 })));
+
+    expect(fechar()).toBe(true);
+  });
+
+  it('todas as rotas da criação passam pelo guard de saída', () => {
+    const daCriacao: Route[] = [];
+    const procurar = (lista: Route[]) =>
+      lista.forEach((r) => {
+        if (r.path === 'fichas/criar' || r.path === 'fichas/:id/edit') daCriacao.push(r);
+        procurar(r.children ?? []);
+      });
+    procurar(routes);
+
+    expect(daCriacao).toHaveLength(4);
+    daCriacao.forEach((r) => expect(r.canDeactivate).toEqual([sairDaCriacaoGuard]));
   });
 });
