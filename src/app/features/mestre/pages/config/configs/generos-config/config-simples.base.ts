@@ -1,6 +1,6 @@
 import { Directive, ElementRef, ViewChild, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ValidatorFn, Validators } from '@angular/forms';
+import { FormControl, ValidatorFn, Validators } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { Observable } from 'rxjs';
 
@@ -10,39 +10,6 @@ import { BaseConfigService } from '@core/services/business/config/base-config.se
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
 import { markFormGroupTouched } from '@shared/utils/form-helpers';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
-
-/**
- * Rodapé do diálogo. No celular os botões ficam em coluna (Salvar primeiro);
- * no computador, em linha, com Salvar na direita.
- */
-export const RODAPE_DO_DIALOGO = `
-  <ng-template #footer>
-    <div class="flex flex-column sm:flex-row-reverse gap-2 w-full">
-      <p-button label="Salvar" icon="pi pi-check" styleClass="w-full" [loading]="saving()" (onClick)="save()" />
-      @if (!editMode()) {
-        <p-button label="Salvar e criar outro" severity="secondary" styleClass="w-full"
-          [disabled]="saving()" (onClick)="salvarECriarOutro()" />
-      }
-      <p-button label="Cancelar" severity="secondary" [outlined]="true" styleClass="w-full" (onClick)="closeDrawer()" />
-    </div>
-  </ng-template>
-`;
-
-/** A ordem já vem sugerida: fica recolhida. O botão oculto faz o Enter salvar. */
-export const MAIS_OPCOES = `
-  <p-fieldset legend="Mais opções" [toggleable]="true" [collapsed]="true">
-    <div class="flex flex-column gap-2">
-      <div class="flex align-items-center gap-1">
-        <label for="ordemExibicao" class="font-semibold">Ordem de exibição</label>
-        <app-ajuda chave="config.ordemExibicao" />
-      </div>
-      <p-input-number inputId="ordemExibicao" formControlName="ordemExibicao" [showButtons]="true"
-        [min]="ordemMinima" inputmode="numeric" />
-      <small class="text-color-secondary">Sem número, o item vai para o fim da lista.</small>
-    </div>
-  </p-fieldset>
-  <button type="submit" class="hidden" tabindex="-1" aria-hidden="true"></button>
-`;
 
 type ItemDeConfig = JogoScopedConfig & { nome: string; ordemExibicao?: number };
 type Ordem = { itemId: number; novaOrdem: number }[];
@@ -65,6 +32,10 @@ export abstract class ConfigSimplesBase<
   /** "Índole criada", "Gênero criado" */
   protected readonly feminino: boolean = false;
   protected readonly ordemMinima: number = 1;
+
+  get controleDaOrdem(): FormControl<number | null> {
+    return this.form.get('ordemExibicao') as FormControl<number | null>;
+  }
 
   /** Limites do nome, iguais aos do servidor */
   protected abstract validadoresDoNome(item: T | undefined): ValidatorFn[];

@@ -26,6 +26,7 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { CampoOrdemComponent } from './dialogo.components';
 
 const itens = [
   { id: 1, jogoId: 10, nome: 'Primeiro', descricao: 'um', ordemExibicao: 1, numeroFaces: 6 },
@@ -88,6 +89,10 @@ async function montar(tela: Type<unknown>, servico: unknown, temJogo = true) {
         remove: { imports: [BaseConfigTableComponent, AjudaComponent] },
         add: { schemas: [NO_ERRORS_SCHEMA] },
       });
+      tb.overrideComponent(CampoOrdemComponent, {
+        remove: { imports: [AjudaComponent] },
+        add: { schemas: [NO_ERRORS_SCHEMA] },
+      });
     },
     providers: [
       { provide: servico as Type<unknown>, useValue: service },
@@ -98,7 +103,6 @@ async function montar(tela: Type<unknown>, servico: unknown, temJogo = true) {
       ConfirmationService,
     ],
   });
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const comp = result.fixture.componentInstance as any;
   const atualizar = async () => {
     result.fixture.detectChanges();

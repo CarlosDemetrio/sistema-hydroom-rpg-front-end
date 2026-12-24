@@ -4,7 +4,6 @@ import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
-import { FieldsetModule } from 'primeng/fieldset';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
@@ -19,11 +18,8 @@ import {
 import { DadoProspeccaoConfig, ReordenarRequest } from '@core/models';
 import { ProspeccaoConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import {
-  ConfigSimplesBase,
-  MAIS_OPCOES,
-  RODAPE_DO_DIALOGO,
-} from '../generos-config/config-simples.base';
+import { ConfigSimplesBase } from '../generos-config/config-simples.base';
+import { CampoOrdemComponent, RodapeDialogoComponent } from '../generos-config/dialogo.components';
 
 /** Dados de mesa mais usados: um toque preenche as faces */
 const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
@@ -38,12 +34,13 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
     CardModule,
     ConfirmDialogModule,
     DialogModule,
-    FieldsetModule,
     InputNumberModule,
     InputTextModule,
     MessageModule,
     TextareaModule,
     BaseConfigTableComponent,
+    CampoOrdemComponent,
+    RodapeDialogoComponent,
   ],
   providers: [ConfirmationService],
   template: `
@@ -119,10 +116,15 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
               maxlength="200" placeholder="Quando e como usar este dado"></textarea>
           </div>
 
-          ${MAIS_OPCOES}
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" />
+          <!-- Enter salva: os botões ficam no rodapé, fora do formulário -->
+          <button type="submit" class="hidden" tabindex="-1" aria-hidden="true"></button>
         </div>
       </form>
-      ${RODAPE_DO_DIALOGO}
+      <ng-template #footer>
+        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" (salvar)="save()"
+          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog />

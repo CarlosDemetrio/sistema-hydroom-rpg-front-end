@@ -4,8 +4,6 @@ import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
-import { FieldsetModule } from 'primeng/fieldset';
-import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { TextareaModule } from 'primeng/textarea';
@@ -19,7 +17,8 @@ import {
 import { GeneroConfig, ReordenarRequest } from '@core/models';
 import { GeneroConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import { ConfigSimplesBase, MAIS_OPCOES, RODAPE_DO_DIALOGO } from './config-simples.base';
+import { ConfigSimplesBase } from './config-simples.base';
+import { CampoOrdemComponent, RodapeDialogoComponent } from './dialogo.components';
 
 @Component({
   selector: 'app-generos-config',
@@ -31,12 +30,12 @@ import { ConfigSimplesBase, MAIS_OPCOES, RODAPE_DO_DIALOGO } from './config-simp
     CardModule,
     ConfirmDialogModule,
     DialogModule,
-    FieldsetModule,
-    InputNumberModule,
     InputTextModule,
     MessageModule,
     TextareaModule,
     BaseConfigTableComponent,
+    CampoOrdemComponent,
+    RodapeDialogoComponent,
   ],
   providers: [ConfirmationService],
   template: `
@@ -94,10 +93,15 @@ import { ConfigSimplesBase, MAIS_OPCOES, RODAPE_DO_DIALOGO } from './config-simp
               maxlength="200" placeholder="Opcional"></textarea>
           </div>
 
-          ${MAIS_OPCOES}
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" />
+          <!-- Enter salva: os botões ficam no rodapé, fora do formulário -->
+          <button type="submit" class="hidden" tabindex="-1" aria-hidden="true"></button>
         </div>
       </form>
-      ${RODAPE_DO_DIALOGO}
+      <ng-template #footer>
+        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" (salvar)="save()"
+          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog />

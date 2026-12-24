@@ -5,8 +5,6 @@ import { CardModule } from 'primeng/card';
 import { ColorPickerModule } from 'primeng/colorpicker';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
-import { FieldsetModule } from 'primeng/fieldset';
-import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { TextareaModule } from 'primeng/textarea';
@@ -21,11 +19,8 @@ import {
 import { CategoriaVantagem } from '@core/models/config.models';
 import { CategoriaVantagemConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import {
-  ConfigSimplesBase,
-  MAIS_OPCOES,
-  RODAPE_DO_DIALOGO,
-} from '../generos-config/config-simples.base';
+import { ConfigSimplesBase } from '../generos-config/config-simples.base';
+import { CampoOrdemComponent, RodapeDialogoComponent } from '../generos-config/dialogo.components';
 
 /** Cor mostrada enquanto a categoria não tem uma */
 const COR_PADRAO = '#6c757d';
@@ -42,12 +37,12 @@ const COR_PADRAO = '#6c757d';
     ColorPickerModule,
     ConfirmDialogModule,
     DialogModule,
-    FieldsetModule,
-    InputNumberModule,
     InputTextModule,
     MessageModule,
     TextareaModule,
     BaseConfigTableComponent,
+    CampoOrdemComponent,
+    RodapeDialogoComponent,
   ],
   providers: [ConfirmationService],
   // Alvo de toque do seletor de cor
@@ -138,10 +133,15 @@ const COR_PADRAO = '#6c757d';
               placeholder="Opcional"></textarea>
           </div>
 
-          ${MAIS_OPCOES}
+          <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" />
+          <!-- Enter salva: os botões ficam no rodapé, fora do formulário -->
+          <button type="submit" class="hidden" tabindex="-1" aria-hidden="true"></button>
         </div>
       </form>
-      ${RODAPE_DO_DIALOGO}
+      <ng-template #footer>
+        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" (salvar)="save()"
+          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog />

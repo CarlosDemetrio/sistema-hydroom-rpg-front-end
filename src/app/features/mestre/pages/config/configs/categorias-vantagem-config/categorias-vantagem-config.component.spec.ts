@@ -21,6 +21,7 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { CampoOrdemComponent } from '../generos-config/dialogo.components';
 import { MessageService } from 'primeng/api';
 
 // ============================================================
@@ -470,6 +471,10 @@ describe('CategoriaVantagemConfigComponent', () => {
         configureTestBed: (tb) => {
           tb.overrideComponent(CategoriaVantagemConfigComponent, {
             remove: { imports: [BaseConfigTableComponent, AjudaComponent] },
+            add: { schemas: [NO_ERRORS_SCHEMA] },
+          });
+          tb.overrideComponent(CampoOrdemComponent, {
+            remove: { imports: [AjudaComponent] },
             add: { schemas: [NO_ERRORS_SCHEMA] },
           });
         },
