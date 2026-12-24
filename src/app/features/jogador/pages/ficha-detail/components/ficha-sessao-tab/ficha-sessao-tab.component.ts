@@ -426,8 +426,8 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
     .passo { font-size: 1.25rem; font-weight: 700; }
     .mais-um { margin-left: 0.25rem; }
 
-    :host ::ng-deep .barra-vida .p-progressbar-value { background: var(--p-green-500); }
-    :host ::ng-deep .barra-essencia .p-progressbar-value { background: var(--p-blue-400); }
+    :host ::ng-deep .barra-vida .p-progressbar-value { background: var(--app-vida); }
+    :host ::ng-deep .barra-essencia .p-progressbar-value { background: var(--app-essencia); }
     :host ::ng-deep .barra-vida, :host ::ng-deep .barra-essencia { height: 0.75rem; }
     ::ng-deep input.campo { font-size: 16px; min-height: 44px; }
 
