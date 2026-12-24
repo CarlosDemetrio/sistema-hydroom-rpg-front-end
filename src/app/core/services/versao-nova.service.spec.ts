@@ -190,6 +190,35 @@ describe('VersaoNovaService', () => {
     expect(recarregar).toHaveBeenCalledTimes(1);
   });
 
+  it('digitado enquanto a gravação ia: não recarrega sozinho', async () => {
+    const servico = abrir();
+    let terminar!: (gravou: boolean) => void;
+    servico.antesDeSair(() => new Promise<boolean>((ok) => (terminar = ok)));
+    const falha = falhar(servico);
+    await Promise.resolve();
+
+    digitar(campo());
+    terminar(true);
+    await falha;
+
+    expect(recarregar).not.toHaveBeenCalled();
+    expect(servico.erro()).toBe('digitado');
+  });
+
+  it('trocar só a aba não esquece o campo mexido nem fecha o aviso', async () => {
+    const servico = abrir();
+    eventos.next(new NavigationEnd(1, '/ficha/1?aba=a', '/ficha/1?aba=a'));
+    digitar(campo());
+    await falhar(servico);
+
+    eventos.next(new NavigationEnd(2, '/ficha/1?aba=b', '/ficha/1?aba=b'));
+    expect(servico.erro()).toBe('digitado');
+
+    await servico.atualizar();
+    expect(recarregar).not.toHaveBeenCalled();
+    expect(servico.erro()).toBe('perder');
+  });
+
   it.each([
     ['diz que não gravou', () => Promise.resolve(false as const), 'perder'],
     ['dá erro', () => Promise.reject(new Error('rede')), 'perder'],
