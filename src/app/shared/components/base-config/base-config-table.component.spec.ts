@@ -24,6 +24,9 @@ import {
 } from './base-config-table.component';
 import { ConfigLoadState } from './config-load-state.service';
 import { AjudaComponent } from '../../ajuda/ajuda.component';
+import { AcaoBarra, BarraAcoesComponent } from '../barra-acoes/barra-acoes.component';
+import { TelaCelular } from '../barra-acoes/tela-celular.service';
+import { CurrentGameService } from '@core/services/current-game.service';
 
 // Em JIT o input() do filho não recebe binding: o stub confere o que o pai passa
 @Component({ selector: 'app-ajuda', standalone: true, template: '' })
@@ -809,5 +812,85 @@ describe('BaseConfigTableComponent — ajustes do QA no celular', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('.aviso-reordenar')).toBeNull();
+  });
+});
+
+describe('BaseConfigTableComponent — barra de ações no celular', () => {
+  @Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
+  class BarraStub {
+    @Input() principal!: AcaoBarra;
+  }
+
+  async function montar(opcoes: { celular: boolean; itens?: unknown[]; temJogo?: boolean }) {
+    const { fixture } = await render(BaseConfigTableComponent, {
+      detectChangesOnRender: false,
+      providers: [
+        MessageService,
+        { provide: TelaCelular, useValue: { celular: signal(opcoes.celular), deitado: signal(false) } },
+        { provide: CurrentGameService, useValue: { hasCurrentGame: signal(opcoes.temJogo ?? true) } },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+      configureTestBed: (tb) =>
+        tb.overrideComponent(BaseConfigTableComponent, {
+          remove: { imports: [BarraAcoesComponent] },
+          add: { imports: [BarraStub] },
+        }),
+    });
+    const comp = fixture.componentInstance;
+    setSignalInput(comp, 'titulo', 'Atributos');
+    setSignalInput(comp, 'labelNovo', 'Novo Atributo');
+    setSignalInput(comp, 'items', opcoes.itens ?? itensMock);
+    setSignalInput(comp, 'columns', colunasPadrao);
+    const criar = vi.fn();
+    comp.onCreate.subscribe(criar);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const barras = () => fixture.debugElement.queryAll(By.directive(BarraStub));
+    const botoesNovo = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].filter(
+        (b) => b.textContent?.trim() === 'Novo Atributo',
+      );
+    return { fixture, criar, barras, botoesNovo };
+  }
+
+  afterEach(() => TestBed.inject(ConfigLoadState).limpar());
+
+  it.each([
+    ['com itens', itensMock],
+    ['com a lista vazia', []],
+  ])('no celular, %s, só há o "Novo" da barra', async (_, itens) => {
+    const tela = await montar({ celular: true, itens });
+
+    expect(tela.botoesNovo()).toHaveLength(0);
+    expect(tela.barras()).toHaveLength(1);
+    const principal: AcaoBarra = tela.barras()[0].componentInstance.principal;
+    expect(principal.rotulo).toBe('Novo Atributo');
+    expect(principal.icone).toBe('pi pi-plus');
+    principal.executar();
+    expect(tela.criar).toHaveBeenCalledTimes(1);
+  });
+
+  it('sem jogo escolhido, não há barra', async () => {
+    const tela = await montar({ celular: true, itens: [], temJogo: false });
+
+    expect(tela.barras()).toHaveLength(0);
+    expect(tela.botoesNovo()).toHaveLength(0);
+  });
+
+  it('com a lista em erro, não há barra', async () => {
+    const tela = await montar({ celular: true });
+
+    TestBed.inject(ConfigLoadState).falhou(() => undefined);
+    tela.fixture.detectChanges();
+
+    expect(tela.barras()).toHaveLength(0);
+  });
+
+  it('no computador, o botão continua no título e no vazio, sem barra', async () => {
+    const tela = await montar({ celular: false, itens: [] });
+
+    expect(tela.barras()).toHaveLength(0);
+    expect(tela.botoesNovo()).toHaveLength(2);
   });
 });

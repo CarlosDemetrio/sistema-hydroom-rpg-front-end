@@ -55,6 +55,8 @@ import {
 import { AtributoConfig } from '@core/models/atributo-config.model';
 import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { BonusConfig } from '@core/models/config.models';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 interface SelectOption {
   label: string;
@@ -77,6 +79,7 @@ interface SelectOption {
     AjudaComponent,
     FormsModule,
     ReactiveFormsModule,
+    BarraAcoesComponent,
     ButtonModule,
     CardModule,
     CheckboxModule,
@@ -152,11 +155,13 @@ interface SelectOption {
           <p class="text-sm text-color-secondary m-0">Os equipamentos que os personagens podem carregar</p>
         </div>
         @if (hasGame()) {
-          <p-button
-            label="Novo Item"
-            icon="pi pi-plus"
-            (onClick)="openDialog()"
-          />
+          @if (!tela.celular()) {
+            <p-button
+              label="Novo Item"
+              icon="pi pi-plus"
+              (onClick)="openDialog()"
+            />
+          }
         }
       </div>
 
@@ -194,13 +199,15 @@ interface SelectOption {
             class="w-full md:w-14rem"
           />
           @if (filtroAtivo()) {
-            <p-button
-              label="Limpar filtros"
-              icon="pi pi-times"
-              severity="secondary"
-              [outlined]="true"
-              (onClick)="limparFiltros()"
-            />
+            @if (!tela.celular()) {
+              <p-button
+                label="Limpar filtros"
+                icon="pi pi-times"
+                severity="secondary"
+                [outlined]="true"
+                (onClick)="limparFiltros()"
+              />
+            }
           }
         </div>
       }
@@ -321,7 +328,9 @@ interface SelectOption {
                         [routerLink]="falta.rota"
                       />
                     } @empty {
-                      <p-button label="Novo Item" icon="pi pi-plus" (onClick)="openDialog()" />
+                      @if (!tela.celular()) {
+                        <p-button label="Novo Item" icon="pi pi-plus" (onClick)="openDialog()" />
+                      }
                     }
                   }
                 </div>
@@ -332,6 +341,10 @@ interface SelectOption {
       }
 
     </p-card>
+
+    @if (tela.celular() && hasGame() && !carga.erro()) {
+      <app-barra-acoes [principal]="acaoNovo" [mais]="maisAcoes()" />
+    }
 
     <!-- Dialog de criação/edição -->
     <p-dialog
@@ -846,6 +859,20 @@ export class ItensConfigComponent extends BaseConfigComponent<
   private readonly confirmationService = inject(ConfirmationService);
 
   protected readonly carga = inject(ConfigLoadState);
+  protected readonly tela = inject(TelaCelular);
+
+  protected readonly acaoNovo: AcaoBarra = {
+    id: 'novo-item',
+    rotulo: 'Novo Item',
+    icone: 'pi pi-plus',
+    executar: () => this.openDialog(),
+  };
+
+  protected readonly maisAcoes = computed<AcaoBarra[]>(() =>
+    this.filtroAtivo()
+      ? [{ id: 'limpar-filtros', rotulo: 'Limpar filtros', icone: 'pi pi-times', executar: () => this.limparFiltros() }]
+      : [],
+  );
   private edicaoEmCurso?: Subscription;
 
   // ---- Estado local de loading da tabela ----

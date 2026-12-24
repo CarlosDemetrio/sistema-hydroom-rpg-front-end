@@ -35,6 +35,8 @@ const SEM_TECLADO = ['button', 'checkbox', 'color', 'file', 'hidden', 'image', '
 
 /** O teclado leva um instante para descer */
 const ESPERA_DO_TECLADO = 150;
+/** Mudança de altura que só o teclado faz; a barra de endereço do navegador é menor */
+const ALTURA_DE_TECLADO = 100;
 
 let proximoId = 0;
 
@@ -141,7 +143,7 @@ function abreTeclado(alvo: EventTarget | null): boolean {
       <div class="estado"><ng-content select="[estado]" /></div>
 
       @for (acao of comMotivo(); track acao.id) {
-        <p class="motivo" [id]="idMotivo(acao)">{{ acao.desabilitada }}</p>
+        <p class="motivo" [id]="idMotivo(acao)">{{ comMotivo().length > 1 ? acao.rotulo + ': ' : '' }}{{ acao.desabilitada }}</p>
       }
 
       <div class="botoes">
@@ -206,9 +208,10 @@ function abreTeclado(alvo: EventTarget | null): boolean {
         [blockScroll]="true"
         [visible]="aberta()"
         (visibleChange)="$event ? aberta.set(true) : fechar()"
+        (onShow)="aoAbrirGaveta()"
       >
         <ng-template #content>
-          <div class="flex flex-column gap-2">
+          <div #lista class="flex flex-column gap-2">
             @for (acao of itens(); track acao.id; let i = $index) {
               @if (acao.perigo && i > 0 && !itens()[i - 1].perigo) {
                 <div class="separador" role="separator"></div>
@@ -257,12 +260,15 @@ export class BarraAcoesComponent implements AfterViewInit, OnDestroy {
 
   @ViewChild('barra', { static: true }) private barra!: ElementRef<HTMLElement>;
   @ViewChild('botaoMais') private botaoMais?: ElementRef<HTMLButtonElement>;
+  @ViewChild('lista') private lista?: ElementRef<HTMLElement>;
 
   private readonly document = inject(DOCUMENT);
   private readonly alturas = inject(BarraAcoesAlturaService);
   private readonly id = `barra-acoes-${proximoId++}`;
   private observador?: ResizeObserver;
   private volta?: ReturnType<typeof setTimeout>;
+  private altura = 0;
+  private largura = 0;
 
   private readonly aoFocar = (evento: Event) => {
     if (abreTeclado(evento.target)) this.esconder();
@@ -274,17 +280,44 @@ export class BarraAcoesComponent implements AfterViewInit, OnDestroy {
     if (this.escondida() && !abreTeclado(this.document.activeElement)) this.mostrarDepois();
   };
 
+  /**
+   * No Android, o botão do aparelho fecha o teclado sem tirar o foco: quem avisa é
+   * o tamanho da área visível. Sem visualViewport vale só o foco.
+   */
+  private readonly aoRedimensionar = () => {
+    const tela = window.visualViewport!;
+    // Vezes a escala: o zoom de pinça não é teclado
+    const altura = tela.height * tela.scale;
+    const largura = tela.width * tela.scale;
+    const girou = Math.abs(largura - this.largura) > 1;
+    const mudou = altura - this.altura;
+    if (!girou && Math.abs(mudou) <= ALTURA_DE_TECLADO) return;
+
+    this.altura = altura;
+    this.largura = largura;
+    if (girou || !abreTeclado(this.document.activeElement)) return;
+    if (mudou > 0) this.mostrarDepois();
+    else this.esconder();
+  };
+
   ngAfterViewInit(): void {
     this.document.addEventListener('focusin', this.aoFocar);
     this.document.addEventListener('focusout', this.aoDesfocar);
     this.document.addEventListener('pointerup', this.aoTocar);
+    const tela = window.visualViewport;
+    if (tela) {
+      this.altura = tela.height * tela.scale;
+      this.largura = tela.width * tela.scale;
+      tela.addEventListener('resize', this.aoRedimensionar);
+    }
     // Girou a tela no meio da digitação: a barra nasce já escondida
     if (abreTeclado(this.document.activeElement)) queueMicrotask(() => this.esconder());
 
     if (typeof ResizeObserver === 'undefined') return;
     const elemento = this.barra.nativeElement;
     this.observador = new ResizeObserver(() => this.alturas.registrar(this, elemento.offsetHeight));
-    this.observador.observe(elemento);
+    // border-box: o recuo da barra muda com as abas e a área segura
+    this.observador.observe(elemento, { box: 'border-box' });
   }
 
   ngOnDestroy(): void {
@@ -292,6 +325,7 @@ export class BarraAcoesComponent implements AfterViewInit, OnDestroy {
     this.document.removeEventListener('focusin', this.aoFocar);
     this.document.removeEventListener('focusout', this.aoDesfocar);
     this.document.removeEventListener('pointerup', this.aoTocar);
+    window.visualViewport?.removeEventListener('resize', this.aoRedimensionar);
     this.observador?.disconnect();
     this.alturas.remover(this);
   }
@@ -302,6 +336,18 @@ export class BarraAcoesComponent implements AfterViewInit, OnDestroy {
 
   protected icone(acao: AcaoBarra): string {
     return acao.carregando ? 'pi pi-spin pi-spinner' : acao.icone;
+  }
+
+  /** O p-drawer 21.1.1 nasce com role="complementary" e não leva o foco para dentro */
+  protected aoAbrirGaveta(): void {
+    setTimeout(() => {
+      const lista = this.lista?.nativeElement;
+      const gaveta = lista?.closest('.p-drawer');
+      gaveta?.setAttribute('role', 'dialog');
+      gaveta?.setAttribute('aria-modal', 'true');
+      gaveta?.setAttribute('aria-label', 'Mais ações');
+      lista?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    });
   }
 
   protected fechar(): void {

@@ -1,5 +1,8 @@
 /** Template de verdade: o spec principal usa um stub e não enxerga a tela. */
 import { fireEvent, render, screen } from '@testing-library/angular';
+import { Component, Input, Type, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
@@ -10,6 +13,24 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
 import { AJUDA } from '@shared/ajuda/ajuda.textos';
 import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+
+@Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
+class BarraStub {
+  @Input() principal!: AcaoBarra;
+  @Input() mais: AcaoBarra[] = [];
+}
+
+/** Só o sinal de celular e o dublê da barra: o JIT não liga input() do filho */
+const noCelular = (componente: Type<unknown>) => ({
+  providers: [{ provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } }],
+  configureTestBed: (tb: TestBed) =>
+    tb.overrideComponent(componente, {
+      remove: { imports: [BarraAcoesComponent] },
+      add: { imports: [BarraStub] },
+    }),
+});
 
 const item = {
   id: 7, jogoId: 10, nome: 'Espada', raridadeId: 1, tipoId: 2, peso: 1.5, valor: 50,
@@ -17,11 +38,19 @@ const item = {
   efeitos: [], requisitos: [],
 };
 
-async function abrir(loadItems = vi.fn().mockReturnValue(of([])), raridades: unknown[] = []) {
+async function abrir(
+  loadItems = vi.fn().mockReturnValue(of([])),
+  raridades: unknown[] = [],
+  celular = false,
+  temJogo = true,
+) {
   const vazio = vi.fn().mockReturnValue(of([]));
   const updateItem = vi.fn().mockReturnValue(of({}));
+  const extra = celular ? noCelular(ItensConfigComponent) : undefined;
   const r = await render(ItensConfigComponent, {
+    configureTestBed: extra?.configureTestBed,
     providers: [
+      ...(extra?.providers ?? []),
       provideRouter([]),
       {
         provide: ItemConfigService,
@@ -31,7 +60,7 @@ async function abrir(loadItems = vi.fn().mockReturnValue(of([])), raridades: unk
           updateItem,
           getItem: vi.fn().mockReturnValue(of(item)),
           currentGameId: () => 10,
-          hasCurrentGame: () => true,
+          hasCurrentGame: () => temJogo,
           currentGame: () => ({ nome: 'Campanha' }),
         },
       },
@@ -203,5 +232,44 @@ describe('ItensConfigComponent — tela', () => {
     await atualizar();
 
     expect(comp.novoEfeitoValorFixo()).toBeLessThan(0);
+  });
+
+  const barras = (f: { debugElement: any }) => f.debugElement.queryAll(By.directive(BarraStub));
+
+  it('no celular, o único "Novo Item" é o da barra, e ele abre o diálogo', async () => {
+    const { fixture } = await abrir(undefined, [], true);
+
+    expect(screen.queryByRole('button', { name: /Novo Item/ })).toBeNull();
+    expect(barras(fixture)).toHaveLength(1);
+    const barra: BarraStub = barras(fixture)[0].componentInstance;
+    expect(barra.principal.rotulo).toBe('Novo Item');
+    expect(barra.mais).toEqual([]);
+    barra.principal.executar();
+    fixture.detectChanges();
+    expect((fixture.componentInstance as any).dialogVisible()).toBe(true);
+  });
+
+  it('no celular, com filtro, "Limpar filtros" vai para "Mais" e fica no estado vazio', async () => {
+    const { fixture } = await abrir(undefined, [], true);
+    fireEvent.input(screen.getByRole('textbox', { name: 'Buscar item por nome' }), { target: { value: 'zzz' } });
+    fixture.detectChanges();
+
+    // O da linha de filtros desceu para a barra; o do estado vazio é o que resolve ali
+    const noVazio = screen.getByRole('button', { name: /Limpar filtros/ });
+    expect(noVazio.closest('.rpg-empty-state')).toBeTruthy();
+    const barra: BarraStub = barras(fixture)[0].componentInstance;
+    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Limpar filtros']);
+    barra.mais[0].executar();
+    fixture.detectChanges();
+    expect(barra.mais).toEqual([]);
+  });
+
+  it.each([
+    ['sem jogo', vi.fn().mockReturnValue(of([])), false],
+    ['com a lista em erro', vi.fn().mockReturnValue(throwError(() => new Error('x'))), true],
+  ])('no celular, %s, não há barra', async (_, carga, temJogo) => {
+    const { fixture } = await abrir(carga, [], true, temJogo);
+
+    expect(barras(fixture)).toHaveLength(0);
   });
 });
