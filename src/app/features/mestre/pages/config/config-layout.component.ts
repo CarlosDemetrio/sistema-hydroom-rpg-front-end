@@ -139,7 +139,10 @@ export class ConfigLayoutComponent {
   constructor() {
     (this.consultaTelaLarga ? fromEvent<MediaQueryListEvent>(this.consultaTelaLarga, 'change') : EMPTY)
       .pipe(takeUntilDestroyed())
-      .subscribe(e => this.telaLarga.set(e.matches));
+      .subscribe(e => {
+        this.telaLarga.set(e.matches);
+        this.menuAberto.set(false);
+      });
 
     this.router.events.pipe(
       filter(e => e instanceof NavigationEnd || e instanceof NavigationSkipped),
