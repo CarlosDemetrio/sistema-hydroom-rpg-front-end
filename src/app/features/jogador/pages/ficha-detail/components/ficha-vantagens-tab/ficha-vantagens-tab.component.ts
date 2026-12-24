@@ -654,7 +654,7 @@ export class FichaVantagensTabComponent {
       message: `Subir ${linha.nome} ${preco}?${sobra} Só o Mestre pode desfazer.`,
       acceptLabel: 'Subir',
       rejectLabel: 'Agora não',
-      rejectButtonStyleClass: 'p-button-secondary p-button-text',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.subir(linha),
     });
   }
@@ -684,7 +684,7 @@ export class FichaVantagensTabComponent {
       acceptLabel: 'Revogar',
       rejectLabel: 'Cancelar',
       acceptButtonStyleClass: 'p-button-danger',
-      rejectButtonStyleClass: 'p-button-secondary p-button-text',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.revogar(linha),
     });
   }

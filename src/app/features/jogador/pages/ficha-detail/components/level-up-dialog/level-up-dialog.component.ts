@@ -574,7 +574,7 @@ export class LevelUpDialogComponent implements OnInit {
         message: 'O que você distribuiu e não salvou será perdido.',
         acceptLabel: 'Descartar',
         rejectLabel: 'Continuar',
-        rejectButtonStyleClass: 'p-button-secondary p-button-text',
+        rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
         accept: () => this.fechado.emit(),
         reject: () => this.aberto.set(true),
       });

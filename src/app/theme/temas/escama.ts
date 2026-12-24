@@ -36,12 +36,12 @@ const CSS = `
 @font-face { font-family: 'Source Sans 3'; font-weight: 600 900; font-display: swap; src: url('/fontes/source-sans-3-latin-600-normal.woff2') format('woff2'); }
 :root {
   --app-fonte-titulo: 'Almendra', Georgia, serif; --app-peso-titulo: 700; --app-fonte: 'Source Sans 3', system-ui, sans-serif;
-  --app-faixa: #114534; --app-faixa-texto: #F1F7F3; --app-faixa-apoio: #B9D3C6; --app-traco: #F19B64;
+  --app-faixa: #114534; --app-faixa-texto: #F1F7F3; --app-faixa-apoio: #B9D3C6; --app-traco: #F19B64; --app-faixa-vida: #FF9CAB; --app-faixa-essencia: #D0B4F6;
   --app-ja-veio: #114534; --app-pontos: #D4722F; --app-perda: #B01E3C; --app-vida: #B01E3C; --app-essencia: #6B3FA0;
   --app-emblema: #114534; --app-ornamento: #A9BBB1; --app-fundo: #E4ECE7;
 }
 html.app-dark {
-  --app-faixa: #114534; --app-faixa-texto: #F1F7F3; --app-faixa-apoio: #B9D3C6; --app-traco: #F19B64;
+  --app-faixa: #114534; --app-faixa-texto: #F1F7F3; --app-faixa-apoio: #B9D3C6; --app-traco: #F19B64; --app-faixa-vida: #FF9CAB; --app-faixa-essencia: #D0B4F6;
   --app-ja-veio: #698275; --app-pontos: #FFE3CE; --app-perda: #FF9CAB; --app-vida: #FF9CAB; --app-essencia: #D0B4F6;
   --app-emblema: #315043; --app-ornamento: #6F887B; --app-fundo: #0B1914;
 }

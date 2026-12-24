@@ -122,9 +122,9 @@ import { EmblemaComponent } from '../../../../../../shared/components/tema/emble
       font-size: 20px;
     }
 
-    /* rosa e lilás: o vermelho e o roxo do tema não leem sobre o verde */
-    .vida { color: var(--p-red-300); }
-    .essencia { color: var(--p-purple-300); }
+    /* sobre o verde, vida e essência usam o tom claro nos dois modos */
+    .vida { color: var(--app-faixa-vida); }
+    .essencia { color: var(--app-faixa-essencia); }
 
     @keyframes levelUpFlash {
       0%   { box-shadow: 0 0 0 0 var(--yellow-400); }

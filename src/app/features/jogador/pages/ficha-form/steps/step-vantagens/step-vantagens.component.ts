@@ -674,7 +674,7 @@ export class StepVantagensComponent implements OnInit {
       message: `${acao} ${sobra} Só o Mestre pode desfazer.`,
       acceptLabel: item.minha ? 'Subir' : 'Comprar',
       rejectLabel: 'Agora não',
-      rejectButtonStyleClass: 'p-button-secondary p-button-text',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.comprar(item),
     });
   }

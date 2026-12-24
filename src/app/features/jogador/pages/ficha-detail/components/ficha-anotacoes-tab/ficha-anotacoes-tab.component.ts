@@ -392,7 +392,7 @@ function textoPuro(html: string): string {
       .pastas-lado { width: 240px; flex-shrink: 0; }
       .busca { display: block; max-width: 320px; }
       @media (max-width: 767px) { .busca { max-width: none; } }
-      .erro { font-size: 0.875rem; color: var(--app-perda, var(--p-red-500)); }
+      .erro { font-size: 0.875rem; color: var(--app-perda); }
       .linha-toque { min-height: 44px; }
       :host ::ng-deep .anotacao-dialog .p-dialog-title { overflow-wrap: anywhere; min-width: 0; }
       :host ::ng-deep .anotacao-dialog .p-editor-toolbar.ql-toolbar { padding: 2px; }
@@ -801,7 +801,7 @@ export class FichaAnotacoesTabComponent {
       acceptLabel: aceitar,
       rejectLabel: recusar,
       acceptButtonProps: { severity: 'danger' },
-      rejectButtonProps: { severity: 'secondary', text: true },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept,
       reject,
     });

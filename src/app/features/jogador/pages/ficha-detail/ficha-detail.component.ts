@@ -925,7 +925,7 @@ export class FichaDetailComponent implements OnInit {
       message: `Excluir a ficha "${this.ficha()?.nome}"? Não dá para desfazer.`,
       icon: 'pi pi-exclamation-triangle',
       acceptButtonProps: { label: 'Excluir ficha', severity: 'danger' },
-      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', text: true },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
       accept: () => this.deletarFicha(),
     });
   }
@@ -936,7 +936,7 @@ export class FichaDetailComponent implements OnInit {
       message: 'Vida, essência e dano dos membros voltam ao total. Não dá para desfazer.',
       icon: 'pi pi-refresh',
       acceptButtonProps: { label: 'Restaurar' },
-      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', text: true },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
       accept: () => this.executarResetarEstado(),
     });
   }
@@ -948,7 +948,7 @@ export class FichaDetailComponent implements OnInit {
       message: `Marcar "${this.ficha()?.nome}" como ${palavra}? A ficha continua guardada.`,
       icon: 'pi pi-exclamation-triangle',
       acceptButtonProps: { label: `Marcar como ${palavra}`, severity: 'danger' },
-      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', text: true },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
       accept: () => this.marcarStatus(status),
     });
   }

@@ -432,7 +432,7 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
     ::ng-deep input.campo { font-size: 16px; min-height: 44px; }
 
     .aviso { margin: 0; color: var(--app-text-secondary); }
-    .perdidos { margin: 0; font-weight: 600; color: var(--p-red-500); }
+    .perdidos { margin: 0; font-weight: 600; color: var(--app-perda); }
 
     .lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 
@@ -452,7 +452,7 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
 
     .membro { width: 100%; padding: 0.25rem 0.5rem; border-left: 4px solid transparent; }
     .membro:disabled { cursor: default; }
-    .membro.perdido { border-left-color: var(--p-red-500); }
+    .membro.perdido { border-left-color: var(--app-perda); }
     .membro .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
     .membro .numeros { white-space: nowrap; }
     .abre { align-self: flex-start; padding: 0; }
@@ -788,7 +788,7 @@ export class FichaSessaoTabComponent {
       message: `Restaurar ${oQue} de ${this.resumo().nome} ao máximo?`,
       acceptLabel: 'Restaurar',
       rejectLabel: 'Cancelar',
-      rejectButtonStyleClass: 'p-button-text p-button-secondary',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => fila?.restaurar(() =>
         this.toast.error('Não foi possível confirmar a restauração. Confira os valores.')),
     });

@@ -130,7 +130,7 @@ import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog
             [value]="percentual()"
             [showValue]="false"
             [style]="{ height: '8px' }"
-            [color]="store.sobrecarregado() ? 'var(--app-perda, var(--p-red-600))' : 'var(--p-primary-color)'"
+            [color]="store.sobrecarregado() ? 'var(--app-perda)' : 'var(--p-primary-color)'"
             [attr.aria-label]="'Carga: ' + store.pesoTotal() + ' de ' + limite() + ' kg'"
           />
           @if (!store.sobrecarregado() && percentual() >= 80) {
