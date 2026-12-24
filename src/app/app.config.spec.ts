@@ -1,9 +1,19 @@
-import { LOCALE_ID } from '@angular/core';
+import { ChangeDetectionStrategy, Component, LOCALE_ID, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { PrimeNG } from 'primeng/config';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { DrawerModule } from 'primeng/drawer';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { appConfig } from './app.config';
+
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DrawerModule],
+  template: `<p-drawer [visible]="aberta()" (visibleChange)="aberta.set($event)">menu</p-drawer>`,
+})
+class TelaComGaveta {
+  readonly aberta = signal(false);
+}
 
 describe('appConfig', () => {
   beforeEach(() => {
@@ -44,5 +54,29 @@ describe('appConfig', () => {
     expect(naoTraduzidos).toEqual([]);
     expect(Object.keys(traduzido['aria'] as object).sort())
       .toEqual(Object.keys(original['aria'] as object).sort());
+  });
+
+  describe('gaveta fechada pelo app', () => {
+    beforeEach(() => {
+      vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    // Com provideAnimations(), a máscara só saía na detecção de mudanças seguinte, que podia
+    // nunca vir: ficava invisível por cima de tudo e o app parava de responder ao toque.
+    it('tira a máscara assim que a animação dela acaba', async () => {
+      const fixture = TestBed.createComponent(TelaComGaveta);
+      const mascara = () => document.querySelector('.p-drawer-mask');
+      await fixture.whenStable();
+      fixture.componentInstance.aberta.set(true);
+      await vi.waitFor(() => expect(mascara()).toBeTruthy());
+
+      fixture.componentInstance.aberta.set(false);
+      await vi.waitFor(() => expect(mascara()!.classList).toContain('p-overlay-mask-leave-active'));
+      await fixture.whenStable();
+      mascara()!.dispatchEvent(new Event('animationend'));
+
+      expect(mascara()).toBeNull();
+    });
   });
 });
