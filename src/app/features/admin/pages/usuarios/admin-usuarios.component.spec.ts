@@ -5,9 +5,9 @@
  * focando no comportamento do componente: carregamento, filtros, dialog e botão desabilitado.
  */
 import { TestBed } from '@angular/core/testing';
-import { render, screen, fireEvent, waitFor } from '@testing-library/angular';
+import { render, screen, fireEvent } from '@testing-library/angular';
 import { signal } from '@angular/core';
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { vi, describe, it, expect, afterEach } from 'vitest';
 import { of, throwError } from 'rxjs';
 
 import { AdminUsuariosComponent } from './admin-usuarios.component';
@@ -234,7 +234,6 @@ describe('AdminUsuariosComponent', () => {
   describe('estado de carregamento', () => {
     it('exibe estado de carregamento quando loading é true', async () => {
       // Simula que listar nunca resolve (loading fica true)
-      const neverResolves = new Promise(() => {});
       const { fixture } = await render(AdminUsuariosComponent, {
         providers: [
           { provide: AdminApiService, useValue: { listar: vi.fn().mockReturnValue({ subscribe: vi.fn() }) } },
@@ -466,9 +465,8 @@ describe('AdminUsuariosComponent', () => {
   describe('desabilitar ações para o próprio usuário logado', () => {
     it('desabilita o botão "Alterar tipo" para o próprio usuário', async () => {
       // usuarioAdminStub.id = 1; logado como userId = '1'
-      const { fixture } = await renderComponente(undefined, '1');
+      await renderComponente(undefined, '1');
 
-      const rows = screen.getAllByTestId('usuario-row');
       // Primeiro usuário é id=1 (Carlos Admin), segundo é id=2 (Ana)
       const allBtns = screen.getAllByTestId('btn-alterar-tipo');
 
@@ -527,6 +525,34 @@ describe('AdminUsuariosComponent', () => {
 
       const component = TestBed.runInInjectionContext(() => new AdminUsuariosComponent());
       expect(component.getInitials('Carlos Alberto Rocha')).toHaveLength(2);
+    });
+  });
+
+  describe('paginação e erro', () => {
+    it('pede a página com o tamanho escolhido (FM-46)', async () => {
+      const { fixture, adminApiMock } = await renderComponente();
+
+      fixture.componentInstance.onLazyLoad({ first: 50, rows: 50 });
+
+      expect(adminApiMock.listar).toHaveBeenLastCalledWith(1, 50, '', 'TODOS');
+    });
+
+    it('buscar volta para a primeira página', async () => {
+      const { fixture, adminApiMock } = await renderComponente();
+      fixture.componentInstance.onLazyLoad({ first: 20, rows: 20 });
+
+      fixture.componentInstance.onFiltroChange();
+
+      expect(fixture.componentInstance.primeiro()).toBe(0);
+      expect(adminApiMock.listar).toHaveBeenLastCalledWith(0, 20, '', 'TODOS');
+    });
+
+    it('erro de carga fica marcado, não vira lista vazia', async () => {
+      const { fixture } = await renderComponente({
+        listar: vi.fn().mockReturnValue(throwError(() => new Error('500'))),
+      });
+
+      expect(fixture.componentInstance.erroCarga()).toBe(true);
     });
   });
 });
