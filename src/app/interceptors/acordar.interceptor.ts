@@ -18,6 +18,7 @@ const FILA_DA_SESSAO = /\/sessao\/acoes$/;
  */
 function podeRepetir(req: HttpRequest<unknown>, erro: HttpErrorResponse): boolean {
   if (FILA_DA_SESSAO.test(req.url) || erro.status === 502) return false;
+  // Vale até para gravação: o Worker só manda este 503 quando não entregou o pedido ao servidor
   if (erro.status === 503 && erro.headers.has('retry-after')) return true;
   if (req.method !== 'GET') return false;
   // Aparelho sem rede não é servidor dormindo: o erro aparece na hora
