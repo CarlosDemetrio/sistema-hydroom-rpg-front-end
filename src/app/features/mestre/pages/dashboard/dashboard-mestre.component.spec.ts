@@ -428,6 +428,23 @@ describe('DashboardMestreComponent', () => {
     expect(texto).not.toContain('Cabeça');
   });
 
+  it('estado de combate atrasado não passa por cima do mais novo', async () => {
+    const t = await montar();
+    const ferido = (resta: number) =>
+      ({ membros: [{ nome: 'Braço', vida: 9, danoRecebido: 9 - resta, vidaRestante: resta, perdido: false }] }) as unknown as FichaEstadoCombate;
+    const atrasada = new Subject<FichaEstadoCombate>();
+    t.fichasApi.getEstadoCombate.mockReturnValueOnce(atrasada as never);
+    await t.tocar('Atualizar');
+    t.fichasApi.getEstadoCombate.mockImplementation(() => of(ferido(4)));
+    await t.tocar('Atualizar');
+
+    atrasada.next(ferido(8));
+    await t.assentar();
+
+    expect(t.linha('Aria').textContent).toContain('Braço 4/9');
+    expect(t.linha('Aria').textContent).not.toContain('Braço 8/9');
+  });
+
   it('relê a cada 30 s e no foco, nunca com a aba escondida', async () => {
     const r = relogio();
     const aba = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');

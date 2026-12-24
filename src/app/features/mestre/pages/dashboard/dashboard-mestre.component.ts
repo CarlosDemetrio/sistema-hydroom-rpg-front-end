@@ -744,7 +744,7 @@ export class DashboardMestreComponent {
     });
     this.leitura.getEstadoCombate(fichaId).subscribe({
       next: (estado) => {
-        if (epoca === this.epoca) this.mudarLinha(fichaId, { membros: this.feridos(estado) });
+        if (leitura()) this.mudarLinha(fichaId, { membros: this.feridos(estado) });
       },
       // Sem o estado de combate a linha só fica sem as etiquetas
       error: (erro) => this.falhouLeitura(erro, epoca),
