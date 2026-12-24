@@ -1,0 +1,234 @@
+import { TestBed } from '@angular/core/testing';
+import { Component, OnInit, inject } from '@angular/core';
+import { HttpErrorResponse, HttpInterceptorFn, HttpResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { ActivatedRoute, Route, Router, RouterOutlet, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { MessageService } from 'primeng/api';
+import { delay, of, switchMap, throwError } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { routes } from './app.routes';
+import { errorInterceptor } from './interceptors/error.interceptor';
+import { MainLayoutComponent } from '@shared/layout/main-layout.component';
+import { HeaderComponent } from '@shared/layout/header.component';
+import { SidebarComponent } from '@shared/layout/sidebar.component';
+import { AuthService, UserInfo } from '@services/auth.service';
+import { ContextService } from '@core/services/context.service';
+import { CurrentGameService } from '@core/services/current-game.service';
+
+/** Uma linha por tela criada, com o :id e o jogo atual que ela viu ao nascer. */
+const nasceu: string[] = [];
+
+@Component({ template: 'tela' })
+class TelaComponent implements OnInit {
+  private readonly route = inject(ActivatedRoute);
+  private readonly jogo = inject(CurrentGameService);
+  ngOnInit() {
+    nasceu.push(`id=${this.route.snapshot.paramMap.get('id')} jogo=${this.jogo.currentGameId()}`);
+  }
+}
+
+@Component({ imports: [RouterOutlet], template: '<router-outlet />' })
+class LayoutComponent {}
+
+@Component({ selector: 'app-header', template: '' })
+class CabecalhoStub {}
+
+@Component({ selector: 'app-sidebar', template: '' })
+class MenuStub {}
+
+/** Como a tela de login de verdade: quem ainda consta como conectado vai para a home. */
+@Component({ template: 'login' })
+class LoginStub implements OnInit {
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  ngOnInit() {
+    if (this.auth.isAuthenticated()) this.router.navigate(['/dashboard']);
+  }
+}
+
+/** Rotas, guards e layout principal são os de verdade; só as telas viram componentes vazios. */
+function semTelas(lista: Route[]): Route[] {
+  return lista.map(rota => {
+    const nova: Route = { ...rota };
+    if (rota.path === 'login') {
+      nova.component = LoginStub;
+    } else if (rota.component !== MainLayoutComponent && (rota.loadComponent || rota.component)) {
+      delete nova.loadComponent;
+      nova.component = rota.children ? LayoutComponent : TelaComponent;
+    }
+    if (rota.children) nova.children = semTelas(rota.children);
+    return nova;
+  });
+}
+
+const participacao = (jogoId: number, role: 'MESTRE' | 'JOGADOR', statusParticipacao = 'APROVADO') =>
+  ({ jogoId, jogoNome: `Jogo ${jogoId}`, roles: [role], statusParticipacao });
+
+const mestreNoCadastro = (...jogos: ReturnType<typeof participacao>[]): UserInfo =>
+  ({ id: 1, nome: 'M', email: 'm@t', role: 'MESTRE', tipoUsuario: 'USUARIO', status: 'ATIVO', jogos });
+
+describe('navegação dentro do app', () => {
+  /** O que o back responde; `null` é sessão expirada. */
+  let sessao: UserInfo | null;
+  let harness: RouterTestingHarness;
+
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    nasceu.length = 0;
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  async function assentar() {
+    await new Promise(resolve => setTimeout(resolve, 60));
+    harness.detectChanges();
+  }
+
+  async function abrir(url: string) {
+    // Responde depois, como na rede: só assim aparece o guard que decide antes da hora.
+    const back: HttpInterceptorFn = (req) => of(null).pipe(delay(1), switchMap(() => {
+      if (!sessao) return throwError(() => new HttpErrorResponse({ status: 401 }));
+      if (req.url.endsWith('/usuarios/me')) return of(new HttpResponse({ body: { ...sessao } }));
+      return of(new HttpResponse({
+        body: (sessao.jogos ?? []).map(j => ({
+          id: j.jogoId, nome: j.jogoNome, descricao: null, totalParticipantes: 1, ativo: true, meuRole: j.roles[0],
+        })),
+      }));
+    }));
+    TestBed.overrideComponent(MainLayoutComponent, {
+      remove: { imports: [HeaderComponent, SidebarComponent] },
+      add: { imports: [CabecalhoStub, MenuStub] },
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(semTelas(routes)),
+        provideHttpClient(withInterceptors([errorInterceptor, back])),
+        MessageService,
+      ],
+    });
+    harness = await RouterTestingHarness.create(url);
+    return {
+      router: TestBed.inject(Router),
+      contexto: TestBed.inject(ContextService),
+      jogoAtual: TestBed.inject(CurrentGameService),
+    };
+  }
+
+  it('Mestre no jogo 1 e jogador no 2 (atual): "Gerenciar" abre o jogo 1 e o torna o atual', async () => {
+    sessao = mestreNoCadastro(participacao(1, 'MESTRE'), participacao(2, 'JOGADOR'));
+    localStorage.setItem('currentGameId', '2');
+    const { router, jogoAtual, contexto } = await abrir('/jogador/jogos');
+
+    await router.navigate(['/mestre/jogos', 1]);
+
+    expect(router.url).toBe('/mestre/jogos/1');
+    expect(jogoAtual.currentGameId()).toBe(1);
+    expect(contexto.activeRole()).toBe('MESTRE');
+  });
+
+  it('jogador no jogo do endereço não o gerencia, e o jogo atual não muda', async () => {
+    sessao = mestreNoCadastro(participacao(1, 'MESTRE'), participacao(2, 'JOGADOR'));
+    localStorage.setItem('currentGameId', '1');
+    const { router, jogoAtual } = await abrir('/mestre/dashboard');
+
+    await router.navigate(['/mestre/jogos', 2]);
+
+    expect(router.url).toBe('/unauthorized');
+    expect(jogoAtual.currentGameId()).toBe(1);
+  });
+
+  it('recém-aprovado como jogador em outro jogo: "Entrar" abre as fichas', async () => {
+    sessao = mestreNoCadastro(participacao(1, 'MESTRE'), participacao(2, 'JOGADOR', 'PENDENTE'));
+    localStorage.setItem('currentGameId', '1');
+    const { router, jogoAtual } = await abrir('/jogador/jogos');
+    sessao = mestreNoCadastro(participacao(1, 'MESTRE'), participacao(2, 'JOGADOR'));
+
+    jogoAtual.selectGame(2);
+    await router.navigate(['/jogador/fichas']);
+
+    expect(router.url).toBe('/jogador/fichas');
+  });
+
+  it('no Painel, trocar de jogo recria a tela com o jogo novo', async () => {
+    sessao = mestreNoCadastro(participacao(1, 'MESTRE'), participacao(3, 'MESTRE'));
+    localStorage.setItem('currentGameId', '1');
+    const { contexto } = await abrir('/mestre/dashboard');
+
+    contexto.switchContext('3-MESTRE');
+    await assentar();
+
+    expect(nasceu).toEqual(['id=null jogo=1', 'id=null jogo=3']);
+  });
+
+  it('ir para outra tela com outro jogo cria a tela uma vez só', async () => {
+    sessao = mestreNoCadastro(participacao(1, 'MESTRE'), participacao(3, 'MESTRE'));
+    localStorage.setItem('currentGameId', '1');
+    const { contexto } = await abrir('/mestre/npcs');
+
+    contexto.switchContext('3-MESTRE');
+    await assentar();
+
+    expect(nasceu).toEqual(['id=null jogo=1', 'id=null jogo=3']);
+  });
+
+  it('do jogo 1 para o 3 no mesmo endereço, a tela passa a ser a do 3', async () => {
+    sessao = mestreNoCadastro(participacao(1, 'MESTRE'), participacao(3, 'MESTRE'));
+    localStorage.setItem('currentGameId', '3');
+    const { router } = await abrir('/mestre/jogos/1');
+
+    await router.navigateByUrl('/mestre/jogos/3');
+    await assentar();
+
+    expect(router.url).toBe('/mestre/jogos/3');
+    expect(nasceu).toEqual(['id=1 jogo=1', 'id=3 jogo=3']);
+  });
+
+  it('sessão expira ao abrir uma tela: guarda o destino e o jogo atual', async () => {
+    sessao = mestreNoCadastro(participacao(1, 'MESTRE'), participacao(3, 'MESTRE'));
+    localStorage.setItem('currentGameId', '3');
+    const { router } = await abrir('/mestre/dashboard');
+
+    sessao = null;
+    await router.navigateByUrl('/mestre/config/classes');
+    await assentar();
+
+    expect(router.url).toBe('/login');
+    expect(sessionStorage.getItem('REDIRECT_URL')).toBe('/mestre/config/classes');
+    expect(TestBed.inject(AuthService).isAuthenticated()).toBe(false);
+    expect(localStorage.getItem('currentGameId')).toBe('3');
+  });
+
+  it('sessão expira dentro do layout principal: guarda a tela pedida, não a anterior', async () => {
+    sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
+    const { router } = await abrir('/mestre/dashboard');
+
+    sessao = null;
+    await router.navigateByUrl('/mestre/npcs');
+    await assentar();
+
+    expect(router.url).toBe('/login');
+    expect(sessionStorage.getItem('REDIRECT_URL')).toBe('/mestre/npcs');
+  });
+
+  it('jogo guardado não existe mais e sobra um em que é jogador: não abre o Painel do Mestre', async () => {
+    sessao = mestreNoCadastro(participacao(2, 'JOGADOR'));
+    localStorage.setItem('currentGameId', '99');
+    const { router, contexto } = await abrir('/mestre/dashboard');
+    await assentar();
+
+    expect(contexto.activeRole()).toBe('JOGADOR');
+    expect(router.url).toBe('/unauthorized');
+  });
+
+  it('jogo guardado não existe mais e sobra um em que é jogador: abre as fichas dele', async () => {
+    sessao = mestreNoCadastro(participacao(2, 'JOGADOR'));
+    localStorage.setItem('currentGameId', '99');
+    const { router } = await abrir('/jogador/fichas');
+
+    expect(router.url).toBe('/jogador/fichas');
+  });
+});
