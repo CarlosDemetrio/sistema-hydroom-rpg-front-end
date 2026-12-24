@@ -206,7 +206,6 @@ describe.each(TELAS)('$reordenar: tela simples', ({ tela, servico, reordenar, cr
     comp.handleReorder(pedido);
     expect(service.loadItems).toHaveBeenCalledTimes(2);
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (api as any)[reordenar].mockReturnValue(throwError(() => ({ status: 500 })));
     comp.handleReorder(pedido);
     expect(service.loadItems).toHaveBeenCalledTimes(3);
