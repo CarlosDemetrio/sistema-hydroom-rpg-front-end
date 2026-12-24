@@ -20,6 +20,8 @@ export interface AcaoBarra {
   id: string;
   /** Verbo + o quê: "Aplicar dano" */
   rotulo: string;
+  /** Nome para o leitor de tela, quando o texto do botão principal é curto demais */
+  descricao?: string;
   /** 'pi pi-…', sempre junto do texto */
   icone: string;
   executar: () => void;
@@ -170,6 +172,7 @@ function abreTeclado(alvo: EventTarget | null): boolean {
             pButton
             type="button"
             class="principal"
+            [attr.aria-label]="acao.descricao || null"
             [disabled]="!!acao.desabilitada || !!acao.carregando"
             [attr.aria-describedby]="acao.desabilitada ? idMotivo(acao) : null"
             [attr.aria-busy]="acao.carregando || null"

@@ -14,6 +14,7 @@ import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
 import { ToastService } from '@services/toast.service';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 const item = (id: number, nome: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -85,6 +86,7 @@ const retrato = {
 
 interface Opcoes {
   id?: string;
+  celular?: boolean;
   npc?: boolean;
   mestre?: boolean;
   query?: Record<string, string>;
@@ -137,6 +139,7 @@ function montar(o: Opcoes = {}) {
       },
       { provide: ContextService, useValue: { ehMestreAtivo: () => !!o.mestre } },
       { provide: ToastService, useValue: toast },
+      { provide: TelaCelular, useValue: { celular: () => !!o.celular, deitado: () => false } },
     ],
   });
   const store = TestBed.inject(ConfigStore) as unknown as {
@@ -795,6 +798,17 @@ describe('Casca da criação de personagem', () => {
 
       c.menuDePassos()[0].command!({});
       expect(c.passo()).toBe(1);
+    });
+
+    it('no celular o botão diz só "Próximo" e o nome do passo fica na descrição', () => {
+      const { c } = montar({ id: '7', celular: true });
+      expect(c.principal().rotulo).toBe('Próximo');
+      expect(c.principal().descricao).toBe('Próximo: Aptidões');
+    });
+
+    it('no computador o botão continua com o nome do passo', () => {
+      const { c } = montar({ id: '7' });
+      expect(c.principal().rotulo).toBe('Próximo: Aptidões');
     });
 
     it('com compra em andamento, nenhum passo responde', () => {

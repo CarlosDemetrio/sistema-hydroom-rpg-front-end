@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, input, linkedSignal } from '@angular/core';
 import { ButtonModule } from 'primeng/button';
 
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
@@ -18,6 +18,9 @@ const ICONES: Record<EstadoSalvamento, string> = {
   salvo: 'pi pi-check-circle',
   erro: 'pi pi-exclamation-triangle',
 };
+
+/** Quanto tempo "Rascunho salvo" fica na tela */
+export const TEMPO_DO_AVISO = 4000;
 
 /**
  * Rodapé do assistente (dumb): no celular, a barra fixa de ações; no computador,
@@ -88,6 +91,7 @@ const ICONES: Record<EstadoSalvamento, string> = {
             [label]="principal().rotulo"
             [icon]="principal().icone"
             [style]="{ minHeight: '44px' }"
+            [ariaLabel]="principal().descricao"
             [disabled]="!!principal().desabilitada"
             [loading]="!!principal().carregando"
             (onClick)="principal().executar()"
@@ -106,8 +110,19 @@ export class WizardRodapeComponent {
   readonly mais = input<AcaoBarra[]>([]);
   readonly estado = input<EstadoSalvamento>('idle');
 
+  /** Cada mudança de estado volta a mostrar o aviso */
+  private readonly vencido = linkedSignal({ source: this.estado, computation: () => false });
+
+  constructor() {
+    effect((aoLimpar) => {
+      if (this.estado() !== 'salvo') return;
+      const espera = setTimeout(() => this.vencido.set(true), TEMPO_DO_AVISO);
+      aoLimpar(() => clearTimeout(espera));
+    });
+  }
+
   protected aviso(): string {
-    return AVISOS[this.estado()];
+    return this.vencido() ? '' : AVISOS[this.estado()];
   }
 
   protected icone(): string {

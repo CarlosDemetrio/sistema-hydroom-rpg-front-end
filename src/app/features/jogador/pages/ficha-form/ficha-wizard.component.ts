@@ -921,9 +921,13 @@ export class FichaWizardComponent implements OnInit {
       this.status() !== 'RASCUNHO'
         ? 'Salvar alterações'
         : `Concluir ${this.ehNpc() ? 'NPC' : 'personagem'}`;
+    const proximo = `Próximo: ${NOMES[passo]}`;
+    // No celular o nome do passo já está no menu do topo e o texto longo quebrava a barra
+    const curto = !ultimo && this.tela.celular();
     return {
       id: 'principal',
-      rotulo: ultimo ? concluir : `Próximo: ${NOMES[passo]}`,
+      rotulo: ultimo ? concluir : curto ? 'Próximo' : proximo,
+      descricao: curto ? proximo : undefined,
       icone: ultimo ? 'pi pi-check' : 'pi pi-arrow-right',
       executar: () => this.avancar(),
       desabilitada: this.motivo(),
