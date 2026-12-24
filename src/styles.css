@@ -560,13 +560,14 @@ p {
   background: var(--app-surface-card) !important;
 }
 
-.p-menu .p-menuitem-link {
+.p-menu .p-menu-item-link {
   border-radius: 8px !important;
   transition: all 0.2s ease !important;
 }
 
-.p-menu .p-menuitem-link:hover {
-  background-color: var(--app-gradient-reverse) !important;
+.p-menu .p-menu-item-link:hover {
+  /* O token é um gradiente: em background-color a declaração seria inválida */
+  background: var(--app-gradient-reverse) !important;
   color: var(--app-primary) !important;
 }
 
@@ -859,6 +860,7 @@ html.app-dark {
   .p-select,
   .p-multiselect,
   .p-tabs .p-tab,
+  .p-menu-item-link,
   .p-paginator button {
     min-height: 44px;
   }
@@ -898,7 +900,8 @@ html.app-dark {
   .p-inputtext,
   .p-select,
   .p-multiselect,
-  .p-tab {
+  .p-tab,
+  .p-menu-item-link {
     min-height: 44px;
   }
 
