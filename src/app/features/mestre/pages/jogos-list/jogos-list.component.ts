@@ -1,6 +1,7 @@
 import { Component, ChangeDetectionStrategy, inject, computed, signal, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { NgTemplateOutlet } from '@angular/common';
 import { finalize } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -8,14 +9,21 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
-import { MessageModule } from 'primeng/message';
-import { ConfirmationService } from 'primeng/api';
+import { CardModule } from 'primeng/card';
+import { MenuModule } from 'primeng/menu';
+import { SkeletonModule } from 'primeng/skeleton';
+import { ConfirmationService, MenuItem } from 'primeng/api';
+import { CurrentGameService } from '@core/services/current-game.service';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { ToastService } from '@services/toast.service';
 import { JogoManagementFacadeService } from '@features/mestre/services/jogo-management-facade.service';
 import { JogoResumo } from '@core/models/jogo.model';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
-import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
 type Jogo = JogoResumo;
+
+/** Com mais jogos que isto, aparece a busca. */
+const MINIMO_PARA_BUSCA = 8;
 
 /**
  * Jogos List Component (Mestre)
@@ -34,95 +42,163 @@ type Jogo = JogoResumo;
     IconFieldModule,
     InputIconModule,
     InputTextModule,
-    MessageModule,
+    CardModule,
+    MenuModule,
+    SkeletonModule,
+    RouterLink,
+    NgTemplateOutlet,
+    BarraAcoesComponent,
     EmptyStateComponent,
-    LoadingSpinnerComponent,
   ],
   providers: [ConfirmationService],
   template: `
-    <div class="p-3 md:p-4">
-      <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-3 mb-3">
-        <h1 class="text-2xl md:text-3xl font-bold m-0">Meus Jogos</h1>
-        <p-button label="Novo jogo" icon="pi pi-plus" (onClick)="criarJogo()" />
-      </div>
+    <div class="p-3 md:p-5" style="max-width: 1280px">
+      <header class="flex align-items-center gap-3 mb-3">
+        <h1 class="flex-1 min-w-0 text-3xl md:text-4xl font-semibold m-0">Meus jogos</h1>
+        @if (!tela.celular()) {
+          @if (temBusca()) { <ng-container *ngTemplateOutlet="busca" /> }
+          @if (mostraNovo()) {
+            <p-button label="Novo jogo" icon="pi pi-plus" (onClick)="criarJogo()" />
+          }
+        }
+      </header>
+      @if (tela.celular() && temBusca()) { <ng-container *ngTemplateOutlet="busca" /> }
 
       @if (carregando()) {
-        <app-loading-spinner message="Carregando jogos..." />
+        <div aria-busy="true" aria-label="Carregando jogos">
+          @if (jogoAtualId()) { <p-skeleton height="12rem" borderRadius="10px" styleClass="mb-4" /> }
+          <div class="grade">
+            @for (i of [1, 2, 3]; track i) { <p-skeleton height="9rem" borderRadius="10px" /> }
+          </div>
+        </div>
       } @else if (erroCarga()) {
-        <div class="flex flex-column align-items-start gap-3">
-          <p-message severity="error">Não foi possível carregar os jogos.</p-message>
-          <p-button label="Tentar novamente" icon="pi pi-refresh" [outlined]="true" (onClick)="carregar()" />
+        <div role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-circle"
+            message="Não foi possível carregar seus jogos"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            (action)="carregar()"
+          />
         </div>
       } @else if (jogos().length === 0) {
         <app-empty-state
           icon="pi pi-book"
-          message="Nenhum jogo criado"
+          message="Nenhum jogo ainda"
           description="O jogo reúne as regras, os jogadores e as fichas da sua mesa."
-          actionLabel="Criar jogo"
+          [actionLabel]="tela.celular() ? '' : 'Criar jogo'"
           (action)="criarJogo()"
         />
+      } @else if (jogosFiltrados().length === 0) {
+        <app-empty-state
+          icon="pi pi-search"
+          [message]="'Nenhum jogo com “' + searchTerm().trim() + '”'"
+          description="A busca olha o nome e a descrição."
+          actionLabel="Limpar busca"
+          (action)="limparFiltros()"
+        />
       } @else {
-        <p-iconfield class="block mb-3">
-          <p-inputicon class="pi pi-search" />
-          <input
-            pInputText
-            type="search"
-            class="w-full"
-            aria-label="Buscar jogos"
-            placeholder="Buscar por nome ou descrição"
-            [ngModel]="searchTerm()"
-            (ngModelChange)="searchTerm.set($event)"
-          />
-        </p-iconfield>
-
-        @for (jogo of jogosFiltrados(); track jogo.id) {
-          <div class="flex flex-column md:flex-row md:align-items-center gap-1 pb-2 border-bottom-1 surface-border">
-            <button
-              type="button"
-              class="flex flex-column flex-1 min-w-0 gap-1 py-3 px-0 bg-transparent border-none cursor-pointer text-left text-color"
-              (click)="verJogo(jogo.id)"
-            >
-              <span class="font-bold" style="overflow-wrap: anywhere">{{ jogo.nome }}</span>
-              @if (jogo.descricao) {
-                <span class="text-sm text-color-secondary white-space-nowrap overflow-hidden text-overflow-ellipsis w-full">
-                  {{ jogo.descricao }}
-                </span>
-              }
-              <span class="text-sm text-color-secondary">{{ jogadores(jogo) }}</span>
-            </button>
-            <div class="flex gap-2">
-              <p-button
-                label="Editar"
-                icon="pi pi-pencil"
-                severity="secondary"
-                [text]="true"
-                [ariaLabel]="'Editar ' + jogo.nome"
-                (onClick)="editarJogo(jogo.id)"
-              />
-              <p-button
-                label="Excluir"
-                icon="pi pi-trash"
-                severity="danger"
-                [text]="true"
-                [ariaLabel]="'Excluir ' + jogo.nome"
-                (onClick)="confirmarExclusao(jogo)"
-              />
-            </div>
-          </div>
-        } @empty {
-          <app-empty-state
-            icon="pi pi-search"
-            message="Nenhum resultado encontrado"
-            description="Nenhum jogo combina com a busca."
-            actionLabel="Limpar busca"
-            (action)="limparFiltros()"
-          />
+        @if (atual(); as jogo) {
+          <p-card styleClass="cartao-jogo atual">
+            <ng-container *ngTemplateOutlet="cartao; context: { $implicit: jogo, atual: true }" />
+          </p-card>
+        }
+        @if (outros().length > 0) {
+          @if (atual()) { <h2 class="text-2xl font-semibold mt-4 mb-3">Outros jogos</h2> }
+          <ul class="grade list-none p-0 m-0">
+            @for (jogo of outros(); track jogo.id) {
+              <li>
+                <p-card styleClass="cartao-jogo">
+                  <ng-container *ngTemplateOutlet="cartao; context: { $implicit: jogo, atual: false }" />
+                </p-card>
+              </li>
+            }
+          </ul>
         }
       }
     </div>
 
+    <ng-template #cartao let-jogo let-atual="atual">
+      @if (atual) {
+        <span class="marca flex align-items-center gap-2 text-sm font-semibold"><i class="pi pi-check-circle" aria-hidden="true"></i>Jogo atual</span>
+      }
+      <h3 class="nome font-semibold line-height-2 m-0" [class]="atual ? 'text-5xl' : 'text-xl'">
+        <a class="no-underline text-color" [routerLink]="['/mestre/jogos', jogo.id]">{{ jogo.nome }}</a><i class="pi pi-chevron-right text-color-secondary" aria-hidden="true"></i>
+      </h3>
+      @if (jogo.descricao) {
+        <p class="descricao text-color-secondary line-height-3 m-0" [class]="atual ? 'text-base' : 'text-sm'">{{ jogo.descricao }}</p>
+      }
+      <p class="gente text-sm text-color-secondary m-0">
+        @if (jogo.totalParticipantes) {
+          <b class="text-color" [class]="atual ? 'text-5xl md:text-6xl' : 'text-base'">{{ jogo.totalParticipantes }}</b>
+          {{ jogo.totalParticipantes === 1 ? 'jogador' : 'jogadores' }}
+        } @else {
+          Nenhum jogador ainda
+        }
+      </p>
+      <div class="acoes">
+        <p-button label="Ações" icon="pi pi-ellipsis-v" severity="secondary" [text]="true"
+          [ariaLabel]="'Ações de ' + jogo.nome" (onClick)="abrirAcoes($event, jogo, menu)" />
+      </div>
+    </ng-template>
+
+    <ng-template #busca>
+      <p-iconfield class="busca">
+        <p-inputicon class="pi pi-search" />
+        <input pInputText type="search" class="w-full" aria-label="Buscar jogo" placeholder="Buscar jogo"
+          [ngModel]="searchTerm()" (ngModelChange)="searchTerm.set($event)" />
+      </p-iconfield>
+    </ng-template>
+
+    <p-menu #menu [popup]="true" appendTo="body" [model]="acoes()" />
+    @if (tela.celular() && mostraNovo(true)) { <app-barra-acoes [principal]="acaoNovo()" /> }
     <p-confirmDialog />
-  `
+  `,
+  styles: [`
+    :host { display: block; }
+    .busca { display: block; margin-bottom: 14px; }
+    .grade { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+    .grade > li { display: grid; }
+
+    /* O p-card é display: block; sem flex o corpo não estica até o fim do cartão */
+    :host ::ng-deep .cartao-jogo { display: flex; flex-direction: column; position: relative; border: 1px solid var(--p-content-border-color); }
+    :host ::ng-deep .cartao-jogo .p-card-body { flex: 1; }
+    :host ::ng-deep .cartao-jogo .p-card-content {
+      flex: 1; display: grid; gap: 4px 8px; align-items: center;
+      grid-template: "nome acoes" "descricao descricao" 1fr "gente gente" / minmax(0, 1fr) auto;
+    }
+    /* O link cobre o cartão inteiro; o foco aparece no cartão, não no texto */
+    :host ::ng-deep .cartao-jogo:has(a:focus-visible) { outline: 2px solid var(--p-text-color); outline-offset: 2px; }
+    .nome { grid-area: nome; overflow-wrap: anywhere; }
+    .nome a::after { content: ""; position: absolute; inset: 0; }
+    .nome a:focus-visible { outline: 0; }
+    .nome .pi { font-size: .6em; margin-left: .5em; }
+    .marca { grid-area: marca; }
+    .descricao {
+      grid-area: descricao; align-self: start; max-width: 64ch;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    }
+    .gente { grid-area: gente; }
+    .acoes { grid-area: acoes; justify-self: end; position: relative; z-index: 1; margin: -10px -12px -10px 0; }
+
+    :host ::ng-deep .atual .p-card-content {
+      grid-template: "marca acoes" "nome nome" "descricao descricao" "gente gente" / minmax(0, 1fr) auto;
+    }
+
+    :host ::ng-deep .atual .descricao { -webkit-line-clamp: 3; }
+
+    @media (min-width: 768px) {
+      .busca { width: 320px; margin: 0; }
+      :host ::ng-deep .cartao-jogo:hover { border-color: var(--p-text-color); }
+      :host ::ng-deep .cartao-jogo:not(.atual) .p-card-content {
+        grid-template: "nome nome" "descricao descricao" 1fr "gente acoes" / minmax(0, 1fr) auto;
+      }
+      :host ::ng-deep .atual .p-card-content {
+        grid-template: "marca acoes" "nome nome" "descricao gente" / minmax(0, 1fr) auto;
+      }
+      :host ::ng-deep .atual .gente { align-self: end; }
+    }
+  `],
 })
 export class JogosListComponent {
   private jogoFacade = inject(JogoManagementFacadeService);
@@ -147,6 +223,36 @@ export class JogosListComponent {
     );
   });
 
+  protected readonly tela = inject(TelaCelular);
+  protected readonly jogoAtualId = inject(CurrentGameService).currentGameId;
+  protected readonly acoes = signal<MenuItem[]>([]);
+
+  protected readonly atual = computed(() => this.jogosFiltrados().find(j => j.id === this.jogoAtualId()));
+  protected readonly outros = computed(() => this.jogosFiltrados().filter(j => j.id !== this.jogoAtualId()));
+  protected readonly temBusca = computed(() =>
+    !this.carregando() && !this.erroCarga() && (this.jogos().length > MINIMO_PARA_BUSCA || !!this.searchTerm()));
+
+  /** Vazia, a tela tem "Criar jogo" no meio; no celular ele fica na barra. */
+  protected mostraNovo(naBarra = false): boolean {
+    return !this.carregando() && !this.erroCarga() && (naBarra || this.jogos().length > 0);
+  }
+
+  protected readonly acaoNovo = computed<AcaoBarra>(() => ({
+    id: 'novo-jogo',
+    rotulo: this.jogos().length === 0 ? 'Criar jogo' : 'Novo jogo',
+    icone: 'pi pi-plus',
+    executar: () => this.criarJogo(),
+  }));
+
+  protected abrirAcoes(evento: Event, jogo: Jogo, menu: { toggle(evento: Event): void }): void {
+    this.acoes.set([
+      { label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarJogo(jogo.id) },
+      { separator: true },
+      { label: 'Excluir', icon: 'pi pi-trash', command: () => this.confirmarExclusao(jogo) },
+    ]);
+    menu.toggle(evento);
+  }
+
   constructor() {
     this.carregar();
   }
@@ -160,19 +266,9 @@ export class JogosListComponent {
     ).subscribe({ error: () => this.erroCarga.set(true) });
   }
 
-  /** O back já conta só os jogadores aprovados */
-  jogadores(jogo: Jogo): string {
-    const total = jogo.totalParticipantes || 0;
-    return `${total} ${total === 1 ? 'jogador' : 'jogadores'}`;
-  }
-
   // Navigation methods
   criarJogo() {
     this.router.navigate(['/mestre/jogos/novo']);
-  }
-
-  verJogo(id: number) {
-    this.router.navigate(['/mestre/jogos', id]);
   }
 
   editarJogo(id: number) {

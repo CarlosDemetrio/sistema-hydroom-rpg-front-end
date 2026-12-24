@@ -84,6 +84,7 @@ import { FormPasso1 } from '../../ficha-wizard.types';
           </label>
           <input
             id="nome"
+            autocomplete="off"
             type="text"
             pInputText
             [ngModel]="nomeLocal()"

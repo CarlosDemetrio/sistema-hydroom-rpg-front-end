@@ -438,7 +438,6 @@ p {
 /* Cards with better shadows */
 .p-card {
   background: var(--app-surface-card) !important;
-  overflow: hidden;
 }
 
 /* Buttons with better styling */
@@ -928,3 +927,12 @@ html .p-tag, html .p-badge { font-size: 14px; }
 p, li, td { letter-spacing: normal; }
 h1, h2, h3, h4, h5, h6 { font-weight: 600; letter-spacing: -0.01em; }
 .p-button { letter-spacing: normal; }
+
+/* Campo preenchido pelo navegador: sem o azul dele, nas cores do tema */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--app-campo) inset;
+  -webkit-text-fill-color: var(--app-texto);
+  caret-color: var(--app-texto);
+}
