@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { HttpContext } from '@angular/common/http';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { FichasApiService } from './fichas-api.service';
@@ -390,6 +392,98 @@ describe('FichasApiService', () => {
       const req = httpMock.expectOne(`${BASE_URL}/fichas/42/resetar-estado`);
       expect(req.request.method).toBe('POST');
       req.flush(fichaResumoStub);
+    });
+  });
+
+  describe('concederXp', () => {
+    it('envia a quantidade no campo xp, como o back exige', () => {
+      service.concederXp(1, 300).subscribe();
+
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/1/xp`);
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toEqual({ xp: 300 });
+      req.flush(fichaResumoStub);
+    });
+  });
+
+  describe('atualizarStatus', () => {
+    it('faz PUT em /status com o novo status', () => {
+      service.atualizarStatus(7, 'MORTA').subscribe();
+
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/7/status`);
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toEqual({ status: 'MORTA' });
+      req.flush({ ...fichaStub, status: 'MORTA' });
+    });
+  });
+
+  describe('previewFicha', () => {
+    it('envia os valores base por id e devolve a prévia', () => {
+      let total: number | undefined;
+      service
+        .previewFicha(1, { atributoBase: { 11: 3 }, aptidaoBase: { 22: 1 } })
+        .subscribe((p) => (total = p.vida.vidaTotal));
+
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/1/preview`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({ atributoBase: { 11: 3 }, aptidaoBase: { 22: 1 } });
+      req.flush({ fichaId: 1, vida: { vidaTotal: 90 } });
+
+      expect(total).toBe(90);
+    });
+
+    it('aceita pedido vazio para tirar o retrato atual', () => {
+      service.previewFicha(1, {}).subscribe();
+
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/1/preview`);
+      expect(req.request.body).toEqual({});
+      req.flush({});
+    });
+  });
+
+  describe('listarVantagensDisponiveis', () => {
+    it('faz GET em /vantagens/disponiveis', () => {
+      service.listarVantagensDisponiveis(3).subscribe();
+
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/3/vantagens/disponiveis`);
+      expect(req.request.method).toBe('GET');
+      req.flush([]);
+    });
+  });
+
+  describe('atualizarVida', () => {
+    it('dano em membro vai sem vidaAtual nem essenciaAtual', () => {
+      const dano = { membros: [{ membroCorpoConfigId: 2, danoRecebido: 5 }] };
+      service.atualizarVida(1, dano).subscribe();
+
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/1/vida`);
+      expect(req.request.body).toEqual(dano);
+      req.flush(fichaResumoStub);
+    });
+  });
+
+  describe('contexto opcional da chamada', () => {
+    const ctx = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
+    const npc = { jogoId: 10, nome: 'Goblin' };
+
+    it('repassa o contexto em criarNpc, atualizarAtributos e completar', () => {
+      service.criarNpc(10, npc, ctx).subscribe();
+      service.atualizarAtributos(1, [], ctx).subscribe();
+      service.completar(1, ctx).subscribe();
+
+      for (const url of ['/jogos/10/npcs', '/fichas/1/atributos', '/fichas/1/completar']) {
+        const req = httpMock.expectOne(`${BASE_URL}${url}`);
+        expect(req.request.context.get(SKIP_ERROR_INTERCEPTOR)).toBe(true);
+        req.flush({});
+      }
+    });
+
+    it('sem contexto, o interceptor continua tratando o erro', () => {
+      service.criarNpc(10, npc).subscribe();
+
+      const req = httpMock.expectOne(`${BASE_URL}/jogos/10/npcs`);
+      expect(req.request.context.get(SKIP_ERROR_INTERCEPTOR)).toBe(false);
+      req.flush({});
     });
   });
 });

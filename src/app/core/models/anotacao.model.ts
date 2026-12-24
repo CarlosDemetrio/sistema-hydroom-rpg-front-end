@@ -41,6 +41,9 @@ export interface CriarAnotacaoDto {
   conteudo: string;
   tipoAnotacao: TipoAnotacao;
   visivelParaJogador?: boolean;
+  visivelParaTodos?: boolean;
+  /** Pasta onde a anotação nasce; ausente = raiz. */
+  pastaPaiId?: number;
 }
 
 /**
