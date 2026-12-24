@@ -10,12 +10,14 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
-import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
-import { TooltipModule } from 'primeng/tooltip';
 
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
+import {
+  BaseConfigTableComponent,
+  ConfigTableColumn,
+} from '@shared/components/base-config/base-config-table.component';
 import { RaridadeItemConfig } from '@core/models/raridade-item-config.model';
 import { RaridadeItemConfigService } from '@core/services/business/config/raridade-item-config.service';
 
@@ -42,17 +44,16 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
     DialogModule,
     InputNumberModule,
     InputTextModule,
-    TableModule,
     TagModule,
     TextareaModule,
-    TooltipModule,
+    BaseConfigTableComponent,
   ],
   providers: [ConfirmationService],
   template: `
     <p-card class="card-rpg card-rpg--accented">
 
       @if (hasGame()) {
-        <div class="flex align-items-center gap-2 mb-3 p-2 border-round surface-100">
+        <div class="flex align-items-center gap-2 mb-3 p-2 border-round border-1 surface-border">
           <i class="pi pi-book text-primary text-sm"></i>
           <span class="text-sm font-semibold text-primary">
             Configurando: {{ currentGameName() }}
@@ -61,8 +62,8 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
       }
 
       @if (!hasGame()) {
-        <div class="flex align-items-center gap-3 p-4 border-round surface-100 mb-4">
-          <i class="pi pi-exclamation-triangle text-2xl" style="color: var(--rpg-amber-400)"></i>
+        <div class="flex align-items-center gap-3 p-4 border-round border-1 surface-border mb-4">
+          <i class="pi pi-exclamation-triangle text-2xl text-orange-400"></i>
           <div>
             <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
             <p class="text-sm text-color-secondary m-0">
@@ -72,127 +73,43 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
         </div>
       }
 
-      <!-- Header -->
-      <div class="flex justify-content-between align-items-center mb-3">
-        <div>
-          <h2 class="m-0 text-xl font-bold">Raridades de Item</h2>
-          <p class="text-sm text-color-secondary m-0">Configure as raridades disponíveis (Comum, Incomum, Raro, etc.)</p>
-        </div>
-        @if (hasGame()) {
-          <p-button
-            label="Nova Raridade"
-            icon="pi pi-plus"
-            (onClick)="openDialog()"
-          />
-        }
-      </div>
-
-      <!-- Tabela -->
-      <p-table
-        [value]="items()"
-        [loading]="loadingTable()"
-        [paginator]="true"
-        [rows]="10"
-        [rowsPerPageOptions]="[10, 25, 50]"
-        styleClass="p-datatable-sm"
-        [tableStyle]="{ 'min-width': '50rem' }"
+      <app-base-config-table
+        [titulo]="'Raridades de Item'"
+        [subtitulo]="'Dizem quão comum é cada item e se o jogador pode pegá-lo. Todo item precisa de uma.'"
+        [labelNovo]="'Nova Raridade'"
+        [items]="filteredItems()"
+        [columns]="columns"
+        (onCreate)="openDialog()"
+        (onEdit)="openDialog($event)"
+        (onDelete)="confirmDelete($event.id!)"
+        (onSearch)="searchQuery.set($event)"
       >
-        <ng-template #header>
-          <tr>
-            <th style="width: 6rem">Cor</th>
-            <th>Nome</th>
-            <th>Jogador pode adicionar</th>
-            <th>Bônus Atributo</th>
-            <th>Bônus Derivado</th>
-            <th style="width: 6rem">Ordem</th>
-            <th style="width: 8rem">Ações</th>
-          </tr>
+        <ng-template #customCell let-item let-col="col">
+          @switch (col.field) {
+            @case ('cor') {
+              <span class="inline-flex align-items-center gap-2">
+                <span
+                  class="inline-block border-round w-1rem h-1rem border-1 surface-border"
+                  [style.background-color]="item.cor"
+                ></span>
+                <code class="text-xs text-color-secondary">{{ item.cor }}</code>
+              </span>
+            }
+            @case ('podeJogadorAdicionar') {
+              <p-tag
+                [value]="item.podeJogadorAdicionar ? 'Sim' : 'Não'"
+                [severity]="item.podeJogadorAdicionar ? 'success' : 'danger'"
+              />
+            }
+            @case ('bonusAtributoMin') {
+              <span>{{ faixa(item.bonusAtributoMin, item.bonusAtributoMax) }}</span>
+            }
+            @case ('bonusDerivadoMin') {
+              <span>{{ faixa(item.bonusDerivadoMin, item.bonusDerivadoMax) }}</span>
+            }
+          }
         </ng-template>
-        <ng-template #body let-raridade>
-          <tr>
-            <td>
-              <div class="flex align-items-center gap-2">
-                <div
-                  class="border-round"
-                  [style.background-color]="raridade.cor"
-                  style="width: 1.5rem; height: 1.5rem; border: 1px solid var(--surface-border)"
-                ></div>
-                <code class="text-xs text-color-secondary">{{ raridade.cor }}</code>
-              </div>
-            </td>
-            <td class="font-semibold">{{ raridade.nome }}</td>
-            <td>
-              @if (raridade.podeJogadorAdicionar) {
-                <p-tag value="Sim" severity="success" />
-              } @else {
-                <p-tag value="Não" severity="danger" />
-              }
-            </td>
-            <td class="text-sm text-color-secondary">
-              @if (
-                raridade.bonusAtributoMin !== null && raridade.bonusAtributoMin !== undefined ||
-                raridade.bonusAtributoMax !== null && raridade.bonusAtributoMax !== undefined
-              ) {
-                {{ raridade.bonusAtributoMin ?? 0 }} – {{ raridade.bonusAtributoMax ?? 0 }}
-              } @else {
-                —
-              }
-            </td>
-            <td class="text-sm text-color-secondary">
-              @if (
-                raridade.bonusDerivadoMin !== null && raridade.bonusDerivadoMin !== undefined ||
-                raridade.bonusDerivadoMax !== null && raridade.bonusDerivadoMax !== undefined
-              ) {
-                {{ raridade.bonusDerivadoMin ?? 0 }} – {{ raridade.bonusDerivadoMax ?? 0 }}
-              } @else {
-                —
-              }
-            </td>
-            <td class="text-center">{{ raridade.ordemExibicao }}</td>
-            <td>
-              <div class="flex gap-1">
-                <p-button
-                  icon="pi pi-pencil"
-                  [rounded]="true"
-                  [text]="true"
-                  severity="secondary"
-                  (onClick)="openDialog(raridade)"
-                  pTooltip="Editar"
-                  tooltipPosition="top"
-                />
-                <p-button
-                  icon="pi pi-trash"
-                  [rounded]="true"
-                  [text]="true"
-                  severity="danger"
-                  (onClick)="confirmDelete(raridade.id!)"
-                  pTooltip="Excluir"
-                  tooltipPosition="top"
-                />
-              </div>
-            </td>
-          </tr>
-        </ng-template>
-        <ng-template #emptymessage>
-          <tr>
-            <td colspan="7">
-              <div class="rpg-empty-state">
-                <i class="pi pi-inbox rpg-empty-state__icon"></i>
-                <p class="rpg-empty-state__title">Nenhuma raridade configurada</p>
-                <p class="rpg-empty-state__subtitle">
-                  Clique em "Nova Raridade" para criar o primeiro registro.
-                </p>
-                <p-button
-                  label="Nova Raridade"
-                  icon="pi pi-plus"
-                  size="small"
-                  (onClick)="openDialog()"
-                />
-              </div>
-            </td>
-          </tr>
-        </ng-template>
-      </p-table>
+      </app-base-config-table>
 
     </p-card>
 
@@ -204,7 +121,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
-      [style]="{ width: '38rem', maxWidth: '95vw' }"
+      [style]="{ width: '32rem', maxWidth: '95vw' }"
     >
       <form [formGroup]="form" (ngSubmit)="save()">
         <div class="flex flex-column gap-4 p-2">
@@ -259,13 +176,13 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
 
               <!-- Preview em tempo real -->
               <div
-                class="border-round flex align-items-center justify-content-center flex-shrink-0"
+                class="border-round border-1 surface-border flex align-items-center justify-content-center flex-shrink-0"
                 [style.background-color]="corPreview()"
-                style="width: 6rem; height: 2.5rem; border: 1px solid var(--surface-border)"
-                aria-label="Preview da cor selecionada"
+                style="width: 6rem; height: 2.5rem"
+                aria-label="Prévia da cor selecionada"
               >
                 <span class="text-xs font-semibold" [style.color]="corTextoContraste()">
-                  Preview
+                  Prévia
                 </span>
               </div>
             </div>
@@ -281,13 +198,13 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
           <!-- Jogador pode adicionar -->
           <div class="flex align-items-center gap-2">
             <p-checkbox inputId="raridade-podeJogadorAdicionar" formControlName="podeJogadorAdicionar" [binary]="true" />
-            <label for="raridade-podeJogadorAdicionar" class="font-semibold cursor-pointer">
+            <label for="raridade-podeJogadorAdicionar" class="font-semibold cursor-pointer py-2">
               Jogador pode adicionar itens desta raridade
             </label>
           </div>
 
           <!-- Ranges de bônus -->
-          <div class="rpg-section-title">Ranges de Bônus (opcionais)</div>
+          <div class="rpg-section-title">Faixas de bônus (opcionais)</div>
 
           <!-- Bônus Atributo -->
           <div class="flex flex-column gap-1">
@@ -297,6 +214,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
                 <div class="flex flex-column gap-1">
                   <label class="text-xs text-color-secondary">Mínimo</label>
                   <p-input-number
+                    [fluid]="true"
                     inputId="raridade-bonusAtributoMin"
                     formControlName="bonusAtributoMin"
                     [showButtons]="true"
@@ -308,6 +226,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
                 <div class="flex flex-column gap-1">
                   <label class="text-xs text-color-secondary">Máximo</label>
                   <p-input-number
+                    [fluid]="true"
                     inputId="raridade-bonusAtributoMax"
                     formControlName="bonusAtributoMax"
                     [showButtons]="true"
@@ -326,6 +245,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
                 <div class="flex flex-column gap-1">
                   <label class="text-xs text-color-secondary">Mínimo</label>
                   <p-input-number
+                    [fluid]="true"
                     inputId="raridade-bonusDerivadoMin"
                     formControlName="bonusDerivadoMin"
                     [showButtons]="true"
@@ -337,6 +257,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
                 <div class="flex flex-column gap-1">
                   <label class="text-xs text-color-secondary">Máximo</label>
                   <p-input-number
+                    [fluid]="true"
                     inputId="raridade-bonusDerivadoMax"
                     formControlName="bonusDerivadoMax"
                     [showButtons]="true"
@@ -375,21 +296,18 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
 
         </div>
 
-        <div class="flex justify-content-end gap-2 mt-5 pt-4 border-top-1 surface-border">
-          <p-button
-            label="Cancelar"
-            severity="secondary"
-            [outlined]="true"
-            type="button"
-            (onClick)="closeDialog()"
-          />
-          <p-button
-            [label]="editMode() ? 'Salvar Alterações' : 'Criar Raridade'"
-            icon="pi pi-check"
-            type="submit"
-          />
-        </div>
+        <!-- Enter salva: os botões visíveis ficam no rodapé do diálogo -->
+        <button type="submit" class="hidden" tabindex="-1" aria-hidden="true"></button>
       </form>
+
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+        <p-button
+          [label]="editMode() ? 'Salvar Alterações' : 'Criar Raridade'"
+          icon="pi pi-check"
+          (onClick)="save()"
+        />
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog />
@@ -402,8 +320,20 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
   protected override service = inject(RaridadeItemConfigService);
   private readonly confirmationService = inject(ConfirmationService);
 
-  // ---- Estado local de loading da tabela ----
-  protected readonly loadingTable = signal(false);
+  protected readonly columns: ConfigTableColumn[] = [
+    { field: 'cor', header: 'Cor', width: '8rem' },
+    { field: 'nome', header: 'Nome' },
+    { field: 'podeJogadorAdicionar', header: 'Jogador pode adicionar' },
+    { field: 'bonusAtributoMin', header: 'Bônus de atributo' },
+    { field: 'bonusDerivadoMin', header: 'Bônus derivado' },
+    { field: 'ordemExibicao', header: 'Ordem', width: '6rem' },
+  ];
+
+  protected readonly searchQuery = signal('');
+  protected readonly filteredItems = computed(() => {
+    const q = this.searchQuery().toLowerCase().trim();
+    return q ? this.items().filter((r) => r.nome.toLowerCase().includes(q)) : this.items();
+  });
 
   /**
    * Valor reativo da cor para disparar recomputação dos computeds de preview.
@@ -491,10 +421,18 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
     } else {
       this.editMode.set(false);
       this.currentEditId.set(null);
-      this.form.reset({ cor: '#9d9d9d', podeJogadorAdicionar: false });
+      this.form.reset({ cor: '#9d9d9d', podeJogadorAdicionar: false, ordemExibicao: this.proximaOrdem() });
       this.corFormValue.set('#9d9d9d');
     }
     this.dialogVisible.set(true);
+  }
+
+  private proximaOrdem(): number {
+    return Math.max(0, ...this.items().map((r) => r.ordemExibicao ?? 0)) + 1;
+  }
+
+  protected faixa(min: number | null | undefined, max: number | null | undefined): string {
+    return min == null && max == null ? '—' : `${min ?? 0} – ${max ?? 0}`;
   }
 
   protected onDialogVisibleChange(visible: boolean): void {
@@ -502,12 +440,12 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
   }
 
   /**
-   * Callback do p-colorpicker — recebe o valor em formato RRGGBB (sem #).
-   * Atualiza o form control 'cor' com o prefixo '#' e em maiúsculas.
+   * Callback do p-colorpicker — no formato hex ele já devolve com '#'.
+   * Grava em maiúsculas, com um único '#'.
    */
   protected onColorPickerNgModelChange(valor: string): void {
     if (!valor) return;
-    const hexComHash = `#${valor.toUpperCase()}`;
+    const hexComHash = `#${valor.replace('#', '').toUpperCase()}`;
     this.form.get('cor')?.setValue(hexComHash);
     this.form.get('cor')?.markAsTouched();
   }
@@ -521,13 +459,13 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
       return;
     }
 
-    const data = this.form.value;
+    const data = { ...this.form.value };
+    data.ordemExibicao ??= this.proximaOrdem();
 
     const operation$ = this.editMode()
       ? this.service.updateItem(this.currentEditId()!, data)
       : this.service.createItem(data);
 
-    this.loadingTable.set(true);
     operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         const action = this.editMode() ? 'atualizada' : 'criada';
@@ -535,25 +473,7 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
         this.closeDialog();
         this.loadData();
       },
-      error: () => this.loadingTable.set(false),
     });
-  }
-
-  // ---- Sobrescreve loadData para gerenciar loading local ----
-
-  override loadData(): void {
-    const jogoId = this.currentGameId();
-    if (!jogoId) return;
-    this.loadingTable.set(true);
-    this.service.loadItems()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (data) => {
-          this.items.set(data);
-          this.loadingTable.set(false);
-        },
-        error: () => this.loadingTable.set(false),
-      });
   }
 
   // ---- Sobrescreve confirmDelete para usar ConfirmationService ----
