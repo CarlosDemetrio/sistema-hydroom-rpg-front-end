@@ -8,6 +8,7 @@ import { vi } from 'vitest';
 import { LevelUpDialogComponent } from './level-up-dialog.component';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { DistribuidorPontosComponent } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import {
   registrarInputs,
@@ -19,6 +20,8 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ToastService } from '@services/toast.service';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
+registrarOutputs(EmptyStateComponent, ['action']);
 registrarInputs(DistribuidorPontosComponent, ['itens', 'restantes', 'teto', 'semLimite']);
 registrarOutputs(DistribuidorPontosComponent, ['mudou']);
 

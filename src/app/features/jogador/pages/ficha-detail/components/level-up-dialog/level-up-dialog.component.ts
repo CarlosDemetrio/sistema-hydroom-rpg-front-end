@@ -30,6 +30,7 @@ import {
   ItemDistribuivel,
   MudancaPontos,
 } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
 
 type Passo = 'atributos' | 'aptidoes' | 'vantagens';
@@ -53,6 +54,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
     ConfirmDialogModule,
     DialogModule,
     DistribuidorPontosComponent,
+    EmptyStateComponent,
     MessageModule,
     SkeletonModule,
     StepperModule,
@@ -76,19 +78,26 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
     >
       <ng-template #header>
         <div class="flex align-items-center gap-1">
-          <span class="font-bold text-lg">{{ titulo() }}</span>
+          <h2 class="text-2xl font-semibold m-0">{{ titulo() }}</h2>
           <app-ajuda chave="subirNivel.tela" />
         </div>
       </ng-template>
 
       @if (carregando()) {
-        @for (i of [1, 2, 3, 4]; track i) {
-          <p-skeleton height="3.5rem" styleClass="mb-2" />
-        }
+        <div class="flex flex-column gap-3" aria-busy="true">
+          @for (i of [1, 2, 3, 4]; track i) {
+            <p-skeleton height="4rem" />
+          }
+        </div>
       } @else if (falhou()) {
-        <div class="flex flex-column gap-3">
-          <p-message severity="error">Não foi possível carregar a ficha.</p-message>
-          <p-button label="Tentar novamente" icon="pi pi-refresh" [fluid]="true" (onClick)="carregar()" />
+        <div role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-circle"
+            message="Não foi possível carregar a ficha"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            (action)="carregar()"
+          />
         </div>
       } @else if (passos().length === 0) {
         <p class="m-0 text-center py-4">Nível {{ nivel() }}! Nada para distribuir desta vez.</p>
@@ -108,14 +117,17 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
             @switch (passo()) {
               @case ('atributos') {
                 @if (saldoAtributos() < 0) {
-                  <p-message severity="warn" styleClass="my-2">{{ excesso(saldoAtributos()) }}</p-message>
+                  <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mt-3">{{ excesso(saldoAtributos()) }}</p-message>
                 }
-                <p class="font-semibold my-2" role="status">
-                  Restam {{ saldoAtributos() }}
-                  @if (teto() !== null) {
-                    · limite por atributo {{ teto() }}
-                  }
-                </p>
+                <div class="my-3" role="status">
+                  <div class="text-sm text-color-secondary">
+                    Pontos para distribuir
+                    @if (teto() !== null) {
+                      · limite por atributo {{ teto() }}
+                    }
+                  </div>
+                  <div class="text-5xl md:text-6xl font-bold">{{ saldoAtributos() }}</div>
+                </div>
                 <app-distribuidor-pontos
                   [itens]="itensAtributos()"
                   [restantes]="saldoAtributos()"
@@ -126,9 +138,12 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
               }
               @case ('aptidoes') {
                 @if (saldoAptidoes() < 0) {
-                  <p-message severity="warn" styleClass="my-2">{{ excesso(saldoAptidoes()) }}</p-message>
+                  <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mt-3">{{ excesso(saldoAptidoes()) }}</p-message>
                 }
-                <p class="font-semibold my-2" role="status">Restam {{ saldoAptidoes() }}</p>
+                <div class="my-3" role="status">
+                  <div class="text-sm text-color-secondary">Pontos para distribuir</div>
+                  <div class="text-5xl md:text-6xl font-bold">{{ saldoAptidoes() }}</div>
+                </div>
                 <app-distribuidor-pontos
                   [itens]="itensAptidoes()"
                   [restantes]="saldoAptidoes()"
@@ -150,8 +165,8 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
 
           @if (passo() !== 'vantagens') {
             <aside class="hidden lg:block col-4 py-0 pr-0">
-              <h3 class="text-base font-semibold mt-0">O que você ganhou</h3>
-              <ul class="m-0 pl-3 flex flex-column gap-1">
+              <h3 class="text-xl font-semibold mt-0">O que você ganhou</h3>
+              <ul class="m-0 pl-3 flex flex-column gap-2">
                 @for (linha of ganhos(); track linha) {
                   <li>{{ linha }}</li>
                 }
