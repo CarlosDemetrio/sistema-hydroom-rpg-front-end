@@ -979,4 +979,34 @@ describe('NpcsComponent', () => {
       expect(comp.form.enabled).toBe(true);
     });
   });
+
+  describe('links "Cadastrar..."', () => {
+    const semRacas = { listRacas: vi.fn().mockReturnValue(of([])) };
+
+    it('com alterações, confirmam antes de sair', async () => {
+      const { fixture, confirmationService, navigate } = await renderNpcsComponent({
+        configApiServiceOverride: semRacas,
+      });
+      const confirmar = vi.spyOn(confirmationService, 'confirm').mockImplementation((() => undefined) as never);
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fixture.componentInstance.form.markAsDirty();
+      fixture.detectChanges();
+
+      fireEvent.click(screen.getByText('Cadastrar raças'));
+
+      expect(navigate).not.toHaveBeenCalled();
+      (confirmar.mock.calls[0][0] as { accept: () => void }).accept();
+      expect(navigate).toHaveBeenCalledWith(['/mestre/config/racas']);
+    });
+
+    it('sem alterações, vão direto', async () => {
+      const { fixture, navigate } = await renderNpcsComponent({ configApiServiceOverride: semRacas });
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fixture.detectChanges();
+
+      fireEvent.click(screen.getByText('Cadastrar raças'));
+
+      expect(navigate).toHaveBeenCalledWith(['/mestre/config/racas']);
+    });
+  });
 });

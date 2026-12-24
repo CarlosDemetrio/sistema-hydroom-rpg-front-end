@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { AbstractControl, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -58,7 +58,6 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
-    RouterLink,
     ButtonModule,
     ConfirmDialogModule,
     DialogModule,
@@ -326,7 +325,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
             } @else if (!carregandoConfig() && !erroConfig()) {
               <small class="text-color-secondary">
                 Este jogo não tem raças. O NPC será criado sem raça.
-                <a routerLink="/mestre/config/racas">Cadastrar raças</a>
+                <a href="/mestre/config/racas" (click)="irPara($event, '/mestre/config/racas')">Cadastrar raças</a>
               </small>
             }
 
@@ -350,12 +349,12 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
             } @else if (classes().length > 0) {
               <small class="text-color-secondary">
                 A raça {{ racaEscolhida()?.nome }} não tem nenhuma classe permitida.
-                <a routerLink="/mestre/config/racas">Ajustar a raça</a>
+                <a href="/mestre/config/racas" (click)="irPara($event, '/mestre/config/racas')">Ajustar a raça</a>
               </small>
             } @else if (!carregandoConfig() && !erroConfig()) {
               <small class="text-color-secondary">
                 Este jogo não tem classes. O NPC será criado sem classe.
-                <a routerLink="/mestre/config/classes">Cadastrar classes</a>
+                <a href="/mestre/config/classes" (click)="irPara($event, '/mestre/config/classes')">Cadastrar classes</a>
               </small>
             }
           </div>
@@ -400,7 +399,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
             } @else if (!carregandoConfig() && !erroConfig()) {
               <small class="text-color-secondary">
                 Este jogo ainda não tem atributos.
-                <a routerLink="/mestre/config/atributos">Cadastrar atributos</a>
+                <a href="/mestre/config/atributos" (click)="irPara($event, '/mestre/config/atributos')">Cadastrar atributos</a>
               </small>
             }
           </div>
@@ -424,7 +423,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
               </div>
             } @else if (!carregandoConfig() && !erroConfig()) {
               <small class="col-12 text-color-secondary">
-                Este jogo não tem gêneros. <a routerLink="/mestre/config/generos">Cadastrar gêneros</a>
+                Este jogo não tem gêneros. <a href="/mestre/config/generos" (click)="irPara($event, '/mestre/config/generos')">Cadastrar gêneros</a>
               </small>
             }
             @if (indoles().length > 0) {
@@ -438,7 +437,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
               </div>
             } @else if (!carregandoConfig() && !erroConfig()) {
               <small class="col-12 text-color-secondary">
-                Este jogo não tem índoles. <a routerLink="/mestre/config/indoles">Cadastrar índoles</a>
+                Este jogo não tem índoles. <a href="/mestre/config/indoles" (click)="irPara($event, '/mestre/config/indoles')">Cadastrar índoles</a>
               </small>
             }
             @if (presencas().length > 0) {
@@ -452,7 +451,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
               </div>
             } @else if (!carregandoConfig() && !erroConfig()) {
               <small class="col-12 text-color-secondary">
-                Este jogo não tem presenças. <a routerLink="/mestre/config/presencas">Cadastrar presenças</a>
+                Este jogo não tem presenças. <a href="/mestre/config/presencas" (click)="irPara($event, '/mestre/config/presencas')">Cadastrar presenças</a>
               </small>
             }
             <div class="col-12 flex flex-column gap-2">
@@ -736,10 +735,20 @@ export class NpcsComponent implements OnInit {
     this.onRacaChange();
   }
 
-  tentarFechar(): void {
+  irPara(evento: Event, rota: string): void {
+    evento.preventDefault();
+    this.tentarFechar(() => this.router.navigate([rota]));
+  }
+
+  /** Com o formulário alterado, confirma antes de fechar (e antes de sair por um link) */
+  tentarFechar(depois?: () => void): void {
     if (this.isSaving()) return;
-    if (!this.form.dirty || this.pendencia()) {
+    const fechar = () => {
       this.fecharDrawer();
+      depois?.();
+    };
+    if (!this.form.dirty || this.pendencia()) {
+      fechar();
       return;
     }
     this.confirmationService.confirm({
@@ -748,7 +757,7 @@ export class NpcsComponent implements OnInit {
       acceptLabel: 'Descartar',
       rejectLabel: 'Continuar editando',
       acceptButtonProps: { severity: 'danger' },
-      accept: () => this.fecharDrawer(),
+      accept: fechar,
     });
   }
 
