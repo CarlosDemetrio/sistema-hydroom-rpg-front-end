@@ -116,7 +116,7 @@ describe('Tela de Raças', () => {
 
     expect(texto()).toContain('Classes permitidas (0): todas');
     expect(texto()).toContain('Bônus em atributos (0): não altera atributos');
-    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(5);
+    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(6);
 
     const legenda = [...document.querySelectorAll<HTMLElement>('.p-fieldset-legend button')].find((b) =>
       b.textContent?.includes('Classes permitidas'),
