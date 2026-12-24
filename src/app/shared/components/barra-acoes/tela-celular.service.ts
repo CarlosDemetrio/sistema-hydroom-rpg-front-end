@@ -4,7 +4,7 @@ import { Injectable, Signal, signal } from '@angular/core';
 function consulta(media: string): Signal<boolean> {
   const lista = typeof matchMedia === 'function' ? matchMedia(media) : null;
   const vale = signal(!!lista?.matches);
-  lista?.addEventListener('change', (evento) => vale.set(evento.matches));
+  lista?.addEventListener?.('change', (evento) => vale.set(evento.matches));
   return vale.asReadonly();
 }
 

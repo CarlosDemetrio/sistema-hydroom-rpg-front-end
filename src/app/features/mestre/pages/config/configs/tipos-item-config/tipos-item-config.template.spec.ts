@@ -1,5 +1,8 @@
 /** Template de verdade: o spec principal usa um stub e não enxerga a tela. */
 import { fireEvent, render, screen } from '@testing-library/angular';
+import { Component, Input, Type, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
@@ -8,16 +11,37 @@ import { TipoItemConfigService } from '@core/services/business/config/tipo-item-
 import { ToastService } from '@services/toast.service';
 import { AJUDA } from '@shared/ajuda/ajuda.textos';
 import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
-async function abrir(loadItems = vi.fn().mockReturnValue(of([]))) {
+@Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
+class BarraStub {
+  @Input() principal!: AcaoBarra;
+  @Input() mais: AcaoBarra[] = [];
+}
+
+/** Só o sinal de celular e o dublê da barra: o JIT não liga input() do filho */
+const noCelular = (componente: Type<unknown>) => ({
+  providers: [{ provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } }],
+  configureTestBed: (tb: TestBed) =>
+    tb.overrideComponent(componente, {
+      remove: { imports: [BarraAcoesComponent] },
+      add: { imports: [BarraStub] },
+    }),
+});
+
+async function abrir(loadItems = vi.fn().mockReturnValue(of([])), celular = false, temJogo = true) {
+  const extra = celular ? noCelular(TiposItemConfigComponent) : undefined;
   return render(TiposItemConfigComponent, {
+    configureTestBed: extra?.configureTestBed,
     providers: [
+      ...(extra?.providers ?? []),
       {
         provide: TipoItemConfigService,
         useValue: {
           loadItems,
           currentGameId: () => 10,
-          hasCurrentGame: () => true,
+          hasCurrentGame: () => temJogo,
           currentGame: () => ({ nome: 'Campanha' }),
         },
       },
@@ -59,5 +83,28 @@ describe('TiposItemConfigComponent — tela', () => {
     const rodape = document.querySelector('.p-dialog-footer')!;
     expect(rodape.textContent).toContain('Criar Tipo');
     expect(rodape.textContent).toContain('Cancelar');
+  });
+
+  const barras = (f: { debugElement: any }) => f.debugElement.queryAll(By.directive(BarraStub));
+
+  it('no celular, o único "Novo Tipo" é o da barra, e ele abre o diálogo', async () => {
+    const { fixture } = await abrir(undefined, true);
+
+    expect(screen.queryByRole('button', { name: /Novo Tipo/ })).toBeNull();
+    expect(barras(fixture)).toHaveLength(1);
+    const barra: BarraStub = barras(fixture)[0].componentInstance;
+    expect(barra.principal.rotulo).toBe('Novo Tipo');
+    barra.principal.executar();
+    fixture.detectChanges();
+    expect((fixture.componentInstance as any).dialogVisible()).toBe(true);
+  });
+
+  it.each([
+    ['sem jogo', vi.fn().mockReturnValue(of([])), false],
+    ['com a lista em erro', vi.fn().mockReturnValue(throwError(() => new Error('x'))), true],
+  ])('no celular, %s, não há barra', async (_, carga, temJogo) => {
+    const { fixture } = await abrir(carga, true, temJogo);
+
+    expect(barras(fixture)).toHaveLength(0);
   });
 });

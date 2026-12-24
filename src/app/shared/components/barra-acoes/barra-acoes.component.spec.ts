@@ -112,6 +112,25 @@ describe('BarraAcoesComponent', () => {
     expect(document.activeElement).toBe(mais);
   });
 
+  it('escolher a única ação de "Mais", que então some, não deixa máscara nem trava', async () => {
+    const limpar = acao({
+      id: 'limpar',
+      rotulo: 'Limpar filtros',
+      executar: () => definir(fixture.componentInstance, 'mais', []),
+    });
+    const fixture: ComponentFixture<BarraAcoesComponent> = montar({ principal: acao(), mais: [limpar] });
+    porTexto('Mais').click();
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(porTexto('Limpar filtros')).toBeTruthy());
+
+    porTexto('Limpar filtros').click();
+    fixture.detectChanges();
+
+    expect(porTexto('Mais')).toBeUndefined();
+    await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull());
+    expect(document.body.classList.contains('p-overflow-hidden')).toBe(false);
+  });
+
   it('esconde com o teclado aberto, não em caixa de marcar, e volta ao sair', () => {
     vi.useFakeTimers();
     const fixture = montar({ principal: acao() });
@@ -134,6 +153,82 @@ describe('BarraAcoesComponent', () => {
     expect(escondida()).toBe(true);
     vi.advanceTimersByTime(1);
     expect(escondida()).toBe(false);
+  });
+
+  it('a gaveta "Mais" é um diálogo modal e o foco vai ao primeiro item habilitado', async () => {
+    const travado = acao({ id: 'a', rotulo: 'Travado', desabilitada: 'Sem saldo' });
+    const livre = acao({ id: 'b', rotulo: 'Livre' });
+    const fixture = montar({ principal: acao(), mais: [travado, livre] });
+
+    porTexto('Mais').click();
+    fixture.detectChanges();
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(porTexto('Livre')));
+    const gaveta = document.querySelector('.p-drawer')!;
+    expect(gaveta.getAttribute('role')).toBe('dialog');
+    expect(gaveta.getAttribute('aria-modal')).toBe('true');
+    expect(gaveta.getAttribute('aria-label')).toBe('Mais ações');
+  });
+
+  it('com as duas desabilitadas, cada motivo diz de qual botão é', () => {
+    const fixture = montar({
+      principal: acao({ rotulo: 'Comprar', desabilitada: 'Sem pontos' }),
+      secundaria: acao({ id: 'conceder', rotulo: 'Conceder', desabilitada: 'Sem insólitus' }),
+    });
+
+    const motivos = [...el(fixture).querySelectorAll('.motivo')].map((m) => m.textContent?.trim());
+
+    expect(motivos).toEqual(['Conceder: Sem insólitus', 'Comprar: Sem pontos']);
+  });
+
+  describe('teclado fechado pelo botão do Android (o foco fica no campo)', () => {
+    function tecladoFalso() {
+      const tela = Object.assign(new EventTarget(), { height: 800, width: 390, scale: 1 });
+      vi.stubGlobal('visualViewport', tela);
+      return (height: number, width = 390, scale = 1) => {
+        Object.assign(tela, { height, width, scale });
+        tela.dispatchEvent(new Event('resize'));
+      };
+    }
+
+    function comCampoFocado() {
+      vi.useFakeTimers();
+      const redimensionar = tecladoFalso();
+      const fixture = montar({ principal: acao() });
+      const campo = document.body.appendChild(document.createElement('input'));
+      campo.focus();
+      const escondida = () => {
+        vi.advanceTimersByTime(150);
+        fixture.detectChanges();
+        return barra(fixture).classList.contains('escondida');
+      };
+      return { redimensionar, campo, escondida };
+    }
+
+    it('a barra volta quando o teclado fecha e some quando reabre', () => {
+      const { redimensionar, campo, escondida } = comCampoFocado();
+      redimensionar(480);
+      expect(escondida()).toBe(true);
+
+      redimensionar(800);
+      expect(document.activeElement).toBe(campo);
+      expect(escondida()).toBe(false);
+
+      redimensionar(480);
+      expect(escondida()).toBe(true);
+    });
+
+    it('zoom, barra do navegador e rotação não contam como fechar o teclado', () => {
+      const { redimensionar, escondida } = comCampoFocado();
+      redimensionar(480);
+
+      redimensionar(240, 195, 2);
+      redimensionar(530);
+      expect(escondida()).toBe(true);
+
+      redimensionar(800, 844);
+      expect(escondida()).toBe(true);
+    });
   });
 
   it('volta mesmo se o campo sumir sem avisar que perdeu o foco', () => {
@@ -162,8 +257,9 @@ describe('BarraAcoesComponent', () => {
       'ResizeObserver',
       class {
         constructor(private readonly aoMudar: () => void) {}
-        observe(alvo: Element) {
-          medidas.set(alvo, this.aoMudar);
+        observe(alvo: Element, opcoes?: ResizeObserverOptions) {
+          // O recuo muda com as abas e a área segura: vigiar só o miolo não avisa
+          if (opcoes?.box === 'border-box') medidas.set(alvo, this.aoMudar);
         }
         disconnect = vi.fn();
       },
