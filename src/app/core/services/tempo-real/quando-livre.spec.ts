@@ -13,6 +13,7 @@ describe('aoMudarFora', () => {
     const aviso = TestBed.runInInjectionContext(() => aoMudarFora(fonte, aplicar, () => ocupado));
 
     fonte.next('a');
+    vi.advanceTimersByTime(100);
     expect(aplicar).toHaveBeenLastCalledWith(['a']);
     expect(aviso.pendente()).toBe(false);
 

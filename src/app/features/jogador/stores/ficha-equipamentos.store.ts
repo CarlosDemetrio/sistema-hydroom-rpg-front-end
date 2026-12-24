@@ -1,3 +1,4 @@
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { computed, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
@@ -89,7 +90,7 @@ export const FichaEquipamentosStore = signalStore(
     function ler(fichaId: number, silenciosa: boolean): void {
       const esta = ++leitura;
       patchState(store, silenciosa ? {} : { loading: true, erro: null });
-      service.listarInventario(fichaId).subscribe({
+      service.listarInventario(fichaId).pipe(emSilencio(silenciosa)).subscribe({
         next: (resp) => {
           if (esta !== leitura) return;
           const aberto = store.itemDetalhado();

@@ -1,3 +1,4 @@
+import { debounceTime } from 'rxjs';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, switchMap, merge } from 'rxjs';
@@ -606,6 +607,7 @@ export class DashboardMestreComponent {
     toObservable(this.jogoId)
       .pipe(
         switchMap((id) => (id ? merge(tempo.fichasDoJogo(id), tempo.doJogo('participantes', id)) : EMPTY)),
+        debounceTime(100),
         takeUntilDestroyed(),
       )
       .subscribe(() => this.atualizarPeloCanal());
@@ -724,8 +726,16 @@ export class DashboardMestreComponent {
       error: (erro) => {
         if (epoca !== this.epoca) return;
         this.falhouLeitura(erro, epoca);
-        // Com o painel já na tela, a falha de uma releitura não apaga nada
-        this.erro.set(this.erro() || this.carregando());
+        // Com o painel já na tela, a falha de uma releitura não apaga nada;
+        // sem acesso é outra coisa: o que está ali deixou de ser da pessoa
+        const semAcesso = erro.status === 403 || erro.status === 404;
+        if (semAcesso) {
+          this.fichas.set([]);
+          this.linhas.set({});
+          this.participantes.set([]);
+          this.pendentes.set([]);
+        }
+        this.erro.set(semAcesso || this.erro() || this.carregando());
         this.carregando.set(false);
         this.atualizando.set(false);
       },

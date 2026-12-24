@@ -1,3 +1,4 @@
+import { leituraCalada } from '@core/services/tempo-real/leitura-calada';
 import { Location } from '@angular/common';
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { Injector, inject } from '@angular/core';
@@ -25,6 +26,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
   const skip = req.context.get(SKIP_ERROR_INTERCEPTOR);
 
+  // Só na hora do pedido se sabe: a resposta chega depois
+  const calada = leituraCalada();
+
   return next(req).pipe(
     catchError((error: HttpErrorResponse) => {
       // Vale para qualquer chamada, mesmo as que pulam este interceptor, e sem aviso:
@@ -36,7 +40,8 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         return throwError(() => error);
       }
 
-      if (skip) {
+      // Sessão vencida continua levando ao login
+      if (skip || (calada && error.status !== 401)) {
         return throwError(() => error);
       }
 

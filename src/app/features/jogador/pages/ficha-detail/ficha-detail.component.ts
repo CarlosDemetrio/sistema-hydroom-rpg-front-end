@@ -1,3 +1,4 @@
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -575,6 +576,7 @@ export class FichaDetailComponent implements OnInit {
   protected readonly tela = inject(TelaCelular);
   private readonly diario = viewChild(FichaAnotacoesTabComponent);
   private readonly abaVantagens = viewChild(FichaVantagensTabComponent);
+  private readonly abaSessao = viewChild(FichaSessaoTabComponent);
   private readonly abaItens = viewChild(FichaEquipamentosTabComponent);
   private readonly abaGaleria = viewChild(FichaGaleriaTabComponent);
   private tempo = inject(TempoRealService);
@@ -725,7 +727,8 @@ export class FichaDetailComponent implements OnInit {
       .subscribe((parte) => {
         // Na Sessão, a leitura da própria aba já avisa quando o valor muda
         if (parte === 'estado' && this.abaAtiva() === 'sessao' && !this.somenteResumo()) return;
-        this.aoMudarEstado();
+        this.estadoMudou.update((n) => n + 1);
+        this.relerResumo(true);
       });
   }
 
@@ -738,7 +741,11 @@ export class FichaDetailComponent implements OnInit {
               this.tempo.ficha(c[0]).pipe(filter((parte) => parte !== 'estado' && parte !== 'prospeccao')),
               this.tempo.doJogo('fichas', c[1]),
               this.tempo.doJogo('participantes', c[1]),
-              this.tempo.doJogo('regras', c[1]).pipe(map(() => 'regras' as const)),
+              // Sem o 'tudo': na reconexão o serviço de regras já confere o pacote
+              this.tempo.versoesDasRegras().pipe(
+                filter((e) => e !== 'tudo' && e.jogoId === c[1]),
+                map(() => 'regras' as const),
+              ),
             )
           : EMPTY,
       ),
@@ -852,7 +859,7 @@ export class FichaDetailComponent implements OnInit {
       this.configLoader.recarregar(atual.jogoId).subscribe(() => this.relerDeFora(false));
       return;
     }
-    this.fichaBusinessService.loadFichaCompleta(id).subscribe({
+    this.fichaBusinessService.loadFichaCompleta(id).pipe(emSilencio()).subscribe({
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;
         this.ficha.set(ficha);
@@ -860,8 +867,9 @@ export class FichaDetailComponent implements OnInit {
         this.resumo.set(resumo);
         this.estadoMudou.update((n) => n + 1);
         if (this.somenteResumo()) return;
-        if (this.visitadas().has('ficha')) this.carregarListas(id);
-        this.abaVantagens()?.reler();
+        if (this.visitadas().has('ficha')) this.carregarListas(id, true);
+        this.abaSessao()?.atualizarFicha(ficha);
+        this.abaVantagens()?.relerDeFora(ficha, resumo);
         this.abaItens()?.reler();
         this.abaGaleria()?.reler();
         this.diario()?.reler();
@@ -874,11 +882,11 @@ export class FichaDetailComponent implements OnInit {
     });
   }
 
-  protected relerResumo(): void {
+  protected relerResumo(calado = false): void {
     const id = this.fichaId();
     if (!id) return;
     const n = ++this.pedidoResumo;
-    this.fichasApiService.getFichaResumo(id).subscribe({
+    this.fichasApiService.getFichaResumo(id).pipe(emSilencio(calado)).subscribe({
       next: (resumo) => {
         if (id === this.fichaId() && n === this.pedidoResumo) this.resumo.set(resumo);
       },
@@ -907,11 +915,13 @@ export class FichaDetailComponent implements OnInit {
     this.router.navigate([], { relativeTo: this.route, queryParams: { aba }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
-  protected carregarListas(id: number): void {
-    this.erroAtributos.set(false);
-    this.erroAptidoes.set(false);
+  protected carregarListas(id: number, calada = false): void {
+    if (!calada) {
+      this.erroAtributos.set(false);
+      this.erroAptidoes.set(false);
+    }
     this.loadingAtributos.set(this.atributos().length === 0);
-    this.fichaBusinessService.loadAtributos(id).subscribe({
+    this.fichaBusinessService.loadAtributos(id).pipe(emSilencio(calada)).subscribe({
       next: (atributos) => {
         if (id !== this.fichaId()) return;
         this.atributos.set(atributos);
@@ -919,12 +929,13 @@ export class FichaDetailComponent implements OnInit {
       },
       error: () => {
         if (id !== this.fichaId()) return;
-        this.erroAtributos.set(true);
+        // Na releitura de fora, o que está na tela continua valendo
+        if (!calada) this.erroAtributos.set(true);
         this.loadingAtributos.set(false);
       },
     });
     this.loadingAptidoes.set(this.aptidoes().length === 0);
-    this.fichaBusinessService.loadAptidoes(id).subscribe({
+    this.fichaBusinessService.loadAptidoes(id).pipe(emSilencio(calada)).subscribe({
       next: (aptidoes) => {
         if (id !== this.fichaId()) return;
         this.aptidoes.set(aptidoes);
@@ -932,7 +943,8 @@ export class FichaDetailComponent implements OnInit {
       },
       error: () => {
         if (id !== this.fichaId()) return;
-        this.erroAptidoes.set(true);
+        // Na releitura de fora, o que está na tela continua valendo
+        if (!calada) this.erroAptidoes.set(true);
         this.loadingAptidoes.set(false);
       },
     });

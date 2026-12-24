@@ -1,3 +1,4 @@
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { EMPTY, switchMap } from 'rxjs';
@@ -128,14 +129,17 @@ export class JogadorHabilidadesComponent {
     }
     this.carga = this.configApi
       .listHabilidades(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(emSilencio(silenciosa), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (data) => {
           this.habilidades.set(data);
           this.loading.set(false);
         },
-        error: () => {
-          if (silenciosa && !this.loading()) return;
+        error: (erro: { status?: number }) => {
+          // Perdeu o acesso: o que está na tela não é mais da pessoa
+          const semAcesso = erro.status === 403 || erro.status === 404;
+          if (semAcesso) this.habilidades.set([]);
+          if (silenciosa && !semAcesso && !this.loading()) return;
           this.loading.set(false);
           this.erro.set(true);
         },

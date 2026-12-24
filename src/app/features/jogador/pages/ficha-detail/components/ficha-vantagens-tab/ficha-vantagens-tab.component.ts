@@ -1,3 +1,7 @@
+import { FichaResumo } from '@core/models/ficha.model';
+import { Ficha } from '@core/models/ficha.model';
+import { of } from 'rxjs';
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -559,11 +563,11 @@ export class FichaVantagensTabComponent {
     });
   }
 
-  private ler(): Observable<unknown> {
+  private ler(ficha?: Ficha, resumo?: FichaResumo): Observable<unknown> {
     const id = this.fichaId();
     return forkJoin({
-      ficha: this.fichasApi.getFicha(id),
-      resumo: this.fichasApi.getFichaResumo(id),
+      ficha: ficha ? of(ficha) : this.fichasApi.getFicha(id),
+      resumo: resumo ? of(resumo) : this.fichasApi.getFichaResumo(id),
       compradas: this.fichasApi.listVantagens(id),
       disponiveis: this.fichasApi.listarVantagensDisponiveis(id),
       configs: this.configApi.listVantagens(this.jogoId()),
@@ -590,6 +594,14 @@ export class FichaVantagensTabComponent {
         this.falhou.set(true);
         depois();
       },
+    });
+  }
+
+  /** Outra pessoa mexeu: com falha, o que está na tela continua valendo. */
+  relerDeFora(ficha: Ficha, resumo: FichaResumo): void {
+    this.ler(ficha, resumo).pipe(emSilencio()).subscribe({
+      next: () => this.falhou.set(false),
+      error: () => {},
     });
   }
 

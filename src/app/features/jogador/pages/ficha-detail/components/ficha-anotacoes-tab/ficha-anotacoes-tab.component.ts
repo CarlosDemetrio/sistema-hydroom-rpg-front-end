@@ -1,3 +1,4 @@
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -521,7 +522,7 @@ export class FichaAnotacoesTabComponent {
   /** Outra pessoa mexeu: relê sem mostrar carregamento. */
   reler(): void {
     this.carregarAnotacoes(true);
-    this.carregarPastas();
+    this.carregarPastas(true);
   }
 
   private carregarAnotacoes(silenciosa = false): void {
@@ -531,7 +532,7 @@ export class FichaAnotacoesTabComponent {
       this.loading.set(true);
       this.erroCarga.set(false);
     }
-    this.fichaBusinessService.listarAnotacoes(this.fichaId(), pasta).subscribe({
+    this.fichaBusinessService.listarAnotacoes(this.fichaId(), pasta).pipe(emSilencio(silenciosa)).subscribe({
       next: (anotacoes) => {
         if (pedido !== this.pedidoDaLista) return;
         this.anotacoes.set(anotacoes);
@@ -548,9 +549,9 @@ export class FichaAnotacoesTabComponent {
     });
   }
 
-  private carregarPastas(): void {
+  private carregarPastas(silenciosa = false): void {
     const ficha = this.fichaId();
-    this.fichaBusinessService.listarPastas(ficha).subscribe({
+    this.fichaBusinessService.listarPastas(ficha).pipe(emSilencio(silenciosa)).subscribe({
       next: (pastas) => {
         if (ficha === this.fichaId()) this.pastas.set(pastas);
       },

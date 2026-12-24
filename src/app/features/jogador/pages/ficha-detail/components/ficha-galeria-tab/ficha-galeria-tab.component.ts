@@ -1,3 +1,4 @@
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -319,7 +320,7 @@ export class FichaGaleriaTabComponent implements OnInit {
       this.loading.set(true);
       this.erroCarga.set(false);
     }
-    this.fichaBusinessService.loadImagens(this.fichaId()).subscribe({
+    this.fichaBusinessService.loadImagens(this.fichaId()).pipe(emSilencio(silenciosa)).subscribe({
       next: (imagens) => {
         this.imagens.set(imagens);
         this.loading.set(false);

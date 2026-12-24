@@ -1,3 +1,5 @@
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
+import { debounceTime } from 'rxjs';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { EMPTY, merge } from 'rxjs';
@@ -359,6 +361,7 @@ export class JogoDetailComponent implements OnInit {
         switchMap((id) =>
           id ? merge(tempo.doJogo('participantes', id), tempo.doJogo('fichas', id), tempo.doJogo('jogo', id)) : EMPTY,
         ),
+        debounceTime(100),
         takeUntilDestroyed(),
       )
       .subscribe(() => this.carregar(true));
@@ -388,12 +391,14 @@ export class JogoDetailComponent implements OnInit {
         : forkJoin([
             this.participanteService.loadParticipantes(id),
             this.fichaService.loadFichas(id),
-          ])),
+          ]).pipe(emSilencio(silenciosa))),
+      emSilencio(silenciosa),
       finalize(() => this.carregando.set(false)),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
-      error: () => {
-        if (!silenciosa) this.erroCarga.set(true);
+      next: () => this.erroCarga.set(false),
+      error: (erro: { status?: number }) => {
+        if (!silenciosa || erro.status === 403 || erro.status === 404) this.erroCarga.set(true);
       },
     });
   }

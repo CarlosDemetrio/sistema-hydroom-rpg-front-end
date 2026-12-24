@@ -1,7 +1,7 @@
 import { HttpClient, HttpContext, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, effect, inject, untracked } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, catchError, defer, finalize, map, of, shareReplay } from 'rxjs';
+import { Observable, catchError, defer, finalize, map, of, shareReplay, switchMap } from 'rxjs';
 
 import { RegrasCalculo } from '@core/calculo/calculo-ficha';
 import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
@@ -38,9 +38,16 @@ export class RegrasJogoService {
   private readonly toast = inject(ToastService);
 
   private readonly memoria = new Map<string, Guardado>();
-  private readonly pedidos = new Map<number, Observable<void>>();
+  /** O pedido mais novo de cada pessoa e jogo: só a resposta dele vale. */
+  private readonly pedidos = new Map<string, Observable<void>>();
+  private dono?: number;
 
   constructor() {
+    effect(() => {
+      this.auth.currentUser();
+      this.auth.saiu?.();
+      untracked(() => this.conferirDono());
+    });
     inject(TempoRealService).versoesDasRegras().subscribe((evento) => {
       const jogoId = this.store.jogoId();
       if (jogoId === null || !this.auth.currentUser()) return;
@@ -52,20 +59,23 @@ export class RegrasJogoService {
   /** Usa o guardado na hora e confere depois; sem guardado, espera a primeira carga. */
   carregar(jogoId: number): Observable<void> {
     return defer(() => {
+      this.conferirDono();
       const guardado = this.ler(jogoId);
-      if (!guardado) return this.conferir(jogoId);
+      const noAr = this.pedidos.get(this.chave(jogoId));
+      if (!guardado) return noAr ?? this.conferir(jogoId);
       if (this.store.jogoId() !== jogoId) this.entregar(jogoId, guardado.dados);
-      this.conferir(jogoId).subscribe();
+      if (!noAr) this.conferir(jogoId).subscribe();
       return of(undefined);
     });
   }
 
-  /** Pergunta ao servidor se o que está aqui ainda vale. Nunca termina em erro. */
+  /**
+   * Pergunta ao servidor se o que está aqui ainda vale. Sempre pede de novo: a busca que
+   * já estava no ar pode ter saído antes da mudança. Nunca termina em erro.
+   */
   conferir(jogoId: number): Observable<void> {
     return defer(() => {
-      const emAndamento = this.pedidos.get(jogoId);
-      if (emAndamento) return emAndamento;
-
+      this.conferirDono();
       const chave = this.chave(jogoId);
       const guardado = this.ler(jogoId);
       // Sem guardado, ou com o papel trocado, pede o pacote inteiro
@@ -73,15 +83,16 @@ export class RegrasJogoService {
       if (this.store.jogoId() !== jogoId) this.store.iniciarRegras(jogoId);
       if (!guardado) this.store.setLoading(true);
 
-      const pedido = this.http
+      const vale = () => this.pedidos.get(chave) === meu && chave === this.chave(jogoId);
+      const meu: Observable<void> = this.http
         .get<PacoteRegras | null>(`${environment.apiUrl}/jogos/${jogoId}/pacote-regras`, {
           params: conhecida === null ? new HttpParams() : new HttpParams().set('conhecida', conhecida),
           context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
         })
         .pipe(
           map((pacote) => {
-            // Saiu da conta ou trocou de pessoa no meio do caminho
-            if (chave !== this.chave(jogoId)) return;
+            // Passado por um pedido mais novo, ou de outra conta
+            if (!vale()) return;
             if (pacote) {
               const { versao, papel, ...dados } = pacote;
               this.guardar(jogoId, { esquema: ESQUEMA, versao, papel, dados });
@@ -91,19 +102,38 @@ export class RegrasJogoService {
             }
           }),
           catchError((erro: HttpErrorResponse) => {
-            this.falhou(jogoId, erro, guardado);
+            if (vale()) this.falhou(jogoId, erro, guardado);
             return of(undefined);
           }),
+          // Quem esperava o antigo espera o mais novo
+          switchMap(() => {
+            const novo = this.pedidos.get(chave);
+            return novo && novo !== meu ? novo : of(undefined);
+          }),
           finalize(() => {
-            this.pedidos.delete(jogoId);
+            if (this.pedidos.get(chave) !== meu) return;
+            this.pedidos.delete(chave);
             if (this.store.jogoId() === jogoId && this.store.loading()) this.store.setLoading(false);
           }),
           // Quem pediu pode sair: a resposta ainda vale para quem vier depois
           shareReplay({ bufferSize: 1, refCount: false }),
         );
-      this.pedidos.set(jogoId, pedido);
-      return pedido;
+      this.pedidos.set(chave, meu);
+      return meu;
     });
+  }
+
+  /** Saiu ou trocou de conta: nada da anterior fica na memória nem no ConfigStore. */
+  private conferirDono(): void {
+    const id = this.auth.currentUser()?.id;
+    const trocou = id !== undefined && this.dono !== undefined && id !== this.dono;
+    if (trocou || this.auth.saiu?.()) {
+      this.store.descartarRegras();
+      this.memoria.clear();
+      this.pedidos.clear();
+      this.dono = undefined;
+    }
+    if (id !== undefined) this.dono = id;
   }
 
   /** Listas guardadas do jogo, para contar sem chamada própria. */

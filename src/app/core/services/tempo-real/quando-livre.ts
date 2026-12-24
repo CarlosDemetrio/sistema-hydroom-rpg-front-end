@@ -9,6 +9,8 @@ export interface AvisoDeFora {
 }
 
 const CONFERIR_MS = 800;
+/** Uma reconexão ou gravação chega por vários fluxos quase juntos: aplica uma vez. */
+const JUNTAR_MS = 100;
 
 /** Campo com foco ou janela aberta: a tela não muda debaixo do dedo. */
 export function ocupado(): boolean {
@@ -29,8 +31,10 @@ export function aoMudarFora<T>(
   const pendente = signal(false);
   let juntos: T[] = [];
   let relogio: ReturnType<typeof setInterval> | undefined;
+  let espera: ReturnType<typeof setTimeout> | undefined;
 
   const atualizar = () => {
+    clearTimeout(espera);
     clearInterval(relogio);
     relogio = undefined;
     pendente.set(false);
@@ -39,15 +43,23 @@ export function aoMudarFora<T>(
     if (lote.length) aplicar(lote);
   };
 
-  fonte.pipe(takeUntilDestroyed(destroy)).subscribe((valor) => {
-    juntos.push(valor);
+  const tentar = () => {
     if (!estaOcupado()) return atualizar();
     pendente.set(true);
     relogio ??= setInterval(() => {
       if (!estaOcupado()) atualizar();
     }, CONFERIR_MS);
+  };
+
+  fonte.pipe(takeUntilDestroyed(destroy)).subscribe((valor) => {
+    juntos.push(valor);
+    clearTimeout(espera);
+    espera = setTimeout(tentar, JUNTAR_MS);
   });
-  destroy.onDestroy(() => clearInterval(relogio));
+  destroy.onDestroy(() => {
+    clearInterval(relogio);
+    clearTimeout(espera);
+  });
 
   return { pendente, atualizar };
 }

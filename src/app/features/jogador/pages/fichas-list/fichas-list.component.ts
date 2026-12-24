@@ -1,3 +1,5 @@
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
+import { debounceTime, merge } from 'rxjs';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { EMPTY, switchMap } from 'rxjs';
@@ -247,7 +249,11 @@ export class FichasListComponent {
   constructor() {
     const tempo = inject(TempoRealService);
     toObservable(this.currentGameService.currentGameId)
-      .pipe(switchMap((id) => (id ? tempo.doJogo('fichas', id) : EMPTY)), takeUntilDestroyed())
+      .pipe(
+        switchMap((id) => (id ? merge(tempo.doJogo('fichas', id), tempo.doJogo('participantes', id)) : EMPTY)),
+        debounceTime(100),
+        takeUntilDestroyed(),
+      )
       .subscribe(() => this.recarregar(true));
     effect(() => {
       this.currentGameService.currentGameId();
@@ -269,15 +275,18 @@ export class FichasListComponent {
     }
     this.carga = this.fichaService
       .loadFichas(gameId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(emSilencio(silenciosa), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           this.carregando.set(false);
           this.erro.set(false);
         },
         // O aviso sai pelo interceptor; a tela mostra o estado
-        error: () => {
-          const calado = silenciosa && !this.carregando();
+        error: (erro: { status?: number }) => {
+          // Perdeu o acesso: a lista na tela não é mais da pessoa
+          const semAcesso = erro.status === 403 || erro.status === 404;
+          if (semAcesso) this.fichaService.esquecerFichas();
+          const calado = silenciosa && !semAcesso && !this.carregando();
           this.carregando.set(false);
           if (!calado) this.erro.set(true);
         },
