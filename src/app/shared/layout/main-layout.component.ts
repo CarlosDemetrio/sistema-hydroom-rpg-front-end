@@ -17,7 +17,7 @@ import { SidebarComponent } from '@shared/layout/sidebar.component';
   imports: [RouterOutlet, HeaderComponent, SidebarComponent, DrawerModule],
   template: `
     <div class="flex flex-column surface-ground" style="min-height: 100dvh">
-      <app-header (menuToggle)="menuAberto.set(true)"></app-header>
+      <app-header (menuToggle)="abrirMenu()"></app-header>
 
       <p-drawer
         [visible]="menuAberto()"
@@ -27,7 +27,10 @@ import { SidebarComponent } from '@shared/layout/sidebar.component';
         header="Menu"
         styleClass="lg:hidden"
       >
-        <app-sidebar></app-sidebar>
+        <!-- Nasce no primeiro toque, para não repetir as buscas do menu lateral -->
+        @if (menuUsado()) {
+          <app-sidebar></app-sidebar>
+        }
       </p-drawer>
 
       <div class="flex flex-1">
@@ -44,6 +47,7 @@ import { SidebarComponent } from '@shared/layout/sidebar.component';
 })
 export class MainLayoutComponent {
   protected readonly menuAberto = signal(false);
+  protected readonly menuUsado = signal(false);
 
   constructor() {
     // NavigationSkipped: tocar no item da tela em que já se está também fecha.
@@ -51,5 +55,10 @@ export class MainLayoutComponent {
       filter(e => e instanceof NavigationEnd || e instanceof NavigationSkipped),
       takeUntilDestroyed(),
     ).subscribe(() => this.menuAberto.set(false));
+  }
+
+  protected abrirMenu(): void {
+    this.menuUsado.set(true);
+    this.menuAberto.set(true);
   }
 }
