@@ -124,31 +124,29 @@ const SECOES_DO_DIARIO = [
         }
       </div>
     } @else if (ficha() && resumo()) {
-      <div [class.ficha-header-sticky]="!tela.celular()">
-        <app-ficha-header
-          [ficha]="ficha()!"
-          [resumo]="resumo()!"
-          [mostrarVida]="abaAtiva() !== 'sessao' && !somenteResumo()"
-          [podeEditar]="podeEditar()"
-          [podeDeletar]="podeDeletar()"
-          [podeDuplicar]="podeDuplicar()"
-          [mostrarBotaoVisibilidade]="mostrarPainelNpc()"
-          [podeResetar]="podeResetar()"
-          [podeConcederXp]="isMestre()"
-          [podeMarcar]="podeMarcar()"
-          [resetando]="resetando()"
-          [animandoLevelUp]="fichaHeaderAnimando()"
-          (voltarClick)="voltar()"
-          (vidaClick)="onTabChange('sessao')"
-          (editarClick)="irParaEdicao()"
-          (deletarClick)="abrirConfirmacaoDeletar()"
-          (duplicarClick)="showDuplicarDialog.set(true)"
-          (visibilidadeClick)="drawerVisibilidadeAberto.set(true)"
-          (resetarClick)="abrirConfirmacaoReset()"
-          (concederXpClick)="dialogXpVisivel.set(true)"
-          (marcarClick)="abrirConfirmacaoStatus($event)"
-        />
-      </div>
+      <app-ficha-header
+        [ficha]="ficha()!"
+        [resumo]="resumo()!"
+        [mostrarVida]="abaAtiva() !== 'sessao' && !somenteResumo()"
+        [podeEditar]="podeEditar()"
+        [podeDeletar]="podeDeletar()"
+        [podeDuplicar]="podeDuplicar()"
+        [mostrarBotaoVisibilidade]="mostrarPainelNpc()"
+        [podeResetar]="podeResetar()"
+        [podeConcederXp]="isMestre()"
+        [podeMarcar]="podeMarcar()"
+        [resetando]="resetando()"
+        [animandoLevelUp]="fichaHeaderAnimando()"
+        (voltarClick)="voltar()"
+        (vidaClick)="onTabChange('sessao')"
+        (editarClick)="irParaEdicao()"
+        (deletarClick)="abrirConfirmacaoDeletar()"
+        (duplicarClick)="showDuplicarDialog.set(true)"
+        (visibilidadeClick)="drawerVisibilidadeAberto.set(true)"
+        (resetarClick)="abrirConfirmacaoReset()"
+        (concederXpClick)="dialogXpVisivel.set(true)"
+        (marcarClick)="abrirConfirmacaoStatus($event)"
+      />
 
       <div class="corpo" [class.corpo--com-painel]="mostrarPainelNpc()">
         <div class="min-w-0">
@@ -451,21 +449,6 @@ const SECOES_DO_DIARIO = [
   styles: [`
     :host {
       display: block;
-    }
-
-    .ficha-header-sticky {
-      position: sticky;
-      top: 0;
-      z-index: 100;
-      /* a beira de escamas é vazada: sem fundo o conteúdo apareceria por trás */
-      background: var(--app-bg-solid);
-    }
-
-    /* celular deitado: nada preso, senão o topo cobre a Sessão */
-    @media (max-height: 500px) {
-      .ficha-header-sticky {
-        position: static;
-      }
     }
 
     .corpo {
