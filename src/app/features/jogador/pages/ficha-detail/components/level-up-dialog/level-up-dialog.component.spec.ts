@@ -1,646 +1,358 @@
-/**
- * LevelUpDialogComponent — Spec
- *
- * Smart component: injeta FichasApiService, ToastService, ConfirmationService e ConfigStore.
- *
- * NOTA JIT (Armadilha 2 — overrideTemplate):
- * LevelUpDialogComponent importa LevelUpAtributosStepComponent e LevelUpAptidoesStepComponent.
- * Em JIT, componentes importados são compilados e os bindings validados mesmo com
- * NO_ERRORS_SCHEMA. Solução: usar overrideTemplate para substituir o template
- * por um stub mínimo que não instancia sub-componentes.
- *
- * Cenários cobertos:
- * 1. Renderiza sem erros (smoke test)
- * 2. Inicia no step 0
- * 3. pontosAtributoPendentes calculado corretamente (vazio / parcial / total)
- * 4. tentarFechar — emite fechado diretamente quando pendentes = 0
- * 5. tentarFechar — abre confirmação quando pendentes > 0
- * 6. salvarAtributos — avança para step 1 sem HTTP quando distribuição vazia
- * 7. salvarAtributos — chama atualizarAtributos e emite distribuicaoSalva
- * 8. salvarAtributos — monta DTO com nivel incrementado corretamente
- * 9. salvarAtributos — mantém nivel original para atributos sem pontos distribuídos
- * 10. salvarAtributos — toast de erro e step 0 quando HTTP falha
- * 11. Step 2 (aptidões) renderiza quando stepAtivo é 1 (verificado via stub)
- * 12. salvarAptidoes — avança para step 2 sem HTTP quando distribuição está vazia
- */
-
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { render } from '@testing-library/angular';
-import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
-import { of, throwError } from 'rxjs';
-import { vi, describe, it, expect, afterEach } from 'vitest';
-import { MessageService, ConfirmationService } from 'primeng/api';
+import { fireEvent, render, screen } from '@testing-library/angular';
+import { Confirmation, ConfirmationService, MessageService } from 'primeng/api';
+import { of, Subject, throwError } from 'rxjs';
+import { vi } from 'vitest';
 
 import { LevelUpDialogComponent } from './level-up-dialog.component';
+import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { DistribuidorPontosComponent } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
+import {
+  registrarInputs,
+  registrarOutputs,
+  setInput,
+} from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ToastService } from '@services/toast.service';
-import { ConfigStore } from '@core/stores/config.store';
-import { FichaAtributoResponse, FichaAptidaoResponse } from '@core/models/ficha.model';
-import { AptidaoConfig } from '@core/models/aptidao-config.model';
 
-// ============================================================
-// Helper JIT (Armadilha 1 — input.required())
-// ============================================================
+registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
+registrarOutputs(EmptyStateComponent, ['action']);
+registrarInputs(DistribuidorPontosComponent, ['itens', 'restantes', 'teto', 'semLimite']);
+registrarOutputs(DistribuidorPontosComponent, ['mudou']);
 
-function setSignalInput<T>(component: unknown, inputName: string, value: T): void {
-  const signalFn = (component as Record<string, unknown>)[inputName];
-  if (signalFn && (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol]) {
-    const node = (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol] as {
-      applyValueToInputSignal: (node: unknown, v: T) => void;
-    };
-    node.applyValueToInputSignal(node, value);
-  }
+@Component({ selector: 'app-step-vantagens', standalone: true, template: 'passo de vantagens' })
+class VantagensFalsas {
+  fichaId = input<number>();
+  jogoId = input<number>();
+  pontosDisponiveis = input<number>();
+  pontosAtualizados = output<number>();
+  comprando = output<boolean>();
+}
+registrarInputs(VantagensFalsas, ['fichaId', 'jogoId', 'pontosDisponiveis']);
+registrarOutputs(VantagensFalsas, ['pontosAtualizados', 'comprando']);
+
+interface Cenario {
+  atributos?: { base: number; nivel: number; outros?: number }[];
+  pontos?: [number, number, number];
+  teto?: number;
+  niveis?: unknown[];
+  erroAoSalvar?: boolean;
+  npc?: boolean;
+  semTipos?: boolean;
 }
 
-// ============================================================
-// Template stub (Armadilha 2 — overrideTemplate)
-// Substitui o template real por um stub mínimo sem sub-componentes.
-// Isso isola o componente de seus filhos e evita NG0303 em JIT.
-// O stub expõe stepAtivo para verificar navegação entre steps.
-// ============================================================
-
-const STUB_TEMPLATE = `<div data-testid="level-up-dialog-stub">
-  <span data-testid="nivel">{{ nivelNovo() }}</span>
-  <span data-testid="nome">{{ fichaNome() }}</span>
-  <span data-testid="step-ativo">{{ stepAtivo() }}</span>
-</div>`;
-
-// ============================================================
-// Dados de teste
-// ============================================================
-
-const configAptidoesMock: AptidaoConfig[] = [
-  {
-    id: 20,
-    jogoId: 1,
-    tipoAptidaoId: 1,
-    tipoAptidaoNome: 'Físico',
-    nome: 'Atletismo',
-    descricao: null,
-    ordemExibicao: 1,
-    dataCriacao: '2025-01-01T00:00:00',
-    dataUltimaAtualizacao: '2025-01-01T00:00:00',
-  },
-];
-
-const atributosMock: FichaAtributoResponse[] = [
-  {
-    id: 1,
-    atributoConfigId: 10,
-    atributoNome: 'Força',
-    atributoAbreviacao: 'FOR',
-    base: 5,
-    nivel: 2,
+async function montar(cenario: Cenario = {}) {
+  const [atributo, aptidao, vantagem] = cenario.pontos ?? [3, 0, 0];
+  const base = cenario.atributos ?? [{ base: 6, nivel: 3 }];
+  const siglas = ['VIG', 'SAB', 'FOR'];
+  const atributos = base.map((a, i) => ({
+    fichaAtributoId: i + 1,
+    atributoConfigId: 10 + i,
+    nome: `Atributo ${i + 1}`,
+    abreviacao: siglas[i],
     outros: 0,
-    total: 7,
-    impeto: 3,
-  },
-  {
-    id: 2,
-    atributoConfigId: 11,
-    atributoNome: 'Agilidade',
-    atributoAbreviacao: 'AGI',
-    base: 4,
-    nivel: 1,
-    outros: 0,
-    total: 5,
-    impeto: 2,
-  },
-];
-
-const aptidoesMock: FichaAptidaoResponse[] = [
-  {
-    id: 1,
-    aptidaoConfigId: 20,
-    aptidaoNome: 'Atletismo',
-    base: 3,
-    sorte: 0,
-    classe: 0,
-    total: 3,
-  },
-];
-
-const atributosAtualizadosMock: FichaAtributoResponse[] = atributosMock.map((a) => ({
-  ...a,
-  nivel: a.nivel + 1,
-}));
-
-// ============================================================
-// Mock factories
-// ============================================================
-
-function criarFichasApiMock(overrides: Record<string, unknown> = {}) {
-  return {
-    atualizarAtributos: vi.fn().mockReturnValue(of(atributosAtualizadosMock)),
-    atualizarAptidoes: vi.fn().mockReturnValue(of(aptidoesMock)),
-    ...overrides,
+    ...a,
+    total: a.base + a.nivel + (a.outros ?? 0),
+    impeto: 0,
+  }));
+  const resumo = {
+    pontosAtributoDisponiveis: atributo,
+    pontosAptidaoDisponiveis: aptidao,
+    pontosVantagemDisponiveis: vantagem,
   };
-}
-
-function criarConfigStoreMock() {
-  return {
-    aptidoes: vi.fn().mockReturnValue(configAptidoesMock),
-    atributos: vi.fn().mockReturnValue([]),
+  const erro = () => throwError(() => new Error('falhou'));
+  const fichasApi = {
+    getFicha: vi.fn(() =>
+      of({ id: 42, jogoId: 7, nome: 'Aria', nivel: 2, isNpc: cenario.npc ?? false, status: 'ATIVA' }),
+    ),
+    getFichaResumo: vi.fn(() => of(resumo)),
+    previewFicha: vi.fn(() =>
+      of({
+        fichaId: 42,
+        nivel: 2,
+        xp: 0,
+        atributos,
+        bonus: [],
+        vida: { vt: 0, outros: 0, vidaTotal: 16, membros: [] },
+        essencia: { vantagens: 0, outros: 0, total: 4 },
+        ameaca: { itens: 0, titulos: 0, renascimentos: 0, outros: 0, total: 0 },
+      }),
+    ),
+    getAptidoes: vi.fn(() =>
+      of([{ id: 5, aptidaoConfigId: 20, aptidaoNome: 'Atletismo', base: 1, sorte: 2, classe: 3, total: 6 }]),
+    ),
+    atualizarAtributos: vi.fn(() => (cenario.erroAoSalvar ? erro() : of([]))),
+    atualizarAptidoes: vi.fn(() => of([])),
   };
-}
-
-function criarToastMock() {
-  return {
-    error: vi.fn(),
-    success: vi.fn(),
-    warning: vi.fn(),
-    info: vi.fn(),
+  const configApi = {
+    listNiveis: vi.fn(() => of(cenario.niveis ?? [{ nivel: 2, limitadorAtributo: cenario.teto ?? 50 }])),
+    listAtributos: vi.fn(() => of([{ id: 10, abreviacao: 'VIG', formulaImpeto: null }])),
+    listAptidoes: vi.fn(() => of(cenario.semTipos ? [] : [{ id: 20, tipoAptidaoNome: 'Físico' }])),
+    listBonus: vi.fn(() => of([])),
+    listMembrosCorpo: vi.fn(() => of([])),
   };
-}
+  const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
 
-function criarConfirmationServiceMock() {
-  return {
-    confirm: vi.fn(),
-    close: vi.fn(),
-    requireConfirmation$: { asObservable: vi.fn().mockReturnValue(of()) },
-  };
-}
-
-// ============================================================
-// Helper de render (JIT-safe + overrideTemplate)
-// ============================================================
-
-type RenderOptions = {
-  fichaId?: number;
-  nivelNovo?: number;
-  fichaNome?: string;
-  limitadorAtributo?: number;
-  pontosAtributoDisponiveis?: number;
-  pontosAptidaoDisponiveis?: number;
-  pontosVantagemDisponiveis?: number;
-  atributos?: FichaAtributoResponse[];
-  aptidoes?: FichaAptidaoResponse[];
-  fichasApiOverride?: Record<string, unknown>;
-};
-
-async function renderComponent(opts: RenderOptions = {}) {
-  const {
-    fichaId = 1,
-    nivelNovo = 4,
-    fichaNome = 'Aldric',
-    limitadorAtributo = 20,
-    pontosAtributoDisponiveis = 3,
-    pontosAptidaoDisponiveis = 2,
-    pontosVantagemDisponiveis = 1,
-    atributos = atributosMock,
-    aptidoes = aptidoesMock,
-    fichasApiOverride = {},
-  } = opts;
-
-  const fichasApi = criarFichasApiMock(fichasApiOverride);
-  const toastService = criarToastMock();
-  const confirmationService = criarConfirmationServiceMock();
-  const configStore = criarConfigStoreMock();
-
-  const result = await render(LevelUpDialogComponent, {
-    schemas: [NO_ERRORS_SCHEMA],
+  TestBed.overrideComponent(LevelUpDialogComponent, {
+    remove: { imports: [StepVantagensComponent] },
+    add: { imports: [VantagensFalsas] },
+  });
+  const { fixture } = await render(LevelUpDialogComponent, {
     detectChangesOnRender: false,
     providers: [
-      MessageService,
       { provide: FichasApiService, useValue: fichasApi },
-      { provide: ToastService, useValue: toastService },
-      { provide: ConfirmationService, useValue: confirmationService },
-      { provide: ConfigStore, useValue: configStore },
+      { provide: ConfigApiService, useValue: configApi },
+      { provide: ToastService, useValue: toast },
+      { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn() } },
     ],
-    // Armadilha 2: overrideTemplate para evitar NG0303 com sub-componentes importados.
-    // Armadilha extra: o componente tem providers: [ConfirmationService] local → overrideProvider
-    // substitui essa instância pelo mock no nível do componente.
-    configureTestBed: (tb) => {
-      tb.overrideTemplate(LevelUpDialogComponent, STUB_TEMPLATE);
-      tb.overrideProvider(ConfirmationService, { useValue: confirmationService });
-      tb.overrideProvider(ConfigStore, { useValue: configStore });
-    },
+  });
+  const comp = fixture.componentInstance;
+  const fechado = vi.fn();
+  const salva = vi.fn();
+  comp.fechado.subscribe(fechado);
+  comp.distribuicaoSalva.subscribe(salva);
+  setInput(comp, 'fichaId', 42);
+
+  const atualizar = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  await atualizar();
+
+  const confirmacoes: Confirmation[] = [];
+  const confirmacao = fixture.debugElement.injector.get(ConfirmationService);
+  vi.spyOn(confirmacao, 'confirm').mockImplementation((c) => {
+    confirmacoes.push(c);
+    return confirmacao;
   });
 
-  const component = result.fixture.componentInstance;
-
-  setSignalInput(component, 'fichaId', fichaId);
-  setSignalInput(component, 'nivelNovo', nivelNovo);
-  setSignalInput(component, 'fichaNome', fichaNome);
-  setSignalInput(component, 'limitadorAtributo', limitadorAtributo);
-  setSignalInput(component, 'pontosAtributoDisponiveis', pontosAtributoDisponiveis);
-  setSignalInput(component, 'pontosAptidaoDisponiveis', pontosAptidaoDisponiveis);
-  setSignalInput(component, 'pontosVantagemDisponiveis', pontosVantagemDisponiveis);
-  setSignalInput(component, 'atributos', atributos);
-  setSignalInput(component, 'aptidoes', aptidoes);
-
-  result.fixture.detectChanges();
-  await result.fixture.whenStable();
-
-  return { ...result, component, fichasApi, toastService, confirmationService, configStore };
+  const clicar = async (nome: string | RegExp) => {
+    fireEvent.click(screen.getByRole('button', { name: nome }));
+    await atualizar();
+  };
+  return { fixture, fichasApi, toast, fechado, salva, confirmacoes, clicar, atualizar };
 }
 
-// Cast para acessar membros protegidos nos testes
-type InternalComponent = {
-  stepAtivo: { (): number; set: (v: number) => void };
-  salvando: () => boolean;
-  distribuicaoAtributos: { set: (v: Record<string, number>) => void };
-  distribuicaoAptidoes: { set: (v: Record<number, number>) => void };
-  pontosAtributoPendentes: () => number;
-  pontosAptidaoPendentes: () => number;
-  salvarAtributos: () => void;
-  salvarAptidoes: () => void;
-  tentarFechar: () => void;
-  fechar: () => void;
-  irParaVantagens: () => void;
-  fecharDialog: () => void;
-};
-
-// ============================================================
-// Testes
-// ============================================================
+const botao = (nome: string | RegExp) => screen.getByRole('button', { name: nome }) as HTMLButtonElement;
 
 describe('LevelUpDialogComponent', () => {
-
-  afterEach(() => {
-    TestBed.resetTestingModule();
+  it('carrega sozinho e mostra nome, nível e saldo', async () => {
+    await montar();
+    expect(screen.getByText('Aria chegou ao nível 2')).toBeTruthy();
+    expect(screen.getByText('Atributos (3)')).toBeTruthy();
+    expect(screen.getByText('era 9')).toBeTruthy();
   });
 
-  // ----------------------------------------------------------
-  // 1–2. Renderização inicial
-  // ----------------------------------------------------------
-
-  describe('renderização inicial', () => {
-    it('deve renderizar sem erros com o nível e nome corretos no stub', async () => {
-      const { getByTestId } = await renderComponent({ fichaNome: 'Aldric', nivelNovo: 4 });
-
-      expect(getByTestId('nivel').textContent?.trim()).toBe('4');
-      expect(getByTestId('nome').textContent?.trim()).toBe('Aldric');
-    });
-
-    it('deve iniciar no step 0', async () => {
-      const { component } = await renderComponent();
-      const comp = component as unknown as InternalComponent;
-      expect(comp.stepAtivo()).toBe(0);
-    });
+  it('teto 10, base 6, nível 3: aceita 1 ponto e trava', async () => {
+    const { clicar } = await montar({ teto: 10 });
+    await clicar('Aumentar Atributo 1');
+    expect(botao('Aumentar Atributo 1').disabled).toBe(true);
+    expect(screen.getByText('Atributos (2)')).toBeTruthy();
   });
 
-  // ----------------------------------------------------------
-  // 3. pontosAtributoPendentes
-  // ----------------------------------------------------------
-
-  describe('pontosAtributoPendentes computed', () => {
-    it('deve retornar total de pontos disponíveis quando distribuição está vazia', async () => {
-      const { component } = await renderComponent({ pontosAtributoDisponiveis: 3 });
-      const comp = component as unknown as InternalComponent;
-      expect(comp.pontosAtributoPendentes()).toBe(3);
+  it('grava só id, base e nivel do que mudou', async () => {
+    const { clicar, fichasApi, salva, fechado } = await montar({
+      atributos: [
+        { base: 6, nivel: 3, outros: -3 },
+        { base: 2, nivel: 0 },
+      ],
     });
-
-    it('deve retornar 0 quando todos os pontos foram distribuídos', async () => {
-      const { component } = await renderComponent({ pontosAtributoDisponiveis: 2 });
-      const comp = component as unknown as InternalComponent;
-
-      comp.distribuicaoAtributos.set({ FOR: 1, AGI: 1 });
-
-      expect(comp.pontosAtributoPendentes()).toBe(0);
-    });
-
-    it('deve retornar 0 quando pontosAtributoDisponiveis = 0', async () => {
-      const { component } = await renderComponent({ pontosAtributoDisponiveis: 0 });
-      const comp = component as unknown as InternalComponent;
-      expect(comp.pontosAtributoPendentes()).toBe(0);
-    });
-
-    it('deve retornar 1 quando apenas 1 de 2 pontos foi distribuído', async () => {
-      const { component } = await renderComponent({ pontosAtributoDisponiveis: 2 });
-      const comp = component as unknown as InternalComponent;
-
-      comp.distribuicaoAtributos.set({ FOR: 1 });
-
-      expect(comp.pontosAtributoPendentes()).toBe(1);
-    });
+    await clicar('Aumentar Atributo 1');
+    await clicar('Concluir');
+    expect(fichasApi.atualizarAtributos).toHaveBeenCalledWith(42, [{ atributoConfigId: 10, base: 6, nivel: 4 }]);
+    expect(salva).toHaveBeenCalled();
+    expect(fechado).toHaveBeenCalled();
   });
 
-  // ----------------------------------------------------------
-  // 4. Fechar sem pontos pendentes
-  // ----------------------------------------------------------
-
-  describe('tentarFechar — sem pontos pendentes', () => {
-    it('deve emitir fechado diretamente quando ambos os pontos (atributo e aptidão) são zero', async () => {
-      const { component, confirmationService } = await renderComponent({
-        pontosAtributoDisponiveis: 0,
-        pontosAptidaoDisponiveis: 0,
-      });
-      const comp = component as unknown as InternalComponent;
-      const fechadoSpy = vi.fn();
-      component.fechado.subscribe(fechadoSpy);
-
-      comp.tentarFechar();
-
-      expect(fechadoSpy).toHaveBeenCalledTimes(1);
-      expect(confirmationService.confirm).not.toHaveBeenCalled();
-    });
-
-    it('deve emitir fechado quando todos os pontos de atributo e aptidão foram distribuídos', async () => {
-      const { component, confirmationService } = await renderComponent({
-        pontosAtributoDisponiveis: 1,
-        pontosAptidaoDisponiveis: 1,
-      });
-      const comp = component as unknown as InternalComponent;
-      const fechadoSpy = vi.fn();
-      component.fechado.subscribe(fechadoSpy);
-
-      comp.distribuicaoAtributos.set({ FOR: 1 });
-      comp.distribuicaoAptidoes.set({ 20: 1 });
-
-      comp.tentarFechar();
-
-      expect(fechadoSpy).toHaveBeenCalledTimes(1);
-      expect(confirmationService.confirm).not.toHaveBeenCalled();
-    });
+  it('avança para aptidões e grava só id e base', async () => {
+    // Sem tipos a lista é plana: o acordeão não abre no jsdom
+    const { clicar, fichasApi } = await montar({ pontos: [3, 2, 0], semTipos: true });
+    await clicar('Salvar e avançar');
+    expect(fichasApi.atualizarAtributos).not.toHaveBeenCalled();
+    await clicar('Aumentar Atletismo');
+    await clicar('Concluir');
+    expect(fichasApi.atualizarAptidoes).toHaveBeenCalledWith(42, [{ aptidaoConfigId: 20, base: 2 }]);
   });
 
-  // ----------------------------------------------------------
-  // 5. Fechar com pontos pendentes → abre confirmação
-  // ----------------------------------------------------------
-
-  describe('tentarFechar — com pontos pendentes', () => {
-    it('deve abrir confirmação quando há pontos disponíveis não distribuídos', async () => {
-      const { component, confirmationService } = await renderComponent({
-        pontosAtributoDisponiveis: 3,
-      });
-      const comp = component as unknown as InternalComponent;
-
-      comp.tentarFechar();
-
-      expect(confirmationService.confirm).toHaveBeenCalledTimes(1);
-      const callArg = (confirmationService.confirm as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
-        header: string;
-        message: string;
-        acceptLabel: string;
-      };
-      expect(callArg.header).toBe('Pontos não distribuídos');
-      expect(callArg.acceptLabel).toBe('Sim, fechar');
-      expect(callArg.message).toContain('pontos para distribuir');
-    });
-
-    it('deve abrir confirmação quando há pontos parcialmente distribuídos', async () => {
-      const { component, confirmationService } = await renderComponent({
-        pontosAtributoDisponiveis: 3,
-      });
-      const comp = component as unknown as InternalComponent;
-
-      comp.distribuicaoAtributos.set({ FOR: 1 });
-
-      comp.tentarFechar();
-
-      expect(confirmationService.confirm).toHaveBeenCalledTimes(1);
-    });
+  it('só mostra os passos com pontos, numerados a partir de 1', async () => {
+    await montar({ pontos: [0, 2, 1] });
+    expect(screen.queryByText(/^Atributos/)).toBeNull();
+    expect(screen.getByText('Aptidões (2)')).toBeTruthy();
+    expect(screen.getByText('Vantagens (1)')).toBeTruthy();
+    expect(document.querySelector('.p-step-number')?.textContent?.trim()).toBe('1');
   });
 
-  // ----------------------------------------------------------
-  // 6. salvarAtributos — sem distribuição
-  // ----------------------------------------------------------
-
-  describe('salvarAtributos — sem distribuição', () => {
-    it('deve avançar para step 1 sem chamar HTTP quando distribuição está vazia', async () => {
-      const { component, fichasApi } = await renderComponent();
-      const comp = component as unknown as InternalComponent;
-
-      comp.salvarAtributos();
-
-      expect(fichasApi.atualizarAtributos).not.toHaveBeenCalled();
-      expect(comp.stepAtivo()).toBe(1);
-    });
+  it('erro ao salvar mantém o passo e os valores', async () => {
+    const { clicar, salva, fechado } = await montar({ erroAoSalvar: true, teto: 10 });
+    await clicar('Aumentar Atributo 1');
+    await clicar('Concluir');
+    expect(botao('Tentar novamente').disabled).toBe(false);
+    expect(screen.getByText('Atributos (2)')).toBeTruthy();
+    expect(salva).not.toHaveBeenCalled();
+    expect(fechado).not.toHaveBeenCalled();
   });
 
-  // ----------------------------------------------------------
-  // 7. salvarAtributos — com distribuição (sucesso)
-  // ----------------------------------------------------------
-
-  describe('salvarAtributos — com distribuição', () => {
-    it('deve chamar atualizarAtributos, emitir distribuicaoSalva e avançar para step 1', async () => {
-      const { component, fichasApi } = await renderComponent({
-        fichaId: 42,
-        pontosAtributoDisponiveis: 2,
-      });
-      const comp = component as unknown as InternalComponent;
-      const distribuicaoSalvaSpy = vi.fn();
-      component.distribuicaoSalva.subscribe(distribuicaoSalvaSpy);
-
-      comp.distribuicaoAtributos.set({ FOR: 1 });
-
-      comp.salvarAtributos();
-
-      expect(fichasApi.atualizarAtributos).toHaveBeenCalledWith(42, expect.any(Array));
-      expect(distribuicaoSalvaSpy).toHaveBeenCalledTimes(1);
-      expect(comp.stepAtivo()).toBe(1);
-      expect(comp.salvando()).toBe(false);
-    });
-
-    // ----------------------------------------------------------
-    // 8. DTO com nivel incrementado
-    // ----------------------------------------------------------
-
-    it('deve montar o DTO com nivel incrementado corretamente para cada atributo distribuído', async () => {
-      const atributoUnico: FichaAtributoResponse[] = [
-        {
-          id: 1,
-          atributoConfigId: 10,
-          atributoNome: 'Força',
-          atributoAbreviacao: 'FOR',
-          base: 5,
-          nivel: 2,
-          outros: 1,
-          total: 8,
-          impeto: 3,
-        },
-      ];
-
-      const { component, fichasApi } = await renderComponent({
-        fichaId: 1,
-        atributos: atributoUnico,
-      });
-      const comp = component as unknown as InternalComponent;
-
-      comp.distribuicaoAtributos.set({ FOR: 2 });
-
-      comp.salvarAtributos();
-
-      const dto = (fichasApi.atualizarAtributos as ReturnType<typeof vi.fn>).mock.calls[0][1];
-      expect(dto).toEqual([
-        { atributoConfigId: 10, base: 5, nivel: 4, outros: 1 },
-      ]);
-    });
-
-    // ----------------------------------------------------------
-    // 9. nivel original preservado para atributos sem distribuição
-    // ----------------------------------------------------------
-
-    it('deve manter nivel original para atributos sem pontos distribuídos', async () => {
-      const { component, fichasApi } = await renderComponent({
-        fichaId: 1,
-        atributos: atributosMock,
-      });
-      const comp = component as unknown as InternalComponent;
-
-      // Distribui ponto apenas em FOR
-      comp.distribuicaoAtributos.set({ FOR: 1 });
-
-      comp.salvarAtributos();
-
-      const dto = (fichasApi.atualizarAtributos as ReturnType<typeof vi.fn>).mock.calls[0][1] as {
-        atributoConfigId: number;
-        nivel: number;
-      }[];
-      const agiDto = dto.find((d) => d.atributoConfigId === 11);
-      // AGI: nivel original = 1, sem adição → nivel = 1
-      expect(agiDto?.nivel).toBe(1);
-    });
+  it('saldo negativo: avisa e só deixa diminuir', async () => {
+    const { clicar, fichasApi } = await montar({ pontos: [-2, 0, 0] });
+    expect(screen.getByText('Você distribuiu 2 pontos a mais.')).toBeTruthy();
+    expect(botao('Aumentar Atributo 1').disabled).toBe(true);
+    await clicar('Diminuir Atributo 1');
+    await clicar('Diminuir Atributo 1');
+    await clicar('Diminuir Atributo 1');
+    await clicar('Diminuir Atributo 1');
+    await clicar('Concluir');
+    expect(fichasApi.atualizarAtributos).toHaveBeenCalledWith(42, [{ atributoConfigId: 10, base: 5, nivel: 0 }]);
   });
 
-  // ----------------------------------------------------------
-  // 10. salvarAtributos — erro HTTP
-  // ----------------------------------------------------------
-
-  describe('salvarAtributos — erro HTTP', () => {
-    it('deve exibir toast de erro, manter step 0 e salvando=false quando HTTP falha', async () => {
-      const { component, fichasApi, toastService } = await renderComponent({
-        fichasApiOverride: {
-          atualizarAtributos: vi.fn().mockReturnValue(
-            throwError(() => new Error('500 Internal Server Error'))
-          ),
-        },
-      });
-      const comp = component as unknown as InternalComponent;
-
-      comp.distribuicaoAtributos.set({ FOR: 1 });
-
-      comp.salvarAtributos();
-
-      expect(fichasApi.atualizarAtributos).toHaveBeenCalledTimes(1);
-      expect(toastService.error).toHaveBeenCalledWith(
-        'Erro ao salvar atributos. Tente novamente.'
-      );
-      expect(comp.stepAtivo()).toBe(0);
-      expect(comp.salvando()).toBe(false);
-    });
+  it('"Depois" sem mudança fecha sem perguntar e avisa que os pontos ficam', async () => {
+    const { clicar, fechado, toast, confirmacoes } = await montar();
+    await clicar('Depois');
+    expect(confirmacoes).toHaveLength(0);
+    expect(toast.info).toHaveBeenCalledWith('Os pontos ficam guardados. Você distribui quando quiser.');
+    expect(fechado).toHaveBeenCalled();
   });
 
-  // ----------------------------------------------------------
-  // 11. Step 2 (aptidões) renderiza quando stepAtivo é 1
-  // ----------------------------------------------------------
-
-  describe('step 2 — aptidões', () => {
-    it('deve refletir stepAtivo = 1 quando setado diretamente', async () => {
-      const { component } = await renderComponent();
-      const comp = component as unknown as InternalComponent;
-
-      comp.stepAtivo.set(1);
-
-      expect(comp.stepAtivo()).toBe(1);
-    });
-
-    // ----------------------------------------------------------
-    // 12. salvarAptidoes — sem distribuição
-    // ----------------------------------------------------------
-
-    it('deve avançar para step 2 sem chamar HTTP quando distribuição de aptidões está vazia', async () => {
-      const { component, fichasApi } = await renderComponent();
-      const comp = component as unknown as InternalComponent;
-
-      // Garante que está no step 1 antes de chamar salvarAptidoes
-      comp.stepAtivo.set(1);
-
-      comp.salvarAptidoes();
-
-      expect(fichasApi.atualizarAptidoes).not.toHaveBeenCalled();
-      expect(comp.stepAtivo()).toBe(2);
-    });
-
-    it('deve chamar atualizarAptidoes, emitir distribuicaoSalva e avançar para step 2', async () => {
-      const { component, fichasApi } = await renderComponent({
-        fichaId: 42,
-        pontosAptidaoDisponiveis: 2,
-      });
-      const comp = component as unknown as InternalComponent;
-      const distribuicaoSalvaSpy = vi.fn();
-      component.distribuicaoSalva.subscribe(distribuicaoSalvaSpy);
-
-      comp.stepAtivo.set(1);
-      comp.distribuicaoAptidoes.set({ 20: 1 });
-
-      comp.salvarAptidoes();
-
-      expect(fichasApi.atualizarAptidoes).toHaveBeenCalledWith(42, expect.any(Array));
-      expect(distribuicaoSalvaSpy).toHaveBeenCalledTimes(1);
-      expect(comp.stepAtivo()).toBe(2);
-      expect(comp.salvando()).toBe(false);
-    });
-
-    it('deve exibir toast de erro e manter step 1 quando HTTP de aptidões falha', async () => {
-      const { component, toastService } = await renderComponent({
-        fichasApiOverride: {
-          atualizarAptidoes: vi.fn().mockReturnValue(
-            throwError(() => new Error('500 Internal Server Error'))
-          ),
-        },
-      });
-      const comp = component as unknown as InternalComponent;
-
-      comp.stepAtivo.set(1);
-      comp.distribuicaoAptidoes.set({ 20: 1 });
-
-      comp.salvarAptidoes();
-
-      expect(toastService.error).toHaveBeenCalledWith(
-        'Erro ao salvar aptidões. Tente novamente.'
-      );
-      expect(comp.stepAtivo()).toBe(1);
-      expect(comp.salvando()).toBe(false);
-    });
-
-    it('tentarFechar deve abrir confirmação quando há pontos de aptidão pendentes', async () => {
-      const { component, confirmationService } = await renderComponent({
-        pontosAtributoDisponiveis: 0,
-        pontosAptidaoDisponiveis: 2,
-      });
-      const comp = component as unknown as InternalComponent;
-
-      // Sem distribuição de aptidões → pontosAptidaoPendentes = 2
-      comp.tentarFechar();
-
-      expect(confirmationService.confirm).toHaveBeenCalledTimes(1);
-    });
+  it('"Depois" com mudança pergunta antes de descartar', async () => {
+    const { clicar, fechado, confirmacoes } = await montar();
+    await clicar('Aumentar Atributo 1');
+    await clicar('Depois');
+    expect(confirmacoes[0].header).toBe('Descartar a distribuição?');
+    expect(fechado).not.toHaveBeenCalled();
+    confirmacoes[0].accept!();
+    expect(fechado).toHaveBeenCalled();
   });
 
-  // ----------------------------------------------------------
-  // 13–14. Step 3 — irParaVantagens e fecharDialog (T10)
-  // ----------------------------------------------------------
+  it('sem pontos em nada diz que não há o que distribuir', async () => {
+    const { clicar, fechado } = await montar({ pontos: [0, 0, 0] });
+    expect(screen.getByText('Nível 2! Nada para distribuir desta vez.')).toBeTruthy();
+    await clicar('Fechar');
+    expect(fechado).toHaveBeenCalled();
+  });
 
-  describe('step 3 — vantagens', () => {
-    it('irParaVantagens deve emitir fechado e navegarParaVantagens', async () => {
-      const { component } = await renderComponent();
-      const comp = component as unknown as InternalComponent;
-      const fechadoSpy = vi.fn();
-      const navegarSpy = vi.fn();
-      component.fechado.subscribe(fechadoSpy);
-      component.navegarParaVantagens.subscribe(navegarSpy);
+  it('jogo sem níveis: fecha e diz por quê', async () => {
+    const { fechado, toast } = await montar({ niveis: [] });
+    expect(fechado).toHaveBeenCalled();
+    expect(toast.info).toHaveBeenCalledWith('Este jogo não tem níveis configurados. Peça ao Mestre para cadastrá-los.');
+  });
 
-      comp.irParaVantagens();
+  it('mostra a vida e a essência mudando', async () => {
+    const { clicar } = await montar();
+    await clicar('Aumentar Atributo 1');
+    expect(screen.getByTestId('efeito').textContent).toContain('Vida 16 → 17');
+  });
 
-      expect(fechadoSpy).toHaveBeenCalledTimes(1);
-      expect(navegarSpy).toHaveBeenCalledTimes(1);
-    });
+  it('Voltar e "Salvar e avançar" nos atributos grava as aptidões pendentes e não manda lista vazia', async () => {
+    const { clicar, fichasApi } = await montar({ pontos: [3, 2, 0], semTipos: true });
+    await clicar('Salvar e avançar');
+    await clicar('Aumentar Atletismo');
+    await clicar('Voltar');
+    await clicar('Salvar e avançar');
+    expect(fichasApi.atualizarAtributos).not.toHaveBeenCalled();
+    expect(fichasApi.atualizarAptidoes).toHaveBeenCalledWith(42, [{ aptidaoConfigId: 20, base: 2 }]);
+  });
 
-    it('fecharDialog deve emitir fechado sem emitir navegarParaVantagens', async () => {
-      const { component } = await renderComponent();
-      const comp = component as unknown as InternalComponent;
-      const fechadoSpy = vi.fn();
-      const navegarSpy = vi.fn();
-      component.fechado.subscribe(fechadoSpy);
-      component.navegarParaVantagens.subscribe(navegarSpy);
+  it('se só as aptidões falharem, a distribuição delas continua na tela', async () => {
+    const { clicar, fichasApi, salva } = await montar({ pontos: [3, 2, 0], semTipos: true });
+    fichasApi.atualizarAptidoes.mockImplementation(() => throwError(() => new Error('rede')));
+    await clicar('Salvar e avançar');
+    await clicar('Aumentar Atletismo');
+    await clicar('Voltar');
+    await clicar('Aumentar Atributo 1');
+    await clicar('Salvar e avançar');
+    expect(fichasApi.atualizarAtributos).toHaveBeenCalled();
+    expect(salva).toHaveBeenCalled();
+    expect(botao('Tentar novamente')).toBeTruthy();
+    expect(screen.getByText('Aptidões (1)')).toBeTruthy();
+  });
 
-      comp.fecharDialog();
+  const fechar = () => document.querySelector('.p-dialog-close-button');
 
-      expect(fechadoSpy).toHaveBeenCalledTimes(1);
-      expect(navegarSpy).not.toHaveBeenCalled();
-    });
+  it('gravando: sem X, sem Esc e "Depois" travado', async () => {
+    const { clicar, fichasApi, atualizar, confirmacoes, fechado } = await montar();
+    fichasApi.atualizarAtributos.mockImplementation(() => new Subject<never[]>());
+    await clicar('Aumentar Atributo 1');
+    await clicar('Concluir');
+    expect(fechar()).toBeNull();
+    expect(botao('Depois').disabled).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await atualizar();
+    expect(confirmacoes).toHaveLength(0);
+    expect(fechado).not.toHaveBeenCalled();
+  });
+
+  it('comprando: sem X nem Esc', async () => {
+    const { fixture, atualizar, fechado } = await montar({ pontos: [0, 0, 2] });
+    expect(fechar()).toBeTruthy();
+    const passo = fixture.debugElement.query((el) => el.componentInstance instanceof VantagensFalsas);
+    (passo.componentInstance as VantagensFalsas).comprando.emit(true);
+    await atualizar();
+    expect(fechar()).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await atualizar();
+    expect(fechado).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['atributos', [3, 0, 0] as [number, number, number]],
+    ['aptidões', [0, 2, 0] as [number, number, number]],
+  ])('o saldo de %s fica preso no topo enquanto a lista rola', async (_passo, pontos) => {
+    await montar({ pontos, semTipos: true });
+    const saldo = screen.getByText('Pontos para distribuir', { exact: false }).closest('[role="status"]')!;
+    expect(getComputedStyle(saldo).position).toBe('sticky');
+  });
+
+  it('sem estar devendo, não deixa baixar o que já está gravado', async () => {
+    await montar();
+    expect(botao('Diminuir Atributo 1').disabled).toBe(true);
+  });
+
+  it('depois de salvar, relê os saldos e os valores', async () => {
+    const { clicar, fichasApi } = await montar({ pontos: [3, 2, 0], semTipos: true });
+    await clicar('Aumentar Atributo 1');
+    await clicar('Salvar e avançar');
+    expect(fichasApi.getFichaResumo).toHaveBeenCalledTimes(2);
+    expect(fichasApi.previewFicha).toHaveBeenCalledTimes(2);
+    expect(fichasApi.getAptidoes).toHaveBeenCalledTimes(2);
+  });
+
+  it('"Continuar" no descarte reabre o diálogo com a distribuição', async () => {
+    const { clicar, atualizar, confirmacoes, fechado } = await montar();
+    await clicar('Aumentar Atributo 1');
+    fireEvent.click(fechar()!);
+    await atualizar();
+    confirmacoes[0].reject!();
+    await atualizar();
+    await vi.waitFor(() => expect(screen.getByText('Atributos (2)')).toBeTruthy());
+    expect(botao('Concluir')).toBeTruthy();
+    expect(fechado).not.toHaveBeenCalled();
+  });
+
+  it('comprar no diálogo avisa o pai e atualiza o saldo', async () => {
+    const { fixture, atualizar, salva } = await montar({ pontos: [0, 0, 2] });
+    const passo = fixture.debugElement.query((el) => el.componentInstance instanceof VantagensFalsas);
+    (passo.componentInstance as VantagensFalsas).pontosAtualizados.emit(1);
+    await atualizar();
+    expect(salva).toHaveBeenCalled();
+    expect(screen.getByText('Vantagens (1)')).toBeTruthy();
+  });
+
+  it('NPC passa pelos três passos mesmo sem pontos', async () => {
+    await montar({ npc: true, pontos: [0, 0, 0] });
+    expect(screen.getByText('Atributos')).toBeTruthy();
+    expect(screen.getByText('Aptidões')).toBeTruthy();
+    expect(screen.getByText('Vantagens')).toBeTruthy();
+  });
+
+  it('NPC não mostra saldo nem limite por atributo', async () => {
+    await montar({ npc: true, pontos: [0, 0, 0], teto: 10 });
+    expect(screen.queryByText('Pontos para distribuir', { exact: false })).toBeNull();
+    expect(screen.queryByText('limite por atributo', { exact: false })).toBeNull();
+    expect(screen.getByText('NPC não tem limite de pontos.')).toBeTruthy();
   });
 });

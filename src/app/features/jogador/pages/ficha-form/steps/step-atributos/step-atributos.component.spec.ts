@@ -1,272 +1,127 @@
-/**
- * StepAtributosComponent — Spec
- *
- * Dumb component com input.required() signals.
- * Padrao JIT: render com NO_ERRORS_SCHEMA + setSignalInput + detectChanges.
- *
- * Notas sobre PrimeNG p-button em testes:
- * - O [disabled] no p-button propaga para o <button> interno como .disabled = true
- * - Para clicar, usar fixture.nativeElement.querySelectorAll para pegar os <button> internos
- * - Para verificar disabled, usar element.disabled (propriedade nativa HTMLButtonElement)
- * - Outputs testados via subscribe() no signal de output
- */
-
-import { render, screen } from '@testing-library/angular';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
+import { render, screen, fireEvent } from '@testing-library/angular';
+import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 
 import { StepAtributosComponent } from './step-atributos.component';
 import { FichaAtributoEditavel } from '../../ficha-wizard.types';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { BarraSaldoComponent } from '@shared/components/barra-saldo/barra-saldo.component';
+import { DistribuidorPontosComponent } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
+import { registrarInputs, registrarOutputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 
-// ============================================================
-// Helper JIT: atribuir valor a input() / input.required() signal
-// ============================================================
+registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarInputs(BarraSaldoComponent, ['restantes', 'total', 'rotulo', 'vitais', 'semLimite']);
+registrarInputs(DistribuidorPontosComponent, ['itens', 'restantes', 'teto', 'semLimite']);
+registrarOutputs(DistribuidorPontosComponent, ['mudou']);
 
-function setSignalInput<T>(component: unknown, inputName: string, value: T): void {
-  const signalFn = (component as Record<string, unknown>)[inputName];
-  if (signalFn && (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol]) {
-    const node = (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol] as {
-      applyValueToInputSignal: (node: unknown, v: T) => void;
-    };
-    node.applyValueToInputSignal(node, value);
-  }
-}
+const atributo = (id: number, extra: Partial<FichaAtributoEditavel> = {}): FichaAtributoEditavel => ({
+  atributoConfigId: id,
+  atributoNome: `Atributo ${id}`,
+  atributoAbreviacao: `A${id}`,
+  base: 0,
+  outros: 0,
+  ...extra,
+});
 
-// ============================================================
-// Dados de teste
-// ============================================================
-
-const atributosMock: FichaAtributoEditavel[] = [
-  {
-    atributoConfigId: 1,
-    atributoNome: 'Forca',
-    atributoAbreviacao: 'FOR',
-    base: 3,
-    outros: 0,
-  },
-  {
-    atributoConfigId: 2,
-    atributoNome: 'Agilidade',
-    atributoAbreviacao: 'AGI',
-    base: 2,
-    outros: 1,
-  },
-  {
-    atributoConfigId: 3,
-    atributoNome: 'Vigor',
-    atributoAbreviacao: 'VIG',
-    base: 0,
-    outros: 0,
-  },
-];
-
-// ============================================================
-// Helper de render
-// ============================================================
-
-async function renderStep(options: {
-  atributos?: FichaAtributoEditavel[];
-  pontosDisponiveis?: number;
-  limitadorAtributo?: number;
-} = {}) {
-  const result = await render(StepAtributosComponent, {
-    schemas: [NO_ERRORS_SCHEMA],
+async function montar(inputs: Record<string, unknown> = {}) {
+  const resultado = await render(StepAtributosComponent, {
     detectChangesOnRender: false,
+    providers: [provideRouter([])],
   });
-
-  const comp = result.fixture.componentInstance;
-
-  setSignalInput(comp, 'atributos', options.atributos ?? atributosMock);
-  setSignalInput(comp, 'pontosDisponiveis', options.pontosDisponiveis ?? 20);
-  setSignalInput(comp, 'limitadorAtributo', options.limitadorAtributo ?? 10);
-
-  result.fixture.detectChanges();
-  await result.fixture.whenStable();
-
-  return result;
+  const comp = resultado.fixture.componentInstance;
+  const emitido = vi.fn();
+  comp.atributosChanged.subscribe(emitido);
+  const padrao = { atributos: [atributo(1), atributo(2)], pontosDisponiveis: 10, limitadorAtributo: 10 };
+  for (const [nome, valor] of Object.entries({ ...padrao, ...inputs })) setInput(comp, nome, valor);
+  resultado.fixture.detectChanges();
+  await resultado.fixture.whenStable();
+  const texto = () => resultado.fixture.nativeElement.textContent.replace(/\s+/g, ' ') as string;
+  return { ...resultado, emitido, texto };
 }
 
-/**
- * Retorna todos os botoes <button> internos dos p-button renderizados.
- * PrimeNG p-button envolve um <button> nativo interno.
- * @param nativeEl elemento raiz do componente
- */
-function getBotoesNativos(nativeEl: HTMLElement): HTMLButtonElement[] {
-  return Array.from(nativeEl.querySelectorAll('p-button button'));
-}
-
-// ============================================================
-// Testes
-// ============================================================
+const botao = (nome: string) => screen.getByRole('button', { name: nome }) as HTMLButtonElement;
 
 describe('StepAtributosComponent', () => {
+  it('o saldo desconta base e pontos de nível', async () => {
+    const t = await montar({ atributos: [atributo(1, { base: 3, nivel: 2 }), atributo(2)] });
 
-  // ----------------------------------------------------------
-  // 1. Renderizacao
-  // ----------------------------------------------------------
-
-  describe('Renderizacao', () => {
-    it('deve renderizar um card por atributo passado no input', async () => {
-      await renderStep();
-
-      expect(screen.getByText('Forca')).toBeTruthy();
-      expect(screen.getByText('Agilidade')).toBeTruthy();
-      expect(screen.getByText('Vigor')).toBeTruthy();
-    });
-
-    it('deve exibir o contador de pontos utilizados sobre o total disponivel', async () => {
-      // atributos mock: base 3 + 2 + 0 = 5 utilizados, pontosDisponiveis = 20
-      await renderStep({ pontosDisponiveis: 20 });
-
-      expect(screen.getByText('5 / 20')).toBeTruthy();
-    });
-
-    it('deve exibir bonus de raca quando outros !== 0', async () => {
-      const { fixture } = await renderStep();
-
-      // atributosMock[1] (AGI) tem outros = 1 — renderiza como "+1"
-      const texto = fixture.nativeElement.textContent as string;
-      expect(texto).toContain('+1');
-    });
-
-    it('nao deve exibir secao de bonus de raca quando todos os outros === 0', async () => {
-      const atributosSemBonus: FichaAtributoEditavel[] = [
-        {
-          atributoConfigId: 1,
-          atributoNome: 'Forca',
-          atributoAbreviacao: 'FOR',
-          base: 0,
-          outros: 0,
-        },
-      ];
-      const { fixture } = await renderStep({ atributos: atributosSemBonus });
-
-      const texto = fixture.nativeElement.textContent as string;
-      expect(texto).not.toContain('Bonus de raca');
-    });
+    expect(t.texto()).toContain('Restam 5 de 10 pontos');
+    expect(t.texto()).toContain('Limite por atributo: 10');
   });
 
-  // ----------------------------------------------------------
-  // 2. Incrementar
-  // ----------------------------------------------------------
+  it('com nível 3 e teto 10 a base para em 7', async () => {
+    await montar({ atributos: [atributo(1, { base: 7, nivel: 3 })], pontosDisponiveis: 40 });
 
-  describe('Incrementar', () => {
-    it('deve emitir atributosChanged com base incrementado ao clicar em [+]', async () => {
-      const { fixture } = await renderStep({
-        atributos: atributosMock,
-        pontosDisponiveis: 20,
-        limitadorAtributo: 10,
-      });
-      const comp = fixture.componentInstance;
-
-      const emitSpy = vi.fn();
-      comp.atributosChanged.subscribe(emitSpy);
-
-      // Cada atributo tem 2 botoes: [diminuir, aumentar] => pares por atributo
-      // Botoes: [dim-FOR, aum-FOR, dim-AGI, aum-AGI, dim-VIG, aum-VIG]
-      const botoes = getBotoesNativos(fixture.nativeElement);
-      const aumentarForca = botoes[1]; // segundo botao = aumentar da primeira row
-      aumentarForca.click();
-      fixture.detectChanges();
-
-      expect(emitSpy).toHaveBeenCalledOnce();
-      const emitido = emitSpy.mock.calls[0][0] as FichaAtributoEditavel[];
-      const forcaAtualizada = emitido.find((a) => a.atributoConfigId === 1);
-      expect(forcaAtualizada?.base).toBe(4);
-    });
-
-    it('deve ter o botao [+] desabilitado quando base >= limitadorAtributo', async () => {
-      const atributosNoLimite: FichaAtributoEditavel[] = [
-        {
-          atributoConfigId: 1,
-          atributoNome: 'Forca',
-          atributoAbreviacao: 'FOR',
-          base: 10,
-          outros: 0,
-        },
-      ];
-      const { fixture } = await renderStep({
-        atributos: atributosNoLimite,
-        pontosDisponiveis: 20,
-        limitadorAtributo: 10,
-      });
-
-      const botoes = getBotoesNativos(fixture.nativeElement);
-      const aumentarForca = botoes[1]; // [dim-FOR, aum-FOR]
-      expect(aumentarForca.disabled).toBe(true);
-    });
-
-    it('deve ter o botao [+] de todos desabilitado quando pontosRestantes === 0', async () => {
-      const atributosGastando: FichaAtributoEditavel[] = [
-        {
-          atributoConfigId: 1,
-          atributoNome: 'Forca',
-          atributoAbreviacao: 'FOR',
-          base: 5,
-          outros: 0,
-        },
-        {
-          atributoConfigId: 2,
-          atributoNome: 'Agilidade',
-          atributoAbreviacao: 'AGI',
-          base: 5,
-          outros: 0,
-        },
-      ];
-      // pontosDisponiveis = 10, utilizados = 10, restantes = 0
-      const { fixture } = await renderStep({
-        atributos: atributosGastando,
-        pontosDisponiveis: 10,
-        limitadorAtributo: 10,
-      });
-
-      const botoes = getBotoesNativos(fixture.nativeElement);
-      // Botoes aumentar: indices impares [1, 3]
-      const aumentarForca = botoes[1];
-      const aumentarAgi = botoes[3];
-      expect(aumentarForca.disabled).toBe(true);
-      expect(aumentarAgi.disabled).toBe(true);
-    });
+    expect(botao('Aumentar Atributo 1').disabled).toBe(true);
   });
 
-  // ----------------------------------------------------------
-  // 3. Decrementar
-  // ----------------------------------------------------------
+  it('emite a lista com a base nova, sem perder os outros campos', async () => {
+    const t = await montar({ atributos: [atributo(1, { id: 99, outros: 2 }), atributo(2)] });
 
-  describe('Decrementar', () => {
-    it('deve emitir atributosChanged com base decrementado ao clicar em [-]', async () => {
-      const { fixture } = await renderStep({
-        atributos: atributosMock,
-        pontosDisponiveis: 20,
-        limitadorAtributo: 10,
-      });
-      const comp = fixture.componentInstance;
+    fireEvent.click(botao('Aumentar Atributo 1'));
 
-      const emitSpy = vi.fn();
-      comp.atributosChanged.subscribe(emitSpy);
-
-      // Botoes: [dim-FOR, aum-FOR, dim-AGI, aum-AGI, dim-VIG, aum-VIG]
-      const botoes = getBotoesNativos(fixture.nativeElement);
-      const diminuirForca = botoes[0]; // primeiro botao = diminuir da primeira row
-      diminuirForca.click();
-      fixture.detectChanges();
-
-      expect(emitSpy).toHaveBeenCalledOnce();
-      const emitido = emitSpy.mock.calls[0][0] as FichaAtributoEditavel[];
-      const forcaAtualizada = emitido.find((a) => a.atributoConfigId === 1);
-      expect(forcaAtualizada?.base).toBe(2);
-    });
-
-    it('deve ter o botao [-] desabilitado quando base === 0', async () => {
-      const { fixture } = await renderStep();
-
-      // atributosMock[2] (VIG) tem base = 0 — terceiro atributo, botao diminuir = indice 4
-      // Botoes: [dim-FOR(0), aum-FOR(1), dim-AGI(2), aum-AGI(3), dim-VIG(4), aum-VIG(5)]
-      const botoes = getBotoesNativos(fixture.nativeElement);
-      const diminuirVigor = botoes[4];
-      expect(diminuirVigor.disabled).toBe(true);
-    });
+    expect(t.emitido).toHaveBeenCalledWith([atributo(1, { id: 99, outros: 2, base: 1 }), atributo(2)]);
   });
 
+  it('chama o campo outros de "Outros bônus", nunca de bônus de raça', async () => {
+    const t = await montar({ atributos: [atributo(1, { base: 2, nivel: 1, outros: 5 })] });
+
+    expect(t.texto()).toContain('Nível +1 · Outros bônus +5 · total 8');
+    expect(t.texto()).not.toMatch(/ra[çc]a/i);
+  });
+
+  it('sem níveis: avisa, sem teto e sem "/ 20"; jogador fala com o Mestre', async () => {
+    const t = await montar({ semNiveis: true, pontosDisponiveis: 40, limitadorAtributo: 20, atributos: [atributo(1, { base: 30 })] });
+
+    expect(t.texto()).toContain('Este jogo ainda não tem níveis configurados, por isso não há pontos de nível para distribuir.');
+    expect(t.texto()).toContain('Fale com o Mestre.');
+    expect(t.texto()).not.toContain('/ 20');
+    expect(t.texto()).not.toContain('Limite por atributo');
+    expect(botao('Aumentar Atributo 1').disabled).toBe(false);
+  });
+
+  it('sem níveis: o Mestre tem o caminho para configurar', async () => {
+    await montar({ semNiveis: true, isMestre: true });
+
+    expect(screen.getByRole('link', { name: 'Configurar níveis' }).getAttribute('href')).toBe('/mestre/config/niveis');
+  });
+
+  it('limitador nulo não tem teto', async () => {
+    await montar({ limitadorAtributo: null, pontosDisponiveis: 40, atributos: [atributo(1, { base: 30 })] });
+
+    expect(botao('Aumentar Atributo 1').disabled).toBe(false);
+  });
+
+  it('sem limite (NPC) passa do saldo sem travar', async () => {
+    const t = await montar({ semLimite: true, atributos: [atributo(1, { base: 80 })] });
+
+    expect(t.texto()).toContain('Gastos: 80 (sugerido: 10)');
+    expect(botao('Aumentar Atributo 1').disabled).toBe(false);
+  });
+
+  it('sem pontos, diz isso em texto', async () => {
+    const t = await montar({ pontosDisponiveis: 0 });
+
+    expect(t.texto()).toContain('Você não tem pontos para distribuir agora.');
+  });
+
+  it('todos no limite e sobrando ponto: explica que ficam guardados', async () => {
+    const t = await montar({ limitadorAtributo: 3, atributos: [atributo(1, { base: 3 }), atributo(2, { base: 3 })] });
+
+    expect(t.texto()).toContain('Todos chegaram ao limite (3). Os 4 pontos que sobram ficam guardados.');
+  });
+
+  it('jogo sem atributos: explica, sem barra de saldo', async () => {
+    const t = await montar({ atributos: [] });
+
+    expect(t.texto()).toContain('Este jogo ainda não tem atributos. Pode avançar; o Mestre cadastra depois.');
+    expect(t.texto()).not.toContain('Restam');
+    expect(screen.queryByRole('link', { name: 'Cadastrar atributos' })).toBeNull();
+  });
+
+  it('jogo sem atributos: o Mestre vai direto cadastrar', async () => {
+    await montar({ atributos: [], isMestre: true });
+
+    expect(screen.getByRole('link', { name: 'Cadastrar atributos' }).getAttribute('href')).toBe('/mestre/config/atributos');
+  });
 });
