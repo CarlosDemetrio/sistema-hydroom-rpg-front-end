@@ -299,10 +299,13 @@ describe('ProfileComponent', () => {
   });
 
   it('deixa o e-mail longo quebrar em vez de estourar a tela', () => {
+    const email = 'nome.sobrenome.muito.comprido1@provedor-de-email.exemplo.com';
+    expect(email.length).toBeGreaterThanOrEqual(60);
+    http.get.mockReturnValue(of({ ...mockUsuario, email }));
     const element = montar().nativeElement as HTMLElement;
 
     const quebraveis = Array.from(element.querySelectorAll('.quebra')).map(e => e.textContent?.trim());
-    expect(quebraveis).toContain('carlos@test.com');
+    expect(quebraveis).toContain(email);
   });
 
   it('na edição, o campo tem autocomplete de nome e os botões têm texto', async () => {
