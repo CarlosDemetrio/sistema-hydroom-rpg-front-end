@@ -1073,7 +1073,11 @@ export class FichaWizardComponent implements OnInit {
     return new Promise((resolver) =>
       this.salvarEntao(
         () => resolver(true),
-        () => void this.perguntarEEsperar(NAO_SALVOU).then(resolver),
+        (erro) => {
+          // Sem sessão não há como gravar, e a pergunta prenderia o caminho do login
+          if (erro.status === 401) resolver(true);
+          else void this.perguntarEEsperar(NAO_SALVOU).then(resolver);
+        },
       ),
     );
   }
@@ -1165,7 +1169,11 @@ export class FichaWizardComponent implements OnInit {
     const destino = this.passos()[pedido - 1]?.liberado ? pedido : 1;
     this.salvarEntao(
       () => this.mostrar(destino),
-      () => this.mostrar(destino),
+      () => {
+        // Para trás vai mesmo sem gravar; para a frente fica onde está
+        if (destino < atual) this.mostrar(destino);
+        else this.location.historyGo(atual - destino);
+      },
     );
   }
 
@@ -1283,7 +1291,7 @@ export class FichaWizardComponent implements OnInit {
   // Gravação
   // ----------------------------------------------------------
 
-  private salvarEntao(depois: () => void, aoFalhar?: () => void): void {
+  private salvarEntao(depois: () => void, aoFalhar?: (erro: ErroHttp) => void): void {
     const pedido = this.pedidoPendente();
     if (!pedido) {
       depois();
@@ -1299,9 +1307,8 @@ export class FichaWizardComponent implements OnInit {
         this.salvarEntao(depois, aoFalhar);
       },
       error: (erro: ErroHttp) => {
-        this.estadoSalvamento.set('erro');
         // Antes da mensagem: trocar de passo a apaga
-        aoFalhar?.();
+        aoFalhar?.(erro);
         this.estadoSalvamento.set('erro');
         if (erro.status === 422 && this.trocouPerfil()) {
           this.mostrarFalha({

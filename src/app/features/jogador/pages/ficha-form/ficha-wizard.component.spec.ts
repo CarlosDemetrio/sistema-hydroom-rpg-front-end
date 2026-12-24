@@ -614,6 +614,30 @@ describe('Casca da criação de personagem', () => {
       expect(historico.path()).toContain('passo=4');
     });
 
+    it('"avançar" do navegador com gravação recusada fica onde está', () => {
+      const atualizarAtributos = vi.fn(() => of([]));
+      const { c, historico } = montar({ id: '7', api: { atualizarAtributos } });
+      c.avancar();
+      historico.back();
+      atualizarAtributos.mockImplementation(semRede);
+      subir(c, 4);
+
+      historico.forward();
+
+      expect(c.passo()).toBe(2);
+      expect(historico.path()).toContain('passo=2');
+      expect(c.falha()).not.toBeNull();
+    });
+
+    it('sessão expirada não prende a saída para o login', async () => {
+      const atualizarAtributos = () => throwError(() => ({ status: 401 }));
+      const { c } = montar({ id: '7', api: { atualizarAtributos } });
+      subir(c, 4);
+
+      await expect(Promise.resolve(c.podeSair())).resolves.toBe(true);
+      expect(c.confirmacao()).toBeNull();
+    });
+
     it('sem rede, "Voltar" volta mesmo assim e mantém o que está na tela', () => {
       const { c } = montar({ id: '7', api: { atualizarAtributos: semRede } });
       subir(c, 4);
