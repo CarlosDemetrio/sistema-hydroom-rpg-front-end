@@ -43,7 +43,7 @@ interface MestreNavItem {
           icon="pi pi-arrow-left"
           [text]="true"
           size="small"
-          severity="warning"
+          severity="warn"
           (onClick)="voltarParaMestre()"
           styleClass="ml-auto">
         </p-button>
