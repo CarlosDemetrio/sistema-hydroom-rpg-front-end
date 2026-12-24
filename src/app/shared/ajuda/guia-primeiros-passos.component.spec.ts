@@ -26,7 +26,7 @@ describe('GuiaPrimeirosPassosComponent', () => {
 
     expect(screen.getByText('Primeiros passos do Mestre')).toBeTruthy();
     expect(document.querySelectorAll('.guia-passo').length).toBe(4);
-    expect(screen.getByText(/Meu perfil > Primeiros passos/)).toBeTruthy();
+    expect(screen.getByText('Para rever, toque na sua foto e em Primeiros passos.')).toBeTruthy();
   });
 
   it('"Ir" fecha e navega', async () => {
