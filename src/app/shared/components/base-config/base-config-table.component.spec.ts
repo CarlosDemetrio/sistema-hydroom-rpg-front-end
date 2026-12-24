@@ -951,3 +951,36 @@ describe('BaseConfigTableComponent — linhas no celular', () => {
     expect(el.querySelector('.apoio-linha')!.textContent?.replace(/\s+/g, ' ').trim()).toBe('XP 1.000');
   });
 });
+
+describe('BaseConfigTableComponent — rótulo no celular', () => {
+  it('todo dado de apoio leva o nome da coluna, menos sigla e resumo', async () => {
+    const { fixture } = await render(BaseConfigTableComponent, {
+      detectChangesOnRender: false,
+      providers: [
+        MessageService,
+        { provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } },
+        { provide: CurrentGameService, useValue: { hasCurrentGame: signal(false) } },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    });
+    const comp = fixture.componentInstance;
+    setSignalInput(comp, 'titulo', 'Membros');
+    setSignalInput(comp, 'items', [
+      { id: 1, nome: 'Cabeça', sigla: 'CAB', resumo: 'Parte vital', porcentagemFormatada: '25%', faixa: '1 a 3' },
+    ]);
+    setSignalInput(comp, 'columns', [
+      { field: 'nome', header: 'Nome' },
+      { field: 'sigla', header: 'Sigla' },
+      { field: 'resumo', header: 'Resumo' },
+      { field: 'porcentagemFormatada', header: 'Vida' },
+      { field: 'faixa', header: 'Bônus derivado' },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const itens = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.apoio-item')].map((e) =>
+      e.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+    expect(itens).toEqual(['CAB', 'Parte vital', 'Vida 25%', 'Bônus derivado 1 a 3']);
+  });
+});
