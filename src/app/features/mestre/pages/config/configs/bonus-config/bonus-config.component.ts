@@ -1,15 +1,19 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
+import { tap } from 'rxjs';
 import { HttpContext } from '@angular/common/http';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { FieldsetModule } from 'primeng/fieldset';
 import { CardModule } from 'primeng/card';
-import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
+import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
 import { TooltipModule } from 'primeng/tooltip';
 
@@ -18,8 +22,9 @@ import {
   BaseConfigTableComponent,
   ConfigTableColumn,
 } from '@shared/components/base-config/base-config-table.component';
-import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
-import { BonusConfig } from '@core/models';
+import { FormulaEditorComponent } from '@shared/components/formula-editor/formula-editor.component';
+import { compilarFormula } from '@shared/components/formula-editor/formula-parser';
+import { AtributoConfig, BonusConfig } from '@core/models';
 import { BonusConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
@@ -27,6 +32,14 @@ import {
   uniqueNameValidator,
   uppercaseValidator,
 } from '@shared/validators/config-validators';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import {
+  DIALOGO_SIMPLES,
+  ESTILOS_FORMULARIO,
+  erroDoCampo,
+  focar,
+  emMaiusculas,
+} from '../atributos-config/formulario-config';
 
 /**
  * BUG-008 FIX: o save() usa SKIP_ERROR_INTERCEPTOR + error handler manual.
@@ -44,10 +57,11 @@ import {
   selector: 'app-bonus-config',
   standalone: true,
   imports: [
+    AjudaComponent,
+    FieldsetModule,
     ReactiveFormsModule,
     ButtonModule,
     CardModule,
-    CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
     InputNumberModule,
@@ -55,11 +69,14 @@ import {
     TextareaModule,
     TooltipModule,
     BaseConfigTableComponent,
-    PageHeaderComponent,
+    FormulaEditorComponent,
+    MessageModule,
+    RouterLink,
+    TagModule,
   ],
   providers: [ConfirmationService],
+  styles: ESTILOS_FORMULARIO,
   template: `
-    <app-page-header title="Bônus" backRoute="/mestre/config" />
     <p-card class="card-rpg card-rpg--accented">
 
       @if (hasGame()) {
@@ -83,10 +100,20 @@ import {
         </div>
       }
 
+      @if (atributosCarregados() && atributos().length === 0) {
+        <p-message severity="warn" styleClass="mb-3 w-full">
+          <span>
+            A fórmula do bônus usa os atributos do jogo, e ainda não há nenhum.
+            <a routerLink="/mestre/config/atributos" class="text-primary font-semibold">Cadastrar atributos</a>
+          </span>
+        </p-message>
+      }
+
       <app-base-config-table
         [titulo]="'Bônus'"
-        [subtitulo]="'Configure os bônus derivados do sistema (B.B.A, Bloqueio, Reflexo, etc.)'"
+        [subtitulo]="'Valores que o sistema calcula sozinho a partir dos atributos.'"
         [labelNovo]="'Novo Bônus'"
+        ajuda="config.bonus.tela"
         [items]="filteredItems()"
         [loading]="loading()"
         [columns]="columns"
@@ -97,7 +124,15 @@ import {
         (onDelete)="confirmDelete($event.id!)"
         (onReorder)="handleReorder($event)"
         (onSearch)="searchQuery.set($event)"
-      />
+      >
+        <ng-template #customCell let-item let-col="col">
+          @if (col.field === 'formulaBase') {
+            @if (problemaDaFormula(item); as problema) {
+              <p-tag severity="warn" [value]="problema" />
+            }
+          }
+        </ng-template>
+      </app-base-config-table>
 
     </p-card>
 
@@ -109,15 +144,16 @@ import {
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
-      [style]="{ width: '38rem', maxWidth: '95vw' }"
+      [style]="estiloDialogo"
     >
       <form [formGroup]="form" (ngSubmit)="save()">
-        <div class="flex flex-column gap-4 p-2">
+        <button type="submit" hidden aria-hidden="true"></button>
+        <div class="flex flex-column gap-4">
 
           <!-- Nome -->
           <div class="flex flex-column gap-2">
             <label for="nome" class="font-semibold">
-              Nome <span class="text-red-400">*</span>
+              Nome <span class="obrigatorio">*</span>
             </label>
             <input
               pInputText
@@ -126,52 +162,50 @@ import {
               placeholder="Ex: Bônus Base de Ataque"
               [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
             />
-            @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
-              <small class="text-red-400">
-                @if (form.get('nome')?.errors?.['required']) { Campo obrigatório }
-                @if (form.get('nome')?.errors?.['minlength']) { Mínimo de 3 caracteres }
-                @if (form.get('nome')?.errors?.['uniqueName']) { Este nome já está em uso }
-              </small>
+            @if (erro('nome', 'o nome'); as mensagem) {
+              <small id="nome-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
           <!-- Sigla -->
           <div class="flex flex-column gap-2">
-            <label for="sigla" class="font-semibold">
-              Sigla <span class="text-red-400">*</span>
-            </label>
+            <div class="flex align-items-center gap-1">
+              <label for="sigla" class="font-semibold">
+                Sigla <span class="obrigatorio">*</span>
+              </label>
+              <app-ajuda chave="config.sigla" />
+            </div>
             <input
               pInputText
               id="sigla"
               formControlName="sigla"
               placeholder="Ex: BBA"
-              style="text-transform: uppercase; font-family: var(--rpg-font-mono); font-weight: 700;"
+              class="campo-sigla"
+              autocapitalize="characters"
+              (input)="maiusculas($event, 'sigla')"
               [class.ng-invalid]="form.get('sigla')?.invalid && form.get('sigla')?.touched"
             />
-            <small class="text-color-secondary">2 a 5 caracteres, maiúsculas. Única por jogo.</small>
-            @if (form.get('sigla')?.invalid && form.get('sigla')?.touched) {
-              <small class="text-red-400">
-                @if (form.get('sigla')?.errors?.['required']) { Campo obrigatório }
-                @if (form.get('sigla')?.errors?.['minlength']) { Mínimo 2 caracteres }
-                @if (form.get('sigla')?.errors?.['maxlength']) { Máximo 5 caracteres }
-                @if (form.get('sigla')?.errors?.['uppercase']) { Deve estar em maiúsculas }
-              </small>
+            <small class="text-color-secondary">2 a 5 letras, única no jogo.</small>
+            @if (erro('sigla', 'a sigla'); as mensagem) {
+              <small id="sigla-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
           <!-- Fórmula Base -->
           <div class="flex flex-column gap-2">
-            <label for="formulaBase" class="font-semibold">Fórmula Base</label>
-            <input
-              pInputText
-              id="formulaBase"
-              formControlName="formulaBase"
-              placeholder="Ex: (FOR + DES) / 3"
-              style="font-family: var(--rpg-font-mono);"
+            <div class="flex align-items-center gap-1">
+              <span class="font-semibold">Fórmula base</span>
+              <app-ajuda chave="config.bonus.formulaBase" />
+            </div>
+            <app-formula-editor
+              [formula]="form.get('formulaBase')!.value ?? ''"
+              (formulaChange)="form.get('formulaBase')!.setValue($event)"
+              [variaveisDinamicas]="variaveis()"
+              placeholder="Escolha um atributo abaixo"
+              label="Fórmula"
+              fraseResultado="o bônus é"
+              textoVazio="Sem fórmula, este bônus vale 0."
             />
-            <small class="text-color-secondary">
-              Variáveis: abreviações dos atributos (FOR, AGI...), nivel, total, base.
-            </small>
           </div>
 
           <!-- Descrição -->
@@ -187,36 +221,47 @@ import {
             ></textarea>
           </div>
 
-          <!-- Ordem -->
-          <div class="flex flex-column gap-2">
-            <label for="ordemExibicao" class="font-semibold">
-              Ordem de Exibição
-            </label>
-            <p-input-number
-              inputId="ordemExibicao"
-              formControlName="ordemExibicao"
-              [showButtons]="true"
-              [min]="1"
-            />
-          </div>
+          <p-fieldset legend="Mais opções" [toggleable]="true" [collapsed]="true">
+            <div class="flex flex-column gap-2">
+              <div class="flex align-items-center gap-1">
+                <label for="ordemExibicao" class="font-semibold">Ordem de exibição</label>
+                <app-ajuda chave="config.ordemExibicao" />
+              </div>
+              <p-input-number inputId="ordemExibicao" formControlName="ordemExibicao" [showButtons]="true" [min]="1" />
+            </div>
+          </p-fieldset>
 
-        </div>
-
-        <div class="flex justify-content-end gap-2 mt-5 pt-4 border-top-1 surface-border">
-          <p-button
-            label="Cancelar"
-            severity="secondary"
-            [outlined]="true"
-            type="button"
-            (onClick)="closeDrawer()"
-          />
-          <p-button
-            [label]="editMode() ? 'Salvar Alterações' : 'Criar Bônus'"
-            icon="pi pi-check"
-            type="submit"
-          />
         </div>
       </form>
+
+      <ng-template #footer>
+        <div class="flex flex-column gap-2 w-full">
+          @if (erroFormula()) {
+            <small class="erro-campo">Corrija a fórmula para salvar.</small>
+          }
+          <div class="flex flex-column-reverse sm:flex-row justify-content-end gap-2">
+          <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button" (onClick)="closeDrawer()" />
+          @if (!editMode()) {
+            <p-button
+              label="Salvar e criar outro"
+              severity="secondary"
+              type="button"
+              [loading]="salvando()"
+            [disabled]="!!erroFormula()"
+              (onClick)="save(true)"
+            />
+          }
+          <p-button
+            label="Salvar"
+            icon="pi pi-check"
+            type="button"
+            [loading]="salvando()"
+            [disabled]="!!erroFormula()"
+            (onClick)="save()"
+          />
+          </div>
+        </div>
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog />
@@ -233,9 +278,50 @@ export class BonusConfigComponent extends BaseConfigComponent<
   protected drawerVisible = signal(false);
   protected loading = signal(false);
   protected searchQuery = signal('');
+  protected salvando = signal(false);
+  protected readonly estiloDialogo = DIALOGO_SIMPLES;
+
+  protected atributos = signal<AtributoConfig[]>([]);
+  protected atributosCarregados = signal(false);
+
+  protected variaveis = computed(() =>
+    this.atributos().map((a) => ({ sigla: a.abreviacao, label: a.nome })),
+  );
+
+  protected override dadosDeApoio(jogoId: number) {
+    return this.configApi.listAtributos(jogoId).pipe(
+      tap((atributos) => {
+        this.atributos.set(atributos);
+        this.atributosCarregados.set(true);
+      }),
+    );
+  }
+
+  protected override limparDadosDeApoio(): void {
+    this.atributos.set([]);
+    this.atributosCarregados.set(false);
+  }
+
+  /** Sem as siglas do jogo não há como conferir: o back confere ao salvar. */
+  private erroDe(formula: string | null | undefined): string | null {
+    if (!formula?.trim() || !this.atributosCarregados()) return null;
+    return compilarFormula(formula, this.variaveis().map((v) => v.sigla)).erro ?? null;
+  }
+
+  protected erroFormula(): string | null {
+    return this.erroDe(this.form.get('formulaBase')?.value);
+  }
+
+  protected problemaDaFormula(bonus: BonusConfig): string | null {
+    if (!bonus.formulaBase?.trim()) return 'Sem fórmula';
+    return this.erroDe(bonus.formulaBase) ? 'Revisar fórmula' : null;
+  }
+
+  protected maiusculas(evento: Event, campo: string): void {
+    emMaiusculas(evento, this.form.get(campo)!);
+  }
 
   readonly columns: ConfigTableColumn[] = [
-    { field: 'ordemExibicao', header: 'Ordem', width: '5rem' },
     { field: 'nome',          header: 'Nome' },
     { field: 'sigla',         header: 'Sigla', width: '6rem' },
     { field: 'formulaBase',   header: 'Fórmula' },
@@ -294,17 +380,15 @@ export class BonusConfigComponent extends BaseConfigComponent<
     }
   }
 
-  override save(): void {
+  override save(criarOutro = false): void {
+    if (this.erroFormula()) return;
     if (this.form.invalid) {
       super.save();
       return;
     }
 
-    // BUG-008 FIX: usa SKIP_ERROR_INTERCEPTOR para que erros HTTP (ex: 400 sigla
-    // duplicada) sejam tratados aqui, não pelo ErrorInterceptor global. Combinado com
-    // takeUntilDestroyed, se o componente for destruído antes da resposta chegar (ex:
-    // usuário navega para outra rota), o handler error nunca é chamado — o erro é
-    // silenciado e nenhum toast aparece fora de contexto.
+    // BUG-008: o erro é tratado aqui, não pelo interceptor global. Com
+    // takeUntilDestroyed, sair da tela antes da resposta não mostra toast nenhum.
     const ctx = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
     const data = this.form.value;
     const jogoId = this.currentGameId()!;
@@ -313,23 +397,33 @@ export class BonusConfigComponent extends BaseConfigComponent<
       ? this.configApi.updateBonus(this.currentEditId()!, data, ctx)
       : this.configApi.createBonus({ ...data, jogoId }, ctx);
 
-    this.loading.set(true);
+    this.salvando.set(true);
     operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        const action = this.editMode() ? 'atualizado' : 'criado';
-        this.toastService.success(`Bônus ${action} com sucesso`, 'Sucesso');
-        this.closeDrawer();
+        this.salvando.set(false);
+        this.toastService.success(`Bônus ${this.editMode() ? 'atualizado' : 'criado'} com sucesso`, 'Sucesso');
+        if (criarOutro) {
+          const ordem = data.ordemExibicao;
+          this.openDrawer();
+          this.form.patchValue({ ordemExibicao: ordem ? ordem + 1 : null });
+          focar('nome');
+        } else {
+          this.closeDrawer();
+        }
         this.loadData();
-        this.loading.set(false);
       },
       error: (err) => {
-        this.loading.set(false);
+        this.salvando.set(false);
         const msg = err?.error?.message
           ?? err?.error?.error
           ?? `Erro ${err?.status ?? ''}: não foi possível salvar o bônus`;
         this.toastService.error(msg, 'Erro ao salvar');
       },
     });
+  }
+
+  protected erro(campo: string, nome: string): string | null {
+    return erroDoCampo(this.form.get(campo), nome);
   }
 
   override confirmDelete(id: number): void {
@@ -350,8 +444,15 @@ export class BonusConfigComponent extends BaseConfigComponent<
     this.configApi.reordenarBonus(jogoId, { itens: payload.map((p) => ({ id: p.itemId, ordemExibicao: p.novaOrdem })) })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.toastService.success('Ordem salva com sucesso.', 'Reordenação'),
-        error: () => this.toastService.error('Erro ao salvar a ordem.', 'Reordenação'),
+        next: () => {
+          this.toastService.success('Ordem salva com sucesso.', 'Reordenação');
+          this.loadData();
+        },
+        // O título "Reordenação" é o sinal para a tabela voltar à ordem anterior
+        error: () => {
+          this.toastService.error('Erro ao salvar a ordem.', 'Reordenação');
+          this.loadData();
+        },
       });
   }
 }
