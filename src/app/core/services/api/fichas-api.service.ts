@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
   Ficha,
@@ -147,8 +147,8 @@ export class FichasApiService {
    * Finaliza a criacao da ficha (saindo do estado rascunho).
    * Chamado ao concluir o wizard (Passo 6 — Revisao).
    */
-  completar(fichaId: number): Observable<Ficha> {
-    return this.http.put<Ficha>(`${this.baseUrl}/fichas/${fichaId}/completar`, {});
+  completar(fichaId: number, context?: HttpContext): Observable<Ficha> {
+    return this.http.put<Ficha>(`${this.baseUrl}/fichas/${fichaId}/completar`, {}, { context });
   }
 
   /**
@@ -245,8 +245,8 @@ export class FichasApiService {
    * Mestre pode editar qualquer ficha; Jogador só as próprias.
    * Valida que base não excede o limitador do nível.
    */
-  atualizarAtributos(fichaId: number, dto: AtualizarAtributoDto[]): Observable<FichaAtributoResponse[]> {
-    return this.http.put<FichaAtributoResponse[]>(`${this.baseUrl}/fichas/${fichaId}/atributos`, dto);
+  atualizarAtributos(fichaId: number, dto: AtualizarAtributoDto[], context?: HttpContext): Observable<FichaAtributoResponse[]> {
+    return this.http.put<FichaAtributoResponse[]>(`${this.baseUrl}/fichas/${fichaId}/atributos`, dto, { context });
   }
 
   // ==================== APTIDOES DIRETAS ====================
@@ -293,8 +293,8 @@ export class FichasApiService {
    * Cria um NPC no jogo (apenas MESTRE).
    * Endpoint dedicado, distinto do POST /fichas com isNpc=true.
    */
-  criarNpc(jogoId: number, dto: NpcCreateDto): Observable<Ficha> {
-    return this.http.post<Ficha>(`${this.baseUrl}/jogos/${jogoId}/npcs`, dto);
+  criarNpc(jogoId: number, dto: NpcCreateDto, context?: HttpContext): Observable<Ficha> {
+    return this.http.post<Ficha>(`${this.baseUrl}/jogos/${jogoId}/npcs`, dto, { context });
   }
 
   // ==================== DUPLICAR FICHA ====================

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { HttpContext } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
@@ -739,6 +740,18 @@ describe('FichaBusinessService', () => {
       service.listarPastas(10).subscribe(pastas => (resultado = pastas));
 
       expect(resultado).toHaveLength(0);
+    });
+  });
+
+  describe('criarNpc', () => {
+    it('repassa o contexto da chamada para a API', () => {
+      configurarTestBed();
+      fichasApiMock['criarNpc'].mockReturnValue(of(fichaJogadorStub));
+      const ctx = new HttpContext();
+
+      service.criarNpc(10, { jogoId: 10, nome: 'Goblin' }, ctx).subscribe();
+
+      expect(fichasApiMock['criarNpc']).toHaveBeenCalledWith(10, { jogoId: 10, nome: 'Goblin' }, ctx);
     });
   });
 });

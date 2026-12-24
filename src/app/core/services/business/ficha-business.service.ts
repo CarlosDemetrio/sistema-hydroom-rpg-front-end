@@ -1,4 +1,5 @@
 import { Injectable, inject, computed } from '@angular/core';
+import { HttpContext } from '@angular/common/http';
 import { Observable, forkJoin } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { FichasStore } from '@core/stores/fichas.store';
@@ -262,8 +263,8 @@ export class FichaBusinessService {
     return this.fichasApi.duplicarFicha(fichaId, dto);
   }
 
-  criarNpc(jogoId: number, dto: NpcCreateDto): Observable<Ficha> {
-    return this.fichasApi.criarNpc(jogoId, dto);
+  criarNpc(jogoId: number, dto: NpcCreateDto, context?: HttpContext): Observable<Ficha> {
+    return this.fichasApi.criarNpc(jogoId, dto, context);
   }
 
   loadNpcs(jogoId: number): Observable<Ficha[]> {

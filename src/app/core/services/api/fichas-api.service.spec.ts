@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { HttpContext } from '@angular/common/http';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { FichasApiService } from './fichas-api.service';
@@ -457,6 +459,31 @@ describe('FichasApiService', () => {
       const req = httpMock.expectOne(`${BASE_URL}/fichas/1/vida`);
       expect(req.request.body).toEqual(dano);
       req.flush(fichaResumoStub);
+    });
+  });
+
+  describe('contexto opcional da chamada', () => {
+    const ctx = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
+    const npc = { jogoId: 10, nome: 'Goblin' };
+
+    it('repassa o contexto em criarNpc, atualizarAtributos e completar', () => {
+      service.criarNpc(10, npc, ctx).subscribe();
+      service.atualizarAtributos(1, [], ctx).subscribe();
+      service.completar(1, ctx).subscribe();
+
+      for (const url of ['/jogos/10/npcs', '/fichas/1/atributos', '/fichas/1/completar']) {
+        const req = httpMock.expectOne(`${BASE_URL}${url}`);
+        expect(req.request.context.get(SKIP_ERROR_INTERCEPTOR)).toBe(true);
+        req.flush({});
+      }
+    });
+
+    it('sem contexto, o interceptor continua tratando o erro', () => {
+      service.criarNpc(10, npc).subscribe();
+
+      const req = httpMock.expectOne(`${BASE_URL}/jogos/10/npcs`);
+      expect(req.request.context.get(SKIP_ERROR_INTERCEPTOR)).toBe(false);
+      req.flush({});
     });
   });
 });
