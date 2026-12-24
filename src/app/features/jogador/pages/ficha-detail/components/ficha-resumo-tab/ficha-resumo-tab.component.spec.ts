@@ -159,6 +159,27 @@ describe('FichaResumoTabComponent', () => {
     expect(texto()).toContain('Você distribuiu 1 ponto de aptidão a mais');
   });
 
+  it('falha ao carregar oferece "Tentar novamente", que pede as regras de novo', async () => {
+    const { carregar, fixture } = await montar({ store: { niveis: [], error: 'x' } });
+    carregar.mockClear();
+    screen.getByRole('button', { name: /tentar novamente/i }).click();
+    fixture.detectChanges();
+    expect(carregar).toHaveBeenCalledWith(10);
+  });
+
+  it('enquanto carrega mostra o esqueleto, sem texto de erro nem de jogo sem níveis', async () => {
+    const { container, texto } = await montar({ store: { niveis: [], loading: true } });
+    expect(container.querySelector('p-skeleton')).not.toBeNull();
+    expect(texto()).not.toContain('ainda não tem níveis');
+    expect(screen.queryByRole('button', { name: /tentar novamente/i })).toBeNull();
+  });
+
+  it('com XP já suficiente não diz que faltam 0', async () => {
+    const { texto } = await montar({ resumo: resumo({ xp: 3200 }) });
+    expect(texto()).toContain('Você já tem XP para o nível 2. Ele sobe na próxima XP recebida.');
+    expect(texto()).not.toContain('Faltam');
+  });
+
   it('o botão de XP do Mestre continua emitindo', async () => {
     const { fixture } = await montar({ isMestre: true });
     const emitido = vi.fn();

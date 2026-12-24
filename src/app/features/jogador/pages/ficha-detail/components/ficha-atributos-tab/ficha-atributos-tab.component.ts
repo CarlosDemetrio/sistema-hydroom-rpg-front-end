@@ -99,10 +99,12 @@ export class FichaAtributosTabComponent {
   protected linhas = computed(() =>
     this.atributos().map((a) => ({
       ...a,
-      impetoTexto: a.impeto.toLocaleString('pt-BR', {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }),
+      // O back pode mandar o ímpeto nulo.
+      impetoTexto:
+        a.impeto?.toLocaleString('pt-BR', {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        }) ?? '—',
     })),
   );
 

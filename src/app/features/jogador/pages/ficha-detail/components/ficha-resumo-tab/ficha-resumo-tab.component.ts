@@ -12,6 +12,7 @@ import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { MessageModule } from 'primeng/message';
 import { ProgressBarModule } from 'primeng/progressbar';
+import { SkeletonModule } from 'primeng/skeleton';
 
 import { Ficha, FichaAtributoResponse, FichaResumo } from '@models/ficha.model';
 import { NivelConfig } from '@core/models/config.models';
@@ -33,7 +34,14 @@ interface Progresso {
   selector: 'app-ficha-resumo-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AjudaComponent, ButtonModule, MessageModule, ProgressBarModule, RouterLink],
+  imports: [
+    AjudaComponent,
+    ButtonModule,
+    MessageModule,
+    ProgressBarModule,
+    RouterLink,
+    SkeletonModule,
+  ],
   template: `
     <div class="p-3 flex flex-column gap-3">
       @if (identificacao(); as linha) {
@@ -57,9 +65,21 @@ interface Progresso {
             [showValue]="false"
             [attr.aria-label]="'Progresso de XP para o nível ' + p.proximo"
           />
-          <p class="m-0 mt-1 secundario">Faltam {{ faltam() }} XP para o nível {{ p.proximo }}</p>
+          <p class="m-0 mt-1 secundario">
+            @if (p.faltam > 0) {
+              Faltam {{ faltam() }} XP para o nível {{ p.proximo }}
+            } @else {
+              Você já tem XP para o nível {{ p.proximo }}. Ele sobe na próxima XP recebida.
+            }
+          </p>
         } @else {
           @switch (situacaoNiveis()) {
+            @case ('carregando') {
+              <div class="mt-1" aria-busy="true" aria-label="Carregando os níveis do jogo">
+                <p-skeleton height="0.5rem" />
+                <p-skeleton styleClass="mt-2" width="60%" height="1rem" />
+              </div>
+            }
             @case ('maximo') {
               <p class="m-0 mt-1 secundario">Nível máximo deste jogo.</p>
             }
@@ -70,7 +90,14 @@ interface Progresso {
               }
             }
             @case ('erro') {
-              <p class="m-0 mt-1 secundario">Não foi possível carregar os níveis do jogo.</p>
+              <p class="m-0 mt-1 mb-2 secundario">Não foi possível carregar os níveis do jogo.</p>
+              <p-button
+                label="Tentar novamente"
+                icon="pi pi-refresh"
+                severity="secondary"
+                styleClass="tentar"
+                (onClick)="carregarRegras()"
+              />
             }
           }
         }
@@ -192,6 +219,10 @@ interface Progresso {
       color: var(--p-primary-color);
     }
 
+    :host ::ng-deep .tentar {
+      min-height: 44px;
+    }
+
     :host ::ng-deep .barra-xp {
       height: 0.5rem;
     }
@@ -244,9 +275,10 @@ export class FichaResumoTabComponent {
     };
   });
 
-  protected situacaoNiveis = computed<'maximo' | 'vazio' | 'erro' | null>(() => {
+  protected situacaoNiveis = computed<'maximo' | 'carregando' | 'vazio' | 'erro' | null>(() => {
     if (this.niveisDoJogo().length) return 'maximo';
-    if (this.npcDeOutro() || !this.regrasDaFicha() || this.store.loading()) return null;
+    if (this.npcDeOutro() || !this.ficha()) return null;
+    if (!this.regrasDaFicha() || this.store.loading()) return 'carregando';
     return this.store.error() ? 'erro' : 'vazio';
   });
 
@@ -309,9 +341,14 @@ export class FichaResumoTabComponent {
       untracked(() => {
         const falhou = !!this.store.error() && !this.store.loading();
         if (this.store.jogoId() !== ficha.jogoId || falhou) {
-          this.loader.carregar(ficha.jogoId).subscribe();
+          this.carregarRegras();
         }
       });
     });
+  }
+
+  protected carregarRegras(): void {
+    const ficha = this.ficha();
+    if (ficha) this.loader.carregar(ficha.jogoId).subscribe();
   }
 }

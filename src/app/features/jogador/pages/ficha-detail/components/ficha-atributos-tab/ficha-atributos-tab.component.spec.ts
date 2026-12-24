@@ -48,6 +48,14 @@ describe('FichaAtributosTabComponent', () => {
     expect(chaves).toEqual(['ficha.atributos', 'ficha.impeto']);
   });
 
+  it('ímpeto nulo do servidor não derruba a aba', async () => {
+    const { container, texto } = await montar({
+      atributos: [{ ...atributo(1, 'FOR'), impeto: null }, atributo(2, 'VIG')],
+    });
+    expect(container.querySelectorAll('li')).toHaveLength(2);
+    expect(texto()).toContain('ímpeto —');
+  });
+
   it('sem atributos explica o que falta', async () => {
     const { texto } = await montar({ atributos: [] });
     expect(texto()).toContain('Esta ficha ainda não tem atributos');
