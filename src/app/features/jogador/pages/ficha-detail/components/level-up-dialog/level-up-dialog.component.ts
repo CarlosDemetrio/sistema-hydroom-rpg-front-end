@@ -20,7 +20,7 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { StepperModule } from 'primeng/stepper';
 
 import { aplicarDistribuicao, MudancasDistribuicao, RegrasCalculo, saldoDePontos, SnapshotFicha } from '@core/calculo/calculo-ficha';
-import { Ficha, FichaAptidaoResponse, FichaAtributoResponse, FichaResumo } from '@core/models/ficha.model';
+import { Ficha, FichaResumo } from '@core/models/ficha.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ToastService } from '@services/toast.service';
@@ -223,13 +223,6 @@ export class LevelUpDialogComponent implements OnInit {
   /** Só para o título enquanto a ficha não chega */
   nivelNovo = input<number>();
   fichaNome = input<string>();
-  // Ainda passados pelo ficha-detail, que os remove no FE-4A: o diálogo relê tudo sozinho
-  limitadorAtributo = input<number>();
-  pontosAtributoDisponiveis = input<number>();
-  pontosAptidaoDisponiveis = input<number>();
-  pontosVantagemDisponiveis = input<number>();
-  atributos = input<FichaAtributoResponse[]>();
-  aptidoes = input<FichaAptidaoResponse[]>();
 
   fechado = output<void>();
   distribuicaoSalva = output<void>();

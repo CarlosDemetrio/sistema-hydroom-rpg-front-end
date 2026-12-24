@@ -47,8 +47,6 @@ interface ParticipanteOption {
  * - fichaId: ID do NPC (obrigatório)
  * - jogoId: ID do jogo (obrigatório) para carregar participantes aprovados
  * - visivelGlobalmente: estado inicial (sincronizado da ficha)
- * - jogadoresComAcesso: não é usado; o painel carrega a própria lista para saber
- *   se ela chegou, falhou ou é de outro NPC
  *
  * Output:
  * - visibilidadeAtualizada: emitido ao salvar com sucesso
@@ -192,7 +190,6 @@ export class NpcVisibilidadeComponent {
   fichaId = input.required<number>();
   jogoId = input.required<number>();
   visivelGlobalmente = input<boolean>(false);
-  jogadoresComAcesso = input<JogadorAcessoItem[]>([]);
 
   // ---- Outputs ----
   visibilidadeAtualizada = output<NpcVisibilidadeUpdate>();

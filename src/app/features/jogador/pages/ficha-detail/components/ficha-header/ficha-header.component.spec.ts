@@ -1,26 +1,13 @@
 /**
- * FichaHeaderComponent — Spec
- *
- * Componente dumb: recebe dados via input() e emite eventos via output().
- *
- * NOTA JIT (Armadilha 1): O componente tem input.required() (ficha, resumo).
- * Em JIT, Zone.js dispara CD antes do valor ser atribuido, causando NG0950.
- * Solucao: detectChangesOnRender: false + setSignalInput() antes de detectChanges().
- *
- * Cenarios cobertos:
- * 1.  essenciaAtual=10, essenciaTotal=20 -> exibe "10 / 20" no template
- * 5.  vidaAtual=40, vidaTotal=80 -> exibe "40 / 80" no template
- * 7.  Nome da ficha exibido no header
- * 8.  Botao "Editar" visivel somente quando podeEditar=true
- * 9.  Botao "Deletar" visivel somente quando podeDeletar=true
- * 10. Ao clicar "Editar", emite editarClick
+ * Cabeçalho compacto da ficha. input() é escrito pelo sinal (JIT).
  */
 
-import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { render, screen, fireEvent } from '@testing-library/angular';
+import { signal } from '@angular/core';
 import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { vi } from 'vitest';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 import { FichaHeaderComponent } from './ficha-header.component';
 import { Ficha, FichaResumo } from '@core/models/ficha.model';
@@ -91,150 +78,59 @@ function criarResumo(overrides: Partial<FichaResumo> = {}): FichaResumo {
   };
 }
 
-// ============================================================
-// Helper de render
-// ============================================================
-
-type RenderOptions = {
-  ficha?: Ficha;
-  resumo?: FichaResumo;
-  podeEditar?: boolean;
-  podeDeletar?: boolean;
-  podeDuplicar?: boolean;
-  mostrarBotaoVisibilidade?: boolean;
-};
-
-async function renderComponent(opts: RenderOptions = {}) {
+async function renderComponent(entradas: Record<string, unknown> = {}, celular = false) {
   const result = await render(FichaHeaderComponent, {
-    schemas: [NO_ERRORS_SCHEMA],
     detectChangesOnRender: false,
+    providers: [{ provide: TelaCelular, useValue: { celular: signal(celular), deitado: signal(false) } }],
   });
-
   const component = result.fixture.componentInstance;
-
-  setSignalInput(component, 'ficha', opts.ficha ?? fichaMock);
-  setSignalInput(component, 'resumo', opts.resumo ?? criarResumo());
-  setSignalInput(component, 'podeEditar', opts.podeEditar ?? false);
-  setSignalInput(component, 'podeDeletar', opts.podeDeletar ?? false);
-  setSignalInput(component, 'podeDuplicar', opts.podeDuplicar ?? false);
-  setSignalInput(component, 'mostrarBotaoVisibilidade', opts.mostrarBotaoVisibilidade ?? false);
-
+  const todas = { ficha: fichaMock, resumo: criarResumo({ vidaAtual: 40 }), ...entradas };
+  for (const [nome, valor] of Object.entries(todas)) setSignalInput(component, nome, valor);
   result.fixture.detectChanges();
-
-  return result;
+  const rotulos = () => (component as unknown as { itens(): { label?: string }[] }).itens().map((i) => i.label ?? '—');
+  return { ...result, component, rotulos, texto: () => result.container.textContent!.replace(/\s+/g, ' ') };
 }
 
-// ============================================================
-// Testes
-// ============================================================
-
 describe('FichaHeaderComponent', () => {
+  afterEach(() => TestBed.resetTestingModule());
 
-  afterEach(() => {
+  it('no computador mostra nome, origem com nível, vida e essência', async () => {
+    const t = await renderComponent();
+    expect(screen.getByRole('heading', { name: 'Aldric' })).toBeTruthy();
+    expect(t.texto()).toContain('Humano, Guerreiro, nível 3');
+    expect(t.texto()).toContain('40 Vida, de 80');
+    expect(t.texto()).toContain('20 Essência, de 20');
+  });
+
+  it('no celular, a linha de vida separa número e rótulo e leva à Sessão', async () => {
+    const t = await renderComponent({}, true);
+    const linha = t.container.querySelector<HTMLButtonElement>('.linha-vida')!;
+    expect(linha.textContent!.replace(/\s+/g, ' ')).toContain('40 de 80 de Vida');
+    const ir = vi.spyOn(t.component.vidaClick, 'emit');
+    fireEvent.click(linha);
+    expect(ir).toHaveBeenCalledOnce();
+  });
+
+  it('na aba Sessão o celular não repete vida e essência', async () => {
+    const t = await renderComponent({ mostrarVida: false }, true);
+    expect(t.container.querySelector('.linha-vida')).toBeNull();
+  });
+
+  it('ficha ativa não leva etiqueta; morta e NPC levam', async () => {
+    expect((await renderComponent()).container.querySelector('p-tag')).toBeNull();
     TestBed.resetTestingModule();
+    const t = await renderComponent({ ficha: { ...fichaMock, status: 'MORTA', isNpc: true } });
+    expect(t.texto()).toContain('Morta');
+    expect(t.texto()).toContain('NPC');
   });
 
-  // ----------------------------------------------------------
-  // 1. Exibicao de essencia no template
-  // ----------------------------------------------------------
-
-  describe('barra de essencia', () => {
-    it('deve exibir "10 / 20" quando essenciaAtual=10 e essenciaTotal=20', async () => {
-      await renderComponent({
-        resumo: criarResumo({ essenciaAtual: 10, essenciaTotal: 20 }),
-      });
-
-      expect(screen.getByText('10 / 20')).toBeTruthy();
-    });
-
-    it('deve exibir "20 / 20" quando essencia esta cheia', async () => {
-      await renderComponent({
-        resumo: criarResumo({ essenciaAtual: 20, essenciaTotal: 20 }),
-      });
-
-      expect(screen.getByText('20 / 20')).toBeTruthy();
-    });
-
-    it('deve exibir "0 / 0" quando essenciaTotal=0 (ficha sem essencia configurada)', async () => {
-      await renderComponent({
-        resumo: criarResumo({ essenciaAtual: 0, essenciaTotal: 0 }),
-      });
-
-      expect(screen.getByText('0 / 0')).toBeTruthy();
-    });
+  it('o menu só tem o que é permitido, com as destrutivas no fim', async () => {
+    const t = await renderComponent({ podeEditar: true, podeMarcar: true, podeDeletar: true });
+    expect(t.rotulos()).toEqual(['Editar', '—', 'Marcar como morto', 'Marcar como abandonado', 'Excluir ficha']);
   });
 
-  // ----------------------------------------------------------
-  // 4. Exibicao de vida no template
-  // ----------------------------------------------------------
-
-  describe('barra de vida', () => {
-    it('deve exibir "40 / 80" quando vidaAtual=40 e vidaTotal=80', async () => {
-      await renderComponent({
-        resumo: criarResumo({ vidaAtual: 40, vidaTotal: 80 }),
-      });
-
-      expect(screen.getByText('40 / 80')).toBeTruthy();
-    });
-  });
-
-  // ----------------------------------------------------------
-  // 5. Nome da ficha
-  // ----------------------------------------------------------
-
-  describe('identidade', () => {
-    it('deve exibir o nome da ficha no header', async () => {
-      await renderComponent({
-        ficha: { ...fichaMock, nome: 'Zephyra' },
-      });
-
-      expect(screen.getByText('Zephyra')).toBeTruthy();
-    });
-  });
-
-  // ----------------------------------------------------------
-  // 6. Botoes de acao
-  // ----------------------------------------------------------
-
-  describe('botoes de acao', () => {
-    it('deve exibir botao Editar quando podeEditar=true', async () => {
-      await renderComponent({ podeEditar: true });
-
-      expect(screen.getByRole('button', { name: /Editar/i })).toBeTruthy();
-    });
-
-    it('nao deve exibir botao Editar quando podeEditar=false', async () => {
-      await renderComponent({ podeEditar: false });
-
-      expect(screen.queryByRole('button', { name: /Editar/i })).toBeNull();
-    });
-
-    it('deve exibir botao Deletar quando podeDeletar=true', async () => {
-      await renderComponent({ podeDeletar: true });
-
-      expect(screen.getByRole('button', { name: /Deletar/i })).toBeTruthy();
-    });
-
-    it('deve emitir editarClick ao clicar no botao Editar', async () => {
-      const result = await render(FichaHeaderComponent, {
-        schemas: [NO_ERRORS_SCHEMA],
-        detectChangesOnRender: false,
-      });
-
-      const component = result.fixture.componentInstance;
-      setSignalInput(component, 'ficha', fichaMock);
-      setSignalInput(component, 'resumo', criarResumo());
-      setSignalInput(component, 'podeEditar', true);
-      setSignalInput(component, 'podeDeletar', false);
-      setSignalInput(component, 'podeDuplicar', false);
-      setSignalInput(component, 'mostrarBotaoVisibilidade', false);
-      result.fixture.detectChanges();
-
-      const emitSpy = vi.spyOn(component.editarClick, 'emit');
-      const botao = screen.getByRole('button', { name: /Editar/i });
-      fireEvent.click(botao);
-
-      expect(emitSpy).toHaveBeenCalledOnce();
-    });
+  it('sem nenhuma ação, o botão do menu não aparece', async () => {
+    await renderComponent();
+    expect(screen.queryByRole('button', { name: 'Ações da ficha' })).toBeNull();
   });
 });
