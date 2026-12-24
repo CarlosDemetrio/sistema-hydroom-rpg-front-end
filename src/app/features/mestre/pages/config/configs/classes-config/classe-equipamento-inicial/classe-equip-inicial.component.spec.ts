@@ -372,8 +372,9 @@ describe('ClasseEquipInicialComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }: { accept?: () => void }) => {
+      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }) => {
         accept?.();
+        return confirmationService;
       });
 
       comp.confirmRemove(equipObrigatorioMock);
@@ -441,7 +442,7 @@ describe('ClasseEquipInicialComponent', () => {
       );
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
-      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }: { accept?: () => void }) => {
+      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }) => {
         accept?.();
         return confirmationService;
       });

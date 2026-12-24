@@ -244,8 +244,9 @@ interface ItemOption {
 
         <!-- Select de item com chip de raridade -->
         <div class="flex flex-column gap-2">
-          <label class="font-semibold">Item <span class="text-red-500">*</span></label>
+          <label for="equip-item" class="font-semibold">Item <span class="text-red-500">*</span></label>
           <p-select
+            inputId="equip-item"
             [options]="itensOptions()"
             [(ngModel)]="novoItemId"
             optionLabel="label"
@@ -272,19 +273,19 @@ interface ItemOption {
 
         <!-- Quantidade -->
         <div class="flex flex-column gap-2">
-          <label class="font-semibold">Quantidade <span class="text-red-500">*</span></label>
+          <label for="equip-qtd" class="font-semibold">Quantidade <span class="text-red-500">*</span></label>
           <p-input-number
+            inputId="equip-qtd"
             [(ngModel)]="novaQuantidade"
             [showButtons]="true"
             [min]="1"
             [max]="99"
-            inputmode="numeric"
           />
         </div>
 
         <!-- Obrigatório ou Grupo -->
         <div class="flex flex-column gap-2">
-          <label class="font-semibold">Tipo</label>
+          <span class="font-semibold">Tipo</span>
           <div class="flex gap-3">
             <div class="flex align-items-center gap-2">
               <p-radioButton
@@ -310,8 +311,9 @@ interface ItemOption {
 
         @if (!novoObrigatorio()) {
           <div class="flex flex-column gap-2">
-            <label class="font-semibold">Grupo <span class="text-red-500">*</span></label>
+            <label for="equip-grupo" class="font-semibold">Grupo <span class="text-red-500">*</span></label>
             <p-input-number
+              inputId="equip-grupo"
               [(ngModel)]="novoGrupoEscolha"
               [showButtons]="true"
               [min]="1"

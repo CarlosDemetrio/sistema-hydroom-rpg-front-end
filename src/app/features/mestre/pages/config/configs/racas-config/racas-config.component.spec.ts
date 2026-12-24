@@ -550,12 +550,7 @@ describe('RacasConfigComponent', () => {
       const comp = fixture.componentInstance as any;
 
       comp.selectedRaca.set(racaSemRestricao);
-      comp.pontosFormNivel.set(3);
-      comp.pontosFormAtributo.set(2);
-      comp.pontosFormVantagem.set(1);
-      comp.editingPontosConfigId.set(null);
-
-      comp.salvarPontosConfig();
+      comp.salvarPontos({ id: null, dto: { nivel: 3, pontosAtributo: 2, pontosVantagem: 1 } });
       fixture.detectChanges();
 
       expect(configApiMock.createRacaPontosConfig).toHaveBeenCalledWith(
@@ -572,9 +567,10 @@ describe('RacasConfigComponent', () => {
       const comp = fixture.componentInstance as any;
 
       comp.selectedRaca.set(racaSemRestricao);
-      comp.editarPontosConfig(pontosNivel1);
-      comp.pontosFormAtributo.set(5);
-      comp.salvarPontosConfig();
+      comp.salvarPontos({
+        id: pontosNivel1.id,
+        dto: { nivel: pontosNivel1.nivel, pontosAtributo: 5, pontosVantagem: pontosNivel1.pontosVantagem },
+      });
       fixture.detectChanges();
 
       expect(configApiMock.updateRacaPontosConfig).toHaveBeenCalledWith(
@@ -595,8 +591,7 @@ describe('RacasConfigComponent', () => {
       const comp = fixture.componentInstance as any;
 
       comp.selectedRaca.set(racaSemRestricao);
-      comp.pontosFormNivel.set(1);
-      comp.salvarPontosConfig();
+      comp.salvarPontos({ id: null, dto: { nivel: 1, pontosAtributo: 0, pontosVantagem: 0 } });
       fixture.detectChanges();
 
       expect(toastServiceMock.error).not.toHaveBeenCalled();

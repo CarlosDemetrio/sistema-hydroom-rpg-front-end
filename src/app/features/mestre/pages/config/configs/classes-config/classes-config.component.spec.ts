@@ -631,38 +631,11 @@ describe('ClassesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
       comp.selectedClasse.set(classeVazia);
-      comp.novoNivelPontos.set(3);
-      comp.novoPontosAtributo.set(2);
-      comp.novoPontosVantagem.set(1);
-      comp.addClassePontos();
+      comp.salvarPontos({ id: null, dto: { nivel: 3, pontosAtributo: 2, pontosVantagem: 1 } });
       expect(configApiMock.addClassePontosConfig).toHaveBeenCalledWith(
         classeVazia.id,
         { nivel: 3, pontosAtributo: 2, pontosVantagem: 1 },
       );
-    });
-
-    it('não deve chamar addClassePontosConfig quando nivel < 1', async () => {
-      const { fixture, configApiMock } = await renderClasses();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-      comp.selectedClasse.set(classeVazia);
-      comp.novoNivelPontos.set(0);
-      comp.addClassePontos();
-      expect(configApiMock.addClassePontosConfig).not.toHaveBeenCalled();
-    });
-
-    it('deve resetar campos após adicionar pontos com sucesso', async () => {
-      const { fixture } = await renderClasses();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-      comp.selectedClasse.set(classeVazia);
-      comp.novoNivelPontos.set(5);
-      comp.novoPontosAtributo.set(3);
-      comp.novoPontosVantagem.set(2);
-      comp.addClassePontos();
-      expect(comp.novoNivelPontos()).toBe(1);
-      expect(comp.novoPontosAtributo()).toBe(0);
-      expect(comp.novoPontosVantagem()).toBe(0);
     });
 
     it('deve chamar addClasseVantagemPreDefinida com valores corretos', async () => {
