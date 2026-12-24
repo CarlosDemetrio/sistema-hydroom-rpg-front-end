@@ -113,3 +113,17 @@ describe('Tela de Atributos', () => {
     expect(service.loadItems).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('Tela de Atributos: botões dentro do formulário', () => {
+  it('abrir "Mais opções" e usar os botões de número não salva', async () => {
+    const { abrir, service, atualizar } = await montar();
+    await abrir(forca);
+    const dentro = [...document.querySelectorAll<HTMLButtonElement>('form button:not([hidden])')];
+    expect(dentro.length).toBeGreaterThan(0);
+
+    for (const b of dentro) b.click();
+    await atualizar();
+
+    expect(service.updateItem).not.toHaveBeenCalled();
+  });
+});
