@@ -45,20 +45,9 @@ interface Progresso {
       }
 
       <section aria-label="Nível e experiência">
-        <div class="flex align-items-center justify-content-between gap-2">
-          <div class="flex align-items-center flex-wrap gap-1">
-            <span class="font-semibold">Nível {{ resumo().nivel }} · {{ xp() }} XP</span>
-            <app-ajuda chave="ficha.nivel" [valores]="valoresXp()" />
-          </div>
-          @if (isMestre()) {
-            <p-button
-              label="XP"
-              icon="pi pi-plus"
-              severity="secondary"
-              ariaLabel="Conceder XP a esta ficha"
-              (onClick)="abrirDialogXp.emit()"
-            />
-          }
+        <div class="flex align-items-center flex-wrap gap-1">
+          <span class="font-semibold">Nível {{ resumo().nivel }} · {{ xp() }} XP</span>
+          <app-ajuda chave="ficha.nivel" [valores]="valoresXp()" />
         </div>
 
         @if (progresso(); as p) {
@@ -86,6 +75,18 @@ interface Progresso {
           }
         }
       </section>
+
+      @if (isMestre()) {
+        <div class="acoes">
+          <p-button
+            label="Conceder XP"
+            icon="pi pi-plus"
+            severity="secondary"
+            styleClass="w-full"
+            (onClick)="abrirDialogXp.emit()"
+          />
+        </div>
+      }
 
       <div class="grade">
         <div class="quadro">
