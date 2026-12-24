@@ -20,6 +20,7 @@ import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
+import { RadioButtonModule } from 'primeng/radiobutton';
 import { AvatarModule } from 'primeng/avatar';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ToastModule } from 'primeng/toast';
@@ -71,6 +72,7 @@ interface TipoUsuarioOption {
     TagModule,
     ButtonModule,
     DialogModule,
+    RadioButtonModule,
     AvatarModule,
     SkeletonModule,
     ToastModule,
@@ -265,6 +267,34 @@ interface TipoUsuarioOption {
       }
     </div>
 
+    <!-- Dialog: aprovar já com o papel -->
+    <p-dialog
+      [visible]="!!aprovando()"
+      (visibleChange)="$event || aprovando.set(null)"
+      [header]="'Aprovar ' + (aprovando()?.nome ?? '') + '?'"
+      [modal]="true"
+      [style]="{ width: '30rem', maxWidth: '95vw' }"
+      [draggable]="false"
+      [resizable]="false"
+    >
+      <div class="flex flex-column gap-2" role="radiogroup" aria-label="Papel da conta">
+        @for (papel of papeisDaAprovacao; track papel.value) {
+          <label class="flex align-items-center gap-3 py-2 cursor-pointer" style="min-height: 44px" [for]="'papel-' + papel.value">
+            <p-radiobutton name="papel" [inputId]="'papel-' + papel.value" [value]="papel.value" [(ngModel)]="papelDaAprovacao" />
+            <span class="flex flex-column">
+              <span class="font-semibold">{{ papel.label }}</span>
+              <span class="text-sm text-color-secondary">{{ papel.faz }}</span>
+            </span>
+          </label>
+        }
+      </div>
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [outlined]="true" [style]="{ minHeight: '44px' }"
+          (onClick)="aprovando.set(null)" />
+        <p-button label="Aprovar" [style]="{ minHeight: '44px' }" (onClick)="confirmarAprovacao()" />
+      </ng-template>
+    </p-dialog>
+
     <!-- Dialog: alterar tipo -->
     <p-dialog
       [(visible)]="dialogVisible"
@@ -385,6 +415,14 @@ export class AdminUsuariosComponent implements OnInit {
   );
 
   // ---- Options ----
+  /** Conta cuja aprovação está sendo confirmada */
+  aprovando = signal<UsuarioAdmin | null>(null);
+  papelDaAprovacao: 'MESTRE' | 'JOGADOR' = 'JOGADOR';
+  readonly papeisDaAprovacao = [
+    { value: 'JOGADOR', label: 'Jogador', faz: 'Joga e cria personagens' },
+    { value: 'MESTRE', label: 'Mestre', faz: 'Também cria e conduz jogos' },
+  ];
+
   readonly tipoFiltroOptions: TipoOption[] = [
     { label: 'Todos', value: 'TODOS' },
     { label: 'Usuário', value: 'USUARIO' },
@@ -526,7 +564,15 @@ export class AdminUsuariosComponent implements OnInit {
   }
 
   aprovar(usuario: UsuarioAdmin): void {
-    this.alterarStatus(usuario, 'ATIVO', 'liberado');
+    this.papelDaAprovacao = 'JOGADOR';
+    this.aprovando.set(usuario);
+  }
+
+  confirmarAprovacao(): void {
+    const usuario = this.aprovando();
+    if (!usuario) return;
+    this.aprovando.set(null);
+    this.alterarStatus(usuario, 'ATIVO', 'liberado', this.papelDaAprovacao);
   }
 
   confirmarRecusar(usuario: UsuarioAdmin): void {
@@ -551,10 +597,12 @@ export class AdminUsuariosComponent implements OnInit {
     });
   }
 
-  private alterarStatus(usuario: UsuarioAdmin, status: 'ATIVO' | 'BANIDO', feito?: string): void {
+  private alterarStatus(
+    usuario: UsuarioAdmin, status: 'ATIVO' | 'BANIDO', feito?: string, papel?: 'MESTRE' | 'JOGADOR',
+  ): void {
     if (this.enviando().has(usuario.id)) return;
     this.enviando.update(ids => new Set(ids).add(usuario.id));
-    this.adminApi.alterarStatus(usuario.id, status).pipe(
+    this.adminApi.alterarStatus(usuario.id, status, ...(papel ? [papel] as const : [])).pipe(
       finalize(() => this.enviando.update(ids => new Set([...ids].filter(i => i !== usuario.id)))),
     ).subscribe({
       next: updated => {
