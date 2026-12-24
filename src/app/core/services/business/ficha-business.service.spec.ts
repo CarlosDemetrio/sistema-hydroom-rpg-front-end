@@ -6,6 +6,7 @@ import { FichaBusinessService } from './ficha-business.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { FichasStore } from '@core/stores/fichas.store';
 import { AuthService, UserInfo } from '@services/auth.service';
+import { ContextService } from '@core/services/context.service';
 import { Ficha, FichaResumo, FichaCompletaData, FichaVantagemResponse } from '@core/models/ficha.model';
 
 // ============================================================
@@ -136,7 +137,8 @@ describe('FichaBusinessService', () => {
   function configurarTestBed(
     user: UserInfo | null = null,
     fichasIniciais: Ficha[] = [],
-    currentFichaInicial: Ficha | null = null
+    currentFichaInicial: Ficha | null = null,
+    mestreNoJogo = user?.role === 'MESTRE'
   ) {
     fichasStoreMock = criarFichasStoreMock(fichasIniciais, currentFichaInicial);
     authServiceMock = criarAuthServiceMock(user);
@@ -171,6 +173,7 @@ describe('FichaBusinessService', () => {
         { provide: FichasApiService, useValue: fichasApiMock },
         { provide: FichasStore, useValue: fichasStoreMock },
         { provide: AuthService, useValue: authServiceMock },
+        { provide: ContextService, useValue: { ehMestreAtivo: signal(mestreNoJogo) } },
       ],
     });
 
@@ -226,6 +229,13 @@ describe('FichaBusinessService', () => {
   // ============================================================
 
   describe('canEdit', () => {
+    it('Mestre no cadastro que é Jogador neste jogo não edita ficha alheia', () => {
+      configurarTestBed(userMestreStub, [fichaOutroJogadorStub], null, false);
+
+      expect(service.canEdit(fichaOutroJogadorStub)).toBe(false);
+      expect(service.minhasFichas()).toEqual([]);
+    });
+
     it('deve retornar true para MESTRE independente do dono da ficha', () => {
       configurarTestBed(userMestreStub);
 

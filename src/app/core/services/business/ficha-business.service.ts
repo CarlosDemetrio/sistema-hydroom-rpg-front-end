@@ -17,6 +17,7 @@ import { Anotacao, CriarAnotacaoDto, AtualizarAnotacaoDto } from '@core/models/a
 import { AnotacaoPasta, CriarPastaDto, AtualizarPastaDto } from '@core/models/anotacao-pasta.model';
 import { FichaImagem, UploadImagemDto, AtualizarImagemDto } from '@core/models/ficha-imagem.model';
 import { AuthService } from '@services/auth.service';
+import { ContextService } from '@core/services/context.service';
 
 /**
  * Ficha Business Service
@@ -35,6 +36,7 @@ export class FichaBusinessService {
   private fichasStore = inject(FichasStore);
   private fichasApi = inject(FichasApiService);
   private authService = inject(AuthService);
+  private contextService = inject(ContextService);
 
   // Exposed state
   fichas = this.fichasStore.fichas;
@@ -48,7 +50,7 @@ export class FichaBusinessService {
 
   minhasFichas = computed(() => {
     const user = this.authService.currentUser();
-    const isMestre = this.authService.isMestre();
+    const isMestre = this.contextService.ehMestreAtivo();
 
     if (isMestre) {
       return this.fichasStore.fichas();
@@ -286,7 +288,7 @@ export class FichaBusinessService {
 
   canEdit(ficha: Ficha): boolean {
     const user = this.authService.currentUser();
-    const isMestre = this.authService.isMestre();
+    const isMestre = this.contextService.ehMestreAtivo();
 
     if (isMestre) return true;
 
