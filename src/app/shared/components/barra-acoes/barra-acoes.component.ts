@@ -284,7 +284,8 @@ export class BarraAcoesComponent implements AfterViewInit, OnDestroy {
     if (typeof ResizeObserver === 'undefined') return;
     const elemento = this.barra.nativeElement;
     this.observador = new ResizeObserver(() => this.alturas.registrar(this, elemento.offsetHeight));
-    this.observador.observe(elemento);
+    // border-box: o recuo da barra muda com as abas e a área segura
+    this.observador.observe(elemento, { box: 'border-box' });
   }
 
   ngOnDestroy(): void {

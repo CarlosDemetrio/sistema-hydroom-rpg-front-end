@@ -181,8 +181,9 @@ describe('BarraAcoesComponent', () => {
       'ResizeObserver',
       class {
         constructor(private readonly aoMudar: () => void) {}
-        observe(alvo: Element) {
-          medidas.set(alvo, this.aoMudar);
+        observe(alvo: Element, opcoes?: ResizeObserverOptions) {
+          // O recuo muda com as abas e a área segura: vigiar só o miolo não avisa
+          if (opcoes?.box === 'border-box') medidas.set(alvo, this.aoMudar);
         }
         disconnect = vi.fn();
       },

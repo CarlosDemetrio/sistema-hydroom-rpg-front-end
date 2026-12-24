@@ -315,9 +315,7 @@ interface SelectOption {
                   <i class="pi pi-inbox rpg-empty-state__icon"></i>
                   @if (filtroAtivo()) {
                     <p class="rpg-empty-state__title">Nenhum item encontrado com os filtros aplicados</p>
-                    @if (!tela.celular()) {
-                      <p-button label="Limpar filtros" icon="pi pi-times" (onClick)="limparFiltros()" />
-                    }
+                    <p-button label="Limpar filtros" icon="pi pi-times" (onClick)="limparFiltros()" />
                   } @else {
                     <p class="rpg-empty-state__title">Nenhum item cadastrado</p>
                     <p class="rpg-empty-state__subtitle">

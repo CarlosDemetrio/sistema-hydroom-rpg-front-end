@@ -249,12 +249,14 @@ describe('ItensConfigComponent — tela', () => {
     expect((fixture.componentInstance as any).dialogVisible()).toBe(true);
   });
 
-  it('no celular, com filtro, "Limpar filtros" vai para "Mais" e não se repete', async () => {
+  it('no celular, com filtro, "Limpar filtros" vai para "Mais" e fica no estado vazio', async () => {
     const { fixture } = await abrir(undefined, [], true);
     fireEvent.input(screen.getByRole('textbox', { name: 'Buscar item por nome' }), { target: { value: 'zzz' } });
     fixture.detectChanges();
 
-    expect(screen.queryByRole('button', { name: /Limpar filtros/ })).toBeNull();
+    // O da linha de filtros desceu para a barra; o do estado vazio é o que resolve ali
+    const noVazio = screen.getByRole('button', { name: /Limpar filtros/ });
+    expect(noVazio.closest('.rpg-empty-state')).toBeTruthy();
     const barra: BarraStub = barras(fixture)[0].componentInstance;
     expect(barra.mais.map((a) => a.rotulo)).toEqual(['Limpar filtros']);
     barra.mais[0].executar();
