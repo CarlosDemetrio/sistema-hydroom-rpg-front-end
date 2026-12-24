@@ -162,4 +162,26 @@ describe('Saída da criação (Router e interceptor de verdade)', () => {
 
     expect(TestBed.inject(AuthService).destinoGuardado()).toBe('/jogador/fichas/criar?fichaId=42&passo=2');
   });
+
+  it('"Continuar aqui" não perde a tela de onde a pessoa veio', async () => {
+    const { c, router, location } = await abrir('/jogador/fichas/criar');
+    c.formPasso1.update((f) => ({ ...f, nome: 'Aria' }));
+
+    for (let vez = 0; vez < 2; vez++) {
+      location.back();
+      await assentar();
+      expect(c.confirmacao()).not.toBeNull();
+      c.responder(false);
+      await assentar();
+      expect(router.url).toContain('/jogador/fichas/criar');
+      expect(location.path()).toContain('passo=1');
+    }
+
+    location.back();
+    await assentar();
+    expect(c.confirmacao()).not.toBeNull();
+    c.responder(true);
+    await assentar();
+    expect(location.path()).toBe('/jogador/fichas');
+  });
 });

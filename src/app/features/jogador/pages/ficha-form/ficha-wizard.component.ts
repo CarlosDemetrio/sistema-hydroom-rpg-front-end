@@ -613,6 +613,8 @@ export class FichaWizardComponent implements OnInit {
   private passoPedido: number | null = null;
   /** A pessoa já decidiu sair, com ou sem gravar */
   private liberado = false;
+  /** Para onde o "voltar" do navegador ia quando a saída foi pedida */
+  private voltandoPara: string | null = null;
   private respostaDaSaida: ((sair: boolean) => void) | null = null;
   /** Pergunta antes de perder o que não está gravado */
   readonly confirmacao = signal<string | null>(null);
@@ -1065,6 +1067,9 @@ export class FichaWizardComponent implements OnInit {
   /** Chamado ao deixar a tela por menu, troca de jogo ou "voltar" do primeiro passo */
   podeSair(): boolean | Promise<boolean> {
     if (this.liberado) return true;
+    const navegacao = this.router.currentNavigation?.();
+    this.voltandoPara =
+      navegacao?.trigger === 'popstate' ? navegacao.extractedUrl.toString() : null;
     // Sem ficha ainda, não grava sozinho: a troca de jogo já mudou o destino
     if (this.fichaId() === null) {
       return this.temAlgoEscrito() ? this.perguntarEEsperar(this.motivoDePerder()) : true;
@@ -1104,7 +1109,16 @@ export class FichaWizardComponent implements OnInit {
 
   private devolverEndereco(): void {
     const passo = this.passo();
-    this.location.replaceState(this.endereco(passo), '', { passoCriacao: passo });
+    if (!this.voltandoPara) {
+      this.location.replaceState(this.endereco(passo), '', { passoCriacao: passo });
+      return;
+    }
+    // No "voltar", o roteador escreveu o endereço da criação por cima da tela anterior:
+    // ela é reposta, e os passos entram de novo depois dela
+    this.location.replaceState(this.voltandoPara);
+    for (let n = 1; n <= passo; n++) {
+      this.location.go(this.endereco(n), '', { passoCriacao: n });
+    }
   }
 
   private perguntar(motivo: string): void {
