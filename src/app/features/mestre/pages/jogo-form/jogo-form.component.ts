@@ -45,6 +45,11 @@ import { UpdateJogoDto } from '@core/models/dtos/jogo.dto';
           <p-message severity="error">Não foi possível carregar o jogo.</p-message>
           <p-button label="Tentar novamente" icon="pi pi-refresh" [outlined]="true" (onClick)="loadJogo(jogoId()!)" />
         </div>
+      } @else if (souSoJogador()) {
+        <div class="flex flex-column align-items-start gap-3">
+          <p-message severity="info">Neste jogo você é jogador, não o Mestre.</p-message>
+          <p-button label="Ir para a visão de jogador" icon="pi pi-arrow-right" (onClick)="abrirVisaoDeJogador()" />
+        </div>
       } @else {
         <form [formGroup]="jogoForm" (ngSubmit)="onSubmit()" class="flex flex-column gap-3">
           <div class="flex flex-column gap-2">
@@ -94,6 +99,7 @@ export class JogoFormComponent implements OnInit {
   isSaving = signal(false);
   carregando = signal(false);
   erroCarga = signal(false);
+  souSoJogador = signal(false);
   /** O formulário não edita datas; sem reenviá-las o servidor as apaga */
   private datas: { dataInicio?: string | null; dataFim?: string | null } = {};
 
@@ -119,6 +125,7 @@ export class JogoFormComponent implements OnInit {
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: (jogo) => {
+        this.souSoJogador.set(jogo.meuRole === 'JOGADOR');
         this.datas = { dataInicio: jogo.dataInicio, dataFim: jogo.dataFim };
         this.jogoForm.patchValue({
           nome: jogo.nome,
@@ -158,6 +165,10 @@ export class JogoFormComponent implements OnInit {
       // O aviso vem do interceptor
       error: () => this.isSaving.set(false),
     });
+  }
+
+  abrirVisaoDeJogador() {
+    this.router.navigate(['/jogador/jogos']);
   }
 
   cancel() {

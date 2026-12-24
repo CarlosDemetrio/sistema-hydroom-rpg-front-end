@@ -78,6 +78,15 @@ describe('JogoFormComponent', () => {
     expect(component.erroCarga()).toBe(true);
   });
 
+  it('jogo em que sou só jogador não abre para edição', () => {
+    const { component, facade } = criar('5');
+    facade.getJogo.mockReturnValue(of({ ...jogo, meuRole: 'JOGADOR' }));
+
+    component.loadJogo(5);
+
+    expect(component.souSoJogador()).toBe(true);
+  });
+
   it('nome só com espaços não passa', () => {
     const { component, facade } = criar();
     component.jogoForm.patchValue({ nome: '     ' });

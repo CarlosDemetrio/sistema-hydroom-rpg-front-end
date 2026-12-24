@@ -1,6 +1,7 @@
 import { Component, ChangeDetectionStrategy, inject, computed, signal, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
+import { finalize } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -45,7 +46,7 @@ type Jogo = JogoResumo;
         <p-button label="Novo jogo" icon="pi pi-plus" (onClick)="criarJogo()" />
       </div>
 
-      @if (loading()) {
+      @if (carregando()) {
         <app-loading-spinner message="Carregando jogos..." />
       } @else if (erroCarga()) {
         <div class="flex flex-column align-items-start gap-3">
@@ -132,13 +133,14 @@ export class JogosListComponent {
 
   searchTerm = signal('');
   erroCarga = signal(false);
+  carregando = signal(false);
 
-  jogos = this.jogoFacade.jogos;
-  loading = this.jogoFacade.loading;
+  /** A API traz também os jogos em que o Mestre é só jogador */
+  jogos = computed(() => this.jogoFacade.jogos().filter(j => j.meuRole === 'MESTRE'));
 
   jogosFiltrados = computed(() => {
     const busca = this.searchTerm().trim().toLowerCase();
-    const jogos = this.jogoFacade.jogos();
+    const jogos = this.jogos();
     if (!busca) return jogos;
     return jogos.filter(j =>
       j.nome.toLowerCase().includes(busca) || j.descricao?.toLowerCase().includes(busca)
@@ -151,7 +153,9 @@ export class JogosListComponent {
 
   carregar() {
     this.erroCarga.set(false);
+    this.carregando.set(true);
     this.jogoFacade.loadJogos().pipe(
+      finalize(() => this.carregando.set(false)),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({ error: () => this.erroCarga.set(true) });
   }
@@ -182,7 +186,7 @@ export class JogosListComponent {
   confirmarExclusao(jogo: Jogo) {
     this.confirmationService.confirm({
       header: 'Excluir jogo',
-      message: `Excluir o jogo "${jogo.nome}"? Não dá para desfazer.`,
+      message: `Excluir o jogo "${jogo.nome}"? Os jogadores perdem o acesso, e as fichas, NPCs e configurações dele deixam de aparecer. Não dá para desfazer.`,
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Excluir',
       rejectLabel: 'Cancelar',

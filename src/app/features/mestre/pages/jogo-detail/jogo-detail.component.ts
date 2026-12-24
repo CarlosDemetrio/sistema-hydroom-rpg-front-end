@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { Observable, forkJoin } from 'rxjs';
+import { Observable, finalize, forkJoin, of, switchMap } from 'rxjs';
 import { ConfirmationService, MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -68,7 +68,7 @@ type Aba = (typeof ABAS)[number];
   `,
   template: `
     <div class="p-3 md:p-4">
-      @if (jogoFacade.loading()) {
+      @if (carregando()) {
         <app-loading-spinner message="Carregando jogo..." />
       } @else if (erroCarga()) {
         <div class="flex flex-column align-items-start gap-3">
@@ -85,6 +85,7 @@ type Aba = (typeof ABAS)[number];
         />
       } @else {
         <app-page-header [title]="jogo()!.nome" backRoute="/mestre/jogos" [subtitle]="resumoParticipantes()">
+          @if (!souSoJogador()) {
           <div acoes class="flex gap-2">
             <p-button
               label="Configurar"
@@ -102,9 +103,16 @@ type Aba = (typeof ABAS)[number];
               (onClick)="menuJogo.toggle($event)"
             />
           </div>
+          }
         </app-page-header>
         <p-menu #menuJogo [popup]="true" appendTo="body" styleClass="menu-do-jogo" [model]="acoesDoJogo()" />
 
+        @if (souSoJogador()) {
+          <div class="flex flex-column align-items-start gap-3">
+            <p-message severity="info">Neste jogo você é jogador, não o Mestre.</p-message>
+            <p-button label="Ir para a visão de jogador" icon="pi pi-arrow-right" (onClick)="abrirVisaoDeJogador()" />
+          </div>
+        } @else {
         @if (semJogadorAprovado()) {
           <p-message severity="info" class="block mb-3">
             <div>
@@ -127,11 +135,18 @@ type Aba = (typeof ABAS)[number];
                   <span class="font-semibold" style="overflow-wrap: anywhere">{{ nomeDe(pedido) }}</span>
                   <small class="text-color-secondary">Pediu em {{ pedido.dataCriacao | date: 'dd/MM' }}</small>
                 </div>
-                <p-button label="Aprovar" icon="pi pi-check" (onClick)="aprovarParticipante(pedido.id)" />
+                <p-button
+                  label="Aprovar"
+                  icon="pi pi-check"
+                  [loading]="enviando().has(pedido.id)"
+                  [disabled]="enviando().has(pedido.id)"
+                  (onClick)="aprovarParticipante(pedido.id)"
+                />
                 <p-button
                   label="Recusar"
                   severity="danger"
                   [outlined]="true"
+                  [disabled]="enviando().has(pedido.id)"
                   (onClick)="rejeitarParticipante(pedido.id)"
                 />
               </div>
@@ -195,6 +210,14 @@ type Aba = (typeof ABAS)[number];
             </p-tabpanel>
 
             <p-tabpanel value="fichas">
+              <p-button
+                label="Ver NPCs deste jogo"
+                icon="pi pi-users"
+                severity="secondary"
+                [outlined]="true"
+                styleClass="mb-2"
+                (onClick)="abrirNpcs()"
+              />
               @for (ficha of fichasDoJogo(); track ficha.id) {
                 <button
                   type="button"
@@ -211,7 +234,7 @@ type Aba = (typeof ABAS)[number];
                 <app-empty-state
                   icon="pi pi-id-card"
                   message="Nenhuma ficha"
-                  description="As fichas dos jogadores e os NPCs deste jogo aparecem aqui."
+                  description="As fichas dos jogadores deste jogo aparecem aqui. Os NPCs ficam na tela de NPCs."
                 />
               }
             </p-tabpanel>
@@ -223,6 +246,7 @@ type Aba = (typeof ABAS)[number];
             </p-tabpanel>
           </p-tabpanels>
         </p-tabs>
+        }
       }
     </div>
 
@@ -252,6 +276,9 @@ export class JogoDetailComponent implements OnInit {
   aba = signal<Aba>('participantes');
   filtroStatus = signal<FiltroStatus>('TODOS');
   erroCarga = signal(false);
+  carregando = signal(false);
+  /** Participantes com Aprovar ou Desbanir a caminho */
+  enviando = signal<ReadonlySet<number>>(new Set<number>());
   private participanteDoMenu = signal<Participante | null>(null);
 
   jogo = computed(() => {
@@ -261,6 +288,9 @@ export class JogoDetailComponent implements OnInit {
   });
 
   isCurrentGame = computed(() => this.currentGameService.currentGameId() === this.jogoId());
+
+  /** Jogo aberto por link em que o usuário não é o Mestre */
+  souSoJogador = computed(() => this.jogo()?.meuRole === 'JOGADOR');
 
   /** O Mestre também é participante na API, mas não é jogador */
   participantes = computed<Participante[]>(() => {
@@ -332,11 +362,16 @@ export class JogoDetailComponent implements OnInit {
     const id = this.jogoId();
     if (!id) return;
     this.erroCarga.set(false);
-    forkJoin([
-      this.jogoFacade.loadJogos(),
-      this.participanteService.loadParticipantes(id),
-      this.fichaService.loadFichas(id),
-    ]).pipe(
+    this.carregando.set(true);
+    // Primeiro os jogos: participantes e fichas a API só entrega ao Mestre
+    this.jogoFacade.loadJogos().pipe(
+      switchMap(() => this.souSoJogador()
+        ? of(null)
+        : forkJoin([
+            this.participanteService.loadParticipantes(id),
+            this.fichaService.loadFichas(id),
+          ])),
+      finalize(() => this.carregando.set(false)),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       error: () => this.erroCarga.set(true),
@@ -371,7 +406,12 @@ export class JogoDetailComponent implements OnInit {
         ];
       case 'BANIDO':
         return [
-          { label: 'Desbanir', icon: 'pi pi-check-circle', command: () => this.desbanirParticipante(participante.id) },
+          {
+            label: 'Desbanir',
+            icon: 'pi pi-check-circle',
+            disabled: this.enviando().has(participante.id),
+            command: () => this.desbanirParticipante(participante.id),
+          },
         ];
       default:
         return [];
@@ -387,6 +427,17 @@ export class JogoDetailComponent implements OnInit {
     const jogador = this.participantes().find(p => p.usuarioId === ficha.jogadorId);
     const dono = ficha.isNpc ? 'NPC' : (jogador ? this.nomeDe(jogador) : null);
     return [dono, `Nível ${ficha.nivel}`].filter(Boolean).join(' · ');
+  }
+
+  abrirVisaoDeJogador() {
+    this.router.navigate(['/jogador/jogos']);
+  }
+
+  abrirNpcs() {
+    const jogoId = this.jogoId();
+    if (!jogoId) return;
+    this.currentGameService.selectGame(jogoId);
+    this.router.navigate(['/mestre/npcs']);
   }
 
   editarJogo() {
@@ -416,7 +467,7 @@ export class JogoDetailComponent implements OnInit {
   confirmarExclusao() {
     this.confirmationService.confirm({
       header: 'Excluir jogo',
-      message: `Excluir o jogo "${this.jogo()?.nome}"?`,
+      message: `Excluir o jogo "${this.jogo()?.nome}"? Os jogadores perdem o acesso, e as fichas, NPCs e configurações dele deixam de aparecer. Não dá para desfazer.`,
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Excluir',
       rejectLabel: 'Cancelar',
@@ -437,12 +488,11 @@ export class JogoDetailComponent implements OnInit {
   }
 
   aprovarParticipante(participanteId: number) {
-    this.participanteService.aprovarParticipante(this.jogoId()!, participanteId).pipe(
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe({
-      next: () => this.toastService.success('Participante aprovado'),
-      error: () => undefined,
-    });
+    this.enviar(
+      participanteId,
+      () => this.participanteService.aprovarParticipante(this.jogoId()!, participanteId),
+      'Participante aprovado',
+    );
   }
 
   rejeitarParticipante(participanteId: number) {
@@ -476,10 +526,22 @@ export class JogoDetailComponent implements OnInit {
   }
 
   desbanirParticipante(participanteId: number) {
-    this.participanteService.desbanirParticipante(this.jogoId()!, participanteId).pipe(
+    this.enviar(
+      participanteId,
+      () => this.participanteService.desbanirParticipante(this.jogoId()!, participanteId),
+      'Participante desbanido',
+    );
+  }
+
+  private enviar(participanteId: number, pedido: () => Observable<unknown>, sucesso: string) {
+    if (this.enviando().has(participanteId)) return;
+    this.enviando.update(ids => new Set(ids).add(participanteId));
+    pedido().pipe(
+      finalize(() => this.enviando.update(ids => new Set([...ids].filter(i => i !== participanteId)))),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
-      next: () => this.toastService.success('Participante desbanido'),
+      next: () => this.toastService.success(sucesso),
+      // O aviso vem do interceptor
       error: () => undefined,
     });
   }

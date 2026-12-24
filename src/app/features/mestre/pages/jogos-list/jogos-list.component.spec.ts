@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { render, screen, fireEvent } from '@testing-library/angular';
 import { signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { JogosListComponent } from './jogos-list.component';
@@ -68,6 +68,24 @@ describe('JogosListComponent', () => {
     fireEvent.click(screen.getByRole('button', { name: /Tentar novamente/i }));
 
     expect(facade.loadJogos).toHaveBeenCalledTimes(2);
+  });
+
+  it('mostra carregando, e não lista vazia, enquanto a resposta não chega', async () => {
+    const { fixture } = await renderizar([], new Subject<JogoResumo[]>());
+    expect(fixture.nativeElement.querySelector('app-loading-spinner')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('app-empty-state')).toBeNull();
+  });
+
+  it('não lista o jogo em que o Mestre é só jogador', async () => {
+    await renderizar([jogo, { ...jogo, id: 2, nome: 'Mesa do amigo', meuRole: 'JOGADOR' }]);
+    expect(screen.getByText('Klayrah')).toBeTruthy();
+    expect(screen.queryByText('Mesa do amigo')).toBeNull();
+  });
+
+  it('quem só joga vê a lista vazia do Mestre, sem busca', async () => {
+    const { fixture } = await renderizar([{ ...jogo, meuRole: 'JOGADOR' }]);
+    expect(fixture.nativeElement.querySelector('app-empty-state')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('input[type="search"]')).toBeNull();
   });
 
   it('não repete em toast o erro de excluir', async () => {
