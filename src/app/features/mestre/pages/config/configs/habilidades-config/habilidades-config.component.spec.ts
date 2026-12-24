@@ -7,7 +7,11 @@
  */
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
-import { signal } from '@angular/core';
+import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
+import { MessageService } from 'primeng/api';
+import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { CampoOrdemComponent } from '../generos-config/dialogo.components';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
@@ -214,14 +218,6 @@ describe('HabilidadesConfigComponent', () => {
       expect(comp.items().length).toBe(2);
     });
 
-    it('loading deve ser false após carregar', async () => {
-      const { fixture } = await renderHabilidades();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      expect(comp.loading()).toBe(false);
-    });
-
     it('dialogVisible deve inicializar como false', async () => {
       const { fixture } = await renderHabilidades();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -248,16 +244,16 @@ describe('HabilidadesConfigComponent', () => {
   });
 
   // ----------------------------------------------------------
-  // 3. openDialogHabilidade e editMode
+  // 3. openDrawer e editMode
   // ----------------------------------------------------------
 
-  describe('openDialogHabilidade', () => {
+  describe('openDrawer', () => {
     it('deve abrir dialog em modo criação quando chamado sem argumento', async () => {
       const { fixture } = await renderHabilidades();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.openDialogHabilidade();
+      comp.openDrawer();
       fixture.detectChanges();
 
       expect(comp.dialogVisible()).toBe(true);
@@ -269,7 +265,7 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.openDialogHabilidade(golpeBrutalMock);
+      comp.openDrawer(golpeBrutalMock);
       fixture.detectChanges();
 
       expect(comp.dialogVisible()).toBe(true);
@@ -284,8 +280,8 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.openDialogHabilidade();
-      comp.closeDialog();
+      comp.openDrawer();
+      comp.closeDrawer();
       fixture.detectChanges();
 
       expect(comp.dialogVisible()).toBe(false);
@@ -297,7 +293,7 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.openDialogHabilidade(habilidadeSemEfeitoMock);
+      comp.openDrawer(habilidadeSemEfeitoMock);
       fixture.detectChanges();
 
       expect(comp.form.get('danoEfeito')?.value).toBe('');
@@ -314,7 +310,7 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.openDialogHabilidade();
+      comp.openDrawer();
       comp.form.patchValue({
         nome: 'Ataque Relâmpago',
         danoEfeito: '1D10+AGI',
@@ -334,7 +330,7 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.openDialogHabilidade(golpeBrutalMock);
+      comp.openDrawer(golpeBrutalMock);
       comp.form.patchValue({ nome: 'Golpe Devastador' });
       comp.save();
 
@@ -351,7 +347,7 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.openDialogHabilidade();
+      comp.openDrawer();
       comp.form.patchValue({ nome: '' });
       comp.save();
 
@@ -381,7 +377,7 @@ describe('HabilidadesConfigComponent', () => {
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = result.fixture.componentInstance as any;
-      comp.openDialogHabilidade();
+      comp.openDrawer();
       comp.form.patchValue({ nome: 'Golpe Brutal', ordemExibicao: 1 });
       comp.save();
       result.fixture.detectChanges();
@@ -471,6 +467,136 @@ describe('HabilidadesConfigComponent', () => {
 
       expect(comp.filteredItems().length).toBe(1);
       expect(comp.filteredItems()[0].nome).toBe('Golpe Brutal');
+    });
+  });
+
+  // ----------------------------------------------------------
+  // 8. O que o servidor precisa receber
+  // ----------------------------------------------------------
+
+  describe('corpo enviado', () => {
+    it('apagar a descrição e o efeito envia texto vazio, não nulo (DP-3)', async () => {
+      const { fixture, configApiMock } = await renderHabilidades();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      comp.openDrawer(golpeBrutalMock);
+      comp.form.patchValue({ descricao: '', danoEfeito: '  ' });
+      comp.save();
+
+      expect(configApiMock.updateHabilidade).toHaveBeenCalledWith(
+        10, 1, expect.objectContaining({ descricao: '', danoEfeito: '' }), expect.anything(),
+      );
+    });
+
+    it('nunca envia ordem nula, que o servidor recusa na criação', async () => {
+      const { fixture, configApiMock } = await renderHabilidades();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      comp.openDrawer();
+      expect(comp.form.value.ordemExibicao).toBe(3);
+      comp.form.patchValue({ nome: 'Nova', ordemExibicao: null });
+      comp.save();
+
+      expect(configApiMock.createHabilidade.mock.calls[0][1].ordemExibicao).toBe(3);
+    });
+
+    it('mostra no formulário a mensagem de conflito do servidor', async () => {
+      const { fixture, configApiMock } = await renderHabilidades();
+      configApiMock.createHabilidade.mockReturnValue(
+        throwError(() => ({ status: 409, error: { message: 'Já existe uma habilidade com o nome X' } })),
+      );
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      comp.openDrawer();
+      comp.form.patchValue({ nome: 'X' });
+      comp.save();
+
+      expect(comp.mensagemConflito()).toBe('Já existe uma habilidade com o nome X');
+      comp.closeDrawer();
+      expect(comp.erroConflito()).toBe(false);
+    });
+  });
+
+  describe('lista', () => {
+    it('resume o efeito e não mostra a descrição como coluna', async () => {
+      const { fixture } = await renderHabilidades();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      expect(comp.columns.map((c: { field: string }) => c.field)).toEqual(['ordemExibicao', 'nome', 'efeito']);
+      expect(comp.linhas()[0].efeito).toBe('2D6+FOR de dano físico');
+    });
+  });
+
+  describe('diálogo de verdade', () => {
+    async function abrir() {
+      const api = criarConfigApiMock();
+      const result = await render(HabilidadesConfigComponent, {
+        configureTestBed: (tb) => {
+          tb.overrideComponent(HabilidadesConfigComponent, {
+            remove: { imports: [BaseConfigTableComponent, AjudaComponent] },
+            add: { schemas: [NO_ERRORS_SCHEMA] },
+          });
+          tb.overrideComponent(CampoOrdemComponent, {
+            remove: { imports: [AjudaComponent] },
+            add: { schemas: [NO_ERRORS_SCHEMA] },
+          });
+        },
+        providers: [
+          { provide: HabilidadeConfigService, useValue: criarHabilidadeServiceMock() },
+          { provide: ConfigApiService, useValue: api },
+          { provide: CurrentGameService, useValue: criarCurrentGameServiceMock() },
+          { provide: ToastService, useValue: criarToastServiceMock() },
+          MessageService,
+          ConfirmationService,
+        ],
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = result.fixture.componentInstance as any;
+      comp.openDrawer();
+      const atualizar = async () => {
+        result.fixture.detectChanges();
+        await result.fixture.whenStable();
+      };
+      await atualizar();
+      return { ...result, comp, api, atualizar };
+    }
+
+    afterEach(() => { document.body.innerHTML = ''; });
+
+    it('tem Salvar, Salvar e criar outro e Cancelar no rodapé', async () => {
+      await abrir();
+      const rodape = document.querySelector('.p-dialog-footer')?.textContent ?? '';
+      for (const rotulo of ['Salvar', 'Salvar e criar outro', 'Cancelar', ]) {
+        expect(rodape).toContain(rotulo);
+      }
+    });
+
+    it('Enter no formulário salva', async () => {
+      const { comp, api } = await abrir();
+      comp.form.patchValue({ nome: 'Investida' });
+      document.querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+      expect(api.createHabilidade).toHaveBeenCalledTimes(1);
+    });
+
+    it('o conflito de nome aparece escrito dentro do diálogo', async () => {
+      const { comp, api, atualizar } = await abrir();
+      api.createHabilidade.mockReturnValue(
+        throwError(() => ({ status: 409, error: { message: 'Nome já usado' } })),
+      );
+      comp.form.patchValue({ nome: 'Golpe Brutal' });
+      comp.save();
+      await atualizar();
+      expect(document.querySelector('.p-dialog')?.textContent).toContain('Nome já usado');
+    });
+
+    it('liga a ajuda da tela', async () => {
+      const { container } = await abrir();
+      expect(container.querySelector('app-base-config-table')?.getAttribute('ajuda'))
+        .toBe('config.habilidade.tela');
     });
   });
 });

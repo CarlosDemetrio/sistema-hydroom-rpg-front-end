@@ -17,7 +17,12 @@ import { CategoriaVantagemConfigService } from '@core/services/business/config';
 import { CategoriaVantagem } from '@core/models/config.models';
 import { ToastService } from '@services/toast.service';
 import { CurrentGameService } from '@core/services/current-game.service';
-import { ConfigStore } from '@core/stores/config.store';
+import { ConfigApiService } from '@core/services/api/config-api.service';
+import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { CampoOrdemComponent } from '../generos-config/dialogo.components';
+import { MessageService } from 'primeng/api';
 
 // ============================================================
 // Dados de teste
@@ -89,10 +94,6 @@ function criarToastServiceMock() {
   return { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn(), clear: vi.fn() };
 }
 
-function criarConfigStoreMock(vantagens: any[] = []) {
-  return { vantagens: signal(vantagens).asReadonly() };
-}
-
 // ============================================================
 // Template stub para evitar NG0950 em JIT
 // ============================================================
@@ -116,7 +117,7 @@ async function renderComponent(
   const serviceMock            = criarServiceMock(itens, temJogo);
   const currentGameServiceMock = criarCurrentGameServiceMock(temJogo);
   const toastServiceMock       = criarToastServiceMock();
-  const configStoreMock        = criarConfigStoreMock(vantagens);
+  const apiMock = { listVantagens: vi.fn().mockReturnValue(of(vantagens)) };
 
   const result = await render(CategoriaVantagemConfigComponent, {
     configureTestBed: (tb) => {
@@ -126,13 +127,13 @@ async function renderComponent(
       { provide: CategoriaVantagemConfigService, useValue: serviceMock },
       { provide: CurrentGameService,             useValue: currentGameServiceMock },
       { provide: ToastService,                   useValue: toastServiceMock },
-      { provide: ConfigStore,                    useValue: configStoreMock },
+      { provide: ConfigApiService,               useValue: apiMock },
       ConfirmationService,
     ],
   });
 
   const confirmationService = result.fixture.componentRef.injector.get(ConfirmationService);
-  return { ...result, serviceMock, toastServiceMock, confirmationService };
+  return { ...result, serviceMock, toastServiceMock, confirmationService, apiMock };
 }
 
 // ============================================================
@@ -176,14 +177,18 @@ describe('CategoriaVantagemConfigComponent', () => {
   // ----------------------------------------------------------
 
   describe('colunas da tabela', () => {
-    it('deve ter as colunas nome, cor, descricao, ordemExibicao, vantagensCount', async () => {
+    it('mostra nome, número de vantagens e ordem, sem descrição', async () => {
       const { fixture } = await renderComponent();
       const campos = fixture.componentInstance.columns.map(c => c.field);
-      expect(campos).toContain('nome');
-      expect(campos).toContain('cor');
-      expect(campos).toContain('descricao');
-      expect(campos).toContain('ordemExibicao');
-      expect(campos).toContain('vantagensCount');
+      expect(campos).toEqual(['ordemExibicao', 'nome', 'quantidade']);
+    });
+
+    it('carrega as vantagens do jogo para contar as de cada categoria', async () => {
+      const { fixture, apiMock } = await renderComponent([cat1Mock], true, [
+        { categoriaVantagemId: cat1Mock.id }, { categoriaVantagemId: cat1Mock.id },
+      ]);
+      expect(apiMock.listVantagens).toHaveBeenCalledWith(10);
+      expect((fixture.componentInstance as any).linhas()[0].quantidade).toBe('2 vantagens');
     });
   });
 
@@ -455,6 +460,64 @@ describe('CategoriaVantagemConfigComponent', () => {
 
       expect(comp.filteredItems().length).toBe(1);
       expect(comp.filteredItems()[0].nome).toBe('Magia');
+    });
+  });
+
+  describe('cor no formulário', () => {
+    async function abrirDeVerdade(item?: CategoriaVantagem) {
+      TestBed.resetTestingModule();
+      const serviceMock = criarServiceMock([cat1Mock, cat3Mock]);
+      const result = await render(CategoriaVantagemConfigComponent, {
+        configureTestBed: (tb) => {
+          tb.overrideComponent(CategoriaVantagemConfigComponent, {
+            remove: { imports: [BaseConfigTableComponent, AjudaComponent] },
+            add: { schemas: [NO_ERRORS_SCHEMA] },
+          });
+          tb.overrideComponent(CampoOrdemComponent, {
+            remove: { imports: [AjudaComponent] },
+            add: { schemas: [NO_ERRORS_SCHEMA] },
+          });
+        },
+        providers: [
+          { provide: CategoriaVantagemConfigService, useValue: serviceMock },
+          { provide: CurrentGameService, useValue: criarCurrentGameServiceMock() },
+          { provide: ToastService, useValue: criarToastServiceMock() },
+          { provide: ConfigApiService, useValue: { listVantagens: () => of([]) } },
+          MessageService,
+          ConfirmationService,
+        ],
+      });
+      const comp = result.fixture.componentInstance as any;
+      comp.openDrawer(item);
+      result.fixture.detectChanges();
+      await result.fixture.whenStable();
+      result.fixture.detectChanges();
+      const amostra = document.querySelector<HTMLInputElement>('input.p-colorpicker-preview')!;
+      const texto = document.querySelector<HTMLInputElement>('input#cor')!;
+      return { comp, serviceMock, amostra, texto };
+    }
+
+    afterEach(() => { document.body.innerHTML = ''; });
+
+    it('categoria nova: o seletor abre na mesma cor do campo', async () => {
+      const { amostra, texto } = await abrirDeVerdade();
+      expect(texto.value).toBe('#6c757d');
+      expect(amostra.style.backgroundColor).toBe('rgb(108, 117, 125)');
+    });
+
+    it('categoria sem cor: seletor cinza, campo vazio e nada é inventado ao salvar', async () => {
+      const { comp, serviceMock, amostra, texto } = await abrirDeVerdade(cat3Mock);
+      expect(texto.value).toBe('');
+      expect(amostra.style.backgroundColor).toBe('rgb(108, 117, 125)');
+      comp.save();
+      expect(serviceMock.updateItem.mock.calls[0][1].cor).toBe('');
+    });
+
+    it('apagar o código da cor não vira "#"', async () => {
+      const { comp } = await abrirDeVerdade(cat1Mock);
+      comp.onColorHexInput('');
+      expect(comp.form.get('cor').value).toBe('');
+      expect(comp.form.valid).toBe(true);
     });
   });
 });
