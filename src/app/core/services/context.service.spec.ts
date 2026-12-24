@@ -513,6 +513,16 @@ describe('ContextService', () => {
       expect(routerMock.navigate).toHaveBeenCalledWith(['/jogador/fichas']);
     });
 
+    it('selecionar() troca jogo e papel sem navegar', () => {
+      configurarTestBed(mestreEJogadorNoMesmoJogo);
+      const opcao = service.contextOptions().find(o => o.key === '10-JOGADOR')!;
+
+      service.selecionar(opcao);
+
+      expect(service.activeContext()?.key).toBe('10-JOGADOR');
+      expect(routerMock.navigate).not.toHaveBeenCalled();
+    });
+
     describe('Mestre que ainda não é Jogador no jogo', () => {
       const comPapelJogador: UserInfo = {
         ...mestreEmDoisJogos,

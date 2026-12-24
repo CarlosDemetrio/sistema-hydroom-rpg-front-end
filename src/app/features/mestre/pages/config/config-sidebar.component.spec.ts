@@ -1,279 +1,126 @@
-/**
- * ConfigSidebarComponent — Spec
- *
- * Testa o menu lateral de configurações.
- * Usa overrideTemplate para isolar de RouterLink, BadgeModule e ConfigStore (JIT).
- *
- * Cobre:
- * - BUG-001: scroll no nav (estrutura flex+overflow verificada via signals)
- * - BUG-004: emit de closeRequest ao clicar em item ou no botão fechar
- * - Renderização dos menuItems e equipMenuItems
- */
 import { TestBed } from '@angular/core/testing';
-import { render, screen, fireEvent } from '@testing-library/angular';
-import { computed, signal } from '@angular/core';
-import { vi } from 'vitest';
-
+import { Component, signal } from '@angular/core';
+import { Router, provideRouter } from '@angular/router';
+import { render, screen, within } from '@testing-library/angular';
+import { MessageService } from 'primeng/api';
+import { Subject, of, throwError } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
 import { ConfigSidebarComponent } from './config-sidebar.component';
-import { ConfigStore } from '@core/stores/config.store';
+import { ConfigApiService } from '@core/services/api/config-api.service';
+import { CurrentGameService } from '@core/services/current-game.service';
 
-// ============================================================
-// Mock do ConfigStore
-// ============================================================
+@Component({ template: '' })
+class TelaStub {}
 
-function criarConfigStoreMock(counts: Partial<Record<string, number>> = {}) {
-  const make = (key: string) => signal(Array(counts[key] ?? 0).fill(null)).asReadonly();
-  return {
-    tiposAptidao:      make('tiposAptidao'),
-    atributos:         make('atributos'),
-    aptidoes:          make('aptidoes'),
-    bonus:             make('bonus'),
-    classes:           make('classes'),
-    racas:             make('racas'),
-    vantagens:         make('vantagens'),
-    categoriasVantagem: make('categoriasVantagem'),
-    pontosVantagem:    make('pontosVantagem'),
-    niveis:            make('niveis'),
-    generos:           make('generos'),
-    indoles:           make('indoles'),
-    presencas:         make('presencas'),
-    dadosProspeccao:   make('dadosProspeccao'),
-    membrosCorpo:      make('membrosCorpo'),
-  };
-}
+const LISTAS = [
+  'listAtributos', 'listTiposAptidao', 'listAptidoes', 'listBonus', 'listMembrosCorpo', 'listGeneros',
+  'listIndoles', 'listPresencas', 'listClasses', 'listRacas', 'listNiveis', 'listPontosVantagem',
+  'listCategoriasVantagem', 'listVantagens', 'listDadosProspeccao', 'listHabilidades',
+  'listRaridadesItem', 'listTiposItem',
+] as const;
 
-// Template stub que expõe os dados necessários para os testes
-// sem depender de RouterLink, BadgeModule, SlicePipe e outros componentes PrimeNG
-const TEMPLATE_STUB = `
-  <div id="sidebar-stub">
-    <div id="header">
-      <h3>Configurações</h3>
-      <button id="btn-fechar" (click)="closeRequest.emit()" aria-label="Fechar menu">Fechar</button>
-    </div>
-
-    <nav>
-      @for (item of menuItems(); track item.route) {
-        <a
-          class="menu-item"
-          (click)="closeRequest.emit()"
-        >
-          <span class="label">{{ item.label }}</span>
-          <span class="count">{{ item.count }}</span>
-        </a>
-      }
-
-      <div id="equip-section-header">Configuração de Equipamentos</div>
-
-      @for (item of equipMenuItems; track item.route) {
-        <a
-          class="equip-item"
-          (click)="closeRequest.emit()"
-        >
-          <span class="label">{{ item.label }}</span>
-        </a>
-      }
-    </nav>
-  </div>
-`;
-
-async function renderSidebar(counts: Partial<Record<string, number>> = {}) {
-  const configStoreMock = criarConfigStoreMock(counts);
-
-  const result = await render(ConfigSidebarComponent, {
-    configureTestBed: (tb) => {
-      tb.overrideTemplate(ConfigSidebarComponent, TEMPLATE_STUB);
-    },
-    providers: [
-      { provide: ConfigStore, useValue: configStoreMock },
-    ],
-  });
-
-  return { ...result, configStoreMock };
-}
-
-// ============================================================
-// Testes
-// ============================================================
+const itens = (n: number) => of(Array.from({ length: n }, (_, id) => ({ id })));
 
 describe('ConfigSidebarComponent', () => {
+  async function abrir(quantidades: Record<string, number> = {}, jogo: number | null = 7) {
+    const jogoId = signal<number | null>(jogo);
+    const api = {
+      ...Object.fromEntries(LISTAS.map(l => [l, vi.fn((_jogoId: number): unknown => itens(quantidades[l] ?? 0))])),
+      listItens: vi.fn((_jogoId: number): unknown => of({ content: [{}], totalElements: quantidades['listItens'] ?? 0 })),
+    } as Record<string, ReturnType<typeof vi.fn>>;
+    const { fixture } = await render(ConfigSidebarComponent, {
+      providers: [
+        provideRouter([{ path: '**', component: TelaStub }]),
+        MessageService,
+        { provide: ConfigApiService, useValue: api },
+        { provide: CurrentGameService, useValue: { currentGameId: jogoId } },
+      ],
+    });
+    fixture.detectChanges();
+    return { fixture, api, jogoId };
+  }
 
-  afterEach(() => {
-    TestBed.resetTestingModule();
+  const link = (nome: string) => screen.getByRole('link', { name: new RegExp(`^${nome}`) });
+
+  it('separa as 19 telas em cinco grupos, na ordem de preenchimento', async () => {
+    await abrir();
+
+    const grupos = screen.getAllByRole('group').map(g => [
+      g.getAttribute('aria-label'),
+      within(g).getAllByRole('link').map(a => a.getAttribute('href')?.replace('/mestre/config/', '')),
+    ]);
+    expect(grupos).toEqual([
+      ['Base', ['atributos', 'tipos-aptidao', 'aptidoes', 'bonus', 'membros-corpo']],
+      ['Personagem', ['generos', 'indoles', 'presencas', 'classes', 'racas']],
+      ['Progressão', ['niveis', 'pontos-vantagem', 'categorias-vantagem', 'vantagens']],
+      ['Sessão', ['prospeccao', 'habilidades']],
+      ['Equipamentos', ['raridades-item', 'tipos-item', 'itens']],
+    ]);
   });
 
-  // ----------------------------------------------------------
-  // 1. Renderização básica
-  // ----------------------------------------------------------
+  it('conta os itens do jogo atual, inclusive o catálogo paginado', async () => {
+    const { api } = await abrir({ listAtributos: 7, listItens: 42 });
 
-  describe('renderização', () => {
-    it('deve renderizar o título do sidebar', async () => {
-      await renderSidebar();
-
-      expect(screen.getByText('Configurações')).toBeTruthy();
-    });
-
-    it('deve renderizar todos os itens de menu principal', async () => {
-      await renderSidebar();
-
-      // 16 itens de config
-      const menuItems = document.querySelectorAll('.menu-item');
-      expect(menuItems.length).toBe(16);
-    });
-
-    it('deve renderizar todos os itens de equipamento', async () => {
-      await renderSidebar();
-
-      const equipItems = document.querySelectorAll('.equip-item');
-      expect(equipItems.length).toBe(3);
-    });
-
-    it('deve renderizar o separador de equipamentos', async () => {
-      await renderSidebar();
-
-      expect(screen.getByText('Configuração de Equipamentos')).toBeTruthy();
-    });
-
-    it('deve exibir labels corretos nos itens principais', async () => {
-      await renderSidebar();
-
-      expect(screen.getByText('Atributos')).toBeTruthy();
-      expect(screen.getByText('Aptidões')).toBeTruthy();
-      expect(screen.getByText('Classes')).toBeTruthy();
-      expect(screen.getByText('Raças')).toBeTruthy();
-      expect(screen.getByText('Vantagens')).toBeTruthy();
-      expect(screen.getByText('Níveis')).toBeTruthy();
-    });
-
-    it('deve exibir labels corretos nos itens de equipamento', async () => {
-      await renderSidebar();
-
-      expect(screen.getByText('Raridades de Item')).toBeTruthy();
-      expect(screen.getByText('Tipos de Item')).toBeTruthy();
-      expect(screen.getByText('Catálogo de Itens')).toBeTruthy();
-    });
+    expect(api['listAtributos']).toHaveBeenCalledWith(7);
+    expect(link('Atributos').querySelector('p-badge')?.textContent).toContain('7');
+    expect(link('Catálogo de itens').querySelector('p-badge')?.textContent).toContain('42');
   });
 
-  // ----------------------------------------------------------
-  // 2. Contagem de itens via ConfigStore
-  // ----------------------------------------------------------
+  it('avisa o que falta para criar ficha, e não o que é opcional', async () => {
+    await abrir();
 
-  describe('contagem de itens (BUG-001 — badge counts)', () => {
-    it('deve exibir contagem 0 quando store está vazio', async () => {
-      const { fixture } = await renderSidebar({});
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      const items = comp.menuItems();
-      expect(items.every((i: { count: number }) => i.count === 0)).toBe(true);
-    });
-
-    it('deve refletir contagem correta de atributos do ConfigStore', async () => {
-      const { fixture } = await renderSidebar({ atributos: 5 });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      const atributosItem = comp.menuItems().find((i: { label: string }) => i.label === 'Atributos');
-      expect(atributosItem.count).toBe(5);
-    });
-
-    it('deve refletir contagem correta de classes do ConfigStore', async () => {
-      const { fixture } = await renderSidebar({ classes: 3 });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      const classesItem = comp.menuItems().find((i: { label: string }) => i.label === 'Classes');
-      expect(classesItem.count).toBe(3);
-    });
+    for (const nome of ['Gêneros', 'Raças', 'Classes', 'Índoles', 'Presenças', 'Níveis', 'Atributos', 'Aptidões']) {
+      expect(link(nome).textContent).toContain('Falta para criar fichas');
+      expect(link(nome).querySelector('p-badge')?.textContent).toContain('0');
+    }
+    expect(link('Bônus').textContent).not.toContain('Falta para criar fichas');
+    expect(link('Bônus').querySelector('p-badge')).toBeNull();
   });
 
-  // ----------------------------------------------------------
-  // 3. BUG-004 — output closeRequest
-  // ----------------------------------------------------------
+  it('trocar de jogo busca tudo de novo e não mostra a contagem do anterior', async () => {
+    const { fixture, api, jogoId } = await abrir({ listAtributos: 7 });
+    const resposta = new Subject<unknown[]>();
+    api['listAtributos'].mockReturnValue(resposta);
 
-  describe('closeRequest (BUG-004)', () => {
-    it('deve emitir closeRequest ao clicar no botão fechar', async () => {
-      const { fixture } = await renderSidebar();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-      const closeSpy = vi.fn();
-      comp.closeRequest.subscribe(closeSpy);
+    jogoId.set(8);
+    fixture.detectChanges();
 
-      const btnFechar = screen.getByLabelText('Fechar menu');
-      fireEvent.click(btnFechar);
-
-      expect(closeSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it('deve emitir closeRequest ao clicar em um item de menu principal', async () => {
-      const { fixture } = await renderSidebar();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-      const closeSpy = vi.fn();
-      comp.closeRequest.subscribe(closeSpy);
-
-      const primeiroItem = document.querySelectorAll('.menu-item')[0] as HTMLElement;
-      fireEvent.click(primeiroItem);
-
-      expect(closeSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it('deve emitir closeRequest ao clicar em um item de equipamento', async () => {
-      const { fixture } = await renderSidebar();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-      const closeSpy = vi.fn();
-      comp.closeRequest.subscribe(closeSpy);
-
-      const primeiroEquip = document.querySelectorAll('.equip-item')[0] as HTMLElement;
-      fireEvent.click(primeiroEquip);
-
-      expect(closeSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it('não deve emitir closeRequest sem interação do usuário', async () => {
-      const { fixture } = await renderSidebar();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-      const closeSpy = vi.fn();
-      comp.closeRequest.subscribe(closeSpy);
-
-      // Nenhuma interação
-      expect(closeSpy).not.toHaveBeenCalled();
-    });
+    expect(api['listAtributos']).toHaveBeenLastCalledWith(8);
+    expect(link('Atributos').querySelector('p-badge')).toBeNull();
+    resposta.next([{}, {}]);
+    fixture.detectChanges();
+    expect(link('Atributos').querySelector('p-badge')?.textContent).toContain('2');
   });
 
-  // ----------------------------------------------------------
-  // 4. menuItems é um computed signal
-  // ----------------------------------------------------------
+  it('depois de salvar ou excluir, atualiza só a contagem da tela aberta', async () => {
+    const { fixture, api } = await abrir({ listClasses: 1 });
+    await TestBed.inject(Router).navigateByUrl('/mestre/config/classes?x=1');
+    for (const chamada of Object.values(api)) chamada.mockClear();
+    api['listClasses'].mockReturnValue(itens(2));
 
-  describe('menuItems computed signal', () => {
-    it('menuItems deve ser um array com 16 itens', async () => {
-      const { fixture } = await renderSidebar();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
+    TestBed.inject(MessageService).add({ severity: 'success', detail: 'Salvo' });
+    fixture.detectChanges();
 
-      expect(comp.menuItems()).toHaveLength(16);
-    });
+    expect(link('Classes').querySelector('p-badge')?.textContent).toContain('2');
+    expect(api['listAtributos']).not.toHaveBeenCalled();
+  });
 
-    it('equipMenuItems deve ser um array com 3 itens', async () => {
-      const { fixture } = await renderSidebar();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
+  it('uma contagem que falha não derruba as outras', async () => {
+    const { fixture, api, jogoId } = await abrir({ listAtributos: 7 });
+    api['listClasses'].mockReturnValue(throwError(() => new Error('500')));
 
-      expect(comp.equipMenuItems).toHaveLength(3);
-    });
+    jogoId.set(8);
+    fixture.detectChanges();
 
-    it('todos os menuItems devem ter route, label, icon e count', async () => {
-      const { fixture } = await renderSidebar();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
+    expect(link('Atributos').querySelector('p-badge')?.textContent).toContain('7');
+    expect(link('Classes').querySelector('p-badge')).toBeNull();
+    expect(link('Classes').textContent).not.toContain('Falta');
+  });
 
-      for (const item of comp.menuItems()) {
-        expect(item.route).toBeTruthy();
-        expect(item.label).toBeTruthy();
-        expect(item.icon).toBeTruthy();
-        expect(typeof item.count).toBe('number');
-      }
-    });
+  it('não busca nada sem jogo, e não cita siglas que o jogo não tem', async () => {
+    const { api } = await abrir({}, null);
+
+    expect(api['listAtributos']).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toMatch(/\b(DES|CON|CAR)\b/);
   });
 });

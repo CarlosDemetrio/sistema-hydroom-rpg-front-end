@@ -185,6 +185,14 @@ export class ContextService {
     }
   }
 
+  /** Troca o jogo atual e o papel sem sair da tela (ex.: nas configurações). */
+  selecionar(opt: ContextOption): void {
+    if (opt.jogoId === undefined) return;
+    this._papelPreferido.set(opt.type);
+    sessionStorage.setItem(CHAVE_PAPEL, opt.type);
+    this.currentGameService.selectGame(opt.jogoId);
+  }
+
   private ativar(opt: ContextOption): void {
     if (opt.type === 'ADMIN') {
       this.currentGameService.entrarModoAdmin();
@@ -192,9 +200,7 @@ export class ContextService {
       return;
     }
 
-    this._papelPreferido.set(opt.type);
-    sessionStorage.setItem(CHAVE_PAPEL, opt.type);
-    this.currentGameService.selectGame(opt.jogoId!);
+    this.selecionar(opt);
     this.router.navigate([opt.type === 'MESTRE' ? '/mestre/dashboard' : '/jogador/fichas']);
   }
 
