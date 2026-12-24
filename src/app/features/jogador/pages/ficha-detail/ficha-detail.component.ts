@@ -316,12 +316,14 @@ const SECOES_DO_DIARIO = [
 
         @if (mostrarPainelNpc()) {
           <aside class="painel-npc p-3">
-            <app-npc-visibilidade
-              [fichaId]="fichaId()!"
-              [jogoId]="ficha()!.jogoId"
-              [visivelGlobalmente]="ficha()!.visivelGlobalmente ?? false"
-              (visibilidadeAtualizada)="onVisibilidadeAtualizada($event)"
-            />
+            @for (v of [versaoVisibilidade()]; track v) {
+              <app-npc-visibilidade
+                [fichaId]="fichaId()!"
+                [jogoId]="ficha()!.jogoId"
+                [visivelGlobalmente]="ficha()!.visivelGlobalmente ?? false"
+                (visibilidadeAtualizada)="onVisibilidadeAtualizada($event)"
+              />
+            }
           </aside>
         }
       </div>
@@ -568,6 +570,8 @@ export class FichaDetailComponent implements OnInit {
   protected geracao = signal(0);
   /** A prospecção relê a cada valor novo */
   protected estadoMudou = signal(0);
+  /** Muda quando o diálogo salva a visibilidade: o painel lateral se refaz */
+  protected versaoVisibilidade = signal(0);
   protected secaoDoDiario = signal<'anotacoes' | 'imagens'>('anotacoes');
 
   // Diálogos
@@ -803,6 +807,9 @@ export class FichaDetailComponent implements OnInit {
 
   protected onVisibilidadeAtualizada(update: NpcVisibilidadeUpdate): void {
     this.ficha.update((f) => (f ? { ...f, visivelGlobalmente: update.visivelGlobalmente } : f));
+    // Senão o painel continua com a lista antiga e, ao salvar, apaga o que o diálogo gravou.
+    // Quando é o próprio painel que salva, não se refaz: o aviso dele sumiria junto
+    if (this.drawerVisibilidadeAberto()) this.versaoVisibilidade.update((v) => v + 1);
   }
 
   protected concederXp(): void {

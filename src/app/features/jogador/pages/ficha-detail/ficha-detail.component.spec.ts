@@ -268,6 +268,23 @@ describe('FichaDetailComponent', () => {
     });
   });
 
+  describe('visibilidade do NPC', () => {
+    const update = { visivelGlobalmente: true, jogadoresComAcesso: [2] };
+
+    it('salvar pelo diálogo refaz o painel lateral', () => {
+      const t = montar({ mestreEm: [10], ficha: { isNpc: true } });
+      t.tela['drawerVisibilidadeAberto'].set(true);
+      t.tela['onVisibilidadeAtualizada'](update);
+      expect(t.tela['versaoVisibilidade']()).toBe(1);
+    });
+
+    it('salvar pelo painel lateral não o refaz, para o aviso não sumir', () => {
+      const t = montar({ mestreEm: [10], ficha: { isNpc: true } });
+      t.tela['onVisibilidadeAtualizada'](update);
+      expect(t.tela['versaoVisibilidade']()).toBe(0);
+    });
+  });
+
   describe('erro ao abrir', () => {
     it('404 e 403 dizem que não há acesso; o resto oferece tentar de novo', () => {
       expect(montar({ erro: 404 }).tela['erro']()).toBe('sem-acesso');
