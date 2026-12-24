@@ -37,6 +37,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 
 interface Linha {
   id: number;
@@ -374,7 +375,7 @@ const ORIGENS: Record<string, string> = {
         </div>
         @if (paraConceder().length === 0) {
           <app-empty-state icon="pi pi-gift" [message]="textoSemInsolitus()" />
-          <a pButton routerLink="/mestre/config/vantagens" class="justify-content-center" severity="secondary" [outlined]="true">
+          <a pButton routerLink="/mestre/config/vantagens" (click)="irParaOJogoDaFicha()" class="justify-content-center" severity="secondary" [outlined]="true">
             Cadastrar Insólitus
           </a>
         } @else {
@@ -418,6 +419,12 @@ const ORIGENS: Record<string, string> = {
   `,
 })
 export class FichaVantagensTabComponent {
+  private readonly configuracao = inject(FichaBusinessService);
+  /** A configuração abre no jogo do topo, que pode não ser o da ficha */
+  protected irParaOJogoDaFicha(): void {
+    this.configuracao.irParaConfiguracaoDoJogo(this.jogoId());
+  }
+
   private fichasApi = inject(FichasApiService);
   private configApi = inject(ConfigApiService);
   private toastService = inject(ToastService);
@@ -647,7 +654,7 @@ export class FichaVantagensTabComponent {
       message: `Subir ${linha.nome} ${preco}?${sobra} Só o Mestre pode desfazer.`,
       acceptLabel: 'Subir',
       rejectLabel: 'Agora não',
-      rejectButtonStyleClass: 'p-button-secondary p-button-text',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.subir(linha),
     });
   }
@@ -677,7 +684,7 @@ export class FichaVantagensTabComponent {
       acceptLabel: 'Revogar',
       rejectLabel: 'Cancelar',
       acceptButtonStyleClass: 'p-button-danger',
-      rejectButtonStyleClass: 'p-button-secondary p-button-text',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.revogar(linha),
     });
   }

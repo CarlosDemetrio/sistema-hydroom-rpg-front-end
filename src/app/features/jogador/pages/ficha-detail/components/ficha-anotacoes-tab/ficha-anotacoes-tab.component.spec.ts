@@ -266,6 +266,42 @@ describe('FichaAnotacoesTabComponent', () => {
       expect(service['criarAnotacao']).not.toHaveBeenCalled();
     });
 
+    it('sair da ficha com o editor sem mudanca, ou fechado, nao pergunta', () => {
+      const { c, confirmar } = montar();
+      expect(c.podeSair()).toBe(true);
+      c['abrirDialogCriar']();
+      expect(c.podeSair()).toBe(true);
+      expect(confirmar).not.toHaveBeenCalled();
+    });
+
+    it('sair da ficha com texto nao salvo pergunta, e a resposta decide', async () => {
+      const { c, confirmar } = montar();
+      c['abrirDialogCriar']();
+      c['dialogTitulo'].set('rascunho');
+
+      const fica = c.podeSair();
+      (confirmar.mock.calls[0][0] as Confirmation).reject!();
+      expect(await fica).toBe(false);
+      expect(c['dialogVisivel']()).toBe(true);
+
+      const sai = c.podeSair();
+      (confirmar.mock.calls[1][0] as Confirmation).accept!();
+      expect(await sai).toBe(true);
+    });
+
+    it('recarregar ou fechar a aba do navegador so pergunta com texto nao salvo', () => {
+      const { c } = montar();
+      const sair = () => {
+        const evento = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(evento);
+        return evento.defaultPrevented;
+      };
+      c['abrirDialogCriar']();
+      expect(sair()).toBe(false);
+      c['dialogTitulo'].set('Carta');
+      expect(sair()).toBe(true);
+    });
+
     it('fechar com texto digitado pergunta antes; sem mudanca fecha direto', () => {
       const { c, confirmar } = montar();
       c['abrirDialogCriar']();

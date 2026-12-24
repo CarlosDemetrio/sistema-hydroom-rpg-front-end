@@ -1,0 +1,73 @@
+import { OrigemValor } from '@core/models/ficha.model';
+
+export interface Parcela {
+  rotulo: string;
+  valor: number;
+  /** Só na parcela de fórmula: a fórmula e os atributos usados */
+  conta?: string;
+}
+
+export interface EntradaParcelas {
+  /** `origens` do preview; ausente em servidor antigo */
+  origens?: OrigemValor[];
+  total: number;
+  /** Pontos distribuídos na tela: valem sobre os gravados */
+  pontos?: number;
+  /** Só usado sem `origens` */
+  nivel?: number;
+  /** Cálculo local da fórmula do bônus, que vale sobre o gravado */
+  formula?: { base: number; valores: Record<string, number> };
+}
+
+const PREFIXO: Partial<Record<OrigemValor['origem'], string>> = {
+  RACA: 'Raça',
+  CLASSE: 'Classe',
+  ITEM: 'Equipamento',
+};
+
+function rotuloDe({ origem, nome, insolitus }: OrigemValor): string {
+  if (origem === 'PONTOS') return 'Seus pontos';
+  if (origem === 'NIVEL') return 'Nível';
+  if (origem === 'FORMULA') return 'Atributos';
+  if (origem === 'OUTROS') return nome || 'Outros';
+  const prefixo = origem === 'VANTAGEM' ? (insolitus ? 'Insólitus' : 'Vantagem') : PREFIXO[origem];
+  return nome ? `${prefixo}: ${nome}` : prefixo!;
+}
+
+const conta = (formula: string | null, atributos: Record<string, number> | null) =>
+  formula
+    ? [formula, Object.entries(atributos ?? {}).map(([sigla, v]) => `${sigla} ${v}`).join(', ')]
+        .filter(Boolean)
+        .join(', com ')
+    : undefined;
+
+/** De onde vem um total. `null` quando o servidor não soube dizer. */
+export function parcelasDe({ origens, total, pontos, nivel, formula }: EntradaParcelas): Parcela[] | null {
+  if (!origens) {
+    const partes: Parcela[] = [
+      { rotulo: 'Seus pontos', valor: pontos ?? 0 },
+      { rotulo: 'Nível', valor: nivel ?? 0 },
+      { rotulo: 'Atributos', valor: formula?.base ?? 0 },
+    ];
+    const resto = total - partes.reduce((s, p) => s + p.valor, 0);
+    return [...partes, { rotulo: 'Outros', valor: resto }].filter((p) => p.valor !== 0);
+  }
+  if (!origens.length && total !== 0 && !pontos && !formula?.base) return null;
+
+  const lista: Parcela[] = [];
+  if (pontos) lista.push({ rotulo: 'Seus pontos', valor: pontos });
+  if (formula?.base) {
+    const gravada = origens.find((o) => o.origem === 'FORMULA');
+    lista.push({
+      rotulo: 'Atributos',
+      valor: formula.base,
+      conta: conta(gravada?.formula ?? null, formula.valores),
+    });
+  }
+  for (const o of origens) {
+    if (o.origem === 'PONTOS' && pontos !== undefined) continue;
+    if (o.origem === 'FORMULA' && formula) continue;
+    lista.push({ rotulo: rotuloDe(o), valor: o.valor, conta: conta(o.formula, o.atributos) });
+  }
+  return lista;
+}

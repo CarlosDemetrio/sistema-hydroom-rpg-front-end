@@ -18,3 +18,8 @@
 
 /media/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Instalação no celular: revalida sempre, para nome e ícone novos chegarem
+/manifest.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: no-cache

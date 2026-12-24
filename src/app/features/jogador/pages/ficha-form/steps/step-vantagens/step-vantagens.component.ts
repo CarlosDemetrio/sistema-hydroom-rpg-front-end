@@ -16,6 +16,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
+import { AccordionModule } from 'primeng/accordion';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -49,7 +50,38 @@ interface Item {
   minha: (FichaVantagemResponse & { origem?: string | null }) | null;
 }
 
-const POR_VEZ = 30;
+/** Descrição maior que isto é cortada no cartão */
+const LONGA = 140;
+const EXCLUSIVAS = 'Exclusivas do seu personagem';
+const SO_O_MESTRE = 'O Mestre concede';
+const MOTIVOS_DE_BLOQUEIO = ['Faltam pontos', 'Falta requisito', SO_O_MESTRE];
+const ORIGEM_EM_MINHAS = [
+  ['JOGADOR', 'Compradas'],
+  ['MESTRE', 'Do Mestre'],
+  ['SISTEMA', 'Da classe ou raça'],
+];
+const SO_PONTOS = /^Faltam? \d+ pontos?$/;
+
+interface Termo {
+  sigla: string;
+  nome: string;
+}
+
+/** Na primeira vez em que aparece no cartão, a sigla vem com o nome por extenso */
+export function porExtenso(textos: string[], termos: Termo[]): string[] {
+  const saida = [...textos];
+  for (const { sigla, nome } of [...termos].sort((a, b) => b.sigla.length - a.sigla.length)) {
+    if (!sigla || nome === sigla || saida.some((t) => t.includes(nome))) continue;
+    const solta = new RegExp(
+      `(?<![\\p{L}\\p{N}.])${sigla.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`,
+      'u',
+    );
+    const onde = saida.findIndex((t) => solta.test(t));
+    if (onde >= 0) saida[onde] = saida[onde].replace(solta, () => `${nome} (${sigla})`);
+  }
+  return saida;
+}
+
 const TODAS = 'Todas as categorias';
 
 const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
@@ -72,6 +104,7 @@ const ORIGENS: Record<string, string> = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AccordionModule,
     NgTemplateOutlet,
     FormsModule,
     RouterLink,
@@ -104,15 +137,9 @@ const ORIGENS: Record<string, string> = {
       font-size: 16px;
     }
 
-    .item {
-      border: 1px solid var(--p-content-border-color);
-      border-radius: var(--p-content-border-radius);
-      background: var(--p-content-background);
-    }
-
     .resumo {
       display: -webkit-box;
-      -webkit-line-clamp: 2;
+      -webkit-line-clamp: 3;
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
@@ -215,29 +242,27 @@ const ORIGENS: Record<string, string> = {
           @if (!(aba() === 'comprar' && semPontos() && !filtrando())) {
             <p class="text-color-secondary text-center m-0 py-4">{{ textoVazio() }}</p>
           }
-        }
-
-        @for (grupo of grupos(); track grupo.titulo) {
-          <section>
-            <h4 class="text-sm font-semibold text-color-secondary uppercase m-0 mb-2">{{ grupo.titulo }}</h4>
-            <div class="grid">
-              @for (item of grupo.itens; track item.id) {
-                <div class="col-12 md:col-6 xl:col-4">
-                  <ng-container *ngTemplateOutlet="cartao; context: { $implicit: item }" />
-                </div>
-              }
-            </div>
-          </section>
-        }
-
-        @if (restantesNaLista() > 0) {
-          <p-button
-            [label]="'Mostrar mais (' + restantesNaLista() + ')'"
-            severity="secondary"
-            [outlined]="true"
-            [fluid]="true"
-            (onClick)="mostrarMais()"
-          />
+        } @else if (aba() === 'minhas') {
+          @for (grupo of grupos(); track grupo.titulo) {
+            <section>
+              <h4 class="text-base font-semibold m-0">{{ grupo.titulo }} ({{ grupo.itens.length }})</h4>
+              <ng-container *ngTemplateOutlet="linhas; context: { $implicit: grupo.itens }" />
+            </section>
+          }
+        } @else {
+          <p-accordion [multiple]="true" [value]="abertosAgora()" (valueChange)="aoAbrir($event)">
+            @for (grupo of grupos(); track grupo.titulo) {
+              <p-accordion-panel [value]="grupo.titulo">
+                <p-accordion-header>
+                  <span class="flex-1">{{ grupo.titulo }}</span>&ngsp;
+                  <span class="mr-2">{{ grupo.itens.length }}</span>
+                </p-accordion-header>
+                <p-accordion-content>
+                  <ng-container *ngTemplateOutlet="linhas; context: { $implicit: grupo.itens }" />
+                </p-accordion-content>
+              </p-accordion-panel>
+            }
+          </p-accordion>
         }
 
         @if (aba() === 'aindaNao' && deOutroPerfil().length > 0) {
@@ -248,29 +273,36 @@ const ORIGENS: Record<string, string> = {
             (onClick)="verOutras.set(!verOutras())"
           />
           @if (verOutras()) {
-            <div class="grid">
-              @for (item of deOutroPerfil(); track item.id) {
-                <div class="col-12 md:col-6 xl:col-4">
-                  <ng-container *ngTemplateOutlet="cartao; context: { $implicit: item }" />
-                </div>
-              }
-            </div>
+            <ng-container *ngTemplateOutlet="linhas; context: { $implicit: deOutroPerfil() }" />
           }
         }
       }
     </div>
 
+    <ng-template #linhas let-lista>
+      <div class="grid">
+        @for (item of lista; track item.id) {
+          <div class="col-12 md:col-6 border-bottom-1 surface-border py-3">
+            <ng-container *ngTemplateOutlet="cartao; context: { $implicit: item }" />
+          </div>
+        }
+      </div>
+    </ng-template>
+
     <ng-template #cartao let-item>
-      <article class="item p-3 h-full flex flex-column gap-2 quebra">
+      <article class="h-full flex flex-column gap-2 quebra">
         <div class="flex align-items-start justify-content-between gap-2">
-          <span class="font-semibold">{{ item.nome }}</span>
-          @if (!item.minha) {
-            <span class="font-bold white-space-nowrap">{{ rotuloCusto(item) }}</span>
+          <span class="text-xl font-semibold">{{ item.nome }}</span>
+          @if (!item.minha && !soDoMestre(item)) {
+            <span class="text-xl font-bold white-space-nowrap">{{ rotuloCusto(item) }}</span>
           }
         </div>
 
+        @if (item.config.tipoVantagem === 'INSOLITUS') {
+          <div><p-tag value="Insólitus" severity="secondary" /></div>
+        }
         @if (exclusividade(item); as etiqueta) {
-          <div><p-tag [value]="etiqueta" severity="info" /></div>
+          <div><p-tag [value]="etiqueta" severity="secondary" /></div>
         }
 
         @if (item.minha; as minha) {
@@ -282,10 +314,26 @@ const ORIGENS: Record<string, string> = {
           </span>
         }
 
-        @if (item.config.descricaoEfeito || item.config.descricao) {
-          <p class="resumo text-sm text-color-secondary m-0">
-            {{ item.config.descricaoEfeito || item.config.descricao }}
-          </p>
+        @if (textos().get(item.id); as t) {
+          @if (t.descricao) {
+            <p class="m-0" [class.resumo]="t.longa && !inteiras().has(item.id)">{{ t.descricao }}</p>
+            @if (t.longa) {
+              <div>
+                <p-button
+                  [label]="inteiras().has(item.id) ? 'Recolher' : 'Ler tudo'"
+                  [ariaLabel]="(inteiras().has(item.id) ? 'Recolher ' : 'Ler tudo de ') + item.nome"
+                  [text]="true"
+                  (onClick)="alternarLeitura(item.id)"
+                />
+              </div>
+            }
+          }
+          @if (t.efeito) {
+            <div class="text-sm">
+              <span class="block text-color-secondary">O que dá</span>
+              <span class="font-semibold">{{ t.efeito }}</span>
+            </div>
+          }
         }
 
         @if (item.situacao?.irregular) {
@@ -295,39 +343,37 @@ const ORIGENS: Record<string, string> = {
           </p-message>
         }
 
-        @if (motivos(item); as lista) {
-          <ul class="list-none m-0 p-0 text-sm flex flex-column gap-1">
-            @for (motivo of lista; track motivo) {
-              <li class="flex gap-2">
-                <i class="pi pi-lock mt-1 text-color-secondary" aria-hidden="true"></i>
-                <span>{{ motivo }}</span>
-              </li>
-            }
-          </ul>
+        @if (soDoMestre(item)) {
+          <p-message severity="secondary" icon="pi pi-lock">O Mestre concede.</p-message>
+        } @else if (motivos(item); as lista) {
+          <p-message severity="secondary" icon="pi pi-lock">
+            <ul class="list-none m-0 p-0 text-sm">
+              @for (motivo of lista; track motivo) {
+                <li>{{ motivo }}</li>
+              }
+            </ul>
+          </p-message>
         }
 
-        <div class="flex gap-2 mt-auto pt-1">
-          <p-button
-            label="Detalhes"
-            severity="secondary"
-            [outlined]="true"
-            class="flex-1"
-            [fluid]="true"
-            [ariaLabel]="'Detalhes de ' + item.nome"
-            (onClick)="abrirDetalhes(item)"
-          />
+        <div class="flex flex-wrap gap-2 mt-auto pt-1">
           @if (podeAgir(item)) {
             <p-button
-              class="flex-1"
-              [fluid]="true"
               [label]="item.minha ? 'Subir (' + rotuloCusto(item) + ')' : 'Comprar'"
               [ariaLabel]="item.minha ? 'Subir ' + item.nome + ' de nível' : 'Comprar ' + item.nome"
               [icon]="item.minha ? 'pi pi-arrow-up' : 'pi pi-plus'"
+              [outlined]="true"
               [loading]="emAndamento() === item.id"
               [disabled]="emAndamento() !== null"
               (onClick)="pedirConfirmacao(item)"
             />
           }
+          <p-button
+            label="Detalhes"
+            severity="secondary"
+            [text]="true"
+            [ariaLabel]="'Detalhes de ' + item.nome"
+            (onClick)="abrirDetalhes(item)"
+          />
         </div>
       </article>
     </ng-template>
@@ -429,6 +475,11 @@ export class StepVantagensComponent implements OnInit {
   private readonly configs = signal<VantagemConfig[]>([]);
   private readonly compradas = signal<FichaVantagemResponse[]>([]);
   private readonly disponiveis = signal<VantagemDisponivel[]>([]);
+  private readonly termos = signal<Termo[]>([]);
+  /** Categorias que a pessoa abriu: continuam abertas depois de comprar */
+  private readonly abertos = signal<string[]>([]);
+  /** Descrições que a pessoa pediu para ler inteiras */
+  protected readonly inteiras = signal(new Set<number>());
 
   protected readonly carregando = signal(true);
   protected readonly falhou = signal(false);
@@ -438,7 +489,6 @@ export class StepVantagensComponent implements OnInit {
   protected readonly categoria = signal(TODAS);
   protected readonly verOutras = signal(false);
   protected readonly detalhe = signal<Item | null>(null);
-  private readonly limite = signal(POR_VEZ);
 
   /** Saldo do servidor: começa no do pai e é atualizado depois de cada compra */
   private readonly saldoConfirmado = linkedSignal(() => this.pontosDisponiveis());
@@ -463,12 +513,11 @@ export class StepVantagensComponent implements OnInit {
 
   protected readonly isMestre = computed(() => this.authService.isMestre());
 
-  /** As vantagens do jogo; Insólitus só quando o Mestre já deu */
+  /** As vantagens do jogo; Insólitus que o Mestre não deu fica só em "Ainda não" */
   protected readonly itens = computed<Item[]>(() => {
     const situacoes = new Map(this.disponiveis().map((d) => [d.vantagemConfigId, d]));
     const minhas = new Map(this.compradas().map((v) => [v.vantagemConfigId, v]));
     return this.configs()
-      .filter((c) => c.tipoVantagem !== 'INSOLITUS' || minhas.has(c.id))
       .map((c) => ({
         id: c.id,
         nome: c.nome,
@@ -477,14 +526,15 @@ export class StepVantagensComponent implements OnInit {
         situacao: situacoes.get(c.id) ?? null,
         minha: minhas.get(c.id) ?? null,
       }))
-      .filter((i) => i.situacao !== null || i.minha !== null);
+      .filter((i) => i.situacao !== null || i.minha !== null || this.soDoMestre(i));
   });
 
   private readonly porAba = computed<Record<Aba, Item[]>>(() => {
     const novas = this.itens().filter((i) => !i.minha && !i.situacao?.foraDoPerfil);
+    const compravel = (i: Item) => !this.soDoMestre(i) && i.situacao?.podeComprar === true;
     return {
-      comprar: novas.filter((i) => i.situacao?.podeComprar),
-      aindaNao: novas.filter((i) => !i.situacao?.podeComprar),
+      comprar: novas.filter(compravel),
+      aindaNao: novas.filter((i) => !compravel(i)),
       minhas: this.itens().filter((i) => i.minha),
     };
   });
@@ -508,19 +558,56 @@ export class StepVantagensComponent implements OnInit {
 
   private readonly daAba = computed(() => this.filtrados(this.porAba()[this.aba()]));
 
-  protected readonly restantesNaLista = computed(() => Math.max(0, this.daAba().length - this.limite()));
-
-  /** Exclusivas do personagem primeiro; o resto por categoria */
+  /**
+   * "Posso comprar" por categoria, com as exclusivas primeiro; "Ainda não" pelo motivo;
+   * "Minhas" por quem deu.
+   */
   protected readonly grupos = computed(() => {
-    const destacar = (i: Item) => !i.minha && this.exclusividade(i) !== null;
-    const ordenados = [...this.daAba()].sort((a, b) => Number(destacar(b)) - Number(destacar(a)));
+    const aba = this.aba();
+    const titulo = (i: Item) => {
+      if (aba === 'aindaNao') return this.motivoDoGrupo(i);
+      if (aba === 'minhas') {
+        return ORIGEM_EM_MINHAS.find(([origem]) => origem === i.minha?.origem)?.[1] ?? 'Outras';
+      }
+      return this.exclusividade(i) !== null ? EXCLUSIVAS : i.categoria;
+    };
     const grupos = new Map<string, Item[]>();
-    for (const item of ordenados.slice(0, this.limite())) {
-      const titulo = destacar(item) ? 'Exclusivas do seu personagem' : item.categoria;
-      grupos.set(titulo, [...(grupos.get(titulo) ?? []), item]);
+    for (const item of this.daAba()) {
+      grupos.set(titulo(item), [...(grupos.get(titulo(item)) ?? []), item]);
     }
-    return [...grupos].map(([titulo, itens]) => ({ titulo, itens }));
+    const lista = [...grupos].map(([titulo, itens]) => ({ titulo, itens }));
+    const ordem =
+      aba === 'aindaNao' ? MOTIVOS_DE_BLOQUEIO : aba === 'comprar' ? [EXCLUSIVAS] : [];
+    const posicao = (t: string) => (ordem.indexOf(t) + 1 || ordem.length + 1);
+    return lista.sort((a, b) => posicao(a.titulo) - posicao(b.titulo));
   });
+
+  /** Na busca abrem as que têm resultado; o que for fechado ali só vale para aquela busca */
+  private readonly fechadosNaBusca = linkedSignal<string, string[]>({
+    source: () => `${this.aba()}|${this.categoria()}|${this.busca()}`,
+    computation: () => [],
+  });
+
+  protected readonly abertosAgora = computed(() =>
+    this.filtrando()
+      ? this.grupos()
+          .map((g) => g.titulo)
+          .filter((t) => !this.fechadosNaBusca().includes(t))
+      : this.abertos(),
+  );
+
+  protected readonly textos = computed(
+    () =>
+      new Map(
+        this.itens().map((i) => {
+          const [descricao, efeito] = porExtenso(
+            [i.config.descricao ?? '', i.config.descricaoEfeito ?? ''],
+            this.termos(),
+          );
+          return [i.id, { descricao, efeito, longa: descricao.length > LONGA }];
+        }),
+      ),
+  );
 
   protected readonly semPontos = computed(() => this.saldo() <= 0 && !this.semLimite());
 
@@ -548,10 +635,17 @@ export class StepVantagensComponent implements OnInit {
       ficha: this.fichasApi.getFicha(this.fichaId()),
       // Sem o resumo vale o saldo que o pai passou
       resumo: this.fichasApi.getFichaResumo(this.fichaId()).pipe(catchError(() => of(null))),
+      // Só para escrever as siglas por extenso: sem eles o passo funciona
+      bonus: this.configApi.listBonus(this.jogoId()).pipe(catchError(() => of([]))),
+      atributos: this.configApi.listAtributos(this.jogoId()).pipe(catchError(() => of([]))),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ configs, compradas, disponiveis, ficha, resumo }) => {
+        next: ({ configs, compradas, disponiveis, ficha, resumo, bonus, atributos }) => {
+          this.termos.set([
+            ...bonus.map((b) => ({ sigla: b.sigla ?? '', nome: b.nome })),
+            ...atributos.map((a) => ({ sigla: a.abreviacao, nome: a.nome })),
+          ]);
           this.npc.set(ficha.isNpc);
           if (resumo) this.saldoConfirmado.set(resumo.pontosVantagemDisponiveis);
           this.configs.set(configs);
@@ -568,21 +662,45 @@ export class StepVantagensComponent implements OnInit {
 
   protected trocarAba(aba: Aba): void {
     this.aba.set(aba);
-    this.limite.set(POR_VEZ);
   }
 
   protected buscar(termo: string): void {
     this.busca.set(termo);
-    this.limite.set(POR_VEZ);
   }
 
   protected filtrar(categoria: string): void {
     this.categoria.set(categoria);
-    this.limite.set(POR_VEZ);
   }
 
-  protected mostrarMais(): void {
-    this.limite.update((n) => n + POR_VEZ);
+  protected aoAbrir(valor: unknown): void {
+    const abertos = ([] as unknown[]).concat(valor ?? []).map(String);
+    if (this.filtrando()) {
+      this.fechadosNaBusca.set(
+        this.grupos()
+          .map((g) => g.titulo)
+          .filter((t) => !abertos.includes(t)),
+      );
+    } else {
+      this.abertos.set(abertos);
+    }
+  }
+
+  protected alternarLeitura(id: number): void {
+    this.inteiras.update((atual) => {
+      const novo = new Set(atual);
+      if (!novo.delete(id)) novo.add(id);
+      return novo;
+    });
+  }
+
+  protected soDoMestre(item: Item): boolean {
+    return item.config.tipoVantagem === 'INSOLITUS' && !item.minha;
+  }
+
+  private motivoDoGrupo(item: Item): string {
+    if (this.soDoMestre(item)) return SO_O_MESTRE;
+    const motivos = item.situacao?.motivos ?? [];
+    return motivos.length && motivos.every((m) => SO_PONTOS.test(m)) ? 'Faltam pontos' : 'Falta requisito';
   }
 
   protected abrirDetalhes(item: Item): void {
@@ -674,7 +792,7 @@ export class StepVantagensComponent implements OnInit {
       message: `${acao} ${sobra} Só o Mestre pode desfazer.`,
       acceptLabel: item.minha ? 'Subir' : 'Comprar',
       rejectLabel: 'Agora não',
-      rejectButtonStyleClass: 'p-button-secondary p-button-text',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.comprar(item),
     });
   }

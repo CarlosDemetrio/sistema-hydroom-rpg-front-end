@@ -20,7 +20,7 @@ export interface UserInfo {
   imagemUrl?: string | null;
   role?: 'MESTRE' | 'JOGADOR';
   tipoUsuario?: 'USUARIO' | 'ADMIN' | null;
-  status?: 'ATIVO' | 'BANIDO';
+  status?: 'ATIVO' | 'BANIDO' | 'PENDENTE';
   jogos?: JogoMembro[];
 }
 
@@ -31,6 +31,12 @@ interface DestinoGuardado {
 }
 
 const CHAVE_DESTINO = 'REDIRECT_URL';
+
+/** 403 que o servidor dá a tudo enquanto o administrador não libera a conta. */
+export function ehContaPendente(erro: unknown): boolean {
+  return erro instanceof HttpErrorResponse && erro.status === 403
+    && erro.error?.codigo === 'CONTA_PENDENTE';
+}
 
 function lerDestino(): DestinoGuardado | null {
   try {
@@ -112,7 +118,7 @@ export class AuthService {
   destinoGuardado(): string | null {
     const destino = lerDestino()?.destino;
     if (!destino || !/^\/[^/\\]/.test(destino)) return null;
-    return /^\/(login|dashboard|oauth2)(?![\w-])/.test(destino) ? null : destino;
+    return /^\/(login|dashboard|oauth2|aguardando)(?![\w-])/.test(destino) ? null : destino;
   }
 
   /** O destino guardado, uma vez só, e nunca o de outra pessoa que usou a mesma aba. */
@@ -131,11 +137,28 @@ export class AuthService {
 
   /** Sessão perdida: guarda para onde voltar depois do login. Quem chama leva ao /login. */
   expirarSessao(destino: string) {
-    // Vindo da raiz não há tela a guardar: apagaria a que já estava esperando o login
-    if (destino && !/^\/(login|dashboard)?$/.test(destino.split(/[?#]/)[0])) {
+    this.guardarParaDepois(destino);
+    this.setCurrentUser(null);
+  }
+
+  /** Guarda a tela pedida para retomar quando a pessoa puder abri-la. */
+  guardarParaDepois(destino: string) {
+    // Vindo da raiz não há tela a guardar: apagaria a que já estava esperando
+    if (destino && !/^\/(login|dashboard|aguardando)?$/.test(destino.split(/[?#]/)[0])) {
       this.guardarDestino(destino);
     }
-    this.setCurrentUser(null);
+  }
+
+  /**
+   * A conta não está liberada. Sem o `id`, nada que seja da pessoa sai daqui: a fila da
+   * Sessão fica guardada no aparelho até ela voltar.
+   */
+  marcarPendente(destino: string) {
+    this.guardarParaDepois(destino);
+    const usuario = this.currentUser();
+    if (usuario) {
+      this.setCurrentUser({ nome: usuario.nome, email: usuario.email, status: 'PENDENTE' });
+    }
   }
 
   logout(): Observable<any> {

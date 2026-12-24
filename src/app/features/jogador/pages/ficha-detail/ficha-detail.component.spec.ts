@@ -52,6 +52,7 @@ function montar(o: Opcoes = {}) {
     atualizarStatus: vi.fn(() => of(ficha)),
   };
   const loader = { carregar: vi.fn(() => of(undefined)) };
+  const usuario = signal<{ id: string; role: string } | null>({ id: '1', role: 'MESTRE' });
 
   TestBed.overrideComponent(FichaDetailComponent, { set: { template: '' } });
   TestBed.configureTestingModule({
@@ -62,17 +63,18 @@ function montar(o: Opcoes = {}) {
       { provide: FichasApiService, useValue: api },
       { provide: ConfigLoaderService, useValue: loader },
       { provide: ConfigStore, useValue: { jogoId: () => null, niveis: () => [] } },
-      { provide: AuthService, useValue: { currentUser: () => ({ id: '1', role: 'MESTRE' }), isMestre: () => true } },
+      { provide: AuthService, useValue: { currentUser: usuario, isMestre: () => true } },
       { provide: CurrentGameService, useValue: { currentGameId: () => jogoAtivo } },
       {
         provide: ContextService,
         useValue: {
-          ehMestreAtivo: () => mestreEm.includes(jogoAtivo),
-          contextOptions: () => mestreEm.map((id) => ({ key: `${id}-MESTRE`, type: 'MESTRE' })),
+          // sem usuário não há papel, como no serviço de verdade
+          ehMestreAtivo: () => !!usuario() && mestreEm.includes(jogoAtivo),
+          contextOptions: () => (usuario() ? mestreEm.map((id) => ({ key: `${id}-MESTRE`, type: 'MESTRE' })) : []),
         },
       },
       { provide: ToastService, useValue: toast },
-      { provide: TelaCelular, useValue: { celular: signal(!!o.celular), deitado: signal(false) } },
+      { provide: TelaCelular, useValue: { celular: signal(!!o.celular), deitado: signal(false), painelAoLado: signal(false) } },
       { provide: Router, useValue: router },
       {
         provide: ActivatedRoute,
@@ -93,13 +95,20 @@ function montar(o: Opcoes = {}) {
   const fixture = TestBed.createComponent(FichaDetailComponent);
   fixture.detectChanges();
   const tela = fixture.componentInstance as unknown as Record<string, any>;
-  return { fixture, tela, router, api, loader, toast, params, carga, atributos, aptidoes, excluir, duplicar };
+  return { fixture, tela, usuario, router, api, loader, toast, params, carga, atributos, aptidoes, excluir, duplicar };
 }
 
 describe('FichaDetailComponent', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     document.documentElement.style.removeProperty('--barra-abas-altura');
+  });
+
+  it('sessão que cai não troca a ficha de NPC do Mestre para o resumo do jogador', () => {
+    const t = montar({ ficha: { isNpc: true }, mestreEm: [10] });
+    expect(t.tela['somenteResumo']()).toBe(false);
+    t.usuario.set(null);
+    expect(t.tela['somenteResumo']()).toBe(false);
   });
 
   describe('aba inicial', () => {

@@ -99,4 +99,16 @@ describe('OAuthCallbackComponent', () => {
     expect(element.querySelector('p-progressspinner')).toBeTruthy();
     expect(element.textContent).toContain('Autenticando');
   });
+
+  it('conta pendente vai para a espera sem gastar o destino guardado', () => {
+    const guardado = JSON.stringify({ destino: '/mestre/jogos/42' });
+    sessionStorage.setItem('REDIRECT_URL', guardado);
+    authService.getUserInfo.mockReturnValue(of({ ...mockUser, status: 'PENDENTE' }));
+
+    TestBed.createComponent(OAuthCallbackComponent).detectChanges();
+
+    expect(router.navigate).toHaveBeenCalledWith(['/aguardando']);
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('REDIRECT_URL')).toBe(guardado);
+  });
 });

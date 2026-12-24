@@ -1,0 +1,40 @@
+import { parcelasDe } from './parcelas';
+import { OrigemValor } from '@core/models/ficha.model';
+
+const o = (origem: OrigemValor['origem'], nome: string, valor: number, extra: Partial<OrigemValor> = {}): OrigemValor => ({
+  origem, nome, valor, insolitus: false, formula: null, atributos: null, ...extra,
+});
+
+describe('parcelasDe', () => {
+  it('troca os pontos gravados pelos que estão na tela', () => {
+    const lista = parcelasDe({ origens: [o('PONTOS', 'Pontos', 2), o('RACA', 'Anão', -3)], pontos: 5, total: 2 });
+
+    expect(lista?.map((p) => [p.rotulo, p.valor])).toEqual([['Seus pontos', 5], ['Raça: Anão', -3]]);
+  });
+
+  it('insólitus aparece com nome próprio, fora de Vantagens', () => {
+    const lista = parcelasDe({ origens: [o('VANTAGEM', 'Olho da Alma', 2, { insolitus: true })], pontos: 0, total: 2 });
+
+    expect(lista?.[0].rotulo).toBe('Insólitus: Olho da Alma');
+  });
+
+  it('a fórmula mostra o valor calculado na tela e a conta', () => {
+    const lista = parcelasDe({
+      origens: [o('FORMULA', 'Bloqueio', 2, { formula: 'VIG / 3', atributos: { VIG: 6 } })],
+      formula: { base: 3, valores: { VIG: 9 } },
+      total: 3,
+    });
+
+    expect(lista?.[0]).toMatchObject({ rotulo: 'Atributos', valor: 3, conta: 'VIG / 3, com VIG 9' });
+  });
+
+  it('origens vazias com total diferente de zero: não inventa a origem', () => {
+    expect(parcelasDe({ origens: [], total: 7 })).toBeNull();
+  });
+
+  it('sem origens no servidor: pontos, nível e o resto como Outros', () => {
+    const lista = parcelasDe({ pontos: 3, nivel: 1, total: 9 });
+
+    expect(lista?.map((p) => [p.rotulo, p.valor])).toEqual([['Seus pontos', 3], ['Nível', 1], ['Outros', 5]]);
+  });
+});

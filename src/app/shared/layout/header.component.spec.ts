@@ -10,6 +10,7 @@ import { of } from 'rxjs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { HeaderComponent } from './header.component';
+import { AdminApiService } from '@core/services/api/admin-api.service';
 import { AuthService, UserInfo } from '@services/auth.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
@@ -122,7 +123,8 @@ describe('HeaderComponent', () => {
   });
   afterAll(() => vi.unstubAllGlobals());
 
-  async function abrir(user: UserInfo | null, opcoes: ContextOption[] = [], ativo: string | null = null, rotas: Routes = []) {
+  async function abrir(user: UserInfo | null, opcoes: ContextOption[] = [], ativo: string | null = null, rotas: Routes = [], aguardando = 0) {
+    const admin = { totalPendentes: signal(aguardando), atualizarPendentes: vi.fn() };
     const contexto = createMockContextService(opcoes, ativo);
     if (!ativo) contexto.activeContext = signal<ContextOption | null>(null).asReadonly();
     const jogos = createMockJogoBusinessService();
@@ -134,12 +136,13 @@ describe('HeaderComponent', () => {
         { provide: CurrentGameService, useValue: jogoAtual },
         { provide: JogoBusinessService, useValue: jogos },
         { provide: ContextService, useValue: contexto },
+        { provide: AdminApiService, useValue: admin },
       ],
     });
     await resultado.fixture.whenStable();
     resultado.fixture.detectChanges();
     const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    return { ...resultado, contexto, jogos, jogoAtual, navegar };
+    return { ...resultado, contexto, jogos, jogoAtual, navegar, admin };
   }
 
   const seletor = () => document.querySelector<HTMLElement>('p-select')!;
@@ -155,6 +158,18 @@ describe('HeaderComponent', () => {
     expect(jogos.loadJogos).toHaveBeenCalledOnce();
     expect(jogoAtual.reconcileSelection).toHaveBeenCalled();
   });
+
+  it.each([[2, 'Painel Admin (2 aguardando)'], [0, 'Painel Admin']])(
+    'administrador com %s contas pendentes vê "%s" no menu', async (total, rotulo) => {
+      const { fixture, admin } = await abrir(adminMock, [], null, [], total);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Menu do usuário' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(admin.atualizarPendentes).toHaveBeenCalled();
+      expect(screen.getByText(rotulo)).toBeTruthy();
+    });
 
   it('não carrega jogos sem sessão', async () => {
     const { jogos } = await abrir(null);

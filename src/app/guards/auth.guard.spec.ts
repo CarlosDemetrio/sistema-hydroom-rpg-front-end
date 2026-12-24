@@ -26,11 +26,11 @@ async function runGuard(url: string): Promise<boolean | UrlTree> {
 }
 
 describe('authGuard', () => {
-  let authServiceMock: { getUserInfo: ReturnType<typeof vi.fn>; setCurrentUser: ReturnType<typeof vi.fn>; expirarSessao: ReturnType<typeof vi.fn>; consumirDestino: ReturnType<typeof vi.fn>; destinoGuardado: ReturnType<typeof vi.fn> };
+  let authServiceMock: { getUserInfo: ReturnType<typeof vi.fn>; setCurrentUser: ReturnType<typeof vi.fn>; expirarSessao: ReturnType<typeof vi.fn>; guardarParaDepois: ReturnType<typeof vi.fn>; consumirDestino: ReturnType<typeof vi.fn>; destinoGuardado: ReturnType<typeof vi.fn> };
   let routerMock: { navigate: ReturnType<typeof vi.fn>; createUrlTree: ReturnType<typeof vi.fn>; currentNavigation: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
-    authServiceMock = { getUserInfo: vi.fn(), setCurrentUser: vi.fn(), expirarSessao: vi.fn(), consumirDestino: vi.fn(() => null), destinoGuardado: vi.fn(() => null) };
+    authServiceMock = { getUserInfo: vi.fn(), setCurrentUser: vi.fn(), expirarSessao: vi.fn(), guardarParaDepois: vi.fn(), consumirDestino: vi.fn(() => null), destinoGuardado: vi.fn(() => null) };
     routerMock = {
       navigate: vi.fn(),
       currentNavigation: vi.fn(() => null),
@@ -64,6 +64,14 @@ describe('authGuard', () => {
     const result = await runGuard('/mestre/config');
     expect(routerMock.createUrlTree).toHaveBeenCalledWith(['/unauthorized']);
     expect(result).toEqual({ commands: ['/unauthorized'] });
+  });
+
+  it('conta PENDENTE vai para a espera, guardando o destino sem consumi-lo', async () => {
+    authServiceMock.getUserInfo.mockReturnValue(of({ ...userStub, status: 'PENDENTE' }));
+    const result = await runGuard('/jogador/fichas/3');
+    expect(result).toEqual({ commands: ['/aguardando'] });
+    expect(authServiceMock.guardarParaDepois).toHaveBeenCalledExactlyOnceWith('/jogador/fichas/3');
+    expect(authServiceMock.consumirDestino).not.toHaveBeenCalled();
   });
 
   it('redireciona para /login quando não autenticado (catchError)', async () => {

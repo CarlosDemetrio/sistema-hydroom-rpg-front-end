@@ -1,1328 +1,857 @@
-// /**
-//  * FichaWizardComponent — Spec
-//  *
-//  * NOTA JIT: Usamos overrideTemplate para substituir o template por um stub
-//  * minimo, evitando NG0950 dos sub-componentes com input.required() em modo JIT.
-//  * Os testes focam na logica do Smart Component: signals, validacao de passos,
-//  * auto-save, retomada de rascunho e filtragem de classes por raca.
-//   */
-// import { TestBed } from '@angular/core/testing';
-// import { render } from '@testing-library/angular';
-// import { signal, provideZonelessChangeDetection } from '@angular/core';
-// import { of, throwError } from 'rxjs';
-// import { vi } from 'vitest';
-// import { provideRouter, Routes } from '@angular/router';
-// import { ActivatedRoute, convertToParamMap } from '@angular/router';
-// import { Component } from '@angular/core';
-//
-// // Componente stub para rotas de teste
-// @Component({ standalone: true, template: '' })
-// class StubComponent {}
-//
-// const ROTAS_TESTE: Routes = [
-//   { path: 'jogador/fichas', component: StubComponent },
-//   { path: 'mestre/jogos',   component: StubComponent },
-//   { path: 'mestre/npcs',    component: StubComponent },
-// ];
-// import { MessageService } from 'primeng/api';
-//
-// import { FichaWizardComponent } from './ficha-wizard.component';
-// import { FichasApiService } from '@core/services/api/fichas-api.service';
-// import { ConfigApiService } from '@core/services/api/config-api.service';
-// import { CurrentGameService } from '@core/services/current-game.service';
-// import { AuthService } from '@services/auth.service';
-// import { Ficha, FichaAtributoResponse, FichaAptidaoResponse } from '@core/models/ficha.model';
-// import { AptidaoConfig } from '@core/models/aptidao-config.model';
-// import { ClassePersonagem, GeneroConfig, IndoleConfig, NivelConfig, PresencaConfig, Raca } from '@core/models/config.models';
-// import { FichaAptidaoEditavel, FichaAtributoEditavel } from './ficha-wizard.types';
-//
-// // ============================================================
-// // Dados de teste
-// // ============================================================
-//
-// const jogoAtualMock = { id: 10, nome: 'Campanha Epica', ativo: true };
-//
-// const racaMock: Raca = {
-//   id: 1,
-//   jogoId: 10,
-//   nome: 'Humano',
-//   descricao: null,
-//   ordemExibicao: 1,
-//   bonusAtributos: [],
-//   classesPermitidas: [],
-//   dataCriacao: '2024-01-01T00:00:00',
-//   dataUltimaAtualizacao: '2024-01-01T00:00:00',
-// };
-//
-// const racaComRestricao: Raca = {
-//   ...racaMock,
-//   id: 2,
-//   nome: 'Anao',
-//   classesPermitidas: [
-//     { id: 1, racaId: 2, classeId: 1, classeNome: 'Guerreiro' },
-//   ],
-// };
-//
-// const classeMock: ClassePersonagem = {
-//   id: 1,
-//   jogoId: 10,
-//   nome: 'Guerreiro',
-//   descricao: null,
-//   ordemExibicao: 1,
-//   bonusConfig: [],
-//   aptidaoBonus: [],
-//   pontosConfig: [],
-//   vantagensPreDefinidas: [],
-//   dataCriacao: '2024-01-01T00:00:00',
-//   dataUltimaAtualizacao: '2024-01-01T00:00:00',
-// };
-//
-// const classeRestririta: ClassePersonagem = {
-//   ...classeMock,
-//   id: 2,
-//   nome: 'Mago',
-// };
-//
-// const generoMock: GeneroConfig = {
-//   id: 1,
-//   jogoId: 10,
-//   nome: 'Masculino',
-//   descricao: null,
-//   ordemExibicao: 1,
-//   dataCriacao: '2024-01-01T00:00:00',
-//   dataUltimaAtualizacao: '2024-01-01T00:00:00',
-// };
-//
-// const indoleMock: IndoleConfig = {
-//   id: 1,
-//   jogoId: 10,
-//   nome: 'Corajoso',
-//   descricao: null,
-//   ordemExibicao: 1,
-//   dataCriacao: '2024-01-01T00:00:00',
-//   dataUltimaAtualizacao: '2024-01-01T00:00:00',
-// };
-//
-// const presencaMock: PresencaConfig = {
-//   id: 1,
-//   jogoId: 10,
-//   nome: 'Imponente',
-//   descricao: null,
-//   ordemExibicao: 1,
-//   dataCriacao: '2024-01-01T00:00:00',
-//   dataUltimaAtualizacao: '2024-01-01T00:00:00',
-// };
-//
-// const fichaRascunhoMock: Ficha = {
-//   id: 42,
-//   jogoId: 10,
-//   nome: 'Aragorn',
-//   jogadorId: 1,
-//   racaId: 1,
-//   racaNome: 'Humano',
-//   classeId: 1,
-//   classeNome: 'Guerreiro',
-//   generoId: 1,
-//   generoNome: 'Masculino',
-//   indoleId: 1,
-//   indoleNome: 'Corajoso',
-//   presencaId: 1,
-//   presencaNome: 'Imponente',
-//   nivel: 1,
-//   xp: 0,
-//   renascimentos: 0,
-//   isNpc: false,
-//   descricao: null,
-//   status: 'RASCUNHO' as const,
-//   dataCriacao: '2024-01-01T00:00:00',
-//   dataUltimaAtualizacao: '2024-01-01T00:00:00',
-// };
-//
-// const fichaRascunhoParcialMock: Ficha = {
-//   ...fichaRascunhoMock,
-//   id: 43,
-//   classeId: null,
-//   classeNome: null,
-//   indoleId: null,
-//   presencaId: null,
-// };
-//
-// const fichaNovaRetornadaMock: Ficha = {
-//   ...fichaRascunhoMock,
-//   id: 99,
-//   nome: 'Novo Personagem',
-// };
-//
-// const nivelConfigMock: NivelConfig = {
-//   id: 1,
-//   jogoId: 10,
-//   nivel: 1,
-//   xpNecessaria: 0,
-//   pontosAtributo: 10,
-//   pontosAptidao: 5,
-//   limitadorAtributo: 20,
-//   permitirRenascimento: false,
-//   dataCriacao: '2024-01-01T00:00:00',
-//   dataUltimaAtualizacao: '2024-01-01T00:00:00',
-// };
-//
-// const fichaAtributoResponseMock: FichaAtributoResponse = {
-//   id: 1,
-//   atributoConfigId: 1,
-//   atributoNome: 'Forca',
-//   atributoAbreviacao: 'FOR',
-//   base: 0,
-//   nivel: 0,
-//   outros: 0,
-//   total: 0,
-//   impeto: 0,
-// };
-//
-// const atributoEditavelMock: FichaAtributoEditavel = {
-//   atributoConfigId: 1,
-//   atributoNome: 'Forca',
-//   atributoAbreviacao: 'FOR',
-//   base: 3,
-//   outros: 0,
-// };
-//
-// const fichaAptidaoResponseMock: FichaAptidaoResponse = {
-//   id: 1,
-//   aptidaoConfigId: 1,
-//   aptidaoNome: 'Espada',
-//   base: 0,
-//   sorte: 0,
-//   classe: 0,
-//   total: 0,
-// };
-//
-// const aptidaoConfigMock: AptidaoConfig = {
-//   id: 1,
-//   jogoId: 10,
-//   tipoAptidaoId: 1,
-//   tipoAptidaoNome: 'Combate',
-//   nome: 'Espada',
-//   descricao: null,
-//   ordemExibicao: 1,
-//   dataCriacao: '2024-01-01T00:00:00',
-//   dataUltimaAtualizacao: '2024-01-01T00:00:00',
-// };
-//
-// const aptidaoEditavelMock: FichaAptidaoEditavel = {
-//   aptidaoConfigId: 1,
-//   aptidaoNome: 'Espada',
-//   tipoAptidaoNome: 'Combate',
-//   base: 2,
-//   sorte: 0,
-//   classe: 0,
-// };
-//
-// // ============================================================
-// // Factories de mocks
-// // ============================================================
-//
-// function criarFichasApiMock(fichaRetornada: Ficha = fichaNovaRetornadaMock) {
-//   return {
-//     getFicha:           vi.fn().mockReturnValue(of(fichaRascunhoMock)),
-//     createFicha:        vi.fn().mockReturnValue(of(fichaRetornada)),
-//     updateFicha:        vi.fn().mockReturnValue(of(fichaRetornada)),
-//     getAtributos:       vi.fn().mockReturnValue(of([fichaAtributoResponseMock])),
-//     getFichaResumo:     vi.fn().mockReturnValue(of({ pontosAtributoDisponiveis: 10, pontosAptidaoDisponiveis: 5 })),
-//     atualizarAtributos: vi.fn().mockReturnValue(of([fichaAtributoResponseMock])),
-//     getAptidoes:        vi.fn().mockReturnValue(of([fichaAptidaoResponseMock])),
-//     atualizarAptidoes:  vi.fn().mockReturnValue(of([fichaAptidaoResponseMock])),
-//   };
-// }
-//
-// function criarConfigApiMock() {
-//   return {
-//     listGeneros:   vi.fn().mockReturnValue(of([generoMock])),
-//     listRacas:     vi.fn().mockReturnValue(of([racaMock, racaComRestricao])),
-//     listClasses:   vi.fn().mockReturnValue(of([classeMock, classeRestririta])),
-//     listIndoles:   vi.fn().mockReturnValue(of([indoleMock])),
-//     listPresencas: vi.fn().mockReturnValue(of([presencaMock])),
-//     listNiveis:    vi.fn().mockReturnValue(of([nivelConfigMock])),
-//     listAptidoes:  vi.fn().mockReturnValue(of([aptidaoConfigMock])),
-//   };
-// }
-//
-// function criarCurrentGameServiceMock(temJogo = true) {
-//   return {
-//     hasCurrentGame:  () => temJogo,
-//     currentGameId:   () => (temJogo ? 10 : null),
-//     currentGame:     () => (temJogo ? jogoAtualMock : null),
-//     availableGames:  signal([]).asReadonly(),
-//     selectGame:      vi.fn(),
-//     clearGame:       vi.fn(),
-//   };
-// }
-//
-// function criarAuthServiceMock(isMestre = false) {
-//   return {
-//     isMestre: () => isMestre,
-//     currentUser: () => ({ id: '1', name: 'Teste', email: 'teste@teste.com', role: isMestre ? 'MESTRE' : 'JOGADOR' }),
-//   };
-// }
-//
-// // ============================================================
-// // Template stub para evitar NG0950 em JIT
-// // ============================================================
-//
-// const TEMPLATE_STUB = `
-//   <div id="ficha-wizard-stub">
-//     @if (carregandoConfigs() || carregandoRascunho()) {
-//       <div id="carregando">Carregando...</div>
-//     } @else {
-//       <div id="conteudo">
-//         <span id="passo-atual">{{ passoAtual() }}</span>
-//         <button
-//           id="btn-proximo"
-//           [disabled]="!passoAtualValido() || estadoSalvamento() === 'salvando'"
-//           (click)="avancarPasso()"
-//         >Proximo</button>
-//         <button id="btn-voltar" (click)="voltarPasso()">Voltar</button>
-//         <button id="btn-cancelar" (click)="cancelar()">Cancelar</button>
-//         <span id="estado-salvamento">{{ estadoSalvamento() }}</span>
-//       </div>
-//     }
-//   </div>
-// `;
-//
-// // ============================================================
-// // Helper de render
-// // ============================================================
-//
-// interface RenderOptions {
-//   temJogo?: boolean;
-//   isMestre?: boolean;
-//   queryParams?: Record<string, string>;
-//   fichaRetornada?: Ficha;
-//   fichasApiOverride?: Partial<ReturnType<typeof criarFichasApiMock>>;
-//   configApiOverride?: Partial<ReturnType<typeof criarConfigApiMock>>;
-//   routeData?: Record<string, unknown>;
-// }
-//
-// async function renderWizard(opts: RenderOptions = {}) {
-//   const {
-//     temJogo = true,
-//     isMestre = false,
-//     queryParams = {},
-//     fichaRetornada = fichaNovaRetornadaMock,
-//     fichasApiOverride = {},
-//     configApiOverride = {},
-//     routeData = {},
-//   } = opts;
-//
-//   const fichasApi = { ...criarFichasApiMock(fichaRetornada), ...fichasApiOverride };
-//   const configApi = { ...criarConfigApiMock(), ...configApiOverride };
-//   const currentGameService = criarCurrentGameServiceMock(temJogo);
-//   const authService = criarAuthServiceMock(isMestre);
-//
-//   const activatedRouteMock = {
-//     snapshot: {
-//       queryParamMap: convertToParamMap(queryParams),
-//       data: routeData,
-//     },
-//   };
-//
-//   const result = await render(FichaWizardComponent, {
-//     configureTestBed: (tb) => {
-//       tb.overrideTemplate(FichaWizardComponent, TEMPLATE_STUB);
-//     },
-//     providers: [
-//       provideZonelessChangeDetection(),
-//       provideRouter(ROTAS_TESTE),
-//       { provide: FichasApiService,    useValue: fichasApi },
-//       { provide: ConfigApiService,    useValue: configApi },
-//       { provide: CurrentGameService,  useValue: currentGameService },
-//       { provide: AuthService,         useValue: authService },
-//       { provide: ActivatedRoute,      useValue: activatedRouteMock },
-//       MessageService,
-//     ],
-//   });
-//
-//   return { ...result, fichasApi, configApi, currentGameService, authService };
-// }
-//
-// // ============================================================
-// // Testes
-// // ============================================================
-//
-// describe('FichaWizardComponent', () => {
-//
-//   afterEach(() => {
-//     TestBed.resetTestingModule();
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 1. Renderizacao inicial
-//   // ----------------------------------------------------------
-//
-//   describe('renderizacao inicial', () => {
-//     it('inicia no passo 1', async () => {
-//       const { fixture } = await renderWizard();
-//       expect(fixture.componentInstance.passoAtual()).toBe(1);
-//     });
-//
-//     it('carrega generos, racas, classes, indoles e presencas ao inicializar', async () => {
-//       const { configApi } = await renderWizard();
-//       expect(configApi.listGeneros).toHaveBeenCalledWith(10);
-//       expect(configApi.listRacas).toHaveBeenCalledWith(10);
-//       expect(configApi.listClasses).toHaveBeenCalledWith(10);
-//       expect(configApi.listIndoles).toHaveBeenCalledWith(10);
-//       expect(configApi.listPresencas).toHaveBeenCalledWith(10);
-//     });
-//
-//     it('popula signals de configs apos carregamento', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//       expect(comp.generos().length).toBe(1);
-//       expect(comp.racas().length).toBe(2);
-//       expect(comp.classes().length).toBe(2);
-//       expect(comp.indoles().length).toBe(1);
-//       expect(comp.presencas().length).toBe(1);
-//     });
-//
-//     it('nao chama APIs de config quando nao ha jogo selecionado', async () => {
-//       const { configApi } = await renderWizard({ temJogo: false });
-//       expect(configApi.listGeneros).not.toHaveBeenCalled();
-//       expect(configApi.listRacas).not.toHaveBeenCalled();
-//     });
-//
-//     it('estadoSalvamento inicial e idle', async () => {
-//       const { fixture } = await renderWizard();
-//       expect(fixture.componentInstance.estadoSalvamento()).toBe('idle');
-//     });
-//
-//     it('fichaId inicial e null', async () => {
-//       const { fixture } = await renderWizard();
-//       expect(fixture.componentInstance.fichaId()).toBeNull();
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 2. Validacao do passo 1
-//   // ----------------------------------------------------------
-//
-//   describe('validacao do passo 1', () => {
-//     it('passoAtualValido e false quando form esta vazio', async () => {
-//       const { fixture } = await renderWizard();
-//       expect(fixture.componentInstance.passoAtualValido()).toBe(false);
-//     });
-//
-//     it('passoAtualValido e false quando nome tem menos de 2 chars', async () => {
-//       const { fixture } = await renderWizard();
-//       fixture.componentInstance.formPasso1.set({
-//         nome: 'A',
-//         generoId: 1,
-//         racaId: 1,
-//         classeId: 1,
-//         indoleId: 1,
-//         presencaId: 1,
-//         isNpc: false,
-//         descricao: null,
-//       });
-//       fixture.detectChanges();
-//       expect(fixture.componentInstance.passoAtualValido()).toBe(false);
-//     });
-//
-//     it('passoAtualValido e true quando todos os campos obrigatorios sao preenchidos', async () => {
-//       const { fixture } = await renderWizard();
-//       fixture.componentInstance.formPasso1.set({
-//         nome: 'Aragorn',
-//         generoId: 1,
-//         racaId: 1,
-//         classeId: 1,
-//         indoleId: 1,
-//         presencaId: 1,
-//         isNpc: false,
-//         descricao: null,
-//       });
-//       fixture.detectChanges();
-//       expect(fixture.componentInstance.passoAtualValido()).toBe(true);
-//     });
-//
-//     it('passoAtualValido e false quando generoId e null', async () => {
-//       const { fixture } = await renderWizard();
-//       fixture.componentInstance.formPasso1.set({
-//         nome: 'Aragorn',
-//         generoId: null,
-//         racaId: 1,
-//         classeId: 1,
-//         indoleId: 1,
-//         presencaId: 1,
-//         isNpc: false,
-//         descricao: null,
-//       });
-//       fixture.detectChanges();
-//       expect(fixture.componentInstance.passoAtualValido()).toBe(false);
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 3. Auto-save: avanco do passo 1
-//   // ----------------------------------------------------------
-//
-//   describe('auto-save ao avancar do passo 1', () => {
-//     it('chama createFicha (POST) ao avancar pela primeira vez (fichaId null)', async () => {
-//       const { fixture, fichasApi } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.formPasso1.set({
-//         nome: 'Aragorn',
-//         generoId: 1,
-//         racaId: 1,
-//         classeId: 1,
-//         indoleId: 1,
-//         presencaId: 1,
-//         isNpc: false,
-//         descricao: null,
-//       });
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//
-//       expect(fichasApi.createFicha).toHaveBeenCalledWith(10, expect.objectContaining({
-//         jogoId: 10,
-//         nome: 'Aragorn',
-//       }));
-//     });
-//
-//     it('chama updateFicha (PUT) quando fichaId ja existe', async () => {
-//       const { fixture, fichasApi } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.fichaId.set(42);
-//       comp.formPasso1.set({
-//         nome: 'Aragorn Editado',
-//         generoId: 1,
-//         racaId: 1,
-//         classeId: 1,
-//         indoleId: 1,
-//         presencaId: 1,
-//         isNpc: false,
-//         descricao: null,
-//       });
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//
-//       expect(fichasApi.updateFicha).toHaveBeenCalledWith(42, expect.objectContaining({
-//         nome: 'Aragorn Editado',
-//       }));
-//     });
-//
-//     it('avanca para passo 2 apos save bem-sucedido', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.formPasso1.set({
-//         nome: 'Aragorn',
-//         generoId: 1,
-//         racaId: 1,
-//         classeId: 1,
-//         indoleId: 1,
-//         presencaId: 1,
-//         isNpc: false,
-//         descricao: null,
-//       });
-//       fixture.detectChanges();
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.passoAtual()).toBe(2);
-//     });
-//
-//     it('define fichaId com o ID retornado pelo backend apos criacao', async () => {
-//       const { fixture } = await renderWizard({ fichaRetornada: fichaNovaRetornadaMock });
-//       const comp = fixture.componentInstance;
-//
-//       comp.formPasso1.set({
-//         nome: 'Novo Personagem',
-//         generoId: 1,
-//         racaId: 1,
-//         classeId: 1,
-//         indoleId: 1,
-//         presencaId: 1,
-//         isNpc: false,
-//         descricao: null,
-//       });
-//       fixture.detectChanges();
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.fichaId()).toBe(99);
-//     });
-//
-//     it('muda estadoSalvamento para "salvando" durante o request', async () => {
-//       // Usa Subject para controlar quando o observable resolve
-//       const { Subject } = await import('rxjs');
-//       const subject = new Subject<Ficha>();
-//
-//       const { fixture } = await renderWizard({
-//         fichasApiOverride: {
-//           createFicha: vi.fn().mockReturnValue(subject.asObservable()),
-//         },
-//       });
-//       const comp = fixture.componentInstance;
-//
-//       comp.formPasso1.set({
-//         nome: 'Aragorn',
-//         generoId: 1,
-//         racaId: 1,
-//         classeId: 1,
-//         indoleId: 1,
-//         presencaId: 1,
-//         isNpc: false,
-//         descricao: null,
-//       });
-//       fixture.detectChanges();
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       // Enquanto o Subject nao emitiu, estado deve ser 'salvando'
-//       expect(comp.estadoSalvamento()).toBe('salvando');
-//
-//       // Resolve o observable para evitar subscriptions pendentes
-//       subject.next(fichaNovaRetornadaMock);
-//       subject.complete();
-//     });
-//
-//     it('muda estadoSalvamento para "erro" quando o request falha', async () => {
-//       const { fixture } = await renderWizard({
-//         fichasApiOverride: {
-//           createFicha: vi.fn().mockReturnValue(throwError(() => new Error('Server error'))),
-//         },
-//       });
-//       const comp = fixture.componentInstance;
-//
-//       comp.formPasso1.set({
-//         nome: 'Aragorn',
-//         generoId: 1,
-//         racaId: 1,
-//         classeId: 1,
-//         indoleId: 1,
-//         presencaId: 1,
-//         isNpc: false,
-//         descricao: null,
-//       });
-//       fixture.detectChanges();
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.estadoSalvamento()).toBe('erro');
-//       expect(comp.passoAtual()).toBe(1); // Nao avanca em caso de erro
-//     });
-//
-//     it('nao avanca se o form do passo 1 nao e valido', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       // Form vazio
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.passoAtual()).toBe(1);
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 4. Retomada de rascunho
-//   // ----------------------------------------------------------
-//
-//   describe('retomada de rascunho', () => {
-//     it('carrega ficha quando fichaId esta presente na query string', async () => {
-//       const { fichasApi } = await renderWizard({
-//         queryParams: { fichaId: '42' },
-//         fichasApiOverride: {
-//           getFicha: vi.fn().mockReturnValue(of(fichaRascunhoMock)),
-//         },
-//       });
-//       expect(fichasApi.getFicha).toHaveBeenCalledWith(42);
-//     });
-//
-//     it('pre-preenche formPasso1 com dados da ficha rascunho', async () => {
-//       const { fixture } = await renderWizard({
-//         queryParams: { fichaId: '42' },
-//         fichasApiOverride: {
-//           getFicha: vi.fn().mockReturnValue(of(fichaRascunhoMock)),
-//         },
-//       });
-//       const comp = fixture.componentInstance;
-//       fixture.detectChanges();
-//
-//       expect(comp.formPasso1().nome).toBe('Aragorn');
-//       expect(comp.formPasso1().racaId).toBe(1);
-//       expect(comp.formPasso1().classeId).toBe(1);
-//     });
-//
-//     it('define fichaId com o ID da ficha rascunho', async () => {
-//       const { fixture } = await renderWizard({
-//         queryParams: { fichaId: '42' },
-//         fichasApiOverride: {
-//           getFicha: vi.fn().mockReturnValue(of(fichaRascunhoMock)),
-//         },
-//       });
-//       const comp = fixture.componentInstance;
-//       fixture.detectChanges();
-//
-//       expect(comp.fichaId()).toBe(42);
-//     });
-//
-//     it('determina passo 3 quando rascunho tem passo 1 completo (passo 2 opcional e pulado)', async () => {
-//       const { fixture } = await renderWizard({
-//         queryParams: { fichaId: '42' },
-//         fichasApiOverride: {
-//           getFicha: vi.fn().mockReturnValue(of(fichaRascunhoMock)),
-//         },
-//       });
-//       const comp = fixture.componentInstance;
-//       fixture.detectChanges();
-//
-//       expect(comp.passoAtual()).toBe(3);
-//     });
-//
-//     it('determina passo 1 quando rascunho tem campos incompletos', async () => {
-//       const { fixture } = await renderWizard({
-//         queryParams: { fichaId: '43' },
-//         fichasApiOverride: {
-//           getFicha: vi.fn().mockReturnValue(of(fichaRascunhoParcialMock)),
-//         },
-//       });
-//       const comp = fixture.componentInstance;
-//       fixture.detectChanges();
-//
-//       expect(comp.passoAtual()).toBe(1);
-//     });
-//
-//     it('nao chama getFicha quando nao ha fichaId na query', async () => {
-//       const { fichasApi } = await renderWizard({ queryParams: {} });
-//       expect(fichasApi.getFicha).not.toHaveBeenCalled();
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 5. Filtragem de classes por raca
-//   // ----------------------------------------------------------
-//
-//   describe('filtragem de classes por raca', () => {
-//     it('retorna todas as classes quando nenhuma raca e selecionada', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//       fixture.detectChanges();
-//
-//       expect(comp.classesFiltradas().length).toBe(2);
-//     });
-//
-//     it('retorna todas as classes quando raca nao tem restricoes', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//       fixture.detectChanges();
-//
-//       comp.onRacaSelecionada(racaMock.id); // Humano sem restricoes
-//       fixture.detectChanges();
-//
-//       expect(comp.classesFiltradas().length).toBe(2);
-//     });
-//
-//     it('filtra classes quando raca tem classesPermitidas', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//       fixture.detectChanges();
-//
-//       comp.onRacaSelecionada(racaComRestricao.id); // Anao com restricao para Guerreiro
-//       fixture.detectChanges();
-//
-//       const filtradas = comp.classesFiltradas();
-//       expect(filtradas.length).toBe(1);
-//       expect(filtradas[0].nome).toBe('Guerreiro');
-//     });
-//
-//     it('reseta classeId quando classe atual nao e compativel com nova raca', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//       fixture.detectChanges();
-//
-//       // Seleciona Mago (id=2) com raca sem restricao
-//       comp.formPasso1.update(f => ({ ...f, classeId: 2, racaId: 1 }));
-//       comp.onRacaSelecionada(1);
-//       fixture.detectChanges();
-//
-//       // Troca para raca que so permite Guerreiro — Mago deve ser resetado
-//       comp.onRacaSelecionada(racaComRestricao.id);
-//       fixture.detectChanges();
-//
-//       expect(comp.formPasso1().classeId).toBeNull();
-//     });
-//
-//     it('mantem classeId quando classe e compativel com nova raca', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//       fixture.detectChanges();
-//
-//       // Seleciona Guerreiro (id=1) com raca sem restricao
-//       comp.formPasso1.update(f => ({ ...f, classeId: 1 }));
-//
-//       // Troca para raca que permite Guerreiro
-//       comp.onRacaSelecionada(racaComRestricao.id);
-//       fixture.detectChanges();
-//
-//       expect(comp.formPasso1().classeId).toBe(1);
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 6. Navegacao entre passos
-//   // ----------------------------------------------------------
-//
-//   describe('navegacao entre passos', () => {
-//     it('voltarPasso decrementa o passo atual', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       // Simula estar no passo 2
-//       comp.passoAtual.set(2);
-//       fixture.detectChanges();
-//
-//       comp.voltarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.passoAtual()).toBe(1);
-//     });
-//
-//     it('voltarPasso nao vai abaixo de 1', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.voltarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.passoAtual()).toBe(1);
-//     });
-//
-//     it('no passo 3 com fichaId null, avancarPasso incrementa sem chamar nenhuma API', async () => {
-//       const { fixture, fichasApi } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       // fichaId null: salvarPasso3 apenas avanca sem API
-//       comp.passoAtual.set(3);
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.passoAtual()).toBe(4);
-//       expect(fichasApi.createFicha).not.toHaveBeenCalled();
-//       expect(fichasApi.updateFicha).not.toHaveBeenCalled();
-//       expect(fichasApi.atualizarAtributos).not.toHaveBeenCalled();
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 7. Auto-save: avanco do passo 2
-//   // ----------------------------------------------------------
-//
-//   describe('auto-save ao avancar do passo 2', () => {
-//     it('chama updateFicha (PUT) com descricao ao avancar do passo 2', async () => {
-//       const { fixture, fichasApi } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.fichaId.set(42);
-//       comp.passoAtual.set(2);
-//       comp.formPasso2.set({ descricao: 'Minha descricao' });
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(fichasApi.updateFicha).toHaveBeenCalledWith(42, expect.objectContaining({
-//         descricao: 'Minha descricao',
-//       }));
-//     });
-//
-//     it('avanca para passo 3 apos salvar passo 2 com sucesso', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.fichaId.set(42);
-//       comp.passoAtual.set(2);
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.passoAtual()).toBe(3);
-//     });
-//
-//     it('avanca para passo 3 sem chamar API quando fichaId e null', async () => {
-//       const { fixture, fichasApi } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       // fichaId null (nao deveria acontecer, mas cobre o edge case)
-//       comp.fichaId.set(null);
-//       comp.passoAtual.set(2);
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.passoAtual()).toBe(3);
-//       expect(fichasApi.updateFicha).not.toHaveBeenCalled();
-//     });
-//
-//     it('muda estadoSalvamento para "erro" quando updateFicha falha no passo 2', async () => {
-//       const { fixture } = await renderWizard({
-//         fichasApiOverride: {
-//           updateFicha: vi.fn().mockReturnValue(throwError(() => new Error('Server error'))),
-//         },
-//       });
-//       const comp = fixture.componentInstance;
-//
-//       comp.fichaId.set(42);
-//       comp.passoAtual.set(2);
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.estadoSalvamento()).toBe('erro');
-//       expect(comp.passoAtual()).toBe(2); // Nao avanca em caso de erro
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 8. onFormPasso2Changed
-//   // ----------------------------------------------------------
-//
-//   describe('onFormPasso2Changed', () => {
-//     it('atualiza formPasso2 quando step emite descricaoChanged', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.onFormPasso2Changed('Nova descricao');
-//       fixture.detectChanges();
-//
-//       expect(comp.formPasso2().descricao).toBe('Nova descricao');
-//     });
-//
-//     it('atualiza formPasso2 com null quando step emite null', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.onFormPasso2Changed(null);
-//       fixture.detectChanges();
-//
-//       expect(comp.formPasso2().descricao).toBeNull();
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 9. Retomada: formPasso2 preenchido com descricao da ficha
-//   // ----------------------------------------------------------
-//
-//   describe('retomada com descricao', () => {
-//     it('pre-preenche formPasso2 com descricao da ficha rascunho', async () => {
-//       const fichaComDescricao: Ficha = { ...fichaRascunhoMock, descricao: 'Historia epica' };
-//       const { fixture } = await renderWizard({
-//         queryParams: { fichaId: '42' },
-//         fichasApiOverride: {
-//           getFicha: vi.fn().mockReturnValue(of(fichaComDescricao)),
-//         },
-//       });
-//       const comp = fixture.componentInstance;
-//       fixture.detectChanges();
-//
-//       expect(comp.formPasso2().descricao).toBe('Historia epica');
-//     });
-//   });
-//
-//   describe('rota de NPC', () => {
-//     it('define isNpc=true no formPasso1 quando rota tem data.npc=true', async () => {
-//       const { fixture } = await renderWizard({ routeData: { npc: true } });
-//       const comp = fixture.componentInstance;
-//       fixture.detectChanges();
-//
-//       expect(comp.formPasso1().isNpc).toBe(true);
-//       expect(comp.isNpcRota()).toBe(true);
-//     });
-//
-//     it('isNpc permanece false na rota normal', async () => {
-//       const { fixture } = await renderWizard({ routeData: {} });
-//       const comp = fixture.componentInstance;
-//       fixture.detectChanges();
-//
-//       expect(comp.formPasso1().isNpc).toBe(false);
-//       expect(comp.isNpcRota()).toBe(false);
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 8. onFormPasso1Changed
-//   // ----------------------------------------------------------
-//
-//   describe('onFormPasso1Changed', () => {
-//     it('atualiza formPasso1 quando step emite formChanged', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.onFormPasso1Changed({
-//         nome: 'Legolas',
-//         generoId: 1,
-//         racaId: 1,
-//         classeId: 1,
-//         indoleId: 1,
-//         presencaId: 1,
-//         isNpc: false,
-//         descricao: null,
-//       });
-//       fixture.detectChanges();
-//
-//       expect(comp.formPasso1().nome).toBe('Legolas');
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 9. onFormPasso3Changed
-//   // ----------------------------------------------------------
-//
-//   describe('onFormPasso3Changed', () => {
-//     it('atualiza formPasso3 quando step emite atributosChanged', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       const novosAtributos: FichaAtributoEditavel[] = [atributoEditavelMock];
-//       comp.onFormPasso3Changed(novosAtributos);
-//       fixture.detectChanges();
-//
-//       expect(comp.formPasso3()).toEqual(novosAtributos);
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 10. Auto-save: avanco do passo 3
-//   // ----------------------------------------------------------
-//
-//   describe('auto-save ao avancar do passo 3', () => {
-//     it('avanca para passo 4 sem chamar API quando fichaId e null', async () => {
-//       const { fixture, fichasApi } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.passoAtual.set(3);
-//       comp.fichaId.set(null);
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.passoAtual()).toBe(4);
-//       expect(fichasApi.atualizarAtributos).not.toHaveBeenCalled();
-//     });
-//
-//     it('chama atualizarAtributos (PUT) com formPasso3 ao avancar do passo 3', async () => {
-//       const { fixture, fichasApi } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.passoAtual.set(3);
-//       comp.fichaId.set(42);
-//       comp.formPasso3.set([atributoEditavelMock]);
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(fichasApi.atualizarAtributos).toHaveBeenCalledWith(42, [
-//         { atributoConfigId: 1, base: 3 },
-//       ]);
-//     });
-//
-//     it('avanca para passo 4 apos atualizarAtributos com sucesso', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.passoAtual.set(3);
-//       comp.fichaId.set(42);
-//       comp.formPasso3.set([atributoEditavelMock]);
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.passoAtual()).toBe(4);
-//     });
-//
-//     it('muda estadoSalvamento para "salvando" durante atualizarAtributos', async () => {
-//       const { Subject } = await import('rxjs');
-//       const subject = new Subject<FichaAtributoResponse[]>();
-//
-//       const { fixture } = await renderWizard({
-//         fichasApiOverride: {
-//           atualizarAtributos: vi.fn().mockReturnValue(subject.asObservable()),
-//         },
-//       });
-//       const comp = fixture.componentInstance;
-//
-//       comp.passoAtual.set(3);
-//       comp.fichaId.set(42);
-//       comp.formPasso3.set([atributoEditavelMock]);
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.estadoSalvamento()).toBe('salvando');
-//
-//       subject.next([fichaAtributoResponseMock]);
-//       subject.complete();
-//     });
-//
-//     it('muda estadoSalvamento para "erro" e nao avanca quando atualizarAtributos falha', async () => {
-//       const { fixture } = await renderWizard({
-//         fichasApiOverride: {
-//           atualizarAtributos: vi.fn().mockReturnValue(throwError(() => new Error('Server error'))),
-//         },
-//       });
-//       const comp = fixture.componentInstance;
-//
-//       comp.passoAtual.set(3);
-//       comp.fichaId.set(42);
-//       comp.formPasso3.set([atributoEditavelMock]);
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.estadoSalvamento()).toBe('erro');
-//       expect(comp.passoAtual()).toBe(3);
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 11. onFormPasso4Changed
-//   // ----------------------------------------------------------
-//
-//   describe('onFormPasso4Changed', () => {
-//     it('atualiza formPasso4 quando step emite aptidoesChanged', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       const novasAptidoes: FichaAptidaoEditavel[] = [aptidaoEditavelMock];
-//       comp.onFormPasso4Changed(novasAptidoes);
-//       fixture.detectChanges();
-//
-//       expect(comp.formPasso4()).toEqual(novasAptidoes);
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 12. Carregamento de aptidoes ao entrar no passo 4
-//   // ----------------------------------------------------------
-//
-//   describe('carregamento de aptidoes ao entrar no passo 4', () => {
-//     it('chama getAptidoes, getFichaResumo e listAptidoes com fichaId definido', async () => {
-//       const { fixture, fichasApi, configApi } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.fichaId.set(42);
-//       comp.passoAtual.set(4);
-//       fixture.detectChanges();
-//
-//       expect(fichasApi.getAptidoes).toHaveBeenCalledWith(42);
-//       expect(fichasApi.getFichaResumo).toHaveBeenCalledWith(42);
-//       expect(configApi.listAptidoes).toHaveBeenCalledWith(10);
-//     });
-//
-//     it('popula formPasso4 e pontosAptidaoDisponiveis apos carregamento', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.fichaId.set(42);
-//       comp.passoAtual.set(4);
-//       fixture.detectChanges();
-//
-//       expect(comp.pontosAptidaoDisponiveis()).toBe(5);
-//       expect(comp.formPasso4().length).toBe(1);
-//       expect(comp.formPasso4()[0].aptidaoNome).toBe('Espada');
-//       expect(comp.formPasso4()[0].tipoAptidaoNome).toBe('Combate');
-//     });
-//
-//     it('nao carrega aptidoes quando fichaId e null', async () => {
-//       const { fixture, fichasApi } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.passoAtual.set(4);
-//       fixture.detectChanges();
-//
-//       expect(fichasApi.getAptidoes).not.toHaveBeenCalled();
-//     });
-//
-//     it('nao recarrega aptidoes se formPasso4 ja tem dados', async () => {
-//       const { fixture, fichasApi } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.formPasso4.set([aptidaoEditavelMock]);
-//       comp.fichaId.set(42);
-//       comp.passoAtual.set(4);
-//       fixture.detectChanges();
-//
-//       expect(fichasApi.getAptidoes).not.toHaveBeenCalled();
-//     });
-//
-//     it('muda carregandoAptidoes para false quando getAptidoes falha', async () => {
-//       const { fixture } = await renderWizard({
-//         fichasApiOverride: {
-//           getAptidoes: vi.fn().mockReturnValue(throwError(() => new Error('Server error'))),
-//         },
-//       });
-//       const comp = fixture.componentInstance;
-//
-//       comp.fichaId.set(42);
-//       comp.passoAtual.set(4);
-//       fixture.detectChanges();
-//
-//       expect(comp.carregandoAptidoes()).toBe(false);
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 13. Auto-save: avanco do passo 4
-//   // ----------------------------------------------------------
-//
-//   describe('auto-save ao avancar do passo 4', () => {
-//     it('avanca para passo 5 sem chamar API quando fichaId e null', async () => {
-//       const { fixture, fichasApi } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.passoAtual.set(4);
-//       comp.fichaId.set(null);
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.passoAtual()).toBe(5);
-//       expect(fichasApi.atualizarAptidoes).not.toHaveBeenCalled();
-//     });
-//
-//     it('chama atualizarAptidoes (PUT) com formPasso4 ao avancar do passo 4', async () => {
-//       const { fixture, fichasApi } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.passoAtual.set(4);
-//       comp.fichaId.set(42);
-//       comp.formPasso4.set([aptidaoEditavelMock]);
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(fichasApi.atualizarAptidoes).toHaveBeenCalledWith(42, [
-//         { aptidaoConfigId: 1, base: 2 },
-//       ]);
-//     });
-//
-//     it('avanca para passo 5 apos atualizarAptidoes com sucesso', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.passoAtual.set(4);
-//       comp.fichaId.set(42);
-//       comp.formPasso4.set([aptidaoEditavelMock]);
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.passoAtual()).toBe(5);
-//     });
-//
-//     it('muda estadoSalvamento para "salvando" durante atualizarAptidoes', async () => {
-//       const { Subject } = await import('rxjs');
-//       const subject = new Subject<FichaAptidaoResponse[]>();
-//
-//       const { fixture } = await renderWizard({
-//         fichasApiOverride: {
-//           atualizarAptidoes: vi.fn().mockReturnValue(subject.asObservable()),
-//         },
-//       });
-//       const comp = fixture.componentInstance;
-//
-//       comp.passoAtual.set(4);
-//       comp.fichaId.set(42);
-//       comp.formPasso4.set([aptidaoEditavelMock]);
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.estadoSalvamento()).toBe('salvando');
-//
-//       subject.next([fichaAptidaoResponseMock]);
-//       subject.complete();
-//     });
-//
-//     it('muda estadoSalvamento para "erro" e nao avanca quando atualizarAptidoes falha', async () => {
-//       const { fixture } = await renderWizard({
-//         fichasApiOverride: {
-//           atualizarAptidoes: vi.fn().mockReturnValue(throwError(() => new Error('Server error'))),
-//         },
-//       });
-//       const comp = fixture.componentInstance;
-//
-//       comp.passoAtual.set(4);
-//       comp.fichaId.set(42);
-//       comp.formPasso4.set([aptidaoEditavelMock]);
-//       fixture.detectChanges();
-//
-//       comp.avancarPasso();
-//       fixture.detectChanges();
-//
-//       expect(comp.estadoSalvamento()).toBe('erro');
-//       expect(comp.passoAtual()).toBe(4);
-//     });
-//
-//     it('passo 4 sempre pode avancar (passoAtualValido retorna true)', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.passoAtual.set(4);
-//       fixture.detectChanges();
-//
-//       expect(comp.passoAtualValido()).toBe(true);
-//     });
-//   });
-//
-//   // ----------------------------------------------------------
-//   // 14. Computed aptidoesAgrupadas
-//   // ----------------------------------------------------------
-//
-//   describe('computed aptidoesAgrupadas', () => {
-//     it('agrupa aptidoes por tipoAptidaoNome', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       comp.formPasso4.set([
-//         { aptidaoConfigId: 1, aptidaoNome: 'Espada', tipoAptidaoNome: 'Combate', base: 2, sorte: 0, classe: 0 },
-//         { aptidaoConfigId: 2, aptidaoNome: 'Arco', tipoAptidaoNome: 'Combate', base: 0, sorte: 0, classe: 0 },
-//         { aptidaoConfigId: 3, aptidaoNome: 'Persuasao', tipoAptidaoNome: 'Social', base: 1, sorte: 0, classe: 0 },
-//       ]);
-//       fixture.detectChanges();
-//
-//       const grupos = comp.aptidoesAgrupadas();
-//       expect(grupos.length).toBe(2);
-//       expect(grupos.find((g) => g.tipoNome === 'Combate')?.aptidoes.length).toBe(2);
-//       expect(grupos.find((g) => g.tipoNome === 'Social')?.aptidoes.length).toBe(1);
-//     });
-//
-//     it('retorna array vazio quando formPasso4 esta vazio', async () => {
-//       const { fixture } = await renderWizard();
-//       const comp = fixture.componentInstance;
-//
-//       expect(comp.aptidoesAgrupadas()).toEqual([]);
-//     });
-//   });
-//
-// });
+import { NgTemplateOutlet } from '@angular/common';
+import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { Location } from '@angular/common';
+import { SpyLocation } from '@angular/common/testing';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
+import { Observable, of, Subject, throwError } from 'rxjs';
+import { vi } from 'vitest';
 
-describe('FichaWizardComponent', () => {
-  it.todo('reativar a suite principal do wizard quando a migracao JIT for concluida');
+import { FichaWizardComponent } from './ficha-wizard.component';
+import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { ConfigLoaderService } from '@core/services/business/config-loader.service';
+import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
+import { CurrentGameService } from '@core/services/current-game.service';
+import { ContextService } from '@core/services/context.service';
+import { ToastService } from '@services/toast.service';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+
+const item = (id: number, nome: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  nome,
+  ordemExibicao: id,
+  ...extra,
+});
+
+const regrasPadrao = {
+  racas: [
+    item(1, 'Humano', { classesPermitidas: [], bonusAtributos: [] }),
+    item(2, 'Elfo', { classesPermitidas: [{ classeId: 2 }], bonusAtributos: [] }),
+  ],
+  classes: [item(1, 'Guerreiro'), item(2, 'Mago')],
+  generos: [item(1, 'Feminino')],
+  indoles: [item(1, 'Bom')],
+  presencas: [item(1, 'Boa')],
+  niveis: [
+    { id: 1, nivel: 1, limitadorAtributo: 10, pontosAtributo: 10, pontosAptidao: 6 },
+    { id: 2, nivel: 20, limitadorAtributo: 50 },
+  ],
+  atributos: [
+    item(5, 'Vigor', { abreviacao: 'VIG', formulaImpeto: 'total' }),
+    item(6, 'Sabedoria', { abreviacao: 'SAB', formulaImpeto: 'total' }),
+  ],
+  aptidoes: [item(9, 'Atletismo', { tipoAptidaoNome: 'Físicas' })],
+  bonus: [],
+  membrosCorpo: [],
+};
+
+const fichaBase = {
+  id: 7,
+  jogoId: 10,
+  nome: 'Aria',
+  racaId: 1,
+  classeId: 1,
+  generoId: 1,
+  indoleId: 1,
+  presencaId: 1,
+  nivel: 1,
+  isNpc: false,
+  descricao: null,
+  status: 'RASCUNHO',
+};
+
+const atributo = (id: number, configId: number, base: number, nivel = 0) => ({
+  id,
+  atributoConfigId: configId,
+  atributoNome: configId === 5 ? 'Vigor' : 'Sabedoria',
+  atributoAbreviacao: configId === 5 ? 'VIG' : 'SAB',
+  base,
+  nivel,
+  outros: -1,
+});
+
+const retrato = {
+  fichaId: 7,
+  nivel: 1,
+  xp: 0,
+  atributos: [
+    { fichaAtributoId: 51, atributoConfigId: 5, nome: 'Vigor', abreviacao: 'VIG', base: 3, nivel: 0, outros: -1, total: 2, impeto: 2 },
+    { fichaAtributoId: 61, atributoConfigId: 6, nome: 'Sabedoria', abreviacao: 'SAB', base: 0, nivel: 0, outros: -1, total: -1, impeto: -1 },
+  ],
+  bonus: [],
+  vida: { vt: 0, outros: 0, vidaTotal: 10, membros: [] },
+  essencia: { vantagens: 0, outros: 0, total: 0 },
+  ameaca: { itens: 0, titulos: 0, renascimentos: 0, outros: 0, total: 1 },
+};
+
+interface Opcoes {
+  id?: string;
+  celular?: boolean;
+  npc?: boolean;
+  mestre?: boolean;
+  query?: Record<string, string>;
+  ficha?: Record<string, unknown>;
+  regras?: Record<string, unknown>;
+  api?: Record<string, unknown>;
+}
+
+function montar(o: Opcoes = {}) {
+  const navegar = vi.fn();
+  const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn() };
+  const ficha = { ...fichaBase, ...o.ficha };
+  const api = {
+    getFicha: vi.fn(() => of(ficha)),
+    createFicha: vi.fn(() => of(ficha)),
+    updateFicha: vi.fn(() => of(ficha)),
+    getAtributos: vi.fn(() => of([atributo(51, 5, 3), atributo(61, 6, 0)])),
+    getAptidoes: vi.fn(() =>
+      of([{ id: 91, aptidaoConfigId: 9, aptidaoNome: 'Atletismo', base: 2, sorte: 0, classe: 1 }]),
+    ),
+    getFichaResumo: vi.fn(() =>
+      of({ nivel: ficha.nivel, pontosAtributoDisponiveis: 7, pontosAptidaoDisponiveis: 1, pontosVantagemDisponiveis: 4 }),
+    ),
+    previewFicha: vi.fn(() => of(retrato)),
+    listVantagens: vi.fn(() => of([])),
+    atualizarAtributos: vi.fn(() => of([])),
+    atualizarAptidoes: vi.fn(() => of([])),
+    completar: vi.fn(() => of(ficha)),
+    ...o.api,
+  };
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: Router, useValue: { navigate: navegar } },
+      {
+        provide: ActivatedRoute,
+        useValue: {
+          snapshot: {
+            data: o.npc ? { npc: true } : {},
+            paramMap: convertToParamMap(o.id ? { id: o.id } : {}),
+            queryParamMap: convertToParamMap(o.query ?? {}),
+          },
+        },
+      },
+      { provide: FichasApiService, useValue: api },
+      { provide: Location, useClass: SpyLocation },
+      { provide: ConfigLoaderService, useValue: { carregar: () => of(undefined), recarregar: () => of(undefined) } },
+      {
+        provide: CurrentGameService,
+        useValue: { currentGame: () => ({ id: 10, nome: 'Klayrah' }), currentGameId: () => 10, hasCurrentGame: () => true },
+      },
+      { provide: ContextService, useValue: { ehMestreAtivo: () => !!o.mestre } },
+      { provide: ToastService, useValue: toast },
+      { provide: TelaCelular, useValue: { celular: () => !!o.celular, deitado: () => false } },
+    ],
+  });
+  const store = TestBed.inject(ConfigStore) as unknown as {
+    iniciarRegras(id: number): void;
+    aplicarRegras(r: Partial<RegrasDoJogo>, erro: string | null): void;
+  };
+  store.iniciarRegras(10);
+  store.aplicarRegras({ ...regrasPadrao, ...o.regras } as unknown as Partial<RegrasDoJogo>, null);
+  // De onde a pessoa veio, para o "voltar" do primeiro passo ter para onde ir
+  const historico = TestBed.inject(Location) as SpyLocation;
+  historico.go('/jogador/fichas');
+  historico.go('/jogador/fichas/criar');
+  const c = TestBed.runInInjectionContext(() => new FichaWizardComponent());
+  c.ngOnInit();
+  TestBed.tick();
+  return { c, api, navegar, toast, historico };
+}
+
+const preenchido = {
+  nome: 'Aria',
+  racaId: 1,
+  classeId: 1,
+  generoId: 1,
+  indoleId: 1,
+  presencaId: 1,
+  isNpc: false,
+  descricao: null,
+};
+
+describe('Casca da criação de personagem', () => {
+  describe('passo 1', () => {
+    it('com campo faltando não grava e liga os erros', () => {
+      const { c, api } = montar();
+
+      c.avancar();
+
+      expect(c.mostrarErros()).toBe(true);
+      expect(api.createFicha).not.toHaveBeenCalled();
+      expect(c.passo()).toBe(1);
+    });
+
+    it('ficha nova: cria, manda a descrição em seguida e vai para os atributos', () => {
+      const { c, api } = montar();
+      c.formPasso1.set({ ...preenchido, descricao: 'Ruiva' });
+
+      c.avancar();
+
+      expect(api.createFicha).toHaveBeenCalledOnce();
+      expect(api.updateFicha).toHaveBeenCalledWith(7, { descricao: 'Ruiva' });
+      expect(c.passo()).toBe(2);
+    });
+
+    it('descrição apagada vai como texto vazio', () => {
+      const { c, api } = montar({ id: '7', ficha: { descricao: 'antiga' } });
+      c.irPara(1);
+      c.formPasso1.update((f) => ({ ...f, descricao: '' }));
+
+      c.avancar();
+
+      expect(api.updateFicha).toHaveBeenLastCalledWith(7, expect.objectContaining({ descricao: '' }));
+    });
+
+    it('falta de configuração: o botão segue ligado e o toque diz o que falta, sem avançar', () => {
+      const { c, api } = montar({ regras: { racas: [], indoles: [] } });
+      expect(c.principal().desabilitada).toBeUndefined();
+      expect(c.faltando()).toBeUndefined();
+
+      c.principal().executar();
+
+      expect(c.faltando()).toBe('Falta cadastrar: raças e índoles.');
+      expect(c.passo()).toBe(1);
+      expect(api.createFicha).not.toHaveBeenCalled();
+    });
+
+    it('trocar de raça recarrega os atributos', () => {
+      const { c, api } = montar({ id: '7' });
+      expect(api.getAtributos).toHaveBeenCalledTimes(1);
+
+      c.irPara(1);
+      c.formPasso1.update((f) => ({ ...f, racaId: 2, classeId: 2 }));
+      c.avancar();
+
+      expect(api.getAtributos).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('retomada e títulos', () => {
+    it('rascunho completo abre nos atributos', () => {
+      expect(montar({ id: '7' }).c.passo()).toBe(2);
+    });
+
+    it('rascunho incompleto abre em "Quem é" e os outros passos ficam travados', () => {
+      const { c } = montar({ id: '7', ficha: { racaId: null } });
+
+      expect(c.passo()).toBe(1);
+      expect(c.passos().map((p) => p.liberado)).toEqual([true, false, false, false, false]);
+    });
+
+    it.each([
+      [{}, false, 'Criar personagem'],
+      [{ status: 'ATIVA' }, false, 'Editar personagem'],
+      [{ isNpc: true }, true, 'Criar NPC'],
+      [{ isNpc: true, status: 'ATIVA' }, true, 'Editar NPC'],
+    ])('título de %o', (ficha, mestre, titulo) => {
+      expect(montar({ id: '7', ficha, mestre }).c.titulo()).toBe(titulo);
+    });
+
+    it('voltar segue o papel: jogador, Mestre e NPC', () => {
+      expect(montar({ id: '7' }).c.rotaVoltar()).toEqual(['/jogador/fichas']);
+      TestBed.resetTestingModule();
+      expect(montar({ id: '7', mestre: true }).c.rotaVoltar()).toEqual(['/mestre/jogos', 10]);
+      TestBed.resetTestingModule();
+      expect(montar({ npc: true, mestre: true }).c.rotaVoltar()).toEqual(['/mestre/npcs']);
+    });
+
+    it('ficha que não carrega não vira uma criação em branco', () => {
+      const { c } = montar({ id: '7', api: { getFicha: () => throwError(() => ({ status: 0 })) } });
+
+      expect(c.erroFicha()).toBe(true);
+    });
+  });
+
+  describe('atributos e aptidões', () => {
+    it('o total do passo é o disponível mais o já gasto', () => {
+      const { c } = montar({ id: '7' });
+      expect(c.atributos.total()).toBe(10);
+
+      c.irPara(3);
+      expect(c.aptidoes.total()).toBe(3);
+      expect(c.aptidoesAgrupadas()[0].tipoNome).toBe('Físicas');
+    });
+
+    it('grava só o que a pessoa edita, e só quando mudou', () => {
+      const { c, api } = montar({ id: '7' });
+      c.avancar();
+      expect(api.atualizarAtributos).not.toHaveBeenCalled();
+
+      c.voltar();
+      c.atributos.itens.update((l) => l.map((a) => (a.atributoConfigId === 5 ? { ...a, base: 4 } : a)));
+      c.voltar();
+
+      expect(api.atualizarAtributos).toHaveBeenCalledWith(7, [
+        { atributoConfigId: 5, base: 4, nivel: 0 },
+        { atributoConfigId: 6, base: 0, nivel: 0 },
+      ]);
+      expect(c.passo()).toBe(1);
+    });
+
+    it('sem atributos faz uma chamada só', () => {
+      const getAtributos = vi.fn(() => of([]));
+      const { c } = montar({ id: '7', api: { getAtributos } });
+
+      TestBed.tick();
+      c.avancar();
+      c.voltar();
+
+      expect(getAtributos).toHaveBeenCalledOnce();
+    });
+
+    it('erro de carga não repete sozinho e deixa tentar de novo', () => {
+      const getAtributos = vi.fn<() => Observable<unknown[]>>(() => throwError(() => ({ status: 0 })));
+      const { c } = montar({ id: '7', api: { getAtributos } });
+      TestBed.tick();
+      expect(c.atributos.estado()).toBe('erro');
+      expect(getAtributos).toHaveBeenCalledOnce();
+
+      getAtributos.mockReturnValue(of([]));
+      c.carregarPasso(2);
+
+      expect(c.atributos.estado()).toBe('ok');
+    });
+
+    it('jogo sem níveis: sem teto, com aviso e o avanço continua', () => {
+      const { c } = montar({ id: '7', regras: { niveis: [] } });
+
+      expect(c.semNiveis()).toBe(true);
+      expect(c.limitadorAtributo()).toBeNull();
+      expect(c.principal().desabilitada).toBeUndefined();
+    });
+
+    it('teto é o do nível da ficha', () => {
+      expect(montar({ id: '7', ficha: { nivel: 20 } }).c.limitadorAtributo()).toBe(50);
+    });
+
+    it('NPC de atributos altos não tem saldo nem teto e salva o que o Mestre subir', () => {
+      const { c, api } = montar({
+        id: '7',
+        mestre: true,
+        ficha: { isNpc: true, status: 'ATIVA' },
+        api: { getAtributos: () => of([atributo(51, 5, 40), atributo(61, 6, 40)]) },
+      });
+      expect(c.semLimite()).toBe(true);
+      // O "sugerido" é o do nível, não o que o NPC já gastou
+      expect(c.atributos.total()).toBe(10);
+      expect(c.aptidoes.total()).toBe(6);
+
+      c.irPara(2);
+      c.atributos.itens.update((l) => l.map((a) => ({ ...a, base: 41 })));
+      c.avancar();
+
+      expect(api.atualizarAtributos).toHaveBeenCalledWith(7, [
+        { atributoConfigId: 5, base: 41, nivel: 0 },
+        { atributoConfigId: 6, base: 41, nivel: 0 },
+      ]);
+    });
+
+    it('vida e essência mudam na hora, sem gravar', () => {
+      const { c, api } = montar({ id: '7' });
+      expect(c.vitais().map((v) => v.depois)).toEqual([10, 0, 1]);
+
+      c.atributos.itens.update((l) => l.map((a) => (a.atributoConfigId === 5 ? { ...a, base: 7 } : a)));
+
+      expect(c.vitais()[0]).toEqual({ nome: 'Vida', antes: 10, depois: 14 });
+      expect(api.atualizarAtributos).not.toHaveBeenCalled();
+    });
+
+    it('retrato novo descarta a conferência antiga do servidor', () => {
+      const { c } = montar({ id: '7' });
+      const antigo = c.calculo()!;
+      c['conferido'].set({
+        chave: JSON.stringify(c['atributoBase']()),
+        ficha: { ...antigo, vida: { ...antigo.vida, vidaTotal: 99 } },
+      });
+      expect(c.vitais()[0].depois).toBe(99);
+
+      c['atualizarRetrato']();
+
+      expect(c.vitais()[0].depois).toBe(10);
+    });
+
+    it('falha no cálculo não trava o passo', () => {
+      const { c } = montar({ id: '7', api: { previewFicha: () => throwError(() => ({ status: 500 })) } });
+
+      expect(c.vitais()).toEqual([]);
+      expect(c.semCalculo()).toBe(true);
+      expect(c.principal().desabilitada).toBeUndefined();
+    });
+
+    it('dividir reparte o que sobra e zerar pode ser desfeito', () => {
+      const { c } = montar({ id: '7' });
+      const bases = () => c.atributos.itens().map((a) => a.base);
+      const acao = (id: string) => c.mais().find((a) => a.id === id)!;
+
+      acao('dividir').executar();
+      expect(bases()).toEqual([7, 3]);
+
+      acao('zerar').executar();
+      expect(bases()).toEqual([0, 0]);
+
+      acao('desfazer').executar();
+      expect(bases()).toEqual([7, 3]);
+    });
+  });
+
+  describe('salvar, sair e concluir', () => {
+    it('rede caindo: fica no passo e "tentar de novo" grava', () => {
+      const atualizarAtributos = vi.fn<() => Observable<unknown[]>>(() => throwError(() => ({ status: 0 })));
+      const { c } = montar({ id: '7', api: { atualizarAtributos } });
+      c.atributos.itens.update((l) => l.map((a) => ({ ...a, base: 2 })));
+
+      c.avancar();
+      expect(c.passo()).toBe(2);
+      expect(c.falha()?.mensagem).toContain('Sem conexão');
+
+      atualizarAtributos.mockReturnValue(of([]));
+      c.falha()!.repetir();
+
+      expect(c.passo()).toBe(3);
+      expect(c.falha()).toBeNull();
+    });
+
+    it('enquanto grava não aceita segundo toque', () => {
+      const resposta = new Subject<unknown>();
+      const { c, api } = montar({ api: { createFicha: vi.fn(() => resposta) } });
+      c.formPasso1.set(preenchido);
+
+      c.avancar();
+      c.avancar();
+
+      expect(api.createFicha).toHaveBeenCalledOnce();
+      expect(c.principal().carregando).toBe(true);
+    });
+
+    it('"Sair" grava o passo atual e volta à lista', () => {
+      const { c, api, navegar } = montar({ id: '7' });
+      c.atributos.itens.update((l) => l.map((a) => ({ ...a, base: 2 })));
+
+      c.sair();
+
+      expect(api.atualizarAtributos).toHaveBeenCalledOnce();
+      expect(navegar).toHaveBeenCalledWith(['/jogador/fichas']);
+    });
+
+    it('"Próximo" espera a compra terminar', () => {
+      const { c } = montar({ id: '7' });
+      c.irPara(4);
+
+      c.comprando.set(true);
+
+      expect(c.principal().desabilitada).toBe('Aguarde a compra terminar.');
+    });
+
+    it('a revisão recebe a sobra de verdade', () => {
+      const { c } = montar({ id: '7' });
+      c.atributos.itens.update((l) => l.map((a) => (a.atributoConfigId === 6 ? { ...a, base: 4 } : a)));
+      c.irPara(5);
+
+      expect(c.atributos.restantes()).toBe(3);
+      expect(c.principal().rotulo).toBe('Concluir personagem');
+    });
+
+    it.each([
+      [false, false, '/jogador/fichas'],
+      [true, false, '/mestre/fichas'],
+      [true, true, '/mestre/fichas'],
+    ])('concluir (mestre %s, NPC %s) abre a ficha com aviso', (mestre, isNpc, rota) => {
+      const { c, navegar, toast } = montar({ id: '7', mestre, ficha: { isNpc } });
+      c.irPara(5);
+
+      c.avancar();
+
+      expect(navegar).toHaveBeenCalledWith([rota, 7]);
+      expect(toast.success).toHaveBeenCalledWith('Aria: ficha concluída.');
+    });
+
+    it('erro ao concluir lista o que falta, sem toast repetido', () => {
+      const completar = () =>
+        throwError(() => ({ status: 400, error: { errors: { raca: 'Escolha a raça.' } } }));
+      const { c, toast } = montar({ id: '7', api: { completar } });
+      c.irPara(5);
+
+      c.avancar();
+
+      expect(c.falha()?.campos).toEqual(['Escolha a raça.']);
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('gravação (revisão 3a: A1 e A2a)', () => {
+    it('ponto tocado durante o salvamento é gravado antes de avançar', () => {
+      const respostas = [new Subject<unknown[]>(), new Subject<unknown[]>()];
+      let vez = 0;
+      const atualizarAtributos = vi.fn(() => respostas[vez++]);
+      const { c } = montar({ id: '7', api: { atualizarAtributos } });
+      const subir = (base: number) =>
+        c.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base } : a)));
+
+      subir(4);
+      c.avancar();
+      subir(6);
+      respostas[0].next([]);
+      respostas[0].complete();
+
+      expect(c.passo()).toBe(2);
+      expect(atualizarAtributos).toHaveBeenCalledTimes(2);
+      expect(atualizarAtributos).toHaveBeenLastCalledWith(
+        7,
+        expect.arrayContaining([expect.objectContaining({ base: 6 })]),
+      );
+      respostas[1].next([]);
+      respostas[1].complete();
+      expect(c.passo()).toBe(3);
+    });
+
+    it('durante a gravação o passo fica travado, na tela e no "Mais"', () => {
+      TestBed.overrideComponent(FichaWizardComponent, {
+        set: { imports: [NgTemplateOutlet], schemas: [NO_ERRORS_SCHEMA] },
+      });
+      const resposta = new Subject<unknown[]>();
+      const { c } = montar({ id: '7', api: { atualizarAtributos: () => resposta } });
+      const fixture = TestBed.createComponent(FichaWizardComponent);
+      const tela = fixture.componentInstance;
+      fixture.detectChanges();
+      const passo = () => (fixture.nativeElement as HTMLElement).querySelector('[data-passo]')!;
+      expect(passo().hasAttribute('inert')).toBe(false);
+
+      tela.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base: 4 } : a)));
+      tela.avancar();
+      fixture.detectChanges();
+
+      expect(passo().hasAttribute('inert')).toBe(true);
+      expect(tela.mais().find((a) => a.id === 'zerar')?.desabilitada).toBe('Salvando…');
+      expect(c).toBeTruthy();
+    });
+
+    it('passo 1 sem mudança não é gravado de novo', () => {
+      const { c, api } = montar({ id: '7' });
+
+      c.irPara(1);
+      c.avancar();
+
+      expect(api.updateFicha).not.toHaveBeenCalled();
+      expect(c.passo()).toBe(2);
+    });
+
+    it('troca de raça recusada: diz o que fazer, desfaz e leva aos Atributos', () => {
+      const updateFicha = vi.fn(() => throwError(() => ({ status: 422, error: {} })));
+      const { c } = montar({ id: '7', api: { updateFicha } });
+      c.irPara(1);
+      c.formPasso1.update((f) => ({ ...f, racaId: 2, classeId: 2 }));
+
+      c.avancar();
+
+      expect(c.passo()).toBe(1);
+      expect(c.falha()?.troca).toBe(true);
+      expect(c.falha()?.mensagem).toContain('menos pontos');
+
+      c.desfazerTroca(2);
+
+      expect(c.formPasso1()).toEqual(expect.objectContaining({ racaId: 1, classeId: 1 }));
+      expect(c.falha()).toBeNull();
+      expect(c.passo()).toBe(2);
+      expect(updateFicha).toHaveBeenCalledOnce();
+    });
+
+    it('pontos a mais: Concluir segue ligado, diz quanto retirar e não conclui', () => {
+      const getFichaResumo = () =>
+        of({ nivel: 1, pontosAtributoDisponiveis: -8, pontosAptidaoDisponiveis: 1, pontosVantagemDisponiveis: 4 });
+      const { c, api } = montar({ id: '7', api: { getFichaResumo } });
+      expect(c.principal().desabilitada).toBeUndefined();
+
+      c.irPara(5);
+      expect(c.principal().desabilitada).toBeUndefined();
+      c.principal().executar();
+
+      expect(c.faltando()).toBe('Atributos: 8 pontos a mais. Retire 8.');
+      expect(api.completar).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('navegação pelo endereço (FE-27; M1, M2, M3, M5)', () => {
+    const semRede = () => throwError(() => ({ status: 0 }));
+    const subir = (c: FichaWizardComponent, base: number) =>
+      c.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base } : a)));
+
+    it('o "voltar" do navegador recua um passo por vez, sem perder o que foi feito', () => {
+      const { c, historico, api } = montar({ id: '7' });
+      c.avancar();
+      expect(c.passo()).toBe(3);
+      expect(historico.path()).toContain('passo=3');
+
+      historico.back();
+      expect(c.passo()).toBe(2);
+      subir(c, 4);
+      historico.back();
+
+      expect(c.passo()).toBe(1);
+      expect(c.atributos.itens()[0].base).toBe(4);
+      expect(api.atualizarAtributos).toHaveBeenCalledOnce();
+    });
+
+    it('o "Voltar" da tela e o do navegador andam na mesma história', () => {
+      const { c, historico } = montar({ id: '7' });
+      c.avancar();
+
+      c.voltar();
+      expect(historico.path()).toContain('passo=2');
+      historico.back();
+
+      expect(c.passo()).toBe(1);
+    });
+
+    it('recarregar volta ao mesmo passo da mesma ficha', () => {
+      const { c, historico } = montar({ id: '7', query: { passo: '3' } });
+
+      expect(c.passo()).toBe(3);
+      expect(historico.path()).toContain('passo=3');
+    });
+
+    it('passo não liberado no endereço cai no último liberado', () => {
+      const { c, historico } = montar({ id: '7', ficha: { racaId: null }, query: { passo: '4' } });
+
+      expect(c.passo()).toBe(1);
+      expect(historico.path()).toContain('passo=1');
+    });
+
+    it('depois de criar, o endereço leva o número da ficha', () => {
+      const { c, historico, api } = montar();
+      c.formPasso1.set({ ...preenchido });
+
+      c.avancar();
+      expect(historico.path()).toContain('fichaId=7&passo=2');
+      historico.back();
+
+      expect(historico.path()).toContain('fichaId=7&passo=1');
+      expect(c.passo()).toBe(1);
+      expect(api.createFicha).toHaveBeenCalledOnce();
+    });
+
+    it('com compra em andamento, o "voltar" do navegador não sai do passo', () => {
+      const { c, historico } = montar({ id: '7' });
+      c.irPara(4);
+      c.comprando.set(true);
+
+      historico.back();
+
+      expect(c.passo()).toBe(4);
+      expect(historico.path()).toContain('passo=4');
+    });
+
+    it('"avançar" do navegador com gravação recusada fica onde está', () => {
+      const atualizarAtributos = vi.fn(() => of([]));
+      const { c, historico } = montar({ id: '7', api: { atualizarAtributos } });
+      c.avancar();
+      historico.back();
+      atualizarAtributos.mockImplementation(semRede);
+      subir(c, 4);
+
+      historico.forward();
+
+      expect(c.passo()).toBe(2);
+      expect(historico.path()).toContain('passo=2');
+      expect(c.falha()).not.toBeNull();
+    });
+
+    it('sessão expirada não prende a saída para o login', async () => {
+      const atualizarAtributos = () => throwError(() => ({ status: 401 }));
+      const { c } = montar({ id: '7', api: { atualizarAtributos } });
+      subir(c, 4);
+
+      await expect(Promise.resolve(c.podeSair())).resolves.toBe(true);
+      expect(c.confirmacao()).toBeNull();
+    });
+
+    it('sem rede, "Voltar" volta mesmo assim e mantém o que está na tela', () => {
+      const { c } = montar({ id: '7', api: { atualizarAtributos: semRede } });
+      subir(c, 4);
+
+      c.voltar();
+
+      expect(c.passo()).toBe(1);
+      expect(c.atributos.itens()[0].base).toBe(4);
+      expect(c.falha()?.mensagem).toContain('Sem conexão');
+    });
+
+    it('com a pergunta aberta, o "voltar" entre passos só fecha a pergunta', () => {
+      const { c, historico } = montar({ id: '7', api: { atualizarAtributos: semRede } });
+      subir(c, 4);
+      c.sair();
+      expect(c.confirmacao()).not.toBeNull();
+
+      historico.back();
+
+      expect(c.confirmacao()).toBeNull();
+      expect(c.passo()).toBe(2);
+      expect(historico.path()).toContain('passo=2');
+      expect(c.atributos.itens()[0].base).toBe(4);
+    });
+
+    it('sem rede, "Sair" pergunta antes de perder', () => {
+      const { c, navegar } = montar({ id: '7', api: { atualizarAtributos: semRede } });
+      subir(c, 4);
+
+      c.sair();
+      expect(navegar).not.toHaveBeenCalled();
+      expect(c.confirmacao()).toContain('não foi salvo');
+
+      c.responder(true);
+      expect(navegar).toHaveBeenCalledWith(['/jogador/fichas']);
+      expect(c.podeSair()).toBe(true);
+    });
+
+    it('sair sem um nome válido avisa antes de descartar', () => {
+      const { c, navegar } = montar();
+      c.formPasso1.set({ ...preenchido, nome: '' });
+
+      c.sair();
+
+      expect(navegar).not.toHaveBeenCalled();
+      expect(c.confirmacao()).toContain('Sem um nome');
+      c.responder(false);
+      expect(c.confirmacao()).toBeNull();
+    });
+
+    it('ficha em branco sai sem perguntar', () => {
+      const { c, navegar } = montar();
+
+      c.sair();
+
+      expect(navegar).toHaveBeenCalled();
+    });
+
+    it('sair pelo menu grava o que falta; se não der, pergunta', async () => {
+      const bom = montar({ id: '7' });
+      subir(bom.c, 4);
+      await expect(Promise.resolve(bom.c.podeSair())).resolves.toBe(true);
+      expect(bom.api.atualizarAtributos).toHaveBeenCalledOnce();
+
+      TestBed.resetTestingModule();
+      const ruim = montar({ id: '7', api: { atualizarAtributos: semRede } });
+      subir(ruim.c, 4);
+      const resposta = Promise.resolve(ruim.c.podeSair());
+      expect(ruim.c.confirmacao()).toContain('não foi salvo');
+      ruim.c.responder(false);
+      await expect(resposta).resolves.toBe(false);
+    });
+
+    it('fechar a aba com ponto não gravado pede confirmação ao navegador', () => {
+      const { c } = montar({ id: '7' });
+      const fechar = () => {
+        const evento = new Event('beforeunload', { cancelable: true });
+        c.aoFechar(evento);
+        return evento.defaultPrevented;
+      };
+      expect(fechar()).toBe(false);
+
+      subir(c, 4);
+
+      expect(fechar()).toBe(true);
+    });
+
+    it('gravando, o "voltar" do navegador não troca de passo nem grava de novo', () => {
+      const gravacao = new Subject<never[]>();
+      const atualizarAtributos = vi.fn(() => gravacao);
+      const { c, historico } = montar({ id: '7', api: { atualizarAtributos } });
+      subir(c, 4);
+      c.avancar();
+
+      historico.back();
+
+      expect(c.passo()).toBe(2);
+      expect(historico.path()).toContain('passo=2');
+      expect(atualizarAtributos).toHaveBeenCalledOnce();
+    });
+
+    it('depois de concluir, a saída não grava nem pergunta', () => {
+      const conclusao = new Subject<unknown>();
+      const { c, api } = montar({ id: '7', api: { completar: vi.fn(() => conclusao) } });
+      c.irPara(5);
+      c.concluir();
+      subir(c, 4);
+
+      conclusao.next(undefined);
+
+      expect(c.podeSair()).toBe(true);
+      expect(api.atualizarAtributos).not.toHaveBeenCalled();
+    });
+
+    it('ficha criada com a descrição recusada: o endereço já leva o número dela', () => {
+      const updateFicha = vi.fn(() => throwError(() => ({ status: 500 })));
+      const { c, historico } = montar({ api: { updateFicha } });
+      c.formPasso1.set({ ...preenchido, descricao: 'Ruiva' });
+
+      c.avancar();
+
+      expect(c.passo()).toBe(1);
+      expect(historico.path()).toContain('fichaId=7');
+    });
+  });
+
+  describe('menu de passos (celular)', () => {
+    const livres = (c: FichaWizardComponent) => c.menuDePassos().map((i) => !i.disabled);
+
+    it('lista os cinco passos e só leva aos já feitos', () => {
+      const { c } = montar({ id: '7' });
+      c.irPara(4);
+      c.irPara(2);
+
+      expect(c.menuDePassos().map((i) => i.label)).toEqual([
+        '1. Quem é', '2. Atributos', '3. Aptidões', '4. Vantagens', '5. Revisão',
+      ]);
+      // Rascunho retomado com o "Quem é" completo libera todos; o 2 é o atual
+      expect(livres(c)).toEqual([true, false, true, true, true]);
+
+      c.menuDePassos()[0].command!({});
+      expect(c.passo()).toBe(1);
+    });
+
+    it('no celular o botão diz só "Próximo" e o nome do passo fica na descrição', () => {
+      const { c } = montar({ id: '7', celular: true });
+      expect(c.principal().rotulo).toBe('Próximo');
+      expect(c.principal().descricao).toBe('Próximo: Aptidões');
+    });
+
+    it('no computador o botão continua com o nome do passo', () => {
+      const { c } = montar({ id: '7' });
+      expect(c.principal().rotulo).toBe('Próximo: Aptidões');
+    });
+
+    it('ficha nova: libera até o mais alto alcançado, inclusive ele', () => {
+      const { c } = montar();
+      c.formPasso1.set({ ...preenchido });
+      c.avancar();
+      c.avancar();
+      c.irPara(2);
+
+      expect(livres(c)).toEqual([true, false, true, false, false]);
+      expect(c.passos().map((p) => p.liberado)).toEqual([true, true, true, false, false]);
+    });
+
+    it('recarregar no passo 1 com o "Quem é" completo não desliga o menu', () => {
+      const { c } = montar({ id: '7', query: { passo: '1' } });
+      expect(livres(c)).toEqual([false, true, true, true, true]);
+    });
+
+    it('ficha que não é rascunho libera todos', () => {
+      const { c } = montar({ id: '7', ficha: { status: 'ATIVA', presencaId: null } });
+      expect(c.passos().map((p) => p.liberado)).toEqual([true, true, true, true, true]);
+    });
+
+    it('rascunho incompleto só tem o primeiro', () => {
+      const { c } = montar({ id: '7', ficha: { racaId: null } });
+      expect(c.passos().map((p) => p.liberado)).toEqual([true, false, false, false, false]);
+    });
+
+    it('com compra em andamento, nenhum passo responde', () => {
+      const { c } = montar({ id: '7' });
+      c.irPara(4);
+
+      c.comprando.set(true);
+
+      expect(livres(c)).toEqual([false, false, false, false, false]);
+    });
+  });
 });

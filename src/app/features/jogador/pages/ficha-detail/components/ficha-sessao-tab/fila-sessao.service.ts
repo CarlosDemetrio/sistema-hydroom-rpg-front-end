@@ -8,13 +8,15 @@
  */
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { VersaoNovaService } from '@core/services/versao-nova.service';
 import { Router } from '@angular/router';
 import { Observable, map, timeout } from 'rxjs';
 
+import { membroPerdido, vidaAtualAposGravar } from '@core/calculo/calculo-ficha';
 import { AcaoSessao, AcoesSessaoResposta, Ficha, FichaEstadoCombate, MembroEstado } from '@core/models/ficha.model';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
-import { AuthService } from '@services/auth.service';
+import { AuthService, ehContaPendente } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 
 export interface RegrasSessao {
@@ -131,7 +133,7 @@ export function pedido(a: Acao): Efeito {
 const semEfeito = (e: Efeito) => !e.vida && !e.essencia && !e.membro;
 
 function membroCom(m: MembroEstado, dano: number): MembroEstado {
-  return { ...m, danoRecebido: dano, vidaRestante: Math.max(0, m.vida - dano), perdido: m.vida > 0 && dano >= m.vida };
+  return { ...m, danoRecebido: dano, vidaRestante: Math.max(0, m.vida - dano), perdido: membroPerdido(m.vida, dano) };
 }
 
 /**
@@ -144,7 +146,9 @@ function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao)
 
   const mudarVida = (v: number) => {
     const antes = Math.min(vida, visto.vidaTotal);
-    vida = v ? limitar(antes + v, visto.vidaTotal) : vida;
+    vida = v
+      ? vidaAtualAposGravar({ vidaTotal: visto.vidaTotal, vidaAtual: antes, informada: null, danoNovo: -v })
+      : vida;
     return v ? vida - antes : 0;
   };
   const mudarEssencia = (v: number) => {
@@ -506,7 +510,7 @@ export class FilaFicha {
     const status = statusDe(erro);
     this.ocupada = false;
     if (status === 401) this.aoExpirar();
-    const passageiro = status === 0 || status === 401 || status === 408 || status === 429 || status >= 500;
+    const passageiro = ehContaPendente(erro) || status === 0 || status === 401 || status === 408 || status === 429 || status >= 500;
 
     // Qualquer falha solta o restaurar, tenha ele saído ou não: um "Restaurar"
     // que fica à espera curaria todo mundo mais tarde
@@ -702,6 +706,22 @@ export class FilaFicha {
   }
 }
 
+async function gravar(fila: FilaFicha): Promise<boolean | 'recusada'> {
+  fila.tentarAgora();
+  const limite = Date.now() + TEMPO_LIMITE;
+  while (fila.pendentes() || fila.restaurando()) {
+    const situacao = fila.situacao();
+    if (situacao === 'recusada') return 'recusada';
+    if (situacao === 'falhou' || situacao === 'sem-conexao' || Date.now() > limite) {
+      return false;
+    }
+    await new Promise((continuar) => setTimeout(continuar, 100));
+    // Havia uma leitura em andamento: o envio sai assim que ela acaba
+    if (fila.situacao() === 'parada') fila.tentarAgora();
+  }
+  return true;
+}
+
 @Injectable({ providedIn: 'root' })
 export class FilaSessaoService {
   private readonly http = inject(HttpClient);
@@ -713,11 +733,13 @@ export class FilaSessaoService {
   constructor() {
     // Também ao esconder o app: o celular bloqueado não espera o relógio
     const retomar = () => this.filas.forEach((fila) => fila.tentarAgora());
+    const sairDaRecarga = inject(VersaoNovaService).antesDeSair(() => this.gravarTudo());
     const outraAba = (e: StorageEvent) => this.filas.forEach((fila) => fila.aoMudarGuardado(e.key));
     window.addEventListener('online', retomar);
     window.addEventListener('storage', outraAba);
     document.addEventListener('visibilitychange', retomar);
     inject(DestroyRef).onDestroy(() => {
+      sairDaRecarga();
       window.removeEventListener('online', retomar);
       window.removeEventListener('storage', outraAba);
       document.removeEventListener('visibilitychange', retomar);
@@ -735,6 +757,14 @@ export class FilaSessaoService {
       this.filas.set(chave, fila);
     }
     return fila;
+  }
+
+  /** Envia o que está na fila desta conta e só diz que sim quando o servidor confirmar */
+  private async gravarTudo(): Promise<boolean | 'recusada'> {
+    const conta = `${Number(this.auth.currentUser()?.id ?? 0)}:`;
+    const gravadas = await Promise.all(
+      [...this.filas].filter(([chave]) => chave.startsWith(conta)).map(([, fila]) => gravar(fila)));
+    return gravadas.includes('recusada') ? 'recusada' : gravadas.every((g) => g === true);
   }
 
   /** As chamadas daqui não passam pelo interceptor: o 401 é tratado como lá */

@@ -12,12 +12,14 @@ import { TagModule } from 'primeng/tag';
 import { MenuItem } from 'primeng/api';
 import { AparenciaComponent } from '@shared/components/aparencia/aparencia.component';
 import { AuthService } from '@services/auth.service';
+import { AdminApiService } from '@core/services/api/admin-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
 import { filter } from 'rxjs';
 import { GuiaPrimeirosPassosComponent } from '@shared/ajuda/guia-primeiros-passos.component';
 import { GuiaService } from '@shared/ajuda/guia.service';
+import { VoltarInstaladoComponent } from '@shared/components/instalar/voltar-instalado.component';
 import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-toggle.component';
 
 /**
@@ -38,7 +40,8 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
     SelectModule,
     TagModule,
     GuiaPrimeirosPassosComponent,
-    ThemeToggleComponent
+    ThemeToggleComponent,
+    VoltarInstaladoComponent
   ],
   template: `
     <p-toolbar class="topo">
@@ -54,6 +57,8 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
             class="lg:hidden flex-shrink-0"
           ></p-button>
         }
+
+        <app-voltar-instalado class="flex-shrink-0" />
 
         <button
           type="button"
@@ -221,6 +226,7 @@ export class HeaderComponent implements OnInit {
   private readonly jogoService = inject(JogoBusinessService);
   private readonly router = inject(Router);
   private readonly guia = inject(GuiaService);
+  private readonly adminApi = inject(AdminApiService);
 
   readonly mostrarMenu = input(true);
   readonly menuToggle = output<void>();
@@ -253,7 +259,9 @@ export class HeaderComponent implements OnInit {
     ...(this.authService.currentUser()?.tipoUsuario === 'ADMIN' ? [
       { separator: true },
       {
-        label: 'Painel Admin',
+        label: this.adminApi.totalPendentes()
+          ? `Painel Admin (${this.adminApi.totalPendentes()} aguardando)`
+          : 'Painel Admin',
         icon: 'pi pi-shield',
         command: () => this.router.navigate(['/admin/usuarios'])
       },
@@ -283,6 +291,9 @@ export class HeaderComponent implements OnInit {
   }
 
   ngOnInit() {
+    if (this.authService.currentUser()?.tipoUsuario === 'ADMIN') {
+      this.adminApi.atualizarPendentes();
+    }
     if (this.authService.isAuthenticated()) {
       this.jogoService.loadJogos().subscribe({
         next: () => this.currentGameService.reconcileSelection(),

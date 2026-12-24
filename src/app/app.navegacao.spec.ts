@@ -5,8 +5,8 @@ import { HttpErrorResponse, HttpInterceptorFn, HttpResponse, provideHttpClient, 
 import { ActivatedRoute, Route, Router, RouterOutlet, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { MessageService } from 'primeng/api';
-import { delay, of, switchMap, throwError } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { delay, finalize, of, switchMap, throwError } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { routes } from './app.routes';
 import { errorInterceptor } from './interceptors/error.interceptor';
 import { MainLayoutComponent } from '@shared/layout/main-layout.component';
@@ -80,6 +80,8 @@ describe('navegação dentro do app', () => {
   /** O /usuarios/me falha no servidor. */
   let meFora: boolean;
   let harness: RouterTestingHarness;
+  /** Pedidos ao back ainda sem resposta. */
+  let pendentes: number;
 
   beforeEach(() => {
     localStorage.clear();
@@ -87,6 +89,7 @@ describe('navegação dentro do app', () => {
     nasceu.length = 0;
     listaFora = false;
     meFora = false;
+    pendentes = 0;
   });
 
   afterEach(() => {
@@ -94,14 +97,40 @@ describe('navegação dentro do app', () => {
     sessionStorage.clear();
   });
 
+  /** Folga de máquina lenta: é o limite, não a espera. */
+  const LIMITE = { timeout: 5000, interval: 10 };
+
+  /** Tenta até a condição valer. */
+  async function ate(conferir: () => void) {
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      conferir();
+    }, LIMITE);
+  }
+
+  /**
+   * Espera o app parar: sem navegação e sem pedido em aberto por algumas voltas seguidas,
+   * porque um efeito pode começar outra logo depois. É o que permite provar que algo não houve.
+   */
   async function assentar() {
-    await new Promise(resolve => setTimeout(resolve, 60));
-    harness.detectChanges();
+    const router = TestBed.inject(Router);
+    let voltasParado = 0;
+    await ate(() => {
+      voltasParado = pendentes === 0 && !router.currentNavigation() ? voltasParado + 1 : 0;
+      expect(voltasParado).toBeGreaterThanOrEqual(5);
+    });
+  }
+
+  /** Espera chegar ao endereço e o que vem junto terminar. */
+  async function chegar(endereco: string) {
+    const router = TestBed.inject(Router);
+    await ate(() => expect(router.url).toBe(endereco));
+    await assentar();
   }
 
   async function abrir(url: string) {
     // Responde depois, como na rede: só assim aparece o guard que decide antes da hora.
-    const back: HttpInterceptorFn = (req) => of(null).pipe(delay(1), switchMap(() => {
+    const back: HttpInterceptorFn = (req) => (pendentes++, of(null).pipe(delay(1), switchMap(() => {
       if (listaFora && req.url.endsWith('/jogos')) return throwError(() => new HttpErrorResponse({ status: 0 }));
       if (meFora && req.url.endsWith('/usuarios/me')) return throwError(() => new HttpErrorResponse({ status: 503 }));
       if (!sessao) return throwError(() => new HttpErrorResponse({ status: 401 }));
@@ -111,7 +140,7 @@ describe('navegação dentro do app', () => {
           id: j.jogoId, nome: j.jogoNome, descricao: null, totalParticipantes: 1, ativo: true, meuRole: j.roles[0],
         })),
       }));
-    }));
+    }), finalize(() => pendentes--)));
     TestBed.overrideComponent(MainLayoutComponent, {
       remove: { imports: [HeaderComponent, SidebarComponent] },
       add: { imports: [CabecalhoStub, MenuStub] },
@@ -172,6 +201,7 @@ describe('navegação dentro do app', () => {
     const { contexto } = await abrir('/mestre/dashboard');
 
     contexto.switchContext('3-MESTRE');
+    await ate(() => expect(nasceu.length).toBeGreaterThanOrEqual(2));
     await assentar();
 
     expect(nasceu).toEqual(['id=null jogo=1', 'id=null jogo=3']);
@@ -183,6 +213,7 @@ describe('navegação dentro do app', () => {
     const { contexto } = await abrir('/mestre/npcs');
 
     contexto.switchContext('3-MESTRE');
+    await ate(() => expect(nasceu.length).toBeGreaterThanOrEqual(2));
     await assentar();
 
     expect(nasceu).toEqual(['id=null jogo=1', 'id=null jogo=3']);
@@ -194,7 +225,7 @@ describe('navegação dentro do app', () => {
     const { router } = await abrir('/mestre/jogos/1');
 
     await router.navigateByUrl('/mestre/jogos/3');
-    await assentar();
+    await chegar('/mestre/jogos/3');
 
     expect(router.url).toBe('/mestre/jogos/3');
     expect(nasceu).toEqual(['id=1 jogo=1', 'id=3 jogo=3']);
@@ -205,6 +236,7 @@ describe('navegação dentro do app', () => {
     const { router } = await abrir('/mestre/jogos/1');
 
     await router.navigateByUrl('/mestre/jogos/3');
+    await ate(() => expect(nasceu.length).toBeGreaterThanOrEqual(2));
     await assentar();
 
     expect(nasceu).toEqual(['id=1 jogo=null', 'id=3 jogo=null']);
@@ -217,7 +249,7 @@ describe('navegação dentro do app', () => {
 
     sessao = null;
     await router.navigateByUrl('/mestre/config/classes');
-    await assentar();
+    await chegar('/login');
 
     expect(router.url).toBe('/login');
     expect(JSON.parse(sessionStorage.getItem('REDIRECT_URL')!)).toEqual({ destino: '/mestre/config/classes', usuario: 1 });
@@ -231,7 +263,7 @@ describe('navegação dentro do app', () => {
 
     sessao = null;
     await router.navigateByUrl('/mestre/npcs');
-    await assentar();
+    await chegar('/login');
 
     expect(router.url).toBe('/login');
     expect(JSON.parse(sessionStorage.getItem('REDIRECT_URL')!)).toEqual({ destino: '/mestre/npcs', usuario: 1 });
@@ -241,7 +273,7 @@ describe('navegação dentro do app', () => {
     sessao = mestreNoCadastro(participacao(2, 'JOGADOR'));
     localStorage.setItem('currentGameId', '99');
     const { router, contexto } = await abrir('/mestre/dashboard');
-    await assentar();
+    await chegar('/unauthorized');
 
     expect(contexto.activeRole()).toBe('JOGADOR');
     expect(router.url).toBe('/unauthorized');
@@ -284,11 +316,11 @@ describe('navegação dentro do app', () => {
     const { router, contexto } = await abrir(tela);
     router.initialNavigation(); // liga o roteador ao botão de voltar
     contexto.switchContext(troca);
-    await assentar();
+    await chegar(inicio);
     expect(router.url).toBe(inicio);
 
     TestBed.inject(Location).back();
-    await assentar();
+    await chegar(inicio);
 
     expect(router.url).toBe(inicio);
   });
@@ -304,12 +336,12 @@ describe('navegação dentro do app', () => {
       guardar(destino);
       sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
       const { router } = await abrir('/');
-      await assentar();
+      await chegar(destino);
       expect(router.url).toBe(destino);
       expect(guardado()).toBeNull();
 
       await router.navigateByUrl('/');
-      await assentar();
+      await chegar('/mestre/dashboard');
       expect(router.url).toBe('/mestre/dashboard');
     });
 
@@ -317,7 +349,7 @@ describe('navegação dentro do app', () => {
       guardar('/mestre/npcs');
       sessao = { ...mestreNoCadastro(participacao(1, 'JOGADOR')), role: 'JOGADOR' };
       const { router } = await abrir('/');
-      await assentar();
+      await chegar('/unauthorized');
 
       expect(router.url).toBe('/unauthorized');
       expect(guardado()).toBeNull();
@@ -328,7 +360,7 @@ describe('navegação dentro do app', () => {
         guardar(destino);
         sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
         const { router } = await abrir('/');
-        await assentar();
+        await chegar('/mestre/dashboard');
 
         expect(router.url).toBe('/mestre/dashboard');
         expect(guardado()).toBeNull();
@@ -338,7 +370,7 @@ describe('navegação dentro do app', () => {
       guardar('/mestre/config/racas');
       sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
       const { router } = await abrir('/mestre/npcs');
-      await assentar();
+      await chegar('/mestre/npcs');
 
       expect(router.url).toBe('/mestre/npcs');
       expect(guardado()).toBeNull();
@@ -348,7 +380,7 @@ describe('navegação dentro do app', () => {
       guardar('/mestre/config/racas');
       sessao = null;
       const { router } = await abrir('/');
-      await assentar();
+      await chegar('/login');
 
       expect(router.url).toBe('/login');
       expect(JSON.parse(guardado()!).destino).toBe('/mestre/config/racas');
@@ -369,7 +401,7 @@ describe('navegação dentro do app', () => {
       const app = await abrir('/mestre/npcs');
       sessao = null;
       await app.router.navigateByUrl('/mestre/config/racas');
-      await assentar();
+      await chegar('/login');
       expect(app.router.url).toBe('/login');
       return app;
     }
@@ -379,7 +411,7 @@ describe('navegação dentro do app', () => {
 
       sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
       await router.navigateByUrl('/');
-      await assentar();
+      await chegar('/mestre/config/racas');
 
       expect(router.url).toBe('/mestre/config/racas');
     });
@@ -389,7 +421,7 @@ describe('navegação dentro do app', () => {
 
       sessao = outraPessoa();
       await router.navigateByUrl('/');
-      await assentar();
+      await chegar('/mestre/dashboard');
 
       expect(router.url).toBe('/mestre/dashboard');
       expect(guardado()).toBeNull();
@@ -402,7 +434,7 @@ describe('navegação dentro do app', () => {
 
       sessao = outraPessoa();
       await router.navigateByUrl('/');
-      await assentar();
+      await chegar('/mestre/dashboard');
 
       expect(router.url).toBe('/mestre/dashboard');
     });
@@ -412,7 +444,7 @@ describe('navegação dentro do app', () => {
 
       sessao = { ...mestreNoCadastro(participacao(1, 'MESTRE')), status: 'BANIDO' };
       await router.navigateByUrl('/');
-      await assentar();
+      await chegar('/unauthorized');
 
       expect(router.url).toBe('/unauthorized');
       expect(guardado()).toBeNull();
@@ -435,7 +467,7 @@ describe('navegação dentro do app', () => {
 
         sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
         await router.navigateByUrl(destino!);
-        await assentar();
+        await chegar('/mestre/config/racas');
 
         expect(router.url).toBe('/mestre/config/racas');
         expect(guardado()).toBeNull();
@@ -446,7 +478,7 @@ describe('navegação dentro do app', () => {
 
         sessao = outraPessoa();
         await router.navigateByUrl(destino!);
-        await assentar();
+        await chegar('/mestre/dashboard');
 
         expect(router.url).toBe('/mestre/dashboard');
         expect(guardado()).toBeNull();
@@ -461,12 +493,13 @@ describe('navegação dentro do app', () => {
     it('primeira visita sem jogo escolhido: o guia sobrevive à escolha automática do jogo', async () => {
       sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
       const { router } = await abrir('/dashboard');
+      await ate(() => expect(botao('Fechar o guia')).toBeTruthy());
       await assentar();
       expect(botao('Fechar o guia')).toBeTruthy();
       expect(router.url).toBe('/dashboard');
 
       botao('Fechar o guia').click();
-      await assentar();
+      await chegar('/mestre/dashboard');
 
       expect(router.url).toBe('/mestre/dashboard');
     });
@@ -474,10 +507,11 @@ describe('navegação dentro do app', () => {
     it('"Ir" abre o passo escolhido, e não o painel', async () => {
       sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
       const { router } = await abrir('/dashboard');
+      await ate(() => expect(botao('Ir: Convide os jogadores')).toBeTruthy());
       await assentar();
 
       botao('Ir: Convide os jogadores').click();
-      await assentar();
+      await chegar('/mestre/jogos');
 
       expect(router.url).toBe('/mestre/jogos');
     });
@@ -488,7 +522,9 @@ describe('navegação dentro do app', () => {
 
       TestBed.inject(GuiaService).abrir('mestre');
       await router.navigate(['/dashboard']);
-      await assentar();
+      await chegar('/dashboard');
+
+      await ate(() => expect(botao('Fechar o guia')).toBeTruthy());
 
       expect(router.url).toBe('/dashboard');
       expect(botao('Fechar o guia')).toBeTruthy();

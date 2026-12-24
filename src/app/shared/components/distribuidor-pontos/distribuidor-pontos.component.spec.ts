@@ -1,5 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/angular';
 
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { signal } from '@angular/core';
 import { DistribuidorPontosComponent, ItemDistribuivel } from './distribuidor-pontos.component';
 import { setInput } from './signal-inputs.testing';
 
@@ -10,9 +12,12 @@ const item = (id: number, extra: Partial<ItemDistribuivel> = {}): ItemDistribuiv
 /** Faz o papel do pai: aplica o que foi emitido e recalcula o saldo */
 async function montar(
   itens: ItemDistribuivel[],
-  { total = 40, teto = 50 as number | null, semLimite = false } = {},
+  { total = 40, teto = 50 as number | null, semLimite = false, celular = false } = {},
 ) {
-  const resultado = await render(DistribuidorPontosComponent, { detectChangesOnRender: false });
+  const resultado = await render(DistribuidorPontosComponent, {
+    detectChangesOnRender: false,
+    providers: [{ provide: TelaCelular, useValue: { celular: signal(celular) } }],
+  });
   const { fixture } = resultado;
   const comp = fixture.componentInstance;
   let atuais = itens;
@@ -212,6 +217,14 @@ describe('DistribuidorPontosComponent', () => {
     await t.tocar('Aumentar Item 1');
 
     expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull();
+  });
+
+  it('no celular, Dividir e Zerar ficam só na barra de quem hospeda', async () => {
+    await montar([item(1, { valor: 2 })], { celular: true });
+
+    expect(screen.queryByRole('button', { name: 'Dividir o que sobra por igual' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zerar' })).toBeNull();
+    expect(screen.queryByText('Nada para zerar.')).toBeNull();
   });
 
   describe('tecla a tecla', () => {
