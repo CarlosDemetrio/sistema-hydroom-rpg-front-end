@@ -133,6 +133,7 @@ const juntar = (nomes: string[]) =>
             <div class="flex align-items-center gap-2" style="min-height: 44px">
               <p-toggleswitch
                 inputId="isNpc"
+                class="flex-shrink-0"
                 [ngModel]="isNpcLocal()"
                 [disabled]="npcTravado()"
                 (ngModelChange)="onIsNpcChange($event)"
