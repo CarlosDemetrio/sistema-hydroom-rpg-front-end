@@ -38,6 +38,18 @@ describe('LoginComponent com o servidor dormindo', () => {
     expect((abrir() as unknown as { naoEntrou: boolean }).naoEntrou).toBe(esperado);
   });
 
+  it.each([
+    [{ error: 'conta_banida' }, false, true],
+    [{}, true, true],
+    [{ error: 'true' }, false, false],
+  ])('(FE-57) endereço %o, bloqueio em uso %s: conta bloqueada %s', (query, emUso, esperado) => {
+    TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } });
+    TestBed.overrideProvider(AuthService, { useValue: { isAuthenticated: () => false, login, bloqueada: () => emUso } });
+    TestBed.configureTestingModule({ providers: [{ provide: ActivatedRoute, useValue: {} }] });
+
+    expect((abrir() as unknown as { bloqueada: () => boolean }).bloqueada()).toBe(esperado);
+  });
+
   it('lê o servidor ao abrir e só vai ao Google depois da resposta', () => {
     const tela = abrir();
     expect(acordar).toHaveBeenCalledTimes(1);

@@ -18,8 +18,12 @@ export class LoginComponent implements OnInit {
   private servidor = inject(ServidorService);
 
   /** O servidor devolve aqui o login que não deu certo, sem dizer o motivo */
-  protected readonly naoEntrou =
-    !!inject(ActivatedRoute, { optional: true })?.snapshot.queryParamMap.has('error');
+  private readonly motivo =
+    inject(ActivatedRoute, { optional: true })?.snapshot.queryParamMap.get('error') ?? null;
+  protected readonly naoEntrou = this.motivo !== null;
+  /** Vem no endereço (login recusado) ou do 401 no meio do uso */
+  protected readonly bloqueada = computed(
+    () => this.motivo === 'conta_banida' || !!this.authService.bloqueada?.());
 
   /** Tocou em Entrar antes de o servidor responder. */
   private pediuEntrar = signal(false);

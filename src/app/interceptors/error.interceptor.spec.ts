@@ -18,21 +18,26 @@ describe('errorInterceptor', () => {
     error: ReturnType<typeof vi.fn>;
     warning: ReturnType<typeof vi.fn>;
     success: ReturnType<typeof vi.fn>;
+    clear: ReturnType<typeof vi.fn>;
   };
   let router: { navigate: ReturnType<typeof vi.fn>; currentNavigation: ReturnType<typeof vi.fn> };
   let expirarSessao: ReturnType<typeof vi.fn>;
   let marcarPendente: ReturnType<typeof vi.fn>;
+  let bloquear: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     toastService = {
       info: vi.fn(),
       error: vi.fn(),
       warning: vi.fn(),
-      success: vi.fn()
+      success: vi.fn(),
+      clear: vi.fn()
     };
     router = { navigate: vi.fn(), currentNavigation: vi.fn(() => null) };
     expirarSessao = vi.fn();
     marcarPendente = vi.fn();
+    let bloqueada = false;
+    bloquear = vi.fn(() => { bloqueada = true; });
 
     TestBed.configureTestingModule({
       providers: [
@@ -40,7 +45,7 @@ describe('errorInterceptor', () => {
         provideHttpClientTesting(),
         { provide: ToastService, useValue: toastService },
         { provide: Router, useValue: router },
-        { provide: AuthService, useValue: { expirarSessao, marcarPendente } },
+        { provide: AuthService, useValue: { expirarSessao, marcarPendente, bloquear, bloqueada: () => bloqueada } },
         { provide: Location, useValue: { path: () => '/mestre/npcs?x=1' } }
       ]
     });
@@ -63,6 +68,32 @@ describe('errorInterceptor', () => {
     expect(toastService.error).not.toHaveBeenCalled();
     ouvidos.forEach((avisar) => avisar());
     expect(toastService.error.mock.calls).toEqual([['Não']]);
+  });
+
+  describe('401 CONTA_BANIDA', () => {
+    const banida = (url: string, context?: HttpContext) => {
+      http.get(url, { context }).subscribe({ error: () => {} });
+      httpMock.expectOne(url).flush({ codigo: 'CONTA_BANIDA' }, { status: 401, statusText: 'Unauthorized' });
+    };
+
+    it('bloqueia e leva à entrada sem aviso, até nas chamadas que pulam o interceptor', () => {
+      banida('/api/v1/usuarios/me', new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true));
+
+      expect(bloquear).toHaveBeenCalled();
+      expect(router.navigate).toHaveBeenCalledWith(['/login'], { queryParams: { error: 'conta_banida' } });
+      expect(toastService.info).not.toHaveBeenCalled();
+    });
+
+    it('várias chamadas: um 401 comum depois do bloqueio não avisa que a sessão expirou', () => {
+      banida('/api/v1/jogos');
+      banida('/api/v1/fichas');
+      http.get('/api/v1/outra').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/outra').flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(toastService.clear).toHaveBeenCalledTimes(1);
+      expect(toastService.info).not.toHaveBeenCalled();
+      expect(expirarSessao).not.toHaveBeenCalled();
+    });
   });
 
   describe('403 CONTA_PENDENTE', () => {

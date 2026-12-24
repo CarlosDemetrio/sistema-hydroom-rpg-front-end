@@ -38,6 +38,27 @@ export function ehContaPendente(erro: unknown): boolean {
     && erro.error?.codigo === 'CONTA_PENDENTE';
 }
 
+/** 401 que o servidor dá, uma vez, a quem o administrador bloqueou com a sessão aberta. */
+export function ehContaBanida(erro: unknown): boolean {
+  return erro instanceof HttpErrorResponse && erro.status === 401
+    && erro.error?.codigo === 'CONTA_BANIDA';
+}
+
+/** Quem usou o aparelho por último: ao reabrir o app, o 401 chega antes do usuário. */
+const CHAVE_ULTIMO = 'usuarioId';
+
+/** A fila da aba Sessão (`sessao:<usuario>:...`) de quem foi bloqueado não é reenviada depois. */
+function apagarFilaDe(usuarioId: number | string | undefined | null): void {
+  try {
+    const dono = usuarioId ?? localStorage.getItem(CHAVE_ULTIMO);
+    if (dono === null) return;
+    const chaves = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!);
+    chaves.filter((c) => c.startsWith(`sessao:${dono}:`)).forEach((c) => localStorage.removeItem(c));
+  } catch {
+    // bloqueado
+  }
+}
+
 function lerDestino(): DestinoGuardado | null {
   try {
     return JSON.parse(sessionStorage.getItem(CHAVE_DESTINO) ?? 'null');
@@ -81,6 +102,14 @@ export class AuthService {
   setCurrentUser(user: UserInfo | null) {
     this.currentUserSignal.set(user);
     if (user) this._saiu.set(false);
+    if (user) this._bloqueada.set(false);
+    if (user?.id !== undefined) {
+      try {
+        localStorage.setItem(CHAVE_ULTIMO, String(user.id));
+      } catch {
+        // bloqueado
+      }
+    }
     // ✅ NÃO salvar em localStorage - estado vem do backend via session cookie
   }
 
@@ -139,6 +168,18 @@ export class AuthService {
   expirarSessao(destino: string) {
     this.guardarParaDepois(destino);
     this.setCurrentUser(null);
+  }
+
+  private _bloqueada = signal(false);
+  /** O administrador bloqueou a conta com a pessoa usando. */
+  readonly bloqueada = this._bloqueada.asReadonly();
+
+  /** Encerra a sessão local e joga fora o que estava por enviar. Quem chama leva ao /login. */
+  bloquear() {
+    apagarFilaDe(this.currentUser()?.id);
+    sessionStorage.removeItem(CHAVE_DESTINO);
+    this.setCurrentUser(null);
+    this._bloqueada.set(true);
   }
 
   /** Guarda a tela pedida para retomar quando a pessoa puder abri-la. */

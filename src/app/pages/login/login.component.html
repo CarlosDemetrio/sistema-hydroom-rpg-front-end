@@ -22,14 +22,14 @@
         </div>
 
         <div class="flex flex-column gap-3">
-          @if (naoEntrou) {
+          @if (naoEntrou || bloqueada()) {
             <p-message severity="error" icon="pi pi-exclamation-circle" role="alert">
-              Não foi possível entrar.
+              {{ bloqueada() ? 'Sua conta foi bloqueada pelo administrador.' : 'Não foi possível entrar.' }}
             </p-message>
           }
 
           <p-button
-            [label]="naoEntrou ? 'Tentar de novo' : 'Entrar com Google'"
+            [label]="naoEntrou || bloqueada() ? 'Tentar de novo' : 'Entrar com Google'"
             icon="pi pi-google"
             (onClick)="loginWithGoogle()"
             [loading]="entrando()"
@@ -40,7 +40,7 @@
 
           @if (falhou()) {
             <p class="text-center text-color m-0" role="alert">
-              O servidor não respondeu. Toque em "{{ naoEntrou ? 'Tentar de novo' : 'Entrar com Google' }}" para tentar de novo.
+              O servidor não respondeu. Toque em "{{ naoEntrou || bloqueada() ? 'Tentar de novo' : 'Entrar com Google' }}" para tentar de novo.
             </p>
           }
 

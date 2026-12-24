@@ -781,6 +781,7 @@ export class FilaSessaoService {
 
   /** As chamadas daqui não passam pelo interceptor: o 401 é tratado como lá */
   private sessaoExpirada(): void {
+    if (this.auth.bloqueada?.()) return;
     this.auth.expirarSessao(this.router.url);
     this.toast.info('Sua sessão expirou. Faça login novamente.');
     this.router.navigate(['/login']);
