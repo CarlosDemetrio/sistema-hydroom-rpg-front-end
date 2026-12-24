@@ -8,6 +8,8 @@ import {
   contentChild,
   linkedSignal,
   effect,
+  afterRenderEffect,
+  ElementRef,
   untracked,
   TemplateRef,
   InputSignal,
@@ -164,6 +166,10 @@ export interface ConfigTableColumn {
         font-weight: 600;
         text-align: left;
         color: var(--app-text-secondary);
+        /* "Descrição" não parte ao meio; rótulo longo quebra entre palavras */
+        flex-shrink: 0;
+        max-width: 50%;
+        overflow-wrap: normal;
       }
 
       /* Arrastar linha não funciona com o toque */
@@ -219,6 +225,13 @@ export interface ConfigTableColumn {
         />
       </div>
     </div>
+
+    <!-- No computador o aviso está na alça de arraste, que o celular não tem -->
+    @if (canReorder() && searchTerm()) {
+      <p class="aviso-reordenar md:hidden text-color-secondary text-sm mt-0 mb-2" role="status">
+        Limpe a busca para reordenar
+      </p>
+    }
 
     <!-- ================================================================
          SKELETON — exibido enquanto loading = true
@@ -527,6 +540,8 @@ export class BaseConfigTableComponent {
   protected primeiraLinha = signal(0);
   protected idNovo = signal<number | null>(null);
   private idsVistos = new Set<number>();
+  private idRolado: number | null = null;
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {
     inject(MessageService, { optional: true })
@@ -541,6 +556,20 @@ export class BaseConfigTableComponent {
     effect(() => {
       const itens = this.items();
       untracked(() => this.irAoItemCriado(itens));
+    });
+
+    // Só depois do desenho a linha existe: a página pode ter acabado de trocar
+    afterRenderEffect(() => {
+      const id = this.idNovo();
+      this.linhas();
+      this.primeiraLinha();
+      if (this.carregando() || id === null || id === this.idRolado) return;
+
+      const linha = this.host.nativeElement.querySelector<HTMLElement>('.linha-nova');
+      if (!linha) return;
+      this.idRolado = id;
+      const semMovimento = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      linha.scrollIntoView?.({ block: 'center', behavior: semMovimento ? 'auto' : 'smooth' });
     });
   }
 

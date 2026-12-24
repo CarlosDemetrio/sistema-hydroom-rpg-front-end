@@ -689,3 +689,72 @@ describe('BaseConfigTableComponent — ajuda', () => {
     expect(stub.nativeElement.previousElementSibling.tagName).toBe('H2');
   });
 });
+
+describe('BaseConfigTableComponent — ajustes do QA no celular', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const muitos = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, nome: `Item ${i + 1}` }));
+
+  async function criarItem(menosMovimento: boolean) {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: menosMovimento && query === '(prefers-reduced-motion: reduce)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    }));
+    const rolar = vi.fn(function (this: HTMLElement) {
+      return this;
+    });
+    Element.prototype.scrollIntoView = rolar as never;
+    const tela = await renderTabela({ items: muitos });
+
+    setSignalInput(tela.comp, 'items', [...muitos, { id: 13, nome: 'Novíssimo' }]);
+    tela.fixture.detectChanges();
+    await tela.fixture.whenStable();
+    return { ...tela, rolar };
+  }
+
+  it.each([
+    [false, 'smooth'],
+    [true, 'auto'],
+  ])('R1: rola até a linha criada (menos movimento=%s: %s)', async (menosMovimento, behavior) => {
+    const { rolar, fixture } = await criarItem(menosMovimento);
+
+    expect(rolar).toHaveBeenCalledTimes(1);
+    expect(rolar).toHaveBeenCalledWith({ block: 'center', behavior });
+    expect((rolar.mock.contexts[0] as HTMLElement).textContent).toContain('Novíssimo');
+    fixture.detectChanges();
+    expect(rolar).toHaveBeenCalledTimes(1);
+  });
+
+  it('R2: o rótulo do cartão não encolhe nem quebra no meio da palavra', () => {
+    const css = (BaseConfigTableComponent as any).ɵcmp.styles.join('\n') as string;
+    const rotulo = css.match(/td\[data-label\][^{]*::?before\s*\{([^}]*)\}/)![1];
+
+    expect(rotulo).toMatch(/flex-shrink:\s*0/);
+    expect(rotulo).toMatch(/max-width:\s*50%/);
+    expect(rotulo).toMatch(/overflow-wrap:\s*normal/);
+  });
+
+  it('com busca ativa, explica no celular por que não dá para reordenar', async () => {
+    const { fixture, comp } = await renderTabela({ canReorder: true });
+    expect(fixture.nativeElement.querySelector('.aviso-reordenar')).toBeNull();
+
+    (comp as any).searchTerm.set('for');
+    fixture.detectChanges();
+
+    const aviso = fixture.nativeElement.querySelector('.aviso-reordenar') as HTMLElement;
+    expect(aviso.textContent).toContain('Limpe a busca para reordenar');
+    expect(aviso.classList).toContain('md:hidden');
+  });
+
+  it('sem reordenação, a busca não mostra aviso', async () => {
+    const { fixture, comp } = await renderTabela({ canReorder: false });
+
+    (comp as any).searchTerm.set('for');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.aviso-reordenar')).toBeNull();
+  });
+});
