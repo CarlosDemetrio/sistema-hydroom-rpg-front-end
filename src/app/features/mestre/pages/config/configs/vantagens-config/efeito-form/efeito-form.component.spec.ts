@@ -16,6 +16,7 @@ import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { vi } from 'vitest';
 
 import { EfeitoFormComponent, CampoAlvoOption } from './efeito-form.component';
+import { AjudaComponent } from '../../../../../../../shared/ajuda/ajuda.component';
 import { DadoUpPreviewComponent } from './dado-up-preview/dado-up-preview.component';
 import { AtributoConfig } from '@core/models/atributo-config.model';
 import { AptidaoConfig } from '@core/models/aptidao-config.model';
@@ -34,6 +35,10 @@ import { TipoEfeito } from '@core/models/vantagem-efeito.model';
   template: '<div data-testid="dado-up-preview-stub"></div>',
 })
 class DadoUpPreviewStubComponent {}
+
+// idem: o "?" tem input obrigatório
+@Component({ selector: 'app-ajuda', standalone: true, template: '' })
+class AjudaStubComponent {}
 
 // ============================================================
 // Helper JIT: atribuir valor a input() / input.required() signal
@@ -128,8 +133,8 @@ async function renderEfeitoForm(opcoes: {
     configureTestBed: (tb) => {
       // Substitui DadoUpPreviewComponent por stub para evitar NG0950 (input.required() em JIT)
       tb.overrideComponent(EfeitoFormComponent, {
-        remove: { imports: [DadoUpPreviewComponent] },
-        add:    { imports: [DadoUpPreviewStubComponent] },
+        remove: { imports: [DadoUpPreviewComponent, AjudaComponent] },
+        add:    { imports: [DadoUpPreviewStubComponent, AjudaStubComponent] },
       });
     },
   });
@@ -946,6 +951,39 @@ describe('EfeitoFormComponent', () => {
 
       const dto = efeitoSalvoSpy.mock.calls[0][0];
       expect(dto.formula).toBe('total + 1');
+    });
+  });
+
+  describe('FM-60: o botão acompanha o preenchimento', () => {
+    it('escolher o tipo, depois o alvo e o valor habilita "Salvar efeito" e a prévia', async () => {
+      const { fixture } = await renderEfeitoForm();
+      const comp = fixture.componentInstance;
+      const salvar = () => comp.podeSubmeter();
+
+      selecionarTipo(comp, 'BONUS_ATRIBUTO');
+      expect(salvar()).toBe(false);
+      expect(comp.podeMostrarPreview()).toBe(false);
+
+      comp.form.atributoAlvoId = 1;
+      comp.form.valorFixo = 2;
+
+      expect(salvar()).toBe(true);
+      expect(comp.podeMostrarPreview()).toBe(true);
+      expect(comp.calcularPreview()).toBe(4 - 2);
+    });
+
+    it('não leva valor digitado para o efeito de dado', async () => {
+      const { fixture } = await renderEfeitoForm();
+      const comp = fixture.componentInstance;
+      const salvo = vi.fn();
+      comp.efeitoSalvo.subscribe(salvo);
+
+      selecionarTipo(comp, 'BONUS_VIDA');
+      comp.form.valorFixo = 5;
+      selecionarTipo(comp, 'DADO_UP');
+      comp.salvar();
+
+      expect(salvo).toHaveBeenCalledWith({ tipoEfeito: 'DADO_UP' });
     });
   });
 });

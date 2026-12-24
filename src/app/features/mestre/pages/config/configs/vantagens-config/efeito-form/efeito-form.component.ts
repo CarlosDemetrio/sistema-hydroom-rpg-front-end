@@ -7,21 +7,20 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
-import { DividerModule } from 'primeng/divider';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
-import { PanelModule } from 'primeng/panel';
 import { SelectModule } from 'primeng/select';
 import { SliderModule } from 'primeng/slider';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
-import { TooltipModule } from 'primeng/tooltip';
 
 import { AtributoConfig } from '@core/models/atributo-config.model';
 import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { BonusConfig, DadoProspeccaoConfig, MembroCorpoConfig } from '@core/models/config.models';
 import { TipoEfeito, CriarVantagemEfeitoDto } from '@core/models/vantagem-efeito.model';
+import { AjudaComponent } from '../../../../../../../shared/ajuda/ajuda.component';
 import { DadoUpPreviewComponent } from './dado-up-preview/dado-up-preview.component';
 
 /** Opção unificada para o dropdown de campo alvo da fórmula customizada. */
@@ -38,6 +37,10 @@ export interface TipoEfeitoOption {
   label: string;
   value: TipoEfeito;
   descricao: string;
+}
+
+export function rotuloTipoEfeito(tipo: TipoEfeito): string {
+  return TIPOS_EFEITO.find((t) => t.value === tipo)?.label ?? tipo;
 }
 
 const TIPOS_EFEITO: TipoEfeitoOption[] = [
@@ -104,16 +107,15 @@ interface EfeitoFormState {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
+    RouterLink,
     ButtonModule,
-    DividerModule,
     InputNumberModule,
     InputTextModule,
-    PanelModule,
     SelectModule,
     SliderModule,
     TagModule,
     TextareaModule,
-    TooltipModule,
+    AjudaComponent,
     DadoUpPreviewComponent,
   ],
   template: `
@@ -121,10 +123,15 @@ interface EfeitoFormState {
 
       <!-- Tipo de efeito -->
       <div class="flex flex-column gap-2">
-        <label class="font-semibold">
-          Tipo de Efeito <span class="text-red-400">*</span>
-        </label>
+        <div class="flex align-items-center gap-1">
+          <label for="efeito-tipo" class="font-semibold">Tipo de efeito <span class="text-red-500">*</span></label>
+          <app-ajuda chave="config.vantagem.tipoEfeito" />
+        </div>
         <p-select
+          inputId="efeito-tipo"
+          appendTo="body"
+          styleClass="w-full"
+          class="w-full"
           [options]="tiposEfeito"
           optionLabel="label"
           optionValue="value"
@@ -142,94 +149,147 @@ interface EfeitoFormState {
         <!-- Alvo: Atributo -->
         @if (mostrarAlvoAtributo()) {
           <div class="flex flex-column gap-2">
-            <label class="font-semibold">
-              Atributo alvo <span class="text-red-400">*</span>
+            <label for="efeito-atributo" class="font-semibold">
+              Atributo alvo <span class="text-red-500">*</span>
             </label>
             <p-select
+              inputId="efeito-atributo"
               [options]="atributosDisponiveis()"
               optionLabel="nome"
               optionValue="id"
               placeholder="Selecione o atributo..."
+              appendTo="body"
+              styleClass="w-full"
+              class="w-full"
+              [filter]="atributosDisponiveis().length > 8"
               [(ngModel)]="form.atributoAlvoId"
             />
+            @if (!atributosDisponiveis().length) {
+              <small class="text-color-secondary">
+                O jogo não tem atributos.
+                <a routerLink="/mestre/config/atributos" class="font-semibold">Cadastrar atributos</a>
+              </small>
+            }
           </div>
         }
 
         <!-- Alvo: Aptidão -->
         @if (mostrarAlvoAptidao()) {
           <div class="flex flex-column gap-2">
-            <label class="font-semibold">
-              Aptidão alvo <span class="text-red-400">*</span>
+            <label for="efeito-aptidao" class="font-semibold">
+              Aptidão alvo <span class="text-red-500">*</span>
             </label>
             <p-select
+              inputId="efeito-aptidao"
               [options]="aptidoesDisponiveis()"
               optionLabel="nome"
               optionValue="id"
               placeholder="Selecione a aptidão..."
+              appendTo="body"
+              styleClass="w-full"
+              class="w-full"
+              [filter]="aptidoesDisponiveis().length > 8"
               [(ngModel)]="form.aptidaoAlvoId"
             />
+            @if (!aptidoesDisponiveis().length) {
+              <small class="text-color-secondary">
+                O jogo não tem aptidões.
+                <a routerLink="/mestre/config/aptidoes" class="font-semibold">Cadastrar aptidões</a>
+              </small>
+            }
           </div>
         }
 
         <!-- Alvo: Bônus Derivado -->
         @if (mostrarAlvoBonus()) {
           <div class="flex flex-column gap-2">
-            <label class="font-semibold">
-              Bônus derivado alvo <span class="text-red-400">*</span>
+            <label for="efeito-bonus" class="font-semibold">
+              Bônus derivado alvo <span class="text-red-500">*</span>
             </label>
             <p-select
+              inputId="efeito-bonus"
               [options]="bonusDisponiveis()"
               optionLabel="nome"
               optionValue="id"
               placeholder="Selecione o bônus..."
+              appendTo="body"
+              styleClass="w-full"
+              class="w-full"
+              [filter]="bonusDisponiveis().length > 8"
               [(ngModel)]="form.bonusAlvoId"
             />
+            @if (!bonusDisponiveis().length) {
+              <small class="text-color-secondary">
+                O jogo não tem bônus.
+                <a routerLink="/mestre/config/bonus" class="font-semibold">Cadastrar bônus</a>
+              </small>
+            }
           </div>
         }
 
         <!-- Alvo: Membro do corpo -->
         @if (mostrarAlvoMembro()) {
           <div class="flex flex-column gap-2">
-            <label class="font-semibold">
-              Membro do corpo alvo <span class="text-red-400">*</span>
+            <label for="efeito-membro" class="font-semibold">
+              Membro do corpo alvo <span class="text-red-500">*</span>
             </label>
             <p-select
+              inputId="efeito-membro"
               [options]="membrosDisponiveis()"
               optionLabel="nome"
               optionValue="id"
               placeholder="Selecione o membro..."
+              appendTo="body"
+              styleClass="w-full"
+              class="w-full"
+              [filter]="membrosDisponiveis().length > 8"
               [(ngModel)]="form.membroAlvoId"
             />
+            @if (!membrosDisponiveis().length) {
+              <small class="text-color-secondary">
+                O jogo não tem membros do corpo.
+                <a routerLink="/mestre/config/membros-corpo" class="font-semibold">Cadastrar membros do corpo</a>
+              </small>
+            }
           </div>
         }
 
         <!-- Valores numéricos (todos exceto DADO_UP e FORMULA_CUSTOMIZADA) -->
         @if (mostrarValorNumerico()) {
-          <p-divider />
-          <div class="flex gap-3">
-            <div class="flex flex-column gap-2 flex-1">
-              <label class="font-semibold">Valor fixo</label>
-              <p-input-number
+          <div class="grid m-0">
+            <div class="col-12 md:col-6 flex flex-column gap-1 p-0 md:pr-2 mb-2">
+              <label for="efeito-fixo" class="font-semibold">Valor fixo</label>
+              <p-inputnumber
+                inputId="efeito-fixo"
                 [(ngModel)]="form.valorFixo"
                 placeholder="0"
                 [showButtons]="true"
+                buttonLayout="horizontal"
+                incrementButtonIcon="pi pi-plus"
+                decrementButtonIcon="pi pi-minus"
                 [min]="-999"
                 [max]="999"
-                pTooltip="Bônus base, independente do nível da vantagem"
-                tooltipPosition="top"
+                styleClass="w-full"
+                inputStyleClass="w-full text-center"
               />
+              <small class="text-color-secondary">Vale uma vez, em qualquer nível.</small>
             </div>
-            <div class="flex flex-column gap-2 flex-1">
-              <label class="font-semibold">Valor por nível</label>
-              <p-input-number
+            <div class="col-12 md:col-6 flex flex-column gap-1 p-0 md:pr-2 mb-2">
+              <label for="efeito-nivel" class="font-semibold">Valor por nível</label>
+              <p-inputnumber
+                inputId="efeito-nivel"
                 [(ngModel)]="form.valorPorNivel"
                 placeholder="0"
                 [showButtons]="true"
+                buttonLayout="horizontal"
+                incrementButtonIcon="pi pi-plus"
+                decrementButtonIcon="pi pi-minus"
                 [min]="-999"
                 [max]="999"
-                pTooltip="Bônus adicional por nível comprado da vantagem"
-                tooltipPosition="top"
+                styleClass="w-full"
+                inputStyleClass="w-full text-center"
               />
+              <small class="text-color-secondary">Soma a cada nível comprado.</small>
             </div>
           </div>
 
@@ -239,25 +299,29 @@ interface EfeitoFormState {
               <div class="flex align-items-center justify-content-between">
                 <span class="font-semibold text-sm">Previsão no nível {{ nivelPreview() }}</span>
                 <p-tag
-                  [value]="'+' + calcularPreview()"
+                  [value]="(calcularPreview() > 0 ? '+' : '') + calcularPreview()"
                   severity="success"
                 />
               </div>
-              <p-slider
-                [(ngModel)]="nivelPreviewModel"
-                [min]="1"
-                [max]="nivelMaximoVantagem()"
-                (onChange)="onNivelPreviewChange($event.value ?? 0)"
-              />
-              <small class="text-color-secondary">
-                Arraste para simular o bônus em diferentes níveis.
-              </small>
+              @if (nivelMaximoVantagem() > 1) {
+                <p-slider
+                  [(ngModel)]="nivelPreviewModel"
+                  [min]="1"
+                  [max]="nivelMaximoVantagem()"
+                  (onChange)="onNivelPreviewChange($event.value ?? 0)"
+                />
+                <small class="text-color-secondary">Arraste para ver o bônus em outros níveis.</small>
+              }
             </div>
           }
         }
 
         <!-- DADO_UP: preview visual de progressão de dado -->
         @if (isDadoUp()) {
+          <div class="flex align-items-center gap-1">
+            <span class="font-semibold">Evolução do dado</span>
+            <app-ajuda chave="config.vantagem.dadoUp" />
+          </div>
           <app-dado-up-preview
             [dadosOrdenados]="dadosDisponiveis()"
             [nivelMaximo]="nivelMaximoVantagem()"
@@ -266,12 +330,12 @@ interface EfeitoFormState {
 
         <!-- FORMULA_CUSTOMIZADA: sub-formulário de campo alvo + fórmula -->
         @if (mostrarFormula()) {
-          <p-divider />
+          
 
           <!-- Campo alvo -->
           <div class="flex flex-column gap-2">
             <label class="font-semibold">
-              Campo alvo <span class="text-red-400">*</span>
+              Campo alvo <span class="text-red-500">*</span>
             </label>
             <p-select
               [options]="camposAlvoFormula()"
@@ -316,7 +380,7 @@ interface EfeitoFormState {
           <!-- Fórmula customizada -->
           <div class="flex flex-column gap-2">
             <label class="font-semibold">
-              Fórmula <span class="text-red-400">*</span>
+              Fórmula <span class="text-red-500">*</span>
             </label>
             <input
               pInputText
@@ -327,7 +391,7 @@ interface EfeitoFormState {
               aria-label="Fórmula customizada"
             />
             @if (formulaInvalida()) {
-              <small class="text-red-400">A fórmula não pode estar vazia.</small>
+              <small class="text-red-500">A fórmula não pode estar vazia.</small>
             }
             <small class="text-color-secondary">
               Variáveis disponíveis: <code>total</code>, <code>nivel</code>, <code>base</code>
@@ -353,14 +417,16 @@ interface EfeitoFormState {
       }
 
       <!-- Ações -->
-      <div class="flex justify-content-end gap-2 pt-2">
+      <div class="flex flex-column-reverse sm:flex-row sm:justify-content-end gap-2 pt-2">
         <p-button
+          styleClass="w-full"
           label="Cancelar"
           severity="secondary"
           [outlined]="true"
           (onClick)="cancelar.emit()"
         />
         <p-button
+          styleClass="w-full"
           label="Salvar efeito"
           icon="pi pi-check"
           [disabled]="!podeSubmeter()"
@@ -477,31 +543,31 @@ export class EfeitoFormComponent {
   );
 
   /** True quando o usuário tentou submeter e a fórmula está vazia. */
-  formulaInvalida = computed(
-    () => this.tentouSubmeter() && this.mostrarFormula() && !this.form.formulaCustomizada.trim()
-  );
+  formulaInvalida(): boolean {
+    return this.tentouSubmeter() && this.mostrarFormula() && !this.form.formulaCustomizada.trim();
+  }
 
   // ============================================================
   // Preview calculado
   // ============================================================
 
-  podeMostrarPreview = computed(() => {
+  podeMostrarPreview(): boolean {
     if (!this.mostrarValorNumerico()) return false;
     return (this.form.valorFixo != null && this.form.valorFixo !== 0) ||
            (this.form.valorPorNivel != null && this.form.valorPorNivel !== 0);
-  });
+  }
 
-  calcularPreview = computed(() => {
+  calcularPreview(): number {
     const fixo      = this.form.valorFixo ?? 0;
     const porNivel  = this.form.valorPorNivel ?? 0;
     return fixo + porNivel * this.nivelPreview();
-  });
+  }
 
   // ============================================================
   // Validação client-side
   // ============================================================
 
-  podeSubmeter = computed(() => {
+  podeSubmeter(): boolean {
     const tipo = this.tipoSelecionado();
     if (!tipo) return false;
     if (tipo === 'BONUS_ATRIBUTO'    && !this.form.atributoAlvoId) return false;
@@ -515,7 +581,7 @@ export class EfeitoFormComponent {
       if (!this.form.formulaCustomizada.trim()) return false;
     }
     return true;
-  });
+  }
 
   // ============================================================
   // Handlers
@@ -531,6 +597,10 @@ export class EfeitoFormComponent {
     this.form.membroAlvoId       = null;
     this.form.campoAlvoFormula   = null;
     this.form.formulaCustomizada = '';
+    if (tipo === 'DADO_UP' || tipo === 'FORMULA_CUSTOMIZADA') {
+      this.form.valorFixo = null;
+      this.form.valorPorNivel = null;
+    }
   }
 
   onNivelPreviewChange(valor: number): void {
