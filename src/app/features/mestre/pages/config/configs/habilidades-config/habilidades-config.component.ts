@@ -10,7 +10,6 @@ import { TextareaModule } from 'primeng/textarea';
 import { ConfirmationService } from 'primeng/api';
 import { Observable, tap } from 'rxjs';
 
-import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
   BaseConfigTableComponent,
   ConfigTableColumn,
@@ -35,7 +34,6 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
-    AjudaComponent,
     CardModule,
     ConfirmDialogModule,
     DialogModule,

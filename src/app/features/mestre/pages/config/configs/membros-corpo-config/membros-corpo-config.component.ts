@@ -177,15 +177,12 @@ export class MembrosCorpoConfigComponent extends ConfigSimplesBase<MembroCorpoCo
     });
   }
 
-  override openDrawer(item?: MembroCorpoConfig): void {
-    if (item) {
-      // Converte 0-1 para 0-100 ao abrir para edição
-      const pct = item.porcentagemVida != null ? Math.round(item.porcentagemVida * 100) : 75;
-      this.openDialog({ ...item, porcentagemVida: pct } as any);
-    } else {
-      this.openDialog();
+  /** O servidor guarda de 0 a 1; o campo é de 0 a 100 */
+  override openDialog(item?: MembroCorpoConfig): void {
+    super.openDialog(item);
+    if (item?.porcentagemVida != null) {
+      this.form.patchValue({ porcentagemVida: Math.round(item.porcentagemVida * 100) });
     }
-    this.drawerVisible.set(true);
   }
 
   /** Chamado quando o item vem da tabela formatada (tem porcentagemFormatada extra) */

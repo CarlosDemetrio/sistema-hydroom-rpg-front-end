@@ -140,7 +140,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
                 @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
                   <small class="text-red-500">
                     @if (form.get('nome')?.errors?.['required']) { Campo obrigatório }
-                    @if (form.get('nome')?.errors?.['minlength']) { Mínimo de 3 caracteres }
+                    @if (form.get('nome')?.errors?.['minlength']) { Mínimo de 2 caracteres }
                     @if (form.get('nome')?.errors?.['uniqueName']) { Este nome já está em uso }
                   </small>
                 }
@@ -490,7 +490,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
 
   protected buildForm(): FormGroup {
     return this.fb.group({
-      nome:          ['', [Validators.required, Validators.minLength(3), Validators.maxLength(50)]],
+      nome:          ['', [Validators.required, Validators.minLength(2), Validators.maxLength(50)]],
       descricao:     ['', [Validators.maxLength(500)]],
       ordemExibicao: [null, [Validators.min(1)]],
     });
@@ -627,7 +627,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
       const currentId = item?.id ?? null;
       nomeControl.setValidators([
         Validators.required,
-        Validators.minLength(3),
+        Validators.minLength(2),
         Validators.maxLength(50),
         uniqueNameValidator(this.items(), currentId),
       ]);

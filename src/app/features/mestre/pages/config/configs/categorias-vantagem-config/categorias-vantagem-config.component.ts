@@ -10,7 +10,6 @@ import { TextareaModule } from 'primeng/textarea';
 import { ConfirmationService } from 'primeng/api';
 import { tap } from 'rxjs';
 
-import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
   BaseConfigTableComponent,
   ConfigTableColumn,
@@ -31,7 +30,6 @@ const COR_PADRAO = '#6c757d';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
-    AjudaComponent,
     CardModule,
     ColorPickerModule,
     ConfirmDialogModule,

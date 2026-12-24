@@ -85,7 +85,13 @@ function resumoDoAtributo(a: AtributoConfig): string {
     FormulaEditorComponent,
   ],
   providers: [ConfirmationService],
-  styles: ESTILOS_FORMULARIO,
+  // Os botões são o jeito de chegar a um negativo no teclado numérico do iPhone
+  styles: [ESTILOS_FORMULARIO, `
+    :host ::ng-deep .faixa-numero .p-inputnumber-button {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  `],
   template: `
     <p-card class="card-rpg card-rpg--accented">
 
@@ -248,11 +254,15 @@ function resumoDoAtributo(a: AtributoConfig): string {
             <div class="grid">
               <div class="col-12 md:col-6 flex flex-column gap-2">
                 <label for="valorMinimo">Valor mínimo</label>
-                <p-input-number inputId="valorMinimo" formControlName="valorMinimo" />
+                <p-input-number inputId="valorMinimo" formControlName="valorMinimo" [showButtons]="true"
+                  buttonLayout="horizontal" incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus"
+                  styleClass="faixa-numero w-full" [inputStyle]="{ width: '100%', minWidth: '0' }" />
               </div>
               <div class="col-12 md:col-6 flex flex-column gap-2">
                 <label for="valorMaximo">Valor máximo</label>
-                <p-input-number inputId="valorMaximo" formControlName="valorMaximo" />
+                <p-input-number inputId="valorMaximo" formControlName="valorMaximo" [showButtons]="true"
+                  buttonLayout="horizontal" incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus"
+                  styleClass="faixa-numero w-full" [inputStyle]="{ width: '100%', minWidth: '0' }" />
               </div>
             </div>
             @if (form.errors?.['faixa']) {

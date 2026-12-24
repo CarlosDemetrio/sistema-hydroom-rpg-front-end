@@ -138,5 +138,6 @@ it('Atributos: apagar o mínimo e o máximo envia null', async () => {
 it.each(COM_NOME.map((t) => t[0]))('%s: o diálogo não tem setas pequenas no número', async (nome) => {
   const t = await montar(nome);
   await t.abrir();
-  expect(document.querySelector('.p-dialog .p-inputnumber button')).toBeNull();
+  // o mínimo e o máximo do atributo têm botões grandes dos lados, para o negativo
+  expect(document.querySelector('.p-dialog .p-inputnumber:not(.faixa-numero) button')).toBeNull();
 });

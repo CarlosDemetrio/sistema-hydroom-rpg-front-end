@@ -209,6 +209,8 @@ export class PontosVantagemConfigComponent extends ConfigSimplesBase<
     return lacunas;
   });
 
+  protected override readonly feminino = true;
+
   protected getEntityName(): string { return 'Configuração de Pontos'; }
   protected getEntityNamePlural(): string { return 'Configurações de Pontos de Vantagem'; }
 

@@ -37,6 +37,10 @@ export abstract class ConfigSimplesBase<
   private ordemOriginal: number | null = null;
   /** Muda a cada abertura e fechamento: a resposta de um envio antigo não mexe no diálogo */
   private abertura = 0;
+  /** Edições sem resposta: reabrir agora mostraria os valores de antes */
+  private readonly emEnvio = new Set<number>();
+  /** "Editar" pedido enquanto o registro ainda estava sendo gravado */
+  private aguardando: { id: number; abertura: number } | null = null;
 
   /** "Índole criada", "Gênero criado" */
   protected readonly feminino: boolean = false;
@@ -58,6 +62,13 @@ export abstract class ConfigSimplesBase<
   }
 
   openDrawer(item?: T): void {
+    const id = item?.id;
+    if (id !== undefined && this.emEnvio.has(id)) {
+      this.aguardando = { id, abertura: this.abertura };
+      this.toastService.info('Ainda salvando. O registro abre assim que terminar.', 'Aguarde');
+      return;
+    }
+    this.aguardando = null;
     this.openDialog(item);
     this.drawerVisible.set(true);
   }
@@ -160,20 +171,27 @@ export abstract class ConfigSimplesBase<
     }
 
     const editando = this.editMode();
+    const id = this.currentEditId();
     const abertura = this.abertura;
     const jogoId = this.currentGameId();
     const mesmoJogo = () => jogoId === this.currentGameId();
     const noDialogo = () => abertura === this.abertura && mesmoJogo();
     const dados = this.montarDados();
     this.saving.set(true);
+    if (id !== null) this.emEnvio.add(id);
     this.enviar(dados)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (salvo) => {
+          if (id !== null) this.emEnvio.delete(id);
           const acao = (editando ? 'atualizad' : 'criad') + (this.feminino ? 'a' : 'o');
           this.toastService.success(`${this.getEntityName()} ${acao} com sucesso`, 'Sucesso');
           // Trocou de jogo: a lista e o diálogo já são do outro
           if (!mesmoJogo()) return;
+          // A linha já fica com o gravado, sem esperar a lista voltar
+          if (id !== null) {
+            this.items.update((lista) => lista.map((i) => (i.id === id ? { ...i, ...salvo } : i)));
+          }
 
           if (noDialogo()) {
             this.saving.set(false);
@@ -181,13 +199,25 @@ export abstract class ConfigSimplesBase<
             else this.closeDrawer();
           }
           this.loadData();
+          if (id !== null) this.abrirOQueEsperava(id);
         },
         error: (erro) => {
+          if (id !== null) this.emEnvio.delete(id);
           const aqui = noDialogo();
           if (aqui) this.saving.set(false);
           this.aoFalhar(erro, aqui);
+          if (id !== null) this.abrirOQueEsperava(id);
         },
       });
+  }
+
+  /** Só abre se nada mais foi aberto ou fechado desde o pedido */
+  private abrirOQueEsperava(id: number): void {
+    const espera = this.aguardando;
+    if (espera?.id !== id) return;
+    this.aguardando = null;
+    const item = this.items().find((i) => i.id === id);
+    if (item && espera.abertura === this.abertura) this.openDrawer(item);
   }
 
   private prepararProximo(salvo: T, dados: Record<string, unknown>): void {

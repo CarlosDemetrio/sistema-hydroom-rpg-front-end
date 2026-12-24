@@ -8,7 +8,6 @@ import { MessageModule } from 'primeng/message';
 import { TextareaModule } from 'primeng/textarea';
 import { ConfirmationService } from 'primeng/api';
 
-import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
   BaseConfigTableComponent,
   ConfigTableColumn,
@@ -25,7 +24,6 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
   standalone: true,
   imports: [
     ReactiveFormsModule,
-    AjudaComponent,
     CardModule,
     ConfirmDialogModule,
     DialogModule,

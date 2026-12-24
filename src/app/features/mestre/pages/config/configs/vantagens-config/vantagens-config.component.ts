@@ -736,7 +736,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
 
   protected buildForm(): FormGroup {
     return this.fb.group({
-      nome:                ['', [Validators.required, Validators.minLength(3), Validators.maxLength(100)]],
+      nome:                ['', [Validators.required, Validators.maxLength(100)]],
       sigla:               ['', [Validators.minLength(2), Validators.maxLength(5)]],
       categoriaVantagemId: [null, [Validators.required]],
       nivelMaximo:         [1,    [Validators.required, Validators.min(1)]],
@@ -908,7 +908,6 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       const currentId = item?.id ?? null;
       nomeControl.setValidators([
         Validators.required,
-        Validators.minLength(3),
         Validators.maxLength(100),
         uniqueNameValidator(this.items(), currentId),
       ]);

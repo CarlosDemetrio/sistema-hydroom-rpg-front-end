@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 import { HttpContext } from '@angular/common/http';
 import { ConfirmationService } from 'primeng/api';
+import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -15,6 +16,7 @@ import { TextareaModule } from 'primeng/textarea';
 import { TooltipModule } from 'primeng/tooltip';
 
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { ConfigLoadState } from '@shared/components/base-config/config-load-state.service';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
   BaseConfigTableComponent,
@@ -55,6 +57,7 @@ import {
     AjudaComponent,
     ReactiveFormsModule,
     CardModule,
+    ButtonModule,
     ConfirmDialogModule,
     DialogModule,
     InputNumberModule,
@@ -116,7 +119,7 @@ import {
       >
         <ng-template #customCell let-item let-col="col">
           @if (col.field === 'formulaBase') {
-            <span class="mr-2">{{ item.formulaBase }}</span>
+            <span class="mr-2">{{ item.formulaBase?.trim() || '—' }}</span>
             @if (problemaDaFormula(item); as problema) {
               <p-tag severity="warn" [value]="problema" />
             }
@@ -203,7 +206,13 @@ import {
               <!-- Sem as siglas do jogo o editor acusaria todas -->
               <input pInputText id="formulaBase" formControlName="formulaBase" maxlength="200" autocomplete="off"
                 autocapitalize="off" spellcheck="false" />
-              <small class="text-color-secondary">Carregando os atributos do jogo…</small>
+              @if (atributosFalharam()) {
+                <small class="erro-campo" role="alert">Não deu para carregar os atributos.</small>
+                <p-button label="Tentar de novo" icon="pi pi-refresh" severity="secondary" type="button"
+                  styleClass="w-full sm:w-auto" (onClick)="recarregarAtributos()" />
+              } @else {
+                <small class="text-color-secondary">Carregando os atributos do jogo…</small>
+              }
             }
             @if (formulaLonga(); as mensagem) {
               <small id="formulaBase-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
@@ -252,6 +261,12 @@ export class BonusConfigComponent extends ConfigSimplesBase<
 
   protected atributos = signal<AtributoConfig[]>([]);
   protected atributosCarregados = signal(false);
+  protected atributosFalharam = signal(false);
+  private readonly estadoDaCarga = inject(ConfigLoadState);
+
+  protected recarregarAtributos(): void {
+    this.estadoDaCarga.tentarNovamente();
+  }
 
   /** O que a fórmula usa além dos atributos */
   protected readonly variaveisDoPersonagem = ['nivel'];
@@ -261,10 +276,14 @@ export class BonusConfigComponent extends ConfigSimplesBase<
   );
 
   protected override dadosDeApoio(jogoId: number) {
+    this.atributosFalharam.set(false);
     return this.configApi.listAtributos(jogoId).pipe(
-      tap((atributos) => {
-        this.atributos.set(atributos);
-        this.atributosCarregados.set(true);
+      tap({
+        next: (atributos) => {
+          this.atributos.set(atributos);
+          this.atributosCarregados.set(true);
+        },
+        error: () => this.atributosFalharam.set(true),
       }),
     );
   }
@@ -272,6 +291,7 @@ export class BonusConfigComponent extends ConfigSimplesBase<
   protected override limparDadosDeApoio(): void {
     this.atributos.set([]);
     this.atributosCarregados.set(false);
+    this.atributosFalharam.set(false);
   }
 
   /** Sem as siglas do jogo não há como conferir: o back confere ao salvar. */
