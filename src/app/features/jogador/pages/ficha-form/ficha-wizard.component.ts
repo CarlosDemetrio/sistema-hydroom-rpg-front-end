@@ -10,11 +10,13 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, Observable, of, Subject } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { ButtonModule } from 'primeng/button';
+import { CardModule } from 'primeng/card';
 import { DrawerModule } from 'primeng/drawer';
 import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
@@ -43,6 +45,7 @@ import { ToastService } from '@services/toast.service';
 import { AcaoBarra } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { ResumoAoVivoComponent } from '@shared/components/resumo-ao-vivo/resumo-ao-vivo.component';
 import { WizardRodapeComponent } from '@shared/components/wizard-rodape/wizard-rodape.component';
 import {
@@ -87,11 +90,13 @@ function juntar(nomes: string[]): string {
  * Pontos de um passo (atributos ou aptidões): o que veio do servidor, o que está
  * na tela e o total do passo, fixado no carregamento (disponíveis + já gastos).
  */
-function criarDistribuicao<T extends { base: number; nivel?: number }>() {
+function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido: () => number | null) {
   const estado = signal<'vazio' | 'carregando' | 'ok' | 'erro'>('vazio');
   const itens = signal<T[]>([]);
   const salvos = signal<T[]>([]);
-  const total = signal(0);
+  const carregado = signal(0);
+  /** No NPC não há saldo: o total é só o sugerido para o nível */
+  const total = computed(() => sugerido() ?? carregado());
   /** Valores de antes do "Zerar", para o "Desfazer" */
   const antes = signal<number[] | null>(null);
   const gasto = (lista: T[]) => lista.reduce((s, i) => s + i.base + (i.nivel ?? 0), 0);
@@ -107,7 +112,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
     receber(lista: T[], disponiveis: number) {
       itens.set(lista);
       salvos.set(lista);
-      total.set(disponiveis + gasto(lista));
+      carregado.set(disponiveis + gasto(lista));
       antes.set(null);
       estado.set('ok');
     },
@@ -115,7 +120,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
       estado.set('vazio');
       itens.set([]);
       salvos.set([]);
-      total.set(0);
+      carregado.set(0);
       antes.set(null);
     },
   };
@@ -130,8 +135,11 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
     ButtonModule,
+    CardModule,
     DrawerModule,
+    EmptyStateComponent,
     MessageModule,
     SkeletonModule,
     StepperModule,
@@ -149,7 +157,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
     }
 
     .casca {
-      max-width: 75rem;
+      max-width: 1280px;
       margin: 0 auto;
     }
 
@@ -191,15 +199,12 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
     }
 
     .resumo {
+      display: block;
       position: sticky;
-      top: 8px;
-      padding: 16px;
-      border: 1px solid var(--p-content-border-color);
-      border-radius: var(--p-content-border-radius);
+      top: 7px;
     }
 
-    .rotulo,
-    .linha-do-passo {
+    .rotulo {
       display: none;
     }
 
@@ -208,19 +213,16 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
         display: inline;
       }
     }
-
-    @media (max-width: 767.98px) {
-      .linha-do-passo {
-        display: block;
-      }
-    }
   `,
   template: `
-    <div class="casca p-3 md:p-4">
-      <div class="flex flex-wrap align-items-start justify-content-between gap-2 mb-2">
+    <div class="casca p-3 md:p-5">
+      <header class="flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
         <div class="min-w-0">
-          <h1 class="text-2xl font-bold m-0">{{ titulo() }}</h1>
-          @if (currentGame(); as jogo) {
+          <h1 class="text-3xl md:text-4xl font-semibold m-0">{{ titulo() }}</h1>
+          <!-- No celular o jogo já está no cabeçalho do app: a linha diz onde a pessoa está -->
+          @if (tela.celular()) {
+            <p class="m-0 text-color-secondary">Passo {{ passo() }} de 5</p>
+          } @else if (currentGame(); as jogo) {
             <p class="m-0 text-color-secondary">{{ jogo.nome }}</p>
           }
         </div>
@@ -228,27 +230,34 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
           <p-button
             label="Sair e continuar depois"
             icon="pi pi-sign-out"
+            severity="secondary"
             [text]="true"
             [style]="{ minHeight: '44px' }"
             [disabled]="ocupado() || comprando()"
             (onClick)="sair()"
           />
         }
-      </div>
+      </header>
 
       @if (erroFicha()) {
-        <p-message severity="error" styleClass="w-full">
-          <div class="flex flex-column align-items-start gap-2">
-            <span>Não foi possível abrir este personagem.</span>
-            <p-button label="Tentar novamente" icon="pi pi-refresh" (onClick)="abrirFicha()" />
-            <p-button label="Voltar para a lista" [text]="true" (onClick)="irParaLista()" />
-          </div>
-        </p-message>
-      } @else if (carregandoFicha()) {
-        <div class="flex flex-column gap-3" aria-busy="true" aria-label="Abrindo o personagem">
-          <p-skeleton height="44px" />
-          <p-skeleton height="12rem" />
+        <div class="flex flex-column align-items-center" role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-circle"
+            message="Não foi possível abrir este personagem"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            (action)="abrirFicha()"
+          />
+          <p-button
+            label="Voltar para a lista"
+            severity="secondary"
+            [text]="true"
+            [style]="{ minHeight: '44px' }"
+            (onClick)="irParaLista()"
+          />
         </div>
+      } @else if (carregandoFicha()) {
+        <ng-container [ngTemplateOutlet]="esqueleto" />
       } @else {
         <p-stepper #stepper [value]="passo()" [linear]="false" (valueChange)="tocarNoPasso($event, stepper)">
           <p-step-list>
@@ -278,12 +287,9 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
             }
           </p-step-list>
         </p-stepper>
-        <p class="linha-do-passo text-center text-sm text-color-secondary mt-1 mb-2">
-          Passo {{ passo() }} de 5: {{ passos()[passo() - 1].nome }}
-        </p>
 
         <div class="grid m-0">
-          <div class="col-12 lg:col-8 px-0 lg:pr-3">
+          <div class="col-12 px-0" [class.lg:col-8]="passo() < 5" [class.lg:pr-3]="passo() < 5">
             @if (passo() === 1) {
               <app-step-identificacao
                 [jogoId]="jogoId()"
@@ -320,15 +326,18 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
                   />
                 }
                 @case ('erro') {
-                  <p-message severity="error" styleClass="w-full">
-                    <div class="flex flex-column align-items-start gap-2">
-                      <span>Não foi possível carregar os atributos.</span>
-                      <p-button label="Tentar novamente" icon="pi pi-refresh" (onClick)="carregarPasso(2)" />
-                    </div>
-                  </p-message>
+                  <div role="alert">
+                    <app-empty-state
+                      icon="pi pi-exclamation-circle"
+                      message="Não foi possível carregar os atributos"
+                      description="Confira a conexão e tente de novo."
+                      actionLabel="Tentar novamente"
+                      (action)="carregarPasso(2)"
+                    />
+                  </div>
                 }
                 @default {
-                  <p-skeleton height="12rem" />
+                  <ng-container [ngTemplateOutlet]="esqueleto" />
                 }
               }
             }
@@ -347,15 +356,18 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
                   />
                 }
                 @case ('erro') {
-                  <p-message severity="error" styleClass="w-full">
-                    <div class="flex flex-column align-items-start gap-2">
-                      <span>Não foi possível carregar as aptidões.</span>
-                      <p-button label="Tentar novamente" icon="pi pi-refresh" (onClick)="carregarPasso(3)" />
-                    </div>
-                  </p-message>
+                  <div role="alert">
+                    <app-empty-state
+                      icon="pi pi-exclamation-circle"
+                      message="Não foi possível carregar as aptidões"
+                      description="Confira a conexão e tente de novo."
+                      actionLabel="Tentar novamente"
+                      (action)="carregarPasso(3)"
+                    />
+                  </div>
                 }
                 @default {
-                  <p-skeleton height="12rem" />
+                  <ng-container [ngTemplateOutlet]="esqueleto" />
                 }
               }
             }
@@ -370,14 +382,17 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
                   (comprando)="comprando.set($event)"
                 />
               } @else if (erroSaldo()) {
-                <p-message severity="error" styleClass="w-full">
-                  <div class="flex flex-column align-items-start gap-2">
-                    <span>Não foi possível carregar o seu saldo.</span>
-                    <p-button label="Tentar novamente" icon="pi pi-refresh" (onClick)="carregarPasso(4)" />
-                  </div>
-                </p-message>
+                <div role="alert">
+                  <app-empty-state
+                    icon="pi pi-exclamation-circle"
+                    message="Não foi possível carregar o seu saldo"
+                    description="Confira a conexão e tente de novo."
+                    actionLabel="Tentar novamente"
+                    (action)="carregarPasso(4)"
+                  />
+                </div>
               } @else {
-                <p-skeleton height="12rem" />
+                <ng-container [ngTemplateOutlet]="esqueleto" />
               }
             }
 
@@ -399,20 +414,23 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
                   (confirmar)="concluir()"
                 />
               } @else if (atributos.estado() === 'erro' || aptidoes.estado() === 'erro') {
-                <p-message severity="error" styleClass="w-full">
-                  <div class="flex flex-column align-items-start gap-2">
-                    <span>Não foi possível montar a revisão.</span>
-                    <p-button label="Tentar novamente" icon="pi pi-refresh" (onClick)="carregarPasso(5)" />
-                  </div>
-                </p-message>
+                <div role="alert">
+                  <app-empty-state
+                    icon="pi pi-exclamation-circle"
+                    message="Não foi possível montar a revisão"
+                    description="Confira a conexão e tente de novo."
+                    actionLabel="Tentar novamente"
+                    (action)="carregarPasso(5)"
+                  />
+                </div>
               } @else {
-                <p-skeleton height="12rem" />
+                <ng-container [ngTemplateOutlet]="esqueleto" />
               }
             }
 
             @if (falha(); as f) {
               <p-message severity="error" styleClass="w-full mt-3">
-                <div class="flex flex-column align-items-start gap-2" role="alert">
+                <div class="flex flex-column align-items-start gap-2" role="alert" data-falha>
                   <span>{{ f.mensagem }}</span>
                   @if (f.campos.length) {
                     <ul class="m-0 pl-3">
@@ -420,11 +438,18 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
                         <li>{{ campo }}</li>
                       }
                     </ul>
-                    <p-button label="Corrigir em Quem é" icon="pi pi-pencil" (onClick)="irPara(1)" />
+                    <p-button
+                      label="Corrigir em Quem é"
+                      icon="pi pi-pencil"
+                      severity="secondary"
+                      [outlined]="true"
+                      (onClick)="irPara(1)"
+                    />
                   }
                   <p-button
                     label="Tentar novamente"
                     icon="pi pi-refresh"
+                    severity="secondary"
                     [outlined]="true"
                     (onClick)="f.repetir()"
                   />
@@ -433,15 +458,17 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
             }
           </div>
 
-          @if (!tela.celular()) {
+          <!-- A revisão já é o resumo -->
+          @if (!tela.celular() && passo() < 5) {
             <aside class="hidden lg:block lg:col-4 px-0" aria-label="Resumo do personagem">
-              <app-resumo-ao-vivo
-                class="resumo"
-                [nome]="formPasso1().nome"
-                [detalhe]="detalheResumo()"
-                [vitais]="vitais()"
-                [indisponivel]="semCalculo()"
-              />
+              <p-card class="resumo">
+                <app-resumo-ao-vivo
+                  [nome]="formPasso1().nome"
+                  [detalhe]="detalheResumo()"
+                  [vitais]="vitais()"
+                  [indisponivel]="semCalculo()"
+                />
+              </p-card>
             </aside>
           }
         </div>
@@ -472,6 +499,14 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>() {
         </p-drawer>
       }
     </div>
+
+    <ng-template #esqueleto>
+      <div class="flex flex-column gap-3" aria-busy="true" aria-label="Carregando">
+        @for (linha of [1, 2, 3]; track linha) {
+          <p-skeleton height="4rem" />
+        }
+      </div>
+    </ng-template>
   `,
 })
 export class FichaWizardComponent implements OnInit {
@@ -519,8 +554,12 @@ export class FichaWizardComponent implements OnInit {
   /** Raça e classe gravadas: trocar invalida atributos, aptidões e vantagens */
   private perfilSalvo = '';
 
-  readonly atributos = criarDistribuicao<FichaAtributoEditavel>();
-  readonly aptidoes = criarDistribuicao<FichaAptidaoEditavel>();
+  readonly atributos = criarDistribuicao<FichaAtributoEditavel>(() =>
+    this.sugeridoNpc('pontosAtributo'),
+  );
+  readonly aptidoes = criarDistribuicao<FichaAptidaoEditavel>(() =>
+    this.sugeridoNpc('pontosAptidao'),
+  );
 
   readonly pontosVantagem = signal(0);
   readonly erroSaldo = signal(false);
@@ -593,6 +632,14 @@ export class FichaWizardComponent implements OnInit {
 
   readonly ehNpc = computed(() => this.formPasso1().isNpc || this.npcRota());
   readonly semLimite = computed(() => this.ehNpc());
+
+  private sugeridoNpc(campo: 'pontosAtributo' | 'pontosAptidao'): number | null {
+    if (!this.semLimite()) return null;
+    return this.regras
+      .niveis()
+      .filter((n) => n.nivel <= this.nivelFicha())
+      .reduce((soma, n) => soma + (n[campo] ?? 0), 0);
+  }
 
   readonly titulo = computed(() => {
     const verbo = this.status() === 'RASCUNHO' ? 'Criar' : 'Editar';
@@ -742,13 +789,15 @@ export class FichaWizardComponent implements OnInit {
     if (this.passo() === 3 && this.aptidoes.estado() === 'ok') {
       acoes.push(...this.atalhos(this.aptidoes, null));
     }
-    acoes.push(
-      {
+    if (this.passo() < 5) {
+      acoes.push({
         id: 'resumo',
         rotulo: 'Ver resumo',
         icone: 'pi pi-id-card',
         executar: () => this.resumoAberto.set(true),
-      },
+      });
+    }
+    acoes.push(
       {
         id: 'sair',
         rotulo: 'Sair e continuar depois',
@@ -870,11 +919,7 @@ export class FichaWizardComponent implements OnInit {
     if (this.ocupado() || this.motivo()) return;
     if (this.passo() === 1 && !this.passo1Completo()) {
       this.mostrarErros.set(true);
-      setTimeout(() =>
-        this.elemento?.nativeElement
-          .querySelector('[data-erro]')
-          ?.scrollIntoView?.({ block: 'center' }),
-      );
+      this.rolarAte('[data-erro]');
       return;
     }
     if (this.passo() === 5) {
@@ -1034,13 +1079,30 @@ export class FichaWizardComponent implements OnInit {
       },
       error: (erro: ErroHttp) => {
         this.estadoSalvamento.set('erro');
-        this.falha.set({
+        this.mostrarFalha({
           mensagem: mensagemDe(erro),
           campos: [],
           repetir: () => this.salvarEntao(depois),
         });
       },
     });
+  }
+
+  /** A mensagem fica no fim do passo: numa lista longa, a tela vai até ela */
+  private mostrarFalha(falha: Falha): void {
+    this.falha.set(falha);
+    this.rolarAte('[data-falha]');
+  }
+
+  private rolarAte(seletor: string): void {
+    // Depois da animação de abertura da mensagem: antes disso ela ainda não tem altura
+    setTimeout(
+      () =>
+        this.elemento?.nativeElement
+          .querySelector(seletor)
+          ?.scrollIntoView?.({ block: 'center' }),
+      350,
+    );
   }
 
   /** O que o passo atual tem para gravar; null quando não há nada */
@@ -1149,7 +1211,7 @@ export class FichaWizardComponent implements OnInit {
         error: (erro: ErroHttp) => {
           this.criando.set(false);
           const campos = Object.values(erro.error?.errors ?? {});
-          this.falha.set({
+          this.mostrarFalha({
             mensagem: campos.length ? 'Ainda falta:' : mensagemDe(erro),
             campos,
             repetir: () => this.concluir(),

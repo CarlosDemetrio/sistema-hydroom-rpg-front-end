@@ -28,7 +28,7 @@ const regrasPadrao = {
   indoles: [item(1, 'Bom')],
   presencas: [item(1, 'Boa')],
   niveis: [
-    { id: 1, nivel: 1, limitadorAtributo: 10 },
+    { id: 1, nivel: 1, limitadorAtributo: 10, pontosAtributo: 10, pontosAptidao: 6 },
     { id: 2, nivel: 20, limitadorAtributo: 50 },
   ],
   atributos: [
@@ -313,6 +313,9 @@ describe('Casca da criação de personagem', () => {
         api: { getAtributos: () => of([atributo(51, 5, 40), atributo(61, 6, 40)]) },
       });
       expect(c.semLimite()).toBe(true);
+      // O "sugerido" é o do nível, não o que o NPC já gastou
+      expect(c.atributos.total()).toBe(10);
+      expect(c.aptidoes.total()).toBe(6);
 
       c.irPara(2);
       c.atributos.itens.update((l) => l.map((a) => ({ ...a, base: 41 })));

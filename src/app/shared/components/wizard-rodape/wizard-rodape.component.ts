@@ -33,7 +33,8 @@ const ICONES: Record<EstadoSalvamento, string> = {
       display: block;
     }
 
-    .rodape {
+    /* No host: dentro dele o rodapé não teria para onde grudar */
+    :host(.grudado) {
       position: sticky;
       bottom: 0;
       z-index: 3;
@@ -41,6 +42,7 @@ const ICONES: Record<EstadoSalvamento, string> = {
       border-top: 1px solid var(--p-content-border-color);
     }
   `,
+  host: { '[class.grudado]': '!tela.celular()' },
   template: `
     @if (tela.celular()) {
       <app-barra-acoes
@@ -56,7 +58,7 @@ const ICONES: Record<EstadoSalvamento, string> = {
         </div>
       </app-barra-acoes>
     } @else {
-      <div class="rodape flex flex-wrap align-items-center justify-content-between gap-3 mt-4 py-3">
+      <div class="flex flex-wrap align-items-center justify-content-between gap-3 mt-4 py-3">
         <div class="flex align-items-center gap-2 text-sm" aria-live="polite">
           @if (aviso()) {
             <i [class]="icone()" aria-hidden="true"></i><span>{{ aviso() }}</span>
