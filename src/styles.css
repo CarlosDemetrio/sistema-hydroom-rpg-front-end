@@ -976,6 +976,11 @@ app-indisponivel > div {
   }
 }
 
+/* Recebe o foco só por código, quando quem abriu a gaveta sumiu: o contorno cercaria a tela toda */
+main[tabindex='-1']:focus {
+  outline: none;
+}
+
 /* Gaveta: só o lado que encosta na borda da tela (embaixo, em cima e cheia: os dois) */
 .p-drawer:is(.p-drawer-left, .p-drawer-bottom, .p-drawer-top, .p-drawer-full)
   > :is(.p-drawer-header, .p-drawer-content, .p-drawer-footer) {

@@ -11,7 +11,8 @@ const zIndex = (elemento: Element) => parseInt((elemento as HTMLElement).style.z
  *
  * - destruído no meio do fechamento, ele deixaria a máscara e a trava de rolagem por cima da
  *   tela seguinte, porque só limpa se ainda estiver aberto;
- * - o foco entra na gaveta ao abrir e volta a quem abriu ao fechar;
+ * - o foco entra na gaveta ao abrir e volta a quem abriu ao fechar, ou ao conteúdo da tela
+ *   se quem abriu sumiu;
  * - o Esc fecha a gaveta onde quer que o foco esteja.
  */
 @Directive({
@@ -63,7 +64,8 @@ export class GavetaDirective implements DoCheck, OnDestroy {
     const container = this.gaveta.container;
     if (evento.key !== 'Escape' || evento.isComposing || !this.gaveta.visible || !this.gaveta.closeOnEscape || !container) return;
 
-    const porCima = this.document.querySelectorAll('.p-dialog, .p-drawer, .p-popover, .p-select-overlay, .p-multiselect-overlay, .p-menu-overlay');
+    // A lista do select e do multiselect tem o z-index no .p-overlay que a envolve
+    const porCima = this.document.querySelectorAll('.p-dialog, .p-drawer, .p-popover, .p-overlay, .p-menu-overlay');
     if ([...porCima].some(outro => zIndex(outro) > zIndex(container))) return;
 
     evento.stopPropagation();
@@ -81,8 +83,18 @@ export class GavetaDirective implements DoCheck, OnDestroy {
   private devolverFoco(): void {
     const ativo = this.document.activeElement;
     const semDono = !ativo || ativo === this.document.body || this.gaveta.container?.contains(ativo);
-    if (this.aberta || !semDono || !this.quemAbriu?.isConnected) return;
-    this.quemAbriu.focus({ preventScroll: true });
+    if (this.aberta || !semDono) return;
+
+    const quemAbriu = this.quemAbriu;
+    // checkVisibility não existe no Safari anterior ao 17.4: ali, estar na tela basta
+    if (quemAbriu?.isConnected && (quemAbriu.checkVisibility?.({ visibilityProperty: true }) ?? true)) {
+      quemAbriu.focus({ preventScroll: true });
+      return;
+    }
+    const conteudo = this.document.querySelector('main');
+    if (!conteudo) return;
+    if (!conteudo.hasAttribute('tabindex')) conteudo.tabIndex = -1;
+    conteudo.focus({ preventScroll: true });
   }
 }
 

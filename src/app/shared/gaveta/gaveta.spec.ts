@@ -1,20 +1,26 @@
 import { TestBed } from '@angular/core/testing';
 import { Component, signal } from '@angular/core';
+import { SelectModule } from 'primeng/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GAVETA } from './gaveta';
 
 @Component({
-  imports: [GAVETA],
+  imports: [GAVETA, SelectModule],
   template: `
-    <button id="abre" (click)="aberta.set(true)">abrir</button><input id="campo" />
+    <main id="conteudo"></main>
+    @if (botao()) {
+      <button id="abre" (click)="aberta.set(true)">abrir</button>
+    }
+    <input id="campo" />
     @if (tela()) {
-      <p-drawer [visible]="aberta()" (visibleChange)="aberta.set($event)" [blockScroll]="true"><a id="item" href="#">menu</a></p-drawer>
+      <p-drawer [visible]="aberta()" (visibleChange)="aberta.set($event)" [blockScroll]="true"><a id="item" href="#">menu</a><p-select [options]="['um', 'dois']" appendTo="body" /></p-drawer>
     }
     <p-drawer [visible]="outra()">outra</p-drawer>
   `,
 })
 class TelaComGaveta {
   readonly tela = signal(true);
+  readonly botao = signal(true);
   readonly aberta = signal(false);
   readonly outra = signal(false);
 }
@@ -144,6 +150,42 @@ describe('GAVETA', () => {
       await new Promise(r => setTimeout(r, 20));
 
       expect(document.activeElement).toBe(el('campo'));
+    });
+
+    it('quem abriu sumiu: o foco vai ao conteúdo', async () => {
+      const { tela } = await abrirPeloBotao();
+      tela.botao.set(false);
+
+      tela.aberta.set(false);
+
+      await vi.waitFor(() => expect(document.activeElement).toBe(el('conteudo')));
+    });
+
+    it('quem abriu está escondido: o foco vai ao conteúdo', async () => {
+      const { tela } = await abrirPeloBotao();
+      el('abre').checkVisibility = () => false; // o jsdom não calcula layout
+
+      tela.aberta.set(false);
+
+      await vi.waitFor(() => expect(document.activeElement).toBe(el('conteudo')));
+    });
+
+    it('com a lista de um select aberta, o Esc fecha só a lista', async () => {
+      const { fixture, tela } = await abrirPeloBotao();
+      const campo = gaveta()!.querySelector<HTMLElement>('p-select [role="combobox"]')!;
+      campo.focus();
+      document.querySelector<HTMLElement>('p-select')!.click();
+      // O z-index só chega quando a lista começa a aparecer
+      await vi.waitFor(() => expect(document.querySelector<HTMLElement>('.p-overlay')?.style.zIndex).toBeTruthy());
+
+      campo.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+      await fixture.whenStable();
+
+      expect(tela.aberta()).toBe(true);
+      await vi.waitFor(() => expect(document.querySelector('.p-select-overlay')).toBeNull());
+
+      esc(document.body);
+      expect(tela.aberta()).toBe(false);
     });
 
     it('com um diálogo por cima, o Esc é do diálogo', async () => {
