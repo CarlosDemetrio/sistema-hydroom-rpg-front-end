@@ -116,6 +116,7 @@ import {
       >
         <ng-template #customCell let-item let-col="col">
           @if (col.field === 'formulaBase') {
+            <span class="mr-2">{{ item.formulaBase }}</span>
             @if (problemaDaFormula(item); as problema) {
               <p-tag severity="warn" [value]="problema" />
             }
@@ -187,15 +188,23 @@ import {
               <span class="font-semibold">Fórmula base</span>
               <app-ajuda chave="config.bonus.formulaBase" />
             </div>
-            <app-formula-editor
-              [formula]="form.get('formulaBase')!.value ?? ''"
-              (formulaChange)="form.get('formulaBase')!.setValue($event)"
-              [variaveisDinamicas]="variaveis()"
-              placeholder="Escolha um atributo abaixo"
-              label="Fórmula"
-              fraseResultado="o bônus é"
-              textoVazio="Sem fórmula, este bônus vale 0."
-            />
+            @if (atributosCarregados()) {
+              <app-formula-editor
+                [formula]="form.get('formulaBase')!.value ?? ''"
+                (formulaChange)="form.get('formulaBase')!.setValue($event)"
+                [variaveisFixas]="variaveisDoPersonagem"
+                [variaveisDinamicas]="variaveis()"
+                placeholder="Escolha um atributo abaixo"
+                label="Fórmula"
+                fraseResultado="o bônus é"
+                textoVazio="Sem fórmula, este bônus vale 0."
+              />
+            } @else {
+              <!-- Sem as siglas do jogo o editor acusaria todas -->
+              <input pInputText id="formulaBase" formControlName="formulaBase" maxlength="200" autocomplete="off"
+                autocapitalize="off" spellcheck="false" />
+              <small class="text-color-secondary">Carregando os atributos do jogo…</small>
+            }
             @if (formulaLonga(); as mensagem) {
               <small id="formulaBase-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
@@ -244,6 +253,9 @@ export class BonusConfigComponent extends ConfigSimplesBase<
   protected atributos = signal<AtributoConfig[]>([]);
   protected atributosCarregados = signal(false);
 
+  /** O que a fórmula usa além dos atributos */
+  protected readonly variaveisDoPersonagem = ['nivel'];
+
   protected variaveis = computed(() =>
     this.atributos().map((a) => ({ sigla: a.abreviacao, label: a.nome })),
   );
@@ -265,7 +277,8 @@ export class BonusConfigComponent extends ConfigSimplesBase<
   /** Sem as siglas do jogo não há como conferir: o back confere ao salvar. */
   private erroDe(formula: string | null | undefined): string | null {
     if (!formula?.trim() || !this.atributosCarregados()) return null;
-    return compilarFormula(formula, this.variaveis().map((v) => v.sigla)).erro ?? null;
+    const siglas = [...this.variaveisDoPersonagem, ...this.variaveis().map((v) => v.sigla)];
+    return compilarFormula(formula, siglas).erro ?? null;
   }
 
   protected override motivoDoBloqueio(): string | null {

@@ -132,13 +132,18 @@ import {
             <p-select
               inputId="tipoAptidaoId"
               formControlName="tipoAptidaoId"
-              [options]="tiposAptidao()"
+              [options]="opcoesDeTipo()"
               optionLabel="nome"
               optionValue="id"
               placeholder="Selecione o tipo..."
               emptyMessage="Nenhum tipo cadastrado"
               appendTo="body"
             />
+            @if (tipoExcluido()) {
+              <small id="tipoAptidaoId-excluido" class="erro-campo" role="alert">
+                O tipo desta aptidão foi excluído. Escolha outro.
+              </small>
+            }
             @if (erro('tipoAptidaoId', 'o tipo'); as mensagem) {
               <small id="tipoAptidaoId-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
@@ -188,6 +193,28 @@ export class AptidoesConfigComponent extends ConfigSimplesBase<
   protected readonly estiloDialogo = DIALOGO_SIMPLES;
   tiposAptidao = signal<TipoAptidao[]>([]);
   private tiposCarregados = signal(false);
+  /** Tipo com que a aptidão foi aberta */
+  private tipoDoItem = signal<number | null>(null);
+
+  /** O tipo excluído continua no select, para se ver o que está gravado */
+  protected opcoesDeTipo = computed(() => {
+    const tipos = this.tiposAptidao();
+    const id = this.tipoDoItem();
+    return this.faltaNaLista(id) ? [...tipos, { id: id!, nome: '(excluído)' }] : tipos;
+  });
+
+  private faltaNaLista(id: number | null): boolean {
+    return id != null && this.tiposCarregados() && !this.tiposAptidao().some((t) => t.id === id);
+  }
+
+  protected tipoExcluido(): boolean {
+    return this.faltaNaLista(this.form.get('tipoAptidaoId')?.value ?? null);
+  }
+
+  override openDialog(item?: AptidaoConfig): void {
+    super.openDialog(item);
+    this.tipoDoItem.set(item?.tipoAptidaoId ?? null);
+  }
   protected semTipos = computed(() => this.tiposCarregados() && this.tiposAptidao().length === 0);
 
   readonly columns: ConfigTableColumn[] = [
@@ -223,7 +250,8 @@ export class AptidoesConfigComponent extends ConfigSimplesBase<
   protected override readonly feminino = true;
 
   protected override motivoDoBloqueio(): string | null {
-    return this.semTipos() ? 'Cadastre um tipo de aptidão para salvar.' : null;
+    if (this.semTipos()) return 'Cadastre um tipo de aptidão para salvar.';
+    return this.tipoExcluido() ? 'Escolha outro tipo de aptidão para salvar.' : null;
   }
 
   protected override dadosDeApoio(jogoId: number) {
