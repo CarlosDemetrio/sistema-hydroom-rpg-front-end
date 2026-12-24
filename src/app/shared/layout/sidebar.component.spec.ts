@@ -76,6 +76,17 @@ describe('SidebarComponent — menu único por papel', () => {
     expect(screen.getByRole('link', { name: 'CC BY 3.0' }).closest('nav')).toBeNull();
   });
 
+  it.each([
+    ['Mestre', true, 'Prospecções pendentes'],
+    ['Jogador', false, 'Habilidades'],
+  ])('%s: a parte desligada sai do menu', async (_papel, mestre, rotulo) => {
+    localStorage.setItem('regras:7', JSON.stringify({ desligadas: ['PROSPECCAO', 'HABILIDADES'], afetaVida: true }));
+    await abrir({ mestre });
+
+    expect(links().map(([nome]) => nome)).not.toContain(rotulo);
+    localStorage.clear();
+  });
+
   it('Admin tem também a administração', async () => {
     await abrir({ mestre: true, admin: true });
 

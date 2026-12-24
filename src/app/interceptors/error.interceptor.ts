@@ -2,6 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
@@ -26,6 +27,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(req).pipe(
     catchError((error: HttpErrorResponse) => {
+      // Ação recusada: o Mestre pode ter desligado a parte agora
+      if (error.status === 422) injector.get(PartesJogoService).relerLidas();
+
       if (skip) {
         return throwError(() => error);
       }

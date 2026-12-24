@@ -4,6 +4,8 @@ import { BadgeModule } from 'primeng/badge';
 import { AuthService } from '@services/auth.service';
 import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import type { Parte } from '@core/services/regras/partes.catalogo';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 
 interface ItemMenu {
@@ -12,6 +14,8 @@ interface ItemMenu {
   rota: string;
   /** Destaca só no endereço exato (há outro item que começa igual). */
   exata?: boolean;
+  /** Some do menu quando o Mestre desliga a parte. */
+  parte?: Parte;
   pendentes?: number;
 }
 
@@ -78,15 +82,23 @@ export class SidebarComponent {
   private readonly contexto = inject(ContextService);
   private readonly currentGameService = inject(CurrentGameService);
   private readonly participanteService = inject(ParticipanteBusinessService);
+  private readonly partes = inject(PartesJogoService);
 
   protected readonly itens = computed<ItemMenu[]>(() => {
-    const itens = this.contexto.ehMestreAtivo() ? this.itensMestre() : this.itensJogador();
+    const itens = (this.contexto.ehMestreAtivo() ? this.itensMestre() : this.itensJogador())
+      .filter((item) => !item.parte || this.partes.ligada(item.parte));
     return this.auth.currentUser()?.tipoUsuario === 'ADMIN'
       ? [...itens, { label: 'Administração', icon: 'pi pi-shield', rota: '/admin/usuarios' }]
       : itens;
   });
 
   constructor() {
+    // Troca de jogo: o menu e as telas passam a valer as regras dele.
+    effect(() => {
+      const jogoId = this.currentGameService.currentGameId();
+      if (jogoId !== null) untracked(() => this.partes.reler(jogoId));
+    });
+
     // A contagem chega depois; o menu não espera por ela nem some se ela falhar.
     effect(() => {
       const jogoId = this.currentGameService.currentGameId();
@@ -110,7 +122,7 @@ export class SidebarComponent {
       },
       { label: 'NPCs', icon: 'pi pi-id-card', rota: '/mestre/npcs' },
       // Fica no menu até o Painel ganhar o bloco de prospecções.
-      { label: 'Prospecções pendentes', icon: 'pi pi-clock', rota: '/mestre/prospeccao-pendentes' },
+      { label: 'Prospecções pendentes', icon: 'pi pi-clock', rota: '/mestre/prospeccao-pendentes', parte: 'PROSPECCAO' },
       { label: 'Configurações', icon: 'pi pi-cog', rota: '/mestre/config' },
     ];
     return [...doJogo, { label: 'Meus jogos', icon: 'pi pi-book', rota: '/mestre/jogos', exata: true }];
@@ -120,7 +132,7 @@ export class SidebarComponent {
     return [
       { label: 'Minhas fichas', icon: 'pi pi-id-card', rota: '/jogador/fichas' },
       { label: 'Jogos', icon: 'pi pi-search', rota: '/jogador/jogos' },
-      { label: 'Habilidades', icon: 'pi pi-bolt', rota: '/jogador/habilidades' },
+      { label: 'Habilidades', icon: 'pi pi-bolt', rota: '/jogador/habilidades', parte: 'HABILIDADES' },
     ];
   }
 }

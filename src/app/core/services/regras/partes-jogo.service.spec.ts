@@ -1,0 +1,119 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { AuthService } from '@services/auth.service';
+import { CurrentGameService } from '@core/services/current-game.service';
+import { PartesJogoService } from './partes-jogo.service';
+
+const URL = '/api/v1/jogos/1/regras';
+
+describe('PartesJogoService', () => {
+  const usuario = signal<{ id: number } | null>({ id: 3 });
+  const saiu = signal(false);
+  const jogoAtual = signal<number | null>(1);
+  let http: HttpTestingController;
+
+  function servico(): PartesJogoService {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: { currentUser: usuario, saiu } },
+        { provide: CurrentGameService, useValue: { currentGameId: jogoAtual } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    return TestBed.inject(PartesJogoService);
+  }
+
+  const ler = (partes: PartesJogoService, corpo: object, jogoId = 1) => {
+    partes.carregar(jogoId).subscribe({ error: () => undefined });
+    http.expectOne(`/api/v1/jogos/${jogoId}/regras`).flush(corpo);
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    usuario.set({ id: 3 });
+    saiu.set(false);
+    jogoAtual.set(1);
+  });
+
+  afterEach(() => http.verify());
+
+  it('sem resposta, e com chave ausente, a parte está ligada', () => {
+    const partes = servico();
+    expect(partes.ligada('ESSENCIA')).toBe(true);
+    ler(partes, { partes: { AMEACA: false } });
+    expect(partes.ligada('AMEACA')).toBe(false);
+    expect(partes.ligada('ESSENCIA')).toBe(true);
+    expect(partes.danoMembroAfetaVidaTotal()).toBe(true);
+  });
+
+  it('erro na leitura deixa a última lida; 404 volta tudo a ligado', () => {
+    const partes = servico();
+    ler(partes, { partes: { ESSENCIA: false } });
+
+    partes.carregar(1).subscribe({ error: () => undefined });
+    http.expectOne(URL).flush({}, { status: 500, statusText: 'x' });
+    expect(partes.ligada('ESSENCIA')).toBe(false);
+
+    partes.carregar(1).subscribe({ error: () => undefined });
+    http.expectOne(URL).flush({}, { status: 404, statusText: 'x' });
+    expect(partes.ligada('ESSENCIA')).toBe(true);
+  });
+
+  it('erro na primeira leitura: tudo ligado', () => {
+    const partes = servico();
+    partes.carregar(1).subscribe({ error: () => undefined });
+    http.expectOne(URL).error(new ProgressEvent('error'));
+    expect(partes.ligada('APTIDOES')).toBe(true);
+  });
+
+  it('guarda no aparelho e relê ao abrir de novo', () => {
+    ler(servico(), { usaDanoPorMembro: false, danoMembroAfetaVidaTotal: false, partes: {} });
+
+    const depois = servico();
+    expect(depois.ligada('DANO_MEMBRO', 1)).toBe(false);
+    expect(depois.danoMembroAfetaVidaTotal(1)).toBe(false);
+  });
+
+  it('cada jogo tem as suas; sem jogoId vale o jogo atual', () => {
+    const partes = servico();
+    ler(partes, { partes: { PROSPECCAO: false } }, 2);
+    expect(partes.ligada('PROSPECCAO')).toBe(true);
+    expect(partes.ligada('PROSPECCAO', 2)).toBe(false);
+    jogoAtual.set(2);
+    expect(partes.ligada('PROSPECCAO')).toBe(false);
+  });
+
+  it('troca de usuário apaga o guardado', () => {
+    const partes = servico();
+    ler(partes, { partes: { ESSENCIA: false } });
+    TestBed.tick();
+
+    usuario.set({ id: 4 });
+    TestBed.tick();
+
+    expect(partes.ligada('ESSENCIA')).toBe(true);
+    expect(localStorage.getItem('regras:1')).toBeNull();
+  });
+
+  it('saída apaga o guardado; sessão vencida não', () => {
+    const partes = servico();
+    ler(partes, { partes: { ESSENCIA: false } });
+    TestBed.tick();
+
+    usuario.set(null);
+    TestBed.tick();
+    expect(partes.ligada('ESSENCIA')).toBe(false);
+
+    saiu.set(true);
+    TestBed.tick();
+    expect(partes.ligada('ESSENCIA')).toBe(true);
+    expect(localStorage.getItem('regras:1')).toBeNull();
+  });
+});

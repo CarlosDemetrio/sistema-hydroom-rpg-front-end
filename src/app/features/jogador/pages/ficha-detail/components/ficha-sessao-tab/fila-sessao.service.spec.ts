@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AcaoSessao, FichaEstadoCombate, ResultadoAcaoSessao } from '@core/models/ficha.model';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { FilaFicha, FilaSessaoService } from './fila-sessao.service';
@@ -106,7 +107,7 @@ describe('FilaSessaoService', () => {
     .filter((k) => k.startsWith('sessao:3:7:acao:'));
 
   function aba(): FilaFicha {
-    return new FilaFicha(7, 3, TestBed.inject(HttpClient), () => 3, vi.fn());
+    return new FilaFicha(7, 3, TestBed.inject(HttpClient), () => 3, vi.fn(), TestBed.inject(PartesJogoService));
   }
 
   beforeEach(() => {
@@ -804,7 +805,7 @@ describe('FilaSessaoService', () => {
   });
 
   it('(A1) conta trocada quando a leitura velha seria refeita: larga o restaurar', () => {
-    const a = new FilaFicha(7, 3, TestBed.inject(HttpClient), () => usuario()!.id, vi.fn());
+    const a = new FilaFicha(7, 3, TestBed.inject(HttpClient), () => usuario()!.id, vi.fn(), TestBed.inject(PartesJogoService));
     a.ler();
     ler(estado());
     a.ler();
