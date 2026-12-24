@@ -392,4 +392,15 @@ describe('FichasApiService', () => {
       req.flush(fichaResumoStub);
     });
   });
+
+  describe('concederXp', () => {
+    it('envia a quantidade no campo xp, como o back exige', () => {
+      service.concederXp(1, 300).subscribe();
+
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/1/xp`);
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toEqual({ xp: 300 });
+      req.flush(fichaResumoStub);
+    });
+  });
 });

@@ -183,8 +183,8 @@ export class FichasApiService {
    * Concede XP a uma ficha (Mestre only).
    * A quantidade informada é somada ao XP atual pelo backend.
    */
-  concederXp(fichaId: number, quantidade: number): Observable<Ficha> {
-    return this.http.put<Ficha>(`${this.baseUrl}/fichas/${fichaId}/xp`, { quantidade });
+  concederXp(fichaId: number, quantidade: number): Observable<FichaResumo> {
+    return this.http.put<FichaResumo>(`${this.baseUrl}/fichas/${fichaId}/xp`, { xp: quantidade });
   }
 
   /**
