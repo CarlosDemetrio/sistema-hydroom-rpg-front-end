@@ -4,12 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { NavigationEnd, NavigationSkipped, Router, RouterOutlet } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { ButtonProps } from 'primeng/types/button';
-import { DrawerModule } from 'primeng/drawer';
 import { SelectModule } from 'primeng/select';
 import { EMPTY, filter, fromEvent } from 'rxjs';
 import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ConfigSidebarComponent } from './config-sidebar.component';
+import { GAVETA } from '@shared/gaveta/gaveta';
 
 /**
  * Layout das configurações do jogo: saída para o jogo, seletor e menu das telas.
@@ -19,7 +19,7 @@ import { ConfigSidebarComponent } from './config-sidebar.component';
   selector: 'app-config-layout',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, FormsModule, SelectModule, ButtonModule, DrawerModule, ConfigSidebarComponent],
+  imports: [RouterOutlet, FormsModule, SelectModule, ButtonModule, GAVETA, ConfigSidebarComponent],
   template: `
     <div class="flex flex-column surface-ground" style="min-height: 100dvh">
       <header class="surface-card border-bottom-1 surface-border flex align-items-center gap-2 px-3 py-2">

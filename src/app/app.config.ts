@@ -3,7 +3,6 @@ import { registerLocaleData } from '@angular/common';
 import localePt from '@angular/common/locales/pt';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { provideAnimations } from '@angular/platform-browser/animations';
 import { providePrimeNG } from 'primeng/config';
 import { Translation } from 'primeng/api';
 import { CustomPreset } from './theme/custom-preset';
@@ -12,6 +11,7 @@ import { routes } from './app.routes';
 import { authInterceptor } from './interceptors/auth.interceptor';
 import { loadingInterceptor } from './interceptors/loading.interceptor';
 import { errorInterceptor } from './interceptors/error.interceptor';
+import { reordenacaoInterceptor } from './shared/components/base-config/reordenacao.interceptor';
 import { MessageService } from 'primeng/api';
 
 // Sem estes dados, qualquer pipe que peça pt-BR lança erro e derruba a tela.
@@ -159,10 +159,10 @@ export const appConfig: ApplicationConfig = {
       withInterceptors([
         loadingInterceptor,  // Loading automático
         errorInterceptor,    // Error handling automático
-        authInterceptor      // Auth (já existente)
+        authInterceptor,     // Auth (já existente)
+        reordenacaoInterceptor // Só observa: ordem recusada pelo servidor
       ])
     ),
-    provideAnimations(),
     providePrimeNG({
       theme: {
         preset: CustomPreset,
