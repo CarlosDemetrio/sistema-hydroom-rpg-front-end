@@ -778,4 +778,32 @@ describe('Casca da criação de personagem', () => {
       expect(historico.path()).toContain('fichaId=7');
     });
   });
+
+  describe('menu de passos (celular)', () => {
+    const livres = (c: FichaWizardComponent) => c.menuDePassos().map((i) => !i.disabled);
+
+    it('lista os cinco passos e só leva aos já feitos', () => {
+      const { c } = montar({ id: '7' });
+      c.irPara(4);
+      c.irPara(2);
+
+      expect(c.menuDePassos().map((i) => i.label)).toEqual([
+        '1. Quem é', '2. Atributos', '3. Aptidões', '4. Vantagens', '5. Revisão',
+      ]);
+      // O 2 é o atual; o 4 e o 5 ainda não foram feitos
+      expect(livres(c)).toEqual([true, false, true, false, false]);
+
+      c.menuDePassos()[0].command!({});
+      expect(c.passo()).toBe(1);
+    });
+
+    it('com compra em andamento, nenhum passo responde', () => {
+      const { c } = montar({ id: '7' });
+      c.irPara(4);
+
+      c.comprando.set(true);
+
+      expect(livres(c)).toEqual([false, false, false, false, false]);
+    });
+  });
 });

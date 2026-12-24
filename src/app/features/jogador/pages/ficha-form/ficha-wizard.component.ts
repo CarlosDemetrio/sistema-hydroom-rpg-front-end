@@ -15,8 +15,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, Observable, of, Subject } from 'rxjs';
 import { catchError, debounceTime, map, switchMap } from 'rxjs/operators';
-import { ButtonModule } from 'primeng/button';
+import { ButtonDirective, ButtonIcon, ButtonLabel, ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
+import { MenuItem } from 'primeng/api';
+import { MenuModule } from 'primeng/menu';
+import { ProgressBarModule } from 'primeng/progressbar';
 import { DialogModule } from 'primeng/dialog';
 import { DrawerModule } from 'primeng/drawer';
 import { MessageModule } from 'primeng/message';
@@ -158,13 +161,18 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
   host: { '(window:beforeunload)': 'aoFechar($event)' },
   imports: [
     NgTemplateOutlet,
+    ButtonDirective,
+    ButtonIcon,
+    ButtonLabel,
     ButtonModule,
     CardModule,
     DialogModule,
     DrawerModule,
     EmptyStateComponent,
     FaixaComponent,
+    MenuModule,
     MessageModule,
+    ProgressBarModule,
     SkeletonModule,
     StepperModule,
     ResumoAoVivoComponent,
@@ -227,16 +235,6 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
       position: sticky;
       top: 7px;
     }
-
-    .rotulo {
-      display: none;
-    }
-
-    @media (min-width: 768px) {
-      .rotulo {
-        display: inline;
-      }
-    }
   `,
   template: `
     <app-faixa>
@@ -244,9 +242,6 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
         <h1>{{ titulo() }}</h1>
         <p class="resumo">
           {{ currentGame()?.nome }}
-          @if (tela.celular()) {
-            · Passo {{ passo() }} de 5
-          }
         </p>
       </div>
       @if (!tela.celular()) {
@@ -284,34 +279,58 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
       } @else if (carregandoFicha()) {
         <ng-container [ngTemplateOutlet]="esqueleto" />
       } @else {
-        <p-stepper #stepper [value]="passo()" [linear]="false" (valueChange)="tocarNoPasso($event, stepper)">
-          <p-step-list>
-            @for (p of passos(); track p.numero) {
-              <p-step [value]="p.numero" [disabled]="!p.liberado">
-                <ng-template #content let-activateCallback="activateCallback">
-                  <button
-                    type="button"
-                    class="passo"
-                    [class.ativo]="p.numero === passo()"
-                    [disabled]="!p.liberado || ocupado() || comprando()"
-                    [attr.aria-current]="p.numero === passo() ? 'step' : null"
-                    [attr.aria-label]="p.numero + '. ' + p.nome + (p.feito ? ' (feito)' : '')"
-                    (click)="activateCallback()"
-                  >
-                    <span class="bola" aria-hidden="true">
-                      @if (p.feito && p.numero !== passo()) {
-                        <i class="pi pi-check"></i>
-                      } @else {
-                        {{ p.numero }}
-                      }
-                    </span>
-                    <span class="rotulo">{{ p.nome }}</span>
-                  </button>
-                </ng-template>
-              </p-step>
-            }
-          </p-step-list>
-        </p-stepper>
+        @if (tela.celular()) {
+          <div class="flex align-items-center gap-3 mb-2">
+            <button
+              pButton
+              type="button"
+              [text]="true"
+              aria-haspopup="menu"
+              style="min-height: 44px"
+              (click)="menu.toggle($event)"
+            >
+              <span pButtonLabel>Passo {{ passo() }} de 5: {{ nomeDoPasso() }}</span>
+              <i pButtonIcon class="pi pi-chevron-down" aria-hidden="true"></i>
+            </button>
+            <p-progressbar
+              class="flex-1"
+              [value]="passo() * 20"
+              [showValue]="false"
+              [style]="{ height: '6px' }"
+              aria-hidden="true"
+            />
+            <p-menu #menu [popup]="true" appendTo="body" [model]="menuDePassos()" />
+          </div>
+        } @else {
+          <p-stepper #stepper [value]="passo()" [linear]="false" (valueChange)="tocarNoPasso($event, stepper)">
+            <p-step-list>
+              @for (p of passos(); track p.numero) {
+                <p-step [value]="p.numero" [disabled]="!p.liberado">
+                  <ng-template #content let-activateCallback="activateCallback">
+                    <button
+                      type="button"
+                      class="passo"
+                      [class.ativo]="p.numero === passo()"
+                      [disabled]="!p.liberado || ocupado() || comprando()"
+                      [attr.aria-current]="p.numero === passo() ? 'step' : null"
+                      [attr.aria-label]="p.numero + '. ' + p.nome + (p.feito ? ' (feito)' : '')"
+                      (click)="activateCallback()"
+                    >
+                      <span class="bola" aria-hidden="true">
+                        @if (p.feito && p.numero !== passo()) {
+                          <i class="pi pi-check"></i>
+                        } @else {
+                          {{ p.numero }}
+                        }
+                      </span>
+                      <span class="rotulo">{{ p.nome }}</span>
+                    </button>
+                  </ng-template>
+                </p-step>
+              }
+            </p-step-list>
+          </p-stepper>
+        }
 
         <div class="grid m-0">
           <div class="col-12 px-0" [class.lg:col-8]="comResumo()" [class.lg:pr-3]="comResumo()">
@@ -762,6 +781,19 @@ export class FichaWizardComponent implements OnInit {
       nome,
       liberado: i === 0 || liberado,
       feito: liberado && i + 1 < this.maiorVisto(),
+    }));
+  });
+
+  protected readonly nomeDoPasso = computed(() => NOMES[this.passo() - 1]);
+
+  /** No celular o menu troca as bolinhas: vai só a passo já feito, com as mesmas travas */
+  readonly menuDePassos = computed<MenuItem[]>(() => {
+    const travado = this.ocupado() || this.comprando();
+    return this.passos().map((p) => ({
+      label: `${p.numero}. ${p.nome}`,
+      icon: p.numero === this.passo() ? 'pi pi-map-marker' : p.feito ? 'pi pi-check' : 'pi pi-circle',
+      disabled: travado || p.numero === this.passo() || !p.liberado || !p.feito,
+      command: () => this.irPara(p.numero),
     }));
   });
 
