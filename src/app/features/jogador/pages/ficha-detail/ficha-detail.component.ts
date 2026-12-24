@@ -125,6 +125,14 @@ const SECOES_DO_DIARIO = [
             [message]="aguardandoMestre() ? 'Aguardando o Mestre' : 'Você não participa mais deste jogo'"
             [description]="textoDeQuemSaiu()"
             actionLabel="Meus jogos" (action)="irParaMeusJogos()" />
+          @if (textoPerdido(); as texto) {
+            <section class="flex flex-column gap-2 mx-auto" style="max-width: 38rem" aria-labelledby="texto-perdido">
+              <h2 id="texto-perdido" class="text-xl font-semibold m-0">Este texto não foi salvo</h2>
+              <p class="m-0" style="white-space: pre-wrap; overflow-wrap: anywhere">{{ texto }}</p>
+              <p-button label="Copiar" icon="pi pi-copy" severity="secondary" [outlined]="true"
+                [style]="{ minHeight: '44px' }" [fluid]="true" (onClick)="copiarTextoPerdido()" />
+            </section>
+          }
         } @else if (falha === 'sem-acesso') {
           <app-empty-state icon="pi pi-lock" message="Ficha indisponível"
             description="Esta ficha não existe ou você não tem acesso."
@@ -593,6 +601,8 @@ export class FichaDetailComponent implements OnInit {
   protected loadingAptidoes = signal(false);
   protected erro = signal<'sem-acesso' | 'falha' | 'saiu' | null>(null);
   protected aguardandoMestre = signal(false);
+  /** O que estava no editor do Diário quando o acesso caiu */
+  protected textoPerdido = signal<string | null>(null);
   /** A fila da ficha de quem saiu: o que ficou sem salvar não some junto com a tela */
   private filaDeQuemSaiu = signal<FilaFicha | null>(null);
   protected textoDeQuemSaiu = computed(() => {
@@ -798,6 +808,8 @@ export class FichaDetailComponent implements OnInit {
     const fila = this.filas.abrir(id);
     const jogoId = this.ficha()?.jogoId ?? fila.ficha()?.jogoId;
     this.filaDeQuemSaiu.set(fila);
+    // Antes de limpar: o editor vai junto com a tela
+    this.textoPerdido.set(this.diario()?.textoNaoSalvo() ?? null);
     this.limpar();
     this.loading.set(false);
     this.erro.set('saiu');
@@ -812,6 +824,14 @@ export class FichaDetailComponent implements OnInit {
     });
   }
 
+  protected copiarTextoPerdido(): void {
+    const falhou = () => this.toastService.error('Não foi possível copiar. Selecione o texto e copie.');
+    // Sem HTTPS o navegador não oferece a área de transferência
+    if (!navigator.clipboard) return falhou();
+    navigator.clipboard.writeText(this.textoPerdido() ?? '')
+      .then(() => this.toastService.success('Texto copiado.'), falhou);
+  }
+
   protected irParaMeusJogos(): void {
     this.router.navigate(['/jogador/jogos']);
   }
@@ -820,6 +840,7 @@ export class FichaDetailComponent implements OnInit {
     this.loading.set(true);
     this.erro.set(null);
     this.aguardandoMestre.set(false);
+    this.textoPerdido.set(null);
     this.fichaBusinessService.loadFichaCompleta(id).subscribe({
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;

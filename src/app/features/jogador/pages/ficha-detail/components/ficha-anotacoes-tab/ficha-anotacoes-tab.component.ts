@@ -699,6 +699,14 @@ export class FichaAnotacoesTabComponent {
     );
   }
 
+  /** O que está no editor e ainda não foi salvo, em texto corrido, para a pessoa poder levar */
+  textoNaoSalvo(): string | null {
+    if (!this.temTextoNaoSalvo()) return null;
+    const html = this.dialogConteudo().replace(/<\/(p|li|h2|blockquote)>|<br\s*\/?>/g, '$&\n');
+    const corpo = new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';
+    return [this.dialogTitulo().trim(), corpo.trim()].filter(Boolean).join('\n\n') || null;
+  }
+
   protected avisarAoSair(evento: Event): void {
     if (this.temTextoNaoSalvo()) evento.preventDefault();
   }

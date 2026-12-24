@@ -137,6 +137,21 @@ describe('FichaDetailComponent', () => {
       expect(t.router.navigate).toHaveBeenLastCalledWith(['/jogador/jogos']);
     });
 
+    it('texto do Diário em edição fica na tela de quem saiu, para copiar', async () => {
+      const escrever = vi.fn(() => Promise.resolve());
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: escrever } });
+      const t = montar({ aba: 'diario' });
+      t.tela['diario'] = () => ({ textoNaoSalvo: () => 'Pista\n\nA chave está no poço' });
+      t.api.sondarFicha.mockReturnValue(saiu());
+      negar();
+      expect(t.tela['textoPerdido']()).toBe('Pista\n\nA chave está no poço');
+      t.tela['copiarTextoPerdido']();
+      await Promise.resolve();
+      expect(escrever).toHaveBeenCalledWith('Pista\n\nA chave está no poço');
+      expect(t.toast.success).toHaveBeenCalledWith('Texto copiado.');
+      vi.unstubAllGlobals();
+    });
+
     it('pendente lê que está aguardando o Mestre', () => {
       const t = montar();
       t.api.sondarFicha.mockReturnValue(saiu());
