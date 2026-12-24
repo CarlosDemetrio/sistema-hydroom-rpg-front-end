@@ -139,7 +139,7 @@ import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog
         }
         @if (store.sobrecarregado()) {
           <p-message severity="warn" icon="pi pi-exclamation-triangle">
-            Você está carregando mais que o limite.
+            {{ ehDono() ? 'Você está carregando mais que o limite.' : 'Carregando mais que o limite.' }}
           </p-message>
         }
       </section>
@@ -268,6 +268,8 @@ export class FichaEquipamentosTabComponent implements OnInit {
   jogoId = input.required<number>();
   podeEditar = input.required<boolean>();
   isMestre = input.required<boolean>();
+  /** false quando quem vê não é o dono: o aviso fala da ficha, não de quem lê */
+  ehDono = input(true);
   /** Falso quando a aba está escondida: o conteúdo continua no DOM e não pode deixar a barra */
   ativa = input(true);
 

@@ -3,6 +3,7 @@
  *
  * NOTA JIT: o Vitest não enxerga input()/output()/model(); os decoradores abaixo os ligam.
  */
+import { ChangeDetectorRef } from '@angular/core';
 import '@shared/ajuda/ajuda.testing';
 import { ɵSIGNAL as SIGNAL_SYM, Input, Output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -166,6 +167,17 @@ describe('FichaEquipamentosTabComponent', () => {
     api.listarInventario.mockReturnValue(of(inventario({ pesoTotal: 31, sobrecarregado: true })));
     const t = await montar();
     expect(textoDe(t.raiz)).toContain('Você está carregando mais que o limite.');
+    expect(textoDe(t.raiz)).not.toContain('Perto do limite');
+  });
+
+  it('para quem não é o dono o aviso de peso fala da ficha', async () => {
+    api.listarInventario.mockReturnValue(of(inventario({ pesoTotal: 31, sobrecarregado: true })));
+    const t = await montar();
+    definir(t.fixture.componentInstance, 'ehDono', false);
+    t.fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    t.fixture.detectChanges();
+    expect(textoDe(t.raiz)).toContain('Carregando mais que o limite.');
+    expect(textoDe(t.raiz)).not.toContain('Você está');
     expect(textoDe(t.raiz)).not.toContain('Perto do limite');
   });
 

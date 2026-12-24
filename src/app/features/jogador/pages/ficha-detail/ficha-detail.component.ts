@@ -282,6 +282,7 @@ const SECOES_DO_DIARIO = [
                             [jogoId]="ficha()!.jogoId"
                             [podeEditar]="podeEditar()"
                             [isMestre]="isMestre()"
+                            [ehDono]="ficha()!.jogadorId === userIdNumber()"
                             [ativa]="abaAtiva() === 'mochila'"
                             (inventarioAlterado)="relerResumo()"
                           />
