@@ -3,6 +3,7 @@ import { authGuard } from './guards/auth.guard';
 import { adminGuard } from './guards/admin.guard';
 import { roleGuard } from './guards/role.guard';
 import { currentGameGuard } from './guards/current-game.guard';
+import { parteGuard } from './guards/parte.guard';
 import { LoginComponent } from './pages/login/login.component';
 import { DashboardComponent } from './pages/dashboard/dashboard.component';
 import { ProfileComponent } from './pages/profile/profile.component';
@@ -21,11 +22,17 @@ export const CONFIG_ROUTES: Routes = [
     pathMatch: 'full'
   },
   {
+    path: 'regras',
+    loadComponent: () => import('./features/mestre/pages/config/configs/regras-config/regras-config.component').then(m => m.RegrasConfigComponent)
+  },
+  {
     path: 'atributos',
     loadComponent: () => import('./features/mestre/pages/config/configs/atributos-config/atributos-config.component').then(m => m.AtributosConfigComponent)
   },
   {
     path: 'aptidoes',
+    canActivate: [parteGuard],
+    data: { parte: 'APTIDOES' },
     loadComponent: () => import('./features/mestre/pages/config/configs/aptidoes-config/aptidoes-config.component').then(m => m.AptidoesConfigComponent)
   },
   {
@@ -42,6 +49,8 @@ export const CONFIG_ROUTES: Routes = [
   },
   {
     path: 'tipos-aptidao',
+    canActivate: [parteGuard],
+    data: { parte: 'APTIDOES' },
     loadComponent: () => import('./features/mestre/pages/config/configs/tipos-aptidao-config/tipos-aptidao-config.component').then(m => m.TiposAptidaoConfigComponent)
   },
   {
@@ -58,6 +67,8 @@ export const CONFIG_ROUTES: Routes = [
   },
   {
     path: 'prospeccao',
+    canActivate: [parteGuard],
+    data: { parte: 'PROSPECCAO' },
     loadComponent: () => import('./features/mestre/pages/config/configs/prospeccao-config/prospeccao-config.component').then(m => m.ProspeccaoConfigComponent)
   },
   {
@@ -74,6 +85,8 @@ export const CONFIG_ROUTES: Routes = [
   },
   {
     path: 'membros-corpo',
+    canActivate: [parteGuard],
+    data: { parte: 'DANO_MEMBRO' },
     loadComponent: () => import('./features/mestre/pages/config/configs/membros-corpo-config/membros-corpo-config.component').then(m => m.MembrosCorpoConfigComponent)
   },
   {
@@ -94,6 +107,8 @@ export const CONFIG_ROUTES: Routes = [
   },
   {
     path: 'habilidades',
+    canActivate: [parteGuard],
+    data: { parte: 'HABILIDADES' },
     loadComponent: () => import('./features/mestre/pages/config/configs/habilidades-config/habilidades-config.component').then(m => m.HabilidadesConfigComponent)
   }
 ];
@@ -180,6 +195,8 @@ export const routes: Routes = [
           },
           {
             path: 'prospeccao-pendentes',
+            canActivate: [parteGuard],
+            data: { parte: 'PROSPECCAO' },
             loadComponent: () => import('./features/mestre/pages/prospeccao-pendentes/prospeccao-pendentes.component').then(m => m.ProspeccaoPendentesComponent)
           },
           {
@@ -234,6 +251,8 @@ export const routes: Routes = [
           },
           {
             path: 'habilidades',
+            canActivate: [parteGuard],
+            data: { parte: 'HABILIDADES' },
             loadComponent: () => import('./features/jogador/pages/habilidades/jogador-habilidades.component').then(m => m.JogadorHabilidadesComponent)
           }
         ]
