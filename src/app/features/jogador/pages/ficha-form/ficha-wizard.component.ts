@@ -1745,6 +1745,8 @@ export class FichaWizardComponent implements OnInit {
         switchMap((ficha) => {
           // A ficha passou a existir: a entrada "sem ficha" não vale mais
           apagarRascunho(this.estaTela());
+          // O que o servidor já tem: a descrição só vai no pedido seguinte, que pode falhar
+          this.passo1Salvo = JSON.stringify({ ...enviado, descricao: '' });
           this.fichaId.set(ficha.id);
           this.nivelFicha.set(ficha.nivel ?? 1);
           // Recarregar daqui em diante não abre um formulário em branco

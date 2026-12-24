@@ -228,6 +228,20 @@ describe('Casca da criação de personagem', () => {
       expect(remontar().c.formPasso1().nome).toBe('');
     });
 
+    it('criar com descrição e a gravação dela falhar não perde o texto', () => {
+      const updateFicha = vi.fn(() => throwError(() => ({ status: 500 })));
+      const { c } = montar({ api: { updateFicha } });
+      c.formPasso1.set({ ...preenchido, descricao: 'Uma história' });
+      TestBed.tick();
+      c.avancar();
+      TestBed.tick();
+      expect(updateFicha).toHaveBeenCalled();
+
+      const depois = remontar({ id: '7', ficha: { descricao: null } });
+
+      expect(depois.c.formPasso1().descricao).toBe('Uma história');
+    });
+
     it('sair sem salvar apaga', () => {
       const { c } = montar();
       digitar(c);
