@@ -7,7 +7,15 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { AbstractControl, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  FormBuilder,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidationErrors,
+  Validators,
+} from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { Observable, catchError, forkJoin, map, of } from 'rxjs';
@@ -48,6 +56,13 @@ interface Pendencia {
 
 interface ErroApi {
   error?: { message?: string; errors?: Record<string, string> | null };
+}
+
+/** Conta o que sobra depois de tirar os espaços, que é o que vai para o servidor */
+function nomePreenchido({ value }: AbstractControl): ValidationErrors | null {
+  const nome = String(value ?? '').trim();
+  if (!nome) return { required: true };
+  return nome.length < 2 ? { minlength: true } : null;
 }
 
 const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'presencaId'] as const;
@@ -406,7 +421,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
         </div>
 
         <p-fieldset
-          legend="Mais detalhes"
+          legend="Mais detalhes: gênero, índole, presença, descrição e visibilidade"
           [toggleable]="true"
           [collapsed]="detalhesRecolhidos()"
           (collapsedChange)="detalhesRecolhidos.set($event)"
@@ -528,7 +543,7 @@ export class NpcsComponent implements OnInit {
   currentGameName = computed(() => this.currentGameService.currentGame()?.nome ?? null);
 
   form: FormGroup<Record<string, AbstractControl>> = this.fb.group<Record<string, AbstractControl>>({
-    nome: new FormControl('', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]),
+    nome: new FormControl('', [nomePreenchido, Validators.maxLength(100)]),
     dificuldadeId: new FormControl(null),
     racaId: new FormControl(null),
     classeId: new FormControl(null),

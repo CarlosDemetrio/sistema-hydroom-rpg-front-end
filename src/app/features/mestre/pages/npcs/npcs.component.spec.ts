@@ -1009,4 +1009,26 @@ describe('NpcsComponent', () => {
       expect(navigate).toHaveBeenCalledWith(['/mestre/config/racas']);
     });
   });
+
+  describe('nome e "Mais detalhes"', () => {
+    it('nome só com espaços não passa', async () => {
+      const { fixture, fichaService } = await renderNpcsComponent();
+      const comp = fixture.componentInstance;
+      comp.abrirDrawer();
+      comp.form.controls['nome'].setValue('   ');
+
+      comp.salvar();
+
+      expect(comp.form.controls['nome'].errors).toEqual({ required: true });
+      expect(fichaService.criarNpc).not.toHaveBeenCalled();
+    });
+
+    it('o título de "Mais detalhes" diz o que há dentro', async () => {
+      const { fixture } = await renderNpcsComponent();
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fixture.detectChanges();
+
+      expect(screen.getByText('Mais detalhes: gênero, índole, presença, descrição e visibilidade')).toBeTruthy();
+    });
+  });
 });
