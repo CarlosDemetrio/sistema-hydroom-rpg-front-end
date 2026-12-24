@@ -391,7 +391,7 @@ export const AJUDA = {
   },
   'painel.dano': {
     titulo: 'Dano e cura',
-    texto: 'Altera a vida ou a essência atual, sem abrir a ficha.',
+    texto: 'Altera a vida{essencia| ou a essência} atual, sem abrir a ficha.',
     exemplo: '14 de vida com 5 de dano fica 9.',
   },
   'jogador.jogos': {

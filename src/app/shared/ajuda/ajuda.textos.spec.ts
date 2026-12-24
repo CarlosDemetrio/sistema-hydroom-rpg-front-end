@@ -149,6 +149,7 @@ describe('AJUDA', () => {
     const casos = [
       ['ficha.pontos', { pontos: '3 de atributo e 2 de vantagem' }],
       ['subirNivel.tela', { maximos: 'vida', pontos: '3 de atributo, 2 de vantagem' }],
+      ['painel.dano', { essencia: ' ' }],
       ['config.classe.pontos', { aptidao: ' ' }],
       ['config.raca.pontos', { aptidao: ' ' }],
       ['config.vantagem.tipoEfeito', { alvos: 'atributo, bônus, vida ou o dado' }],
