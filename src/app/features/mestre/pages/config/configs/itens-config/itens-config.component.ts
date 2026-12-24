@@ -12,7 +12,6 @@ import { ConfirmationService } from 'primeng/api';
 import { RouterLink } from '@angular/router';
 import { Subscription, forkJoin, tap } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -81,7 +80,6 @@ interface SelectOption {
     ReactiveFormsModule,
     BarraAcoesComponent,
     ButtonModule,
-    CardModule,
     CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
@@ -122,16 +120,7 @@ interface SelectOption {
   `,
   ],
   template: `
-    <p-card class="card-rpg card-rpg--accented">
 
-      @if (hasGame()) {
-        <div class="surface-100 flex align-items-center gap-2 mb-3 p-2 border-round">
-          <i class="pi pi-book text-primary text-sm"></i>
-          <span class="text-sm font-semibold text-primary">
-            Configurando: {{ currentGameName() }}
-          </span>
-        </div>
-      }
 
       @if (!hasGame()) {
         <div class="surface-100 flex align-items-center gap-3 p-4 border-round mb-4">
@@ -340,7 +329,6 @@ interface SelectOption {
         </p-table>
       }
 
-    </p-card>
 
     @if (tela.celular() && hasGame() && !carga.erro()) {
       <app-barra-acoes [principal]="acaoNovo" [mais]="maisAcoes()" />
@@ -590,7 +578,7 @@ interface SelectOption {
           <p-tabpanel value="efeitos">
             <div class="flex flex-column gap-3 p-2">
               <div class="flex align-items-center gap-1">
-                <div class="rpg-section-title">Efeitos do Item</div>
+                <div class="text-xl font-semibold">Efeitos do Item</div>
                 <app-ajuda chave="config.item.efeitos" />
               </div>
 
@@ -752,7 +740,7 @@ interface SelectOption {
           <!-- Aba 3: Requisitos -->
           <p-tabpanel value="requisitos">
             <div class="flex flex-column gap-3 p-2">
-              <div class="rpg-section-title">Requisitos do Item</div>
+              <div class="text-xl font-semibold">Requisitos do Item</div>
 
               @if (requisitos().length) {
                 <div class="flex flex-column gap-2">

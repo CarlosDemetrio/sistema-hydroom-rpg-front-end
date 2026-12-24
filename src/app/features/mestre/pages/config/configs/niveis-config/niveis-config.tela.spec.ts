@@ -1,6 +1,6 @@
 import { NiveisConfigComponent } from './niveis-config.component';
 import { NivelConfigService } from '@core/services/business/config';
-import { botao, montarTela, texto } from '@shared/components/config-dialogo/tela.spec-helper';
+import { montarTela, texto, principal } from '@shared/components/config-dialogo/tela.spec-helper';
 
 const nivel = {
   id: 1, jogoId: 10, nivel: 2, xpNecessaria: 3000, pontosAtributo: 3, pontosAptidao: 1,
@@ -25,7 +25,7 @@ describe('Tela de Níveis', () => {
     await abrir();
 
     comp.form.get('xpNecessaria').setValue(null);
-    botao('Salvar')!.click();
+    principal()!.click();
     await atualizar();
 
     expect(document.getElementById('xpNecessaria-erro')?.textContent).toContain('Informe');

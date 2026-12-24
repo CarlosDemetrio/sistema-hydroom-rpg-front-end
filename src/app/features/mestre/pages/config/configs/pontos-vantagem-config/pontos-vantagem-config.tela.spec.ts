@@ -22,6 +22,6 @@ describe('Tela de Pontos de vantagem', () => {
     const { abrir } = await montar();
     await abrir();
 
-    expect(document.querySelector('.p-dialog-footer')?.textContent).toContain('Salvar');
+    expect(document.querySelector('.p-dialog-footer')?.textContent).toContain('Criar ');
   });
 });
