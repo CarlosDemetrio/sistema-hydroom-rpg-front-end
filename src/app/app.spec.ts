@@ -26,6 +26,13 @@ describe('App — aviso (toast)', () => {
     return fixture.debugElement.query(By.directive(Toast));
   }
 
+  it('renderiza a área das rotas', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('router-outlet')).toBeTruthy();
+  });
+
   it('abre no canto superior direito', () => {
     expect((criarToast().componentInstance as Toast).position).toBe('top-right');
   });
