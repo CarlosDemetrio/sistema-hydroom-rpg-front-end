@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './guards/auth.guard';
+import { adminGuard } from './guards/admin.guard';
 import { roleGuard } from './guards/role.guard';
 import { currentGameGuard } from './guards/current-game.guard';
 import { LoginComponent } from './pages/login/login.component';
@@ -10,6 +11,93 @@ import { UnauthorizedComponent } from './pages/unauthorized/unauthorized.compone
 import { OAuthCallbackComponent } from './pages/oauth-callback/oauth-callback.component';
 import { MainLayoutComponent } from './shared/layout/main-layout.component';
 import { MestreLayoutComponent } from './features/mestre/mestre-layout.component';
+import { AdminLayoutComponent } from './shared/layout/admin-layout.component';
+
+/** Rotas filhas do ConfigLayoutComponent — reutilizadas na entrada raiz independente */
+export const CONFIG_ROUTES: Routes = [
+  {
+    path: '',
+    redirectTo: 'atributos',
+    pathMatch: 'full'
+  },
+  {
+    path: 'atributos',
+    loadComponent: () => import('./features/mestre/pages/config/configs/atributos-config/atributos-config.component').then(m => m.AtributosConfigComponent)
+  },
+  {
+    path: 'aptidoes',
+    loadComponent: () => import('./features/mestre/pages/config/configs/aptidoes-config/aptidoes-config.component').then(m => m.AptidoesConfigComponent)
+  },
+  {
+    path: 'niveis',
+    loadComponent: () => import('./features/mestre/pages/config/configs/niveis-config/niveis-config.component').then(m => m.NiveisConfigComponent)
+  },
+  {
+    path: 'pontos-vantagem',
+    loadComponent: () => import('./features/mestre/pages/config/configs/pontos-vantagem-config/pontos-vantagem-config.component').then(m => m.PontosVantagemConfigComponent)
+  },
+  {
+    path: 'categorias-vantagem',
+    loadComponent: () => import('./features/mestre/pages/config/configs/categorias-vantagem-config/categorias-vantagem-config.component').then(m => m.CategoriaVantagemConfigComponent)
+  },
+  {
+    path: 'tipos-aptidao',
+    loadComponent: () => import('./features/mestre/pages/config/configs/tipos-aptidao-config/tipos-aptidao-config.component').then(m => m.TiposAptidaoConfigComponent)
+  },
+  {
+    path: 'classes',
+    loadComponent: () => import('./features/mestre/pages/config/configs/classes-config/classes-config.component').then(m => m.ClassesConfigComponent)
+  },
+  {
+    path: 'vantagens',
+    loadComponent: () => import('./features/mestre/pages/config/configs/vantagens-config/vantagens-config.component').then(m => m.VantagensConfigComponent)
+  },
+  {
+    path: 'racas',
+    loadComponent: () => import('./features/mestre/pages/config/configs/racas-config/racas-config.component').then(m => m.RacasConfigComponent)
+  },
+  {
+    path: 'prospeccao',
+    loadComponent: () => import('./features/mestre/pages/config/configs/prospeccao-config/prospeccao-config.component').then(m => m.ProspeccaoConfigComponent)
+  },
+  {
+    path: 'presencas',
+    loadComponent: () => import('./features/mestre/pages/config/configs/presencas-config/presencas-config.component').then(m => m.PresencasConfigComponent)
+  },
+  {
+    path: 'generos',
+    loadComponent: () => import('./features/mestre/pages/config/configs/generos-config/generos-config.component').then(m => m.GenerosConfigComponent)
+  },
+  {
+    path: 'indoles',
+    loadComponent: () => import('./features/mestre/pages/config/configs/indoles-config/indoles-config.component').then(m => m.IndolesConfigComponent)
+  },
+  {
+    path: 'membros-corpo',
+    loadComponent: () => import('./features/mestre/pages/config/configs/membros-corpo-config/membros-corpo-config.component').then(m => m.MembrosCorpoConfigComponent)
+  },
+  {
+    path: 'bonus',
+    loadComponent: () => import('./features/mestre/pages/config/configs/bonus-config/bonus-config.component').then(m => m.BonusConfigComponent)
+  },
+  {
+    path: 'raridades-item',
+    loadComponent: () => import('./features/mestre/pages/config/configs/raridades-item-config/raridades-item-config.component').then(m => m.RaridadesItemConfigComponent)
+  },
+  {
+    path: 'tipos-item',
+    loadComponent: () => import('./features/mestre/pages/config/configs/tipos-item-config/tipos-item-config.component').then(m => m.TiposItemConfigComponent)
+  },
+  {
+    path: 'itens',
+    loadComponent: () => import('./features/mestre/pages/config/configs/itens-config/itens-config.component').then(m => m.ItensConfigComponent)
+  },
+  {
+    path: 'habilidades',
+    loadComponent: () => import('./features/mestre/pages/config/configs/habilidades-config/habilidades-config.component').then(m => m.HabilidadesConfigComponent)
+  }
+];
+
 export const routes: Routes = [
   {
     path: 'login',
@@ -110,95 +198,6 @@ export const routes: Routes = [
             loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
           },
 
-          // Rota de config — usa ConfigLayoutComponent próprio
-          {
-            path: 'config',
-            loadComponent: () => import('./features/mestre/pages/config/config-layout.component').then(m => m.ConfigLayoutComponent),
-            canActivate: [currentGameGuard],
-            children: [
-              {
-                path: '',
-                redirectTo: 'atributos',
-                pathMatch: 'full'
-              },
-              {
-                path: 'atributos',
-                loadComponent: () => import('./features/mestre/pages/config/configs/atributos-config/atributos-config.component').then(m => m.AtributosConfigComponent)
-              },
-              {
-                path: 'aptidoes',
-                loadComponent: () => import('./features/mestre/pages/config/configs/aptidoes-config/aptidoes-config.component').then(m => m.AptidoesConfigComponent)
-              },
-              {
-                path: 'niveis',
-                loadComponent: () => import('./features/mestre/pages/config/configs/niveis-config/niveis-config.component').then(m => m.NiveisConfigComponent)
-              },
-              {
-                path: 'pontos-vantagem',
-                loadComponent: () => import('./features/mestre/pages/config/configs/pontos-vantagem-config/pontos-vantagem-config.component').then(m => m.PontosVantagemConfigComponent)
-              },
-              {
-                path: 'categorias-vantagem',
-                loadComponent: () => import('./features/mestre/pages/config/configs/categorias-vantagem-config/categorias-vantagem-config.component').then(m => m.CategoriaVantagemConfigComponent)
-              },
-              {
-                path: 'tipos-aptidao',
-                loadComponent: () => import('./features/mestre/pages/config/configs/tipos-aptidao-config/tipos-aptidao-config.component').then(m => m.TiposAptidaoConfigComponent)
-              },
-              {
-                path: 'classes',
-                loadComponent: () => import('./features/mestre/pages/config/configs/classes-config/classes-config.component').then(m => m.ClassesConfigComponent)
-              },
-              {
-                path: 'vantagens',
-                loadComponent: () => import('./features/mestre/pages/config/configs/vantagens-config/vantagens-config.component').then(m => m.VantagensConfigComponent)
-              },
-              {
-                path: 'racas',
-                loadComponent: () => import('./features/mestre/pages/config/configs/racas-config/racas-config.component').then(m => m.RacasConfigComponent)
-              },
-              {
-                path: 'prospeccao',
-                loadComponent: () => import('./features/mestre/pages/config/configs/prospeccao-config/prospeccao-config.component').then(m => m.ProspeccaoConfigComponent)
-              },
-              {
-                path: 'presencas',
-                loadComponent: () => import('./features/mestre/pages/config/configs/presencas-config/presencas-config.component').then(m => m.PresencasConfigComponent)
-              },
-              {
-                path: 'generos',
-                loadComponent: () => import('./features/mestre/pages/config/configs/generos-config/generos-config.component').then(m => m.GenerosConfigComponent)
-              },
-              {
-                path: 'indoles',
-                loadComponent: () => import('./features/mestre/pages/config/configs/indoles-config/indoles-config.component').then(m => m.IndolesConfigComponent)
-              },
-              {
-                path: 'membros-corpo',
-                loadComponent: () => import('./features/mestre/pages/config/configs/membros-corpo-config/membros-corpo-config.component').then(m => m.MembrosCorpoConfigComponent)
-              },
-              {
-                path: 'bonus',
-                loadComponent: () => import('./features/mestre/pages/config/configs/bonus-config/bonus-config.component').then(m => m.BonusConfigComponent)
-              },
-              {
-                path: 'raridades-item',
-                loadComponent: () => import('./features/mestre/pages/config/configs/raridades-item-config/raridades-item-config.component').then(m => m.RaridadesItemConfigComponent)
-              },
-              {
-                path: 'tipos-item',
-                loadComponent: () => import('./features/mestre/pages/config/configs/tipos-item-config/tipos-item-config.component').then(m => m.TiposItemConfigComponent)
-              },
-              {
-                path: 'itens',
-                loadComponent: () => import('./features/mestre/pages/config/configs/itens-config/itens-config.component').then(m => m.ItensConfigComponent)
-              },
-              {
-                path: 'habilidades',
-                loadComponent: () => import('./features/mestre/pages/config/configs/habilidades-config/habilidades-config.component').then(m => m.HabilidadesConfigComponent)
-              }
-            ]
-          }
         ]
       },
 
@@ -245,6 +244,37 @@ export const routes: Routes = [
         ]
       }
     ]
+  },
+
+  // Rota raiz independente para mestre/config — bypassa MainLayoutComponent
+  // para que o ConfigLayoutComponent ocupe 100% da viewport sem layout global
+  {
+    path: 'mestre/config',
+    loadComponent: () => import('./features/mestre/pages/config/config-layout.component').then(m => m.ConfigLayoutComponent),
+    canActivate: [authGuard, roleGuard, currentGameGuard],
+    data: { roles: ['MESTRE'] },
+    children: CONFIG_ROUTES
+  },
+
+  // Admin Routes — fora do MainLayoutComponent para usar AdminLayoutComponent próprio
+  {
+    path: 'admin',
+    component: AdminLayoutComponent,
+    canActivate: [authGuard, adminGuard],
+    children: [
+      {
+        path: '',
+        redirectTo: 'usuarios',
+        pathMatch: 'full'
+      },
+      {
+        path: 'usuarios',
+        loadComponent: () =>
+          import('./features/admin/pages/usuarios/admin-usuarios.component').then(
+            m => m.AdminUsuariosComponent,
+          ),
+      },
+    ],
   },
 
   {

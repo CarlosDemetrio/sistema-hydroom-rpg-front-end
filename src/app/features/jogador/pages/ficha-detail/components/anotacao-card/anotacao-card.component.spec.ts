@@ -22,7 +22,6 @@ function setSignalInput<T>(component: unknown, inputName: string, value: T): voi
  * Clica em um p-button pelo seu aria-label.
  * PrimeNG p-button renderiza um <button> interno — ao usar (onClick), o evento
  * é emitido pelo host component, mas o click precisa atingir o <button> nativo.
- * Este helper tenta o querySelector primeiro e faz fallback no host element.
  */
 function clickPButton(nativeElement: HTMLElement, ariaLabel: string): void {
   const inner = nativeElement.querySelector(
@@ -48,7 +47,7 @@ const anotacaoMock: Anotacao = {
   autorId: 42,
   autorNome: 'Gandalf',
   titulo: 'Anotacao de teste',
-  conteudo: '**Negrito** e _italico_',
+  conteudo: '<p><strong>Negrito</strong> e <em>italico</em></p>',
   tipoAnotacao: 'JOGADOR',
   visivelParaJogador: true,
   visivelParaTodos: false,
@@ -163,114 +162,24 @@ describe('AnotacaoCardComponent', () => {
 
       expect(deletarSpy).toHaveBeenCalledWith(1);
     });
-  });
 
-  describe('modo edicao', () => {
-    async function entrarModoEdicao(opts: RenderAnotacaoCardOpts = {}) {
-      const result = await renderAnotacaoCard({ ...opts, userRole: 'MESTRE', userId: 99 });
-      clickPButton(result.fixture.nativeElement, 'Editar anotacao Anotacao de teste');
-      result.fixture.detectChanges();
-      return result;
-    }
+    it('deve emitir anotacao completa ao clicar em Editar (output abrirEdicao)', async () => {
+      const abrirEdicaoSpy = vi.fn();
 
-    it('deve entrar em modo edicao ao clicar em Editar', async () => {
-      await entrarModoEdicao();
+      const { fixture } = await renderAnotacaoCard({
+        anotacao: anotacaoMock,
+        userRole: 'MESTRE',
+        userId: 99,
+      });
 
-      // No modo edição o label do textarea tem for="conteudoEdit-1"
-      // Usamos o aria-label diretamente
-      expect(screen.getByLabelText('Titulo da anotacao')).toBeTruthy();
-      expect(screen.getByLabelText('Conteudo da anotacao em Markdown')).toBeTruthy();
-    });
-
-    it('deve preencher campos com valores atuais da anotacao ao entrar em modo edicao', async () => {
-      await entrarModoEdicao();
-
-      const titulo = screen.getByLabelText('Titulo da anotacao') as HTMLInputElement;
-      const conteudo = screen.getByLabelText('Conteudo da anotacao em Markdown') as HTMLTextAreaElement;
-
-      expect(titulo.value).toBe('Anotacao de teste');
-      expect(conteudo.value).toBe('**Negrito** e _italico_');
-    });
-
-    it('deve voltar ao modo visualizacao ao clicar em Cancelar', async () => {
-      const { fixture } = await entrarModoEdicao();
-
-      // Cancela via botão PrimeNG
-      clickPButton(fixture.nativeElement, 'Cancelar edicao');
-      fixture.detectChanges();
-
-      expect(screen.getByText('Anotacao de teste')).toBeTruthy();
-      expect(screen.queryByLabelText('Titulo da anotacao')).toBeNull();
-    });
-
-    it('deve emitir output editar com dados atualizados ao salvar', async () => {
-      const editarSpy = vi.fn();
-      const { fixture } = await entrarModoEdicao();
-
-      fixture.componentInstance.editar.subscribe(editarSpy);
-
-      const titulo = screen.getByLabelText('Titulo da anotacao');
-      fireEvent.input(titulo, { target: { value: 'Titulo Editado' } });
-      fixture.detectChanges();
-
-      clickPButton(fixture.nativeElement, 'Salvar edicao');
-      fixture.detectChanges();
-
-      expect(editarSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: 1,
-          titulo: 'Titulo Editado',
-        })
-      );
-    });
-
-    it('deve exibir toggle visivelParaJogador apenas para MESTRE em anotacao do tipo MESTRE', async () => {
-      const { fixture } = await renderAnotacaoCard({ anotacao: anotacaoMestre, userRole: 'MESTRE', userId: 99 });
-
-      clickPButton(fixture.nativeElement, 'Editar anotacao ' + anotacaoMestre.titulo);
-      fixture.detectChanges();
-
-      // p-togglebutton está presente no DOM — MESTRE e anotação do tipo MESTRE
-      // O componente usa @if (userRole() === 'MESTRE' && anotacao().tipoAnotacao === 'MESTRE')
-      const toggleBtn = fixture.nativeElement.querySelector('p-togglebutton');
-      expect(toggleBtn).toBeTruthy();
-    });
-
-    it('NAO deve exibir toggle visivelParaJogador para anotacao do tipo JOGADOR', async () => {
-      await entrarModoEdicao();
-
-      expect(screen.queryByLabelText('Visibilidade para o jogador')).toBeNull();
-    });
-
-    it('deve desabilitar botao Salvar quando titulo esta vazio', async () => {
-      await entrarModoEdicao();
-
-      const titulo = screen.getByLabelText('Titulo da anotacao');
-      fireEvent.input(titulo, { target: { value: '' } });
-
-      // Com OnPush, forçar detecção após mudança de valor
-      const btnSalvar = document.querySelector(
-        'p-button[aria-label="Salvar edicao"] button'
-      ) as HTMLButtonElement | null;
-
-      // O botão Salvar deve estar desabilitado quando o título estiver vazio
-      // Verifica via disabled binding no template
-      if (btnSalvar) {
-        expect(btnSalvar.disabled).toBe(true);
-      } else {
-        // Fallback: verificar que o atributo disabled existe no host
-        const host = screen.getByLabelText('Salvar edicao');
-        expect(host).toBeTruthy();
-      }
-    });
-
-    it('deve exibir toggle visivelParaTodos para autor em modo edicao', async () => {
-      const { fixture } = await renderAnotacaoCard({ anotacao: anotacaoMock, userRole: 'JOGADOR', userId: 42 });
+      fixture.componentInstance.abrirEdicao.subscribe(abrirEdicaoSpy);
 
       clickPButton(fixture.nativeElement, 'Editar anotacao Anotacao de teste');
       fixture.detectChanges();
 
-      expect(screen.getByText('Compartilhar com todos')).toBeTruthy();
+      expect(abrirEdicaoSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 1, titulo: 'Anotacao de teste' })
+      );
     });
   });
 
@@ -291,20 +200,61 @@ describe('AnotacaoCardComponent', () => {
 
       expect(screen.queryByText('Compartilhado')).toBeNull();
     });
-  });
 
-  describe('renderizacao de Markdown', () => {
-    it('deve renderizar conteudo com MarkdownPipe via [innerHTML] no elemento com aria-label correto', async () => {
-      const anotacaoMarkdown: Anotacao = {
-        ...anotacaoMock,
-        conteudo: '**bold**',
+    it('deve exibir badge "Visivel ao jogador" para anotacao MESTRE com visivelParaJogador=true', async () => {
+      const anotacaoMestreVisivel: Anotacao = {
+        ...anotacaoMestre,
+        visivelParaJogador: true,
       };
 
-      await renderAnotacaoCard({ anotacao: anotacaoMarkdown, userRole: 'JOGADOR', userId: 42 });
+      await renderAnotacaoCard({ anotacao: anotacaoMestreVisivel, userRole: 'MESTRE', userId: 99 });
 
-      // O componente usa [innerHTML] com MarkdownPipe — verifica que o elemento
-      // com aria-label "Conteudo da anotacao" está presente no DOM
+      expect(screen.getByText('Visivel ao jogador')).toBeTruthy();
+    });
+
+    it('NAO deve exibir badge "Visivel ao jogador" para anotacao do tipo JOGADOR', async () => {
+      await renderAnotacaoCard({ anotacao: anotacaoMock, userRole: 'JOGADOR', userId: 42 });
+
+      expect(screen.queryByText('Visivel ao jogador')).toBeNull();
+    });
+  });
+
+  describe('renderizacao de conteudo', () => {
+    it('deve renderizar conteudo via [innerHTML] no elemento com aria-label correto', async () => {
+      await renderAnotacaoCard({ anotacao: anotacaoMock, userRole: 'JOGADOR', userId: 42 });
+
+      // O componente usa [innerHTML] com MarkdownPipe
       expect(screen.getByLabelText('Conteudo da anotacao')).toBeTruthy();
+    });
+
+    it('deve exibir o nome do autor no rodape', async () => {
+      await renderAnotacaoCard({ anotacao: anotacaoMock, userRole: 'JOGADOR', userId: 42 });
+
+      expect(screen.getByText('Gandalf')).toBeTruthy();
+    });
+  });
+
+  describe('cardClass para anotacoes do mestre', () => {
+    it('deve aplicar classe anotacao-mestre-oculta para anotacao do Mestre nao visivel', async () => {
+      const { fixture } = await renderAnotacaoCard({
+        anotacao: anotacaoMestre, // tipoAnotacao: 'MESTRE', visivelParaJogador: false
+        userRole: 'MESTRE',
+        userId: 99,
+      });
+
+      const cardEl = fixture.nativeElement.querySelector('p-card');
+      expect(cardEl?.className).toContain('anotacao-mestre-oculta');
+    });
+
+    it('NAO deve aplicar classe anotacao-mestre-oculta para anotacao do tipo JOGADOR', async () => {
+      const { fixture } = await renderAnotacaoCard({
+        anotacao: anotacaoMock,
+        userRole: 'JOGADOR',
+        userId: 42,
+      });
+
+      const cardEl = fixture.nativeElement.querySelector('p-card');
+      expect(cardEl?.className).not.toContain('anotacao-mestre-oculta');
     });
   });
 });

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { Router, UrlTree } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { firstValueFrom } from 'rxjs';
 import { vi } from 'vitest';
@@ -8,6 +8,8 @@ import { AuthService } from '@services/auth.service';
 import type { UserInfo } from '@services/auth.service';
 
 const userStub: UserInfo = { name: 'Mestre', email: 'mestre@test.com', role: 'MESTRE' };
+const userAtivo: UserInfo = { ...userStub, status: 'ATIVO' };
+const userBanido: UserInfo = { ...userStub, status: 'BANIDO' };
 
 function buildRoute() {
   return {} as any;
@@ -17,18 +19,21 @@ function buildState(url: string) {
   return { url } as any;
 }
 
-async function runGuard(url: string): Promise<boolean> {
+async function runGuard(url: string): Promise<boolean | UrlTree> {
   const result = TestBed.runInInjectionContext(() => authGuard(buildRoute(), buildState(url)));
   return firstValueFrom(result as any);
 }
 
 describe('authGuard', () => {
   let authServiceMock: { getUserInfo: ReturnType<typeof vi.fn>; setCurrentUser: ReturnType<typeof vi.fn> };
-  let routerMock: { navigate: ReturnType<typeof vi.fn> };
+  let routerMock: { navigate: ReturnType<typeof vi.fn>; createUrlTree: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     authServiceMock = { getUserInfo: vi.fn(), setCurrentUser: vi.fn() };
-    routerMock = { navigate: vi.fn() };
+    routerMock = {
+      navigate: vi.fn(),
+      createUrlTree: vi.fn((commands: any[]) => ({ commands }) as unknown as UrlTree),
+    };
     sessionStorage.clear();
 
     TestBed.configureTestingModule({
@@ -39,11 +44,25 @@ describe('authGuard', () => {
     });
   });
 
-  it('permite acesso quando usuário está autenticado', async () => {
+  it('permite acesso quando usuário está autenticado sem status explícito', async () => {
     authServiceMock.getUserInfo.mockReturnValue(of(userStub));
     const result = await runGuard('/mestre/config');
     expect(result).toBe(true);
     expect(routerMock.navigate).not.toHaveBeenCalled();
+  });
+
+  it('permite acesso quando usuário está autenticado com status ATIVO', async () => {
+    authServiceMock.getUserInfo.mockReturnValue(of(userAtivo));
+    const result = await runGuard('/mestre/config');
+    expect(result).toBe(true);
+    expect(routerMock.navigate).not.toHaveBeenCalled();
+  });
+
+  it('redireciona para /unauthorized quando usuário está BANIDO', async () => {
+    authServiceMock.getUserInfo.mockReturnValue(of(userBanido));
+    const result = await runGuard('/mestre/config');
+    expect(routerMock.createUrlTree).toHaveBeenCalledWith(['/unauthorized']);
+    expect(result).toEqual({ commands: ['/unauthorized'] });
   });
 
   it('redireciona para /login quando não autenticado (catchError)', async () => {

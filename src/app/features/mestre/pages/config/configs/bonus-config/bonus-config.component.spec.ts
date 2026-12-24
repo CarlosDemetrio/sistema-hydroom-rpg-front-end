@@ -76,6 +76,9 @@ function criarConfigApiMock() {
   return {
     reordenarBonus: vi.fn().mockReturnValue(of(undefined)),
     listBonus:      vi.fn().mockReturnValue(of([bbaMock, bbmMock])),
+    // BUG-008 FIX: save() chama configApi diretamente com SKIP_ERROR_INTERCEPTOR
+    createBonus:    vi.fn().mockReturnValue(of(bbaMock)),
+    updateBonus:    vi.fn().mockReturnValue(of(bbaMock)),
   };
 }
 
@@ -179,28 +182,33 @@ describe('BonusConfigComponent', () => {
   });
 
   // ----------------------------------------------------------
-  // 2. BUG-008 — updateItem NÃO deve ser chamado sem ação explícita
+  // 2. BUG-008 — configApi.updateBonus NÃO deve ser chamado sem ação explícita
+  //
+  // FIX aplicado: save() chama configApi.updateBonus/createBonus diretamente com
+  // SKIP_ERROR_INTERCEPTOR + takeUntilDestroyed. Se o componente for destruído
+  // antes da resposta HTTP, o error handler nunca é chamado — nenhum toast fora
+  // de contexto aparece na tela de destino da navegação.
   // ----------------------------------------------------------
 
   describe('BUG-008 — sem auto-save indevido', () => {
-    it('NÃO deve chamar service.updateItem durante ngOnInit', async () => {
-      const { bonusServiceMock } = await renderBonus();
-      expect(bonusServiceMock.updateItem).not.toHaveBeenCalled();
+    it('NÃO deve chamar configApi.updateBonus durante ngOnInit', async () => {
+      const { configApiMock } = await renderBonus();
+      expect(configApiMock.updateBonus).not.toHaveBeenCalled();
     });
 
-    it('NÃO deve chamar service.updateItem ao abrir o drawer', async () => {
-      const { fixture, bonusServiceMock } = await renderBonus();
+    it('NÃO deve chamar configApi.updateBonus ao abrir o drawer', async () => {
+      const { fixture, configApiMock } = await renderBonus();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
       comp.openDrawer(bbaMock);
       fixture.detectChanges();
 
-      expect(bonusServiceMock.updateItem).not.toHaveBeenCalled();
+      expect(configApiMock.updateBonus).not.toHaveBeenCalled();
     });
 
-    it('NÃO deve chamar service.updateItem ao fechar o drawer sem submit', async () => {
-      const { fixture, bonusServiceMock } = await renderBonus();
+    it('NÃO deve chamar configApi.updateBonus ao fechar o drawer sem submit', async () => {
+      const { fixture, configApiMock } = await renderBonus();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
@@ -211,15 +219,15 @@ describe('BonusConfigComponent', () => {
       comp.closeDrawer();
       fixture.detectChanges();
 
-      expect(bonusServiceMock.updateItem).not.toHaveBeenCalled();
+      expect(configApiMock.updateBonus).not.toHaveBeenCalled();
     });
 
-    it('NÃO deve chamar service.updateItem quando o componente é destruído', async () => {
-      const { fixture, bonusServiceMock } = await renderBonus();
+    it('NÃO deve chamar configApi.updateBonus quando o componente é destruído com form sujo', async () => {
+      const { fixture, configApiMock } = await renderBonus();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      // Abre drawer e preenche form (dirty)
+      // Abre drawer e preenche form (dirty) sem salvar
       comp.openDrawer(bbaMock);
       comp.form.patchValue({ nome: 'BBA modificado' });
       fixture.detectChanges();
@@ -227,8 +235,8 @@ describe('BonusConfigComponent', () => {
       // Destrói o componente (simula navegação para outra rota)
       fixture.destroy();
 
-      // NUNCA deve ter disparado updateItem automaticamente
-      expect(bonusServiceMock.updateItem).not.toHaveBeenCalled();
+      // NUNCA deve ter disparado updateBonus automaticamente
+      expect(configApiMock.updateBonus).not.toHaveBeenCalled();
     });
 
     it('NÃO deve chamar reordenarBonus durante a inicialização', async () => {
@@ -236,8 +244,8 @@ describe('BonusConfigComponent', () => {
       expect(configApiMock.reordenarBonus).not.toHaveBeenCalled();
     });
 
-    it('SÓ deve chamar service.updateItem após submit explícito do formulário', async () => {
-      const { fixture, bonusServiceMock } = await renderBonus();
+    it('SÓ deve chamar configApi.updateBonus após submit explícito do formulário', async () => {
+      const { fixture, configApiMock } = await renderBonus();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
@@ -255,10 +263,37 @@ describe('BonusConfigComponent', () => {
       comp.save();
       fixture.detectChanges();
 
-      expect(bonusServiceMock.updateItem).toHaveBeenCalledWith(
+      expect(configApiMock.updateBonus).toHaveBeenCalledWith(
         6,
-        expect.objectContaining({ nome: 'BBA' })
+        expect.objectContaining({ nome: 'BBA' }),
+        expect.anything(), // HttpContext com SKIP_ERROR_INTERCEPTOR
       );
+    });
+
+    it('NÃO deve exibir toast de erro se o componente for destruído antes da resposta HTTP', async () => {
+      const { throwError: rxjsThrowError } = await import('rxjs');
+      const { fixture, configApiMock, toastServiceMock } = await renderBonus();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      // Configura mock para NUNCA completar (simula resposta pendente)
+      const { Subject } = await import('rxjs');
+      const pendingResponse$ = new Subject<BonusConfig>();
+      configApiMock.updateBonus.mockReturnValue(pendingResponse$.asObservable());
+
+      comp.openDrawer(bbaMock);
+      comp.form.patchValue({ nome: 'BBA', sigla: 'BBA', formulaBase: '', ordemExibicao: 1 });
+      comp.save();
+      fixture.detectChanges();
+
+      // Destrói o componente (simula navegação antes da resposta)
+      fixture.destroy();
+
+      // Dispara erro na resposta pendente APÓS a destruição
+      pendingResponse$.error({ status: 400, error: { message: 'Sigla duplicada' } });
+
+      // Toast NÃO deve ter sido chamado — takeUntilDestroyed cancelou a subscription
+      expect(toastServiceMock.error).not.toHaveBeenCalled();
     });
   });
 
@@ -312,8 +347,8 @@ describe('BonusConfigComponent', () => {
   // ----------------------------------------------------------
 
   describe('save', () => {
-    it('deve chamar service.createItem ao criar novo bônus', async () => {
-      const { fixture, bonusServiceMock } = await renderBonus();
+    it('deve chamar configApi.createBonus ao criar novo bônus', async () => {
+      const { fixture, configApiMock } = await renderBonus();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
@@ -326,13 +361,14 @@ describe('BonusConfigComponent', () => {
       });
       comp.save();
 
-      expect(bonusServiceMock.createItem).toHaveBeenCalledWith(
-        expect.objectContaining({ nome: 'Bloqueio', sigla: 'BLQ' })
+      expect(configApiMock.createBonus).toHaveBeenCalledWith(
+        expect.objectContaining({ nome: 'Bloqueio', sigla: 'BLQ', jogoId: 10 }),
+        expect.anything(), // HttpContext com SKIP_ERROR_INTERCEPTOR
       );
     });
 
     it('deve exibir warning ao salvar formulário inválido', async () => {
-      const { fixture, bonusServiceMock, toastServiceMock } = await renderBonus();
+      const { fixture, configApiMock, toastServiceMock } = await renderBonus();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
@@ -341,7 +377,28 @@ describe('BonusConfigComponent', () => {
       comp.save();
 
       expect(toastServiceMock.warning).toHaveBeenCalled();
-      expect(bonusServiceMock.updateItem).not.toHaveBeenCalled();
+      expect(configApiMock.updateBonus).not.toHaveBeenCalled();
+    });
+
+    it('deve exibir toast de erro contextual ao receber 400 do backend', async () => {
+      const { throwError: rxjsThrowError } = await import('rxjs');
+      const { fixture, configApiMock, toastServiceMock } = await renderBonus();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      configApiMock.updateBonus.mockReturnValue(
+        rxjsThrowError(() => ({ status: 400, error: { message: 'Sigla BBA já está em uso neste jogo' } }))
+      );
+
+      comp.openDrawer(bbaMock);
+      comp.form.patchValue({ nome: 'BBA', sigla: 'BBA', formulaBase: '', ordemExibicao: 1 });
+      comp.save();
+      fixture.detectChanges();
+
+      expect(toastServiceMock.error).toHaveBeenCalledWith(
+        'Sigla BBA já está em uso neste jogo',
+        'Erro ao salvar',
+      );
     });
   });
 });

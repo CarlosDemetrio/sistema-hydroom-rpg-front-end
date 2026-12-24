@@ -290,7 +290,7 @@ interface TipoPreRequisitoOpcao {
                 <!-- Ordem -->
                 <div class="flex flex-column gap-2">
                   <label for="ordemExibicao" class="font-semibold">
-                    Ordem de Exibição <span class="text-red-400">*</span>
+                    Ordem de Exibição
                   </label>
                   <p-input-number
                     inputId="ordemExibicao"
@@ -769,7 +769,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       formulaCusto:        ['',   [Validators.maxLength(200)]],
       descricaoEfeito:     ['',   [Validators.maxLength(500)]],
       descricao:           ['',   [Validators.maxLength(500)]],
-      ordemExibicao:       [1,    [Validators.required, Validators.min(1)]],
+      ordemExibicao:       [null, [Validators.min(1)]],
       tipoVantagem:        ['VANTAGEM'],
     });
   }

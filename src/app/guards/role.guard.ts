@@ -1,9 +1,11 @@
 import { inject } from '@angular/core';
 import { Router, CanActivateFn } from '@angular/router';
 import { AuthService } from '@services/auth.service';
+import { ContextService } from '@core/services/context.service';
 
 export const roleGuard: CanActivateFn = (route, _state) => {
   const authService = inject(AuthService);
+  const contextService = inject(ContextService);
   const router = inject(Router);
 
   // Suporta 'role' ou 'roles' (array)
@@ -13,23 +15,26 @@ export const roleGuard: CanActivateFn = (route, _state) => {
   const user = authService.currentUser();
 
   if (!user) {
-    router.navigate(['/login']);
-    return false;
+    return router.createUrlTree(['/login']);
   }
 
-  // Se tem role específico (string)
-  if (requiredRole && user.role !== requiredRole) {
-    router.navigate(['/unauthorized']);
-    return false;
+  // ADMIN bypassa qualquer role guard
+  if (user.tipoUsuario === 'ADMIN') {
+    return true;
   }
 
-  // Se tem roles (array) - verifica se user tem algum deles
-  if (requiredRoles && requiredRoles.length > 0) {
-    const hasRole = requiredRoles.includes(user.role || '');
-    if (!hasRole) {
-      router.navigate(['/unauthorized']);
-      return false;
-    }
+  if (!requiredRole && (!requiredRoles || requiredRoles.length === 0)) {
+    return true;
+  }
+
+  const activeRole = contextService.activeRole();
+
+  if (requiredRole && activeRole !== requiredRole) {
+    return router.createUrlTree(['/unauthorized']);
+  }
+
+  if (requiredRoles?.length && !requiredRoles.includes(activeRole ?? '')) {
+    return router.createUrlTree(['/unauthorized']);
   }
 
   return true;

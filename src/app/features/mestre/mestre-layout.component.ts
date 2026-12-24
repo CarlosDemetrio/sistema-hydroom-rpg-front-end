@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { DrawerModule } from 'primeng/drawer';
 import { ButtonModule } from 'primeng/button';
+import { ContextService } from '@core/services/context.service';
 
 interface MestreNavItem {
   label: string;
@@ -29,6 +30,26 @@ interface MestreNavItem {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgTemplateOutlet, RouterOutlet, RouterLink, RouterLinkActive, DrawerModule, ButtonModule],
   template: `
+    <!-- Banner de simulação como Jogador -->
+    @if (contextService.isSimulatingJogador()) {
+      <div class="w-full px-4 py-2 flex align-items-center gap-2 text-orange-700"
+           style="background: var(--orange-100); border-bottom: 1px solid var(--orange-300);"
+           role="status"
+           aria-live="polite">
+        <i class="pi pi-eye text-sm" aria-hidden="true"></i>
+        <span class="text-sm font-medium">Você está visualizando como Jogador neste jogo.</span>
+        <p-button
+          label="Voltar para Mestre"
+          icon="pi pi-arrow-left"
+          [text]="true"
+          size="small"
+          severity="warning"
+          (onClick)="voltarParaMestre()"
+          styleClass="ml-auto">
+        </p-button>
+      </div>
+    }
+
     <!-- Drawer mobile -->
     <p-drawer
       [visible]="drawerOpen()"
@@ -99,7 +120,15 @@ interface MestreNavItem {
   `]
 })
 export class MestreLayoutComponent {
+  readonly contextService = inject(ContextService);
   drawerOpen = signal(false);
+
+  voltarParaMestre(): void {
+    const ctx = this.contextService.activeContext();
+    if (ctx?.jogoId) {
+      this.contextService.switchContext(`${ctx.jogoId}-MESTRE`);
+    }
+  }
 
   protected readonly navItems: MestreNavItem[] = [
     { label: 'Dashboard',             route: '/mestre/dashboard',             icon: 'pi pi-chart-bar' },

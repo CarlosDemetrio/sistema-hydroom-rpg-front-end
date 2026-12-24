@@ -4,37 +4,29 @@ import {
   computed,
   input,
   output,
-  signal,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { BadgeModule } from 'primeng/badge';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
-import { CheckboxModule } from 'primeng/checkbox';
-import { DividerModule } from 'primeng/divider';
-import { InputTextModule } from 'primeng/inputtext';
 import { TagModule } from 'primeng/tag';
-import { TextareaModule } from 'primeng/textarea';
-import { ToggleButtonModule } from 'primeng/togglebutton';
+import { TooltipModule } from 'primeng/tooltip';
 import { Anotacao } from '@models/anotacao.model';
 import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
 
 /**
  * AnotacaoCardComponent — DUMB (Presentational)
  *
- * Exibe uma anotação de ficha com:
- * - Modo visualização: conteúdo renderizado como Markdown
- * - Modo edição: campos inline com textarea de Markdown bruto
+ * Exibe uma anotação em modo visualização apenas.
+ * A edição foi movida para um p-dialog no componente SMART (FichaAnotacoesTabComponent),
+ * eliminando o estado de edição inline e simplificando o card.
  *
  * Regras de permissão:
  * - MESTRE pode editar qualquer anotação
  * - JOGADOR pode editar apenas as próprias (autorId === userId)
- * - Toggle visivelParaJogador: apenas MESTRE em anotações do tipo MESTRE
- * - Toggle visivelParaTodos: qualquer usuário com permissão de edição
+ * - Botão deletar controlado pelo input `podeDeletar` (calculado no SMART)
  *
- * O componente NÃO faz chamadas HTTP — emite o output `editar` com
- * a anotação atualizada para o componente SMART tratar a persistência.
+ * O componente NÃO faz chamadas HTTP — emite outputs para o SMART tratar.
  */
 @Component({
   selector: 'app-anotacao-card',
@@ -42,176 +34,101 @@ import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DatePipe,
-    FormsModule,
     BadgeModule,
     ButtonModule,
     CardModule,
-    CheckboxModule,
-    DividerModule,
-    InputTextModule,
     TagModule,
-    TextareaModule,
-    ToggleButtonModule,
+    TooltipModule,
     MarkdownPipe,
   ],
   template: `
-    @if (!modoEdicao()) {
-      <!-- MODO VISUALIZAÇÃO -->
-      <p-card
-        [class]="cardClass()"
-        [attr.aria-label]="'Anotacao: ' + anotacao().titulo"
-      >
-        <!-- Header -->
-        <div class="flex items-start justify-between gap-2">
-          <div class="flex flex-col gap-1 flex-1 min-w-0">
-            <h4 class="m-0 font-semibold">{{ anotacao().titulo }}</h4>
-            <div class="flex items-center gap-2 flex-wrap">
-              @if (anotacao().tipoAnotacao === 'MESTRE') {
-                <p-tag value="MESTRE" severity="warn" />
-              } @else {
-                <p-tag value="JOGADOR" severity="success" />
-              }
-              @if (anotacao().visivelParaJogador) {
-                <p-tag value="Visivel" severity="info" />
-              }
-              @if (anotacao().visivelParaTodos) {
-                <p-tag value="Compartilhado" severity="secondary" />
-              }
-            </div>
-          </div>
-
-          <div class="flex gap-1">
-            @if (podeEditar()) {
-              <p-button
-                icon="pi pi-pencil"
-                text
-                size="small"
-                [attr.aria-label]="'Editar anotacao ' + anotacao().titulo"
-                (onClick)="iniciarEdicao()"
+    <p-card
+      [class]="cardClass()"
+      [attr.aria-label]="'Anotacao: ' + anotacao().titulo"
+    >
+      <!-- Header: título + badges + ações -->
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex flex-col gap-1 flex-1 min-w-0">
+          <h4 class="m-0 font-semibold text-base leading-snug truncate">
+            {{ anotacao().titulo }}
+          </h4>
+          <div class="flex items-center gap-2 flex-wrap">
+            @if (anotacao().tipoAnotacao === 'MESTRE') {
+              <p-tag value="MESTRE" severity="warn" [rounded]="true" />
+            } @else {
+              <p-tag value="JOGADOR" severity="success" [rounded]="true" />
+            }
+            @if (anotacao().visivelParaJogador && anotacao().tipoAnotacao === 'MESTRE') {
+              <p-tag
+                value="Visivel ao jogador"
+                severity="info"
+                icon="pi pi-eye"
+                [rounded]="true"
               />
             }
-            @if (podeDeletar()) {
-              <p-button
-                icon="pi pi-trash"
-                text
-                severity="danger"
-                size="small"
-                [attr.aria-label]="'Deletar anotacao ' + anotacao().titulo"
-                (onClick)="deletar.emit(anotacao().id)"
+            @if (anotacao().visivelParaTodos) {
+              <p-tag
+                value="Compartilhado"
+                severity="secondary"
+                icon="pi pi-users"
+                [rounded]="true"
               />
             }
           </div>
         </div>
 
-        <p-divider />
-
-        <!-- Conteúdo renderizado como Markdown -->
-        <div
-          class="markdown-content text-sm"
-          [innerHTML]="anotacao().conteudo | markdown"
-          aria-label="Conteudo da anotacao"
-        ></div>
-
-        <!-- Rodapé -->
-        <div class="flex items-center justify-between mt-2 text-xs text-color-secondary">
-          <span>Por {{ anotacao().autorNome }}</span>
-          <span>{{ anotacao().dataCriacao | date:'dd/MM/yyyy' }}</span>
-        </div>
-      </p-card>
-    } @else {
-      <!-- MODO EDIÇÃO -->
-      <p-card
-        [class]="cardClass()"
-        [attr.aria-label]="'Editando anotacao: ' + anotacao().titulo"
-      >
-        <div class="flex flex-col gap-3">
-
-          <!-- Título -->
-          <div class="flex flex-col gap-1">
-            <label for="tituloEdit-{{ anotacao().id }}" class="text-sm font-medium">Titulo</label>
-            <input
-              pInputText
-              [id]="'tituloEdit-' + anotacao().id"
-              class="w-full"
-              [ngModel]="tituloEdit()"
-              (ngModelChange)="tituloEdit.set($event)"
-              placeholder="Titulo da anotacao"
-              aria-label="Titulo da anotacao"
-            />
-          </div>
-
-          <!-- Conteúdo Markdown -->
-          <div class="flex flex-col gap-1">
-            <label [for]="'conteudoEdit-' + anotacao().id" class="text-sm font-medium">
-              Conteudo (Markdown)
-            </label>
-            <textarea
-              pTextarea
-              [id]="'conteudoEdit-' + anotacao().id"
-              class="w-full font-mono text-sm"
-              rows="6"
-              [ngModel]="conteudoEdit()"
-              (ngModelChange)="conteudoEdit.set($event)"
-              placeholder="Escreva em Markdown... **negrito**, _italico_, # titulo"
-              aria-label="Conteudo da anotacao em Markdown"
-            ></textarea>
-          </div>
-
-          <!-- Toggle visivelParaJogador: apenas MESTRE em anotações do Mestre -->
-          @if (userRole() === 'MESTRE' && anotacao().tipoAnotacao === 'MESTRE') {
-            <div class="flex items-center gap-2">
-              <p-togglebutton
-                [ngModel]="visivelParaJogadorEdit()"
-                (ngModelChange)="visivelParaJogadorEdit.set($event)"
-                onLabel="Visivel ao Jogador"
-                offLabel="Apenas Mestre"
-                onIcon="pi pi-eye"
-                offIcon="pi pi-eye-slash"
-                aria-label="Visibilidade para o jogador"
-              />
-            </div>
-          }
-
-          <!-- Toggle visivelParaTodos: qualquer usuário com permissão de edição -->
-          <div class="flex items-center gap-2">
-            <p-checkbox
-              [inputId]="'visivelParaTodos-' + anotacao().id"
-              [ngModel]="visivelParaTodosEdit()"
-              (ngModelChange)="visivelParaTodosEdit.set($event)"
-              [binary]="true"
-            />
-            <label [for]="'visivelParaTodos-' + anotacao().id" class="text-sm cursor-pointer">
-              Compartilhar com todos
-            </label>
-          </div>
-
-          <!-- Ações -->
-          <div class="flex gap-2 justify-end">
+        <!-- Botões de ação -->
+        <div class="flex gap-1 flex-shrink-0">
+          @if (podeEditar()) {
             <p-button
-              label="Cancelar"
+              icon="pi pi-pencil"
               text
+              rounded
               size="small"
-              (onClick)="cancelarEdicao()"
-              aria-label="Cancelar edicao"
+              severity="secondary"
+              [pTooltip]="'Editar anotacao'"
+              tooltipPosition="top"
+              [attr.aria-label]="'Editar anotacao ' + anotacao().titulo"
+              (onClick)="abrirEdicao.emit(anotacao())"
             />
+          }
+          @if (podeDeletar()) {
             <p-button
-              label="Salvar"
-              icon="pi pi-check"
+              icon="pi pi-trash"
+              text
+              rounded
+              severity="danger"
               size="small"
-              [loading]="salvandoEdicao()"
-              [disabled]="!tituloEdit().trim() || !conteudoEdit().trim()"
-              (onClick)="confirmarEdicao()"
-              aria-label="Salvar edicao"
+              [pTooltip]="'Excluir anotacao'"
+              tooltipPosition="top"
+              [attr.aria-label]="'Deletar anotacao ' + anotacao().titulo"
+              (onClick)="deletar.emit(anotacao().id)"
             />
-          </div>
+          }
         </div>
-      </p-card>
-    }
+      </div>
+
+      <!-- Conteúdo renderizado como HTML (via MarkdownPipe) — preview truncado -->
+      <div
+        class="markdown-content text-sm mt-3 line-clamp-content"
+        [innerHTML]="anotacao().conteudo | markdown"
+        aria-label="Conteudo da anotacao"
+      ></div>
+
+      <!-- Rodapé -->
+      <div class="flex items-center justify-between mt-3 pt-2 border-t border-surface text-xs text-color-secondary">
+        <span class="flex items-center gap-1">
+          <i class="pi pi-user text-xs"></i>
+          {{ anotacao().autorNome }}
+        </span>
+        <span>{{ anotacao().dataCriacao | date:'dd/MM/yyyy' }}</span>
+      </div>
+    </p-card>
   `,
   styles: [`
     :host ::ng-deep .anotacao-mestre-oculta.p-card {
-      background-color: var(--yellow-100);
-      border: 1px solid var(--yellow-400);
+      background-color: var(--yellow-50);
+      border: 1px solid var(--yellow-300);
     }
 
     :host ::ng-deep .markdown-content {
@@ -232,6 +149,19 @@ import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
       ul, ol { padding-left: 1.5rem; margin: 0.25rem 0; }
       li { margin-bottom: 0.15rem; }
       del { text-decoration: line-through; }
+      blockquote {
+        border-left: 3px solid var(--primary-color);
+        padding-left: 0.75rem;
+        margin: 0.5rem 0;
+        color: var(--text-color-secondary);
+      }
+    }
+
+    :host ::ng-deep .line-clamp-content {
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
     }
   `],
 })
@@ -243,17 +173,9 @@ export class AnotacaoCardComponent {
   userId = input<number>(0);
 
   // ===== OUTPUTS =====
-  /** Emite a anotação com os campos editados para o SMART tratar a persistência HTTP */
-  editar = output<Anotacao>();
+  /** Emite a anotação para que o SMART abra o dialog de edição */
+  abrirEdicao = output<Anotacao>();
   deletar = output<number>();
-
-  // ===== ESTADO DE EDIÇÃO =====
-  protected modoEdicao = signal(false);
-  protected tituloEdit = signal('');
-  protected conteudoEdit = signal('');
-  protected visivelParaJogadorEdit = signal(false);
-  protected visivelParaTodosEdit = signal(false);
-  protected salvandoEdicao = signal(false);
 
   // ===== COMPUTED =====
   protected podeEditar = computed(() =>
@@ -261,57 +183,9 @@ export class AnotacaoCardComponent {
   );
 
   protected cardClass = computed((): string => {
-    const base = 'mb-3';
     if (this.anotacao().tipoAnotacao === 'MESTRE' && !this.anotacao().visivelParaJogador) {
-      return `${base} anotacao-mestre-oculta`;
+      return 'mb-3 anotacao-mestre-oculta';
     }
-    return base;
+    return 'mb-3';
   });
-
-  // ===== MÉTODOS =====
-
-  protected iniciarEdicao(): void {
-    this.tituloEdit.set(this.anotacao().titulo);
-    this.conteudoEdit.set(this.anotacao().conteudo);
-    this.visivelParaJogadorEdit.set(this.anotacao().visivelParaJogador);
-    this.visivelParaTodosEdit.set(this.anotacao().visivelParaTodos ?? false);
-    this.modoEdicao.set(true);
-  }
-
-  protected cancelarEdicao(): void {
-    this.modoEdicao.set(false);
-  }
-
-  /**
-   * Emite o output `editar` com a anotação atualizada.
-   * O SMART (FichaAnotacoesTabComponent) é responsável pela chamada HTTP.
-   * O loading é gerenciado externamente: o input `anotacao()` será atualizado
-   * quando o SMART receber a resposta do backend.
-   */
-  protected confirmarEdicao(): void {
-    this.editar.emit({
-      ...this.anotacao(),
-      titulo: this.tituloEdit(),
-      conteudo: this.conteudoEdit(),
-      visivelParaJogador: this.visivelParaJogadorEdit(),
-      visivelParaTodos: this.visivelParaTodosEdit(),
-    });
-  }
-
-  /**
-   * Chamado pelo SMART após salvar com sucesso para fechar o modo de edição.
-   * O SMART deve chamar este método indiretamente atualizando o input `anotacao`
-   * — o efeito de atualização do input fecha o modo de edição automaticamente via
-   * a referência de identidade da anotação. Por design simples, o SMART pode também
-   * chamar `modoEdicao` via ViewChild, mas preferimos manter o card 100% DUMB.
-   * Solução: o SMART fecha o modo de edição substituindo o objeto anotação na lista.
-   */
-  fecharModoEdicao(): void {
-    this.modoEdicao.set(false);
-    this.salvandoEdicao.set(false);
-  }
-
-  setSalvando(value: boolean): void {
-    this.salvandoEdicao.set(value);
-  }
 }

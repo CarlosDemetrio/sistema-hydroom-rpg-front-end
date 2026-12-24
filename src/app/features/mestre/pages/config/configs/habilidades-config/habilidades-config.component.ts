@@ -158,7 +158,7 @@ import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
           <!-- Ordem de Exibição -->
           <div class="flex flex-column gap-2">
             <label for="habil-ordem" class="font-semibold">
-              Ordem de Exibição <span class="text-red-400">*</span>
+              Ordem de Exibição
             </label>
             <p-input-number
               inputId="habil-ordem"
@@ -249,7 +249,7 @@ export class HabilidadesConfigComponent extends BaseConfigComponent<
       nome:          ['', [Validators.required, Validators.maxLength(100)]],
       danoEfeito:    ['', [Validators.maxLength(500)]],
       descricao:     ['', [Validators.maxLength(1000)]],
-      ordemExibicao: [0,  [Validators.required, Validators.min(0)]],
+      ordemExibicao: [null, [Validators.min(0)]],
     });
   }
 
@@ -260,7 +260,7 @@ export class HabilidadesConfigComponent extends BaseConfigComponent<
     this.erroConflito.set(false);
     this.openDialog(item);
     if (!item) {
-      this.form.patchValue({ ordemExibicao: this.items().length + 1 });
+      // ordemExibicao fica vazio — backend atribui MAX+1 automaticamente
     } else {
       // patchValue com conversão null→'' para danoEfeito e descricao
       this.form.patchValue({

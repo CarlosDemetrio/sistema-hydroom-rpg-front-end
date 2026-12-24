@@ -447,7 +447,7 @@ interface SelectOption {
                   <div class="col-6">
                     <div class="flex flex-column gap-2">
                       <label for="item-ordemExibicao" class="font-semibold">
-                        Ordem de Exibição <span class="text-red-400">*</span>
+                        Ordem de Exibição
                       </label>
                       <p-input-number
                         inputId="item-ordemExibicao"
@@ -872,7 +872,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
       nivelMinimo:   [1, [Validators.required, Validators.min(1)]],
       propriedades:  [''],
       descricao:     ['', [Validators.maxLength(2000)]],
-      ordemExibicao: [1, [Validators.required, Validators.min(1)]],
+      ordemExibicao: [null, [Validators.min(1)]],
     });
   }
 
@@ -923,7 +923,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.activeTab.set('dados');
     this.efeitos.set([]);
     this.requisitos.set([]);
-    this.form.reset({ nivelMinimo: 1, peso: 0, ordemExibicao: this.items().length + 1 });
+    this.form.reset({ nivelMinimo: 1, peso: 0 });
     this.dialogVisible.set(true);
   }
 

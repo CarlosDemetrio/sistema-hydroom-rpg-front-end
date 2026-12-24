@@ -5,12 +5,22 @@ import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { tap } from 'rxjs/operators';
 import { environment } from '@env/environment';
 
+export interface JogoMembro {
+  jogoId: number;
+  jogoNome: string;
+  roles: string[];
+  statusParticipacao: string;
+}
+
 export interface UserInfo {
   id?: string;
   name: string;
   email: string;
   picture?: string;
   role?: 'MESTRE' | 'JOGADOR';
+  tipoUsuario?: 'ADMIN' | 'MESTRE' | 'JOGADOR' | null;
+  status?: 'ATIVO' | 'BANIDO';
+  jogos?: JogoMembro[];
 }
 
 @Injectable({
@@ -26,8 +36,18 @@ export class AuthService {
 
   // Computed signals para roles
   public isAuthenticated = computed(() => this.currentUser() !== null);
-  public isMestre = computed(() => this.currentUser()?.role === 'MESTRE');
-  public isJogador = computed(() => this.currentUser()?.role === 'JOGADOR');
+
+  // isMestre: ADMIN sempre tem acesso de Mestre; ou role === 'MESTRE' explícita
+  public isMestre = computed(() =>
+    this.currentUser()?.tipoUsuario === 'ADMIN'
+    || this.currentUser()?.role === 'MESTRE'
+  );
+
+  // isJogador: role JOGADOR sem ser ADMIN
+  public isJogador = computed(() =>
+    this.currentUser()?.role === 'JOGADOR'
+    && this.currentUser()?.tipoUsuario !== 'ADMIN'
+  );
 
   private http = inject(HttpClient);
 
@@ -41,7 +61,7 @@ export class AuthService {
   }
 
   getUserInfo(): Observable<UserInfo> {
-    return this.http.get<UserInfo>(`${this.apiUrl}/auth/me`, {
+    return this.http.get<UserInfo>(`${this.apiUrl}/usuarios/me`, {
       withCredentials: true,
       context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true)
     }).pipe(

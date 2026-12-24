@@ -1,7 +1,8 @@
 /**
  * ConfigLayoutComponent — Spec
  *
- * Testa o seletor de jogo no header do layout de configurações.
+ * Testa o seletor de jogo no header do layout de configurações,
+ * e o controle de visibilidade do sidebar em mobile (BUG-004).
  * Usa overrideTemplate para evitar dependências de sub-componentes PrimeNG
  * e ConfigSidebarComponent com inputs.required() em JIT.
  */
@@ -82,6 +83,8 @@ const TEMPLATE_STUB = `
       } @else {
         <span id="sem-selecao">Sem jogo selecionado</span>
       }
+
+      <span id="sidebar-visivel">{{ sidebarVisivel() }}</span>
     </div>
 
     <div id="content-area">conteúdo</div>
@@ -241,6 +244,62 @@ describe('ConfigLayoutComponent', () => {
       const comp = fixture.componentInstance as any;
 
       expect(comp.hasCurrentGame()).toBe(false);
+    });
+  });
+
+  // ----------------------------------------------------------
+  // 5. BUG-004 — controle do sidebar em mobile
+  // ----------------------------------------------------------
+
+  describe('sidebar mobile (BUG-004)', () => {
+    it('sidebarVisivel deve iniciar como false', async () => {
+      const { fixture } = await renderLayout();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      expect(comp.sidebarVisivel()).toBe(false);
+    });
+
+    it('toggleSidebar deve abrir o sidebar quando estava fechado', async () => {
+      const { fixture } = await renderLayout();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      comp.toggleSidebar();
+
+      expect(comp.sidebarVisivel()).toBe(true);
+    });
+
+    it('toggleSidebar deve fechar o sidebar quando estava aberto', async () => {
+      const { fixture } = await renderLayout();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      comp.toggleSidebar(); // abre
+      comp.toggleSidebar(); // fecha
+
+      expect(comp.sidebarVisivel()).toBe(false);
+    });
+
+    it('fecharSidebar deve definir sidebarVisivel como false', async () => {
+      const { fixture } = await renderLayout();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      comp.toggleSidebar(); // abre
+      comp.fecharSidebar(); // fecha explicitamente
+
+      expect(comp.sidebarVisivel()).toBe(false);
+    });
+
+    it('fecharSidebar não deve falhar quando sidebar já estava fechado', async () => {
+      const { fixture } = await renderLayout();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      // Já fechado — não deve lançar erro
+      expect(() => comp.fecharSidebar()).not.toThrow();
+      expect(comp.sidebarVisivel()).toBe(false);
     });
   });
 });

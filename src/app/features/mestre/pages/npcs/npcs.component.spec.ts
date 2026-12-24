@@ -10,7 +10,6 @@ import { NpcsComponent } from './npcs.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
-import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
 import { Ficha } from '@core/models/ficha.model';
 import { NpcDificuldadeConfig } from '@core/models/npc-dificuldade-config.model';
@@ -66,6 +65,20 @@ const npcMock2: Ficha = {
 
 const jogoAtualMock = { id: 10, nome: 'Campanha Épica', ativo: true };
 
+const racasMock = [
+  { id: 2, nome: 'Goblin' },
+  { id: 3, nome: 'Orc' },
+];
+
+const classesMock = [
+  { id: 3, nome: 'Guerreiro' },
+  { id: 4, nome: 'Mago' },
+];
+
+const generosMock = [{ id: 1, nome: 'Masculino' }];
+const indolesMock = [{ id: 1, nome: 'Neutro' }];
+const presencasMock = [{ id: 1, nome: 'Sutil' }];
+
 const atributosMock = [
   { id: 101, nome: 'Força',       abreviacao: 'FOR', jogoId: 10, descricao: null, formulaImpeto: null, descricaoImpeto: null, valorMinimo: 1, valorMaximo: 20, ordemExibicao: 1, dataCriacao: '', dataUltimaAtualizacao: '' },
   { id: 102, nome: 'Agilidade',   abreviacao: 'AGI', jogoId: 10, descricao: null, formulaImpeto: null, descricaoImpeto: null, valorMinimo: 1, valorMaximo: 20, ordemExibicao: 2, dataCriacao: '', dataUltimaAtualizacao: '' },
@@ -118,16 +131,11 @@ function criarConfigApiServiceMock(dificuldades: NpcDificuldadeConfig[] = [dific
   return {
     listNpcDificuldades: vi.fn().mockReturnValue(of(dificuldades)),
     listAtributos:       vi.fn().mockReturnValue(of(atributosMock)),
-  };
-}
-
-function criarConfigStoreMock() {
-  return {
-    racas:    () => [{ id: 2, nome: 'Goblin' }, { id: 3, nome: 'Orc' }],
-    classes:  () => [{ id: 3, nome: 'Guerreiro' }, { id: 4, nome: 'Mago' }],
-    generos:  () => [{ id: 1, nome: 'Masculino' }],
-    indoles:  () => [{ id: 1, nome: 'Neutro' }],
-    presencas:() => [{ id: 1, nome: 'Sutil' }],
+    listRacas:           vi.fn().mockReturnValue(of(racasMock)),
+    listClasses:         vi.fn().mockReturnValue(of(classesMock)),
+    listGeneros:         vi.fn().mockReturnValue(of(generosMock)),
+    listIndoles:         vi.fn().mockReturnValue(of(indolesMock)),
+    listPresencas:       vi.fn().mockReturnValue(of(presencasMock)),
   };
 }
 
@@ -163,7 +171,6 @@ async function renderNpcsComponent(overrides: {
   const fichaService     = { ...criarFichaServiceMock(npcs, npcRetornado), ...fichaServiceOverride };
   const configApiService = { ...criarConfigApiServiceMock(dificuldades), ...configApiServiceOverride };
   const currentGameService = criarCurrentGameServiceMock(temJogo);
-  const configStore      = criarConfigStoreMock();
   const toastService     = criarToastServiceMock();
 
   const result = await render(NpcsComponent, {
@@ -178,7 +185,6 @@ async function renderNpcsComponent(overrides: {
       { provide: FichaBusinessService, useValue: fichaService },
       { provide: ConfigApiService,     useValue: configApiService },
       { provide: CurrentGameService,   useValue: currentGameService },
-      { provide: ConfigStore,          useValue: configStore },
       { provide: ToastService,         useValue: toastService },
       ConfirmationService,
     ],
@@ -273,7 +279,7 @@ describe('NpcsComponent', () => {
     });
   });
 
-  describe('carregamento de dificuldades', () => {
+  describe('carregamento de configurações para selects', () => {
     it('chama listNpcDificuldades ao inicializar quando há jogo selecionado', async () => {
       const { configApiService } = await renderNpcsComponent();
       expect(configApiService.listNpcDificuldades).toHaveBeenCalledWith(10);
@@ -287,6 +293,68 @@ describe('NpcsComponent', () => {
     it('chama listAtributos ao inicializar quando há jogo selecionado', async () => {
       const { configApiService } = await renderNpcsComponent();
       expect(configApiService.listAtributos).toHaveBeenCalledWith(10);
+    });
+
+    it('chama listRacas ao inicializar quando há jogo selecionado', async () => {
+      const { configApiService } = await renderNpcsComponent();
+      expect(configApiService.listRacas).toHaveBeenCalledWith(10);
+    });
+
+    it('chama listClasses ao inicializar quando há jogo selecionado', async () => {
+      const { configApiService } = await renderNpcsComponent();
+      expect(configApiService.listClasses).toHaveBeenCalledWith(10);
+    });
+
+    it('chama listGeneros ao inicializar quando há jogo selecionado', async () => {
+      const { configApiService } = await renderNpcsComponent();
+      expect(configApiService.listGeneros).toHaveBeenCalledWith(10);
+    });
+
+    it('chama listIndoles ao inicializar quando há jogo selecionado', async () => {
+      const { configApiService } = await renderNpcsComponent();
+      expect(configApiService.listIndoles).toHaveBeenCalledWith(10);
+    });
+
+    it('chama listPresencas ao inicializar quando há jogo selecionado', async () => {
+      const { configApiService } = await renderNpcsComponent();
+      expect(configApiService.listPresencas).toHaveBeenCalledWith(10);
+    });
+
+    it('não chama listRacas/Classes/Generos quando não há jogo selecionado', async () => {
+      const { configApiService } = await renderNpcsComponent({ temJogo: false });
+      expect(configApiService.listRacas).not.toHaveBeenCalled();
+      expect(configApiService.listClasses).not.toHaveBeenCalled();
+      expect(configApiService.listGeneros).not.toHaveBeenCalled();
+    });
+
+    it('popula signal de racas com dados da API', async () => {
+      const { fixture } = await renderNpcsComponent();
+      const comp = fixture.componentInstance as NpcsComponent;
+      expect(comp.racas()).toHaveLength(2);
+      expect(comp.racas()[0].nome).toBe('Goblin');
+    });
+
+    it('popula signal de classes com dados da API', async () => {
+      const { fixture } = await renderNpcsComponent();
+      const comp = fixture.componentInstance as NpcsComponent;
+      expect(comp.classes()).toHaveLength(2);
+      expect(comp.classes()[0].nome).toBe('Guerreiro');
+    });
+
+    it('popula options de racas para o select', async () => {
+      const { fixture } = await renderNpcsComponent();
+      const comp = fixture.componentInstance as NpcsComponent;
+      const options = comp.racasOptions();
+      expect(options).toHaveLength(2);
+      expect(options[0]).toEqual({ label: 'Goblin', value: 2 });
+    });
+
+    it('popula options de classes para o select', async () => {
+      const { fixture } = await renderNpcsComponent();
+      const comp = fixture.componentInstance as NpcsComponent;
+      const options = comp.classesOptions();
+      expect(options).toHaveLength(2);
+      expect(options[0]).toEqual({ label: 'Guerreiro', value: 3 });
     });
 
     it('não exibe campo dificuldade quando lista está vazia', async () => {

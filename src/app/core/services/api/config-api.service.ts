@@ -616,12 +616,19 @@ export class ConfigApiService {
     return this.http.get<BonusConfig>(`${this.configUrl}/bonus/${id}`);
   }
 
-  createBonus(dto: { jogoId: number; nome: string; sigla?: string; descricao?: string; formulaBase?: string }): Observable<BonusConfig> {
-    return this.http.post<BonusConfig>(`${this.configUrl}/bonus`, dto);
+  createBonus(
+    dto: { jogoId: number; nome: string; sigla?: string; descricao?: string; formulaBase?: string },
+    context?: HttpContext,
+  ): Observable<BonusConfig> {
+    return this.http.post<BonusConfig>(`${this.configUrl}/bonus`, dto, { context });
   }
 
-  updateBonus(id: number, dto: { nome?: string; sigla?: string; descricao?: string; formulaBase?: string }): Observable<BonusConfig> {
-    return this.http.put<BonusConfig>(`${this.configUrl}/bonus/${id}`, dto);
+  updateBonus(
+    id: number,
+    dto: { nome?: string; sigla?: string; descricao?: string; formulaBase?: string },
+    context?: HttpContext,
+  ): Observable<BonusConfig> {
+    return this.http.put<BonusConfig>(`${this.configUrl}/bonus/${id}`, dto, { context });
   }
 
   deleteBonus(id: number): Observable<void> {

@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { HttpContext } from '@angular/common/http';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
@@ -21,11 +22,24 @@ import { PageHeaderComponent } from '@shared/components/page-header/page-header.
 import { BonusConfig } from '@core/models';
 import { BonusConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import {
   uniqueNameValidator,
   uppercaseValidator,
 } from '@shared/validators/config-validators';
 
+/**
+ * BUG-008 FIX: o save() usa SKIP_ERROR_INTERCEPTOR + error handler manual.
+ *
+ * Contexto: sem esse fix, se o usuário clica "Salvar" e navega imediatamente para
+ * outra rota antes da resposta HTTP chegar, o ErrorInterceptor exibe o toast de erro
+ * na tela destino (ex: /racas), criando a ilusão de que o PUT de bônus foi disparado
+ * pela navegação para raças.
+ *
+ * Com SKIP_ERROR_INTERCEPTOR, o toast de erro só é exibido pelo handler do subscribe().
+ * Com takeUntilDestroyed, se o componente for destruído antes da resposta, o handler
+ * error nunca é chamado — o erro é silenciado corretamente.
+ */
 @Component({
   selector: 'app-bonus-config',
   standalone: true,
@@ -176,7 +190,7 @@ import {
           <!-- Ordem -->
           <div class="flex flex-column gap-2">
             <label for="ordemExibicao" class="font-semibold">
-              Ordem de Exibição <span class="text-red-400">*</span>
+              Ordem de Exibição
             </label>
             <p-input-number
               inputId="ordemExibicao"
@@ -247,7 +261,7 @@ export class BonusConfigComponent extends BaseConfigComponent<
       sigla:         ['', [Validators.required, Validators.minLength(2), Validators.maxLength(5), uppercaseValidator()]],
       formulaBase:   ['', [Validators.maxLength(200)]],
       descricao:     ['', [Validators.maxLength(500)]],
-      ordemExibicao: [1,  [Validators.required, Validators.min(1)]],
+      ordemExibicao: [null, [Validators.min(1)]],
     });
   }
 
@@ -285,10 +299,19 @@ export class BonusConfigComponent extends BaseConfigComponent<
       super.save();
       return;
     }
+
+    // BUG-008 FIX: usa SKIP_ERROR_INTERCEPTOR para que erros HTTP (ex: 400 sigla
+    // duplicada) sejam tratados aqui, não pelo ErrorInterceptor global. Combinado com
+    // takeUntilDestroyed, se o componente for destruído antes da resposta chegar (ex:
+    // usuário navega para outra rota), o handler error nunca é chamado — o erro é
+    // silenciado e nenhum toast aparece fora de contexto.
+    const ctx = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
     const data = this.form.value;
+    const jogoId = this.currentGameId()!;
+
     const operation$ = this.editMode()
-      ? this.service.updateItem(this.currentEditId()!, data)
-      : this.service.createItem(data);
+      ? this.configApi.updateBonus(this.currentEditId()!, data, ctx)
+      : this.configApi.createBonus({ ...data, jogoId }, ctx);
 
     this.loading.set(true);
     operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -299,7 +322,13 @@ export class BonusConfigComponent extends BaseConfigComponent<
         this.loadData();
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err) => {
+        this.loading.set(false);
+        const msg = err?.error?.message
+          ?? err?.error?.error
+          ?? `Erro ${err?.status ?? ''}: não foi possível salvar o bônus`;
+        this.toastService.error(msg, 'Erro ao salvar');
+      },
     });
   }
 

@@ -197,7 +197,7 @@ import { uniqueNameValidator } from '@shared/validators/config-validators';
 
                 <div class="flex flex-column gap-2">
                   <label for="ordemExibicao" class="font-semibold">
-                    Ordem de Exibição <span class="text-red-400">*</span>
+                    Ordem de Exibição
                   </label>
                   <p-input-number
                     inputId="ordemExibicao"
@@ -648,7 +648,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
     return this.fb.group({
       nome:          ['', [Validators.required, Validators.minLength(3), Validators.maxLength(50)]],
       descricao:     ['', [Validators.maxLength(500)]],
-      ordemExibicao: [1,  [Validators.required, Validators.min(1)]],
+      ordemExibicao: [null, [Validators.min(1)]],
       ativo:         [true],
     });
   }

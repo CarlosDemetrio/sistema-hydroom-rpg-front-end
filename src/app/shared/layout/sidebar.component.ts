@@ -144,6 +144,23 @@ export class SidebarComponent implements OnInit {
       });
     }
 
+    // Admin Menu Items — visível apenas para usuários com tipoUsuario === 'ADMIN'
+    if (this.authService.currentUser()?.tipoUsuario === 'ADMIN') {
+      items.push({
+        separator: true
+      });
+      items.push({
+        label: 'Administração',
+        items: [
+          {
+            label: 'Painel Admin',
+            icon: 'pi pi-shield',
+            command: () => this.router.navigate(['/admin/usuarios'])
+          }
+        ]
+      });
+    }
+
     this.menuItems.set(items);
   }
 }

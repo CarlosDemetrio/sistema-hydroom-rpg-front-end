@@ -319,7 +319,7 @@ interface SelectOption<T> {
           <!-- Ordem -->
           <div class="flex flex-column gap-2">
             <label for="tipo-ordem" class="font-semibold">
-              Ordem de Exibição <span class="text-red-400">*</span>
+              Ordem de Exibição
             </label>
             <p-input-number
               inputId="tipo-ordem"
@@ -417,7 +417,7 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
       categoria:     [null, [Validators.required]],
       subcategoria:  [null],
       requerDuasMaos: [false],
-      ordemExibicao: [1, [Validators.required, Validators.min(1)]],
+      ordemExibicao: [null, [Validators.min(1)]],
       descricao:     ['', [Validators.maxLength(500)]],
     });
   }
@@ -442,7 +442,7 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
       this.form = this.buildForm();
       this.editMode.set(false);
       this.currentEditId.set(null);
-      this.form.reset({ requerDuasMaos: false, ordemExibicao: this.items().length + 1 });
+      this.form.reset({ requerDuasMaos: false });
     }
     this.dialogVisible.set(true);
   }

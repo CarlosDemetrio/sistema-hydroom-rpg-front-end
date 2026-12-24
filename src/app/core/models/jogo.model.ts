@@ -20,6 +20,8 @@ export interface JogoResumo {
   totalParticipantes: number;
   ativo: boolean;
   meuRole: RoleJogo;
+  /** Array para suporte a dual role (Mestre + Jogador no mesmo jogo); fallback para [meuRole] */
+  meuRoles?: string[];
   criadoEm?: string;
 }
 

@@ -29,6 +29,12 @@ function setSignalInput<T>(component: unknown, inputName: string, value: T): voi
  * Armadilha JIT: AnotacaoCardComponent usa input.required() — ao renderizar
  * o template real em JIT, causa NG0950. Substituímos por template stub que
  * não instancia os filhos com input.required().
+ *
+ * O stub reflete a nova API:
+ * - botão abre dialog (abrirDialogCriar)
+ * - dialog visível controlado por dialogVisivel()
+ * - campo título e conteúdo do dialog
+ * - método onAbrirEdicao (antes era onEditarAnotacao que recebia anotação editada)
  */
 const TEMPLATE_STUB = `
   <div>
@@ -41,10 +47,16 @@ const TEMPLATE_STUB = `
     @for (anotacao of anotacoes(); track anotacao.id) {
       <div data-testid="anotacao-item">{{ anotacao.titulo }}</div>
     }
-    <button (click)="toggleForm()" aria-label="Abrir formulario de nova anotacao">Nova Anotacao</button>
-    @if (showForm()) {
-      <span data-testid="form-novo">Formulario aberto</span>
-      <button (click)="salvarAnotacao()" aria-label="Salvar anotacao">Salvar</button>
+    <button (click)="abrirDialogCriar()" aria-label="Abrir formulario de nova anotacao">Nova Anotacao</button>
+    @if (dialogVisivel()) {
+      <span data-testid="dialog-aberto">Dialog aberto</span>
+      <input
+        aria-label="Titulo da anotacao"
+        [ngModel]="dialogTitulo()"
+        (ngModelChange)="dialogTitulo.set($event)"
+      />
+      <button (click)="confirmarDialog()" aria-label="Confirmar dialog">Confirmar</button>
+      <button (click)="fecharDialog()" aria-label="Cancelar dialog">Cancelar</button>
     }
     <div data-testid="pastas-container">
       @for (pasta of pastas(); track pasta.id) {
@@ -66,7 +78,7 @@ const anotacaoMock: Anotacao = {
   autorId: 42,
   autorNome: 'Gandalf',
   titulo: 'Anotacao Alpha',
-  conteudo: 'Conteudo da anotacao',
+  conteudo: '<p>Conteudo da anotacao</p>',
   tipoAnotacao: 'JOGADOR',
   visivelParaJogador: true,
   visivelParaTodos: false,
@@ -182,8 +194,8 @@ describe('FichaAnotacoesTabComponent', () => {
     });
   });
 
-  describe('formulario nova anotacao', () => {
-    it('deve abrir o formulario ao clicar em Nova Anotacao', async () => {
+  describe('dialog de nova anotacao', () => {
+    it('deve abrir o dialog ao clicar em Nova Anotacao', async () => {
       const { fixture } = await renderComponent();
 
       anotacoesSubject.next([]);
@@ -192,15 +204,15 @@ describe('FichaAnotacoesTabComponent', () => {
       pastasSubject.complete();
       fixture.detectChanges();
 
-      expect(screen.queryByTestId('form-novo')).toBeNull();
+      expect(screen.queryByTestId('dialog-aberto')).toBeNull();
 
       fireEvent.click(screen.getByLabelText('Abrir formulario de nova anotacao'));
       fixture.detectChanges();
 
-      expect(screen.getByTestId('form-novo')).toBeTruthy();
+      expect(screen.getByTestId('dialog-aberto')).toBeTruthy();
     });
 
-    it('deve fechar o formulario ao clicar novamente em Nova Anotacao', async () => {
+    it('deve fechar o dialog ao clicar em Cancelar', async () => {
       const { fixture } = await renderComponent();
 
       anotacoesSubject.next([]);
@@ -209,19 +221,52 @@ describe('FichaAnotacoesTabComponent', () => {
       pastasSubject.complete();
       fixture.detectChanges();
 
-      const btn = screen.getByLabelText('Abrir formulario de nova anotacao');
-      fireEvent.click(btn);
+      // Abre
+      fireEvent.click(screen.getByLabelText('Abrir formulario de nova anotacao'));
       fixture.detectChanges();
-      expect(screen.getByTestId('form-novo')).toBeTruthy();
+      expect(screen.getByTestId('dialog-aberto')).toBeTruthy();
 
-      fireEvent.click(btn);
+      // Fecha via cancelar
+      fireEvent.click(screen.getByLabelText('Cancelar dialog'));
       fixture.detectChanges();
-      expect(screen.queryByTestId('form-novo')).toBeNull();
+      expect(screen.queryByTestId('dialog-aberto')).toBeNull();
+    });
+
+    it('deve definir modo "criar" ao abrir via abrirDialogCriar', async () => {
+      const { fixture } = await renderComponent();
+
+      anotacoesSubject.next([]);
+      anotacoesSubject.complete();
+      pastasSubject.next([]);
+      pastasSubject.complete();
+      fixture.detectChanges();
+
+      fixture.componentInstance['abrirDialogCriar']();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance['modoDialog']()).toBe('criar');
     });
   });
 
-  describe('edicao de anotacao', () => {
-    it('deve chamar editarAnotacao via onEditarAnotacao', async () => {
+  describe('dialog de edicao via onAbrirEdicao', () => {
+    it('deve abrir dialog no modo editar ao chamar onAbrirEdicao', async () => {
+      const { fixture } = await renderComponent();
+
+      anotacoesSubject.next([anotacaoMock]);
+      anotacoesSubject.complete();
+      pastasSubject.next([]);
+      pastasSubject.complete();
+      fixture.detectChanges();
+
+      fixture.componentInstance['onAbrirEdicao'](anotacaoMock);
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance['modoDialog']()).toBe('editar');
+      expect(fixture.componentInstance['dialogTitulo']()).toBe('Anotacao Alpha');
+      expect(fixture.componentInstance['anotacaoEmEdicaoId']()).toBe(1);
+    });
+
+    it('deve chamar editarAnotacao ao confirmar dialog no modo editar', async () => {
       const editSubject = new Subject<Anotacao>();
       (mockFichaBusinessService.editarAnotacao as ReturnType<typeof vi.fn>)
         .mockReturnValue(editSubject.asObservable());
@@ -234,20 +279,18 @@ describe('FichaAnotacoesTabComponent', () => {
       pastasSubject.complete();
       fixture.detectChanges();
 
-      const anotacaoAtualizada: Anotacao = {
-        ...anotacaoMock,
-        titulo: 'Titulo Editado',
-        conteudo: 'Conteudo editado',
-      };
+      fixture.componentInstance['onAbrirEdicao'](anotacaoMock);
+      fixture.componentInstance['dialogConteudo'].set('<p>Conteudo editado</p>');
+      fixture.detectChanges();
 
-      fixture.componentInstance['onEditarAnotacao'](anotacaoAtualizada);
+      fixture.componentInstance['confirmarDialog']();
 
       expect(mockFichaBusinessService.editarAnotacao).toHaveBeenCalledWith(
         10,
         1,
         expect.objectContaining({
-          titulo: 'Titulo Editado',
-          conteudo: 'Conteudo editado',
+          titulo: 'Anotacao Alpha',
+          conteudo: '<p>Conteudo editado</p>',
         })
       );
     });
@@ -269,7 +312,9 @@ describe('FichaAnotacoesTabComponent', () => {
       pastasSubject.complete();
       fixture.detectChanges();
 
-      fixture.componentInstance['onEditarAnotacao'](anotacaoEditada);
+      fixture.componentInstance['onAbrirEdicao'](anotacaoMock);
+      fixture.componentInstance['dialogConteudo'].set('<p>texto</p>');
+      fixture.componentInstance['confirmarDialog']();
       editSubject.next(anotacaoEditada);
       editSubject.complete();
       fixture.detectChanges();
@@ -290,7 +335,9 @@ describe('FichaAnotacoesTabComponent', () => {
       pastasSubject.complete();
       fixture.detectChanges();
 
-      fixture.componentInstance['onEditarAnotacao']({ ...anotacaoMock, titulo: 'X' });
+      fixture.componentInstance['onAbrirEdicao'](anotacaoMock);
+      fixture.componentInstance['dialogConteudo'].set('<p>texto</p>');
+      fixture.componentInstance['confirmarDialog']();
       editSubject.error(new Error('500'));
 
       expect(mockToastService.error).toHaveBeenCalledWith('Erro ao atualizar anotacao. Tente novamente.');
@@ -340,9 +387,9 @@ describe('FichaAnotacoesTabComponent', () => {
       pastasSubject.complete();
       fixture.detectChanges();
 
-      // anotacaoMock.autorId === 42 === userId → pode deletar
+      // anotacaoMock.autorId === 42 === userId -> pode deletar
       expect(fixture.componentInstance['podeDeletarAnotacao'](anotacaoMock)).toBe(true);
-      // autorId: 999 !== userId: 42 → não pode deletar
+      // autorId: 999 !== userId: 42 -> nao pode deletar
       expect(fixture.componentInstance['podeDeletarAnotacao']({ ...anotacaoMock, autorId: 999 })).toBe(false);
     });
   });
@@ -429,7 +476,6 @@ describe('FichaAnotacoesTabComponent', () => {
       pastasSubject.complete();
       fixture.detectChanges();
 
-      // Simula seleção de pasta chamando onPastaSelect diretamente
       const novaAnotacoesSubject = new Subject<Anotacao[]>();
       (mockFichaBusinessService.listarAnotacoes as ReturnType<typeof vi.fn>)
         .mockReturnValue(novaAnotacoesSubject.asObservable());
@@ -449,7 +495,6 @@ describe('FichaAnotacoesTabComponent', () => {
       pastasSubject.complete();
       fixture.detectChanges();
 
-      // Primeiro seleciona pasta para definir um filtro
       const filtradaSubject = new Subject<Anotacao[]>();
       (mockFichaBusinessService.listarAnotacoes as ReturnType<typeof vi.fn>)
         .mockReturnValue(filtradaSubject.asObservable());
@@ -459,10 +504,6 @@ describe('FichaAnotacoesTabComponent', () => {
 
       expect(mockFichaBusinessService.listarAnotacoes).toHaveBeenCalledWith(10, undefined);
     });
-
-    // ============================================================
-    // Suite 4 — Extensão: novos cenários de filtro por pasta
-    // ============================================================
 
     it('deve exibir p-tree quando ha pastas carregadas', async () => {
       const { fixture } = await renderComponent();
@@ -505,7 +546,7 @@ describe('FichaAnotacoesTabComponent', () => {
       pastasSubject.complete();
       fixture.detectChanges();
 
-      // Primeiro seleciona uma pasta
+      // Seleciona pasta
       const subjectFiltrado = new Subject<Anotacao[]>();
       (mockFichaBusinessService.listarAnotacoes as ReturnType<typeof vi.fn>)
         .mockReturnValue(subjectFiltrado.asObservable());
@@ -514,7 +555,7 @@ describe('FichaAnotacoesTabComponent', () => {
       fixture.detectChanges();
       expect(fixture.componentInstance['pastaSelecionada']()).toEqual(pastaMock);
 
-      // Depois limpa
+      // Limpa
       const subjectTodas = new Subject<Anotacao[]>();
       (mockFichaBusinessService.listarAnotacoes as ReturnType<typeof vi.fn>)
         .mockReturnValue(subjectTodas.asObservable());
@@ -527,7 +568,7 @@ describe('FichaAnotacoesTabComponent', () => {
   });
 
   describe('anotacoes e renderizacao de conteudo', () => {
-    it('deve atualizar lista apos onEditarAnotacao com sucesso', async () => {
+    it('deve atualizar lista apos editar com sucesso', async () => {
       const anotacaoEditada: Anotacao = {
         ...anotacaoMock,
         titulo: 'Titulo Novo Editado',
@@ -544,7 +585,9 @@ describe('FichaAnotacoesTabComponent', () => {
       pastasSubject.complete();
       fixture.detectChanges();
 
-      fixture.componentInstance['onEditarAnotacao'](anotacaoEditada);
+      fixture.componentInstance['onAbrirEdicao'](anotacaoMock);
+      fixture.componentInstance['dialogConteudo'].set('<p>texto</p>');
+      fixture.componentInstance['confirmarDialog']();
       editSubject.next(anotacaoEditada);
       editSubject.complete();
       fixture.detectChanges();
@@ -552,7 +595,7 @@ describe('FichaAnotacoesTabComponent', () => {
       expect(mockToastService.success).toHaveBeenCalledWith('Anotacao atualizada com sucesso!');
     });
 
-    it('deve renderizar conteudo da anotacao no item de lista', async () => {
+    it('deve renderizar titulo da anotacao no item de lista', async () => {
       const { fixture } = await renderComponent();
 
       anotacoesSubject.next([anotacaoMock]);
@@ -561,15 +604,10 @@ describe('FichaAnotacoesTabComponent', () => {
       pastasSubject.complete();
       fixture.detectChanges();
 
-      // O TEMPLATE_STUB renderiza {{ anotacao.titulo }} em cada data-testid="anotacao-item"
       expect(screen.getByText('Anotacao Alpha')).toBeTruthy();
     });
 
-    // ============================================================
-    // Suite 4 — Extensão: atualização via evento editar e Markdown
-    // ============================================================
-
-    it('deve atualizar o item de lista com titulo novo apos onEditarAnotacao bem-sucedido', async () => {
+    it('deve atualizar o item de lista com titulo novo apos editar', async () => {
       const anotacaoEditada: Anotacao = {
         ...anotacaoMock,
         titulo: 'Titulo Pos-Edicao',
@@ -586,12 +624,13 @@ describe('FichaAnotacoesTabComponent', () => {
       pastasSubject.complete();
       fixture.detectChanges();
 
-      fixture.componentInstance['onEditarAnotacao'](anotacaoEditada);
+      fixture.componentInstance['onAbrirEdicao'](anotacaoMock);
+      fixture.componentInstance['dialogConteudo'].set('<p>texto</p>');
+      fixture.componentInstance['confirmarDialog']();
       editSubject.next(anotacaoEditada);
       editSubject.complete();
       fixture.detectChanges();
 
-      // O item deve agora mostrar o novo título
       expect(screen.getByText('Titulo Pos-Edicao')).toBeTruthy();
     });
 
@@ -608,12 +647,35 @@ describe('FichaAnotacoesTabComponent', () => {
       pastasSubject.complete();
       fixture.detectChanges();
 
-      // Inicia edição mas não completa
-      fixture.componentInstance['onEditarAnotacao']({ ...anotacaoMock, titulo: 'Editado' });
+      // Abre edição mas não completa
+      fixture.componentInstance['onAbrirEdicao'](anotacaoMock);
+      fixture.componentInstance['dialogConteudo'].set('<p>texto</p>');
+      fixture.componentInstance['confirmarDialog']();
       fixture.detectChanges();
 
       // Enquanto a API não retornar, a lista mantém o item original
       expect(screen.getAllByTestId('anotacao-item')).toHaveLength(1);
+    });
+  });
+
+  describe('resetar campos ao fechar dialog', () => {
+    it('deve limpar titulo ao fechar dialog', async () => {
+      const { fixture } = await renderComponent();
+
+      anotacoesSubject.next([]);
+      anotacoesSubject.complete();
+      pastasSubject.next([]);
+      pastasSubject.complete();
+      fixture.detectChanges();
+
+      fixture.componentInstance['abrirDialogCriar']();
+      fixture.componentInstance['dialogTitulo'].set('Titulo Digitado');
+      fixture.detectChanges();
+
+      fixture.componentInstance['fecharDialog']();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance['dialogTitulo']()).toBe('');
     });
   });
 });

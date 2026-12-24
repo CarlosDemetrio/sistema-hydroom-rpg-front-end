@@ -17,6 +17,12 @@ export const authGuard: CanActivateFn = (_route, state) => {
     map((user) => {
       if (user) {
         authService.setCurrentUser(user);
+
+        // Usuario banido nao acessa nada
+        if (user.status === 'BANIDO') {
+          return router.createUrlTree(['/unauthorized']);
+        }
+
         return true;
       }
       saveRedirectUrl(state.url);

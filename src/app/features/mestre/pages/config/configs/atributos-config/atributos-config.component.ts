@@ -231,7 +231,7 @@ import {
           <!-- Ordem -->
           <div class="flex flex-column gap-2">
             <label for="ordemExibicao" class="font-semibold">
-              Ordem de Exibição <span class="text-red-400">*</span>
+              Ordem de Exibição
             </label>
             <p-input-number
               inputId="ordemExibicao"
@@ -334,7 +334,7 @@ export class AtributosConfigComponent extends BaseConfigComponent<
       descricaoImpeto: ['', [Validators.maxLength(200)]],
       valorMinimo:     [null],
       valorMaximo:     [null],
-      ordemExibicao:   [1, [Validators.required, Validators.min(1)]],
+      ordemExibicao:   [null, [Validators.min(1)]],
       ativo:           [true],
     });
   }

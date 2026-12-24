@@ -350,7 +350,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
           <!-- Ordem -->
           <div class="flex flex-column gap-2">
             <label for="raridade-ordemExibicao" class="font-semibold">
-              Ordem de Exibição <span class="text-red-400">*</span>
+              Ordem de Exibição
             </label>
             <p-input-number
               inputId="raridade-ordemExibicao"
@@ -452,7 +452,7 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
     const form = this.fb.group({
       nome: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(50)]],
       cor: ['#9d9d9d', [Validators.required, Validators.pattern(/^#[0-9A-Fa-f]{6}$/)]],
-      ordemExibicao: [1, [Validators.required, Validators.min(1)]],
+      ordemExibicao: [null, [Validators.min(1)]],
       podeJogadorAdicionar: [false],
       bonusAtributoMin: [null],
       bonusAtributoMax: [null],
@@ -491,7 +491,7 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
     } else {
       this.editMode.set(false);
       this.currentEditId.set(null);
-      this.form.reset({ cor: '#9d9d9d', ordemExibicao: this.items().length + 1, podeJogadorAdicionar: false });
+      this.form.reset({ cor: '#9d9d9d', podeJogadorAdicionar: false });
       this.corFormValue.set('#9d9d9d');
     }
     this.dialogVisible.set(true);

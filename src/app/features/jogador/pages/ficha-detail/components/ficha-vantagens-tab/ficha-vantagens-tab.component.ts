@@ -152,12 +152,12 @@ interface GrupoVantagem {
       [visible]="dialogInsoliusAberto()"
       (visibleChange)="dialogInsoliusAberto.set($event)"
       [modal]="true"
-      [style]="{width: '480px'}"
+      [style]="{ 'min-width': '320px', width: '500px', 'max-width': '95vw' }"
       [draggable]="false"
       [resizable]="false"
       aria-label="Dialog para conceder Insolitus ao personagem"
     >
-      <div class="flex flex-col gap-4">
+      <div class="flex flex-col gap-3">
         <p class="text-color-secondary m-0">
           Insolitus sao vantagens especiais concedidas gratuitamente pelo Mestre, sem custo de pontos.
         </p>

@@ -254,12 +254,12 @@ import { AuthService } from '@services/auth.service';
       [visible]="showDialogConceder()"
       (visibleChange)="showDialogConceder.set($event)"
       [modal]="true"
-      [style]="{width: '420px'}"
+      [style]="{ 'min-width': '320px', width: '500px', 'max-width': '95vw' }"
       [draggable]="false"
       [resizable]="false"
       aria-label="Dialog para conceder dado de prospecção"
     >
-      <div class="flex flex-col gap-4">
+      <div class="flex flex-col gap-3">
         <p class="text-color-secondary m-0 text-sm">
           Selecione o dado e a quantidade a conceder para esta ficha.
         </p>
@@ -317,7 +317,7 @@ import { AuthService } from '@services/auth.service';
       [visible]="showDialogConfirmacaoUso()"
       (visibleChange)="showDialogConfirmacaoUso.set($event)"
       [modal]="true"
-      [style]="{width: '380px'}"
+      [style]="{ 'min-width': '320px', width: '440px', 'max-width': '95vw' }"
       [draggable]="false"
       [resizable]="false"
       aria-label="Confirmação de uso de dado de prospecção"

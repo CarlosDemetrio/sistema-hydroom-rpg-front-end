@@ -213,7 +213,7 @@ import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
           <!-- Ordem de Exibição -->
           <div class="flex flex-column gap-2">
             <label for="jhabil-ordem" class="font-semibold">
-              Ordem de Exibição <span class="text-red-400">*</span>
+              Ordem de Exibição
             </label>
             <p-input-number
               inputId="jhabil-ordem"
@@ -289,7 +289,7 @@ export class JogadorHabilidadesComponent implements OnInit {
       nome: ['', [Validators.required, Validators.maxLength(100)]],
       danoEfeito: ['', [Validators.maxLength(500)]],
       descricao: ['', [Validators.maxLength(1000)]],
-      ordemExibicao: [0, [Validators.required, Validators.min(0)]],
+      ordemExibicao: [null, [Validators.min(0)]],
     });
   }
 

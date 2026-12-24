@@ -17,10 +17,10 @@ import { TooltipModule } from 'primeng/tooltip';
 import { Ficha } from '@core/models/ficha.model';
 import { NpcDificuldadeConfig } from '@core/models/npc-dificuldade-config.model';
 import { NpcCreateDto } from '@core/models/dtos/ficha.dto';
+import { ClassePersonagem, Raca, GeneroConfig, IndoleConfig, PresencaConfig } from '@core/models/config.models';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
-import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
@@ -388,7 +388,6 @@ export class NpcsComponent implements OnInit {
   private fichaService = inject(FichaBusinessService);
   private configApiService = inject(ConfigApiService);
   private currentGameService = inject(CurrentGameService);
-  private configStore = inject(ConfigStore);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
 
@@ -401,6 +400,13 @@ export class NpcsComponent implements OnInit {
   dificuldades = signal<NpcDificuldadeConfig[]>([]);
   dificuldadeSelecionada = signal<NpcDificuldadeConfig | null>(null);
 
+  // Dados de configuração carregados localmente (não vêm do ConfigStore, que não é populado nesta rota)
+  racas = signal<Raca[]>([]);
+  classes = signal<ClassePersonagem[]>([]);
+  generos = signal<GeneroConfig[]>([]);
+  indoles = signal<IndoleConfig[]>([]);
+  presencas = signal<PresencaConfig[]>([]);
+
   /** Atributos exibidos na seção "Atributos Base" (sincronizados com o form) */
   atributosForm: Array<{ atributoId: number; atributoNome: string; atributoAbreviacao: string }> = [];
 
@@ -409,25 +415,25 @@ export class NpcsComponent implements OnInit {
   currentGameId = this.currentGameService.currentGameId;
   currentGameName = computed(() => this.currentGameService.currentGame()?.nome ?? null);
 
-  // Config options for selects
+  // Config options for selects (computed a partir de signals locais)
   racasOptions = computed(() =>
-    this.configStore.racas().map(r => ({ label: r.nome, value: r.id }))
+    this.racas().map(r => ({ label: r.nome, value: r.id }))
   );
 
   classesOptions = computed(() =>
-    this.configStore.classes().map(c => ({ label: c.nome, value: c.id }))
+    this.classes().map(c => ({ label: c.nome, value: c.id }))
   );
 
   generosOptions = computed(() =>
-    this.configStore.generos().map(g => ({ label: g.nome, value: g.id }))
+    this.generos().map(g => ({ label: g.nome, value: g.id }))
   );
 
   indolesOptions = computed(() =>
-    this.configStore.indoles().map(i => ({ label: i.nome, value: i.id }))
+    this.indoles().map(i => ({ label: i.nome, value: i.id }))
   );
 
   presencasOptions = computed(() =>
-    this.configStore.presencas().map(p => ({ label: p.nome, value: p.id }))
+    this.presencas().map(p => ({ label: p.nome, value: p.id }))
   );
 
   dificuldadesOptions = computed(() =>
@@ -478,14 +484,14 @@ export class NpcsComponent implements OnInit {
     const jogoId = this.currentGameId();
     if (!jogoId) return;
 
-    // Carrega dificuldades e atributos em paralelo
+    // Carrega dificuldades — falha silenciosa, campo fica sem opções mas não bloqueia o form
     this.configApiService.listNpcDificuldades(jogoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lista) => this.dificuldades.set(lista),
-        // falha silenciosa — campo de dificuldade fica oculto, não bloqueia o formulário
       });
 
+    // Carrega atributos — falha silenciosa, seção de atributos fica vazia mas não bloqueia o form
     this.configApiService.listAtributos(jogoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -500,8 +506,28 @@ export class NpcsComponent implements OnInit {
             this.form.addControl(`atributo_${atributo.atributoId}`, this.fb.control(null));
           }
         },
-        // falha silenciosa — seção de atributos fica vazia, não bloqueia o formulário
       });
+
+    // Carrega opções dos selects — essencial para os campos Raça, Classe, Gênero, Índole e Presença
+    this.configApiService.listRacas(jogoId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: (lista) => this.racas.set(lista) });
+
+    this.configApiService.listClasses(jogoId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: (lista) => this.classes.set(lista) });
+
+    this.configApiService.listGeneros(jogoId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: (lista) => this.generos.set(lista) });
+
+    this.configApiService.listIndoles(jogoId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: (lista) => this.indoles.set(lista) });
+
+    this.configApiService.listPresencas(jogoId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: (lista) => this.presencas.set(lista) });
   }
 
   onDificuldadeChange(dificuldadeId: number | null): void {
