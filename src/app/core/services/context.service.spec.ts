@@ -359,6 +359,28 @@ describe('ContextService', () => {
     });
   });
 
+  describe('voltarAoJogo()', () => {
+    it('sai do modo administrador e abre o jogo em que a pessoa estava', () => {
+      configurarTestBed(adminComJogos, { jogo: 20, modoAdmin: true });
+      expect(service.isAdminMode()).toBe(true);
+      expect(service.temJogoParaVoltar()).toBe(true);
+
+      service.voltarAoJogo();
+
+      expect(service.activeContext()?.key).toBe('20-JOGADOR');
+      expect(routerMock.navigate).toHaveBeenCalledExactlyOnceWith(['/jogador/fichas']);
+    });
+
+    it('sem jogo atual, leva à lista de jogos', () => {
+      configurarTestBed(adminSemJogos, { modoAdmin: true });
+      expect(service.temJogoParaVoltar()).toBe(false);
+
+      service.voltarAoJogo();
+
+      expect(routerMock.navigate).toHaveBeenCalledExactlyOnceWith(['/mestre/jogos']);
+    });
+  });
+
   // ============================================================
   // activeRole
   // ============================================================

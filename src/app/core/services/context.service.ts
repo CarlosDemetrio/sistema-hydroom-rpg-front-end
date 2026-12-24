@@ -95,21 +95,27 @@ export class ContextService {
     return options;
   });
 
+  /** Jogo atual com o papel que a pessoa usa nele, também durante o modo administrador. */
+  private contextoDoJogo = computed<ContextOption | null>(() => {
+    const jogoId = this.currentGameService.currentGameId();
+    const doJogo = this.contextOptions().filter(o => o.jogoId !== undefined && o.jogoId === jogoId);
+    return doJogo.find(o => o.type === this._papelPreferido())
+      ?? doJogo.find(o => o.type === this.auth.currentUser()?.role)
+      ?? doJogo[0]
+      ?? null;
+  });
+
+  /** Há um jogo para onde voltar ao deixar a administração. */
+  temJogoParaVoltar = computed(() => this.contextoDoJogo() !== null);
+
   /**
    * Contexto do jogo atual. `null` quando não há jogo atual.
    * O ADMIN fica no contexto de administrador até escolher um jogo.
    */
   activeContext = computed<ContextOption | null>(() => {
-    const opts = this.contextOptions();
-    const admin = opts.find(o => o.type === 'ADMIN') ?? null;
+    const admin = this.contextOptions().find(o => o.type === 'ADMIN') ?? null;
     if (admin && this.currentGameService.modoAdmin() !== false) return admin;
-
-    const jogoId = this.currentGameService.currentGameId();
-    const doJogo = opts.filter(o => o.jogoId !== undefined && o.jogoId === jogoId);
-    return doJogo.find(o => o.type === this._papelPreferido())
-      ?? doJogo.find(o => o.type === this.auth.currentUser()?.role)
-      ?? doJogo[0]
-      ?? admin;
+    return this.contextoDoJogo() ?? admin;
   });
 
   /**
@@ -187,6 +193,16 @@ export class ContextService {
     this._papelPreferido.set(opt.type);
     sessionStorage.setItem(CHAVE_PAPEL, opt.type);
     this.currentGameService.selectGame(opt.jogoId);
+  }
+
+  /** Deixa a administração: volta ao jogo atual ou, sem nenhum, à lista de jogos. */
+  voltarAoJogo(): void {
+    const opt = this.contextoDoJogo();
+    if (opt) {
+      this.ativar(opt);
+    } else {
+      this.router.navigate(['/mestre/jogos']);
+    }
   }
 
   private ativar(opt: ContextOption): void {

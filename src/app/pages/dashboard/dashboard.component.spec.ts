@@ -35,7 +35,7 @@ describe('DashboardComponent (Home)', () => {
     });
     return render(DashboardComponent, {
       providers: [
-        { provide: AuthService, useValue: { currentUser: signal(usuario).asReadonly() } },
+        { provide: AuthService, useValue: { currentUser: signal(usuario).asReadonly(), saiu: signal(false) } },
         { provide: Router, useValue: router },
         { provide: ToastService, useValue: { error: vi.fn() } },
         { provide: JogoBusinessService, useValue: { loadJogos: () => loadJogos() } },
