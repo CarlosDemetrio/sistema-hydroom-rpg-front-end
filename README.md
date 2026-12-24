@@ -79,15 +79,20 @@ A aplicação roda em **http://localhost:4201**. O proxy redireciona `/api`, `/o
 ## 🧪 Testes
 
 ```bash
-# Executar testes
-npm test
+npm test                                   # tudo, uma vez
+npm run test:arquivo -- src/app/x.spec.ts  # um arquivo
+npm run test:alterados                     # afetados pelo que não foi commitado
 
 # Com cobertura
 npm run test:coverage
 
-# Lint
-npm run lint
+# Lint (com cache)
+npm run lint       # só os arquivos alterados
+npm run lint:tudo  # todo o src
 ```
+
+Um processo de teste ou lint por vez na máquina. `test:alterados` roda tudo se
+`package.json` ou `vitest.config.ts` tiverem mudança sem commit.
 
 ---
 
