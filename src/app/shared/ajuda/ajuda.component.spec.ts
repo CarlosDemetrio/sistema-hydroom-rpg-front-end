@@ -165,6 +165,32 @@ describe('AjudaComponent', () => {
     expect(gatilho.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('tocar direto em um campo fecha sem roubar o cursor', async () => {
+    const { gatilho, abrir } = await montar();
+    const campo = document.body.appendChild(document.createElement('input'));
+    await abrir();
+    await waitFor(() => expect(document.activeElement).toBe(conteudo()));
+
+    campo.focus();
+    fireEvent.click(campo);
+
+    await waitFor(() => expect(conteudo()).toBeNull());
+    expect(gatilho.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(campo);
+  });
+
+  it('no celular, o X se chama "Fechar", devolve o foco e a folha interna não prende o leitor', async () => {
+    const { gatilho, abrir } = await montar({}, true);
+    await abrir();
+
+    expect(conteudo()!.hasAttribute('aria-modal')).toBe(false);
+    const x = screen.getByRole('button', { name: 'Fechar' });
+    x.focus();
+    fireEvent.click(x);
+
+    await waitFor(() => expect(document.activeElement).toBe(gatilho));
+  });
+
   it('abrir outro "?" fecha o anterior', async () => {
     const primeiro = await montar();
     await primeiro.abrir();

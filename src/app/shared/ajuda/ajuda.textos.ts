@@ -38,7 +38,6 @@ export const AJUDA = {
   'config.genero.tela': {
     titulo: 'Gêneros',
     texto: 'São as opções que aparecem na criação do personagem. Sem nenhuma, a ficha não pode ser concluída.',
-    exemplo: '3 opções cadastradas aparecem como 3 itens na lista.',
   },
   'config.indole.tela': {
     titulo: 'Índoles',
@@ -398,7 +397,6 @@ export const AJUDA = {
   'jogador.jogos': {
     titulo: 'Entrar em um jogo',
     texto: 'Peça para entrar e aguarde o Mestre aprovar. Depois de aprovado, você cria o personagem.',
-    exemplo: '1 pedido, 1 aprovação.',
   },
   'criacao.quemE': {
     titulo: 'Quem é',
@@ -408,7 +406,7 @@ export const AJUDA = {
   'criacao.atributos': {
     titulo: 'Atributos',
     texto: 'Distribua os pontos entre as características. Cada uma tem um teto pelo nível.',
-    exemplo: 'com 10 pontos e teto {teto|10}, dá para pôr 6 em uma e 4 em outra.',
+    exemplo: 'cada atributo pode receber até {teto} neste nível.',
   },
   'criacao.aptidoes': {
     titulo: 'Aptidões',
@@ -528,7 +526,7 @@ export const AJUDA = {
   'vantagens.custo': {
     titulo: 'Custo',
     texto: 'Segue a fórmula que o Mestre definiu para esta vantagem. Ao subir, você paga a diferença.',
-    exemplo: 'nível 1 custou 2 e o 2 vale 4: paga 2.',
+    exemplo: 'se o nível 1 custou 2 e o nível 2 custa 4, você paga 2.',
   },
   'vantagens.custoPorNivel': {
     titulo: 'Custo',
@@ -538,7 +536,7 @@ export const AJUDA = {
   'vantagens.origem': {
     titulo: 'De onde veio',
     texto: 'Comprada, dada pela classe ou raça, ou concedida pelo Mestre. As dadas não gastam pontos.',
-    exemplo: '1 da classe com custo 0.',
+    exemplo: 'uma vantagem dada pela classe aparece com custo 0.',
   },
   'vantagens.insolitus': {
     titulo: 'Insólitus',
@@ -564,6 +562,11 @@ export const AJUDA = {
     titulo: 'Itens disponíveis',
     texto: 'Algumas raridades só o Mestre entrega.',
     exemplo: 'você pode pegar "Comum", não "Lendário".',
+  },
+  'subirNivel.tela': {
+    titulo: 'Você subiu de nível',
+    texto: 'Distribua os pontos novos. O máximo de vida e de essência já subiu; os pontos atuais continuam como estavam. Pode deixar para depois.',
+    exemplo: '3 de atributo, 3 de aptidão, 2 de vantagem.',
   },
   'diario.visibilidade': {
     titulo: 'Quem vê',

@@ -46,7 +46,7 @@ import { GUIA } from './guia.textos';
       <ng-template #footer>
         <div class="flex flex-column gap-2 w-full">
           <p class="text-color-secondary text-sm m-0">
-            Você reabre em Meu perfil > Primeiros passos.
+            Para rever, toque na sua foto e em Primeiros passos.
           </p>
           <p-button
             label="Fechar"
