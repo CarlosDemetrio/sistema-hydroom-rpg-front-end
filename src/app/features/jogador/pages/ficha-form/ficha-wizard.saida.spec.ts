@@ -130,4 +130,19 @@ describe('Saída da criação (Router e interceptor de verdade)', () => {
     expect(router.url).toBe('/login');
     expect(c.confirmacao()).toBeNull();
   });
+
+  it('sessão que cai antes de criar: um POST só, sem diálogo, e chega ao login', async () => {
+    const { c, http, router } = await abrir('/jogador/fichas/criar');
+    c.formPasso1.set({
+      nome: 'Aria', racaId: 1, classeId: 1, generoId: 1, indoleId: 1, presencaId: 1,
+      isNpc: false, descricao: null,
+    });
+
+    c.avancar();
+    const posts = await recusarGravacoes(http, 'POST');
+
+    expect(posts).toBe(1);
+    expect(router.url).toBe('/login');
+    expect(c.confirmacao()).toBeNull();
+  });
 });
