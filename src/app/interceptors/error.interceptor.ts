@@ -3,6 +3,7 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
+import { AcessoNegadoService } from '@core/services/acesso-negado.service';
 import { AuthService, ehContaPendente } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
@@ -36,6 +37,15 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         return throwError(() => error);
       }
 
+      // Também o das chamadas que pulam este interceptor: elas não avisam, mas contam
+      if (error.status === 403) {
+        // Quem decide sair da tela são os guards: a chamada negada pode ser secundária.
+        injector.get(AcessoNegadoService).negado(skip
+          ? () => {}
+          : () => toast.error(error.error?.message ?? 'Você não tem permissão para fazer isso.'));
+        return throwError(() => error);
+      }
+
       if (skip) {
         return throwError(() => error);
       }
@@ -48,10 +58,6 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           injector.get(AuthService).expirarSessao(router.currentNavigation()?.extractedUrl.toString() ?? injector.get(Location).path());
           toast.info('Sua sessão expirou. Faça login novamente.');
           router.navigate(['/login']);
-          break;
-        case 403:
-          // Quem decide sair da tela são os guards: a chamada negada pode ser secundária.
-          toast.error(error.error?.message ?? 'Você não tem permissão para fazer isso.');
           break;
         case 0:
           toast.error('Sem conexão com o servidor. Verifique sua internet.');

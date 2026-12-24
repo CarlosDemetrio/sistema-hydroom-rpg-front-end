@@ -64,7 +64,7 @@ function descrever(e: Efeito): { curto: string; longo: string } {
   return { curto: comSinal(n), longo: `${comSinal(n)} de ${e.vida ? 'vida' : 'essência'}` };
 }
 
-const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrever(pedido(a)).longo);
+export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrever(pedido(a)).longo);
 
 @Component({
   selector: 'app-ficha-sessao-tab',

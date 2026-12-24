@@ -1,3 +1,4 @@
+import { AcessoNegadoService } from '@core/services/acesso-negado.service';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { HttpClient, HttpContext, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -49,6 +50,20 @@ describe('errorInterceptor', () => {
   });
 
   afterEach(() => httpMock.verify());
+
+  it('(FE-57) com alguém ouvindo, o 403 fica com quem ouve, até o das chamadas sem aviso', () => {
+    const ouvidos: (() => void)[] = [];
+    TestBed.inject(AcessoNegadoService).ouvir((avisar) => ouvidos.push(avisar));
+    for (const context of [undefined, new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true)]) {
+      http.get('/api/v1/jogos', { context }).subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/jogos').flush({ message: 'Não' }, { status: 403, statusText: 'x' });
+    }
+
+    expect(ouvidos).toHaveLength(2);
+    expect(toastService.error).not.toHaveBeenCalled();
+    ouvidos.forEach((avisar) => avisar());
+    expect(toastService.error.mock.calls).toEqual([['Não']]);
+  });
 
   describe('403 CONTA_PENDENTE', () => {
     const pendente = (context?: HttpContext) => {

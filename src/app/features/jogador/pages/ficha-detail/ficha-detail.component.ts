@@ -35,6 +35,8 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ContextService } from '@core/services/context.service';
+import { AcessoNegadoService } from '@core/services/acesso-negado.service';
+import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
@@ -50,7 +52,8 @@ import { FichaEquipamentosTabComponent } from './components/ficha-equipamentos-t
 import { FichaGaleriaTabComponent } from './components/ficha-galeria-tab/ficha-galeria-tab.component';
 import { FichaHeaderComponent } from './components/ficha-header/ficha-header.component';
 import { FichaResumoTabComponent } from './components/ficha-resumo-tab/ficha-resumo-tab.component';
-import { FichaSessaoTabComponent } from './components/ficha-sessao-tab/ficha-sessao-tab.component';
+import { FichaSessaoTabComponent, descreverAcao } from './components/ficha-sessao-tab/ficha-sessao-tab.component';
+import { FilaFicha, FilaSessaoService } from './components/ficha-sessao-tab/fila-sessao.service';
 import { FichaVantagensTabComponent } from './components/ficha-vantagens-tab/ficha-vantagens-tab.component';
 import { NpcVisibilidadeComponent } from './components/npc-visibilidade/npc-visibilidade.component';
 import { ProspeccaoComponent } from './components/prospeccao/prospeccao.component';
@@ -117,7 +120,12 @@ const SECOES_DO_DIARIO = [
       </div>
     } @else if (erro(); as falha) {
       <div role="alert" class="p-3">
-        @if (falha === 'sem-acesso') {
+        @if (falha === 'saiu') {
+          <app-empty-state icon="pi pi-lock"
+            [message]="aguardandoMestre() ? 'Aguardando o Mestre' : 'Você não participa mais deste jogo'"
+            [description]="textoDeQuemSaiu()"
+            actionLabel="Meus jogos" (action)="irParaMeusJogos()" />
+        } @else if (falha === 'sem-acesso') {
           <app-empty-state icon="pi pi-lock" message="Ficha indisponível"
             description="Esta ficha não existe ou você não tem acesso."
             actionLabel="Voltar para as fichas" (action)="voltar()" />
@@ -583,7 +591,17 @@ export class FichaDetailComponent implements OnInit {
   protected loading = signal(true);
   protected loadingAtributos = signal(false);
   protected loadingAptidoes = signal(false);
-  protected erro = signal<'sem-acesso' | 'falha' | null>(null);
+  protected erro = signal<'sem-acesso' | 'falha' | 'saiu' | null>(null);
+  protected aguardandoMestre = signal(false);
+  /** A fila da ficha de quem saiu: o que ficou sem salvar não some junto com a tela */
+  private filaDeQuemSaiu = signal<FilaFicha | null>(null);
+  protected textoDeQuemSaiu = computed(() => {
+    const naoSalvas = this.filaDeQuemSaiu()?.naoSalvas() ?? [];
+    return [
+      this.aguardandoMestre() ? 'Quando o Mestre aprovar sua entrada, a ficha volta a abrir.' : '',
+      naoSalvas.length ? `Não foi salvo: ${naoSalvas.map(descreverAcao).join(', ')}.` : '',
+    ].filter(Boolean).join(' ');
+  });
   protected erroAtributos = signal(false);
   protected erroAptidoes = signal(false);
   protected abaAtiva = signal<Aba>('sessao');
@@ -693,6 +711,12 @@ export class FichaDetailComponent implements OnInit {
     return { id: 'distribuir', rotulo, icone: 'pi pi-arrow-circle-up', executar: () => this.levelUpDialogVisivel.set(true) };
   });
 
+  private readonly filas = inject(FilaSessaoService);
+  private readonly participantes = inject(ParticipanteBusinessService);
+  /** Avisos de 403 à espera de saber se a pessoa saiu do jogo */
+  private avisosSegurados: (() => void)[] = [];
+  private sondando = false;
+
   /** Só a resposta do último pedido de resumo vale */
   private pedidoResumo = 0;
 
@@ -703,6 +727,7 @@ export class FichaDetailComponent implements OnInit {
       this.alturaDasAbas(fixa);
     });
     this.destroyRef.onDestroy(() => this.alturaDasAbas(false));
+    this.destroyRef.onDestroy(inject(AcessoNegadoService).ouvir((avisar) => this.conferirAcesso(avisar)));
   }
 
   ngOnInit(): void {
@@ -743,9 +768,58 @@ export class FichaDetailComponent implements OnInit {
     this.novoNomeDuplicar.set('');
   }
 
+  /** Um 403 com a ficha aberta: pergunta ao servidor se ainda se participa do jogo dela */
+  private conferirAcesso(avisar: () => void): void {
+    const id = this.fichaId();
+    if (this.erro() === 'saiu') return;
+    if (!id) return avisar();
+    this.avisosSegurados.push(avisar);
+    if (this.sondando) return;
+    this.sondando = true;
+    const soltar = () => {
+      this.sondando = false;
+      this.avisosSegurados.splice(0).forEach((a) => a());
+    };
+    this.fichasApiService.sondarFicha(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: soltar,
+      error: (erro: { status?: number; error?: { message?: string } }) => {
+        if (id !== this.fichaId() || erro.status !== 403 || !erro.error?.message?.includes('não participa')) {
+          return soltar();
+        }
+        this.sondando = false;
+        this.avisosSegurados = [];
+        this.perderAcesso(id);
+      },
+    });
+  }
+
+  /** Tira da tela tudo o que era da ficha; sobra o que explica e a saída */
+  private perderAcesso(id: number): void {
+    const fila = this.filas.abrir(id);
+    const jogoId = this.ficha()?.jogoId ?? fila.ficha()?.jogoId;
+    this.filaDeQuemSaiu.set(fila);
+    this.limpar();
+    this.loading.set(false);
+    this.erro.set('saiu');
+    // O jogo do topo também deixa de valer
+    this.authService.getUserInfo().subscribe({ error: () => {} });
+    if (!jogoId) return;
+    this.participantes.meuStatus(jogoId).subscribe({
+      next: (p) => {
+        if (id === this.fichaId()) this.aguardandoMestre.set(p?.status === 'PENDENTE');
+      },
+      error: () => {},
+    });
+  }
+
+  protected irParaMeusJogos(): void {
+    this.router.navigate(['/jogador/jogos']);
+  }
+
   private carregarFicha(id: number, abaPedida: string | null): void {
     this.loading.set(true);
     this.erro.set(null);
+    this.aguardandoMestre.set(false);
     this.fichaBusinessService.loadFichaCompleta(id).subscribe({
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;
@@ -758,7 +832,7 @@ export class FichaDetailComponent implements OnInit {
         this.abrirAba(ABAS.find((a) => a.id === abaPedida)?.id ?? (fora ? 'ficha' : 'sessao'));
       },
       error: (err: { status?: number }) => {
-        if (id !== this.fichaId()) return;
+        if (id !== this.fichaId() || this.erro() === 'saiu') return;
         this.erro.set(err.status === 404 || err.status === 403 ? 'sem-acesso' : 'falha');
         this.loading.set(false);
       },
