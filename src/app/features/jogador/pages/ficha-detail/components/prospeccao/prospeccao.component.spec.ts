@@ -277,4 +277,19 @@ describe('ProspeccaoComponent', () => {
     expect(t.texto()).toContain('4 disponíveis');
     expect(t.texto()).not.toContain('9 disponíveis');
   });
+
+  it('resposta atrasada de "Conceder" não fecha o diálogo aberto depois', async () => {
+    const t = await montar({ isMestre: true });
+    const lenta = new Subject<unknown>();
+    api.conceder.mockReturnValue(lenta);
+    t.clicar('Conceder');
+    t.component['dadoEscolhido'].set(10);
+    t.atualizar();
+    t.clicar('Conceder 1');
+    t.clicar('Cancelar');
+    t.clicar('Conceder');
+    lenta.next({});
+    t.atualizar();
+    expect(t.component['concedendo']()).toBe(true);
+  });
 });

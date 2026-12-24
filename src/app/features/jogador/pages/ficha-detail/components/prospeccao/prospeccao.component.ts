@@ -209,6 +209,8 @@ const ESTADOS: Record<ProspeccaoUsoStatus, { rotulo: string; cor: 'warn' | 'succ
     .lista .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 
     ::ng-deep input.campo { font-size: 16px; min-height: 44px; }
+    ::ng-deep .p-select.campo { min-height: 44px; align-items: center; }
+    :host ::ng-deep .p-fieldset-toggle-button { min-height: 44px; }
   `],
 })
 export class ProspeccaoComponent {
@@ -256,6 +258,8 @@ export class ProspeccaoComponent {
 
   private leitura?: Subscription;
   private fichaNaTela: number | null = null;
+  /** Muda a cada abertura do diálogo: resposta atrasada não mexe no aberto depois */
+  private abertura = 0;
 
   constructor() {
     effect(() => {
@@ -354,9 +358,10 @@ export class ProspeccaoComponent {
     this.quantidade.set(1);
     this.dadosDoJogo.set(null);
     this.concedendo.set(true);
+    const abertura = ++this.abertura;
     this.configApi.listDadosProspeccao(this.jogoId()).subscribe({
-      next: (dados) => this.dadosDoJogo.set(dados),
-      error: () => this.concedendo.set(false),
+      next: (dados) => abertura === this.abertura && this.dadosDoJogo.set(dados),
+      error: () => abertura === this.abertura && this.concedendo.set(false),
     });
   }
 
@@ -364,13 +369,14 @@ export class ProspeccaoComponent {
     if (!this.podeConceder()) return;
     const fichaId = this.fichaId();
     const quantidade = this.quantidade()!;
+    const abertura = this.abertura;
     this.enviandoConcessao.set(true);
     this.api.conceder(fichaId, { dadoProspeccaoConfigId: this.dadoEscolhido()!, quantidade }).subscribe({
       next: () => {
         this.enviandoConcessao.set(false);
         this.toast.success(quantidade === 1 ? '1 dado concedido.' : `${quantidade} dados concedidos.`);
         if (fichaId !== this.fichaId()) return;
-        this.concedendo.set(false);
+        if (abertura === this.abertura) this.concedendo.set(false);
         this.carregar();
       },
       error: () => this.enviandoConcessao.set(false),
