@@ -55,8 +55,9 @@ interface ItemMenu {
 
     .item-ativo,
     .item-ativo:hover {
-      background: var(--p-primary-color);
-      color: var(--p-primary-contrast-color) !important;
+      background: var(--app-apoio);
+      color: var(--app-texto) !important;
+      font-weight: 600;
     }
   `],
 })

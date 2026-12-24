@@ -106,7 +106,7 @@ const semAcento = (texto: string) =>
     .total {
       font-size: 1.25rem;
       font-weight: 700;
-      color: var(--p-primary-color);
+      color: var(--app-texto);
     }
   `,
 })

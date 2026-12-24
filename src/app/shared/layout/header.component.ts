@@ -38,7 +38,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
     ThemeToggleComponent
   ],
   template: `
-    <p-toolbar class="border-none border-bottom-1 surface-border shadow-1">
+    <p-toolbar class="border-none border-bottom-1 surface-border">
       <div class="flex align-items-center gap-2 w-full">
         @if (mostrarMenu()) {
           <p-button
@@ -59,8 +59,8 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
           aria-label="Ir para o início"
           (click)="navigateHome()"
         >
-          <span class="flex align-items-center justify-content-center border-circle bg-primary w-3rem h-3rem">
-            <i class="pi pi-book text-xl text-white" aria-hidden="true"></i>
+          <span class="flex align-items-center justify-content-center border-circle surface-100 text-color w-3rem h-3rem">
+            <i class="pi pi-book text-xl" aria-hidden="true"></i>
           </span>
           <span class="text-xl font-bold text-primary hidden xl:block">RPG Ficha Controlador</span>
         </button>
@@ -138,7 +138,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
                 [image]="authService.currentUser()?.imagemUrl || undefined"
                 shape="circle"
                 size="large"
-                [style]="{ 'background-color': authService.currentUser()?.imagemUrl ? 'transparent' : '#0ea5e9' }"
+                [style]="{ 'background-color': authService.currentUser()?.imagemUrl ? 'transparent' : 'var(--app-apoio)' }"
               ></p-avatar>
               <!-- Administrador atuando dentro de um jogo -->
               @if (contextService.isAdminInAlternateContext()) {
