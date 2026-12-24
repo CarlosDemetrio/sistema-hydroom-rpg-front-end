@@ -431,4 +431,54 @@ describe('ParticipanteBusinessService', () => {
       expect(service.countPendentes(1)).toBe(0);
     });
   });
+
+  // ============================================================
+  // Contagem de pendentes (menu)
+  // ============================================================
+
+  describe('pendentes do menu', () => {
+    const pendente: Participante = { ...participanteAprovadoStub, id: 77, status: 'PENDENTE' };
+
+    it('conta os pendentes sem mexer na lista de participantes da tela', () => {
+      configurarTestBed([participanteAprovadoStub]);
+      jogosApiMock['listParticipantes'].mockReturnValue(of([pendente]));
+
+      service.carregarPendentes(1).subscribe();
+
+      expect(jogosApiMock['listParticipantes']).toHaveBeenCalledWith(1, 'PENDENTE');
+      expect(service.totalPendentes(1)).toBe(1);
+      expect(jogosStoreMock.setParticipantes).not.toHaveBeenCalled();
+    });
+
+    it('não mostra a contagem de um jogo em outro', () => {
+      configurarTestBed();
+      jogosApiMock['listParticipantes'].mockReturnValue(of([pendente]));
+
+      service.carregarPendentes(1).subscribe();
+
+      expect(service.totalPendentes(2)).toBe(0);
+    });
+
+    it.each(['aprovarParticipante', 'rejeitarParticipante'] as const)('%s baixa a contagem', (metodo) => {
+      configurarTestBed([pendente]);
+      jogosApiMock['listParticipantes'].mockReturnValue(of([pendente]));
+      jogosApiMock[metodo].mockReturnValue(of({ ...pendente, status: 'APROVADO' }));
+      service.carregarPendentes(1).subscribe();
+
+      service[metodo](1, 77).subscribe();
+
+      expect(service.totalPendentes(1)).toBe(0);
+    });
+
+    it('mudar quem não estava pendente não altera a contagem', () => {
+      configurarTestBed([{ ...pendente, id: 5, status: 'BANIDO' }]);
+      jogosApiMock['listParticipantes'].mockReturnValue(of([pendente]));
+      jogosApiMock['aprovarParticipante'].mockReturnValue(of(pendente));
+      service.carregarPendentes(1).subscribe();
+
+      service.aprovarParticipante(1, 5).subscribe();
+
+      expect(service.totalPendentes(1)).toBe(1);
+    });
+  });
 });
