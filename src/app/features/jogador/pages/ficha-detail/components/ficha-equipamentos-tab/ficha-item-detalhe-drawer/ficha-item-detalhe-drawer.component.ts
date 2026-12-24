@@ -9,13 +9,13 @@ import {
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
-import { DrawerModule } from 'primeng/drawer';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { TagModule } from 'primeng/tag';
 import { DividerModule } from 'primeng/divider';
 import { TooltipModule } from 'primeng/tooltip';
 import { FichaItemViewModel, AlterarDurabilidadeRequest } from '@core/models/ficha-item.model';
+import { GAVETA } from '@shared/gaveta/gaveta';
 
 /**
  * FichaItemDetalheDrawerComponent — Componente DUMB.
@@ -32,7 +32,7 @@ import { FichaItemViewModel, AlterarDurabilidadeRequest } from '@core/models/fic
     DecimalPipe,
     FormsModule,
     ButtonModule,
-    DrawerModule,
+    GAVETA,
     InputNumberModule,
     ProgressBarModule,
     TagModule,

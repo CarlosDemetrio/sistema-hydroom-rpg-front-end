@@ -17,9 +17,14 @@ function createAuthServiceMock(user: UserInfo | null) {
   return { currentUser: userSignal.asReadonly() };
 }
 
-function createContextServiceMock(role: ContextType | null) {
+/** `emOutrosJogos`: papéis que a pessoa tem em algum jogo, além do ativo. */
+function createContextServiceMock(role: ContextType | null, ...emOutrosJogos: ContextType[]) {
   const roleSignal = signal<ContextType | null>(role);
-  return { activeRole: roleSignal.asReadonly() };
+  return {
+    activeRole: roleSignal.asReadonly(),
+    contextOptions: signal(emOutrosJogos.map(type => ({ type }))).asReadonly(),
+    inicioDoPapel: signal(role === 'MESTRE' ? '/mestre/dashboard' : '/jogador/fichas').asReadonly(),
+  };
 }
 
 function createRouterMock() {
@@ -165,6 +170,17 @@ describe('roleGuard', () => {
 
     expect(router.createUrlTree).toHaveBeenCalledWith(['/unauthorized']);
     expect(result).toEqual({ commands: ['/unauthorized'] });
+  });
+
+  it.each([
+    ['MESTRE', 'JOGADOR', '/mestre/dashboard'],
+    ['JOGADOR', 'MESTRE', '/jogador/fichas'],
+  ] as const)('atuando como %s, tela de %s que a pessoa tem em outro jogo leva ao início do papel atual', (ativo, exigido, inicio) => {
+    const auth = createAuthServiceMock({ nome: 'P', email: 'p@test.com' });
+
+    const result = runGuard(buildRoute({ roles: [exigido] }), auth, createContextServiceMock(ativo, exigido), createRouterMock());
+
+    expect(result).toEqual({ commands: [inicio] });
   });
 
   describe('roleCadastro (telas que valem para o papel do cadastro, com qualquer jogo atual)', () => {
