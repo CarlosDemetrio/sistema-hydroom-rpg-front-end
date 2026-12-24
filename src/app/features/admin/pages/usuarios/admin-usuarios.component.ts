@@ -10,7 +10,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
-import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, catchError, debounceTime, distinctUntilChanged, finalize, of, switchMap } from 'rxjs';
 
 import { PaginatorModule } from 'primeng/paginator';
 import { IconFieldModule } from 'primeng/iconfield';
@@ -167,7 +167,8 @@ interface TipoUsuarioOption {
                   icon="pi pi-ban"
                   severity="danger"
                   [outlined]="true"
-                  [disabled]="isCurrentUser(usuario.id)"
+                  [loading]="enviando().has(usuario.id)"
+                  [disabled]="isCurrentUser(usuario.id) || enviando().has(usuario.id)"
                   (onClick)="confirmarBanir(usuario)"
                 />
               } @else {
@@ -176,11 +177,15 @@ interface TipoUsuarioOption {
                   icon="pi pi-check-circle"
                   severity="success"
                   [outlined]="true"
-                  [disabled]="isCurrentUser(usuario.id)"
+                  [loading]="enviando().has(usuario.id)"
+                  [disabled]="isCurrentUser(usuario.id) || enviando().has(usuario.id)"
                   (onClick)="confirmarDesbanir(usuario)"
                 />
               }
             </div>
+            @if (isCurrentUser(usuario.id)) {
+              <small class="text-color-secondary">Você não pode alterar a si mesmo</small>
+            }
           </div>
         } @empty {
           <div class="flex flex-column align-items-center text-center py-6 gap-3 text-color-secondary">
@@ -222,7 +227,6 @@ interface TipoUsuarioOption {
               [label]="getInitials(usuarioSelecionado()!.nome)"
               shape="circle"
               size="large"
-              [style]="{ 'background-color': '#6366f1', 'color': '#fff' }"
             ></p-avatar>
             <div>
               <p class="m-0 font-semibold">{{ usuarioSelecionado()!.nome }}</p>
@@ -304,6 +308,12 @@ export class AdminUsuariosComponent implements OnInit {
   private searchSubject = new Subject<string>();
 
   // ---- Dialog ----
+  /** Uma consulta por vez: a nova cancela a anterior, que podia chegar depois */
+  private readonly consulta$ = new Subject<void>();
+
+  /** Usuários com Banir ou Desbanir a caminho */
+  enviando = signal<ReadonlySet<number>>(new Set<number>());
+
   dialogVisible = false;
   usuarioSelecionado = signal<UsuarioAdmin | null>(null);
   novoTipoSelecionado: 'USUARIO' | 'ADMIN' | null = null;
@@ -333,6 +343,21 @@ export class AdminUsuariosComponent implements OnInit {
   ];
 
   ngOnInit(): void {
+    this.consulta$.pipe(
+      switchMap(() => this.adminApi
+        .listar(this.primeiro() / this.linhas(), this.linhas(), this.searchValue, this.tipoFiltro)
+        .pipe(catchError(() => of(null)))),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(page => {
+      this.loading.set(false);
+      if (!page) {
+        this.erroCarga.set(true);
+        return;
+      }
+      this.usuarios.set(page.content);
+      this.totalRecords.set(page.totalElements);
+    });
+
     this.searchSubject.pipe(
       debounceTime(400),
       distinctUntilChanged(),
@@ -443,7 +468,11 @@ export class AdminUsuariosComponent implements OnInit {
   }
 
   private alterarStatus(usuario: UsuarioAdmin, status: 'ATIVO' | 'BANIDO'): void {
-    this.adminApi.alterarStatus(usuario.id, status).subscribe({
+    if (this.enviando().has(usuario.id)) return;
+    this.enviando.update(ids => new Set(ids).add(usuario.id));
+    this.adminApi.alterarStatus(usuario.id, status).pipe(
+      finalize(() => this.enviando.update(ids => new Set([...ids].filter(i => i !== usuario.id)))),
+    ).subscribe({
       next: updated => {
         this.usuarios.update(list =>
           list.map(u => (u.id === updated.id ? updated : u)),
@@ -461,19 +490,6 @@ export class AdminUsuariosComponent implements OnInit {
   carregarUsuarios(): void {
     this.loading.set(true);
     this.erroCarga.set(false);
-
-    this.adminApi
-      .listar(this.primeiro() / this.linhas(), this.linhas(), this.searchValue, this.tipoFiltro)
-      .subscribe({
-        next: page => {
-          this.usuarios.set(page.content);
-          this.totalRecords.set(page.totalElements);
-          this.loading.set(false);
-        },
-        error: () => {
-          this.erroCarga.set(true);
-          this.loading.set(false);
-        },
-      });
+    this.consulta$.next();
   }
 }

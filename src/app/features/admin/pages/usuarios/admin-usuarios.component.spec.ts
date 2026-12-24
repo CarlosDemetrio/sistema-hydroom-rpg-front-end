@@ -8,7 +8,7 @@ import { TestBed } from '@angular/core/testing';
 import { render, screen, fireEvent } from '@testing-library/angular';
 import { signal } from '@angular/core';
 import { vi, describe, it, expect, afterEach } from 'vitest';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { AdminUsuariosComponent } from './admin-usuarios.component';
 import { AdminApiService, UsuarioAdmin, PageResponse } from '@core/services/api/admin-api.service';
@@ -236,7 +236,7 @@ describe('AdminUsuariosComponent', () => {
       // Simula que listar nunca resolve (loading fica true)
       const { fixture } = await render(AdminUsuariosComponent, {
         providers: [
-          { provide: AdminApiService, useValue: { listar: vi.fn().mockReturnValue({ subscribe: vi.fn() }) } },
+          { provide: AdminApiService, useValue: { listar: vi.fn().mockReturnValue(new Subject()) } },
           { provide: AuthService, useValue: criarAuthServiceMock() },
           { provide: ConfirmationService, useValue: { confirm: vi.fn() } },
           { provide: MessageService, useValue: { add: vi.fn() } },
@@ -553,6 +553,51 @@ describe('AdminUsuariosComponent', () => {
       });
 
       expect(fixture.componentInstance.erroCarga()).toBe(true);
+    });
+  });
+
+  describe('respostas fora de ordem', () => {
+    it('a consulta antiga não passa por cima da nova', async () => {
+      const antiga = new Subject<PageResponse<UsuarioAdmin>>();
+      const nova = new Subject<PageResponse<UsuarioAdmin>>();
+      const listar = vi.fn().mockReturnValueOnce(antiga).mockReturnValueOnce(nova);
+      const { fixture } = await renderComponente({ listar });
+      const component = fixture.componentInstance;
+
+      component.onFiltroChange();
+      nova.next({ ...pageStub, content: [usuarioBanidoStub], totalElements: 1 });
+      antiga.next(pageStub);
+
+      expect(component.usuarios()).toEqual([usuarioBanidoStub]);
+      expect(component.loading()).toBe(false);
+    });
+
+    it('depois de um erro a próxima consulta ainda funciona', async () => {
+      const listar = vi.fn()
+        .mockReturnValueOnce(throwError(() => new Error('500')))
+        .mockReturnValue(of(pageStub));
+      const { fixture } = await renderComponente({ listar });
+      const component = fixture.componentInstance;
+      expect(component.erroCarga()).toBe(true);
+
+      component.carregarUsuarios();
+
+      expect(component.erroCarga()).toBe(false);
+      expect(component.usuarios()).toHaveLength(2);
+    });
+  });
+
+  describe('envio em andamento', () => {
+    it('toque duplo em Desbanir chama a API uma vez', async () => {
+      const alterarStatus = vi.fn().mockReturnValue(new Subject());
+      const { fixture, confirmationMock } = await renderComponente({ alterarStatus });
+      confirmationMock.confirm.mockImplementation(({ accept }: { accept: () => void }) => accept());
+
+      fixture.componentInstance.confirmarDesbanir(usuarioBanidoStub);
+      fixture.componentInstance.confirmarDesbanir(usuarioBanidoStub);
+
+      expect(alterarStatus).toHaveBeenCalledTimes(1);
+      expect(fixture.componentInstance.enviando().has(usuarioBanidoStub.id)).toBe(true);
     });
   });
 });
