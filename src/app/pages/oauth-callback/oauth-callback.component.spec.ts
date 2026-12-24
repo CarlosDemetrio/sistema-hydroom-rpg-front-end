@@ -7,14 +7,14 @@ import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 
 describe('OAuthCallbackComponent', () => {
-  let authService: { getUserInfo: ReturnType<typeof vi.fn> };
+  let authService: { getUserInfo: ReturnType<typeof vi.fn>; consumirDestino: () => string | null };
   let router: { navigate: ReturnType<typeof vi.fn>; navigateByUrl: ReturnType<typeof vi.fn> };
   let toastService: { error: ReturnType<typeof vi.fn>; info: ReturnType<typeof vi.fn> };
 
   const mockUser = { name: 'Carlos', email: 'carlos@test.com' };
 
   beforeEach(() => {
-    authService = { getUserInfo: vi.fn() };
+    authService = { getUserInfo: vi.fn(), consumirDestino: AuthService.prototype.consumirDestino };
     router = { navigate: vi.fn(), navigateByUrl: vi.fn() };
     toastService = { error: vi.fn(), info: vi.fn() };
 

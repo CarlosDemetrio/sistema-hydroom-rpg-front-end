@@ -26,13 +26,14 @@ async function runGuard(url: string): Promise<boolean | UrlTree> {
 }
 
 describe('authGuard', () => {
-  let authServiceMock: { getUserInfo: ReturnType<typeof vi.fn>; setCurrentUser: ReturnType<typeof vi.fn>; expirarSessao: ReturnType<typeof vi.fn> };
-  let routerMock: { navigate: ReturnType<typeof vi.fn>; createUrlTree: ReturnType<typeof vi.fn> };
+  let authServiceMock: { getUserInfo: ReturnType<typeof vi.fn>; setCurrentUser: ReturnType<typeof vi.fn>; expirarSessao: ReturnType<typeof vi.fn>; consumirDestino: ReturnType<typeof vi.fn> };
+  let routerMock: { navigate: ReturnType<typeof vi.fn>; createUrlTree: ReturnType<typeof vi.fn>; currentNavigation: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
-    authServiceMock = { getUserInfo: vi.fn(), setCurrentUser: vi.fn(), expirarSessao: vi.fn() };
+    authServiceMock = { getUserInfo: vi.fn(), setCurrentUser: vi.fn(), expirarSessao: vi.fn(), consumirDestino: vi.fn(() => null) };
     routerMock = {
       navigate: vi.fn(),
+      currentNavigation: vi.fn(() => null),
       createUrlTree: vi.fn((commands: any[]) => ({ commands }) as unknown as UrlTree),
     };
 

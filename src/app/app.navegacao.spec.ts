@@ -289,6 +289,66 @@ describe('navegação dentro do app', () => {
     expect(router.url).toBe(inicio);
   });
 
+  // O back sempre devolve a pessoa à raiz depois do login.
+  describe('destino guardado antes do login', () => {
+    const guardado = () => sessionStorage.getItem('REDIRECT_URL');
+    beforeEach(() => localStorage.setItem('guia-visto-1-mestre', '1'));
+
+    it.each(['/mestre/npcs', '/mestre/config/racas', '/mestre/jogos/1?aba=fichas'])('entrar pela raiz abre %s, uma vez só', async (destino) => {
+      sessionStorage.setItem('REDIRECT_URL', destino);
+      sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
+      const { router } = await abrir('/');
+      await assentar();
+      expect(router.url).toBe(destino);
+      expect(guardado()).toBeNull();
+
+      await router.navigateByUrl('/');
+      await assentar();
+      expect(router.url).toBe('/mestre/dashboard');
+    });
+
+    it('o destino passa pelos guards', async () => {
+      sessionStorage.setItem('REDIRECT_URL', '/mestre/npcs');
+      sessao = { ...mestreNoCadastro(participacao(1, 'JOGADOR')), role: 'JOGADOR' };
+      const { router } = await abrir('/');
+      await assentar();
+
+      expect(router.url).toBe('/unauthorized');
+      expect(guardado()).toBeNull();
+    });
+
+    it.each(['https://outro.site/x', '//outro.site/x', '/\\outro.site', 'javascript:alert(1)', '/', '/dashboard', '/login'])(
+      'destino %s é descartado: vai ao painel', async (destino) => {
+        sessionStorage.setItem('REDIRECT_URL', destino);
+        sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
+        const { router } = await abrir('/');
+        await assentar();
+
+        expect(router.url).toBe('/mestre/dashboard');
+        expect(guardado()).toBeNull();
+      });
+
+    it('quem abre outra tela fica nela, e o destino antigo não aparece depois', async () => {
+      sessionStorage.setItem('REDIRECT_URL', '/mestre/config/racas');
+      sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
+      const { router } = await abrir('/mestre/npcs');
+      await assentar();
+
+      expect(router.url).toBe('/mestre/npcs');
+      expect(guardado()).toBeNull();
+    });
+
+    it('sem sessão na raiz, o destino continua guardado para depois do login', async () => {
+      sessionStorage.setItem('REDIRECT_URL', '/mestre/config/racas');
+      sessao = null;
+      const { router } = await abrir('/');
+      await assentar();
+
+      expect(router.url).toBe('/login');
+      expect(guardado()).toBe('/mestre/config/racas');
+    });
+  });
+
   describe('guia de primeiros passos', () => {
     const botao = (nome: string) =>
       Array.from(document.querySelectorAll('.p-dialog button')).find(b => b.getAttribute('aria-label') === nome) as HTMLButtonElement;

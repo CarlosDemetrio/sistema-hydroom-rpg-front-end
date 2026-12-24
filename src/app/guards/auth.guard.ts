@@ -18,7 +18,11 @@ export const authGuard: CanActivateFn = (_route, state) => {
           return router.createUrlTree(['/unauthorized']);
         }
 
-        return true;
+        // O back devolve à raiz depois do login: é aqui que a tela guardada é retomada.
+        // Consome em qualquer entrada, para um destino antigo não aparecer mais tarde.
+        const destino = authService.consumirDestino();
+        const pelaRaiz = router.currentNavigation()?.initialUrl.toString().split(/[?#]/)[0] === '/';
+        return destino && pelaRaiz ? router.parseUrl(destino) : true;
       }
       authService.expirarSessao(state.url);
       router.navigate(['/login']);

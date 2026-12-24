@@ -89,9 +89,21 @@ export class AuthService {
     window.location.href = `${this.backendUrl}/oauth2/authorization/google`;
   }
 
+  /**
+   * Tela guardada antes do login, uma vez só. `null` quando não há, quando não é um caminho
+   * deste app ou quando só levaria à própria entrada.
+   */
+  consumirDestino(): string | null {
+    const destino = sessionStorage.getItem('REDIRECT_URL');
+    sessionStorage.removeItem('REDIRECT_URL');
+    if (!destino || !/^\/[^/\\]/.test(destino)) return null;
+    return /^\/(login|dashboard|oauth2)(?![\w-])/.test(destino) ? null : destino;
+  }
+
   /** Sessão perdida: guarda para onde voltar depois do login. Quem chama leva ao /login. */
   expirarSessao(destino: string) {
-    if (destino && !destino.startsWith('/login')) {
+    // Vindo da raiz não há tela a guardar: apagaria a que já estava esperando o login
+    if (destino && !/^\/(login|dashboard)?$/.test(destino.split(/[?#]/)[0])) {
       sessionStorage.setItem('REDIRECT_URL', destino);
     }
     this.setCurrentUser(null);

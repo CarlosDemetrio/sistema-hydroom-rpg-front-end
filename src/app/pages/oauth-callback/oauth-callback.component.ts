@@ -23,8 +23,7 @@ export class OAuthCallbackComponent implements OnInit {
   private toastService = inject(ToastService);
 
   ngOnInit() {
-    const redirectUrl = sessionStorage.getItem('REDIRECT_URL') || '/dashboard';
-    sessionStorage.removeItem('REDIRECT_URL');
+    const redirectUrl = this.authService.consumirDestino() ?? '/dashboard';
 
     this.authService.getUserInfo().pipe(
       retry({
