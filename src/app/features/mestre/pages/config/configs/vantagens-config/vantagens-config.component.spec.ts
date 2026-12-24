@@ -1520,5 +1520,42 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       expect(comp.errosApi()).toEqual(['Nome muito longo']);
       expect(toastServiceMock.error).not.toHaveBeenCalled();
     });
+
+    it('não salva por cima de um pré-requisito preenchido e não adicionado', async () => {
+      const { comp, api } = await abrir(exclusiva);
+      api['updateVantagem'] = vi.fn().mockReturnValue(of(vantagemTCOMock));
+      comp.mostrarFormAdicionarPreRequisito.set(true);
+      comp.novoPreRequisitoTipo.set('NIVEL');
+
+      comp.save();
+
+      expect(api['updateVantagem']).not.toHaveBeenCalled();
+      expect(comp.errosApi()[0]).toContain('Adicionar');
+      expect(comp.requisitosFechado()).toBe(false);
+      expect(comp.drawerVisible()).toBe(true);
+    });
+
+    it.each([true, false])(
+      'fechar enquanto grava não reabre nem mexe no que veio depois (criar outro: %s)',
+      async (criarOutro) => {
+        const { comp, api } = await abrir();
+        const resposta = new Subject<VantagemConfig>();
+        api['createVantagem'] = vi.fn().mockReturnValue(resposta);
+        comp.form.patchValue({ nome: 'Dom', categoriaVantagemId: 1 });
+        comp.definirFormula('2');
+        comp.quemRacas.set([3]);
+        comp.save(criarOutro);
+
+        comp.closeDrawer();
+        resposta.next({ ...vantagemTCOMock, id: 50, preRequisitos: [] });
+        resposta.complete();
+
+        expect(comp.drawerVisible()).toBe(false);
+        expect(comp.editMode()).toBe(false);
+        expect(comp.selectedVantagem()).toBeNull();
+        // o que foi mandado salvar é gravado inteiro
+        expect(api['addVantagemPreRequisito']).toHaveBeenCalledWith(50, { tipo: 'RACA', racaId: 3 });
+      },
+    );
   });
 });

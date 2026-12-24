@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, Injector, runInInjectionContext, signal } from '@angular/core';
+import { Component, computed, effect, inject, Injector, runInInjectionContext, signal, viewChild } from '@angular/core';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -828,7 +828,12 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     return this.formulaValida() ? '' : 'Corrija a fórmula de custo para salvar.';
   }
 
+  private formEfeito = viewChild(EfeitoFormComponent);
+  /** Muda ao abrir e ao fechar: resposta de um diálogo já fechado não mexe no atual */
+  private sessao = 0;
+
   openDrawer(item?: VantagemConfig): void {
+    this.sessao++;
     this.openDialog(item);
     this.selectedVantagem.set(item ?? null);
     this.isInsolitus.set(item?.tipoVantagem === 'INSOLITUS');
@@ -856,6 +861,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   }
 
   closeDrawer(): void {
+    this.sessao++;
     this.drawerVisible.set(false);
     this.selectedVantagem.set(null);
     this.efeitos.set([]);
@@ -891,7 +897,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       super.save();
       return;
     }
-    if (this.motivoSalvar()) return;
+    if (this.motivoSalvar() || this.temItemNaoAdicionado()) return;
 
     const bruto = this.form.getRawValue();
     const data = {
@@ -907,6 +913,8 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       : this.service.updateItem(this.currentEditId()!, data);
     const racas = this.quemRacas();
     const classes = this.quemClasses();
+    const atuais = this.selectedVantagem()?.preRequisitos ?? [];
+    const sessao = this.sessao;
 
     this.loading.set(true);
     this.errosApi.set([]);
@@ -914,12 +922,12 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       .pipe(
         // a partir daqui ela existe: repetir o "Salvar" não pode criar outra
         tap((v) => {
-          if (!criando) return;
+          if (!criando || sessao !== this.sessao) return;
           this.editMode.set(true);
           this.currentEditId.set(v.id);
           this.selectedVantagem.set({ ...v, preRequisitos: v.preRequisitos ?? [] });
         }),
-        concatMap((v) => this.gravarQuemPode(v.id, racas, classes).pipe(map(() => v))),
+        concatMap((v) => this.gravarQuemPode(v.id, atuais, racas, classes).pipe(map(() => v))),
         finalize(() => this.loading.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -927,6 +935,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
         next: (v) => {
           this.toastService.success(`Vantagem ${criando ? 'criada' : 'atualizada'} com sucesso`, 'Sucesso');
           this.loadData();
+          if (sessao !== this.sessao) return;
           if (criando && criarOutro) {
             this.recomecar(bruto.categoriaVantagemId);
           } else if (criando) {
@@ -939,6 +948,10 @@ export class VantagensConfigComponent extends BaseConfigComponent<
         },
         // o toast vem do interceptor; aqui só os erros de cada campo e o que ficou salvo
         error: (e: { error?: { errors?: Record<string, string> } }) => {
+          if (sessao !== this.sessao) {
+            this.loadData();
+            return;
+          }
           this.errosApi.set(Object.values(e?.error?.errors ?? {}));
           const id = this.selectedVantagem()?.id;
           if (id) {
@@ -949,6 +962,17 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       });
   }
 
+  /** Efeito ou pré-requisito começado e não adicionado se perderia atrás de um "sucesso" */
+  private temItemNaoAdicionado(): boolean {
+    const requisito = this.mostrarFormAdicionarPreRequisito() && !!this.novoPreRequisitoTipo();
+    const efeito = this.mostrarFormAdicionarEfeito() && !!this.formEfeito()?.tipoSelecionado();
+    if (!requisito && !efeito) return false;
+    (requisito ? this.requisitosFechado : this.efeitosFechado).set(false);
+    const oQue = requisito ? 'pré-requisito' : 'efeito';
+    this.errosApi.set([`O ${oQue} ainda não foi adicionado. Toque em ${requisito ? 'Adicionar' : 'Salvar efeito'} ou Cancelar antes de salvar.`]);
+    return true;
+  }
+
   private recomecar(categoriaId: number | null): void {
     this.openDrawer();
     this.form.patchValue({ categoriaVantagemId: categoriaId });
@@ -956,8 +980,12 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   }
 
   /** Um pedido de cada vez, incluindo antes de remover: a vantagem nunca fica liberada no meio */
-  private gravarQuemPode(vantagemId: number, racas: number[], classes: number[]): Observable<unknown> {
-    const atuais = this.selectedVantagem()?.preRequisitos ?? [];
+  private gravarQuemPode(
+    vantagemId: number,
+    atuais: VantagemPreRequisito[],
+    racas: number[],
+    classes: number[],
+  ): Observable<unknown> {
     const { adicionar, remover } = mudancasQuemPode(atuais, racas, classes);
     const pedidos: Observable<unknown>[] = [
       ...adicionar.map((dto) => this.configApi.addVantagemPreRequisito(vantagemId, dto)),
