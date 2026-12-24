@@ -1070,6 +1070,11 @@ export class FichaWizardComponent implements OnInit {
     const navegacao = this.router.currentNavigation?.();
     this.voltandoPara =
       navegacao?.trigger === 'popstate' ? navegacao.extractedUrl.toString() : null;
+    // A compra não pode ser abandonada: o passo seria destruído no meio do pedido
+    if (this.comprando()) {
+      setTimeout(() => this.devolverEndereco());
+      return false;
+    }
     // Sem ficha ainda, não grava sozinho: a troca de jogo já mudou o destino
     if (this.fichaId() === null) {
       return this.temAlgoEscrito() ? this.perguntarEEsperar(this.motivoDePerder()) : true;

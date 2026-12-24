@@ -184,4 +184,21 @@ describe('Saída da criação (Router e interceptor de verdade)', () => {
     await assentar();
     expect(location.path()).toBe('/jogador/fichas');
   });
+
+  it('menu durante a compra não sai, e o endereço continua no passo', async () => {
+    const { c, http, router, location } = await abrir('/jogador/fichas/criar?fichaId=42&passo=2');
+    responderCarga(http);
+    c.comprando.set(true);
+
+    await router.navigateByUrl('/jogador/fichas');
+    await assentar();
+
+    expect(router.url).toContain('/jogador/fichas/criar');
+    expect(location.path()).toContain('passo=2');
+    expect(c.confirmacao()).toBeNull();
+
+    c.comprando.set(false);
+    await router.navigateByUrl('/jogador/fichas');
+    expect(router.url).toBe('/jogador/fichas');
+  });
 });
