@@ -403,4 +403,60 @@ describe('FichasApiService', () => {
       req.flush(fichaResumoStub);
     });
   });
+
+  describe('atualizarStatus', () => {
+    it('faz PUT em /status com o novo status', () => {
+      service.atualizarStatus(7, 'MORTA').subscribe();
+
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/7/status`);
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toEqual({ status: 'MORTA' });
+      req.flush({ ...fichaStub, status: 'MORTA' });
+    });
+  });
+
+  describe('previewFicha', () => {
+    it('envia os valores base por id e devolve a prévia', () => {
+      let total: number | undefined;
+      service
+        .previewFicha(1, { atributoBase: { 11: 3 }, aptidaoBase: { 22: 1 } })
+        .subscribe((p) => (total = p.vida.vidaTotal));
+
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/1/preview`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({ atributoBase: { 11: 3 }, aptidaoBase: { 22: 1 } });
+      req.flush({ fichaId: 1, vida: { vidaTotal: 90 } });
+
+      expect(total).toBe(90);
+    });
+
+    it('aceita pedido vazio para tirar o retrato atual', () => {
+      service.previewFicha(1, {}).subscribe();
+
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/1/preview`);
+      expect(req.request.body).toEqual({});
+      req.flush({});
+    });
+  });
+
+  describe('listarVantagensDisponiveis', () => {
+    it('faz GET em /vantagens/disponiveis', () => {
+      service.listarVantagensDisponiveis(3).subscribe();
+
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/3/vantagens/disponiveis`);
+      expect(req.request.method).toBe('GET');
+      req.flush([]);
+    });
+  });
+
+  describe('atualizarVida', () => {
+    it('dano em membro vai sem vidaAtual nem essenciaAtual', () => {
+      const dano = { membros: [{ membroCorpoConfigId: 2, danoRecebido: 5 }] };
+      service.atualizarVida(1, dano).subscribe();
+
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/1/vida`);
+      expect(req.request.body).toEqual(dano);
+      req.flush(fichaResumoStub);
+    });
+  });
 });

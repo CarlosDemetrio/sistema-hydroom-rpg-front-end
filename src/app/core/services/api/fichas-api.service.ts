@@ -12,6 +12,11 @@ import {
   FichaAptidaoResponse,
   FichaVantagemResponse,
   ComprarVantagemDto,
+  AtualizarVidaDto,
+  FichaPreview,
+  FichaPreviewDto,
+  FichaStatus,
+  VantagemDisponivel,
 } from '@core/models/ficha.model';
 import {
   CreateFichaDto,
@@ -147,11 +152,19 @@ export class FichasApiService {
   }
 
   /**
-   * POST /api/v1/fichas/{id}/preview
-   * Simula mudanças de atributos/XP e retorna valores recalculados sem salvar.
+   * PUT /api/v1/fichas/{id}/status
+   * Marca a ficha como ativa, morta ou abandonada (Mestre only). Morta e abandonada não voltam.
    */
-  previewFicha(id: number, dto: Record<string, unknown>): Observable<unknown> {
-    return this.http.post<unknown>(`${this.baseUrl}/fichas/${id}/preview`, dto);
+  atualizarStatus(fichaId: number, status: Exclude<FichaStatus, 'RASCUNHO'>): Observable<Ficha> {
+    return this.http.put<Ficha>(`${this.baseUrl}/fichas/${fichaId}/status`, { status });
+  }
+
+  /**
+   * POST /api/v1/fichas/{id}/preview
+   * Recalcula sem salvar. `{}` devolve o retrato atual da ficha.
+   */
+  previewFicha(id: number, dto: FichaPreviewDto): Observable<FichaPreview> {
+    return this.http.post<FichaPreview>(`${this.baseUrl}/fichas/${id}/preview`, dto);
   }
 
   /**
@@ -160,6 +173,14 @@ export class FichasApiService {
    */
   listVantagens(id: number): Observable<FichaVantagemResponse[]> {
     return this.http.get<FichaVantagemResponse[]>(`${this.baseUrl}/fichas/${id}/vantagens`);
+  }
+
+  /**
+   * GET /api/v1/fichas/{id}/vantagens/disponiveis
+   * O que a ficha pode comprar ou subir, com o custo e o motivo quando não pode.
+   */
+  listarVantagensDisponiveis(fichaId: number): Observable<VantagemDisponivel[]> {
+    return this.http.get<VantagemDisponivel[]>(`${this.baseUrl}/fichas/${fichaId}/vantagens/disponiveis`);
   }
 
   /**
@@ -251,9 +272,9 @@ export class FichasApiService {
 
   /**
    * PUT /api/v1/fichas/{id}/vida
-   * Atualiza estado de combate: vidaAtual, essenciaAtual, dano por membro.
+   * Atualiza estado de combate. A resposta traz os valores finais.
    */
-  atualizarVida(fichaId: number, dto: { vidaAtual: number; essenciaAtual: number; membros?: { membroCorpoConfigId: number; danoRecebido: number }[] }): Observable<FichaResumo> {
+  atualizarVida(fichaId: number, dto: AtualizarVidaDto): Observable<FichaResumo> {
     return this.http.put<FichaResumo>(`${this.baseUrl}/fichas/${fichaId}/vida`, dto);
   }
 
