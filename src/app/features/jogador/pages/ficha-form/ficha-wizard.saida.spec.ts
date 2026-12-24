@@ -9,7 +9,7 @@ import { provideLocationMocks, SpyLocation } from '@angular/common/testing';
 import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
 import { Route } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, withRouterConfig } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 import { Menu } from 'primeng/menu';
@@ -19,6 +19,7 @@ import { vi } from 'vitest';
 import { FichaWizardComponent } from './ficha-wizard.component';
 import { sairDaCriacaoGuard } from './sair-da-criacao.guard';
 import { routes } from '../../../../app.routes';
+import { OPCOES_DO_ROTEADOR } from '../../../../roteador.config';
 import { errorInterceptor } from '../../../../interceptors/error.interceptor';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
@@ -40,14 +41,22 @@ const atributo = {
   base: 3, nivel: 0, outros: 0,
 };
 
+/** O que o guard de uma tela qualquer responde (Diário e configurações têm o seu) */
+let podeSairDaOutra = false;
+
 async function abrir(url: string, { comTemplate = false } = {}) {
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([
-        { path: 'login', component: Outra },
-        { path: 'jogador/fichas', component: Outra },
-        { path: 'jogador/fichas/criar', component: FichaWizardComponent, canDeactivate: [sairDaCriacaoGuard] },
-      ]),
+      provideRouter(
+        [
+          { path: 'login', component: Outra },
+          { path: 'jogador/inicio', component: Outra },
+          { path: 'jogador/fichas', component: Outra },
+          { path: 'jogador/fichas/criar', component: FichaWizardComponent, canDeactivate: [sairDaCriacaoGuard] },
+          { path: 'com-pergunta', component: Outra, canDeactivate: [() => podeSairDaOutra] },
+        ],
+        withRouterConfig(OPCOES_DO_ROTEADOR),
+      ),
       provideLocationMocks(),
       provideHttpClient(withInterceptors([errorInterceptor])),
       provideHttpClientTesting(),
@@ -90,6 +99,8 @@ async function abrir(url: string, { comTemplate = false } = {}) {
   const location = TestBed.inject(Location) as SpyLocation;
   router.initialNavigation();
   const harness = await RouterTestingHarness.create();
+  // Duas telas antes da criação, como no uso: um segundo "voltar" tem para onde ir
+  await harness.navigateByUrl('/jogador/inicio');
   await harness.navigateByUrl('/jogador/fichas');
   const c = await harness.navigateByUrl(url, FichaWizardComponent);
   return { c, http, router, location, harness };
@@ -283,5 +294,23 @@ describe('Saída da criação (Router e interceptor de verdade)', () => {
     await assentar();
 
     expect(c.passo()).toBe(1);
+  });
+
+  it('em qualquer tela com guard, recusar o "voltar" não apaga a tela anterior', async () => {
+    podeSairDaOutra = false;
+    const { router, location, harness } = await abrir('/jogador/fichas/criar');
+    await harness.navigateByUrl('/com-pergunta');
+
+    for (let vez = 0; vez < 2; vez++) {
+      location.back();
+      await assentar();
+      expect(router.url).toBe('/com-pergunta');
+      expect(location.path()).toBe('/com-pergunta');
+    }
+
+    podeSairDaOutra = true;
+    location.back();
+    await assentar();
+    expect(router.url).toContain('/jogador/fichas/criar');
   });
 });

@@ -650,8 +650,6 @@ export class FichaWizardComponent implements OnInit {
   private passoPedido: number | null = null;
   /** A pessoa já decidiu sair, com ou sem gravar */
   private liberado = false;
-  /** Para onde os "voltar" do navegador iam enquanto se pedia a saída, o mais antigo por último */
-  private voltandoPara: string[] = [];
   private respostaDaSaida: ((sair: boolean) => void) | null = null;
   /** Pergunta antes de perder o que não está gravado */
   readonly confirmacao = signal<string | null>(null);
@@ -1192,21 +1190,13 @@ export class FichaWizardComponent implements OnInit {
   /** Chamado ao deixar a tela por menu, troca de jogo ou "voltar" do primeiro passo */
   podeSair(): boolean | Promise<boolean> {
     if (this.liberado) return true;
-    const navegacao = this.router.currentNavigation?.();
-    const destino = navegacao?.trigger === 'popstate' ? navegacao.extractedUrl.toString() : null;
-    // Com a pergunta aberta, outro "voltar" só a fecha
-    if (destino !== null && this.confirmacao() !== null) {
-      this.voltandoPara.unshift(destino);
+    // Com a pergunta aberta, outro "voltar" só a fecha; o roteador devolve o histórico
+    if (this.router.currentNavigation?.()?.trigger === 'popstate' && this.confirmacao() !== null) {
       this.fecharPergunta();
-      setTimeout(() => this.devolverEndereco());
       return false;
     }
-    this.voltandoPara = destino === null ? [] : [destino];
     // A compra não pode ser abandonada: o passo seria destruído no meio do pedido
-    if (this.comprando()) {
-      setTimeout(() => this.devolverEndereco());
-      return false;
-    }
+    if (this.comprando()) return false;
     // Sem ficha ainda, não grava sozinho: a troca de jogo já mudou o destino
     if (this.fichaId() === null) {
       return this.temAlgoEscrito() ? this.perguntarEEsperar(this.motivoDePerder()) : true;
@@ -1237,26 +1227,8 @@ export class FichaWizardComponent implements OnInit {
     if (sair) this.liberado = true;
     if (resposta) {
       resposta(sair);
-      // Cancelada a saída, o roteador reescreve o endereço sem o passo
-      if (!sair) setTimeout(() => this.devolverEndereco());
     } else if (sair) {
       this.irParaLista();
-    }
-  }
-
-  private devolverEndereco(): void {
-    const passo = this.passo();
-    if (!this.voltandoPara.length) {
-      this.location.replaceState(this.endereco(passo), '', { passoCriacao: passo });
-      return;
-    }
-    // No "voltar", o roteador escreveu o endereço da criação por cima da tela anterior:
-    // ela é reposta, e os passos entram de novo depois dela
-    const [primeiro, ...depois] = this.voltandoPara;
-    this.location.replaceState(primeiro);
-    depois.forEach((url) => this.location.go(url));
-    for (let n = 1; n <= passo; n++) {
-      this.location.go(this.endereco(n), '', { passoCriacao: n });
     }
   }
 
@@ -1315,7 +1287,8 @@ export class FichaWizardComponent implements OnInit {
       return;
     }
     for (let n = atual + 1; n <= passo; n++) {
-      this.location.go(this.endereco(n), '', { passoCriacao: n });
+      // O número da página do roteador vai junto: é por ele que uma saída recusada volta ao lugar
+      this.location.go(this.endereco(n), '', { ...estado, passoCriacao: n });
     }
   }
 

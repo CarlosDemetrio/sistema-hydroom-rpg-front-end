@@ -1,13 +1,14 @@
 import { ApplicationConfig, LOCALE_ID } from '@angular/core';
 import { registerLocaleData } from '@angular/common';
 import localePt from '@angular/common/locales/pt';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withRouterConfig } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { providePrimeNG } from 'primeng/config';
 import { Translation } from 'primeng/api';
 import { TEMA_PADRAO } from './theme/temas';
 
 import { routes } from './app.routes';
+import { OPCOES_DO_ROTEADOR } from './roteador.config';
 import { authInterceptor } from './interceptors/auth.interceptor';
 import { loadingInterceptor } from './interceptors/loading.interceptor';
 import { errorInterceptor } from './interceptors/error.interceptor';
@@ -154,7 +155,7 @@ if (typeof document !== 'undefined') {
 export const appConfig: ApplicationConfig = {
   providers: [
     { provide: LOCALE_ID, useValue: 'pt-BR' },
-    provideRouter(routes),
+    provideRouter(routes, withRouterConfig(OPCOES_DO_ROTEADOR)),
     provideHttpClient(
       withInterceptors([
         loadingInterceptor,  // Loading automático

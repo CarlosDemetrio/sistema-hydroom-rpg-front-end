@@ -737,21 +737,6 @@ describe('Casca da criação de personagem', () => {
       await expect(resposta).resolves.toBe(false);
     });
 
-    it('ficar na criação devolve o endereço que o roteador trocou', async () => {
-      const { c, historico } = montar({ id: '7', api: { atualizarAtributos: semRede } });
-      subir(c, 4);
-      const resposta = Promise.resolve(c.podeSair());
-      c.responder(false);
-      await resposta;
-      // O que o roteador faz ao cancelar: reescreve a entrada com o endereço que ele conhece
-      historico.replaceState('/jogador/fichas/criar', '', { navigationId: 1 });
-
-      await new Promise((r) => setTimeout(r));
-
-      expect(historico.path()).toContain('passo=2');
-      expect(historico.getState()).toEqual({ passoCriacao: 2 });
-    });
-
     it('fechar a aba com ponto não gravado pede confirmação ao navegador', () => {
       const { c } = montar({ id: '7' });
       const fechar = () => {
