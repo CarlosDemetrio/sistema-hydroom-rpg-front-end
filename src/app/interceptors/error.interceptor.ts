@@ -3,7 +3,7 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
-import { AuthService } from '@services/auth.service';
+import { AuthService, ehContaPendente } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
@@ -27,6 +27,15 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(req).pipe(
     catchError((error: HttpErrorResponse) => {
+      // Vale para qualquer chamada, mesmo as que pulam este interceptor, e sem aviso:
+      // a tela de espera já diz o que aconteceu.
+      if (ehContaPendente(error)) {
+        injector.get(AuthService).marcarPendente(
+          router.currentNavigation()?.extractedUrl.toString() ?? injector.get(Location).path());
+        router.navigate(['/aguardando']);
+        return throwError(() => error);
+      }
+
       if (skip) {
         return throwError(() => error);
       }

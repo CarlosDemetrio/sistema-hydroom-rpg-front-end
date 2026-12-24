@@ -111,6 +111,11 @@ export const routes: Routes = [
     path: 'oauth2/callback',
     component: OAuthCallbackComponent
   },
+  // Sem guard e fora dos layouts: a conta pendente não tem menu nem chamada a fazer
+  {
+    path: 'aguardando',
+    loadComponent: () => import('./pages/aguardando/aguardando.component').then(m => m.AguardandoComponent)
+  },
   {
     path: '',
     component: MainLayoutComponent,

@@ -46,7 +46,8 @@ describe('Tela de Aptidões', () => {
     );
     expect(links[0]?.getAttribute('href')).toBe('/mestre/config/tipos-aptidao');
     expect(texto()).toContain('Cadastre um tipo de aptidão para salvar.');
-    expect(principal()!.disabled).toBe(true);
+    expect(principal()!.disabled).toBe(false);
+    principal()!.click();
     comp.form.patchValue({ nome: 'Escalar', tipoAptidaoId: 2 });
     comp.save();
     expect(service.createItem).not.toHaveBeenCalled();

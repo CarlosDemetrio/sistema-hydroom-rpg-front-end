@@ -20,6 +20,8 @@ export interface AcaoBarra {
   id: string;
   /** Verbo + o quê: "Aplicar dano" */
   rotulo: string;
+  /** Nome para o leitor de tela, quando o texto do botão principal é curto demais */
+  descricao?: string;
   /** 'pi pi-…', sempre junto do texto */
   icone: string;
   executar: () => void;
@@ -87,14 +89,16 @@ function abreTeclado(alvo: EventTarget | null): boolean {
       visibility: hidden;
     }
 
+    /* Só texto: a linha tem a altura da letra */
     .estado {
       display: flex;
       align-items: center;
-      min-height: 44px;
     }
 
-    .estado:empty {
-      display: none;
+    /* Sem texto não reserva nada; o elemento fica, para o leitor de tela */
+    .estado:empty,
+    .estado:has(> :only-child:empty) {
+      margin-bottom: -4px;
     }
 
     .motivo {
@@ -170,6 +174,7 @@ function abreTeclado(alvo: EventTarget | null): boolean {
             pButton
             type="button"
             class="principal"
+            [attr.aria-label]="acao.descricao || null"
             [disabled]="!!acao.desabilitada || !!acao.carregando"
             [attr.aria-describedby]="acao.desabilitada ? idMotivo(acao) : null"
             [attr.aria-busy]="acao.carregando || null"

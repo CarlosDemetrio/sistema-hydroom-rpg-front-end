@@ -25,13 +25,13 @@ interface UsuarioDetalhado {
   dataUltimaAtualizacao?: string;
 }
 
+import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
 @Component({
   selector: 'app-profile',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
-  imports: [
-    ConfirmDialogModule,ButtonModule, AvatarModule, DividerModule, TagModule, InputTextModule, FormsModule],
+  imports: [VoltarDaTelaDirective, ConfirmDialogModule, ButtonModule, AvatarModule, DividerModule, TagModule, InputTextModule, FormsModule],
   template: `
     <p-confirmDialog key="saida" />
     <div class="flex justify-content-center p-3">
@@ -62,12 +62,14 @@ interface UsuarioDetalhado {
               (keydown.enter)="salvarNome()"
               (keydown.escape)="cancelarEdicaoNome()"
             />
+            @if (nomeEditavel.trim().length < 2) {
+              <small class="text-red-500" role="alert">O nome precisa de pelo menos 2 letras.</small>
+            }
             <p-button
               label="Salvar"
               icon="pi pi-check"
               [fluid]="true"
               [loading]="salvandoNome()"
-              [disabled]="nomeEditavel.trim().length < 2"
               (onClick)="salvarNome()"
             ></p-button>
             <p-button
@@ -131,7 +133,7 @@ interface UsuarioDetalhado {
         }
 
         <div class="flex gap-2 justify-content-end">
-          <p-button label="Voltar" icon="pi pi-arrow-left" [outlined]="true" (onClick)="goBack()"></p-button>
+          <p-button appVoltarDaTela label="Voltar" icon="pi pi-arrow-left" [outlined]="true" (onClick)="goBack()"></p-button>
           <p-button label="Sair" icon="pi pi-sign-out" (onClick)="logout()"></p-button>
         </div>
       </div>

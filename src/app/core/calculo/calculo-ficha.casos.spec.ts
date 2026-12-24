@@ -14,7 +14,9 @@ import {
   bonusTotal,
   custoVantagem,
   essenciaTotal,
+  membroPerdido,
   valorDaFormula,
+  vidaAtualAposGravar,
   vidaDoMembro,
   vidaTotal,
 } from './calculo-ficha';
@@ -45,6 +47,8 @@ const calculos: Record<string, (e: any) => number | null> = {
   atributo: atributoTotal,
   aptidao: aptidaoTotal,
   bonusTotal: bonusTotal,
+  vidaAtual: vidaAtualAposGravar,
+  membroPerdido: (e) => Number(membroPerdido(e.vida, e.dano)),
 };
 
 const falta = !existsSync(caminho);

@@ -492,6 +492,7 @@ export class JogoDetailComponent implements OnInit {
       acceptLabel: 'Excluir',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       // Os erros (inclusive o 409) aparecem pelo interceptor
       accept: () => {
         this.jogoFacade.deleteJogo(this.jogoId()!).pipe(
@@ -584,6 +585,7 @@ export class JogoDetailComponent implements OnInit {
       acceptLabel: pedido.acao,
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => {
         pedido.executar().pipe(
           takeUntilDestroyed(this.destroyRef)

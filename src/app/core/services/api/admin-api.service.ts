@@ -1,6 +1,7 @@
-import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
 
 export interface UsuarioAdmin {
@@ -10,7 +11,7 @@ export interface UsuarioAdmin {
   imagemUrl?: string;
   tipoUsuario: 'USUARIO' | 'ADMIN' | null;
   role: 'MESTRE' | 'JOGADOR';
-  status: 'ATIVO' | 'BANIDO';
+  status: 'ATIVO' | 'BANIDO' | 'PENDENTE';
   criadoEm: string;
 }
 
@@ -37,7 +38,8 @@ export interface AlterarStatusRequest {
  * Endpoints do backend (todos sob /api/v1/admin):
  * - GET  /admin/usuarios?page=&size=&search=&tipo=         — listar com paginação e filtros
  * - PUT  /admin/usuarios/{id}/tipo-usuario                 — alterar tipo/role do usuário
- * - PUT  /admin/usuarios/{id}/status                       — banir ou desbanir usuário
+ * - GET  /admin/usuarios/pendentes/contagem                — quantas contas aguardam
+ * - PUT  /admin/usuarios/{id}/status                       — aprovar, recusar, banir ou desbanir
  */
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
@@ -65,6 +67,29 @@ export class AdminApiService {
       params = params.set('tipo', tipoUsuario);
     }
 
+    return this.http.get<PageResponse<UsuarioAdmin>>(this.baseUrl, { params });
+  }
+
+  private readonly _pendentes = signal(0);
+  /** Contas aguardando liberação, para o menu do administrador. */
+  readonly totalPendentes = this._pendentes.asReadonly();
+
+  /** O contador é acessório: falha não avisa e mantém o último número. */
+  atualizarPendentes(): void {
+    this.http.get<{ total: number }>(`${this.baseUrl}/pendentes/contagem`, {
+      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+    }).subscribe({
+      next: ({ total }) => this._pendentes.set(total),
+      error: () => undefined,
+    });
+  }
+
+  /** As contas pendentes, da mais antiga para a mais nova. */
+  listarPendentes(search?: string): Observable<PageResponse<UsuarioAdmin>> {
+    let params = new HttpParams().set('status', 'PENDENTE').set('page', '0').set('size', '50');
+    if (search?.trim()) {
+      params = params.set('search', search.trim());
+    }
     return this.http.get<PageResponse<UsuarioAdmin>>(this.baseUrl, { params });
   }
 

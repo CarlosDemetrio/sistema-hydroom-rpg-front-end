@@ -69,6 +69,29 @@ describe('Tema Escama', () => {
     }
   });
 
+  it('borda de campo e chave desligada passam de 3:1; lupa, aviso e botão secundário se leem', () => {
+    const { light, dark } = preset.semantic.colorScheme;
+    const { toast, toggleswitch, button } = preset.components;
+    for (const fundo of [light.surface[0], light.surface[100]]) {
+      expect(contraste(light.formField.borderColor, fundo)).toBeGreaterThanOrEqual(3);
+      expect(contraste(toggleswitch.colorScheme.light.root.background, fundo)).toBeGreaterThanOrEqual(3);
+    }
+    for (const fundo of [dark.surface[900], dark.surface[950]]) {
+      expect(contraste(dark.formField.borderColor, fundo)).toBeGreaterThanOrEqual(3);
+      expect(contraste(toggleswitch.colorScheme.dark.root.background, fundo)).toBeGreaterThanOrEqual(3);
+    }
+    expect(toggleswitch.colorScheme.dark.handle.background).toBe('{surface.950}');
+    expect(contraste(light.formField.iconColor, light.surface[0])).toBeGreaterThanOrEqual(4.5);
+    expect(contraste(toast.colorScheme.light.warn.color, light.surface[0])).toBeGreaterThanOrEqual(4.5);
+    for (const modo of ['light', 'dark']) {
+      expect(toast.colorScheme[modo].info.color).toBe('{text.color}');
+    }
+    for (const variante of ['outlined', 'text']) {
+      const tom = /surface\.(\d+)/.exec(button.colorScheme.dark[variante].secondary.color)![1];
+      expect(contraste(dark.surface[tom], dark.surface[700])).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('a roda de carregando é de uma cor só', () => {
     for (const modo of ['light', 'dark']) {
       expect(new Set(Object.values(preset.components.progressspinner.colorScheme[modo].root))).toEqual(new Set(['{primary.color}']));

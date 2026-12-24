@@ -5,7 +5,6 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { MessageModule } from 'primeng/message';
-import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
 
 import { RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
@@ -33,7 +32,6 @@ import {
     DialogModule,
     InputNumberModule,
     MessageModule,
-    TagModule,
     TooltipModule,
     BaseConfigTableComponent,
     RodapeDialogoComponent,
@@ -79,12 +77,7 @@ import {
         <ng-template #customCell let-item let-col="col">
           @if (col.field === 'pontosGanhos') {
             @if (item.pontosGanhos >= 2) {
-              <p-tag
-                severity="warn"
-                [value]="item.pontosGanhos.toString()"
-                icon="pi pi-star"
-                [pTooltip]="'Marco especial: ' + item.pontosGanhos + ' pontos'"
-              />
+              <strong [pTooltip]="'Marco especial: ' + item.pontosGanhos + ' pontos'">{{ item.pontosGanhos }}</strong>
             } @else {
               <span>{{ item.pontosGanhos }}</span>
             }

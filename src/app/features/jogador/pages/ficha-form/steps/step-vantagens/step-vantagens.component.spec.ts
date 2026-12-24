@@ -72,6 +72,8 @@ interface Cenario {
   npc?: boolean;
   /** Saldo que o próprio passo lê; o padrão é o mesmo que o pai passou */
   saldoDoResumo?: number;
+  /** As categorias nascem fechadas; os testes do que está dentro abrem todas antes */
+  fechado?: boolean;
 }
 
 async function montar(cenario: Cenario = {}) {
@@ -98,7 +100,14 @@ async function montar(cenario: Cenario = {}) {
     detectChangesOnRender: false,
     providers: [
       provideRouter([]),
-      { provide: ConfigApiService, useValue: { listVantagens: vi.fn(() => of(configs)) } },
+      {
+        provide: ConfigApiService,
+        useValue: {
+          listVantagens: vi.fn(() => of(configs)),
+          listBonus: vi.fn(() => of([{ nome: 'Bônus Base de Ataque', sigla: 'B.B.A' }])),
+          listAtributos: vi.fn(() => of([{ nome: 'Força', abreviacao: 'FOR' }])),
+        },
+      },
       { provide: FichasApiService, useValue: fichasApi },
       { provide: AuthService, useValue: { isMestre: () => cenario.mestre ?? false } },
       { provide: ToastService, useValue: toast },
@@ -118,6 +127,9 @@ async function montar(cenario: Cenario = {}) {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
+    // A animação do p-accordion não termina no jsdom e deixaria o conteúdo "invisível".
+    // Aberto ou fechado é conferido pelo aria-expanded do cabeçalho.
+    for (const m of fixture.nativeElement.querySelectorAll('p-motion')) m.style.visibility = 'visible';
   };
   await atualizar();
 
@@ -128,10 +140,22 @@ async function montar(cenario: Cenario = {}) {
     return confirmacao;
   });
 
+  const abrirTudo = async () => {
+    if (cenario.fechado) return;
+    for (const h of fixture.nativeElement.querySelectorAll('p-accordion-header[aria-expanded="false"]')) {
+      fireEvent.click(h);
+      await atualizar();
+    }
+  };
+  await abrirTudo();
+
   const texto = () => (fixture.nativeElement.textContent as string).replace(/\s+/g, ' ');
   const clicar = async (nome: string | RegExp) => {
-    fireEvent.click(screen.getByRole('button', { name: nome }));
+    const botao = screen.getByRole('button', { name: nome });
+    fireEvent.click(botao);
     await atualizar();
+    // Cada aba tem os seus grupos
+    if (botao.closest('p-selectbutton')) await abrirTudo();
   };
   const aceitar = async () => {
     confirmacoes.at(-1)?.accept?.();
@@ -308,14 +332,14 @@ describe('StepVantagensComponent', () => {
     expect(dialogo).toContain('Nível 3 do personagem');
   });
 
-  it('Insólitus não aparece', async () => {
+  it('Insólitus não aparece em "Posso comprar"', async () => {
     const t = await montar({
       configs: [config(1, 'Dom Divino', { tipoVantagem: 'INSOLITUS' })],
       disponiveis: [disponivel(1)],
     });
 
     expect(t.texto()).not.toContain('Dom Divino');
-    expect(t.texto()).toContain('Este jogo ainda não tem vantagens.');
+    expect(screen.queryByRole('button', { name: 'Comprar Dom Divino' })).toBeNull();
   });
 
   it('jogo sem vantagens: avisa que pode avançar; o Mestre tem o caminho para criar', async () => {
@@ -356,18 +380,15 @@ describe('StepVantagensComponent', () => {
     expect(t.texto()).toContain('Combate Ofensivo');
   });
 
-  it('mostra 30 por vez e o resto em "Mostrar mais"', async () => {
+  it('lista longa não é cortada: a categoria mostra todas as que conta', async () => {
     const ids = Array.from({ length: 35 }, (_, i) => i + 1);
-    const t = await montar({
+    await montar({
       configs: ids.map((id) => config(id, `Vantagem ${id}`)),
       disponiveis: ids.map((id) => disponivel(id)),
     });
 
-    expect(screen.queryByRole('button', { name: 'Comprar Vantagem 31' })).toBeNull();
-
-    await t.clicar(/Mostrar mais/);
-
     expect(screen.getByRole('button', { name: 'Comprar Vantagem 35' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Mostrar mais/ })).toBeNull();
   });
 
   it('a busca filtra por nome', async () => {
@@ -511,5 +532,99 @@ describe('StepVantagensComponent', () => {
     await t.atualizar();
 
     expect(comprando.mock.calls).toEqual([[true], [false]]);
+  });
+
+  describe('por categoria (FE-27)', () => {
+    const duas = () => ({
+      configs: [
+        config(1, 'Combate Ofensivo'),
+        config(2, 'Passo Leve', { categoriaNome: 'Movimento' }),
+        config(3, 'Ambidestria'),
+      ],
+      disponiveis: [disponivel(1), disponivel(2), disponivel(3)],
+    });
+    const cabecalho = (nome: RegExp) => screen.getByRole('button', { name: nome });
+    const aberto = (nome: RegExp) => cabecalho(nome).getAttribute('aria-expanded') === 'true';
+
+    it('começa fechado e conta o número de linhas de cada categoria', async () => {
+      const t = await montar({ ...duas(), fechado: true });
+
+      expect(cabecalho(/^Combate/).textContent?.replace(/\s+/g, ' ')).toContain('Combate 2');
+      expect(cabecalho(/^Movimento/).textContent?.replace(/\s+/g, ' ')).toContain('Movimento 1');
+      expect(aberto(/^Combate/)).toBe(false);
+      expect(aberto(/^Movimento/)).toBe(false);
+      expect(t.texto()).not.toContain('Mostrar mais');
+    });
+
+    it('a busca abre só as que têm resultado; limpa, volta ao que a pessoa abriu', async () => {
+      const t = await montar({ ...duas(), fechado: true });
+      const busca = screen.getByRole('textbox', { name: 'Buscar vantagem' });
+
+      fireEvent.input(busca, { target: { value: 'passo' } });
+      await t.atualizar();
+      expect(aberto(/^Movimento/)).toBe(true);
+      expect(screen.queryByRole('button', { name: /^Combate/ , expanded: false })).toBeNull();
+
+      fireEvent.input(busca, { target: { value: '' } });
+      await t.atualizar();
+      expect(aberto(/^Movimento/)).toBe(false);
+    });
+
+    it('o que a pessoa abriu continua aberto depois de comprar', async () => {
+      const t = await montar({ ...duas(), fechado: true });
+      await t.clicar(/^Movimento/);
+
+      await t.clicar('Comprar Passo Leve');
+      await t.aceitar();
+
+      expect(aberto(/^Movimento/)).toBe(true);
+      expect(aberto(/^Combate/)).toBe(false);
+    });
+
+    it('o cartão mostra a descrição e o que dá, com a sigla por extenso na primeira vez', async () => {
+      const t = await montar({
+        configs: [config(1, 'Golpe', { descricao: 'Treino com a arma.', descricaoEfeito: '+1 B.B.A; some FOR ao B.B.A' })],
+        disponiveis: [disponivel(1)],
+      });
+
+      expect(t.texto()).toContain('Treino com a arma.');
+      expect(t.texto()).toContain('O que dá');
+      expect(t.texto()).toContain('+1 Bônus Base de Ataque (B.B.A); some Força (FOR) ao B.B.A');
+    });
+
+    it('descrição longa é cortada até a pessoa pedir para ler tudo', async () => {
+      const t = await montar({
+        configs: [config(1, 'Golpe', { descricao: 'palavra '.repeat(40) })],
+        disponiveis: [disponivel(1)],
+      });
+
+      await t.clicar('Ler tudo de Golpe');
+
+      expect(screen.getByRole('button', { name: 'Recolher Golpe' })).toBeTruthy();
+    });
+
+    it('"Ainda não" separa pelo motivo, e o que só o Mestre dá aparece sem preço nem botão', async () => {
+      const t = await montar({
+        configs: [
+          config(1, 'Cara demais'),
+          config(2, 'Com requisito'),
+          config(3, 'Dom Antigo', { tipoVantagem: 'INSOLITUS' }),
+        ],
+        disponiveis: [
+          disponivel(1, { podeComprar: false, motivos: ['Faltam 2 pontos'] }),
+          disponivel(2, { podeComprar: false, motivos: ['Faltam 2 pontos', 'Requer Força 5'] }),
+        ],
+        fechado: true,
+      });
+      await t.clicar(aba);
+
+      expect(cabecalho(/Faltam pontos/).textContent).toContain('1');
+      expect(cabecalho(/Falta requisito/).textContent).toContain('1');
+      expect(cabecalho(/O Mestre concede/).textContent).toContain('1');
+      expect(t.texto()).toContain('Dom Antigo');
+      await t.clicar(/O Mestre concede/);
+      expect(screen.queryByRole('button', { name: 'Comprar Dom Antigo' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Detalhes de Dom Antigo' })).toBeTruthy();
+    });
   });
 });

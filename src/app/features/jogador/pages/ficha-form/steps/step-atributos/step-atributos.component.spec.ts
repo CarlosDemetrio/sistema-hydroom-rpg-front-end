@@ -7,10 +7,15 @@ import { FichaAtributoEditavel } from '../../ficha-wizard.types';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { BarraSaldoComponent } from '@shared/components/barra-saldo/barra-saldo.component';
 import { DistribuidorPontosComponent } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
+import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
+import { EmblemaComponent } from '@shared/components/tema';
+import { FichaPreview } from '@core/models/ficha.model';
 import { registrarInputs, registrarOutputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
-registrarInputs(BarraSaldoComponent, ['restantes', 'total', 'rotulo', 'vitais', 'semLimite']);
+registrarInputs(BarraSaldoComponent, ['restantes', 'total', 'rotulo', 'vitais', 'semLimite', 'titulo', 'teto']);
+registrarInputs(EmblemaComponent, ['chave', 'nome', 'foto', 'tamanho']);
+registrarInputs(ParcelasComponent, ['parcelas', 'total']);
 registrarInputs(DistribuidorPontosComponent, ['itens', 'restantes', 'teto', 'semLimite']);
 registrarOutputs(DistribuidorPontosComponent, ['mudou']);
 
@@ -39,14 +44,35 @@ async function montar(inputs: Record<string, unknown> = {}) {
   return { ...resultado, emitido, texto };
 }
 
+const formulas = { 1: 'VIG / 3', 2: 'VIG' };
+
+/** Preview com um atributo e dois bônus; Bloqueio vale o que for passado */
+function calculo(bloqueio = 8): FichaPreview {
+  const bonus = (id: number, nome: string, total: number) => ({
+    fichaBonusId: id, bonusConfigId: id, nome, sigla: nome, base: total - 1, vantagens: 0, classe: 1,
+    itens: 0, gloria: 0, outros: 0, total,
+  });
+  return {
+    fichaId: 1, nivel: 1, xp: 0,
+    atributos: [{
+      fichaAtributoId: 1, atributoConfigId: 1, nome: 'Atributo 1', abreviacao: 'VIG', base: 0, nivel: 0,
+      outros: 24, total: 24, impeto: 0,
+      origens: [{ origem: 'RACA', nome: 'Anão', valor: 24, insolitus: false, formula: null, atributos: null }],
+    }],
+    bonus: [bonus(1, 'Bloqueio', bloqueio), bonus(2, 'Defesa', 5)],
+    vida: { vt: 0, outros: 0, vidaTotal: 25, membros: [] },
+    essencia: { vantagens: 0, outros: 0, total: 13 },
+    ameaca: { itens: 0, titulos: 0, renascimentos: 0, outros: 0, total: 0 },
+  };
+}
+
 const botao = (nome: string) => screen.getByRole('button', { name: nome }) as HTMLButtonElement;
 
 describe('StepAtributosComponent', () => {
   it('o saldo desconta base e pontos de nível', async () => {
     const t = await montar({ atributos: [atributo(1, { base: 3, nivel: 2 }), atributo(2)] });
 
-    expect(t.texto()).toContain('Restam 5 de 10 pontos');
-    expect(t.texto()).toContain('Limite por atributo: 10');
+    expect(t.texto()).toContain('5 pontos para usar de 10, até 10 em cada');
   });
 
   it('com nível 3 e teto 10 a base para em 7', async () => {
@@ -63,10 +89,10 @@ describe('StepAtributosComponent', () => {
     expect(t.emitido).toHaveBeenCalledWith([atributo(1, { id: 99, outros: 2, base: 1 }), atributo(2)]);
   });
 
-  it('chama o campo outros de "Outros bônus", nunca de bônus de raça', async () => {
+  it('sem origem no dado, o que veio além dos pontos é "Outros", nunca bônus de raça', async () => {
     const t = await montar({ atributos: [atributo(1, { base: 2, nivel: 1, outros: 5 })] });
 
-    expect(t.texto()).toContain('Nível +1 · Outros bônus +5 · total 8');
+    expect(t.texto()).toContain('Nível +1 · Outros +5');
     expect(t.texto()).not.toMatch(/ra[çc]a/i);
   });
 
@@ -76,7 +102,7 @@ describe('StepAtributosComponent', () => {
     expect(t.texto()).toContain('Este jogo ainda não tem níveis configurados, por isso não há pontos de nível para distribuir.');
     expect(t.texto()).toContain('Fale com o Mestre.');
     expect(t.texto()).not.toContain('/ 20');
-    expect(t.texto()).not.toContain('Limite por atributo');
+    expect(t.texto()).not.toContain('em cada');
     expect(botao('Aumentar Atributo 1').disabled).toBe(false);
   });
 
@@ -95,7 +121,7 @@ describe('StepAtributosComponent', () => {
   it('sem limite (NPC) passa do saldo sem travar', async () => {
     const t = await montar({ semLimite: true, atributos: [atributo(1, { base: 80 })] });
 
-    expect(t.texto()).toContain('Gastos: 80 (sugerido: 10)');
+    expect(t.texto()).toContain('80 pontos gastos sugerido: 10');
     expect(botao('Aumentar Atributo 1').disabled).toBe(false);
   });
 
@@ -115,7 +141,7 @@ describe('StepAtributosComponent', () => {
     const t = await montar({ atributos: [] });
 
     expect(t.texto()).toContain('Este jogo ainda não tem atributos. Pode avançar; o Mestre cadastra depois.');
-    expect(t.texto()).not.toContain('Restam');
+    expect(t.texto()).not.toContain('para usar');
     expect(screen.queryByRole('link', { name: 'Cadastrar atributos' })).toBeNull();
   });
 
@@ -123,5 +149,46 @@ describe('StepAtributosComponent', () => {
     await montar({ atributos: [], isMestre: true });
 
     expect(screen.getByRole('link', { name: 'Cadastrar atributos' }).getAttribute('href')).toBe('/mestre/config/atributos');
+  });
+
+  it('o bônus de raça aparece com o nome da origem e o atributo diz onde conta', async () => {
+    const t = await montar({ atributos: [atributo(1, { atributoAbreviacao: 'VIG', outros: 24 })], calculo: calculo(), formulas });
+
+    expect(t.texto()).toContain('Raça +24 · Conta em Bloqueio e Defesa');
+  });
+
+  it('mostra quanto cada bônus mudou desde que entrou no passo', async () => {
+    const t = await montar({ atributos: [atributo(1, { atributoAbreviacao: 'VIG' })], calculo: calculo(8), formulas });
+
+    setInput(t.fixture.componentInstance, 'calculo', calculo(9));
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+
+    expect(t.texto()).toContain('Bloqueio818 → 9');
+  });
+
+  it('coluna sem valor não aparece na tabela de bônus', async () => {
+    const t = await montar({ calculo: calculo(), formulas });
+
+    const colunas = [...t.fixture.nativeElement.querySelectorAll('th')].map((th: Element) => th.textContent!.trim());
+    expect(colunas).toEqual(['Bônus', 'Atributos', 'Classe', 'Total']);
+  });
+
+  it('jogo sem bônus não mostra o painel', async () => {
+    const t = await montar({ calculo: { ...calculo(), bonus: [] }, formulas: {} });
+
+    expect(t.texto()).not.toContain('Seus bônus');
+  });
+
+  it('fórmula inválida não quebra a tela', async () => {
+    const t = await montar({ calculo: calculo(), formulas: { 1: 'VIG / (', 2: null } });
+
+    expect(t.texto()).toContain('Atributo 1');
+  });
+
+  it('avisa quando o servidor não conferiu o valor', async () => {
+    const t = await montar({ calculo: calculo(), formulas, semConferencia: true });
+
+    expect(t.texto()).toContain('Ainda não conferido pelo servidor.');
   });
 });

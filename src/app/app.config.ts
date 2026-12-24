@@ -1,7 +1,7 @@
 import { ApplicationConfig, LOCALE_ID, inject, provideAppInitializer } from '@angular/core';
 import { registerLocaleData } from '@angular/common';
 import localePt from '@angular/common/locales/pt';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withNavigationErrorHandler, withRouterConfig } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { providePrimeNG } from 'primeng/config';
 import { Translation } from 'primeng/api';
@@ -9,8 +9,11 @@ import { TEMA_PADRAO } from './theme/temas';
 
 import { routes } from './app.routes';
 import { clienteIdInterceptor } from '@core/services/tempo-real/cliente-id.interceptor';
+import { OPCOES_DO_ROTEADOR } from './roteador.config';
 import { authInterceptor } from './interceptors/auth.interceptor';
 import { acordarInterceptor } from './interceptors/acordar.interceptor';
+import { InstalarService } from '@core/services/instalar.service';
+import { VersaoNovaService } from '@core/services/versao-nova.service';
 import { ServidorService } from '@core/services/servidor.service';
 import { loadingInterceptor } from './interceptors/loading.interceptor';
 import { errorInterceptor } from './interceptors/error.interceptor';
@@ -157,7 +160,13 @@ if (typeof document !== 'undefined') {
 export const appConfig: ApplicationConfig = {
   providers: [
     { provide: LOCALE_ID, useValue: 'pt-BR' },
-    provideRouter(routes),
+    provideRouter(
+      routes,
+      withRouterConfig(OPCOES_DO_ROTEADOR),
+      // Versão nova publicada com o site aberto: o pedaço antigo não vem e a tela não abre
+      withNavigationErrorHandler((falha) => void inject(VersaoNovaService).aoFalhar(falha)),
+    ),
+    provideAppInitializer(() => inject(VersaoNovaService).iniciar()),
     provideHttpClient(
       withInterceptors([
         loadingInterceptor,  // Loading automático
@@ -170,6 +179,8 @@ export const appConfig: ApplicationConfig = {
     ),
     // Acorda o servidor já na abertura, sem segurar a tela pela resposta
     provideAppInitializer(() => inject(ServidorService).iniciar()),
+    // O navegador oferece a instalação logo na abertura, uma vez só
+    provideAppInitializer(() => inject(InstalarService).iniciar()),
     providePrimeNG({
       theme: {
         preset: TEMA_PADRAO.preset,

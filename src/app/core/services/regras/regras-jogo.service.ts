@@ -7,7 +7,7 @@ import { RegrasCalculo } from '@core/calculo/calculo-ficha';
 import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
-import { AuthService } from '@services/auth.service';
+import { AuthService, ehContaPendente } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { environment } from '@env/environment';
 
@@ -134,6 +134,8 @@ export class RegrasJogoService {
   }
 
   private falhou(jogoId: number, erro: HttpErrorResponse, guardado: Guardado | null): void {
+    // Conta em espera: o interceptor já leva à tela certa e o guardado fica
+    if (ehContaPendente(erro)) return;
     if (erro.status === 401) {
       this.auth.expirarSessao(this.router.url);
       this.router.navigate(['/login']);

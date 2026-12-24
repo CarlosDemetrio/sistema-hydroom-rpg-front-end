@@ -2,9 +2,10 @@ import { HttpClient, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { NavigationError, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { RECARREGAR, SERVIDOR_RESPONDE, VersaoNovaService } from '@core/services/versao-nova.service';
 import { AcaoSessao, FichaEstadoCombate, ResultadoAcaoSessao } from '@core/models/ficha.model';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
@@ -43,6 +44,7 @@ describe('FilaSessaoService', () => {
   let http: HttpTestingController;
   let guardado: Storage;
   const usuario = signal<{ id: number } | null>({ id: 3 });
+  const recarregar = vi.fn();
 
   function configurar(): void {
     TestBed.configureTestingModule({
@@ -50,6 +52,8 @@ describe('FilaSessaoService', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([{ path: 'login', children: [] }]),
+        { provide: RECARREGAR, useValue: recarregar },
+        { provide: SERVIDOR_RESPONDE, useValue: () => Promise.resolve(true) },
         { provide: AuthService, useValue: { currentUser: usuario, expirarSessao: vi.fn() } },
         { provide: ToastService, useValue: { info: vi.fn(), error: vi.fn(), success: vi.fn() } },
       ],
@@ -121,6 +125,34 @@ describe('FilaSessaoService', () => {
     TestBed.resetTestingModule();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  it('conta pendente (403 CONTA_PENDENTE) guarda a fila, sem marcar como recusada', () => {
+    const fila = aberta();
+    fila.aplicar({ vida: -1 });
+    passar();
+    envio().req.flush({ codigo: 'CONTA_PENDENTE' }, { status: 403, statusText: 'x' });
+
+    expect(fila.pendentes()).toBe(1);
+    expect(fila.naoSalvas()).toEqual([]);
+    expect(chavesDeAcao()).toHaveLength(1);
+  });
+
+  it('pendente não envia a fila; liberada, envia o que ficou guardado', () => {
+    const fila = aberta();
+    fila.aplicar({ vida: -1 });
+    passar();
+    const primeiro = envio();
+    usuario.set({} as { id: number });
+    primeiro.req.flush({ codigo: 'CONTA_PENDENTE' }, { status: 403, statusText: 'x' });
+    passar(120_000);
+    fila.tentarAgora();
+    http.expectNone(URL_ACOES);
+
+    usuario.set({ id: 3 });
+    fila.ler();
+
+    expect(envio().corpo).toEqual([{ tipo: 'VIDA', valor: -1 }]);
   });
 
   it('(1) dez toques em −1 geram um POST só, sem GET antes', () => {
@@ -819,5 +851,54 @@ describe('FilaSessaoService', () => {
     velha.flush(estado());
     http.expectNone(URL_ESTADO);
     expect(a.restaurando()).toBe(false);
+  });
+
+  describe('versão nova publicada: grava antes de recarregar', () => {
+    async function comUmToque() {
+      const fila = aberta();
+      fila.aplicar({ vida: -1 });
+      recarregar.mockClear();
+      sessionStorage.clear();
+      const falha = TestBed.inject(VersaoNovaService).aoFalhar(new NavigationError(
+        1, '/jogador/fichas', new TypeError('Failed to fetch dynamically imported module')));
+      await vi.advanceTimersByTimeAsync(0);
+      return { fila, falha };
+    }
+
+    it('envia a fila na hora e só recarrega com a confirmação', async () => {
+      const { falha } = await comUmToque();
+      const post = envio();
+      expect(recarregar).not.toHaveBeenCalled();
+
+      post.ok(estado({ vidaAtual: 17 }));
+      await vi.advanceTimersByTimeAsync(200);
+      await falha;
+
+      expect(recarregar).toHaveBeenCalledExactlyOnceWith('/jogador/fichas');
+      expect(chavesDeAcao()).toEqual([]);
+    });
+
+    it('sem rede não recarrega e a ação continua na fila', async () => {
+      const { falha } = await comUmToque();
+
+      envio().falhar();
+      await vi.advanceTimersByTimeAsync(200);
+      await falha;
+
+      expect(recarregar).not.toHaveBeenCalled();
+      expect(TestBed.inject(VersaoNovaService).erro()).toBe('perder');
+      expect(chavesDeAcao()).toHaveLength(1);
+    });
+
+    it('envio recusado pelo servidor: diz que foi recusado', async () => {
+      const { falha } = await comUmToque();
+
+      envio().falhar(422);
+      await vi.advanceTimersByTimeAsync(200);
+      await falha;
+
+      expect(recarregar).not.toHaveBeenCalled();
+      expect(TestBed.inject(VersaoNovaService).erro()).toBe('recusada');
+    });
   });
 });

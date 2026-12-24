@@ -20,6 +20,7 @@ describe('errorInterceptor', () => {
   };
   let router: { navigate: ReturnType<typeof vi.fn>; currentNavigation: ReturnType<typeof vi.fn> };
   let expirarSessao: ReturnType<typeof vi.fn>;
+  let marcarPendente: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     toastService = {
@@ -30,6 +31,7 @@ describe('errorInterceptor', () => {
     };
     router = { navigate: vi.fn(), currentNavigation: vi.fn(() => null) };
     expirarSessao = vi.fn();
+    marcarPendente = vi.fn();
 
     TestBed.configureTestingModule({
       providers: [
@@ -37,7 +39,7 @@ describe('errorInterceptor', () => {
         provideHttpClientTesting(),
         { provide: ToastService, useValue: toastService },
         { provide: Router, useValue: router },
-        { provide: AuthService, useValue: { expirarSessao } },
+        { provide: AuthService, useValue: { expirarSessao, marcarPendente } },
         { provide: Location, useValue: { path: () => '/mestre/npcs?x=1' } }
       ]
     });
@@ -47,6 +49,31 @@ describe('errorInterceptor', () => {
   });
 
   afterEach(() => httpMock.verify());
+
+  describe('403 CONTA_PENDENTE', () => {
+    const pendente = (context?: HttpContext) => {
+      const erro = vi.fn();
+      http.get('/api/v1/jogos', { context }).subscribe({ error: erro });
+      httpMock.expectOne('/api/v1/jogos').flush(
+        { codigo: 'CONTA_PENDENTE', message: 'Conta aguardando' }, { status: 403, statusText: 'Forbidden' });
+      return erro;
+    };
+
+    it('leva à espera sem nenhum aviso e ainda entrega o erro a quem chamou', () => {
+      const erro = pendente();
+
+      expect(marcarPendente).toHaveBeenCalledExactlyOnceWith('/mestre/npcs?x=1');
+      expect(router.navigate).toHaveBeenCalledWith(['/aguardando']);
+      expect(toastService.error).not.toHaveBeenCalled();
+      expect(erro).toHaveBeenCalled();
+    });
+
+    it('vale também para as chamadas que pulam o interceptor', () => {
+      pendente(new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true));
+
+      expect(router.navigate).toHaveBeenCalledWith(['/aguardando']);
+    });
+  });
 
   describe('401 Unauthorized', () => {
     it('dispara toast.info com mensagem de sessão e navega para /login', () => {

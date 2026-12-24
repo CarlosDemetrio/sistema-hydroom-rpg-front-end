@@ -167,16 +167,14 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
                 aria-label="Valor hexadecimal da cor"
               />
 
-              <!-- Preview em tempo real -->
-              <div
-                class="border-round border-1 surface-border flex align-items-center justify-content-center flex-shrink-0"
-                [style.background-color]="corPreview()"
-                style="width: 6rem; height: 2.5rem"
-                aria-label="Prévia da cor selecionada"
-              >
-                <span class="text-xs font-semibold" [style.color]="corTextoContraste()">
-                  Prévia
-                </span>
+              <!-- Preview em tempo real: quadrado na cor e texto comum, como nas listas -->
+              <div class="flex align-items-center gap-2 flex-shrink-0" aria-label="Prévia da cor selecionada">
+                <span
+                  class="border-round border-1 surface-border"
+                  style="width: 12px; height: 12px"
+                  [style.background-color]="corPreview()"
+                ></span>
+                <span class="text-sm">Prévia</span>
               </div>
             </div>
 
@@ -353,18 +351,6 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
     this.corPreview().replace('#', '')
   );
 
-  /**
-   * Cor de texto com contraste adequado sobre o preview.
-   */
-  protected readonly corTextoContraste = computed(() => {
-    const hex = this.corPreview().replace('#', '');
-    const r = parseInt(hex.substring(0, 2), 16);
-    const g = parseInt(hex.substring(2, 4), 16);
-    const b = parseInt(hex.substring(4, 6), 16);
-    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return luminance > 0.5 ? '#000000' : '#ffffff';
-  });
-
   // ---- Métodos obrigatórios da base ----
 
   protected getEntityName(): string {
@@ -483,6 +469,7 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, excluir',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.delete(id),
     });
   }
