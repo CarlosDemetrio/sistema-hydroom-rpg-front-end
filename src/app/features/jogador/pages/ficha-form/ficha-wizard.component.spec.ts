@@ -1,5 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { Location } from '@angular/common';
+import { SpyLocation } from '@angular/common/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
@@ -85,6 +87,7 @@ interface Opcoes {
   id?: string;
   npc?: boolean;
   mestre?: boolean;
+  query?: Record<string, string>;
   ficha?: Record<string, unknown>;
   regras?: Record<string, unknown>;
   api?: Record<string, unknown>;
@@ -121,11 +124,12 @@ function montar(o: Opcoes = {}) {
           snapshot: {
             data: o.npc ? { npc: true } : {},
             paramMap: convertToParamMap(o.id ? { id: o.id } : {}),
-            queryParamMap: convertToParamMap({}),
+            queryParamMap: convertToParamMap(o.query ?? {}),
           },
         },
       },
       { provide: FichasApiService, useValue: api },
+      { provide: Location, useClass: SpyLocation },
       { provide: ConfigLoaderService, useValue: { carregar: () => of(undefined), recarregar: () => of(undefined) } },
       {
         provide: CurrentGameService,
@@ -141,10 +145,14 @@ function montar(o: Opcoes = {}) {
   };
   store.iniciarRegras(10);
   store.aplicarRegras({ ...regrasPadrao, ...o.regras } as unknown as Partial<RegrasDoJogo>, null);
+  // De onde a pessoa veio, para o "voltar" do primeiro passo ter para onde ir
+  const historico = TestBed.inject(Location) as SpyLocation;
+  historico.go('/jogador/fichas');
+  historico.go('/jogador/fichas/criar');
   const c = TestBed.runInInjectionContext(() => new FichaWizardComponent());
   c.ngOnInit();
   TestBed.tick();
-  return { c, api, navegar, toast };
+  return { c, api, navegar, toast, historico };
 }
 
 const preenchido = {
@@ -533,6 +541,150 @@ describe('Casca da criação de personagem', () => {
       c.irPara(5);
 
       expect(c.principal().desabilitada).toBe('Atributos: 8 pontos a mais. Retire 8.');
+    });
+  });
+
+  describe('navegação pelo endereço (FE-27; M1, M2, M3, M5)', () => {
+    const semRede = () => throwError(() => ({ status: 0 }));
+    const subir = (c: FichaWizardComponent, base: number) =>
+      c.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base } : a)));
+
+    it('o "voltar" do navegador recua um passo por vez, sem perder o que foi feito', () => {
+      const { c, historico, api } = montar({ id: '7' });
+      c.avancar();
+      expect(c.passo()).toBe(3);
+      expect(historico.path()).toContain('passo=3');
+
+      historico.back();
+      expect(c.passo()).toBe(2);
+      subir(c, 4);
+      historico.back();
+
+      expect(c.passo()).toBe(1);
+      expect(c.atributos.itens()[0].base).toBe(4);
+      expect(api.atualizarAtributos).toHaveBeenCalledOnce();
+    });
+
+    it('o "Voltar" da tela e o do navegador andam na mesma história', () => {
+      const { c, historico } = montar({ id: '7' });
+      c.avancar();
+
+      c.voltar();
+      expect(historico.path()).toContain('passo=2');
+      historico.back();
+
+      expect(c.passo()).toBe(1);
+    });
+
+    it('recarregar volta ao mesmo passo da mesma ficha', () => {
+      const { c, historico } = montar({ id: '7', query: { passo: '3' } });
+
+      expect(c.passo()).toBe(3);
+      expect(historico.path()).toContain('passo=3');
+    });
+
+    it('passo não liberado no endereço cai no último liberado', () => {
+      const { c, historico } = montar({ id: '7', ficha: { racaId: null }, query: { passo: '4' } });
+
+      expect(c.passo()).toBe(1);
+      expect(historico.path()).toContain('passo=1');
+    });
+
+    it('depois de criar, o endereço leva o número da ficha', () => {
+      const { c, historico, api } = montar();
+      c.formPasso1.set({ ...preenchido });
+
+      c.avancar();
+      expect(historico.path()).toContain('fichaId=7&passo=2');
+      historico.back();
+
+      expect(historico.path()).toContain('fichaId=7&passo=1');
+      expect(c.passo()).toBe(1);
+      expect(api.createFicha).toHaveBeenCalledOnce();
+    });
+
+    it('com compra em andamento, o "voltar" do navegador não sai do passo', () => {
+      const { c, historico } = montar({ id: '7' });
+      c.irPara(4);
+      c.comprando.set(true);
+
+      historico.back();
+
+      expect(c.passo()).toBe(4);
+      expect(historico.path()).toContain('passo=4');
+    });
+
+    it('sem rede, "Voltar" volta mesmo assim e mantém o que está na tela', () => {
+      const { c } = montar({ id: '7', api: { atualizarAtributos: semRede } });
+      subir(c, 4);
+
+      c.voltar();
+
+      expect(c.passo()).toBe(1);
+      expect(c.atributos.itens()[0].base).toBe(4);
+      expect(c.falha()?.mensagem).toContain('Sem conexão');
+    });
+
+    it('sem rede, "Sair" pergunta antes de perder', () => {
+      const { c, navegar } = montar({ id: '7', api: { atualizarAtributos: semRede } });
+      subir(c, 4);
+
+      c.sair();
+      expect(navegar).not.toHaveBeenCalled();
+      expect(c.confirmacao()).toContain('não foi salvo');
+
+      c.responder(true);
+      expect(navegar).toHaveBeenCalledWith(['/jogador/fichas']);
+      expect(c.podeSair()).toBe(true);
+    });
+
+    it('sair sem um nome válido avisa antes de descartar', () => {
+      const { c, navegar } = montar();
+      c.formPasso1.set({ ...preenchido, nome: '' });
+
+      c.sair();
+
+      expect(navegar).not.toHaveBeenCalled();
+      expect(c.confirmacao()).toContain('Sem um nome');
+      c.responder(false);
+      expect(c.confirmacao()).toBeNull();
+    });
+
+    it('ficha em branco sai sem perguntar', () => {
+      const { c, navegar } = montar();
+
+      c.sair();
+
+      expect(navegar).toHaveBeenCalled();
+    });
+
+    it('sair pelo menu grava o que falta; se não der, pergunta', async () => {
+      const bom = montar({ id: '7' });
+      subir(bom.c, 4);
+      await expect(Promise.resolve(bom.c.podeSair())).resolves.toBe(true);
+      expect(bom.api.atualizarAtributos).toHaveBeenCalledOnce();
+
+      TestBed.resetTestingModule();
+      const ruim = montar({ id: '7', api: { atualizarAtributos: semRede } });
+      subir(ruim.c, 4);
+      const resposta = Promise.resolve(ruim.c.podeSair());
+      expect(ruim.c.confirmacao()).toContain('não foi salvo');
+      ruim.c.responder(false);
+      await expect(resposta).resolves.toBe(false);
+    });
+
+    it('fechar a aba com ponto não gravado pede confirmação ao navegador', () => {
+      const { c } = montar({ id: '7' });
+      const fechar = () => {
+        const evento = new Event('beforeunload', { cancelable: true });
+        c.aoFechar(evento);
+        return evento.defaultPrevented;
+      };
+      expect(fechar()).toBe(false);
+
+      subir(c, 4);
+
+      expect(fechar()).toBe(true);
     });
   });
 });

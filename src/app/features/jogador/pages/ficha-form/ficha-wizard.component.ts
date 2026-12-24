@@ -10,13 +10,14 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { Location, NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, Observable, of, Subject } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
+import { DialogModule } from 'primeng/dialog';
 import { DrawerModule } from 'primeng/drawer';
 import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
@@ -105,6 +106,10 @@ function escolhasDoPasso1(f: FormPasso1) {
   };
 }
 
+const SEM_NOME = 'Sem um nome, este personagem não é guardado.';
+const NAO_CRIADO = 'Este personagem ainda não foi guardado.';
+const NAO_SALVOU = 'O que você fez por último não foi salvo.';
+
 function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido: () => number | null) {
   const estado = signal<'vazio' | 'carregando' | 'ok' | 'erro'>('vazio');
   const itens = signal<T[]>([]);
@@ -149,10 +154,12 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
   selector: 'app-ficha-wizard',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(window:beforeunload)': 'aoFechar($event)' },
   imports: [
     NgTemplateOutlet,
     ButtonModule,
     CardModule,
+    DialogModule,
     DrawerModule,
     EmptyStateComponent,
     MessageModule,
@@ -537,6 +544,28 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
       }
     </div>
 
+    <p-dialog
+      header="Sair da criação?"
+      [visible]="!!confirmacao()"
+      (visibleChange)="responder(false)"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      [style]="{ width: '38rem' }"
+    >
+      <p class="m-0">{{ confirmacao() }}</p>
+      <ng-template #footer>
+        <p-button
+          label="Sair sem salvar"
+          severity="danger"
+          [outlined]="true"
+          [style]="{ minHeight: '44px' }"
+          (onClick)="responder(true)"
+        />
+        <p-button label="Continuar aqui" [style]="{ minHeight: '44px' }" (onClick)="responder(false)" />
+      </ng-template>
+    </p-dialog>
+
     <ng-template #esqueleto>
       <div class="flex flex-column gap-3" aria-busy="true" aria-label="Carregando">
         @for (linha of [1, 2, 3]; track linha) {
@@ -554,6 +583,7 @@ export class FichaWizardComponent implements OnInit {
   private readonly contexto = inject(ContextService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly location = inject(Location);
   private readonly toastService = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
@@ -577,6 +607,15 @@ export class FichaWizardComponent implements OnInit {
   readonly criando = signal(false);
   readonly resumoAberto = signal(false);
   private readonly npcRota = signal(false);
+  /** Caminho desta tela, sem a query: só ele é "voltar" de passo */
+  private caminho = '';
+  /** O passo que veio no endereço (recarregar ou retomar) */
+  private passoPedido: number | null = null;
+  /** A pessoa já decidiu sair, com ou sem gravar */
+  private liberado = false;
+  private respostaDaSaida: ((sair: boolean) => void) | null = null;
+  /** Pergunta antes de perder o que não está gravado */
+  readonly confirmacao = signal<string | null>(null);
 
   readonly formPasso1 = signal<FormPasso1>({
     nome: '',
@@ -912,6 +951,11 @@ export class FichaWizardComponent implements OnInit {
       return;
     }
 
+    this.caminho = this.location.path().split('?')[0];
+    this.passoPedido = Number(this.route.snapshot.queryParamMap.get('passo')) || null;
+    const historico = this.location.subscribe((e) => this.aoNavegarNoHistorico(e.url ?? ''));
+    this.destroyRef.onDestroy(() => (historico as { unsubscribe(): void }).unsubscribe());
+
     // /fichas/:id/edit usa o caminho; a retomada de rascunho, a query
     const id =
       this.route.snapshot.paramMap.get('id') ?? this.route.snapshot.queryParamMap.get('fichaId');
@@ -922,6 +966,7 @@ export class FichaWizardComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe();
     if (id) this.abrirFicha();
+    else this.registrarPasso(1);
   }
 
   recarregarRegras(): void {
@@ -954,7 +999,9 @@ export class FichaWizardComponent implements OnInit {
           this.perfilSalvo = `${ficha.racaId}/${ficha.classeId}`;
           this.passo1Salvo = JSON.stringify(escolhasDoPasso1(this.formPasso1()));
           this.carregandoFicha.set(false);
-          if (this.passo1Completo()) this.mostrar(2);
+          const pedido = Math.min(5, Math.max(1, this.passoPedido ?? 2));
+          if (this.passo1Completo() && pedido > 1) this.mostrar(pedido);
+          else this.registrarPasso(1);
         },
         error: () => {
           this.carregandoFicha.set(false);
@@ -982,7 +1029,13 @@ export class FichaWizardComponent implements OnInit {
   }
 
   voltar(): void {
-    if (this.passo() > 1) this.irPara(this.passo() - 1);
+    const destino = this.passo() - 1;
+    if (destino < 1 || this.ocupado() || this.comprando()) return;
+    // Sem rede também volta: o que não gravou continua na tela
+    this.salvarEntao(
+      () => this.mostrar(destino),
+      () => this.mostrar(destino),
+    );
   }
 
   /** Grava o passo atual antes de trocar, seja qual for o caminho */
@@ -999,7 +1052,121 @@ export class FichaWizardComponent implements OnInit {
 
   sair(): void {
     if (this.ocupado() || this.comprando()) return;
-    this.salvarEntao(() => this.irParaLista());
+    if (this.semNomeParaGuardar()) {
+      this.perguntar(SEM_NOME);
+      return;
+    }
+    this.salvarEntao(
+      () => this.irParaLista(),
+      () => this.perguntar(NAO_SALVOU),
+    );
+  }
+
+  /** Chamado ao deixar a tela por menu, troca de jogo ou "voltar" do primeiro passo */
+  podeSair(): boolean | Promise<boolean> {
+    if (this.liberado) return true;
+    // Sem ficha ainda, não grava sozinho: a troca de jogo já mudou o destino
+    if (this.fichaId() === null) {
+      return this.temAlgoEscrito() ? this.perguntarEEsperar(this.motivoDePerder()) : true;
+    }
+    if (!this.temPendencia()) return true;
+    return new Promise((resolver) =>
+      this.salvarEntao(
+        () => resolver(true),
+        () => void this.perguntarEEsperar(NAO_SALVOU).then(resolver),
+      ),
+    );
+  }
+
+  aoFechar(evento: Event): void {
+    if (!this.liberado && (this.temPendencia() || this.semNomeParaGuardar())) {
+      evento.preventDefault();
+    }
+  }
+
+  responder(sair: boolean): void {
+    this.confirmacao.set(null);
+    const resposta = this.respostaDaSaida;
+    this.respostaDaSaida = null;
+    if (sair) this.liberado = true;
+    if (resposta) resposta(sair);
+    else if (sair) this.irParaLista();
+  }
+
+  private perguntar(motivo: string): void {
+    this.confirmacao.set(motivo);
+  }
+
+  private perguntarEEsperar(motivo: string): Promise<boolean> {
+    this.perguntar(motivo);
+    return new Promise((resolver) => (this.respostaDaSaida = resolver));
+  }
+
+  private temAlgoEscrito(): boolean {
+    const f = this.formPasso1();
+    return !!(f.nome.trim() || f.racaId || f.classeId || f.descricao);
+  }
+
+  private semNomeParaGuardar(): boolean {
+    return this.fichaId() === null && this.formPasso1().nome.trim().length < 2 && this.temAlgoEscrito();
+  }
+
+  private motivoDePerder(): string {
+    return this.formPasso1().nome.trim().length < 2 ? SEM_NOME : NAO_CRIADO;
+  }
+
+  private temPendencia(): boolean {
+    const f = this.formPasso1();
+    const passo1 =
+      f.nome.trim().length >= 2 &&
+      (this.fichaId() === null || JSON.stringify(escolhasDoPasso1(f)) !== this.passo1Salvo);
+    return (
+      passo1 ||
+      (this.atributos.estado() === 'ok' && this.atributos.mudou()) ||
+      (this.aptidoes.estado() === 'ok' && this.aptidoes.mudou())
+    );
+  }
+
+  /**
+   * Cada passo é uma entrada no histórico, de 1 até o atual: o "voltar" do
+   * navegador e do celular recua um de cada vez.
+   */
+  private registrarPasso(passo: number): void {
+    const estado = (this.location.getState() ?? {}) as { passoCriacao?: number };
+    const atual = estado.passoCriacao ?? 1;
+    // A entrada atual ganha o número da ficha assim que ela existe
+    this.location.replaceState(this.endereco(atual), '', { ...estado, passoCriacao: atual });
+    if (passo < atual) {
+      this.location.historyGo(passo - atual);
+      return;
+    }
+    for (let n = atual + 1; n <= passo; n++) {
+      this.location.go(this.endereco(n), '', { passoCriacao: n });
+    }
+  }
+
+  private endereco(passo: number): string {
+    // Na edição o número já está no caminho
+    const id = this.route.snapshot.paramMap.get('id') ? null : this.fichaId();
+    const ficha = id === null ? '' : `fichaId=${id}&`;
+    return `${this.caminho}?${ficha}passo=${passo}`;
+  }
+
+  private aoNavegarNoHistorico(url: string): void {
+    const [caminho, query] = url.split('?');
+    if (caminho !== this.caminho) return;
+    const pedido = Number(new URLSearchParams(query).get('passo')) || 1;
+    const atual = this.passo();
+    if (pedido === atual) return;
+    if (this.ocupado() || this.comprando()) {
+      this.location.historyGo(atual - pedido);
+      return;
+    }
+    const destino = this.passos()[pedido - 1]?.liberado ? pedido : 1;
+    this.salvarEntao(
+      () => this.mostrar(destino),
+      () => this.mostrar(destino),
+    );
   }
 
   irParaLista(): void {
@@ -1011,6 +1178,7 @@ export class FichaWizardComponent implements OnInit {
     this.maiorVisto.update((maior) => Math.max(maior, passo));
     this.falha.set(null);
     this.carregarPasso(passo);
+    this.registrarPasso(passo);
     setTimeout(() => this.elemento?.nativeElement.scrollIntoView?.({ block: 'start' }));
   }
 
@@ -1115,7 +1283,7 @@ export class FichaWizardComponent implements OnInit {
   // Gravação
   // ----------------------------------------------------------
 
-  private salvarEntao(depois: () => void): void {
+  private salvarEntao(depois: () => void, aoFalhar?: () => void): void {
     const pedido = this.pedidoPendente();
     if (!pedido) {
       depois();
@@ -1128,9 +1296,12 @@ export class FichaWizardComponent implements OnInit {
       next: () => {
         this.estadoSalvamento.set('salvo');
         // Confere o que mudou enquanto gravava, antes de seguir
-        this.salvarEntao(depois);
+        this.salvarEntao(depois, aoFalhar);
       },
       error: (erro: ErroHttp) => {
+        this.estadoSalvamento.set('erro');
+        // Antes da mensagem: trocar de passo a apaga
+        aoFalhar?.();
         this.estadoSalvamento.set('erro');
         if (erro.status === 422 && this.trocouPerfil()) {
           this.mostrarFalha({
@@ -1138,14 +1309,14 @@ export class FichaWizardComponent implements OnInit {
               'A nova raça ou classe dá menos pontos do que você já gastou. Desfaça a troca e retire pontos nos Atributos antes de trocar.',
             campos: [],
             troca: true,
-            repetir: () => this.salvarEntao(depois),
+            repetir: () => this.salvarEntao(depois, aoFalhar),
           });
           return;
         }
         this.mostrarFalha({
           mensagem: mensagemDe(erro),
           campos: [],
-          repetir: () => this.salvarEntao(depois),
+          repetir: () => this.salvarEntao(depois, aoFalhar),
         });
       },
     });
@@ -1205,6 +1376,8 @@ export class FichaWizardComponent implements OnInit {
         switchMap((ficha) => {
           this.fichaId.set(ficha.id);
           this.nivelFicha.set(ficha.nivel ?? 1);
+          // Recarregar daqui em diante não abre um formulário em branco
+          this.registrarPasso(this.passo());
           return descricao
             ? this.fichasApi.updateFicha(ficha.id, { descricao })
             : of(ficha);
@@ -1279,6 +1452,7 @@ export class FichaWizardComponent implements OnInit {
             this.status() === 'RASCUNHO' ? `${nome}: ficha concluída.` : `${nome}: alterações salvas.`,
           );
           const area = this.ehMestre() || this.ehNpc() ? '/mestre/fichas' : '/jogador/fichas';
+          this.liberado = true;
           this.router.navigate([area, id]);
         },
         error: (erro: ErroHttp) => {
