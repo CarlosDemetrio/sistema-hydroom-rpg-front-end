@@ -241,7 +241,7 @@ interface TipoUsuarioOption {
             }
           </div>
         } @empty {
-          @if (!pendentes().length) {
+          @if (!pendentes().length || tipoFiltro !== 'TODOS') {
           <div class="flex flex-column align-items-center text-center py-6 gap-3 text-color-secondary">
             <i class="pi pi-users text-4xl" aria-hidden="true"></i>
             <span class="text-lg font-semibold">Nenhum usuário encontrado</span>
