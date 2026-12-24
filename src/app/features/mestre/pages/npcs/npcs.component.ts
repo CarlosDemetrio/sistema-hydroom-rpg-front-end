@@ -809,6 +809,7 @@ export class NpcsComponent implements OnInit {
       acceptLabel: 'Descartar',
       rejectLabel: 'Continuar editando',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: fechar,
     });
   }
@@ -1003,6 +1004,7 @@ export class NpcsComponent implements OnInit {
       acceptLabel: 'Excluir',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.excluirNpc(npc),
     });
   }

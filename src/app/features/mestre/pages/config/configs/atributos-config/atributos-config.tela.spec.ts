@@ -37,14 +37,15 @@ describe('Tela de Atributos', () => {
     expect(comp.form.get('abreviacao').errors).toBeNull();
   });
 
-  it('fórmula de ímpeto inválida desabilita o salvar e diz por quê (QA-28)', async () => {
+  it('fórmula de ímpeto inválida não salva e diz por quê, com o botão ligado (QA-28)', async () => {
     const { abrir, comp, service, escreverFormula } = await montar();
     await abrir(forca);
 
     await escreverFormula('total +');
 
-    expect(principal()!.disabled).toBe(true);
+    expect(principal()!.disabled).toBe(false);
     expect(texto()).toContain('Corrija a fórmula do ímpeto para salvar.');
+    principal()!.click();
     comp.save();
     expect(service.updateItem).not.toHaveBeenCalled();
   });

@@ -530,10 +530,10 @@ interface TipoPreRequisitoOpcao {
               styleClass="w-full" (onClick)="pedirFechar()" />
             @if (!editMode()) {
               <p-button label="Salvar e criar outro" severity="secondary" styleClass="w-full"
-                [disabled]="!!motivoSalvar() || loading()" (onClick)="save(true)" />
+                [disabled]="loading()" (onClick)="save(true)" />
             }
             <p-button label="Salvar" icon="pi pi-check" styleClass="w-full" [loading]="loading()"
-              [disabled]="!!motivoSalvar()" (onClick)="save()" />
+              (onClick)="save()" />
           </div>
         </div>
       </ng-template>
@@ -1154,6 +1154,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       acceptLabel,
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept,
     });
   }
@@ -1262,6 +1263,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, remover',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.deletarEfeito(efeito),
     });
   }
@@ -1290,6 +1292,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, excluir',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.delete(id),
     });
   }

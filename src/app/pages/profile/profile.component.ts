@@ -56,12 +56,14 @@ interface UsuarioDetalhado {
               (keydown.enter)="salvarNome()"
               (keydown.escape)="cancelarEdicaoNome()"
             />
+            @if (nomeEditavel.trim().length < 2) {
+              <small class="text-red-500" role="alert">O nome precisa de pelo menos 2 letras.</small>
+            }
             <p-button
               label="Salvar"
               icon="pi pi-check"
               [fluid]="true"
               [loading]="salvandoNome()"
-              [disabled]="nomeEditavel.trim().length < 2"
               (onClick)="salvarNome()"
             ></p-button>
             <p-button
