@@ -11,6 +11,7 @@ import { TagModule } from 'primeng/tag';
 import { MenuItem } from 'primeng/api';
 import { ThemeService } from '@services/theme.service';
 import { AuthService } from '@services/auth.service';
+import { AdminApiService } from '@core/services/api/admin-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
@@ -201,6 +202,7 @@ export class HeaderComponent implements OnInit {
   private readonly themeService = inject(ThemeService);
   private readonly router = inject(Router);
   private readonly guia = inject(GuiaService);
+  private readonly adminApi = inject(AdminApiService);
 
   readonly mostrarMenu = input(true);
   readonly menuToggle = output<void>();
@@ -233,7 +235,9 @@ export class HeaderComponent implements OnInit {
     ...(this.authService.currentUser()?.tipoUsuario === 'ADMIN' ? [
       { separator: true },
       {
-        label: 'Painel Admin',
+        label: this.adminApi.totalPendentes()
+          ? `Painel Admin (${this.adminApi.totalPendentes()} aguardando)`
+          : 'Painel Admin',
         icon: 'pi pi-shield',
         command: () => this.router.navigate(['/admin/usuarios'])
       },
@@ -263,6 +267,9 @@ export class HeaderComponent implements OnInit {
   }
 
   ngOnInit() {
+    if (this.authService.currentUser()?.tipoUsuario === 'ADMIN') {
+      this.adminApi.atualizarPendentes();
+    }
     if (this.authService.isAuthenticated()) {
       this.jogoService.loadJogos().subscribe({
         next: () => this.currentGameService.reconcileSelection(),

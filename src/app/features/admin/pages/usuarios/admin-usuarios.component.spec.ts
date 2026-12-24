@@ -147,6 +147,8 @@ const TEMPLATE_STUB = `
 function criarAdminApiMock(pageContent: PageResponse<UsuarioAdmin> = pageStub) {
   return {
     listar: vi.fn().mockReturnValue(of(pageContent)),
+    listarPendentes: vi.fn().mockReturnValue(of({ ...pageStub, content: [], totalElements: 0 })),
+    atualizarPendentes: vi.fn(),
     alterarTipoUsuario: vi.fn().mockReturnValue(of(usuarioAdminStub)),
     alterarStatus: vi.fn().mockReturnValue(of({ ...usuarioNormalStub, status: 'BANIDO' })),
   };
@@ -236,7 +238,7 @@ describe('AdminUsuariosComponent', () => {
       // Simula que listar nunca resolve (loading fica true)
       const { fixture } = await render(AdminUsuariosComponent, {
         providers: [
-          { provide: AdminApiService, useValue: { listar: vi.fn().mockReturnValue(new Subject()) } },
+          { provide: AdminApiService, useValue: { ...criarAdminApiMock(), listar: vi.fn().mockReturnValue(new Subject()) } },
           { provide: AuthService, useValue: criarAuthServiceMock() },
           { provide: ConfirmationService, useValue: { confirm: vi.fn() } },
           { provide: MessageService, useValue: { add: vi.fn() } },
@@ -598,6 +600,47 @@ describe('AdminUsuariosComponent', () => {
 
       expect(alterarStatus).toHaveBeenCalledTimes(1);
       expect(fixture.componentInstance.enviando().has(usuarioBanidoStub.id)).toBe(true);
+    });
+  });
+
+  describe('contas aguardando liberação', () => {
+    const pendente: UsuarioAdmin = {
+      ...usuarioNormalStub, id: 9, nome: 'Nova Pessoa', email: 'nova@test.com', status: 'PENDENTE',
+    };
+    const comPendente = () => ({
+      listarPendentes: vi.fn().mockReturnValue(of({ ...pageStub, content: [pendente], totalElements: 1 })),
+    });
+
+    it('separa os pendentes da lista geral', async () => {
+      const { fixture } = await renderComponente({
+        ...comPendente(),
+        listar: vi.fn().mockReturnValue(of({ ...pageStub, content: [pendente, usuarioNormalStub] })),
+      });
+
+      expect(fixture.componentInstance.pendentes()).toEqual([pendente]);
+      expect(fixture.componentInstance.usuarios()).toEqual([usuarioNormalStub]);
+    });
+
+    it('aprovar manda ATIVO sem confirmar e relê a lista e o contador', async () => {
+      const { fixture, adminApiMock, confirmationMock } = await renderComponente(comPendente());
+      adminApiMock.atualizarPendentes.mockClear();
+
+      fixture.componentInstance.aprovar(pendente);
+
+      expect(confirmationMock.confirm).not.toHaveBeenCalled();
+      expect(adminApiMock.alterarStatus).toHaveBeenCalledExactlyOnceWith(9, 'ATIVO');
+      expect(adminApiMock.listarPendentes).toHaveBeenCalledTimes(2);
+      expect(adminApiMock.atualizarPendentes).toHaveBeenCalled();
+    });
+
+    it('recusar só manda BANIDO depois de confirmar', async () => {
+      const { fixture, adminApiMock, confirmationMock } = await renderComponente(comPendente());
+
+      fixture.componentInstance.confirmarRecusar(pendente);
+      expect(adminApiMock.alterarStatus).not.toHaveBeenCalled();
+
+      confirmationMock.confirm.mock.calls[0][0].accept();
+      expect(adminApiMock.alterarStatus).toHaveBeenCalledExactlyOnceWith(9, 'BANIDO');
     });
   });
 });

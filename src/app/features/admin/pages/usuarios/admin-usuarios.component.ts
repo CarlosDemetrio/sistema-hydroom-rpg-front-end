@@ -110,6 +110,59 @@ interface TipoUsuarioOption {
         />
       </div>
 
+      @if (pendentes().length) {
+        <section class="mb-4" aria-labelledby="titulo-pendentes">
+          <h2 id="titulo-pendentes" class="text-2xl font-semibold m-0">
+            Aguardando liberação ({{ totalPendentes() }})
+          </h2>
+          @for (usuario of pendentes(); track usuario.id) {
+            <div class="flex flex-column md:flex-row md:align-items-center gap-3 py-3 border-bottom-1 surface-border">
+              <div class="flex align-items-center gap-3 flex-1 min-w-0">
+                <p-avatar
+                  class="flex-shrink-0"
+                  [image]="usuario.imagemUrl || undefined"
+                  [label]="usuario.imagemUrl ? undefined : getInitials(usuario.nome)"
+                  shape="circle"
+                />
+                <div class="flex flex-column min-w-0">
+                  <span class="font-semibold" style="overflow-wrap: anywhere">{{ usuario.nome }}</span>
+                  <span class="text-sm text-color-secondary" style="overflow-wrap: anywhere">{{ usuario.email }}</span>
+                  <span class="text-sm text-color-secondary">Pediu em {{ usuario.criadoEm | date: "dd/MM/yyyy 'às' HH:mm" }}</span>
+                </div>
+              </div>
+              <div class="flex gap-2">
+                <p-button
+                  class="flex-1"
+                  styleClass="w-full"
+                  label="Aprovar"
+                  icon="pi pi-check"
+                  [ariaLabel]="'Aprovar ' + usuario.nome"
+                  [style]="{ minHeight: '44px' }"
+                  [loading]="enviando().has(usuario.id)"
+                  [disabled]="enviando().has(usuario.id)"
+                  (onClick)="aprovar(usuario)"
+                />
+                <p-button
+                  class="flex-1"
+                  styleClass="w-full"
+                  label="Recusar"
+                  icon="pi pi-times"
+                  severity="secondary"
+                  [outlined]="true"
+                  [ariaLabel]="'Recusar ' + usuario.nome"
+                  [style]="{ minHeight: '44px' }"
+                  [disabled]="enviando().has(usuario.id)"
+                  (onClick)="confirmarRecusar(usuario)"
+                />
+              </div>
+            </div>
+          }
+          @if (totalPendentes() > pendentes().length) {
+            <p class="text-sm text-color-secondary">Os mais antigos aparecem primeiro; os demais entram conforme você decide.</p>
+          }
+        </section>
+      }
+
       @if (loading()) {
         <div class="flex flex-column gap-2">
           @for (linha of [1, 2, 3]; track linha) {
@@ -188,6 +241,7 @@ interface TipoUsuarioOption {
             }
           </div>
         } @empty {
+          @if (!pendentes().length) {
           <div class="flex flex-column align-items-center text-center py-6 gap-3 text-color-secondary">
             <i class="pi pi-users text-4xl" aria-hidden="true"></i>
             <span class="text-lg font-semibold">Nenhum usuário encontrado</span>
@@ -195,6 +249,7 @@ interface TipoUsuarioOption {
               <span class="text-sm">Tente outra busca ou outro tipo.</span>
             }
           </div>
+          }
         }
       }
 
@@ -297,6 +352,8 @@ export class AdminUsuariosComponent implements OnInit {
 
   // ---- State ----
   usuarios = signal<UsuarioAdmin[]>([]);
+  pendentes = signal<UsuarioAdmin[]>([]);
+  totalPendentes = signal(0);
   totalRecords = signal(0);
   loading = signal(false);
   salvando = signal(false);
@@ -310,6 +367,7 @@ export class AdminUsuariosComponent implements OnInit {
   // ---- Dialog ----
   /** Uma consulta por vez: a nova cancela a anterior, que podia chegar depois */
   private readonly consulta$ = new Subject<void>();
+  private readonly consultaPendentes$ = new Subject<void>();
 
   /** Usuários com Banir ou Desbanir a caminho */
   enviando = signal<ReadonlySet<number>>(new Set<number>());
@@ -354,8 +412,19 @@ export class AdminUsuariosComponent implements OnInit {
         this.erroCarga.set(true);
         return;
       }
-      this.usuarios.set(page.content);
+      // Os pendentes têm a própria seção, no topo
+      this.usuarios.set(page.content.filter(u => u.status !== 'PENDENTE'));
       this.totalRecords.set(page.totalElements);
+    });
+
+    this.consultaPendentes$.pipe(
+      // A falha da tela é avisada pela lista geral; aqui fica o que já se via
+      switchMap(() => this.adminApi.listarPendentes(this.searchValue).pipe(catchError(() => of(null)))),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(page => {
+      if (!page) return;
+      this.pendentes.set(page.content);
+      this.totalPendentes.set(page.totalElements);
     });
 
     this.searchSubject.pipe(
@@ -456,6 +525,21 @@ export class AdminUsuariosComponent implements OnInit {
     });
   }
 
+  aprovar(usuario: UsuarioAdmin): void {
+    this.alterarStatus(usuario, 'ATIVO', 'liberado');
+  }
+
+  confirmarRecusar(usuario: UsuarioAdmin): void {
+    this.confirmationService.confirm({
+      message: `Recusar a entrada de "${usuario.nome}" (${usuario.email})? A conta fica sem acesso.`,
+      header: 'Recusar conta',
+      icon: 'pi pi-times',
+      acceptButtonProps: { label: 'Recusar', severity: 'danger' },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
+      accept: () => this.alterarStatus(usuario, 'BANIDO', 'recusado'),
+    });
+  }
+
   confirmarDesbanir(usuario: UsuarioAdmin): void {
     this.confirmationService.confirm({
       message: `Deseja desbanir o usuário "${usuario.nome}"? Ele voltará a ter acesso à plataforma.`,
@@ -467,7 +551,7 @@ export class AdminUsuariosComponent implements OnInit {
     });
   }
 
-  private alterarStatus(usuario: UsuarioAdmin, status: 'ATIVO' | 'BANIDO'): void {
+  private alterarStatus(usuario: UsuarioAdmin, status: 'ATIVO' | 'BANIDO', feito?: string): void {
     if (this.enviando().has(usuario.id)) return;
     this.enviando.update(ids => new Set(ids).add(usuario.id));
     this.adminApi.alterarStatus(usuario.id, status).pipe(
@@ -477,7 +561,9 @@ export class AdminUsuariosComponent implements OnInit {
         this.usuarios.update(list =>
           list.map(u => (u.id === updated.id ? updated : u)),
         );
-        const acao = status === 'BANIDO' ? 'banido' : 'desbanido';
+        const acao = feito ?? (status === 'BANIDO' ? 'banido' : 'desbanido');
+        // Saiu da fila de espera: a lista, a fila e o contador mudam juntos
+        if (usuario.status === 'PENDENTE') this.carregarUsuarios();
         this.messageService.add({
           severity: 'success',
           summary: 'Status atualizado',
@@ -490,6 +576,8 @@ export class AdminUsuariosComponent implements OnInit {
   carregarUsuarios(): void {
     this.loading.set(true);
     this.erroCarga.set(false);
+    this.consultaPendentes$.next();
+    this.adminApi.atualizarPendentes();
     this.consulta$.next();
   }
 }
