@@ -1,0 +1,90 @@
+import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
+import { render, screen } from '@testing-library/angular';
+import { of, throwError } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { SidebarComponent } from './sidebar.component';
+import { AuthService } from '@services/auth.service';
+import { ContextService } from '@core/services/context.service';
+import { CurrentGameService } from '@core/services/current-game.service';
+import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
+
+describe('SidebarComponent — menu único por papel', () => {
+  async function abrir(op: { mestre: boolean; jogoId?: number | null; admin?: boolean; falha?: boolean }) {
+    const mestre = signal(op.mestre);
+    const jogoId = signal<number | null>(op.jogoId === undefined ? 7 : op.jogoId);
+    const carregarPendentes = vi.fn(() => op.falha ? throwError(() => new Error('rede')) : of(3));
+    const { fixture } = await render(SidebarComponent, {
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { currentUser: signal({ tipoUsuario: op.admin ? 'ADMIN' : 'USUARIO' }) } },
+        { provide: ContextService, useValue: { ehMestreAtivo: mestre } },
+        { provide: CurrentGameService, useValue: { currentGameId: jogoId } },
+        { provide: ParticipanteBusinessService, useValue: { carregarPendentes, totalPendentes: () => op.falha ? 0 : 3 } },
+      ],
+    });
+    return { fixture, mestre, jogoId, carregarPendentes };
+  }
+
+  const links = () => screen.getAllByRole('link').map(a => [
+    a.querySelector('.rotulo')?.textContent?.trim(), a.getAttribute('href'),
+  ]);
+
+  it('Mestre: painel, participantes do jogo atual, NPCs, configurações e jogos', async () => {
+    await abrir({ mestre: true });
+
+    expect(links()).toEqual([
+      ['Painel', '/mestre/dashboard'],
+      ['Jogo e participantes', '/mestre/jogos/7'],
+      ['NPCs', '/mestre/npcs'],
+      ['Prospecções pendentes', '/mestre/prospeccao-pendentes'],
+      ['Configurações', '/mestre/config'],
+      ['Meus jogos', '/mestre/jogos'],
+    ]);
+    expect(screen.getByLabelText('3 pedidos pendentes').textContent).toContain('3');
+  });
+
+  it('Mestre sem jogo atual: só o que funciona sem jogo', async () => {
+    const { carregarPendentes } = await abrir({ mestre: true, jogoId: null });
+
+    expect(links()).toEqual([['Meus jogos', '/mestre/jogos']]);
+    expect(carregarPendentes).not.toHaveBeenCalled();
+  });
+
+  it('Jogador: fichas, jogos e habilidades', async () => {
+    const { carregarPendentes } = await abrir({ mestre: false });
+
+    expect(links()).toEqual([
+      ['Minhas fichas', '/jogador/fichas'],
+      ['Jogos', '/jogador/jogos'],
+      ['Habilidades', '/jogador/habilidades'],
+    ]);
+    expect(carregarPendentes).not.toHaveBeenCalled();
+  });
+
+  it('Admin tem também a administração', async () => {
+    await abrir({ mestre: true, admin: true });
+
+    expect(links()).toContainEqual(['Administração', '/admin/usuarios']);
+  });
+
+  it('acompanha a troca de jogo e de papel', async () => {
+    const { fixture, mestre, jogoId, carregarPendentes } = await abrir({ mestre: true });
+
+    jogoId.set(9);
+    fixture.detectChanges();
+    expect(links()).toContainEqual(['Jogo e participantes', '/mestre/jogos/9']);
+    expect(carregarPendentes).toHaveBeenLastCalledWith(9);
+
+    mestre.set(false);
+    fixture.detectChanges();
+    expect(links()[0]).toEqual(['Minhas fichas', '/jogador/fichas']);
+  });
+
+  it('se a contagem falhar, o menu aparece do mesmo jeito', async () => {
+    await abrir({ mestre: true, falha: true });
+
+    expect(links()).toHaveLength(6);
+    expect(screen.queryByLabelText(/pendente/)).toBeNull();
+  });
+});

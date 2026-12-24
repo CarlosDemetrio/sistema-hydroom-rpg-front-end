@@ -1,267 +1,164 @@
-import { Component, ChangeDetectionStrategy, computed, inject, OnInit, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { SelectModule } from 'primeng/select';
-import { TagModule } from 'primeng/tag';
-import { TooltipModule } from 'primeng/tooltip';
+import { NavigationEnd, NavigationSkipped, Router, RouterOutlet } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
-import { ConfigSidebarComponent } from './config-sidebar.component';
+import { ButtonProps } from 'primeng/types/button';
+import { DrawerModule } from 'primeng/drawer';
+import { SelectModule } from 'primeng/select';
+import { EMPTY, filter, fromEvent } from 'rxjs';
+import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
-import { JogoBusinessService } from '@core/services/business/jogo-business.service';
+import { ConfigSidebarComponent } from './config-sidebar.component';
 
 /**
- * Config Layout Component (SMART Container)
- *
- * Layout principal do módulo de configurações (MESTRE ONLY)
- *
- * Estrutura:
- * ┌──────────────────────────────────────────────┐
- * │  Header (título + seletor de jogo)            │
- * ├─────────────┬──────────────────────────────────┤
- * │  Sidebar    │  Content Area                    │
- * │  (Menu)     │  (router-outlet)                 │
- * └─────────────┴──────────────────────────────────┘
- *
- * Features:
- * - Seletor de jogo proeminente no header — Mestre troca o jogo editado aqui
- * - Sidebar com itens de configuração
- * - Área de conteúdo dinâmica (router-outlet)
- * - Responsive (sidebar collapse em mobile)
+ * Layout das configurações do jogo: saída para o jogo, seletor e menu das telas.
+ * O menu fica ao lado em telas largas (a partir do `lg` do PrimeFlex) e em gaveta nas menores.
  */
 @Component({
   selector: 'app-config-layout',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    RouterOutlet,
-    FormsModule,
-    SelectModule,
-    TagModule,
-    TooltipModule,
-    ButtonModule,
-    ConfigSidebarComponent,
-  ],
+  imports: [RouterOutlet, FormsModule, SelectModule, ButtonModule, DrawerModule, ConfigSidebarComponent],
   template: `
-    <div class="min-h-screen surface-ground">
-      <!-- Header com seletor de jogo -->
-      <div class="surface-card shadow-2 p-4 mb-4">
-        <div class="flex flex-column gap-3">
+    <div class="flex flex-column surface-ground" style="min-height: 100dvh">
+      <header class="surface-card border-bottom-1 surface-border flex align-items-center gap-2 px-3 py-2">
+        @if (!telaLarga()) {
+          <p-button
+            icon="pi pi-bars"
+            ariaLabel="Abrir menu de configurações"
+            [text]="true"
+            [rounded]="true"
+            [style]="alvoDeToque"
+            class="flex-shrink-0"
+            (onClick)="abrirMenu()"
+          />
+        }
+        <p-button
+          icon="pi pi-arrow-left"
+          [label]="telaLarga() ? 'Voltar ao jogo' : undefined"
+          ariaLabel="Voltar ao jogo"
+          [text]="true"
+          [style]="alvoDeToque"
+          class="flex-shrink-0"
+          (onClick)="voltarAoJogo()"
+        />
+        @if (telaLarga()) {
+          <h1 class="text-xl font-bold m-0 flex-1">Configurações do jogo</h1>
+        }
+        @if (jogosComoMestre().length > 1) {
+          <p-select
+            [options]="jogosComoMestre()"
+            optionLabel="label"
+            optionValue="key"
+            [ngModel]="jogoSelecionado()"
+            (ngModelChange)="trocarJogo($event)"
+            placeholder="Escolha o jogo"
+            ariaLabel="Jogo sendo configurado"
+            appendTo="body"
+            [panelStyle]="{ maxWidth: 'calc(100vw - 1rem)' }"
+            styleClass="seletor-jogo min-w-0 flex-1 lg:flex-none lg:w-20rem align-items-center"
+          />
+        } @else {
+          <span class="flex-1 lg:flex-none min-w-0 font-semibold white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ nomeDoJogo() }}</span>
+        }
+      </header>
 
-          <!-- Título + botão hamburguer mobile — BUG-004 -->
-          <div class="flex align-items-center gap-3">
-            <!-- Botão hamburguer visível apenas em telas pequenas (lg:hidden) -->
-            <p-button
-              icon="pi pi-bars"
-              severity="secondary"
-              [text]="true"
-              [rounded]="true"
-              class="lg:hidden"
-              ariaLabel="Abrir menu de configurações"
-              (onClick)="toggleSidebar()"
-            />
-            <div>
-              <h1 class="text-3xl font-bold m-0 mb-1">
-                <i class="pi pi-cog text-primary mr-2"></i>
-                Configurações do Sistema
-              </h1>
-              <p class="text-color-secondary m-0 text-sm">
-                Configure as regras e mecânicas do seu jogo
-              </p>
-            </div>
-          </div>
-
-          <!-- Linha 2: Seletor de jogo — sempre visível -->
-          <div class="flex align-items-center gap-3 p-3 border-round-lg border-1 surface-border surface-50">
-            <i class="pi pi-book text-primary text-xl flex-shrink-0"></i>
-
-            <div class="flex flex-column gap-1 flex-1">
-              <label
-                for="config-jogo-select"
-                class="text-xs font-semibold uppercase text-color-secondary"
-              >
-                Jogo sendo configurado
-              </label>
-
-              @if (availableGames().length === 0) {
-                <span class="text-sm text-color-secondary">
-                  Nenhum jogo ativo disponível. Crie um jogo primeiro.
-                </span>
-              } @else {
-                <p-select
-                  inputId="config-jogo-select"
-                  [options]="availableGames()"
-                  optionLabel="nome"
-                  optionValue="id"
-                  [ngModel]="selectedGameId()"
-                  (ngModelChange)="onGameChange($event)"
-                  placeholder="Selecione o jogo a configurar"
-                  appendTo="body"
-                  styleClass="w-full"
-                  aria-label="Selecionar jogo para configurar"
-                ></p-select>
-              }
-            </div>
-
-            <!-- Badge de status do jogo selecionado -->
-            @if (hasCurrentGame()) {
-              <p-tag
-                value="Ativo"
-                severity="success"
-                icon="pi pi-check-circle"
-                [rounded]="true"
-                pTooltip="Este jogo está ativo e pode ser configurado"
-                tooltipPosition="left"
-              ></p-tag>
-            } @else {
-              <p-tag
-                value="Sem jogo"
-                severity="warn"
-                icon="pi pi-exclamation-triangle"
-                [rounded]="true"
-                pTooltip="Selecione um jogo para habilitar as configurações"
-                tooltipPosition="left"
-              ></p-tag>
-            }
-          </div>
-
-        </div>
-      </div>
-
-      <!-- Layout: sidebar + conteúdo — BUG-004 -->
-      <div class="config-layout-body">
-
-        <!--
-          Sidebar: sempre visível em desktop (lg+).
-          Em mobile: sobreposta com posição fixed quando sidebarVisivel() = true.
-          BUG-001 + BUG-004
-        -->
-        <aside
-          class="config-sidebar-wrapper"
-          [class.sidebar-mobile-open]="sidebarVisivel()"
-          aria-label="Menu lateral de configurações"
+      @if (!telaLarga()) {
+        <p-drawer
+          [visible]="menuAberto()"
+          (visibleChange)="menuAberto.set($event)"
+          position="left"
+          header="Configurações"
+          [style]="{ width: '20rem', maxWidth: '85vw' }"
+          [closeButtonProps]="botaoFechar"
         >
-          <app-config-sidebar
-            (closeRequest)="fecharSidebar()"
-          ></app-config-sidebar>
-        </aside>
+          <!-- Nasce no primeiro toque: quem não abre o menu não baixa as contagens -->
+          @if (menuUsado()) {
+            <app-config-sidebar />
+          }
+        </p-drawer>
+      }
 
-        <!-- Overlay escuro em mobile quando sidebar está aberta — BUG-004 -->
-        @if (sidebarVisivel()) {
-          <div
-            class="sidebar-overlay lg:hidden"
-            role="presentation"
-            aria-hidden="true"
-            (click)="fecharSidebar()"
-          ></div>
+      <div class="flex flex-1">
+        @if (telaLarga()) {
+          <aside class="menu-lateral flex-shrink-0 surface-card border-right-1 surface-border">
+            <app-config-sidebar />
+          </aside>
         }
 
-        <!-- Área de conteúdo principal -->
-        <main class="config-content-area">
-          <router-outlet></router-outlet>
+        <main class="flex-1 min-w-0 p-3">
+          <!-- As telas buscam os dados ao nascer: trocar o jogo recria a tela aberta -->
+          @for (jogoId of [jogoId()]; track jogoId) {
+            <router-outlet />
+          }
         </main>
-
       </div>
     </div>
   `,
   styles: [`
-    /* BUG-004: layout flex para sidebar + conteúdo com altura mínima total */
-    .config-layout-body {
-      display: flex;
-      min-height: calc(100vh - var(--config-header-height, 160px));
-      position: relative;
-    }
-
-    /* Sidebar desktop: largura fixa, sempre visível */
-    .config-sidebar-wrapper {
-      width: 260px;
-      flex-shrink: 0;
-      /* BUG-001: altura que preenche o container e permite scroll interno */
-      height: calc(100vh - var(--config-header-height, 160px));
+    .menu-lateral {
+      width: 18rem;
       position: sticky;
       top: 0;
-      overflow: hidden; /* scroll é controlado pelo nav interno */
+      height: 100dvh;
+      overflow-y: auto;
     }
 
-    /* BUG-004: conteúdo ocupa o espaço restante */
-    .config-content-area {
-      flex: 1;
-      min-width: 0;
-      padding: 1rem;
-    }
-
-    /* BUG-004: em mobile o sidebar fica oculto por padrão */
-    @media (max-width: 991px) {
-      .config-sidebar-wrapper {
-        position: fixed;
-        top: 0;
-        left: 0;
-        height: 100vh;
-        z-index: 1000;
-        transform: translateX(-100%);
-        transition: transform 0.25s ease;
-        /* Largura total em mobile para facilitar o toque */
-        width: 280px;
-      }
-
-      /* Sidebar visível quando sidebarVisivel() = true */
-      .config-sidebar-wrapper.sidebar-mobile-open {
-        transform: translateX(0);
-      }
-
-      /* Conteúdo ocupa 100% em mobile (sidebar fica sobreposta) */
-      .config-content-area {
-        width: 100%;
-      }
-    }
-
-    /* Overlay escuro por trás do sidebar em mobile */
-    .sidebar-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.5);
-      z-index: 999;
+    :host ::ng-deep .seletor-jogo {
+      min-height: 44px;
     }
   `],
 })
-export class ConfigLayoutComponent implements OnInit {
+export class ConfigLayoutComponent {
+  private readonly contexto = inject(ContextService);
   private readonly currentGameService = inject(CurrentGameService);
-  private readonly jogoService = inject(JogoBusinessService);
+  private readonly router = inject(Router);
 
-  protected readonly availableGames = this.currentGameService.availableGames;
-  protected readonly hasCurrentGame = this.currentGameService.hasCurrentGame;
-  protected readonly selectedGameId = computed(() =>
-    this.currentGameService.currentGameId()
+  protected readonly alvoDeToque = { minHeight: '44px', minWidth: '44px' };
+
+  protected readonly jogoId = this.currentGameService.currentGameId;
+  protected readonly nomeDoJogo = computed(() => this.currentGameService.currentGame()?.nome ?? '');
+
+  /** Só o Mestre configura: jogos em que a pessoa é Jogador não entram na lista. */
+  protected readonly jogosComoMestre = computed(() =>
+    this.contexto.contextOptions().filter(o => o.type === 'MESTRE')
+  );
+  protected readonly jogoSelecionado = computed(() =>
+    this.jogosComoMestre().find(o => o.jogoId === this.jogoId())?.key ?? null
   );
 
-  /** BUG-004: controla visibilidade do sidebar em mobile */
-  protected readonly sidebarVisivel = signal(false);
+  private readonly consultaTelaLarga = globalThis.matchMedia?.('(min-width: 992px)');
+  protected readonly telaLarga = signal(this.consultaTelaLarga?.matches ?? true);
+  protected readonly botaoFechar: ButtonProps = {
+    text: true, rounded: true, ariaLabel: 'Fechar menu', style: { minWidth: '44px', minHeight: '44px' },
+  };
+  protected readonly menuAberto = signal(false);
+  protected readonly menuUsado = signal(false);
 
-  ngOnInit(): void {
-    // Garante que a lista de jogos está carregada ao entrar nas configs.
-    // O header global também carrega, mas este layout é acessado diretamente
-    // e precisa ser autossuficiente.
-    if (this.availableGames().length === 0) {
-      this.jogoService.loadJogos().subscribe({
-        next: () => this.currentGameService.reconcileSelection(),
-      });
-    }
+  constructor() {
+    (this.consultaTelaLarga ? fromEvent<MediaQueryListEvent>(this.consultaTelaLarga, 'change') : EMPTY)
+      .pipe(takeUntilDestroyed())
+      .subscribe(e => this.telaLarga.set(e.matches));
+
+    this.router.events.pipe(
+      filter(e => e instanceof NavigationEnd || e instanceof NavigationSkipped),
+      takeUntilDestroyed(),
+    ).subscribe(() => this.menuAberto.set(false));
   }
 
-  protected onGameChange(gameId: number | null): void {
-    if (gameId === null) {
-      this.currentGameService.clearGame();
-    } else {
-      this.currentGameService.selectGame(gameId);
-    }
+  protected abrirMenu(): void {
+    this.menuUsado.set(true);
+    this.menuAberto.set(true);
   }
 
-  /** BUG-004: alterna visibilidade do sidebar em mobile */
-  protected toggleSidebar(): void {
-    this.sidebarVisivel.update(v => !v);
+  protected trocarJogo(key: string): void {
+    const opcao = this.jogosComoMestre().find(o => o.key === key);
+    if (opcao) this.contexto.selecionar(opcao);
   }
 
-  /** BUG-004: fecha o sidebar (chamado ao clicar em link ou overlay) */
-  protected fecharSidebar(): void {
-    this.sidebarVisivel.set(false);
+  protected voltarAoJogo(): void {
+    const id = this.jogoId();
+    this.router.navigate(id === null ? ['/mestre/jogos'] : ['/mestre/jogos', id]);
   }
 }

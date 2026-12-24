@@ -1,166 +1,113 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
-import { Router } from '@angular/router';
-import { MenuModule } from 'primeng/menu';
-import { MenuItem } from 'primeng/api';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core';
+import { RouterLink, RouterLinkActive } from '@angular/router';
+import { BadgeModule } from 'primeng/badge';
 import { AuthService } from '@services/auth.service';
+import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 
-/**
- * Sidebar Component (SMART)
- *
- * Navigation sidebar with role-based menu items
- * SMART COMPONENT - injects services and manages navigation
- * Uses ONLY PrimeFlex classes
- */
+interface ItemMenu {
+  label: string;
+  icon: string;
+  rota: string;
+  /** Destaca só no endereço exato (há outro item que começa igual). */
+  exata?: boolean;
+  pendentes?: number;
+}
+
+/** Menu do sistema. Um só, definido pelo papel no jogo atual. */
 @Component({
   selector: 'app-sidebar',
   standalone: true,
-  imports: [MenuModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, RouterLinkActive, BadgeModule],
   template: `
-    <div class="flex flex-column h-full surface-card border-right-1 surface-border shadow-1" [style]="{ width: '18rem' }">
-      <div class="p-4 border-bottom-1 surface-border bg-primary-reverse">
-        <div class="flex align-items-center gap-2">
-          <i class="pi pi-bars text-2xl text-primary"></i>
-          <h3 class="m-0 text-xl font-bold text-primary">Menu de Navegação</h3>
-        </div>
-      </div>
-
-      <div class="flex-1 overflow-y-auto p-2">
-        <p-menu [model]="menuItems()" class="border-none w-full"></p-menu>
-      </div>
-
-      <div class="p-3 border-top-1 surface-border">
-        <div class="text-center text-sm text-color-secondary">
-          <p class="m-0">RPG Ficha Controlador</p>
-          <p class="m-0 text-xs">v1.0.0</p>
-        </div>
-      </div>
-    </div>
-  `
-})
-export class SidebarComponent implements OnInit {
-  authService = inject(AuthService);
-  private router = inject(Router);
-  private currentGameService = inject(CurrentGameService);
-  private participanteService = inject(ParticipanteBusinessService);
-
-  menuItems = signal<MenuItem[]>([]);
-
-  ngOnInit() {
-    const isMestre = this.authService.isMestre();
-    const jogoId = this.currentGameService.currentGameId();
-
-    if (isMestre && jogoId) {
-      this.participanteService.loadParticipantes(jogoId, 'PENDENTE').subscribe(() => {
-        this.buildMenu();
-      });
-    } else {
-      this.buildMenu();
+    <nav class="flex flex-column gap-1 p-2 w-full" aria-label="Menu principal">
+      @for (item of itens(); track item.rota) {
+        <a
+          [routerLink]="item.rota"
+          routerLinkActive="item-ativo"
+          ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="{ exact: !!item.exata }"
+          class="item-menu flex align-items-center gap-3 px-3 py-2 border-round text-color no-underline"
+        >
+          <i [class]="item.icon + ' text-xl'" aria-hidden="true"></i>
+          <span class="rotulo font-medium flex-1">{{ item.label }}</span>
+          @if (item.pendentes) {
+            <p-badge
+              [value]="item.pendentes"
+              severity="warn"
+              [attr.aria-label]="item.pendentes === 1 ? '1 pedido pendente' : item.pendentes + ' pedidos pendentes'"
+            />
+          }
+        </a>
+      }
+    </nav>
+  `,
+  styles: [`
+    .item-menu {
+      min-height: 44px;
     }
+
+    .item-menu:hover {
+      background: var(--app-surface-100);
+    }
+
+    .item-ativo,
+    .item-ativo:hover {
+      background: var(--p-primary-color);
+      color: var(--p-primary-contrast-color) !important;
+    }
+  `],
+})
+export class SidebarComponent {
+  private readonly auth = inject(AuthService);
+  private readonly contexto = inject(ContextService);
+  private readonly currentGameService = inject(CurrentGameService);
+  private readonly participanteService = inject(ParticipanteBusinessService);
+
+  protected readonly itens = computed<ItemMenu[]>(() => {
+    const itens = this.contexto.ehMestreAtivo() ? this.itensMestre() : this.itensJogador();
+    return this.auth.currentUser()?.tipoUsuario === 'ADMIN'
+      ? [...itens, { label: 'Administração', icon: 'pi pi-shield', rota: '/admin/usuarios' }]
+      : itens;
+  });
+
+  constructor() {
+    // A contagem chega depois; o menu não espera por ela nem some se ela falhar.
+    effect(() => {
+      const jogoId = this.currentGameService.currentGameId();
+      if (jogoId !== null && this.contexto.ehMestreAtivo()) {
+        untracked(() =>
+          this.participanteService.carregarPendentes(jogoId).subscribe({ error: () => undefined })
+        );
+      }
+    });
   }
 
-  private buildMenu() {
-    const isMestre = this.authService.isMestre();
-    const isJogador = this.authService.isJogador();
+  private itensMestre(): ItemMenu[] {
     const jogoId = this.currentGameService.currentGameId();
-
-    const pendentesCount = isMestre && jogoId
-      ? this.participanteService.countPendentes(jogoId)
-      : 0;
-
-    const items: MenuItem[] = [
+    const doJogo: ItemMenu[] = jogoId === null ? [] : [
+      { label: 'Painel', icon: 'pi pi-chart-bar', rota: '/mestre/dashboard' },
       {
-        label: 'Home',
-        icon: 'pi pi-home',
-        command: () => this.router.navigate(['/'])
+        label: 'Jogo e participantes',
+        icon: 'pi pi-users',
+        rota: `/mestre/jogos/${jogoId}`,
+        pendentes: this.participanteService.totalPendentes(jogoId),
       },
-      {
-        separator: true
-      }
+      { label: 'NPCs', icon: 'pi pi-id-card', rota: '/mestre/npcs' },
+      // Fica no menu até o Painel ganhar o bloco de prospecções.
+      { label: 'Prospecções pendentes', icon: 'pi pi-clock', rota: '/mestre/prospeccao-pendentes' },
+      { label: 'Configurações', icon: 'pi pi-cog', rota: '/mestre/config' },
     ];
+    return [...doJogo, { label: 'Meus jogos', icon: 'pi pi-book', rota: '/mestre/jogos', exata: true }];
+  }
 
-    // Mestre Menu Items
-    if (isMestre) {
-      items.push({
-        label: 'Mestre',
-        items: [
-          {
-            label: 'Dashboard',
-            icon: 'pi pi-chart-bar',
-            command: () => this.router.navigate(['/mestre/dashboard'])
-          },
-          {
-            label: 'Meus Jogos',
-            icon: 'pi pi-book',
-            command: () => this.router.navigate(['/mestre/jogos'])
-          },
-          {
-            label: 'Criar Jogo',
-            icon: 'pi pi-plus',
-            command: () => this.router.navigate(['/mestre/jogos/novo'])
-          },
-          {
-            label: 'Participantes',
-            icon: 'pi pi-users',
-            badge: pendentesCount > 0 ? String(pendentesCount) : undefined,
-            command: () => this.router.navigate(['/mestre/participantes'])
-          },
-          {
-            label: 'Prospecções Pendentes',
-            icon: 'pi pi-clock',
-            command: () => this.router.navigate(['/mestre/prospeccao-pendentes'])
-          },
-          {
-            label: 'Configurações',
-            icon: 'pi pi-cog',
-            command: () => this.router.navigate(['/mestre/config'])
-          }
-        ]
-      });
-    }
-
-    // Jogador Menu Items
-    if (isJogador) {
-      items.push({
-        label: 'Jogador',
-        items: [
-          {
-            label: 'Minhas Fichas',
-            icon: 'pi pi-id-card',
-            command: () => this.router.navigate(['/jogador/fichas'])
-          },
-          {
-            label: 'Jogos Disponíveis',
-            icon: 'pi pi-search',
-            command: () => this.router.navigate(['/jogador/jogos'])
-          },
-          {
-            label: 'Habilidades',
-            icon: 'pi pi-bolt',
-            command: () => this.router.navigate(['/jogador/habilidades'])
-          }
-        ]
-      });
-    }
-
-    // Admin Menu Items — visível apenas para usuários com tipoUsuario === 'ADMIN'
-    if (this.authService.currentUser()?.tipoUsuario === 'ADMIN') {
-      items.push({
-        separator: true
-      });
-      items.push({
-        label: 'Administração',
-        items: [
-          {
-            label: 'Painel Admin',
-            icon: 'pi pi-shield',
-            command: () => this.router.navigate(['/admin/usuarios'])
-          }
-        ]
-      });
-    }
-
-    this.menuItems.set(items);
+  private itensJogador(): ItemMenu[] {
+    return [
+      { label: 'Minhas fichas', icon: 'pi pi-id-card', rota: '/jogador/fichas' },
+      { label: 'Jogos', icon: 'pi pi-search', rota: '/jogador/jogos' },
+      { label: 'Habilidades', icon: 'pi pi-bolt', rota: '/jogador/habilidades' },
+    ];
   }
 }

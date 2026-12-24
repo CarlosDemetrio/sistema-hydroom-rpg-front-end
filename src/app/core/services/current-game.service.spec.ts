@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { vi } from 'vitest';
 import { CurrentGameService } from './current-game.service';
-import { JogoBusinessService } from './business/jogo-business.service';
+import { JogosStore } from '@core/stores/jogos.store';
+import { AuthService, UserInfo } from '@services/auth.service';
 import { JogoResumo } from '@core/models/jogo.model';
 
 // ============================================================
@@ -40,19 +40,11 @@ const jogoAtivo2Stub: JogoResumo = {
 // Helpers
 // ============================================================
 
-function criarJogoBusinessServiceMock(jogos: JogoResumo[] = []) {
+function criarStoreMock(jogos: JogoResumo[] = []) {
   const jogosSignal = signal<JogoResumo[]>(jogos);
   return {
     jogos: jogosSignal.asReadonly(),
     setJogos: (novosJogos: JogoResumo[]) => jogosSignal.set(novosJogos),
-    loading: signal(false).asReadonly(),
-    error: signal<string | null>(null).asReadonly(),
-    loadJogos: vi.fn(),
-    loadMeusJogos: vi.fn(),
-    getJogo: vi.fn(),
-    createJogo: vi.fn(),
-    updateJogo: vi.fn(),
-    deleteJogo: vi.fn(),
   };
 }
 
@@ -62,19 +54,23 @@ function criarJogoBusinessServiceMock(jogos: JogoResumo[] = []) {
 
 describe('CurrentGameService', () => {
   let service: CurrentGameService;
-  let jogoServiceMock: ReturnType<typeof criarJogoBusinessServiceMock>;
+  let storeMock: ReturnType<typeof criarStoreMock>;
 
   beforeEach(() => {
     localStorage.clear();
   });
 
-  function configurarTestBed(jogos: JogoResumo[] = []) {
-    jogoServiceMock = criarJogoBusinessServiceMock(jogos);
+  const usuario = signal<UserInfo | null>(null);
+
+  function configurarTestBed(jogos: JogoResumo[] = [], user: UserInfo | null = null) {
+    usuario.set(user);
+    storeMock = criarStoreMock(jogos);
 
     TestBed.configureTestingModule({
       providers: [
         CurrentGameService,
-        { provide: JogoBusinessService, useValue: jogoServiceMock },
+        { provide: JogosStore, useValue: storeMock },
+        { provide: AuthService, useValue: { currentUser: usuario.asReadonly(), saiu: signal(false) } },
       ],
     });
 
@@ -134,7 +130,7 @@ describe('CurrentGameService', () => {
       localStorage.setItem('currentGameId', '999');
       configurarTestBed([]);
 
-      jogoServiceMock.setJogos([jogoAtivoStub, jogoAtivo2Stub]);
+      storeMock.setJogos([jogoAtivoStub, jogoAtivo2Stub]);
       TestBed.flushEffects();
 
       expect(service.hasCurrentGame()).toBe(false);
@@ -262,13 +258,49 @@ describe('CurrentGameService', () => {
       localStorage.setItem('currentGameId', '999');
       configurarTestBed([]);
 
-      jogoServiceMock.setJogos([jogoAtivoStub, jogoAtivo2Stub]);
+      storeMock.setJogos([jogoAtivoStub, jogoAtivo2Stub]);
       TestBed.flushEffects();
 
       expect(service.currentGameId()).toBeNull();
       expect(service.currentGame()).toBeNull();
       expect(service.hasCurrentGame()).toBe(false);
       expect(localStorage.getItem('currentGameId')).toBeNull();
+    });
+  });
+
+  // ============================================================
+  // Participação do usuário (/usuarios/me)
+  // ============================================================
+
+  describe('participação do usuário', () => {
+    const comParticipacoes = (...jogos: [number, string][]): UserInfo => ({
+      nome: 'Ana',
+      email: 'ana@test.com',
+      jogos: jogos.map(([jogoId, statusParticipacao]) => ({
+        jogoId, jogoNome: `Jogo ${jogoId}`, roles: ['JOGADOR'], statusParticipacao,
+      })),
+    });
+
+    it('não oferece nem seleciona jogo com pedido pendente', () => {
+      configurarTestBed([jogoAtivoStub], comParticipacoes([1, 'PENDENTE']));
+
+      expect(service.availableGames()).toHaveLength(0);
+      expect(service.currentGameId()).toBeNull();
+    });
+
+    it('com um único jogo aprovado, ele é o atual antes mesmo de a lista carregar', () => {
+      configurarTestBed([], comParticipacoes([1, 'APROVADO'], [3, 'PENDENTE']));
+
+      expect(service.currentGameId()).toBe(1);
+    });
+
+    it('mantém o jogo recém-escolhido até a lista ser recarregada', () => {
+      configurarTestBed([jogoAtivoStub, jogoAtivo2Stub], comParticipacoes([1, 'APROVADO'], [3, 'PENDENTE']));
+
+      service.selectGame(3);
+      TestBed.flushEffects();
+
+      expect(service.currentGameId()).toBe(3);
     });
   });
 });

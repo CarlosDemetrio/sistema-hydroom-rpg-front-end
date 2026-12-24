@@ -1,6 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { ToastModule } from 'primeng/toast';
+import { ThemeService } from '@services/theme.service';
 
 @Component({
   selector: 'app-root',
@@ -9,5 +10,9 @@ import { ToastModule } from 'primeng/toast';
   styleUrl: './app.css'
 })
 export class App {
-  // Main app component - routing handles everything
+  constructor() {
+    // O serviço aplica o tema salvo ao nascer; sem isto, telas sem o botão de tema
+    // (configurações, login) abriam sempre no escuro.
+    inject(ThemeService);
+  }
 }
