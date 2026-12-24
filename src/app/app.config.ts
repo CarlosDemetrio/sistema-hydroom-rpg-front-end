@@ -3,7 +3,6 @@ import { registerLocaleData } from '@angular/common';
 import localePt from '@angular/common/locales/pt';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { provideAnimations } from '@angular/platform-browser/animations';
 import { providePrimeNG } from 'primeng/config';
 import { Translation } from 'primeng/api';
 import { CustomPreset } from './theme/custom-preset';
@@ -162,7 +161,6 @@ export const appConfig: ApplicationConfig = {
         authInterceptor      // Auth (já existente)
       ])
     ),
-    provideAnimations(),
     providePrimeNG({
       theme: {
         preset: CustomPreset,
