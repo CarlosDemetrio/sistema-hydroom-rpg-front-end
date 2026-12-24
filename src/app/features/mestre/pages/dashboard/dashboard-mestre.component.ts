@@ -457,6 +457,10 @@ interface Grupo {
           <p class="m-0" style="overflow-wrap: anywhere">{{ nomes(destinatarios()) }}</p>
         </div>
 
+        @if (!houveFalha() && avisoAnterior()) {
+          <p class="m-0" role="status">{{ avisoAnterior() }}</p>
+        }
+
         @if (enviando(); as progresso) {
           <p class="m-0" aria-live="polite">Enviando {{ progresso.atual }} de {{ progresso.total }}…</p>
         } @else if (houveFalha()) {
@@ -479,6 +483,7 @@ interface Grupo {
           <p-button
             [label]="houveFalha() ? 'Tentar de novo' : 'Dar XP'"
             [loading]="!!enviando()"
+            [disabled]="conferindo()"
             (onClick)="enviarXp()"
           />
         }
@@ -556,6 +561,10 @@ export class DashboardMestreComponent {
   protected readonly falhas = signal<number[]>([]);
   /** O lote terminou com alguém de fora: o diálogo passa a ser o do resultado */
   protected readonly houveFalha = signal(false);
+  /** Lendo se um envio sem confirmação chegou, antes de deixar somar de novo */
+  protected readonly conferindo = signal(false);
+  protected readonly avisoAnterior = signal('');
+  private abertura = 0;
   protected readonly entregues = signal(0);
   protected readonly faltaValor = signal(false);
   protected readonly enviando = signal<{ atual: number; total: number } | null>(null);
@@ -889,6 +898,30 @@ export class DashboardMestreComponent {
     this.faltaValor.set(false);
     this.valorXp.set(this.ultimoXp());
     this.dialogoAberto.set(true);
+    void this.conferirAnteriores(alvos);
+  }
+
+  private async conferirAnteriores(alvos: number[]): Promise<void> {
+    const abertura = ++this.abertura;
+    // Guardado antes de ler: a própria leitura que confirma apaga a pendência
+    const pendentes = alvos.flatMap((id) => {
+      const p = this.semConfirmacao.get(id);
+      return p ? [{ id, alvo: p.xp + p.valor }] : [];
+    });
+    this.avisoAnterior.set('');
+    this.conferindo.set(pendentes.length > 0);
+    if (pendentes.length === 0) return;
+
+    const resumos = await Promise.all(pendentes.map((p) => this.reler(p.id)));
+    if (abertura !== this.abertura) return;
+
+    const avisos = pendentes.map(({ id, alvo }, i) => {
+      const resumo = resumos[i];
+      if (!resumo) return `Não deu para conferir o envio anterior de ${this.nomes([id])}.`;
+      return resumo.xp >= alvo ? `O envio anterior de ${this.nomes([id])} chegou. Dar XP agora soma de novo.` : '';
+    });
+    this.avisoAnterior.set(avisos.filter(Boolean).join(' '));
+    this.conferindo.set(false);
   }
 
   protected fecharXp(): void {
@@ -897,7 +930,7 @@ export class DashboardMestreComponent {
 
   /** Um por vez. Falha não para a fila: quem faltou fica marcado para repetir. */
   protected async enviarXp(): Promise<void> {
-    if (this.enviando()) return;
+    if (this.enviando() || this.conferindo()) return;
     const valor = this.valorXp();
     this.faltaValor.set(!valor || valor < 1);
     if (!valor || valor < 1) return;

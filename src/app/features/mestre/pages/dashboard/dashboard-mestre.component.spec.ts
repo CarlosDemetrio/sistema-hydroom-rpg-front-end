@@ -294,6 +294,49 @@ describe('DashboardMestreComponent', () => {
     expect(t.linha('Aria').textContent).not.toContain('XP não enviado');
   });
 
+  /** Falha ambígua que gravou, diálogo fechado; quem chama reabre */
+  async function falharEFechar() {
+    const t = await montar();
+    perderResposta(t);
+    await t.tocar('Dar XP a Aria');
+    await t.darXp(100);
+    await t.tocar('Fechar');
+    return t;
+  }
+  const botaoDarXp = () => screen.getByRole('button', { name: /^Dar XP$/ }) as HTMLButtonElement;
+
+  it('ao reabrir, avisa que o envio anterior chegou', async () => {
+    const t = await falharEFechar();
+
+    await t.tocar('Dar XP a Aria');
+
+    expect(document.body.textContent).toContain('O envio anterior de Aria chegou. Dar XP agora soma de novo.');
+    expect(botaoDarXp().disabled).toBe(false);
+  });
+
+  it('ao reabrir sem conseguir ler, avisa e libera o botão', async () => {
+    const t = await falharEFechar();
+    t.fichasApi.getFichaResumo.mockImplementationOnce(erro);
+
+    await t.tocar('Dar XP a Aria');
+
+    expect(document.body.textContent).toContain('Não deu para conferir o envio anterior de Aria.');
+    expect(botaoDarXp().disabled).toBe(false);
+  });
+
+  it('enquanto confere o envio anterior não envia, nem pelo Enter', async () => {
+    const t = await falharEFechar();
+    t.fichasApi.getFichaResumo.mockReturnValueOnce(new Subject<FichaResumo>());
+    t.fichasApi.concederXp.mockClear();
+
+    await t.tocar('Dar XP a Aria');
+    expect(botaoDarXp().disabled).toBe(true);
+    fireEvent.submit(document.querySelector('.p-dialog form')!);
+    await t.assentar();
+
+    expect(t.fichasApi.concederXp).not.toHaveBeenCalled();
+  });
+
   it('a leitura que mostra que o XP chegou tira a marca e não deixa reenviar', async () => {
     const t = await montar();
     perderResposta(t);
