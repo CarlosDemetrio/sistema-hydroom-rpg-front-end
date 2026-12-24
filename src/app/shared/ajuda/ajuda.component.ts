@@ -30,7 +30,7 @@ export function preencher(modelo: string, valores: AjudaValores): string {
 let proximoId = 0;
 
 /** Só uma ajuda aberta por vez: o toque no "?" não chega ao documento para fechar a outra */
-let aberta: AjudaComponent | null = null;
+let fecharAberta: (() => void) | null = null;
 
 /**
  * Botão "?" que explica um item. Popover no computador, folha de baixo no celular.
@@ -198,6 +198,7 @@ export class AjudaComponent implements OnDestroy {
   @ViewChild('popover') private popover?: Popover;
 
   private cdr = inject(ChangeDetectorRef);
+  private readonly fecharSemFoco = () => this.fechar(false);
 
   protected abrir(evento: Event): void {
     // O "?" mora ao lado de label, acordeão e linha clicável
@@ -207,8 +208,8 @@ export class AjudaComponent implements OnDestroy {
       this.fechar();
       return;
     }
-    aberta?.fechar(false);
-    aberta = this;
+    fecharAberta?.();
+    fecharAberta = this.fecharSemFoco;
 
     const celular = window.matchMedia('(max-width: 767px)').matches;
     this.modo.set(celular ? 'drawer' : 'popover');
@@ -227,15 +228,15 @@ export class AjudaComponent implements OnDestroy {
     }
     // Fechar por código não dispara o onHide do Drawer
     this.aberto.set(false);
-    if (aberta === this) aberta = null;
+    this.liberarVez();
     if (devolverFoco) this.devolverFoco();
   }
 
   protected aoFechar(): void {
     this.aberto.set(false);
-    if (aberta === this) aberta = null;
+    this.liberarVez();
     // Se outro "?" abriu, o foco é dele
-    if (aberta === null) this.devolverFoco();
+    if (fecharAberta === null) this.devolverFoco();
   }
 
   /** Dentro de um p-dialog, o Esc fecha só a ajuda */
@@ -255,7 +256,11 @@ export class AjudaComponent implements OnDestroy {
     this.gatilho?.nativeElement.focus({ preventScroll: true });
   }
 
+  private liberarVez(): void {
+    if (fecharAberta === this.fecharSemFoco) fecharAberta = null;
+  }
+
   ngOnDestroy(): void {
-    if (aberta === this) aberta = null;
+    this.liberarVez();
   }
 }

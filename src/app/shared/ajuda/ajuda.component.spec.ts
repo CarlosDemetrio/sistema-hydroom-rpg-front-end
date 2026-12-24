@@ -154,6 +154,30 @@ describe('AjudaComponent', () => {
     await waitFor(() => expect(document.activeElement).toBe(gatilho));
   });
 
+  it('toque fora fecha e devolve o foco (computador)', async () => {
+    const { gatilho, abrir } = await montar();
+    await abrir();
+    await waitFor(() => expect(document.activeElement).toBe(conteudo()));
+
+    fireEvent.click(document.body);
+
+    await waitFor(() => expect(document.activeElement).toBe(gatilho));
+    expect(gatilho.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('abrir outro "?" fecha o anterior', async () => {
+    const primeiro = await montar();
+    await primeiro.abrir();
+    const segundo = TestBed.createComponent(AjudaComponent);
+    setInput(segundo.componentInstance, 'chave', 'ficha.vida');
+    segundo.detectChanges();
+
+    fireEvent.click(segundo.nativeElement.querySelector('button'));
+    primeiro.fixture.detectChanges();
+
+    expect(primeiro.gatilho.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('não mostra o exemplo quando falta um valor', async () => {
     const { fixture } = await montar();
     setInput(fixture.componentInstance, 'chave', 'ficha.nivel');
@@ -185,7 +209,7 @@ describe('AjudaComponent', () => {
   });
 
   it('não envia o formulário nem deixa o toque subir', async () => {
-    const { gatilho, abrir } = await montar();
+    const { gatilho } = await montar();
     const evento = new MouseEvent('click', { bubbles: true, cancelable: true });
     const noDocumento = vi.fn();
     document.addEventListener('click', noDocumento);
