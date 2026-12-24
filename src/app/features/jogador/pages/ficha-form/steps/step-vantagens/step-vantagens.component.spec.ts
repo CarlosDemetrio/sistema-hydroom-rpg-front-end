@@ -370,4 +370,49 @@ describe('StepVantagensComponent', () => {
     expect(t.texto()).toContain('Ataque Poderoso');
     expect(t.texto()).not.toContain('Combate Ofensivo');
   });
+
+  it('NPC compra além do saldo: a tela não fala em falta de pontos', async () => {
+    const t = await montar({ saldo: 0, disponiveis: [disponivel(1, { custoProximoNivel: 4 })] });
+
+    expect(t.texto()).toContain('Gastos: 0 (sugerido: 0)');
+    expect(t.texto()).not.toContain('Você não tem pontos de vantagem agora.');
+
+    await t.clicar('Comprar Combate Ofensivo');
+
+    expect(t.confirmacoes[0].message).toContain('NPC não tem limite de pontos.');
+  });
+
+  it('também compra pelo diálogo de detalhes, que fecha antes de confirmar', async () => {
+    const t = await montar();
+
+    await t.clicar('Detalhes de Combate Ofensivo');
+    await t.clicar('Comprar');
+    await t.aceitar();
+
+    expect(t.fichasApi.comprarVantagem).toHaveBeenCalledWith(42, { vantagemConfigId: 1 });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('filtra por categoria', async () => {
+    const t = await montar({
+      configs: [config(1, 'Combate Ofensivo'), config(2, 'Conjuração Rápida', { categoriaNome: 'Magia' })],
+      disponiveis: [disponivel(1), disponivel(2)],
+    });
+
+    (t.comp as unknown as { filtrar(c: string): void }).filtrar('Magia');
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Conjuração Rápida');
+    expect(t.texto()).not.toContain('Combate Ofensivo');
+  });
+
+  it('se o resumo falhar depois da compra, emite o saldo descontado, não zero', async () => {
+    const t = await montar();
+    t.fichasApi.getFichaResumo.mockReturnValue(throwError(() => new Error('rede')));
+
+    await t.clicar('Comprar Combate Ofensivo');
+    await t.aceitar();
+
+    expect(t.emitido).toHaveBeenCalledWith(2);
+  });
 });
