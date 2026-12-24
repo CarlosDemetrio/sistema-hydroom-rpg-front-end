@@ -530,4 +530,28 @@ describe('ProspeccaoPendentesComponent', () => {
       expect(toastService.error).not.toHaveBeenCalled();
     });
   });
+
+  describe('no celular e com erro', () => {
+    it('mostra o dado e a data de cada uso em qualquer largura', async () => {
+      const { container } = await renderComponent();
+
+      expect(container.textContent).toContain('D6 · 01/04');
+      expect(container.querySelector('.hidden')).toBeNull();
+    });
+
+    it('erro de carga não parece lista vazia e permite tentar de novo', async () => {
+      const listarPendentesJogo = vi.fn()
+        .mockReturnValueOnce(throwError(() => new Error('500')))
+        .mockReturnValue(of(usosPendentes));
+      const { fixture, container } = await renderComponent({ prospeccaoApiOverride: { listarPendentesJogo } });
+
+      expect(container.querySelector('app-empty-state')).toBeNull();
+      expect(container.textContent).toContain('Não foi possível carregar os pedidos');
+
+      (fixture.componentInstance as ProspeccaoPendentesComponent).carregarPendentes();
+      fixture.detectChanges();
+
+      expect(container.textContent).toContain('Aldric');
+    });
+  });
 });

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { vi } from 'vitest';
 
 import { JogoDetailComponent } from './jogo-detail.component';
@@ -90,11 +90,11 @@ function criarJogosStoreMock(participantes: Participante[] = []) {
   };
 }
 
-function criarJogoFacadeMock() {
+function criarJogoFacadeMock(meuRole: 'MESTRE' | 'JOGADOR' = 'MESTRE') {
   return {
     loading: signal(false).asReadonly(),
     error: signal<string | null>(null).asReadonly(),
-    jogos: signal([{ id: 1, nome: 'Campanha Épica', ativo: true, totalParticipantes: 4 }]).asReadonly(),
+    jogos: signal([{ id: 1, nome: 'Campanha Épica', ativo: true, totalParticipantes: 4, meuRole }]).asReadonly(),
     loadJogos: vi.fn().mockReturnValue(of([])),
     deleteJogo: vi.fn().mockReturnValue(of(undefined)),
   };
@@ -118,10 +118,10 @@ function criarCurrentGameServiceMock() {
 // Helpers de configuração do TestBed
 // ============================================================
 
-function configurarTestBed(participantes: Participante[] = todosParticipantes) {
+function configurarTestBed(participantes: Participante[] = todosParticipantes, aba: string | null = null, meuRole: 'MESTRE' | 'JOGADOR' = 'MESTRE') {
   const participanteServiceMock = criarParticipanteServiceMock(participantes);
   const jogosStoreMock = criarJogosStoreMock(participantes);
-  const jogoFacadeMock = criarJogoFacadeMock();
+  const jogoFacadeMock = criarJogoFacadeMock(meuRole);
   const fichaServiceMock = criarFichaServiceMock();
   const currentGameServiceMock = criarCurrentGameServiceMock();
   const confirmationServiceMock = { confirm: vi.fn() };
@@ -138,7 +138,7 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes) {
         { provide: CurrentGameService, useValue: currentGameServiceMock },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: { get: () => '1' } } },
+          useValue: { snapshot: { paramMap: { get: () => '1' }, queryParamMap: { get: () => aba } } },
       },
       { provide: Router, useValue: routerMock },
       { provide: ToastService, useValue: toastServiceMock },
@@ -169,6 +169,7 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes) {
     fixture,
     participanteServiceMock,
       confirmationServiceMock,
+      jogoFacadeMock,
       currentGameServiceMock,
       toastServiceMock,
       routerMock,
@@ -343,7 +344,7 @@ describe('JogoDetailComponent', () => {
       component.definirJogoAtual();
 
       expect(currentGameServiceMock.selectGame).toHaveBeenCalledWith(1);
-      expect(toastServiceMock.success).toHaveBeenCalledWith('Agora voce esta gerenciando este jogo');
+      expect(toastServiceMock.success).toHaveBeenCalledWith('Agora você está gerenciando este jogo');
     });
   });
 
@@ -355,6 +356,134 @@ describe('JogoDetailComponent', () => {
 
       expect(currentGameServiceMock.selectGame).toHaveBeenCalledWith(1);
       expect(routerMock.navigate).toHaveBeenCalledWith(['/mestre/config']);
+    });
+  });
+
+  describe('contagem de participantes', () => {
+    it('não conta o Mestre e usa o singular', () => {
+      const mestre: Participante = { ...participanteAprovado, id: 1, role: 'MESTRE' };
+      const { component } = configurarTestBed([mestre, participanteAprovado, participantePendente]);
+
+      expect(component.resumoParticipantes()).toBe('1 jogador · 1 pedido');
+      expect(component.participantesFiltrados().map(p => p.id)).not.toContain(1);
+    });
+  });
+
+  describe('rejeitarParticipante()', () => {
+    it('só chama a API depois de confirmar', () => {
+      const { component, participanteServiceMock, confirmationServiceMock } = configurarTestBed();
+
+      component.rejeitarParticipante(11);
+
+      expect(participanteServiceMock.rejeitarParticipante).not.toHaveBeenCalled();
+      const pedido = confirmationServiceMock.confirm.mock.calls[0][0];
+      expect(pedido.message).toBe('Recusar o pedido de Jogador Beta?');
+
+      pedido.accept();
+
+      expect(participanteServiceMock.rejeitarParticipante).toHaveBeenCalledWith(1, 11);
+    });
+  });
+
+  describe('carregando', () => {
+    it('fica carregando enquanto a resposta não chega', () => {
+      const { component, participanteServiceMock } = configurarTestBed([]);
+      const resposta = new Subject<Participante[]>();
+      participanteServiceMock.loadParticipantes.mockReturnValue(resposta);
+
+      component.carregar();
+      expect(component.carregando()).toBe(true);
+
+      resposta.next([]);
+      resposta.complete();
+      expect(component.carregando()).toBe(false);
+    });
+  });
+
+  describe('jogo em que sou só jogador', () => {
+    it('não pede participantes nem fichas, que são do Mestre', () => {
+      const { component, participanteServiceMock, jogoFacadeMock } = configurarTestBed([], null, 'JOGADOR');
+
+      component.carregar();
+
+      expect(jogoFacadeMock.loadJogos).toHaveBeenCalled();
+      expect(participanteServiceMock.loadParticipantes).not.toHaveBeenCalled();
+      expect(component.souSoJogador()).toBe(true);
+      expect(component.carregando()).toBe(false);
+    });
+
+    it('leva para a visão de jogador', () => {
+      const { component, routerMock } = configurarTestBed([], null, 'JOGADOR');
+
+      component.abrirVisaoDeJogador();
+
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/jogador/jogos']);
+    });
+  });
+
+  describe('envio em andamento', () => {
+    it('toque duplo em Aprovar chama a API uma vez', () => {
+      const { component, participanteServiceMock } = configurarTestBed();
+      participanteServiceMock.aprovarParticipante.mockReturnValue(new Subject());
+
+      component.aprovarParticipante(11);
+      component.aprovarParticipante(11);
+
+      expect(participanteServiceMock.aprovarParticipante).toHaveBeenCalledTimes(1);
+      expect(component.enviando().has(11)).toBe(true);
+    });
+
+    it('toque duplo em Desbanir chama a API uma vez e o item fica desabilitado', () => {
+      const { component, participanteServiceMock } = configurarTestBed();
+      participanteServiceMock.desbanirParticipante.mockReturnValue(new Subject());
+
+      component.desbanirParticipante(12);
+      component.desbanirParticipante(12);
+
+      expect(participanteServiceMock.desbanirParticipante).toHaveBeenCalledTimes(1);
+      expect(component.acoesDe(participanteBanido)[0].disabled).toBe(true);
+    });
+  });
+
+  describe('excluir jogo', () => {
+    it('diz o que se perde', () => {
+      const { component, confirmationServiceMock } = configurarTestBed();
+
+      component.confirmarExclusao();
+
+      const mensagem = confirmationServiceMock.confirm.mock.calls[0][0].message;
+      expect(mensagem).toContain('Os jogadores perdem o acesso');
+      expect(mensagem).toContain('fichas, NPCs e configurações');
+      expect(mensagem).toContain('Não dá para desfazer');
+    });
+  });
+
+  describe('atalho para os NPCs', () => {
+    it('usa este jogo e abre a tela de NPCs', () => {
+      const { component, currentGameServiceMock, routerMock } = configurarTestBed();
+
+      component.abrirNpcs();
+
+      expect(currentGameServiceMock.selectGame).toHaveBeenCalledWith(1);
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/mestre/npcs']);
+    });
+  });
+
+  describe('aba na URL', () => {
+    it('?aba=fichas abre a aba Fichas', () => {
+      const { component, fixture } = configurarTestBed(todosParticipantes, 'fichas');
+
+      fixture.detectChanges();
+
+      expect(component.aba()).toBe('fichas');
+    });
+
+    it('sem parâmetro abre em Participantes', () => {
+      const { component, fixture } = configurarTestBed();
+
+      fixture.detectChanges();
+
+      expect(component.aba()).toBe('participantes');
     });
   });
 });
