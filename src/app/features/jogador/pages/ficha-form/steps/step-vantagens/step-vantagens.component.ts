@@ -34,7 +34,7 @@ import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.mo
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { BarraSaldoComponent } from '@shared/components/barra-saldo/barra-saldo.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 
 type Aba = 'comprar' | 'aindaNao' | 'minhas';
@@ -118,10 +118,17 @@ const ORIGENS: Record<string, string> = {
     SkeletonModule,
     TagModule,
     AjudaComponent,
-    BarraSaldoComponent,
   ],
   providers: [ConfirmationService],
   styles: `
+    .faixa {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      min-height: 44px;
+      background: var(--p-content-background);
+    }
+
     :host {
       display: block;
     }
@@ -150,8 +157,13 @@ const ORIGENS: Record<string, string> = {
   `,
   template: `
     <div class="flex flex-column gap-3">
-      <div class="flex align-items-center gap-1">
-        <h3 class="text-xl font-bold m-0">Vantagens</h3>
+      <div class="faixa flex align-items-center gap-1">
+        <h3 class="text-xl font-bold m-0">
+          Vantagens
+          @if (resumoDoSaldo(); as resumo) {
+            <span role="status">· {{ resumo }}</span>
+          }
+        </h3>
         <app-ajuda chave="criacao.vantagens" />
       </div>
 
@@ -170,8 +182,6 @@ const ORIGENS: Record<string, string> = {
       } @else {
         @if (semLimite()) {
           <p class="m-0 font-semibold" role="status">NPC não tem limite de pontos. Gastos: {{ pontosGastosNoTotal() }}.</p>
-        } @else {
-          <app-barra-saldo rotulo="Pontos de vantagem" [restantes]="saldo()" [total]="totalDePontos()" />
         }
 
         @if (desatualizado()) {
@@ -190,7 +200,7 @@ const ORIGENS: Record<string, string> = {
           ariaLabelledBy="vantagens-abas"
         >
           <ng-template #item let-opcao>
-            <span class="flex flex-column align-items-center line-height-2">
+            <span class="flex flex-column align-items-center text-center line-height-2">
               <span class="text-sm">{{ opcao.rotulo }}</span>
               <span class="font-bold">{{ opcao.total }}</span>
             </span>
@@ -199,7 +209,7 @@ const ORIGENS: Record<string, string> = {
         <span id="vantagens-abas" class="hidden">Quais vantagens mostrar</span>
 
         <div class="grid">
-          <div class="col-12 md:col-8">
+          <div class="col-12" [class.md:col-8]="categorias().length > 2">
             <input
               pInputText
               type="search"
@@ -211,7 +221,8 @@ const ORIGENS: Record<string, string> = {
               (input)="buscar($any($event.target).value)"
             />
           </div>
-          @if (categorias().length > 2) {
+          <!-- No celular as categorias já estão logo abaixo, e a busca filtra -->
+          @if (categorias().length > 2 && !tela.celular()) {
             <div class="col-12 md:col-4">
               <p-select
                 [options]="categorias()"
@@ -478,6 +489,9 @@ export class StepVantagensComponent implements OnInit {
   private readonly termos = signal<Termo[]>([]);
   /** Categorias que a pessoa abriu: continuam abertas depois de comprar */
   private readonly abertos = signal<string[]>([]);
+  /** E as que fechou: com uma ou duas categorias, as outras nascem abertas */
+  private readonly fechados = signal<string[]>([]);
+  protected readonly tela = inject(TelaCelular);
   /** Descrições que a pessoa pediu para ler inteiras */
   protected readonly inteiras = signal(new Set<number>());
 
@@ -542,7 +556,7 @@ export class StepVantagensComponent implements OnInit {
   protected readonly abas = computed(() => {
     const porAba = this.porAba();
     return [
-      { valor: 'comprar' as Aba, rotulo: 'Posso comprar', total: porAba.comprar.length },
+      { valor: 'comprar' as Aba, rotulo: 'Disponíveis', total: porAba.comprar.length },
       { valor: 'aindaNao' as Aba, rotulo: 'Ainda não', total: porAba.aindaNao.length },
       { valor: 'minhas' as Aba, rotulo: 'Minhas', total: porAba.minhas.length },
     ];
@@ -588,13 +602,12 @@ export class StepVantagensComponent implements OnInit {
     computation: () => [],
   });
 
-  protected readonly abertosAgora = computed(() =>
-    this.filtrando()
-      ? this.grupos()
-          .map((g) => g.titulo)
-          .filter((t) => !this.fechadosNaBusca().includes(t))
-      : this.abertos(),
-  );
+  protected readonly abertosAgora = computed(() => {
+    const titulos = this.grupos().map((g) => g.titulo);
+    if (this.filtrando()) return titulos.filter((t) => !this.fechadosNaBusca().includes(t));
+    if (titulos.length <= 2) return titulos.filter((t) => !this.fechados().includes(t));
+    return this.abertos();
+  });
 
   protected readonly textos = computed(
     () =>
@@ -608,6 +621,14 @@ export class StepVantagensComponent implements OnInit {
         }),
       ),
   );
+
+  /** Vai no título, numa linha só; NPC não tem saldo a mostrar */
+  protected readonly resumoDoSaldo = computed(() => {
+    if (this.carregando() || this.falhou() || !this.itens().length || this.semLimite()) return '';
+    const saldo = this.saldo();
+    if (saldo < 0) return `${pontos(-saldo)} a mais`;
+    return `${saldo === 1 ? 'resta' : 'restam'} ${saldo} de ${this.totalDePontos()}`;
+  });
 
   protected readonly semPontos = computed(() => this.saldo() <= 0 && !this.semLimite());
 
@@ -682,6 +703,11 @@ export class StepVantagensComponent implements OnInit {
       );
     } else {
       this.abertos.set(abertos);
+      this.fechados.set(
+        this.grupos()
+          .map((g) => g.titulo)
+          .filter((t) => !abertos.includes(t)),
+      );
     }
   }
 
