@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { VersaoNovaService } from '@core/services/versao-nova.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DestroyRef } from '@angular/core';
 import { ButtonModule } from 'primeng/button';
@@ -43,7 +44,7 @@ import {
   FormPasso2,
   TipoAptidaoComAptidoes,
 } from './ficha-wizard.types';
-import { forkJoin, Observable } from 'rxjs';
+import { forkJoin, Observable, firstValueFrom, tap } from 'rxjs';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { ToastService } from '@services/toast.service';
 
@@ -218,6 +219,9 @@ export class FichaWizardComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
 
   constructor() {
+    // Recarga por versão nova: antes, grava o passo que está na tela
+    this.destroyRef.onDestroy(inject(VersaoNovaService).antesDeSair(() => this.gravarPassoAtual()));
+
     // Carrega os dados do passo 3 quando o jogador entra nele pela primeira vez
     effect(() => {
       if (
@@ -654,6 +658,44 @@ export class FichaWizardComponent implements OnInit {
           this.toastService.error(err.error?.message ?? 'Verifique os dados e tente novamente.', 'Erro ao criar personagem');
         },
       });
+  }
+
+  /** Grava sem trocar de passo. `false` quando há algo na tela que não deu para gravar. */
+  private gravarPassoAtual(): Promise<boolean> {
+    const id = this.fichaId();
+    let gravar$: Observable<unknown> | null = null;
+
+    switch (this.passoAtual()) {
+      case 1: {
+        const { nome, generoId, racaId, classeId, indoleId, presencaId } = this.formPasso1();
+        if (!nome.trim() && [generoId, racaId, classeId, indoleId, presencaId].every((v) => v === null)) break;
+        if (!this.passoAtualValido()) return Promise.resolve(false);
+        gravar$ = id === null
+          ? this.criarFicha().pipe(tap((ficha) => this.fichaId.set(ficha.id)))
+          : this.atualizarFicha();
+        break;
+      }
+      case 2:
+        if (id !== null) {
+          gravar$ = this.fichasApi.updateFicha(id, { descricao: this.formPasso2().descricao || null });
+        }
+        break;
+      case 3:
+        if (id !== null && this.formPasso3().length) {
+          gravar$ = this.fichasApi.atualizarAtributos(
+            id, this.formPasso3().map((a) => ({ atributoConfigId: a.atributoConfigId, base: a.base })));
+        }
+        break;
+      case 4:
+        if (id !== null && this.formPasso4().length) {
+          gravar$ = this.fichasApi.atualizarAptidoes(
+            id, this.formPasso4().map((a) => ({ aptidaoConfigId: a.aptidaoConfigId, base: a.base })));
+        }
+        break;
+    }
+
+    // Do passo 5 em diante cada compra já foi gravada
+    return gravar$ ? firstValueFrom(gravar$).then(() => true, () => false) : Promise.resolve(true);
   }
 
   private salvarPasso1(): void {

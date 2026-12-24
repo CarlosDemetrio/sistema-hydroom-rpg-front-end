@@ -8,6 +8,7 @@
  */
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { VersaoNovaService } from '@core/services/versao-nova.service';
 import { Router } from '@angular/router';
 import { Observable, map, timeout } from 'rxjs';
 
@@ -702,6 +703,21 @@ export class FilaFicha {
   }
 }
 
+async function gravar(fila: FilaFicha): Promise<boolean> {
+  fila.tentarAgora();
+  const limite = Date.now() + TEMPO_LIMITE;
+  while (fila.pendentes() || fila.restaurando()) {
+    const situacao = fila.situacao();
+    if (situacao === 'recusada' || situacao === 'falhou' || situacao === 'sem-conexao' || Date.now() > limite) {
+      return false;
+    }
+    await new Promise((continuar) => setTimeout(continuar, 100));
+    // Havia uma leitura em andamento: o envio sai assim que ela acaba
+    if (fila.situacao() === 'parada') fila.tentarAgora();
+  }
+  return true;
+}
+
 @Injectable({ providedIn: 'root' })
 export class FilaSessaoService {
   private readonly http = inject(HttpClient);
@@ -713,11 +729,13 @@ export class FilaSessaoService {
   constructor() {
     // Também ao esconder o app: o celular bloqueado não espera o relógio
     const retomar = () => this.filas.forEach((fila) => fila.tentarAgora());
+    const sairDaRecarga = inject(VersaoNovaService).antesDeSair(() => this.gravarTudo());
     const outraAba = (e: StorageEvent) => this.filas.forEach((fila) => fila.aoMudarGuardado(e.key));
     window.addEventListener('online', retomar);
     window.addEventListener('storage', outraAba);
     document.addEventListener('visibilitychange', retomar);
     inject(DestroyRef).onDestroy(() => {
+      sairDaRecarga();
       window.removeEventListener('online', retomar);
       window.removeEventListener('storage', outraAba);
       document.removeEventListener('visibilitychange', retomar);
@@ -735,6 +753,14 @@ export class FilaSessaoService {
       this.filas.set(chave, fila);
     }
     return fila;
+  }
+
+  /** Envia o que está na fila desta conta e só diz que sim quando o servidor confirmar */
+  private async gravarTudo(): Promise<boolean> {
+    const conta = `${Number(this.auth.currentUser()?.id ?? 0)}:`;
+    const gravadas = await Promise.all(
+      [...this.filas].filter(([chave]) => chave.startsWith(conta)).map(([, fila]) => gravar(fila)));
+    return gravadas.every(Boolean);
   }
 
   /** As chamadas daqui não passam pelo interceptor: o 401 é tratado como lá */

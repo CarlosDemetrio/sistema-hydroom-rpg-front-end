@@ -11,11 +11,12 @@ import { HeaderComponent } from '@shared/layout/header.component';
  * Exibe o header padrão da aplicação mais uma faixa vermelha de identificação
  * que deixa claro ao usuário que está no painel de administração.
  */
+import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
 @Component({
   selector: 'app-admin-layout',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, ButtonModule, HeaderComponent, TagModule],
+  imports: [VoltarDaTelaDirective, RouterOutlet, ButtonModule, HeaderComponent, TagModule],
   template: `
     <div class="surface-ground" style="min-height: 100dvh">
       <!-- A administração tem uma tela só: não há menu para abrir. -->
@@ -33,6 +34,7 @@ import { HeaderComponent } from '@shared/layout/header.component';
         <!-- Única saída no celular, onde não há menu nem botão de início -->
         <p-button
           class="ml-auto flex-shrink-0"
+          appVoltarDaTela
           icon="pi pi-arrow-left"
           [label]="contexto.temJogoParaVoltar() ? 'Voltar ao jogo' : 'Ver jogos'"
           [text]="true"

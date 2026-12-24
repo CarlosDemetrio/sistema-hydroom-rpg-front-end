@@ -6,6 +6,8 @@ import { DrawerModule } from 'primeng/drawer';
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { appConfig } from './app.config';
 import { ServidorService } from '@core/services/servidor.service';
+import { RECARREGAR } from '@core/services/versao-nova.service';
+import { Router } from '@angular/router';
 import { InstalarService } from '@core/services/instalar.service';
 
 @Component({
@@ -21,15 +23,19 @@ describe('appConfig', () => {
   // Sem o dublê, a leitura que acorda o servidor vira um pedido de verdade e o app nunca estabiliza
   const iniciar = vi.fn();
   const ouvirInstalacao = vi.fn();
+  const recarregar = vi.fn();
 
   beforeEach(() => {
     iniciar.mockClear();
     ouvirInstalacao.mockClear();
+    recarregar.mockClear();
+    sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [
         appConfig.providers,
         { provide: ServidorService, useValue: { iniciar } },
         { provide: InstalarService, useValue: { iniciar: ouvirInstalacao } },
+        { provide: RECARREGAR, useValue: recarregar },
       ],
     });
   });
@@ -45,6 +51,18 @@ describe('appConfig', () => {
     TestBed.inject(LOCALE_ID);
 
     expect(ouvirInstalacao).toHaveBeenCalledTimes(1);
+  });
+
+  it('pedaço que não vem numa troca de tela recarrega no destino', async () => {
+    const router = TestBed.inject(Router);
+    router.resetConfig([{
+      path: 'nova',
+      loadComponent: () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
+    }]);
+
+    await router.navigateByUrl('/nova').catch(() => {});
+
+    expect(recarregar).toHaveBeenCalledExactlyOnceWith('/nova');
   });
 
   it('usa pt-BR como locale padrão', () => {

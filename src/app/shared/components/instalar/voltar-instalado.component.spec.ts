@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { VoltarInstaladoComponent } from './voltar-instalado.component';
 import { InstalarService } from '@core/services/instalar.service';
+import { VoltarDaTelaDirective } from './voltar-da-tela';
 
 @Component({ template: '' })
 class Vazio {}
@@ -46,6 +47,33 @@ describe('VoltarInstaladoComponent', () => {
 
     expect(navegar).toHaveBeenCalledWith(['/']);
     expect(voltar).not.toHaveBeenCalled();
+  });
+
+  it('tela com "Voltar" próprio não ganha o segundo; sem ele, o do cabeçalho volta', async () => {
+    @Component({
+      imports: [VoltarInstaladoComponent, VoltarDaTelaDirective],
+      template: `<app-voltar-instalado />@if (propria()) { <button appVoltarDaTela type="button">Voltar</button> }`,
+    })
+    class Tela {
+      readonly propria = signal(true);
+    }
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '**', component: Vazio }]),
+        { provide: InstalarService, useValue: { instalado: signal(true) } },
+      ],
+    });
+    await TestBed.inject(Router).navigateByUrl('/jogador/fichas/1');
+    const fixture = TestBed.createComponent(Tela);
+    const doCabecalho = () => (fixture.nativeElement as HTMLElement).querySelector('app-voltar-instalado button');
+    await fixture.whenStable();
+
+    expect(doCabecalho()).toBeNull();
+
+    fixture.componentInstance.propria.set(false);
+    await fixture.whenStable();
+
+    expect(doCabecalho()).not.toBeNull();
   });
 
   it.each(['/dashboard', '/jogador/fichas', '/mestre/npcs'])('some nas telas do menu (%s)', async (url) => {
