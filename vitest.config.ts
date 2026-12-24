@@ -12,12 +12,11 @@ export default defineConfig({
     include: ['src/**/*.spec.ts'],
     testTimeout: 30000,
     hookTimeout: 30000,
-    execArgv: ['--max-old-space-size=8192'],
+    // Vitest 4: as opcoes de pool ficam no topo de `test` (`forks.*` e ignorado).
     pool: 'forks',
-    forks: {
-      singleFork: false,
-      maxForks: 1,
-    },
+    maxWorkers: 2,
+    // Heap maximo de cada worker. Medido: ate 284 MB por arquivo de spec.
+    execArgv: ['--max-old-space-size=1024'],
     server: {
       deps: {
         inline: [/@angular/, /primeng/, /@primeng/, /@testing-library/],
