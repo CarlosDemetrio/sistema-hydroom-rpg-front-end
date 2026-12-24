@@ -6,7 +6,7 @@ import { DrawerModule } from 'primeng/drawer';
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { appConfig } from './app.config';
 import { ServidorService } from '@core/services/servidor.service';
-import { RECARREGAR } from '@core/services/versao-nova.service';
+import { RECARREGAR, SERVIDOR_RESPONDE } from '@core/services/versao-nova.service';
 import { Router } from '@angular/router';
 import { InstalarService } from '@core/services/instalar.service';
 
@@ -36,6 +36,7 @@ describe('appConfig', () => {
         { provide: ServidorService, useValue: { iniciar } },
         { provide: InstalarService, useValue: { iniciar: ouvirInstalacao } },
         { provide: RECARREGAR, useValue: recarregar },
+        { provide: SERVIDOR_RESPONDE, useValue: () => Promise.resolve(true) },
       ],
     });
   });
@@ -62,7 +63,7 @@ describe('appConfig', () => {
 
     await router.navigateByUrl('/nova').catch(() => {});
 
-    expect(recarregar).toHaveBeenCalledExactlyOnceWith('/nova');
+    await vi.waitFor(() => expect(recarregar).toHaveBeenCalledExactlyOnceWith('/nova'));
   });
 
   it('usa pt-BR como locale padrão', () => {

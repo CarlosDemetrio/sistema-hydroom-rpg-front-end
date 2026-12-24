@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { NavigationError, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { RECARREGAR, VersaoNovaService } from '@core/services/versao-nova.service';
+import { RECARREGAR, SERVIDOR_RESPONDE, VersaoNovaService } from '@core/services/versao-nova.service';
 import { AcaoSessao, FichaEstadoCombate, ResultadoAcaoSessao } from '@core/models/ficha.model';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
@@ -53,6 +53,7 @@ describe('FilaSessaoService', () => {
         provideHttpClientTesting(),
         provideRouter([{ path: 'login', children: [] }]),
         { provide: RECARREGAR, useValue: recarregar },
+        { provide: SERVIDOR_RESPONDE, useValue: () => Promise.resolve(true) },
         { provide: AuthService, useValue: { currentUser: usuario, expirarSessao: vi.fn() } },
         { provide: ToastService, useValue: { info: vi.fn(), error: vi.fn(), success: vi.fn() } },
       ],
@@ -853,18 +854,19 @@ describe('FilaSessaoService', () => {
   });
 
   describe('versão nova publicada: grava antes de recarregar', () => {
-    function comUmToque() {
+    async function comUmToque() {
       const fila = aberta();
       fila.aplicar({ vida: -1 });
       recarregar.mockClear();
       sessionStorage.clear();
       const falha = TestBed.inject(VersaoNovaService).aoFalhar(new NavigationError(
         1, '/jogador/fichas', new TypeError('Failed to fetch dynamically imported module')));
+      await vi.advanceTimersByTimeAsync(0);
       return { fila, falha };
     }
 
     it('envia a fila na hora e só recarrega com a confirmação', async () => {
-      const { falha } = comUmToque();
+      const { falha } = await comUmToque();
       const post = envio();
       expect(recarregar).not.toHaveBeenCalled();
 
@@ -877,15 +879,26 @@ describe('FilaSessaoService', () => {
     });
 
     it('sem rede não recarrega e a ação continua na fila', async () => {
-      const { falha } = comUmToque();
+      const { falha } = await comUmToque();
 
       envio().falhar();
       await vi.advanceTimersByTimeAsync(200);
       await falha;
 
       expect(recarregar).not.toHaveBeenCalled();
-      expect(TestBed.inject(VersaoNovaService).erro()).toBe('gravacao');
+      expect(TestBed.inject(VersaoNovaService).erro()).toBe('perder');
       expect(chavesDeAcao()).toHaveLength(1);
+    });
+
+    it('envio recusado pelo servidor: diz que foi recusado', async () => {
+      const { falha } = await comUmToque();
+
+      envio().falhar(422);
+      await vi.advanceTimersByTimeAsync(200);
+      await falha;
+
+      expect(recarregar).not.toHaveBeenCalled();
+      expect(TestBed.inject(VersaoNovaService).erro()).toBe('recusada');
     });
   });
 });

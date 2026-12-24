@@ -12,7 +12,7 @@ import { vi } from 'vitest';
 
 import { NavigationError } from '@angular/router';
 import { FichaWizardComponent } from './ficha-wizard.component';
-import { RECARREGAR, VersaoNovaService } from '@core/services/versao-nova.service';
+import { RECARREGAR, SERVIDOR_RESPONDE, VersaoNovaService } from '@core/services/versao-nova.service';
 import { sairDaCriacaoGuard } from './sair-da-criacao.guard';
 import { errorInterceptor } from '../../../../interceptors/error.interceptor';
 import { ToastService } from '@services/toast.service';
@@ -45,6 +45,7 @@ async function abrir(url: string) {
       ]),
       provideLocationMocks(),
       { provide: RECARREGAR, useValue: recarregar },
+      { provide: SERVIDOR_RESPONDE, useValue: () => Promise.resolve(true) },
       provideHttpClient(withInterceptors([errorInterceptor])),
       provideHttpClientTesting(),
       { provide: ConfigLoaderService, useValue: { carregar: () => of(undefined), recarregar: () => of(undefined) } },
@@ -98,8 +99,13 @@ function responderCarga(http: HttpTestingController) {
   }
 }
 
-const faltaPedaco = () => TestBed.inject(VersaoNovaService).aoFalhar(new NavigationError(
-  1, '/jogador/fichas', new TypeError('Failed to fetch dynamically imported module')));
+/** Devolve já com o servidor confirmado; `fim` é a falha inteira */
+async function faltaPedaco() {
+  const fim = TestBed.inject(VersaoNovaService).aoFalhar(new NavigationError(
+    1, '/jogador/fichas', new TypeError('Failed to fetch dynamically imported module')));
+  await new Promise((r) => setTimeout(r));
+  return { fim };
+}
 
 const gravacoes = (http: HttpTestingController) =>
   http.match((r) => r.method !== 'GET' && !r.url.endsWith('/preview'));
@@ -120,13 +126,13 @@ describe('FichaWizardComponent: versão nova publicada no meio da criação', ()
   it('grava o que está na tela e só recarrega depois da resposta', async () => {
     const { http } = await comPontosPorGravar();
 
-    const falha = faltaPedaco();
+    const { fim } = await faltaPedaco();
     const pedidos = gravacoes(http);
     expect(pedidos.map((p) => p.request.method)).toEqual(['PUT']);
     expect(recarregar).not.toHaveBeenCalled();
 
     pedidos[0].flush([{ ...atributo, base: 4 }]);
-    await falha;
+    await fim;
 
     expect(recarregar).toHaveBeenCalledExactlyOnceWith('/jogador/fichas');
   });
@@ -134,28 +140,42 @@ describe('FichaWizardComponent: versão nova publicada no meio da criação', ()
   it('gravação recusada: não recarrega', async () => {
     const { http } = await comPontosPorGravar();
 
-    const falha = faltaPedaco();
+    const { fim } = await faltaPedaco();
     gravacoes(http)[0].flush(null, { status: 500, statusText: 'x' });
-    await falha;
+    await fim;
 
     expect(recarregar).not.toHaveBeenCalled();
-    expect(TestBed.inject(VersaoNovaService).erro()).toBe('gravacao');
+    expect(TestBed.inject(VersaoNovaService).erro()).toBe('perder');
   });
 
   it('escolhas sem nome não dão para gravar: não recarrega', async () => {
     const { c, http } = await abrir('/jogador/fichas/criar');
     c.formPasso1.update((f) => ({ ...f, racaId: 1 }));
 
-    await faltaPedaco();
+    await (await faltaPedaco()).fim;
 
     expect(gravacoes(http)).toEqual([]);
     expect(recarregar).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['gravando', (c: FichaWizardComponent) => c.estadoSalvamento.set('salvando')],
+    ['comprando', (c: FichaWizardComponent) => c.comprando.set(true)],
+  ])('%s: não recarrega nem manda outra gravação', async (_caso, ocupar) => {
+    const { c, http } = await comPontosPorGravar();
+    ocupar(c);
+
+    await (await faltaPedaco()).fim;
+
+    expect(gravacoes(http)).toEqual([]);
+    expect(recarregar).not.toHaveBeenCalled();
+    expect(TestBed.inject(VersaoNovaService).erro()).toBe('perder');
+  });
+
   it('nada escrito: recarrega sem gravar', async () => {
     const { http } = await abrir('/jogador/fichas/criar');
 
-    await faltaPedaco();
+    await (await faltaPedaco()).fim;
 
     expect(gravacoes(http)).toEqual([]);
     expect(recarregar).toHaveBeenCalledTimes(1);

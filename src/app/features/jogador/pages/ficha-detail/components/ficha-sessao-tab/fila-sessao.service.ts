@@ -703,12 +703,13 @@ export class FilaFicha {
   }
 }
 
-async function gravar(fila: FilaFicha): Promise<boolean> {
+async function gravar(fila: FilaFicha): Promise<boolean | 'recusada'> {
   fila.tentarAgora();
   const limite = Date.now() + TEMPO_LIMITE;
   while (fila.pendentes() || fila.restaurando()) {
     const situacao = fila.situacao();
-    if (situacao === 'recusada' || situacao === 'falhou' || situacao === 'sem-conexao' || Date.now() > limite) {
+    if (situacao === 'recusada') return 'recusada';
+    if (situacao === 'falhou' || situacao === 'sem-conexao' || Date.now() > limite) {
       return false;
     }
     await new Promise((continuar) => setTimeout(continuar, 100));
@@ -756,11 +757,11 @@ export class FilaSessaoService {
   }
 
   /** Envia o que está na fila desta conta e só diz que sim quando o servidor confirmar */
-  private async gravarTudo(): Promise<boolean> {
+  private async gravarTudo(): Promise<boolean | 'recusada'> {
     const conta = `${Number(this.auth.currentUser()?.id ?? 0)}:`;
     const gravadas = await Promise.all(
       [...this.filas].filter(([chave]) => chave.startsWith(conta)).map(([, fila]) => gravar(fila)));
-    return gravadas.every(Boolean);
+    return gravadas.includes('recusada') ? 'recusada' : gravadas.every((g) => g === true);
   }
 
   /** As chamadas daqui não passam pelo interceptor: o 401 é tratado como lá */
