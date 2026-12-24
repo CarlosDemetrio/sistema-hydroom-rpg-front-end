@@ -54,11 +54,19 @@ const chaveDe = ({ jogo, npc, fichaId }: TelaDaCriacao) =>
   `${PREFIXO}:${jogo}:${npc}:${fichaId ?? 'nova'}`;
 
 export function lerRascunho<P>(tela: TelaDaCriacao): RascunhoCriacao<P> | null {
+  let guardado: RascunhoCriacao<P> | null;
   try {
-    return JSON.parse(sessionStorage.getItem(chaveDe(tela)) ?? 'null');
+    guardado = JSON.parse(sessionStorage.getItem(chaveDe(tela)) ?? 'null');
   } catch {
     return null;
   }
+  const passo1 = guardado?.passo1 as { nome?: unknown } | undefined;
+  // Estragado, derrubaria a tela a cada recarga
+  if (passo1 && typeof passo1.nome !== 'string') {
+    apagarRascunho(tela);
+    delete guardado!.passo1;
+  }
+  return guardado;
 }
 
 export function gravarRascunho<P>(rascunho: RascunhoCriacao<P>): void {
