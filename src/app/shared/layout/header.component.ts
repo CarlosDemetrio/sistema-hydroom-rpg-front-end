@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ToolbarModule } from 'primeng/toolbar';
 import { ButtonModule } from 'primeng/button';
 import { AvatarModule } from 'primeng/avatar';
+import { BadgeModule } from 'primeng/badge';
 import { MenuModule } from 'primeng/menu';
 import { Select, SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
@@ -18,6 +19,7 @@ import { JogoBusinessService } from '@core/services/business/jogo-business.servi
 import { filter } from 'rxjs';
 import { GuiaPrimeirosPassosComponent } from '@shared/ajuda/guia-primeiros-passos.component';
 import { GuiaService } from '@shared/ajuda/guia.service';
+import { VoltarInstaladoComponent } from '@shared/components/instalar/voltar-instalado.component';
 import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-toggle.component';
 
 /**
@@ -32,11 +34,13 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
     ToolbarModule,
     ButtonModule,
     AvatarModule,
+    BadgeModule,
     MenuModule,
     SelectModule,
     TagModule,
     GuiaPrimeirosPassosComponent,
-    ThemeToggleComponent
+    ThemeToggleComponent,
+    VoltarInstaladoComponent
   ],
   template: `
     <p-toolbar class="topo">
@@ -52,6 +56,8 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
             class="lg:hidden flex-shrink-0"
           ></p-button>
         }
+
+        <app-voltar-instalado class="flex-shrink-0" />
 
         <button
           type="button"
@@ -144,10 +150,10 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
               <!-- Administrador atuando dentro de um jogo -->
               @if (contextService.isAdminInAlternateContext()) {
                 <span
-                  class="absolute top-0 right-0 border-circle bg-red-600 text-white text-xs font-bold flex align-items-center justify-content-center"
-                  style="width: 1.25rem; height: 1.25rem; font-size: 0.55rem; transform: translate(30%, -30%);"
+                  class="absolute top-0 right-0"
+                  style="transform: translate(30%, -30%);"
                   title="Administrador em contexto alternativo"
-                >ADM</span>
+                ><p-badge value="ADM" severity="secondary" /></span>
               }
             </span>
           </button>

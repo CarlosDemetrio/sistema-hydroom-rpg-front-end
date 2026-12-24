@@ -1174,6 +1174,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, excluir',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.delete(id),
     });
   }
@@ -1190,6 +1191,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, remover',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: remover,
     });
   }

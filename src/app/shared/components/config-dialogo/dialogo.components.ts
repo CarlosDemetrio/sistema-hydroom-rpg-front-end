@@ -29,10 +29,10 @@ import { ESTILOS_FORMULARIO, erroDoCampo } from './formulario-config';
           (onClick)="cancelar.emit()" />
         @if (!editando) {
           <p-button label="Criar e abrir outro" severity="secondary" [text]="true" type="button" styleClass="w-full"
-            [disabled]="salvando || !!bloqueio" (onClick)="criarOutro.emit()" />
+            [disabled]="salvando" (onClick)="emitir(criarOutro)" />
         }
         <p-button [label]="rotulo" type="button" styleClass="w-full" [loading]="salvando"
-          [disabled]="!!bloqueio" (onClick)="salvar.emit()" />
+          (onClick)="emitir(salvar)" />
       </div>
     </div>
   `,
@@ -47,6 +47,11 @@ export class RodapeDialogoComponent {
   @Output() salvar = new EventEmitter<void>();
   @Output() criarOutro = new EventEmitter<void>();
   @Output() cancelar = new EventEmitter<void>();
+
+  /** O botão fica ligado (desligado não se lê); com bloqueio, o motivo já está escrito acima */
+  emitir(acao: EventEmitter<void>): void {
+    if (!this.bloqueio) acao.emit();
+  }
 
   get rotulo(): string {
     return `${this.editando ? 'Salvar' : 'Criar'} ${this.item}`.trim();

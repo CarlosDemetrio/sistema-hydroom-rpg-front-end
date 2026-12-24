@@ -291,6 +291,7 @@ export class JogosListComponent {
       acceptLabel: 'Excluir',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.excluirJogo(jogo.id),
     });
   }

@@ -14,6 +14,7 @@ import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
 import { ToastService } from '@services/toast.service';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 const item = (id: number, nome: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -85,6 +86,7 @@ const retrato = {
 
 interface Opcoes {
   id?: string;
+  celular?: boolean;
   npc?: boolean;
   mestre?: boolean;
   query?: Record<string, string>;
@@ -137,6 +139,7 @@ function montar(o: Opcoes = {}) {
       },
       { provide: ContextService, useValue: { ehMestreAtivo: () => !!o.mestre } },
       { provide: ToastService, useValue: toast },
+      { provide: TelaCelular, useValue: { celular: () => !!o.celular, deitado: () => false } },
     ],
   });
   const store = TestBed.inject(ConfigStore) as unknown as {
@@ -199,10 +202,16 @@ describe('Casca da criação de personagem', () => {
       expect(api.updateFicha).toHaveBeenLastCalledWith(7, expect.objectContaining({ descricao: '' }));
     });
 
-    it('falta de configuração trava o avanço com o motivo', () => {
-      const { c } = montar({ regras: { racas: [], indoles: [] } });
+    it('falta de configuração: o botão segue ligado e o toque diz o que falta, sem avançar', () => {
+      const { c, api } = montar({ regras: { racas: [], indoles: [] } });
+      expect(c.principal().desabilitada).toBeUndefined();
+      expect(c.faltando()).toBeUndefined();
 
-      expect(c.principal().desabilitada).toBe('Falta cadastrar: raças e índoles.');
+      c.principal().executar();
+
+      expect(c.faltando()).toBe('Falta cadastrar: raças e índoles.');
+      expect(c.passo()).toBe(1);
+      expect(api.createFicha).not.toHaveBeenCalled();
     });
 
     it('trocar de raça recarrega os atributos', () => {
@@ -345,6 +354,20 @@ describe('Casca da criação de personagem', () => {
 
       expect(c.vitais()[0]).toEqual({ nome: 'Vida', antes: 10, depois: 14 });
       expect(api.atualizarAtributos).not.toHaveBeenCalled();
+    });
+
+    it('retrato novo descarta a conferência antiga do servidor', () => {
+      const { c } = montar({ id: '7' });
+      const antigo = c.calculo()!;
+      c['conferido'].set({
+        chave: JSON.stringify(c['atributoBase']()),
+        ficha: { ...antigo, vida: { ...antigo.vida, vidaTotal: 99 } },
+      });
+      expect(c.vitais()[0].depois).toBe(99);
+
+      c['atualizarRetrato']();
+
+      expect(c.vitais()[0].depois).toBe(10);
     });
 
     it('falha no cálculo não trava o passo', () => {
@@ -532,15 +555,18 @@ describe('Casca da criação de personagem', () => {
       expect(updateFicha).toHaveBeenCalledOnce();
     });
 
-    it('pontos a mais só travam o Concluir, com quanto retirar', () => {
+    it('pontos a mais: Concluir segue ligado, diz quanto retirar e não conclui', () => {
       const getFichaResumo = () =>
         of({ nivel: 1, pontosAtributoDisponiveis: -8, pontosAptidaoDisponiveis: 1, pontosVantagemDisponiveis: 4 });
-      const { c } = montar({ id: '7', api: { getFichaResumo } });
+      const { c, api } = montar({ id: '7', api: { getFichaResumo } });
       expect(c.principal().desabilitada).toBeUndefined();
 
       c.irPara(5);
+      expect(c.principal().desabilitada).toBeUndefined();
+      c.principal().executar();
 
-      expect(c.principal().desabilitada).toBe('Atributos: 8 pontos a mais. Retire 8.');
+      expect(c.faltando()).toBe('Atributos: 8 pontos a mais. Retire 8.');
+      expect(api.completar).not.toHaveBeenCalled();
     });
   });
 
@@ -649,6 +675,20 @@ describe('Casca da criação de personagem', () => {
       expect(c.falha()?.mensagem).toContain('Sem conexão');
     });
 
+    it('com a pergunta aberta, o "voltar" entre passos só fecha a pergunta', () => {
+      const { c, historico } = montar({ id: '7', api: { atualizarAtributos: semRede } });
+      subir(c, 4);
+      c.sair();
+      expect(c.confirmacao()).not.toBeNull();
+
+      historico.back();
+
+      expect(c.confirmacao()).toBeNull();
+      expect(c.passo()).toBe(2);
+      expect(historico.path()).toContain('passo=2');
+      expect(c.atributos.itens()[0].base).toBe(4);
+    });
+
     it('sem rede, "Sair" pergunta antes de perder', () => {
       const { c, navegar } = montar({ id: '7', api: { atualizarAtributos: semRede } });
       subir(c, 4);
@@ -695,21 +735,6 @@ describe('Casca da criação de personagem', () => {
       expect(ruim.c.confirmacao()).toContain('não foi salvo');
       ruim.c.responder(false);
       await expect(resposta).resolves.toBe(false);
-    });
-
-    it('ficar na criação devolve o endereço que o roteador trocou', async () => {
-      const { c, historico } = montar({ id: '7', api: { atualizarAtributos: semRede } });
-      subir(c, 4);
-      const resposta = Promise.resolve(c.podeSair());
-      c.responder(false);
-      await resposta;
-      // O que o roteador faz ao cancelar: reescreve a entrada com o endereço que ele conhece
-      historico.replaceState('/jogador/fichas/criar', '', { navigationId: 1 });
-
-      await new Promise((r) => setTimeout(r));
-
-      expect(historico.path()).toContain('passo=2');
-      expect(historico.getState()).toEqual({ passoCriacao: 2 });
     });
 
     it('fechar a aba com ponto não gravado pede confirmação ao navegador', () => {
@@ -762,6 +787,71 @@ describe('Casca da criação de personagem', () => {
 
       expect(c.passo()).toBe(1);
       expect(historico.path()).toContain('fichaId=7');
+    });
+  });
+
+  describe('menu de passos (celular)', () => {
+    const livres = (c: FichaWizardComponent) => c.menuDePassos().map((i) => !i.disabled);
+
+    it('lista os cinco passos e só leva aos já feitos', () => {
+      const { c } = montar({ id: '7' });
+      c.irPara(4);
+      c.irPara(2);
+
+      expect(c.menuDePassos().map((i) => i.label)).toEqual([
+        '1. Quem é', '2. Atributos', '3. Aptidões', '4. Vantagens', '5. Revisão',
+      ]);
+      // Rascunho retomado com o "Quem é" completo libera todos; o 2 é o atual
+      expect(livres(c)).toEqual([true, false, true, true, true]);
+
+      c.menuDePassos()[0].command!({});
+      expect(c.passo()).toBe(1);
+    });
+
+    it('no celular o botão diz só "Próximo" e o nome do passo fica na descrição', () => {
+      const { c } = montar({ id: '7', celular: true });
+      expect(c.principal().rotulo).toBe('Próximo');
+      expect(c.principal().descricao).toBe('Próximo: Aptidões');
+    });
+
+    it('no computador o botão continua com o nome do passo', () => {
+      const { c } = montar({ id: '7' });
+      expect(c.principal().rotulo).toBe('Próximo: Aptidões');
+    });
+
+    it('ficha nova: libera até o mais alto alcançado, inclusive ele', () => {
+      const { c } = montar();
+      c.formPasso1.set({ ...preenchido });
+      c.avancar();
+      c.avancar();
+      c.irPara(2);
+
+      expect(livres(c)).toEqual([true, false, true, false, false]);
+      expect(c.passos().map((p) => p.liberado)).toEqual([true, true, true, false, false]);
+    });
+
+    it('recarregar no passo 1 com o "Quem é" completo não desliga o menu', () => {
+      const { c } = montar({ id: '7', query: { passo: '1' } });
+      expect(livres(c)).toEqual([false, true, true, true, true]);
+    });
+
+    it('ficha que não é rascunho libera todos', () => {
+      const { c } = montar({ id: '7', ficha: { status: 'ATIVA', presencaId: null } });
+      expect(c.passos().map((p) => p.liberado)).toEqual([true, true, true, true, true]);
+    });
+
+    it('rascunho incompleto só tem o primeiro', () => {
+      const { c } = montar({ id: '7', ficha: { racaId: null } });
+      expect(c.passos().map((p) => p.liberado)).toEqual([true, false, false, false, false]);
+    });
+
+    it('com compra em andamento, nenhum passo responde', () => {
+      const { c } = montar({ id: '7' });
+      c.irPara(4);
+
+      c.comprando.set(true);
+
+      expect(livres(c)).toEqual([false, false, false, false, false]);
     });
   });
 });

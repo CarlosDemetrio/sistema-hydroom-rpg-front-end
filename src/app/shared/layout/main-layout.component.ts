@@ -7,6 +7,7 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { HeaderComponent } from '@shared/layout/header.component';
 import { SidebarComponent } from '@shared/layout/sidebar.component';
 import { GAVETA } from '@shared/gaveta/gaveta';
+import { ConviteInstalarComponent } from '@shared/components/instalar/convite-instalar.component';
 
 /**
  * Layout das telas autenticadas: cabeçalho, menu e conteúdo.
@@ -16,7 +17,7 @@ import { GAVETA } from '@shared/gaveta/gaveta';
   selector: 'app-main-layout',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, HeaderComponent, SidebarComponent, GAVETA],
+  imports: [RouterOutlet, HeaderComponent, SidebarComponent, GAVETA, ConviteInstalarComponent],
   template: `
     <div class="flex flex-column surface-ground" style="min-height: 100dvh">
       <app-header (menuToggle)="abrirMenu()"></app-header>
@@ -42,6 +43,7 @@ import { GAVETA } from '@shared/gaveta/gaveta';
         </aside>
 
         <main class="flex-1 min-w-0">
+          <app-convite-instalar />
           @for (versao of [versaoDaTela()]; track versao) {
             <router-outlet (activate)="telaCriadaPara = contextoDaTela()"></router-outlet>
           }

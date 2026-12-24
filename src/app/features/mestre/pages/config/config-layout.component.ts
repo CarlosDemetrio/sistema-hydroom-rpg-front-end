@@ -16,11 +16,12 @@ import { GAVETA } from '@shared/gaveta/gaveta';
  * Layout das configurações do jogo: o topo do app e o menu das telas, que começa pela volta ao jogo.
  * O menu fica ao lado em telas largas (a partir do `lg` do PrimeFlex) e em gaveta nas menores.
  */
+import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
 @Component({
   selector: 'app-config-layout',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, RouterOutlet, ButtonModule, GAVETA, HeaderComponent, ConfigSidebarComponent],
+  imports: [VoltarDaTelaDirective, NgTemplateOutlet, RouterOutlet, ButtonModule, GAVETA, HeaderComponent, ConfigSidebarComponent],
   template: `
     <div class="flex flex-column surface-ground" style="min-height: 100dvh">
       <app-header (menuToggle)="abrirMenu()" />
@@ -28,6 +29,7 @@ import { GAVETA } from '@shared/gaveta/gaveta';
       <ng-template #voltar>
         <div class="p-2">
           <p-button
+            appVoltarDaTela
             label="Voltar ao jogo"
             icon="pi pi-arrow-left"
             severity="secondary"

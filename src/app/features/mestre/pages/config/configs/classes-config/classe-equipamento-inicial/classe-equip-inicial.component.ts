@@ -547,6 +547,7 @@ export class ClasseEquipInicialComponent {
       acceptLabel: 'Sim, remover',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => {
         this.configApi.removeClasseEquipamentoInicial(classeId, equip.id)
           .pipe(takeUntilDestroyed(this.destroyRef))
@@ -573,6 +574,7 @@ export class ClasseEquipInicialComponent {
       acceptLabel: 'Sim, remover grupo',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => {
         // Uma recusa não pode esconder as remoções que deram certo: recarrega sempre
         forkJoin(
