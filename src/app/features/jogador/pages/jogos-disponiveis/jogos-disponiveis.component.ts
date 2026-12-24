@@ -186,6 +186,7 @@ const MINIMO_PARA_BUSCA = 8;
                           <div>
                             @if (statusDe(jogo.id) === 'REJEITADO') {
                               <p-tag severity="danger" icon="pi pi-times" value="Pedido recusado" />
+                              <p class="apoio text-sm mt-1 mb-0">Fale com o Mestre e peça de novo.</p>
                             } @else {
                               <p-tag severity="secondary" value="Sem participação" />
                             }
@@ -197,7 +198,7 @@ const MINIMO_PARA_BUSCA = 8;
                               class="block"
                               [style]="toque"
                               [fluid]="true"
-                              [loading]="solicitando() === jogo.id"
+                              [loading]="solicitando().has(jogo.id)"
                               [disabled]="!online()"
                               (onClick)="solicitarEntrada(jogo.id)"
                             />
@@ -220,7 +221,7 @@ const MINIMO_PARA_BUSCA = 8;
                 <p-button label="Tentar novamente" [style]="toque" [outlined]="true" (onClick)="carregar()" />
               </div>
             } @else {
-              @if (abertos().length > minimoParaBusca) {
+              @if (abertos().length > minimoParaBusca || busca()) {
                 <input
                   pInputText
                   type="search"
@@ -258,7 +259,7 @@ const MINIMO_PARA_BUSCA = 8;
                           class="block"
                           [style]="toque"
                           [fluid]="true"
-                          [loading]="solicitando() === jogo.id"
+                          [loading]="solicitando().has(jogo.id)"
                           [disabled]="!online()"
                           (onClick)="solicitarEntrada(jogo.id)"
                         />
@@ -275,7 +276,10 @@ const MINIMO_PARA_BUSCA = 8;
 
     <ng-template #aguardando let-id="id">
       <div class="flex flex-column sm:flex-row sm:align-items-center justify-content-between gap-2">
-        <div role="status"><p-tag severity="warn" icon="pi pi-clock" value="Aguardando o Mestre" /></div>
+        <div role="status">
+          <p-tag severity="warn" icon="pi pi-clock" value="Aguardando o Mestre" />
+          <p class="apoio text-sm mt-1 mb-0">Quando o Mestre aprovar, o botão Entrar aparece aqui.</p>
+        </div>
         <p-button
           label="Cancelar pedido"
           class="block"
@@ -314,7 +318,7 @@ export class JogosDisponiveisComponent implements OnInit {
   protected erroAbertos = signal(false);
   protected busca = signal('');
   protected online = signal(navigator.onLine);
-  protected solicitando = signal<number | null>(null);
+  protected solicitando = signal<ReadonlySet<number>>(new Set());
 
   /** Sem a chave, ainda consultando; `null`, sem participação. */
   private statusPorJogo = signal<ReadonlyMap<number, StatusParticipante | null>>(new Map());
@@ -322,13 +326,16 @@ export class JogosDisponiveisComponent implements OnInit {
   /** Só a lista de jogos abertos traz o nome do Mestre: guardado para quando o jogo muda de bloco. */
   private mestres = new Map<number, string>();
   private carga?: Subscription;
+  private consultas = new Map<number, Subscription>();
   private carregado = false;
 
   protected abertosFiltrados = computed(() => {
     const termo = this.busca().trim().toLocaleLowerCase('pt-BR');
-    return termo
-      ? this.abertos().filter((j) => j.nome.toLocaleLowerCase('pt-BR').includes(termo))
-      : this.abertos();
+    // Se a lista de abertos ficou velha, o jogo que já é meu não aparece duas vezes
+    const meus = new Set(this.jogos().map((j) => j.id));
+    return this.abertos().filter(
+      (j) => !meus.has(j.id) && j.nome.toLocaleLowerCase('pt-BR').includes(termo),
+    );
   });
 
   ngOnInit(): void {
@@ -366,14 +373,18 @@ export class JogosDisponiveisComponent implements OnInit {
   }
 
   protected consultarStatus(jogoId: number): void {
+    this.cancelarConsulta(jogoId);
     this.marcarFalha(jogoId, false);
-    this.participanteService
-      .meuStatus(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (participante) => this.definirStatus(jogoId, participante?.status ?? null),
-        error: () => this.marcarFalha(jogoId, true),
-      });
+    this.consultas.set(
+      jogoId,
+      this.participanteService
+        .meuStatus(jogoId)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (participante) => this.definirStatus(jogoId, participante?.status ?? null),
+          error: () => this.marcarFalha(jogoId, true),
+        }),
+    );
   }
 
   protected statusDe(jogoId: number): StatusParticipante | null | undefined {
@@ -401,21 +412,24 @@ export class JogosDisponiveisComponent implements OnInit {
   }
 
   protected solicitarEntrada(jogoId: number): void {
-    this.solicitando.set(jogoId);
+    this.marcarSolicitando(jogoId, true);
     this.participanteService
       .solicitarParticipacao(jogoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.definirStatus(jogoId, 'PENDENTE');
-          this.solicitando.set(null);
+          this.marcarSolicitando(jogoId, false);
           const mestre = this.mestres.get(jogoId);
           this.toastService.success(
             mestre ? `Pedido enviado ao Mestre ${mestre}.` : 'Pedido enviado ao Mestre.',
           );
+          this.relerDepoisDaAcao(jogoId, 'PENDENTE');
         },
-        // O aviso do erro sai pelo interceptor
-        error: () => this.solicitando.set(null),
+        // O aviso do erro sai pelo interceptor; a tela estava velha, então relê
+        error: () => {
+          this.marcarSolicitando(jogoId, false);
+          this.relerDepoisDaAcao(jogoId);
+        },
       });
   }
 
@@ -446,12 +460,31 @@ export class JogosDisponiveisComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.definirStatus(jogoId, null);
           this.toastService.success('Pedido cancelado.');
-          this.carregar();
+          this.relerDepoisDaAcao(jogoId, null);
         },
-        error: () => undefined,
+        error: () => this.relerDepoisDaAcao(jogoId),
       });
+  }
+
+  /** O que foi lido antes da ação não vale mais: cancela, mostra o novo estado e relê. */
+  private relerDepoisDaAcao(jogoId: number, status?: StatusParticipante | null): void {
+    this.cancelarConsulta(jogoId);
+    if (status !== undefined) this.definirStatus(jogoId, status);
+    this.carregar();
+  }
+
+  private cancelarConsulta(jogoId: number): void {
+    this.consultas.get(jogoId)?.unsubscribe();
+  }
+
+  private marcarSolicitando(jogoId: number, solicitando: boolean): void {
+    this.solicitando.update((atual) => {
+      const novo = new Set(atual);
+      if (solicitando) novo.add(jogoId);
+      else novo.delete(jogoId);
+      return novo;
+    });
   }
 
   private guardarAbertos(abertos: JogoPublico[]): void {

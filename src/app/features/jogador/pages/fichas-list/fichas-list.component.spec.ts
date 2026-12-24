@@ -55,6 +55,7 @@ async function montar(opcoes: Opcoes = {}) {
     fichaService.loadFichas.mockReturnValueOnce(throwError(() => ({ status: 500 })));
   }
   const router = { navigate: vi.fn() };
+  const currentGameId = signal<number | null>(temJogo ? 10 : null);
 
   const resultado = await render(FichasListComponent, {
     providers: [
@@ -62,7 +63,7 @@ async function montar(opcoes: Opcoes = {}) {
       {
         provide: CurrentGameService,
         useValue: {
-          currentGameId: signal(temJogo ? 10 : null),
+          currentGameId,
           hasCurrentGame: signal(temJogo),
           currentGame: signal(temJogo ? { id: 10, nome: 'Klayrah' } : null),
         },
@@ -76,7 +77,7 @@ async function montar(opcoes: Opcoes = {}) {
     fireEvent.click(screen.getByRole('button', { name: nome }));
     atualizar();
   };
-  return { ...resultado, fichaService, router, atualizar, tocar };
+  return { ...resultado, fichaService, router, currentGameId, atualizar, tocar };
 }
 
 describe('FichasListComponent', () => {
@@ -150,7 +151,7 @@ describe('FichasListComponent', () => {
     });
 
     expect(screen.getByText('Aliado')).toBeTruthy();
-    expect(screen.getByText('Estatísticas ocultadas')).toBeTruthy();
+    expect(screen.getByText('O Mestre ainda não liberou esta ficha')).toBeTruthy();
     expect(screen.queryByText('Alheia')).toBeNull();
     expect(screen.queryByText('Antiga')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Opções de Ferreiro' })).toBeNull();
@@ -206,5 +207,39 @@ describe('FichasListComponent', () => {
     tela.tocar('Opções de Aria');
 
     expect(screen.queryByText(/Excluir|Deletar/)).toBeNull();
+  });
+
+  const npc: Ficha = { ...base, id: 6, nome: 'Vulto', jogadorId: null, isNpc: true };
+
+  it('NPC não liberado não é botão nem link e explica o motivo', async () => {
+    const tela = await montar({ fichas: [base, { ...npc, jogadorTemAcessoStats: false }] });
+
+    expect(screen.getByText('Vulto').closest('button, a')).toBeNull();
+    expect(screen.getByText('O Mestre ainda não liberou esta ficha')).toBeTruthy();
+    fireEvent.click(screen.getByText('Vulto'));
+    expect(tela.router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('só com NPC visível ainda convida a criar, com o NPC abaixo', async () => {
+    await montar({ fichas: [{ ...npc, jogadorTemAcessoStats: true }] });
+
+    const convite = screen.getByText('Crie seu primeiro personagem. Leva poucos minutos.');
+    const nome = screen.getByText('Vulto');
+    expect(convite.compareDocumentPosition(nome) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Criar personagem' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Nova ficha' })).toBeNull();
+  });
+
+  it('trocar de jogo zera a busca', async () => {
+    const muitas = Array.from({ length: 7 }, (_, i) => ({ ...base, id: i + 1, nome: `Herói ${i + 1}` }));
+    const tela = await montar({ fichas: [...muitas, { ...base, id: 20, jogoId: 11, nome: 'Outra mesa' }] });
+    fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar ficha' }), { target: { value: 'zzz' } });
+    tela.atualizar();
+
+    tela.currentGameId.set(11);
+    TestBed.tick();
+    tela.atualizar();
+
+    expect(screen.getByText('Outra mesa')).toBeTruthy();
   });
 });

@@ -560,7 +560,7 @@ p {
   background: var(--app-surface-card) !important;
 }
 
-.p-menu .p-menuitem-link {
+.p-menu .p-menu-item-link {
   border-radius: 8px !important;
   transition: all 0.2s ease !important;
 }

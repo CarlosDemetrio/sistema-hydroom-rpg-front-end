@@ -6,7 +6,7 @@ import { Component, Input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { JogosDisponiveisComponent } from './jogos-disponiveis.component';
@@ -95,9 +95,17 @@ describe('JogosDisponiveisComponent', () => {
     document.body.innerHTML = '';
   });
 
+  /** Como o back responde depois do pedido: o jogo sai dos abertos e entra nos meus */
+  function pedidoGravado(tela: Awaited<ReturnType<typeof montar>>) {
+    tela.api.listJogos.mockReturnValue(of([{ ...meuJogo, id: 7, nome: aberto.nome }]));
+    tela.publicos.listar.mockReturnValue(of([]));
+    tela.participantes.meuStatus.mockReturnValue(of({ status: 'PENDENTE' }));
+  }
+
   it('"Pedir para entrar" vira "Aguardando o Mestre" sem recarregar', async () => {
     const tela = await montar({ abertos: [aberto] });
     expect(screen.getByText('Mestre Rita · 1 jogador')).toBeTruthy();
+    pedidoGravado(tela);
 
     tela.tocar('Pedir para entrar');
 
@@ -105,17 +113,61 @@ describe('JogosDisponiveisComponent', () => {
     expect(screen.getByText('Aguardando o Mestre')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Pedir para entrar' })).toBeNull();
     expect(tela.toast.success).toHaveBeenCalledWith('Pedido enviado ao Mestre Rita.');
-    expect(tela.publicos.listar).toHaveBeenCalledTimes(1);
   });
 
-  it('erro ao pedir entrada não repete o aviso do interceptor e libera o botão', async () => {
+  it('releitura antiga que chega depois do pedido não desfaz o PENDENTE', async () => {
+    const tela = await montar({ meus: [meuJogo], status: 'REJEITADO' });
+    const antiga = new Subject<{ status: StatusParticipante }>();
+    tela.participantes.meuStatus.mockReturnValueOnce(antiga);
+    fireEvent.focus(window);
+    tela.atualizar();
+    tela.participantes.meuStatus.mockReturnValue(of({ status: 'PENDENTE' }));
+
+    tela.tocar('Pedir de novo');
+    antiga.next({ status: 'REJEITADO' });
+    tela.atualizar();
+
+    expect(screen.getByText('Aguardando o Mestre')).toBeTruthy();
+    expect(screen.queryByText('Pedido recusado')).toBeNull();
+  });
+
+  it('uma nova consulta de status cancela a anterior do mesmo jogo', async () => {
+    const tela = await montar({ meus: [meuJogo], status: 'PENDENTE' });
+    const antiga = new Subject<{ status: StatusParticipante }>();
+    tela.participantes.meuStatus.mockReturnValueOnce(antiga);
+    fireEvent.focus(window);
+    tela.participantes.meuStatus.mockReturnValue(of({ status: 'APROVADO' }));
+    fireEvent.focus(window);
+
+    antiga.next({ status: 'PENDENTE' });
+    tela.atualizar();
+
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy();
+  });
+
+  it('pedidos em dois jogos mantêm cada botão no seu estado', async () => {
+    const tela = await montar({ abertos: [aberto, { ...aberto, id: 8, nome: 'Outra' }] });
+    tela.participantes.solicitarParticipacao.mockReturnValue(new Subject());
+    const [primeiro, segundo] = screen.getAllByRole('button', { name: 'Pedir para entrar' });
+
+    fireEvent.click(primeiro);
+    fireEvent.click(segundo);
+    tela.atualizar();
+
+    expect(primeiro.hasAttribute('disabled')).toBe(true);
+    expect(segundo.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('erro ao pedir entrada relê a tela, sem repetir o aviso do interceptor', async () => {
     const tela = await montar({ abertos: [aberto] });
     tela.participantes.solicitarParticipacao.mockReturnValue(throwError(() => ({ status: 409 })));
+    pedidoGravado(tela);
 
     tela.tocar('Pedir para entrar');
 
     expect(tela.toast.error).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Pedir para entrar' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pedir para entrar' })).toBeNull();
+    expect(screen.getByText('Aguardando o Mestre')).toBeTruthy();
   });
 
   it('jogo aprovado entra com um toque: seleciona e abre as fichas', async () => {
@@ -153,6 +205,7 @@ describe('JogosDisponiveisComponent', () => {
   it('recusado pode pedir de novo', async () => {
     const tela = await montar({ meus: [meuJogo], status: 'REJEITADO' });
     expect(screen.getByText('Pedido recusado')).toBeTruthy();
+    tela.participantes.meuStatus.mockReturnValue(of({ status: 'PENDENTE' }));
 
     tela.tocar('Pedir de novo');
 
@@ -183,15 +236,65 @@ describe('JogosDisponiveisComponent', () => {
     expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy();
   });
 
+  async function cancelar(tela: Awaited<ReturnType<typeof montar>>) {
+    tela.tocar('Cancelar pedido');
+    await tela.fixture.whenStable();
+    tela.tocar('Sim, cancelar');
+  }
+
   it('cancelar o pedido pede confirmação', async () => {
     const tela = await montar({ meus: [meuJogo], status: 'PENDENTE' });
 
     tela.tocar('Cancelar pedido');
     await tela.fixture.whenStable();
-    expect(tela.participantes.cancelarSolicitacao).not.toHaveBeenCalled();
 
-    tela.tocar('Sim, cancelar');
+    expect(tela.participantes.cancelarSolicitacao).not.toHaveBeenCalled();
+  });
+
+  it('pedido cancelado: avisa e volta a poder pedir', async () => {
+    const tela = await montar({ meus: [meuJogo], status: 'PENDENTE' });
+    tela.api.listJogos.mockReturnValue(of([]));
+    tela.publicos.listar.mockReturnValue(of([{ ...aberto, id: 1, nome: 'Klayrah' }]));
+
+    await cancelar(tela);
+
     expect(tela.participantes.cancelarSolicitacao).toHaveBeenCalledWith(1);
+    expect(tela.toast.success).toHaveBeenCalledWith('Pedido cancelado.');
+    expect(screen.getByRole('button', { name: 'Pedir para entrar' })).toBeTruthy();
+  });
+
+  it('falha ao cancelar relê a tela e não avisa sucesso', async () => {
+    const tela = await montar({ meus: [meuJogo], status: 'PENDENTE' });
+    tela.participantes.cancelarSolicitacao.mockReturnValue(throwError(() => ({ status: 409 })));
+    tela.participantes.meuStatus.mockReturnValue(of({ status: 'APROVADO' }));
+
+    await cancelar(tela);
+
+    expect(tela.toast.success).not.toHaveBeenCalled();
+    expect(tela.toast.error).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy();
+  });
+
+  it('pendente e recusado dizem o próximo passo', async () => {
+    await montar({ meus: [meuJogo], status: 'PENDENTE' });
+    expect(screen.getByText('Quando o Mestre aprovar, o botão Entrar aparece aqui.')).toBeTruthy();
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+
+    await montar({ meus: [meuJogo], status: 'REJEITADO' });
+    expect(screen.getByText('Fale com o Mestre e peça de novo.')).toBeTruthy();
+  });
+
+  it('com a busca preenchida o campo continua, mesmo com poucos jogos', async () => {
+    const muitos = Array.from({ length: 9 }, (_, i) => ({ ...aberto, id: i + 1, nome: `Mesa ${i + 1}` }));
+    const tela = await montar({ abertos: muitos });
+    fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar jogo' }), { target: { value: 'mesa 9' } });
+    tela.publicos.listar.mockReturnValue(of(muitos.slice(0, 2)));
+
+    fireEvent.focus(window);
+    tela.atualizar();
+
+    expect(screen.getByRole('searchbox', { name: 'Buscar jogo' })).toBeTruthy();
   });
 
   it('relê ao voltar o foco: o pedido aprovado aparece sozinho', async () => {

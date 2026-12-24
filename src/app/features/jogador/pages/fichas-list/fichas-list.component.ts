@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -30,7 +31,7 @@ const MINIMO_PARA_BUSCA = 6;
   selector: 'app-fichas-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, InputTextModule, MenuModule, SkeletonModule, TagModule],
+  imports: [ButtonModule, InputTextModule, MenuModule, NgTemplateOutlet, SkeletonModule, TagModule],
   styles: `
     .linha {
       min-height: 56px;
@@ -59,6 +60,11 @@ const MINIMO_PARA_BUSCA = 6;
 
     .abrir:focus-visible {
       outline: 2px solid var(--p-primary-color);
+    }
+
+    /* O menu vai para o body */
+    ::ng-deep .menu-ficha .p-menu-item-link {
+      min-height: 2.75rem;
     }
 
     .rodape {
@@ -91,12 +97,14 @@ const MINIMO_PARA_BUSCA = 6;
           <p class="m-0">Não foi possível carregar as fichas.</p>
           <p-button label="Tentar novamente" icon="pi pi-refresh" [style]="toque" (onClick)="recarregar()" />
         </div>
-      } @else if (fichasDoJogo().length === 0) {
-        <div class="flex flex-column align-items-center text-center gap-3 py-5">
-          <p class="m-0">Crie seu primeiro personagem. Leva poucos minutos.</p>
-          <p-button label="Criar personagem" icon="pi pi-plus" [style]="toque" (onClick)="criarFicha()" />
-        </div>
       } @else {
+        @if (fichasProprias() === 0) {
+          <div class="flex flex-column align-items-center text-center gap-3 py-5">
+            <p class="m-0">Crie seu primeiro personagem. Leva poucos minutos.</p>
+            <p-button label="Criar personagem" icon="pi pi-plus" [style]="toque" (onClick)="criarFicha()" />
+          </div>
+        }
+
         @if (fichasDoJogo().length > minimoParaBusca) {
           <input
             pInputText
@@ -121,39 +129,15 @@ const MINIMO_PARA_BUSCA = 6;
             <li class="col-12 md:col-6 xl:col-4 py-0">
               <div class="linha py-2">
                 <div class="flex align-items-start gap-2">
-                  <button type="button" class="abrir flex-1 min-w-0" (click)="verFicha(ficha.id)">
-                    <span class="flex align-items-center flex-wrap gap-2">
-                      <span class="nome text-lg font-semibold line-height-2">{{ ficha.nome }}</span>
-                      @switch (ficha.status) {
-                        @case ('RASCUNHO') {
-                          <p-tag severity="warn" value="Rascunho" />
-                        }
-                        @case ('MORTA') {
-                          <p-tag severity="danger" value="Morta" />
-                        }
-                        @case ('ABANDONADA') {
-                          <p-tag severity="secondary" value="Abandonada" />
-                        }
-                      }
-                      @if (ficha.isNpc) {
-                        <p-tag severity="info" value="NPC" />
-                        @if (ficha.jogadorTemAcessoStats === true) {
-                          <p-tag severity="success" value="Aliado" />
-                        }
-                      }
-                    </span>
-                    @if (origem(ficha); as texto) {
-                      <span class="block apoio text-sm mt-1">{{ texto }}</span>
-                    }
-                    @if (ficha.isNpc && ficha.jogadorTemAcessoStats === false) {
-                      <span class="block apoio text-sm mt-1">
-                        <i class="pi pi-lock mr-1" aria-hidden="true"></i><span>Estatísticas ocultadas</span>
-                      </span>
-                    }
-                    @if (!ficha.isNpc && ficha.status !== 'RASCUNHO') {
-                      <span class="block apoio text-sm mt-1">{{ xp(ficha) }}</span>
-                    }
-                  </button>
+                  @if (bloqueada(ficha)) {
+                    <div class="flex-1 min-w-0">
+                      <ng-container *ngTemplateOutlet="dados; context: { $implicit: ficha }" />
+                    </div>
+                  } @else {
+                    <button type="button" class="abrir flex-1 min-w-0" (click)="verFicha(ficha.id)">
+                      <ng-container *ngTemplateOutlet="dados; context: { $implicit: ficha }" />
+                    </button>
+                  }
 
                   @if (!ficha.isNpc && ficha.status !== 'RASCUNHO') {
                     <span class="flex-shrink-0 font-semibold">Nv {{ ficha.nivel }}</span>
@@ -190,7 +174,7 @@ const MINIMO_PARA_BUSCA = 6;
         </ul>
       }
 
-      @if (hasGame() && fichasDoJogo().length > 0) {
+      @if (hasGame() && fichasProprias() > 0) {
         <div class="rodape sticky bottom-0 flex justify-content-end py-2">
           <div class="w-full sm:w-auto">
             <p-button label="Nova ficha" icon="pi pi-plus" [style]="toque" [fluid]="true" (onClick)="criarFicha()" />
@@ -199,7 +183,41 @@ const MINIMO_PARA_BUSCA = 6;
       }
     </div>
 
-    <p-menu #menu [model]="opcoes()" [popup]="true" appendTo="body" />
+    <ng-template #dados let-ficha>
+                    <span class="flex align-items-center flex-wrap gap-2">
+                      <span class="nome text-lg font-semibold line-height-2">{{ ficha.nome }}</span>
+                      @switch (ficha.status) {
+                        @case ('RASCUNHO') {
+                          <p-tag severity="warn" value="Rascunho" />
+                        }
+                        @case ('MORTA') {
+                          <p-tag severity="danger" value="Morta" />
+                        }
+                        @case ('ABANDONADA') {
+                          <p-tag severity="secondary" value="Abandonada" />
+                        }
+                      }
+                      @if (ficha.isNpc) {
+                        <p-tag severity="info" value="NPC" />
+                        @if (ficha.jogadorTemAcessoStats === true) {
+                          <p-tag severity="success" value="Aliado" />
+                        }
+                      }
+                    </span>
+                    @if (origem(ficha); as texto) {
+                      <span class="block apoio text-sm mt-1">{{ texto }}</span>
+                    }
+                    @if (bloqueada(ficha)) {
+                      <span class="block apoio text-sm mt-1">
+                        <i class="pi pi-lock mr-1" aria-hidden="true"></i><span>O Mestre ainda não liberou esta ficha</span>
+                      </span>
+                    }
+                    @if (!ficha.isNpc && ficha.status !== 'RASCUNHO') {
+                      <span class="block apoio text-sm mt-1">{{ xp(ficha) }}</span>
+                    }
+    </ng-template>
+
+    <p-menu #menu styleClass="menu-ficha" [model]="opcoes()" [popup]="true" appendTo="body" />
   `,
 })
 export class FichasListComponent {
@@ -233,6 +251,8 @@ export class FichasListComponent {
       .sort((a, b) => Number(!this.canEdit(a)) - Number(!this.canEdit(b)));
   });
 
+  protected fichasProprias = computed(() => this.fichasDoJogo().filter((f) => !f.isNpc).length);
+
   fichasFiltradas = computed(() => {
     const fichas = this.fichasDoJogo();
     const search = this.searchTerm().toLocaleLowerCase('pt-BR').trim();
@@ -243,7 +263,10 @@ export class FichasListComponent {
   constructor() {
     effect(() => {
       this.currentGameService.currentGameId();
-      untracked(() => this.recarregar());
+      untracked(() => {
+        this.searchTerm.set('');
+        this.recarregar();
+      });
     });
   }
 
@@ -265,6 +288,11 @@ export class FichasListComponent {
           this.erro.set(true);
         },
       });
+  }
+
+  /** NPC que o Mestre mostra, mas cuja ficha não abre. */
+  protected bloqueada(ficha: Ficha): boolean {
+    return ficha.isNpc && ficha.jogadorTemAcessoStats === false;
   }
 
   protected origem(ficha: Ficha): string {
