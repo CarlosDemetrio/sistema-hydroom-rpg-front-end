@@ -26,10 +26,17 @@
             label="Entrar com Google"
             icon="pi pi-google"
             (onClick)="loginWithGoogle()"
+            [loading]="entrando()"
             class="w-full"
             [fluid]="true"
             [raised]="true">
           </p-button>
+
+          @if (falhou()) {
+            <p class="text-center text-color m-0" role="alert">
+              O servidor não respondeu. Toque em "Entrar com Google" para tentar de novo.
+            </p>
+          }
 
           <div class="text-center">
             <p class="text-sm text-color-secondary m-0">

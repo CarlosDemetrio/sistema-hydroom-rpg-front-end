@@ -1,8 +1,9 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, computed, effect, inject, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
 import { AuthService } from '@services/auth.service';
+import { ServidorService } from '@core/services/servidor.service';
 
 @Component({
   selector: 'app-login',
@@ -13,8 +14,25 @@ import { AuthService } from '@services/auth.service';
 export class LoginComponent implements OnInit {
   private authService = inject(AuthService);
   private router = inject(Router);
+  private servidor = inject(ServidorService);
+
+  /** Tocou em Entrar antes de o servidor responder. */
+  private pediuEntrar = signal(false);
+  protected entrando = computed(() => this.pediuEntrar() && this.servidor.estado() === 'aguardando');
+  protected falhou = computed(() => this.servidor.estado() === 'falhou');
+
+  constructor() {
+    // O endereço do Google passa pelo servidor: navegar antes de ele acordar deixa a tela branca
+    effect(() => {
+      if (this.pediuEntrar() && this.servidor.estado() === 'pronto') {
+        this.pediuEntrar.set(false);
+        this.authService.login();
+      }
+    });
+  }
 
   ngOnInit() {
+    this.servidor.acordar();
     // Se já estiver autenticado, redireciona para o dashboard
     if (this.authService.isAuthenticated()) {
       this.router.navigate(['/dashboard']);
@@ -22,6 +40,7 @@ export class LoginComponent implements OnInit {
   }
 
   loginWithGoogle() {
-    this.authService.login();
+    this.pediuEntrar.set(true);
+    if (this.falhou()) this.servidor.acordar();
   }
 }

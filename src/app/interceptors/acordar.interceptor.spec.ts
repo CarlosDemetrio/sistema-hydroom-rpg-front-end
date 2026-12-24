@@ -1,0 +1,160 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { acordarInterceptor } from './acordar.interceptor';
+import { errorInterceptor } from './error.interceptor';
+import { ServidorService } from '@core/services/servidor.service';
+import { AuthService } from '@services/auth.service';
+import { ToastService } from '@services/toast.service';
+
+const SAUDE = '/api/public/health';
+const semPartida = { status: 503, statusText: 'x', headers: { 'retry-after': '5' } };
+
+describe('servidor acordando', () => {
+  let http: HttpClient;
+  let mock: HttpTestingController;
+  let servidor: ServidorService;
+  let toast: { info: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn>; warning: ReturnType<typeof vi.fn> };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    toast = { info: vi.fn(), error: vi.fn(), warning: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([errorInterceptor, acordarInterceptor])),
+        provideHttpClientTesting(),
+        { provide: ToastService, useValue: toast },
+        { provide: Router, useValue: { navigate: vi.fn(), currentNavigation: () => null, url: '/' } },
+        { provide: AuthService, useValue: { expirarSessao: vi.fn() } },
+      ],
+    });
+    http = TestBed.inject(HttpClient);
+    mock = TestBed.inject(HttpTestingController);
+    servidor = TestBed.inject(ServidorService);
+  });
+
+  afterEach(() => {
+    mock.verify();
+    vi.useRealTimers();
+  });
+
+  it('503 seguido de 200: o aviso aparece e some, sem toast', () => {
+    const recebido = vi.fn();
+    http.get('/api/v1/jogos').subscribe(recebido);
+
+    mock.expectOne('/api/v1/jogos').flush(null, semPartida);
+    expect(servidor.acordando()).toBe(true);
+    vi.advanceTimersByTime(5000);
+    mock.expectOne('/api/v1/jogos').flush([1]);
+
+    expect(recebido).toHaveBeenCalledWith([1]);
+    expect(servidor.acordando()).toBe(false);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('gravação só se repete com 503 e Retry-After', () => {
+    http.post('/api/v1/jogos', {}).subscribe();
+    mock.expectOne('/api/v1/jogos').flush(null, semPartida);
+    vi.advanceTimersByTime(5000);
+    mock.expectOne('/api/v1/jogos').flush({});
+  });
+
+  it.each([
+    ['POST', 502, undefined],
+    ['GET', 502, undefined],
+    ['POST', 503, undefined],
+    ['POST', 0, undefined],
+    ['POST', 504, undefined],
+  ])('%s com %i nunca se repete sozinho', (metodo, status) => {
+    const falhou = vi.fn();
+    http.request(metodo, '/api/v1/jogos').subscribe({ error: falhou });
+
+    mock.expectOne('/api/v1/jogos').flush(null, { status, statusText: 'x' });
+    vi.advanceTimersByTime(130_000);
+
+    mock.expectNone('/api/v1/jogos');
+    expect(falhou).toHaveBeenCalled();
+  });
+
+  it('não repete o envio da fila da Sessão, que tem regra própria', () => {
+    const url = '/api/v1/fichas/1/sessao/acoes';
+    http.post(url, {}).subscribe({ error: vi.fn() });
+
+    mock.expectOne(url).flush(null, semPartida);
+    vi.advanceTimersByTime(130_000);
+
+    mock.expectNone(url);
+  });
+
+  it('desiste depois de 2 minutos e só então avisa o erro', () => {
+    const falhou = vi.fn();
+    http.get('/api/v1/jogos').subscribe({ error: falhou });
+
+    let tentativas = 0;
+    while (!falhou.mock.calls.length && tentativas < 30) {
+      mock.expectOne('/api/v1/jogos').flush(null, { status: 503, statusText: 'x' });
+      tentativas++;
+      vi.advanceTimersByTime(20_000);
+    }
+
+    expect(falhou).toHaveBeenCalled();
+    expect(tentativas).toBeGreaterThan(5);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(servidor.acordando()).toBe(false);
+  });
+
+  it('/usuarios/me sem resposta em 2 s mostra o aviso', () => {
+    http.get('/api/v1/usuarios/me').subscribe();
+
+    vi.advanceTimersByTime(1999);
+    expect(servidor.acordando()).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(servidor.acordando()).toBe(true);
+
+    mock.expectOne('/api/v1/usuarios/me').flush({});
+    expect(servidor.acordando()).toBe(false);
+  });
+
+  it('acordar faz uma leitura só enquanto não há resposta, sem intervalo', () => {
+    servidor.acordar();
+    servidor.acordar();
+
+    mock.expectOne(SAUDE).flush({});
+    vi.advanceTimersByTime(60 * 60 * 1000);
+
+    mock.expectNone(SAUDE);
+    expect(servidor.estado()).toBe('pronto');
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('falha ao acordar não mostra toast', () => {
+    servidor.acordar();
+    mock.expectOne(SAUDE).flush(null, { status: 502, statusText: 'x' });
+
+    expect(servidor.estado()).toBe('falhou');
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('acorda de novo ao voltar ao app depois de 15 min, e não antes', () => {
+    const visibilidade = vi.spyOn(document, 'visibilityState', 'get');
+    const mudar = (estado: DocumentVisibilityState) => {
+      visibilidade.mockReturnValue(estado);
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    servidor.iniciar();
+    mock.expectOne(SAUDE).flush({});
+
+    mudar('hidden');
+    vi.advanceTimersByTime(14 * 60 * 1000);
+    mudar('visible');
+    mock.expectNone(SAUDE);
+
+    mudar('hidden');
+    vi.advanceTimersByTime(15 * 60 * 1000);
+    mudar('visible');
+    mock.expectOne(SAUDE).flush({});
+    visibilidade.mockRestore();
+  });
+});

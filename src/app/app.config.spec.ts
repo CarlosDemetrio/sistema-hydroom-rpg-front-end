@@ -5,6 +5,7 @@ import { PrimeNG } from 'primeng/config';
 import { DrawerModule } from 'primeng/drawer';
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { appConfig } from './app.config';
+import { ServidorService } from '@core/services/servidor.service';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -16,8 +17,20 @@ class TelaComGaveta {
 }
 
 describe('appConfig', () => {
+  // Sem o dublê, a leitura que acorda o servidor vira um pedido de verdade e o app nunca estabiliza
+  const iniciar = vi.fn();
+
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: appConfig.providers });
+    iniciar.mockClear();
+    TestBed.configureTestingModule({
+      providers: [appConfig.providers, { provide: ServidorService, useValue: { iniciar } }],
+    });
+  });
+
+  it('acorda o servidor na abertura', () => {
+    TestBed.inject(LOCALE_ID);
+
+    expect(iniciar).toHaveBeenCalledTimes(1);
   });
 
   it('usa pt-BR como locale padrão', () => {
