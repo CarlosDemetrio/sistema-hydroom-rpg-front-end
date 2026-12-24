@@ -3,8 +3,8 @@
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
-import { Router, provideRouter } from '@angular/router';
+import { Component, signal } from '@angular/core';
+import { Router, Routes, provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { of } from 'rxjs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -121,14 +121,14 @@ describe('HeaderComponent', () => {
   });
   afterAll(() => vi.unstubAllGlobals());
 
-  async function abrir(user: UserInfo | null, opcoes: ContextOption[] = [], ativo: string | null = null) {
+  async function abrir(user: UserInfo | null, opcoes: ContextOption[] = [], ativo: string | null = null, rotas: Routes = []) {
     const contexto = createMockContextService(opcoes, ativo);
     if (!ativo) contexto.activeContext = signal<ContextOption | null>(null).asReadonly();
     const jogos = createMockJogoBusinessService();
     const jogoAtual = createMockCurrentGameService();
     const resultado = await render(HeaderComponent, {
       providers: [
-        provideRouter([]),
+        provideRouter(rotas),
         { provide: AuthService, useValue: createMockAuthService(user) },
         { provide: CurrentGameService, useValue: jogoAtual },
         { provide: JogoBusinessService, useValue: jogos },
@@ -207,23 +207,72 @@ describe('HeaderComponent', () => {
     expect(screen.getByText('Escolha o jogo')).toBeTruthy();
   });
 
-  it.each([
-    ['mestre', mestreMock, ctxMestreOpt],
-    // O papel é o do jogo atual, e não o do cadastro.
-    ['jogador', mestreMock, ctxJogadorOpt],
-  ] as const)('"Primeiros passos" fica antes de "Sair" e abre o guia de %s na home', async (papel, user, opcao) => {
-    const { navegar, fixture } = await abrir(user, [opcao], opcao.key);
-    const guia = TestBed.inject(GuiaService);
-    fireEvent.click(screen.getByRole('button', { name: 'Menu do usuário' }));
-    fixture.detectChanges();
-    await fixture.whenStable();
+  describe('"Primeiros passos"', () => {
+    @Component({ template: '' })
+    class TelaVazia {}
+    const rotas = ['npcs', 'dashboard', 'jogador/jogos', 'mestre/jogos'].map(path => ({ path, component: TelaVazia }));
+    const guiaNaTela = () => document.querySelector('.p-dialog .guia-passo');
 
-    const itens = Array.from(document.querySelectorAll('.menu-usuario .p-menu-item-label')).map(e => e.textContent?.trim());
-    expect(itens.slice(-2)).toEqual(['Primeiros passos', 'Sair']);
-    fireEvent.click(screen.getByText('Primeiros passos'));
+    async function abrirGuiaEm(url: string, user = mestreMock, opcao = ctxMestreOpt) {
+      const { navegar, fixture } = await abrir(user, [opcao], opcao.key, rotas);
+      navegar.mockRestore();
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl(url);
+      fireEvent.click(screen.getByRole('button', { name: 'Menu do usuário' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const itens = Array.from(document.querySelectorAll('.menu-usuario .p-menu-item-label')).map(e => e.textContent?.trim());
+      fireEvent.click(screen.getByText('Primeiros passos'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      return { router, fixture, itens, guia: TestBed.inject(GuiaService) };
+    }
 
-    expect(guia.visivel()).toBe(true);
-    expect(guia.papel()).toBe(papel);
-    expect(navegar).toHaveBeenCalledExactlyOnceWith(['/dashboard']);
+    it.each([
+      ['mestre', mestreMock, ctxMestreOpt],
+      // O papel é o do jogo atual, e não o do cadastro.
+      ['jogador', mestreMock, ctxJogadorOpt],
+    ] as const)('fica antes de "Sair" e abre o guia de %s', async (papel, user, opcao) => {
+      const { itens, guia } = await abrirGuiaEm('/npcs', user, opcao);
+
+      expect(itens.slice(-2)).toEqual(['Primeiros passos', 'Sair']);
+      expect(guia.papel()).toBe(papel);
+      expect(guiaNaTela()).toBeTruthy();
+    });
+
+    it('fechar deixa a pessoa na tela em que estava', async () => {
+      const { router, fixture, guia } = await abrirGuiaEm('/npcs?aba=2');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Fechar o guia' }));
+      await fixture.whenStable();
+
+      expect(guia.visivel()).toBe(false);
+      expect(router.url).toBe('/npcs?aba=2');
+      await vi.waitFor(() => expect(guiaNaTela()).toBeNull());
+    });
+
+    it('"Ir" abre o passo e fecha o guia', async () => {
+      const { router, guia } = await abrirGuiaEm('/npcs');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Ir: Convide os jogadores' }));
+
+      await vi.waitFor(() => expect(router.url).toBe('/mestre/jogos'));
+      expect(guia.visivel()).toBe(false);
+    });
+
+    it('voltar do navegador com o guia aberto também o fecha', async () => {
+      const { router, guia } = await abrirGuiaEm('/npcs');
+
+      await router.navigateByUrl('/dashboard');
+
+      expect(guia.visivel()).toBe(false);
+    });
+
+    it('na home o diálogo é o dela: o cabeçalho não mostra um segundo', async () => {
+      const { guia } = await abrirGuiaEm('/dashboard');
+
+      expect(guia.visivel()).toBe(true);
+      expect(guiaNaTela()).toBeNull();
+    });
   });
 });
