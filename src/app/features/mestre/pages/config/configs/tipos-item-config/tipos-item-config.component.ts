@@ -35,6 +35,8 @@ import { ConfigLoadState } from '@shared/components/base-config/config-load-stat
 import { TABELA_EM_CARTOES } from '@shared/styles/tabela-em-cartoes.styles';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 interface SelectOption<T> {
   label: string;
@@ -59,6 +61,7 @@ interface SelectOption<T> {
     ReactiveFormsModule,
     FormsModule,
     BadgeModule,
+    BarraAcoesComponent,
     ButtonModule,
     CardModule,
     CheckboxModule,
@@ -144,11 +147,13 @@ interface SelectOption<T> {
           </p-icon-field>
 
           <!-- Botão Novo -->
-          <p-button
-            label="Novo Tipo"
-            icon="pi pi-plus"
-            (onClick)="openDialog()"
-          />
+          @if (!tela.celular()) {
+            <p-button
+              label="Novo Tipo"
+              icon="pi pi-plus"
+              (onClick)="openDialog()"
+            />
+          }
         </div>
       </div>
 
@@ -269,7 +274,9 @@ interface SelectOption<T> {
                     <p class="rpg-empty-state__subtitle">
                       O tipo diz o que o item é (Espada, Poção) e é obrigatório para criar itens.
                     </p>
-                    <p-button label="Novo Tipo" icon="pi pi-plus" (onClick)="openDialog()" />
+                    @if (!tela.celular()) {
+                      <p-button label="Novo Tipo" icon="pi pi-plus" (onClick)="openDialog()" />
+                    }
                   }
                 </div>
               </td>
@@ -279,6 +286,10 @@ interface SelectOption<T> {
       }
 
     </p-card>
+
+    @if (tela.celular() && hasGame() && !carga.erro()) {
+      <app-barra-acoes [principal]="acaoNovo" />
+    }
 
     <!-- Dialog de criação/edição -->
     <p-dialog
@@ -410,6 +421,14 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
   private readonly confirmationService = inject(ConfirmationService);
 
   protected readonly carga = inject(ConfigLoadState);
+  protected readonly tela = inject(TelaCelular);
+
+  protected readonly acaoNovo: AcaoBarra = {
+    id: 'novo-tipo',
+    rotulo: 'Novo Tipo',
+    icone: 'pi pi-plus',
+    executar: () => this.openDialog(),
+  };
 
   // ---- Estado específico desta tela ----
   protected readonly loading = signal(false);

@@ -23,6 +23,8 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { CurrentGameService } from '@core/services/current-game.service';
 import { AuthService } from '@services/auth.service';
 import { Ficha } from '@core/models';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 /** Com mais fichas que isto, aparece a busca. */
 const MINIMO_PARA_BUSCA = 6;
@@ -31,7 +33,7 @@ const MINIMO_PARA_BUSCA = 6;
   selector: 'app-fichas-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, InputTextModule, MenuModule, NgTemplateOutlet, SkeletonModule, TagModule],
+  imports: [BarraAcoesComponent, ButtonModule, InputTextModule, MenuModule, NgTemplateOutlet, SkeletonModule, TagModule],
   styles: `
     .linha {
       min-height: 56px;
@@ -96,7 +98,9 @@ const MINIMO_PARA_BUSCA = 6;
         @if (fichasProprias() === 0) {
           <div class="flex flex-column align-items-center text-center gap-3 py-5">
             <p class="m-0">Crie seu primeiro personagem. Leva poucos minutos.</p>
-            <p-button label="Criar personagem" icon="pi pi-plus" [style]="toque" (onClick)="criarFicha()" />
+            @if (!tela.celular()) {
+              <p-button label="Criar personagem" icon="pi pi-plus" [style]="toque" (onClick)="criarFicha()" />
+            }
           </div>
         }
 
@@ -169,7 +173,11 @@ const MINIMO_PARA_BUSCA = 6;
         </ul>
       }
 
-      @if (hasGame() && fichasProprias() > 0) {
+      @if (tela.celular()) {
+        @if (temBarra()) {
+          <app-barra-acoes [principal]="acaoCriar()" />
+        }
+      } @else if (hasGame() && fichasProprias() > 0) {
         <div class="rodape sticky bottom-0 flex justify-content-end py-2">
           <div class="w-full sm:w-auto">
             <p-button label="Nova ficha" icon="pi pi-plus" [style]="toque" [fluid]="true" (onClick)="criarFicha()" />
@@ -223,6 +231,7 @@ export class FichasListComponent {
   private authService = inject(AuthService);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
+  protected readonly tela = inject(TelaCelular);
 
   protected readonly minimoParaBusca = MINIMO_PARA_BUSCA;
 
@@ -247,6 +256,18 @@ export class FichasListComponent {
   });
 
   protected fichasProprias = computed(() => this.fichasDoJogo().filter((f) => !f.isNpc).length);
+
+  /** Sem jogo, ou sem saber o que há nele, não há o que oferecer */
+  protected temBarra = computed(
+    () => this.hasGame() && (this.fichasDoJogo().length > 0 || (!this.carregando() && !this.erro())),
+  );
+
+  protected acaoCriar = computed<AcaoBarra>(() => ({
+    id: 'nova-ficha',
+    rotulo: this.fichasProprias() === 0 ? 'Criar personagem' : 'Nova ficha',
+    icone: 'pi pi-plus',
+    executar: () => this.criarFicha(),
+  }));
 
   fichasFiltradas = computed(() => {
     const fichas = this.fichasDoJogo();
