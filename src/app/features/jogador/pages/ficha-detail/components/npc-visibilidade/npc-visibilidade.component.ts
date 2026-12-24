@@ -142,9 +142,9 @@ interface ParticipanteOption {
                 <div class="flex align-items-center flex-wrap gap-2">
                   <p-tag value="Acesso" severity="success" [rounded]="true" styleClass="text-xs" />
                   <span class="text-sm">{{ jogador.jogadorNome }}</span>
-                  @if (jogador.nomePersonagem) {
-                    <span class="text-sm text-color-secondary">({{ jogador.nomePersonagem }})</span>
-                  }
+                  <span class="text-sm text-color-secondary">
+                    ({{ jogador.nomePersonagem || 'sem ficha neste jogo' }})
+                  </span>
                 </div>
               }
             </div>
@@ -238,7 +238,7 @@ export class NpcVisibilidadeComponent {
         this.acessos().find(j => j.jogadorId === id) ?? {
           jogadorId: id,
           jogadorNome: this.participantes().find(p => p.usuarioId === id)?.nomeUsuario ?? 'Jogador',
-          nomePersonagem: '',
+          nomePersonagem: null,
         },
     )
   );

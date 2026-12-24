@@ -602,4 +602,14 @@ describe('NpcVisibilidadeComponent', () => {
       expect(link).not.toBeNull();
     });
   });
+
+  describe('jogador sem ficha no jogo', () => {
+    it('diz que ainda não tem ficha, em vez de deixar o nome vazio', async () => {
+      await renderComponent({
+        jogadoresComAcesso: [{ jogadorId: 10, jogadorNome: 'Alice', nomePersonagem: null }],
+      });
+
+      expect(screen.getByText(/\(sem ficha neste jogo\)/)).toBeTruthy();
+    });
+  });
 });
