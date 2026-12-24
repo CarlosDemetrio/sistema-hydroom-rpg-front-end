@@ -9,6 +9,7 @@ import { routes } from './app.routes';
 import { authInterceptor } from './interceptors/auth.interceptor';
 import { loadingInterceptor } from './interceptors/loading.interceptor';
 import { errorInterceptor } from './interceptors/error.interceptor';
+import { reordenacaoInterceptor } from './shared/components/base-config/reordenacao.interceptor';
 import { MessageService } from 'primeng/api';
 
 // Aplica dark mode por padrão ao inicializar o app (antes da hidratação Angular).
@@ -24,7 +25,8 @@ export const appConfig: ApplicationConfig = {
       withInterceptors([
         loadingInterceptor,  // Loading automático
         errorInterceptor,    // Error handling automático
-        authInterceptor      // Auth (já existente)
+        authInterceptor,     // Auth (já existente)
+        reordenacaoInterceptor // Só observa: ordem recusada pelo servidor
       ])
     ),
     provideAnimations(),
