@@ -39,7 +39,7 @@ describe('currentGameGuard', () => {
     TestBed.resetTestingModule();
   });
 
-  async function executar(u: UserInfo, jogos: JogoResumo[], salvo?: number, erro?: unknown, recarregado = u) {
+  async function executar(u: UserInfo, jogos: JogoResumo[], salvo?: number, erro?: unknown, recarregado = u, rota: object = { data: {} }) {
     user.set(u);
     if (salvo) localStorage.setItem('currentGameId', String(salvo));
     getUserInfo = vi.fn(() => {
@@ -61,7 +61,7 @@ describe('currentGameGuard', () => {
       ],
     });
     const resultado = await TestBed.runInInjectionContext(() =>
-      firstValueFrom(currentGameGuard({} as never, {} as never) as Observable<boolean | UrlTree>)
+      firstValueFrom(currentGameGuard(rota as never, {} as never) as Observable<boolean | UrlTree>)
     );
     return resultado instanceof UrlTree ? resultado.toString() : resultado;
   }
@@ -91,6 +91,21 @@ describe('currentGameGuard', () => {
 
     expect(await executar(antes, [jogo(1), jogo(2), jogo(3)], 3, undefined, depois)).toBe(true);
     expect(TestBed.inject(CurrentGameService).currentGameId()).toBe(3);
+  });
+
+  it('confere o papel no jogo já corrigido, e não no que estava guardado', async () => {
+    const u = usuario('MESTRE', [2, 'APROVADO']);
+    const rota = { data: { roles: ['MESTRE'] } };
+
+    expect(await executar(u, [jogo(2)], 99, undefined, u, rota)).toBe('/unauthorized');
+    expect(TestBed.inject(CurrentGameService).currentGameId()).toBe(2);
+  });
+
+  it('tela com `semJogo` abre sem jogo atual', async () => {
+    const rota = { data: {}, firstChild: { data: { semJogo: true } } };
+    const u = usuario('MESTRE');
+
+    expect(await executar(u, [], undefined, undefined, u, rota)).toBe(true);
   });
 
   it('erro ao carregar os jogos: leva à lista de jogos do papel, sem quebrar a navegação', async () => {

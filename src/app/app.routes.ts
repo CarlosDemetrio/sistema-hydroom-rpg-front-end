@@ -150,7 +150,9 @@ export const routes: Routes = [
       // Mestre Routes
       {
         path: 'mestre',
-        canActivate: [roleGuard],
+        canActivate: [currentGameGuard],
+        // Confere a cada navegação, também entre as telas do grupo.
+        runGuardsAndResolvers: 'always',
         data: { roles: ['MESTRE'] },
         children: [
           {
@@ -165,43 +167,41 @@ export const routes: Routes = [
             children: [
               {
                 path: 'jogos/:id',
+                data: { semJogo: true },
                 loadComponent: () => import('./features/mestre/pages/jogo-detail/jogo-detail.component').then(m => m.JogoDetailComponent)
               },
               {
                 path: 'jogos/:id/edit',
+                data: { semJogo: true },
                 loadComponent: () => import('./features/mestre/pages/jogo-form/jogo-form.component').then(m => m.JogoFormComponent)
               },
               {
                 path: 'dashboard',
-                loadComponent: () => import('./features/mestre/pages/dashboard/dashboard-mestre.component').then(m => m.DashboardMestreComponent),
-                canActivate: [currentGameGuard]
+                loadComponent: () => import('./features/mestre/pages/dashboard/dashboard-mestre.component').then(m => m.DashboardMestreComponent)
               },
               {
                 path: 'npcs',
-                loadComponent: () => import('./features/mestre/pages/npcs/npcs.component').then(m => m.NpcsComponent),
-                canActivate: [currentGameGuard]
+                loadComponent: () => import('./features/mestre/pages/npcs/npcs.component').then(m => m.NpcsComponent)
               },
               {
                 path: 'prospeccao-pendentes',
-                loadComponent: () => import('./features/mestre/pages/prospeccao-pendentes/prospeccao-pendentes.component').then(m => m.ProspeccaoPendentesComponent),
-                canActivate: [currentGameGuard]
+                loadComponent: () => import('./features/mestre/pages/prospeccao-pendentes/prospeccao-pendentes.component').then(m => m.ProspeccaoPendentesComponent)
               },
             ]
           },
 
           {
             path: 'fichas/criar',
-            loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent),
-            canActivate: [currentGameGuard]
+            loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
           },
           {
             path: 'fichas/:id',
+            data: { semJogo: true },
             loadComponent: () => import('./features/jogador/pages/ficha-detail/ficha-detail.component').then(m => m.FichaDetailComponent)
           },
           {
             path: 'fichas/:id/edit',
-            loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent),
-            canActivate: [currentGameGuard]
+            loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
           },
 
         ]
@@ -210,7 +210,9 @@ export const routes: Routes = [
       // Jogador Routes
       {
         path: 'jogador',
-        canActivate: [roleGuard],
+        canActivate: [currentGameGuard],
+        // Confere a cada navegação, também entre as telas do grupo.
+        runGuardsAndResolvers: 'always',
         data: { roles: ['JOGADOR'] },
         children: [
           {
@@ -220,8 +222,7 @@ export const routes: Routes = [
           },
           {
             path: 'fichas',
-            loadComponent: () => import('./features/jogador/pages/fichas-list/fichas-list.component').then(m => m.FichasListComponent),
-            canActivate: [currentGameGuard]
+            loadComponent: () => import('./features/jogador/pages/fichas-list/fichas-list.component').then(m => m.FichasListComponent)
           },
           {
             path: 'fichas/nova',
@@ -229,23 +230,19 @@ export const routes: Routes = [
           },
           {
             path: 'fichas/criar',
-            loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent),
-            canActivate: [currentGameGuard]
+            loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
           },
           {
             path: 'fichas/:id',
-            loadComponent: () => import('./features/jogador/pages/ficha-detail/ficha-detail.component').then(m => m.FichaDetailComponent),
-            canActivate: [currentGameGuard]
+            loadComponent: () => import('./features/jogador/pages/ficha-detail/ficha-detail.component').then(m => m.FichaDetailComponent)
           },
           {
             path: 'fichas/:id/edit',
-            loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent),
-            canActivate: [currentGameGuard]
+            loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
           },
           {
             path: 'habilidades',
-            loadComponent: () => import('./features/jogador/pages/habilidades/jogador-habilidades.component').then(m => m.JogadorHabilidadesComponent),
-            canActivate: [currentGameGuard]
+            loadComponent: () => import('./features/jogador/pages/habilidades/jogador-habilidades.component').then(m => m.JogadorHabilidadesComponent)
           }
         ]
       }
@@ -263,7 +260,7 @@ export const routes: Routes = [
       {
         path: '',
         loadComponent: () => import('./features/mestre/pages/config/config-layout.component').then(m => m.ConfigLayoutComponent),
-        canActivate: [roleGuard, currentGameGuard],
+        canActivate: [currentGameGuard],
         data: { roles: ['MESTRE'] },
         children: CONFIG_ROUTES
       }
