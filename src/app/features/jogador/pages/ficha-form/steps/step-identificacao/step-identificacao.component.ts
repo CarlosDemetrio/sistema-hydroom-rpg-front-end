@@ -1,18 +1,25 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
+  effect,
   input,
   output,
   signal,
-  effect,
+  untracked,
+  WritableSignal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { ButtonModule } from 'primeng/button';
+import { FieldsetModule } from 'primeng/fieldset';
 import { InputTextModule } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
+import { SkeletonModule } from 'primeng/skeleton';
 import { TextareaModule } from 'primeng/textarea';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
-import { CardModule } from 'primeng/card';
-import { DividerModule } from 'primeng/divider';
+
 import {
   ClassePersonagem,
   GeneroConfig,
@@ -20,22 +27,34 @@ import {
   PresencaConfig,
   Raca,
 } from '@core/models/config.models';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { EfeitosEscolhaComponent } from '../efeitos-escolha/efeitos-escolha.component';
 import { FormPasso1 } from '../../ficha-wizard.types';
 
+type Referencia = 'raca' | 'classe' | 'genero' | 'indole' | 'presenca';
+
+interface Opcao {
+  id: number;
+  ordemExibicao: number;
+}
+
+const AVISO_EXCLUIDO: Record<Referencia, string> = {
+  raca: 'A raça anterior foi excluída pelo Mestre. Escolha outra.',
+  classe: 'A classe anterior foi excluída pelo Mestre. Escolha outra.',
+  genero: 'O gênero anterior foi excluído pelo Mestre. Escolha outro.',
+  indole: 'A índole anterior foi excluída pelo Mestre. Escolha outra.',
+  presenca: 'A presença anterior foi excluída pelo Mestre. Escolha outra.',
+};
+
+const porOrdem = <T extends Opcao>(lista: T[]) =>
+  [...lista].sort((a, b) => a.ordemExibicao - b.ordemExibicao);
+
+const juntar = (nomes: string[]) =>
+  nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : nomes[0];
+
 /**
- * StepIdentificacaoComponent (DUMB)
- *
- * Passo 1 do Wizard de Ficha: dados de identificacao do personagem.
- *
- * Inputs:
- * - jogoId: ID do jogo atual
- * - generos, racas, classesFiltradas, indoles, presencas: listas de opcoes
- * - isMestre: se true, exibe toggle isNpc e campo descricao NPC
- * - dadosIniciais: FormPasso1 para preenchimento inicial (retomada de rascunho)
- *
- * Outputs:
- * - formChanged: emite o estado atual do formulario a cada mudanca
- * - racaSelecionada: emite o racaId selecionado (ou null) para o wizard filtrar classes
+ * Passo "Quem é" do assistente de ficha (dumb): nome, raça, classe, gênero,
+ * índole, presença e a descrição. O assistente guarda e grava o que sai daqui.
  */
 @Component({
   selector: 'app-step-identificacao',
@@ -43,182 +62,280 @@ import { FormPasso1 } from '../../ficha-wizard.types';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
+    RouterLink,
+    ButtonModule,
+    FieldsetModule,
     InputTextModule,
+    MessageModule,
     SelectModule,
+    SkeletonModule,
     TextareaModule,
     ToggleSwitchModule,
-    CardModule,
-    DividerModule,
+    AjudaComponent,
+    EfeitosEscolhaComponent,
   ],
+  styles: `
+    /* O botão de abrir a descrição não é um .p-button: fora da regra global de toque */
+    :host ::ng-deep .p-fieldset-toggle-button {
+      min-height: 44px;
+    }
+  `,
   template: `
-    <p-card>
-      <ng-template #header>
-        <div class="flex align-items-center gap-2 p-3 pb-0">
-          <i class="pi pi-user text-primary text-xl"></i>
-          <h3 class="text-xl font-bold m-0">Identificacao do Personagem</h3>
+    <div class="flex align-items-center gap-1">
+      <h2 class="text-xl font-bold my-2">Quem é</h2>
+      <app-ajuda chave="criacao.quemE" />
+    </div>
+
+    @if (carregando()) {
+      <div class="flex flex-column gap-3" aria-busy="true" aria-label="Carregando as opções">
+        @for (campo of [1, 2, 3, 4, 5, 6]; track campo) {
+          <p-skeleton height="44px" />
+        }
+      </div>
+    } @else if (erroCarga()) {
+      <p-message severity="error" styleClass="w-full">
+        <div class="flex flex-column align-items-start gap-2">
+          <span>Não foi possível carregar as opções do jogo.</span>
+          <p-button
+            label="Tentar novamente"
+            icon="pi pi-refresh"
+            (onClick)="recarregar.emit()"
+          />
         </div>
-      </ng-template>
+      </p-message>
+    } @else {
+      @if (faltando().length) {
+        <p-message severity="warn" styleClass="w-full mb-3">
+          <div class="flex flex-column align-items-start gap-1">
+            <span>
+              Este jogo ainda não tem: {{ textoFaltando() }}. Sem isso não dá para criar um
+              personagem.
+            </span>
+            @if (isMestre()) {
+              @for (falta of faltando(); track falta.rota) {
+                <a
+                  class="inline-flex align-items-center font-semibold"
+                  style="min-height: 44px"
+                  [routerLink]="['/mestre/config', falta.rota]"
+                  >Cadastrar {{ falta.nome }}</a
+                >
+              }
+            } @else {
+              <span class="font-semibold">Fale com o Mestre.</span>
+            }
+          </div>
+        </p-message>
+      }
 
       <div class="grid">
-
-        <!-- Toggle NPC (visivel apenas para Mestre) -->
         @if (isMestre()) {
           <div class="col-12">
-            <div class="flex align-items-center gap-3 p-3 border-round surface-100">
+            <div class="flex align-items-center gap-2" style="min-height: 44px">
               <p-toggleswitch
-                [ngModel]="isNpcLocal()"
-                (ngModelChange)="onIsNpcChange($event)"
                 inputId="isNpc"
-              ></p-toggleswitch>
-              <label for="isNpc" class="cursor-pointer font-semibold">
-                Este personagem e um NPC (Non-Player Character)
-              </label>
+                [ngModel]="isNpcLocal()"
+                [disabled]="npcTravado()"
+                (ngModelChange)="onIsNpcChange($event)"
+              />
+              <label for="isNpc" class="font-semibold flex-1">Este personagem é um NPC</label>
+              <app-ajuda chave="criacao.npc" />
             </div>
+            @if (npcTravado()) {
+              <small class="block text-color-secondary">
+                A ficha já foi criada: não dá mais para trocar entre personagem e NPC.
+              </small>
+            }
           </div>
         }
 
-        <!-- Nome do Personagem -->
         <div class="col-12">
-          <label for="nome" class="block font-semibold mb-2">
-            Nome do Personagem <span class="text-red-500">*</span>
-          </label>
+          <label for="nome" class="block font-semibold mb-2">Nome do personagem *</label>
           <input
+            pInputText
             id="nome"
             autocomplete="off"
             type="text"
-            pInputText
+            class="w-full"
+            autocapitalize="words"
+            autocomplete="off"
+            maxlength="100"
+            placeholder="Como o personagem se chama"
             [ngModel]="nomeLocal()"
             (ngModelChange)="onNomeChange($event)"
-            placeholder="Digite o nome do personagem"
-            class="w-full"
-            maxlength="100"
           />
-          @if (nomeLocal().trim().length > 0 && nomeLocal().trim().length < 2) {
-            <small class="text-red-500 mt-1 block">Nome deve ter pelo menos 2 caracteres</small>
+          @if (mostrarErros() && !nomeLocal().trim()) {
+            <p-message severity="error" variant="simple" size="small" data-erro>
+              Escreva o nome do personagem.
+            </p-message>
+          }
+          @if (nomeLocal().trim().length === 1) {
+            <p-message severity="error" variant="simple" size="small">
+              O nome precisa de pelo menos 2 letras.
+            </p-message>
           }
         </div>
 
-        <!-- Genero -->
         <div class="col-12 md:col-6">
-          <label for="genero" class="block font-semibold mb-2">
-            Genero <span class="text-red-500">*</span>
-          </label>
-          <p-select
-            inputId="genero"
-            [options]="generos()"
-            [ngModel]="generoIdLocal()"
-            (ngModelChange)="onGeneroChange($event)"
-            optionLabel="nome"
-            optionValue="id"
-            placeholder="Selecione um genero"
-            [showClear]="true"
-            class="w-full"
-            styleClass="w-full"
-          ></p-select>
-        </div>
-
-        <!-- Raca -->
-        <div class="col-12 md:col-6">
-          <label for="raca" class="block font-semibold mb-2">
-            Raca <span class="text-red-500">*</span>
-          </label>
+          <label for="raca" class="block font-semibold mb-2">Raça *</label>
           <p-select
             inputId="raca"
+            optionLabel="nome"
+            optionValue="id"
+            placeholder="Escolha a raça"
+            emptyMessage="Nenhuma raça cadastrada"
+            emptyFilterMessage="Nada encontrado"
+            [fluid]="true"
+            [filter]="racas().length > 8"
+            [showClear]="true"
             [options]="racas()"
             [ngModel]="racaIdLocal()"
             (ngModelChange)="onRacaChange($event)"
-            optionLabel="nome"
-            optionValue="id"
-            placeholder="Selecione uma raca"
-            [showClear]="true"
-            class="w-full"
-            styleClass="w-full"
-          ></p-select>
+          />
+          @if (mostrarErros() && racaIdLocal() === null) {
+            <p-message severity="error" variant="simple" size="small" data-erro>Escolha a raça.</p-message>
+          }
+          @if (excluidos().has('raca')) {
+            <p-message severity="warn" variant="simple" size="small">{{ avisos.raca }}</p-message>
+          }
+          <app-efeitos-escolha [raca]="racaEscolhida()" [nivelFicha]="nivelFicha()" />
         </div>
 
-        <!-- Classe (filtrada por raca) -->
         <div class="col-12 md:col-6">
-          <label for="classe" class="block font-semibold mb-2">
-            Classe <span class="text-red-500">*</span>
-          </label>
+          <label for="classe" class="block font-semibold mb-2">Classe *</label>
           <p-select
             inputId="classe"
-            [options]="classesFiltradas()"
-            [ngModel]="classeIdLocal()"
-            (ngModelChange)="onClasseChange($event)"
             optionLabel="nome"
             optionValue="id"
-            placeholder="Selecione uma classe"
+            placeholder="Escolha a classe"
+            emptyMessage="Nenhuma classe disponível"
+            emptyFilterMessage="Nada encontrado"
+            [fluid]="true"
+            [filter]="permitidas().length > 8"
             [showClear]="true"
             [disabled]="!racaIdLocal()"
-            class="w-full"
-            styleClass="w-full"
-          ></p-select>
+            [options]="permitidas()"
+            [ngModel]="classeIdLocal()"
+            (ngModelChange)="onClasseChange($event)"
+          />
+          @if (mostrarErros() && classeIdLocal() === null) {
+            <p-message severity="error" variant="simple" size="small" data-erro>Escolha a classe.</p-message>
+          }
+          @if (avisoTroca(); as aviso) {
+            <p-message severity="warn" variant="simple" size="small">{{ aviso }}</p-message>
+          }
+          @if (excluidos().has('classe')) {
+            <p-message severity="warn" variant="simple" size="small">{{ avisos.classe }}</p-message>
+          }
           @if (!racaIdLocal()) {
-            <small class="text-color-secondary mt-1 block">Selecione uma raca primeiro</small>
+            <small class="block mt-1 text-color-secondary">Escolha a raça primeiro.</small>
+          } @else if (semClasseParaRaca()) {
+            <p-message severity="warn" variant="simple" size="small">
+              Nenhuma classe permitida para esta raça.
+              {{ isMestre() ? 'Ajuste as classes da raça.' : 'Fale com o Mestre.' }}
+            </p-message>
+          }
+          <app-efeitos-escolha [classe]="classeEscolhida()" [nivelFicha]="nivelFicha()" />
+        </div>
+
+        <div class="col-12 md:col-4">
+          <label for="genero" class="block font-semibold mb-2">Gênero *</label>
+          <p-select
+            inputId="genero"
+            optionLabel="nome"
+            optionValue="id"
+            placeholder="Escolha o gênero"
+            emptyMessage="Nenhum gênero cadastrado"
+            emptyFilterMessage="Nada encontrado"
+            [fluid]="true"
+            [filter]="generos().length > 8"
+            [showClear]="true"
+            [options]="generos()"
+            [ngModel]="generoIdLocal()"
+            (ngModelChange)="onGeneroChange($event)"
+          />
+          @if (mostrarErros() && generoIdLocal() === null) {
+            <p-message severity="error" variant="simple" size="small" data-erro>Escolha o gênero.</p-message>
+          }
+          @if (excluidos().has('genero')) {
+            <p-message severity="warn" variant="simple" size="small">{{ avisos.genero }}</p-message>
           }
         </div>
 
-        <!-- Indole -->
-        <div class="col-12 md:col-6">
-          <label for="indole" class="block font-semibold mb-2">
-            Indole <span class="text-red-500">*</span>
-          </label>
+        <div class="col-12 md:col-4">
+          <label for="indole" class="block font-semibold mb-2">Índole *</label>
           <p-select
             inputId="indole"
+            optionLabel="nome"
+            optionValue="id"
+            placeholder="Escolha a índole"
+            emptyMessage="Nenhuma índole cadastrada"
+            emptyFilterMessage="Nada encontrado"
+            [fluid]="true"
+            [filter]="indoles().length > 8"
+            [showClear]="true"
             [options]="indoles()"
             [ngModel]="indoleIdLocal()"
             (ngModelChange)="onIndoleChange($event)"
-            optionLabel="nome"
-            optionValue="id"
-            placeholder="Selecione uma indole"
-            [showClear]="true"
-            class="w-full"
-            styleClass="w-full"
-          ></p-select>
+          />
+          @if (mostrarErros() && indoleIdLocal() === null) {
+            <p-message severity="error" variant="simple" size="small" data-erro>Escolha a índole.</p-message>
+          }
+          @if (excluidos().has('indole')) {
+            <p-message severity="warn" variant="simple" size="small">{{ avisos.indole }}</p-message>
+          }
         </div>
 
-        <!-- Presenca -->
-        <div class="col-12 md:col-6">
-          <label for="presenca" class="block font-semibold mb-2">
-            Presenca <span class="text-red-500">*</span>
-          </label>
+        <div class="col-12 md:col-4">
+          <label for="presenca" class="block font-semibold mb-2">Presença *</label>
           <p-select
             inputId="presenca"
+            optionLabel="nome"
+            optionValue="id"
+            placeholder="Escolha a presença"
+            emptyMessage="Nenhuma presença cadastrada"
+            emptyFilterMessage="Nada encontrado"
+            [fluid]="true"
+            [filter]="presencas().length > 8"
+            [showClear]="true"
             [options]="presencas()"
             [ngModel]="presencaIdLocal()"
             (ngModelChange)="onPresencaChange($event)"
-            optionLabel="nome"
-            optionValue="id"
-            placeholder="Selecione uma presenca"
-            [showClear]="true"
-            class="w-full"
-            styleClass="w-full"
-          ></p-select>
+          />
+          @if (mostrarErros() && presencaIdLocal() === null) {
+            <p-message severity="error" variant="simple" size="small" data-erro>Escolha a presença.</p-message>
+          }
+          @if (excluidos().has('presenca')) {
+            <p-message severity="warn" variant="simple" size="small">{{ avisos.presenca }}</p-message>
+          }
         </div>
 
-        <!-- Descricao do NPC (visivel apenas quando isNpc = true) -->
-        @if (isNpcLocal()) {
-          <div class="col-12">
-            <p-divider></p-divider>
-            <label for="descricao" class="block font-semibold mb-2">
-              Descricao do NPC
+        <div class="col-12">
+          <p-fieldset
+            legend="Descrição e história (opcional)"
+            [toggleable]="true"
+            [collapsed]="descricaoFechada()"
+            (collapsedChange)="descricaoFechada.set(!!$event)"
+          >
+            <label for="descricao" class="block mb-2 text-color-secondary">
+              Aparência, passado, jeito de ser.
             </label>
             <textarea
-              id="descricao"
               pTextarea
+              id="descricao"
+              class="w-full"
+              rows="4"
+              maxlength="2000"
+              [autoResize]="true"
               [ngModel]="descricaoLocal()"
               (ngModelChange)="onDescricaoChange($event)"
-              placeholder="Descricao opcional do NPC (backstory, notas do mestre...)"
-              rows="4"
-              class="w-full"
-              maxlength="1000"
             ></textarea>
-          </div>
-        }
-
+            <small class="block text-right text-color-secondary">
+              {{ descricaoLocal()?.length ?? 0 }} de 2000
+            </small>
+          </p-fieldset>
+        </div>
       </div>
-    </p-card>
+    }
   `,
 })
 export class StepIdentificacaoComponent {
@@ -230,25 +347,73 @@ export class StepIdentificacaoComponent {
   presencas = input.required<PresencaConfig[]>();
   isMestre = input<boolean>(false);
   dadosIniciais = input<FormPasso1 | null>(null);
+  /** Só em ficha nova: preenche o que a pessoa ainda não tocou */
+  aplicarPadroes = input(false);
+  carregando = input(false);
+  erroCarga = input(false);
+  npcTravado = input(false);
+  nivelFicha = input(1);
+  /** O assistente liga quando a pessoa tenta avançar com campo faltando */
+  mostrarErros = input(false);
 
   formChanged = output<FormPasso1>();
   racaSelecionada = output<number | null>();
+  recarregar = output<void>();
 
-  // Estado local dos campos (signals individuais para controle granular)
-  nomeLocal = signal<string>('');
+  nomeLocal = signal('');
   generoIdLocal = signal<number | null>(null);
   racaIdLocal = signal<number | null>(null);
   classeIdLocal = signal<number | null>(null);
   indoleIdLocal = signal<number | null>(null);
   presencaIdLocal = signal<number | null>(null);
-  isNpcLocal = signal<boolean>(false);
+  isNpcLocal = signal(false);
   descricaoLocal = signal<string | null>(null);
 
+  protected readonly avisos = AVISO_EXCLUIDO;
+  protected readonly excluidos = signal<ReadonlySet<Referencia>>(new Set());
+  protected readonly avisoTroca = signal<string | null>(null);
+  protected readonly descricaoFechada = signal(true);
+  /** Classe que saiu na troca de raça, à espera das opções da raça nova */
+  private readonly classeRecusada = signal<string | null>(null);
+  private readonly tocados = new Set<Referencia>();
+
+  protected readonly racaEscolhida = computed(
+    () => this.racas().find((r) => r.id === this.racaIdLocal()) ?? null,
+  );
+
+  /** O filtro do assistente chega um ciclo depois da troca: a raça filtra aqui também */
+  protected readonly permitidas = computed(() => {
+    const ids = new Set(this.racaEscolhida()?.classesPermitidas?.map((c) => c.classeId));
+    const classes = this.classesFiltradas();
+    return ids.size ? classes.filter((c) => ids.has(c.id)) : classes;
+  });
+
+  protected readonly classeEscolhida = computed(
+    () => this.classesFiltradas().find((c) => c.id === this.classeIdLocal()) ?? null,
+  );
+
+  protected readonly faltando = computed(() => {
+    const racaRestringe = !!this.racaEscolhida()?.classesPermitidas?.length;
+    return [
+      { nome: 'raças', rota: 'racas', falta: !this.racas().length },
+      { nome: 'classes', rota: 'classes', falta: !this.classesFiltradas().length && !racaRestringe },
+      { nome: 'gêneros', rota: 'generos', falta: !this.generos().length },
+      { nome: 'índoles', rota: 'indoles', falta: !this.indoles().length },
+      { nome: 'presenças', rota: 'presencas', falta: !this.presencas().length },
+    ].filter((c) => c.falta);
+  });
+
+  protected readonly textoFaltando = computed(() => juntar(this.faltando().map((c) => c.nome)));
+
+  protected readonly semClasseParaRaca = computed(
+    () => !this.permitidas().length && !this.faltando().some((c) => c.rota === 'classes'),
+  );
+
   constructor() {
-    // Quando dadosIniciais muda, sincroniza os campos locais
     effect(() => {
       const dados = this.dadosIniciais();
-      if (dados) {
+      if (!dados) return;
+      untracked(() => {
         this.nomeLocal.set(dados.nome);
         this.generoIdLocal.set(dados.generoId);
         this.racaIdLocal.set(dados.racaId);
@@ -257,8 +422,13 @@ export class StepIdentificacaoComponent {
         this.presencaIdLocal.set(dados.presencaId);
         this.isNpcLocal.set(dados.isNpc);
         this.descricaoLocal.set(dados.descricao);
-      }
+        if (dados.descricao) this.descricaoFechada.set(false);
+      });
     });
+
+    effect(() => this.limparExcluidos());
+    effect(() => this.substituirClasse());
+    effect(() => this.preencherPadroes());
   }
 
   onNomeChange(valor: string): void {
@@ -267,43 +437,151 @@ export class StepIdentificacaoComponent {
   }
 
   onGeneroChange(id: number | null): void {
-    this.generoIdLocal.set(id);
+    this.escolher('genero', this.generoIdLocal, id);
     this.emitirFormChanged();
   }
 
   onRacaChange(id: number | null): void {
-    this.racaIdLocal.set(id);
+    this.escolher('raca', this.racaIdLocal, id);
+    this.avisoTroca.set(null);
+    this.classeRecusada.set(null);
+
+    const raca = this.racaEscolhida();
+    const classe = this.classesFiltradas().find((c) => c.id === this.classeIdLocal());
+    const ids = raca?.classesPermitidas?.map((c) => c.classeId) ?? [];
+    // Sai antes de emitir: o assistente não pode receber de volta a classe proibida
+    if (raca && classe && ids.length && !ids.includes(classe.id)) {
+      this.classeIdLocal.set(null);
+      this.classeRecusada.set(classe.nome);
+      this.avisoTroca.set(`${classe.nome} não é permitido para ${raca.nome}. Escolha outra classe.`);
+    }
+
     this.racaSelecionada.emit(id);
-    // Classe sera resetada pelo wizard via classesFiltradas; apenas emite o form
     this.emitirFormChanged();
   }
 
   onClasseChange(id: number | null): void {
-    this.classeIdLocal.set(id);
+    this.escolher('classe', this.classeIdLocal, id);
+    this.avisoTroca.set(null);
+    this.classeRecusada.set(null);
     this.emitirFormChanged();
   }
 
   onIndoleChange(id: number | null): void {
-    this.indoleIdLocal.set(id);
+    this.escolher('indole', this.indoleIdLocal, id);
     this.emitirFormChanged();
   }
 
   onPresencaChange(id: number | null): void {
-    this.presencaIdLocal.set(id);
+    this.escolher('presenca', this.presencaIdLocal, id);
     this.emitirFormChanged();
   }
 
   onIsNpcChange(valor: boolean): void {
     this.isNpcLocal.set(valor);
-    if (!valor) {
-      this.descricaoLocal.set(null);
-    }
     this.emitirFormChanged();
   }
 
   onDescricaoChange(valor: string): void {
-    this.descricaoLocal.set(valor || null);
+    // Texto vazio apaga no servidor; nulo manteria o antigo
+    this.descricaoLocal.set(valor ?? '');
     this.emitirFormChanged();
+  }
+
+  private escolher(campo: Referencia, alvo: WritableSignal<number | null>, id: number | null): void {
+    this.tocados.add(campo);
+    this.excluidos.update((atual) => new Set([...atual].filter((c) => c !== campo)));
+    alvo.set(id);
+  }
+
+  /** Lista vazia não prova exclusão: pode ser carga que falhou */
+  private limparExcluidos(): void {
+    if (this.carregando() || this.erroCarga()) return;
+
+    this.soltarClasseProibida();
+
+    const campos: [Referencia, WritableSignal<number | null>, Opcao[]][] = [
+      ['raca', this.racaIdLocal, this.racas()],
+      ['classe', this.classeIdLocal, this.classesFiltradas()],
+      ['genero', this.generoIdLocal, this.generos()],
+      ['indole', this.indoleIdLocal, this.indoles()],
+      ['presenca', this.presencaIdLocal, this.presencas()],
+    ];
+    const sumidos = campos.filter(([, alvo, lista]) => {
+      const id = alvo();
+      return id !== null && lista.length > 0 && !lista.some((o) => o.id === id);
+    });
+    if (!sumidos.length) return;
+
+    untracked(() => {
+      for (const [, alvo] of sumidos) alvo.set(null);
+      this.excluidos.update((atual) => new Set([...atual, ...sumidos.map(([campo]) => campo)]));
+      if (sumidos.some(([campo]) => campo === 'raca')) this.racaSelecionada.emit(null);
+      this.emitirFormChanged();
+    });
+  }
+
+  /** A raça restringe e a classe gravada ficou de fora: existe, só não vale mais aqui */
+  private soltarClasseProibida(): void {
+    const raca = this.racaEscolhida();
+    const id = this.classeIdLocal();
+    const ids = raca?.classesPermitidas?.map((c) => c.classeId) ?? [];
+    if (!raca || id === null || !ids.length || ids.includes(id)) return;
+
+    untracked(() => {
+      this.classeIdLocal.set(null);
+      this.avisoTroca.set(`A classe anterior não é permitida para ${raca.nome}. Escolha outra.`);
+      this.emitirFormChanged();
+    });
+  }
+
+  private substituirClasse(): void {
+    const recusada = this.classeRecusada();
+    const opcoes = porOrdem(this.permitidas());
+    const npc = this.isNpcLocal();
+    if (recusada === null || !opcoes.length) return;
+
+    untracked(() => {
+      this.classeRecusada.set(null);
+      if (!npc && opcoes.length > 1) return;
+      this.classeIdLocal.set(opcoes[0].id);
+      this.avisoTroca.set(`Mudamos para ${opcoes[0].nome}.`);
+      this.emitirFormChanged();
+    });
+  }
+
+  private preencherPadroes(): void {
+    if (!this.aplicarPadroes() || this.carregando() || this.erroCarga()) return;
+
+    const npc = this.isNpcLocal();
+    // Jogador só recebe raça e classe quando não há o que escolher
+    const unica = <T extends Opcao>(lista: T[]) =>
+      npc || lista.length === 1 ? porOrdem(lista)[0] : undefined;
+    const primeira = <T extends Opcao>(lista: T[]) => porOrdem(lista)[0];
+    const vago = (campo: Referencia, alvo: WritableSignal<number | null>) =>
+      alvo() === null && !this.tocados.has(campo) && !this.excluidos().has(campo);
+
+    const novos: [WritableSignal<number | null>, Opcao | undefined, Referencia][] = [];
+    if (vago('raca', this.racaIdLocal)) novos.push([this.racaIdLocal, unica(this.racas()), 'raca']);
+    if (this.racaIdLocal() !== null && this.classeRecusada() === null && vago('classe', this.classeIdLocal)) {
+      novos.push([this.classeIdLocal, unica(this.permitidas()), 'classe']);
+    }
+    if (vago('genero', this.generoIdLocal)) novos.push([this.generoIdLocal, primeira(this.generos()), 'genero']);
+    if (vago('indole', this.indoleIdLocal)) novos.push([this.indoleIdLocal, primeira(this.indoles()), 'indole']);
+    if (vago('presenca', this.presencaIdLocal)) {
+      novos.push([this.presencaIdLocal, primeira(this.presencas()), 'presenca']);
+    }
+
+    const aplicaveis = novos.filter(([, opcao]) => opcao);
+    if (!aplicaveis.length) return;
+
+    untracked(() => {
+      for (const [alvo, opcao, campo] of aplicaveis) {
+        alvo.set(opcao!.id);
+        if (campo === 'raca') this.racaSelecionada.emit(opcao!.id);
+      }
+      this.emitirFormChanged();
+    });
   }
 
   private emitirFormChanged(): void {

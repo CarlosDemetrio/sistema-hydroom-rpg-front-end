@@ -12,6 +12,7 @@ import { IndisponivelComponent } from './pages/indisponivel/indisponivel.compone
 import { OAuthCallbackComponent } from './pages/oauth-callback/oauth-callback.component';
 import { MainLayoutComponent } from './shared/layout/main-layout.component';
 import { AdminLayoutComponent } from './shared/layout/admin-layout.component';
+import { sairDaCriacaoGuard } from './features/jogador/pages/ficha-form/sair-da-criacao.guard';
 
 /** Rotas filhas do ConfigLayoutComponent — reutilizadas na entrada raiz independente */
 export const CONFIG_ROUTES: Routes = [
@@ -184,6 +185,7 @@ export const routes: Routes = [
           },
           {
             path: 'fichas/criar',
+            canDeactivate: [sairDaCriacaoGuard],
             loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
           },
           {
@@ -193,6 +195,7 @@ export const routes: Routes = [
           },
           {
             path: 'fichas/:id/edit',
+            canDeactivate: [sairDaCriacaoGuard],
             loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
           },
 
@@ -222,6 +225,7 @@ export const routes: Routes = [
           },
           {
             path: 'fichas/criar',
+            canDeactivate: [sairDaCriacaoGuard],
             loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
           },
           {
@@ -230,6 +234,7 @@ export const routes: Routes = [
           },
           {
             path: 'fichas/:id/edit',
+            canDeactivate: [sairDaCriacaoGuard],
             loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
           },
           {

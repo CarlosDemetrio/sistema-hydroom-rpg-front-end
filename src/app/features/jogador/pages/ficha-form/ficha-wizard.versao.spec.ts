@@ -1,112 +1,163 @@
+/** Versão nova publicada no meio da criação: grava o que está na tela e só então recarrega */
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Location } from '@angular/common';
+import { provideLocationMocks, SpyLocation } from '@angular/common/testing';
+import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, NavigationError, Router } from '@angular/router';
-import { of, Subject, throwError } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { of } from 'rxjs';
+import { vi } from 'vitest';
 
+import { NavigationError } from '@angular/router';
 import { FichaWizardComponent } from './ficha-wizard.component';
-import { FichasApiService } from '@core/services/api/fichas-api.service';
-import { ConfigApiService } from '@core/services/api/config-api.service';
-import { CurrentGameService } from '@core/services/current-game.service';
 import { RECARREGAR, VersaoNovaService } from '@core/services/versao-nova.service';
-import { AuthService } from '@services/auth.service';
+import { sairDaCriacaoGuard } from './sair-da-criacao.guard';
+import { errorInterceptor } from '../../../../interceptors/error.interceptor';
 import { ToastService } from '@services/toast.service';
+import { ConfigLoaderService } from '@core/services/business/config-loader.service';
+import { CurrentGameService } from '@core/services/current-game.service';
+import { ContextService } from '@core/services/context.service';
+import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
 
-const PASSO1 = {
-  nome: 'Lia', generoId: 1, racaId: 1, classeId: 1, indoleId: 1, presencaId: 1,
-  isNpc: false, descricao: null,
+@Component({ template: '' })
+class Outra {}
+
+const ficha = {
+  id: 42, jogoId: 10, nome: 'Aria', racaId: 1, classeId: 1, generoId: 1,
+  indoleId: 1, presencaId: 1, nivel: 1, isNpc: false, descricao: null, status: 'RASCUNHO',
+};
+const atributo = {
+  id: 51, atributoConfigId: 5, atributoNome: 'Vigor', atributoAbreviacao: 'VIG',
+  base: 3, nivel: 0, outros: 0,
 };
 
-describe('FichaWizardComponent: versão nova publicada no meio da criação', () => {
-  const recarregar = vi.fn();
-  const api = { createFicha: vi.fn(), updateFicha: vi.fn(), atualizarAtributos: vi.fn() };
+const recarregar = vi.fn();
 
-  function montar(): FichaWizardComponent {
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: Router, useValue: { navigate: vi.fn() } },
-        {
-          provide: ActivatedRoute,
-          useValue: { snapshot: { data: {}, paramMap: convertToParamMap({}), queryParamMap: convertToParamMap({}) } },
-        },
-        { provide: RECARREGAR, useValue: recarregar },
-        { provide: FichasApiService, useValue: api },
-        { provide: ConfigApiService, useValue: {} },
-        { provide: CurrentGameService, useValue: { currentGame: () => null, currentGameId: () => 10 } },
-        { provide: AuthService, useValue: { isMestre: () => false } },
-        { provide: ToastService, useValue: {} },
-      ],
-    });
-    return TestBed.runInInjectionContext(() => new FichaWizardComponent());
+async function abrir(url: string) {
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([
+        { path: 'login', component: Outra },
+        { path: 'jogador/fichas', component: Outra },
+        { path: 'jogador/fichas/criar', component: FichaWizardComponent, canDeactivate: [sairDaCriacaoGuard] },
+      ]),
+      provideLocationMocks(),
+      { provide: RECARREGAR, useValue: recarregar },
+      provideHttpClient(withInterceptors([errorInterceptor])),
+      provideHttpClientTesting(),
+      { provide: ConfigLoaderService, useValue: { carregar: () => of(undefined), recarregar: () => of(undefined) } },
+      {
+        provide: CurrentGameService,
+        useValue: { currentGame: () => ({ id: 10, nome: 'Klayrah' }), currentGameId: () => 10, hasCurrentGame: () => true },
+      },
+      { provide: ContextService, useValue: { ehMestreAtivo: () => false } },
+      { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } },
+    ],
+  });
+  TestBed.overrideComponent(FichaWizardComponent, {
+    set: { imports: [], template: '', schemas: [NO_ERRORS_SCHEMA] },
+  });
+  const nome = (id: number) => ({ id, nome: `n${id}`, ordemExibicao: id });
+  const store = TestBed.inject(ConfigStore) as unknown as {
+    iniciarRegras(id: number): void;
+    aplicarRegras(r: Partial<RegrasDoJogo>, erro: string | null): void;
+  };
+  store.iniciarRegras(10);
+  store.aplicarRegras(
+    {
+      racas: [{ ...nome(1), classesPermitidas: [], bonusAtributos: [] }],
+      classes: [nome(1)], generos: [nome(1)], indoles: [nome(1)], presencas: [nome(1)],
+      niveis: [{ id: 1, nivel: 1, limitadorAtributo: 10, pontosAtributo: 10, pontosAptidao: 6 }],
+      atributos: [{ ...nome(5), abreviacao: 'VIG', formulaImpeto: 'total' }],
+      aptidoes: [], bonus: [], membrosCorpo: [],
+    } as unknown as Partial<RegrasDoJogo>,
+    null,
+  );
+  const http = TestBed.inject(HttpTestingController);
+  const router = TestBed.inject(Router);
+  const location = TestBed.inject(Location) as SpyLocation;
+  router.initialNavigation();
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl('/jogador/fichas');
+  const c = await harness.navigateByUrl(url, FichaWizardComponent);
+  return { c, http, router, location, harness };
+}
+
+/** Responde tudo o que a tela pede para abrir a ficha 42 no passo de atributos */
+function responderCarga(http: HttpTestingController) {
+  for (let volta = 0; volta < 3; volta++) {
+    for (const req of http.match(() => true)) {
+      const url = req.request.url;
+      if (url.endsWith('/fichas/42')) req.flush(ficha);
+      else if (url.endsWith('/atributos')) req.flush([atributo]);
+      else if (url.endsWith('/resumo')) req.flush({ nivel: 1, pontosAtributoDisponiveis: 7 });
+      else req.flush(null, { status: 500, statusText: 'sem preview' });
+    }
   }
+}
 
-  const faltaPedaco = () => TestBed.inject(VersaoNovaService).aoFalhar(new NavigationError(
-    1, '/jogador/fichas', new TypeError('Failed to fetch dynamically imported module')));
+const faltaPedaco = () => TestBed.inject(VersaoNovaService).aoFalhar(new NavigationError(
+  1, '/jogador/fichas', new TypeError('Failed to fetch dynamically imported module')));
 
+const gravacoes = (http: HttpTestingController) =>
+  http.match((r) => r.method !== 'GET' && !r.url.endsWith('/preview'));
+
+async function comPontosPorGravar() {
+  const tela = await abrir('/jogador/fichas/criar?fichaId=42&passo=2');
+  responderCarga(tela.http);
+  tela.c.atributos.itens.update((l) => l.map((a) => ({ ...a, base: 4 })));
+  return tela;
+}
+
+describe('FichaWizardComponent: versão nova publicada no meio da criação', () => {
   beforeEach(() => {
-    vi.resetAllMocks();
     sessionStorage.clear();
+    recarregar.mockReset();
   });
 
-  it('grava o passo na tela e só recarrega depois da resposta', async () => {
-    const comp = montar();
-    const resposta = new Subject<unknown>();
-    api.updateFicha.mockReturnValue(resposta);
-    comp.fichaId.set(7);
-    comp.passoAtual.set(2);
-    comp.onFormPasso2Changed('uma história');
+  it('grava o que está na tela e só recarrega depois da resposta', async () => {
+    const { http } = await comPontosPorGravar();
 
     const falha = faltaPedaco();
-    expect(api.updateFicha).toHaveBeenCalledWith(7, { descricao: 'uma história' });
+    const pedidos = gravacoes(http);
+    expect(pedidos.map((p) => p.request.method)).toEqual(['PUT']);
     expect(recarregar).not.toHaveBeenCalled();
 
-    resposta.next({});
-    resposta.complete();
+    pedidos[0].flush([{ ...atributo, base: 4 }]);
     await falha;
 
     expect(recarregar).toHaveBeenCalledExactlyOnceWith('/jogador/fichas');
   });
 
-  it('gravação recusada pelo servidor: não recarrega', async () => {
-    const comp = montar();
-    api.atualizarAtributos.mockReturnValue(throwError(() => new Error('400')));
-    comp.fichaId.set(7);
-    comp.passoAtual.set(3);
-    comp.onFormPasso3Changed([{ atributoConfigId: 1, atributoNome: 'Força', atributoAbreviacao: 'FOR', base: 3, outros: 0 }]);
+  it('gravação recusada: não recarrega', async () => {
+    const { http } = await comPontosPorGravar();
 
-    await faltaPedaco();
+    const falha = faltaPedaco();
+    gravacoes(http)[0].flush(null, { status: 500, statusText: 'x' });
+    await falha;
 
     expect(recarregar).not.toHaveBeenCalled();
     expect(TestBed.inject(VersaoNovaService).erro()).toBe('gravacao');
   });
 
-  it('passo 1 pela metade não dá para gravar: não recarrega', async () => {
-    const comp = montar();
-    comp.onFormPasso1Changed({ ...PASSO1, classeId: null });
+  it('escolhas sem nome não dão para gravar: não recarrega', async () => {
+    const { c, http } = await abrir('/jogador/fichas/criar');
+    c.formPasso1.update((f) => ({ ...f, racaId: 1 }));
 
     await faltaPedaco();
 
+    expect(gravacoes(http)).toEqual([]);
     expect(recarregar).not.toHaveBeenCalled();
-    expect(api.createFicha).not.toHaveBeenCalled();
   });
 
-  it('passo 1 completo vira rascunho antes de recarregar', async () => {
-    const comp = montar();
-    api.createFicha.mockReturnValue(of({ id: 42 }));
-    comp.onFormPasso1Changed(PASSO1);
+  it('nada escrito: recarrega sem gravar', async () => {
+    const { http } = await abrir('/jogador/fichas/criar');
 
     await faltaPedaco();
 
-    expect(api.createFicha).toHaveBeenCalledTimes(1);
-    expect(comp.fichaId()).toBe(42);
-    expect(recarregar).toHaveBeenCalledTimes(1);
-  });
-
-  it('nada preenchido: recarrega sem gravar', async () => {
-    montar();
-
-    await faltaPedaco();
-
-    expect(api.createFicha).not.toHaveBeenCalled();
+    expect(gravacoes(http)).toEqual([]);
     expect(recarregar).toHaveBeenCalledTimes(1);
   });
 });
