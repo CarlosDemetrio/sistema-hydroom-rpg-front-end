@@ -1,9 +1,10 @@
-import { render, screen, fireEvent } from '@testing-library/angular';
+import { render, screen } from '@testing-library/angular';
 import { NO_ERRORS_SCHEMA, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { Router } from '@angular/router';
 import { Location } from '@angular/common';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
+import { Tooltip } from 'primeng/tooltip';
 import { PageHeaderComponent } from './page-header.component';
 
 // Helper para setar o valor de um signal input em modo JIT
@@ -149,5 +150,43 @@ describe('PageHeaderComponent', () => {
     setSignalInput(fixture.componentInstance, 'title', 'Título Atualizado');
     fixture.detectChanges();
     expect(screen.getByText('Título Atualizado')).toBeTruthy();
+  });
+
+  it('FM-48/QA-08: o botão voltar tem tooltip e aria-label', async () => {
+    const { fixture } = await render(PageHeaderComponent, {
+      providers: [provideRouter([])],
+      detectChangesOnRender: false,
+    });
+    setSignalInput(fixture.componentInstance, 'title', 'Jogos');
+    fixture.detectChanges();
+
+    const host: HTMLElement = fixture.nativeElement.querySelector('p-button');
+    expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Voltar');
+    const tooltip = fixture.debugElement
+      .query((d) => d.name === 'p-button')
+      .injector.get(Tooltip, null);
+    expect(tooltip?.content).toBe('Voltar');
+  });
+
+  it('mostra o subtítulo quando informado', async () => {
+    const { fixture } = await render(PageHeaderComponent, {
+      providers: [provideRouter([])],
+      detectChangesOnRender: false,
+    });
+    setSignalInput(fixture.componentInstance, 'title', 'Jogos');
+    setSignalInput(fixture.componentInstance, 'subtitle', 'Suas mesas');
+    fixture.detectChanges();
+
+    expect(screen.getByText('Suas mesas')).toBeTruthy();
+  });
+
+  it('projeta as ações marcadas com [acoes]', async () => {
+    const { container } = await render('<app-page-header><button acoes>Novo jogo</button></app-page-header>', {
+      imports: [PageHeaderComponent],
+      providers: [provideRouter([])],
+      detectChangesOnRender: false,
+    });
+
+    expect(container.querySelector('app-page-header [acoes]')?.textContent).toBe('Novo jogo');
   });
 });

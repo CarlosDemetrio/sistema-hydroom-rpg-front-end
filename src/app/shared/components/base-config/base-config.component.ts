@@ -1,11 +1,13 @@
-import { Directive, DestroyRef, OnInit, inject, signal, computed } from '@angular/core';
+import { Directive, DestroyRef, Injector, OnInit, WritableSignal, inject, signal, computed } from '@angular/core';
 import { FormBuilder, FormGroup } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { Observable, Subscription, filter, tap } from 'rxjs';
 import { JogoScopedConfig } from '@core/models/config-base.model';
 import { BaseConfigService } from '@core/services/business/config/base-config.service';
 import { IConfigComponent } from '@shared/interfaces/config-component.interface';
 import { ToastService } from '@services/toast.service';
 import { markFormGroupTouched } from '@shared/utils/form-helpers';
+import { ConfigLoadState } from './config-load-state.service';
 
 /**
  * Classe abstrata base para componentes de configuração
@@ -36,6 +38,10 @@ export abstract class BaseConfigComponent<
   protected destroyRef = inject(DestroyRef);
   protected fb = inject(FormBuilder);
   protected toastService = inject(ToastService);
+  private injetorDaBase = inject(Injector);
+  private estadoCarga = inject(ConfigLoadState);
+  private cargaAtual?: Subscription;
+  private apoioAtual?: Subscription;
 
   // Service específico (cada subclasse injeta o seu)
   protected abstract service: S;
@@ -74,6 +80,9 @@ export abstract class BaseConfigComponent<
    */
   ngOnInit(): void {
     this.form = this.buildForm();
+    this.estadoCarga.limpar();
+    this.destroyRef.onDestroy(() => this.estadoCarga.limpar());
+    this.observarTrocaDeJogo();
 
     if (!this.hasGame()) {
       this.toastService.warning(
@@ -83,21 +92,85 @@ export abstract class BaseConfigComponent<
       return;
     }
 
+    this.carregarApoio();
     this.loadData();
   }
 
   /**
+   * Gancho para os dados de apoio dos formulários (tipos, atributos, classes...).
+   * Devolva o pedido já guardando o resultado em um `tap`; a base assina na
+   * abertura e a cada troca de jogo, e oferece "Tentar novamente" se falhar.
+   */
+  protected dadosDeApoio(_jogoId: number): Observable<unknown> | null {
+    return null;
+  }
+
+  /** Apaga o que `dadosDeApoio` guardou, para nada do outro jogo sobrar */
+  protected limparDadosDeApoio(): void {
+    // sem dados de apoio por padrão
+  }
+
+  private carregarApoio(): void {
+    this.apoioAtual?.unsubscribe();
+    const jogoId = this.currentGameId();
+    const pedido = jogoId ? this.dadosDeApoio(jogoId) : null;
+    if (!pedido) return;
+
+    this.estadoCarga.iniciou('apoio');
+    this.apoioAtual = pedido.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      error: () => this.estadoCarga.falhou(() => this.carregarApoio(), 'apoio'),
+    });
+  }
+
+  private observarTrocaDeJogo(): void {
+    let jogoCarregado = this.currentGameId();
+    toObservable(this.currentGameId, { injector: this.injetorDaBase })
+      .pipe(
+        filter((jogoId) => jogoId !== jogoCarregado),
+        tap((jogoId) => (jogoCarregado = jogoId)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((jogoId) => {
+        // Nada do jogo anterior pode sobrar na tela: um "Salvar" gravaria no jogo errado
+        this.cargaAtual?.unsubscribe();
+        this.closeDialog();
+        this.fecharGaveta();
+        this.items.set([]);
+        this.apoioAtual?.unsubscribe();
+        this.limparDadosDeApoio();
+        this.estadoCarga.limpar();
+        if (!jogoId) return;
+        this.carregarApoio();
+        this.loadData();
+      });
+  }
+
+  /**
+   * Várias telas ligam o p-dialog a um `drawerVisible` próprio. Declarar o signal
+   * aqui exigiria `override` em todas elas (noImplicitOverride).
+   */
+  private fecharGaveta(): void {
+    const tela = this as unknown as { drawerVisible?: WritableSignal<boolean> };
+    tela.drawerVisible?.set(false);
+  }
+
+  /**
    * Carrega lista de itens
-   * Loading e erros são gerenciados por interceptors globais
+   * O toast do erro vem do interceptor global; aqui só se registra a falha
    */
   loadData(): void {
-    this.service.loadItems()
+    this.cargaAtual?.unsubscribe();
+    this.estadoCarga.iniciou();
+    this.cargaAtual = this.service.loadItems()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (items) => {
           this.items.set(items);
-        }
-        // Não precisa error handler - ErrorInterceptor cuida
+          this.estadoCarga.terminou();
+        },
+        error: () => {
+          this.estadoCarga.falhou(() => this.loadData());
+        },
       });
   }
 
@@ -109,6 +182,7 @@ export abstract class BaseConfigComponent<
     if (item?.id) {
       this.editMode.set(true);
       this.currentEditId.set(item.id);
+      this.resetForm();
       this.form.patchValue(item);
     } else {
       this.editMode.set(false);
@@ -145,7 +219,7 @@ export abstract class BaseConfigComponent<
     operation$.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          const action = this.editMode() ? 'atualizado' : 'criado';
+          const action = this.participio(this.editMode() ? 'atualizad' : 'criad');
           this.toastService.success(
             `${this.getEntityName()} ${action} com sucesso`,
             'Sucesso'
@@ -179,7 +253,7 @@ export abstract class BaseConfigComponent<
       .subscribe({
         next: () => {
           this.toastService.success(
-            `${this.getEntityName()} excluído com sucesso`,
+            `${this.getEntityName()} ${this.participio('excluíd')} com sucesso`,
             'Sucesso'
           );
           this.loadData();
@@ -188,11 +262,19 @@ export abstract class BaseConfigComponent<
       });
   }
 
+  /** Concorda com o gênero do nome: "Classe excluída", "Nível excluído" */
+  private participio(radical: string): string {
+    const [nucleo] = this.getEntityName().split(' ');
+    const feminino = /(a|ade|agem|ção|são|dão)$/.test(nucleo) || ['Classe', 'Índole'].includes(nucleo);
+    return radical + (feminino ? 'a' : 'o');
+  }
+
   /**
    * Reseta formulário
    */
   resetForm(): void {
-    this.form.reset();
+    // reset() sem valor leva tudo a null e apaga os padrões do formulário
+    this.form.reset(this.buildForm().getRawValue());
     this.form.markAsUntouched();
     this.form.markAsPristine();
   }
