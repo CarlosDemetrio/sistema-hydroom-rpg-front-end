@@ -629,6 +629,15 @@ describe('BaseConfigTableComponent — correções', () => {
     });
   });
 
+  it('lista filtrada pela tela e vazia não diz que nada foi cadastrado', async () => {
+    const { fixture, comp } = await renderTabela({ items: [] });
+    setSignalInput(comp, 'filtrado', true);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Ajuste ou limpe a busca e os filtros');
+    expect(fixture.nativeElement.textContent).not.toContain('Nenhum registro cadastrado');
+  });
+
   it('falha só nos dados de apoio mantém a lista, com aviso e "Tentar novamente"', async () => {
     const { fixture } = await renderTabela();
     const repetir = vi.fn();

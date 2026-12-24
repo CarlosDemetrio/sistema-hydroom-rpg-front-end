@@ -217,6 +217,9 @@ export interface ConfigTableColumn {
       </div>
     </div>
 
+    <!-- Filtros próprios da tela, entre o título e a lista -->
+    <ng-content select="[filtros]" />
+
     <!-- No computador o aviso está na alça de arraste, que o celular não tem -->
     @if (canReorder() && searchTerm()) {
       <p class="aviso-reordenar md:hidden text-color-secondary text-sm mt-0 mb-2" role="status">
@@ -424,10 +427,10 @@ export interface ConfigTableColumn {
             <td [attr.colspan]="emptyColspan()" class="p-0">
               <div class="rpg-empty-state">
                 <i class="pi pi-inbox rpg-empty-state__icon"></i>
-                @if (searchTerm()) {
+                @if (searchTerm() || filtrado()) {
                   <p class="rpg-empty-state__title">Nenhum resultado para a busca</p>
                   <p class="rpg-empty-state__subtitle">
-                    Ajuste ou limpe a busca para ver os registros.
+                    Ajuste ou limpe a busca{{ filtrado() ? ' e os filtros' : '' }} para ver os registros.
                   </p>
                 } @else {
                   <p class="rpg-empty-state__title">Nenhum registro cadastrado em {{ titulo() }}</p>
@@ -478,6 +481,9 @@ export class BaseConfigTableComponent {
 
   /** Definição das colunas dinâmicas */
   columns: InputSignal<ConfigTableColumn[]> = input.required<ConfigTableColumn[]>();
+
+  /** A tela filtrou a lista por conta própria: vazio não é "nada cadastrado" */
+  filtrado: InputSignal<boolean> = input<boolean>(false);
 
   /** Habilita drag-and-drop para reordenação de linhas */
   canReorder: InputSignal<boolean> = input<boolean>(false);
