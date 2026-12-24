@@ -123,7 +123,7 @@ let aberta: AjudaComponent | null = null;
             <p class="font-semibold mt-0 mb-2">{{ tituloFinal() }}</p>
             <p class="m-0">{{ texto() }}</p>
             @if (exemplo(); as ex) {
-              <p class="ajuda-exemplo">{{ ex }}</p>
+              <p class="ajuda-exemplo">Ex.: {{ ex }}</p>
             }
           </div>
         </ng-template>
@@ -157,7 +157,7 @@ let aberta: AjudaComponent | null = null;
           >
             <p class="m-0">{{ texto() }}</p>
             @if (exemplo(); as ex) {
-              <p class="ajuda-exemplo">{{ ex }}</p>
+              <p class="ajuda-exemplo">Ex.: {{ ex }}</p>
             }
           </div>
         </ng-template>

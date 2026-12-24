@@ -27,10 +27,10 @@ function tela(celular: boolean): void {
 async function montar(valores: Record<string, unknown> = {}, celular = false) {
   tela(celular);
   const resultado = await render(AjudaComponent, { detectChangesOnRender: false });
-  setInput(resultado.fixture.componentInstance, 'chave', 'config.atributo.formulaImpeto');
+  setInput(resultado.fixture.componentInstance, 'chave', 'criacao.atributos');
   setInput(resultado.fixture.componentInstance, 'valores', valores);
   resultado.fixture.detectChanges();
-  const gatilho = screen.getByRole('button', { name: 'Ajuda: Fórmula de Ímpeto' });
+  const gatilho = screen.getByRole('button', { name: 'Ajuda: Atributos' });
   const abrir = async () => {
     fireEvent.click(gatilho);
     resultado.fixture.detectChanges();
@@ -70,8 +70,8 @@ describe('AjudaComponent', () => {
 
     await abrir();
 
-    expect(conteudo()!.textContent).toContain('Calcula o Ímpeto');
-    expect(screen.getByText('Fórmula de Ímpeto')).toBeTruthy();
+    expect(conteudo()!.textContent).toContain('Distribua os pontos');
+    expect(screen.getByText('Atributos')).toBeTruthy();
     expect(gatilho.getAttribute('aria-expanded')).toBe('true');
     await waitFor(() => expect(document.activeElement).toBe(conteudo()));
   });
@@ -121,7 +121,7 @@ describe('AjudaComponent', () => {
     );
     await waitFor(() => expect(screen.getByLabelText('campo')).toBeTruthy());
     const ajuda = TestBed.createComponent(AjudaComponent);
-    setInput(ajuda.componentInstance, 'chave', 'config.atributo.formulaImpeto');
+    setInput(ajuda.componentInstance, 'chave', 'criacao.atributos');
     ajuda.detectChanges();
 
     fireEvent.click(ajuda.nativeElement.querySelector('button'));
@@ -155,20 +155,33 @@ describe('AjudaComponent', () => {
   });
 
   it('não mostra o exemplo quando falta um valor', async () => {
-    const { abrir } = await montar();
+    const { fixture } = await montar();
+    setInput(fixture.componentInstance, 'chave', 'ficha.nivel');
+    fixture.detectChanges();
+    const gatilho = screen.getByRole('button', { name: 'Ajuda: Nível e XP' });
 
-    await abrir();
+    fireEvent.click(gatilho);
+    fixture.detectChanges();
+    await waitFor(() => expect(conteudo()).toBeTruthy());
 
     expect(document.querySelector('.ajuda-exemplo')).toBeNull();
     expect(document.body.textContent).not.toMatch(/[{}]|undefined|null/);
   });
 
-  it('mostra o exemplo com o nome que o jogo usa', async () => {
-    const { abrir } = await montar({ atributo: 'Constituição' });
+  it('mostra o exemplo com o nome que o jogo usa, inclusive o valor 0', async () => {
+    const { fixture } = await montar({ atributoVida: 'Constituição', xp: 0, xpProximo: 1000 });
+    setInput(fixture.componentInstance, 'chave', 'ficha.vida');
+    fixture.detectChanges();
 
-    await abrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Ajuda: De onde vem a vida' }));
+    fixture.detectChanges();
+    await waitFor(() => expect(conteudo()).toBeTruthy());
 
-    expect(document.querySelector('.ajuda-exemplo')!.textContent).toContain('Constituição 10');
+    expect(conteudo()!.textContent).toContain('Soma Constituição, o nível');
+    expect(document.querySelector('.ajuda-exemplo')!.textContent).toContain('Ex.: 18 + 5');
+    setInput(fixture.componentInstance, 'chave', 'ficha.nivel');
+    fixture.detectChanges();
+    expect(document.querySelector('.ajuda-exemplo')!.textContent).toContain('você tem 0 XP');
   });
 
   it('não envia o formulário nem deixa o toque subir', async () => {

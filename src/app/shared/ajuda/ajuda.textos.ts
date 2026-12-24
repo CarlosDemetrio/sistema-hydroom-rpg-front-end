@@ -1,3 +1,6 @@
+// Textos de docs/tracking/revisao-geral-2026-12/achados/AJUDA.md.
+// {nome} é trocado pelo valor do jogo; {nome|reserva} usa a reserva se o valor não vier.
+
 export interface AjudaTexto {
   titulo: string;
   texto: string;
@@ -7,10 +10,570 @@ export interface AjudaTexto {
 export type AjudaValores = Record<string, string | number | null | undefined>;
 
 export const AJUDA = {
+  'config.atributo.tela': {
+    titulo: 'Atributos',
+    texto: 'São as características base de cada personagem, como força ou agilidade. Os bônus e outros cálculos partem deles.',
+    exemplo: 'com Força 15 e Agilidade 12, um bônus "(FOR + AGI) / 3" vale 9.',
+  },
+  'config.tipoAptidao.tela': {
+    titulo: 'Tipos de aptidão',
+    texto: 'São os grupos que organizam as aptidões na ficha. Cadastre os tipos antes das aptidões.',
+    exemplo: '"Físicas" com 12 aptidões e "Mentais" com outras 12.',
+  },
+  'config.aptidao.tela': {
+    titulo: 'Aptidões',
+    texto: 'São as perícias usadas em testes específicos, como escalar ou mentir. Elas recebem pontos próprios, separados dos pontos de atributo.',
+    exemplo: 'o jogador põe 2 pontos em Furtividade e o total dela sobe 2.',
+  },
+  'config.bonus.tela': {
+    titulo: 'Bônus',
+    texto: 'São valores que o sistema calcula sozinho a partir dos atributos, para somar nas jogadas. O jogador não distribui pontos neles.',
+    exemplo: '"(FOR + AGI) / 3" com 15 e 12 dá 9.',
+  },
+  'config.membro.tela': {
+    titulo: 'Membros do corpo',
+    texto: 'Permitem anotar o dano em uma parte específica. Cada parte aguenta uma porcentagem da vida total.',
+    exemplo: 'vida 40 e braço com 25% dão 10 ao braço.',
+  },
+  'config.genero.tela': {
+    titulo: 'Gêneros',
+    texto: 'São as opções que aparecem na criação do personagem. Sem nenhuma, a ficha não pode ser concluída.',
+    exemplo: '3 opções cadastradas aparecem como 3 itens na lista.',
+  },
+  'config.indole.tela': {
+    titulo: 'Índoles',
+    texto: 'É a inclinação moral do personagem, entre o bem e o mal. Serve para guiar a interpretação.',
+    exemplo: '3 opções: Bom, Mau e Neutro.',
+  },
+  'config.presenca.tela': {
+    titulo: 'Presenças',
+    texto: 'É o jeito como o personagem lida com regras e ordem. Serve para guiar a interpretação.',
+    exemplo: '4 opções: Bom, Leal, Caótico e Neutro.',
+  },
+  'config.classe.tela': {
+    titulo: 'Classes',
+    texto: 'É o papel do personagem, como guerreiro ou mago. A classe pode dar bônus, pontos, vantagens e itens iniciais.',
+    exemplo: 'uma classe com +1 por nível em um bônus dá +5 no nível 5.',
+  },
+  'config.raca.tela': {
+    titulo: 'Raças',
+    texto: 'É o povo do personagem. A raça pode somar ou tirar atributos e limitar as classes.',
+    exemplo: '+2 em Agilidade e −1 em Vigor transformam 5 e 5 em 7 e 4.',
+  },
+  'config.nivel.tela': {
+    titulo: 'Níveis',
+    texto: 'É a tabela de progressão: quanto XP pede cada nível e o que o personagem ganha. O sistema sobe o nível sozinho quando o XP chega.',
+    exemplo: 'se o nível 2 pede 3000 XP, quem tem 3500 está no nível 2.',
+  },
+  'config.pontosVantagem.tela': {
+    titulo: 'Pontos de vantagem',
+    texto: 'Define quantos pontos para comprar vantagens o personagem ganha em cada nível. Os pontos se acumulam.',
+    exemplo: '6 no nível 1 e 3 no nível 5 somam 9 no nível 5.',
+  },
+  'config.categoriaVantagem.tela': {
+    titulo: 'Categorias de vantagem',
+    texto: 'Agrupam as vantagens para facilitar a busca. Não mudam nenhum cálculo.',
+    exemplo: '64 vantagens em 8 categorias, como "Ação" e "Reação".',
+  },
+  'config.vantagem.tela': {
+    titulo: 'Vantagens',
+    texto: 'São poderes e talentos comprados com pontos de vantagem. Depois de comprada, o jogador não desfaz.',
+    exemplo: 'uma vantagem de 4 pontos deixa 2 para quem tinha 6.',
+  },
+  'config.prospeccao.tela': {
+    titulo: 'Dados de prospecção',
+    texto: 'São dados extras e raros que você entrega ao jogador para uma jogada importante. Cadastre aqui os tipos; a entrega é feita na ficha.',
+    exemplo: 'um d6 soma de 1 a 6 na jogada.',
+  },
+  'config.habilidade.tela': {
+    titulo: 'Habilidades',
+    texto: 'É o catálogo de habilidades do jogo para consulta. Só o Mestre edita, e o jogador lê.',
+    exemplo: '"Golpe giratório", dano "2d6".',
+  },
+  'config.raridade.tela': {
+    titulo: 'Raridades',
+    texto: 'Classificam os itens e decidem quais o jogador pode pegar sozinho. Cadastre antes dos itens.',
+    exemplo: '"Comum" liberada para o jogador e "Lendário" só para o Mestre.',
+  },
+  'config.tipoItem.tela': {
+    titulo: 'Tipos de item',
+    texto: 'Organizam os itens em armas, armaduras, acessórios e outros grupos. Cadastre antes dos itens.',
+    exemplo: '"Espada longa" na categoria Arma.',
+  },
+  'config.item.tela': {
+    titulo: 'Itens',
+    texto: 'É o catálogo que alimenta a mochila dos personagens. Um item equipado pode somar em valores da ficha.',
+    exemplo: 'um anel de +1 em Força leva Força de 10 para 11.',
+  },
+  'config.npcDificuldade.tela': {
+    titulo: 'Dificuldades de NPC',
+    texto: 'São modelos prontos de atributos para criar NPCs depressa. Ao escolher um, os valores são preenchidos e você ainda pode mudar.',
+    exemplo: '"Médio" preenche 5 em Força e 5 em Vigor.',
+  },
+  'config.ordemExibicao': {
+    titulo: 'Ordem de exibição',
+    texto: 'Define a posição na lista e na ficha. Números menores aparecem primeiro.',
+    exemplo: '1 aparece antes de 2.',
+  },
+  'config.sigla': {
+    titulo: 'Sigla',
+    texto: 'É o apelido curto que você usa dentro das fórmulas. Não pode repetir no mesmo jogo, nem entre tipos diferentes.',
+    exemplo: 'com "FOR" para Força, "FOR / 2" vale 6 quando Força é 12.',
+  },
   'config.atributo.formulaImpeto': {
-    titulo: 'Fórmula de Ímpeto',
-    texto: 'Calcula o Ímpeto a partir do total do atributo.',
-    exemplo: '{atributo} 10 com a fórmula total / 2 dá Ímpeto 5.',
+    titulo: 'Fórmula de ímpeto',
+    texto: 'Transforma o total do atributo em um efeito prático. Use a palavra "total".',
+    exemplo: '"total * 3" com total 15 dá 45.',
+  },
+  'config.atributo.unidadeImpeto': {
+    titulo: 'Unidade do ímpeto',
+    texto: 'Diz o que o número do ímpeto representa. Aparece ao lado do valor na ficha.',
+    exemplo: '45 com a unidade "kg" vira "45 kg".',
+  },
+  'config.atributo.faixa': {
+    titulo: 'Mínimo e máximo',
+    texto: 'São os limites deste atributo. O nível do personagem pode impor um teto menor.',
+    exemplo: 'máximo 120 e teto de 10 no nível 1: valem 10.',
+  },
+  'config.bonus.formulaBase': {
+    titulo: 'Fórmula do bônus',
+    texto: 'Calcula o bônus usando as siglas dos atributos do jogo. O resultado é arredondado para o número inteiro mais próximo.',
+    exemplo: '"(FOR + AGI) / 3" com 15 e 13 dá 9.',
+  },
+  'config.membro.porcentagem': {
+    titulo: 'Porcentagem da vida',
+    texto: 'É quanto da vida total este membro aguenta, arredondado para baixo.',
+    exemplo: 'vida 35 e 25% dão 8.',
+  },
+  'config.classe.bonus': {
+    titulo: 'Bônus da classe',
+    texto: 'O valor é multiplicado pelo nível do personagem.',
+    exemplo: '0,5 por nível dá +3 no nível 6.',
+  },
+  'config.classe.aptidoes': {
+    titulo: 'Aptidões da classe',
+    texto: 'Soma um valor fixo nas aptidões escolhidas. Não cresce com o nível.',
+    exemplo: '+2 em Furtividade: total 1 vira 3.',
+  },
+  'config.classe.pontos': {
+    titulo: 'Pontos extras por nível',
+    texto: 'São pontos de atributo ou de vantagem além dos da tabela de níveis. Aptidão não entra.',
+    exemplo: '+1 de vantagem no nível 1 transforma 6 em 7.',
+  },
+  'config.raca.pontos': {
+    titulo: 'Pontos extras por nível',
+    texto: 'São pontos de atributo ou de vantagem além dos da tabela de níveis. Aptidão não entra.',
+    exemplo: '+1 de vantagem no nível 1 transforma 6 em 7.',
+  },
+  'config.classe.vantagens': {
+    titulo: 'Vantagens iniciais',
+    texto: 'O personagem recebe estas vantagens sem gastar pontos.',
+    exemplo: 'uma vantagem inicial e 6 pontos: os 6 continuam livres.',
+  },
+  'config.raca.vantagens': {
+    titulo: 'Vantagens iniciais',
+    texto: 'O personagem recebe estas vantagens sem gastar pontos.',
+    exemplo: 'uma vantagem inicial e 6 pontos: os 6 continuam livres.',
+  },
+  'config.classe.equipamento': {
+    titulo: 'Equipamento inicial',
+    texto: 'São os itens que a classe entrega. Itens no mesmo grupo de escolha são alternativas.',
+    exemplo: 'grupo 1 com espada ou arco: o personagem leva 1.',
+  },
+  'config.raca.bonusAtributo': {
+    titulo: 'Bônus da raça',
+    texto: 'Soma no atributo sem gastar pontos. Valor negativo tira.',
+    exemplo: '−2 em um atributo 5 deixa 3.',
+  },
+  'config.raca.classesPermitidas': {
+    titulo: 'Classes permitidas',
+    texto: 'Se você marcar classes, a raça só pode usar essas. Sem nenhuma marcada, vale qualquer uma.',
+    exemplo: 'marcar 3 de 12 deixa 3 na lista do jogador.',
+  },
+  'config.nivel.numero': {
+    titulo: 'Nível',
+    texto: 'É o degrau da progressão. Deixe a sequência sem buracos.',
+    exemplo: '0, 1, 2, 3.',
+  },
+  'config.nivel.xp': {
+    titulo: 'XP necessária',
+    texto: 'É o total acumulado para chegar ao nível, não o que falta desde o anterior.',
+    exemplo: 'nível 1 com 1000 e nível 2 com 3000: são 2000 entre eles.',
+  },
+  'config.nivel.pontosAtributo': {
+    titulo: 'Pontos de atributo',
+    texto: 'Quantos pontos este nível dá para distribuir nos atributos.',
+    exemplo: '3 pontos podem virar +2 em Força e +1 em Agilidade.',
+  },
+  'config.nivel.pontosAptidao': {
+    titulo: 'Pontos de aptidão',
+    texto: 'Quantos pontos este nível dá para as aptidões. Só a tabela de níveis dá esses pontos.',
+    exemplo: '3 pontos permitem +3 em uma aptidão.',
+  },
+  'config.nivel.limitador': {
+    titulo: 'Limitador de atributo',
+    texto: 'É o teto de cada atributo neste nível, contando os pontos distribuídos. Raça, vantagem e item ficam fora da conta.',
+    exemplo: 'teto 10 com 9 distribuídos permite só mais 1.',
+  },
+  'config.nivel.renascimento': {
+    titulo: 'Permite renascimento',
+    texto: 'Marca os níveis em que o personagem pode renascer, um recurso de fim de jornada. O glossário usa do nível 31 em diante.',
+    exemplo: 'marcado só no 31 ao 35.',
+  },
+  'config.pontosVantagem.pontos': {
+    titulo: 'Pontos ganhos',
+    texto: 'Quantos pontos de vantagem o personagem recebe ao chegar neste nível. Zero é válido.',
+    exemplo: '3 no nível 5.',
+  },
+  'config.vantagem.nivelMaximo': {
+    titulo: 'Nível máximo',
+    texto: 'Quantas vezes a mesma vantagem pode ser melhorada.',
+    exemplo: 'máximo 5 permite ir do 1 ao 5.',
+  },
+  'config.vantagem.formulaCusto': {
+    titulo: 'Fórmula de custo',
+    texto: 'Calcula quantos pontos custa ter a vantagem naquele nível. "nivel_vantagem" é o nível dela.',
+    exemplo: '"nivel_vantagem * 2" custa 4 no nível 2.',
+  },
+  'config.vantagem.custoBase': {
+    titulo: 'Custo base',
+    texto: 'Um número fixo que a fórmula de custo pode usar como "custo_base".',
+    exemplo: 'custo base 4 e "custo_base * 2" dão 8.',
+  },
+  'config.vantagem.efeitos': {
+    titulo: 'Efeitos',
+    texto: 'É o que a vantagem muda na ficha. Cada efeito pode ter um valor fixo, um valor por nível, ou os dois.',
+    exemplo: 'fixo 1 e 2 por nível dão +7 no nível 3.',
+  },
+  'config.vantagem.tipoEfeito': {
+    titulo: 'Tipo do efeito',
+    texto: 'Escolhe o que muda: atributo, aptidão, bônus, vida, essência, um membro ou o dado.',
+    exemplo: '"vida" com 5 por nível dá +10 no nível 2.',
+  },
+  'config.vantagem.dadoUp': {
+    titulo: 'Evolução de dado',
+    texto: 'A cada nível da vantagem, o dado sobe um degrau na lista de dados do jogo.',
+    exemplo: 'com d3, d4, d6 cadastrados, o nível 3 usa d6.',
+  },
+  'config.vantagem.formulaCustomizada': {
+    titulo: 'Fórmula própria',
+    texto: 'Com fórmula e alvo, o valor é calculado e somado. Sem um dos dois, é só descrição e não altera a ficha.',
+    exemplo: '"nivel * 2" num bônus soma 4 no nível 2.',
+  },
+  'config.vantagem.preRequisitos': {
+    titulo: 'Pré-requisitos',
+    texto: 'O que o personagem precisa ter para comprar. Itens do mesmo tipo: basta um; tipos diferentes: precisa de todos.',
+    exemplo: 'Força 5 e nível 3 pede os dois.',
+  },
+  'config.vantagem.quemPode': {
+    titulo: 'Quem pode ter',
+    texto: 'Limita a vantagem a raças, classes ou às duas juntas. Sem marcar, todos podem.',
+    exemplo: '1 raça e 1 classe marcadas: precisa ser as 2.',
+  },
+  'config.vantagem.insolitus': {
+    titulo: 'Insólitus',
+    texto: 'É um traço especial que só o Mestre concede, sem custo de pontos. O Mestre também pode tirar.',
+    exemplo: '"Visão no escuro" concedida com 0 ponto.',
+  },
+  'config.prospeccao.faces': {
+    titulo: 'Número de faces',
+    texto: 'É o maior resultado do dado. A lista, do menor para o maior, também serve à evolução de dado.',
+    exemplo: '6 faces é um d6.',
+  },
+  'config.raridade.jogadorPode': {
+    titulo: 'Jogador pode adicionar',
+    texto: 'Ligado, o jogador põe itens desta raridade na própria mochila. Desligado, só o Mestre.',
+    exemplo: '2 de 5 raridades liberadas.',
+  },
+  'config.raridade.faixas': {
+    titulo: 'Faixas de bônus',
+    texto: 'Indicam quanto um item desta raridade costuma dar.',
+    exemplo: 'atributo de 1 a 2.',
+  },
+  'config.tipoItem.duasMaos': {
+    titulo: 'Requer duas mãos',
+    texto: 'Marca armas que ocupam as duas mãos.',
+    exemplo: 'arco longo marcado, adaga não.',
+  },
+  'config.item.peso': {
+    titulo: 'Peso',
+    texto: 'Conta na carga do personagem, multiplicado pela quantidade.',
+    exemplo: '3 unidades de 2 kg pesam 6 kg.',
+  },
+  'config.item.durabilidade': {
+    titulo: 'Durabilidade',
+    texto: 'Quanto o item aguenta antes de quebrar; vazio é indestrutível. Item quebrado não dá bônus.',
+    exemplo: 'com 0 de 10, o +1 deixa de somar.',
+  },
+  'config.item.nivelMinimo': {
+    titulo: 'Nível mínimo',
+    texto: 'Nível pedido para usar o item.',
+    exemplo: 'mínimo 5 e personagem no 3 não atende.',
+  },
+  'config.item.efeitos': {
+    titulo: 'Efeitos do item',
+    texto: 'Só valem com o item equipado e inteiro.',
+    exemplo: '+2 em um bônus 9 mostra 11.',
+  },
+  'npc.dificuldade': {
+    titulo: 'Dificuldade',
+    texto: 'Preenche os atributos com um modelo pronto. Você pode mudar cada valor antes de criar.',
+    exemplo: '"Médio" preenche 5 em Força.',
+  },
+  'config.npcDificuldade.foco': {
+    titulo: 'Foco',
+    texto: 'Diz se o modelo é mais físico ou mágico, para achar mais rápido.',
+    exemplo: '2 modelos "Médio", um de cada foco.',
+  },
+  'npc.visivel': {
+    titulo: 'Visível para os jogadores',
+    texto: 'Desligado, só você vê os detalhes. Ligado, os jogadores veem o resumo do NPC.',
+    exemplo: 'revelar 1 vilão sem mostrar os outros 5.',
+  },
+  'ficha.visibilidade': {
+    titulo: 'Quem vê este NPC',
+    texto: 'Escolha quais jogadores podem ver os valores dele.',
+    exemplo: '2 de 4 jogadores marcados.',
+  },
+  'config.regras.tela': {
+    titulo: 'Regras do jogo',
+    texto: 'Define como o seu jogo calcula vida, essência, carga e custo de vantagem. Já vem preenchida; só mude se quiser.',
+    exemplo: 'trocar o atributo da vida muda a vida de todas as fichas.',
+  },
+  'config.regras.atributoVida': {
+    titulo: 'Atributo da vida',
+    texto: 'O total dele entra na vida de cada personagem.',
+    exemplo: '{atributoVida|o atributo} 18 no nível 5 dá 23 de vida, sem outros bônus.',
+  },
+  'config.regras.atributoEssencia': {
+    titulo: 'Atributo da essência',
+    texto: 'Entra na essência junto com o atributo da vida.',
+    exemplo: '(10 + 12) / 2 = 11, mais o nível.',
+  },
+  'config.regras.carga': {
+    titulo: 'Carga',
+    texto: 'O limite de peso é o total do atributo vezes o multiplicador.',
+    exemplo: '15 vezes 3 dá 45 kg.',
+  },
+  'config.regras.modoCusto': {
+    titulo: 'Custo de vantagem',
+    texto: '"Total": a fórmula dá o custo de chegar ao nível. "Por nível": cada nível é pago à parte e somado.',
+    exemplo: '"nivel * 2" até o nível 3 custa 6 no total, ou 12 por nível.',
+  },
+  'config.regras.danoMembro': {
+    titulo: 'Usar dano por membro',
+    texto: 'Ligado, dá para anotar dano em cada parte do corpo. Desligado, só existe a vida total e nada é apagado.',
+    exemplo: 'religar traz os 7 membros de volta.',
+  },
+  'config.regras.danoAfetaVida': {
+    titulo: 'Dano no membro tira da vida',
+    texto: 'Ligado, o mesmo dano sai do membro e da vida total.',
+    exemplo: '5 no braço tiram 5 do braço e 5 da vida.',
+  },
+  'formula.ajuda': {
+    titulo: 'Fórmulas',
+    texto: 'São contas com números, siglas e + − * /.',
+    exemplo: '"total / 3" com total 12 dá 4.',
+  },
+  'jogo.participantes': {
+    titulo: 'Participantes',
+    texto: 'Quem pede para entrar fica esperando sua aprovação. Banir impede novo pedido; remover, não.',
+    exemplo: '1 pedido pendente aparece no topo.',
+  },
+  'jogo.avisos': {
+    titulo: 'Avisos do jogo',
+    texto: 'Mostram o que falta ou não bate na configuração. "Resolver" leva à tela certa.',
+    exemplo: '2 itens impedem criar fichas.',
+  },
+  'painel.xp': {
+    titulo: 'Experiência',
+    texto: 'O XP soma ao que o personagem já tem e o nível sobe sozinho. Os pontos novos ficam esperando o jogador distribuir.',
+    exemplo: '2500 + 500 = 3000 XP.',
+  },
+  'painel.dano': {
+    titulo: 'Dano e cura',
+    texto: 'Altera a vida ou a essência atual, sem abrir a ficha.',
+    exemplo: '14 de vida com 5 de dano fica 9.',
+  },
+  'jogador.jogos': {
+    titulo: 'Entrar em um jogo',
+    texto: 'Peça para entrar e aguarde o Mestre aprovar. Depois de aprovado, você cria o personagem.',
+    exemplo: '1 pedido, 1 aprovação.',
+  },
+  'criacao.quemE': {
+    titulo: 'Quem é',
+    texto: 'Escolha nome, raça, classe e o jeito do personagem. Raça e classe mudam os valores, e abaixo de cada uma aparece o que ela dá.',
+    exemplo: 'uma raça com +1 em Força leva 3 para 4.',
+  },
+  'criacao.atributos': {
+    titulo: 'Atributos',
+    texto: 'Distribua os pontos entre as características. Cada uma tem um teto pelo nível.',
+    exemplo: 'com 10 pontos e teto {teto|10}, dá para pôr 6 em uma e 4 em outra.',
+  },
+  'criacao.aptidoes': {
+    titulo: 'Aptidões',
+    texto: 'São as perícias para testes específicos. Têm pontos próprios, separados dos atributos.',
+    exemplo: '3 pontos: 2 em Furtividade e 1 em Atletismo.',
+  },
+  'criacao.vantagens': {
+    titulo: 'Vantagens',
+    texto: 'Compre poderes com os pontos de vantagem. O que sobrar fica guardado, e só o Mestre desfaz uma compra.',
+    exemplo: 'com 6 pontos, uma de 4 deixa 2.',
+  },
+  'criacao.revisao': {
+    titulo: 'Revisão',
+    texto: 'Confira tudo antes de concluir. O personagem sai do rascunho e fica pronto para jogar.',
+    exemplo: '2 pontos sobrando não impedem concluir.',
+  },
+  'criacao.saldo': {
+    titulo: 'Seus pontos',
+    texto: 'É o que ainda dá para distribuir. Eles vêm do nível e, em atributos, também da raça e da classe.',
+    exemplo: '10 pontos, 4 usados, restam 6.',
+  },
+  'criacao.npc': {
+    titulo: 'NPC',
+    texto: 'É um personagem do Mestre, sem jogador. Não trava por pontos nem por teto.',
+    exemplo: 'um chefe pode ter 80 pontos no nível 1.',
+  },
+  'ficha.nivel': {
+    titulo: 'Nível e XP',
+    texto: 'O Mestre dá XP, e o nível sobe quando você alcança o valor da tabela do jogo.',
+    exemplo: 'você tem {xp|3500} XP; o próximo nível pede {xpProximo|6000}.',
+  },
+  'ficha.atributos': {
+    titulo: 'De onde vem o total',
+    texto: 'Soma os pontos da criação (base), os de nível e "outros" (raça, vantagens e itens).',
+    exemplo: '3 + 1 + 2 = 6.',
+  },
+  'ficha.impeto': {
+    titulo: 'Ímpeto',
+    texto: 'É o efeito prático do atributo, calculado do total pela fórmula do Mestre.',
+    exemplo: '"total * 3" com 15 dá 45.',
+  },
+  'ficha.bonus': {
+    titulo: 'De onde vem o bônus',
+    texto: 'Parte de uma fórmula com seus atributos e soma classe, vantagens, itens, glória e outros.',
+    exemplo: '9 + 1 + 2 = 12.',
+  },
+  'ficha.gloria': {
+    titulo: 'Glória',
+    texto: 'Bônus por feitos do personagem, anotado pelo Mestre.',
+    exemplo: '+2 por um feito marcante.',
+  },
+  'ficha.aptidoes': {
+    titulo: 'De onde vem a aptidão',
+    texto: 'Soma seus pontos (base), sorte, classe e outros (vantagens e itens).',
+    exemplo: '2 + 0 + 1 + 0 = 3.',
+  },
+  'ficha.sorte': {
+    titulo: 'Sorte',
+    texto: 'É um bônus de talento ou favor anotado na aptidão.',
+    exemplo: '+1 em Furtividade.',
+  },
+  'ficha.vida': {
+    titulo: 'De onde vem a vida',
+    texto: 'Soma {atributoVida|o atributo de vida}, o nível, vantagens, itens, renascimentos e outros.',
+    exemplo: '18 + 5 + 10 = 33.',
+  },
+  'ficha.essencia': {
+    titulo: 'Essência',
+    texto: 'É a energia para magias e poderes. Vem da média entre {atributoVida|o atributo da vida} e {atributoEssencia|o da essência}, arredondada para baixo, mais nível, vantagens, itens e outros.',
+    exemplo: '10 e 13 dão 11; no nível 2, total 13.',
+  },
+  'ficha.ameaca': {
+    titulo: 'Ameaça',
+    texto: 'Mostra o quanto o personagem representa de perigo. Soma nível, itens, títulos, renascimentos e outros.',
+    exemplo: '10 + 3 + 2 + 1 = 16.',
+  },
+  'ficha.pontos': {
+    titulo: 'Pontos a distribuir',
+    texto: 'Chegam quando você sobe de nível e ficam guardados até você usar.',
+    exemplo: '3 de atributo, 3 de aptidão e 2 de vantagem.',
+  },
+  'ficha.status': {
+    titulo: 'Rascunho',
+    texto: 'O personagem ainda não foi concluído. Toque em "Continuar" para terminar.',
+    exemplo: 'faltando 1 de 5 passos.',
+  },
+  'sessao.vida': {
+    titulo: 'Vida',
+    texto: 'Toque em −1 ou −5 quando levar dano e em +1 ou +5 ao se curar. O total vem de {atributoVida|um atributo}, do nível e de bônus.',
+    exemplo: '14 − 5 = 9.',
+  },
+  'sessao.essencia': {
+    titulo: 'Essência',
+    texto: 'Gaste ao usar magia ou poder. Em zero, não dá para usar mais.',
+    exemplo: '4 − 1 = 3.',
+  },
+  'sessao.membros': {
+    titulo: 'Membros do corpo',
+    texto: 'Toque na parte atingida para anotar o dano. Com dano igual ou maior que a vida dela, o membro fica perdido.',
+    exemplo: 'braço com 9 e 9 de dano: perdido.',
+  },
+  'sessao.prospeccao': {
+    titulo: 'Dados de prospecção',
+    texto: 'São dados extras e raros que o Mestre entrega. Ao usar um, some o resultado à jogada e o Mestre confirma.',
+    exemplo: 'você tem 2 d6; usando 1, sobra 1.',
+  },
+  'sessao.combate': {
+    titulo: 'Números de combate',
+    texto: 'São seus bônus e ímpetos, para somar nas jogadas.',
+    exemplo: 'bônus 6 com 12 no dado dá 18.',
+  },
+  'vantagens.saldo': {
+    titulo: 'Pontos de vantagem',
+    texto: 'Vêm dos níveis e, às vezes, da raça e da classe.',
+    exemplo: '9 ganhos, 4 gastos, restam 5.',
+  },
+  'vantagens.custo': {
+    titulo: 'Custo',
+    texto: 'Segue a fórmula que o Mestre definiu para esta vantagem. Ao subir, você paga a diferença.',
+    exemplo: 'nível 1 custou 2 e o 2 vale 4: paga 2.',
+  },
+  'vantagens.custoPorNivel': {
+    titulo: 'Custo',
+    texto: 'Cada nível é pago à parte, pela fórmula do Mestre.',
+    exemplo: 'se o nível 2 custa 4, você paga 4.',
+  },
+  'vantagens.origem': {
+    titulo: 'De onde veio',
+    texto: 'Comprada, dada pela classe ou raça, ou concedida pelo Mestre. As dadas não gastam pontos.',
+    exemplo: '1 da classe com custo 0.',
+  },
+  'vantagens.insolitus': {
+    titulo: 'Insólitus',
+    texto: 'São traços especiais que o Mestre concede sem custo. Só ele tira.',
+    exemplo: '1 traço, 0 pontos.',
+  },
+  'mochila.carga': {
+    titulo: 'Carga',
+    texto: 'É o peso que você leva contra o seu limite. O limite é {atributoCarga|o atributo de carga} vezes {multiplicador|um número do jogo}.',
+    exemplo: '15 vezes 3 dá 45 kg.',
+  },
+  'mochila.equipado': {
+    titulo: 'Equipados',
+    texto: 'Só itens equipados dão bônus.',
+    exemplo: 'espada guardada soma 0; equipada com +1 soma 1.',
+  },
+  'mochila.durabilidade': {
+    titulo: 'Durabilidade',
+    texto: 'Quanto o item ainda aguenta; em zero ele quebra e para de dar bônus. O Mestre ajusta.',
+    exemplo: '3 de 10.',
+  },
+  'mochila.raridade': {
+    titulo: 'Itens disponíveis',
+    texto: 'Algumas raridades só o Mestre entrega.',
+    exemplo: 'você pode pegar "Comum", não "Lendário".',
+  },
+  'diario.visibilidade': {
+    titulo: 'Quem vê',
+    texto: 'Define se a anotação é só sua ou também de outros.',
+    exemplo: '1 nota secreta e 1 compartilhada.',
+  },
+  'habilidades.tela': {
+    titulo: 'Habilidades',
+    texto: 'É o catálogo do jogo, para consultar na mesa. Só o Mestre edita.',
+    exemplo: '"Golpe giratório", dano "2d6".',
   },
 } as const satisfies Record<string, AjudaTexto>;
 
