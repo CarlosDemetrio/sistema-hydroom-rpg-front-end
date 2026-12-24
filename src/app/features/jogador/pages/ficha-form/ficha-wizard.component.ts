@@ -289,7 +289,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
         </p-stepper>
 
         <div class="grid m-0">
-          <div class="col-12 px-0" [class.lg:col-8]="passo() < 5" [class.lg:pr-3]="passo() < 5">
+          <div class="col-12 px-0" [class.lg:col-8]="passo() < 4" [class.lg:pr-3]="passo() < 4">
             @if (passo() === 1) {
               <app-step-identificacao
                 [jogoId]="jogoId()"
@@ -458,8 +458,8 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
             }
           </div>
 
-          <!-- A revisão já é o resumo -->
-          @if (!tela.celular() && passo() < 5) {
+          <!-- Os cartões de vantagem precisam da largura toda, e a revisão já é o resumo -->
+          @if (!tela.celular() && passo() < 4) {
             <aside class="hidden lg:block lg:col-4 px-0" aria-label="Resumo do personagem">
               <p-card class="resumo">
                 <app-resumo-ao-vivo
