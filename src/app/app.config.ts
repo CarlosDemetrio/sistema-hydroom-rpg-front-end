@@ -1,7 +1,7 @@
 import { ApplicationConfig, LOCALE_ID, inject, provideAppInitializer } from '@angular/core';
 import { registerLocaleData } from '@angular/common';
 import localePt from '@angular/common/locales/pt';
-import { provideRouter, withRouterConfig } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { providePrimeNG } from 'primeng/config';
 import { Translation } from 'primeng/api';
@@ -156,8 +156,7 @@ if (typeof document !== 'undefined') {
 export const appConfig: ApplicationConfig = {
   providers: [
     { provide: LOCALE_ID, useValue: 'pt-BR' },
-    // 'computed': quando uma guarda segura o "voltar", o histórico volta para onde estava
-    provideRouter(routes, withRouterConfig({ canceledNavigationResolution: 'computed' })),
+    provideRouter(routes),
     provideHttpClient(
       withInterceptors([
         loadingInterceptor,  // Loading automático
