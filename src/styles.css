@@ -944,6 +944,27 @@ app-indisponivel > div {
   margin-right: env(safe-area-inset-right);
 }
 
+/* No celular e no toque, o aviso fica abaixo do cabeçalho (66px) e do X do diálogo (80px) e
+   acima do rodapé do diálogo. !important vence o top inline do PrimeNG. */
+@media (max-width: 767px), (pointer: coarse) {
+  .p-toast {
+    top: calc(88px + env(safe-area-inset-top)) !important;
+    max-height: calc(100dvh - 88px - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
+
+  /* O toque no aviso contava como "mouse em cima" e parava o tempo dele. Agora ele passa para
+     a tela de baixo; só o X responde. */
+  .p-toast,
+  .p-toast-message {
+    pointer-events: none;
+  }
+
+  .p-toast .p-toast-close-button {
+    pointer-events: auto;
+  }
+}
+
 /* Gaveta: só o lado que encosta na borda da tela (embaixo, em cima e cheia: os dois) */
 .p-drawer:is(.p-drawer-left, .p-drawer-bottom, .p-drawer-top, .p-drawer-full)
   > :is(.p-drawer-header, .p-drawer-content, .p-drawer-footer) {
