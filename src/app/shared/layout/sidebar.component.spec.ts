@@ -4,26 +4,29 @@ import { render, screen, within } from '@testing-library/angular';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { SidebarComponent } from './sidebar.component';
+import { InstalarService } from '@core/services/instalar.service';
 import { AuthService } from '@services/auth.service';
 import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 
 describe('SidebarComponent — menu único por papel', () => {
-  async function abrir(op: { mestre: boolean; jogoId?: number | null; admin?: boolean; falha?: boolean }) {
+  async function abrir(op: { mestre: boolean; jogoId?: number | null; admin?: boolean; falha?: boolean; modo?: 'sistema' | 'iphone' | null }) {
+    const instalar = vi.fn();
     const mestre = signal(op.mestre);
     const jogoId = signal<number | null>(op.jogoId === undefined ? 7 : op.jogoId);
     const carregarPendentes = vi.fn(() => op.falha ? throwError(() => new Error('rede')) : of(3));
     const { fixture } = await render(SidebarComponent, {
       providers: [
         provideRouter([]),
+        { provide: InstalarService, useValue: { modo: signal(op.modo ?? null), instalar } },
         { provide: AuthService, useValue: { currentUser: signal({ tipoUsuario: op.admin ? 'ADMIN' : 'USUARIO' }) } },
         { provide: ContextService, useValue: { ehMestreAtivo: mestre } },
         { provide: CurrentGameService, useValue: { currentGameId: jogoId } },
         { provide: ParticipanteBusinessService, useValue: { carregarPendentes, totalPendentes: () => op.falha ? 0 : 3 } },
       ],
     });
-    return { fixture, mestre, jogoId, carregarPendentes };
+    return { fixture, mestre, jogoId, carregarPendentes, instalar };
   }
 
   // Só o menu: os links de crédito do "Sobre" ficam fora da navegação
@@ -74,6 +77,20 @@ describe('SidebarComponent — menu único por papel', () => {
     expect(screen.getByText('Sobre').tagName).toBe('SUMMARY');
     expect(screen.getByRole('link', { name: 'game-icons.net' }).getAttribute('href')).toBe('https://game-icons.net');
     expect(screen.getByRole('link', { name: 'CC BY 3.0' }).closest('nav')).toBeNull();
+  });
+
+  it('com como instalar, o menu tem o item fixo, que chama o serviço', async () => {
+    const { instalar } = await abrir({ mestre: false, modo: 'iphone' });
+
+    within(menu()).getByRole('button', { name: 'Instalar no celular' }).click();
+
+    expect(instalar).toHaveBeenCalledTimes(1);
+  });
+
+  it('sem como instalar, o menu não tem o item', async () => {
+    await abrir({ mestre: false });
+
+    expect(screen.queryByRole('button', { name: 'Instalar no celular' })).toBeNull();
   });
 
   it('Admin tem também a administração', async () => {

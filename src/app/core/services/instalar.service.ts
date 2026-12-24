@@ -37,15 +37,16 @@ function lerDispensa(): boolean {
 export class InstalarService {
   private readonly pedido = signal<PedidoDeInstalacao | null>(null);
   private readonly dispensado = signal(lerDispensa());
-  private readonly _instalado = signal(abertoInstalado());
+  private readonly jaInstalou = signal(false);
 
-  readonly instalado = this._instalado.asReadonly();
+  /** Aberto como aplicativo. Instalar pelo navegador não muda a aba em que se está. */
+  readonly instalado = signal(abertoInstalado()).asReadonly();
   /** Passo a passo do iPhone, que não tem janela de instalação. */
   readonly passosAbertos = signal(false);
 
   /** Como dá para instalar agora; `null` não mostra nada que não funcione. */
   readonly modo = computed<'sistema' | 'iphone' | null>(() => {
-    if (this._instalado()) return null;
+    if (this.instalado() || this.jaInstalou()) return null;
     if (this.pedido()) return 'sistema';
     return aparelho() === 'iphone' && iphoneQueInstala() ? 'iphone' : null;
   });
@@ -62,7 +63,7 @@ export class InstalarService {
     });
     window.addEventListener('appinstalled', () => {
       this.pedido.set(null);
-      this._instalado.set(true);
+      this.jaInstalou.set(true);
     });
   }
 

@@ -23,15 +23,29 @@ describe('VoltarInstaladoComponent', () => {
     return (fixture.nativeElement as HTMLElement).querySelector('button');
   }
 
-  it('instalado, numa tela de dentro, volta', async () => {
+  async function tocarCom(navigationId: number) {
     const botao = await abrirEm('/jogador/fichas/1', true);
-    const voltar = vi.spyOn(TestBed.inject(Location), 'back');
-    const navegar = vi.spyOn(TestBed.inject(Router), 'navigate');
+    const voltar = vi.spyOn(TestBed.inject(Location), 'back').mockImplementation(() => {});
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    history.replaceState({ navigationId }, '');
 
     botao!.click();
 
-    // Sem histórico nesta sessão, vai para o início em vez de sair do app
-    expect(voltar.mock.calls.length + navegar.mock.calls.length).toBe(1);
+    return { voltar, navegar };
+  }
+
+  it('instalado, com tela anterior no app, volta no histórico', async () => {
+    const { voltar, navegar } = await tocarCom(3);
+
+    expect(voltar).toHaveBeenCalledTimes(1);
+    expect(navegar).not.toHaveBeenCalled();
+  });
+
+  it('aberto direto numa tela de dentro, vai para o início em vez de sair do app', async () => {
+    const { voltar, navegar } = await tocarCom(1);
+
+    expect(navegar).toHaveBeenCalledWith(['/']);
+    expect(voltar).not.toHaveBeenCalled();
   });
 
   it.each(['/dashboard', '/jogador/fichas', '/mestre/npcs'])('some nas telas do menu (%s)', async (url) => {

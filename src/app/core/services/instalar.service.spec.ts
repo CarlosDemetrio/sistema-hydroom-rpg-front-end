@@ -103,6 +103,17 @@ describe('InstalarService', () => {
     expect(servico.modo()).toBeNull();
   });
 
+  it('depois de instalar pelo navegador o convite some, mas a aba continua sendo navegador', () => {
+    const servico = abrir(ANDROID);
+    oferecer();
+
+    window.dispatchEvent(new Event('appinstalled'));
+
+    expect(servico.modo()).toBeNull();
+    expect(servico.convidar()).toBe(false);
+    expect(servico.instalado()).toBe(false);
+  });
+
   it('no iPhone, instalar mostra o passo a passo', async () => {
     const servico = abrir(IPHONE);
 
