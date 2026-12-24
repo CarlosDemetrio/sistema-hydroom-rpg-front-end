@@ -924,7 +924,14 @@ html.app-dark {
 body {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
-  padding-bottom: env(safe-area-inset-bottom);
+  /* Abas e barra de ações são fixas: o fim da página reserva o espaço delas.
+     A altura das abas já inclui a área segura. */
+  padding-bottom: calc(max(env(safe-area-inset-bottom), var(--barra-abas-altura, 0px)) + var(--barra-acoes-altura, 0px));
+}
+
+/* Campo focado não para atrás das barras */
+html {
+  scroll-padding-bottom: calc(var(--barra-acoes-altura, 0px) + var(--barra-abas-altura, 0px));
 }
 
 /* Quem pede a altura da tela inteira desconta o recuo do body, senão cria rolagem */
@@ -933,7 +940,7 @@ app-main-layout > div,
 app-admin-layout > div,
 app-config-layout > div,
 app-indisponivel > div {
-  min-height: calc(100dvh - env(safe-area-inset-bottom)) !important;
+  min-height: calc(100dvh - max(env(safe-area-inset-bottom), var(--barra-abas-altura, 0px)) - var(--barra-acoes-altura, 0px)) !important;
 }
 
 /* Diálogos, gavetas e toast são fixos na tela: não herdam o recuo do body */
