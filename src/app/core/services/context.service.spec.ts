@@ -6,6 +6,8 @@ import { of, throwError } from 'rxjs';
 import { ContextService } from './context.service';
 import { AuthService, UserInfo } from '@services/auth.service';
 import { CurrentGameService } from './current-game.service';
+import { ToastService } from '@services/toast.service';
+import { JogosStore } from '@core/stores/jogos.store';
 import { JogoContextoApiService } from './api/jogo-contexto-api.service';
 
 // ============================================================
@@ -21,17 +23,6 @@ function criarAuthServiceMock(user: UserInfo | null = null) {
     isMestre: signal(false).asReadonly(),
     isJogador: signal(false).asReadonly(),
     getUserInfo: vi.fn().mockReturnValue(of(user)),
-  };
-}
-
-function criarCurrentGameServiceMock() {
-  return {
-    selectGame: vi.fn(),
-    clearGame: vi.fn(),
-    currentGameId: signal<number | null>(null).asReadonly(),
-    hasCurrentGame: signal(false).asReadonly(),
-    currentGame: signal(null).asReadonly(),
-    availableGames: signal([]).asReadonly(),
   };
 }
 
@@ -53,14 +44,14 @@ function criarJogoContextoApiMock() {
 // ============================================================
 
 const adminSemJogos: UserInfo = {
-  name: 'Admin User',
+  nome: 'Admin User',
   email: 'admin@test.com',
   tipoUsuario: 'ADMIN',
   jogos: [],
 };
 
 const adminComJogos: UserInfo = {
-  name: 'Admin User',
+  nome: 'Admin User',
   email: 'admin@test.com',
   tipoUsuario: 'ADMIN',
   jogos: [
@@ -70,9 +61,10 @@ const adminComJogos: UserInfo = {
 };
 
 const mestreEmDoisJogos: UserInfo = {
-  name: 'Mestre User',
+  nome: 'Mestre User',
   email: 'mestre@test.com',
-  tipoUsuario: 'MESTRE',
+  tipoUsuario: 'USUARIO',
+  role: 'MESTRE',
   jogos: [
     { jogoId: 10, jogoNome: 'Campanha A', roles: ['MESTRE'], statusParticipacao: 'APROVADO' },
     { jogoId: 20, jogoNome: 'Campanha B', roles: ['MESTRE'], statusParticipacao: 'APROVADO' },
@@ -80,20 +72,42 @@ const mestreEmDoisJogos: UserInfo = {
 };
 
 const jogadorEmUmJogo: UserInfo = {
-  name: 'Jogador User',
+  nome: 'Jogador User',
   email: 'jogador@test.com',
-  tipoUsuario: 'JOGADOR',
+  tipoUsuario: 'USUARIO',
+  role: 'JOGADOR',
   jogos: [
     { jogoId: 10, jogoNome: 'Campanha A', roles: ['JOGADOR'], statusParticipacao: 'APROVADO' },
   ],
 };
 
 const mestreEJogadorNoMesmoJogo: UserInfo = {
-  name: 'Dual Role User',
+  nome: 'Dual Role User',
   email: 'dual@test.com',
-  tipoUsuario: 'MESTRE',
+  tipoUsuario: 'USUARIO',
+  role: 'MESTRE',
   jogos: [
     { jogoId: 10, jogoNome: 'Campanha A', roles: ['MESTRE', 'JOGADOR'], statusParticipacao: 'APROVADO' },
+  ],
+};
+
+const jogadorPendente: UserInfo = {
+  ...jogadorEmUmJogo,
+  jogos: [
+    { jogoId: 10, jogoNome: 'Pendente', roles: ['JOGADOR'], statusParticipacao: 'PENDENTE' },
+    { jogoId: 11, jogoNome: 'Recusado', roles: ['JOGADOR'], statusParticipacao: 'REJEITADO' },
+    { jogoId: 12, jogoNome: 'Banido', roles: ['JOGADOR'], statusParticipacao: 'BANIDO' },
+  ],
+};
+
+const mestreEmUmJogadorEmOutro: UserInfo = {
+  nome: 'Misto',
+  email: 'misto@test.com',
+  tipoUsuario: 'USUARIO',
+  role: 'MESTRE',
+  jogos: [
+    { jogoId: 10, jogoNome: 'Campanha A', roles: ['MESTRE'], statusParticipacao: 'APROVADO' },
+    { jogoId: 20, jogoNome: 'Campanha B', roles: ['JOGADOR'], statusParticipacao: 'APROVADO' },
   ],
 };
 
@@ -104,36 +118,47 @@ const mestreEJogadorNoMesmoJogo: UserInfo = {
 describe('ContextService', () => {
   let service: ContextService;
   let authMock: ReturnType<typeof criarAuthServiceMock>;
-  let currentGameMock: ReturnType<typeof criarCurrentGameServiceMock>;
+  let jogoAtual: CurrentGameService;
   let routerMock: ReturnType<typeof criarRouterMock>;
   let jogoContextoApiMock: ReturnType<typeof criarJogoContextoApiMock>;
+  let toastMock: { error: ReturnType<typeof vi.fn> };
 
-  function configurarTestBed(user: UserInfo | null = null, contextKey: string | null = null) {
+  /** Usa o CurrentGameService de verdade: o que se prova aqui é que os dois não divergem. */
+  function configurarTestBed(
+    user: UserInfo | null = null,
+    salvo: { jogo?: number; papel?: string; modoAdmin?: boolean } = {},
+  ) {
     authMock = criarAuthServiceMock(user);
-    currentGameMock = criarCurrentGameServiceMock();
     routerMock = criarRouterMock();
     jogoContextoApiMock = criarJogoContextoApiMock();
+    toastMock = { error: vi.fn() };
 
     sessionStorage.clear();
-    if (contextKey !== null) {
-      sessionStorage.setItem('contextKey', contextKey);
-    }
+    localStorage.clear();
+    if (salvo.jogo) localStorage.setItem('currentGameId', String(salvo.jogo));
+    if (salvo.papel) sessionStorage.setItem('papelPreferido', salvo.papel);
+    if (salvo.modoAdmin !== undefined) sessionStorage.setItem('modoAdmin', String(salvo.modoAdmin));
 
     TestBed.configureTestingModule({
       providers: [
-        ContextService,
         { provide: AuthService, useValue: authMock },
-        { provide: CurrentGameService, useValue: currentGameMock },
         { provide: Router, useValue: routerMock },
+        { provide: ToastService, useValue: toastMock },
         { provide: JogoContextoApiService, useValue: jogoContextoApiMock },
       ],
     });
 
     service = TestBed.inject(ContextService);
+    jogoAtual = TestBed.inject(CurrentGameService);
+    TestBed.inject(JogosStore).setJogos((user?.jogos ?? []).map(j => ({
+      id: j.jogoId, nome: j.jogoNome, descricao: null, totalParticipantes: 1, ativo: true, meuRole: 'MESTRE',
+    })));
+    TestBed.tick();
   }
 
   afterEach(() => {
     sessionStorage.clear();
+    localStorage.clear();
     TestBed.resetTestingModule();
   });
 
@@ -201,6 +226,14 @@ describe('ContextService', () => {
       expect(opts[0].key).toBe('10-MESTRE');
       expect(opts[1].key).toBe('10-JOGADOR');
     });
+
+    it('ignora participação pendente, recusada ou banida', () => {
+      configurarTestBed(jogadorPendente);
+
+      expect(service.contextOptions()).toHaveLength(0);
+      expect(jogoAtual.availableGames()).toHaveLength(0);
+      expect(jogoAtual.currentGameId()).toBeNull();
+    });
   });
 
   // ============================================================
@@ -214,23 +247,100 @@ describe('ContextService', () => {
       expect(service.activeContext()).toBeNull();
     });
 
-    it('retorna a primeira opção por padrão (sem contextKey no sessionStorage)', () => {
-      configurarTestBed(adminSemJogos);
+    it('ADMIN começa no contexto de administrador', () => {
+      configurarTestBed(adminComJogos, { jogo: 10 });
 
       expect(service.activeContext()?.key).toBe('admin');
     });
 
-    it('retorna a opção cujo key está no sessionStorage', () => {
-      configurarTestBed(mestreEmDoisJogos, '10-MESTRE');
+    it('usa o jogo atual salvo', () => {
+      configurarTestBed(mestreEmDoisJogos, { jogo: 20 });
+
+      expect(service.activeContext()?.key).toBe('20-MESTRE');
+    });
+
+    it('com um único jogo, ele já é o contexto', () => {
+      configurarTestBed(jogadorEmUmJogo);
+
+      expect(service.activeContext()?.key).toBe('10-JOGADOR');
+      expect(jogoAtual.currentGameId()).toBe(10);
+    });
+
+    it('com vários jogos e nenhum escolhido, não inventa um: jogo e contexto ficam vazios', () => {
+      configurarTestBed(mestreEmDoisJogos);
+
+      expect(service.activeContext()).toBeNull();
+      expect(jogoAtual.currentGameId()).toBeNull();
+    });
+
+    it('com os dois papéis no jogo, usa o preferido', () => {
+      configurarTestBed(mestreEJogadorNoMesmoJogo, { papel: 'JOGADOR' });
+
+      expect(service.activeContext()?.key).toBe('10-JOGADOR');
+    });
+
+    it('com os dois papéis e sem preferência, usa o papel do cadastro', () => {
+      configurarTestBed({
+        ...mestreEJogadorNoMesmoJogo,
+        jogos: [{ jogoId: 10, jogoNome: 'Campanha A', roles: ['JOGADOR', 'MESTRE'], statusParticipacao: 'APROVADO' }],
+      });
 
       expect(service.activeContext()?.key).toBe('10-MESTRE');
     });
+  });
 
-    it('faz fallback para a primeira opção se contextKey não existe na lista', () => {
-      configurarTestBed(mestreEmDoisJogos, 'chave-inexistente');
+  // ============================================================
+  // Fonte única
+  // ============================================================
 
-      // Fallback para primeira opção da lista
+  describe('jogo atual e contexto nunca divergem', () => {
+    it('selectGame muda o contexto e o papel', () => {
+      configurarTestBed(mestreEmUmJogadorEmOutro, { jogo: 10 });
+      expect(service.activeRole()).toBe('MESTRE');
+
+      jogoAtual.selectGame(20);
+
+      expect(service.activeContext()?.key).toBe('20-JOGADOR');
+      expect(service.ehMestreAtivo()).toBe(false);
+      expect(service.ehJogadorAtivo()).toBe(true);
+    });
+
+    it('selectGame tira o ADMIN do modo administrador', () => {
+      configurarTestBed(adminComJogos);
+
+      jogoAtual.selectGame(10);
+
       expect(service.activeContext()?.key).toBe('10-MESTRE');
+      expect(service.isAdminInAlternateContext()).toBe(true);
+    });
+
+    it('switchContext muda o jogo atual', () => {
+      configurarTestBed(mestreEmDoisJogos, { jogo: 10 });
+
+      service.switchContext('20-MESTRE');
+
+      expect(jogoAtual.currentGame()?.id).toBe(20);
+      expect(service.activeContext()?.jogoId).toBe(20);
+    });
+
+    it('sobrevive ao F5: jogo, papel e modo admin voltam iguais', () => {
+      configurarTestBed(adminComJogos, { jogo: 20, papel: 'JOGADOR', modoAdmin: false });
+
+      expect(service.activeContext()?.key).toBe('20-JOGADOR');
+    });
+
+    it('logout apaga jogo, papel e modo admin', () => {
+      configurarTestBed(mestreEJogadorNoMesmoJogo);
+      service.switchContext('10-JOGADOR');
+      TestBed.tick();
+
+      authMock.setUser(null);
+      TestBed.tick();
+
+      expect(localStorage.getItem('currentGameId')).toBeNull();
+      expect(sessionStorage.getItem('papelPreferido')).toBeNull();
+      expect(sessionStorage.getItem('modoAdmin')).toBeNull();
+      expect(jogoAtual.currentGameId()).toBeNull();
     });
   });
 
@@ -245,6 +355,14 @@ describe('ContextService', () => {
       expect(service.activeRole()).toBeNull();
     });
 
+    it.each(['MESTRE', 'JOGADOR'] as const)('sem jogo, usa o papel do cadastro (%s)', (role) => {
+      configurarTestBed({ nome: 'Novo', email: 'n@test.com', role, tipoUsuario: 'USUARIO', jogos: [] });
+
+      expect(service.activeContext()).toBeNull();
+      expect(service.activeRole()).toBe(role);
+      expect(service.ehMestreAtivo()).toBe(role === 'MESTRE');
+    });
+
     it('retorna ADMIN para contexto admin', () => {
       configurarTestBed(adminSemJogos);
 
@@ -252,7 +370,7 @@ describe('ContextService', () => {
     });
 
     it('retorna MESTRE para contexto de mestre em jogo', () => {
-      configurarTestBed(mestreEmDoisJogos, '10-MESTRE');
+      configurarTestBed(mestreEmDoisJogos, { jogo: 10, papel: 'MESTRE', modoAdmin: false });
 
       expect(service.activeRole()).toBe('MESTRE');
     });
@@ -319,7 +437,7 @@ describe('ContextService', () => {
     });
 
     it('retorna true quando ADMIN está em contexto alternativo (MESTRE em jogo)', () => {
-      configurarTestBed(adminComJogos, '10-MESTRE');
+      configurarTestBed(adminComJogos, { jogo: 10, papel: 'MESTRE', modoAdmin: false });
 
       expect(service.isAdminInAlternateContext()).toBe(true);
     });
@@ -343,13 +461,13 @@ describe('ContextService', () => {
     });
 
     it('retorna true quando ADMIN está em contexto JOGADOR', () => {
-      configurarTestBed(adminComJogos, '20-JOGADOR');
+      configurarTestBed(adminComJogos, { jogo: 20, papel: 'JOGADOR', modoAdmin: false });
 
       expect(service.isSimulatingJogador()).toBe(true);
     });
 
     it('retorna true quando Mestre está em contexto JOGADOR no mesmo jogo', () => {
-      configurarTestBed(mestreEJogadorNoMesmoJogo, '10-JOGADOR');
+      configurarTestBed(mestreEJogadorNoMesmoJogo, { jogo: 10, papel: 'JOGADOR', modoAdmin: false });
 
       expect(service.isSimulatingJogador()).toBe(true);
     });
@@ -366,16 +484,16 @@ describe('ContextService', () => {
       service.switchContext('chave-invalida');
 
       expect(routerMock.navigate).not.toHaveBeenCalled();
-      expect(sessionStorage.getItem('contextKey')).toBeNull();
+      expect(jogoContextoApiMock.entrarComoJogador).not.toHaveBeenCalled();
     });
 
     it('navega para /admin/usuarios ao trocar para contexto admin', () => {
-      configurarTestBed(adminSemJogos);
+      configurarTestBed(adminComJogos, { jogo: 10, modoAdmin: false });
 
       service.switchContext('admin');
 
       expect(routerMock.navigate).toHaveBeenCalledWith(['/admin/usuarios']);
-      expect(sessionStorage.getItem('contextKey')).toBe('admin');
+      expect(service.isAdminMode()).toBe(true);
     });
 
     it('navega para /mestre/dashboard ao trocar para contexto MESTRE', () => {
@@ -384,7 +502,7 @@ describe('ContextService', () => {
       service.switchContext('10-MESTRE');
 
       expect(routerMock.navigate).toHaveBeenCalledWith(['/mestre/dashboard']);
-      expect(sessionStorage.getItem('contextKey')).toBe('10-MESTRE');
+      expect(service.activeContext()?.key).toBe('10-MESTRE');
     });
 
     it('navega para /jogador/fichas ao trocar para contexto JOGADOR', () => {
@@ -393,116 +511,72 @@ describe('ContextService', () => {
       service.switchContext('10-JOGADOR');
 
       expect(routerMock.navigate).toHaveBeenCalledWith(['/jogador/fichas']);
-      expect(sessionStorage.getItem('contextKey')).toBe('10-JOGADOR');
     });
 
-    it('atualiza o jogo atual ao trocar para contexto com jogoId', () => {
-      configurarTestBed(mestreEmDoisJogos);
+    describe('Mestre que ainda não é Jogador no jogo', () => {
+      const comPapelJogador: UserInfo = {
+        ...mestreEmDoisJogos,
+        jogos: [
+          { jogoId: 10, jogoNome: 'Campanha A', roles: ['JOGADOR', 'MESTRE'], statusParticipacao: 'APROVADO' },
+          { jogoId: 20, jogoNome: 'Campanha B', roles: ['MESTRE'], statusParticipacao: 'APROVADO' },
+        ],
+      };
 
-      service.switchContext('20-MESTRE');
-
-      expect(currentGameMock.selectGame).toHaveBeenCalledWith(20);
-    });
-
-    it('atualiza o sessionStorage ao trocar de contexto', () => {
-      configurarTestBed(mestreEmDoisJogos);
-      sessionStorage.setItem('contextKey', '10-MESTRE');
-
-      service.switchContext('20-MESTRE');
-
-      expect(sessionStorage.getItem('contextKey')).toBe('20-MESTRE');
-    });
-
-    it('activeContext() reflete o novo contexto após switchContext()', () => {
-      configurarTestBed(mestreEmDoisJogos);
-
-      service.switchContext('20-MESTRE');
-
-      expect(service.activeContext()?.key).toBe('20-MESTRE');
-      expect(service.activeRole()).toBe('MESTRE');
-    });
-
-    describe('fluxo entrarComoJogador — opção JOGADOR ainda não existe', () => {
-      it('chama entrarComoJogador() quando key termina em -JOGADOR e opção não existe', () => {
-        // Mestre em jogo 10, sem opção JOGADOR ainda
-        configurarTestBed(mestreEmDoisJogos);
-
-        service.switchContext('10-JOGADOR');
-
-        expect(jogoContextoApiMock.entrarComoJogador).toHaveBeenCalledWith(10);
-      });
-
-      it('após entrarComoJogador() retornar com sucesso, chama getUserInfo() e re-tenta switchContext', () => {
-        configurarTestBed(mestreEmDoisJogos);
-
-        // getUserInfo retorna usuário com role JOGADOR adicionado
-        const userComJogador: UserInfo = {
-          ...mestreEmDoisJogos,
-          jogos: [
-            { jogoId: 10, jogoNome: 'Campanha A', roles: ['MESTRE', 'JOGADOR'], statusParticipacao: 'APROVADO' },
-            { jogoId: 20, jogoNome: 'Campanha B', roles: ['MESTRE'], statusParticipacao: 'APROVADO' },
-          ],
-        };
-        authMock.getUserInfo.mockReturnValue(
-          of(userComJogador).pipe(
-            // Simula que setCurrentUser é chamado — atualiza o signal manualmente
-          )
-        );
-        // Simula que após getUserInfo o signal é atualizado (tap no auth.service real)
+      it('entra como jogador, recarrega o usuário e troca de contexto', () => {
+        configurarTestBed(mestreEmDoisJogos, { jogo: 10 });
         authMock.getUserInfo.mockImplementation(() => {
-          authMock.setUser(userComJogador);
-          return of(userComJogador);
+          authMock.setUser(comPapelJogador);
+          return of(comPapelJogador);
         });
 
         service.switchContext('10-JOGADOR');
 
-        expect(authMock.getUserInfo).toHaveBeenCalled();
-        // Após getUserInfo, o switchContext re-tentado deve navegar para /jogador/fichas
+        expect(jogoContextoApiMock.entrarComoJogador).toHaveBeenCalledExactlyOnceWith(10);
+        expect(service.activeContext()?.key).toBe('10-JOGADOR');
         expect(routerMock.navigate).toHaveBeenCalledWith(['/jogador/fichas']);
       });
 
-      it('em caso de erro em entrarComoJogador(), também chama getUserInfo() e re-tenta switchContext', () => {
-        configurarTestBed(mestreEmDoisJogos);
-
+      it('no erro da API, avisa com a mensagem do back e para', () => {
+        configurarTestBed(mestreEmDoisJogos, { jogo: 10 });
         jogoContextoApiMock.entrarComoJogador.mockReturnValue(
-          throwError(() => ({ status: 409 }))
+          throwError(() => ({ status: 409, error: { message: 'Você já está inscrito como Jogador neste jogo.' } }))
         );
-
-        const userComJogador: UserInfo = {
-          ...mestreEmDoisJogos,
-          jogos: [
-            { jogoId: 10, jogoNome: 'Campanha A', roles: ['MESTRE', 'JOGADOR'], statusParticipacao: 'APROVADO' },
-            { jogoId: 20, jogoNome: 'Campanha B', roles: ['MESTRE'], statusParticipacao: 'APROVADO' },
-          ],
-        };
-        authMock.getUserInfo.mockImplementation(() => {
-          authMock.setUser(userComJogador);
-          return of(userComJogador);
-        });
 
         service.switchContext('10-JOGADOR');
 
-        expect(authMock.getUserInfo).toHaveBeenCalled();
-        expect(routerMock.navigate).toHaveBeenCalledWith(['/jogador/fichas']);
+        expect(jogoContextoApiMock.entrarComoJogador).toHaveBeenCalledTimes(1);
+        expect(authMock.getUserInfo).not.toHaveBeenCalled();
+        expect(toastMock.error).toHaveBeenCalledExactlyOnceWith('Você já está inscrito como Jogador neste jogo.');
+        expect(routerMock.navigate).not.toHaveBeenCalled();
+        expect(service.activeContext()?.key).toBe('10-MESTRE');
       });
 
-      it('não chama entrarComoJogador() quando key termina em -JOGADOR e opção já existe', () => {
-        // mestreEJogadorNoMesmoJogo já tem as duas opções
+      it('se o papel não aparecer depois de recarregar, avisa e não repete a chamada', () => {
+        configurarTestBed(mestreEmDoisJogos, { jogo: 10 });
+
+        service.switchContext('10-JOGADOR');
+
+        expect(jogoContextoApiMock.entrarComoJogador).toHaveBeenCalledTimes(1);
+        expect(authMock.getUserInfo).toHaveBeenCalledTimes(1);
+        expect(toastMock.error).toHaveBeenCalledTimes(1);
+      });
+
+      it('se recarregar o usuário falhar, avisa e para', () => {
+        configurarTestBed(mestreEmDoisJogos, { jogo: 10 });
+        authMock.getUserInfo.mockReturnValue(throwError(() => new Error('rede')));
+
+        service.switchContext('10-JOGADOR');
+
+        expect(authMock.getUserInfo).toHaveBeenCalledTimes(1);
+        expect(toastMock.error).toHaveBeenCalledTimes(1);
+      });
+
+      it('não chama a API quando o papel já existe', () => {
         configurarTestBed(mestreEJogadorNoMesmoJogo);
 
         service.switchContext('10-JOGADOR');
 
         expect(jogoContextoApiMock.entrarComoJogador).not.toHaveBeenCalled();
-        expect(routerMock.navigate).toHaveBeenCalledWith(['/jogador/fichas']);
-      });
-
-      it('não chama entrarComoJogador() para chave inválida sem -JOGADOR sufixo', () => {
-        configurarTestBed(mestreEmDoisJogos);
-
-        service.switchContext('abc-INVALIDA');
-
-        expect(jogoContextoApiMock.entrarComoJogador).not.toHaveBeenCalled();
-        expect(routerMock.navigate).not.toHaveBeenCalled();
       });
     });
   });
