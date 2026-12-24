@@ -3,25 +3,44 @@
     <i class="pi pi-lock text-8xl text-red-500"></i>
 
     <h1 class="text-8xl font-bold text-primary m-0">403</h1>
-    <h2 class="text-4xl font-semibold text-color m-0">Acesso Negado</h2>
-    <p class="text-xl text-color-secondary m-0 max-w-30rem">
-      Você não tem acesso a esta página neste jogo.
-    </p>
+    @if (banido()) {
+      <h2 class="text-4xl font-semibold text-color m-0">Conta banida</h2>
+      <p class="text-xl text-color-secondary m-0 max-w-30rem">
+        Sua conta foi banida e não pode mais usar o sistema. Se acha que é engano, fale com o administrador.
+      </p>
+    } @else {
+      <h2 class="text-4xl font-semibold text-color m-0">Acesso Negado</h2>
+      <p class="text-xl text-color-secondary m-0 max-w-30rem">
+        Você não tem acesso a esta página neste jogo.
+      </p>
+    }
 
     <div class="flex gap-3 mt-4">
-      <p-button
-        label="Voltar"
-        icon="pi pi-arrow-left"
-        (onClick)="goBack()"
-        [outlined]="true">
-      </p-button>
+      @if (banido()) {
+        <p-button
+          label="Sair"
+          icon="pi pi-sign-out"
+          [style]="alvoDeToque"
+          (onClick)="sair()"
+          [raised]="true">
+        </p-button>
+      } @else {
+        <p-button
+          label="Voltar"
+          icon="pi pi-arrow-left"
+          [style]="alvoDeToque"
+          (onClick)="goBack()"
+          [outlined]="true">
+        </p-button>
 
-      <p-button
-        label="Ir para Home"
-        icon="pi pi-home"
-        (onClick)="goHome()"
-        [raised]="true">
-      </p-button>
+        <p-button
+          label="Ir para Home"
+          icon="pi pi-home"
+          [style]="alvoDeToque"
+          (onClick)="goHome()"
+          [raised]="true">
+        </p-button>
+      }
     </div>
   </div>
 </div>

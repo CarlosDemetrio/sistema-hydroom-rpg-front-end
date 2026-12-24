@@ -1,7 +1,8 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
+import { AuthService } from '@services/auth.service';
 
 @Component({
   selector: 'app-unauthorized',
@@ -11,9 +12,19 @@ import { CardModule } from 'primeng/card';
 })
 export class UnauthorizedComponent {
   private router = inject(Router);
+  private auth = inject(AuthService);
+
+  protected readonly alvoDeToque = { minHeight: '44px' };
+
+  /** Conta banida não abre nenhuma tela: só resta sair. */
+  protected readonly banido = computed(() => this.auth.currentUser()?.status === 'BANIDO');
 
   goHome() {
     this.router.navigate(['/dashboard']);
+  }
+
+  sair() {
+    this.auth.logout().subscribe(() => this.router.navigate(['/login']));
   }
 
   goBack() {
