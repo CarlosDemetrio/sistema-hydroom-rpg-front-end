@@ -27,6 +27,7 @@ import { Ficha } from '@core/models';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { FaixaComponent } from '@shared/components/tema/faixa.component';
 
 /** Com mais fichas que isto, aparece a busca. */
 const MINIMO_PARA_BUSCA = 6;
@@ -35,16 +36,18 @@ const MINIMO_PARA_BUSCA = 6;
   selector: 'app-fichas-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BarraAcoesComponent, ButtonModule, CardModule, EmptyStateComponent, InputTextModule, MenuModule, NgTemplateOutlet, SkeletonModule, TagModule],
+  imports: [BarraAcoesComponent, ButtonModule, CardModule, EmptyStateComponent, FaixaComponent, InputTextModule, MenuModule, NgTemplateOutlet, SkeletonModule, TagModule],
   // Só PrimeFlex: a aparência é a do PrimeNG
   template: `
     <div class="p-3 md:p-5" style="max-width: 1280px">
-      <header class="flex align-items-center gap-3 mb-3">
-        <h1 class="flex-1 min-w-0 text-3xl md:text-4xl font-semibold m-0">Minhas fichas</h1>
+      <app-faixa class="block -mx-3 -mt-3 md:-mx-5 md:-mt-5 mb-3">
+        <h1 titulo>Minhas fichas</h1>
         @if (!tela.celular() && hasGame() && fichasProprias() > 0) {
-          <p-button label="Nova ficha" icon="pi pi-plus" (onClick)="criarFicha()" />
+          <div acoes>
+            <p-button label="Nova ficha" icon="pi pi-plus" (onClick)="criarFicha()" />
+          </div>
         }
-      </header>
+      </app-faixa>
 
       @if (!hasGame()) {
         <app-empty-state
@@ -152,7 +155,7 @@ const MINIMO_PARA_BUSCA = 6;
 
     <ng-template #dados let-ficha>
       <span class="flex align-items-center flex-wrap gap-2">
-        <span class="nome text-xl font-semibold" style="overflow-wrap: anywhere">{{ ficha.nome }}</span>
+        <span class="nome-ficha text-xl font-semibold" style="overflow-wrap: anywhere">{{ ficha.nome }}</span>
         @switch (ficha.status) {
           @case ('RASCUNHO') {
             <p-tag severity="warn" value="Rascunho" />

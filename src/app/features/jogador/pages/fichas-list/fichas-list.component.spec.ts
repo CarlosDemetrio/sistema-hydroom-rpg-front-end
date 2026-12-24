@@ -154,7 +154,7 @@ describe('FichasListComponent', () => {
       ],
     });
 
-    const nomes = [...container.querySelectorAll('.nome')].map((h) => h.textContent?.trim());
+    const nomes = [...container.querySelectorAll('.nome-ficha')].map((h) => h.textContent?.trim());
     expect(nomes).toEqual(['Aria', 'Caído', 'Sumido']);
     expect(screen.getByText('Morta')).toBeTruthy();
     expect(screen.getByText('Abandonada')).toBeTruthy();
@@ -322,7 +322,7 @@ describe('FichasListComponent', () => {
     const { container } = await montar();
 
     const cartao = container.querySelector('li p-card')!;
-    expect(cartao.querySelector('.nome')!.classList).toContain('text-xl');
+    expect(cartao.querySelector('.nome-ficha')!.classList).toContain('text-xl');
     expect(cartao.querySelectorAll('.text-2xl, .text-3xl')).toHaveLength(0);
   });
 
@@ -330,5 +330,13 @@ describe('FichasListComponent', () => {
     await montar();
 
     expect(screen.getByRole('button', { name: 'Ações de Aria' }).textContent?.trim()).toBe('Ações');
+  });
+
+  it('o título e o "Nova ficha" ficam na faixa do topo', async () => {
+    const { container } = await montar();
+
+    const faixa = container.querySelector('app-faixa')!;
+    expect(faixa.querySelector('h1')!.textContent?.trim()).toBe('Minhas fichas');
+    expect(faixa.querySelector('[acoes] button')!.textContent?.trim()).toBe('Nova ficha');
   });
 });
