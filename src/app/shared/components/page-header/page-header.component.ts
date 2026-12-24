@@ -10,6 +10,7 @@ import { ButtonModule } from 'primeng/button';
 import { TooltipModule } from 'primeng/tooltip';
 import { AjudaComponent } from '../../ajuda/ajuda.component';
 import { AjudaChave, AjudaValores } from '../../ajuda/ajuda.textos';
+import { FaixaComponent } from '../tema/faixa.component';
 
 /**
  * PageHeaderComponent (DUMB)
@@ -32,10 +33,11 @@ import { AjudaChave, AjudaValores } from '../../ajuda/ajuda.textos';
   selector: 'app-page-header',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AjudaComponent, ButtonModule, TooltipModule],
+  imports: [AjudaComponent, ButtonModule, TooltipModule, FaixaComponent],
   template: `
-    <div class="flex align-items-center gap-3 mb-4">
+    <app-faixa>
       <p-button
+        antes
         icon="pi pi-arrow-left"
         [text]="true"
         severity="secondary"
@@ -45,24 +47,26 @@ import { AjudaChave, AjudaValores } from '../../ajuda/ajuda.textos';
         pTooltip="Voltar"
         tooltipPosition="right"
       />
-      <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-3 flex-1 min-w-0">
-        <div class="flex flex-column gap-1">
-          <div class="flex align-items-center gap-1">
-            <h1 class="text-2xl md:text-3xl font-bold m-0">{{ title() }}</h1>
-            @if (ajuda(); as chave) {
-              <app-ajuda [chave]="chave" [valores]="ajudaValores()" />
-            }
-          </div>
-          @if (subtitle()) {
-            <p class="text-color-secondary m-0">{{ subtitle() }}</p>
+      <div titulo>
+        <div class="flex align-items-center gap-1">
+          <h1>{{ title() }}</h1>
+          @if (ajuda(); as chave) {
+            <app-ajuda [chave]="chave" [valores]="ajudaValores()" />
           }
         </div>
-        <div class="flex flex-column md:flex-row flex-wrap gap-2 w-full md:w-auto">
-          <ng-content select="[acoes]" />
-        </div>
+        @if (subtitle()) {
+          <p class="resumo">{{ subtitle() }}</p>
+        }
       </div>
-    </div>
+      <div acoes class="acoes flex flex-column md:flex-row flex-wrap gap-2 w-full md:w-auto">
+        <ng-content select="[acoes]" />
+      </div>
+    </app-faixa>
   `,
+  styles: [`
+    :host { display: block; }
+    .acoes:empty { display: none !important; }
+  `],
 })
 export class PageHeaderComponent {
   title = input.required<string>();
