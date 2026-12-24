@@ -83,8 +83,8 @@ import { ToastService } from '@services/toast.service';
       <!-- Header -->
       <div class="mb-4">
         <app-page-header
-          [title]="isNpcRota() ? 'Criar NPC' : 'Criar Personagem'"
-          backRoute="/jogador/fichas"
+          [title]="titulo()"
+          [backRoute]="rotaVoltar()"
         />
         @if (currentGame()) {
           <p class="text-color-secondary m-0">
@@ -434,6 +434,16 @@ export class FichaWizardComponent implements OnInit {
   readonly isMestre = computed<boolean>(() => this.authService.isMestre());
   readonly isNpcRota = signal<boolean>(false);
 
+  private readonly ehNpc = computed(() => this.isNpcRota() || this.formPasso1().isNpc);
+  /** Fixado na entrada: salvar o passo 1 de um NPC novo não troca o título no meio */
+  private readonly abriuExistente = signal(false);
+
+  readonly titulo = computed(() => {
+    if (!this.ehNpc()) return 'Criar Personagem';
+    return this.abriuExistente() ? 'Concluir NPC' : 'Criar NPC';
+  });
+  readonly rotaVoltar = computed(() => (this.ehNpc() ? '/mestre/npcs' : '/jogador/fichas'));
+
   // ============================================================
   // Steps para p-steps
   // ============================================================
@@ -478,6 +488,7 @@ export class FichaWizardComponent implements OnInit {
     if (fichaIdParam) {
       const id = +fichaIdParam;
       this.fichaId.set(id);
+      this.abriuExistente.set(true);
       this.carregarRascunho(id);
     }
 

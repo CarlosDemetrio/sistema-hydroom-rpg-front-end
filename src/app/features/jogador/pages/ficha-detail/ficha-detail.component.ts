@@ -238,14 +238,11 @@ import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-di
                     </div>
                   } @else {
                     <app-ficha-vantagens-tab
-                      [vantagens]="vantagens()"
-                      [pontosVantagemRestantes]="resumo()!.pontosVantagemDisponiveis"
+                      [fichaId]="fichaId()!"
+                      [jogoId]="ficha()!.jogoId"
                       [podeAumentarNivel]="podeEditar()"
                       [isMestre]="isMestre()"
-                      [vantagensInsolitusConfig]="vantagensInsolitusConfig()"
-                      (aumentarNivelVantagem)="onAumentarNivelVantagem($event)"
-                      (revogarVantagem)="onRevogarVantagem($event)"
-                      (concederInsolitusConfirmado)="onConcederInsolitus($event)"
+                      (vantagensAlteradas)="relerResumo()"
                     />
                   }
                 </p-tabpanel>
@@ -786,6 +783,14 @@ export class FichaDetailComponent implements OnInit {
       error: () => {
         this.toastService.error('Erro ao aumentar nivel da vantagem.');
       },
+    });
+  }
+
+  protected relerResumo(): void {
+    const fichaId = this.fichaId();
+    if (!fichaId) return;
+    this.fichasApiService.getFichaResumo(fichaId).subscribe({
+      next: (novoResumo) => this.resumo.set(novoResumo),
     });
   }
 

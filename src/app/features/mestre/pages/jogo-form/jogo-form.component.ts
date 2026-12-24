@@ -32,11 +32,12 @@ import { UpdateJogoDto } from '@core/models/dtos/jogo.dto';
     MessageModule,
   ],
   template: `
+    <app-page-header
+      [title]="isEditMode() ? 'Editar jogo' : 'Novo jogo'"
+      backRoute="/mestre/jogos"
+    />
+
     <div class="p-3 md:p-4 mx-auto" style="max-width: 38rem">
-      <app-page-header
-        [title]="isEditMode() ? 'Editar jogo' : 'Novo jogo'"
-        backRoute="/mestre/jogos"
-      />
 
       @if (carregando()) {
         <app-loading-spinner message="Carregando jogo..." />

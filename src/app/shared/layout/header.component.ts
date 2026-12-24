@@ -38,7 +38,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
     ThemeToggleComponent
   ],
   template: `
-    <p-toolbar class="border-none border-bottom-1 surface-border">
+    <p-toolbar class="topo">
       <div class="flex align-items-center gap-2 w-full">
         @if (mostrarMenu()) {
           <p-button
@@ -54,7 +54,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
 
         <button
           type="button"
-          class="hidden md:flex align-items-center gap-2 cursor-pointer border-none bg-transparent p-0 flex-shrink-0"
+          class="marca hidden md:flex align-items-center gap-2 cursor-pointer border-none bg-transparent p-0 flex-shrink-0"
           [style]="alvoDeToque"
           aria-label="Ir para o início"
           (click)="navigateHome()"
@@ -62,7 +62,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
           <span class="flex align-items-center justify-content-center border-circle surface-100 text-color w-3rem h-3rem">
             <i class="pi pi-book text-xl" aria-hidden="true"></i>
           </span>
-          <span class="text-xl font-bold text-primary hidden xl:block">RPG Ficha Controlador</span>
+          <span class="text-xl font-bold hidden xl:block">RPG Ficha Controlador</span>
         </button>
 
         @if (authService.isAuthenticated()) {
@@ -125,13 +125,13 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
 
           <button
             type="button"
-            class="flex align-items-center justify-content-center gap-2 cursor-pointer border-none bg-transparent p-0 flex-shrink-0"
+            class="marca flex align-items-center justify-content-center gap-2 cursor-pointer border-none bg-transparent p-0 flex-shrink-0"
             [style]="alvoDeToque"
             aria-label="Menu do usuário"
             aria-haspopup="menu"
             (click)="userMenu.toggle($event)"
           >
-            <span class="hidden lg:inline text-color font-semibold">{{ authService.currentUser()?.nome }}</span>
+            <span class="hidden lg:inline font-semibold">{{ authService.currentUser()?.nome }}</span>
             <span class="relative">
               <p-avatar
                 [label]="getInitials()"
@@ -165,6 +165,20 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
     }
   `,
   styles: [`
+    /* Faixa verde do topo: tokens do toolbar e dos botões de texto, sem repintar o PrimeNG */
+    .topo {
+      --p-toolbar-background: var(--app-faixa);
+      --p-toolbar-border-color: var(--app-faixa);
+      --p-toolbar-color: var(--app-faixa-texto);
+      --p-toolbar-border-radius: 0;
+      --p-button-text-primary-color: var(--app-faixa-texto);
+      --p-button-text-primary-hover-background: rgb(255 255 255 / .1);
+    }
+
+    .marca {
+      color: var(--app-faixa-texto);
+    }
+
     /* A lista abre fora do componente, no body */
     ::ng-deep .menu-usuario .p-menu-item-link {
       min-height: 44px;
