@@ -2,22 +2,23 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
+  DOCUMENT,
   effect,
   inject,
   OnInit,
   signal,
-  viewChild,
 } from '@angular/core';
-import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
-import { DividerModule } from 'primeng/divider';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
+import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TabsModule } from 'primeng/tabs';
 import { ConfirmationService } from 'primeng/api';
@@ -26,19 +27,20 @@ import {
   FichaAptidaoResponse,
   FichaAtributoResponse,
   FichaResumo,
-  FichaVantagemResponse,
-  JogadorAcessoItem,
   NpcVisibilidadeUpdate,
 } from '@models/ficha.model';
-import { VantagemConfig } from '@models/vantagem-config.model';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
-import { FichaVisibilidadeApiService } from '@core/services/api/ficha-visibilidade.api.service';
+import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
-import { ConfigApiService } from '@core/services/api/config-api.service';
+import { ContextService } from '@core/services/context.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { DuplicarFichaDto } from '@models/dtos/ficha.dto';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FichaAnotacoesTabComponent } from './components/ficha-anotacoes-tab/ficha-anotacoes-tab.component';
 import { FichaAptidoesTabComponent } from './components/ficha-aptidoes-tab/ficha-aptidoes-tab.component';
 import { FichaAtributosTabComponent } from './components/ficha-atributos-tab/ficha-atributos-tab.component';
@@ -52,24 +54,40 @@ import { NpcVisibilidadeComponent } from './components/npc-visibilidade/npc-visi
 import { ProspeccaoComponent } from './components/prospeccao/prospeccao.component';
 import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-dialog.component';
 
+type Aba = 'sessao' | 'ficha' | 'vantagens' | 'mochila' | 'diario';
+
+const ABAS: ReadonlyArray<{ id: Aba; rotulo: string; icone: string }> = [
+  { id: 'sessao', rotulo: 'Sessão', icone: 'pi pi-heart' },
+  { id: 'ficha', rotulo: 'Ficha', icone: 'pi pi-id-card' },
+  { id: 'vantagens', rotulo: 'Vantagens', icone: 'pi pi-star' },
+  { id: 'mochila', rotulo: 'Mochila', icone: 'pi pi-briefcase' },
+  { id: 'diario', rotulo: 'Diário', icone: 'pi pi-book' },
+];
+
+const SECOES_DO_DIARIO = [
+  { id: 'anotacoes', rotulo: 'Anotações' },
+  { id: 'imagens', rotulo: 'Imagens' },
+];
+
 @Component({
   selector: 'app-ficha-detail',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
   imports: [
-    RouterModule,
     FormsModule,
     ButtonModule,
-    CardModule,
     ConfirmDialogModule,
     DialogModule,
-    DividerModule,
     InputNumberModule,
     InputTextModule,
     MessageModule,
+    SelectButtonModule,
     SkeletonModule,
     TabsModule,
+    AjudaComponent,
+    BarraAcoesComponent,
+    EmptyStateComponent,
     // Sub-components
     FichaAnotacoesTabComponent,
     FichaAptidoesTabComponent,
@@ -87,245 +105,233 @@ import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-di
   template: `
     <p-confirmdialog />
 
-    <!-- Loading State -->
     @if (loading()) {
-      <div class="p-4 flex flex-col gap-4" aria-busy="true" aria-label="Carregando ficha">
-        <!-- Header skeleton -->
-        <div class="flex items-center gap-4">
-          <p-skeleton shape="circle" size="5rem" />
-          <div class="flex flex-col gap-2 flex-1">
-            <p-skeleton width="60%" height="1.5rem" />
-            <p-skeleton width="40%" height="1rem" />
-          </div>
-          <p-skeleton width="80px" height="2rem" borderRadius="16px" />
-        </div>
-        <!-- Stats bar skeleton -->
-        <div class="flex flex-col gap-2">
-          <p-skeleton width="100%" height="1.25rem" borderRadius="8px" />
-          <p-skeleton width="70%" height="1.25rem" borderRadius="8px" />
-        </div>
-        <!-- Content grid skeleton -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-2">
-          @for (_ of [1, 2, 3, 4]; track $index) {
-            <p-skeleton height="100px" borderRadius="8px" />
-          }
-        </div>
+      <div class="p-3 flex flex-column gap-3" aria-busy="true" aria-label="Carregando ficha">
+        <p-skeleton height="4rem" />
+        @for (_ of [1, 2, 3]; track $index) {
+          <p-skeleton height="7rem" />
+        }
       </div>
-    }
-
-    <!-- Error State -->
-    @if (!loading() && erro()) {
-      <div class="flex flex-col items-center justify-center p-8 gap-4">
-        <i class="pi pi-exclamation-circle text-red-500" style="font-size: 3rem"></i>
-        <h2 class="text-xl font-semibold m-0">Erro ao carregar ficha</h2>
-        <p class="text-color-secondary text-center m-0">{{ erro() }}</p>
-        <p-button
-          label="Tentar novamente"
-          icon="pi pi-refresh"
-          outlined
-          (onClick)="recarregar()"
-        />
+    } @else if (erro(); as falha) {
+      <div role="alert" class="p-3">
+        @if (falha === 'sem-acesso') {
+          <app-empty-state icon="pi pi-lock" message="Ficha indisponível"
+            description="Esta ficha não existe ou você não tem acesso."
+            actionLabel="Voltar para as fichas" (action)="voltar()" />
+        } @else {
+          <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível abrir a ficha"
+            description="Confira sua conexão." actionLabel="Tentar novamente" (action)="recarregar()" />
+        }
       </div>
-    }
-
-    <!-- Main Content -->
-    @if (!loading() && !erro() && ficha() && resumo()) {
-      <!-- Ficha Header (sticky on desktop) -->
-      <div class="ficha-header-sticky surface-card shadow-2">
+    } @else if (ficha() && resumo()) {
+      <div [class.ficha-header-sticky]="!tela.celular()">
         <app-ficha-header
           [ficha]="ficha()!"
           [resumo]="resumo()!"
+          [mostrarVida]="abaAtiva() !== 'sessao' && !somenteResumo()"
           [podeEditar]="podeEditar()"
           [podeDeletar]="podeDeletar()"
           [podeDuplicar]="podeDuplicar()"
           [mostrarBotaoVisibilidade]="mostrarPainelNpc()"
           [podeResetar]="podeResetar()"
+          [podeConcederXp]="isMestre()"
+          [podeMarcar]="podeMarcar()"
           [resetando]="resetando()"
           [animandoLevelUp]="fichaHeaderAnimando()"
-          [pontosAtributoDisponiveis]="resumo()?.pontosAtributoDisponiveis ?? 0"
-          [pontosAptidaoDisponiveis]="resumo()?.pontosAptidaoDisponiveis ?? 0"
+          (voltarClick)="voltar()"
+          (vidaClick)="onTabChange('sessao')"
           (editarClick)="irParaEdicao()"
           (deletarClick)="abrirConfirmacaoDeletar()"
           (duplicarClick)="showDuplicarDialog.set(true)"
           (visibilidadeClick)="drawerVisibilidadeAberto.set(true)"
           (resetarClick)="abrirConfirmacaoReset()"
-          (abrirLevelUpDialog)="levelUpDialogVisivel.set(true)"
+          (concederXpClick)="dialogXpVisivel.set(true)"
+          (marcarClick)="abrirConfirmacaoStatus($event)"
         />
       </div>
 
-      <!-- Layout: 2 colunas em desktop quando NPC + MESTRE, coluna única caso contrário -->
-      <div [class]="mostrarPainelNpc() ? 'lg:grid lg:grid-cols-3 lg:gap-4' : ''">
+      <div class="corpo" [class.corpo--com-painel]="mostrarPainelNpc()">
+        <div class="min-w-0">
+          @if (ficha()!.status === 'RASCUNHO') {
+            <div class="faixa-estado">
+              <p-message severity="warn" icon="pi pi-pencil">Rascunho.</p-message>
+              <app-ajuda chave="ficha.status" />
+              @if (podeEditar() && !tela.celular()) {
+                <p-button label="Continuar no assistente" (onClick)="continuarNoAssistente()" />
+              }
+            </div>
+          } @else if (ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA') {
+            <div class="faixa-estado">
+              <p-message severity="secondary" icon="pi pi-info-circle">
+                Este personagem está marcado como {{ ficha()!.status === 'MORTA' ? 'morto' : 'abandonado' }}.
+              </p-message>
+            </div>
+          }
 
-        <!-- Coluna principal: Abas -->
-        <div [class]="mostrarPainelNpc() ? 'lg:col-span-2' : ''">
-          <div class="p-3">
-            <p-tabs [value]="abaAtiva()" scrollable (valueChange)="onTabChange($event ?? 0)">
+          @if (somenteResumo()) {
+            <app-ficha-resumo-tab [resumo]="resumo()!" [ficha]="ficha()" [isMestre]="false" />
+          } @else {
+            <p-tabs class="abas" [class.abas--embaixo]="abasEmbaixo()" [lazy]="true"
+              [value]="abaAtiva()" (valueChange)="onTabChange($event)">
               <p-tablist>
-                <p-tab [value]="0">
-                  <i class="pi pi-chart-bar mr-2"></i>Resumo
-                </p-tab>
-                <p-tab [value]="1">
-                  <i class="pi pi-sliders-h mr-2"></i>Atributos
-                </p-tab>
-                <p-tab [value]="2">
-                  <i class="pi pi-list mr-2"></i>Aptidoes
-                </p-tab>
-                <p-tab [value]="3">
-                  <i class="pi pi-star mr-2"></i>Vantagens
-                </p-tab>
-                <p-tab [value]="4">
-                  <i class="pi pi-pencil mr-2"></i>Anotacoes
-                </p-tab>
-                <p-tab [value]="5">
-                  <i class="pi pi-shield mr-2"></i>Equipamentos
-                </p-tab>
-                <p-tab [value]="6">
-                  <i class="pi pi-dice mr-2"></i>Prospecção
-                </p-tab>
-                <p-tab [value]="7">
-                  <i class="pi pi-images mr-2"></i>Galeria
-                </p-tab>
-                <p-tab [value]="8">
-                  <i class="pi pi-shield mr-2"></i>Sessao
-                </p-tab>
+                @for (aba of abas; track aba.id) {
+                  <p-tab [value]="aba.id">
+                    <i [class]="aba.icone" aria-hidden="true"></i>
+                    <span>{{ aba.rotulo }}</span>
+                  </p-tab>
+                }
               </p-tablist>
 
               <p-tabpanels>
-                <!-- Aba 0: Resumo -->
-                <p-tabpanel [value]="0">
-                  <app-ficha-resumo-tab
-                    [atributos]="atributos()"
-                    [resumo]="resumo()!"
-                    [isMestre]="isMestre()"
-                    (abrirDialogXp)="dialogXpVisivel.set(true)"
-                  />
-                </p-tabpanel>
-
-                <!-- Aba 1: Atributos -->
-                <p-tabpanel [value]="1">
-                  @if (loadingAtributos()) {
-                    <div class="p-3">
-                      <p-skeleton height="2rem" class="mb-3" />
-                      @for (_ of [1, 2, 3, 4]; track $index) {
-                        <p-skeleton height="2.5rem" class="mb-1" />
+                <p-tabpanel value="sessao" class="px-3">
+                  <ng-template #content>
+                    @for (g of [geracao()]; track g) {
+                      @if (visitadas().has('sessao')) {
+                        <app-ficha-sessao-tab
+                          [fichaId]="fichaId()!"
+                          [resumo]="resumo()!"
+                          [isMestre]="isMestre()"
+                          [ativa]="abaAtiva() === 'sessao'"
+                          (estadoAlterado)="aoMudarEstado()"
+                        />
+                        @defer (on immediate) {
+                          <app-prospeccao [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
+                            [isMestre]="isMestre()" [recarregar]="estadoMudou()" />
+                        } @placeholder {
+                          <p-skeleton height="4rem" />
+                        }
                       }
-                    </div>
-                  } @else {
-                    <app-ficha-atributos-tab [atributos]="atributos()" />
-                  }
+                    }
+                  </ng-template>
                 </p-tabpanel>
 
-                <!-- Aba 2: Aptidoes -->
-                <p-tabpanel [value]="2">
-                  @if (loadingAptidoes()) {
-                    <div class="p-3">
-                      @for (_ of [1, 2, 3, 4]; track $index) {
-                        <p-skeleton height="2.5rem" class="mb-1" />
+                <p-tabpanel value="ficha">
+                  <ng-template #content>
+                    @if (visitadas().has('ficha')) {
+                      @if (mostrarAvisoDePontos()) {
+                        <div class="faixa-estado">
+                          <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ textoDosPontos() }}</p-message>
+                          <app-ajuda chave="ficha.pontos" />
+                          @if (!tela.celular()) {
+                            <p-button label="Distribuir pontos" (onClick)="levelUpDialogVisivel.set(true)" />
+                          }
+                        </div>
                       }
-                    </div>
-                  } @else {
-                    <app-ficha-aptidoes-tab [aptidoes]="aptidoes()" />
-                  }
-                </p-tabpanel>
-
-                <!-- Aba 3: Vantagens -->
-                <p-tabpanel [value]="3">
-                  @if (loadingVantagens()) {
-                    <div class="p-3 flex flex-col gap-3">
-                      @for (_ of [1, 2, 3]; track $index) {
-                        <p-skeleton height="5rem" borderRadius="8px" />
+                      <app-ficha-resumo-tab
+                        [resumo]="resumo()!"
+                        [ficha]="ficha()"
+                        [isMestre]="isMestre()"
+                        (abrirDialogXp)="dialogXpVisivel.set(true)"
+                      />
+                      @if (loadingAtributos()) {
+                        <div class="p-3"><p-skeleton height="10rem" /></div>
+                      } @else {
+                        <app-ficha-atributos-tab
+                          [atributos]="atributos()"
+                          [limitadorAtributo]="nivelAtual()?.limitadorAtributo ?? 0"
+                          [pontosAtributoTotal]="pontosAtributo().total"
+                          [pontosAtributoUsados]="pontosAtributo().usados"
+                        />
                       }
-                    </div>
-                  } @else {
-                    <app-ficha-vantagens-tab
-                      [fichaId]="fichaId()!"
-                      [jogoId]="ficha()!.jogoId"
-                      [podeAumentarNivel]="podeEditar()"
-                      [isMestre]="isMestre()"
-                      (vantagensAlteradas)="relerResumo()"
-                    />
-                  }
+                      @if (loadingAptidoes()) {
+                        <div class="p-3"><p-skeleton height="10rem" /></div>
+                      } @else {
+                        <app-ficha-aptidoes-tab [aptidoes]="aptidoes()" />
+                      }
+                    }
+                  </ng-template>
                 </p-tabpanel>
 
-                <!-- Aba 4: Anotacoes -->
-                <p-tabpanel [value]="4">
-                  @if (userInfo()) {
-                    <app-ficha-anotacoes-tab
-                      [fichaId]="fichaId()!"
-                      [userRole]="userRole()"
-                      [userId]="userIdNumber()"
-                    />
-                  }
+                <p-tabpanel value="vantagens" class="px-3">
+                  <ng-template #content>
+                    @for (g of [geracao()]; track g) {
+                      @if (visitadas().has('vantagens')) {
+                        <app-ficha-vantagens-tab
+                          [fichaId]="fichaId()!"
+                          [jogoId]="ficha()!.jogoId"
+                          [podeAumentarNivel]="podeEditar()"
+                          [isMestre]="isMestre()"
+                          [ativa]="abaAtiva() === 'vantagens'"
+                          (vantagensAlteradas)="relerResumo()"
+                        />
+                      }
+                    }
+                  </ng-template>
                 </p-tabpanel>
 
-                <!-- Aba 5: Equipamentos -->
-                <p-tabpanel [value]="5">
-                  @if (fichaId() && ficha()) {
-                    <app-ficha-equipamentos-tab
-                      [fichaId]="fichaId()!"
-                      [jogoId]="ficha()!.jogoId"
-                      [podeEditar]="podeEditar()"
-                      [isMestre]="isMestre()"
-                    />
-                  }
+                <p-tabpanel value="mochila" class="px-3">
+                  <ng-template #content>
+                    @for (g of [geracao()]; track g) {
+                      @if (visitadas().has('mochila')) {
+                        @defer (on immediate) {
+                          <app-ficha-equipamentos-tab
+                            [fichaId]="fichaId()!"
+                            [jogoId]="ficha()!.jogoId"
+                            [podeEditar]="podeEditar()"
+                            [isMestre]="isMestre()"
+                            [ativa]="abaAtiva() === 'mochila'"
+                            (inventarioAlterado)="relerResumo()"
+                          />
+                        } @placeholder {
+                          <p-skeleton height="10rem" />
+                        }
+                      }
+                    }
+                  </ng-template>
                 </p-tabpanel>
 
-                <!-- Aba 6: Prospecção -->
-                <p-tabpanel [value]="6">
-                  @if (fichaId() && ficha()) {
-                    <app-prospeccao
-                      [fichaId]="fichaId()!"
-                      [jogoId]="ficha()!.jogoId"
-                    />
-                  }
-                </p-tabpanel>
-
-                <!-- Aba 7: Galeria -->
-                <p-tabpanel [value]="7">
-                  @if (fichaId() && ficha()) {
-                    <app-ficha-galeria-tab
-                      [fichaId]="fichaId()!"
-                      [userRole]="userRole()"
-                      [userId]="userIdNumber()"
-                      [fichaJogadorId]="ficha()?.jogadorId ?? null"
-                    />
-                  }
-                </p-tabpanel>
-
-                <!-- Aba 8: Sessao (vida, essencia, membros do corpo em combate) -->
-                <p-tabpanel [value]="8">
-                  @if (fichaId() && resumo()) {
-                    <app-ficha-sessao-tab
-                      [fichaId]="fichaId()!"
-                      [resumo]="resumo()!"
-                      [isMestre]="isMestre()"
-                    />
-                  }
+                <p-tabpanel value="diario" class="px-3">
+                  <ng-template #content>
+                    @if (visitadas().has('diario')) {
+                      <div class="pt-3">
+                        <p-selectbutton
+                          [options]="secoesDoDiario" optionLabel="rotulo" optionValue="id"
+                          [allowEmpty]="false" [fluid]="true" ariaLabel="Parte do diário"
+                          [ngModel]="secaoDoDiario()" (ngModelChange)="secaoDoDiario.set($event)"
+                        />
+                      </div>
+                      @if (secaoDoDiario() === 'anotacoes') {
+                        @defer (on immediate) {
+                          <app-ficha-anotacoes-tab [fichaId]="fichaId()!" [userRole]="userRole()" [userId]="userIdNumber()" />
+                        } @placeholder {
+                          <p-skeleton height="10rem" />
+                        }
+                      } @else {
+                        @defer (on immediate) {
+                          <app-ficha-galeria-tab
+                            [fichaId]="fichaId()!" [userRole]="userRole()" [userId]="userIdNumber()"
+                            [fichaJogadorId]="ficha()!.jogadorId ?? null"
+                          />
+                        } @placeholder {
+                          <p-skeleton height="10rem" />
+                        }
+                      }
+                    }
+                  </ng-template>
                 </p-tabpanel>
               </p-tabpanels>
             </p-tabs>
-          </div>
+          }
         </div>
 
-        <!-- Coluna lateral: Painel de Visibilidade NPC (desktop lg+) -->
         @if (mostrarPainelNpc()) {
-          <div class="hidden lg:block p-3">
-            <div class="surface-card border-round p-4 border-1 surface-border">
-              <app-npc-visibilidade
-                [fichaId]="fichaId()!"
-                [jogoId]="ficha()!.jogoId"
-                [visivelGlobalmente]="ficha()!.visivelGlobalmente ?? false"
-                [jogadoresComAcesso]="jogadoresComAcessoDetalhado()"
-                (visibilidadeAtualizada)="onVisibilidadeAtualizada($event)"
-              />
-            </div>
-          </div>
+          <aside class="painel-npc p-3">
+            <app-npc-visibilidade
+              [fichaId]="fichaId()!"
+              [jogoId]="ficha()!.jogoId"
+              [visivelGlobalmente]="ficha()!.visivelGlobalmente ?? false"
+              (visibilidadeAtualizada)="onVisibilidadeAtualizada($event)"
+            />
+          </aside>
         }
       </div>
+
+      @if (tela.celular() && acaoDaTela(); as acao) {
+        <app-barra-acoes [principal]="acao" />
+      }
     }
 
-    <!-- Dialog mobile: Painel de Visibilidade NPC -->
-    @if (mostrarPainelNpc() && ficha()) {
+    @if (mostrarPainelNpc()) {
       <p-dialog
         [visible]="drawerVisibilidadeAberto()"
         (visibleChange)="drawerVisibilidadeAberto.set($event)"
@@ -333,20 +339,19 @@ import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-di
         [modal]="true"
         [draggable]="false"
         [resizable]="false"
-        styleClass="lg:hidden"
-        [style]="{ 'min-width': '320px', width: '480px', 'max-width': '95vw' }"
+        [style]="{ width: '30rem', maxWidth: '95vw' }"
       >
-        <app-npc-visibilidade
-          [fichaId]="fichaId()!"
-          [jogoId]="ficha()!.jogoId"
-          [visivelGlobalmente]="ficha()!.visivelGlobalmente ?? false"
-          [jogadoresComAcesso]="jogadoresComAcessoDetalhado()"
-          (visibilidadeAtualizada)="onVisibilidadeAtualizada($event)"
-        />
+        @if (drawerVisibilidadeAberto()) {
+          <app-npc-visibilidade
+            [fichaId]="fichaId()!"
+            [jogoId]="ficha()!.jogoId"
+            [visivelGlobalmente]="ficha()!.visivelGlobalmente ?? false"
+            (visibilidadeAtualizada)="onVisibilidadeAtualizada($event)"
+          />
+        }
       </p-dialog>
     }
 
-    <!-- Dialog: Conceder XP (Mestre only) -->
     @if (isMestre()) {
       <p-dialog
         header="Conceder XP"
@@ -355,26 +360,24 @@ import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-di
         [modal]="true"
         [draggable]="false"
         [resizable]="false"
-        [style]="{ 'min-width': '320px', width: '420px', 'max-width': '95vw' }"
+        [style]="{ width: '26rem', maxWidth: '95vw' }"
       >
-        <div class="flex flex-col gap-3">
-          <label for="qtdXp" class="font-medium">Quantidade de XP</label>
+        <div class="flex flex-column gap-2">
+          <label for="qtdXp" class="font-semibold">Quantidade de XP</label>
           <p-inputnumber
             inputId="qtdXp"
+            inputmode="numeric"
             [ngModel]="quantidadeXp()"
             (ngModelChange)="quantidadeXp.set($event)"
             [min]="1"
-            [useGrouping]="true"
             placeholder="Ex: 500"
-            class="w-full"
-            aria-label="Quantidade de XP a conceder"
+            [fluid]="true"
           />
         </div>
         <ng-template #footer>
-          <p-button label="Cancelar" text (onClick)="dialogXpVisivel.set(false)" />
+          <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="dialogXpVisivel.set(false)" />
           <p-button
-            label="Confirmar"
-            icon="pi pi-check"
+            label="Conceder XP"
             [loading]="salvandoXp()"
             [disabled]="!quantidadeXp() || quantidadeXp() < 1"
             (onClick)="concederXp()"
@@ -383,25 +386,19 @@ import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-di
       </p-dialog>
     }
 
-    <!-- Dialog: Level Up — distribuição de pontos -->
-    @if (levelUpDialogVisivel() && resumo() && atributos().length > 0) {
-      <app-level-up-dialog
-        [fichaId]="fichaId()!"
-        [nivelNovo]="ficha()!.nivel"
-        [fichaNome]="ficha()!.nome"
-        [limitadorAtributo]="nivelAtual()?.limitadorAtributo ?? 999"
-        [pontosAtributoDisponiveis]="resumo()!.pontosAtributoDisponiveis"
-        [pontosAptidaoDisponiveis]="resumo()!.pontosAptidaoDisponiveis"
-        [pontosVantagemDisponiveis]="resumo()!.pontosVantagemDisponiveis"
-        [atributos]="atributos()"
-        [aptidoes]="aptidoes()"
-        (fechado)="levelUpDialogVisivel.set(false)"
-        (distribuicaoSalva)="recarregar()"
-        (navegarParaVantagens)="abaAtiva.set(3)"
-      />
+    @if (levelUpDialogVisivel() && ficha()) {
+      @defer (on immediate) {
+        <app-level-up-dialog
+          [fichaId]="fichaId()!"
+          [nivelNovo]="ficha()!.nivel"
+          [fichaNome]="ficha()!.nome"
+          (fechado)="levelUpDialogVisivel.set(false)"
+          (distribuicaoSalva)="atualizarTudo()"
+          (navegarParaVantagens)="onTabChange('vantagens')"
+        />
+      }
     }
 
-    <!-- Dialog: Duplicar Ficha -->
     <p-dialog
       header="Duplicar Ficha"
       [visible]="showDuplicarDialog()"
@@ -409,31 +406,29 @@ import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-di
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
-      [style]="{ 'min-width': '320px', width: '500px', 'max-width': '95vw' }"
+      [style]="{ width: '30rem', maxWidth: '95vw' }"
     >
-      <div class="flex flex-col gap-4">
+      <div class="flex flex-column gap-3">
         <p class="text-color-secondary m-0">
-          Cria uma copia desta ficha com todos os atributos, aptidoes e vantagens.
+          Cria uma cópia desta ficha com atributos, aptidões e vantagens. A cópia começa como rascunho.
         </p>
-        <div class="flex flex-col gap-1">
-          <label for="novoNomeDuplicar" class="font-medium">Nome da nova ficha</label>
+        <div class="flex flex-column gap-2">
+          <label for="novoNomeDuplicar" class="font-semibold">Nome da nova ficha</label>
           <input
             pInputText
             id="novoNomeDuplicar"
             type="text"
+            class="w-full"
+            autocomplete="off"
             [ngModel]="novoNomeDuplicar()"
             (ngModelChange)="novoNomeDuplicar.set($event)"
-            placeholder="Ex: Aldric Copia"
-            class="w-full"
-            aria-label="Nome da nova ficha duplicada"
           />
         </div>
       </div>
       <ng-template #footer>
-        <p-button label="Cancelar" text (onClick)="showDuplicarDialog.set(false)" />
+        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="showDuplicarDialog.set(false)" />
         <p-button
-          label="Duplicar"
-          icon="pi pi-copy"
+          label="Duplicar ficha"
           [disabled]="!novoNomeDuplicar().trim()"
           [loading]="duplicando()"
           (onClick)="confirmarDuplicar()"
@@ -442,26 +437,96 @@ import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-di
     </p-dialog>
   `,
   styles: [`
+    :host {
+      display: block;
+    }
+
     .ficha-header-sticky {
       position: sticky;
       top: 0;
       z-index: 100;
-      /* background explicito garante que o header cubra elementos abaixo durante o scroll.
-         surface-card aplica apenas background-color via classe utilitaria, mas box-shadow
-         e border-radius de outros elementos PrimeNG (p-tablist, p-datatable-thead) podem
-         criar stacking contexts com z-index nao controlado que vazam visualmente.
-         A combinacao position:sticky + z-index nao funciona quando um ancestral cria
-         um novo stacking context — este componente eh filho direto de <main overflow-y-auto>
-         que EH o scroll container correto. */
-      background: var(--app-surface-card);
+      /* a beira de escamas é vazada: sem fundo o conteúdo apareceria por trás */
+      background: var(--app-bg-solid);
     }
 
-    @media (max-width: 768px) {
+    /* celular deitado: nada preso, senão o topo cobre a Sessão */
+    @media (max-height: 500px) {
       .ficha-header-sticky {
         position: static;
-        z-index: auto;
-        background: transparent;
       }
+    }
+
+    .corpo {
+      max-width: 75rem;
+      margin: 0 auto;
+    }
+
+    .painel-npc {
+      display: none;
+    }
+
+    @media (min-width: 992px) {
+      .corpo--com-painel {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+        gap: 14px;
+      }
+
+      .painel-npc {
+        display: block;
+      }
+    }
+
+    .faixa-estado {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      padding: 14px 14px 0;
+    }
+
+    .faixa-estado p-message {
+      flex: 1 1 12rem;
+    }
+
+    .abas {
+      --p-tabs-tabpanel-background: transparent;
+      --p-tabs-tabpanel-padding: 0;
+    }
+
+    /* o painel nasce em linha, e aí o recuo não vale para o conteúdo */
+    :host ::ng-deep .abas p-tabpanel:not([hidden]) {
+      display: block;
+    }
+
+    /* no celular as abas ficam embaixo: só posição */
+    :host ::ng-deep .abas--embaixo .p-tablist {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 901;
+      padding-bottom: env(safe-area-inset-bottom);
+      background: var(--p-tabs-tablist-background);
+      border-top: 1px solid var(--p-content-border-color);
+    }
+
+    :host ::ng-deep .abas p-tab {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 44px;
+    }
+
+    :host ::ng-deep .abas--embaixo p-tab {
+      flex: 1 1 0;
+      min-width: 0;
+      min-height: 56px;
+      flex-direction: column;
+      gap: 2px;
+      padding: 4px 0;
+      font-size: 14px;
     }
   `],
 })
@@ -469,173 +534,275 @@ export class FichaDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private fichaBusinessService = inject(FichaBusinessService);
-  private fichaVisibilidadeApiService = inject(FichaVisibilidadeApiService);
   private fichasApiService = inject(FichasApiService);
-  private configApiService = inject(ConfigApiService);
+  private configLoader = inject(ConfigLoaderService);
   private configStore = inject(ConfigStore);
   private authService = inject(AuthService);
+  private contextService = inject(ContextService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
+  private destroyRef = inject(DestroyRef);
+  private documento = inject(DOCUMENT);
+  protected readonly tela = inject(TelaCelular);
 
-  // ViewChild para acessar o metodo resetarConcedendo do dumb component
-  private vantagensTabRef = viewChild(FichaVantagensTabComponent);
+  protected readonly abas = ABAS;
+  protected readonly secoesDoDiario = SECOES_DO_DIARIO;
 
-  // Route param
   protected fichaId = signal<number | null>(null);
 
-  // Data signals
+  // Dados
   protected ficha = signal<Ficha | null>(null);
   protected resumo = signal<FichaResumo | null>(null);
   protected atributos = signal<FichaAtributoResponse[]>([]);
   protected aptidoes = signal<FichaAptidaoResponse[]>([]);
-  protected vantagens = signal<FichaVantagemResponse[]>([]);
-  /** Config de vantagens do tipo INSOLITUS disponíveis para conceder (carregado quando Mestre abre a aba). */
-  protected vantagensInsolitusConfig = signal<VantagemConfig[]>([]);
 
-  // NPC Visibilidade state
-  /** Jogadores com acesso detalhado ao NPC (carregado quando mostrarPainelNpc=true). */
-  protected jogadoresComAcessoDetalhado = signal<JogadorAcessoItem[]>([]);
-  /** Controle do drawer mobile de visibilidade (mobile only). */
-  protected drawerVisibilidadeAberto = signal<boolean>(false);
-
-  // UI state
+  // Tela
   protected loading = signal(true);
   protected loadingAtributos = signal(false);
   protected loadingAptidoes = signal(false);
-  protected loadingVantagens = signal(false);
-  protected erro = signal<string | null>(null);
-  protected abaAtiva = signal<number>(0);
+  protected erro = signal<'sem-acesso' | 'falha' | null>(null);
+  protected abaAtiva = signal<Aba>('sessao');
+  /** Abas já abertas: só elas existem e só elas pedem dados */
+  protected visitadas = signal<ReadonlySet<Aba>>(new Set());
+  /** Muda quando o conteúdo das abas abertas ficou velho */
+  protected geracao = signal(0);
+  /** A prospecção relê a cada valor novo */
+  protected estadoMudou = signal(0);
+  protected secaoDoDiario = signal<'anotacoes' | 'imagens'>('anotacoes');
 
-  // Dialog state
+  // Diálogos
+  protected drawerVisibilidadeAberto = signal(false);
   protected showDuplicarDialog = signal(false);
   protected novoNomeDuplicar = signal('');
   protected duplicando = signal(false);
   protected resetando = signal(false);
-
-  // XP / Level-up state
   protected fichaHeaderAnimando = signal(false);
   protected dialogXpVisivel = signal(false);
   protected levelUpDialogVisivel = signal(false);
   protected quantidadeXp = signal<number>(0);
   protected salvandoXp = signal(false);
 
-  // Auth shortcuts
-  protected userInfo = computed(() => this.authService.currentUser());
-  protected isMestre = computed(() => this.authService.isMestre());
-  protected userIdNumber = computed(() => {
-    const id = this.authService.currentUser()?.id;
-    return id ? Number(id) : 0;
+  /** Papel no jogo DA FICHA, que pode não ser o jogo aberto no topo */
+  protected isMestre = computed(() => {
+    const f = this.ficha();
+    return !!f && this.fichaBusinessService.ehMestreNoJogo(f.jogoId);
   });
-  protected userRole = computed<'MESTRE' | 'JOGADOR'>(() => {
-    return this.authService.currentUser()?.role ?? 'JOGADOR';
-  });
+  protected userIdNumber = computed(() => Number(this.authService.currentUser()?.id ?? 0));
+  protected userRole = computed<'MESTRE' | 'JOGADOR'>(() => (this.isMestre() ? 'MESTRE' : 'JOGADOR'));
 
-  // Permission computed
   protected podeEditar = computed(() => {
     const f = this.ficha();
-    if (!f) return false;
-    return this.fichaBusinessService.canEdit(f);
+    return !!f && this.fichaBusinessService.canEdit(f);
   });
+  /** O servidor só apaga NPC */
+  protected podeDeletar = computed(() => this.isMestre() && !!this.ficha()?.isNpc);
+  protected podeDuplicar = computed(() => this.isMestre() || this.podeEditar());
+  protected podeResetar = computed(() => this.isMestre());
+  protected podeMarcar = computed(() => this.isMestre() && this.ficha()?.status === 'ATIVA');
+  protected mostrarPainelNpc = computed(() => !!this.ficha()?.isNpc && this.isMestre());
+  /** Jogador olhando um NPC liberado: só o resumo */
+  protected somenteResumo = computed(() => !!this.ficha()?.isNpc && !this.isMestre());
+  protected abasEmbaixo = computed(() => this.tela.celular() && !this.tela.deitado());
 
-  protected podeDeletar = computed(() =>
-    this.authService.isMestre()
-  );
-
-  protected podeDuplicar = computed(() =>
-    this.authService.isMestre() || this.podeEditar()
-  );
-
-  /** Exibe o painel lateral de visibilidade apenas quando a ficha é NPC e o usuário é Mestre. */
-  protected mostrarPainelNpc = computed(() => {
-    const f = this.ficha();
-    return !!(f?.isNpc && this.isMestre());
-  });
-
-  /** Exibe o botao "Resetar Estado" apenas para o Mestre quando há ficha carregada. */
-  protected podeResetar = computed(() => this.isMestre() && this.ficha() !== null);
-
-  /** Configuração de nível correspondente ao nível atual da ficha (para limitadorAtributo). */
   protected nivelAtual = computed(() => {
-    const nivel = this.ficha()?.nivel;
-    if (nivel == null) return null;
-    return this.configStore.niveis().find((n) => n.nivel === nivel) ?? null;
+    const f = this.ficha();
+    if (!f || this.configStore.jogoId() !== f.jogoId) return null;
+    return this.configStore.niveis().find((n) => n.nivel === f.nivel) ?? null;
+  });
+
+  protected pontosAtributo = computed(() => {
+    const usados = this.atributos().reduce((soma, a) => soma + a.base + a.nivel, 0);
+    // NPC não tem teto de pontos
+    const total = this.ficha()?.isNpc ? 0 : usados + (this.resumo()?.pontosAtributoDisponiveis ?? 0);
+    return { usados, total };
+  });
+
+  private pontos = computed(() => {
+    const r = this.resumo();
+    return [
+      { quantos: r?.pontosAtributoDisponiveis ?? 0, de: 'atributo' },
+      { quantos: r?.pontosAptidaoDisponiveis ?? 0, de: 'aptidão' },
+      { quantos: r?.pontosVantagemDisponiveis ?? 0, de: 'vantagem' },
+    ].filter((p) => p.quantos !== 0);
+  });
+  protected mostrarAvisoDePontos = computed(
+    () => this.pontos().length > 0 && this.podeEditar() && this.ficha()?.status === 'ATIVA',
+  );
+  protected textoDosPontos = computed(() => {
+    const frase = (verbo: string, lista: { quantos: number; de: string }[]) => {
+      const partes = lista.map((p, i) => {
+        const n = Math.abs(p.quantos);
+        return `${n} ${i === 0 ? (n === 1 ? 'ponto ' : 'pontos ') : ''}de ${p.de}`;
+      });
+      const ultima = partes.pop();
+      return ultima ? `${verbo} ${partes.length ? `${partes.join(', ')} e ${ultima}` : ultima}` : '';
+    };
+    const sobra = frase('Você tem', this.pontos().filter((p) => p.quantos > 0));
+    const falta = frase('Retire', this.pontos().filter((p) => p.quantos < 0));
+    return [sobra && `${sobra} para usar.`, falta && `${falta}.`].filter(Boolean).join(' ');
+  });
+
+  /** A ação fixa no celular; as outras abas têm a própria */
+  protected acaoDaTela = computed<AcaoBarra | null>(() => {
+    const aba = this.abaAtiva();
+    if (this.ficha()?.status === 'RASCUNHO') {
+      return this.podeEditar() && (aba === 'ficha' || aba === 'sessao')
+        ? { id: 'continuar', rotulo: 'Continuar no assistente', icone: 'pi pi-pencil', executar: () => this.continuarNoAssistente() }
+        : null;
+    }
+    if (aba !== 'ficha' || !this.mostrarAvisoDePontos()) return null;
+    const total = this.pontos().reduce((soma, p) => soma + Math.abs(p.quantos), 0);
+    return { id: 'distribuir', rotulo: `Distribuir pontos (${total})`, icone: 'pi pi-arrow-circle-up', executar: () => this.levelUpDialogVisivel.set(true) };
   });
 
   constructor() {
+    // A barra de abas avisa a altura: a barra de ações senta em cima e a página reserva o fim
     effect(() => {
-      const id = this.fichaId();
-      if (id) {
-        this.carregarFichaCompleta(id);
-      }
+      const fixa = this.abasEmbaixo() && !this.loading() && !this.erro() && !this.somenteResumo();
+      this.alturaDasAbas(fixa);
     });
+    this.destroyRef.onDestroy(() => this.alturaDasAbas(false));
   }
 
   ngOnInit(): void {
-    const rawId = this.route.snapshot.params['id'];
-    const parsed = Number(rawId);
-    if (!isNaN(parsed) && parsed > 0) {
-      this.fichaId.set(parsed);
-    } else {
-      this.erro.set('ID de ficha invalido.');
-      this.loading.set(false);
-    }
+    let primeira = true;
+    // paramMap, e não snapshot: duplicar troca de ficha sem recriar a tela
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((parametros) => {
+      const id = Number(parametros.get('id'));
+      const pedida = primeira ? this.route.snapshot.queryParamMap.get('aba') : null;
+      primeira = false;
+      if (!Number.isInteger(id) || id <= 0) {
+        this.erro.set('sem-acesso');
+        this.loading.set(false);
+        return;
+      }
+      this.fichaId.set(id);
+      this.limpar();
+      this.carregarFicha(id, pedida);
+    });
   }
 
-  private carregarFichaCompleta(fichaId: number): void {
+  private limpar(): void {
+    this.ficha.set(null);
+    this.resumo.set(null);
+    this.atributos.set([]);
+    this.aptidoes.set([]);
+    this.visitadas.set(new Set());
+    this.geracao.update((g) => g + 1);
+    this.levelUpDialogVisivel.set(false);
+    this.dialogXpVisivel.set(false);
+    this.drawerVisibilidadeAberto.set(false);
+    this.showDuplicarDialog.set(false);
+    this.duplicando.set(false);
+    this.novoNomeDuplicar.set('');
+  }
+
+  private carregarFicha(id: number, abaPedida: string | null): void {
     this.loading.set(true);
     this.erro.set(null);
-
-    this.fichaBusinessService.loadFichaCompleta(fichaId).subscribe({
+    this.fichaBusinessService.loadFichaCompleta(id).subscribe({
       next: ({ ficha, resumo }) => {
+        if (id !== this.fichaId()) return;
         this.ficha.set(ficha);
         this.resumo.set(resumo);
         this.loading.set(false);
-        // Pre-load atributos from resumo (available immediately)
-        // Full atributos list requires a separate call on tab activation
-
-        // Carregar visibilidade se for NPC e Mestre
-        if (ficha.isNpc && this.isMestre()) {
-          this.carregarVisibilidadeNpc(fichaId);
-        }
+        if (this.somenteResumo()) return;
+        this.configLoader.carregar(ficha.jogoId).subscribe();
+        const fora = ficha.status === 'RASCUNHO' || ficha.status === 'MORTA' || ficha.status === 'ABANDONADA';
+        this.abrirAba(ABAS.find((a) => a.id === abaPedida)?.id ?? (fora ? 'ficha' : 'sessao'));
       },
       error: (err: { status?: number }) => {
-        if (err.status === 404) {
-          this.erro.set('Ficha nao encontrada ou foi removida.');
-        } else {
-          this.erro.set('Nao foi possivel carregar a ficha. Verifique sua conexao.');
-        }
+        if (id !== this.fichaId()) return;
+        this.erro.set(err.status === 404 || err.status === 403 ? 'sem-acesso' : 'falha');
         this.loading.set(false);
       },
     });
-  }
-
-  private carregarVisibilidadeNpc(fichaId: number): void {
-    this.fichaVisibilidadeApiService.listarVisibilidade(fichaId).subscribe({
-      next: (visibilidade) => {
-        this.jogadoresComAcessoDetalhado.set(visibilidade.jogadoresComAcesso);
-        // Sincronizar visivelGlobalmente na ficha local
-        this.ficha.update(f => f ? { ...f, visivelGlobalmente: visibilidade.visivelGlobalmente } : f);
-      },
-      error: () => {
-        // Falha silenciosa — painel continua visível mas sem dados de acesso detalhado
-      },
-    });
-  }
-
-  protected onVisibilidadeAtualizada(update: NpcVisibilidadeUpdate): void {
-    this.ficha.update(f => f ? { ...f, visivelGlobalmente: update.visivelGlobalmente } : f);
-    // Recarregar dados completos de visibilidade para manter jogadoresComAcessoDetalhado atualizado
-    const fichaId = this.fichaId();
-    if (fichaId) {
-      this.carregarVisibilidadeNpc(fichaId);
-    }
   }
 
   protected recarregar(): void {
     const id = this.fichaId();
-    if (id) {
-      this.carregarFichaCompleta(id);
-    }
+    if (id) this.carregarFicha(id, this.abaAtiva());
+  }
+
+  /** Depois de uma mudança grande: relê ficha e resumo sem sumir com a tela */
+  protected atualizarTudo(): void {
+    const id = this.fichaId();
+    if (!id) return;
+    this.fichaBusinessService.loadFichaCompleta(id).subscribe({
+      next: ({ ficha, resumo }) => {
+        if (id !== this.fichaId()) return;
+        this.ficha.set(ficha);
+        this.resumo.set(resumo);
+        this.visitadas.set(new Set([this.abaAtiva()]));
+        this.geracao.update((g) => g + 1);
+        if (this.abaAtiva() === 'ficha') this.carregarListas(id);
+      },
+      // o interceptor avisa
+      error: () => {},
+    });
+  }
+
+  protected relerResumo(): void {
+    const id = this.fichaId();
+    if (!id) return;
+    this.fichasApiService.getFichaResumo(id).subscribe({
+      next: (resumo) => {
+        if (id === this.fichaId()) this.resumo.set(resumo);
+      },
+      error: () => {},
+    });
+  }
+
+  protected aoMudarEstado(): void {
+    this.estadoMudou.update((n) => n + 1);
+    this.relerResumo();
+  }
+
+  protected onTabChange(valor: unknown): void {
+    const aba = ABAS.find((a) => a.id === valor)?.id;
+    if (!aba || aba === this.abaAtiva()) return;
+    this.abrirAba(aba);
+  }
+
+  private abrirAba(aba: Aba): void {
+    this.abaAtiva.set(aba);
+    this.visitadas.update((v) => new Set(v).add(aba));
+    const id = this.fichaId();
+    // Relê a cada visita: XP, pontos, vantagens e itens mudam estes números
+    if (aba === 'ficha' && id) this.carregarListas(id);
+    // replaceUrl: o voltar do aparelho sai da ficha e o F5 fica na aba
+    this.router.navigate([], { relativeTo: this.route, queryParams: { aba }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  private carregarListas(id: number): void {
+    this.loadingAtributos.set(this.atributos().length === 0);
+    this.fichaBusinessService.loadAtributos(id).subscribe({
+      next: (atributos) => {
+        if (id !== this.fichaId()) return;
+        this.atributos.set(atributos);
+        this.loadingAtributos.set(false);
+      },
+      error: () => this.loadingAtributos.set(false),
+    });
+    this.loadingAptidoes.set(this.aptidoes().length === 0);
+    this.fichaBusinessService.loadAptidoes(id).subscribe({
+      next: (aptidoes) => {
+        if (id !== this.fichaId()) return;
+        this.aptidoes.set(aptidoes);
+        this.loadingAptidoes.set(false);
+      },
+      error: () => this.loadingAptidoes.set(false),
+    });
+  }
+
+  private alturaDasAbas(fixa: boolean): void {
+    const raiz = this.documento.documentElement;
+    if (fixa) raiz.style.setProperty('--barra-abas-altura', 'calc(56px + env(safe-area-inset-bottom))');
+    else raiz.style.removeProperty('--barra-abas-altura');
+  }
+
+  protected onVisibilidadeAtualizada(update: NpcVisibilidadeUpdate): void {
+    this.ficha.update((f) => (f ? { ...f, visivelGlobalmente: update.visivelGlobalmente } : f));
   }
 
   protected concederXp(): void {
@@ -646,275 +813,135 @@ export class FichaDetailComponent implements OnInit {
     const nivelAntes = ficha.nivel;
     this.salvandoXp.set(true);
     this.fichasApiService.concederXp(fichaId, qtd).subscribe({
-      next: (fichaAtualizada) => {
+      next: (atualizada) => {
         this.dialogXpVisivel.set(false);
         this.quantidadeXp.set(0);
         this.salvandoXp.set(false);
-        this.toastService.success('XP concedido com sucesso!');
-        if (fichaAtualizada.nivel > nivelAntes) {
-          this.onLevelUp(nivelAntes, fichaAtualizada.nivel, fichaAtualizada.nome);
-        }
-        this.carregarFichaCompleta(fichaId);
+        this.toastService.success('XP concedido.');
+        if (atualizada.nivel > nivelAntes) this.onLevelUp(atualizada.nivel, atualizada.nome);
+        this.atualizarTudo();
       },
-      error: () => {
-        this.salvandoXp.set(false);
-        this.toastService.error('Erro ao conceder XP. Tente novamente.');
-      },
+      error: () => this.salvandoXp.set(false),
     });
   }
 
-  private onLevelUp(_nivelAntes: number, nivelNovo: number, nome: string): void {
+  private onLevelUp(nivelNovo: number, nome: string): void {
     this.toastService.levelUp(nivelNovo, nome);
     this.fichaHeaderAnimando.set(true);
     setTimeout(() => this.fichaHeaderAnimando.set(false), 1500);
-    // Garantir que atributos estejam carregados antes de abrir o dialog de level-up
-    const fichaId = this.fichaId();
-    if (fichaId && this.atributos().length === 0) {
-      this.carregarAtributos(fichaId);
-    }
     this.levelUpDialogVisivel.set(true);
   }
 
-  protected onTabChange(value: number | string): void {
-    const tab = Number(value);
-    this.abaAtiva.set(tab);
-    this.carregarDadosAba(tab);
+  /** As telas de navegação seguem o papel no jogo do topo, que é o que as rotas liberam */
+  private area(): '/mestre' | '/jogador' {
+    return this.contextService.ehMestreAtivo() ? '/mestre' : '/jogador';
   }
 
-  private carregarDadosAba(aba: number): void {
-    const fichaId = this.fichaId();
-    if (!fichaId) return;
-
-    switch (aba) {
-      case 1:
-        if (this.atributos().length === 0) {
-          this.carregarAtributos(fichaId);
-        }
-        break;
-      case 2:
-        if (this.aptidoes().length === 0) {
-          this.carregarAptidoes(fichaId);
-        }
-        break;
-      case 3:
-        if (this.vantagens().length === 0) {
-          this.carregarVantagens(fichaId);
-        }
-        break;
-    }
-  }
-
-  private carregarAtributos(fichaId: number): void {
-    this.loadingAtributos.set(true);
-    this.fichaBusinessService.loadAtributos(fichaId).subscribe({
-      next: (atributos) => {
-        this.atributos.set(atributos);
-        this.loadingAtributos.set(false);
-      },
-      error: () => {
-        this.toastService.error('Erro ao carregar atributos.');
-        this.loadingAtributos.set(false);
-      },
-    });
-  }
-
-  private carregarAptidoes(fichaId: number): void {
-    this.loadingAptidoes.set(true);
-    this.fichaBusinessService.loadAptidoes(fichaId).subscribe({
-      next: (aptidoes) => {
-        this.aptidoes.set(aptidoes);
-        this.loadingAptidoes.set(false);
-      },
-      error: () => {
-        this.toastService.error('Erro ao carregar aptidoes.');
-        this.loadingAptidoes.set(false);
-      },
-    });
-  }
-
-  private carregarVantagens(fichaId: number): void {
-    this.loadingVantagens.set(true);
-    this.fichaBusinessService.loadVantagens(fichaId).subscribe({
-      next: (vantagens) => {
-        this.vantagens.set(vantagens);
-        this.loadingVantagens.set(false);
-        // Se for Mestre e ainda não carregou as configs INSOLITUS, carrega agora
-        if (this.isMestre() && this.vantagensInsolitusConfig().length === 0) {
-          const jogoId = this.ficha()?.jogoId;
-          if (jogoId) {
-            this.carregarVantagensInsolitusConfig(jogoId);
-          }
-        }
-      },
-      error: () => {
-        this.toastService.error('Erro ao carregar vantagens.');
-        this.loadingVantagens.set(false);
-      },
-    });
-  }
-
-  private carregarVantagensInsolitusConfig(jogoId: number): void {
-    this.configApiService.listVantagens(jogoId).subscribe({
-      next: (configs) => {
-        const insolitus = configs.filter(v => v.tipoVantagem === 'INSOLITUS');
-        this.vantagensInsolitusConfig.set(insolitus);
-      },
-      error: () => {
-        // Falha silenciosa — o Mestre verá lista vazia no dialog, mas nao bloqueia a UI
-      },
-    });
-  }
-
-  protected onAumentarNivelVantagem(vantagemId: number): void {
-    const fichaId = this.fichaId();
-    if (!fichaId) return;
-
-    this.fichaBusinessService.aumentarNivelVantagem(fichaId, vantagemId).subscribe({
-      next: (vantagemAtualizada) => {
-        this.vantagens.update(list =>
-          list.map(v => v.id === vantagemId ? vantagemAtualizada : v)
-        );
-        this.toastService.success('Nivel da vantagem aumentado!');
-        // Reload resumo to reflect updated pontosVantagemDisponiveis
-        this.fichasApiService.getFichaResumo(fichaId).subscribe({
-          next: (novoResumo) => this.resumo.set(novoResumo),
-        });
-      },
-      error: () => {
-        this.toastService.error('Erro ao aumentar nivel da vantagem.');
-      },
-    });
-  }
-
-  protected relerResumo(): void {
-    const fichaId = this.fichaId();
-    if (!fichaId) return;
-    this.fichasApiService.getFichaResumo(fichaId).subscribe({
-      next: (novoResumo) => this.resumo.set(novoResumo),
-    });
-  }
-
-  protected onConcederInsolitus(vantagemConfigId: number): void {
-    const fichaId = this.fichaId();
-    if (!fichaId) return;
-
-    this.fichaBusinessService.concederInsolitus(fichaId, vantagemConfigId).subscribe({
-      next: (novaVantagem) => {
-        this.vantagens.update(list => [...list, novaVantagem]);
-        this.toastService.success('Insolitus concedido com sucesso!');
-        this.vantagensTabRef()?.resetarConcedendo(true);
-      },
-      error: () => {
-        this.toastService.error('Erro ao conceder Insolitus. Verifique se ja foi concedido.');
-        this.vantagensTabRef()?.resetarConcedendo(false);
-      },
-    });
-  }
-
-  protected onRevogarVantagem(fichaVantagemId: number): void {
-    const fichaId = this.fichaId();
-    if (!fichaId) return;
-
-    this.fichaBusinessService.revogarVantagem(fichaId, fichaVantagemId).subscribe({
-      next: () => {
-        this.vantagens.update(list => list.filter(v => v.id !== fichaVantagemId));
-        this.toastService.success('Vantagem revogada com sucesso.');
-      },
-      error: () => {
-        this.toastService.error('Erro ao revogar vantagem.');
-      },
-    });
+  protected voltar(): void {
+    const area = this.area();
+    this.router.navigate([area, area === '/mestre' && this.ficha()?.isNpc ? 'npcs' : area === '/mestre' ? 'dashboard' : 'fichas']);
   }
 
   protected irParaEdicao(): void {
-    const fichaId = this.fichaId();
-    if (fichaId) {
-      const prefixo = this.isMestre() ? '/mestre' : '/jogador';
-      this.router.navigate([prefixo, 'fichas', fichaId, 'edit']);
-    }
+    const id = this.fichaId();
+    if (id) this.router.navigate([this.area(), 'fichas', id, 'edit']);
+  }
+
+  protected continuarNoAssistente(): void {
+    const id = this.fichaId();
+    if (!id) return;
+    if (this.area() === '/jogador') this.router.navigate(['/jogador/fichas/criar'], { queryParams: { fichaId: id } });
+    else this.irParaEdicao();
   }
 
   protected abrirConfirmacaoDeletar(): void {
     this.confirmationService.confirm({
-      message: `Tem certeza que deseja deletar a ficha "${this.ficha()?.nome}"? Esta acao nao pode ser desfeita.`,
-      header: 'Deletar Ficha',
+      header: 'Excluir ficha',
+      message: `Excluir a ficha "${this.ficha()?.nome}"? Não dá para desfazer.`,
       icon: 'pi pi-exclamation-triangle',
-      acceptButtonStyleClass: 'p-button-danger',
-      acceptLabel: 'Sim, deletar',
-      rejectLabel: 'Cancelar',
+      acceptButtonProps: { label: 'Excluir ficha', severity: 'danger' },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', text: true },
       accept: () => this.deletarFicha(),
     });
   }
 
   protected abrirConfirmacaoReset(): void {
     this.confirmationService.confirm({
-      message: 'Isso restaurara vida, essencia e dano dos membros ao estado base. Esta acao nao pode ser desfeita.',
-      header: 'Resetar Estado de Combate',
+      header: 'Restaurar vida e essência',
+      message: 'Vida, essência e dano dos membros voltam ao total. Não dá para desfazer.',
       icon: 'pi pi-refresh',
-      acceptButtonStyleClass: 'p-button-warning',
-      acceptLabel: 'Sim, resetar',
-      rejectLabel: 'Cancelar',
+      acceptButtonProps: { label: 'Restaurar', severity: 'warn' },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', text: true },
       accept: () => this.executarResetarEstado(),
     });
   }
 
-  protected executarResetarEstado(): void {
-    const fichaId = this.fichaId();
-    if (!fichaId) return;
+  protected abrirConfirmacaoStatus(status: 'MORTA' | 'ABANDONADA'): void {
+    const palavra = status === 'MORTA' ? 'morto' : 'abandonado';
+    this.confirmationService.confirm({
+      header: `Marcar como ${palavra}`,
+      message: `Marcar "${this.ficha()?.nome}" como ${palavra}? A ficha continua guardada.`,
+      icon: 'pi pi-exclamation-triangle',
+      acceptButtonProps: { label: `Marcar como ${palavra}`, severity: 'danger' },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', text: true },
+      accept: () => this.marcarStatus(status),
+    });
+  }
 
+  private marcarStatus(status: 'MORTA' | 'ABANDONADA'): void {
+    const id = this.fichaId();
+    if (!id) return;
+    this.fichasApiService.atualizarStatus(id, status).subscribe({
+      next: () => {
+        this.toastService.success('Situação do personagem atualizada.');
+        this.atualizarTudo();
+      },
+      error: () => {},
+    });
+  }
+
+  protected executarResetarEstado(): void {
+    const id = this.fichaId();
+    if (!id) return;
     this.resetando.set(true);
-    this.fichasApiService.resetarEstado(fichaId).subscribe({
-      next: (novoResumo) => {
-        this.resumo.set(novoResumo);
+    this.fichasApiService.resetarEstado(id).subscribe({
+      next: (resumo) => {
+        this.resumo.set(resumo);
         this.resetando.set(false);
-        this.toastService.success('Estado de combate resetado com sucesso.');
+        this.geracao.update((g) => g + 1);
+        this.toastService.success('Vida e essência restauradas.');
       },
-      error: () => {
-        this.toastService.error('Erro ao resetar estado de combate.');
-        this.resetando.set(false);
-      },
+      error: () => this.resetando.set(false),
     });
   }
 
   private deletarFicha(): void {
-    const fichaId = this.fichaId();
-    if (!fichaId) return;
-
-    this.fichaBusinessService.deleteFicha(fichaId).subscribe({
+    const id = this.fichaId();
+    if (!id) return;
+    this.fichaBusinessService.deleteFicha(id).subscribe({
       next: () => {
-        this.toastService.success('Ficha deletada com sucesso.');
-        const prefixo = this.isMestre() ? '/mestre' : '/jogador';
-        this.router.navigate([prefixo, 'fichas']);
+        this.toastService.success('Ficha excluída.');
+        this.voltar();
       },
-      error: () => {
-        this.toastService.error('Erro ao deletar a ficha.');
-      },
+      error: () => {},
     });
   }
 
   protected confirmarDuplicar(): void {
-    const fichaId = this.fichaId();
-    if (!fichaId || !this.novoNomeDuplicar().trim()) return;
-
-    const dto: DuplicarFichaDto = {
-      novoNome: this.novoNomeDuplicar().trim(),
-      manterJogador: false,
-    };
-
+    const id = this.fichaId();
+    const nome = this.novoNomeDuplicar().trim();
+    if (!id || !nome || this.duplicando()) return;
+    const dto: DuplicarFichaDto = { novoNome: nome, manterJogador: false };
     this.duplicando.set(true);
-    this.fichaBusinessService.duplicarFicha(fichaId, dto).subscribe({
-      next: (resultado) => {
-        this.toastService.success(`Ficha "${resultado.nome}" criada com sucesso!`);
+    this.fichaBusinessService.duplicarFicha(id, dto).subscribe({
+      next: (copia) => {
+        this.toastService.success(`Ficha "${copia.nome}" criada como rascunho.`);
         this.showDuplicarDialog.set(false);
         this.novoNomeDuplicar.set('');
         this.duplicando.set(false);
-        const prefixo = this.isMestre() ? '/mestre' : '/jogador';
-        this.router.navigate([prefixo, 'fichas', resultado.fichaId]);
+        this.router.navigate([this.area(), 'fichas', copia.fichaId]);
       },
-      error: () => {
-        this.toastService.error('Erro ao duplicar a ficha.');
-        this.duplicando.set(false);
-      },
+      error: () => this.duplicando.set(false),
     });
   }
 }

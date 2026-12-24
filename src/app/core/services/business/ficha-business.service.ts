@@ -299,7 +299,7 @@ export class FichaBusinessService {
   }
 
   /** Papel no jogo informado, que pode não ser o jogo atual. */
-  private ehMestreNoJogo(jogoId: number): boolean {
+  ehMestreNoJogo(jogoId: number): boolean {
     if (jogoId === this.currentGameService.currentGameId()) {
       return this.contextService.ehMestreAtivo();
     }
