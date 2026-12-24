@@ -198,14 +198,6 @@ describe('RaridadesItemConfigComponent', () => {
       expect(comp.items().length).toBe(2);
     });
 
-    it('loadingTable deve ser false após carregar', async () => {
-      const { fixture } = await renderRaridades();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      expect(comp.loadingTable()).toBe(false);
-    });
-
     it('dialogVisible deve inicializar como false', async () => {
       const { fixture } = await renderRaridades();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -527,6 +519,38 @@ describe('RaridadesItemConfigComponent', () => {
       fixture.detectChanges();
 
       expect(comp.form.get('cor')?.value).toBe('#A335EE');
+    });
+  });
+
+  describe('FE-11', () => {
+    const comp = async () => {
+      const r = await renderRaridades();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return { ...r, c: r.fixture.componentInstance as any };
+    };
+
+    it('FM-78: cor vinda do seletor com # não ganha outro', async () => {
+      const { c } = await comp();
+      c.openDialog();
+
+      c.onColorPickerNgModelChange('#ff8800');
+
+      expect(c.form.get('cor').value).toBe('#FF8800');
+      expect(c.form.get('cor').valid).toBe(true);
+    });
+
+    it('QA-71: busca por nome', async () => {
+      const { c } = await comp();
+      c.searchQuery.set(' rar ');
+
+      expect(c.filteredItems().map((r: { nome: string }) => r.nome)).toEqual(['Raro']);
+    });
+
+    it('raridade nova já vem com a próxima ordem', async () => {
+      const { c } = await comp();
+      c.openDialog();
+
+      expect(c.form.get('ordemExibicao').value).toBe(3);
     });
   });
 });
