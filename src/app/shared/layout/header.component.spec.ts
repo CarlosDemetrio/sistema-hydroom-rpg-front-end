@@ -40,7 +40,7 @@ function createMockContextService(
   const active = activeKey ? opts.find(o => o.key === activeKey) ?? opts[0] ?? null : opts[0] ?? null;
   return {
     contextOptions: signal(opts).asReadonly(),
-    activeContext: signal(active).asReadonly(),
+    activeContext: signal<ContextOption | null>(active).asReadonly(),
     activeRole: signal(active?.type ?? null).asReadonly(),
     hasMultipleContexts: signal(opts.length > 1).asReadonly(),
     isAdminMode: signal(active?.type === 'ADMIN').asReadonly(),
@@ -121,7 +121,7 @@ describe('HeaderComponent', () => {
 
   async function abrir(user: UserInfo | null, opcoes: ContextOption[] = [], ativo: string | null = null) {
     const contexto = createMockContextService(opcoes, ativo);
-    if (!ativo) contexto.activeContext = signal(null).asReadonly();
+    if (!ativo) contexto.activeContext = signal<ContextOption | null>(null).asReadonly();
     const jogos = createMockJogoBusinessService();
     const jogoAtual = createMockCurrentGameService();
     const resultado = await render(HeaderComponent, {

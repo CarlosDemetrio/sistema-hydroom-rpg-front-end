@@ -15,7 +15,7 @@ const jogo = (jogoId: number, role: 'MESTRE' | 'JOGADOR', statusParticipacao = '
 
 describe('DashboardComponent (Home)', () => {
   const router = { navigate: vi.fn(), navigateByUrl: vi.fn() };
-  let loadJogos: ReturnType<typeof vi.fn>;
+  let loadJogos: ReturnType<typeof vi.fn<() => unknown>>;
 
   beforeEach(() => {
     localStorage.clear();

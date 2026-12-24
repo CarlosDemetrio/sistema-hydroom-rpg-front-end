@@ -26,8 +26,8 @@ const usuario = (role: 'MESTRE' | 'JOGADOR', ...jogos: [number, string][]): User
 
 describe('currentGameGuard', () => {
   const user = signal<UserInfo | null>(null);
-  let getUserInfo: ReturnType<typeof vi.fn>;
-  let loadJogos: ReturnType<typeof vi.fn>;
+  let getUserInfo: ReturnType<typeof vi.fn<() => unknown>>;
+  let loadJogos: ReturnType<typeof vi.fn<() => unknown>>;
 
   beforeEach(() => {
     localStorage.clear();
