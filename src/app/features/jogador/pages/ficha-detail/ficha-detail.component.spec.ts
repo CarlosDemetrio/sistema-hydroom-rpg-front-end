@@ -352,6 +352,20 @@ describe('FichaDetailComponent', () => {
     });
   });
 
+  describe('restaurar e trocar de ficha', () => {
+    it('a resposta da ficha anterior não entra na atual', () => {
+      const t = montar({ mestreEm: [10] });
+      const resposta = new Subject<never>();
+      t.api.resetarEstado.mockReturnValueOnce(resposta);
+      t.tela['executarResetarEstado']();
+      t.tela['fichaId'].set(99);
+      resposta.next({ vidaAtual: 50 } as never);
+      expect(t.tela['resumo']().vidaAtual).toBeUndefined();
+      expect(t.tela['resetando']()).toBe(false);
+      expect(t.toast.success).not.toHaveBeenCalled();
+    });
+  });
+
   describe('erro ao abrir', () => {
     it('404 e 403 dizem que não há acesso; o resto oferece tentar de novo', () => {
       expect(montar({ erro: 404 }).tela['erro']()).toBe('sem-acesso');

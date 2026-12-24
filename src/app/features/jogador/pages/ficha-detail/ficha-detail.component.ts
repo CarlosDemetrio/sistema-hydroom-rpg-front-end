@@ -940,9 +940,10 @@ export class FichaDetailComponent implements OnInit {
     this.resetando.set(true);
     this.fichasApiService.resetarEstado(id).subscribe({
       next: (resumo) => {
+        this.resetando.set(false);
+        if (id !== this.fichaId()) return;
         this.pedidoResumo++;
         this.resumo.set(resumo);
-        this.resetando.set(false);
         this.geracao.update((g) => g + 1);
         this.toastService.success('Vida e essência restauradas.');
       },
