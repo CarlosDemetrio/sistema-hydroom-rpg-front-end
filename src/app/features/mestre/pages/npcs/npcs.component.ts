@@ -100,6 +100,12 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
     PageHeaderComponent,
   ],
   providers: [ConfirmationService],
+  styles: `
+    /* Toque: px, porque a fonte raiz é de 14 px */
+    :host ::ng-deep .p-fieldset-toggle-button {
+      min-height: 44px;
+    }
+  `,
   template: `
     <div class="p-3 md:p-4">
 
@@ -487,7 +493,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
             </div>
             <div class="col-12 flex align-items-center gap-2">
               <p-toggleswitch inputId="npc-visivel" formControlName="visivelGlobalmente" />
-              <label for="npc-visivel">Visível para os jogadores</label>
+              <label for="npc-visivel" class="flex align-items-center" style="min-height: 44px">Visível para os jogadores</label>
               <app-ajuda chave="npc.visivel" />
             </div>
           </div>

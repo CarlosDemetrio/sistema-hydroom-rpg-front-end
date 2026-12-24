@@ -60,6 +60,11 @@ type Aba = (typeof ABAS)[number];
     :host ::ng-deep app-page-header h1 {
       overflow-wrap: anywhere;
     }
+
+    /* Toque: px, porque a fonte raiz é de 14 px. O menu vai para o body */
+    ::ng-deep .menu-do-jogo .p-menu-item-link {
+      min-height: 44px;
+    }
   `,
   template: `
     <div class="p-3 md:p-4">
@@ -97,7 +102,7 @@ type Aba = (typeof ABAS)[number];
             />
           </div>
         </app-page-header>
-        <p-menu #menuJogo [popup]="true" appendTo="body" [model]="acoesDoJogo()" />
+        <p-menu #menuJogo [popup]="true" appendTo="body" styleClass="menu-do-jogo" [model]="acoesDoJogo()" />
 
         @if (semJogadorAprovado()) {
           <p-message severity="info" class="block mb-3">
@@ -184,7 +189,7 @@ type Aba = (typeof ABAS)[number];
                   }
                 </p>
               }
-              <p-menu #menuParticipante [popup]="true" appendTo="body" [model]="acoesDoParticipante()" />
+              <p-menu #menuParticipante [popup]="true" appendTo="body" styleClass="menu-do-jogo" [model]="acoesDoParticipante()" />
             </p-tabpanel>
 
             <p-tabpanel value="fichas">
