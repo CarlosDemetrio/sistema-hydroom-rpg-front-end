@@ -6,7 +6,7 @@ import { AcaoBarra } from '@shared/components/barra-acoes/barra-acoes.component'
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { registrarInputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
-import { WizardRodapeComponent } from './wizard-rodape.component';
+import { TEMPO_DO_AVISO, WizardRodapeComponent } from './wizard-rodape.component';
 
 registrarInputs(BarraAcoesComponent, ['principal', 'secundaria', 'mais', 'rotulo']);
 registrarInputs(WizardRodapeComponent, ['principal', 'secundaria', 'mais', 'estado']);
@@ -29,7 +29,7 @@ async function montar(celular: boolean, inputs: Record<string, unknown>) {
   const el = r.fixture.nativeElement as HTMLElement;
   const botao = (rotulo: string) =>
     [...el.querySelectorAll('button')].find((b) => b.textContent?.includes(rotulo));
-  return { el, botao };
+  return { el, botao, componente: r.fixture.componentInstance, detectar: () => r.fixture.detectChanges() };
 }
 
 describe('WizardRodapeComponent', () => {
@@ -45,6 +45,39 @@ describe('WizardRodapeComponent', () => {
     expect(voltar.executar).toHaveBeenCalledOnce();
     expect(t.el.textContent).toContain('Rascunho salvo');
     expect(!!t.el.querySelector('app-barra-acoes')).toBe(celular);
+  });
+
+  it.each([true, false])('celular %s: "Rascunho salvo" some depois de alguns segundos; o erro fica', async (celular) => {
+    vi.useFakeTimers();
+    try {
+      const t = await montar(celular, { principal: acao('Próximo'), estado: 'salvo' });
+      const passar = (estado?: string) => {
+        if (estado) setInput(t.componente, 'estado', estado);
+        t.detectar();
+        vi.advanceTimersByTime(TEMPO_DO_AVISO);
+        t.detectar();
+      };
+      expect(t.el.textContent).toContain('Rascunho salvo');
+
+      passar();
+      expect(t.el.textContent).not.toContain('Rascunho salvo');
+
+      passar('erro');
+      expect(t.el.textContent).toContain('Não foi salvo');
+
+      // Gravou de novo: o aviso volta
+      setInput(t.componente, 'estado', 'salvo');
+      t.detectar();
+      expect(t.el.textContent).toContain('Rascunho salvo');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a descrição vai no nome do botão, quando o texto é curto', async () => {
+    const t = await montar(true, { principal: acao('Próximo', { descricao: 'Próximo: Vantagens' }) });
+
+    expect(t.botao('Próximo')!.getAttribute('aria-label')).toBe('Próximo: Vantagens');
   });
 
   it.each([true, false])('celular %s: desabilitado mostra o motivo escrito', async (celular) => {

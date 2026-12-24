@@ -1,13 +1,14 @@
 import { ApplicationConfig, LOCALE_ID, inject, provideAppInitializer } from '@angular/core';
 import { registerLocaleData } from '@angular/common';
 import localePt from '@angular/common/locales/pt';
-import { provideRouter, withNavigationErrorHandler } from '@angular/router';
+import { provideRouter, withNavigationErrorHandler, withRouterConfig } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { providePrimeNG } from 'primeng/config';
 import { Translation } from 'primeng/api';
 import { TEMA_PADRAO } from './theme/temas';
 
 import { routes } from './app.routes';
+import { OPCOES_DO_ROTEADOR } from './roteador.config';
 import { authInterceptor } from './interceptors/auth.interceptor';
 import { acordarInterceptor } from './interceptors/acordar.interceptor';
 import { InstalarService } from '@core/services/instalar.service';
@@ -158,8 +159,12 @@ if (typeof document !== 'undefined') {
 export const appConfig: ApplicationConfig = {
   providers: [
     { provide: LOCALE_ID, useValue: 'pt-BR' },
-    // Versão nova publicada com o site aberto: o pedaço antigo não vem e a tela não abre
-    provideRouter(routes, withNavigationErrorHandler((falha) => void inject(VersaoNovaService).aoFalhar(falha))),
+    provideRouter(
+      routes,
+      withRouterConfig(OPCOES_DO_ROTEADOR),
+      // Versão nova publicada com o site aberto: o pedaço antigo não vem e a tela não abre
+      withNavigationErrorHandler((falha) => void inject(VersaoNovaService).aoFalhar(falha)),
+    ),
     provideAppInitializer(() => inject(VersaoNovaService).iniciar()),
     provideHttpClient(
       withInterceptors([
