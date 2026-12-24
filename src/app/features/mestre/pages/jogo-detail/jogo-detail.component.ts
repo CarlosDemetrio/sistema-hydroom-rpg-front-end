@@ -1,3 +1,6 @@
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { toObservable } from '@angular/core/rxjs-interop';
+import { EMPTY, merge } from 'rxjs';
 import { Component, inject, signal, computed, OnInit, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -349,6 +352,18 @@ export class JogoDetailComponent implements OnInit {
     return this.fichaService.fichas().filter(f => f.jogoId === id);
   });
 
+  constructor() {
+    const tempo = inject(TempoRealService);
+    toObservable(this.jogoId)
+      .pipe(
+        switchMap((id) =>
+          id ? merge(tempo.doJogo('participantes', id), tempo.doJogo('fichas', id), tempo.doJogo('jogo', id)) : EMPTY,
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.carregar(true));
+  }
+
   ngOnInit() {
     const id = this.route.snapshot.paramMap.get('id');
     const aba = this.route.snapshot.queryParamMap?.get('aba') as Aba | null;
@@ -359,11 +374,13 @@ export class JogoDetailComponent implements OnInit {
     }
   }
 
-  carregar() {
+  carregar(silenciosa = false) {
     const id = this.jogoId();
     if (!id) return;
-    this.erroCarga.set(false);
-    this.carregando.set(true);
+    if (!silenciosa) {
+      this.erroCarga.set(false);
+      this.carregando.set(true);
+    }
     // Primeiro os jogos: participantes e fichas a API só entrega ao Mestre
     this.jogoFacade.loadJogos().pipe(
       switchMap(() => this.souSoJogador()
@@ -375,7 +392,9 @@ export class JogoDetailComponent implements OnInit {
       finalize(() => this.carregando.set(false)),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
-      error: () => this.erroCarga.set(true),
+      error: () => {
+        if (!silenciosa) this.erroCarga.set(true);
+      },
     });
   }
 

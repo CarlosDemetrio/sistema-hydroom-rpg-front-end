@@ -1,3 +1,6 @@
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { toObservable } from '@angular/core/rxjs-interop';
+import { EMPTY, switchMap } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -242,6 +245,10 @@ export class FichasListComponent {
   });
 
   constructor() {
+    const tempo = inject(TempoRealService);
+    toObservable(this.currentGameService.currentGameId)
+      .pipe(switchMap((id) => (id ? tempo.doJogo('fichas', id) : EMPTY)), takeUntilDestroyed())
+      .subscribe(() => this.recarregar(true));
     effect(() => {
       this.currentGameService.currentGameId();
       untracked(() => {
@@ -251,22 +258,28 @@ export class FichasListComponent {
     });
   }
 
-  recarregar(): void {
+  recarregar(silenciosa = false): void {
     const gameId = this.currentGameService.currentGameId();
     // A resposta atrasada do jogo anterior não pode substituir a lista do novo
     this.carga?.unsubscribe();
     if (!gameId) return;
-    this.carregando.set(true);
-    this.erro.set(false);
+    if (!silenciosa) {
+      this.carregando.set(true);
+      this.erro.set(false);
+    }
     this.carga = this.fichaService
       .loadFichas(gameId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.carregando.set(false),
+        next: () => {
+          this.carregando.set(false);
+          this.erro.set(false);
+        },
         // O aviso sai pelo interceptor; a tela mostra o estado
         error: () => {
+          const calado = silenciosa && !this.carregando();
           this.carregando.set(false);
-          this.erro.set(true);
+          if (!calado) this.erro.set(true);
         },
       });
   }

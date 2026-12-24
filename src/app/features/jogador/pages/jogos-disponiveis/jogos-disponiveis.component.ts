@@ -1,3 +1,5 @@
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { merge } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -353,6 +355,10 @@ export class JogosDisponiveisComponent implements OnInit {
   protected temPendente = computed(() => this.jogos().some((j) => this.statusDe(j.id) === 'PENDENTE'));
 
   constructor() {
+    const tempo = inject(TempoRealService);
+    merge(tempo.doJogo('participantes'), tempo.doJogo('jogo'))
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.carregar());
     // O cartão do pedido muda de bloco: leva a pessoa até ele assim que aparece
     afterRenderEffect(() => {
       const id = this.irPara();

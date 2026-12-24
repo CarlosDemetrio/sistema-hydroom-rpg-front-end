@@ -518,11 +518,19 @@ export class FichaAnotacoesTabComponent {
 
   // ===== CARREGAMENTO =====
 
-  private carregarAnotacoes(): void {
+  /** Outra pessoa mexeu: relê sem mostrar carregamento. */
+  reler(): void {
+    this.carregarAnotacoes(true);
+    this.carregarPastas();
+  }
+
+  private carregarAnotacoes(silenciosa = false): void {
     const pedido = ++this.pedidoDaLista;
     const pasta = this.pastaSelecionadaId() || undefined;
-    this.loading.set(true);
-    this.erroCarga.set(false);
+    if (!silenciosa) {
+      this.loading.set(true);
+      this.erroCarga.set(false);
+    }
     this.fichaBusinessService.listarAnotacoes(this.fichaId(), pasta).subscribe({
       next: (anotacoes) => {
         if (pedido !== this.pedidoDaLista) return;
@@ -531,6 +539,8 @@ export class FichaAnotacoesTabComponent {
       },
       error: () => {
         if (pedido !== this.pedidoDaLista) return;
+        // Na releitura o que está na tela continua valendo
+        if (silenciosa && !this.loading()) return;
         this.anotacoes.set([]);
         this.erroCarga.set(true);
         this.loading.set(false);

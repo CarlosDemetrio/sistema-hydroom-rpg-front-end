@@ -1,3 +1,6 @@
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { EMPTY, switchMap } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -611,7 +614,11 @@ export class FichaSessaoTabComponent {
   private versaoVista = 0;
   private fichaLida = false;
 
+  private readonly tempo = inject(TempoRealService);
+
   constructor() {
+    this.ouvirCanal();
+
     effect(() => {
       const id = this.fichaId();
       untracked(() => this.abrir(id));
@@ -624,7 +631,10 @@ export class FichaSessaoTabComponent {
       const lerSeVisivel = () => {
         if (document.visibilityState !== 'hidden') this.ciclo();
       };
-      const relogio = setInterval(lerSeVisivel, CICLO_MS);
+      // Com o canal ligado quem manda ler é o evento; o relógio é a reserva
+      const relogio = setInterval(() => {
+        if (!this.tempo.conectado()) lerSeVisivel();
+      }, CICLO_MS);
       document.addEventListener('visibilitychange', lerSeVisivel);
       window.addEventListener('online', lerSeVisivel);
       aoSair(() => {
@@ -697,6 +707,24 @@ export class FichaSessaoTabComponent {
 
   protected comoNumero(valor: unknown): number | null {
     return Number(valor) || null;
+  }
+
+  private ouvirCanal(): void {
+    toObservable(this.fichaId)
+      .pipe(switchMap((id) => this.tempo.ficha(id)), takeUntilDestroyed())
+      .subscribe((parte) => {
+        const fila = this.fila();
+        if (!fila || !this.ativa()) return;
+        if (parte === 'tudo') return this.ciclo();
+        if (parte === 'estado') fila.ler();
+        else if (parte === 'ficha' || parte === 'vantagens' || parte === 'itens') {
+          this.lerFicha(fila);
+          fila.ler();
+        }
+      });
+    toObservable(this.jogoId)
+      .pipe(switchMap((id) => (id ? this.tempo.doJogo('regras', id) : EMPTY)), takeUntilDestroyed())
+      .subscribe(() => this.fila()?.lerRegras(this.jogoId()!));
   }
 
   protected ciclo(): void {

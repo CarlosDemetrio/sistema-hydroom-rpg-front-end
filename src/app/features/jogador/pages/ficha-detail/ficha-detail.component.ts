@@ -11,7 +11,6 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -31,6 +30,11 @@ import {
   FichaResumo,
   NpcVisibilidadeUpdate,
 } from '@models/ficha.model';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { AvisoMudouForaComponent } from '@shared/components/aviso-mudou-fora/aviso-mudou-fora.component';
+import { aoMudarFora } from '@core/services/tempo-real/quando-livre';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { EMPTY, filter, merge, switchMap, map } from 'rxjs';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
@@ -78,6 +82,7 @@ const SECOES_DO_DIARIO = [
   providers: [ConfirmationService],
   host: { '(document:keydown.escape)': 'aoApertarEscape()' },
   imports: [
+    AvisoMudouForaComponent,
     FormsModule,
     ButtonModule,
     ConfirmDialogModule,
@@ -127,6 +132,9 @@ const SECOES_DO_DIARIO = [
         }
       </div>
     } @else if (ficha() && resumo()) {
+      <div class="px-3">
+        <app-aviso-mudou-fora [visivel]="deFora.pendente()" (atualizar)="deFora.atualizar()" />
+      </div>
       <app-ficha-header
         [ficha]="ficha()!"
         [resumo]="resumo()!"
@@ -566,6 +574,10 @@ export class FichaDetailComponent implements OnInit {
   private documento = inject(DOCUMENT);
   protected readonly tela = inject(TelaCelular);
   private readonly diario = viewChild(FichaAnotacoesTabComponent);
+  private readonly abaVantagens = viewChild(FichaVantagensTabComponent);
+  private readonly abaItens = viewChild(FichaEquipamentosTabComponent);
+  private readonly abaGaleria = viewChild(FichaGaleriaTabComponent);
+  private tempo = inject(TempoRealService);
   protected readonly painelDoDialogo = viewChild<NpcVisibilidadeComponent>('painelDoDialogo');
 
   protected readonly abas = ABAS;
@@ -693,10 +705,52 @@ export class FichaDetailComponent implements OnInit {
     return { id: 'distribuir', rotulo, icone: 'pi pi-arrow-circle-up', executar: () => this.levelUpDialogVisivel.set(true) };
   });
 
+  /** Muda só quando é outra ficha ou outro jogo */
+  private noCanal = computed(() => {
+    const f = this.ficha();
+    return f ? `${f.id}:${f.jogoId}` : null;
+  });
+  private noCanal$ = toObservable(this.noCanal).pipe(
+    map((chave) => chave?.split(':').map(Number) ?? null),
+  );
+
+  /** Vida, essência e dados não têm texto digitado: relê na hora */
+  private ouvirEstado(): void {
+    this.noCanal$
+      .pipe(
+        switchMap((c) => (c ? this.tempo.ficha(c[0]) : EMPTY)),
+        filter((parte) => parte === 'estado' || parte === 'prospeccao'),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((parte) => {
+        // Na Sessão, a leitura da própria aba já avisa quando o valor muda
+        if (parte === 'estado' && this.abaAtiva() === 'sessao' && !this.somenteResumo()) return;
+        this.aoMudarEstado();
+      });
+  }
+
+  /** O resto espera a pessoa terminar o que está digitando */
+  protected readonly deFora = aoMudarFora(
+    this.noCanal$.pipe(
+      switchMap((c) =>
+        c
+          ? merge(
+              this.tempo.ficha(c[0]).pipe(filter((parte) => parte !== 'estado' && parte !== 'prospeccao')),
+              this.tempo.doJogo('fichas', c[1]),
+              this.tempo.doJogo('participantes', c[1]),
+              this.tempo.doJogo('regras', c[1]).pipe(map(() => 'regras' as const)),
+            )
+          : EMPTY,
+      ),
+    ),
+    (mudancas) => this.relerDeFora(mudancas.includes('regras')),
+  );
+
   /** Só a resposta do último pedido de resumo vale */
   private pedidoResumo = 0;
 
   constructor() {
+    this.ouvirEstado();
     // A barra de abas avisa a altura: a barra de ações senta em cima e a página reserva o fim
     effect(() => {
       const fixa = this.abasEmbaixo() && !this.loading() && !this.erro() && !this.somenteResumo();
@@ -786,6 +840,37 @@ export class FichaDetailComponent implements OnInit {
       },
       // o interceptor avisa
       error: () => {},
+    });
+  }
+
+  /** Outra pessoa mexeu: relê o que está na tela sem recriar nada */
+  private relerDeFora(regrasMudaram: boolean): void {
+    const id = this.fichaId();
+    const atual = this.ficha();
+    if (!id || !atual) return;
+    if (regrasMudaram && !this.somenteResumo()) {
+      this.configLoader.recarregar(atual.jogoId).subscribe(() => this.relerDeFora(false));
+      return;
+    }
+    this.fichaBusinessService.loadFichaCompleta(id).subscribe({
+      next: ({ ficha, resumo }) => {
+        if (id !== this.fichaId()) return;
+        this.ficha.set(ficha);
+        this.pedidoResumo++;
+        this.resumo.set(resumo);
+        this.estadoMudou.update((n) => n + 1);
+        if (this.somenteResumo()) return;
+        if (this.visitadas().has('ficha')) this.carregarListas(id);
+        this.abaVantagens()?.reler();
+        this.abaItens()?.reler();
+        this.abaGaleria()?.reler();
+        this.diario()?.reler();
+      },
+      error: (erro: { status?: number }) => {
+        if (id !== this.fichaId() || (erro.status !== 403 && erro.status !== 404)) return;
+        this.ficha.set(null);
+        this.erro.set('sem-acesso');
+      },
     });
   }
 

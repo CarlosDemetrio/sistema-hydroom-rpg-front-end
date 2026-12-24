@@ -309,15 +309,23 @@ export class FichaGaleriaTabComponent implements OnInit {
     this.carregarImagens();
   }
 
-  protected carregarImagens(): void {
-    this.loading.set(true);
-    this.erroCarga.set(false);
+  /** Outra pessoa mexeu: relê sem mostrar carregamento. */
+  reler(): void {
+    this.carregarImagens(true);
+  }
+
+  protected carregarImagens(silenciosa = false): void {
+    if (!silenciosa) {
+      this.loading.set(true);
+      this.erroCarga.set(false);
+    }
     this.fichaBusinessService.loadImagens(this.fichaId()).subscribe({
       next: (imagens) => {
         this.imagens.set(imagens);
         this.loading.set(false);
       },
       error: () => {
+        if (silenciosa && !this.loading()) return;
         this.erroCarga.set(true);
         this.loading.set(false);
       },

@@ -581,7 +581,7 @@ export class FichaVantagensTabComponent {
   }
 
   /** Relê sem esqueleto: a lista continua na tela */
-  private reler(depois: () => void = () => undefined): void {
+  reler(depois: () => void = () => undefined): void {
     this.ler().subscribe({
       next: () => depois(),
       error: () => {

@@ -177,6 +177,11 @@ export const FichaEquipamentosStore = signalStore(
         ler(fichaId, false);
       },
 
+      /** Outra pessoa mexeu: relê sem mostrar carregamento. */
+      reler(fichaId: number): void {
+        ler(fichaId, true);
+      },
+
       equipar(fichaId: number, itemId: number, onSuccess?: () => void): void {
         gravar(
           fichaId,
