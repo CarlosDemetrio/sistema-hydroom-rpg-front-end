@@ -24,7 +24,8 @@ import { ThemeService } from '@services/theme.service';
       (onClick)="toggleTheme()"
       [text]="true"
       [rounded]="true"
-      aria-label="Toggle theme"
+      [ariaLabel]="themeTooltip()"
+      [style]="{ width: '44px', height: '44px' }"
     />
   `
 })

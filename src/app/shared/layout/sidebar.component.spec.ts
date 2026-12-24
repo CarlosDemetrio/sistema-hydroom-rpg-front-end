@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
-import { render, screen } from '@testing-library/angular';
+import { render, screen, within } from '@testing-library/angular';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { SidebarComponent } from './sidebar.component';
@@ -26,7 +26,9 @@ describe('SidebarComponent — menu único por papel', () => {
     return { fixture, mestre, jogoId, carregarPendentes };
   }
 
-  const links = () => screen.getAllByRole('link').map(a => [
+  // Só o menu: os links de crédito do "Sobre" ficam fora da navegação
+  const menu = () => screen.getByRole('navigation', { name: 'Menu principal' });
+  const links = () => within(menu()).getAllByRole('link').map(a => [
     a.querySelector('.rotulo')?.textContent?.trim(), a.getAttribute('href'),
   ]);
 
@@ -60,6 +62,18 @@ describe('SidebarComponent — menu único por papel', () => {
       ['Habilidades', '/jogador/habilidades'],
     ]);
     expect(carregarPendentes).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Jogador', { mestre: false }],
+    ['Mestre', { mestre: true }],
+    ['Mestre sem jogo', { mestre: true, jogoId: null }],
+  ])('"Sobre" com o crédito dos ícones, fora do menu: %s', async (_papel, op) => {
+    await abrir(op);
+
+    expect(screen.getByText('Sobre').tagName).toBe('SUMMARY');
+    expect(screen.getByRole('link', { name: 'game-icons.net' }).getAttribute('href')).toBe('https://game-icons.net');
+    expect(screen.getByRole('link', { name: 'CC BY 3.0' }).closest('nav')).toBeNull();
   });
 
   it('Admin tem também a administração', async () => {

@@ -31,11 +31,13 @@ const MINIMO_PARA_BUSCA = 8;
  * Jogos do Mestre, com busca.
  * SMART COMPONENT - usa JogoManagementFacadeService
  */
+import { FaixaComponent } from '../../../../shared/components/tema/faixa.component';
+
 @Component({
   selector: 'app-jogos-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
+  imports: [FaixaComponent, 
     FormsModule,
     ButtonModule,
     ConfirmDialogModule,
@@ -53,15 +55,17 @@ const MINIMO_PARA_BUSCA = 8;
   providers: [ConfirmationService],
   template: `
     <div class="p-3 md:p-5" style="max-width: 1280px">
-      <header class="flex align-items-center gap-3 mb-3">
-        <h1 class="flex-1 min-w-0 text-3xl md:text-4xl font-semibold m-0">Meus jogos</h1>
+      <app-faixa class="block -mx-3 -mt-3 md:-mx-5 md:-mt-5 mb-3">
+        <h1 titulo>Meus jogos</h1>
         @if (!tela.celular()) {
-          @if (temBusca()) { <ng-container *ngTemplateOutlet="busca" /> }
-          @if (mostraNovo()) {
-            <p-button label="Novo jogo" icon="pi pi-plus" (onClick)="criarJogo()" />
-          }
+          <div acoes class="flex gap-3 align-items-center">
+            @if (temBusca()) { <ng-container *ngTemplateOutlet="busca" /> }
+            @if (mostraNovo()) {
+              <p-button label="Novo jogo" icon="pi pi-plus" (onClick)="criarJogo()" />
+            }
+          </div>
         }
-      </header>
+      </app-faixa>
       @if (tela.celular() && temBusca()) { <ng-container *ngTemplateOutlet="busca" /> }
 
       @if (carregando()) {

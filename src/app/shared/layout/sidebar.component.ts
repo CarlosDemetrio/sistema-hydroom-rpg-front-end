@@ -43,8 +43,20 @@ interface ItemMenu {
         </a>
       }
     </nav>
+    <details class="sobre px-4 pb-3">
+      <summary>Sobre</summary>
+      <p>
+        Ícones: <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a>
+        (Lorc, Delapouite e colaboradores),
+        <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>.
+      </p>
+    </details>
   `,
   styles: [`
+    .sobre { color: var(--app-apagado); font-size: 14px; }
+    .sobre summary { min-height: 44px; line-height: 44px; cursor: pointer; }
+    .sobre a { color: inherit; }
+
     .item-menu {
       min-height: 44px;
     }
