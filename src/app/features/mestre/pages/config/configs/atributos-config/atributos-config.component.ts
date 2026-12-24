@@ -1,10 +1,16 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidationErrors,
+  Validators,
+} from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { FieldsetModule } from 'primeng/fieldset';
 import { CardModule } from 'primeng/card';
-import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -18,7 +24,7 @@ import {
   ConfigTableColumn,
 } from '@shared/components/base-config/base-config-table.component';
 import { FormulaEditorComponent } from '@shared/components/formula-editor/formula-editor.component';
-import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
+import { compilarFormula } from '@shared/components/formula-editor/formula-parser';
 import { AtributoConfig } from '@core/models';
 import { AtributoConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -26,6 +32,28 @@ import {
   uppercaseValidator,
   uniqueNameValidator,
 } from '@shared/validators/config-validators';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import {
+  DIALOGO_SIMPLES,
+  ESTILOS_FORMULARIO,
+  erroDoCampo,
+  focar,
+  emMaiusculas,
+} from './formulario-config';
+
+/** O mínimo não pode passar do máximo; vazio de um lado não limita. */
+function faixaValida(grupo: AbstractControl): ValidationErrors | null {
+  const { valorMinimo, valorMaximo } = grupo.value;
+  return valorMinimo != null && valorMaximo != null && valorMinimo > valorMaximo
+    ? { faixa: true }
+    : null;
+}
+
+function resumoDoAtributo(a: AtributoConfig): string {
+  const { valorMinimo: min, valorMaximo: max, formulaImpeto } = a;
+  const faixa = min != null && max != null ? `De ${min} a ${max} · ` : '';
+  return faixa + (formulaImpeto ? `ímpeto ${formulaImpeto}` : 'sem ímpeto');
+}
 
 /**
  * AtributosConfigComponent — modelo para todas as 13 páginas de config do Mestre.
@@ -44,10 +72,11 @@ import {
   selector: 'app-atributos-config',
   standalone: true,
   imports: [
+    AjudaComponent,
+    FieldsetModule,
     ReactiveFormsModule,
     ButtonModule,
     CardModule,
-    CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
     InputNumberModule,
@@ -56,11 +85,10 @@ import {
     TooltipModule,
     BaseConfigTableComponent,
     FormulaEditorComponent,
-    PageHeaderComponent,
   ],
   providers: [ConfirmationService],
+  styles: ESTILOS_FORMULARIO,
   template: `
-    <app-page-header title="Atributos" backRoute="/mestre/config" />
     <p-card class="card-rpg card-rpg--accented">
 
       <!-- Indicador de jogo -->
@@ -89,8 +117,9 @@ import {
       <!-- Tabela genérica -->
       <app-base-config-table
         [titulo]="'Atributos'"
-        [subtitulo]="'Configure os atributos base do sistema (FOR, DES, CON, etc.)'"
+        [subtitulo]="'Características base dos personagens. Os bônus e outros cálculos partem deles.'"
         [labelNovo]="'Novo Atributo'"
+        ajuda="config.atributo.tela"
         [items]="filteredItems()"
         [loading]="loading()"
         [columns]="columns"
@@ -115,15 +144,16 @@ import {
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
-      [style]="{ width: '56rem', maxWidth: '95vw' }"
+      [style]="estiloDialogo"
     >
       <form [formGroup]="form" (ngSubmit)="save()">
-        <div class="flex flex-column gap-4 p-2">
+        <button type="submit" hidden aria-hidden="true"></button>
+        <div class="flex flex-column gap-4">
 
           <!-- Nome -->
           <div class="flex flex-column gap-2">
             <label for="nome" class="font-semibold">
-              Nome <span class="text-red-400">*</span>
+              Nome <span class="obrigatorio">*</span>
             </label>
             <input
               pInputText
@@ -132,36 +162,32 @@ import {
               placeholder="Ex: Força"
               [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
             />
-            @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
-              <small class="text-red-400">
-                @if (form.get('nome')?.errors?.['required']) { Campo obrigatório }
-                @if (form.get('nome')?.errors?.['minlength']) { Mínimo de 3 caracteres }
-                @if (form.get('nome')?.errors?.['uniqueName']) { Este nome já está em uso }
-              </small>
+            @if (erro('nome', 'o nome'); as mensagem) {
+              <small id="nome-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
           <!-- Abreviação -->
           <div class="flex flex-column gap-2">
-            <label for="abreviacao" class="font-semibold">
-              Abreviação / Sigla <span class="text-red-400">*</span>
-            </label>
+            <div class="flex align-items-center gap-1">
+              <label for="abreviacao" class="font-semibold">
+                Sigla <span class="obrigatorio">*</span>
+              </label>
+              <app-ajuda chave="config.sigla" />
+            </div>
             <input
               pInputText
               id="abreviacao"
               formControlName="abreviacao"
               placeholder="Ex: FOR"
-              style="text-transform: uppercase; font-family: var(--rpg-font-mono); font-weight: 700;"
+              class="campo-sigla"
+              autocapitalize="characters"
+              (input)="maiusculas($event, 'abreviacao')"
               [class.ng-invalid]="form.get('abreviacao')?.invalid && form.get('abreviacao')?.touched"
             />
-            <small class="text-color-secondary">2 a 5 caracteres, maiúsculas. Única por jogo.</small>
-            @if (form.get('abreviacao')?.invalid && form.get('abreviacao')?.touched) {
-              <small class="text-red-400">
-                @if (form.get('abreviacao')?.errors?.['required']) { Campo obrigatório }
-                @if (form.get('abreviacao')?.errors?.['minlength']) { Mínimo 2 caracteres }
-                @if (form.get('abreviacao')?.errors?.['maxlength']) { Máximo 5 caracteres }
-                @if (form.get('abreviacao')?.errors?.['uppercase']) { Deve estar em maiúsculas }
-              </small>
+            <small class="text-color-secondary">2 a 5 letras, única no jogo.</small>
+            @if (erro('abreviacao', 'a sigla'); as mensagem) {
+              <small id="abreviacao-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
@@ -179,17 +205,24 @@ import {
           </div>
 
           <!-- Divider: campos avançados -->
-          <div class="rpg-section-title">Fórmulas e Limites</div>
+          <div class="rpg-section-title">Fórmula e limites</div>
 
           <!-- Fórmula Ímpeto -->
-          <app-formula-editor
-            [formula]="form.get('formulaImpeto')!.value ?? ''"
-            (formulaChange)="form.get('formulaImpeto')!.setValue($event)"
-            [variaveisFixas]="['total']"
-            placeholder="Ex: total / 10"
-            label="Fórmula de Ímpeto"
-            (validationChange)="formulaImpetoValida.set($event)"
-          />
+          <div class="flex flex-column gap-2">
+            <div class="flex align-items-center gap-1">
+              <span class="font-semibold">Fórmula de ímpeto</span>
+              <app-ajuda chave="config.atributo.formulaImpeto" />
+            </div>
+            <app-formula-editor
+              [formula]="form.get('formulaImpeto')!.value ?? ''"
+              (formulaChange)="form.get('formulaImpeto')!.setValue($event)"
+              [variaveisFixas]="['total']"
+              placeholder="Ex: total / 10"
+              label="Fórmula"
+              fraseResultado="o ímpeto é"
+              textoVazio="Sem fórmula, o ímpeto vale 0."
+            />
+          </div>
 
           <!-- Descrição Ímpeto -->
           <div class="flex flex-column gap-2">
@@ -205,66 +238,69 @@ import {
           </div>
 
           <!-- Valor Mínimo / Máximo -->
-          <div class="grid">
-            <div class="col-12 md:col-6">
-              <div class="flex flex-column gap-2">
-                <label for="valorMinimo" class="font-semibold">Valor Mínimo</label>
-                <p-input-number
-                  inputId="valorMinimo"
-                  formControlName="valorMinimo"
-                  [showButtons]="true"
-                />
+          <div class="flex flex-column gap-1">
+            <div class="flex align-items-center gap-1">
+              <span class="font-semibold">Faixa de valores</span>
+              <app-ajuda chave="config.atributo.faixa" />
+            </div>
+            <div class="grid">
+              <div class="col-12 md:col-6 flex flex-column gap-2">
+                <label for="valorMinimo">Valor mínimo</label>
+                <p-input-number inputId="valorMinimo" formControlName="valorMinimo" [showButtons]="true" />
+              </div>
+              <div class="col-12 md:col-6 flex flex-column gap-2">
+                <label for="valorMaximo">Valor máximo</label>
+                <p-input-number inputId="valorMaximo" formControlName="valorMaximo" [showButtons]="true" />
               </div>
             </div>
-            <div class="col-12 md:col-6">
-              <div class="flex flex-column gap-2">
-                <label for="valorMaximo" class="font-semibold">Valor Máximo</label>
-                <p-input-number
-                  inputId="valorMaximo"
-                  formControlName="valorMaximo"
-                  [showButtons]="true"
-                />
+            @if (form.errors?.['faixa']) {
+              <small class="erro-campo" role="alert">O máximo não pode ser menor que o mínimo.</small>
+            }
+          </div>
+
+          <p-fieldset legend="Mais opções" [toggleable]="true" [collapsed]="true">
+            <div class="flex flex-column gap-2">
+              <div class="flex align-items-center gap-1">
+                <label for="ordemExibicao" class="font-semibold">Ordem de exibição</label>
+                <app-ajuda chave="config.ordemExibicao" />
               </div>
+              <p-input-number inputId="ordemExibicao" formControlName="ordemExibicao" [showButtons]="true" [min]="1" />
             </div>
-          </div>
-
-          <!-- Ordem -->
-          <div class="flex flex-column gap-2">
-            <label for="ordemExibicao" class="font-semibold">
-              Ordem de Exibição
-            </label>
-            <p-input-number
-              inputId="ordemExibicao"
-              formControlName="ordemExibicao"
-              [showButtons]="true"
-              [min]="1"
-            />
-          </div>
-
-          <!-- Ativo -->
-          <div class="flex align-items-center gap-2">
-            <p-checkbox inputId="ativo" formControlName="ativo" [binary]="true" />
-            <label for="ativo" class="font-semibold cursor-pointer">Ativo</label>
-          </div>
+          </p-fieldset>
 
         </div>
 
         <!-- Rodapé -->
-        <div class="flex justify-content-end gap-2 mt-5 pt-4 border-top-1 surface-border">
-          <p-button
-            label="Cancelar"
-            severity="secondary"
-            [outlined]="true"
-            type="button"
-            (onClick)="closeDrawer()"
-          />
-          <p-button
-            [label]="editMode() ? 'Salvar Alterações' : 'Criar Atributo'"
-            icon="pi pi-check"
-            type="submit"
-          />
-        </div>
       </form>
+
+      <ng-template #footer>
+        <div class="flex flex-column gap-2 w-full">
+          @if (erroFormula()) {
+            <small class="erro-campo">Corrija a fórmula do ímpeto para salvar.</small>
+          }
+          <div class="flex flex-column-reverse sm:flex-row justify-content-end gap-2">
+          <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button" (onClick)="closeDrawer()" />
+          @if (!editMode()) {
+            <p-button
+              label="Salvar e criar outro"
+              severity="secondary"
+              type="button"
+              [loading]="salvando()"
+            [disabled]="!!erroFormula()"
+              (onClick)="save(true)"
+            />
+          }
+          <p-button
+            label="Salvar"
+            icon="pi pi-check"
+            type="button"
+            [loading]="salvando()"
+            [disabled]="!!erroFormula()"
+            (onClick)="save()"
+          />
+          </div>
+        </div>
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog />
@@ -282,21 +318,31 @@ export class AtributosConfigComponent extends BaseConfigComponent<
   protected drawerVisible = signal(false);
   protected loading = signal(false);
   protected searchQuery = signal('');
-  protected formulaImpetoValida = signal(true);
+  protected salvando = signal(false);
+  protected readonly estiloDialogo = DIALOGO_SIMPLES;
+
+  protected erroFormula(): string | null {
+    const formula: string = this.form.get('formulaImpeto')?.value ?? '';
+    return formula.trim() ? (compilarFormula(formula, ['total']).erro ?? null) : null;
+  }
+
+  protected maiusculas(evento: Event, campo: string): void {
+    emMaiusculas(evento, this.form.get(campo)!);
+  }
 
   // ---- Colunas da tabela ----
   readonly columns: ConfigTableColumn[] = [
-    { field: 'ordemExibicao', header: 'Ordem', width: '5rem' },
-    { field: 'nome',          header: 'Nome' },
-    { field: 'abreviacao',    header: 'Sigla', width: '6rem' },
-    { field: 'descricao',     header: 'Descrição' },
+    { field: 'nome',       header: 'Nome' },
+    { field: 'abreviacao', header: 'Sigla', width: '6rem' },
+    { field: 'resumo',     header: 'Resumo' },
   ];
 
   // ---- Itens filtrados por busca ----
   protected filteredItems = computed(() => {
     const q = this.searchQuery().toLowerCase().trim();
-    if (!q) return this.items();
-    return this.items().filter(
+    const linhas = this.items().map((a) => ({ ...a, resumo: resumoDoAtributo(a) }));
+    if (!q) return linhas;
+    return linhas.filter(
       (a) =>
         a.nome?.toLowerCase().includes(q) ||
         a.abreviacao?.toLowerCase().includes(q) ||
@@ -335,8 +381,7 @@ export class AtributosConfigComponent extends BaseConfigComponent<
       valorMinimo:     [null],
       valorMaximo:     [null],
       ordemExibicao:   [null, [Validators.min(1)]],
-      ativo:           [true],
-    });
+    }, { validators: faixaValida });
   }
 
   // ---- Drawer ----
@@ -373,34 +418,41 @@ export class AtributosConfigComponent extends BaseConfigComponent<
     }
   }
 
-  // ---- Sobrescreve save para fechar o drawer ao concluir ----
+  // ---- Salvar ----
 
-  override save(): void {
+  override save(criarOutro = false): void {
+    if (this.erroFormula()) return;
     if (this.form.invalid) {
-      // Delega validação para a base (que mostra o toast)
       super.save();
       return;
     }
-
     const data = this.form.value;
     const operation$ = this.editMode()
       ? this.service.updateItem(this.currentEditId()!, data)
       : this.service.createItem(data);
 
-    this.loading.set(true);
+    this.salvando.set(true);
     operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        const action = this.editMode() ? 'atualizado' : 'criado';
-        this.toastService.success(`Atributo ${action} com sucesso`, 'Sucesso');
-        this.closeDrawer();
+        this.salvando.set(false);
+        this.toastService.success(`Atributo ${this.editMode() ? 'atualizado' : 'criado'} com sucesso`, 'Sucesso');
+        if (criarOutro) {
+          const ordem = data.ordemExibicao;
+          this.openDrawer();
+          this.form.patchValue({ ordemExibicao: ordem ? ordem + 1 : null });
+          focar('nome');
+        } else {
+          this.closeDrawer();
+        }
         this.loadData();
-        this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: () => this.salvando.set(false),
     });
   }
 
-  // ---- Confirmação de exclusão ----
+  protected erro(campo: string, nome: string): string | null {
+    return erroDoCampo(this.form.get(campo), nome);
+  }
 
   override confirmDelete(id: number): void {
     this.confirmationService.confirm({
@@ -424,8 +476,15 @@ export class AtributosConfigComponent extends BaseConfigComponent<
     this.configApi.reordenarAtributos(jogoId, { itens: payload.map((p) => ({ id: p.itemId, ordemExibicao: p.novaOrdem })) })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.toastService.success('Ordem salva com sucesso.', 'Reordenação'),
-        error: () => this.toastService.error('Erro ao salvar a ordem.', 'Reordenação'),
+        next: () => {
+          this.toastService.success('Ordem salva com sucesso.', 'Reordenação');
+          this.loadData();
+        },
+        // O título "Reordenação" é o sinal para a tabela voltar à ordem anterior
+        error: () => {
+          this.toastService.error('Erro ao salvar a ordem.', 'Reordenação');
+          this.loadData();
+        },
       });
   }
 }
