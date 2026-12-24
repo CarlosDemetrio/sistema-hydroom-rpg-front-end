@@ -7,6 +7,7 @@ import { BaseConfigService } from '@core/services/business/config/base-config.se
 import { IConfigComponent } from '@shared/interfaces/config-component.interface';
 import { ToastService } from '@services/toast.service';
 import { markFormGroupTouched } from '@shared/utils/form-helpers';
+import { ConfigLoadState } from './config-load-state.service';
 
 /**
  * Classe abstrata base para componentes de configuração
@@ -38,6 +39,7 @@ export abstract class BaseConfigComponent<
   protected fb = inject(FormBuilder);
   protected toastService = inject(ToastService);
   private injector = inject(Injector);
+  private estadoCarga = inject(ConfigLoadState);
   private cargaAtual?: Subscription;
 
   // Service específico (cada subclasse injeta o seu)
@@ -50,6 +52,7 @@ export abstract class BaseConfigComponent<
   currentEditId = signal<number | null>(null);
   /** Telas que usam gaveta própria ligam o p-dialog a este signal */
   protected drawerVisible = signal(false);
+  protected loading = signal(false);
 
   // Referências do jogo
   hasGame = computed(() => this.service.hasCurrentGame());
@@ -79,6 +82,8 @@ export abstract class BaseConfigComponent<
    */
   ngOnInit(): void {
     this.form = this.buildForm();
+    this.estadoCarga.limpar();
+    this.destroyRef.onDestroy(() => this.estadoCarga.limpar());
     this.observarTrocaDeJogo();
 
     if (!this.hasGame()) {
@@ -105,23 +110,31 @@ export abstract class BaseConfigComponent<
         this.cargaAtual?.unsubscribe();
         this.closeDialog();
         this.items.set([]);
+        this.estadoCarga.limpar();
+        this.loading.set(false);
         if (jogoId) this.loadData();
       });
   }
 
   /**
    * Carrega lista de itens
-   * Loading e erros são gerenciados por interceptors globais
+   * O toast do erro vem do interceptor global; aqui só se registra a falha
    */
   loadData(): void {
     this.cargaAtual?.unsubscribe();
+    this.estadoCarga.limpar();
+    this.loading.set(true);
     this.cargaAtual = this.service.loadItems()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (items) => {
           this.items.set(items);
-        }
-        // Não precisa error handler - ErrorInterceptor cuida
+          this.loading.set(false);
+        },
+        error: () => {
+          this.loading.set(false);
+          this.estadoCarga.falhou(() => this.loadData());
+        },
       });
   }
 
