@@ -135,6 +135,7 @@ let fecharAberta: (() => void) | null = null;
         position="bottom"
         appendTo="body"
         styleClass="ajuda-drawer"
+        ariaCloseLabel="Fechar"
         [modal]="true"
         [dismissible]="true"
         [blockScroll]="true"
@@ -151,7 +152,6 @@ let fecharAberta: (() => void) | null = null;
             class="ajuda-conteudo"
             tabindex="-1"
             role="dialog"
-            aria-modal="true"
             [attr.aria-labelledby]="idTitulo"
             (keydown.escape)="aoEsc($event)"
           >
@@ -252,8 +252,13 @@ export class AjudaComponent implements OnDestroy {
     });
   }
 
+  /** Quem tocou direto em um campo fica com o cursor nele */
   private devolverFoco(): void {
-    this.gatilho?.nativeElement.focus({ preventScroll: true });
+    const gatilho = this.gatilho?.nativeElement;
+    const ativo = gatilho?.ownerDocument.activeElement;
+    const emOutroLugar =
+      ativo && ativo !== gatilho?.ownerDocument.body && !ativo.closest('.ajuda-popover, .ajuda-drawer');
+    if (!emOutroLugar) gatilho?.focus({ preventScroll: true });
   }
 
   private liberarVez(): void {
