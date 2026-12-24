@@ -1,5 +1,6 @@
-import { Component, computed, inject, input, OnInit, output, ChangeDetectionStrategy } from '@angular/core';
-import { Router } from '@angular/router';
+import { Component, computed, inject, input, OnInit, output, signal, ChangeDetectionStrategy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationStart, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ToolbarModule } from 'primeng/toolbar';
 import { ButtonModule } from 'primeng/button';
@@ -13,6 +14,8 @@ import { AuthService } from '@services/auth.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
+import { filter } from 'rxjs';
+import { GuiaPrimeirosPassosComponent } from '@shared/ajuda/guia-primeiros-passos.component';
 import { GuiaService } from '@shared/ajuda/guia.service';
 import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-toggle.component';
 
@@ -31,10 +34,11 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
     MenuModule,
     SelectModule,
     TagModule,
+    GuiaPrimeirosPassosComponent,
     ThemeToggleComponent
   ],
   template: `
-    <p-toolbar class="border-none border-bottom-1 surface-border shadow-1">
+    <p-toolbar class="border-none border-bottom-1 surface-border">
       <div class="flex align-items-center gap-2 w-full">
         @if (mostrarMenu()) {
           <p-button
@@ -55,8 +59,8 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
           aria-label="Ir para o início"
           (click)="navigateHome()"
         >
-          <span class="flex align-items-center justify-content-center border-circle bg-primary w-3rem h-3rem">
-            <i class="pi pi-book text-xl text-white" aria-hidden="true"></i>
+          <span class="flex align-items-center justify-content-center border-circle surface-100 text-color w-3rem h-3rem">
+            <i class="pi pi-book text-xl" aria-hidden="true"></i>
           </span>
           <span class="text-xl font-bold text-primary hidden xl:block">RPG Ficha Controlador</span>
         </button>
@@ -134,7 +138,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
                 [image]="authService.currentUser()?.imagemUrl || undefined"
                 shape="circle"
                 size="large"
-                [style]="{ 'background-color': authService.currentUser()?.imagemUrl ? 'transparent' : '#0ea5e9' }"
+                [style]="{ 'background-color': authService.currentUser()?.imagemUrl ? 'transparent' : 'var(--app-apoio)' }"
               ></p-avatar>
               <!-- Administrador atuando dentro de um jogo -->
               @if (contextService.isAdminInAlternateContext()) {
@@ -155,6 +159,10 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
         }
       </div>
     </p-toolbar>
+
+    @if (guiaAqui()) {
+      <app-guia-primeiros-passos />
+    }
   `,
   styles: [`
     /* A lista abre fora do componente, no body */
@@ -182,6 +190,9 @@ export class HeaderComponent implements OnInit {
 
   readonly mostrarMenu = input(true);
   readonly menuToggle = output<void>();
+
+  /** Guia aberto pelo menu, por cima da tela atual: fechar deixa a pessoa onde estava. */
+  protected readonly guiaAqui = signal(false);
 
   protected readonly alvoDeToque = { minHeight: '44px', minWidth: '44px' };
 
@@ -226,6 +237,17 @@ export class HeaderComponent implements OnInit {
     }
   ]);
 
+  constructor() {
+    // Sair da tela com o guia aberto o fecha; a home tem o próprio diálogo.
+    this.router.events.pipe(
+      filter(e => e instanceof NavigationStart && this.guiaAqui()),
+      takeUntilDestroyed(),
+    ).subscribe(() => {
+      this.guia.fechar();
+      this.guiaAqui.set(false);
+    });
+  }
+
   ngOnInit() {
     if (this.authService.isAuthenticated()) {
       this.jogoService.loadJogos().subscribe({
@@ -257,10 +279,9 @@ export class HeaderComponent implements OnInit {
     this.router.navigate(['/profile']);
   }
 
-  /** O diálogo mora na home. Abre antes de navegar, para ela não seguir direto ao painel. */
   private abrirGuia() {
+    this.guiaAqui.set(this.router.url.split(/[?#]/)[0] !== '/dashboard');
     this.guia.abrir(this.contextService.ehMestreAtivo() ? 'mestre' : 'jogador');
-    this.router.navigate(['/dashboard']);
   }
 
   login() {

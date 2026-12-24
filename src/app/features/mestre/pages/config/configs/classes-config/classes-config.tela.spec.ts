@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 /**
  * Tela de Classes com o template real (sem a tabela e os filhos, que têm spec próprio).
  */
@@ -449,5 +450,21 @@ describe('Tela de Classes', () => {
     expect(painel.querySelector<HTMLButtonElement>('p-button button')!.disabled).toBe(true);
     comp.addClasseAptidaoBonus();
     expect(api.addClasseAptidaoBonus).not.toHaveBeenCalled();
+  });
+});
+
+describe('mínimo do nome, igual ao do servidor', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('aceita 2 letras e recusa 1', async () => {
+    const { fixture } = await montar();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = fixture.componentInstance as any;
+    comp.openDialog();
+    const nome = comp.form.get('nome');
+    nome.setValue('Zé');
+    expect(nome.valid).toBe(true);
+    nome.setValue('Z');
+    expect(nome.valid).toBe(false);
   });
 });

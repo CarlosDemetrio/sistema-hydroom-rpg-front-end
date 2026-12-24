@@ -14,128 +14,82 @@
 }
 
 /* ========================================
-   CSS VARIABLES
-   Design System Klayrah RPG
-   Tema: Escuro com accent âmbar/dourado
-   Modo padrão: dark (.app-dark aplicado no body)
+   FONTES (Archivo, SIL OFL: public/fontes/OFL-archivo.txt)
    ======================================== */
+@font-face { font-family: 'Archivo'; font-weight: 100 500; font-display: swap; src: url('/fontes/archivo-400.woff2') format('woff2'); }
+@font-face { font-family: 'Archivo'; font-weight: 600 900; font-display: swap; src: url('/fontes/archivo-600.woff2') format('woff2'); }
+@font-face { font-family: 'Archivo Larga'; font-weight: 800; font-display: swap; src: url('/fontes/archivo-larga-800.woff2') format('woff2'); }
+
+/* ========================================
+   CORES
+   ======================================== */
+/* Cereja: a única tabela de cores do app. Trocar a direção = trocar estes valores. */
 :root {
-  /* ---- RPG Accent: Amber/Gold ---- */
-  --rpg-amber-50:  #fffbeb;
-  --rpg-amber-100: #fef3c7;
-  --rpg-amber-200: #fde68a;
-  --rpg-amber-300: #fcd34d;
-  --rpg-amber-400: #fbbf24;
-  --rpg-amber-500: #f59e0b;   /* tom principal */
-  --rpg-amber-600: #d97706;
-  --rpg-amber-700: #b45309;
-  --rpg-amber-800: #92400e;
-  --rpg-amber-900: #78350f;
-
-  /* ---- RPG Surface: Dark Slate/Zinc ---- */
-  --rpg-surface-ground:  #0a0e1a;   /* fundo mais profundo */
-  --rpg-surface-900:     #0f1625;
-  --rpg-surface-800:     #161d30;
-  --rpg-surface-700:     #1e2740;
-  --rpg-surface-600:     #253050;
-  --rpg-surface-500:     #2e3a60;
-  --rpg-surface-400:     #3d4e7a;
-  --rpg-surface-300:     #5a6e9e;
-  --rpg-surface-200:     #8494bc;
-  --rpg-surface-100:     #b0bdd6;
-  --rpg-surface-50:      #dde3f0;
-
-  /* ---- Primary (modo light default = Sky, sobrescrito no dark) ---- */
-  --app-primary:          #0ea5e9;
-  --app-primary-hover:    #0284c7;
-  --app-primary-active:   #0369a1;
-  --app-primary-contrast: #ffffff;
-
-  /* ---- Background ---- */
-  --app-bg-gradient: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 50%, #bae6fd 100%);
-  --app-bg-solid: #ffffff;
-
-  /* ---- Text ---- */
-  --app-text-primary:   #3f3f46;
-  --app-text-secondary: #71717a;
-  --app-text-muted:     #a1a1aa;
-
-  /* ---- Surface ---- */
-  --app-surface-card:   #ffffff;
-  --app-surface-100:    #f4f4f5;
-  --app-surface-200:    #e4e4e7;
-  --app-surface-border: #e4e4e7;
-
-  /* ---- Shadows ---- */
-  --app-shadow-card:         0 4px 6px -1px rgba(14, 165, 233, 0.1), 0 2px 4px -2px rgba(14, 165, 233, 0.05);
-  --app-shadow-hover:        0 20px 25px -5px rgba(14, 165, 233, 0.15), 0 10px 10px -5px rgba(14, 165, 233, 0.08);
-  --app-shadow-button:       0 4px 6px -1px rgba(14, 165, 233, 0.3), 0 2px 4px -2px rgba(14, 165, 233, 0.2);
-  --app-shadow-button-hover: 0 10px 15px -3px rgba(14, 165, 233, 0.4), 0 4px 6px -4px rgba(14, 165, 233, 0.3);
-  --app-shadow-focus:        0 0 0 4px rgba(14, 165, 233, 0.2);
-  --rpg-shadow-amber:        0 0 12px rgba(245, 158, 11, 0.35);
-  --rpg-shadow-amber-strong: 0 0 24px rgba(245, 158, 11, 0.55);
-
-  /* ---- Gradients ---- */
-  --app-gradient-primary: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
-  --app-gradient-reverse: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
-  --rpg-gradient-amber:   linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-  --rpg-gradient-dark:    linear-gradient(160deg, #0f1625 0%, #161d30 40%, #1e2740 100%);
-
-  /* ---- Typography ---- */
-  --rpg-font-display: 'Cinzel', 'Georgia', 'Times New Roman', serif;
-  --rpg-font-body:    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --rpg-font-mono:    'Fira Code', 'Cascadia Code', 'Consolas', monospace;
-
-  /* ---- Scrollbar ---- */
-  --app-scrollbar-track:       #f4f4f5;
-  --app-scrollbar-thumb:       #a1a1aa;
-  --app-scrollbar-thumb-hover: #0ea5e9;
-
-  /* ---- Misc ---- */
-  --rpg-border-radius-card: 12px;
-  --rpg-border-radius-badge: 6px;
-  --rpg-transition-fast: 0.15s ease;
-  --rpg-transition-base: 0.25s ease;
+  --app-fundo: #EBE8E8;        --app-cartao: #FFFFFF;       --app-apoio: #F0ECEC;
+  --app-linha: #D6CFCF;        --app-texto: #221719;        --app-apagado: #665659;
+  --app-acao: #F2B52C;         --app-acao-hover: #DFA31C;   --app-acao-ativa: #CC9212;   --app-sobre-acao: #221508;
+  --app-campo: #FFFFFF;        --app-campo-borda: #8A7A7D;
+  --app-vida: #96173A;         --app-essencia: #1E5F73;     --app-trilho: #DDD5D5;
+  --app-dano: #96173A;         --app-dano-hover: #7D1230;   --app-sobre-dano: #FFFFFF;
+  --app-perda: #A3183C;        --app-fundo-perda: #FBE6EB;
+  --app-sucesso: #1F6B45;      --app-fundo-sucesso: #DDEFE4;
+  --app-aviso: #7E5000;        --app-fundo-aviso: #FBE8BC;
+  --app-mascara: rgb(24 19 20 / .5);
+  --app-sombra-solta: 0 8px 24px rgb(34 23 25 / .18);
+}
+html.app-dark {
+  --app-fundo: #181314;        --app-cartao: #251D1F;       --app-apoio: #3A2F31;
+  --app-linha: #483B3E;        --app-texto: #F8F2F2;        --app-apagado: #C4B4B7;
+  --app-acao: #F2B52C;         --app-acao-hover: #F7C65A;   --app-acao-ativa: #FAD583;   --app-sobre-acao: #221508;
+  --app-campo: #181314;        --app-campo-borda: #8A777B;
+  --app-vida: #83163A;         --app-essencia: #82C6D8;     --app-trilho: #483B3E;
+  --app-dano: #A81D45;         --app-dano-hover: #BC2651;   --app-sobre-dano: #FFFFFF;
+  --app-perda: #FF9DB2;        --app-fundo-perda: #45202B;
+  --app-sucesso: #8CD9AC;      --app-fundo-sucesso: #1D3529;
+  --app-aviso: #F2B52C;        --app-fundo-aviso: #43331A;
+  --app-mascara: rgb(0 0 0 / .65);
+  --app-sombra-solta: 0 8px 24px rgb(0 0 0 / .5);
 }
 
-/* ---- DARK MODE (padrão do app) ---- */
-.app-dark {
-  /* Primary: âmbar/dourado como accent no dark */
-  --app-primary:          #fbbf24;
-  --app-primary-hover:    #f59e0b;
-  --app-primary-active:   #d97706;
-  --app-primary-contrast: #0a0e1a;
+/* Nomes antigos, que as telas já usam: só apontam para os papéis */
+:root,
+html.app-dark {
+  --app-bg-gradient: var(--app-fundo);
+  --app-bg-solid: var(--app-cartao);
+  --app-text-primary: var(--app-texto);
+  --app-text-secondary: var(--app-apagado);
+  --app-text-muted: var(--app-apagado);
+  --app-surface-card: var(--app-cartao);
+  --app-surface-100: var(--app-apoio);
+  --app-surface-200: var(--app-linha);
+  --app-surface-border: var(--app-linha);
+  --app-primary: var(--app-acao);
+  --app-primary-hover: var(--app-acao-hover);
+  --app-primary-active: var(--app-acao-ativa);
+  --app-primary-contrast: var(--app-sobre-acao);
+  --app-gradient-primary: var(--app-acao);
+  --app-gradient-reverse: var(--app-apoio);
+  --app-shadow-card: none;
+  --app-shadow-button: none;
+  --app-shadow-button-hover: none;
+  --app-shadow-hover: var(--app-sombra-solta);
+  --app-shadow-focus: none;
+  --app-scrollbar-track: var(--app-apoio);
+  --app-scrollbar-thumb: var(--app-campo-borda);
+  --app-scrollbar-thumb-hover: var(--app-apagado);
+  /* Só ícone de atenção e detalhe usam estes: como texto, o latão não passa no claro */
+  --rpg-amber-400: var(--app-aviso);
+  --rpg-amber-500: var(--app-aviso);
+}
 
-  /* Background escuro */
-  --app-bg-gradient: var(--rpg-gradient-dark);
-  --app-bg-solid:    var(--rpg-surface-ground);
-
-  /* Text */
-  --app-text-primary:   #e8edf6;
-  --app-text-secondary: #8494bc;
-  --app-text-muted:     #5a6e9e;
-
-  /* Surface */
-  --app-surface-card:   var(--rpg-surface-800);
-  --app-surface-100:    var(--rpg-surface-700);
-  --app-surface-200:    var(--rpg-surface-600);
-  --app-surface-border: var(--rpg-surface-600);
-
-  /* Shadows no dark */
-  --app-shadow-card:         0 4px 16px rgba(0, 0, 0, 0.5), 0 1px 4px rgba(0, 0, 0, 0.3);
-  --app-shadow-hover:        0 8px 32px rgba(0, 0, 0, 0.6), 0 4px 12px rgba(251, 191, 36, 0.1);
-  --app-shadow-button:       0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
-  --app-shadow-button-hover: 0 8px 16px rgba(245, 158, 11, 0.35), 0 4px 8px rgba(0, 0, 0, 0.3);
-  --app-shadow-focus:        0 0 0 3px rgba(251, 191, 36, 0.3);
-
-  /* Gradients */
-  --app-gradient-primary: var(--rpg-gradient-amber);
-  --app-gradient-reverse: linear-gradient(135deg, var(--rpg-surface-800) 0%, var(--rpg-surface-700) 100%);
-
-  /* Scrollbar */
-  --app-scrollbar-track:       var(--rpg-surface-700);
-  --app-scrollbar-thumb:       var(--rpg-surface-400);
-  --app-scrollbar-thumb-hover: var(--rpg-amber-400);
+:root {
+  --rpg-font-display: inherit;
+  --rpg-font-body: 'Archivo', system-ui, sans-serif;
+  --rpg-font-mono: inherit;
+  --rpg-border-radius-card: 10px;
+  --rpg-border-radius-badge: 5px;
+  --rpg-transition-fast: 0.15s ease;
+  --rpg-transition-base: 0.25s ease;
 }
 
 /* ========================================
@@ -143,82 +97,56 @@
    PrimeFlex e estilos locais usam nomes que o tema do PrimeNG 21 não cria
    ======================================== */
 :root {
-  --red-50: var(--p-red-50);
-  --red-200: var(--p-red-200);
-  --red-300: var(--p-red-300);
-  --red-400: var(--p-red-400);
-  --red-500: var(--p-red-500);
-  --red-600: var(--p-red-600);
-  --red-900: var(--p-red-900);
-  --orange-100: var(--p-orange-100);
-  --orange-300: var(--p-orange-300);
-  --orange-400: var(--p-orange-400);
-  --orange-500: var(--p-orange-500);
-  --orange-600: var(--p-orange-600);
-  --orange-700: var(--p-orange-700);
-  --yellow-50: var(--p-yellow-50);
-  --yellow-200: var(--p-yellow-200);
-  --yellow-300: var(--p-yellow-300);
-  --yellow-400: var(--p-yellow-400);
-  --yellow-500: var(--p-yellow-500);
-  --yellow-600: var(--p-yellow-600);
-  --yellow-700: var(--p-yellow-700);
-  --blue-50: var(--p-blue-50);
-  --blue-400: var(--p-blue-400);
-  --blue-500: var(--p-blue-500);
-  --blue-600: var(--p-blue-600);
-  --green-400: var(--p-green-400);
-  --green-500: var(--p-green-500);
-  --green-600: var(--p-green-600);
-  --purple-500: var(--p-purple-500);
+  --red-50: var(--app-fundo-perda);
+  --red-200: var(--app-fundo-perda);
+  --red-300: var(--app-perda);
+  --red-400: var(--app-perda);
+  --red-500: var(--app-perda);
+  --red-600: var(--app-perda);
+  --red-900: var(--app-perda);
+  --orange-100: var(--app-fundo-aviso);
+  --orange-300: var(--app-aviso);
+  --orange-400: var(--app-aviso);
+  --orange-500: var(--app-aviso);
+  --orange-600: var(--app-aviso);
+  --orange-700: var(--app-aviso);
+  --yellow-50: var(--app-fundo-aviso);
+  --yellow-200: var(--app-fundo-aviso);
+  --yellow-300: var(--app-aviso);
+  --yellow-400: var(--app-aviso);
+  --yellow-500: var(--app-aviso);
+  --yellow-600: var(--app-aviso);
+  --yellow-700: var(--app-aviso);
+  --blue-50: var(--app-apoio);
+  --blue-400: var(--app-apagado);
+  --blue-500: var(--app-apagado);
+  --blue-600: var(--app-apagado);
+  --green-400: var(--app-sucesso);
+  --green-500: var(--app-sucesso);
+  --green-600: var(--app-sucesso);
+  --purple-500: var(--app-apagado);
 
-  --primary-color: var(--p-primary-color);
-  --primary-color-text: var(--p-primary-contrast-color);
-  --primary-color-rgb: 14, 165, 233;
-  --primary-50: var(--p-primary-50);
-  --primary-200: var(--p-primary-200);
+  --primary-color: var(--app-acao);
+  --primary-color-text: var(--app-sobre-acao);
+  --primary-color-rgb: 242, 181, 44;
+  --primary-50: var(--app-apoio);
+  --primary-200: var(--app-linha);
 
   --surface-ground: var(--app-bg-solid);
   --surface-section: var(--app-surface-card);
   --surface-card: var(--app-surface-card);
   --surface-border: var(--app-surface-border);
   --surface-hover: var(--app-surface-100);
-  --surface-50: var(--p-surface-50);
-  --surface-100: var(--p-surface-100);
-  --surface-200: var(--p-surface-200);
-  --surface-600: var(--p-surface-600);
+  --surface-50: var(--app-apoio);
+  --surface-100: var(--app-apoio);
+  --surface-200: var(--app-linha);
+  --surface-600: var(--app-apagado);
 
-  --text-color: var(--p-text-color);
-  --text-color-secondary: var(--p-text-muted-color);
+  --text-color: var(--app-texto);
+  --text-color-secondary: var(--app-apagado);
   --border-radius: var(--p-content-border-radius);
   --content-border-radius: var(--p-content-border-radius);
   --font-mono: var(--rpg-font-mono);
-}
-
-html.app-dark {
-  --red-50: color-mix(in srgb, var(--p-red-500) 12%, transparent);
-  --red-200: color-mix(in srgb, var(--p-red-500) 35%, transparent);
-  --red-600: var(--p-red-400);
-  --red-900: color-mix(in srgb, var(--p-red-500) 45%, transparent);
-  --orange-100: color-mix(in srgb, var(--p-orange-500) 18%, transparent);
-  --orange-600: var(--p-orange-400);
-  --orange-700: var(--p-orange-300);
-  --yellow-50: color-mix(in srgb, var(--p-yellow-500) 12%, transparent);
-  --yellow-200: color-mix(in srgb, var(--p-yellow-500) 35%, transparent);
-  --yellow-600: var(--p-yellow-400);
-  --yellow-700: var(--p-yellow-300);
-  --blue-50: color-mix(in srgb, var(--p-blue-500) 12%, transparent);
-  --blue-600: var(--p-blue-400);
-  --green-600: var(--p-green-400);
-
-  --primary-color-rgb: 251, 191, 36;
-  --primary-50: color-mix(in srgb, var(--p-primary-color) 10%, transparent);
-  --primary-200: color-mix(in srgb, var(--p-primary-color) 35%, transparent);
-
-  --surface-50: var(--rpg-surface-700);
-  --surface-100: var(--rpg-surface-700);
-  --surface-200: var(--rpg-surface-600);
-  --surface-600: var(--rpg-surface-300);
 }
 
 /* ========================================
@@ -243,6 +171,15 @@ body {
 
   /* Transição suave para mudanças de tema (light/dark) */
   transition: background 0.3s ease, color 0.3s ease;
+}
+
+/* Botão nativo (linha clicável, cartão) usa a letra do app, não a do navegador.
+   Especificidade zero: a classe de cada tela continua valendo. Os botões do PrimeNG ficam de fora,
+   porque vários não declaram tamanho e mudariam de altura. */
+:where(button:not([class*='p-button'], [class*='p-datepicker'], [class*='p-paginator'], [class*='p-inputnumber'], [class*='p-select'], [class*='p-togglebutton'], [class*='p-tab'], [class*='p-accordion'], [class*='p-dialog'], [class*='p-toast'], [class*='p-step'])) {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
 }
 
 /* ========================================
@@ -428,7 +365,7 @@ body {
 
 /* Primary colors */
 .text-primary {
-  color: var(--app-primary) !important;
+  color: var(--app-texto) !important;
 }
 
 .bg-primary {
@@ -443,8 +380,6 @@ body {
 
 .surface-card {
   background-color: var(--app-surface-card) !important;
-  box-shadow: var(--app-shadow-card);
-  border-radius: 12px;
 }
 
 .surface-100 {
@@ -503,9 +438,6 @@ p {
 /* Cards with better shadows */
 .p-card {
   background: var(--app-surface-card) !important;
-  border-radius: 16px !important;
-  overflow: hidden;
-  box-shadow: var(--app-shadow-card) !important;
 }
 
 /* Buttons with better styling */
@@ -525,19 +457,21 @@ p {
 
 /* Toolbar */
 .p-toolbar {
-  background: rgba(255, 255, 255, 0.95) !important;
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--app-surface-border) !important;
-}
-
-.app-dark .p-toolbar {
-  background: rgba(30, 41, 59, 0.95) !important;
-  border-bottom: 1px solid var(--app-surface-border) !important;
+  background: var(--app-cartao) !important;
+  border-bottom: 1px solid var(--app-linha) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
 }
 
 /* Avatar - Garantir que imagens do Google apareçam */
 .p-avatar {
   overflow: hidden !important;
+}
+
+/* Iniciais sobre neutro: as cores fixas por papel não passavam no escuro */
+body .p-avatar:not(:has(img)) {
+  background: var(--app-apoio) !important;
+  color: var(--app-texto) !important;
 }
 
 .p-avatar img {
@@ -555,8 +489,7 @@ p {
 
 /* Menu com melhor estilo */
 .p-menu {
-  border-radius: 12px !important;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important;
+  box-shadow: var(--app-sombra-solta) !important;
   background: var(--app-surface-card) !important;
 }
 
@@ -566,9 +499,7 @@ p {
 }
 
 .p-menu .p-menu-item-link:hover {
-  /* O token é um gradiente: em background-color a declaração seria inválida */
-  background: var(--app-gradient-reverse) !important;
-  color: var(--app-primary) !important;
+  background: var(--app-apoio) !important;
 }
 
 /* ========================================
@@ -609,20 +540,18 @@ p {
 /* Card com borda âmbar sutil, fundo escuro e sombra temática */
 .card-rpg {
   background: var(--app-surface-card);
-  border: 1px solid color-mix(in srgb, var(--rpg-amber-600) 25%, var(--app-surface-border));
+  border: 1px solid var(--app-linha);
   border-radius: var(--rpg-border-radius-card);
-  box-shadow: var(--app-shadow-card), inset 0 1px 0 rgba(251, 191, 36, 0.05);
-  transition: box-shadow var(--rpg-transition-base), border-color var(--rpg-transition-base);
+    transition: box-shadow var(--rpg-transition-base), border-color var(--rpg-transition-base);
 }
 
 .card-rpg:hover {
-  border-color: color-mix(in srgb, var(--rpg-amber-500) 45%, transparent);
-  box-shadow: var(--app-shadow-hover), var(--rpg-shadow-amber);
+  border-color: var(--app-campo-borda);
 }
 
 /* Variante com header decorativo âmbar */
 .card-rpg--accented {
-  border-top: 3px solid var(--rpg-amber-500);
+  border-top: 3px solid var(--app-acao);
 }
 
 /* ---- .badge-atributo -------------------------------------------- */
@@ -634,9 +563,9 @@ p {
   min-width: 2.4rem;
   height: 1.8rem;
   padding: 0 0.5rem;
-  background: color-mix(in srgb, var(--rpg-amber-500) 15%, transparent);
-  color: var(--rpg-amber-400);
-  border: 1px solid color-mix(in srgb, var(--rpg-amber-500) 40%, transparent);
+  background: var(--app-apoio);
+  color: var(--app-texto);
+  border: 1px solid var(--app-linha);
   border-radius: var(--rpg-border-radius-badge);
   font-family: var(--rpg-font-mono);
   font-size: 0.75rem;
@@ -648,21 +577,20 @@ p {
 
 .badge-atributo:hover,
 .badge-atributo--active {
-  background: color-mix(in srgb, var(--rpg-amber-500) 25%, transparent);
-  box-shadow: var(--rpg-shadow-amber);
+  background: var(--app-linha);
 }
 
 /* Variantes de severidade */
 .badge-atributo--success {
-  background: color-mix(in srgb, #22c55e 15%, transparent);
-  color: #4ade80;
-  border-color: color-mix(in srgb, #22c55e 40%, transparent);
+  background: var(--app-fundo-sucesso);
+  color: var(--app-sucesso);
+  border-color: var(--app-sucesso);
 }
 
 .badge-atributo--danger {
-  background: color-mix(in srgb, #ef4444 15%, transparent);
-  color: #f87171;
-  border-color: color-mix(in srgb, #ef4444 40%, transparent);
+  background: var(--app-fundo-perda);
+  color: var(--app-perda);
+  border-color: var(--app-perda);
 }
 
 /* ---- .valor-numerico -------------------------------------------- */
@@ -671,15 +599,14 @@ p {
   font-family: var(--rpg-font-mono);
   font-size: 1.25rem;
   font-weight: 700;
-  color: var(--rpg-amber-400);
-  text-shadow: 0 0 8px rgba(251, 191, 36, 0.4);
+  color: inherit;
   letter-spacing: -0.01em;
   line-height: 1;
 }
 
 /* Variante pequena: inline em tabelas */
 .valor-numerico--sm {
-  font-size: 0.875rem;
+  font-size: 14px;
 }
 
 /* Variante grande: destaque em painéis */
@@ -689,8 +616,7 @@ p {
 
 /* Variante para valores negativos/perda */
 .valor-numerico--negative {
-  color: #f87171;
-  text-shadow: 0 0 8px rgba(248, 113, 113, 0.4);
+  color: var(--app-perda);
 }
 
 /* ---- .rpg-section-title ----------------------------------------- */
@@ -702,7 +628,7 @@ p {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   padding-bottom: 0.5rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--rpg-amber-500) 35%, transparent);
+  border-bottom: 1px solid var(--app-linha);
   margin-bottom: 0.75rem;
 }
 
@@ -794,27 +720,6 @@ p {
   letter-spacing: 0.05em;
 }
 
-
-/* ========================================
-   CONTRASTE NO TEMA ESCURO
-   O Aura usa surface 300/400 como texto, que aqui é azul-escuro sobre azul-escuro.
-   html.app-dark vence o .app-dark injetado pelo PrimeNG.
-   ======================================== */
-html.app-dark {
-  --p-text-muted-color: var(--p-surface-200);
-  --p-tabs-tab-color: var(--p-surface-200);
-
-  --p-button-text-secondary-color: var(--p-surface-100);
-  --p-button-text-secondary-hover-background: var(--p-surface-700);
-  --p-button-outlined-secondary-color: var(--p-surface-100);
-  --p-button-outlined-secondary-border-color: var(--p-surface-300);
-  --p-button-secondary-background: var(--p-surface-600);
-  --p-button-secondary-border-color: var(--p-surface-500);
-  --p-button-secondary-color: var(--p-surface-50);
-  --p-button-secondary-hover-background: var(--p-surface-500);
-  --p-button-secondary-hover-border-color: var(--p-surface-400);
-  --p-button-secondary-hover-color: var(--p-surface-0);
-}
 
 /* ========================================
    CELULAR PRIMEIRO (até 767px)
@@ -955,6 +860,43 @@ app-indisponivel > div {
   margin-right: env(safe-area-inset-right);
 }
 
+/* No celular e no toque, o aviso fica abaixo do cabeçalho (66px) e do X do diálogo (80px) e
+   acima do rodapé do diálogo. !important vence o top inline do PrimeNG.
+   O mais novo aparece em cima, sempre inteiro. O que não cabe é cortado embaixo e aparece
+   quando os de cima somem: com o toque passando para a tela, a pilha não teria como rolar. */
+@media (max-width: 767px), (pointer: coarse) {
+  .p-toast {
+    top: calc(88px + env(safe-area-inset-top)) !important;
+    max-height: calc(100dvh - 88px - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    overflow: hidden;
+  }
+
+  .p-toast > * {
+    flex-shrink: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  /* O toque no aviso contava como "mouse em cima" e parava o tempo dele. Agora ele passa para
+     a tela de baixo; só o X responde. */
+  .p-toast,
+  .p-toast-message {
+    pointer-events: none;
+  }
+
+  .p-toast .p-toast-close-button {
+    pointer-events: auto;
+  }
+}
+
+/* Recebe o foco só por código, quando quem abriu a gaveta sumiu: o contorno cercaria a tela toda */
+main[tabindex='-1']:focus {
+  outline: none;
+}
+
 /* Gaveta: só o lado que encosta na borda da tela (embaixo, em cima e cheia: os dois) */
 .p-drawer:is(.p-drawer-left, .p-drawer-bottom, .p-drawer-top, .p-drawer-full)
   > :is(.p-drawer-header, .p-drawer-content, .p-drawer-footer) {
@@ -973,39 +915,24 @@ app-indisponivel > div {
 }
 
 /* ========================================
-   CONTRASTE NO TEMA CLARO (mínimo 4,5:1)
-   O sky-500 e o âmbar do tema escuro somem sobre branco.
-   A primária do PrimeNG é ajustada em app/theme/custom-preset.ts.
+   LETRA
+   A raiz continua em 14 px (mexer nela mudaria todos os espaços); o texto não desce de 14.
    ======================================== */
-html:not(.app-dark) {
-  --app-primary: #0369a1;
-  --app-primary-hover: #075985;
-  --app-primary-active: #0c4a6e;
-  --app-text-muted: #6b6b73;
+body, html .p-button, html .p-inputtext, html .p-select-label, html .p-datatable { font-size: 16px; }
+.text-xs, .text-sm { font-size: 14px !important; }
+.text-base { font-size: 16px !important; }
+small { font-size: 14px; }
+/* "html" na frente: o CSS do PrimeNG entra depois deste arquivo */
+html .p-tag, html .p-badge { font-size: 14px; }
+p, li, td { letter-spacing: normal; }
+h1, h2, h3, h4, h5, h6 { font-weight: 600; letter-spacing: -0.01em; }
+.p-button { letter-spacing: normal; }
 
-  /* Tons usados como texto (.text-red-400 e afins) */
-  --red-400: var(--p-red-600);
-  --orange-400: var(--p-orange-700);
-  --yellow-400: var(--p-yellow-700);
-  --green-400: var(--p-green-700);
-  --blue-400: var(--p-blue-600);
-}
-
-html:not(.app-dark) .badge-atributo,
-html:not(.app-dark) .valor-numerico {
-  color: var(--rpg-amber-800);
-  text-shadow: none;
-}
-
-html:not(.app-dark) .badge-atributo--success {
-  color: #166534;
-}
-
-html:not(.app-dark) .badge-atributo--danger,
-html:not(.app-dark) .valor-numerico--negative {
-  color: #b91c1c;
-}
-
-html.app-dark {
-  --app-text-muted: var(--rpg-surface-200);
+/* Campo preenchido pelo navegador: sem o azul dele, nas cores do tema */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--app-campo) inset;
+  -webkit-text-fill-color: var(--app-texto);
+  caret-color: var(--app-texto);
 }

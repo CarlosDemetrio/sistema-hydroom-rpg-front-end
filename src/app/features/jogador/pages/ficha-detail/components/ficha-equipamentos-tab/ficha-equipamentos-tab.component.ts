@@ -5,35 +5,35 @@ import {
   inject,
   input,
   OnInit,
+  output,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { ConfirmationService } from 'primeng/api';
-import { BadgeModule } from 'primeng/badge';
-import { ButtonModule } from 'primeng/button';
+import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { MessageModule } from 'primeng/message';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
-import { TabsModule } from 'primeng/tabs';
-import { FichaEquipamentosStore } from '@features/jogador/stores/ficha-equipamentos.store';
+import { TableModule } from 'primeng/table';
+import { TagModule } from 'primeng/tag';
+import { FichaEquipamentosStore, toViewModel } from '@features/jogador/stores/ficha-equipamentos.store';
 import {
   AdicionarFichaItemRequest,
   AdicionarFichaItemCustomizadoRequest,
   AlterarDurabilidadeRequest,
-  FichaItemViewModel,
 } from '@core/models/ficha-item.model';
+import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
-import { FichaItemCardComponent } from './ficha-item-card/ficha-item-card.component';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { FichaItemAcaoComponent, FichaItemCardComponent } from './ficha-item-card/ficha-item-card.component';
 import { FichaItemDetalheDrawerComponent } from './ficha-item-detalhe-drawer/ficha-item-detalhe-drawer.component';
 import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog/ficha-item-adicionar-dialog.component';
 
 /**
- * FichaEquipamentosTabComponent — Componente SMART (Container).
- *
- * Responsabilidades:
- * - Gerencia o FichaEquipamentosStore (carregamento, equipar, desequipar, remover, adicionar)
- * - Exibe barra de capacidade de carga
- * - Orquestra FichaItemCardComponent (dumb), FichaItemDetalheDrawerComponent, FichaItemAdicionarDialogComponent
- * - Trata confirmacoes de remocao via p-confirmDialog
+ * Aba Mochila (container): carga, itens equipados, itens na mochila, detalhe e adição.
  */
 @Component({
   selector: 'app-ficha-equipamentos-tab',
@@ -42,237 +42,221 @@ import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog
   providers: [FichaEquipamentosStore, ConfirmationService],
   imports: [
     DecimalPipe,
-    BadgeModule,
-    ButtonModule,
+    ButtonDirective,
+    ButtonIcon,
+    ButtonLabel,
     ConfirmDialogModule,
+    MessageModule,
     ProgressBarModule,
     SkeletonModule,
-    TabsModule,
+    TableModule,
+    TagModule,
+    EmptyStateComponent,
+    AjudaComponent,
+    BarraAcoesComponent,
     FichaItemCardComponent,
+    FichaItemAcaoComponent,
     FichaItemDetalheDrawerComponent,
     FichaItemAdicionarDialogComponent,
   ],
+  styles: `
+    button[pButton] {
+      min-height: 44px;
+    }
+
+    .raridade {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      margin-right: 7px;
+      border: 1px solid var(--p-content-border-color);
+    }
+
+    .nome {
+      border: 0;
+      padding: 0;
+      min-height: 44px;
+      background: none;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+  `,
   template: `
     <p-confirmdialog />
 
-    <div class="p-3 flex flex-col gap-4">
-
-      <!-- Barra de capacidade de carga -->
-      @let percPeso =
-        store.capacidadeCarga() > 0
-          ? (store.pesoTotal() / store.capacidadeCarga()) * 100
-          : 0;
-        @let corPeso =
-          percPeso < 50
-            ? 'var(--p-green-500)'
-            : percPeso < 80
-              ? 'var(--p-orange-500)'
-              : 'var(--p-red-500)';
-
-      <div class="mb-2">
-        <div class="flex justify-content-between align-items-center mb-1">
-          <span class="text-sm font-semibold">
-            <i class="pi pi-database mr-1"></i>Capacidade de Carga
-          </span>
-          <span
-            class="text-sm font-mono"
-            [class.text-red-500]="percPeso >= 80"
-            [class.text-yellow-600]="percPeso >= 50 && percPeso < 80"
-          >
-            {{ store.pesoTotal() | number: '1.1-1' }} /
-            {{ store.capacidadeCarga() }} kg
-          </span>
-        </div>
-        <p-progressBar
-          [value]="percPeso"
-          [color]="corPeso"
-          styleClass="h-1rem"
-          [attr.aria-label]="
-            'Peso: ' + store.pesoTotal() + ' de ' + store.capacidadeCarga() + ' kg'
-          "
-        />
-        @if (percPeso >= 80) {
-          <small class="text-red-500 flex align-items-center gap-1 mt-1">
-            <i class="pi pi-exclamation-triangle text-xs"></i>
-            Sobrecarregado! Verifique o peso do inventario.
-          </small>
-        }
-        @if (store.capacidadeCarga() > 0) {
-          <small class="text-xs text-color-secondary mt-1 block">
-            Impeto de Forca (FOR x 3): {{ store.capacidadeCarga() }} kg maximos
-          </small>
+    @if (store.loading()) {
+      <div class="flex flex-column gap-3" aria-busy="true" aria-label="Carregando a mochila">
+        @for (_ of [1, 2, 3]; track $index) {
+          <p-skeleton height="4rem" />
         }
       </div>
-
-      <!-- Acoes principais -->
-      <div class="flex gap-2 justify-content-end flex-wrap">
-        <p-button
-          label="Adicionar Item"
-          icon="pi pi-plus"
-          size="small"
-          [disabled]="!podeEditar() && !isMestre()"
-          aria-label="Abrir catalogo para adicionar item"
-          (onClick)="store.abrirDialogAdicionar()"
+    } @else if (store.erro()) {
+      <div role="alert">
+        <app-empty-state
+          icon="pi pi-exclamation-circle"
+          [message]="store.erro()!"
+          description="Confira a conexão e tente de novo."
+          actionLabel="Tentar novamente"
+          (action)="store.carregar(fichaId())"
         />
-        @if (isMestre()) {
-          <span class="text-xs text-color-secondary flex align-items-center">
-            Item customizado disponivel no catalogo
-          </span>
-        }
       </div>
-
-      <!-- Loading state -->
-      @if (store.loading()) {
-        <div class="flex flex-col gap-3" aria-busy="true" aria-label="Carregando inventario">
-          @for (_ of [1, 2, 3]; track $index) {
-            <p-skeleton height="100px" borderRadius="8px" />
+    } @else {
+      <section class="flex flex-column gap-2 mb-4" aria-label="Carga">
+        <div class="flex flex-wrap align-items-end justify-content-between gap-3">
+          <div class="flex flex-column">
+            <span class="flex align-items-center gap-2 text-sm text-color-secondary">
+              {{ limite() > 0 ? 'Carga' : 'Peso' }}
+              <app-ajuda chave="mochila.carga" [valores]="valoresCarga()" />
+            </span>
+            <span class="text-5xl md:text-6xl font-bold">
+              {{ store.pesoTotal() | number: '1.0-2' }}
+              @if (limite() > 0) {
+                de {{ limite() | number: '1.0-2' }}
+              }
+              kg
+            </span>
+          </div>
+          @if (!tela.celular() && store.totalItens() > 0) {
+            <button pButton type="button" [disabled]="!podeAdicionar()" (click)="store.abrirDialogAdicionar()">
+              <i pButtonIcon class="pi pi-plus" aria-hidden="true"></i>
+              <span pButtonLabel>Adicionar item</span>
+            </button>
           }
         </div>
-      }
-
-      <!-- Erro -->
-      @if (store.erro() && !store.loading()) {
-        <div class="flex flex-col align-items-center justify-content-center p-4 gap-2">
-          <i class="pi pi-exclamation-circle text-red-500 text-3xl"></i>
-          <p class="text-color-secondary m-0">{{ store.erro() }}</p>
-          <p-button
-            label="Tentar novamente"
-            icon="pi pi-refresh"
-            size="small"
-            outlined
-            aria-label="Recarregar inventario"
-            (onClick)="store.carregar(fichaId())"
+        @if (limite() > 0) {
+          <p-progressbar
+            [value]="percentual()"
+            [showValue]="false"
+            [style]="{ height: '8px' }"
+            [color]="store.sobrecarregado() ? 'var(--app-perda, var(--p-red-600))' : 'var(--p-primary-color)'"
+            [attr.aria-label]="'Carga: ' + store.pesoTotal() + ' de ' + limite() + ' kg'"
           />
-        </div>
+          @if (!store.sobrecarregado() && percentual() >= 80) {
+            <span class="text-sm text-color-secondary">Perto do limite</span>
+          }
+        }
+        @if (store.sobrecarregado()) {
+          <p-message severity="warn" icon="pi pi-exclamation-triangle">
+            Você está carregando mais que o limite.
+          </p-message>
+        }
+      </section>
+
+      @if (store.totalItens() === 0) {
+        <app-empty-state
+          message="Sua mochila está vazia."
+          description="Armas, armaduras e tudo o que o personagem carrega aparecem aqui."
+          [actionLabel]="!tela.celular() && podeAdicionar() ? 'Adicionar item' : ''"
+          (action)="store.abrirDialogAdicionar()"
+        />
       }
 
-      <!-- Conteudo: tabs Equipado / Inventario -->
-      @if (!store.loading() && !store.erro()) {
-        <p-tabs [value]="0" scrollable>
-          <p-tablist>
-            <p-tab [value]="0" aria-label="Itens equipados">
-              <i class="pi pi-arrow-up mr-2"></i>
-              Equipado
-              @if (store.equipados().length > 0) {
-                <p-badge
-                  [value]="store.equipados().length.toString()"
-                  severity="success"
-                  class="ml-2"
-                />
-              }
-            </p-tab>
-            <p-tab [value]="1" aria-label="Itens no inventario">
-              <i class="pi pi-inbox mr-2"></i>
-              Inventario
-              @if (store.inventario().length > 0) {
-                <p-badge
-                  [value]="store.inventario().length.toString()"
-                  severity="secondary"
-                  class="ml-2"
-                />
-              }
-            </p-tab>
-          </p-tablist>
+      @for (grupo of grupos(); track grupo.titulo) {
+        <section class="mb-4">
+          <div class="flex align-items-center gap-2">
+            <h2 class="m-0 text-2xl font-semibold">{{ grupo.titulo }} ({{ grupo.itens.length }})</h2>
+            @if (grupo.ajuda) {
+              <app-ajuda chave="mochila.equipado" />
+            }
+          </div>
 
-          <p-tabpanels>
-            <!-- Aba: Equipado -->
-            <p-tabpanel [value]="0">
-              @if (store.equipados().length === 0) {
-                <div
-                  class="flex flex-col align-items-center justify-content-center p-8 gap-4 text-center"
-                >
-                  <i
-                    class="pi pi-shield text-color-secondary"
-                    style="font-size: 3rem"
-                    aria-hidden="true"
-                  ></i>
-                  <h3 class="font-semibold m-0">Nenhum item equipado</h3>
-                  <p class="text-color-secondary m-0 max-w-20rem">
-                    Equipe itens do inventario clicando em "Equipar".
-                  </p>
-                </div>
-              } @else {
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-2">
-                  @for (item of store.equipadosViewModel(); track item.id) {
-                    <app-ficha-item-card
+          @if (tela.celular()) {
+            <ul class="list-none p-0 m-0">
+              @for (item of grupo.itens; track item.id) {
+                <li>
+                  <app-ficha-item-card
+                    [item]="item"
+                    [podeEditar]="podeEditar()"
+                    [ocupado]="store.ocupados().includes(item.id)"
+                    (desequipar)="onDesequipar($event)"
+                    (equipar)="onEquipar($event)"
+                    (verDetalhes)="store.abrirDetalhe($event)"
+                  />
+                </li>
+              }
+            </ul>
+          } @else {
+            <p-table [value]="grupo.itens" dataKey="id">
+              <ng-template #header>
+                <tr>
+                  <th scope="col">Item</th>
+                  <th scope="col" style="width: 20%">Raridade</th>
+                  <th scope="col" style="width: 12%">Peso</th>
+                  <th scope="col" style="width: 8%">Qtd.</th>
+                  <th scope="col" style="width: 10rem" aria-label="Ação"></th>
+                </tr>
+              </ng-template>
+              <ng-template #body let-item>
+                <tr>
+                  <td>
+                    <span class="flex flex-wrap align-items-center gap-2">
+                      <button
+                        type="button"
+                        class="nome text-color text-xl font-semibold"
+                        [attr.aria-label]="'Ver detalhes de ' + item.nome"
+                        (click)="store.abrirDetalhe(item)"
+                      >
+                        {{ item.nome }}
+                      </button>
+                      @if (item.estaQuebrado) {
+                        <p-tag severity="danger" value="Quebrado" />
+                      }
+                    </span>
+                    @if (item.isCustomizado) {
+                      <span class="text-sm text-color-secondary">Customizado</span>
+                    }
+                  </td>
+                  <td>
+                    @if (item.raridadeNome) {
+                      <span class="raridade" aria-hidden="true" [style.background-color]="item.raridadeCorEfetiva"></span
+                      >{{ item.raridadeNome }}
+                    }
+                  </td>
+                  <td>{{ item.pesoEfetivo | number: '1.0-2' }} kg</td>
+                  <td>{{ item.quantidade }}</td>
+                  <td>
+                    <app-ficha-item-acao
                       [item]="item"
                       [podeEditar]="podeEditar()"
-                      [isMestre]="isMestre()"
-                      (equipar)="onEquipar($event)"
+                      [ocupado]="store.ocupados().includes(item.id)"
                       (desequipar)="onDesequipar($event)"
-                      (verDetalhes)="store.abrirDetalhe($event)"
-                      (remover)="confirmarRemocao($event, item.nome)"
-                    />
-                  }
-                </div>
-              }
-            </p-tabpanel>
-
-            <!-- Aba: Inventario -->
-            <p-tabpanel [value]="1">
-              @if (store.inventario().length === 0) {
-                <div
-                  class="flex flex-col align-items-center justify-content-center p-8 gap-4 text-center"
-                >
-                  <i
-                    class="pi pi-shield text-color-secondary"
-                    style="font-size: 3rem"
-                    aria-hidden="true"
-                  ></i>
-                  <h3 class="font-semibold m-0">Inventario vazio</h3>
-                  <p class="text-color-secondary m-0 max-w-20rem">
-                    Nenhum item no inventario. Adicione itens do catalogo do jogo.
-                  </p>
-                  @if (podeEditar() || isMestre()) {
-                    <p-button
-                      label="Adicionar primeiro item"
-                      icon="pi pi-plus"
-                      aria-label="Adicionar primeiro item ao inventario"
-                      (onClick)="store.abrirDialogAdicionar()"
-                    />
-                  }
-                </div>
-              } @else {
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-2">
-                  @for (item of store.inventarioViewModel(); track item.id) {
-                    <app-ficha-item-card
-                      [item]="item"
-                      [podeEditar]="podeEditar()"
-                      [isMestre]="isMestre()"
                       (equipar)="onEquipar($event)"
-                      (desequipar)="onDesequipar($event)"
-                      (verDetalhes)="store.abrirDetalhe($event)"
-                      (remover)="confirmarRemocao($event, item.nome)"
                     />
-                  }
-                </div>
-              }
-            </p-tabpanel>
-          </p-tabpanels>
-        </p-tabs>
+                  </td>
+                </tr>
+              </ng-template>
+            </p-table>
+          }
+        </section>
       }
+    }
 
-    </div>
+    @if (ativa() && tela.celular() && podeAdicionar() && !store.loading() && !store.erro()) {
+      <app-barra-acoes [principal]="acaoAdicionar" />
+    }
 
-    <!-- Drawer de detalhes -->
     <app-ficha-item-detalhe-drawer
       [visivel]="store.drawerDetalheAberto()"
       (visivelChange)="onDrawerVisivelChange($event)"
-      [item]="itemDetalhadoViewModel()"
+      [item]="itemDetalhado()"
       [podeEditar]="podeEditar()"
       [isMestre]="isMestre()"
+      [ocupado]="store.ocupados().includes(store.itemDetalhado()?.id ?? -1)"
       (equipar)="onEquipar($event)"
       (desequipar)="onDesequipar($event)"
+      (remover)="confirmarRemocao($event)"
       (alterarDurabilidade)="onAlterarDurabilidade($event)"
     />
 
-    <!-- Dialog de adicionar item -->
     @if (store.dialogAdicionarAberto()) {
       <app-ficha-item-adicionar-dialog
-        [visivel]="store.dialogAdicionarAberto()"
+        [visivel]="true"
         (visivelChange)="onDialogAdicionarVisivelChange($event)"
         [jogoId]="jogoId()"
         [isMestre]="isMestre()"
+        [salvando]="store.salvando()"
         (adicionarItem)="onAdicionarItem($event)"
         (adicionarCustomizado)="onAdicionarCustomizado($event)"
       />
@@ -284,20 +268,48 @@ export class FichaEquipamentosTabComponent implements OnInit {
   jogoId = input.required<number>();
   podeEditar = input.required<boolean>();
   isMestre = input.required<boolean>();
+  /** Falso quando a aba está escondida: o conteúdo continua no DOM e não pode deixar a barra */
+  ativa = input(true);
+
+  /** Peso, capacidade ou bônus de item mudaram: quem mostra o resumo da ficha deve relê-lo */
+  inventarioAlterado = output<void>();
 
   protected store = inject(FichaEquipamentosStore);
+  protected readonly tela = inject(TelaCelular);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
+  private configStore = inject(ConfigStore);
 
-  protected itemDetalhadoViewModel = computed(() => {
+  protected readonly acaoAdicionar: AcaoBarra = {
+    id: 'adicionar-item',
+    rotulo: 'Adicionar item',
+    icone: 'pi pi-plus',
+    executar: () => this.store.abrirDialogAdicionar(),
+  };
+
+  protected podeAdicionar = computed(() => this.podeEditar() || this.isMestre());
+  protected limite = computed(() => this.store.capacidadeCarga());
+  protected percentual = computed(() =>
+    this.limite() > 0 ? Math.min(100, (this.store.pesoTotal() / this.limite()) * 100) : 0,
+  );
+
+  /** O multiplicador e a sigla FOR são fixos no back; o nome só entra se já foi carregado */
+  protected valoresCarga = computed(() => ({
+    multiplicador: 3,
+    atributoCarga: this.configStore.atributos().find((a) => a.abreviacao === 'FOR')?.nome,
+  }));
+
+  /** Só os grupos com item */
+  protected grupos = computed(() =>
+    [
+      { titulo: 'Equipados', ajuda: true, itens: this.store.equipadosViewModel() },
+      { titulo: 'Na mochila', ajuda: false, itens: this.store.inventarioViewModel() },
+    ].filter((g) => g.itens.length > 0),
+  );
+
+  protected itemDetalhado = computed(() => {
     const item = this.store.itemDetalhado();
-    if (!item) return null;
-    return {
-      ...item,
-      raridadeCorEfetiva: item.raridadeCor ?? '#9d9d9d',
-      estaQuebrado: item.duracaoPadrao != null && item.duracaoAtual === 0,
-      isCustomizado: item.itemConfigId == null,
-    } as FichaItemViewModel;
+    return item ? toViewModel(item) : null;
   });
 
   ngOnInit(): void {
@@ -305,59 +317,52 @@ export class FichaEquipamentosTabComponent implements OnInit {
   }
 
   protected onEquipar(itemId: number): void {
-    this.store.equipar(this.fichaId(), itemId);
+    this.store.equipar(this.fichaId(), itemId, () => this.inventarioAlterado.emit());
   }
 
   protected onDesequipar(itemId: number): void {
-    this.store.desequipar(this.fichaId(), itemId);
+    this.store.desequipar(this.fichaId(), itemId, () => this.inventarioAlterado.emit());
   }
 
-  protected confirmarRemocao(itemId: number, nome: string): void {
+  protected confirmarRemocao(itemId: number): void {
+    const nome = this.store.itemDetalhado()?.nome ?? 'Item';
     this.confirmationService.confirm({
-      message: `Remover "${nome}" do inventario? Esta acao nao pode ser desfeita.`,
-      header: 'Confirmar Remocao',
+      header: 'Remover item',
+      message: `Remover "${nome}" da mochila? Não dá para desfazer.`,
       icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Remover',
-      rejectLabel: 'Cancelar',
-      acceptButtonProps: { severity: 'danger' },
-      accept: () => {
-        this.store.remover(this.fichaId(), itemId);
-        this.toastService.success(`"${nome}" removido do inventario.`);
-      },
+      acceptButtonProps: { label: 'Remover', severity: 'danger' },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
+      accept: () =>
+        this.store.remover(this.fichaId(), itemId, () => this.gravado(`"${nome}" removido da mochila.`)),
     });
   }
 
   protected onAdicionarItem(request: AdicionarFichaItemRequest): void {
-    this.store.adicionar(this.fichaId(), request, () => {
-      this.toastService.success('Item adicionado ao inventario!');
-    });
+    this.store.adicionar(this.fichaId(), request, () => this.gravado('Item adicionado à mochila.'));
   }
 
-  protected onAdicionarCustomizado(
-    request: AdicionarFichaItemCustomizadoRequest,
-  ): void {
-    this.store.adicionarCustomizado(this.fichaId(), request, () => {
-      this.toastService.success('Item customizado adicionado ao inventario!');
-    });
+  protected onAdicionarCustomizado(request: AdicionarFichaItemCustomizadoRequest): void {
+    this.store.adicionarCustomizado(this.fichaId(), request, () =>
+      this.gravado('Item adicionado à mochila.'),
+    );
   }
 
-  protected onAlterarDurabilidade(event: {
-    itemId: number;
-    request: AlterarDurabilidadeRequest;
-  }): void {
-    this.store.alterarDurabilidade(this.fichaId(), event.itemId, event.request);
-    this.toastService.success('Durabilidade atualizada.');
+  protected onAlterarDurabilidade(event: { itemId: number; request: AlterarDurabilidadeRequest }): void {
+    this.store.alterarDurabilidade(this.fichaId(), event.itemId, event.request, () =>
+      this.gravado('Durabilidade atualizada.'),
+    );
   }
 
   protected onDrawerVisivelChange(visivel: boolean): void {
-    if (!visivel) {
-      this.store.fecharDetalhe();
-    }
+    if (!visivel) this.store.fecharDetalhe();
   }
 
   protected onDialogAdicionarVisivelChange(visivel: boolean): void {
-    if (!visivel) {
-      this.store.fecharDialogAdicionar();
-    }
+    if (!visivel) this.store.fecharDialogAdicionar();
+  }
+
+  private gravado(mensagem: string): void {
+    this.toastService.success(mensagem);
+    this.inventarioAlterado.emit();
   }
 }

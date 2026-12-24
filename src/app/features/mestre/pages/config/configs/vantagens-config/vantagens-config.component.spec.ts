@@ -1622,3 +1622,17 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
     });
   });
 });
+
+describe('mínimo do nome, igual ao do servidor', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('aceita nome de 1 letra', async () => {
+    const { fixture } = await renderVantagens();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = fixture.componentInstance as any;
+    comp.openDialog();
+    const nome = comp.form.get('nome');
+    nome.setValue('X');
+    expect(nome.valid).toBe(true);
+  });
+});

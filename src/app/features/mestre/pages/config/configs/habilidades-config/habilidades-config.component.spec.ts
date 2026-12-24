@@ -2,12 +2,16 @@
  * HabilidadesConfigComponent — Spec (Mestre)
  *
  * Migrado para BaseConfigComponent + HabilidadeConfigService.
- * NOTA JIT: Usa overrideTemplate para evitar NG0950 em modo JIT no Vitest.
+ * NOTA JIT: a tabela e a ajuda saem dos imports para evitar NG0950.
  * Foco: sinais, CRUD, tratamento de 409, truncamento, estado sem jogo.
  */
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
-import { signal } from '@angular/core';
+import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
+import { MessageService } from 'primeng/api';
+import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { CampoOrdemComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
@@ -81,6 +85,7 @@ function criarConfigApiMock(
 ) {
   return {
     listHabilidades:   vi.fn().mockReturnValue(of(habilidades)),
+    listAtributos: vi.fn().mockReturnValue(of([])),
     createHabilidade:  vi.fn().mockReturnValue(of(golpeBrutalMock)),
     updateHabilidade:  vi.fn().mockReturnValue(of(golpeBrutalMock)),
     deleteHabilidade:  vi.fn().mockReturnValue(of(void 0)),
@@ -109,30 +114,17 @@ function criarToastServiceMock() {
   };
 }
 
-// Template stub mínimo — evita NG0950 em JIT
-const TEMPLATE_STUB = `
-  <div id="habilidades-config-stub">
-    @if (hasGame()) {
-      <span id="jogo-ativo">{{ currentGameName() }}</span>
-    }
-    @if (!hasGame()) {
-      <p id="sem-jogo">Nenhum jogo selecionado</p>
-    }
-    @for (h of items(); track h.id) {
-      <span class="habilidade-nome">{{ h.nome }}</span>
-      <span class="habilidade-efeito">{{ h.danoEfeito }}</span>
-    }
-    @if (dialogVisible()) {
-      <div id="dialog-visible">Dialog aberto</div>
-    }
-    @if (editMode()) {
-      <div id="edit-mode">Modo edição</div>
-    }
-    @if (erroConflito()) {
-      <div id="erro-conflito">Nome duplicado</div>
-    }
-  </div>
-`;
+/** O template é o de verdade; só a tabela e a ajuda (inputs de signal) ficam de fora no JIT. */
+function semFilhosDeSignal(tb: TestBed) {
+  tb.overrideComponent(HabilidadesConfigComponent, {
+    remove: { imports: [BaseConfigTableComponent, AjudaComponent] },
+    add: { schemas: [NO_ERRORS_SCHEMA] },
+  });
+  tb.overrideComponent(CampoOrdemComponent, {
+    remove: { imports: [AjudaComponent] },
+    add: { schemas: [NO_ERRORS_SCHEMA] },
+  });
+}
 
 async function renderHabilidades(
   habilidades: HabilidadeConfig[] = [golpeBrutalMock, chamaSagradaMock],
@@ -144,14 +136,13 @@ async function renderHabilidades(
   const toastServiceMock       = criarToastServiceMock();
 
   const result = await render(HabilidadesConfigComponent, {
-    configureTestBed: (tb) => {
-      tb.overrideTemplate(HabilidadesConfigComponent, TEMPLATE_STUB);
-    },
+    configureTestBed: semFilhosDeSignal,
     providers: [
       { provide: HabilidadeConfigService, useValue: habilidadeServiceMock },
       { provide: ConfigApiService,        useValue: configApiMock },
       { provide: CurrentGameService,      useValue: currentGameServiceMock },
       { provide: ToastService,            useValue: toastServiceMock },
+      MessageService,
       ConfirmationService,
     ],
   });
@@ -182,10 +173,11 @@ describe('HabilidadesConfigComponent', () => {
     });
 
     it('deve exibir habilidades carregadas', async () => {
-      await renderHabilidades();
+      const { fixture } = await renderHabilidades();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const linhas = (fixture.componentInstance as any).linhas() as { nome: string }[];
 
-      expect(screen.getByText('Golpe Brutal')).toBeTruthy();
-      expect(screen.getByText('Chama Sagrada')).toBeTruthy();
+      expect(linhas.map((h) => h.nome)).toEqual(['Golpe Brutal', 'Chama Sagrada']);
     });
 
     it('não deve carregar quando não há jogo selecionado', async () => {
@@ -197,7 +189,7 @@ describe('HabilidadesConfigComponent', () => {
     it('deve exibir aviso de sem jogo quando hasGame é false', async () => {
       await renderHabilidades([], false);
 
-      expect(screen.getByText('Nenhum jogo selecionado')).toBeTruthy();
+      expect(screen.getByText(/Selecione um jogo no cabeçalho/)).toBeTruthy();
     });
   });
 
@@ -212,14 +204,6 @@ describe('HabilidadesConfigComponent', () => {
       const comp = fixture.componentInstance as any;
 
       expect(comp.items().length).toBe(2);
-    });
-
-    it('loading deve ser false após carregar', async () => {
-      const { fixture } = await renderHabilidades();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      expect(comp.loading()).toBe(false);
     });
 
     it('dialogVisible deve inicializar como false', async () => {
@@ -248,16 +232,16 @@ describe('HabilidadesConfigComponent', () => {
   });
 
   // ----------------------------------------------------------
-  // 3. openDialogHabilidade e editMode
+  // 3. openDrawer e editMode
   // ----------------------------------------------------------
 
-  describe('openDialogHabilidade', () => {
+  describe('openDrawer', () => {
     it('deve abrir dialog em modo criação quando chamado sem argumento', async () => {
       const { fixture } = await renderHabilidades();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.openDialogHabilidade();
+      comp.openDrawer();
       fixture.detectChanges();
 
       expect(comp.dialogVisible()).toBe(true);
@@ -269,7 +253,7 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.openDialogHabilidade(golpeBrutalMock);
+      comp.openDrawer(golpeBrutalMock);
       fixture.detectChanges();
 
       expect(comp.dialogVisible()).toBe(true);
@@ -284,8 +268,8 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.openDialogHabilidade();
-      comp.closeDialog();
+      comp.openDrawer();
+      comp.closeDrawer();
       fixture.detectChanges();
 
       expect(comp.dialogVisible()).toBe(false);
@@ -297,7 +281,7 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.openDialogHabilidade(habilidadeSemEfeitoMock);
+      comp.openDrawer(habilidadeSemEfeitoMock);
       fixture.detectChanges();
 
       expect(comp.form.get('danoEfeito')?.value).toBe('');
@@ -314,7 +298,7 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.openDialogHabilidade();
+      comp.openDrawer();
       comp.form.patchValue({
         nome: 'Ataque Relâmpago',
         danoEfeito: '1D10+AGI',
@@ -334,7 +318,7 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.openDialogHabilidade(golpeBrutalMock);
+      comp.openDrawer(golpeBrutalMock);
       comp.form.patchValue({ nome: 'Golpe Devastador' });
       comp.save();
 
@@ -351,7 +335,7 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      comp.openDialogHabilidade();
+      comp.openDrawer();
       comp.form.patchValue({ nome: '' });
       comp.save();
 
@@ -361,27 +345,27 @@ describe('HabilidadesConfigComponent', () => {
     it('deve definir erroConflito como true em erro 409', async () => {
       const configApiMock = {
         listHabilidades:  vi.fn().mockReturnValue(of([golpeBrutalMock])),
+        listAtributos: vi.fn().mockReturnValue(of([])),
         createHabilidade: vi.fn().mockReturnValue(throwError(() => ({ status: 409 }))),
         updateHabilidade: vi.fn(),
         deleteHabilidade: vi.fn(),
       };
 
       const result = await render(HabilidadesConfigComponent, {
-        configureTestBed: (tb) => {
-          tb.overrideTemplate(HabilidadesConfigComponent, TEMPLATE_STUB);
-        },
+        configureTestBed: semFilhosDeSignal,
         providers: [
           { provide: HabilidadeConfigService, useValue: criarHabilidadeServiceMock([golpeBrutalMock]) },
           { provide: ConfigApiService,        useValue: configApiMock },
           { provide: CurrentGameService,      useValue: criarCurrentGameServiceMock() },
           { provide: ToastService,            useValue: criarToastServiceMock() },
+          MessageService,
           ConfirmationService,
         ],
       });
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = result.fixture.componentInstance as any;
-      comp.openDialogHabilidade();
+      comp.openDrawer();
       comp.form.patchValue({ nome: 'Golpe Brutal', ordemExibicao: 1 });
       comp.save();
       result.fixture.detectChanges();
@@ -471,6 +455,129 @@ describe('HabilidadesConfigComponent', () => {
 
       expect(comp.filteredItems().length).toBe(1);
       expect(comp.filteredItems()[0].nome).toBe('Golpe Brutal');
+    });
+  });
+
+  // ----------------------------------------------------------
+  // 8. O que o servidor precisa receber
+  // ----------------------------------------------------------
+
+  describe('corpo enviado', () => {
+    it('apagar a descrição e o efeito envia texto vazio, não nulo (DP-3)', async () => {
+      const { fixture, configApiMock } = await renderHabilidades();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      comp.openDrawer(golpeBrutalMock);
+      comp.form.patchValue({ descricao: '', danoEfeito: '  ' });
+      comp.save();
+
+      expect(configApiMock.updateHabilidade).toHaveBeenCalledWith(
+        10, 1, expect.objectContaining({ descricao: '', danoEfeito: '' }), expect.anything(),
+      );
+    });
+
+    it('nunca envia ordem nula, que o servidor recusa na criação', async () => {
+      const { fixture, configApiMock } = await renderHabilidades();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      comp.openDrawer();
+      expect(comp.form.value.ordemExibicao).toBe(3);
+      comp.form.patchValue({ nome: 'Nova', ordemExibicao: null });
+      comp.save();
+
+      expect(configApiMock.createHabilidade.mock.calls[0][1].ordemExibicao).toBe(3);
+    });
+
+    it('mostra no formulário a mensagem de conflito do servidor', async () => {
+      const { fixture, configApiMock } = await renderHabilidades();
+      configApiMock.createHabilidade.mockReturnValue(
+        throwError(() => ({ status: 409, error: { message: 'Já existe uma habilidade com o nome X' } })),
+      );
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      comp.openDrawer();
+      comp.form.patchValue({ nome: 'X' });
+      comp.save();
+
+      expect(comp.mensagemConflito()).toBe('Já existe uma habilidade com o nome X');
+      comp.closeDrawer();
+      expect(comp.erroConflito()).toBe(false);
+    });
+  });
+
+  describe('lista', () => {
+    it('resume o efeito e não mostra a descrição como coluna', async () => {
+      const { fixture } = await renderHabilidades();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      expect(comp.columns.map((c: { field: string }) => c.field)).toEqual(['nome', 'efeito']);
+      expect(comp.linhas()[0].efeito).toBe('2D6+FOR de dano físico');
+    });
+  });
+
+  describe('diálogo de verdade', () => {
+    async function abrir() {
+      const api = criarConfigApiMock();
+      const result = await render(HabilidadesConfigComponent, {
+        configureTestBed: semFilhosDeSignal,
+        providers: [
+          { provide: HabilidadeConfigService, useValue: criarHabilidadeServiceMock() },
+          { provide: ConfigApiService, useValue: api },
+          { provide: CurrentGameService, useValue: criarCurrentGameServiceMock() },
+          { provide: ToastService, useValue: criarToastServiceMock() },
+          MessageService,
+          ConfirmationService,
+        ],
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = result.fixture.componentInstance as any;
+      comp.openDrawer();
+      const atualizar = async () => {
+        result.fixture.detectChanges();
+        await result.fixture.whenStable();
+      };
+      await atualizar();
+      return { ...result, comp, api, atualizar };
+    }
+
+    afterEach(() => { document.body.innerHTML = ''; });
+
+    it('tem Salvar, Salvar e criar outro e Cancelar no rodapé', async () => {
+      await abrir();
+      const rotulos = [...document.querySelectorAll('.p-dialog-footer button')].map((b) => b.textContent?.trim());
+      expect(rotulos).toEqual(['Cancelar', 'Salvar e criar outro', 'Salvar']);
+    });
+
+    it('Enter no formulário salva', async () => {
+      const { comp, api } = await abrir();
+      comp.form.patchValue({ nome: 'Investida' });
+      // O jsdom não faz o envio implícito do Enter: pede o envio ao próprio formulário,
+      // que só existe para o Enter porque há um botão de envio dentro dele
+      const form = document.querySelector<HTMLFormElement>('.p-dialog form')!;
+      expect(form.querySelector('button[type="submit"]')).not.toBeNull();
+      form.requestSubmit();
+      expect(api.createHabilidade).toHaveBeenCalledTimes(1);
+    });
+
+    it('o conflito de nome aparece escrito dentro do diálogo', async () => {
+      const { comp, api, atualizar } = await abrir();
+      api.createHabilidade.mockReturnValue(
+        throwError(() => ({ status: 409, error: { message: 'Nome já usado' } })),
+      );
+      comp.form.patchValue({ nome: 'Golpe Brutal' });
+      comp.save();
+      await atualizar();
+      expect(document.querySelector('.p-dialog')?.textContent).toContain('Nome já usado');
+    });
+
+    it('liga a ajuda da tela', async () => {
+      const { container } = await abrir();
+      expect(container.querySelector('app-base-config-table')?.getAttribute('ajuda'))
+        .toBe('config.habilidade.tela');
     });
   });
 });

@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 /**
  * Tela de Raças com o template real (sem a tabela e o filho, que têm spec próprio).
  */
@@ -246,5 +247,21 @@ describe('Tela de Raças', () => {
     expect(api.reordenarRacas).toHaveBeenCalled();
     expect(service.loadItems).toHaveBeenCalledTimes(2);
     expect(comp.estadoCarga.carregando()).toBe(false);
+  });
+});
+
+describe('mínimo do nome, igual ao do servidor', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('aceita 2 letras e recusa 1', async () => {
+    const { fixture } = await montar();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = fixture.componentInstance as any;
+    comp.openDialog();
+    const nome = comp.form.get('nome');
+    nome.setValue('Ou');
+    expect(nome.valid).toBe(true);
+    nome.setValue('O');
+    expect(nome.valid).toBe(false);
   });
 });

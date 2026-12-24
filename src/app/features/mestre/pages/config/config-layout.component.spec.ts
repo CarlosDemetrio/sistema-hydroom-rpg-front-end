@@ -35,8 +35,8 @@ describe('ConfigLayoutComponent', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  async function abrir(opcoes = [opcao(1, 'MESTRE'), opcao(2, 'MESTRE'), opcao(3, 'JOGADOR')], larga = true) {
-    vi.stubGlobal('matchMedia', () => ({ matches: larga, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  async function abrir(opcoes = [opcao(1, 'MESTRE'), opcao(2, 'MESTRE'), opcao(3, 'JOGADOR')], larga = true, consulta: object = { matches: larga, addEventListener: vi.fn(), removeEventListener: vi.fn() }) {
+    vi.stubGlobal('matchMedia', () => consulta);
     TestBed.overrideComponent(ConfigLayoutComponent, {
       remove: { imports: [ConfigSidebarComponent] },
       add: { imports: [MenuStub] },
@@ -122,5 +122,23 @@ describe('ConfigLayoutComponent', () => {
     await TestBed.inject(Router).navigateByUrl('/mestre/config/classes');
     harness.detectChanges();
     expect(gaveta.visible).toBe(false);
+  });
+
+  it('girar o tablet com a gaveta aberta a fecha: ela não reabre ao voltar', async () => {
+    const consulta = Object.assign(new EventTarget(), { matches: false });
+    const girado = await abrir(undefined, false, consulta);
+    const raiz = girado.fixture.debugElement;
+    const girar = (matches: boolean) => {
+      consulta.dispatchEvent(Object.assign(new Event('change'), { matches }));
+      girado.detectChanges();
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir menu de configurações' }));
+    girado.detectChanges();
+
+    girar(true);
+    expect(raiz.query(By.directive(Drawer))).toBeNull();
+    girar(false);
+
+    expect((raiz.query(By.directive(Drawer)).componentInstance as Drawer).visible).toBe(false);
   });
 });
