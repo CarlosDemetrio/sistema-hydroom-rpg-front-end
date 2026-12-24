@@ -14,6 +14,11 @@ import { AuthService } from '@services/auth.service';
 import { Ficha } from '@core/models';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+
+registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
+registrarOutputs(EmptyStateComponent, ['action']);
 
 @Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
 class BarraStub {
@@ -110,11 +115,11 @@ describe('FichasListComponent', () => {
     expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas', 1]);
   });
 
-  it('mostra jogo, nível e XP', async () => {
+  it('mostra nível e XP, sem repetir o jogo que o topo já diz', async () => {
     await montar();
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Klayrah');
-    expect(screen.getByText('Nv 2')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Minhas fichas');
+    expect(screen.getByText('Nível 2')).toBeTruthy();
     expect(screen.getByText('3.500 XP')).toBeTruthy();
   });
 
@@ -134,7 +139,7 @@ describe('FichasListComponent', () => {
   it('o menu da ficha leva a editar', async () => {
     const tela = await montar();
 
-    tela.tocar('Opções de Aria');
+    tela.tocar('Ações de Aria');
     fireEvent.click(screen.getByText('Editar'));
 
     expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas', 1, 'edit']);
@@ -149,11 +154,11 @@ describe('FichasListComponent', () => {
       ],
     });
 
-    const nomes = [...container.querySelectorAll('.nome.text-lg')].map((h) => h.textContent?.trim());
+    const nomes = [...container.querySelectorAll('.nome')].map((h) => h.textContent?.trim());
     expect(nomes).toEqual(['Aria', 'Caído', 'Sumido']);
     expect(screen.getByText('Morta')).toBeTruthy();
     expect(screen.getByText('Abandonada')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Opções de Caído' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ações de Caído' })).toBeNull();
   });
 
   it('mostra os NPCs liberados, mas não a ficha de outro jogador nem de outro jogo', async () => {
@@ -166,11 +171,11 @@ describe('FichasListComponent', () => {
       ],
     });
 
-    expect(screen.getByText('Aliado')).toBeTruthy();
+    expect(screen.getByText('NPC · Aliado')).toBeTruthy();
     expect(screen.getByText('O Mestre ainda não liberou esta ficha')).toBeTruthy();
     expect(screen.queryByText('Alheia')).toBeNull();
     expect(screen.queryByText('Antiga')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Opções de Ferreiro' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ações de Ferreiro' })).toBeNull();
   });
 
   it('busca só aparece com mais de 6 fichas', async () => {
@@ -220,7 +225,7 @@ describe('FichasListComponent', () => {
   it('não oferece excluir ficha', async () => {
     const tela = await montar();
 
-    tela.tocar('Opções de Aria');
+    tela.tocar('Ações de Aria');
 
     expect(screen.queryByText(/Excluir|Deletar/)).toBeNull();
   });
@@ -311,5 +316,13 @@ describe('FichasListComponent', () => {
 
     expect(barras(tela)).toHaveLength(0);
     expect(screen.getByRole('button', { name: /Nova ficha/ })).toBeTruthy();
+  });
+
+  it('cada ficha é um cartão e o nome é o maior texto dele', async () => {
+    const { container } = await montar();
+
+    const cartao = container.querySelector('li p-card')!;
+    expect(cartao.querySelector('.nome')!.classList).toContain('text-xl');
+    expect(cartao.querySelectorAll('.text-2xl, .text-3xl')).toHaveLength(0);
   });
 });
