@@ -318,6 +318,40 @@ describe('FichaDetailComponent', () => {
     });
   });
 
+  describe('resumo fora de ordem', () => {
+    it('a resposta antiga não sobrescreve a nova', () => {
+      const t = montar();
+      const primeiro = new Subject<never>();
+      const segundo = new Subject<never>();
+      t.api.getFichaResumo.mockReturnValueOnce(primeiro).mockReturnValueOnce(segundo);
+      t.tela['relerResumo']();
+      t.tela['relerResumo']();
+      segundo.next({ vidaAtual: 5 } as never);
+      primeiro.next({ vidaAtual: 9 } as never);
+      expect(t.tela['resumo']().vidaAtual).toBe(5);
+    });
+
+    it('releitura pendente não desfaz o que o restaurar gravou', () => {
+      const t = montar({ mestreEm: [10] });
+      const antigo = new Subject<never>();
+      t.api.getFichaResumo.mockReturnValueOnce(antigo);
+      t.tela['relerResumo']();
+      t.tela['executarResetarEstado']();
+      antigo.next({ vidaAtual: 1 } as never);
+      expect(t.tela['resumo']().vidaAtual).toBe(50);
+    });
+
+    it('nem o que o atualizarTudo gravou', () => {
+      const t = montar({ resumo: { vidaAtual: 30 } });
+      const antigo = new Subject<never>();
+      t.api.getFichaResumo.mockReturnValueOnce(antigo);
+      t.tela['relerResumo']();
+      t.tela['atualizarTudo']();
+      antigo.next({ vidaAtual: 1 } as never);
+      expect(t.tela['resumo']().vidaAtual).toBe(30);
+    });
+  });
+
   describe('erro ao abrir', () => {
     it('404 e 403 dizem que não há acesso; o resto oferece tentar de novo', () => {
       expect(montar({ erro: 404 }).tela['erro']()).toBe('sem-acesso');

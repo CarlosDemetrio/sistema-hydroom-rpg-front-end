@@ -671,6 +671,9 @@ export class FichaDetailComponent implements OnInit {
     return { id: 'distribuir', rotulo: `Distribuir pontos (${total})`, icone: 'pi pi-arrow-circle-up', executar: () => this.levelUpDialogVisivel.set(true) };
   });
 
+  /** Só a resposta do último pedido de resumo vale */
+  private pedidoResumo = 0;
+
   constructor() {
     // A barra de abas avisa a altura: a barra de ações senta em cima e a página reserva o fim
     effect(() => {
@@ -748,6 +751,7 @@ export class FichaDetailComponent implements OnInit {
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;
         this.ficha.set(ficha);
+        this.pedidoResumo++;
         this.resumo.set(resumo);
         this.visitadas.set(new Set([this.abaAtiva()]));
         this.geracao.update((g) => g + 1);
@@ -761,9 +765,10 @@ export class FichaDetailComponent implements OnInit {
   protected relerResumo(): void {
     const id = this.fichaId();
     if (!id) return;
+    const n = ++this.pedidoResumo;
     this.fichasApiService.getFichaResumo(id).subscribe({
       next: (resumo) => {
-        if (id === this.fichaId()) this.resumo.set(resumo);
+        if (id === this.fichaId() && n === this.pedidoResumo) this.resumo.set(resumo);
       },
       error: () => {},
     });
@@ -935,6 +940,7 @@ export class FichaDetailComponent implements OnInit {
     this.resetando.set(true);
     this.fichasApiService.resetarEstado(id).subscribe({
       next: (resumo) => {
+        this.pedidoResumo++;
         this.resumo.set(resumo);
         this.resetando.set(false);
         this.geracao.update((g) => g + 1);
