@@ -1,16 +1,15 @@
-import { Component, inject, signal, OnInit, DestroyRef } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, signal, OnInit, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, ActivatedRoute } from '@angular/router';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
-import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
-import { ToastModule } from 'primeng/toast';
+import { MessageModule } from 'primeng/message';
 import { JogoManagementFacadeService } from '@features/mestre/services/jogo-management-facade.service';
 import { Textarea } from 'primeng/textarea';
-import {InputNumberModule} from 'primeng/inputnumber';
 import {FormFieldErrorComponent, LoadingSpinnerComponent, PageHeaderComponent} from '@shared/components';
 import { ToastService } from '@services/toast.service';
+import { UpdateJogoDto } from '@core/models/dtos/jogo.dto';
 
 /**
  * Jogo Form Component (Create/Edit)
@@ -21,91 +20,63 @@ import { ToastService } from '@services/toast.service';
 @Component({
   selector: 'app-jogo-form',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
-    CardModule,
     ButtonModule,
     InputTextModule,
     Textarea,
-    InputNumberModule,
     FormFieldErrorComponent,
     LoadingSpinnerComponent,
     PageHeaderComponent,
-    ToastModule,
+    MessageModule,
   ],
   template: `
-    <p-toast />
-    <div class="p-4">
+    <div class="p-3 md:p-4 mx-auto" style="max-width: 38rem">
       <app-page-header
-        [title]="isEditMode() ? 'Editar Jogo' : 'Criar Novo Jogo'"
+        [title]="isEditMode() ? 'Editar jogo' : 'Novo jogo'"
         backRoute="/mestre/jogos"
       />
 
-      @if (loading() && isEditMode()) {
-        <app-loading-spinner message="Carregando jogo..."></app-loading-spinner>
+      @if (carregando()) {
+        <app-loading-spinner message="Carregando jogo..." />
+      } @else if (erroCarga()) {
+        <div class="flex flex-column align-items-start gap-3">
+          <p-message severity="error">Não foi possível carregar o jogo.</p-message>
+          <p-button label="Tentar novamente" icon="pi pi-refresh" [outlined]="true" (onClick)="loadJogo(jogoId()!)" />
+        </div>
       } @else {
-        <p-card>
-          <form [formGroup]="jogoForm" (ngSubmit)="onSubmit()">
-            <div class="grid">
-              <!-- Nome -->
-              <div class="col-12">
-                <label for="nome" class="block font-semibold mb-2">
-                  Nome do Jogo <span class="text-red-500">*</span>
-                </label>
-                <input
-                  id="nome"
-                  pInputText
-                  formControlName="nome"
-                  placeholder="Ex: Campanha dos Heróis do Reino"
-                  class="w-full"
-                />
-                <app-form-field-error
-                  [errors]="jogoForm.get('nome')?.errors || null"
-                  [touched]="jogoForm.get('nome')?.touched || false"
-                ></app-form-field-error>
-              </div>
+        <form [formGroup]="jogoForm" (ngSubmit)="onSubmit()" class="flex flex-column gap-3">
+          <div class="flex flex-column gap-2">
+            <label for="nome" class="font-semibold">Nome do jogo *</label>
+            <input id="nome" pInputText formControlName="nome" class="w-full" autocomplete="off"
+              placeholder="Ex.: A Queda de Klayrah" />
+            <app-form-field-error
+              [errors]="jogoForm.get('nome')?.errors || null"
+              [touched]="jogoForm.get('nome')?.touched || false"
+            />
+          </div>
 
-              <!-- Descrição -->
-              <div class="col-12">
-                <label for="descricao" class="block font-semibold mb-2">
-                  Descrição
-                </label>
-                <textarea
-                  id="descricao"
-                  pInputTextarea
-                  formControlName="descricao"
-                  placeholder="Descreva o enredo e objetivo do jogo..."
-                  rows="5"
-                  class="w-full"
-                ></textarea>
-                <app-form-field-error
-                  [errors]="jogoForm.get('descricao')?.errors || null"
-                  [touched]="jogoForm.get('descricao')?.touched || false"
-                ></app-form-field-error>
-              </div>
+          <div class="flex flex-column gap-2">
+            <label for="descricao" class="font-semibold">Descrição</label>
+            <textarea id="descricao" pTextarea formControlName="descricao" rows="5" class="w-full"
+              placeholder="Do que trata a campanha"></textarea>
+            <app-form-field-error
+              [errors]="jogoForm.get('descricao')?.errors || null"
+              [touched]="jogoForm.get('descricao')?.touched || false"
+            />
+          </div>
 
-              <!-- Buttons -->
-              <div class="col-12">
-                <div class="flex gap-3 justify-content-end">
-                  <p-button
-                    label="Cancelar"
-                    icon="pi pi-times"
-                    [outlined]="true"
-                    [severity]="'secondary'"
-                    (onClick)="cancel()"
-                  ></p-button>
-                  <p-button
-                    [label]="isEditMode() ? 'Salvar Alterações' : 'Criar Jogo'"
-                    icon="pi pi-check"
-                    type="submit"
-                    [loading]="isSaving()"
-                    [disabled]="jogoForm.invalid || isSaving()"
-                  ></p-button>
-                </div>
-              </div>
-            </div>
-          </form>
-        </p-card>
+          <div class="flex justify-content-between gap-2">
+            <p-button label="Cancelar" [text]="true" severity="secondary" (onClick)="cancel()" />
+            <p-button
+              [label]="isEditMode() ? 'Salvar' : 'Criar jogo'"
+              icon="pi pi-check"
+              type="submit"
+              [loading]="isSaving()"
+            />
+          </div>
+        </form>
       }
     </div>
   `
@@ -121,10 +92,13 @@ export class JogoFormComponent implements OnInit {
   isEditMode = signal(false);
   jogoId = signal<number | null>(null);
   isSaving = signal(false);
-  loading = this.jogoFacade.loading;
+  carregando = signal(false);
+  erroCarga = signal(false);
+  /** O formulário não edita datas; sem reenviá-las o servidor as apaga */
+  private datas: { dataInicio?: string | null; dataFim?: string | null } = {};
 
   jogoForm: FormGroup = this.fb.group({
-    nome: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(100)]],
+    nome: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(100), Validators.pattern(/.*\S.*/)]],
     descricao: ['', [Validators.maxLength(500)]]
   });
 
@@ -139,65 +113,51 @@ export class JogoFormComponent implements OnInit {
   }
 
   loadJogo(id: number) {
+    this.carregando.set(true);
+    this.erroCarga.set(false);
     this.jogoFacade.getJogo(id).pipe(
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: (jogo) => {
+        this.datas = { dataInicio: jogo.dataInicio, dataFim: jogo.dataFim };
         this.jogoForm.patchValue({
           nome: jogo.nome,
           descricao: jogo.descricao || ''
         });
-      }
+        this.carregando.set(false);
+      },
+      error: () => {
+        this.erroCarga.set(true);
+        this.carregando.set(false);
+      },
     });
   }
 
   onSubmit() {
+    if (this.isSaving()) return;
     if (this.jogoForm.invalid) {
-      Object.keys(this.jogoForm.controls).forEach(key => {
-        this.jogoForm.get(key)?.markAsTouched();
-      });
+      this.jogoForm.markAllAsTouched();
       return;
     }
 
     this.isSaving.set(true);
+    const { nome, descricao } = this.jogoForm.value;
+    const id = this.jogoId();
+    const editando = this.isEditMode() && id !== null;
+    const pedido = editando
+      ? this.jogoFacade.updateJogo(id, { nome: nome.trim(), descricao, ...this.datas } as UpdateJogoDto)
+      : this.jogoFacade.createJogo({ nome: nome.trim(), descricao });
 
-    const formValue = this.jogoForm.value;
-
-    if (this.isEditMode() && this.jogoId()) {
-      // Update existing jogo
-      this.jogoFacade.updateJogo(this.jogoId()!, {
-        nome: formValue.nome,
-        descricao: formValue.descricao
-      }).pipe(
-        takeUntilDestroyed(this.destroyRef)
-      ).subscribe({
-        next: () => {
-          this.toastService.success('Jogo atualizado com sucesso!');
-          this.router.navigate(['/mestre/jogos']);
-        },
-        error: () => {
-          this.toastService.error('Erro ao atualizar jogo');
-          this.isSaving.set(false);
-        }
-      });
-    } else {
-      // Create new jogo
-      this.jogoFacade.createJogo({
-        nome: formValue.nome,
-        descricao: formValue.descricao
-      }).pipe(
-        takeUntilDestroyed(this.destroyRef)
-      ).subscribe({
-        next: () => {
-          this.toastService.success('Jogo criado com sucesso!');
-          this.router.navigate(['/mestre/jogos']);
-        },
-        error: () => {
-          this.toastService.error('Erro ao criar jogo');
-          this.isSaving.set(false);
-        }
-      });
-    }
+    pedido.pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: (jogo) => {
+        this.toastService.success(editando ? 'Jogo atualizado' : 'Jogo criado');
+        this.router.navigate(editando ? ['/mestre/jogos'] : ['/mestre/jogos', jogo.id]);
+      },
+      // O aviso vem do interceptor
+      error: () => this.isSaving.set(false),
+    });
   }
 
   cancel() {
