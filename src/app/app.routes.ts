@@ -12,6 +12,9 @@ import { IndisponivelComponent } from './pages/indisponivel/indisponivel.compone
 import { OAuthCallbackComponent } from './pages/oauth-callback/oauth-callback.component';
 import { MainLayoutComponent } from './shared/layout/main-layout.component';
 import { AdminLayoutComponent } from './shared/layout/admin-layout.component';
+import type { FichaDetailComponent } from './features/jogador/pages/ficha-detail/ficha-detail.component';
+
+const sairDaFicha = (tela: FichaDetailComponent) => tela.podeSair();
 
 /** Rotas filhas do ConfigLayoutComponent — reutilizadas na entrada raiz independente */
 export const CONFIG_ROUTES: Routes = [
@@ -189,7 +192,8 @@ export const routes: Routes = [
           {
             path: 'fichas/:id',
             data: { semJogo: true },
-            loadComponent: () => import('./features/jogador/pages/ficha-detail/ficha-detail.component').then(m => m.FichaDetailComponent)
+            loadComponent: () => import('./features/jogador/pages/ficha-detail/ficha-detail.component').then(m => m.FichaDetailComponent),
+            canDeactivate: [sairDaFicha]
           },
           {
             path: 'fichas/:id/edit',
@@ -226,7 +230,8 @@ export const routes: Routes = [
           },
           {
             path: 'fichas/:id',
-            loadComponent: () => import('./features/jogador/pages/ficha-detail/ficha-detail.component').then(m => m.FichaDetailComponent)
+            loadComponent: () => import('./features/jogador/pages/ficha-detail/ficha-detail.component').then(m => m.FichaDetailComponent),
+            canDeactivate: [sairDaFicha]
           },
           {
             path: 'fichas/:id/edit',

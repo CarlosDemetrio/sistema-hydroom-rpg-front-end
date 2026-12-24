@@ -685,6 +685,17 @@ export class FichaAnotacoesTabComponent {
     this.confirmar('Descartar anotação', 'Descartar o que você escreveu?', 'Descartar', () => this.fecharDialog(), 'Continuar escrevendo');
   }
 
+  /** Para a rota: sair com texto não salvo pergunta antes */
+  podeSair(): boolean | Promise<boolean> {
+    if (!this.dialogVisivel() || this.retrato() === this.original) return true;
+    return new Promise((responder) =>
+      this.confirmar('Descartar anotação', 'Descartar o que você escreveu?', 'Descartar', () => {
+        this.fecharDialog();
+        responder(true);
+      }, 'Continuar escrevendo', () => responder(false)),
+    );
+  }
+
   private retrato(): string {
     return JSON.stringify([
       this.dialogTitulo(),
@@ -770,7 +781,9 @@ export class FichaAnotacoesTabComponent {
     );
   }
 
-  private confirmar(header: string, message: string, aceitar: string, accept: () => void, recusar = 'Cancelar'): void {
+  private confirmar(
+    header: string, message: string, aceitar: string, accept: () => void, recusar = 'Cancelar', reject?: () => void,
+  ): void {
     this.confirmationService.confirm({
       header,
       message,
@@ -779,6 +792,7 @@ export class FichaAnotacoesTabComponent {
       acceptButtonProps: { severity: 'danger' },
       rejectButtonProps: { severity: 'secondary', text: true },
       accept,
+      reject,
     });
   }
 

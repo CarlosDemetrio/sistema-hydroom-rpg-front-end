@@ -8,6 +8,7 @@ import {
   inject,
   OnInit,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -539,6 +540,7 @@ export class FichaDetailComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
   private documento = inject(DOCUMENT);
   protected readonly tela = inject(TelaCelular);
+  private readonly diario = viewChild(FichaAnotacoesTabComponent);
 
   protected readonly abas = ABAS;
   protected readonly secoesDoDiario = SECOES_DO_DIARIO;
@@ -689,6 +691,11 @@ export class FichaDetailComponent implements OnInit {
       this.limpar();
       this.carregarFicha(id, pedida);
     });
+  }
+
+  /** Guarda da rota: o voltar do aparelho não pode levar a anotação em andamento */
+  podeSair(): boolean | Promise<boolean> {
+    return this.diario()?.podeSair() ?? true;
   }
 
   private limpar(): void {
