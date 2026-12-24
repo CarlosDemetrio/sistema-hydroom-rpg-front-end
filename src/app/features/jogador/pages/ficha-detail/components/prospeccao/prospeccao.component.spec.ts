@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProspeccaoUsoResponse } from '@core/models/ficha.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import { CurrentGameService } from '@core/services/current-game.service';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ProspeccaoApiService, ProspeccaoSaldo } from '@core/services/api/prospeccao.api.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -80,7 +80,7 @@ describe('ProspeccaoComponent', () => {
       detectChangesOnRender: false,
       providers: [
         provideRouter([]),
-        { provide: CurrentGameService, useValue: { selectGame: () => {}, currentGameId: () => 1 } },
+        { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: () => {} } },
         { provide: ProspeccaoApiService, useValue: api },
         { provide: ConfigApiService, useValue: config },
         { provide: ToastService, useValue: toast },
@@ -297,13 +297,12 @@ describe('ProspeccaoComponent', () => {
 
   it('"Cadastrar" troca para o jogo da ficha antes de ir à configuração', async () => {
     const t = await montar({ isMestre: true, saldo: [], dadosDoJogo: [] });
-    const jogos = TestBed.inject(CurrentGameService);
-    const selecionar = vi.spyOn(jogos, 'selectGame').mockImplementation(() => {});
+    const irPara = vi.spyOn(TestBed.inject(FichaBusinessService), 'irParaConfiguracaoDoJogo');
     t.clicar(/Conceder/);
     // sem navegar de verdade: a rota terminaria depois do teste
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     fireEvent.click(screen.getByRole('link', { name: 'Cadastrar', hidden: true }));
-    expect(selecionar).toHaveBeenCalledWith(5);
+    expect(irPara).toHaveBeenCalledWith(5);
   });
 
   it('releitura que falha com saldo na tela avisa que os números podem estar velhos', async () => {

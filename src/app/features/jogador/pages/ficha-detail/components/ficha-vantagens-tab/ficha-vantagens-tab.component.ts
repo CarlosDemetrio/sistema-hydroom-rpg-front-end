@@ -60,7 +60,8 @@ const ORIGENS: Record<string, string> = {
  * Aba de vantagens da ficha: ler, subir de nível e comprar sem sair dela.
  * Custo e motivo vêm do servidor; a tela só cruza o custo com o saldo.
  * O erro de gravação é mostrado pelo interceptor HTTP.
- */
+ */import { FichaBusinessService } from '@core/services/business/ficha-business.service';
+
 @Component({
   selector: 'app-ficha-vantagens-tab',
   standalone: true,
@@ -374,7 +375,7 @@ const ORIGENS: Record<string, string> = {
         </div>
         @if (paraConceder().length === 0) {
           <app-empty-state icon="pi pi-gift" [message]="textoSemInsolitus()" />
-          <a pButton routerLink="/mestre/config/vantagens" class="justify-content-center" severity="secondary" [outlined]="true">
+          <a pButton routerLink="/mestre/config/vantagens" (click)="irParaOJogoDaFicha()" class="justify-content-center" severity="secondary" [outlined]="true">
             Cadastrar Insólitus
           </a>
         } @else {
@@ -418,6 +419,12 @@ const ORIGENS: Record<string, string> = {
   `,
 })
 export class FichaVantagensTabComponent {
+  private readonly configuracao = inject(FichaBusinessService);
+  /** A configuração abre no jogo do topo, que pode não ser o da ficha */
+  protected irParaOJogoDaFicha(): void {
+    this.configuracao.irParaConfiguracaoDoJogo(this.jogoId());
+  }
+
   private fichasApi = inject(FichasApiService);
   private configApi = inject(ConfigApiService);
   private toastService = inject(ToastService);

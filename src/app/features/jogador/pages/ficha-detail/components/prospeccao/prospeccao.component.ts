@@ -24,7 +24,7 @@ import { Observable, Subscription, forkJoin } from 'rxjs';
 import { DadoProspeccaoConfig } from '@core/models/config.models';
 import { ProspeccaoUsoResponse, ProspeccaoUsoStatus } from '@core/models/ficha.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import { CurrentGameService } from '@core/services/current-game.service';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ProspeccaoApiService, ProspeccaoSaldo } from '@core/services/api/prospeccao.api.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
@@ -242,7 +242,7 @@ export class ProspeccaoComponent {
   protected readonly saldo = signal<ProspeccaoSaldo[] | null>(null);
   protected readonly usos = signal<ProspeccaoUsoResponse[]>([]);
   protected readonly erro = signal(false);
-  private readonly jogos = inject(CurrentGameService);
+  private readonly configuracao = inject(FichaBusinessService);
   protected readonly online = signal(navigator.onLine);
   protected readonly usando = signal(false);
   protected readonly resolvendo = signal<number | null>(null);
@@ -280,7 +280,7 @@ export class ProspeccaoComponent {
 
   /** A configuração abre no jogo do topo, que pode não ser o da ficha */
   protected irParaOJogoDaFicha(): void {
-    this.jogos.selectGame(this.jogoId());
+    this.configuracao.irParaConfiguracaoDoJogo(this.jogoId());
   }
 
   protected carregar(): void {

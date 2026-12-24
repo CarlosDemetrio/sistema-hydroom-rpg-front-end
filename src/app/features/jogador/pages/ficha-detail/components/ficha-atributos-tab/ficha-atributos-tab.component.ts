@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { MessageModule } from 'primeng/message';
 import { ProgressBarModule } from 'primeng/progressbar';
 
 import { FichaAtributoResponse } from '@models/ficha.model';
@@ -9,7 +8,7 @@ import { AjudaComponent } from '@shared/ajuda';
   selector: 'app-ficha-atributos-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AjudaComponent, MessageModule, ProgressBarModule],
+  imports: [AjudaComponent, ProgressBarModule],
   template: `
     <div class="p-3 flex flex-column gap-2">
       <div class="flex align-items-center gap-1">
@@ -30,9 +29,6 @@ import { AjudaComponent } from '@shared/ajuda';
             [showValue]="false"
             [attr.aria-label]="'Pontos de atributo: ' + pontosAtributoUsados() + ' de ' + pontosAtributoTotal()"
           />
-          @if (pontosAMais(); as aviso) {
-            <p-message severity="warn">{{ aviso }}</p-message>
-          }
         </div>
       }
 
@@ -112,11 +108,5 @@ export class FichaAtributosTabComponent {
     const total = this.pontosAtributoTotal();
     if (total === 0) return 0;
     return Math.min(100, Math.round((this.pontosAtributoUsados() / total) * 100));
-  });
-
-  protected pontosAMais = computed(() => {
-    const excesso = this.pontosAtributoUsados() - this.pontosAtributoTotal();
-    if (excesso <= 0) return null;
-    return `Você distribuiu ${excesso} ${excesso === 1 ? 'ponto' : 'pontos'} a mais.`;
   });
 }

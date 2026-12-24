@@ -231,7 +231,7 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
               } @else if (isMestre()) {
                 <section class="cartao">
                   <p class="m-0">Este jogo não tem membros do corpo.</p>
-                  <a pButton class="alvo align-self-start" severity="secondary" routerLink="/mestre/config/membros-corpo">
+                  <a pButton class="alvo align-self-start" severity="secondary" routerLink="/mestre/config/membros-corpo" (click)="irParaOJogoDaFicha()">
                     Cadastrar
                   </a>
                 </section>
@@ -484,6 +484,13 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
   `],
 })
 export class FichaSessaoTabComponent {
+  private readonly configuracao = inject(FichaBusinessService);
+  /** A configuração abre no jogo do topo, que pode não ser o da ficha */
+  protected irParaOJogoDaFicha(): void {
+    const jogo = this.jogoId();
+    if (jogo) this.configuracao.irParaConfiguracaoDoJogo(jogo);
+  }
+
   private readonly filas = inject(FilaSessaoService);
   private readonly fichasApi = inject(FichasApiService);
   private readonly fichaBusiness = inject(FichaBusinessService);
@@ -493,6 +500,7 @@ export class FichaSessaoTabComponent {
   private readonly tela = inject(TelaCelular);
 
   fichaId = input.required<number>();
+  jogoId = input<number>();
   resumo = input.required<FichaResumo>();
   isMestre = input<boolean>(false);
   /** A aba está aberta: só então lê o servidor e monta a barra */

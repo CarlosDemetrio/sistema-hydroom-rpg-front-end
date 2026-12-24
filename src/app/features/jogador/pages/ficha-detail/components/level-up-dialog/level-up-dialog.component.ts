@@ -124,13 +124,15 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
         <p class="mt-0 mb-2" data-testid="efeito">{{ efeito() }}</p>
         <p class="text-sm text-color-secondary mt-0 mb-3">{{ ganhos() }}</p>
 
-        <p-stepper [value]="indice() + 1" [linear]="true">
-          <p-step-list>
-            @for (p of passos(); track p; let i = $index) {
-              <p-step [value]="i + 1">{{ rotulo(p) }}</p-step>
-            }
-          </p-step-list>
-        </p-stepper>
+        @if (!ajuste() || passos().length > 1) {
+          <p-stepper [value]="indice() + 1" [linear]="true">
+            <p-step-list>
+              @for (p of passos(); track p; let i = $index) {
+                <p-step [value]="i + 1">{{ rotulo(p) }}</p-step>
+              }
+            </p-step-list>
+          </p-stepper>
+        }
 
         @switch (passo()) {
           @case ('atributos') {
@@ -223,6 +225,8 @@ export class LevelUpDialogComponent implements OnInit {
   /** Só para o título enquanto a ficha não chega */
   nivelNovo = input<number>();
   fichaNome = input<string>();
+  /** Aberto para retirar pontos a mais, e não por subida de nível */
+  ajuste = input(false);
 
   fechado = output<void>();
   distribuicaoSalva = output<void>();
@@ -254,9 +258,10 @@ export class LevelUpDialogComponent implements OnInit {
   protected readonly npc = computed(() => this.ficha()?.isNpc ?? false);
   protected readonly jogoId = computed(() => this.ficha()?.jogoId ?? 0);
   protected readonly nivel = computed(() => this.ficha()?.nivel ?? this.nivelNovo());
-  protected readonly titulo = computed(
-    () => `${this.ficha()?.nome ?? this.fichaNome() ?? 'Personagem'} chegou ao nível ${this.nivel() ?? ''}`,
-  );
+  protected readonly titulo = computed(() => {
+    const nome = this.ficha()?.nome ?? this.fichaNome() ?? 'Personagem';
+    return this.ajuste() ? `Ajustar pontos de ${nome}` : `${nome} chegou ao nível ${this.nivel() ?? ''}`;
+  });
   protected readonly pontosVantagem = computed(() => this.resumo()?.pontosVantagemDisponiveis ?? 0);
 
   protected readonly saldoAtributos = computed(() => {

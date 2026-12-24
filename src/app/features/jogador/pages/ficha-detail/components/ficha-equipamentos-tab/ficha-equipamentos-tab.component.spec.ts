@@ -172,7 +172,7 @@ describe('FichaEquipamentosTabComponent', () => {
   it('mochila vazia tem um botão só de adicionar', async () => {
     api.listarInventario.mockReturnValue(of(inventario({ inventario: [], pesoTotal: 0 })));
     const t = await montar();
-    expect(textoDe(t.raiz)).toContain('Sua mochila está vazia.');
+    expect(textoDe(t.raiz)).toContain('A mochila está vazia.');
     expect(botoes('Adicionar item')).toHaveLength(1);
   });
 

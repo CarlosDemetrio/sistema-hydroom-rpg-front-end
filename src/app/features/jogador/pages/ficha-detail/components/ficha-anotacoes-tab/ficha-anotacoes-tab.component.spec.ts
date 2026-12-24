@@ -289,6 +289,19 @@ describe('FichaAnotacoesTabComponent', () => {
       expect(await sai).toBe(true);
     });
 
+    it('recarregar ou fechar a aba do navegador so pergunta com texto nao salvo', () => {
+      const { c } = montar();
+      const sair = () => {
+        const evento = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(evento);
+        return evento.defaultPrevented;
+      };
+      c['abrirDialogCriar']();
+      expect(sair()).toBe(false);
+      c['dialogTitulo'].set('Carta');
+      expect(sair()).toBe(true);
+    });
+
     it('fechar com texto digitado pergunta antes; sem mudanca fecha direto', () => {
       const { c, confirmar } = montar();
       c['abrirDialogCriar']();

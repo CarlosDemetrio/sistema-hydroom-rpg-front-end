@@ -6,6 +6,7 @@ import {
   DOCUMENT,
   effect,
   inject,
+  linkedSignal,
   OnInit,
   signal,
   viewChild,
@@ -75,6 +76,7 @@ const SECOES_DO_DIARIO = [
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
+  host: { '(document:keydown.escape)': 'aoApertarEscape()' },
   imports: [
     FormsModule,
     ButtonModule,
@@ -132,7 +134,7 @@ const SECOES_DO_DIARIO = [
         [podeEditar]="podeEditar()"
         [podeDeletar]="podeDeletar()"
         [podeDuplicar]="podeDuplicar()"
-        [mostrarBotaoVisibilidade]="mostrarPainelNpc()"
+        [mostrarBotaoVisibilidade]="mostrarPainelNpc() && !tela.painelAoLado()"
         [podeResetar]="podeResetar()"
         [podeConcederXp]="isMestre()"
         [podeMarcar]="podeMarcar()"
@@ -151,9 +153,9 @@ const SECOES_DO_DIARIO = [
 
       <div class="corpo" [class.corpo--com-painel]="mostrarPainelNpc()">
         <div class="min-w-0">
-          @if (ficha()!.status === 'RASCUNHO') {
+          @if (ficha()!.status === 'RASCUNHO' && !somenteResumo()) {
             <div class="faixa-estado">
-              <p-message severity="warn" icon="pi pi-pencil">Rascunho.</p-message>
+              <p-message severity="warn" icon="pi pi-pencil">Rascunho: falta concluir a criação do personagem.</p-message>
               <app-ajuda chave="ficha.status" />
               @if (podeEditar() && !tela.celular()) {
                 <p-button label="Continuar no assistente" (onClick)="continuarNoAssistente()" />
@@ -188,6 +190,7 @@ const SECOES_DO_DIARIO = [
                       @if (visitadas().has('sessao')) {
                         <app-ficha-sessao-tab
                           [fichaId]="fichaId()!"
+                          [jogoId]="ficha()!.jogoId"
                           [resumo]="resumo()!"
                           [isMestre]="isMestre()"
                           [ativa]="abaAtiva() === 'sessao'"
@@ -220,6 +223,7 @@ const SECOES_DO_DIARIO = [
                         [resumo]="resumo()!"
                         [ficha]="ficha()"
                         [isMestre]="isMestre()"
+                        [avisarExcesso]="!mostrarAvisoDePontos()"
                         (abrirDialogXp)="dialogXpVisivel.set(true)"
                       />
                       @if (loadingAtributos()) {
@@ -346,12 +350,19 @@ const SECOES_DO_DIARIO = [
       <p-dialog
         [visible]="drawerVisibilidadeAberto()"
         (visibleChange)="drawerVisibilidadeAberto.set($event)"
-        header="Visibilidade do NPC"
         [modal]="true"
         [draggable]="false"
         [resizable]="false"
         [style]="{ width: '30rem', maxWidth: '95vw' }"
+        [closable]="!painelDoDialogo()?.salvando()"
+        [closeOnEscape]="false"
       >
+        <ng-template #header let-ariaLabelledBy="ariaLabelledBy">
+          <div class="flex align-items-center gap-1">
+            <h2 [id]="ariaLabelledBy" class="text-2xl font-semibold m-0">Visibilidade do NPC</h2>
+            <app-ajuda chave="ficha.visibilidade" />
+          </div>
+        </ng-template>
         @if (drawerVisibilidadeAberto()) {
           <app-npc-visibilidade
             #painelDoDialogo
@@ -363,7 +374,8 @@ const SECOES_DO_DIARIO = [
           />
         }
         <ng-template #footer>
-          <p-button label="Fechar" severity="secondary" [text]="true" (onClick)="drawerVisibilidadeAberto.set(false)" />
+          <p-button label="Fechar" severity="secondary" [text]="true" [disabled]="!!painelDoDialogo()?.salvando()"
+            (onClick)="drawerVisibilidadeAberto.set(false)" />
           <p-button
             label="Salvar visibilidade"
             [disabled]="!painelDoDialogo()?.podeSalvar()"
@@ -414,6 +426,7 @@ const SECOES_DO_DIARIO = [
           [fichaId]="fichaId()!"
           [nivelNovo]="ficha()!.nivel"
           [fichaNome]="ficha()!.nome"
+          [ajuste]="rotuloDosPontos() === 'Ajustar pontos'"
           (fechado)="levelUpDialogVisivel.set(false)"
           (distribuicaoSalva)="atualizarTudo()"
           (navegarParaVantagens)="onTabChange('vantagens')"
@@ -614,7 +627,11 @@ export class FichaDetailComponent implements OnInit {
   protected podeMarcar = computed(() => this.isMestre() && this.ficha()?.status === 'ATIVA');
   protected mostrarPainelNpc = computed(() => !!this.ficha()?.isNpc && this.isMestre());
   /** Jogador olhando um NPC liberado: só o resumo */
-  protected somenteResumo = computed(() => !!this.ficha()?.isNpc && !this.isMestre());
+  protected somenteResumo = linkedSignal<boolean, boolean>({
+    source: () => !!this.ficha()?.isNpc && !this.isMestre(),
+    // sessão caída não é troca de papel: a tela (e o texto aberto) fica como estava até o login
+    computation: (novo, anterior) => (this.authService.currentUser() ? novo : (anterior?.value ?? novo)),
+  });
   protected abasEmbaixo = computed(() => this.tela.celular() && !this.tela.deitado());
 
   protected nivelAtual = computed(() => {
@@ -839,6 +856,11 @@ export class FichaDetailComponent implements OnInit {
     const raiz = this.documento.documentElement;
     if (fixa) raiz.style.setProperty('--barra-abas-altura', 'calc(56px + env(safe-area-inset-bottom))');
     else raiz.style.removeProperty('--barra-abas-altura');
+  }
+
+  /** O PrimeNG só lê closeOnEscape ao abrir e fecha por conta própria: o Escape é tratado aqui */
+  protected aoApertarEscape(): void {
+    if (!this.painelDoDialogo()?.salvando()) this.drawerVisibilidadeAberto.set(false);
   }
 
   protected onVisibilidadeAtualizada(update: NpcVisibilidadeUpdate): void {

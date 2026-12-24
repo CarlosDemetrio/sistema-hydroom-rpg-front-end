@@ -37,6 +37,7 @@ registrarInputs(VantagensFalsas, ['fichaId', 'jogoId', 'pontosDisponiveis']);
 registrarOutputs(VantagensFalsas, ['pontosAtualizados', 'comprando']);
 
 interface Cenario {
+  ajuste?: boolean;
   atributos?: { base: number; nivel: number; outros?: number }[];
   pontos?: [number, number, number];
   teto?: number;
@@ -117,6 +118,7 @@ async function montar(cenario: Cenario = {}) {
   comp.fechado.subscribe(fechado);
   comp.distribuicaoSalva.subscribe(salva);
   setInput(comp, 'fichaId', 42);
+  if (cenario.ajuste) setInput(comp, 'ajuste', true);
 
   const atualizar = async () => {
     fixture.detectChanges();
@@ -178,6 +180,13 @@ describe('LevelUpDialogComponent', () => {
     await clicar('Aumentar Atletismo');
     await clicar('Concluir');
     expect(fichasApi.atualizarAptidoes).toHaveBeenCalledWith(42, [{ aptidaoConfigId: 20, base: 2 }]);
+  });
+
+  it('aberto para retirar pontos não fala em subida de nível nem numera um passo só', async () => {
+    const { fixture } = await montar({ ajuste: true, pontos: [-3, 0, 0] });
+    expect(screen.getByText('Ajustar pontos de Aria')).toBeTruthy();
+    expect(screen.queryByText(/chegou ao nível/)).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).ownerDocument.querySelector('p-stepper')).toBeNull();
   });
 
   it('só mostra os passos com pontos, numerados a partir de 1', async () => {

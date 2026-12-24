@@ -37,7 +37,8 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
  *
  * Três telas: a lista do catálogo, o item escolhido e, só para o Mestre, o item próprio.
  * O jogador só escolhe itens cuja raridade tenha `podeJogadorAdicionar`.
- */
+ */import { FichaBusinessService } from '@core/services/business/ficha-business.service';
+
 @Component({
   selector: 'app-ficha-item-adicionar-dialog',
   standalone: true,
@@ -190,7 +191,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
           @if (raridades().length === 0) {
             <p-message severity="warn" icon="pi pi-exclamation-triangle">
               Cadastre uma raridade antes de criar o item.
-              <a routerLink="/mestre/config/raridades-item" class="font-semibold">Cadastrar raridades</a>
+              <a routerLink="/mestre/config/raridades-item" class="font-semibold" (click)="irParaOJogoDaFicha()">Cadastrar raridades</a>
             </p-message>
           } @else {
             <div class="flex flex-column gap-2">
@@ -273,7 +274,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
           @if (todosItens().length === 0) {
             <p class="m-0">Este jogo não tem itens cadastrados.</p>
             @if (isMestre()) {
-              <a routerLink="/mestre/config/itens" class="font-semibold">Cadastrar itens</a>
+              <a routerLink="/mestre/config/itens" class="font-semibold" (click)="irParaOJogoDaFicha()">Cadastrar itens</a>
             }
           } @else {
             <div class="flex align-items-center gap-1">
@@ -370,6 +371,12 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
   `,
 })
 export class FichaItemAdicionarDialogComponent implements OnInit {
+  private readonly configuracao = inject(FichaBusinessService);
+  /** A configuração abre no jogo do topo, que pode não ser o da ficha */
+  protected irParaOJogoDaFicha(): void {
+    this.configuracao.irParaConfiguracaoDoJogo(this.jogoId());
+  }
+
   visivel = model.required<boolean>();
   jogoId = input.required<number>();
   isMestre = input.required<boolean>();

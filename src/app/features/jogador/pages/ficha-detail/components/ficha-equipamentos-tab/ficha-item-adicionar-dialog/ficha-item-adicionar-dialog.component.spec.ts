@@ -11,6 +11,7 @@ import { fireEvent } from '@testing-library/angular';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog.component';
 
 const item = (id: number, nome: string, raridadeId = 1) => ({
@@ -69,7 +70,11 @@ describe('FichaItemAdicionarDialogComponent: limites', () => {
       listRaridadesItem: vi.fn(() => of(raridades)),
     };
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: ConfigApiService, useValue: api }],
+      providers: [
+        provideRouter([]),
+        { provide: ConfigApiService, useValue: api },
+        { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
+      ],
     });
   });
 
@@ -92,7 +97,11 @@ describe('FichaItemAdicionarDialogComponent', () => {
       listRaridadesItem: vi.fn(() => of(raridades)),
     };
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: ConfigApiService, useValue: api }],
+      providers: [
+        provideRouter([]),
+        { provide: ConfigApiService, useValue: api },
+        { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
+      ],
     });
   });
 

@@ -146,7 +146,7 @@ import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog
 
       @if (store.totalItens() === 0) {
         <app-empty-state
-          message="Sua mochila está vazia."
+          message="A mochila está vazia."
           description="Armas, armaduras e tudo o que o personagem carrega aparecem aqui."
           [actionLabel]="!tela.celular() && podeAdicionar() ? 'Adicionar item' : ''"
           (action)="store.abrirDialogAdicionar()"

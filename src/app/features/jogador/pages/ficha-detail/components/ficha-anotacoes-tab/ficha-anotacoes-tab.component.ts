@@ -50,6 +50,8 @@ function textoPuro(html: string): string {
   selector: 'app-ficha-anotacoes-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // F5, fechar a aba e voltar para fora do sistema não passam pela guarda da rota
+  host: { '(window:beforeunload)': 'avisarAoSair($event)' },
   imports: [
     DatePipe,
     FormsModule,
@@ -76,7 +78,8 @@ function textoPuro(html: string): string {
     <div class="flex flex-column gap-3">
       <header class="flex align-items-center gap-2 flex-wrap">
         <div class="flex-1 min-w-0">
-          <h2 class="text-2xl font-semibold m-0">Anotações</h2>
+          <!-- o seletor logo acima já diz "Anotações"; o título fica para o leitor de tela -->
+          <h2 class="p-hidden-accessible">Anotações</h2>
           @if (!loading() && !erroCarga()) {
             <span class="text-sm text-color-secondary">{{ contagem() }}</span>
           }
@@ -687,13 +690,21 @@ export class FichaAnotacoesTabComponent {
 
   /** Para a rota: sair com texto não salvo pergunta antes */
   podeSair(): boolean | Promise<boolean> {
-    if (!this.dialogVisivel() || this.retrato() === this.original) return true;
+    if (!this.temTextoNaoSalvo()) return true;
     return new Promise((responder) =>
       this.confirmar('Descartar anotação', 'Descartar o que você escreveu?', 'Descartar', () => {
         this.fecharDialog();
         responder(true);
       }, 'Continuar escrevendo', () => responder(false)),
     );
+  }
+
+  protected avisarAoSair(evento: Event): void {
+    if (this.temTextoNaoSalvo()) evento.preventDefault();
+  }
+
+  private temTextoNaoSalvo(): boolean {
+    return this.dialogVisivel() && this.retrato() !== this.original;
   }
 
   private retrato(): string {

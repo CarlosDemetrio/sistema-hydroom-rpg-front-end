@@ -73,14 +73,16 @@ interface ParticipanteOption {
 
     <div class="flex flex-column gap-3" aria-label="Painel de visibilidade do NPC">
 
-      <!-- Header -->
-      <div class="flex align-items-center gap-2">
-        <i class="pi pi-eye text-primary" aria-hidden="true"></i>
-        <span class="font-semibold text-lg">Visibilidade para Jogadores</span>
-        <app-ajuda chave="ficha.visibilidade" />
-      </div>
+      <!-- No diálogo quem dá o título e a ajuda é o cabeçalho dele -->
+      @if (comBotao()) {
+        <div class="flex align-items-center gap-2">
+          <i class="pi pi-eye text-primary" aria-hidden="true"></i>
+          <span class="font-semibold text-lg">Visibilidade para Jogadores</span>
+          <app-ajuda chave="ficha.visibilidade" />
+        </div>
 
-      <p-divider />
+        <p-divider />
+      }
 
       <!-- Toggle: Visível globalmente (a linha inteira é o alvo do toque) -->
       <label
