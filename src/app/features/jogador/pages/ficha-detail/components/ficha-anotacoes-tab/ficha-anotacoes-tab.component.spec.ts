@@ -1,681 +1,392 @@
-import { render, screen, fireEvent } from '@testing-library/angular';
-import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
-import { Subject } from 'rxjs';
+import { TestBed, ComponentFixture } from '@angular/core/testing';
+import { Component, EventEmitter, Input, Output, forwardRef, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
+import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { Subject, of } from 'rxjs';
+import { Confirmation, ConfirmationService } from 'primeng/api';
+import { EditorModule } from 'primeng/editor';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { FichaAnotacoesTabComponent } from './ficha-anotacoes-tab.component';
+import { AnotacaoCardComponent } from '../anotacao-card/anotacao-card.component';
+import { BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ToastService } from '@services/toast.service';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { Anotacao } from '@models/anotacao.model';
 import { AnotacaoPasta } from '@models/anotacao-pasta.model';
-import { AnotacaoCardComponent } from '../anotacao-card/anotacao-card.component';
 
-// ============================================================
-// Helper JIT: atribuir valor a input.required() signal
-// antes do primeiro detectChanges (evita NG0950 em JIT)
-// ============================================================
-function setSignalInput<T>(component: unknown, inputName: string, value: T): void {
-  const signalFn = (component as Record<string, unknown>)[inputName];
-  if (signalFn && (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol]) {
-    const node = (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol] as {
-      applyValueToInputSignal: (node: unknown, v: T) => void;
-    };
-    node.applyValueToInputSignal(node, value);
-  }
+@Component({ selector: 'app-anotacao-card', standalone: true, template: '{{ anotacao.titulo }}' })
+class CartaoDuble {
+  @Input() anotacao!: Anotacao;
+  @Input() podeDeletar = false;
+  @Input() userRole = '';
+  @Input() userId = 0;
+  @Output() abrir = new EventEmitter<Anotacao>();
+  @Output() abrirEdicao = new EventEmitter<Anotacao>();
+  @Output() deletar = new EventEmitter<number>();
 }
 
-/**
- * Stub de template para FichaAnotacoesTabComponent.
- *
- * Armadilha JIT: AnotacaoCardComponent usa input.required() — ao renderizar
- * o template real em JIT, causa NG0950. Substituímos por template stub que
- * não instancia os filhos com input.required().
- *
- * O stub reflete a nova API:
- * - botão abre dialog (abrirDialogCriar)
- * - dialog visível controlado por dialogVisivel()
- * - campo título e conteúdo do dialog
- * - método onAbrirEdicao (antes era onEditarAnotacao que recebia anotação editada)
- */
-const TEMPLATE_STUB = `
-  <div>
-    @if (loading()) {
-      <span data-testid="loading">Carregando...</span>
-    }
-    @if (!loading() && anotacoes().length === 0) {
-      <span data-testid="empty">Nenhuma anotacao registrada ainda.</span>
-    }
-    @for (anotacao of anotacoes(); track anotacao.id) {
-      <div data-testid="anotacao-item">{{ anotacao.titulo }}</div>
-    }
-    <button (click)="abrirDialogCriar()" aria-label="Abrir formulario de nova anotacao">Nova Anotacao</button>
-    @if (dialogVisivel()) {
-      <span data-testid="dialog-aberto">Dialog aberto</span>
-      <input
-        aria-label="Titulo da anotacao"
-        [ngModel]="dialogTitulo()"
-        (ngModelChange)="dialogTitulo.set($event)"
-      />
-      <button (click)="confirmarDialog()" aria-label="Confirmar dialog">Confirmar</button>
-      <button (click)="fecharDialog()" aria-label="Cancelar dialog">Cancelar</button>
-    }
-    <div data-testid="pastas-container">
-      @for (pasta of pastas(); track pasta.id) {
-        <div data-testid="pasta-item" class="pasta-nome">{{ pasta.nome }}</div>
-      }
-    </div>
-    @if (pastaTreeNodes().length > 0) {
-      <div data-testid="pasta-tree">tree-presente</div>
-    }
-    @if (pastaSelecionada() !== null) {
-      <button (click)="selecionarTodasPastas()" aria-label="Limpar filtro de pasta">Todas</button>
-    }
-  </div>
-`;
+@Component({
+  selector: 'app-barra-acoes',
+  standalone: true,
+  template: '<button type="button" class="barra-principal" (click)="principal.executar()">{{ principal.rotulo }}</button>',
+})
+class BarraDuble {
+  @Input() principal!: { rotulo: string; executar: () => void };
+}
 
-const anotacaoMock: Anotacao = {
+// Ocupa o lugar do editor do PrimeNG.
+@Component({
+  // eslint-disable-next-line @angular-eslint/component-selector
+  selector: 'p-editor',
+  standalone: true,
+  template: '',
+  providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => EditorDuble), multi: true }],
+})
+class EditorDuble implements ControlValueAccessor {
+  @Input() style: unknown;
+  writeValue(): void {}
+  registerOnChange(): void {}
+  registerOnTouched(): void {}
+}
+
+@Component({
+  selector: 'app-empty-state',
+  standalone: true,
+  template: `<p>{{ message }}</p><p>{{ description }}</p>
+    @if (actionLabel) {
+      <button type="button" (click)="action.emit()">{{ actionLabel }}</button>
+    }`,
+})
+class VazioDuble {
+  @Input() icon = '';
+  @Input() message = '';
+  @Input() description = '';
+  @Input() actionLabel = '';
+  @Output() action = new EventEmitter<void>();
+}
+
+function setSignalInput<T>(component: unknown, nome: string, valor: T): void {
+  const fn = (component as Record<string, unknown>)[nome] as Record<symbol, unknown>;
+  const node = fn[SIGNAL_SYM as symbol] as { applyValueToInputSignal: (n: unknown, v: T) => void };
+  node.applyValueToInputSignal(node, valor);
+}
+
+const nota: Anotacao = {
   id: 1,
   fichaId: 10,
   autorId: 42,
-  autorNome: 'Gandalf',
-  titulo: 'Anotacao Alpha',
-  conteudo: '<p>Conteudo da anotacao</p>',
+  autorNome: 'Bruno',
+  titulo: 'Dívida com o ferreiro',
+  conteudo: '<p>Devo 30 moedas</p>',
   tipoAnotacao: 'JOGADOR',
-  visivelParaJogador: true,
-  visivelParaTodos: false,
+  visivelParaJogador: false,
+  visivelParaTodos: true,
   pastaPaiId: null,
-  dataCriacao: '2026-01-01T00:00:00',
-  dataUltimaAtualizacao: '2026-01-01T00:00:00',
+  dataCriacao: '2026-12-12T10:00:00',
+  dataUltimaAtualizacao: '2026-12-12T10:00:00',
 };
 
-const pastaMock: AnotacaoPasta = {
-  id: 1,
+const pasta = (id: number, nome: string, subPastas: AnotacaoPasta[] = []): AnotacaoPasta => ({
+  id,
   fichaId: 10,
-  nome: 'Pasta Principal',
+  nome,
   pastaPaiId: null,
-  ordemExibicao: 1,
-  subPastas: [],
-  dataCriacao: '2026-01-01T00:00:00',
-  dataUltimaAtualizacao: '2026-01-01T00:00:00',
-};
+  ordemExibicao: 0,
+  subPastas,
+  dataCriacao: '',
+  dataUltimaAtualizacao: '',
+});
 
 describe('FichaAnotacoesTabComponent', () => {
-  let mockFichaBusinessService: Partial<FichaBusinessService>;
-  let mockToastService: Partial<ToastService>;
-  let anotacoesSubject: Subject<Anotacao[]>;
-  let pastasSubject: Subject<AnotacaoPasta[]>;
+  let service: Record<string, ReturnType<typeof vi.fn>>;
+  let celular: ReturnType<typeof signal<boolean>>;
 
   beforeEach(() => {
-    anotacoesSubject = new Subject<Anotacao[]>();
-    pastasSubject = new Subject<AnotacaoPasta[]>();
-
-    mockFichaBusinessService = {
-      listarAnotacoes: vi.fn().mockReturnValue(anotacoesSubject.asObservable()),
-      listarPastas: vi.fn().mockReturnValue(pastasSubject.asObservable()),
-      criarAnotacao: vi.fn(),
-      editarAnotacao: vi.fn(),
-      deletarAnotacao: vi.fn(),
-    };
-
-    mockToastService = {
-      success: vi.fn(),
-      error: vi.fn(),
+    celular = signal(false);
+    service = {
+      listarAnotacoes: vi.fn().mockReturnValue(of([nota])),
+      listarPastas: vi.fn().mockReturnValue(of([])),
+      criarAnotacao: vi.fn().mockReturnValue(new Subject()),
+      editarAnotacao: vi.fn().mockReturnValue(new Subject()),
+      deletarAnotacao: vi.fn().mockReturnValue(of(undefined)),
+      criarPasta: vi.fn().mockReturnValue(new Subject()),
+      atualizarPasta: vi.fn().mockReturnValue(new Subject()),
+      deletarPasta: vi.fn().mockReturnValue(of(undefined)),
     };
   });
 
-  async function renderComponent(overrides: { userRole?: 'MESTRE' | 'JOGADOR'; userId?: number } = {}) {
-    const result = await render(FichaAnotacoesTabComponent, {
+  function montar(userRole: 'MESTRE' | 'JOGADOR' = 'JOGADOR') {
+    TestBed.configureTestingModule({
       providers: [
-        { provide: FichaBusinessService, useValue: mockFichaBusinessService },
-        { provide: ToastService, useValue: mockToastService },
+        { provide: FichaBusinessService, useValue: service },
+        { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: TelaCelular, useValue: { celular, deitado: signal(false) } },
       ],
-      detectChangesOnRender: false,
-      configureTestBed: (tb) => {
-        tb.overrideTemplate(FichaAnotacoesTabComponent, TEMPLATE_STUB);
-        tb.overrideComponent(FichaAnotacoesTabComponent, {
-          remove: { imports: [AnotacaoCardComponent] },
-          add: { imports: [] },
-        });
-      },
     });
-
-    const component = result.fixture.componentInstance;
-    setSignalInput(component, 'fichaId', 10);
-    setSignalInput(component, 'userRole', overrides.userRole ?? 'MESTRE');
-    setSignalInput(component, 'userId', overrides.userId ?? 99);
-
-    result.fixture.detectChanges();
-    return result;
+    TestBed.overrideComponent(FichaAnotacoesTabComponent, {
+      remove: { imports: [AnotacaoCardComponent, BarraAcoesComponent, EditorModule, EmptyStateComponent] },
+      add: { imports: [CartaoDuble, BarraDuble, EditorDuble, VazioDuble] },
+    });
+    const fixture = TestBed.createComponent(FichaAnotacoesTabComponent);
+    const c = fixture.componentInstance;
+    setSignalInput(c, 'fichaId', 10);
+    setSignalInput(c, 'userRole', userRole);
+    setSignalInput(c, 'userId', 42);
+    fixture.detectChanges();
+    const confirmar = vi.spyOn(fixture.debugElement.injector.get(ConfirmationService), 'confirm');
+    return { fixture, c, confirmar };
   }
 
-  describe('estado inicial', () => {
-    it('deve chamar listarAnotacoes e listarPastas ao montar', async () => {
-      await renderComponent();
+  const texto = (f: ComponentFixture<unknown>) => (f.nativeElement as HTMLElement).textContent!;
+  const botao = (f: ComponentFixture<unknown>, rotulo: string) =>
+    Array.from((f.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      (b) => b.textContent!.trim() === rotulo || b.getAttribute('aria-label') === rotulo,
+    );
 
-      expect(mockFichaBusinessService.listarAnotacoes).toHaveBeenCalledWith(10, undefined);
-      expect(mockFichaBusinessService.listarPastas).toHaveBeenCalledWith(10);
+  describe('lista', () => {
+    it('carrega anotacoes e pastas', () => {
+      const { fixture } = montar();
+
+      expect(service['listarAnotacoes']).toHaveBeenCalledWith(10, undefined);
+      expect(service['listarPastas']).toHaveBeenCalledWith(10);
+      expect(texto(fixture)).toContain('Dívida com o ferreiro');
+      expect(texto(fixture)).toContain('1 anotação');
     });
 
-    it('deve exibir estado vazio quando nao ha anotacoes', async () => {
-      const { fixture } = await renderComponent();
+    it('vazia explica para que serve e oferece escrever a primeira', () => {
+      service['listarAnotacoes'].mockReturnValue(of([]));
+      const { fixture } = montar();
 
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      expect(screen.getByTestId('empty')).toBeTruthy();
+      expect(texto(fixture)).toContain('Guarde aqui pistas, dívidas e promessas.');
+      expect(botao(fixture, 'Escrever a primeira')).toBeTruthy();
     });
 
-    it('deve renderizar lista de anotacoes carregadas', async () => {
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([anotacaoMock]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
+    it('erro de carga mostra "Tentar novamente" e nao o vazio', () => {
+      const falha = new Subject<Anotacao[]>();
+      service['listarAnotacoes'].mockReturnValue(falha);
+      const { fixture } = montar();
+      falha.error(new Error('500'));
       fixture.detectChanges();
 
-      expect(screen.getByText('Anotacao Alpha')).toBeTruthy();
+      expect(texto(fixture)).not.toContain('Nenhuma anotação');
+      service['listarAnotacoes'].mockReturnValue(of([nota]));
+      botao(fixture, 'Tentar novamente')!.click();
+      fixture.detectChanges();
+      expect(texto(fixture)).toContain('Dívida com o ferreiro');
     });
 
-    it('deve renderizar pastas carregadas', async () => {
-      const { fixture } = await renderComponent();
+    it('no celular "Nova anotação" fica so na barra', () => {
+      celular.set(true);
+      const { fixture } = montar();
 
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([pastaMock]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      const pastaItems = screen.getAllByTestId('pasta-item');
-      expect(pastaItems).toHaveLength(1);
-      expect(pastaItems[0].textContent).toContain('Pasta Principal');
-    });
-  });
-
-  describe('dialog de nova anotacao', () => {
-    it('deve abrir o dialog ao clicar em Nova Anotacao', async () => {
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      expect(screen.queryByTestId('dialog-aberto')).toBeNull();
-
-      fireEvent.click(screen.getByLabelText('Abrir formulario de nova anotacao'));
-      fixture.detectChanges();
-
-      expect(screen.getByTestId('dialog-aberto')).toBeTruthy();
-    });
-
-    it('deve fechar o dialog ao clicar em Cancelar', async () => {
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      // Abre
-      fireEvent.click(screen.getByLabelText('Abrir formulario de nova anotacao'));
-      fixture.detectChanges();
-      expect(screen.getByTestId('dialog-aberto')).toBeTruthy();
-
-      // Fecha via cancelar
-      fireEvent.click(screen.getByLabelText('Cancelar dialog'));
-      fixture.detectChanges();
-      expect(screen.queryByTestId('dialog-aberto')).toBeNull();
-    });
-
-    it('deve definir modo "criar" ao abrir via abrirDialogCriar', async () => {
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      fixture.componentInstance['abrirDialogCriar']();
-      fixture.detectChanges();
-
-      expect(fixture.componentInstance['modoDialog']()).toBe('criar');
-    });
-  });
-
-  describe('dialog de edicao via onAbrirEdicao', () => {
-    it('deve abrir dialog no modo editar ao chamar onAbrirEdicao', async () => {
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([anotacaoMock]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      fixture.componentInstance['onAbrirEdicao'](anotacaoMock);
-      fixture.detectChanges();
-
-      expect(fixture.componentInstance['modoDialog']()).toBe('editar');
-      expect(fixture.componentInstance['dialogTitulo']()).toBe('Anotacao Alpha');
-      expect(fixture.componentInstance['anotacaoEmEdicaoId']()).toBe(1);
-    });
-
-    it('deve chamar editarAnotacao ao confirmar dialog no modo editar', async () => {
-      const editSubject = new Subject<Anotacao>();
-      (mockFichaBusinessService.editarAnotacao as ReturnType<typeof vi.fn>)
-        .mockReturnValue(editSubject.asObservable());
-
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([anotacaoMock]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      fixture.componentInstance['onAbrirEdicao'](anotacaoMock);
-      fixture.componentInstance['dialogConteudo'].set('<p>Conteudo editado</p>');
-      fixture.detectChanges();
-
-      fixture.componentInstance['confirmarDialog']();
-
-      expect(mockFichaBusinessService.editarAnotacao).toHaveBeenCalledWith(
-        10,
-        1,
-        expect.objectContaining({
-          titulo: 'Anotacao Alpha',
-          conteudo: '<p>Conteudo editado</p>',
-        })
+      const botoes = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).filter(
+        (b) => b.textContent!.trim() === 'Nova anotação',
       );
-    });
-
-    it('deve atualizar a lista local apos editar com sucesso', async () => {
-      const anotacaoEditada: Anotacao = {
-        ...anotacaoMock,
-        titulo: 'Titulo Editado',
-      };
-      const editSubject = new Subject<Anotacao>();
-      (mockFichaBusinessService.editarAnotacao as ReturnType<typeof vi.fn>)
-        .mockReturnValue(editSubject.asObservable());
-
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([anotacaoMock]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      fixture.componentInstance['onAbrirEdicao'](anotacaoMock);
-      fixture.componentInstance['dialogConteudo'].set('<p>texto</p>');
-      fixture.componentInstance['confirmarDialog']();
-      editSubject.next(anotacaoEditada);
-      editSubject.complete();
-      fixture.detectChanges();
-
-      expect(mockToastService.success).toHaveBeenCalledWith('Anotacao atualizada com sucesso!');
-    });
-
-    it('deve exibir toast de erro quando editarAnotacao falha', async () => {
-      const editSubject = new Subject<Anotacao>();
-      (mockFichaBusinessService.editarAnotacao as ReturnType<typeof vi.fn>)
-        .mockReturnValue(editSubject.asObservable());
-
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([anotacaoMock]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      fixture.componentInstance['onAbrirEdicao'](anotacaoMock);
-      fixture.componentInstance['dialogConteudo'].set('<p>texto</p>');
-      fixture.componentInstance['confirmarDialog']();
-      editSubject.error(new Error('500'));
-
-      expect(mockToastService.error).toHaveBeenCalledWith('Erro ao atualizar anotacao. Tente novamente.');
+      expect(botoes.length).toBe(1);
+      expect(botoes[0].className).toContain('barra-principal');
     });
   });
 
-  describe('delecao de anotacao', () => {
-    it('deve chamar deletarAnotacao e remover da lista', async () => {
-      const deleteSubject = new Subject<void>();
-      (mockFichaBusinessService.deletarAnotacao as ReturnType<typeof vi.fn>)
-        .mockReturnValue(deleteSubject.asObservable());
+  describe('criar e editar', () => {
+    it('envia a pasta escolhida e nao envia visivelParaTodos', () => {
+      service['listarPastas'].mockReturnValue(of([pasta(5, 'Pistas')]));
+      const { c } = montar();
+      c['selecionarPasta'](5);
+      c['abrirDialogCriar']();
+      c['dialogTitulo'].set(' Carta ');
+      c['dialogConteudo'].set('<p>selada</p>');
+      c['confirmarDialog']();
 
-      const { fixture } = await renderComponent();
+      expect(service['criarAnotacao']).toHaveBeenCalledWith(10, {
+        titulo: 'Carta',
+        conteudo: '<p>selada</p>',
+        tipoAnotacao: 'JOGADOR',
+        pastaPaiId: 5,
+      });
+    });
 
-      anotacoesSubject.next([anotacaoMock]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
+    it('o Mestre envia visivelParaJogador na nota dele', () => {
+      const { c } = montar('MESTRE');
+      c['abrirDialogCriar']();
+      c['dialogTitulo'].set('Segredo');
+      c['dialogConteudo'].set('<p>x</p>');
+      c['dialogTipo'].set('MESTRE');
+      c['dialogVisivelParaJogador'].set(true);
+      c['confirmarDialog']();
+
+      expect(service['criarAnotacao'].mock.calls[0][1]).toEqual({
+        titulo: 'Segredo',
+        conteudo: '<p>x</p>',
+        tipoAnotacao: 'MESTRE',
+        visivelParaJogador: true,
+      });
+    });
+
+    it('editar nao envia visivelParaTodos (nao altera o gravado)', () => {
+      const { c } = montar();
+      c['onAbrirEdicao'](nota);
+      c['dialogConteudo'].set('<p>paguei</p>');
+      c['confirmarDialog']();
+
+      expect(service['editarAnotacao']).toHaveBeenCalledWith(10, 1, {
+        titulo: 'Dívida com o ferreiro',
+        conteudo: '<p>paguei</p>',
+      });
+    });
+
+    it('nao ha interruptor de "todos os participantes"', () => {
+      const { fixture, c } = montar('MESTRE');
+      c['abrirDialogCriar']();
       fixture.detectChanges();
 
-      fixture.componentInstance['deletarAnotacao'](1);
-      deleteSubject.next();
-      deleteSubject.complete();
+      expect(document.body.textContent).not.toContain('participantes');
+    });
+
+    it('J43: apagar todo o texto nao quebra, e salvar mostra o erro no campo', () => {
+      const { fixture, c } = montar();
+      c['abrirDialogCriar']();
+      c['dialogConteudo'].set('<p>a</p>');
+      c['aoEscrever'](null);
+      c['confirmarDialog']();
       fixture.detectChanges();
 
-      expect(mockFichaBusinessService.deletarAnotacao).toHaveBeenCalledWith(10, 1);
-      expect(mockToastService.success).toHaveBeenCalledWith('Anotacao removida.');
+      expect(service['criarAnotacao']).not.toHaveBeenCalled();
+      expect(texto(fixture)).toContain('Dê um título');
+      expect(texto(fixture)).toContain('Escreva alguma coisa');
+    });
+
+    it('texto so com formatacao conta como vazio', () => {
+      const { c } = montar();
+      c['abrirDialogCriar']();
+      c['dialogTitulo'].set('t');
+      c['dialogConteudo'].set('<p><br></p><ul><li>&nbsp;</li></ul>');
+      c['confirmarDialog']();
+
+      expect(service['criarAnotacao']).not.toHaveBeenCalled();
+    });
+
+    it('fechar com texto digitado pergunta antes; sem mudanca fecha direto', () => {
+      const { c, confirmar } = montar();
+      c['abrirDialogCriar']();
+      c['pedirFechar']();
+      expect(confirmar).not.toHaveBeenCalled();
+      expect(c['dialogVisivel']()).toBe(false);
+
+      c['abrirDialogCriar']();
+      c['dialogTitulo'].set('rascunho');
+      c['pedirFechar']();
+      expect(c['dialogVisivel']()).toBe(true);
+      const pergunta = confirmar.mock.calls[0][0] as Confirmation;
+      expect(pergunta.message).toContain('Descartar o que você escreveu?');
+      pergunta.accept!();
+      expect(c['dialogVisivel']()).toBe(false);
+    });
+
+    it('resposta atrasada nao fecha o dialogo aberto depois', () => {
+      const resposta = new Subject<Anotacao>();
+      service['criarAnotacao'].mockReturnValue(resposta);
+      const { c } = montar();
+      c['abrirDialogCriar']();
+      c['dialogTitulo'].set('a');
+      c['dialogConteudo'].set('<p>a</p>');
+      c['confirmarDialog']();
+      c['fecharDialog']();
+      c['abrirDialogCriar']();
+      resposta.next({ ...nota, id: 9, titulo: 'a' });
+
+      expect(c['dialogVisivel']()).toBe(true);
+      expect(c['salvando']()).toBe(false);
+      expect(c['anotacoes']().map((a) => a.id)).toContain(9);
+    });
+
+    it('erro ao salvar mantem o dialogo com o texto', () => {
+      const resposta = new Subject<Anotacao>();
+      service['criarAnotacao'].mockReturnValue(resposta);
+      const { c } = montar();
+      c['abrirDialogCriar']();
+      c['dialogTitulo'].set('a');
+      c['dialogConteudo'].set('<p>a</p>');
+      c['confirmarDialog']();
+      resposta.error(new Error('500'));
+
+      expect(c['dialogVisivel']()).toBe(true);
+      expect(c['dialogConteudo']()).toBe('<p>a</p>');
+      expect(c['salvando']()).toBe(false);
     });
   });
 
-  describe('permissoes', () => {
-    it('deve considerar MESTRE como autorizado a deletar qualquer anotacao', async () => {
-      const { fixture } = await renderComponent();
+  describe('excluir', () => {
+    it('so exclui depois de confirmar, com o titulo na pergunta', () => {
+      const { c, confirmar } = montar();
+      c['deletarAnotacao'](1);
+      expect(service['deletarAnotacao']).not.toHaveBeenCalled();
+      const pergunta = confirmar.mock.calls[0][0] as Confirmation;
+      expect(pergunta.message).toBe("Excluir a anotação 'Dívida com o ferreiro'? Não dá para desfazer.");
 
-      const anotacaoDeOutroAutor: Anotacao = { ...anotacaoMock, autorId: 999 };
-      const podeDeletar = fixture.componentInstance['podeDeletarAnotacao'](anotacaoDeOutroAutor);
+      pergunta.accept!();
 
-      expect(podeDeletar).toBe(true);
-    });
-
-    it('deve autorizar JOGADOR a deletar apenas a propria anotacao', async () => {
-      const { fixture } = await renderComponent({ userRole: 'JOGADOR', userId: 42 });
-
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      // anotacaoMock.autorId === 42 === userId -> pode deletar
-      expect(fixture.componentInstance['podeDeletarAnotacao'](anotacaoMock)).toBe(true);
-      // autorId: 999 !== userId: 42 -> nao pode deletar
-      expect(fixture.componentInstance['podeDeletarAnotacao']({ ...anotacaoMock, autorId: 999 })).toBe(false);
+      expect(service['deletarAnotacao']).toHaveBeenCalledWith(10, 1);
+      expect(c['anotacoes']()).toEqual([]);
     });
   });
 
-  describe('conversao de pasta para TreeNode', () => {
-    it('deve converter AnotacaoPasta para TreeNode corretamente', async () => {
-      const { fixture } = await renderComponent();
+  describe('pastas', () => {
+    beforeEach(() => service['listarPastas'].mockReturnValue(of([pasta(1, 'A', [pasta(2, 'B', [pasta(3, 'C')])])])));
 
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
+    const rotulos = (c: FichaAnotacoesTabComponent) =>
+      c['acoesDePasta']().filter((i) => !i.separator).map((i) => i.label);
 
-      const pastaComSubPasta: AnotacaoPasta = {
-        ...pastaMock,
-        subPastas: [
-          {
-            id: 2,
-            fichaId: 10,
-            nome: 'Sub-pasta',
-            pastaPaiId: 1,
-            ordemExibicao: 1,
-            subPastas: [],
-            dataCriacao: '2026-01-01T00:00:00',
-            dataUltimaAtualizacao: '2026-01-01T00:00:00',
-          },
-        ],
-      };
+    it('sem pasta escolhida so cria; com pasta, renomeia e exclui', () => {
+      const { c } = montar();
+      expect(rotulos(c)).toEqual(['Nova pasta']);
 
-      const nodes = fixture.componentInstance['converterParaTreeNode']([pastaComSubPasta]);
+      c['selecionarPasta'](1);
 
-      expect(nodes).toHaveLength(1);
-      expect(nodes[0].key).toBe('1');
-      expect(nodes[0].label).toBe('Pasta Principal');
-      expect(nodes[0].children).toHaveLength(1);
-      expect(nodes[0].children![0].key).toBe('2');
-      expect(nodes[0].children![0].label).toBe('Sub-pasta');
+      expect(rotulos(c)).toEqual(['Nova pasta dentro desta', 'Renomear pasta', 'Excluir pasta']);
     });
 
-    it('deve converter pasta sem sub-pastas com children vazio', async () => {
-      const { fixture } = await renderComponent();
+    it('no terceiro nivel nao deixa criar dentro', () => {
+      const { c } = montar();
+      c['selecionarPasta'](3);
 
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
+      expect(c['acoesDePasta']()[0].disabled).toBe(true);
+      expect(c['acoesDePasta']()[0].label).toContain('limite de 3 níveis');
+    });
 
-      const nodes = fixture.componentInstance['converterParaTreeNode']([pastaMock]);
+    it('cria dentro da pasta escolhida', () => {
+      const { c } = montar();
+      c['selecionarPasta'](2);
+      c['acoesDePasta']()[0].command!({} as never);
+      c['nomePasta'].set(' Cartas ');
+      c['salvarPasta']();
 
-      expect(nodes[0].children).toHaveLength(0);
+      expect(service['criarPasta']).toHaveBeenCalledWith(10, { nome: 'Cartas', pastaPaiId: 2 });
+    });
+
+    it('excluir pasta confirma, diz que nada e apagado e volta para todas', () => {
+      const { c, confirmar } = montar();
+      c['selecionarPasta'](2);
+      c['acoesDePasta']().find((i) => i.label === 'Excluir pasta')!.command!({} as never);
+      const pergunta = confirmar.mock.calls[0][0] as Confirmation;
+      expect(pergunta.message).toContain('Nada é apagado');
+
+      pergunta.accept!();
+
+      expect(service['deletarPasta']).toHaveBeenCalledWith(10, 2);
+      expect(c['pastaSelecionadaId']()).toBe(0);
     });
   });
 
-  describe('filtragem por pasta', () => {
-    it('deve exibir 2 pastas quando listarPastas resolve com 2 pastas', async () => {
-      const pastaMock2: AnotacaoPasta = {
-        ...pastaMock,
-        id: 2,
-        nome: 'Pasta Secundaria',
-      };
+  it('a busca so aparece com mais de 8 anotacoes e filtra por titulo e texto', () => {
+    const muitas = Array.from({ length: 9 }, (_, i) => ({ ...nota, id: i + 1, titulo: `Nota ${i + 1}`, conteudo: '<p>x</p>' }));
+    muitas[3].conteudo = '<p>dragão</p>';
+    service['listarAnotacoes'].mockReturnValue(of(muitas));
+    const { c } = montar();
+    expect(c['mostrarBusca']()).toBe(true);
 
-      const { fixture } = await renderComponent();
+    c['busca'].set('dragão');
 
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([pastaMock, pastaMock2]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      const pastaItems = screen.getAllByTestId('pasta-item');
-      expect(pastaItems).toHaveLength(2);
-      expect(pastaItems[0].textContent).toContain('Pasta Principal');
-      expect(pastaItems[1].textContent).toContain('Pasta Secundaria');
-    });
-
-    it('deve chamar listarAnotacoes com pastaPaiId ao selecionar pasta', async () => {
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([pastaMock]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      const novaAnotacoesSubject = new Subject<Anotacao[]>();
-      (mockFichaBusinessService.listarAnotacoes as ReturnType<typeof vi.fn>)
-        .mockReturnValue(novaAnotacoesSubject.asObservable());
-
-      fixture.componentInstance['onPastaSelect']({ node: { key: '1', label: 'Pasta Principal', data: pastaMock } });
-      fixture.detectChanges();
-
-      expect(mockFichaBusinessService.listarAnotacoes).toHaveBeenCalledWith(10, 1);
-    });
-
-    it('deve chamar listarAnotacoes sem pastaPaiId ao selecionar "Todas"', async () => {
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([pastaMock]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      const filtradaSubject = new Subject<Anotacao[]>();
-      (mockFichaBusinessService.listarAnotacoes as ReturnType<typeof vi.fn>)
-        .mockReturnValue(filtradaSubject.asObservable());
-
-      fixture.componentInstance['selecionarTodasPastas']();
-      fixture.detectChanges();
-
-      expect(mockFichaBusinessService.listarAnotacoes).toHaveBeenCalledWith(10, undefined);
-    });
-
-    it('deve exibir p-tree quando ha pastas carregadas', async () => {
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([pastaMock]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      const treeEl = fixture.nativeElement.querySelector('[data-testid="pasta-tree"]');
-      expect(treeEl).toBeTruthy();
-    });
-
-    it('deve definir pastaSelecionada ao selecionar pasta via onPastaSelect', async () => {
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([pastaMock]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      const novaAnotacoesSubject = new Subject<Anotacao[]>();
-      (mockFichaBusinessService.listarAnotacoes as ReturnType<typeof vi.fn>)
-        .mockReturnValue(novaAnotacoesSubject.asObservable());
-
-      fixture.componentInstance['onPastaSelect']({ node: { key: '1', label: 'Pasta Principal', data: pastaMock } });
-      fixture.detectChanges();
-
-      expect(fixture.componentInstance['pastaSelecionada']()).toEqual(pastaMock);
-    });
-
-    it('deve limpar pastaSelecionada ao chamar selecionarTodasPastas', async () => {
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([pastaMock]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      // Seleciona pasta
-      const subjectFiltrado = new Subject<Anotacao[]>();
-      (mockFichaBusinessService.listarAnotacoes as ReturnType<typeof vi.fn>)
-        .mockReturnValue(subjectFiltrado.asObservable());
-
-      fixture.componentInstance['onPastaSelect']({ node: { key: '1', label: 'Pasta Principal', data: pastaMock } });
-      fixture.detectChanges();
-      expect(fixture.componentInstance['pastaSelecionada']()).toEqual(pastaMock);
-
-      // Limpa
-      const subjectTodas = new Subject<Anotacao[]>();
-      (mockFichaBusinessService.listarAnotacoes as ReturnType<typeof vi.fn>)
-        .mockReturnValue(subjectTodas.asObservable());
-
-      fixture.componentInstance['selecionarTodasPastas']();
-      fixture.detectChanges();
-
-      expect(fixture.componentInstance['pastaSelecionada']()).toBeNull();
-    });
-  });
-
-  describe('anotacoes e renderizacao de conteudo', () => {
-    it('deve atualizar lista apos editar com sucesso', async () => {
-      const anotacaoEditada: Anotacao = {
-        ...anotacaoMock,
-        titulo: 'Titulo Novo Editado',
-      };
-      const editSubject = new Subject<Anotacao>();
-      (mockFichaBusinessService.editarAnotacao as ReturnType<typeof vi.fn>)
-        .mockReturnValue(editSubject.asObservable());
-
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([anotacaoMock]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      fixture.componentInstance['onAbrirEdicao'](anotacaoMock);
-      fixture.componentInstance['dialogConteudo'].set('<p>texto</p>');
-      fixture.componentInstance['confirmarDialog']();
-      editSubject.next(anotacaoEditada);
-      editSubject.complete();
-      fixture.detectChanges();
-
-      expect(mockToastService.success).toHaveBeenCalledWith('Anotacao atualizada com sucesso!');
-    });
-
-    it('deve renderizar titulo da anotacao no item de lista', async () => {
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([anotacaoMock]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      expect(screen.getByText('Anotacao Alpha')).toBeTruthy();
-    });
-
-    it('deve atualizar o item de lista com titulo novo apos editar', async () => {
-      const anotacaoEditada: Anotacao = {
-        ...anotacaoMock,
-        titulo: 'Titulo Pos-Edicao',
-      };
-      const editSubject = new Subject<Anotacao>();
-      (mockFichaBusinessService.editarAnotacao as ReturnType<typeof vi.fn>)
-        .mockReturnValue(editSubject.asObservable());
-
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([anotacaoMock]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      fixture.componentInstance['onAbrirEdicao'](anotacaoMock);
-      fixture.componentInstance['dialogConteudo'].set('<p>texto</p>');
-      fixture.componentInstance['confirmarDialog']();
-      editSubject.next(anotacaoEditada);
-      editSubject.complete();
-      fixture.detectChanges();
-
-      expect(screen.getByText('Titulo Pos-Edicao')).toBeTruthy();
-    });
-
-    it('deve manter anotacoes na lista antes de completar a edicao', async () => {
-      const editSubject = new Subject<Anotacao>();
-      (mockFichaBusinessService.editarAnotacao as ReturnType<typeof vi.fn>)
-        .mockReturnValue(editSubject.asObservable());
-
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([anotacaoMock]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      // Abre edição mas não completa
-      fixture.componentInstance['onAbrirEdicao'](anotacaoMock);
-      fixture.componentInstance['dialogConteudo'].set('<p>texto</p>');
-      fixture.componentInstance['confirmarDialog']();
-      fixture.detectChanges();
-
-      // Enquanto a API não retornar, a lista mantém o item original
-      expect(screen.getAllByTestId('anotacao-item')).toHaveLength(1);
-    });
-  });
-
-  describe('resetar campos ao fechar dialog', () => {
-    it('deve limpar titulo ao fechar dialog', async () => {
-      const { fixture } = await renderComponent();
-
-      anotacoesSubject.next([]);
-      anotacoesSubject.complete();
-      pastasSubject.next([]);
-      pastasSubject.complete();
-      fixture.detectChanges();
-
-      fixture.componentInstance['abrirDialogCriar']();
-      fixture.componentInstance['dialogTitulo'].set('Titulo Digitado');
-      fixture.detectChanges();
-
-      fixture.componentInstance['fecharDialog']();
-      fixture.detectChanges();
-
-      expect(fixture.componentInstance['dialogTitulo']()).toBe('');
-    });
+    expect(c['anotacoesVisiveis']().map((a) => a.id)).toEqual([4]);
   });
 });

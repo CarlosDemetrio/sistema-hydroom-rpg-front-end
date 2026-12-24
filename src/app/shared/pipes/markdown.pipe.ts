@@ -12,8 +12,14 @@ import { SanitizerService } from '@services/sanitizer.service';
  * Usa a API marked se disponível (via CDN/script tag), com fallback para
  * implementação básica de Markdown.
  *
+ * Texto vindo do editor já é HTML e vai direto para a sanitização; o conversor
+ * de Markdown só vale para texto sem marcação.
+ *
  * Uso: <div [innerHTML]="conteudo | markdown"></div>
  */
+/** Começa com uma marca que o editor gera. */
+const HTML_DO_EDITOR = /^\s*<(p|h[1-6]|ul|ol|blockquote|pre|div|strong|em|s|u|a|span|br)\b/i;
+
 @Pipe({
   name: 'markdown',
   standalone: true,
@@ -26,7 +32,10 @@ export class MarkdownPipe implements PipeTransform {
       return this.sanitizerService.sanitizeHtml('');
     }
 
-    const rawHtml = this.renderMarkdown(value);
+    // O editor grava todo espaço como fixo, o que impede a quebra de linha no celular.
+    const rawHtml = HTML_DO_EDITOR.test(value)
+      ? value.replace(/&nbsp;|\u00a0/g, ' ')
+      : this.renderMarkdown(value);
     // sanitizeHtml usa SecurityContext.HTML — remove scripts, on* handlers, etc.
     return this.sanitizerService.sanitizeHtml(rawHtml);
   }

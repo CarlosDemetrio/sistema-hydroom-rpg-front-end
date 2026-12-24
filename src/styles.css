@@ -14,47 +14,42 @@
 }
 
 /* ========================================
-   FONTES (Archivo, SIL OFL: public/fontes/OFL-archivo.txt)
+   CORES E FONTE
+   Nada de cor própria: tudo sai do tema (app/theme/temas). Aqui ficam só os nomes que as telas usam.
    ======================================== */
-@font-face { font-family: 'Archivo'; font-weight: 100 500; font-display: swap; src: url('/fontes/archivo-400.woff2') format('woff2'); }
-@font-face { font-family: 'Archivo'; font-weight: 600 900; font-display: swap; src: url('/fontes/archivo-600.woff2') format('woff2'); }
-@font-face { font-family: 'Archivo Larga'; font-weight: 800; font-display: swap; src: url('/fontes/archivo-larga-800.woff2') format('woff2'); }
-
-/* ========================================
-   CORES
-   ======================================== */
-/* Cereja: a única tabela de cores do app. Trocar a direção = trocar estes valores. */
 :root {
-  --app-fundo: #EBE8E8;        --app-cartao: #FFFFFF;       --app-apoio: #F0ECEC;
-  --app-linha: #D6CFCF;        --app-texto: #221719;        --app-apagado: #665659;
-  --app-acao: #F2B52C;         --app-acao-hover: #DFA31C;   --app-acao-ativa: #CC9212;   --app-sobre-acao: #221508;
-  --app-campo: #FFFFFF;        --app-campo-borda: #8A7A7D;
-  --app-vida: #96173A;         --app-essencia: #1E5F73;     --app-trilho: #DDD5D5;
-  --app-dano: #96173A;         --app-dano-hover: #7D1230;   --app-sobre-dano: #FFFFFF;
-  --app-perda: #A3183C;        --app-fundo-perda: #FBE6EB;
-  --app-sucesso: #1F6B45;      --app-fundo-sucesso: #DDEFE4;
-  --app-aviso: #7E5000;        --app-fundo-aviso: #FBE8BC;
-  --app-mascara: rgb(24 19 20 / .5);
-  --app-sombra-solta: 0 8px 24px rgb(34 23 25 / .18);
-}
-html.app-dark {
-  --app-fundo: #181314;        --app-cartao: #251D1F;       --app-apoio: #3A2F31;
-  --app-linha: #483B3E;        --app-texto: #F8F2F2;        --app-apagado: #C4B4B7;
-  --app-acao: #F2B52C;         --app-acao-hover: #F7C65A;   --app-acao-ativa: #FAD583;   --app-sobre-acao: #221508;
-  --app-campo: #181314;        --app-campo-borda: #8A777B;
-  --app-vida: #83163A;         --app-essencia: #82C6D8;     --app-trilho: #483B3E;
-  --app-dano: #A81D45;         --app-dano-hover: #BC2651;   --app-sobre-dano: #FFFFFF;
-  --app-perda: #FF9DB2;        --app-fundo-perda: #45202B;
-  --app-sucesso: #8CD9AC;      --app-fundo-sucesso: #1D3529;
-  --app-aviso: #F2B52C;        --app-fundo-aviso: #43331A;
-  --app-mascara: rgb(0 0 0 / .65);
-  --app-sombra-solta: 0 8px 24px rgb(0 0 0 / .5);
+  --app-cartao: var(--p-content-background);
+  --app-apoio: var(--p-surface-100);
+  --app-linha: var(--p-content-border-color);
+  --app-texto: var(--p-text-color);
+  --app-apagado: var(--p-text-muted-color);
+  --app-acao: var(--p-primary-color);
+  --app-acao-hover: var(--p-primary-hover-color);
+  --app-acao-ativa: var(--p-primary-active-color);
+  --app-sobre-acao: var(--p-primary-contrast-color);
+  --app-campo: var(--p-form-field-background);
+  --app-campo-borda: var(--p-form-field-border-color);
+  --app-trilho: var(--p-surface-200);
+  --app-dano: var(--p-red-700);
+  --app-dano-hover: var(--p-red-800);
+  --app-sobre-dano: #ffffff;
+  --app-fundo-perda: color-mix(in srgb, var(--p-red-500) 10%, transparent);
+  --app-sucesso: var(--p-green-700);
+  --app-fundo-sucesso: color-mix(in srgb, var(--p-green-500) 12%, transparent);
+  --app-aviso: var(--p-yellow-800);
+  --app-fundo-aviso: color-mix(in srgb, var(--p-yellow-500) 14%, transparent);
 }
 
-/* Nomes antigos, que as telas já usam: só apontam para os papéis */
+html.app-dark {
+  --app-apoio: var(--p-surface-800);
+  --app-trilho: var(--p-surface-700);
+  --app-sucesso: var(--p-green-300);
+  --app-aviso: var(--p-yellow-300);
+}
+
+/* Nomes antigos, que as telas já usam */
 :root,
 html.app-dark {
-  --app-bg-gradient: var(--app-fundo);
   --app-bg-solid: var(--app-cartao);
   --app-text-primary: var(--app-texto);
   --app-text-secondary: var(--app-apagado);
@@ -64,32 +59,15 @@ html.app-dark {
   --app-surface-200: var(--app-linha);
   --app-surface-border: var(--app-linha);
   --app-primary: var(--app-acao);
-  --app-primary-hover: var(--app-acao-hover);
-  --app-primary-active: var(--app-acao-ativa);
   --app-primary-contrast: var(--app-sobre-acao);
-  --app-gradient-primary: var(--app-acao);
-  --app-gradient-reverse: var(--app-apoio);
   --app-shadow-card: none;
-  --app-shadow-button: none;
-  --app-shadow-button-hover: none;
-  --app-shadow-hover: var(--app-sombra-solta);
-  --app-shadow-focus: none;
-  --app-scrollbar-track: var(--app-apoio);
-  --app-scrollbar-thumb: var(--app-campo-borda);
-  --app-scrollbar-thumb-hover: var(--app-apagado);
-  /* Só ícone de atenção e detalhe usam estes: como texto, o latão não passa no claro */
+  /* Só ícone de atenção e detalhe usam estes */
   --rpg-amber-400: var(--app-aviso);
   --rpg-amber-500: var(--app-aviso);
-}
-
-:root {
-  --rpg-font-display: inherit;
-  --rpg-font-body: 'Archivo', system-ui, sans-serif;
   --rpg-font-mono: inherit;
-  --rpg-border-radius-card: 10px;
-  --rpg-border-radius-badge: 5px;
+  --rpg-border-radius-card: var(--p-content-border-radius);
+  --rpg-border-radius-badge: var(--p-border-radius-sm);
   --rpg-transition-fast: 0.15s ease;
-  --rpg-transition-base: 0.25s ease;
 }
 
 /* ========================================
@@ -128,7 +106,6 @@ html.app-dark {
 
   --primary-color: var(--app-acao);
   --primary-color-text: var(--app-sobre-acao);
-  --primary-color-rgb: 242, 181, 44;
   --primary-50: var(--app-apoio);
   --primary-200: var(--app-linha);
 
@@ -155,22 +132,20 @@ html.app-dark {
 
 html {
   scroll-behavior: smooth;
-  /* Base font size para rem units (PrimeNG usa rem) */
-  font-size: 14px;
+  /* Raiz dos rem, inclusive os do PrimeNG: o Aura foi desenhado para 16 */
+  font-size: 16px;
 }
 
 body {
-  font-family: var(--rpg-font-body), 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  background: var(--app-bg-gradient);
-  color: var(--app-text-primary);
+  font-family: var(--app-fonte, system-ui, sans-serif);
+  background: var(--app-fundo);
+  color: var(--app-texto);
   overflow-x: hidden;
   min-height: 100dvh;
   line-height: 1.6;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  /* Transição suave para mudanças de tema (light/dark) */
-  transition: background 0.3s ease, color 0.3s ease;
 }
 
 /* Botão nativo (linha clicável, cartão) usa a letra do app, não a do navegador.
@@ -182,181 +157,14 @@ body {
   line-height: inherit;
 }
 
-/* ========================================
-   ANIMATIONS - PrimeNG Components
-   ======================================== */
-
-/* Entrada e saída de overlays ancorados (Select, DatePicker, Menu, etc) */
-.p-anchored-overlay-enter-active {
-  animation: p-overlay-enter 0.2s ease-out;
-}
-
-.p-anchored-overlay-leave-active {
-  animation: p-overlay-leave 0.15s ease-in;
-}
-
-/* Entrada e saída de collapsibles (Accordion, Panel, etc) */
-.p-collapsible-enter-active {
-  animation: p-collapsible-enter 0.3s ease-out;
-}
-
-.p-collapsible-leave-active {
-  animation: p-collapsible-leave 0.2s ease-in;
-}
-
-/* Dialog/Modal animations */
-.p-dialog-enter-active {
-  animation: p-dialog-enter 0.3s ease-out;
-}
-
-.p-dialog-leave-active {
-  animation: p-dialog-leave 0.2s ease-in;
-}
-
-/* Toast message animations */
-.p-toast-message-enter-active {
-  animation: p-toast-enter 0.3s ease-out;
-}
-
-.p-toast-message-leave-active {
-  animation: p-toast-leave 0.2s ease-in;
-}
-
-/* ========================================
-   KEYFRAMES DEFINITIONS
-   ======================================== */
-
-@keyframes p-overlay-enter {
-  from {
-    opacity: 0;
-    transform: translateY(-0.5rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes p-overlay-leave {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-0.5rem);
-  }
-}
-
-@keyframes p-collapsible-enter {
-  from {
-    max-height: 0;
-    opacity: 0;
-  }
-  to {
-    max-height: 1000px;
-    opacity: 1;
-  }
-}
-
-@keyframes p-collapsible-leave {
-  from {
-    max-height: 1000px;
-    opacity: 1;
-  }
-  to {
-    max-height: 0;
-    opacity: 0;
-  }
-}
-
-@keyframes p-dialog-enter {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes p-dialog-leave {
-  from {
-    opacity: 1;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-}
-
-@keyframes p-toast-enter {
-  from {
-    opacity: 0;
-    transform: translateX(100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes p-toast-leave {
-  from {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateX(100%);
-  }
-}
-
-/* ========================================
-   UTILITY CLASSES
-   ======================================== */
-
-/* Smooth transitions para elementos interativos */
-.smooth-transition {
-  transition: all 0.2s ease;
-}
-
-/* Card hover effect */
-.hover-lift {
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.hover-lift:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--app-shadow-hover);
-}
-
-/* Focus visible para acessibilidade */
-*:focus-visible {
-  outline: 2px solid var(--app-primary);
+/* Foco de teclado nos elementos do app; especificidade zero, para o PrimeNG usar o dele */
+:where(:focus-visible) {
+  outline: 2px solid var(--app-texto);
   outline-offset: 2px;
-  box-shadow: var(--app-shadow-focus);
 }
 
-/* ========================================
-   GRADIENT BACKGROUNDS
-   ======================================== */
-
-/* Primary gradient (Sky) */
-.bg-primary-gradient {
-  background: var(--app-gradient-primary);
-}
-
-/* Primary reverse gradient (Light Sky) */
 .bg-primary-reverse {
-  background: var(--app-gradient-reverse) !important;
-}
-
-/* Surface gradient */
-.bg-surface-gradient {
-  background: linear-gradient(135deg, var(--app-bg-solid) 0%, var(--app-surface-100) 100%);
+  background: var(--app-apoio) !important;
 }
 
 /* ========================================
@@ -414,6 +222,13 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.025em;
 }
 
+/* Fonte de título do tema: só em título, nunca em número, botão ou campo */
+h1, h2, h3 {
+  font-family: var(--app-fonte-titulo, inherit);
+  font-weight: var(--app-peso-titulo, 700);
+  letter-spacing: normal;
+}
+
 h1 {
   font-size: 2.5rem;
 }
@@ -432,106 +247,6 @@ p {
 }
 
 /* ========================================
-   PRIMENG COMPONENT OVERRIDES
-   ======================================== */
-
-/* Cards with better shadows */
-.p-card {
-  background: var(--app-surface-card) !important;
-}
-
-/* Buttons with better styling */
-.p-button {
-  font-weight: 600 !important;
-  letter-spacing: 0.025em;
-  border-radius: 8px !important;
-}
-
-.p-button-raised {
-  box-shadow: var(--app-shadow-button) !important;
-}
-
-.p-button-raised:hover {
-  box-shadow: var(--app-shadow-button-hover) !important;
-}
-
-/* Toolbar */
-.p-toolbar {
-  background: var(--app-cartao) !important;
-  border-bottom: 1px solid var(--app-linha) !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-}
-
-/* Avatar - Garantir que imagens do Google apareçam */
-.p-avatar {
-  overflow: hidden !important;
-}
-
-/* Iniciais sobre neutro: as cores fixas por papel não passavam no escuro */
-body .p-avatar:not(:has(img)) {
-  background: var(--app-apoio) !important;
-  color: var(--app-texto) !important;
-}
-
-.p-avatar img {
-  width: 100% !important;
-  height: 100% !important;
-  object-fit: cover !important;
-  border-radius: 50% !important;
-}
-
-.p-avatar-lg {
-  width: 3rem !important;
-  height: 3rem !important;
-  font-size: 1.25rem !important;
-}
-
-/* Menu com melhor estilo */
-.p-menu {
-  box-shadow: var(--app-sombra-solta) !important;
-  background: var(--app-surface-card) !important;
-}
-
-.p-menu .p-menu-item-link {
-  border-radius: 8px !important;
-  transition: all 0.2s ease !important;
-}
-
-.p-menu .p-menu-item-link:hover {
-  background: var(--app-apoio) !important;
-}
-
-/* ========================================
-   SCROLLBAR CUSTOMIZATION
-   ======================================== */
-
-/* Webkit browsers (Chrome, Safari, Edge) */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: var(--app-scrollbar-track);
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--app-scrollbar-thumb);
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--app-scrollbar-thumb-hover);
-}
-
-/* Firefox */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--app-scrollbar-thumb) var(--app-scrollbar-track);
-}
-
-/* ========================================
    RPG AESTHETIC UTILITIES
    Classes utilitárias para identidade visual Klayrah RPG
    ======================================== */
@@ -542,7 +257,6 @@ body .p-avatar:not(:has(img)) {
   background: var(--app-surface-card);
   border: 1px solid var(--app-linha);
   border-radius: var(--rpg-border-radius-card);
-    transition: box-shadow var(--rpg-transition-base), border-color var(--rpg-transition-base);
 }
 
 .card-rpg:hover {
@@ -632,16 +346,6 @@ body .p-avatar:not(:has(img)) {
   margin-bottom: 0.75rem;
 }
 
-/* ---- .rpg-table -------------------------------------------------- */
-/* Tabela com estilo temático: linhas com hover âmbar sutil */
-.rpg-table .p-datatable-tbody > tr {
-  transition: background var(--rpg-transition-fast);
-}
-
-.rpg-table .p-datatable-tbody > tr:hover {
-  background: color-mix(in srgb, var(--rpg-amber-500) 6%, transparent) !important;
-}
-
 /* ---- .rpg-drag-handle ------------------------------------------- */
 /* Handle de drag-and-drop em tabelas reordenáveis */
 .rpg-drag-handle {
@@ -688,38 +392,6 @@ body .p-avatar:not(:has(img)) {
   text-align: center;
   max-width: 320px;
 }
-
-/* ---- .rpg-skeleton ---------------------------------------------- */
-/* Placeholder animado enquanto carrega */
-.rpg-skeleton {
-  background: linear-gradient(
-    90deg,
-    var(--app-surface-100) 25%,
-    var(--app-surface-200) 50%,
-    var(--app-surface-100) 75%
-  );
-  background-size: 200% 100%;
-  animation: rpg-shimmer 1.5s infinite;
-  border-radius: 6px;
-}
-
-@keyframes rpg-shimmer {
-  0%   { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-
-/* ---- .level-up-toast ------------------------------------------- */
-.level-up-toast .p-toast-message {
-  border-left: 4px solid var(--yellow-500);
-  background: linear-gradient(135deg, var(--surface-card) 0%, var(--yellow-50) 100%);
-}
-.level-up-toast .p-toast-summary {
-  font-size: 1.125rem;
-  font-weight: 700;
-  color: var(--yellow-700);
-  letter-spacing: 0.05em;
-}
-
 
 /* ========================================
    CELULAR PRIMEIRO (até 767px)
@@ -914,19 +586,9 @@ main[tabindex='-1']:focus {
   padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
 }
 
-/* ========================================
-   LETRA
-   A raiz continua em 14 px (mexer nela mudaria todos os espaços); o texto não desce de 14.
-   ======================================== */
-body, html .p-button, html .p-inputtext, html .p-select-label, html .p-datatable { font-size: 16px; }
-.text-xs, .text-sm { font-size: 14px !important; }
-.text-base { font-size: 16px !important; }
+/* A letra miúda do PrimeFlex sairia com 12 px: o texto não desce de 14 */
+.text-xs { font-size: 14px !important; }
 small { font-size: 14px; }
-/* "html" na frente: o CSS do PrimeNG entra depois deste arquivo */
-html .p-tag, html .p-badge { font-size: 14px; }
-p, li, td { letter-spacing: normal; }
-h1, h2, h3, h4, h5, h6 { font-weight: 600; letter-spacing: -0.01em; }
-.p-button { letter-spacing: normal; }
 
 /* Campo preenchido pelo navegador: sem o azul dele, nas cores do tema */
 input:-webkit-autofill,
