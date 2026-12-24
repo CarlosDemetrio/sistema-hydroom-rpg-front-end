@@ -2,7 +2,7 @@ import { Component, input, output } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Confirmation, ConfirmationService, MessageService } from 'primeng/api';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { LevelUpDialogComponent } from './level-up-dialog.component';
@@ -34,6 +34,7 @@ class VantagensFalsas {
   comprando = output<boolean>();
 }
 registrarInputs(VantagensFalsas, ['fichaId', 'jogoId', 'pontosDisponiveis']);
+registrarOutputs(VantagensFalsas, ['pontosAtualizados', 'comprando']);
 
 interface Cenario {
   atributos?: { base: number; nivel: number; outros?: number }[];
@@ -135,7 +136,7 @@ async function montar(cenario: Cenario = {}) {
     fireEvent.click(screen.getByRole('button', { name: nome }));
     await atualizar();
   };
-  return { fichasApi, toast, fechado, salva, confirmacoes, clicar, atualizar };
+  return { fixture, fichasApi, toast, fechado, salva, confirmacoes, clicar, atualizar };
 }
 
 const botao = (nome: string | RegExp) => screen.getByRole('button', { name: nome }) as HTMLButtonElement;
@@ -267,5 +268,32 @@ describe('LevelUpDialogComponent', () => {
     expect(salva).toHaveBeenCalled();
     expect(botao('Tentar novamente')).toBeTruthy();
     expect(screen.getByText('Aptidões (1)')).toBeTruthy();
+  });
+
+  const fechar = () => document.querySelector('.p-dialog-close-button');
+
+  it('gravando: sem X, sem Esc e "Depois" travado', async () => {
+    const { clicar, fichasApi, atualizar, confirmacoes, fechado } = await montar();
+    fichasApi.atualizarAtributos.mockImplementation(() => new Subject<never[]>());
+    await clicar('Aumentar Atributo 1');
+    await clicar('Concluir');
+    expect(fechar()).toBeNull();
+    expect(botao('Depois').disabled).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await atualizar();
+    expect(confirmacoes).toHaveLength(0);
+    expect(fechado).not.toHaveBeenCalled();
+  });
+
+  it('comprando: sem X nem Esc', async () => {
+    const { fixture, atualizar, fechado } = await montar({ pontos: [0, 0, 2] });
+    expect(fechar()).toBeTruthy();
+    const passo = fixture.debugElement.query((el) => el.componentInstance instanceof VantagensFalsas);
+    (passo.componentInstance as VantagensFalsas).comprando.emit(true);
+    await atualizar();
+    expect(fechar()).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await atualizar();
+    expect(fechado).not.toHaveBeenCalled();
   });
 });

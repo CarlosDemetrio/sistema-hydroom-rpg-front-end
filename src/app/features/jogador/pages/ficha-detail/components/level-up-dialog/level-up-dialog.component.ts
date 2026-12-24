@@ -14,7 +14,7 @@ import { concat, forkJoin, Observable, switchMap, tap, toArray } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
 import { StepperModule } from 'primeng/stepper';
@@ -77,9 +77,12 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
     <p-confirmdialog key="subirNivel" [style]="{ width: 'min(28rem, 92vw)' }" />
 
     <p-dialog
+      #dialogo
       [visible]="aberto()"
-      (visibleChange)="aoMudarVisibilidade($event)"
+      (visibleChange)="aoMudarVisibilidade($event, dialogo)"
       [modal]="true"
+      [closable]="!salvando() && !comprando()"
+      [closeOnEscape]="!salvando() && !comprando()"
       [draggable]="false"
       [resizable]="false"
       [style]="{ width: '56rem', maxWidth: '95vw' }"
@@ -177,7 +180,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
             <p-button label="Fechar" (onClick)="fechado.emit()" />
           } @else {
             @if (indice() === 0) {
-              <p-button label="Depois" severity="secondary" [text]="true" [disabled]="comprando()" (onClick)="tentarFechar()" />
+              <p-button label="Depois" severity="secondary" [text]="true" [disabled]="salvando() || comprando()" (onClick)="tentarFechar()" />
             } @else {
               <p-button label="Voltar" severity="secondary" [text]="true" [disabled]="salvando() || comprando()" (onClick)="voltar()" />
             }
@@ -567,8 +570,13 @@ export class LevelUpDialogComponent implements OnInit {
     this.fechado.emit();
   }
 
-  protected aoMudarVisibilidade(visivel: boolean): void {
+  protected aoMudarVisibilidade(visivel: boolean, dialogo: Dialog): void {
     if (visivel) return;
+    // O p-dialog liga o Esc só ao abrir e não relê o closeOnEscape: desfaz o fechamento
+    if (this.salvando() || this.comprando()) {
+      dialogo.visible = true;
+      return;
+    }
     // O p-dialog já se fechou por dentro: espelha para poder reabrir em "Continuar"
     this.aberto.set(false);
     this.tentarFechar();

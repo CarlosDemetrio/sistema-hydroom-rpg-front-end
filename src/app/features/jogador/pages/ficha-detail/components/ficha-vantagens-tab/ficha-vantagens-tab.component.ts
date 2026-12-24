@@ -17,7 +17,7 @@ import { forkJoin, Observable, tap } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
@@ -331,9 +331,10 @@ const ORIGENS: Record<string, string> = {
     </p-drawer>
 
     <p-dialog
+      #compra
       header="Comprar vantagem"
       [visible]="compraAberta()"
-      (visibleChange)="$event || fecharCompra()"
+      (visibleChange)="$event || aoFecharCompra(compra)"
       [modal]="true"
       [closable]="!comprando()"
       [closeOnEscape]="!comprando()"
@@ -728,6 +729,12 @@ export class FichaVantagensTabComponent {
   protected aoComprar(saldo: number): void {
     this.saldo.set(saldo);
     this.mudou();
+  }
+
+  /** O p-dialog liga o Esc só ao abrir e não relê o closeOnEscape: desfaz o fechamento */
+  protected aoFecharCompra(dialogo: Dialog): void {
+    if (this.comprando()) dialogo.visible = true;
+    else this.fecharCompra();
   }
 
   protected fecharCompra(): void {

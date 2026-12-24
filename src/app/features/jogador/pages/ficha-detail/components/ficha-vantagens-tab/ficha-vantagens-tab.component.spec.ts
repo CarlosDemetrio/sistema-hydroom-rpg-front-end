@@ -29,6 +29,7 @@ class VantagensFalsas {
   comprando = output<boolean>();
 }
 registrarInputs(VantagensFalsas, ['fichaId', 'jogoId', 'pontosDisponiveis']);
+registrarOutputs(VantagensFalsas, ['pontosAtualizados', 'comprando']);
 
 const config = (id: number, nome: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -284,5 +285,16 @@ describe('FichaVantagensTabComponent', () => {
     releitura.complete();
     await atualizar();
     expect(botao('Subir para o nível 3 (2 pts)').disabled).toBe(false);
+  });
+
+  it('comprando: o Esc não fecha o diálogo de compra', async () => {
+    const { fixture, clicar, atualizar } = await montar();
+    await clicar('Comprar vantagem');
+    const passo = fixture.debugElement.query((el) => el.componentInstance instanceof VantagensFalsas);
+    (passo.componentInstance as VantagensFalsas).comprando.emit(true);
+    await atualizar();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await atualizar();
+    expect(screen.getByText('passo de vantagens')).toBeTruthy();
   });
 });
