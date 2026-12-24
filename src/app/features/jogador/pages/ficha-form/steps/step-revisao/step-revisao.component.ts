@@ -1,12 +1,18 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   input,
   output,
+  signal,
 } from '@angular/core';
 import { ButtonModule } from 'primeng/button';
+import { MessageModule } from 'primeng/message';
+import { PanelModule } from 'primeng/panel';
 import { TagModule } from 'primeng/tag';
 import { FichaVantagemResponse } from '@core/models/ficha.model';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
 import {
   FichaAtributoEditavel,
   TipoAptidaoComAptidoes,
@@ -26,233 +32,148 @@ export interface FormPasso1Revisao {
   isNpc: boolean;
 }
 
+export type NumeracaoPassos = Record<'identificacao' | 'atributos' | 'aptidoes' | 'vantagens', number>;
+
+const sobra = (n: number, tipo: string) =>
+  n === 1
+    ? `Sobra 1 ponto de ${tipo}. Fica guardado.`
+    : `Sobram ${n} pontos de ${tipo}. Ficam guardados.`;
+
 /**
- * StepRevisaoComponent (DUMB)
- *
- * Passo 6 do Wizard de Ficha: revisao de todos os dados antes da criacao.
- *
- * Exibe um resumo de cada passo com botao "Editar" que navega de volta
- * para o passo correspondente.
- *
- * Inputs:
- * - formPasso1: dados de identificacao com nomes resolvidos
- * - formPasso2: dados de descricao fisica
- * - atributos: lista de atributos editaveis
- * - aptidoesAgrupadas: aptidoes agrupadas por tipo
- * - vantagensCompradas: vantagens compradas na ficha
- * - pontosAtributoNaoUsados: pontos de atributo restantes
- * - pontosAptidaoNaoUsados: pontos de aptidao restantes
- * - pontosVantagemNaoUsados: pontos de vantagem restantes
- * - criando: se a request de criacao esta em andamento
- *
- * Outputs:
- * - editarPasso: numero do passo para editar (1-5)
- * - confirmar: emitido ao confirmar criacao (usado pelo rodape via wizard)
+ * Passo "Revisão" do assistente (dumb): resumo compacto, um bloco por passo com
+ * "Editar". Concluir fica no rodapé do assistente.
  */
 @Component({
   selector: 'app-step-revisao',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, TagModule],
+  imports: [ButtonModule, MessageModule, PanelModule, TagModule, AjudaComponent],
   template: `
-    <div class="flex flex-column gap-4">
+    <div class="flex align-items-center gap-1">
+      <h2 class="text-xl font-bold my-2">Revisão</h2>
+      <app-ajuda chave="criacao.revisao" />
+    </div>
 
-      <!-- Titulo -->
-      <div class="text-center mb-2">
-        <h2 class="text-2xl font-bold m-0 mb-1">Revisao do Personagem</h2>
-        <p class="text-color-secondary m-0">Confira os dados antes de criar seu personagem.</p>
-      </div>
+    <p class="text-lg font-bold m-0" style="overflow-wrap: anywhere">{{ cabecalho() }}</p>
+    @if (formPasso1().isNpc) {
+      <p-tag severity="info" value="NPC" />
+    }
+    @if (vitais().length) {
+      <p class="mt-1 mb-0 text-color-secondary">
+        @for (vital of vitais(); track vital.nome; let ultimo = $last) {
+          {{ vital.nome }} <strong>{{ vital.depois }}</strong>{{ ultimo ? '' : ' · ' }}
+        }
+      </p>
+    }
 
-      <!-- Secao 1: Identificacao -->
-      <div class="surface-card border-round-lg p-4 border-1 border-200">
-        <div class="flex justify-content-between align-items-center mb-3">
-          <h3 class="text-lg font-semibold m-0">
-            <i class="pi pi-user mr-2 text-primary"></i>Identificacao
-          </h3>
+    @for (aviso of sobras(); track aviso.tipo) {
+      <p-message severity="warn" styleClass="w-full mt-2">
+        <div class="flex flex-wrap align-items-center gap-2">
+          <span>{{ aviso.texto }}</span>
           <p-button
-            label="Editar"
-            icon="pi pi-pencil"
-            [text]="true"
-            size="small"
+            label="Voltar e usar"
             severity="secondary"
-            (onClick)="editarPasso.emit(1)"
-            aria-label="Editar identificacao"
-          ></p-button>
+            [outlined]="true"
+            [ariaLabel]="'Voltar e usar pontos de ' + aviso.tipo"
+            (onClick)="editarPasso.emit(aviso.passo)"
+          />
         </div>
-        <div class="grid">
-          <div class="col-12 md:col-6">
-            <div class="mb-2">
-              <span class="text-color-secondary text-sm">Nome: </span>
-              <span class="font-semibold">{{ formPasso1().nome }}</span>
-            </div>
-            <div class="mb-2">
-              <span class="text-color-secondary text-sm">Genero: </span>
-              <span class="font-semibold">{{ formPasso1().generoNome ?? '—' }}</span>
-            </div>
-            <div class="mb-2">
-              <span class="text-color-secondary text-sm">Raca: </span>
-              <span class="font-semibold">{{ formPasso1().racaNome ?? '—' }}</span>
-            </div>
-          </div>
-          <div class="col-12 md:col-6">
-            <div class="mb-2">
-              <span class="text-color-secondary text-sm">Classe: </span>
-              <span class="font-semibold">{{ formPasso1().classeNome ?? '—' }}</span>
-            </div>
-            <div class="mb-2">
-              <span class="text-color-secondary text-sm">Indole: </span>
-              <span class="font-semibold">{{ formPasso1().indoleNome ?? '—' }}</span>
-            </div>
-            <div class="mb-2">
-              <span class="text-color-secondary text-sm">Presenca: </span>
-              <span class="font-semibold">{{ formPasso1().presencaNome ?? '—' }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
+      </p-message>
+    }
 
-      <!-- Secao 2: Descricao Fisica (opcional) -->
-      @if (formPasso2().descricao) {
-        <div class="surface-card border-round-lg p-4 border-1 border-200">
-          <div class="flex justify-content-between align-items-center mb-3">
-            <h3 class="text-lg font-semibold m-0">
-              <i class="pi pi-align-left mr-2 text-primary"></i>Descricao Fisica
-            </h3>
+    <div class="grid mt-2">
+      <div class="col-12 md:col-6">
+        <p-panel header="Quem é">
+          <ng-template #icons>
             <p-button
               label="Editar"
               icon="pi pi-pencil"
+              ariaLabel="Editar quem é"
               [text]="true"
-              size="small"
-              severity="secondary"
-              (onClick)="editarPasso.emit(2)"
-              aria-label="Editar descricao"
-            ></p-button>
-          </div>
-          <p class="m-0 text-color-secondary line-height-3">{{ formPasso2().descricao }}</p>
-        </div>
-      }
-
-      <!-- Secao 3: Atributos -->
-      <div class="surface-card border-round-lg p-4 border-1 border-200">
-        <div class="flex justify-content-between align-items-center mb-3">
-          <h3 class="text-lg font-semibold m-0">
-            <i class="pi pi-sliders-h mr-2 text-primary"></i>Atributos
-          </h3>
-          <p-button
-            label="Editar"
-            icon="pi pi-pencil"
-            [text]="true"
-            size="small"
-            severity="secondary"
-            (onClick)="editarPasso.emit(3)"
-            aria-label="Editar atributos"
-          ></p-button>
-        </div>
-
-        @if (pontosAtributoNaoUsados() > 0) {
-          <div class="mb-3">
-            <p-tag
-              severity="warn"
-              [value]="pontosAtributoNaoUsados() + ' ponto(s) de atributo nao distribuidos'"
-            ></p-tag>
-          </div>
-        }
-
-        <div class="grid">
-          @for (atributo of atributos(); track atributo.atributoConfigId) {
-            <div class="col-6 md:col-4 lg:col-3 mb-2">
-              <div class="flex align-items-center justify-content-between surface-100 border-round p-2">
-                <span class="text-sm font-medium">{{ atributo.atributoAbreviacao }}</span>
-                <span class="font-bold text-primary">{{ atributo.base }}</span>
-              </div>
-            </div>
+              (onClick)="editarPasso.emit(numeracao().identificacao)"
+            />
+          </ng-template>
+          <p class="m-0">{{ detalhes() }}</p>
+          @if (formPasso2().descricao) {
+            <p class="mt-2 mb-0 text-color-secondary line-height-3" style="white-space: pre-line; overflow-wrap: anywhere">{{ formPasso2().descricao }}</p>
           }
-        </div>
+        </p-panel>
       </div>
 
-      <!-- Secao 4: Aptidoes -->
-      <div class="surface-card border-round-lg p-4 border-1 border-200">
-        <div class="flex justify-content-between align-items-center mb-3">
-          <h3 class="text-lg font-semibold m-0">
-            <i class="pi pi-star mr-2 text-primary"></i>Aptidoes
-          </h3>
-          <p-button
-            label="Editar"
-            icon="pi pi-pencil"
-            [text]="true"
-            size="small"
-            severity="secondary"
-            (onClick)="editarPasso.emit(4)"
-            aria-label="Editar aptidoes"
-          ></p-button>
-        </div>
-
-        @if (pontosAptidaoNaoUsados() > 0) {
-          <div class="mb-3">
-            <p-tag
-              severity="warn"
-              [value]="pontosAptidaoNaoUsados() + ' ponto(s) de aptidao nao distribuidos'"
-            ></p-tag>
-          </div>
-        }
-
-        @for (grupo of aptidoesAgrupadas(); track grupo.tipoNome) {
-          <div class="mb-3">
-            <p class="text-sm font-semibold text-color-secondary mb-2 m-0">{{ grupo.tipoNome }}</p>
-            <div class="grid">
-              @for (aptidao of grupo.aptidoes; track aptidao.aptidaoConfigId) {
-                <div class="col-6 md:col-4 lg:col-3 mb-1">
-                  <div class="flex align-items-center justify-content-between surface-100 border-round p-2">
-                    <span class="text-sm">{{ aptidao.aptidaoNome }}</span>
-                    <span class="font-bold text-sm text-primary">{{ aptidao.base }}</span>
-                  </div>
-                </div>
-              }
-            </div>
-          </div>
-        }
-      </div>
-
-      <!-- Secao 5: Vantagens -->
-      <div class="surface-card border-round-lg p-4 border-1 border-200">
-        <div class="flex justify-content-between align-items-center mb-3">
-          <h3 class="text-lg font-semibold m-0">
-            <i class="pi pi-trophy mr-2 text-primary"></i>Vantagens
-          </h3>
-          <p-button
-            label="Editar"
-            icon="pi pi-pencil"
-            [text]="true"
-            size="small"
-            severity="secondary"
-            (onClick)="editarPasso.emit(5)"
-            aria-label="Editar vantagens"
-          ></p-button>
-        </div>
-
-        @if (pontosVantagemNaoUsados() > 0) {
-          <div class="mb-3">
-            <p-tag
-              severity="info"
-              [value]="pontosVantagemNaoUsados() + ' ponto(s) de vantagem restantes'"
-            ></p-tag>
-          </div>
-        }
-
-        @if (vantagensCompradas().length === 0) {
-          <p class="text-color-secondary m-0 text-sm">Nenhuma vantagem comprada</p>
-        } @else {
+      <div class="col-12 md:col-6">
+        <p-panel [header]="'Atributos (' + totalAtributos() + ')'">
+          <ng-template #icons>
+            <p-button
+              label="Editar"
+              icon="pi pi-pencil"
+              ariaLabel="Editar atributos"
+              [text]="true"
+              (onClick)="editarPasso.emit(numeracao().atributos)"
+            />
+          </ng-template>
           <div class="flex flex-wrap gap-2">
-            @for (vantagem of vantagensCompradas(); track vantagem.id) {
-              <div class="flex align-items-center gap-2 surface-100 border-round px-3 py-2">
-                <span class="text-sm font-medium">{{ vantagem.nomeVantagem }}</span>
-                <p-tag [value]="'Nv. ' + vantagem.nivelAtual" severity="secondary"></p-tag>
-              </div>
+            @for (atributo of atributosVisiveis(); track atributo.atributoConfigId) {
+              <p-tag severity="secondary" [value]="atributo.atributoAbreviacao + ' ' + atributo.base" />
+            } @empty {
+              <span class="text-color-secondary">Nenhum ponto distribuído.</span>
             }
           </div>
-        }
+          @if (atributosOcultos()) {
+            <p-button
+              [label]="verTodos() ? 'Ver menos' : 'Ver todos'"
+              [ariaLabel]="verTodos() ? 'Ver menos atributos' : 'Ver todos os atributos'"
+              styleClass="mt-1"
+              [text]="true"
+              (onClick)="verTodos.set(!verTodos())"
+            />
+          }
+        </p-panel>
       </div>
 
+      <div class="col-12 md:col-6">
+        <p-panel [header]="'Aptidões (' + totalAptidoes() + ')'">
+          <ng-template #icons>
+            <p-button
+              label="Editar"
+              icon="pi pi-pencil"
+              ariaLabel="Editar aptidões"
+              [text]="true"
+              (onClick)="editarPasso.emit(numeracao().aptidoes)"
+            />
+          </ng-template>
+          <div class="flex flex-wrap gap-2">
+            @for (aptidao of aptidoesComPontos(); track aptidao.aptidaoConfigId) {
+              <p-tag severity="secondary" [value]="aptidao.aptidaoNome + ' ' + aptidao.base" />
+            } @empty {
+              <span class="text-color-secondary">Nenhum ponto distribuído.</span>
+            }
+          </div>
+        </p-panel>
+      </div>
+
+      <div class="col-12 md:col-6">
+        <p-panel [header]="'Vantagens (' + vantagensCompradas().length + ')'">
+          <ng-template #icons>
+            <p-button
+              label="Editar"
+              icon="pi pi-pencil"
+              ariaLabel="Editar vantagens"
+              [text]="true"
+              (onClick)="editarPasso.emit(numeracao().vantagens)"
+            />
+          </ng-template>
+          <div class="flex flex-wrap gap-2">
+            @for (vantagem of vantagensCompradas(); track vantagem.id) {
+              <p-tag severity="secondary" [value]="vantagem.nomeVantagem + ' nv ' + vantagem.nivelAtual" />
+            } @empty {
+              <span class="text-color-secondary">Nenhuma vantagem.</span>
+            }
+          </div>
+          @if (pontosVantagemNaoUsados() > 0) {
+            <p class="mt-2 mb-0 text-color-secondary">{{ saldoVantagem() }}</p>
+          }
+        </p-panel>
+      </div>
     </div>
   `,
 })
@@ -262,11 +183,64 @@ export class StepRevisaoComponent {
   readonly atributos = input.required<FichaAtributoEditavel[]>();
   readonly aptidoesAgrupadas = input.required<TipoAptidaoComAptidoes[]>();
   readonly vantagensCompradas = input.required<FichaVantagemResponse[]>();
+  /** O que sobra de verdade, calculado por quem carrega o saldo */
   readonly pontosAtributoNaoUsados = input.required<number>();
   readonly pontosAptidaoNaoUsados = input.required<number>();
   readonly pontosVantagemNaoUsados = input.required<number>();
   readonly criando = input.required<boolean>();
+  readonly vitais = input<Vital[]>([]);
+  readonly numeracao = input<NumeracaoPassos>({
+    identificacao: 1,
+    atributos: 3,
+    aptidoes: 4,
+    vantagens: 5,
+  });
 
   readonly editarPasso = output<number>();
   readonly confirmar = output<void>();
+
+  protected readonly verTodos = signal(false);
+
+  protected readonly cabecalho = computed(() => {
+    const f = this.formPasso1();
+    return [f.nome, f.racaNome, f.classeNome].filter(Boolean).join(' · ');
+  });
+
+  protected readonly detalhes = computed(() => {
+    const f = this.formPasso1();
+    return [f.generoNome, f.indoleNome, f.presencaNome].filter(Boolean).join(' · ');
+  });
+
+  private readonly atributosComPontos = computed(() => this.atributos().filter((a) => a.base > 0));
+  protected readonly atributosVisiveis = computed(() =>
+    this.verTodos() ? this.atributos() : this.atributosComPontos(),
+  );
+  protected readonly atributosOcultos = computed(
+    () => this.atributos().length > this.atributosComPontos().length,
+  );
+  protected readonly totalAtributos = computed(() =>
+    this.atributos().reduce((s, a) => s + a.base, 0),
+  );
+
+  protected readonly aptidoesComPontos = computed(() =>
+    this.aptidoesAgrupadas()
+      .flatMap((g) => g.aptidoes)
+      .filter((a) => a.base > 0),
+  );
+  protected readonly totalAptidoes = computed(() =>
+    this.aptidoesComPontos().reduce((s, a) => s + a.base, 0),
+  );
+
+  protected readonly sobras = computed(() =>
+    [
+      { tipo: 'atributo', n: this.pontosAtributoNaoUsados(), passo: this.numeracao().atributos },
+      { tipo: 'aptidão', n: this.pontosAptidaoNaoUsados(), passo: this.numeracao().aptidoes },
+    ]
+      .filter((s) => s.n > 0)
+      .map((s) => ({ ...s, texto: sobra(s.n, s.tipo) })),
+  );
+
+  protected readonly saldoVantagem = computed(() =>
+    sobra(this.pontosVantagemNaoUsados(), 'vantagem'),
+  );
 }
