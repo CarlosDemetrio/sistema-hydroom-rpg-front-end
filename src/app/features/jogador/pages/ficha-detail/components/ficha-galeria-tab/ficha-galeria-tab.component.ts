@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -25,11 +26,20 @@ import { BarraAcoesComponent, AcaoBarra } from '@shared/components/barra-acoes/b
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { ImagemCardComponent } from '../imagem-card/imagem-card.component';
-import { urlAmpliada } from '../imagem-card/imagem-url';
+import { PREPARAR_IMAGEM } from './preparar-imagem';
 
 const LIMITE = 20;
 const TAMANHO_MAXIMO = 10 * 1024 * 1024;
 const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra.`;
+
+/** O que dizer no diálogo: a mensagem do servidor, quando ele manda uma. */
+function mensagemDeEnvio(erro: HttpErrorResponse): string {
+  const doServidor: unknown = erro.error?.message;
+  if (typeof doServidor === 'string' && doServidor) return doServidor.replace(/\.?$/, '.');
+  if (erro.status === 0) return 'Sem conexão com o servidor.';
+  if (erro.status === 413) return 'A imagem é grande demais. O limite é 10 MB.';
+  return 'Não foi possível enviar.';
+}
 
 /** FichaGaleriaTabComponent — SMART: avatar, grade, envio e imagem em tela cheia. */
 @Component({
@@ -173,7 +183,7 @@ const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra
         />
         @if (falhaEnvio()) {
           <p-message severity="error" icon="pi pi-exclamation-circle">
-            Não foi possível enviar. A foto continua aqui.
+            {{ falhaEnvio() }} A foto continua aqui.
           </p-message>
         }
       </div>
@@ -200,11 +210,18 @@ const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra
     >
       @if (imagemExpandida(); as aberta) {
         <div class="flex flex-column gap-3">
-          <img
-            class="ampliada"
-            [src]="ampliada(aberta.urlCloudinary)"
-            [alt]="aberta.titulo || 'Imagem do personagem'"
-          />
+          @if (falhouAbrir()) {
+            <p-message severity="error" icon="pi pi-exclamation-circle">
+              Não foi possível abrir a imagem agora. Feche e tente de novo.
+            </p-message>
+          } @else {
+            <img
+              class="ampliada"
+              [src]="aberta.url"
+              [alt]="aberta.titulo || 'Imagem do personagem'"
+              (error)="falhouAbrir.set(true)"
+            />
+          }
           @if (tituloEmEdicao() !== null) {
             <form class="flex flex-column gap-2" (ngSubmit)="salvarTitulo()">
               <label for="novoTituloImagem" class="font-semibold">Título</label>
@@ -242,12 +259,16 @@ const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra
     .ampliada { max-width: 100%; max-height: 80dvh; object-fit: contain; align-self: center; }
     :host ::ng-deep .p-fileupload-basic-content { justify-content: flex-start; }
     :host ::ng-deep .p-fileupload-basic-content > span { display: none; }
+    @media (max-width: 767px), (pointer: coarse) {
+      :host ::ng-deep .p-togglebutton { min-height: 44px; }
+    }
   `],
 })
 export class FichaGaleriaTabComponent implements OnInit {
   private fichaBusinessService = inject(FichaBusinessService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
+  private preparar = inject(PREPARAR_IMAGEM);
   protected readonly tela = inject(TelaCelular);
 
   fichaId = input.required<number>();
@@ -265,7 +286,8 @@ export class FichaGaleriaTabComponent implements OnInit {
   protected arquivoSelecionado = signal<File | null>(null);
   protected previa = signal('');
   protected avisoArquivo = signal('');
-  protected falhaEnvio = signal(false);
+  /** Mensagem da última falha de envio; vazia quando não houve. */
+  protected falhaEnvio = signal('');
   protected novoTipo = signal<TipoImagem>('GALERIA');
   protected novoTitulo = signal('');
   /** Muda ao abrir e fechar: resposta atrasada não mexe no envio aberto depois. */
@@ -275,6 +297,7 @@ export class FichaGaleriaTabComponent implements OnInit {
   protected imagemExpandida = signal<FichaImagem | null>(null);
   protected tituloEmEdicao = signal<string | null>(null);
   protected salvandoTitulo = signal(false);
+  protected falhouAbrir = signal(false);
 
   protected avatar = computed(() => this.imagens().find((i) => i.tipoImagem === 'AVATAR') ?? null);
   protected galeria = computed(() => this.imagens().filter((i) => i.tipoImagem === 'GALERIA'));
@@ -295,7 +318,6 @@ export class FichaGaleriaTabComponent implements OnInit {
   );
 
   protected readonly motivoLimite = MOTIVO_LIMITE;
-  protected readonly ampliada = urlAmpliada;
   protected readonly tipoOptions: Array<{ label: string; value: TipoImagem }> = [
     { label: 'Galeria', value: 'GALERIA' },
     { label: 'Avatar', value: 'AVATAR' },
@@ -341,7 +363,7 @@ export class FichaGaleriaTabComponent implements OnInit {
     this.soltarPrevia();
     this.arquivoSelecionado.set(null);
     this.avisoArquivo.set('');
-    this.falhaEnvio.set(false);
+    this.falhaEnvio.set('');
     this.uploading.set(false);
     this.novoTitulo.set('');
     this.novoTipo.set('GALERIA');
@@ -356,14 +378,14 @@ export class FichaGaleriaTabComponent implements OnInit {
     const arquivo = event.files?.[0];
     if (!arquivo) return;
     this.soltarPrevia();
-    this.falhaEnvio.set(false);
+    this.falhaEnvio.set('');
     const grande = arquivo.size > TAMANHO_MAXIMO;
     this.avisoArquivo.set(grande ? 'A imagem passa de 10 MB. Escolha outra.' : '');
     this.arquivoSelecionado.set(grande ? null : arquivo);
     if (!grande) this.previa.set(URL.createObjectURL(arquivo));
   }
 
-  protected salvarImagem(): void {
+  protected async salvarImagem(): Promise<void> {
     if (this.uploading()) return;
     const arquivo = this.arquivoSelecionado();
     if (!arquivo) {
@@ -372,13 +394,14 @@ export class FichaGaleriaTabComponent implements OnInit {
     }
     const abertura = this.abertura;
     this.uploading.set(true);
-    this.falhaEnvio.set(false);
+    this.falhaEnvio.set('');
+    // O que foi escolhido vale como estava no toque, mesmo que o diálogo feche durante o preparo
+    const fichaId = this.fichaId();
+    const tipoImagem = this.novoTipo();
+    const titulo = this.novoTitulo().trim() || undefined;
+    const pronta = await this.preparar(arquivo).catch(() => ({ arquivo }));
     this.fichaBusinessService
-      .adicionarImagem(this.fichaId(), {
-        arquivo,
-        tipoImagem: this.novoTipo(),
-        titulo: this.novoTitulo().trim() || undefined,
-      })
+      .adicionarImagem(fichaId, { ...pronta, tipoImagem, titulo })
       .subscribe({
         next: (nova) => {
           this.imagens.update((lista) => [
@@ -390,10 +413,10 @@ export class FichaGaleriaTabComponent implements OnInit {
           this.toastService.success('Imagem adicionada.');
           if (abertura === this.abertura) this.fecharAdicionar();
         },
-        error: () => {
+        error: (erro: HttpErrorResponse) => {
           if (abertura !== this.abertura) return;
           this.uploading.set(false);
-          this.falhaEnvio.set(true);
+          this.falhaEnvio.set(mensagemDeEnvio(erro));
         },
       });
   }
@@ -403,6 +426,7 @@ export class FichaGaleriaTabComponent implements OnInit {
   protected abrirImagem(imagem: FichaImagem): void {
     this.tituloEmEdicao.set(null);
     this.salvandoTitulo.set(false);
+    this.falhouAbrir.set(false);
     this.imagemExpandida.set(imagem);
   }
 

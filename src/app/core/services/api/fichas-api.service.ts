@@ -438,12 +438,15 @@ export class FichasApiService {
   /**
    * POST /api/v1/fichas/{fichaId}/imagens
    * Faz upload de nova imagem via multipart/form-data.
-   * O backend envia o arquivo ao Cloudinary e retorna urlCloudinary e publicId.
+   * O backend guarda o arquivo e a miniatura e retorna url e urlMiniatura.
    * NAO setar Content-Type manualmente — Angular define automaticamente com boundary correto.
    */
   adicionarImagem(fichaId: number, dto: UploadImagemDto): Observable<FichaImagem> {
     const formData = new FormData();
     formData.append('arquivo', dto.arquivo);
+    if (dto.miniatura) {
+      formData.append('miniatura', dto.miniatura);
+    }
     formData.append('tipoImagem', dto.tipoImagem);
     if (dto.titulo) {
       formData.append('titulo', dto.titulo);
@@ -465,7 +468,7 @@ export class FichasApiService {
 
   /**
    * DELETE /api/v1/fichas/{fichaId}/imagens/{imagemId}
-   * Remove imagem da ficha e do Cloudinary.
+   * Remove a imagem da ficha e os arquivos dela.
    */
   deletarImagem(fichaId: number, imagemId: number): Observable<void> {
     return this.http.delete<void>(
