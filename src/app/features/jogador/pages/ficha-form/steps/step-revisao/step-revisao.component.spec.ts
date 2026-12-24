@@ -134,6 +134,11 @@ describe('StepRevisaoComponent', () => {
     clicar('Voltar e usar pontos de aptidão');
 
     expect(t.emitido).toHaveBeenCalledWith(4);
+    // Botão secundário, não de aviso (PADROES 7)
+    const usar = document.querySelector('[aria-label="Voltar e usar pontos de aptidão"]')!;
+    const botaoUsar = usar.matches('button') ? usar : usar.querySelector('button')!;
+    expect(botaoUsar.className).toContain('p-button-secondary');
+    expect(botaoUsar.className).not.toContain('p-button-warn');
   });
 
   it('sem sobra não há aviso', async () => {

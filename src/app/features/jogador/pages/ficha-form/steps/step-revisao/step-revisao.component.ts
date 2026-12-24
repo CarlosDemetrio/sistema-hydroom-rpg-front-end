@@ -72,7 +72,7 @@ const sobra = (n: number, tipo: string) =>
           <span>{{ aviso.texto }}</span>
           <p-button
             label="Voltar e usar"
-            severity="warn"
+            severity="secondary"
             [outlined]="true"
             [ariaLabel]="'Voltar e usar pontos de ' + aviso.tipo"
             (onClick)="editarPasso.emit(aviso.passo)"
