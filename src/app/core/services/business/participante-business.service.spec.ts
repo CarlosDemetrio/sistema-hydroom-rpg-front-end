@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { of } from 'rxjs';
+import { Observable, Subject, of } from 'rxjs';
 import { vi } from 'vitest';
 import { ParticipanteBusinessService } from './participante-business.service';
 import { JogosStore } from '@core/stores/jogos.store';
@@ -459,13 +459,25 @@ describe('ParticipanteBusinessService', () => {
       expect(service.totalPendentes(2)).toBe(0);
     });
 
-    it.each(['aprovarParticipante', 'rejeitarParticipante'] as const)('%s baixa a contagem', (metodo) => {
+    it('a resposta atrasada de um jogo não apaga a contagem do outro', () => {
+      configurarTestBed();
+      const atrasada = new Subject<Participante[]>();
+      jogosApiMock['listParticipantes'].mockReturnValueOnce(atrasada).mockReturnValueOnce(of([pendente]));
+
+      service.carregarPendentes(1).subscribe();
+      service.carregarPendentes(2).subscribe();
+      atrasada.next([]);
+
+      expect(service.totalPendentes(2)).toBe(1);
+    });
+
+    it.each(['aprovarParticipante', 'rejeitarParticipante', 'removerParticipante'] as const)('%s baixa a contagem', (metodo) => {
       configurarTestBed([pendente]);
       jogosApiMock['listParticipantes'].mockReturnValue(of([pendente]));
       jogosApiMock[metodo].mockReturnValue(of({ ...pendente, status: 'APROVADO' }));
       service.carregarPendentes(1).subscribe();
 
-      service[metodo](1, 77).subscribe();
+      (service[metodo](1, 77) as Observable<unknown>).subscribe();
 
       expect(service.totalPendentes(1)).toBe(0);
     });

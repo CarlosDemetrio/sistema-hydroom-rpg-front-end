@@ -20,8 +20,11 @@ export class ParticipanteBusinessService {
   private jogosStore = inject(JogosStore);
   private jogosApi = inject(JogosApiService);
 
-  /** Contagem do menu. Separada da lista para não trocar a tabela aberta na tela. */
-  private _pendentes = signal<{ jogoId: number; total: number } | null>(null);
+  /**
+   * Contagem do menu, por jogo: a resposta atrasada de um não apaga a do outro.
+   * Separada da lista para não trocar a tabela aberta na tela.
+   */
+  private _pendentes = signal<Partial<Record<number, number>>>({});
 
   // ============================================
   // LOAD
@@ -36,14 +39,13 @@ export class ParticipanteBusinessService {
   carregarPendentes(jogoId: number): Observable<number> {
     return this.jogosApi.listParticipantes(jogoId, 'PENDENTE').pipe(
       map(participantes => participantes.length),
-      tap(total => this._pendentes.set({ jogoId, total }))
+      tap(total => this._pendentes.update(p => ({ ...p, [jogoId]: total })))
     );
   }
 
   /** Pedidos aguardando resposta no jogo; 0 enquanto não carregou. */
   totalPendentes(jogoId: number): number {
-    const pendentes = this._pendentes();
-    return pendentes?.jogoId === jogoId ? pendentes.total : 0;
+    return this._pendentes()[jogoId] ?? 0;
   }
 
   // ============================================
@@ -88,7 +90,10 @@ export class ParticipanteBusinessService {
 
   removerParticipante(jogoId: number, participanteId: number): Observable<void> {
     return this.jogosApi.removerParticipante(jogoId, participanteId).pipe(
-      tap(() => this.jogosStore.removeParticipante(jogoId, participanteId))
+      tap(() => {
+        this.baixarPendente(jogoId, participanteId);
+        this.jogosStore.removeParticipante(jogoId, participanteId);
+      })
     );
   }
 
@@ -105,7 +110,7 @@ export class ParticipanteBusinessService {
   private baixarPendente(jogoId: number, participanteId: number): void {
     const participante = this.jogosStore.getParticipantes(jogoId).find(p => p.id === participanteId);
     if (participante?.status === 'PENDENTE') {
-      this._pendentes.update(p => p?.jogoId === jogoId ? { jogoId, total: Math.max(0, p.total - 1) } : p);
+      this._pendentes.update(p => ({ ...p, [jogoId]: Math.max(0, (p[jogoId] ?? 0) - 1) }));
     }
   }
 
