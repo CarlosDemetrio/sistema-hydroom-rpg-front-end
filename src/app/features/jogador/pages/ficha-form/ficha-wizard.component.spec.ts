@@ -1,3 +1,4 @@
+import { AuthService } from '@services/auth.service';
 import { NgTemplateOutlet } from '@angular/common';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { Location } from '@angular/common';
@@ -93,11 +94,12 @@ interface Opcoes {
   ficha?: Record<string, unknown>;
   regras?: Record<string, unknown>;
   api?: Record<string, unknown>;
+  conta?: number;
 }
 
 function montar(o: Opcoes = {}) {
   const navegar = vi.fn();
-  const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn() };
+  const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   const ficha = { ...fichaBase, ...o.ficha };
   const api = {
     getFicha: vi.fn(() => of(ficha)),
@@ -139,6 +141,7 @@ function montar(o: Opcoes = {}) {
       },
       { provide: ContextService, useValue: { ehMestreAtivo: () => !!o.mestre } },
       { provide: ToastService, useValue: toast },
+      { provide: AuthService, useValue: { currentUser: () => ({ id: o.conta ?? 1 }) } },
       { provide: TelaCelular, useValue: { celular: () => !!o.celular, deitado: () => false } },
     ],
   });
@@ -170,6 +173,76 @@ const preenchido = {
 };
 
 describe('Casca da criação de personagem', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  describe('o que não foi gravado sobrevive a sessão caída e recarga (QA-FE-27)', () => {
+    const RECUPEROU = 'Recuperamos o que você tinha preenchido';
+    const remontar = (o: Opcoes = {}) => {
+      TestBed.resetTestingModule();
+      return montar(o);
+    };
+    const digitar = (c: FichaWizardComponent) => {
+      c.formPasso1.update((f) => ({ ...f, nome: 'Aria', racaId: 1 }));
+      TestBed.tick();
+    };
+
+    it('passo 1 antes de criar: volta preenchido, com aviso', () => {
+      digitar(montar().c);
+
+      const { c, toast } = remontar();
+
+      expect(c.formPasso1()).toMatchObject({ nome: 'Aria', racaId: 1 });
+      expect(toast.info).toHaveBeenCalledWith(RECUPEROU);
+    });
+
+    it('sem nada digitado não guarda nem avisa', () => {
+      montar();
+      const { toast } = remontar();
+      expect(toast.info).not.toHaveBeenCalled();
+    });
+
+    it('outra conta não recebe o que a anterior digitou, e ele é apagado', () => {
+      digitar(montar().c);
+
+      expect(remontar({ conta: 2 }).c.formPasso1().nome).toBe('');
+      expect(remontar().c.formPasso1().nome).toBe('');
+    });
+
+    it('gravar apaga', () => {
+      const { c } = montar();
+      c.formPasso1.set({ ...preenchido });
+      TestBed.tick();
+      c.avancar();
+
+      expect(remontar().toast.info).not.toHaveBeenCalled();
+    });
+
+    it('sair sem salvar apaga', () => {
+      const { c } = montar();
+      digitar(c);
+      c.responder(true);
+
+      expect(remontar().c.formPasso1().nome).toBe('');
+    });
+
+    it('pontos marcados no passo aberto voltam ao recarregar, e concluir apaga', () => {
+      const { c } = montar({ id: '7', query: { passo: '2' } });
+      c.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base: 6 } : a)));
+      TestBed.tick();
+
+      const depois = remontar({ id: '7' });
+
+      expect(depois.c.passo()).toBe(2);
+      expect(depois.c.atributos.itens()[0].base).toBe(6);
+      expect(depois.c.atributos.mudou()).toBe(true);
+      expect(depois.toast.info).toHaveBeenCalledWith(RECUPEROU);
+
+      depois.c.irPara(5);
+      depois.c.concluir();
+      expect(remontar({ id: '7' }).toast.info).not.toHaveBeenCalled();
+    });
+  });
+
   describe('passo 1', () => {
     it('com campo faltando não grava e liga os erros', () => {
       const { c, api } = montar();

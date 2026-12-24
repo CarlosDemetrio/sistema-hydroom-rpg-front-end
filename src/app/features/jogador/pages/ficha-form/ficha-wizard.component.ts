@@ -10,6 +10,13 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { AuthService } from '@services/auth.service';
+import {
+  apagarRascunho,
+  gravarRascunho,
+  lerRascunho,
+  RascunhoCriacao,
+} from '@core/services/rascunho-criacao';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -625,6 +632,7 @@ export class FichaWizardComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   protected readonly tela = inject(TelaCelular);
+  private readonly auth = inject(AuthService);
 
   protected readonly numeracao = NUMERACAO;
 
@@ -653,6 +661,12 @@ export class FichaWizardComponent implements OnInit {
   private respostaDaSaida: ((sair: boolean) => void) | null = null;
   /** Pergunta antes de perder o que não está gravado */
   readonly confirmacao = signal<string | null>(null);
+
+  /** Quem abriu a tela: se a sessão cair, o guardado continua sendo dessa pessoa */
+  private dono: number | null = null;
+  /** O que veio do rascunho e ainda não chegou à tela (os pontos só com o passo carregado) */
+  private aRecuperar: RascunhoCriacao<FormPasso1> | null = null;
+  private readonly guardando = signal(false);
 
   readonly formPasso1 = signal<FormPasso1>({
     nome: '',
@@ -1000,6 +1014,8 @@ export class FichaWizardComponent implements OnInit {
   });
 
   constructor() {
+    effect(() => this.guardarNaAba());
+
     this.pedirRetrato$
       .pipe(
         switchMap((id) => this.fichasApi.previewFicha(id, {}).pipe(catchError(() => of(null)))),
@@ -1077,13 +1093,92 @@ export class FichaWizardComponent implements OnInit {
     const id =
       this.route.snapshot.paramMap.get('id') ?? this.route.snapshot.queryParamMap.get('fichaId');
     if (id) this.fichaId.set(+id);
+    this.procurarRascunho();
 
     this.configLoader
       .carregar(this.jogoId())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe();
     if (id) this.abrirFicha();
-    else this.registrarPasso(1);
+    else {
+      const guardado = this.aRecuperar?.passo1;
+      if (guardado) {
+        this.formPasso1.set({ ...guardado, isNpc: guardado.isNpc || this.npcRota() });
+        this.avisarRecuperacao();
+      }
+      this.aRecuperar = null;
+      this.registrarPasso(1);
+    }
+    this.guardando.set(true);
+  }
+
+  private procurarRascunho(): void {
+    this.dono = this.auth.currentUser()?.id ?? null;
+    const guardado = lerRascunho<FormPasso1>();
+    if (!guardado) return;
+    if (guardado.usuario !== this.dono) {
+      apagarRascunho();
+    } else if (
+      guardado.jogo === this.jogoId() &&
+      guardado.npc === this.npcRota() &&
+      guardado.fichaId === this.fichaId()
+    ) {
+      this.aRecuperar = guardado;
+    }
+  }
+
+  private avisarRecuperacao(): void {
+    this.toastService.info('Recuperamos o que você tinha preenchido');
+  }
+
+  /** Só o que ainda não está no servidor; sem nada pendente, apaga */
+  private guardarNaAba(): void {
+    if (!this.guardando() || this.liberado || this.carregandoFicha() || this.erroFicha()) return;
+    this.estadoSalvamento();
+    const id = this.fichaId();
+    const f = this.formPasso1();
+    const mudouPasso1 =
+      id === null
+        ? this.temAlgoEscrito() || !!(f.generoId || f.indoleId || f.presencaId)
+        : JSON.stringify(escolhasDoPasso1(f)) !== this.passo1Salvo;
+    const pontos = <T extends { base: number; nivel?: number }>(
+      lista: ReturnType<typeof criarDistribuicao<T>>,
+      chave: (item: T) => number,
+    ) =>
+      lista.estado() === 'ok' && lista.mudou()
+        ? Object.fromEntries(lista.itens().map((i) => [chave(i), i.base]))
+        : undefined;
+    const passo1 = mudouPasso1 ? f : undefined;
+    const atributos =
+      pontos(this.atributos, (a) => a.atributoConfigId) ?? this.aRecuperar?.atributos;
+    const aptidoes = pontos(this.aptidoes, (a) => a.aptidaoConfigId) ?? this.aRecuperar?.aptidoes;
+    const passo = this.passo();
+
+    if (!passo1 && !atributos && !aptidoes) {
+      apagarRascunho();
+      return;
+    }
+    gravarRascunho({
+      usuario: this.dono,
+      jogo: this.jogoId(),
+      npc: this.npcRota(),
+      fichaId: id,
+      passo,
+      passo1,
+      atributos,
+      aptidoes,
+    });
+  }
+
+  private recuperarPontos<T extends { base: number; nivel?: number }>(
+    campo: 'atributos' | 'aptidoes',
+    lista: ReturnType<typeof criarDistribuicao<T>>,
+    chave: (item: T) => number,
+  ): void {
+    const bases = this.aRecuperar?.[campo];
+    if (!bases) return;
+    lista.itens.update((itens) => itens.map((i) => ({ ...i, base: bases[chave(i)] ?? i.base })));
+    this.aRecuperar = { ...this.aRecuperar!, [campo]: undefined };
   }
 
   recarregarRegras(): void {
@@ -1115,10 +1210,15 @@ export class FichaWizardComponent implements OnInit {
           this.nivelFicha.set(ficha.nivel ?? 1);
           this.perfilSalvo = `${ficha.racaId}/${ficha.classeId}`;
           this.passo1Salvo = JSON.stringify(escolhasDoPasso1(this.formPasso1()));
+          const guardado = this.aRecuperar;
+          if (guardado?.passo1) {
+            this.formPasso1.set({ ...guardado.passo1, isNpc: ficha.isNpc });
+          }
+          if (guardado) this.avisarRecuperacao();
           this.carregandoFicha.set(false);
           // Retomada: só o "Quem é" tem campo obrigatório, então o gravado já libera o resto
           if (ficha.status !== 'RASCUNHO' || this.passo1Completo()) this.maiorVisto.set(NOMES.length);
-          const pedido = Math.min(5, Math.max(1, this.passoPedido ?? 2));
+          const pedido = Math.min(5, Math.max(1, this.passoPedido ?? guardado?.passo ?? 2));
           if (this.passo1Completo() && pedido > 1) this.mostrar(pedido);
           else this.registrarPasso(1);
         },
@@ -1224,7 +1324,10 @@ export class FichaWizardComponent implements OnInit {
     this.confirmacao.set(null);
     const resposta = this.respostaDaSaida;
     this.respostaDaSaida = null;
-    if (sair) this.liberado = true;
+    if (sair) {
+      this.liberado = true;
+      apagarRascunho();
+    }
     if (resposta) {
       resposta(sair);
     } else if (sair) {
@@ -1374,6 +1477,7 @@ export class FichaWizardComponent implements OnInit {
         next: ({ lista, resumo }) => {
           this.nivelFicha.set(resumo.nivel ?? this.nivelFicha());
           this.atributos.receber(lista.map(paraAtributo), resumo.pontosAtributoDisponiveis ?? 0);
+          this.recuperarPontos('atributos', this.atributos, (a) => a.atributoConfigId);
         },
         error: () => this.atributos.estado.set('erro'),
       });
@@ -1389,11 +1493,10 @@ export class FichaWizardComponent implements OnInit {
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ lista, resumo }) =>
-          this.aptidoes.receber(
-            lista.map(paraAptidao),
-            resumo.pontosAptidaoDisponiveis ?? 0,
-          ),
+        next: ({ lista, resumo }) => {
+          this.aptidoes.receber(lista.map(paraAptidao), resumo.pontosAptidaoDisponiveis ?? 0);
+          this.recuperarPontos('aptidoes', this.aptidoes, (a) => a.aptidaoConfigId);
+        },
         error: () => this.aptidoes.estado.set('erro'),
       });
   }
@@ -1445,6 +1548,7 @@ export class FichaWizardComponent implements OnInit {
   private salvarEntao(depois: () => void, aoFalhar?: (erro: ErroHttp) => void): void {
     const pedido = this.pedidoPendente();
     if (!pedido) {
+      this.guardarNaAba();
       depois();
       return;
     }
@@ -1558,6 +1662,7 @@ export class FichaWizardComponent implements OnInit {
     if (this.perfilSalvo && this.perfilSalvo !== perfil) {
       this.atributos.esquecer();
       this.aptidoes.esquecer();
+      this.aRecuperar = null;
     }
     this.perfilSalvo = perfil;
   }
@@ -1611,6 +1716,7 @@ export class FichaWizardComponent implements OnInit {
           );
           const area = this.ehMestre() || this.ehNpc() ? '/mestre/fichas' : '/jogador/fichas';
           this.liberado = true;
+          apagarRascunho();
           this.router.navigate([area, id]);
         },
         error: (erro: ErroHttp) => {
