@@ -584,7 +584,7 @@ describe('RacasConfigComponent', () => {
       );
     });
 
-    it('deve exibir erro quando createRacaPontosConfig retorna 409 (nível duplicado)', async () => {
+    it('não duplica o toast do interceptor quando o nível já existe (409)', async () => {
       const { fixture, configApiMock, toastServiceMock } = await renderRacas(
         [racaSemRestricao], true, [],
       );
@@ -599,10 +599,7 @@ describe('RacasConfigComponent', () => {
       comp.salvarPontosConfig();
       fixture.detectChanges();
 
-      expect(toastServiceMock.error).toHaveBeenCalledWith(
-        'Já existe uma configuração para este nível.',
-        'Erro',
-      );
+      expect(toastServiceMock.error).not.toHaveBeenCalled();
     });
 
     it('deve chamar deleteRacaPontosConfig e recarregar após confirmação', async () => {
@@ -718,7 +715,7 @@ describe('RacasConfigComponent', () => {
       );
     });
 
-    it('deve exibir erro toast quando addVantagemPreDefinida falha', async () => {
+    it('não duplica o toast do interceptor quando a vantagem é recusada', async () => {
       const { fixture, configApiMock, toastServiceMock } = await renderRacas(
         [racaSemRestricao], true, [], [],
       );
@@ -734,10 +731,49 @@ describe('RacasConfigComponent', () => {
       comp.addVantagemPreDefinida();
       fixture.detectChanges();
 
-      expect(toastServiceMock.error).toHaveBeenCalledWith(
-        'Erro ao adicionar vantagem pré-definida.',
-        'Erro',
+      expect(toastServiceMock.error).not.toHaveBeenCalled();
+    });
+  });
+
+  // ----------------------------------------------------------
+  // Reabrir e reordenar (FM-50, FM-03)
+  // ----------------------------------------------------------
+
+  describe('dados de cada raça', () => {
+    async function tela() {
+      const t = await renderRacas();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return { ...t, comp: t.fixture.componentInstance as any };
+    }
+
+    it('reabrir a raça mostra a classe recém-permitida, também na coluna', async () => {
+      const { comp, configApiMock } = await tela();
+      configApiMock.getRaca.mockReturnValue(
+        of({ ...racaSemRestricao, classesPermitidas: [classePermitida] }),
       );
+
+      comp.openDrawer(racaSemRestricao);
+      comp.selectedClasseId.set(7);
+      comp.addRacaClasse();
+      comp.closeDrawer();
+      const linha = comp.racasComInfo()[0];
+      comp.openDrawer(racaSemRestricao);
+
+      expect(linha.restricaoLabel).toBe('1 classe(s)');
+      expect(comp.selectedRaca().classesPermitidas).toEqual([classePermitida]);
+    });
+
+    it.each([
+      ['aceita', of(void 0)],
+      ['recusada', throwError(() => ({ status: 500 }))],
+    ])('recarrega a lista depois da reordenação %s', async (_caso, resposta) => {
+      const { comp, configApiMock, racaServiceMock } = await tela();
+      configApiMock.reordenarRacas.mockReturnValue(resposta);
+      racaServiceMock.loadItems.mockClear();
+
+      comp.handleReorder([{ itemId: 1, novaOrdem: 1 }]);
+
+      expect(racaServiceMock.loadItems).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { forkJoin, tap } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
@@ -601,6 +602,8 @@ export class RacasConfigComponent extends BaseConfigComponent<
   protected vantagensPreDefinidas = signal<RacaVantagemPreDefinida[]>([]);
   protected loadingVantagens = signal(false);
   protected todasVantagens = signal<VantagemConfig[]>([]);
+  protected erroPontos = signal(false);
+  protected erroVantagens = signal(false);
   protected selectedVantagemId = signal<number | null>(null);
   protected vantagemFormNivel = signal(1);
 
@@ -653,28 +656,33 @@ export class RacasConfigComponent extends BaseConfigComponent<
     });
   }
 
-  override ngOnInit(): void {
-    super.ngOnInit();
-    const jogoId = this.service.currentGameId();
-    if (jogoId) {
-      this.configApi.listAtributos(jogoId).pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({ next: (a) => this.todosAtributos.set(a) });
-      this.configApi.listClasses(jogoId).pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({ next: (c) => this.todasClasses.set(c) });
-      this.configApi.listVantagens(jogoId).pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({ next: (v) => this.todasVantagens.set(v) });
-    }
+  protected override dadosDeApoio(jogoId: number) {
+    return forkJoin({
+      atributos: this.configApi.listAtributos(jogoId),
+      classes: this.configApi.listClasses(jogoId),
+      vantagens: this.configApi.listVantagens(jogoId),
+    }).pipe(
+      tap((apoio) => {
+        this.todosAtributos.set(apoio.atributos);
+        this.todasClasses.set(apoio.classes);
+        this.todasVantagens.set(apoio.vantagens);
+      }),
+    );
   }
 
-  openDrawer(item?: Raca): void {
+  protected override limparDadosDeApoio(): void {
+    this.todosAtributos.set([]);
+    this.todasClasses.set([]);
+    this.todasVantagens.set([]);
+  }
+
+  openDrawer(linha?: Raca): void {
+    const item = linha && (this.items().find((i) => i.id === linha.id) ?? linha);
     this.openDialog(item);
     this.selectedRaca.set(item ?? null);
     this.activeTab.set('dados');
     this.drawerVisible.set(true);
-    // Reset pontos/vantagens state
-    this.pontosConfig.set([]);
-    this.vantagensPreDefinidas.set([]);
-    this.fecharFormPontos();
+    this.limparSubRecursos();
     if (item?.id) {
       this.loadPontosConfig(item.id);
       this.loadVantagensPreDefinidas(item.id);
@@ -684,12 +692,22 @@ export class RacasConfigComponent extends BaseConfigComponent<
   closeDrawer(): void {
     this.drawerVisible.set(false);
     this.selectedRaca.set(null);
+    this.limparSubRecursos();
+    this.closeDialog();
+  }
+
+  /** Nada de uma raça pode aparecer na outra */
+  private limparSubRecursos(): void {
     this.pontosConfig.set([]);
     this.vantagensPreDefinidas.set([]);
+    this.erroPontos.set(false);
+    this.erroVantagens.set(false);
     this.fecharFormPontos();
+    this.selectedAtributoId.set(null);
+    this.selectedClasseId.set(null);
     this.selectedVantagemId.set(null);
+    this.bonusValor.set(1);
     this.vantagemFormNivel.set(1);
-    this.closeDialog();
   }
 
   protected onDrawerVisibleChange(visible: boolean): void {
@@ -801,7 +819,13 @@ export class RacasConfigComponent extends BaseConfigComponent<
   private refreshSelectedRaca(racaId: number): void {
     this.configApi.getRaca(racaId)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (r) => this.selectedRaca.set(r) });
+      .subscribe({
+        next: (atual) => {
+          // A lista também precisa saber: é dela que "Editar" e as colunas leem
+          this.items.update((itens) => itens.map((i) => (i.id === atual.id ? atual : i)));
+          if (this.selectedRaca()?.id === atual.id) this.selectedRaca.set(atual);
+        },
+      });
   }
 
   override confirmDelete(id: number): void {
@@ -822,24 +846,33 @@ export class RacasConfigComponent extends BaseConfigComponent<
     this.configApi.reordenarRacas(jogoId, { itens: payload.map((p) => ({ id: p.itemId, ordemExibicao: p.novaOrdem })) })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.toastService.success('Ordem salva com sucesso.', 'Reordenação'),
-        error: () => this.toastService.error('Erro ao salvar a ordem.', 'Reordenação'),
+        next: () => {
+          this.toastService.success('Ordem salva com sucesso.', 'Reordenação');
+          this.loadData();
+        },
+        // O título "Reordenação" é o sinal para a tabela voltar à ordem anterior
+        error: () => {
+          this.toastService.error('Erro ao salvar a ordem.', 'Reordenação');
+          this.loadData();
+        },
       });
   }
 
   // ─── Pontos por Nível ────────────────────────────────────────────────────────
 
-  private loadPontosConfig(racaId: number): void {
+  protected loadPontosConfig(racaId: number): void {
     this.loadingPontosConfig.set(true);
+    this.erroPontos.set(false);
     this.configApi.listRacaPontosConfig(racaId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lista) => {
-          this.pontosConfig.set([...lista].sort((a, b) => a.nivel - b.nivel));
           this.loadingPontosConfig.set(false);
+          if (this.selectedRaca()?.id !== racaId) return;
+          this.pontosConfig.set([...lista].sort((a, b) => a.nivel - b.nivel));
         },
         error: () => {
-          this.toastService.error('Erro ao carregar pontos por nível.', 'Erro');
+          this.erroPontos.set(true);
           this.loadingPontosConfig.set(false);
         },
       });
@@ -888,12 +921,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
         this.fecharFormPontos();
         this.loadPontosConfig(racaId);
       },
-      error: (err) => {
-        const msg = err?.status === 409
-          ? 'Já existe uma configuração para este nível.'
-          : 'Erro ao salvar configuração de pontos.';
-        this.toastService.error(msg, 'Erro');
-      },
+      error: () => undefined, // o interceptor já mostra a mensagem do back
     });
   }
 
@@ -919,23 +947,25 @@ export class RacasConfigComponent extends BaseConfigComponent<
           this.toastService.success('Configuração removida com sucesso.', 'Sucesso');
           this.loadPontosConfig(racaId);
         },
-        error: () => this.toastService.error('Erro ao remover configuração.', 'Erro'),
+        error: () => undefined, // o interceptor já mostra a mensagem do back
       });
   }
 
   // ─── Vantagens Pré-definidas ─────────────────────────────────────────────────
 
-  private loadVantagensPreDefinidas(racaId: number): void {
+  protected loadVantagensPreDefinidas(racaId: number): void {
     this.loadingVantagens.set(true);
+    this.erroVantagens.set(false);
     this.configApi.listRacaVantagensPreDefinidas(racaId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lista) => {
-          this.vantagensPreDefinidas.set([...lista].sort((a, b) => a.nivel - b.nivel));
           this.loadingVantagens.set(false);
+          if (this.selectedRaca()?.id !== racaId) return;
+          this.vantagensPreDefinidas.set([...lista].sort((a, b) => a.nivel - b.nivel));
         },
         error: () => {
-          this.toastService.error('Erro ao carregar vantagens pré-definidas.', 'Erro');
+          this.erroVantagens.set(true);
           this.loadingVantagens.set(false);
         },
       });
@@ -956,7 +986,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
         this.vantagemFormNivel.set(1);
         this.loadVantagensPreDefinidas(racaId);
       },
-      error: () => this.toastService.error('Erro ao adicionar vantagem pré-definida.', 'Erro'),
+      error: () => undefined, // o interceptor já mostra a mensagem do back
     });
   }
 
@@ -982,7 +1012,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
           this.toastService.success('Vantagem removida com sucesso.', 'Sucesso');
           this.loadVantagensPreDefinidas(racaId);
         },
-        error: () => this.toastService.error('Erro ao remover vantagem.', 'Erro'),
+        error: () => undefined, // o interceptor já mostra a mensagem do back
       });
   }
 }

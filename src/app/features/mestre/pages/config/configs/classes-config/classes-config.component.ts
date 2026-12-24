@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { forkJoin, tap } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
@@ -550,6 +551,8 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   protected novoNivelVantagem = signal<number>(1);
   protected selectedVantagemId = signal<number | null>(null);
   protected todasVantagens = signal<VantagemConfig[]>([]);
+  protected erroPontos = signal(false);
+  protected erroVantagens = signal(false);
 
   readonly columns: ConfigTableColumn[] = [
     { field: 'ordemExibicao', header: 'Ordem', width: '5rem' },
@@ -602,27 +605,33 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     });
   }
 
-  override ngOnInit(): void {
-    super.ngOnInit();
-    this.loadSubResources();
+  protected override dadosDeApoio(jogoId: number) {
+    return forkJoin({
+      bonus: this.configApi.listBonus(jogoId),
+      aptidoes: this.configApi.listAptidoes(jogoId),
+      vantagens: this.configApi.listVantagens(jogoId),
+    }).pipe(
+      tap((apoio) => {
+        this.todosBonus.set(apoio.bonus);
+        this.todasAptidoes.set(apoio.aptidoes);
+        this.todasVantagens.set(apoio.vantagens);
+      }),
+    );
   }
 
-  private loadSubResources(): void {
-    const jogoId = this.service.currentGameId();
-    if (!jogoId) return;
-    this.configApi.listBonus(jogoId).pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (b) => this.todosBonus.set(b) });
-    this.configApi.listAptidoes(jogoId).pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (a) => this.todasAptidoes.set(a) });
-    this.configApi.listVantagens(jogoId).pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (v) => this.todasVantagens.set(v) });
+  protected override limparDadosDeApoio(): void {
+    this.todosBonus.set([]);
+    this.todasAptidoes.set([]);
+    this.todasVantagens.set([]);
   }
 
-  openDrawer(item?: ClassePersonagem): void {
+  openDrawer(linha?: ClassePersonagem): void {
+    const item = linha && (this.items().find((i) => i.id === linha.id) ?? linha);
     this.openDialog(item);
     this.selectedClasse.set(item ?? null);
     this.activeTab.set('dados');
     this.drawerVisible.set(true);
+    this.limparSubRecursos();
     if (item?.id) {
       this.loadPontosConfig(item.id);
       this.loadVantagensPreDefinidas(item.id);
@@ -640,7 +649,25 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   closeDrawer(): void {
     this.drawerVisible.set(false);
     this.selectedClasse.set(null);
+    this.limparSubRecursos();
     this.closeDialog();
+  }
+
+  /** Nada de uma classe pode aparecer na outra */
+  private limparSubRecursos(): void {
+    this.pontosConfig.set([]);
+    this.vantagensPreDefinidas.set([]);
+    this.erroPontos.set(false);
+    this.erroVantagens.set(false);
+    this.selectedBonusId.set(null);
+    this.selectedAptidaoId.set(null);
+    this.selectedVantagemId.set(null);
+    this.valorPorNivelInput.set(1.0);
+    this.bonusAptidaoInput.set(0);
+    this.novoNivelPontos.set(1);
+    this.novoPontosAtributo.set(0);
+    this.novoPontosVantagem.set(0);
+    this.novoNivelVantagem.set(1);
   }
 
   protected onDrawerVisibleChange(visible: boolean): void {
@@ -682,6 +709,8 @@ export class ClassesConfigComponent extends BaseConfigComponent<
           this.activeTab.set('bonus');
           this.editMode.set(true);
           this.currentEditId.set(classe.id);
+          this.loadPontosConfig(classe.id);
+          this.loadVantagensPreDefinidas(classe.id);
         }
         this.loadData();
         this.loading.set(false);
@@ -750,16 +779,28 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       });
   }
 
-  private loadPontosConfig(classeId: number): void {
+  protected loadPontosConfig(classeId: number): void {
+    this.erroPontos.set(false);
     this.configApi.listClassePontosConfig(classeId)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (p) => this.pontosConfig.set(p) });
+      .subscribe({
+        next: (p) => {
+          if (this.selectedClasse()?.id === classeId) this.pontosConfig.set(p);
+        },
+        error: () => this.erroPontos.set(true),
+      });
   }
 
-  private loadVantagensPreDefinidas(classeId: number): void {
+  protected loadVantagensPreDefinidas(classeId: number): void {
+    this.erroVantagens.set(false);
     this.configApi.listClasseVantagensPreDefinidas(classeId)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (v) => this.vantagensPreDefinidas.set(v) });
+      .subscribe({
+        next: (v) => {
+          if (this.selectedClasse()?.id === classeId) this.vantagensPreDefinidas.set(v);
+        },
+        error: () => this.erroVantagens.set(true),
+      });
   }
 
   addClassePontos(): void {
@@ -780,10 +821,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
           this.loadPontosConfig(classeId);
           this.toastService.success('Pontos do nível adicionados', 'Sucesso');
         },
-        error: (err) => {
-          const msg = err?.error?.message ?? 'Erro ao adicionar pontos';
-          this.toastService.error(msg, 'Erro');
-        },
+        error: () => undefined, // o interceptor já mostra a mensagem do back
       });
   }
 
@@ -827,10 +865,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
           this.loadVantagensPreDefinidas(classeId);
           this.toastService.success('Vantagem pré-definida adicionada', 'Sucesso');
         },
-        error: (err) => {
-          const msg = err?.error?.message ?? 'Erro ao adicionar vantagem';
-          this.toastService.error(msg, 'Erro');
-        },
+        error: () => undefined, // o interceptor já mostra a mensagem do back
       });
   }
 
@@ -860,7 +895,13 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   private refreshSelectedClasse(classeId: number): void {
     this.configApi.getClasse(classeId)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (c) => this.selectedClasse.set(c) });
+      .subscribe({
+        next: (atual) => {
+          // A lista também precisa saber: é dela que "Editar" e as colunas leem
+          this.items.update((itens) => itens.map((i) => (i.id === atual.id ? atual : i)));
+          if (this.selectedClasse()?.id === atual.id) this.selectedClasse.set(atual);
+        },
+      });
   }
 
   override confirmDelete(id: number): void {
@@ -881,8 +922,15 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     this.configApi.reordenarClasses(jogoId, { itens: payload.map((p) => ({ id: p.itemId, ordemExibicao: p.novaOrdem })) })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.toastService.success('Ordem salva com sucesso.', 'Reordenação'),
-        error: () => this.toastService.error('Erro ao salvar a ordem.', 'Reordenação'),
+        next: () => {
+          this.toastService.success('Ordem salva com sucesso.', 'Reordenação');
+          this.loadData();
+        },
+        // O título "Reordenação" é o sinal para a tabela voltar à ordem anterior
+        error: () => {
+          this.toastService.error('Erro ao salvar a ordem.', 'Reordenação');
+          this.loadData();
+        },
       });
   }
 }

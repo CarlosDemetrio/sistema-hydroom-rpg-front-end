@@ -10,7 +10,7 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
@@ -621,6 +621,7 @@ describe('ClassesConfigComponent', () => {
       const { fixture } = await renderClasses();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
+      comp.selectedClasse.set(classeMock);
       comp.loadPontosConfig(classeMock.id);
       expect(comp.pontosConfig()).toEqual([pontosMock]);
     });
@@ -716,6 +717,77 @@ describe('ClassesConfigComponent', () => {
       comp.vantagensPreDefinidas.set([vantagemPreDefinidaMock]);
       fixture.detectChanges();
       expect(screen.getByText(/Visão Noturna/)).toBeTruthy();
+    });
+  });
+
+  // ----------------------------------------------------------
+  // Reabrir, trocar de classe e reordenar (FM-50, FM-51, FM-03)
+  // ----------------------------------------------------------
+
+  describe('dados de cada classe', () => {
+    async function tela() {
+      const t = await renderClasses();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return { ...t, comp: t.fixture.componentInstance as any };
+    }
+
+    it('reabrir a classe mostra o bônus recém-adicionado', async () => {
+      const { comp, configApiMock } = await tela();
+      const atualizada = { ...classeVazia, bonusConfig: [classeBonusMock] };
+      configApiMock.getClasse.mockReturnValue(of(atualizada));
+
+      comp.openDrawer(classeVazia);
+      comp.selectedBonusId.set(2);
+      comp.addClasseBonus();
+      comp.closeDrawer();
+      comp.openDrawer(classeVazia);
+
+      expect(comp.selectedClasse().bonusConfig).toEqual([classeBonusMock]);
+    });
+
+    it('criar outra classe não mostra pontos nem vantagens da anterior', async () => {
+      const { comp } = await tela();
+
+      comp.openDrawer(classeMock);
+      comp.closeDrawer();
+      comp.openDrawer();
+
+      expect(comp.pontosConfig()).toEqual([]);
+      expect(comp.vantagensPreDefinidas()).toEqual([]);
+    });
+
+    it('depois de criar, carrega os pontos e vantagens da classe nova', async () => {
+      const { comp, configApiMock, classeServiceMock } = await tela();
+      classeServiceMock.createItem.mockReturnValue(of(classeVazia));
+
+      comp.openDrawer();
+      comp.form.patchValue({ nome: 'Clérigo' });
+      comp.save();
+
+      expect(configApiMock.listClassePontosConfig).toHaveBeenCalledWith(classeVazia.id);
+      expect(configApiMock.listClasseVantagensPreDefinidas).toHaveBeenCalledWith(classeVazia.id);
+    });
+
+    it('falha ao carregar os pontos vira erro, não lista vazia', async () => {
+      const { comp, configApiMock } = await tela();
+      configApiMock.listClassePontosConfig.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+
+      comp.openDrawer(classeMock);
+
+      expect(comp.erroPontos()).toBe(true);
+    });
+
+    it.each([
+      ['aceita', of(void 0)],
+      ['recusada', throwError(() => ({ status: 500 }))],
+    ])('recarrega a lista depois da reordenação %s', async (_caso, resposta) => {
+      const { comp, configApiMock, classeServiceMock } = await tela();
+      configApiMock.reordenarClasses.mockReturnValue(resposta);
+      classeServiceMock.loadItems.mockClear();
+
+      comp.handleReorder([{ itemId: 1, novaOrdem: 1 }]);
+
+      expect(classeServiceMock.loadItems).toHaveBeenCalledTimes(1);
     });
   });
 });
