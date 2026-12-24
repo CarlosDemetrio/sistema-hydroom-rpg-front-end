@@ -990,7 +990,6 @@ export class FichaWizardComponent implements OnInit {
       this.regras.membrosCorpo();
       this.regras.niveis();
       untracked(() => {
-        this.conferido.set(null);
         if (this.passo() > 1) this.atualizarRetrato();
       });
     });
@@ -1345,6 +1344,8 @@ export class FichaWizardComponent implements OnInit {
   }
 
   private atualizarRetrato(): void {
+    // O que o servidor conferiu antes não vale sobre o retrato que vem agora
+    this.conferido.set(null);
     const id = this.fichaId();
     if (id !== null) this.pedirRetrato$.next(id);
   }

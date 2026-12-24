@@ -347,6 +347,20 @@ describe('Casca da criação de personagem', () => {
       expect(api.atualizarAtributos).not.toHaveBeenCalled();
     });
 
+    it('retrato novo descarta a conferência antiga do servidor', () => {
+      const { c } = montar({ id: '7' });
+      const antigo = c.calculo()!;
+      c['conferido'].set({
+        chave: JSON.stringify(c['atributoBase']()),
+        ficha: { ...antigo, vida: { ...antigo.vida, vidaTotal: 99 } },
+      });
+      expect(c.vitais()[0].depois).toBe(99);
+
+      c['atualizarRetrato']();
+
+      expect(c.vitais()[0].depois).toBe(10);
+    });
+
     it('falha no cálculo não trava o passo', () => {
       const { c } = montar({ id: '7', api: { previewFicha: () => throwError(() => ({ status: 500 })) } });
 
