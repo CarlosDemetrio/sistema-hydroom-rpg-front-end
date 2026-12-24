@@ -17,7 +17,8 @@ import { render, screen } from '@testing-library/angular';
 import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { MessageService } from 'primeng/api';
 
 import { NpcVisibilidadeComponent } from './npc-visibilidade.component';
@@ -25,6 +26,11 @@ import { FichaVisibilidadeApiService } from '@core/services/api/ficha-visibilida
 import { JogosApiService } from '@core/services/api/jogos-api.service';
 import { JogadorAcessoItem, FichaVisibilidadeResponse } from '@core/models/ficha.model';
 import { Participante } from '@core/models/participante.model';
+import { AjudaComponent } from '@shared/ajuda';
+
+// Em JIT, input.required() de componente filho não recebe o atributo (NG0950).
+@Component({ selector: 'app-ajuda', standalone: true, template: '' })
+class AjudaStub {}
 
 // ============================================================
 // Helper JIT (Armadilha 1)
@@ -129,7 +135,14 @@ async function renderComponent(opts: RenderOptions = {}) {
   const result = await render(NpcVisibilidadeComponent, {
     schemas: [NO_ERRORS_SCHEMA],
     detectChangesOnRender: false,
+    configureTestBed: (tb) => {
+      tb.overrideComponent(NpcVisibilidadeComponent, {
+        remove: { imports: [AjudaComponent] },
+        add: { imports: [AjudaStub] },
+      });
+    },
     providers: [
+      provideRouter([]),
       MessageService,
       { provide: FichaVisibilidadeApiService, useValue: visibilidadeApi },
       { provide: JogosApiService,             useValue: jogosApi },
@@ -168,6 +181,11 @@ describe('NpcVisibilidadeComponent', () => {
     it('exibe o titulo "Visibilidade para Jogadores"', async () => {
       await renderComponent();
       expect(screen.getByText('Visibilidade para Jogadores')).toBeTruthy();
+    });
+
+    it('oferece ajuda no título', async () => {
+      const { fixture } = await renderComponent();
+      expect(fixture.nativeElement.querySelector('app-ajuda[chave="ficha.visibilidade"]')).not.toBeNull();
     });
 
     it('exibe o toggle de visibilidade global', async () => {
@@ -386,6 +404,80 @@ describe('NpcVisibilidadeComponent', () => {
       const { fixture } = await renderComponent({ participantes: [] });
       // Multiselect ainda deve estar presente (sem participantes mas funcional)
       expect(fixture.nativeElement.querySelector('p-multiselect')).not.toBeNull();
+    });
+  });
+
+  // ----------------------------------------------------------
+  // Acessos atuais e envio
+  // ----------------------------------------------------------
+
+  describe('acessos que chegam depois (J40)', () => {
+    type Comp = { jogadoresSelecionados: { (): number[]; set: (v: number[]) => void }; houveAlteracao: () => boolean };
+
+    it('marca quem já tem acesso quando a resposta chega depois de abrir', async () => {
+      const { component, fixture } = await renderComponent();
+
+      setSignalInput(component, 'jogadoresComAcesso', [jogadorAcesso1]);
+      fixture.detectChanges();
+
+      const comp = component as unknown as Comp;
+      expect(comp.jogadoresSelecionados()).toEqual([10]);
+      expect(comp.houveAlteracao()).toBe(false);
+    });
+
+    it('não perde a escolha pendente nem revoga quem já tinha acesso', async () => {
+      const { component, fixture } = await renderComponent();
+      const comp = component as unknown as Comp;
+      comp.jogadoresSelecionados.set([20]);
+
+      setSignalInput(component, 'jogadoresComAcesso', [jogadorAcesso1]);
+      fixture.detectChanges();
+
+      expect([...comp.jogadoresSelecionados()].sort()).toEqual([10, 20]);
+      expect(comp.houveAlteracao()).toBe(true);
+    });
+  });
+
+  describe('envio dos acessos (J03)', () => {
+    type Comp = { jogadoresSelecionados: { set: (v: number[]) => void }; salvar: () => void };
+
+    it('manda a lista inteira num pedido só', async () => {
+      const { component, visibilidadeApi } = await renderComponent({ jogadoresComAcesso: [jogadorAcesso1] });
+      const comp = component as unknown as Comp;
+
+      comp.jogadoresSelecionados.set([20]);
+      comp.salvar();
+
+      expect(visibilidadeApi.atualizarVisibilidade).toHaveBeenCalledTimes(1);
+      expect(visibilidadeApi.atualizarVisibilidade).toHaveBeenCalledWith(3, {
+        jogadoresIds: [20],
+        substituir: true,
+      });
+      expect(visibilidadeApi.revogarAcesso).not.toHaveBeenCalled();
+    });
+
+    it('não manda quem deixou de participar do jogo', async () => {
+      const saiu: JogadorAcessoItem = { jogadorId: 99, jogadorNome: 'Caio', nomePersonagem: '' };
+      const { component, visibilidadeApi } = await renderComponent({ jogadoresComAcesso: [saiu] });
+      const comp = component as unknown as Comp;
+
+      comp.jogadoresSelecionados.set([99, 10]);
+      comp.salvar();
+
+      expect(visibilidadeApi.atualizarVisibilidade).toHaveBeenCalledWith(3, {
+        jogadoresIds: [10],
+        substituir: true,
+      });
+    });
+  });
+
+  describe('jogo sem jogadores aprovados', () => {
+    it('explica o que falta e leva à tela do jogo', async () => {
+      const { fixture } = await renderComponent({ participantes: [] });
+
+      expect(screen.getByText(/Nenhum jogador aprovado neste jogo/i)).toBeTruthy();
+      const link = fixture.nativeElement.querySelector('a[href="/mestre/jogos/5"]');
+      expect(link).not.toBeNull();
     });
   });
 });

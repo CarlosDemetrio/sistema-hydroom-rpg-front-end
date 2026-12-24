@@ -26,6 +26,8 @@ export interface NpcCreateDto {
   generoId?: number | null;
   indoleId?: number | null;
   presencaId?: number | null;
+  descricao?: string;
+  visivelGlobalmente?: boolean;
 }
 
 /**

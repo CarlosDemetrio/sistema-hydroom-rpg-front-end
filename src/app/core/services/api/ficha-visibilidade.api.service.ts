@@ -13,7 +13,7 @@ import { environment } from '@env/environment';
  *
  * Endpoints do backend:
  * - GET    /api/v1/fichas/{fichaId}/visibilidade              — listar configuração de visibilidade
- * - POST   /api/v1/fichas/{fichaId}/visibilidade              — conceder/revogar acesso individual
+ * - POST   /api/v1/fichas/{fichaId}/visibilidade              — definir quem tem acesso
  * - DELETE /api/v1/fichas/{fichaId}/visibilidade/{jogadorId}  — remover acesso individual
  * - PATCH  /api/v1/fichas/{fichaId}/visibilidade/global       — toggle visibilidade global
  */
@@ -32,7 +32,7 @@ export class FichaVisibilidadeApiService {
 
   /**
    * POST /api/v1/fichas/{fichaId}/visibilidade
-   * Concede ou revoga acesso de um jogador específico aos stats do NPC (MESTRE only).
+   * Define de uma vez quais jogadores veem os stats do NPC (MESTRE only).
    */
   atualizarVisibilidade(fichaId: number, dto: AtualizarVisibilidadeDto): Observable<FichaVisibilidadeResponse> {
     return this.http.post<FichaVisibilidadeResponse>(`${this.baseUrl}/${fichaId}/visibilidade`, dto);

@@ -21,6 +21,8 @@ import {
  * State interface for all configuration entities
  */
 interface ConfigState {
+  /** Jogo ao qual as listas pertencem; preenchido pelo ConfigLoaderService. */
+  jogoId: number | null;
   atributos: AtributoConfig[];
   aptidoes: AptidaoConfig[];
   tiposAptidao: TipoAptidao[];
@@ -40,7 +42,11 @@ interface ConfigState {
   error: string | null;
 }
 
+/** Listas de regras de um jogo, sem o estado de carregamento. */
+export type RegrasDoJogo = Omit<ConfigState, 'jogoId' | 'loading' | 'error'>;
+
 const initialState: ConfigState = {
+  jogoId: null,
   atributos: [],
   aptidoes: [],
   tiposAptidao: [],
@@ -76,6 +82,18 @@ export const ConfigStore = signalStore(
 
     setError(error: string | null) {
       patchState(store, { error, loading: false });
+    },
+
+    /** Marca o início da carga; de outro jogo, as listas antigas são descartadas. */
+    iniciarRegras(jogoId: number) {
+      const outroJogo = store.jogoId() !== jogoId;
+      patchState(store, { ...(outroJogo ? initialState : {}), jogoId, loading: true, error: null });
+    },
+
+    /** Grava de uma vez o que chegou; lista ausente (falhou) fica como estava. */
+    aplicarRegras(regras: { [K in keyof RegrasDoJogo]?: RegrasDoJogo[K] }, error: string | null) {
+      const recebidas = Object.fromEntries(Object.entries(regras).filter(([, lista]) => lista !== undefined));
+      patchState(store, { ...recebidas, loading: false, error });
     },
 
     // Atributos
