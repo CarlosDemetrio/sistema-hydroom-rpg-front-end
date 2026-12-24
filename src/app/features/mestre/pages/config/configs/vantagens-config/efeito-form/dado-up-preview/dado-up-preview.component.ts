@@ -8,7 +8,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import { SliderModule } from 'primeng/slider';
 import { TagModule } from 'primeng/tag';
-import { TooltipModule } from 'primeng/tooltip';
 
 import { DadoProspeccaoConfig } from '@core/models/config.models';
 
@@ -31,7 +30,6 @@ import { DadoProspeccaoConfig } from '@core/models/config.models';
     FormsModule,
     SliderModule,
     TagModule,
-    TooltipModule,
   ],
   template: `
     <div class="flex flex-column gap-3">
@@ -59,8 +57,7 @@ import { DadoProspeccaoConfig } from '@core/models/config.models';
               [class.dado-ativo]="isDadoAtivo(i)"
               [class.dado-cap]="isDadoCap(i)"
               [style.min-width.rem]="4"
-              [pTooltip]="dado.nome"
-              tooltipPosition="top"
+              [attr.title]="dado.nome"
             >
               <span class="font-bold text-lg">d{{ dado.numeroFaces }}</span>
               <span class="text-xs text-color-secondary">Nível {{ i + 1 }}</span>
@@ -96,24 +93,24 @@ import { DadoProspeccaoConfig } from '@core/models/config.models';
   `,
   styles: [`
     .dado-item {
-      border-color: var(--surface-border);
-      background: var(--surface-50);
+      border-color: var(--app-surface-border);
+      background: transparent;
       transition: border-color 0.2s, background 0.2s;
     }
 
     .dado-ativo {
-      border-color: var(--primary-color) !important;
-      background: color-mix(in srgb, var(--primary-color) 10%, transparent) !important;
-      color: var(--primary-color);
+      border-color: var(--p-primary-color) !important;
+      background: color-mix(in srgb, var(--p-primary-color) 10%, transparent) !important;
+      color: var(--p-primary-color);
 
       span.font-bold {
-        color: var(--primary-color);
+        color: var(--p-primary-color);
       }
     }
 
     .dado-cap {
-      border-color: var(--orange-400) !important;
-      background: color-mix(in srgb, var(--orange-400) 10%, transparent) !important;
+      border-color: var(--p-orange-400) !important;
+      background: color-mix(in srgb, var(--p-orange-400) 10%, transparent) !important;
     }
   `],
 })

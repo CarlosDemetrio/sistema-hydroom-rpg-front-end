@@ -616,18 +616,41 @@ describe('BaseConfigTableComponent — correções', () => {
       expect(ordem(el)).toEqual(['Constituição', 'Força', 'Destreza']);
     });
 
-    it('volta à ordem anterior quando o servidor recusa', async () => {
+    it('larga a ordem da tela quando o servidor recusa', async () => {
       const { el, fixture, mover } = await preparar();
       await mover('Força');
       await mover('Força');
 
-      TestBed.inject(MessageService).add({ severity: 'error', summary: 'Reordenação' });
+      TestBed.inject(ConfigLoadState).descartarOrdem();
       fixture.detectChanges();
       await fixture.whenStable();
 
-      // só a última tentativa é desfeita: a primeira já tinha sido salva
-      expect(ordem(el)).toEqual(['Destreza', 'Força', 'Constituição']);
+      expect(ordem(el)).toEqual(['Força', 'Destreza', 'Constituição']);
     });
+  });
+
+  it('lista filtrada pela tela e vazia não diz que nada foi cadastrado', async () => {
+    const { fixture, comp } = await renderTabela({ items: [] });
+    setSignalInput(comp, 'filtrado', true);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Ajuste ou limpe a busca e os filtros');
+    expect(fixture.nativeElement.textContent).not.toContain('Nenhum registro cadastrado');
+  });
+
+  it('falha só nos dados de apoio mantém a lista, com aviso e "Tentar novamente"', async () => {
+    const { fixture } = await renderTabela();
+    const repetir = vi.fn();
+    TestBed.inject(ConfigLoadState).falhou(repetir, 'apoio');
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.textContent).toContain('Força');
+    expect(el.textContent).toContain('Parte dos dados não carregou');
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent!.includes('Tentar novamente'))!
+      .click();
+    expect(repetir).toHaveBeenCalled();
   });
 
   it('o tamanho de página escolhido vale para o item criado e sobrevive à recarga', async () => {
