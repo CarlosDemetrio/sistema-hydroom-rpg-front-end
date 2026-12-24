@@ -3,7 +3,6 @@ import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angula
 import { RouterLink } from '@angular/router';
 import { tap } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
-import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -32,7 +31,6 @@ import {
   imports: [
     ReactiveFormsModule,
     RouterLink,
-    CardModule,
     ConfirmDialogModule,
     DialogModule,
     InputNumberModule,
@@ -47,16 +45,7 @@ import {
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
   template: `
-    <p-card class="card-rpg card-rpg--accented">
 
-      @if (hasGame()) {
-        <div class="flex align-items-center gap-2 mb-3 p-2 border-round surface-100">
-          <i class="pi pi-book text-primary text-sm"></i>
-          <span class="text-sm font-semibold text-primary">
-            Configurando: {{ currentGameName() }}
-          </span>
-        </div>
-      }
 
       @if (!hasGame()) {
         <p-message severity="warn" styleClass="mb-3 w-full">
@@ -90,7 +79,6 @@ import {
         (onSearch)="searchQuery.set($event)"
       />
 
-    </p-card>
 
     <!-- DIALOG -->
     <p-dialog
@@ -174,7 +162,7 @@ import {
       </form>
 
       <ng-template #footer>
-        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
+        <app-rodape-dialogo item="aptidão" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
           (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>

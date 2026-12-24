@@ -546,10 +546,10 @@ describe('HabilidadesConfigComponent', () => {
 
     afterEach(() => { document.body.innerHTML = ''; });
 
-    it('tem Salvar, Salvar e criar outro e Cancelar no rodapé', async () => {
+    it('tem Salvar, Criar e abrir outro e Cancelar no rodapé', async () => {
       await abrir();
       const rotulos = [...document.querySelectorAll('.p-dialog-footer button')].map((b) => b.textContent?.trim());
-      expect(rotulos).toEqual(['Cancelar', 'Salvar e criar outro', 'Salvar']);
+      expect(rotulos).toEqual(['Cancelar', 'Criar e abrir outro', expect.stringMatching(/^Criar /)]);
     });
 
     it('Enter no formulário salva', async () => {

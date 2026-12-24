@@ -1,7 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
-import { CardModule } from 'primeng/card';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -31,7 +30,6 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
   imports: [
     AjudaComponent,
     ReactiveFormsModule,
-    CardModule,
     CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
@@ -44,16 +42,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
   template: `
-    <p-card class="card-rpg card-rpg--accented">
 
-      @if (hasGame()) {
-        <div class="flex align-items-center gap-2 mb-3 p-2 border-round surface-100">
-          <i class="pi pi-book text-primary text-sm"></i>
-          <span class="text-sm font-semibold text-primary">
-            Configurando: {{ currentGameName() }}
-          </span>
-        </div>
-      }
 
       @if (!hasGame()) {
         <p-message severity="warn" styleClass="mb-3 w-full">
@@ -91,7 +80,6 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
         </ng-template>
       </app-base-config-table>
 
-    </p-card>
 
     <!-- DIALOG -->
     <p-dialog
@@ -137,7 +125,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
             }
           </div>
 
-          <div class="rpg-section-title">O que se ganha ao subir</div>
+          <div class="text-xl font-semibold">O que se ganha ao subir</div>
 
           <div class="flex flex-column gap-2">
             <div class="flex align-items-center gap-1">
@@ -197,7 +185,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
       </form>
 
       <ng-template #footer>
-        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
+        <app-rodape-dialogo item="nível" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
           (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>

@@ -540,10 +540,6 @@ export class FichaVantagensTabComponent {
     });
   }
 
-  /** Ainda chamado pelo ficha-detail, que o remove no FE-4A */
-  // eslint-disable-next-line @typescript-eslint/no-empty-function
-  resetarConcedendo(_fecharDialog: boolean): void {}
-
   protected carregar(): void {
     this.carregando.set(true);
     this.falhou.set(false);

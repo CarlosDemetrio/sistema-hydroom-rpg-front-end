@@ -77,13 +77,13 @@ describe.each([
     return { ...t, criar };
   };
 
-  it('"Salvar e criar outro" grava, limpa e sugere a ordem seguinte', async () => {
+  it('"Criar e abrir outro" grava, limpa e sugere a ordem seguinte', async () => {
     const t = await montar();
     t.service.loadItems.mockReturnValue(new Subject());
     await t.abrir();
     t.comp.form.patchValue({ nome: 'Novo' });
 
-    botao('Salvar e criar outro')!.click();
+    botao('Criar e abrir outro')!.click();
     await t.atualizar();
 
     expect(t.criar).toHaveBeenCalledTimes(1);

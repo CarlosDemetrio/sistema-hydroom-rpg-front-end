@@ -23,14 +23,16 @@ import { ButtonModule } from 'primeng/button';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
+import { Menu, MenuModule } from 'primeng/menu';
 import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TableModule } from 'primeng/table';
-import { TagModule } from 'primeng/tag';
+
 import { TooltipModule } from 'primeng/tooltip';
 
 import { ConfigLoadState } from './config-load-state.service';
-import { TABELA_EM_CARTOES } from '../../styles/tabela-em-cartoes.styles';
+import { MenuItem } from 'primeng/api';
+import { EmptyStateComponent } from '../empty-state.component';
 import { AjudaComponent } from '../../ajuda/ajuda.component';
 import { AjudaChave, AjudaValores } from '../../ajuda/ajuda.textos';
 import { AcaoBarra, BarraAcoesComponent } from '../barra-acoes/barra-acoes.component';
@@ -103,335 +105,261 @@ export interface ConfigTableColumn {
   imports: [
     AjudaComponent,
     BarraAcoesComponent,
+    EmptyStateComponent,
     FormsModule,
     ButtonModule,
     IconFieldModule,
     InputIconModule,
     InputTextModule,
+    MenuModule,
     MessageModule,
     NgTemplateOutlet,
     SkeletonModule,
     TableModule,
-    TagModule,
     TooltipModule,
   ],
-  // O template da tela só cobre algumas colunas: nas outras vale o conteúdo padrão
-  styles: [
-    `
-    :host ::ng-deep .linha-nova > td {
-      background: color-mix(in srgb, var(--p-primary-color) 12%, transparent);
-    }
-
+  // Só função e disposição: a aparência é a do PrimeNG
+  styles: `
+    /* O template da tela só cobre algumas colunas: nas outras vale o conteúdo padrão */
     .celula-custom:not(:empty) + .celula-padrao {
       display: none;
     }
 
-  `,
-    `
-    @media (max-width: 767px) {
-      td[data-label]::before {
-        /* "Descrição" não parte ao meio; rótulo longo quebra entre palavras */
-        flex-shrink: 0;
-        max-width: 50%;
-        overflow-wrap: normal;
-      }
-
-      /* Arrastar linha não funciona com o toque */
-      .coluna-arraste {
-        display: none !important;
-      }
+    /* Campo vazio não ocupa a linha de apoio */
+    .apoio-item.sem-valor:not(:has(.celula-custom:not(:empty))) {
+      display: none;
     }
   `,
-    TABELA_EM_CARTOES,
-  ],
   template: `
-    <!-- ================================================================
-         HEADER: título + botão Novo + busca
-    ================================================================ -->
-    <div
-      class="flex flex-column md:flex-row align-items-start md:align-items-center
-             justify-content-between gap-3 mb-4"
-    >
-      <!-- Título -->
-      <div class="flex flex-column gap-1">
-        <div class="flex align-items-center gap-1">
-          <h2 class="text-2xl font-bold m-0">
-            <i class="pi pi-cog text-primary mr-2"></i>
-            {{ titulo() }}
-          </h2>
-          @if (ajuda(); as chave) {
-            <app-ajuda [chave]="chave" [valores]="ajudaValores()" />
+    <div [style.max-width]="larguraMaxima()">
+      <header class="flex align-items-center gap-3 mb-3">
+        <div class="flex-1 min-w-0 flex flex-column gap-2">
+          <div class="flex align-items-center gap-2">
+            <h1 class="text-3xl md:text-4xl font-semibold m-0">{{ titulo() }}</h1>
+            @if (ajuda(); as chave) {
+              <app-ajuda [chave]="chave" [valores]="ajudaValores()" />
+            }
+          </div>
+          @if (subtitulo()) {
+            <p class="text-sm text-color-secondary m-0">{{ subtitulo() }}</p>
           }
         </div>
-        @if (subtitulo()) {
-          <p class="text-color-secondary text-sm m-0">{{ subtitulo() }}</p>
-        }
-      </div>
 
-      <!-- Controles direita: busca + botão novo -->
-      <div class="flex align-items-center gap-2 flex-wrap w-full md:w-auto">
-        <!-- Campo de busca -->
-        <p-icon-field iconPosition="left" class="flex-1 md:flex-none">
+        <!-- Botão Novo: no celular ele desce para a barra -->
+        @if (!tela.celular()) {
+          <p-button [label]="labelNovo()" icon="pi pi-plus" (onClick)="onCreate.emit()" />
+        }
+      </header>
+
+      @if (mostraBusca()) {
+        <p-icon-field iconPosition="left" class="block mb-3 w-full md:w-20rem">
           <p-inputicon class="pi pi-search" />
           <input
             pInputText
             type="text"
+            class="w-full"
+            [attr.aria-label]="'Buscar ' + titulo().toLowerCase()"
             [placeholder]="'Buscar ' + titulo().toLowerCase() + '...'"
             [(ngModel)]="searchTerm"
             (ngModelChange)="onSearchChange($event)"
-            class="w-full md:w-14rem"
           />
         </p-icon-field>
+      }
 
-        <!-- Botão Novo: no celular ele desce para a barra -->
-        @if (!tela.celular()) {
-          <p-button
-            [label]="labelNovo()"
-            icon="pi pi-plus"
-            (onClick)="onCreate.emit()"
+      <!-- Filtros próprios da tela, entre o título e a lista -->
+      <ng-content select="[filtros]" />
+
+      <!-- No computador o aviso está na alça de arraste, que o celular não tem -->
+      @if (canReorder() && searchTerm()) {
+        <p class="aviso-reordenar md:hidden text-color-secondary text-sm mt-0 mb-2" role="status">
+          Limpe a busca para reordenar
+        </p>
+      }
+
+      @if (carregando()) {
+        <div class="flex flex-column gap-3" aria-busy="true">
+          @for (row of skeletonRows(); track row) {
+            <p-skeleton height="4rem" />
+          }
+        </div>
+      }
+
+      <!-- ERRO DE CARGA: nunca se parece com lista vazia -->
+      @if (!carregando() && estadoCarga.erroItens()) {
+        <div role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-circle"
+            [message]="'Não foi possível carregar os dados de ' + titulo()"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            (action)="estadoCarga.tentarNovamente()"
           />
-        }
-      </div>
+        </div>
+      }
+
+      @if (!carregando() && !estadoCarga.erroItens() && estadoCarga.erroApoio()) {
+        <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mb-3">
+          <div class="flex flex-wrap align-items-center gap-3">
+            <span>Parte dos dados não carregou: os formulários podem ficar incompletos.</span>
+            <p-button
+              label="Tentar novamente"
+              icon="pi pi-refresh"
+              severity="secondary"
+              [outlined]="true"
+              (onClick)="estadoCarga.tentarNovamente()"
+            />
+          </div>
+        </p-message>
+      }
+
+      @if (!carregando() && !estadoCarga.erroItens()) {
+        <p-table
+          [value]="linhas()"
+          [rowHover]="true"
+          [paginator]="linhas().length > menorPagina()"
+          [rows]="linhasPorPagina()"
+          [first]="primeiraLinha()"
+          (onPage)="mudarPagina($event)"
+          [rowsPerPageOptions]="opcoesDeLinhas()"
+          [reorderableColumns]="false"
+          (onRowReorder)="handleRowReorder()"
+        >
+          <ng-template #header>
+            @if (!tela.celular() && linhas().length > 0) {
+              <tr>
+                @if (canReorder()) {
+                  <th style="width: 3rem"></th>
+                }
+                @for (col of colunas(); track col.field) {
+                  <th [style]="col.width ? 'width: ' + col.width : ''">{{ col.header }}</th>
+                }
+                <th class="text-right" style="width: 8rem">Ações</th>
+              </tr>
+            }
+          </ng-template>
+
+          <ng-template #body let-item let-index="rowIndex">
+            @if (tela.celular()) {
+              <tr [class.linha-nova]="item.id === idNovo()" [class.p-datatable-row-selected]="item.id === idNovo()">
+                <td>
+                  <div class="flex align-items-center gap-3" style="min-height: 48px">
+                    <div class="flex-1 min-w-0">
+                      @if (colunaTitulo(); as principal) {
+                        <span class="titulo-linha block text-xl font-semibold" style="overflow-wrap: anywhere">
+                          @if (principal.field !== 'nome') {
+                            {{ principal.header }}
+                          }
+                          <ng-container *ngTemplateOutlet="valor; context: { item: item, col: principal }" />
+                        </span>
+                      }
+                      <span class="apoio-linha flex flex-wrap column-gap-3 text-sm text-color-secondary" style="overflow-wrap: anywhere">
+                        @for (col of colunasDeApoio(); track col.field) {
+                          <span class="apoio-item" [class.sem-valor]="semValor(item, col.field)">
+                            @if (isBooleanField(col.field, item)) {
+                              {{ col.header }}
+                            } @else {
+                              @if (levaRotulo(col.field)) {
+                                {{ col.header }}
+                              }
+                              <ng-container *ngTemplateOutlet="valor; context: { item: item, col: col }" />
+                            }
+                          </span>
+                        }
+                      </span>
+                    </div>
+                    <p-button
+                      label="Ações"
+                      icon="pi pi-ellipsis-v"
+                      severity="secondary"
+                      [text]="true"
+                      [ariaLabel]="'Ações de ' + nomeDe(item)"
+                      (onClick)="abrirAcoes($event, item, index, menu)"
+                    />
+                  </div>
+                </td>
+              </tr>
+            } @else {
+              <tr [pReorderableRow]="index" [class.linha-nova]="item.id === idNovo()" [class.p-datatable-row-selected]="item.id === idNovo()">
+                @if (canReorder()) {
+                  <td class="coluna-arraste">
+                    @if (searchTerm()) {
+                      <span class="pi pi-bars text-color-secondary opacity-40" pTooltip="Limpe a busca para reordenar"></span>
+                    } @else {
+                      <span class="pi pi-bars" pReorderableRowHandle pTooltip="Arrastar para reordenar"></span>
+                    }
+                  </td>
+                }
+                @for (col of colunas(); track col.field) {
+                  <td [attr.data-label]="col.header" [class]="col === colunaTitulo() ? 'titulo-linha text-xl font-semibold' : ''">
+                    <ng-container *ngTemplateOutlet="valor; context: { item: item, col: col }" />
+                  </td>
+                }
+                <td class="text-right">
+                  <p-button
+                    label="Ações"
+                    icon="pi pi-ellipsis-v"
+                    severity="secondary"
+                    [text]="true"
+                    [ariaLabel]="'Ações de ' + nomeDe(item)"
+                    (onClick)="abrirAcoes($event, item, index, menu)"
+                  />
+                </td>
+              </tr>
+            }
+          </ng-template>
+
+          <ng-template #emptymessage>
+            <tr>
+              <td [attr.colspan]="emptyColspan()" class="p-0">
+                @if (searchTerm()) {
+                  <app-empty-state
+                    icon="pi pi-search"
+                    [message]="'Nenhum registro em ' + titulo() + ' com “' + searchTerm() + '”'"
+                    [description]="filtrado() ? 'Ajuste ou limpe a busca e os filtros para ver os registros.' : ''"
+                    actionLabel="Limpar busca"
+                    (action)="limparBusca()"
+                  />
+                } @else if (filtrado()) {
+                  <app-empty-state
+                    icon="pi pi-search"
+                    message="Nenhum resultado para os filtros"
+                    description="Ajuste ou limpe a busca e os filtros para ver os registros."
+                  />
+                } @else {
+                  <app-empty-state
+                    [message]="'Nenhum registro cadastrado em ' + titulo()"
+                    [description]="subtitulo()"
+                    [actionLabel]="tela.celular() ? '' : labelNovo()"
+                    (action)="onCreate.emit()"
+                  />
+                }
+              </td>
+            </tr>
+          </ng-template>
+        </p-table>
+      }
+
+      <p-menu #menu [popup]="true" appendTo="body" [model]="acoes()" />
     </div>
 
-    <!-- Filtros próprios da tela, entre o título e a lista -->
-    <ng-content select="[filtros]" />
-
-    <!-- No computador o aviso está na alça de arraste, que o celular não tem -->
-    @if (canReorder() && searchTerm()) {
-      <p class="aviso-reordenar md:hidden text-color-secondary text-sm mt-0 mb-2" role="status">
-        Limpe a busca para reordenar
-      </p>
-    }
-
-    <!-- ================================================================
-         SKELETON — exibido enquanto loading = true
-    ================================================================ -->
-    @if (carregando()) {
-      <div class="flex flex-column gap-2">
-        <!-- Cabeçalho fake -->
-        <div class="flex gap-3 px-3 py-2">
-          @for (col of columns(); track col.field) {
-            <p-skeleton height="1.5rem" [style]="{ flex: '1' }" />
+    <ng-template #valor let-item="item" let-col="col">
+      @if (customCell(); as celula) {
+        <span class="celula-custom"><ng-container
+          *ngTemplateOutlet="celula; context: { $implicit: item, col: col }"
+        /></span>
+      }
+      <span class="celula-padrao">
+        @if (isBooleanField(col.field, item)) {
+          @if (item[col.field]) {
+            <span>Sim</span>
+          } @else {
+            <span class="text-color-secondary">—</span>
           }
-          <p-skeleton height="1.5rem" width="6rem" />
-        </div>
-        <!-- Linhas fake -->
-        @for (row of skeletonRows(); track row) {
-          <div class="flex gap-3 px-3 py-2 border-round surface-100">
-            @for (col of columns(); track col.field) {
-              <p-skeleton height="1.25rem" [style]="{ flex: '1' }" />
-            }
-            <p-skeleton height="1.25rem" width="6rem" />
-          </div>
+        } @else {
+          <span>{{ item[col.field] ?? '—' }}</span>
         }
-      </div>
-    }
-
-    <!-- ERRO DE CARGA: nunca se parece com lista vazia -->
-    @if (!carregando() && estadoCarga.erroItens()) {
-      <p-message severity="error">
-        <div class="flex flex-wrap align-items-center gap-3">
-          <span>Não foi possível carregar os dados de {{ titulo() }}.</span>
-          <p-button
-            label="Tentar novamente"
-            icon="pi pi-refresh"
-            size="small"
-            severity="secondary"
-            [outlined]="true"
-            (onClick)="estadoCarga.tentarNovamente()"
-          />
-        </div>
-      </p-message>
-    }
-
-    @if (!carregando() && !estadoCarga.erroItens() && estadoCarga.erroApoio()) {
-      <p-message severity="warn" styleClass="mb-3">
-        <div class="flex flex-wrap align-items-center gap-3">
-          <span>Parte dos dados não carregou: os formulários podem ficar incompletos.</span>
-          <p-button
-            label="Tentar novamente"
-            icon="pi pi-refresh"
-            size="small"
-            severity="secondary"
-            [outlined]="true"
-            (onClick)="estadoCarga.tentarNovamente()"
-          />
-        </div>
-      </p-message>
-    }
-
-    <!-- ================================================================
-         TABELA — exibida quando loading = false
-    ================================================================ -->
-    @if (!carregando() && !estadoCarga.erroItens()) {
-      <p-table
-        [value]="linhas()"
-        [rowHover]="true"
-        [paginator]="linhas().length > menorPagina()"
-        [rows]="linhasPorPagina()"
-        [first]="primeiraLinha()"
-        (onPage)="mudarPagina($event)"
-        [rowsPerPageOptions]="opcoesDeLinhas()"
-        [reorderableColumns]="false"
-        (onRowReorder)="handleRowReorder()"
-        class="rpg-table"
-        [scrollable]="true"
-      >
-        <!-- ---- CABEÇALHO ---- -->
-        <ng-template #header>
-          <tr>
-            <!-- Coluna drag handle (quando reordenável) -->
-            @if (canReorder()) {
-              <th style="width: 3rem"></th>
-            }
-
-            <!-- Colunas dinâmicas -->
-            @for (col of columns(); track col.field) {
-              <th [style]="col.width ? 'width: ' + col.width : ''">
-                {{ col.header }}
-              </th>
-            }
-
-            <!-- Coluna de ações (fixa) -->
-            <th class="text-center" style="width: 8rem">Ações</th>
-          </tr>
-        </ng-template>
-
-        <!-- ---- CORPO ---- -->
-        <ng-template #body let-item let-index="rowIndex">
-          <tr [pReorderableRow]="index" [class.linha-nova]="item.id === idNovo()">
-
-            <!-- Drag handle -->
-            @if (canReorder()) {
-              <td class="coluna-arraste">
-                @if (searchTerm()) {
-                  <span
-                    class="pi pi-bars text-color-secondary opacity-40"
-                    pTooltip="Limpe a busca para reordenar"
-                  ></span>
-                } @else {
-                  <span
-                    class="pi pi-bars rpg-drag-handle"
-                    pReorderableRowHandle
-                    pTooltip="Arrastar para reordenar"
-                  ></span>
-                }
-              </td>
-            }
-
-            <!-- Colunas dinâmicas -->
-            @for (col of columns(); track col.field) {
-              <td [attr.data-label]="col.header">
-                @if (customCell(); as celula) {
-                  <span class="celula-custom"><ng-container
-                    *ngTemplateOutlet="celula; context: { $implicit: item, col: col }"
-                  /></span>
-                }
-                <span class="celula-padrao">
-                <!-- Detecta se é campo de sigla/abreviação para estilizar como badge -->
-                @if (isAbreviacaoField(col.field)) {
-                  <span class="badge-atributo">{{ item[col.field] ?? '—' }}</span>
-                } @else if (isBooleanField(col.field, item)) {
-                  @if (item[col.field]) {
-                    <p-tag severity="warn" value="Sim" icon="pi pi-check" />
-                  } @else {
-                    <span class="text-color-secondary">—</span>
-                  }
-                } @else if (isNumericField(col.field, item)) {
-                  <span class="valor-numerico--sm">{{ item[col.field] ?? '—' }}</span>
-                } @else {
-                  <span>{{ item[col.field] ?? '—' }}</span>
-                }
-                </span>
-              </td>
-            }
-
-            <!-- Ações -->
-            <td class="text-center">
-              <div class="flex gap-1 justify-content-center">
-                <!-- No toque, subir e descer substituem o arraste -->
-                @if (canReorder() && !searchTerm()) {
-                  <p-button
-                    class="md:hidden"
-                    icon="pi pi-arrow-up"
-                    [rounded]="true"
-                    [text]="true"
-                    severity="secondary"
-                    [ariaLabel]="'Subir ' + (item.nome ?? 'registro')"
-                    [disabled]="index === 0"
-                    (onClick)="mover(index, -1)"
-                  />
-                  <p-button
-                    class="md:hidden"
-                    icon="pi pi-arrow-down"
-                    [rounded]="true"
-                    [text]="true"
-                    severity="secondary"
-                    [ariaLabel]="'Descer ' + (item.nome ?? 'registro')"
-                    [disabled]="index === linhas().length - 1"
-                    (onClick)="mover(index, 1)"
-                  />
-                }
-                <p-button
-                  icon="pi pi-pencil"
-                  [ariaLabel]="'Editar ' + (item.nome ?? 'registro')"
-                  [rounded]="true"
-                  [text]="true"
-                  severity="secondary"
-                  (onClick)="onEdit.emit(item)"
-                  pTooltip="Editar"
-                  tooltipPosition="top"
-                />
-                <p-button
-                  icon="pi pi-trash"
-                  [ariaLabel]="'Excluir ' + (item.nome ?? 'registro')"
-                  [rounded]="true"
-                  [text]="true"
-                  severity="danger"
-                  (onClick)="onDelete.emit(item)"
-                  pTooltip="Excluir"
-                  tooltipPosition="top"
-                />
-              </div>
-            </td>
-          </tr>
-        </ng-template>
-
-        <!-- ---- ESTADO VAZIO ---- -->
-        <ng-template #emptymessage>
-          <tr>
-            <td [attr.colspan]="emptyColspan()" class="p-0">
-              <div class="rpg-empty-state">
-                <i class="pi pi-inbox rpg-empty-state__icon"></i>
-                @if (searchTerm() || filtrado()) {
-                  <p class="rpg-empty-state__title">Nenhum resultado para a busca</p>
-                  <p class="rpg-empty-state__subtitle">
-                    Ajuste ou limpe a busca{{ filtrado() ? ' e os filtros' : '' }} para ver os registros.
-                  </p>
-                } @else {
-                  <p class="rpg-empty-state__title">Nenhum registro cadastrado em {{ titulo() }}</p>
-                  @if (subtitulo()) {
-                    <p class="rpg-empty-state__subtitle">{{ subtitulo() }}</p>
-                  }
-                  <p class="rpg-empty-state__subtitle">
-                    Clique em "{{ labelNovo() }}" para criar o primeiro registro.
-                  </p>
-                }
-                @if (!tela.celular()) {
-                  <p-button
-                    [label]="labelNovo()"
-                    icon="pi pi-plus"
-                    size="small"
-                    (onClick)="onCreate.emit()"
-                  />
-                }
-              </div>
-            </td>
-          </tr>
-        </ng-template>
-      </p-table>
-    }
+      </span>
+    </ng-template>
 
     @if (temBarra()) {
       <app-barra-acoes [principal]="acaoNovo()" />
@@ -600,13 +528,66 @@ export class BaseConfigTableComponent {
     [...new Set([5, 10, 25, 50, this.rowsPerPage()])].sort((a, b) => a - b),
   );
 
-  /** Linha de skeleton: array fixo de 8 elementos para @for */
-  protected skeletonRows = computed(() => Array.from({ length: 8 }, (_, i) => i));
+  protected skeletonRows = computed(() => [0, 1, 2]);
+
+  /** A ordem é a posição na lista, não um texto */
+  protected colunas = computed(() => this.columns().filter((c) => c.field !== 'ordemExibicao'));
+  protected colunaTitulo = computed(
+    () => this.colunas().find((c) => c.field === 'nome') ?? this.colunas()[0],
+  );
+  protected colunasDeApoio = computed(() => this.colunas().filter((c) => c !== this.colunaTitulo()));
+
+  /** Com poucas colunas, a tela não se estica e deixa um vazio no meio */
+  protected larguraMaxima = computed(() => (this.colunas().length <= 2 ? '720px' : '1280px'));
+
+  protected mostraBusca = computed(
+    () => this.items().length > 8 || this.searchTerm() !== '' || this.filtrado(),
+  );
 
   /** Colspan da mensagem de vazio (colunas + ações + handle opcional) */
-  protected emptyColspan = computed(
-    () => this.columns().length + 1 + (this.canReorder() ? 1 : 0),
+  protected emptyColspan = computed(() =>
+    this.tela.celular() ? 1 : this.colunas().length + 1 + (this.canReorder() ? 1 : 0),
   );
+
+  protected acoes = signal<MenuItem[]>([]);
+
+  protected nomeDe(item: any): string {
+    if (item.nome) return item.nome;
+    const coluna = this.colunaTitulo();
+    return coluna && item[coluna.field] != null ? `${coluna.header} ${item[coluna.field]}` : 'registro';
+  }
+
+  protected semValor(item: any, campo: string): boolean {
+    const valor = item[campo];
+    return valor === null || valor === undefined || valor === '' || valor === false;
+  }
+
+  protected abrirAcoes(evento: Event, item: any, indice: number, menu: Menu): void {
+    const mover: MenuItem[] =
+      this.canReorder() && !this.searchTerm()
+        ? [
+            { label: 'Subir', icon: 'pi pi-arrow-up', disabled: indice === 0, command: () => this.mover(indice, -1) },
+            {
+              label: 'Descer',
+              icon: 'pi pi-arrow-down',
+              disabled: indice === this.linhas().length - 1,
+              command: () => this.mover(indice, 1),
+            },
+          ]
+        : [];
+    this.acoes.set([
+      { label: 'Editar', icon: 'pi pi-pencil', command: () => this.onEdit.emit(item) },
+      ...mover,
+      { separator: true },
+      { label: 'Excluir', icon: 'pi pi-trash', command: () => this.onDelete.emit(item) },
+    ]);
+    menu.toggle(evento);
+  }
+
+  protected limparBusca(): void {
+    this.searchTerm.set('');
+    this.onSearchChange('');
+  }
 
   // ----------------------------------------------------------------
   // Handlers
@@ -648,12 +629,7 @@ export class BaseConfigTableComponent {
   // Helpers para renderização condicional de colunas
   // ----------------------------------------------------------------
 
-  /** Campos que devem ser renderizados como badge de atributo */
-  protected isAbreviacaoField(field: string): boolean {
-    return ['abreviacao', 'sigla', 'codigo'].includes(field);
-  }
-
-  /** Campos que devem ser renderizados como valor booleano com p-tag */
+  /** Campos que devem ser renderizados como valor booleano ("Sim") */
   protected isBooleanField(field: string, item: any): boolean {
     const booleanFields = [
       'permitirRenascimento',
@@ -665,22 +641,8 @@ export class BaseConfigTableComponent {
     return booleanFields.includes(field) && typeof item?.[field] === 'boolean';
   }
 
-  /** Campos que devem ser renderizados como valor numérico */
-  protected isNumericField(field: string, item: any): boolean {
-    const numericFields = [
-      'ordemExibicao',
-      'nivel',
-      'valorMinimo',
-      'valorMaximo',
-      'nivelMaximo',
-      'numeroFaces',
-      'porcentagemVida',
-      'xpNecessaria',
-      'pontosAtributo',
-      'pontosAptidao',
-      'limitadorAtributo',
-      'pontosGanhos',
-    ];
-    return numericFields.includes(field) && typeof item?.[field] === 'number';
+  /** Na linha do celular não há cabeçalho: todo dado diz o nome, menos o que se explica sozinho */
+  protected levaRotulo(field: string): boolean {
+    return !['sigla', 'abreviacao', 'codigo', 'resumo'].includes(field);
   }
 }

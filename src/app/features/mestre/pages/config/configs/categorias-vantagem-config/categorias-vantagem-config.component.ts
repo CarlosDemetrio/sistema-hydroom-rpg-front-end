@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
-import { CardModule } from 'primeng/card';
 import { ColorPickerModule } from 'primeng/colorpicker';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -30,7 +29,6 @@ const COR_PADRAO = '#6c757d';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
-    CardModule,
     ColorPickerModule,
     ConfirmDialogModule,
     DialogModule,
@@ -50,7 +48,6 @@ const COR_PADRAO = '#6c757d';
     }
   `],
   template: `
-    <p-card class="card-rpg card-rpg--accented">
       @if (!hasGame()) {
         <p-message severity="warn" styleClass="mb-3 w-full">
           Selecione um jogo no cabeçalho para gerenciar Categorias de Vantagem.
@@ -79,7 +76,6 @@ const COR_PADRAO = '#6c757d';
           }
         </ng-template>
       </app-base-config-table>
-    </p-card>
 
     <p-dialog
       [visible]="drawerVisible()"
@@ -134,7 +130,7 @@ const COR_PADRAO = '#6c757d';
         </div>
       </form>
       <ng-template #footer>
-        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
+        <app-rodape-dialogo item="categoria" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
           (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>

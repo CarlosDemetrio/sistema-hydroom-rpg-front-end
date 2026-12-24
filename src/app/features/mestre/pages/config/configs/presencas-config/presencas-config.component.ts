@@ -1,6 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
-import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
@@ -24,7 +23,6 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
   standalone: true,
   imports: [
     ReactiveFormsModule,
-    CardModule,
     ConfirmDialogModule,
     DialogModule,
     InputTextModule,
@@ -37,7 +35,6 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
   template: `
-    <p-card class="card-rpg card-rpg--accented">
       @if (!hasGame()) {
         <p-message severity="warn" styleClass="mb-3 w-full">
           Selecione um jogo no cabeçalho para gerenciar Presenças.
@@ -59,7 +56,6 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
         (onReorder)="handleReorder($event)"
         (onSearch)="searchQuery.set($event)"
       />
-    </p-card>
 
     <p-dialog
       [visible]="drawerVisible()"
@@ -93,7 +89,7 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
         </div>
       </form>
       <ng-template #footer>
-        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
+        <app-rodape-dialogo item="presença" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
           (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>

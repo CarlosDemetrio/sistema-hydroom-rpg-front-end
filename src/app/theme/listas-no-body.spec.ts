@@ -9,6 +9,7 @@ import { PrimeNG } from 'primeng/config';
 import { SelectModule } from 'primeng/select';
 import { vi } from 'vitest';
 import { appConfig } from '../app.config';
+import { ServidorService } from '../core/services/servidor.service';
 
 @Component({
   imports: [CardModule, SelectModule],
@@ -25,7 +26,9 @@ describe('Listas suspensas', () => {
   });
 
   it('dentro de um cartão, a lista abre no body', async () => {
-    const { fixture, container } = await render(CartaoComSeletor, { providers: appConfig.providers });
+    // a abertura do app lê o servidor: sem o dublê, o pedido pendente segura o whenStable
+    const providers = [...appConfig.providers, { provide: ServidorService, useValue: { iniciar: vi.fn() } }];
+    const { fixture, container } = await render(CartaoComSeletor, { providers });
     container.querySelector<HTMLElement>('.p-select')!.click();
     fixture.detectChanges();
     await fixture.whenStable();
