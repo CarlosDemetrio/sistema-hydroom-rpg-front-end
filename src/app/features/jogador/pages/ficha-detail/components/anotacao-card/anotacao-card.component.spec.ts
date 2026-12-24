@@ -1,260 +1,97 @@
-import { render, screen, fireEvent } from '@testing-library/angular';
+import { TestBed } from '@angular/core/testing';
 import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { vi, describe, it, expect } from 'vitest';
 import { AnotacaoCardComponent } from './anotacao-card.component';
 import { Anotacao } from '@models/anotacao.model';
 
-// ============================================================
-// Helper JIT: atribuir valor a input.required() signal
-// antes do primeiro detectChanges (evita NG0950 em JIT)
-// ============================================================
-function setSignalInput<T>(component: unknown, inputName: string, value: T): void {
-  const signalFn = (component as Record<string, unknown>)[inputName];
-  if (signalFn && (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol]) {
-    const node = (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol] as {
-      applyValueToInputSignal: (node: unknown, v: T) => void;
-    };
-    node.applyValueToInputSignal(node, value);
-  }
+function setSignalInput<T>(component: unknown, nome: string, valor: T): void {
+  const fn = (component as Record<string, unknown>)[nome] as Record<symbol, unknown>;
+  const node = fn[SIGNAL_SYM as symbol] as { applyValueToInputSignal: (n: unknown, v: T) => void };
+  node.applyValueToInputSignal(node, valor);
 }
 
-/**
- * Clica em um p-button pelo seu aria-label.
- * PrimeNG p-button renderiza um <button> interno — ao usar (onClick), o evento
- * é emitido pelo host component, mas o click precisa atingir o <button> nativo.
- */
-function clickPButton(nativeElement: HTMLElement, ariaLabel: string): void {
-  const inner = nativeElement.querySelector(
-    `p-button[aria-label="${ariaLabel}"] button`
-  ) as HTMLButtonElement | null;
-  if (inner) {
-    fireEvent.click(inner);
-  } else {
-    const host = nativeElement.querySelector(
-      `p-button[aria-label="${ariaLabel}"]`
-    ) as HTMLElement | null;
-    if (host) fireEvent.click(host);
-  }
-}
-
-// ============================================================
-// Mocks
-// ============================================================
-
-const anotacaoMock: Anotacao = {
-  id: 1,
+const nota: Anotacao = {
+  id: 7,
   fichaId: 10,
   autorId: 42,
-  autorNome: 'Gandalf',
-  titulo: 'Anotacao de teste',
-  conteudo: '<p><strong>Negrito</strong> e <em>italico</em></p>',
+  autorNome: 'Bruno',
+  titulo: 'Dívida com o ferreiro',
+  conteudo: '<p>Devo 30 moedas</p>',
   tipoAnotacao: 'JOGADOR',
-  visivelParaJogador: true,
-  visivelParaTodos: false,
-  pastaPaiId: null,
-  dataCriacao: '2026-01-01T00:00:00',
-  dataUltimaAtualizacao: '2026-01-01T00:00:00',
-};
-
-const anotacaoMestre: Anotacao = {
-  ...anotacaoMock,
-  id: 2,
-  tipoAnotacao: 'MESTRE',
   visivelParaJogador: false,
-  autorId: 99,
+  visivelParaTodos: true,
+  pastaPaiId: null,
+  dataCriacao: '2026-12-12T10:00:00',
+  dataUltimaAtualizacao: '2026-12-12T10:00:00',
 };
 
-// ============================================================
-// Helper de render — padrão JIT do projeto
-// ============================================================
-
-type RenderAnotacaoCardOpts = {
-  anotacao?: Anotacao;
-  podeDeletar?: boolean;
-  userRole?: 'MESTRE' | 'JOGADOR';
-  userId?: number;
-};
-
-async function renderAnotacaoCard(opts: RenderAnotacaoCardOpts = {}) {
-  const result = await render(AnotacaoCardComponent, {
-    detectChangesOnRender: false,
-  });
-
-  const component = result.fixture.componentInstance;
-  setSignalInput(component, 'anotacao', opts.anotacao ?? anotacaoMock);
-  setSignalInput(component, 'podeDeletar', opts.podeDeletar ?? false);
-  setSignalInput(component, 'userRole', opts.userRole ?? 'JOGADOR');
-  setSignalInput(component, 'userId', opts.userId ?? 42);
-
-  result.fixture.detectChanges();
-  return result;
+function montar(opcoes: { anotacao?: Partial<Anotacao>; userRole?: 'MESTRE' | 'JOGADOR'; userId?: number; podeDeletar?: boolean } = {}) {
+  const fixture = TestBed.createComponent(AnotacaoCardComponent);
+  const c = fixture.componentInstance;
+  setSignalInput(c, 'anotacao', { ...nota, ...opcoes.anotacao });
+  setSignalInput(c, 'userRole', opcoes.userRole ?? 'JOGADOR');
+  setSignalInput(c, 'userId', opcoes.userId ?? 42);
+  setSignalInput(c, 'podeDeletar', opcoes.podeDeletar ?? true);
+  fixture.detectChanges();
+  const el = fixture.nativeElement as HTMLElement;
+  return { fixture, c, el };
 }
 
-// ============================================================
-// Testes
-// ============================================================
-
 describe('AnotacaoCardComponent', () => {
+  it('mostra titulo, texto, autor e data', () => {
+    const { el } = montar();
 
-  describe('modo visualizacao', () => {
-    it('deve renderizar o titulo da anotacao', async () => {
-      await renderAnotacaoCard({ anotacao: anotacaoMock, userRole: 'JOGADOR', userId: 42 });
-
-      expect(screen.getByText('Anotacao de teste')).toBeTruthy();
-    });
-
-    it('deve exibir tag JOGADOR para anotacao do tipo JOGADOR', async () => {
-      await renderAnotacaoCard({ anotacao: anotacaoMock, userRole: 'JOGADOR', userId: 42 });
-
-      expect(screen.getByText('JOGADOR')).toBeTruthy();
-    });
-
-    it('deve exibir tag MESTRE para anotacao do tipo MESTRE', async () => {
-      await renderAnotacaoCard({ anotacao: anotacaoMestre, userRole: 'MESTRE', userId: 99 });
-
-      expect(screen.getByText('MESTRE')).toBeTruthy();
-    });
-
-    it('deve exibir botao Editar para MESTRE em qualquer anotacao', async () => {
-      await renderAnotacaoCard({ anotacao: anotacaoMock, userRole: 'MESTRE', userId: 99 });
-
-      expect(screen.getByLabelText('Editar anotacao Anotacao de teste')).toBeTruthy();
-    });
-
-    it('deve exibir botao Editar para JOGADOR que e autor da anotacao', async () => {
-      await renderAnotacaoCard({ anotacao: anotacaoMock, userRole: 'JOGADOR', userId: 42 });
-
-      expect(screen.getByLabelText('Editar anotacao Anotacao de teste')).toBeTruthy();
-    });
-
-    it('NAO deve exibir botao Editar para JOGADOR que NAO e autor', async () => {
-      await renderAnotacaoCard({ anotacao: anotacaoMock, userRole: 'JOGADOR', userId: 999 });
-
-      expect(screen.queryByLabelText('Editar anotacao Anotacao de teste')).toBeNull();
-    });
-
-    it('deve exibir botao Deletar quando podeDeletar=true', async () => {
-      await renderAnotacaoCard({ anotacao: anotacaoMock, podeDeletar: true, userRole: 'MESTRE', userId: 99 });
-
-      expect(screen.getByLabelText('Deletar anotacao Anotacao de teste')).toBeTruthy();
-    });
-
-    it('NAO deve exibir botao Deletar quando podeDeletar=false', async () => {
-      await renderAnotacaoCard({ anotacao: anotacaoMock, podeDeletar: false, userRole: 'JOGADOR', userId: 999 });
-
-      expect(screen.queryByLabelText('Deletar anotacao Anotacao de teste')).toBeNull();
-    });
-
-    it('deve emitir id da anotacao ao clicar em Deletar', async () => {
-      const deletarSpy = vi.fn();
-
-      const { fixture } = await renderAnotacaoCard({
-        anotacao: anotacaoMock,
-        podeDeletar: true,
-        userRole: 'MESTRE',
-        userId: 99,
-      });
-
-      fixture.componentInstance.deletar.subscribe(deletarSpy);
-
-      clickPButton(fixture.nativeElement, 'Deletar anotacao Anotacao de teste');
-      fixture.detectChanges();
-
-      expect(deletarSpy).toHaveBeenCalledWith(1);
-    });
-
-    it('deve emitir anotacao completa ao clicar em Editar (output abrirEdicao)', async () => {
-      const abrirEdicaoSpy = vi.fn();
-
-      const { fixture } = await renderAnotacaoCard({
-        anotacao: anotacaoMock,
-        userRole: 'MESTRE',
-        userId: 99,
-      });
-
-      fixture.componentInstance.abrirEdicao.subscribe(abrirEdicaoSpy);
-
-      clickPButton(fixture.nativeElement, 'Editar anotacao Anotacao de teste');
-      fixture.detectChanges();
-
-      expect(abrirEdicaoSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 1, titulo: 'Anotacao de teste' })
-      );
-    });
+    expect(el.querySelector('h3')!.textContent).toContain('Dívida com o ferreiro');
+    expect(el.textContent).toContain('Devo 30 moedas');
+    expect(el.textContent).toContain('Bruno');
+    expect(el.textContent).toContain('12/12');
   });
 
-  describe('badges e indicadores', () => {
-    it('deve exibir badge "Compartilhado" quando visivelParaTodos=true', async () => {
-      const anotacaoCompartilhada: Anotacao = {
-        ...anotacaoMock,
-        visivelParaTodos: true,
-      };
+  it('tocar na anotacao pede a leitura', () => {
+    const { c, el } = montar();
+    const abrir = vi.fn();
+    c.abrir.subscribe(abrir);
 
-      await renderAnotacaoCard({ anotacao: anotacaoCompartilhada, userRole: 'JOGADOR', userId: 42 });
+    el.querySelector<HTMLButtonElement>('button.anotacao-abrir')!.click();
 
-      expect(screen.getByText('Compartilhado')).toBeTruthy();
-    });
-
-    it('NAO deve exibir badge "Compartilhado" quando visivelParaTodos=false', async () => {
-      await renderAnotacaoCard({ anotacao: anotacaoMock, userRole: 'JOGADOR', userId: 42 });
-
-      expect(screen.queryByText('Compartilhado')).toBeNull();
-    });
-
-    it('deve exibir badge "Visivel ao jogador" para anotacao MESTRE com visivelParaJogador=true', async () => {
-      const anotacaoMestreVisivel: Anotacao = {
-        ...anotacaoMestre,
-        visivelParaJogador: true,
-      };
-
-      await renderAnotacaoCard({ anotacao: anotacaoMestreVisivel, userRole: 'MESTRE', userId: 99 });
-
-      expect(screen.getByText('Visivel ao jogador')).toBeTruthy();
-    });
-
-    it('NAO deve exibir badge "Visivel ao jogador" para anotacao do tipo JOGADOR', async () => {
-      await renderAnotacaoCard({ anotacao: anotacaoMock, userRole: 'JOGADOR', userId: 42 });
-
-      expect(screen.queryByText('Visivel ao jogador')).toBeNull();
-    });
+    expect(abrir).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
   });
 
-  describe('renderizacao de conteudo', () => {
-    it('deve renderizar conteudo via [innerHTML] no elemento com aria-label correto', async () => {
-      await renderAnotacaoCard({ anotacao: anotacaoMock, userRole: 'JOGADOR', userId: 42 });
+  it('o menu "Acoes" tem Editar e, por ultimo, Excluir', () => {
+    const { c } = montar();
+    const editar = vi.fn();
+    const excluir = vi.fn();
+    c.abrirEdicao.subscribe(editar);
+    c.deletar.subscribe(excluir);
 
-      // O componente usa [innerHTML] com MarkdownPipe
-      expect(screen.getByLabelText('Conteudo da anotacao')).toBeTruthy();
-    });
+    const itens = c['acoes']();
+    expect(itens.map((i) => (i.separator ? '-' : i.label))).toEqual(['Editar', '-', 'Excluir']);
+    itens[0].command!({} as never);
+    itens[2].command!({} as never);
 
-    it('deve exibir o nome do autor no rodape', async () => {
-      await renderAnotacaoCard({ anotacao: anotacaoMock, userRole: 'JOGADOR', userId: 42 });
-
-      expect(screen.getByText('Gandalf')).toBeTruthy();
-    });
+    expect(editar).toHaveBeenCalled();
+    expect(excluir).toHaveBeenCalledWith(7);
   });
 
-  describe('cardClass para anotacoes do mestre', () => {
-    it('deve aplicar classe anotacao-mestre-oculta para anotacao do Mestre nao visivel', async () => {
-      const { fixture } = await renderAnotacaoCard({
-        anotacao: anotacaoMestre, // tipoAnotacao: 'MESTRE', visivelParaJogador: false
-        userRole: 'MESTRE',
-        userId: 99,
-      });
+  it('sem permissao nao ha botao de acoes', () => {
+    const { el } = montar({ userId: 1, podeDeletar: false });
 
-      const cardEl = fixture.nativeElement.querySelector('p-card');
-      expect(cardEl?.className).toContain('anotacao-mestre-oculta');
-    });
+    expect(el.textContent).not.toContain('Ações');
+  });
 
-    it('NAO deve aplicar classe anotacao-mestre-oculta para anotacao do tipo JOGADOR', async () => {
-      const { fixture } = await renderAnotacaoCard({
-        anotacao: anotacaoMock,
-        userRole: 'JOGADOR',
-        userId: 42,
-      });
+  it('nao promete compartilhamento: visivelParaTodos nao aparece', () => {
+    const { el } = montar();
 
-      const cardEl = fixture.nativeElement.querySelector('p-card');
-      expect(cardEl?.className).not.toContain('anotacao-mestre-oculta');
-    });
+    expect(el.textContent).not.toMatch(/Compartilhad/);
+  });
+
+  it.each([
+    ['MESTRE', false, 'Só Mestre'],
+    ['MESTRE', true, 'Visível ao jogador'],
+    ['JOGADOR', true, 'Do Mestre'],
+  ] as const)('nota do Mestre vista por %s (visivel=%s) diz "%s"', (userRole, visivel, texto) => {
+    const { el } = montar({ userRole, anotacao: { tipoAnotacao: 'MESTRE', visivelParaJogador: visivel } });
+
+    expect(el.textContent).toContain(texto);
   });
 });
