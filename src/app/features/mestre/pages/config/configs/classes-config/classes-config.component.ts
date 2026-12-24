@@ -314,8 +314,6 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
                     <a routerLink="/mestre/config/vantagens" class="font-semibold">Cadastrar vantagens</a>
                   </span>
                 </p-message>
-              } @else if (todasVantagens().length === 0) {
-                <small class="text-color-secondary"></small>
               }
 
               <div class="grid m-0">
