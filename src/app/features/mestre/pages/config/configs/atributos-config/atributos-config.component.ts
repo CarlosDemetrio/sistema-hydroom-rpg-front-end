@@ -7,7 +7,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
-import { ButtonModule } from 'primeng/button';
+import { MessageModule } from 'primeng/message';
 import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -16,7 +16,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { TextareaModule } from 'primeng/textarea';
 import { TooltipModule } from 'primeng/tooltip';
 
-import { CampoOrdemComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
   BaseConfigTableComponent,
@@ -35,7 +35,6 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
-  erroDoCampo,
   emMaiusculas,
 } from '@shared/components/config-dialogo/formulario-config';
 
@@ -72,15 +71,16 @@ function resumoDoAtributo(a: AtributoConfig): string {
   imports: [
     AjudaComponent,
     ReactiveFormsModule,
-    ButtonModule,
     CardModule,
     ConfirmDialogModule,
     DialogModule,
     InputNumberModule,
     InputTextModule,
+    MessageModule,
     TextareaModule,
     TooltipModule,
     BaseConfigTableComponent,
+    RodapeDialogoComponent,
     CampoOrdemComponent,
     FormulaEditorComponent,
   ],
@@ -101,15 +101,9 @@ function resumoDoAtributo(a: AtributoConfig): string {
 
       <!-- Aviso sem jogo -->
       @if (!hasGame()) {
-        <div class="flex align-items-center gap-3 p-4 border-round surface-100 mb-4">
-          <i class="pi pi-exclamation-triangle text-2xl" style="color: var(--rpg-amber-400)"></i>
-          <div>
-            <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
-            <p class="text-sm text-color-secondary m-0">
-              Selecione um jogo no cabeçalho para gerenciar Atributos.
-            </p>
-          </div>
-        </div>
+        <p-message severity="warn" styleClass="mb-3 w-full">
+          Selecione um jogo no cabeçalho para gerenciar Atributos.
+        </p-message>
       }
 
       <!-- Tabela genérica -->
@@ -265,32 +259,8 @@ function resumoDoAtributo(a: AtributoConfig): string {
       </form>
 
       <ng-template #footer>
-        <div class="flex flex-column gap-2 w-full">
-          @if (erroFormula()) {
-            <small class="erro-campo">Corrija a fórmula do ímpeto para salvar.</small>
-          }
-          <div class="flex flex-column-reverse sm:flex-row justify-content-end gap-2">
-          <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button" (onClick)="closeDrawer()" />
-          @if (!editMode()) {
-            <p-button
-              label="Salvar e criar outro"
-              severity="secondary"
-              type="button"
-              [loading]="saving()"
-            [disabled]="!!erroFormula()"
-              (onClick)="salvarECriarOutro()"
-            />
-          }
-          <p-button
-            label="Salvar"
-            icon="pi pi-check"
-            type="button"
-            [loading]="saving()"
-            [disabled]="!!erroFormula()"
-            (onClick)="save()"
-          />
-          </div>
-        </div>
+        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
+          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>
 
@@ -308,8 +278,8 @@ export class AtributosConfigComponent extends ConfigSimplesBase<
   protected loading = signal(false);
   protected readonly estiloDialogo = DIALOGO_SIMPLES;
 
-  protected override bloqueado(): boolean {
-    return !!this.erroFormula();
+  protected override motivoDoBloqueio(): string | null {
+    return this.erroFormula() ? 'Corrija a fórmula do ímpeto para salvar.' : null;
   }
 
   protected erroFormula(): string | null {
@@ -393,21 +363,6 @@ export class AtributosConfigComponent extends ConfigSimplesBase<
     }
   }
 
-  protected erro(campo: string, nome: string): string | null {
-    return erroDoCampo(this.form.get(campo), nome);
-  }
-
-  override confirmDelete(id: number): void {
-    this.confirmationService.confirm({
-      message: 'Tem certeza que deseja excluir este Atributo? Esta ação não pode ser desfeita.',
-      header: 'Confirmar Exclusão',
-      icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Sim, excluir',
-      rejectLabel: 'Cancelar',
-      acceptButtonProps: { severity: 'danger' },
-      accept: () => this.delete(id),
-    });
-  }
 
   protected override pedidoDeOrdem(jogoId: number, pedido: ReordenarRequest) {
     return this.configApi.reordenarAtributos(jogoId, pedido);

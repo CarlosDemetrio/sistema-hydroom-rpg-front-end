@@ -5,26 +5,35 @@ import { FieldsetModule } from 'primeng/fieldset';
 import { InputNumberModule } from 'primeng/inputnumber';
 
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { ESTILOS_FORMULARIO } from './formulario-config';
 
 // @Input em vez de input(): o JIT dos testes não liga inputs de signal em componente filho
 
 /**
  * Botões do diálogo. No celular ficam em coluna (Salvar primeiro); no
- * computador, em linha, com Salvar na direita.
+ * computador, compactos à direita. `bloqueio` diz por que não dá para salvar.
  */
 @Component({
   selector: 'app-rodape-dialogo',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ButtonModule],
+  styles: ESTILOS_FORMULARIO,
   template: `
-    <div class="flex flex-column sm:flex-row-reverse gap-2 w-full">
-      <p-button label="Salvar" icon="pi pi-check" styleClass="w-full" [loading]="salvando" (onClick)="salvar.emit()" />
-      @if (!editando) {
-        <p-button label="Salvar e criar outro" severity="secondary" styleClass="w-full"
-          [disabled]="salvando" (onClick)="criarOutro.emit()" />
+    <div class="flex flex-column gap-2 w-full">
+      @if (bloqueio) {
+        <small class="erro-campo" role="alert">{{ bloqueio }}</small>
       }
-      <p-button label="Cancelar" severity="secondary" [outlined]="true" styleClass="w-full" (onClick)="cancelar.emit()" />
+      <div class="flex flex-column-reverse sm:flex-row justify-content-end gap-2">
+        <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button" styleClass="w-full"
+          (onClick)="cancelar.emit()" />
+        @if (!editando) {
+          <p-button label="Salvar e criar outro" severity="secondary" type="button" styleClass="w-full"
+            [disabled]="salvando || !!bloqueio" (onClick)="criarOutro.emit()" />
+        }
+        <p-button label="Salvar" icon="pi pi-check" type="button" styleClass="w-full" [loading]="salvando"
+          [disabled]="!!bloqueio" (onClick)="salvar.emit()" />
+      </div>
     </div>
   `,
   host: { class: 'w-full' },
@@ -32,6 +41,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 export class RodapeDialogoComponent {
   @Input() editando = false;
   @Input() salvando = false;
+  @Input() bloqueio: string | null = null;
   @Output() salvar = new EventEmitter<void>();
   @Output() criarOutro = new EventEmitter<void>();
   @Output() cancelar = new EventEmitter<void>();

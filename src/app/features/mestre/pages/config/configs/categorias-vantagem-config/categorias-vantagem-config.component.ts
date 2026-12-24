@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
-import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { ColorPickerModule } from 'primeng/colorpicker';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -19,6 +18,7 @@ import {
 import { CategoriaVantagem } from '@core/models/config.models';
 import { CategoriaVantagemConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 
@@ -32,7 +32,6 @@ const COR_PADRAO = '#6c757d';
   imports: [
     ReactiveFormsModule,
     AjudaComponent,
-    ButtonModule,
     CardModule,
     ColorPickerModule,
     ConfirmDialogModule,
@@ -46,12 +45,12 @@ const COR_PADRAO = '#6c757d';
   ],
   providers: [ConfirmationService],
   // Alvo de toque do seletor de cor
-  styles: `
+  styles: [ESTILOS_FORMULARIO, `
     :host ::ng-deep .p-colorpicker-preview {
       width: 2.75rem;
       height: 2.75rem;
     }
-  `,
+  `],
   template: `
     <p-card class="card-rpg card-rpg--accented">
       @if (!hasGame()) {
@@ -95,14 +94,11 @@ const COR_PADRAO = '#6c757d';
       <form [formGroup]="form" (ngSubmit)="save()">
         <div class="flex flex-column gap-4">
           <div class="flex flex-column gap-2">
-            <label for="nome" class="font-semibold">Nome <span class="text-red-500">*</span></label>
+            <label for="nome" class="font-semibold">Nome <span class="obrigatorio">*</span></label>
             <input #primeiroCampo pInputText id="nome" formControlName="nome" placeholder="Ex: Combate"
               maxlength="100" autocomplete="off" />
-            @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
-              <small class="text-red-500">
-                @if (form.get('nome')?.errors?.['uniqueName']) { Este nome já está em uso. }
-                @else { Informe o nome. }
-              </small>
+            @if (erro('nome', 'o nome'); as mensagem) {
+              <small id="nome-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
@@ -116,7 +112,7 @@ const COR_PADRAO = '#6c757d';
                 autocapitalize="off" autocomplete="off" spellcheck="false" />
             </div>
             @if (form.get('cor')?.errors?.['pattern']) {
-              <small class="text-red-500">Use o formato #RRGGBB, como #FF5500.</small>
+              <small class="erro-campo">Use o formato #RRGGBB, como #FF5500.</small>
             }
             <div class="flex align-items-center gap-2">
               <span class="inline-block px-3 py-1 border-round text-sm font-semibold"
@@ -139,7 +135,7 @@ const COR_PADRAO = '#6c757d';
         </div>
       </form>
       <ng-template #footer>
-        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" (salvar)="save()"
+        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
           (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>
@@ -164,7 +160,6 @@ export class CategoriaVantagemConfigComponent extends ConfigSimplesBase<
   protected vantagensCount = signal(new Map<number, number>());
 
   readonly columns: ConfigTableColumn[] = [
-    { field: 'ordemExibicao', header: 'Ordem', width: '5rem' },
     { field: 'nome', header: 'Nome' },
     { field: 'quantidade', header: 'Vantagens' },
   ];

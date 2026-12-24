@@ -4,7 +4,6 @@ import { RouterLink } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 import { HttpContext } from '@angular/common/http';
 import { ConfirmationService } from 'primeng/api';
-import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -15,7 +14,7 @@ import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
 import { TooltipModule } from 'primeng/tooltip';
 
-import { CampoOrdemComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
   BaseConfigTableComponent,
@@ -34,7 +33,6 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
-  erroDoCampo,
   emMaiusculas,
 } from '@shared/components/config-dialogo/formulario-config';
 
@@ -56,7 +54,6 @@ import {
   imports: [
     AjudaComponent,
     ReactiveFormsModule,
-    ButtonModule,
     CardModule,
     ConfirmDialogModule,
     DialogModule,
@@ -65,6 +62,7 @@ import {
     TextareaModule,
     TooltipModule,
     BaseConfigTableComponent,
+    RodapeDialogoComponent,
     CampoOrdemComponent,
     FormulaEditorComponent,
     MessageModule,
@@ -86,15 +84,9 @@ import {
       }
 
       @if (!hasGame()) {
-        <div class="flex align-items-center gap-3 p-4 border-round surface-100 mb-4">
-          <i class="pi pi-exclamation-triangle text-2xl" style="color: var(--rpg-amber-400)"></i>
-          <div>
-            <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
-            <p class="text-sm text-color-secondary m-0">
-              Selecione um jogo no cabeçalho para gerenciar Bônus.
-            </p>
-          </div>
-        </div>
+        <p-message severity="warn" styleClass="mb-3 w-full">
+          Selecione um jogo no cabeçalho para gerenciar Bônus.
+        </p-message>
       }
 
       @if (atributosCarregados() && atributos().length === 0) {
@@ -225,32 +217,8 @@ import {
       </form>
 
       <ng-template #footer>
-        <div class="flex flex-column gap-2 w-full">
-          @if (erroFormula()) {
-            <small class="erro-campo">Corrija a fórmula para salvar.</small>
-          }
-          <div class="flex flex-column-reverse sm:flex-row justify-content-end gap-2">
-          <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button" (onClick)="closeDrawer()" />
-          @if (!editMode()) {
-            <p-button
-              label="Salvar e criar outro"
-              severity="secondary"
-              type="button"
-              [loading]="saving()"
-            [disabled]="!!erroFormula()"
-              (onClick)="salvarECriarOutro()"
-            />
-          }
-          <p-button
-            label="Salvar"
-            icon="pi pi-check"
-            type="button"
-            [loading]="saving()"
-            [disabled]="!!erroFormula()"
-            (onClick)="save()"
-          />
-          </div>
-        </div>
+        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
+          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>
 
@@ -294,8 +262,8 @@ export class BonusConfigComponent extends ConfigSimplesBase<
     return compilarFormula(formula, this.variaveis().map((v) => v.sigla)).erro ?? null;
   }
 
-  protected override bloqueado(): boolean {
-    return !!this.erroFormula();
+  protected override motivoDoBloqueio(): string | null {
+    return this.erroFormula() ? 'Corrija a fórmula para salvar.' : null;
   }
 
   /** BUG-008: o erro é tratado aqui, não pelo interceptor global */
@@ -364,21 +332,6 @@ export class BonusConfigComponent extends ConfigSimplesBase<
     return [Validators.minLength(3), Validators.maxLength(50), this.nomeUnico(item)];
   }
 
-  protected erro(campo: string, nome: string): string | null {
-    return erroDoCampo(this.form.get(campo), nome);
-  }
-
-  override confirmDelete(id: number): void {
-    this.confirmationService.confirm({
-      message: 'Tem certeza que deseja excluir este Bônus? Esta ação não pode ser desfeita.',
-      header: 'Confirmar Exclusão',
-      icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Sim, excluir',
-      rejectLabel: 'Cancelar',
-      acceptButtonProps: { severity: 'danger' },
-      accept: () => this.delete(id),
-    });
-  }
 
   protected override pedidoDeOrdem(jogoId: number, pedido: ReordenarRequest) {
     return this.configApi.reordenarBonus(jogoId, pedido);

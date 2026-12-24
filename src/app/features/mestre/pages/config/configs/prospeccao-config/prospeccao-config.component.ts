@@ -18,6 +18,7 @@ import {
 import { DadoProspeccaoConfig, ReordenarRequest } from '@core/models';
 import { ProspeccaoConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 
@@ -43,6 +44,7 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
     RodapeDialogoComponent,
   ],
   providers: [ConfirmationService],
+  styles: ESTILOS_FORMULARIO,
   template: `
     <p-card class="card-rpg card-rpg--accented">
       @if (!hasGame()) {
@@ -80,21 +82,17 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
       <form [formGroup]="form" (ngSubmit)="save()">
         <div class="flex flex-column gap-4">
           <div class="flex flex-column gap-2">
-            <label for="nome" class="font-semibold">Nome <span class="text-red-500">*</span></label>
+            <label for="nome" class="font-semibold">Nome <span class="obrigatorio">*</span></label>
             <input #primeiroCampo pInputText id="nome" formControlName="nome" placeholder="Ex: Prospecção d6"
               maxlength="20" autocomplete="off" />
-            @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
-              <small class="text-red-500">
-                @if (form.get('nome')?.errors?.['required']) { Informe o nome. }
-                @if (form.get('nome')?.errors?.['minlength']) { Use pelo menos 2 letras. }
-                @if (form.get('nome')?.errors?.['uniqueName']) { Este nome já está em uso. }
-              </small>
+            @if (erro('nome', 'o nome'); as mensagem) {
+              <small id="nome-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
           <div class="flex flex-column gap-2">
             <div class="flex align-items-center gap-1">
-              <label for="numeroFaces" class="font-semibold">Número de faces <span class="text-red-500">*</span></label>
+              <label for="numeroFaces" class="font-semibold">Número de faces <span class="obrigatorio">*</span></label>
               <app-ajuda chave="config.prospeccao.faces" />
             </div>
             <div class="flex flex-wrap gap-2" role="group" aria-label="Dados comuns">
@@ -105,8 +103,8 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
             </div>
             <p-input-number inputId="numeroFaces" formControlName="numeroFaces" [min]="1" [max]="100" inputmode="numeric"
               placeholder="De 1 a 100" />
-            @if (form.get('numeroFaces')?.invalid && form.get('numeroFaces')?.touched) {
-              <small class="text-red-500">Informe um número de 1 a 100.</small>
+            @if (erro('numeroFaces', 'o número de faces'); as mensagem) {
+              <small id="numeroFaces-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
@@ -122,7 +120,7 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
         </div>
       </form>
       <ng-template #footer>
-        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" (salvar)="save()"
+        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
           (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>
@@ -136,7 +134,6 @@ export class ProspeccaoConfigComponent extends ConfigSimplesBase<DadoProspeccaoC
   readonly dadosComuns = DADOS_COMUNS;
 
   readonly columns: ConfigTableColumn[] = [
-    { field: 'ordemExibicao', header: 'Ordem', width: '5rem' },
     { field: 'nome', header: 'Nome' },
     { field: 'dado', header: 'Dado', width: '6rem' },
   ];

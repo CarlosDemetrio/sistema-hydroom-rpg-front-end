@@ -177,10 +177,10 @@ describe('CategoriaVantagemConfigComponent', () => {
   // ----------------------------------------------------------
 
   describe('colunas da tabela', () => {
-    it('mostra nome, número de vantagens e ordem, sem descrição', async () => {
+    it('mostra nome e número de vantagens, sem ordem nem descrição', async () => {
       const { fixture } = await renderComponent();
       const campos = fixture.componentInstance.columns.map(c => c.field);
-      expect(campos).toEqual(['ordemExibicao', 'nome', 'quantidade']);
+      expect(campos).toEqual(['nome', 'quantidade']);
     });
 
     it('carrega as vantagens do jogo para contar as de cada categoria', async () => {

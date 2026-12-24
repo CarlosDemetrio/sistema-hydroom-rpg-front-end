@@ -48,6 +48,8 @@ export abstract class BaseConfigComponent<
 
   // Estado local
   items = signal<T[]>([]);
+  /** A lista do jogo atual já chegou: lista vazia é vazia mesmo */
+  protected listaCarregada = signal(false);
   dialogVisible = signal(false);
   editMode = signal(false);
   currentEditId = signal<number | null>(null);
@@ -136,6 +138,7 @@ export abstract class BaseConfigComponent<
         this.closeDialog();
         this.fecharGaveta();
         this.items.set([]);
+        this.listaCarregada.set(false);
         this.apoioAtual?.unsubscribe();
         this.limparDadosDeApoio();
         this.estadoCarga.limpar();
@@ -166,6 +169,7 @@ export abstract class BaseConfigComponent<
       .subscribe({
         next: (items) => {
           this.items.set(items);
+          this.listaCarregada.set(true);
           this.estadoCarga.terminou();
         },
         error: () => {

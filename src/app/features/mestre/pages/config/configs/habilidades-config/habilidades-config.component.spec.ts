@@ -526,7 +526,7 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      expect(comp.columns.map((c: { field: string }) => c.field)).toEqual(['ordemExibicao', 'nome', 'efeito']);
+      expect(comp.columns.map((c: { field: string }) => c.field)).toEqual(['nome', 'efeito']);
       expect(comp.linhas()[0].efeito).toBe('2D6+FOR de dano físico');
     });
   });

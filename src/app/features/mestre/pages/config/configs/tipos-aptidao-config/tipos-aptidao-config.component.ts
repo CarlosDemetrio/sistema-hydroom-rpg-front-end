@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { tap } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
-import { ButtonModule } from 'primeng/button';
+import { MessageModule } from 'primeng/message';
 import { CardModule } from 'primeng/card';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -11,7 +11,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { TextareaModule } from 'primeng/textarea';
 
-import { CampoOrdemComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
   BaseConfigTableComponent,
@@ -23,7 +23,6 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
-  erroDoCampo,
 } from '@shared/components/config-dialogo/formulario-config';
 
 @Component({
@@ -31,15 +30,16 @@ import {
   standalone: true,
   imports: [
     ReactiveFormsModule,
-    ButtonModule,
     CardModule,
     CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
     InputNumberModule,
     InputTextModule,
+    MessageModule,
     TextareaModule,
     BaseConfigTableComponent,
+    RodapeDialogoComponent,
     CampoOrdemComponent,
   ],
   providers: [ConfirmationService],
@@ -55,13 +55,9 @@ import {
       }
 
       @if (!hasGame()) {
-        <div class="flex align-items-center gap-3 p-4 border-round surface-100 mb-4">
-          <i class="pi pi-exclamation-triangle text-2xl" style="color: var(--rpg-amber-400)"></i>
-          <div>
-            <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
-            <p class="text-sm text-color-secondary m-0">Selecione um jogo para gerenciar Tipos de Aptidão.</p>
-          </div>
-        </div>
+        <p-message severity="warn" styleClass="mb-3 w-full">
+          Selecione um jogo no cabeçalho para gerenciar Tipos de Aptidão.
+        </p-message>
       }
 
       <app-base-config-table
@@ -119,27 +115,8 @@ import {
       </form>
 
       <ng-template #footer>
-        <div class="flex flex-column gap-2 w-full">
-          <div class="flex flex-column-reverse sm:flex-row justify-content-end gap-2">
-          <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button" (onClick)="closeDrawer()" />
-          @if (!editMode()) {
-            <p-button
-              label="Salvar e criar outro"
-              severity="secondary"
-              type="button"
-              [loading]="saving()"
-              (onClick)="salvarECriarOutro()"
-            />
-          }
-          <p-button
-            label="Salvar"
-            icon="pi pi-check"
-            type="button"
-            [loading]="saving()"
-            (onClick)="save()"
-          />
-          </div>
-        </div>
+        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
+          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>
 
@@ -204,27 +181,12 @@ export class TiposAptidaoConfigComponent extends ConfigSimplesBase<TipoAptidao, 
     return [Validators.minLength(2), Validators.maxLength(50), this.nomeUnico(item)];
   }
 
-  protected erro(campo: string, nome: string): string | null {
-    return erroDoCampo(this.form.get(campo), nome);
-  }
-
-  private avisoDeExclusao(id: number): string {
-    const total = this.porTipo()?.get(id);
-    const uso = total ? ` Ele agrupa ${this.quantidade(id)}.` : '';
+  protected override mensagemDeExclusao(item: TipoAptidao | undefined): string {
+    const total = item ? this.porTipo()?.get(item.id) : 0;
+    const uso = total ? ` Ele agrupa ${this.quantidade(item!.id)}.` : '';
     return `Excluir este Tipo de Aptidão?${uso} Só é possível excluir um tipo sem aptidões ligadas a ele.`;
   }
 
-  override confirmDelete(id: number): void {
-    this.confirmationService.confirm({
-      message: this.avisoDeExclusao(id),
-      header: 'Confirmar Exclusão',
-      icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Sim, excluir',
-      rejectLabel: 'Cancelar',
-      acceptButtonProps: { severity: 'danger' },
-      accept: () => this.delete(id),
-    });
-  }
 
   protected override pedidoDeOrdem(jogoId: number, pedido: ReordenarRequest) {
     return this.configApi.reordenarTiposAptidao(jogoId, pedido);

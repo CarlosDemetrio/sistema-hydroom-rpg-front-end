@@ -1,14 +1,14 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
-import { ButtonModule } from 'primeng/button';
+import { MessageModule } from 'primeng/message';
 import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 
-import { CampoOrdemComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
   BaseConfigTableComponent,
@@ -21,7 +21,6 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
-  erroDoCampo,
 } from '@shared/components/config-dialogo/formulario-config';
 
 /** Formata porcentagem como "75%" */
@@ -36,13 +35,14 @@ function formatPorcentagem(v: number | null): string {
   imports: [
     AjudaComponent,
     ReactiveFormsModule,
-    ButtonModule,
     CardModule,
     ConfirmDialogModule,
     DialogModule,
     InputNumberModule,
     InputTextModule,
+    MessageModule,
     BaseConfigTableComponent,
+    RodapeDialogoComponent,
     CampoOrdemComponent,
   ],
   providers: [ConfirmationService],
@@ -58,13 +58,9 @@ function formatPorcentagem(v: number | null): string {
       }
 
       @if (!hasGame()) {
-        <div class="flex align-items-center gap-3 p-4 border-round surface-100 mb-4">
-          <i class="pi pi-exclamation-triangle text-2xl" style="color: var(--rpg-amber-400)"></i>
-          <div>
-            <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
-            <p class="text-sm text-color-secondary m-0">Selecione um jogo para gerenciar Membros do Corpo.</p>
-          </div>
-        </div>
+        <p-message severity="warn" styleClass="mb-3 w-full">
+          Selecione um jogo no cabeçalho para gerenciar Membros do Corpo.
+        </p-message>
       }
 
       <app-base-config-table
@@ -140,27 +136,8 @@ function formatPorcentagem(v: number | null): string {
       </form>
 
       <ng-template #footer>
-        <div class="flex flex-column gap-2 w-full">
-          <div class="flex flex-column-reverse sm:flex-row justify-content-end gap-2">
-          <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button" (onClick)="closeDrawer()" />
-          @if (!editMode()) {
-            <p-button
-              label="Salvar e criar outro"
-              severity="secondary"
-              type="button"
-              [loading]="saving()"
-              (onClick)="salvarECriarOutro()"
-            />
-          }
-          <p-button
-            label="Salvar"
-            icon="pi pi-check"
-            type="button"
-            [loading]="saving()"
-            (onClick)="save()"
-          />
-          </div>
-        </div>
+        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
+          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>
 
@@ -229,21 +206,6 @@ export class MembrosCorpoConfigComponent extends ConfigSimplesBase<MembroCorpoCo
     return { ...dados, porcentagemVida: (dados['porcentagemVida'] as number) / 100 };
   }
 
-  protected erro(campo: string, nome: string): string | null {
-    return erroDoCampo(this.form.get(campo), nome);
-  }
-
-  override confirmDelete(id: number): void {
-    this.confirmationService.confirm({
-      message: 'Tem certeza que deseja excluir este Membro do Corpo?',
-      header: 'Confirmar Exclusão',
-      icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Sim, excluir',
-      rejectLabel: 'Cancelar',
-      acceptButtonProps: { severity: 'danger' },
-      accept: () => this.delete(id),
-    });
-  }
 
   protected override pedidoDeOrdem(jogoId: number, pedido: ReordenarRequest) {
     return this.configApi.reordenarMembrosCorpo(jogoId, pedido);

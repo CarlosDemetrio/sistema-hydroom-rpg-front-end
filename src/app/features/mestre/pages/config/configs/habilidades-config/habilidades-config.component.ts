@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { HttpContext } from '@angular/common/http';
-import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -20,6 +19,7 @@ import { HabilidadeConfig } from '@core/models/habilidade-config.model';
 import { HabilidadeConfigService } from '@core/services/business/config/habilidade-config.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 
@@ -36,7 +36,6 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
   imports: [
     ReactiveFormsModule,
     AjudaComponent,
-    ButtonModule,
     CardModule,
     ConfirmDialogModule,
     DialogModule,
@@ -48,6 +47,7 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
     RodapeDialogoComponent,
   ],
   providers: [ConfirmationService],
+  styles: ESTILOS_FORMULARIO,
   template: `
     <p-card class="card-rpg card-rpg--accented">
       @if (!hasGame()) {
@@ -84,11 +84,11 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
       <form [formGroup]="form" (ngSubmit)="save()">
         <div class="flex flex-column gap-4">
           <div class="flex flex-column gap-2">
-            <label for="nome" class="font-semibold">Nome <span class="text-red-500">*</span></label>
+            <label for="nome" class="font-semibold">Nome <span class="obrigatorio">*</span></label>
             <input #primeiroCampo pInputText id="nome" formControlName="nome" placeholder="Ex: Golpe Brutal"
               maxlength="100" autocomplete="off" />
-            @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
-              <small class="text-red-500">Informe o nome.</small>
+            @if (erro('nome', 'o nome'); as mensagem) {
+              <small id="nome-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
@@ -115,7 +115,7 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
         }
       </form>
       <ng-template #footer>
-        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" (salvar)="save()"
+        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
           (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>
@@ -132,11 +132,11 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
 
   protected override readonly feminino = true;
   protected override readonly ordemMinima = 0;
+  protected override readonly ordemObrigatoria = true;
   protected readonly mensagemConflito = signal('');
   protected readonly erroConflito = computed(() => !!this.mensagemConflito());
 
   readonly columns: ConfigTableColumn[] = [
-    { field: 'ordemExibicao', header: 'Ordem', width: '5rem' },
     { field: 'nome', header: 'Nome' },
     { field: 'efeito', header: 'Dano ou efeito' },
   ];
@@ -215,10 +215,6 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
       return;
     }
     this.toastService.error(error?.message ?? 'Erro ao salvar habilidade', 'Erro');
-  }
-
-  protected override mensagemDeExclusao(): string {
-    return 'Tem certeza que deseja excluir esta Habilidade? Esta ação não pode ser desfeita.';
   }
 
   protected truncar(texto: string, limite: number): string {

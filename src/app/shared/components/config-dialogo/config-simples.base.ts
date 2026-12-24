@@ -11,6 +11,7 @@ import { BaseConfigService } from '@core/services/business/config/base-config.se
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
 import { markFormGroupTouched } from '@shared/utils/form-helpers';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
+import { erroDoCampo } from './formulario-config';
 
 type ItemDeConfig = JogoScopedConfig & { nome?: string; ordemExibicao?: number };
 type Ordem = { itemId: number; novaOrdem: number }[];
@@ -36,6 +37,8 @@ export abstract class ConfigSimplesBase<
   /** "Índole criada", "Gênero criado" */
   protected readonly feminino: boolean = false;
   protected readonly ordemMinima: number = 1;
+  /** O servidor recusa o registro sem ordem (habilidade) */
+  protected readonly ordemObrigatoria: boolean = false;
 
   get controleDaOrdem(): FormControl<number | null> {
     return this.form.get('ordemExibicao') as FormControl<number | null>;
@@ -69,7 +72,7 @@ export abstract class ConfigSimplesBase<
     super.openDialog(item);
     this.ordemOriginal = item?.ordemExibicao ?? null;
     if (!item && this.form.contains('ordemExibicao')) {
-      this.form.patchValue({ ordemExibicao: this.proximaOrdem() });
+      this.form.patchValue({ ordemExibicao: this.ordemSugerida() });
     }
 
     const nome = this.form.get('nome');
@@ -91,6 +94,11 @@ export abstract class ConfigSimplesBase<
     return uniqueNameValidator(this.items() as (T & { nome: string })[], item?.id ?? null);
   }
 
+  /** Sem a lista, a sugestão repetiria um número que já existe */
+  private ordemSugerida(): number | null {
+    return this.listaCarregada() || this.ordemObrigatoria ? this.proximaOrdem() : null;
+  }
+
   private proximaOrdem(): number {
     return Math.max(0, ...this.items().map((i) => i.ordemExibicao ?? 0)) + 1;
   }
@@ -107,7 +115,7 @@ export abstract class ConfigSimplesBase<
   protected montarDados(): Record<string, unknown> {
     const valor = this.form.value;
     if (!this.form.contains('ordemExibicao')) return { ...valor };
-    return { ...valor, ordemExibicao: valor.ordemExibicao ?? this.ordemOriginal ?? this.proximaOrdem() };
+    return { ...valor, ordemExibicao: valor.ordemExibicao ?? this.ordemOriginal ?? this.ordemSugerida() };
   }
 
   protected enviar(dados: Record<string, unknown>): Observable<T> {
@@ -116,9 +124,14 @@ export abstract class ConfigSimplesBase<
       : this.service.createItem(dados);
   }
 
-  /** Há algo no diálogo que impede gravar (fórmula inválida, falta um cadastro) */
-  protected bloqueado(): boolean {
-    return false;
+  /** O que impede gravar (fórmula inválida, falta um cadastro), em uma frase */
+  protected motivoDoBloqueio(): string | null {
+    return null;
+  }
+
+  /** Mensagem do campo depois de tocado; `nome` completa a frase ("o nome") */
+  protected erro(campo: string, nome: string): string | null {
+    return erroDoCampo(this.form.get(campo), nome);
   }
 
   /** O que "Salvar e criar outro" ainda preenche no diálogo novo */
@@ -135,7 +148,7 @@ export abstract class ConfigSimplesBase<
   }
 
   private gravar(criarOutro: boolean): void {
-    if (this.saving() || this.bloqueado()) return;
+    if (this.saving() || this.motivoDoBloqueio()) return;
     if (this.form.invalid) {
       markFormGroupTouched(this.form);
       this.toastService.warning('Preencha todos os campos obrigatórios', 'Atenção');
@@ -188,7 +201,7 @@ export abstract class ConfigSimplesBase<
 
   override confirmDelete(id: number): void {
     this.confirmationService.confirm({
-      message: this.mensagemDeExclusao(this.items().find((i) => i.id === id)),
+      message: `${this.mensagemDeExclusao(this.items().find((i) => i.id === id))} Esta ação não pode ser desfeita.`,
       header: 'Confirmar exclusão',
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Sim, excluir',

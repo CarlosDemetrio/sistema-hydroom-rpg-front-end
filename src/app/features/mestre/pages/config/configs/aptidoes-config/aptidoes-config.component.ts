@@ -3,7 +3,6 @@ import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angula
 import { RouterLink } from '@angular/router';
 import { tap } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
-import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -13,7 +12,7 @@ import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
 import { TextareaModule } from 'primeng/textarea';
 
-import { CampoOrdemComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
   BaseConfigTableComponent,
@@ -25,7 +24,6 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
-  erroDoCampo,
 } from '@shared/components/config-dialogo/formulario-config';
 
 @Component({
@@ -34,7 +32,6 @@ import {
   imports: [
     ReactiveFormsModule,
     RouterLink,
-    ButtonModule,
     CardModule,
     ConfirmDialogModule,
     DialogModule,
@@ -44,6 +41,7 @@ import {
     SelectModule,
     TextareaModule,
     BaseConfigTableComponent,
+    RodapeDialogoComponent,
     CampoOrdemComponent,
   ],
   providers: [ConfirmationService],
@@ -61,15 +59,9 @@ import {
       }
 
       @if (!hasGame()) {
-        <div class="flex align-items-center gap-3 p-4 border-round surface-100 mb-4">
-          <i class="pi pi-exclamation-triangle text-2xl" style="color: var(--rpg-amber-400)"></i>
-          <div>
-            <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
-            <p class="text-sm text-color-secondary m-0">
-              Selecione um jogo no cabeçalho para gerenciar Aptidões.
-            </p>
-          </div>
-        </div>
+        <p-message severity="warn" styleClass="mb-3 w-full">
+          Selecione um jogo no cabeçalho para gerenciar Aptidões.
+        </p-message>
       }
 
       @if (semTipos()) {
@@ -174,32 +166,8 @@ import {
       </form>
 
       <ng-template #footer>
-        <div class="flex flex-column gap-2 w-full">
-          @if (semTipos()) {
-            <small class="erro-campo">Cadastre um tipo de aptidão para salvar.</small>
-          }
-          <div class="flex flex-column-reverse sm:flex-row justify-content-end gap-2">
-          <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button" (onClick)="closeDrawer()" />
-          @if (!editMode()) {
-            <p-button
-              label="Salvar e criar outro"
-              severity="secondary"
-              type="button"
-              [loading]="saving()"
-            [disabled]="semTipos()"
-              (onClick)="salvarECriarOutro()"
-            />
-          }
-          <p-button
-            label="Salvar"
-            icon="pi pi-check"
-            type="button"
-            [loading]="saving()"
-            [disabled]="semTipos()"
-            (onClick)="save()"
-          />
-          </div>
-        </div>
+        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
+          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>
 
@@ -251,8 +219,8 @@ export class AptidoesConfigComponent extends ConfigSimplesBase<
 
   protected override readonly feminino = true;
 
-  protected override bloqueado(): boolean {
-    return this.semTipos();
+  protected override motivoDoBloqueio(): string | null {
+    return this.semTipos() ? 'Cadastre um tipo de aptidão para salvar.' : null;
   }
 
   protected override dadosDeApoio(jogoId: number) {
@@ -273,21 +241,6 @@ export class AptidoesConfigComponent extends ConfigSimplesBase<
     return [Validators.minLength(3), Validators.maxLength(50), this.nomeUnico(item)];
   }
 
-  protected erro(campo: string, nome: string): string | null {
-    return erroDoCampo(this.form.get(campo), nome);
-  }
-
-  override confirmDelete(id: number): void {
-    this.confirmationService.confirm({
-      message: 'Tem certeza que deseja excluir esta Aptidão? Esta ação não pode ser desfeita.',
-      header: 'Confirmar Exclusão',
-      icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Sim, excluir',
-      rejectLabel: 'Cancelar',
-      acceptButtonProps: { severity: 'danger' },
-      accept: () => this.delete(id),
-    });
-  }
 
   protected override pedidoDeOrdem(jogoId: number, pedido: ReordenarRequest) {
     return this.configApi.reordenarAptidoes(jogoId, pedido);

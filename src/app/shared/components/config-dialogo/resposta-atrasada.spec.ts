@@ -1,4 +1,7 @@
-/** A resposta de uma gravação só mexe no diálogo que a enviou, e no mesmo jogo. */
+/**
+ * O que vale para as 13 telas: a resposta de uma gravação só mexe no diálogo que
+ * a enviou, e rodapé, ordem, colunas e textos são os mesmos.
+ */
 import { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject, of } from 'rxjs';
@@ -131,5 +134,50 @@ describe.each(TELAS)('%s: resposta atrasada', (...tela) => {
     await t.enviar(false);
     t.comp.save();
     expect(t.criar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe.each(TELAS)('%s: igual às outras', (...tela) => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+  });
+
+  it('o rodapé é o mesmo, com os botões nesta ordem na tela grande', async () => {
+    const t = await montar(tela);
+    await t.abrir();
+    const rotulos = [...document.querySelectorAll('app-rodape-dialogo button')].map((b) => b.textContent?.trim());
+    expect(rotulos).toEqual(['Cancelar', 'Salvar e criar outro', 'Salvar']);
+  });
+
+  it('não tem a coluna Ordem', async () => {
+    const t = await montar(tela);
+    expect(t.comp.columns.map((c: { field: string }) => c.field)).not.toContain('ordemExibicao');
+  });
+
+  it('a exclusão usa o mesmo título e avisa que não dá para desfazer', async () => {
+    const t = await montar(tela);
+    const pergunta = vi.spyOn(t.confirmacao, 'confirm').mockReturnValue(t.confirmacao);
+    t.comp.confirmDelete(1);
+    const [{ header, message }] = pergunta.mock.calls[0] as [{ header: string; message: string }];
+    expect(header).toBe('Confirmar exclusão');
+    expect(message).toMatch(/[.?] Esta ação não pode ser desfeita\.$/);
+  });
+});
+
+describe('Ordem sugerida com a lista ainda não carregada', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it.each([
+    ['Gêneros', null],
+    ['Atributos', null],
+    ['Habilidades', 1],
+  ])('%s: %s', async (nome, ordem) => {
+    const t = await montar(TELAS.find((x) => x[0] === nome)!);
+    t.service.loadItems.mockReturnValue(new Subject());
+    t.jogo.set(11);
+    await t.atualizar();
+    await t.abrir();
+    expect(t.comp.form.value.ordemExibicao).toBe(ordem);
   });
 });

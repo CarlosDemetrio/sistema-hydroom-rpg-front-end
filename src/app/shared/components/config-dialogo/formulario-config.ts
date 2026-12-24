@@ -31,8 +31,3 @@ export function emMaiusculas(evento: Event, controle: AbstractControl): void {
   campo.value = valor;
   campo.setSelectionRange(selectionStart, selectionEnd);
 }
-
-/** Depois de "Salvar e criar outro", o cursor volta ao primeiro campo. */
-export function focar(id: string): void {
-  setTimeout(() => document.getElementById(id)?.focus());
-}

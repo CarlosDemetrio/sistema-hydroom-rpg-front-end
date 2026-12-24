@@ -1,6 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
-import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -17,6 +16,7 @@ import {
 import { IndoleConfig, ReordenarRequest } from '@core/models';
 import { IndoleConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 
@@ -26,7 +26,6 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
   imports: [
     ReactiveFormsModule,
     AjudaComponent,
-    ButtonModule,
     CardModule,
     ConfirmDialogModule,
     DialogModule,
@@ -38,6 +37,7 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
     RodapeDialogoComponent,
   ],
   providers: [ConfirmationService],
+  styles: ESTILOS_FORMULARIO,
   template: `
     <p-card class="card-rpg card-rpg--accented">
       @if (!hasGame()) {
@@ -75,15 +75,11 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
       <form [formGroup]="form" (ngSubmit)="save()">
         <div class="flex flex-column gap-4">
           <div class="flex flex-column gap-2">
-            <label for="nome" class="font-semibold">Nome <span class="text-red-500">*</span></label>
+            <label for="nome" class="font-semibold">Nome <span class="obrigatorio">*</span></label>
             <input #primeiroCampo pInputText id="nome" formControlName="nome" placeholder="Ex: Bondoso"
               maxlength="50" autocomplete="off" />
-            @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
-              <small class="text-red-500">
-                @if (form.get('nome')?.errors?.['required']) { Informe o nome. }
-                @if (form.get('nome')?.errors?.['minlength']) { Use pelo menos 2 letras. }
-                @if (form.get('nome')?.errors?.['uniqueName']) { Este nome já está em uso. }
-              </small>
+            @if (erro('nome', 'o nome'); as mensagem) {
+              <small id="nome-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
@@ -99,7 +95,7 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
         </div>
       </form>
       <ng-template #footer>
-        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" (salvar)="save()"
+        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
           (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>
@@ -113,7 +109,6 @@ export class IndolesConfigComponent extends ConfigSimplesBase<IndoleConfig, Indo
   protected override readonly feminino = true;
 
   readonly columns: ConfigTableColumn[] = [
-    { field: 'ordemExibicao', header: 'Ordem', width: '5rem' },
     { field: 'nome', header: 'Nome' },
   ];
 
