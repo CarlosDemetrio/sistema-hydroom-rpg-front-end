@@ -134,7 +134,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
             type="button"
             class="marca flex align-items-center justify-content-center gap-2 cursor-pointer border-none bg-transparent p-0 flex-shrink-0"
             [style]="alvoDeToque"
-            aria-label="Menu do usuário"
+            [attr.aria-label]="pendentes() ? 'Menu do usuário (' + pendentes() + ' aguardando)' : 'Menu do usuário'"
             aria-haspopup="menu"
             (click)="userMenu.toggle($event)"
           >
@@ -147,6 +147,12 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
                 size="large"
                 [style]="{ 'background-color': authService.currentUser()?.imagemUrl ? 'transparent' : 'var(--app-apoio)' }"
               ></p-avatar>
+              <!-- Contas esperando o administrador liberar, sem precisar abrir o menu -->
+              @if (pendentes()) {
+                <span class="absolute bottom-0 right-0" style="transform: translate(30%, 30%);">
+                  <p-badge [value]="pendentes()" severity="warn" />
+                </span>
+              }
               <!-- Administrador atuando dentro de um jogo -->
               @if (contextService.isAdminInAlternateContext()) {
                 <span
@@ -234,6 +240,9 @@ export class HeaderComponent implements OnInit {
 
   /** Chave do contexto ativo para o seletor. */
   protected readonly activeContextKey = computed(() => this.contextService.activeContext()?.key ?? null);
+
+  protected readonly pendentes = computed(() =>
+    this.authService.currentUser()?.tipoUsuario === 'ADMIN' ? this.adminApi.totalPendentes() : 0);
 
   protected readonly podeCriarJogo = computed(() => {
     const usuario = this.authService.currentUser();
