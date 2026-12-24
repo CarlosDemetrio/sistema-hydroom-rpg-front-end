@@ -152,4 +152,22 @@ describe('ConfigLoaderService', () => {
       expect(store.jogoId()).toBe(1);
     });
   });
+
+  it('sair no meio da carga não deixa o store carregando', () => {
+    api['listNiveis'].mockReturnValue(new Subject());
+
+    loader.carregar(1).subscribe().unsubscribe();
+
+    expect(store.loading()).toBe(false);
+  });
+
+  it('a saída de uma carga antiga não apaga o carregando da atual', () => {
+    api['listNiveis'].mockReturnValue(new Subject());
+    const antiga = loader.carregar(1).subscribe();
+    loader.carregar(2).subscribe();
+
+    antiga.unsubscribe();
+
+    expect(store.loading()).toBe(true);
+  });
 });

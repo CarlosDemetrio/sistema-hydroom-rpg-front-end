@@ -78,7 +78,10 @@ export class ConfigLoaderService {
         if (erro) this.toast.error(erro);
       }),
       finalize(() => {
-        if (carga === this.ultima) this.emAndamento = null;
+        if (carga !== this.ultima) return;
+        this.emAndamento = null;
+        // Quem pediu saiu antes da resposta.
+        if (this.store.loading()) this.store.setLoading(false);
       }),
       shareReplay({ bufferSize: 1, refCount: true }),
     );
