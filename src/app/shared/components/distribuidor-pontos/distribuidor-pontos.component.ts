@@ -203,7 +203,7 @@ let proximoId = 0;
                   [useGrouping]="false"
                   [allowEmpty]="false"
                   [ariaLabel]="item.nome"
-                  [inputStyle]="{ width: '3.5rem', textAlign: 'center' }"
+                  [inputStyle]="{ width: '56px', height: '44px', textAlign: 'center' }"
                 />
                 <p-button
                   icon="pi pi-plus"

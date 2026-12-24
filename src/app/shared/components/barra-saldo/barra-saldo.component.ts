@@ -23,7 +23,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
       position: sticky;
       top: 0;
       z-index: 2;
-      padding: 0.5rem 0;
+      padding: 8px 12px;
       background: var(--p-content-background);
       border-bottom: 1px solid var(--p-content-border-color);
     }
