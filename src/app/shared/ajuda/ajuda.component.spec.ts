@@ -220,4 +220,17 @@ describe('AjudaComponent', () => {
     expect(noDocumento).not.toHaveBeenCalled();
     document.removeEventListener('click', noDocumento);
   });
+
+  it('dentro de um formulário, o toque não envia o formulário', async () => {
+    const { fixture, gatilho } = await montar();
+    const form = document.createElement('form');
+    const envio = vi.fn((e: Event) => e.preventDefault());
+    form.addEventListener('submit', envio);
+    document.body.appendChild(form);
+    form.appendChild(fixture.nativeElement);
+
+    gatilho.click();
+
+    expect(envio).not.toHaveBeenCalled();
+  });
 });
