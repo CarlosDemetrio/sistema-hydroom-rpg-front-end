@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
   FichaResumo,
@@ -7,7 +7,19 @@ import {
   ConcederProspeccaoRequest,
   UsarProspeccaoRequest,
 } from '@core/models/ficha.model';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
+
+/** Quanto a ficha tem de um dado: GET /fichas/{id}/prospeccao */
+export interface ProspeccaoSaldo {
+  dadoProspeccaoConfigId: number;
+  dadoNome: string;
+  numeroFaces: number;
+  quantidade: number;
+}
+
+/** Leituras em segundo plano: quem mostra o erro é a própria seção, sem aviso a cada tentativa */
+const silencioso = () => ({ context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) });
 
 /**
  * API Service para prospecção semântica de fichas.
@@ -70,6 +82,11 @@ export class ProspeccaoApiService {
     );
   }
 
+  /** GET /api/v1/fichas/{id}/prospeccao — quantidades por dado */
+  listarSaldo(fichaId: number): Observable<ProspeccaoSaldo[]> {
+    return this.http.get<ProspeccaoSaldo[]>(`${this.baseUrl}/${fichaId}/prospeccao`, silencioso());
+  }
+
   /**
    * GET /api/v1/fichas/{id}/prospeccao/usos
    * Lista todos os usos de prospecção da ficha. Mestre vê todos; Jogador vê os próprios.
@@ -77,6 +94,7 @@ export class ProspeccaoApiService {
   listarUsos(fichaId: number): Observable<ProspeccaoUsoResponse[]> {
     return this.http.get<ProspeccaoUsoResponse[]>(
       `${this.baseUrl}/${fichaId}/prospeccao/usos`,
+      silencioso(),
     );
   }
 
