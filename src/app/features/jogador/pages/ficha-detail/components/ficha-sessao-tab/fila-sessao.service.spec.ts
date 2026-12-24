@@ -802,4 +802,22 @@ describe('FilaSessaoService', () => {
     envio().falhar(401);
     http.expectNone(URL_ESTADO);
   });
+
+  it('(A1) conta trocada quando a leitura velha seria refeita: larga o restaurar', () => {
+    const a = new FilaFicha(7, 3, TestBed.inject(HttpClient), () => usuario()!.id, vi.fn());
+    a.ler();
+    ler(estado());
+    a.ler();
+    const velha = http.expectOne(URL_ESTADO);
+    a.restaurar();
+    passar(100);
+    const b = aba();
+    b.aplicar({ vida: -5 });
+    passar();
+    envio().ok(estado({ vidaAtual: 13 }));
+    usuario.set({ id: 9 });
+    velha.flush(estado());
+    http.expectNone(URL_ESTADO);
+    expect(a.restaurando()).toBe(false);
+  });
 });
