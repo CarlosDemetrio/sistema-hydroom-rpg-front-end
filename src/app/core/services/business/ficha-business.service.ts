@@ -1,4 +1,5 @@
 import { Injectable, inject, computed } from '@angular/core';
+import { HttpContext } from '@angular/common/http';
 import { Observable, forkJoin } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { FichasStore } from '@core/stores/fichas.store';
@@ -17,6 +18,8 @@ import { Anotacao, CriarAnotacaoDto, AtualizarAnotacaoDto } from '@core/models/a
 import { AnotacaoPasta, CriarPastaDto, AtualizarPastaDto } from '@core/models/anotacao-pasta.model';
 import { FichaImagem, UploadImagemDto, AtualizarImagemDto } from '@core/models/ficha-imagem.model';
 import { AuthService } from '@services/auth.service';
+import { ContextService } from '@core/services/context.service';
+import { CurrentGameService } from '@core/services/current-game.service';
 
 /**
  * Ficha Business Service
@@ -35,6 +38,8 @@ export class FichaBusinessService {
   private fichasStore = inject(FichasStore);
   private fichasApi = inject(FichasApiService);
   private authService = inject(AuthService);
+  private contextService = inject(ContextService);
+  private currentGameService = inject(CurrentGameService);
 
   // Exposed state
   fichas = this.fichasStore.fichas;
@@ -48,7 +53,7 @@ export class FichaBusinessService {
 
   minhasFichas = computed(() => {
     const user = this.authService.currentUser();
-    const isMestre = this.authService.isMestre();
+    const isMestre = this.contextService.ehMestreAtivo();
 
     if (isMestre) {
       return this.fichasStore.fichas();
@@ -260,8 +265,8 @@ export class FichaBusinessService {
     return this.fichasApi.duplicarFicha(fichaId, dto);
   }
 
-  criarNpc(jogoId: number, dto: NpcCreateDto): Observable<Ficha> {
-    return this.fichasApi.criarNpc(jogoId, dto);
+  criarNpc(jogoId: number, dto: NpcCreateDto, context?: HttpContext): Observable<Ficha> {
+    return this.fichasApi.criarNpc(jogoId, dto, context);
   }
 
   loadNpcs(jogoId: number): Observable<Ficha[]> {
@@ -286,12 +291,21 @@ export class FichaBusinessService {
 
   canEdit(ficha: Ficha): boolean {
     const user = this.authService.currentUser();
-    const isMestre = this.authService.isMestre();
 
-    if (isMestre) return true;
+    if (this.ehMestreNoJogo(ficha.jogoId)) return true;
 
     const userId = user?.id ? Number(user.id) : undefined;
     return ficha.jogadorId === userId;
+  }
+
+  /** Papel no jogo informado, que pode não ser o jogo atual. */
+  private ehMestreNoJogo(jogoId: number): boolean {
+    if (jogoId === this.currentGameService.currentGameId()) {
+      return this.contextService.ehMestreAtivo();
+    }
+    return this.contextService
+      .contextOptions()
+      .some(o => o.type === 'ADMIN' || o.key === `${jogoId}-MESTRE`);
   }
 
   hasJogo(ficha: Ficha): boolean {

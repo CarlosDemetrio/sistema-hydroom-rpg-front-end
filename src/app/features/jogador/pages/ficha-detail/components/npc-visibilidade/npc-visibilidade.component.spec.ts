@@ -15,9 +15,10 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { MessageService } from 'primeng/api';
 
 import { NpcVisibilidadeComponent } from './npc-visibilidade.component';
@@ -25,6 +26,11 @@ import { FichaVisibilidadeApiService } from '@core/services/api/ficha-visibilida
 import { JogosApiService } from '@core/services/api/jogos-api.service';
 import { JogadorAcessoItem, FichaVisibilidadeResponse } from '@core/models/ficha.model';
 import { Participante } from '@core/models/participante.model';
+import { AjudaComponent } from '@shared/ajuda';
+
+// Em JIT, input.required() de componente filho não recebe o atributo (NG0950).
+@Component({ selector: 'app-ajuda', standalone: true, template: '' })
+class AjudaStub {}
 
 // ============================================================
 // Helper JIT (Armadilha 1)
@@ -123,13 +129,25 @@ async function renderComponent(opts: RenderOptions = {}) {
     participantes = [participante1, participante2],
   } = opts;
 
-  const visibilidadeApi = criarVisibilidadeApiMock(visibilidadeApiOverride);
+  const visibilidadeApi = criarVisibilidadeApiMock({
+    listarVisibilidade: vi.fn().mockReturnValue(
+      of({ fichaId, visivelGlobalmente, jogadoresComAcesso }),
+    ),
+    ...visibilidadeApiOverride,
+  });
   const jogosApi = criarJogosApiMock(participantes);
 
   const result = await render(NpcVisibilidadeComponent, {
     schemas: [NO_ERRORS_SCHEMA],
     detectChangesOnRender: false,
+    configureTestBed: (tb) => {
+      tb.overrideComponent(NpcVisibilidadeComponent, {
+        remove: { imports: [AjudaComponent] },
+        add: { imports: [AjudaStub] },
+      });
+    },
     providers: [
+      provideRouter([]),
       MessageService,
       { provide: FichaVisibilidadeApiService, useValue: visibilidadeApi },
       { provide: JogosApiService,             useValue: jogosApi },
@@ -170,6 +188,11 @@ describe('NpcVisibilidadeComponent', () => {
       expect(screen.getByText('Visibilidade para Jogadores')).toBeTruthy();
     });
 
+    it('oferece ajuda no título', async () => {
+      const { fixture } = await renderComponent();
+      expect(fixture.nativeElement.querySelector('app-ajuda[chave="ficha.visibilidade"]')).not.toBeNull();
+    });
+
     it('exibe o toggle de visibilidade global', async () => {
       const { fixture } = await renderComponent();
       const toggle = fixture.nativeElement.querySelector('p-toggleswitch');
@@ -191,22 +214,45 @@ describe('NpcVisibilidadeComponent', () => {
   // Toggle visibilidade global
   // ----------------------------------------------------------
 
-  describe('toggle visibilidade global — multiselect', () => {
-    it('exibe multiselect quando visivelGlobalmente e false', async () => {
-      const { fixture } = await renderComponent({ visivelGlobalmente: false });
-      const multiselect = fixture.nativeElement.querySelector('p-multiselect');
-      expect(multiselect).not.toBeNull();
+  describe('visibilidade global: só faz o NPC aparecer na lista', () => {
+    type Comp = {
+      jogadoresSelecionados: () => number[];
+      onToggleGlobal: (v: boolean) => void;
+      salvar: () => void;
+    };
+
+    for (const global of [false, true]) {
+      it(`mostra a escolha de quem vê os números com o global ${global ? 'ligado' : 'desligado'}`, async () => {
+        const { fixture } = await renderComponent({ visivelGlobalmente: global });
+
+        expect(fixture.nativeElement.querySelector('p-multiselect')).not.toBeNull();
+        expect(screen.getByText('Quem pode ver os números')).toBeTruthy();
+        expect(screen.getByText('Aparece na lista de todos os jogadores')).toBeTruthy();
+        expect(screen.queryByText(/podem ver os stats/i)).toBeNull();
+      });
+    }
+
+    it('ligar e salvar não mexe na lista de quem vê os números', async () => {
+      const { component, visibilidadeApi } = await renderComponent({ jogadoresComAcesso: [jogadorAcesso1] });
+      const comp = component as unknown as Comp;
+
+      comp.onToggleGlobal(true);
+      expect(comp.jogadoresSelecionados()).toEqual([10]);
+      comp.salvar();
+
+      expect(visibilidadeApi.atualizarGlobal).toHaveBeenCalledWith(3, true);
+      expect(visibilidadeApi.atualizarVisibilidade).not.toHaveBeenCalled();
     });
 
-    it('nao exibe multiselect quando visivelGlobalmente e true', async () => {
-      const { fixture } = await renderComponent({ visivelGlobalmente: true });
-      const multiselect = fixture.nativeElement.querySelector('p-multiselect');
-      expect(multiselect).toBeNull();
-    });
+    it('não reenvia a lista só porque alguém com acesso saiu do jogo', async () => {
+      const saiu: JogadorAcessoItem = { jogadorId: 99, jogadorNome: 'Caio', nomePersonagem: '' };
+      const { component, visibilidadeApi } = await renderComponent({ jogadoresComAcesso: [saiu] });
+      const comp = component as unknown as Comp;
 
-    it('exibe mensagem informativa quando visivel globalmente', async () => {
-      await renderComponent({ visivelGlobalmente: true });
-      expect(screen.getByText(/Todos os jogadores aprovados podem ver os stats/i)).toBeTruthy();
+      comp.onToggleGlobal(true);
+      comp.salvar();
+
+      expect(visibilidadeApi.atualizarVisibilidade).not.toHaveBeenCalled();
     });
   });
 
@@ -386,6 +432,214 @@ describe('NpcVisibilidadeComponent', () => {
       const { fixture } = await renderComponent({ participantes: [] });
       // Multiselect ainda deve estar presente (sem participantes mas funcional)
       expect(fixture.nativeElement.querySelector('p-multiselect')).not.toBeNull();
+    });
+  });
+
+  // ----------------------------------------------------------
+  // Acessos atuais e envio
+  // ----------------------------------------------------------
+
+  describe('salvar só com a lista de acessos carregada', () => {
+    type Comp = {
+      jogadoresSelecionados: { (): number[]; set: (v: number[]) => void };
+      visivelGlobalmenteLocal: { set: (v: boolean) => void };
+      houveAlteracao: () => boolean;
+      salvar: () => void;
+    };
+    const resposta = (ids: JogadorAcessoItem[], fichaId = 3): FichaVisibilidadeResponse =>
+      ({ fichaId, visivelGlobalmente: false, jogadoresComAcesso: ids });
+    const botaoSalvar = () =>
+      screen.getByRole('button', { name: /Salvar visibilidade/i }) as HTMLButtonElement;
+
+    it('antes de a lista chegar, salvar fica desabilitado com o motivo e nada é gravado', async () => {
+      const lista = new Subject<FichaVisibilidadeResponse>();
+      const { component, fixture, visibilidadeApi } = await renderComponent({
+        visibilidadeApiOverride: { listarVisibilidade: vi.fn().mockReturnValue(lista) },
+      });
+      const comp = component as unknown as Comp;
+
+      comp.jogadoresSelecionados.set([20]);
+      comp.salvar();
+      fixture.detectChanges();
+
+      expect(botaoSalvar().disabled).toBe(true);
+      expect(screen.getByText(/Carregando quem já tem acesso/i)).toBeTruthy();
+      expect(visibilidadeApi.atualizarVisibilidade).not.toHaveBeenCalled();
+      expect(visibilidadeApi.atualizarGlobal).not.toHaveBeenCalled();
+
+      lista.next(resposta([jogadorAcesso1]));
+      lista.complete();
+      fixture.detectChanges();
+
+      expect(comp.jogadoresSelecionados()).toEqual([10]);
+      expect(screen.queryByText(/Carregando quem já tem acesso/i)).toBeNull();
+    });
+
+    it('se a lista falhar, oferece tentar de novo e não grava nada', async () => {
+      const listar = vi.fn()
+        .mockReturnValueOnce(throwError(() => new Error('rede')))
+        .mockReturnValue(of(resposta([jogadorAcesso1])));
+      const { component, fixture, visibilidadeApi } = await renderComponent({
+        visibilidadeApiOverride: { listarVisibilidade: listar },
+      });
+      const comp = component as unknown as Comp;
+
+      comp.visivelGlobalmenteLocal.set(true);
+      comp.salvar();
+      fixture.detectChanges();
+
+      expect(botaoSalvar().disabled).toBe(true);
+      expect(screen.getByText(/Não foi possível carregar quem tem acesso/i)).toBeTruthy();
+      expect(visibilidadeApi.atualizarGlobal).not.toHaveBeenCalled();
+      expect(visibilidadeApi.atualizarVisibilidade).not.toHaveBeenCalled();
+
+      screen.getByRole('button', { name: /Tentar novamente/i }).click();
+      fixture.detectChanges();
+
+      expect(listar).toHaveBeenCalledTimes(2);
+      expect(comp.jogadoresSelecionados()).toEqual([10]);
+    });
+
+    it('sem a lista de participantes também não grava', async () => {
+      const { component, fixture, jogosApi, visibilidadeApi } = await renderComponent();
+      jogosApi.listParticipantes.mockReturnValue(throwError(() => new Error('rede')));
+      setSignalInput(component, 'jogoId', 6);
+      fixture.detectChanges();
+      const comp = component as unknown as Comp;
+
+      comp.jogadoresSelecionados.set([20]);
+      comp.salvar();
+
+      expect(visibilidadeApi.atualizarVisibilidade).not.toHaveBeenCalled();
+    });
+
+    it('ao mudar o NPC, descarta a escolha e a resposta atrasada do anterior', async () => {
+      const antigo = new Subject<FichaVisibilidadeResponse>();
+      const novo = new Subject<FichaVisibilidadeResponse>();
+      const listar = vi.fn((id: number) => (id === 3 ? antigo : novo));
+      const { component, fixture, visibilidadeApi } = await renderComponent({
+        visibilidadeApiOverride: { listarVisibilidade: listar },
+      });
+      const comp = component as unknown as Comp;
+
+      setSignalInput(component, 'fichaId', 4);
+      fixture.detectChanges();
+      antigo.next(resposta([jogadorAcesso1]));
+      comp.jogadoresSelecionados.set([20]);
+      comp.salvar();
+
+      expect(visibilidadeApi.atualizarVisibilidade).not.toHaveBeenCalled();
+
+      novo.next(resposta([jogadorAcesso2], 4));
+      novo.complete();
+      fixture.detectChanges();
+
+      expect(comp.jogadoresSelecionados()).toEqual([20]);
+      expect(comp.houveAlteracao()).toBe(false);
+    });
+
+    it('se o NPC mudar durante o salvamento, não envia a lista', async () => {
+      const global = new Subject<unknown>();
+      const { component, fixture, visibilidadeApi } = await renderComponent({
+        jogadoresComAcesso: [jogadorAcesso1],
+        visibilidadeApiOverride: { atualizarGlobal: vi.fn().mockReturnValue(global) },
+      });
+      const comp = component as unknown as Comp;
+      const emitidos: unknown[] = [];
+      component.visibilidadeAtualizada.subscribe((v: unknown) => emitidos.push(v));
+
+      comp.visivelGlobalmenteLocal.set(true);
+      comp.jogadoresSelecionados.set([]);
+      comp.salvar();
+      setSignalInput(component, 'fichaId', 4);
+      fixture.detectChanges();
+      global.next({});
+
+      expect(visibilidadeApi.atualizarVisibilidade).not.toHaveBeenCalled();
+      expect(emitidos).toEqual([]);
+    });
+  });
+
+  describe('envio dos acessos (J03)', () => {
+    type Comp = { jogadoresSelecionados: { set: (v: number[]) => void }; salvar: () => void };
+
+    it('manda a lista inteira num pedido só', async () => {
+      const { component, visibilidadeApi } = await renderComponent({ jogadoresComAcesso: [jogadorAcesso1] });
+      const comp = component as unknown as Comp;
+
+      comp.jogadoresSelecionados.set([20]);
+      comp.salvar();
+
+      expect(visibilidadeApi.atualizarVisibilidade).toHaveBeenCalledTimes(1);
+      expect(visibilidadeApi.atualizarVisibilidade).toHaveBeenCalledWith(3, {
+        jogadoresIds: [20],
+        substituir: true,
+      });
+      expect(visibilidadeApi.revogarAcesso).not.toHaveBeenCalled();
+    });
+
+    it('não manda quem deixou de participar do jogo', async () => {
+      const saiu: JogadorAcessoItem = { jogadorId: 99, jogadorNome: 'Caio', nomePersonagem: '' };
+      const { component, visibilidadeApi } = await renderComponent({ jogadoresComAcesso: [saiu] });
+      const comp = component as unknown as Comp;
+
+      comp.jogadoresSelecionados.set([99, 10]);
+      comp.salvar();
+
+      expect(visibilidadeApi.atualizarVisibilidade).toHaveBeenCalledWith(3, {
+        jogadoresIds: [10],
+        substituir: true,
+      });
+    });
+  });
+
+  describe('jogo sem jogadores aprovados', () => {
+    it('explica o que falta e leva à tela do jogo', async () => {
+      const { fixture } = await renderComponent({ participantes: [] });
+
+      expect(screen.getByText(/Nenhum jogador aprovado neste jogo/i)).toBeTruthy();
+      const link = fixture.nativeElement.querySelector('a[href="/mestre/jogos/5"]');
+      expect(link).not.toBeNull();
+    });
+  });
+
+  describe('jogador sem ficha no jogo', () => {
+    it('diz que ainda não tem ficha, em vez de deixar o nome vazio', async () => {
+      await renderComponent({
+        jogadoresComAcesso: [{ jogadorId: 10, jogadorNome: 'Alice', nomePersonagem: null }],
+      });
+
+      expect(screen.getByText(/\(sem ficha neste jogo\)/)).toBeTruthy();
+    });
+  });
+
+  describe('durante o salvamento', () => {
+    it('trava o global e a escolha de jogadores até a resposta', async () => {
+      const global = new Subject<unknown>();
+      const { component, fixture } = await renderComponent({
+        visibilidadeApiOverride: { atualizarGlobal: vi.fn().mockReturnValue(global) },
+      });
+      const comp = component as unknown as { onToggleGlobal: (v: boolean) => void; salvar: () => void };
+      const travados = () => [
+        fixture.nativeElement.querySelector('#visivel-global').disabled,
+        fixture.nativeElement.querySelector('p-multiselect').classList.contains('p-disabled'),
+      ];
+
+      comp.onToggleGlobal(true);
+      fixture.detectChanges();
+      expect(travados()).toEqual([false, false]);
+
+      comp.salvar();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(travados()).toEqual([true, true]);
+
+      global.next({});
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(travados()).toEqual([false, false]);
     });
   });
 });

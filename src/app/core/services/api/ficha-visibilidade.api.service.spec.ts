@@ -90,38 +90,17 @@ describe('FichaVisibilidadeApiService', () => {
   // ============================================
 
   describe('atualizarVisibilidade', () => {
-    it('deve fazer POST na URL correta com o DTO no corpo', () => {
-      const dto: AtualizarVisibilidadeDto = { jogadorId: 10, temAcesso: true };
-      service.atualizarVisibilidade(5, dto).subscribe();
+    it('manda a lista de jogadores num POST e devolve o estado novo', () => {
+      const dto: AtualizarVisibilidadeDto = { jogadoresIds: [10, 20], substituir: true };
+      let resultado: FichaVisibilidadeResponse | undefined;
+      service.atualizarVisibilidade(5, dto).subscribe(v => (resultado = v));
 
       const req = httpMock.expectOne(`${BASE_URL}/fichas/5/visibilidade`);
       expect(req.request.method).toBe('POST');
       expect(req.request.body).toEqual(dto);
-      req.flush(visibilidadeStub);
-    });
-
-    it('deve retornar o FichaVisibilidadeResponse atualizado', () => {
-      const dto: AtualizarVisibilidadeDto = { jogadorId: 20, temAcesso: true };
-      let resultado: FichaVisibilidadeResponse | undefined;
-      service.atualizarVisibilidade(5, dto).subscribe(v => (resultado = v));
-
-      const resposta: FichaVisibilidadeResponse = {
-        ...visibilidadeStub,
-        jogadoresComAcesso: [jogadorAcesso1, jogadorAcesso2],
-      };
-      const req = httpMock.expectOne(`${BASE_URL}/fichas/5/visibilidade`);
-      req.flush(resposta);
+      req.flush({ ...visibilidadeStub, jogadoresComAcesso: [jogadorAcesso1, jogadorAcesso2] });
 
       expect(resultado!.jogadoresComAcesso).toHaveLength(2);
-    });
-
-    it('deve enviar temAcesso=false para revogar acesso via POST', () => {
-      const dto: AtualizarVisibilidadeDto = { jogadorId: 10, temAcesso: false };
-      service.atualizarVisibilidade(5, dto).subscribe();
-
-      const req = httpMock.expectOne(`${BASE_URL}/fichas/5/visibilidade`);
-      expect(req.request.body.temAcesso).toBe(false);
-      req.flush({ ...visibilidadeStub, jogadoresComAcesso: [] });
     });
   });
 
