@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, NavigationSkipped, Router, RouterOutlet } from '@angular/router';
-import { DrawerModule } from 'primeng/drawer';
 import { ButtonProps } from 'primeng/types/button';
 import { filter } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { HeaderComponent } from '@shared/layout/header.component';
 import { SidebarComponent } from '@shared/layout/sidebar.component';
+import { GAVETA } from '@shared/gaveta/gaveta';
 
 /**
  * Layout das telas autenticadas: cabeçalho, menu e conteúdo.
@@ -16,7 +16,7 @@ import { SidebarComponent } from '@shared/layout/sidebar.component';
   selector: 'app-main-layout',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, HeaderComponent, SidebarComponent, DrawerModule],
+  imports: [RouterOutlet, HeaderComponent, SidebarComponent, GAVETA],
   template: `
     <div class="flex flex-column surface-ground" style="min-height: 100dvh">
       <app-header (menuToggle)="abrirMenu()"></app-header>
