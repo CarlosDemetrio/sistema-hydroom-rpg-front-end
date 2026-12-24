@@ -342,7 +342,7 @@ export class AtributosConfigComponent extends ConfigSimplesBase<
     return this.fb.group({
       nome: [
         '',
-        [Validators.required, Validators.minLength(3), Validators.maxLength(50)],
+        [Validators.required, Validators.maxLength(50)],
       ],
       abreviacao: [
         '',
@@ -363,7 +363,7 @@ export class AtributosConfigComponent extends ConfigSimplesBase<
   }
 
   protected override validadoresDoNome(item: AtributoConfig | undefined): ValidatorFn[] {
-    return [Validators.minLength(3), Validators.maxLength(50), this.nomeUnico(item)];
+    return [Validators.maxLength(50), this.nomeUnico(item)];
   }
 
   protected override pedidoDeOrdem(jogoId: number, pedido: ReordenarRequest) {

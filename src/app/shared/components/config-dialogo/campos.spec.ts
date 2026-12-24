@@ -84,7 +84,7 @@ describe.each(COM_NOME)('%s: nome e ordem', (nome) => {
   });
 });
 
-it.each(['Gêneros', 'Índoles', 'Presenças', 'Prospecção', 'Tipos de aptidão', 'Membros'])(
+it.each(['Gêneros', 'Índoles', 'Presenças', 'Prospecção', 'Tipos de aptidão', 'Membros', 'Atributos', 'Bônus', 'Aptidões'])(
   '%s: aceita nome de uma letra, como o servidor',
   async (nome) => {
     const t = await montar(nome);

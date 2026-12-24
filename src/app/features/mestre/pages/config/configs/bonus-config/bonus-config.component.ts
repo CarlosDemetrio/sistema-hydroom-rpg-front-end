@@ -347,7 +347,7 @@ export class BonusConfigComponent extends ConfigSimplesBase<
 
   protected buildForm(): FormGroup {
     return this.fb.group({
-      nome:          ['', [Validators.required, Validators.minLength(3), Validators.maxLength(50)]],
+      nome:          ['', [Validators.required, Validators.maxLength(50)]],
       sigla:         ['', [Validators.required, Validators.minLength(2), Validators.maxLength(5), uppercaseValidator()]],
       formulaBase:   ['', [Validators.maxLength(200)]],
       descricao:     ['', [Validators.maxLength(500)]],
@@ -356,7 +356,7 @@ export class BonusConfigComponent extends ConfigSimplesBase<
   }
 
   protected override validadoresDoNome(item: BonusConfig | undefined): ValidatorFn[] {
-    return [Validators.minLength(3), Validators.maxLength(50), this.nomeUnico(item)];
+    return [Validators.maxLength(50), this.nomeUnico(item)];
   }
 
 

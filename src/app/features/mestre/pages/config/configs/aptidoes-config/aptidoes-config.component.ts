@@ -240,7 +240,7 @@ export class AptidoesConfigComponent extends ConfigSimplesBase<
 
   protected buildForm(): FormGroup {
     return this.fb.group({
-      nome:          ['', [Validators.required, Validators.minLength(3), Validators.maxLength(50)]],
+      nome:          ['', [Validators.required, Validators.maxLength(50)]],
       tipoAptidaoId: [null, [Validators.required]],
       descricao:     ['', [Validators.maxLength(500)]],
       ordemExibicao: [null, [Validators.min(1)]],
@@ -269,7 +269,7 @@ export class AptidoesConfigComponent extends ConfigSimplesBase<
   }
 
   protected override validadoresDoNome(item: AptidaoConfig | undefined): ValidatorFn[] {
-    return [Validators.minLength(3), Validators.maxLength(50), this.nomeUnico(item)];
+    return [Validators.maxLength(50), this.nomeUnico(item)];
   }
 
 
