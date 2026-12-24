@@ -7,6 +7,7 @@ import {
   signal,
   DestroyRef,
   effect,
+  output,
   untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -64,6 +65,12 @@ interface ItemOption {
     TooltipModule,
   ],
   providers: [ConfirmationService],
+  styles: `
+    /* Campo em que se digita não leva setas; a altura é a do toque */
+    :host ::ng-deep .p-inputnumber-input {
+      min-height: 44px;
+    }
+  `,
   template: `
     <div class="flex flex-column gap-3 p-2">
 
@@ -78,6 +85,15 @@ interface ItemOption {
       } @else if (loading()) {
         <p-skeleton height="6rem" />
       } @else {
+
+      @if (catalogoCarregado() && itensCatalogo().length === 0) {
+        <p-message severity="warn">
+          <span>
+            Este jogo ainda não tem itens.
+            <a routerLink="/mestre/config/itens" class="font-semibold">Cadastrar itens</a>
+          </span>
+        </p-message>
+      }
 
       <!-- Seção: Itens Obrigatórios -->
       <div class="flex flex-column gap-2">
@@ -277,7 +293,6 @@ interface ItemOption {
           <p-input-number
             inputId="equip-qtd"
             [(ngModel)]="novaQuantidade"
-            [showButtons]="true"
             [min]="1"
             [max]="99"
           />
@@ -315,7 +330,6 @@ interface ItemOption {
             <p-input-number
               inputId="equip-grupo"
               [(ngModel)]="novoGrupoEscolha"
-              [showButtons]="true"
               [min]="1"
               placeholder="Número do grupo"
             />
@@ -354,6 +368,9 @@ export class ClasseEquipInicialComponent {
   /** Jogo da classe: é dele o catálogo de itens */
   readonly jogoId = input<number | null>(null);
 
+  /** Quantos itens iniciais a classe tem, a cada mudança */
+  readonly totalMudou = output<number>();
+
   private readonly configApi = inject(ConfigApiService);
   private readonly toastService = inject(ToastService);
   private readonly confirmationService = inject(ConfirmationService);
@@ -367,6 +384,8 @@ export class ClasseEquipInicialComponent {
 
   // Listas de apoio
   protected readonly itensCatalogo = signal<ItemConfigResumo[]>([]);
+  /** Só depois da resposta dá para afirmar que o jogo não tem itens */
+  protected readonly catalogoCarregado = signal(false);
 
   // Estado do formulário de adicionar
   protected novoItemId = signal<number | null>(null);
@@ -448,6 +467,7 @@ export class ClasseEquipInicialComponent {
       .subscribe({
         next: (data) => {
           this.equipamentos.set(data);
+          this.totalMudou.emit(data.length);
           this.loading.set(false);
         },
         error: () => {
@@ -461,6 +481,7 @@ export class ClasseEquipInicialComponent {
   private loadCatalogo(jogoId: number): void {
     const pagina = (n: number) => this.configApi.listItens(jogoId, n, 200);
     this.erroCatalogo.set(false);
+    this.catalogoCarregado.set(false);
     pagina(0)
       .pipe(
         expand((r, i) => (i + 1 < r.totalPages ? pagina(i + 1) : EMPTY)),
@@ -468,7 +489,10 @@ export class ClasseEquipInicialComponent {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (itens) => this.itensCatalogo.set(itens),
+        next: (itens) => {
+          this.itensCatalogo.set(itens);
+          this.catalogoCarregado.set(true);
+        },
         error: () => this.erroCatalogo.set(true),
       });
   }
@@ -507,6 +531,7 @@ export class ClasseEquipInicialComponent {
       .subscribe({
         next: (novo) => {
           this.equipamentos.set([...this.equipamentos(), novo]);
+          this.totalMudou.emit(this.equipamentos().length);
           this.closeAddDialog();
           this.toastService.success('Equipamento inicial adicionado', 'Sucesso');
         },
@@ -528,6 +553,7 @@ export class ClasseEquipInicialComponent {
           .subscribe({
             next: () => {
               this.equipamentos.set(this.equipamentos().filter((e) => e.id !== equip.id));
+              this.totalMudou.emit(this.equipamentos().length);
               this.toastService.success('Equipamento removido', 'Sucesso');
             },
           });

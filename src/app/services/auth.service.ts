@@ -24,6 +24,22 @@ export interface UserInfo {
   jogos?: JogoMembro[];
 }
 
+/** Tela a retomar depois do login e o id de quem estava nela, quando se sabe. */
+interface DestinoGuardado {
+  destino: string;
+  usuario?: number;
+}
+
+const CHAVE_DESTINO = 'REDIRECT_URL';
+
+function lerDestino(): DestinoGuardado | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(CHAVE_DESTINO) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -79,8 +95,8 @@ export class AuthService {
     // Guarda a tela atual para voltar a ela depois do login, sem apagar o destino
     // que o authGuard já salvou nem gravar a própria tela de login.
     const { pathname, search } = window.location;
-    if (pathname !== '/login' && !sessionStorage.getItem('REDIRECT_URL')) {
-      sessionStorage.setItem('REDIRECT_URL', pathname + search);
+    if (pathname !== '/login' && !lerDestino()) {
+      this.guardarDestino(pathname + search);
     }
 
     // ✅ FIX: Usar URL absoluta do backend para OAuth2
@@ -89,10 +105,35 @@ export class AuthService {
     window.location.href = `${this.backendUrl}/oauth2/authorization/google`;
   }
 
+  /**
+   * Tela guardada antes do login. `null` quando não há, quando não é um caminho deste app
+   * ou quando só levaria à própria entrada.
+   */
+  destinoGuardado(): string | null {
+    const destino = lerDestino()?.destino;
+    if (!destino || !/^\/[^/\\]/.test(destino)) return null;
+    return /^\/(login|dashboard|oauth2)(?![\w-])/.test(destino) ? null : destino;
+  }
+
+  /** O destino guardado, uma vez só, e nunca o de outra pessoa que usou a mesma aba. */
+  consumirDestino(quemEntrou: number | undefined): string | null {
+    const destino = this.destinoGuardado();
+    const dono = lerDestino()?.usuario;
+    sessionStorage.removeItem(CHAVE_DESTINO);
+    return dono === undefined || dono === quemEntrou ? destino : null;
+  }
+
+  private guardarDestino(destino: string) {
+    // Um segundo 401 chega já sem usuário: o dono continua sendo o de antes
+    const usuario = this.currentUser()?.id ?? lerDestino()?.usuario;
+    sessionStorage.setItem(CHAVE_DESTINO, JSON.stringify({ destino, usuario } satisfies DestinoGuardado));
+  }
+
   /** Sessão perdida: guarda para onde voltar depois do login. Quem chama leva ao /login. */
   expirarSessao(destino: string) {
-    if (destino && !destino.startsWith('/login')) {
-      sessionStorage.setItem('REDIRECT_URL', destino);
+    // Vindo da raiz não há tela a guardar: apagaria a que já estava esperando o login
+    if (destino && !/^\/(login|dashboard)?$/.test(destino.split(/[?#]/)[0])) {
+      this.guardarDestino(destino);
     }
     this.setCurrentUser(null);
   }
@@ -104,7 +145,7 @@ export class AuthService {
       // 401: a sessão já tinha acabado, e a pessoa quer sair do mesmo jeito.
       catchError((erro: HttpErrorResponse) => erro.status === 401 ? of(null) : throwError(() => erro)),
       tap(() => {
-        sessionStorage.removeItem('REDIRECT_URL');
+        sessionStorage.removeItem(CHAVE_DESTINO);
         this.setCurrentUser(null);
         this._saiu.set(true);
       })

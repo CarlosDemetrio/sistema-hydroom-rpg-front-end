@@ -1,203 +1,127 @@
-import { Component, inject, computed, signal, DestroyRef } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, computed, signal, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { SlicePipe, DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
+import { finalize } from 'rxjs';
 import { FormsModule } from '@angular/forms';
-import { TableModule } from 'primeng/table';
-import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
-import { InputTextModule } from 'primeng/inputtext';
-import { SelectModule } from 'primeng/select';
-import { TagModule } from 'primeng/tag';
-import { TooltipModule } from 'primeng/tooltip';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { IconFieldModule } from 'primeng/iconfield';
+import { InputIconModule } from 'primeng/inputicon';
+import { InputTextModule } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
 import { ConfirmationService } from 'primeng/api';
 import { ToastService } from '@services/toast.service';
 import { JogoManagementFacadeService } from '@features/mestre/services/jogo-management-facade.service';
 import { JogoResumo } from '@core/models/jogo.model';
-type Jogo = JogoResumo;
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
+type Jogo = JogoResumo;
 
 /**
  * Jogos List Component (Mestre)
  *
- * Lista todos os jogos criados pelo mestre com filtros e busca
+ * Jogos do Mestre, com busca.
  * SMART COMPONENT - usa JogoManagementFacadeService
  */
 @Component({
   selector: 'app-jogos-list',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    SlicePipe,
-    DatePipe,
     FormsModule,
-    TableModule,
-    CardModule,
     ButtonModule,
-    InputTextModule,
-    SelectModule,
-    TagModule,
-    TooltipModule,
     ConfirmDialogModule,
+    IconFieldModule,
+    InputIconModule,
+    InputTextModule,
+    MessageModule,
     EmptyStateComponent,
-    LoadingSpinnerComponent
+    LoadingSpinnerComponent,
   ],
   providers: [ConfirmationService],
   template: `
-    <div class="p-4">
-      <div class="flex justify-content-between align-items-center mb-4">
-        <div>
-          <h1 class="text-3xl font-bold m-0 mb-2">Meus Jogos</h1>
-          <p class="text-color-secondary m-0">Gerencie suas campanhas e jogos</p>
-        </div>
-        <p-button
-          label="Novo Jogo"
-          icon="pi pi-plus"
-          (onClick)="criarJogo()"
-        ></p-button>
+    <div class="p-3 md:p-4">
+      <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-3 mb-3">
+        <h1 class="text-2xl md:text-3xl font-bold m-0">Meus Jogos</h1>
+        <p-button label="Novo jogo" icon="pi pi-plus" (onClick)="criarJogo()" />
       </div>
 
-      <p-card>
-        <!-- Filters -->
-        <div class="grid mb-4">
-          <div class="col-12 md:col-6">
-            <span class="p-input-icon-left w-full">
-              <i class="pi pi-search"></i>
-              <input
-                pInputText
-                type="text"
-                [(ngModel)]="searchTerm"
-                placeholder="Buscar por nome ou descrição..."
-                class="w-full"
-              />
-            </span>
-          </div>
-
-          <div class="col-12 md:col-3">
-            <p-select
-              [(ngModel)]="statusFilter"
-              [options]="statusOptions"
-              optionLabel="label"
-              optionValue="value"
-              placeholder="Todos os Status"
-              class="w-full"
-            ></p-select>
-          </div>
-
-          <div class="col-12 md:col-3">
-            <p-button
-              label="Limpar Filtros"
-              icon="pi pi-filter-slash"
-              [outlined]="true"
-              (onClick)="limparFiltros()"
-              class="w-full"
-            ></p-button>
-          </div>
+      @if (carregando()) {
+        <app-loading-spinner message="Carregando jogos..." />
+      } @else if (erroCarga()) {
+        <div class="flex flex-column align-items-start gap-3">
+          <p-message severity="error">Não foi possível carregar os jogos.</p-message>
+          <p-button label="Tentar novamente" icon="pi pi-refresh" [outlined]="true" (onClick)="carregar()" />
         </div>
+      } @else if (jogos().length === 0) {
+        <app-empty-state
+          icon="pi pi-book"
+          message="Nenhum jogo criado"
+          description="O jogo reúne as regras, os jogadores e as fichas da sua mesa."
+          actionLabel="Criar jogo"
+          (action)="criarJogo()"
+        />
+      } @else {
+        <p-iconfield class="block mb-3">
+          <p-inputicon class="pi pi-search" />
+          <input
+            pInputText
+            type="search"
+            class="w-full"
+            aria-label="Buscar jogos"
+            placeholder="Buscar por nome ou descrição"
+            [ngModel]="searchTerm()"
+            (ngModelChange)="searchTerm.set($event)"
+          />
+        </p-iconfield>
 
-        <!-- Loading State -->
-        @if (loading()) {
-          <app-loading-spinner message="Carregando jogos..."></app-loading-spinner>
-        } @else if (jogosFiltrados().length === 0 && !searchTerm() && !statusFilter()) {
+        @for (jogo of jogosFiltrados(); track jogo.id) {
+          <div class="flex flex-column md:flex-row md:align-items-center gap-1 pb-2 border-bottom-1 surface-border">
+            <button
+              type="button"
+              class="flex flex-column flex-1 min-w-0 gap-1 py-3 px-0 bg-transparent border-none cursor-pointer text-left text-color"
+              (click)="verJogo(jogo.id)"
+            >
+              <span class="font-bold" style="overflow-wrap: anywhere">{{ jogo.nome }}</span>
+              @if (jogo.descricao) {
+                <span class="text-sm text-color-secondary white-space-nowrap overflow-hidden text-overflow-ellipsis w-full">
+                  {{ jogo.descricao }}
+                </span>
+              }
+              <span class="text-sm text-color-secondary">{{ jogadores(jogo) }}</span>
+            </button>
+            <div class="flex gap-2">
+              <p-button
+                label="Editar"
+                icon="pi pi-pencil"
+                severity="secondary"
+                [text]="true"
+                [ariaLabel]="'Editar ' + jogo.nome"
+                (onClick)="editarJogo(jogo.id)"
+              />
+              <p-button
+                label="Excluir"
+                icon="pi pi-trash"
+                severity="danger"
+                [text]="true"
+                [ariaLabel]="'Excluir ' + jogo.nome"
+                (onClick)="confirmarExclusao(jogo)"
+              />
+            </div>
+          </div>
+        } @empty {
           <app-empty-state
-            icon="pi-book"
-            message="Nenhum jogo criado"
-            description="Crie seu primeiro jogo para começar a aventura!"
-          ></app-empty-state>
-        } @else if (jogosFiltrados().length === 0) {
-          <app-empty-state
-            icon="pi-search"
+            icon="pi pi-search"
             message="Nenhum resultado encontrado"
-            description="Tente ajustar os filtros de busca"
-          ></app-empty-state>
-        } @else {
-          <p-table
-            [value]="jogosFiltrados()"
-            [rowHover]="true"
-            [paginator]="true"
-            [rows]="10"
-            [rowsPerPageOptions]="[5, 10, 20]"
-          >
-            <ng-template #header>
-              <tr>
-                <th>Nome</th>
-                <th>Participantes</th>
-                <th>Status</th>
-                <th>Data Criação</th>
-                <th class="text-center">Ações</th>
-              </tr>
-            </ng-template>
-
-            <ng-template #body let-jogo>
-              <tr>
-                <td>
-                  <div class="font-bold">{{ jogo.nome }}</div>
-                  @if (jogo.descricao) {
-                    <div class="text-sm text-color-secondary">
-                      {{ jogo.descricao | slice:0:50 }}{{ jogo.descricao.length > 50 ? '...' : '' }}
-                    </div>
-                  }
-                </td>
-                <td>
-                  <span class="font-semibold">{{ jogo.totalParticipantes || 0 }}</span> jogadores
-                </td>
-                <td>
-                  <p-tag
-                    [value]="jogo.ativo ? 'Ativo' : 'Inativo'"
-                    [severity]="jogo.ativo ? 'success' : 'secondary'"
-                  ></p-tag>
-                </td>
-                <td>
-                  @if (jogo.criadoEm) {
-                    {{ jogo.criadoEm | date:'dd/MM/yyyy' }}
-                  } @else {
-                    <span class="text-color-secondary">—</span>
-                  }
-                </td>
-                <td class="text-center">
-                  <div class="flex gap-2 justify-content-center">
-                    <p-button
-                      icon="pi pi-eye"
-                      [rounded]="true"
-                      [text]="true"
-                      (onClick)="verJogo(jogo.id!)"
-                      pTooltip="Ver Detalhes"
-                    ></p-button>
-                    <p-button
-                      icon="pi pi-pencil"
-                      [rounded]="true"
-                      [text]="true"
-                      [severity]="'secondary'"
-                      (onClick)="editarJogo(jogo.id!)"
-                      pTooltip="Editar"
-                    ></p-button>
-                    <p-button
-                      icon="pi pi-trash"
-                      [rounded]="true"
-                      [text]="true"
-                      [severity]="'danger'"
-                      (onClick)="confirmarExclusao(jogo)"
-                      pTooltip="Excluir"
-                    ></p-button>
-                  </div>
-                </td>
-              </tr>
-            </ng-template>
-
-            <ng-template #emptymessage>
-              <tr>
-                <td colspan="5" class="text-center p-4">
-                  Nenhum jogo encontrado
-                </td>
-              </tr>
-            </ng-template>
-          </p-table>
+            description="Nenhum jogo combina com a busca."
+            actionLabel="Limpar busca"
+            (action)="limparFiltros()"
+          />
         }
-      </p-card>
+      }
     </div>
 
-    <p-confirmDialog></p-confirmDialog>
+    <p-confirmDialog />
   `
 })
 export class JogosListComponent {
@@ -207,49 +131,39 @@ export class JogosListComponent {
   private toastService = inject(ToastService);
   private destroyRef = inject(DestroyRef);
 
-  // Filters
   searchTerm = signal('');
-  statusFilter = signal<string>('');
+  erroCarga = signal(false);
+  carregando = signal(false);
 
-  statusOptions = [
-    { label: 'Todos', value: '' },
-    { label: 'Ativo', value: 'ATIVO' },
-    { label: 'Inativo', value: 'INATIVO' }
-  ];
+  /** A API traz também os jogos em que o Mestre é só jogador */
+  jogos = computed(() => this.jogoFacade.jogos().filter(j => j.meuRole === 'MESTRE'));
 
-  // State
-  jogos = this.jogoFacade.jogos;
-  loading = this.jogoFacade.loading;
-
-  // Computed filtered list
   jogosFiltrados = computed(() => {
-    let jogos = this.jogoFacade.jogos();
-
-    // Filter by search term
-    const search = this.searchTerm().toLowerCase();
-    if (search) {
-      jogos = jogos.filter(j =>
-        j.nome.toLowerCase().includes(search) ||
-        j.descricao?.toLowerCase().includes(search)
-      );
-    }
-
-    // Filter by status
-    const status = this.statusFilter();
-    if (status === 'ATIVO') {
-      jogos = jogos.filter(j => j.ativo === true);
-    } else if (status === 'INATIVO') {
-      jogos = jogos.filter(j => j.ativo === false);
-    }
-
-    return jogos;
+    const busca = this.searchTerm().trim().toLowerCase();
+    const jogos = this.jogos();
+    if (!busca) return jogos;
+    return jogos.filter(j =>
+      j.nome.toLowerCase().includes(busca) || j.descricao?.toLowerCase().includes(busca)
+    );
   });
 
-  // Load data on init
   constructor() {
+    this.carregar();
+  }
+
+  carregar() {
+    this.erroCarga.set(false);
+    this.carregando.set(true);
     this.jogoFacade.loadJogos().pipe(
+      finalize(() => this.carregando.set(false)),
       takeUntilDestroyed(this.destroyRef)
-    ).subscribe();
+    ).subscribe({ error: () => this.erroCarga.set(true) });
+  }
+
+  /** O back já conta só os jogadores aprovados */
+  jogadores(jogo: Jogo): string {
+    const total = jogo.totalParticipantes || 0;
+    return `${total} ${total === 1 ? 'jogador' : 'jogadores'}`;
   }
 
   // Navigation methods
@@ -267,21 +181,17 @@ export class JogosListComponent {
 
   limparFiltros() {
     this.searchTerm.set('');
-    this.statusFilter.set('');
   }
 
-  // Delete confirmation
   confirmarExclusao(jogo: Jogo) {
     this.confirmationService.confirm({
-      message: `Tem certeza que deseja excluir o jogo "${jogo.nome}"? Esta ação não pode ser desfeita.`,
-      header: 'Confirmar Exclusão',
+      header: 'Excluir jogo',
+      message: `Excluir o jogo "${jogo.nome}"? Os jogadores perdem o acesso, e as fichas, NPCs e configurações dele deixam de aparecer. Não dá para desfazer.`,
       icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Sim, Excluir',
+      acceptLabel: 'Excluir',
       rejectLabel: 'Cancelar',
-      acceptButtonStyleClass: 'p-button-danger',
-      accept: () => {
-        this.excluirJogo(jogo.id!);
-      }
+      acceptButtonProps: { severity: 'danger' },
+      accept: () => this.excluirJogo(jogo.id),
     });
   }
 
@@ -289,13 +199,9 @@ export class JogosListComponent {
     this.jogoFacade.deleteJogo(id).pipe(
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
-      next: () => {
-        this.toastService.success('Jogo excluído com sucesso');
-      },
-      error: () => {
-        this.toastService.error('Erro ao excluir jogo');
-      }
+      next: () => this.toastService.success('Jogo excluído'),
+      // O erro (inclusive o 409) já aparece pelo interceptor
+      error: () => undefined,
     });
   }
-
 }

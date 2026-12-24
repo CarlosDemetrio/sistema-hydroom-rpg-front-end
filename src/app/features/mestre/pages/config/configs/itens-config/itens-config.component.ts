@@ -28,7 +28,8 @@ import { TooltipModule } from 'primeng/tooltip';
 
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
 import { ConfigLoadState } from '@shared/components/base-config/config-load-state.service';
-import { TABELA_EM_CARTOES } from './tabela-em-cartoes.styles';
+import { TABELA_EM_CARTOES } from '@shared/styles/tabela-em-cartoes.styles';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import {
@@ -54,6 +55,8 @@ import {
 import { AtributoConfig } from '@core/models/atributo-config.model';
 import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { BonusConfig } from '@core/models/config.models';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 interface SelectOption {
   label: string;
@@ -73,8 +76,10 @@ interface SelectOption {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AjudaComponent,
     FormsModule,
     ReactiveFormsModule,
+    BarraAcoesComponent,
     ButtonModule,
     CardModule,
     CheckboxModule,
@@ -92,12 +97,35 @@ interface SelectOption {
     RouterLink,
   ],
   providers: [ConfirmationService],
-  styles: TABELA_EM_CARTOES,
+  styles: [
+    TABELA_EM_CARTOES,
+    `
+    :host ::ng-deep .p-inputnumber-horizontal .p-inputnumber-button {
+      flex: 0 0 44px;
+      width: 44px;
+      min-height: 44px;
+    }
+
+    /* O número encolhe no lugar dos botões, sem rolagem lateral */
+    :host ::ng-deep .p-inputnumber-horizontal .p-inputnumber-input {
+      flex: 1 1 0;
+      width: 0;
+      min-width: 0;
+      min-height: 44px;
+    }
+
+    @media (max-width: 767px) {
+      :host ::ng-deep .p-datatable-tbody > tr > td {
+        text-align: left;
+      }
+    }
+  `,
+  ],
   template: `
     <p-card class="card-rpg card-rpg--accented">
 
       @if (hasGame()) {
-        <div class="caixa flex align-items-center gap-2 mb-3 p-2 border-round">
+        <div class="surface-100 flex align-items-center gap-2 mb-3 p-2 border-round">
           <i class="pi pi-book text-primary text-sm"></i>
           <span class="text-sm font-semibold text-primary">
             Configurando: {{ currentGameName() }}
@@ -106,7 +134,7 @@ interface SelectOption {
       }
 
       @if (!hasGame()) {
-        <div class="caixa flex align-items-center gap-3 p-4 border-round mb-4">
+        <div class="surface-100 flex align-items-center gap-3 p-4 border-round mb-4">
           <i class="pi pi-exclamation-triangle text-2xl text-orange-400"></i>
           <div>
             <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
@@ -120,15 +148,20 @@ interface SelectOption {
       <!-- Header -->
       <div class="flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
-          <h2 class="m-0 text-xl font-bold">Catálogo de Itens</h2>
+          <div class="flex align-items-center gap-1">
+            <h2 class="m-0 text-xl font-bold">Catálogo de Itens</h2>
+            <app-ajuda chave="config.item.tela" />
+          </div>
           <p class="text-sm text-color-secondary m-0">Os equipamentos que os personagens podem carregar</p>
         </div>
         @if (hasGame()) {
-          <p-button
-            label="Novo Item"
-            icon="pi pi-plus"
-            (onClick)="openDialog()"
-          />
+          @if (!tela.celular()) {
+            <p-button
+              label="Novo Item"
+              icon="pi pi-plus"
+              (onClick)="openDialog()"
+            />
+          }
         }
       </div>
 
@@ -166,13 +199,15 @@ interface SelectOption {
             class="w-full md:w-14rem"
           />
           @if (filtroAtivo()) {
-            <p-button
-              label="Limpar filtros"
-              icon="pi pi-times"
-              severity="secondary"
-              [outlined]="true"
-              (onClick)="limparFiltros()"
-            />
+            @if (!tela.celular()) {
+              <p-button
+                label="Limpar filtros"
+                icon="pi pi-times"
+                severity="secondary"
+                [outlined]="true"
+                (onClick)="limparFiltros()"
+              />
+            }
           }
         </div>
       }
@@ -293,7 +328,9 @@ interface SelectOption {
                         [routerLink]="falta.rota"
                       />
                     } @empty {
-                      <p-button label="Novo Item" icon="pi pi-plus" (onClick)="openDialog()" />
+                      @if (!tela.celular()) {
+                        <p-button label="Novo Item" icon="pi pi-plus" (onClick)="openDialog()" />
+                      }
                     }
                   }
                 </div>
@@ -304,6 +341,10 @@ interface SelectOption {
       }
 
     </p-card>
+
+    @if (tela.celular() && hasGame() && !carga.erro()) {
+      <app-barra-acoes [principal]="acaoNovo" [mais]="maisAcoes()" />
+    }
 
     <!-- Dialog de criação/edição -->
     <p-dialog
@@ -435,8 +476,8 @@ interface SelectOption {
                       <p-input-number
                         [fluid]="true"
                         inputId="item-nivelMinimo"
+                        [maxFractionDigits]="0"
                         formControlName="nivelMinimo"
-                        [showButtons]="true"
                         [min]="1"
                       />
                     </div>
@@ -447,14 +488,16 @@ interface SelectOption {
                 <div class="grid">
                   <div class="col-12 md:col-6">
                     <div class="flex flex-column gap-2">
-                      <label for="item-peso" class="font-semibold">
+                      <div class="flex align-items-center gap-1">
+                        <label for="item-peso" class="font-semibold">
                         Peso (kg) <span class="text-red-400">*</span>
                       </label>
+                        <app-ajuda chave="config.item.peso" />
+                      </div>
                       <p-input-number
                         [fluid]="true"
                         inputId="item-peso"
                         formControlName="peso"
-                        [showButtons]="true"
                         [min]="0"
                         [step]="0.1"
                         [minFractionDigits]="1"
@@ -468,8 +511,8 @@ interface SelectOption {
                       <p-input-number
                         [fluid]="true"
                         inputId="item-valor"
+                        [maxFractionDigits]="0"
                         formControlName="valor"
-                        [showButtons]="true"
                         [min]="0"
                       />
                     </div>
@@ -480,15 +523,18 @@ interface SelectOption {
                 <div class="grid">
                   <div class="col-12 md:col-6">
                     <div class="flex flex-column gap-2">
-                      <label for="item-duracaoPadrao" class="font-semibold">
+                      <div class="flex align-items-center gap-1">
+                        <label for="item-duracaoPadrao" class="font-semibold">
                         Durabilidade padrão
                         <span class="text-color-secondary text-xs ml-1">(deixe vazio para indestrutível)</span>
                       </label>
+                        <app-ajuda chave="config.item.durabilidade" />
+                      </div>
                       <p-input-number
                         [fluid]="true"
                         inputId="item-duracaoPadrao"
+                        [maxFractionDigits]="0"
                         formControlName="duracaoPadrao"
-                        [showButtons]="true"
                         [min]="1"
                       />
                     </div>
@@ -501,8 +547,8 @@ interface SelectOption {
                       <p-input-number
                         [fluid]="true"
                         inputId="item-ordemExibicao"
+                        [maxFractionDigits]="0"
                         formControlName="ordemExibicao"
-                        [showButtons]="true"
                         [min]="1"
                       />
                     </div>
@@ -543,12 +589,15 @@ interface SelectOption {
           <!-- Aba 2: Efeitos -->
           <p-tabpanel value="efeitos">
             <div class="flex flex-column gap-3 p-2">
-              <div class="rpg-section-title">Efeitos do Item</div>
+              <div class="flex align-items-center gap-1">
+                <div class="rpg-section-title">Efeitos do Item</div>
+                <app-ajuda chave="config.item.efeitos" />
+              </div>
 
               @if (efeitos().length) {
                 <div class="flex flex-column gap-2">
                   @for (efeito of efeitos(); track efeito.id) {
-                    <div class="caixa flex justify-content-between align-items-start gap-2 p-3 border-round">
+                    <div class="surface-100 flex justify-content-between align-items-start gap-2 p-3 border-round">
                       <div class="flex flex-column gap-1">
                         <p-tag [value]="getTipoEfeitoLabel(efeito.tipoEfeito)" severity="info" />
                         <span class="text-sm text-color-secondary">
@@ -652,10 +701,16 @@ interface SelectOption {
                       <label class="font-semibold text-sm">
                         Valor Fixo <span class="text-red-400">*</span>
                       </label>
+                      <!-- Botões dos lados: o teclado do iOS não tem sinal de menos -->
                       <p-input-number
                         [fluid]="true"
                         [(ngModel)]="novoEfeitoValorFixo"
+                        [maxFractionDigits]="0"
                         [showButtons]="true"
+                        buttonLayout="horizontal"
+                        incrementButtonIcon="pi pi-plus"
+                        decrementButtonIcon="pi pi-minus"
+                        inputStyleClass="text-center"
                         [min]="-999"
                         [max]="999"
                         placeholder="Ex: 2"
@@ -702,7 +757,7 @@ interface SelectOption {
               @if (requisitos().length) {
                 <div class="flex flex-column gap-2">
                   @for (req of requisitos(); track req.id) {
-                    <div class="caixa flex justify-content-between align-items-center gap-2 p-3 border-round">
+                    <div class="surface-100 flex justify-content-between align-items-center gap-2 p-3 border-round">
                       <div class="flex flex-wrap align-items-center gap-2">
                         <p-tag [value]="getTipoRequisitoLabel(req.tipo)" severity="warn" />
                         @if (req.alvo) {
@@ -761,7 +816,7 @@ interface SelectOption {
                     <p-input-number
                         [fluid]="true"
                       [(ngModel)]="novoRequisitoValorMinimo"
-                      [showButtons]="true"
+                      [maxFractionDigits]="0"
                       [min]="0"
                     />
                   </div>
@@ -804,6 +859,20 @@ export class ItensConfigComponent extends BaseConfigComponent<
   private readonly confirmationService = inject(ConfirmationService);
 
   protected readonly carga = inject(ConfigLoadState);
+  protected readonly tela = inject(TelaCelular);
+
+  protected readonly acaoNovo: AcaoBarra = {
+    id: 'novo-item',
+    rotulo: 'Novo Item',
+    icone: 'pi pi-plus',
+    executar: () => this.openDialog(),
+  };
+
+  protected readonly maisAcoes = computed<AcaoBarra[]>(() =>
+    this.filtroAtivo()
+      ? [{ id: 'limpar-filtros', rotulo: 'Limpar filtros', icone: 'pi pi-times', executar: () => this.limparFiltros() }]
+      : [],
+  );
   private edicaoEmCurso?: Subscription;
 
   // ---- Estado local de loading da tabela ----

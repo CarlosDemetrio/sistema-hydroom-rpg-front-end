@@ -1,6 +1,7 @@
 /** FichasListComponent: renderiza o template de verdade. */
-import { signal } from '@angular/core';
+import { Component, Input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { of, throwError } from 'rxjs';
@@ -11,6 +12,13 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { CurrentGameService } from '@core/services/current-game.service';
 import { AuthService } from '@services/auth.service';
 import { Ficha } from '@core/models';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+
+@Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
+class BarraStub {
+  @Input() principal!: AcaoBarra;
+}
 
 const base: Ficha = {
   id: 1,
@@ -41,6 +49,7 @@ interface Opcoes {
   fichas?: Ficha[];
   temJogo?: boolean;
   falhaInicial?: boolean;
+  celular?: boolean;
 }
 
 async function montar(opcoes: Opcoes = {}) {
@@ -58,7 +67,14 @@ async function montar(opcoes: Opcoes = {}) {
   const currentGameId = signal<number | null>(temJogo ? 10 : null);
 
   const resultado = await render(FichasListComponent, {
+    // O JIT não liga input() do filho: a barra vira um dublê
+    configureTestBed: (tb) =>
+      tb.overrideComponent(FichasListComponent, {
+        remove: { imports: [BarraAcoesComponent] },
+        add: { imports: [BarraStub] },
+      }),
     providers: [
+      { provide: TelaCelular, useValue: { celular: signal(!!opcoes.celular), deitado: signal(false) } },
       { provide: FichaBusinessService, useValue: fichaService },
       {
         provide: CurrentGameService,
@@ -259,5 +275,41 @@ describe('FichasListComponent', () => {
     tela.atualizar();
 
     expect(screen.getByRole('searchbox', { name: 'Buscar ficha' })).toBeTruthy();
+  });
+
+  const barras = (tela: Awaited<ReturnType<typeof montar>>) => tela.fixture.debugElement.queryAll(By.directive(BarraStub));
+
+  it('no celular, sem ficha própria, a barra diz "Criar personagem" e o botão do meio some', async () => {
+    const tela = await montar({ fichas: [], celular: true });
+
+    expect(screen.queryByRole('button', { name: /Criar personagem/ })).toBeNull();
+    const principal: AcaoBarra = barras(tela)[0].componentInstance.principal;
+    expect(principal.rotulo).toBe('Criar personagem');
+    principal.executar();
+    expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas/nova']);
+  });
+
+  it('no celular, com ficha, a barra diz "Nova ficha" e não há rodapé repetido', async () => {
+    const tela = await montar({ celular: true });
+
+    expect(screen.queryByRole('button', { name: /Nova ficha/ })).toBeNull();
+    expect(barras(tela)).toHaveLength(1);
+    expect(barras(tela)[0].componentInstance.principal.rotulo).toBe('Nova ficha');
+  });
+
+  it.each([
+    ['sem jogo', { temJogo: false }],
+    ['com a lista em erro', { falhaInicial: true }],
+  ])('no celular, %s, não há barra', async (_, opcoes) => {
+    const tela = await montar({ ...opcoes, celular: true });
+
+    expect(barras(tela)).toHaveLength(0);
+  });
+
+  it('no computador não há barra', async () => {
+    const tela = await montar();
+
+    expect(barras(tela)).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /Nova ficha/ })).toBeTruthy();
   });
 });

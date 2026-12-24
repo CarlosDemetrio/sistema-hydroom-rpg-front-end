@@ -4,7 +4,7 @@
  * NOTA JIT: Usa overrideTemplate para evitar NG0950 dos componentes filhos com
  * input.required() (BaseConfigTableComponent) em modo JIT no Vitest.
  *
- * Foco: indicador de penalidade, coluna de restrição de classes (restricaoLabel),
+ * Foco: indicador de penalidade, resumo da lista,
  * filtros, abertura de drawer, pontos por nível (T7), vantagens pré-definidas (T7).
  */
 import { TestBed } from '@angular/core/testing';
@@ -207,7 +207,7 @@ const TEMPLATE_STUB = `
       <p id="sem-jogo">Nenhum jogo selecionado</p>
     }
     @for (raca of racasComInfo(); track raca.id) {
-      <span class="restricao-label">{{ raca.restricaoLabel }}</span>
+      <span class="resumo">{{ raca.resumo }}</span>
     }
     @if (selectedRaca()?.bonusAtributos?.length) {
       @for (bonus of selectedRaca()!.bonusAtributos; track bonus.id) {
@@ -311,50 +311,34 @@ describe('RacasConfigComponent', () => {
   // ----------------------------------------------------------
 
   describe('racasComInfo — computed de restrição de classes', () => {
-    it('deve gerar restricaoLabel "Sem restrições" para raça sem classesPermitidas', async () => {
+    it('o resumo diz "todas as classes" para raça sem classesPermitidas', async () => {
       const { fixture } = await renderRacas([racaSemRestricao]);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
       const info = comp.racasComInfo();
-      expect(info[0].restricaoLabel).toBe('Sem restrições');
+      expect(info[0].resumo).toContain('todas as classes');
     });
 
-    it('deve gerar restricaoLabel "2 classe(s)" para raça com 2 classesPermitidas', async () => {
+    it('o resumo conta "2 classes" para raça com 2 classesPermitidas', async () => {
       const { fixture } = await renderRacas([racaComRestricao]);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
       const info = comp.racasComInfo();
-      expect(info[0].restricaoLabel).toBe('2 classe(s)');
+      expect(info[0].resumo).toContain('2 classes');
     });
 
-    it('deve gerar temRestricao = false para raça sem classes restritas', async () => {
-      const { fixture } = await renderRacas([racaSemRestricao]);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      expect(comp.racasComInfo()[0].temRestricao).toBe(false);
-    });
-
-    it('deve gerar temRestricao = true para raça com classes restritas', async () => {
-      const { fixture } = await renderRacas([racaComRestricao]);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      expect(comp.racasComInfo()[0].temRestricao).toBe(true);
-    });
-
-    it('deve exibir "Sem restrições" na tabela para raça sem classesPermitidas', async () => {
+    it('deve exibir "todas as classes" na tabela para raça sem classesPermitidas', async () => {
       await renderRacas([racaSemRestricao]);
 
-      expect(screen.getByText('Sem restrições')).toBeTruthy();
+      expect(screen.getByText(/todas as classes/)).toBeTruthy();
     });
 
-    it('deve exibir "2 classe(s)" na tabela para raça com 2 classesPermitidas', async () => {
+    it('deve exibir "2 classes" na tabela para raça com 2 classesPermitidas', async () => {
       await renderRacas([racaComRestricao]);
 
-      expect(screen.getByText('2 classe(s)')).toBeTruthy();
+      expect(screen.getByText(/2 classes/)).toBeTruthy();
     });
   });
 
@@ -489,7 +473,7 @@ describe('RacasConfigComponent', () => {
       const racasInfo = comp.racasComInfo();
       expect(racasInfo.length).toBe(1);
       expect(racasInfo[0].nome).toBe('Elfo');
-      expect(racasInfo[0].restricaoLabel).toBe('2 classe(s)');
+      expect(racasInfo[0].resumo).toContain('2 classes');
     });
   });
 
@@ -754,7 +738,7 @@ describe('RacasConfigComponent', () => {
       const linha = comp.racasComInfo()[0];
       comp.openDrawer(racaSemRestricao);
 
-      expect(linha.restricaoLabel).toBe('1 classe(s)');
+      expect(linha.resumo).toContain('1 classe');
       expect(comp.selectedRaca().classesPermitidas).toEqual([classePermitida]);
     });
 
@@ -795,6 +779,142 @@ describe('RacasConfigComponent', () => {
 
       expect(comp[erro]()).toBe(false);
       expect(comp[carregando]()).toBe(true);
+    });
+  });
+
+  // ----------------------------------------------------------
+  // Resposta atrasada de uma seção de A com B aberto
+  // ----------------------------------------------------------
+
+  describe('seção de uma raça respondendo com outra aberta', () => {
+    async function tela() {
+      const t = await renderRacas();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = t.fixture.componentInstance as any;
+      vi.spyOn(t.confirmationService, 'confirm').mockImplementation((c) => {
+        c.accept?.();
+        return t.confirmationService;
+      });
+      return { ...t, comp };
+    }
+
+    const preencherBonus = (c: any) => { c.selectedAtributoId.set(9); c.addRacaBonus(); };
+    const preencherClasse = (c: any) => { c.selectedClasseId.set(9); c.addRacaClasse(); };
+    const preencherVantagem = (c: any) => { c.selectedVantagemId.set(9); c.addVantagemPreDefinida(); };
+
+    it('salvar pontos de A não deixa os pontos de B carregando', async () => {
+      const { comp, configApiMock, toastServiceMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock.createRacaPontosConfig.mockReturnValue(resposta);
+
+      comp.openDrawer(racaSemRestricao);
+      comp.salvarPontos({ id: null, dto: { nivel: 2, pontosAtributo: 1, pontosVantagem: 1 } });
+      comp.closeDrawer();
+      comp.openDrawer(racaComRestricao);
+      configApiMock.listRacaPontosConfig.mockClear().mockReturnValue(new Subject());
+      resposta.next({});
+
+      expect(comp.loadingPontosConfig()).toBe(false);
+      expect(configApiMock.listRacaPontosConfig).not.toHaveBeenCalled();
+      expect(toastServiceMock.success).toHaveBeenCalledWith(expect.stringContaining('Humano'), 'Sucesso');
+    });
+
+    it.each([
+      ['bônus', 'addRacaBonusAtributo', preencherBonus, 'selectedAtributoId'],
+      ['classe', 'addRacaClassePermitida', preencherClasse, 'selectedClasseId'],
+      ['vantagem', 'createRacaVantagemPreDefinida', preencherVantagem, 'selectedVantagemId'],
+    ] as const)('adicionar %s em A não apaga a escolha feita em B', async (_nome, chamada, enviar, campo) => {
+      const { comp, configApiMock, toastServiceMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock[chamada].mockReturnValue(resposta);
+
+      comp.openDrawer(racaSemRestricao);
+      enviar(comp);
+      comp.closeDrawer();
+      comp.openDrawer(racaComRestricao);
+      comp[campo].set(7);
+      resposta.next({});
+
+      expect(comp[campo]()).toBe(7);
+      expect(toastServiceMock.success).toHaveBeenCalledWith(expect.stringContaining('Humano'), 'Sucesso');
+    });
+
+    it.each([
+      ['deleteRacaPontosConfig', 'listRacaPontosConfig', 'confirmDeletePontosConfig'],
+      ['deleteRacaVantagemPreDefinida', 'listRacaVantagensPreDefinidas', 'confirmDeleteVantagemPreDefinida'],
+    ] as const)('%s atrasado não recarrega nada em B', async (chamada, lista, acao) => {
+      const { comp, configApiMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock[chamada].mockReturnValue(resposta);
+
+      comp.openDrawer(racaSemRestricao);
+      comp[acao](100);
+      comp.closeDrawer();
+      comp.openDrawer(racaComRestricao);
+      configApiMock[lista].mockClear();
+      resposta.next(undefined);
+
+      expect(configApiMock[lista]).not.toHaveBeenCalled();
+    });
+
+    it('reabrir o mesmo registro antes da resposta pede a lista de novo', async () => {
+      const { comp, configApiMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock.createRacaPontosConfig.mockReturnValue(resposta);
+
+      comp.openDrawer(racaSemRestricao);
+      comp.salvarPontos({ id: null, dto: { nivel: 2, pontosAtributo: 1, pontosVantagem: 1 } });
+      comp.closeDrawer();
+      comp.openDrawer(racaSemRestricao);
+      configApiMock.listRacaPontosConfig.mockClear();
+      resposta.next({});
+
+      expect(configApiMock.listRacaPontosConfig).toHaveBeenCalledWith(racaSemRestricao.id);
+    });
+
+    it('reabrir o mesmo registro recarrega as vantagens sem apagar a escolha nova', async () => {
+      const { comp, configApiMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock.createRacaVantagemPreDefinida.mockReturnValue(resposta);
+
+      comp.openDrawer(racaSemRestricao);
+      comp.selectedVantagemId.set(9);
+      comp.addVantagemPreDefinida();
+      comp.closeDrawer();
+      comp.openDrawer(racaSemRestricao);
+      comp.selectedVantagemId.set(7);
+      configApiMock.listRacaVantagensPreDefinidas.mockClear();
+      resposta.next({});
+
+      expect(configApiMock.listRacaVantagensPreDefinidas).toHaveBeenCalledWith(racaSemRestricao.id);
+      expect(comp.selectedVantagemId()).toBe(7);
+    });
+
+    it('lista atrasada da abertura anterior não vale na reabertura da mesma raça', async () => {
+      const { comp, configApiMock } = await tela();
+      const antiga = new Subject<never[]>();
+      configApiMock.listRacaPontosConfig.mockReturnValueOnce(antiga).mockReturnValue(new Subject());
+
+      comp.openDrawer(racaSemRestricao);
+      comp.closeDrawer();
+      comp.openDrawer(racaSemRestricao);
+      antiga.next([]);
+
+      expect(comp.loadingPontosConfig()).toBe(true);
+    });
+
+    it('o aviso do salvar diz o que foi enviado, não o que o diálogo atual faz', async () => {
+      const { comp, racaServiceMock, toastServiceMock } = await tela();
+      const resposta = new Subject<Raca>();
+      racaServiceMock.updateItem.mockReturnValue(resposta);
+
+      comp.openDrawer(racaSemRestricao);
+      comp.save();
+      comp.closeDrawer();
+      comp.openDrawer();
+      resposta.next(racaSemRestricao);
+
+      expect(toastServiceMock.success).toHaveBeenCalledWith('Raça atualizada com sucesso', 'Sucesso');
     });
   });
 });

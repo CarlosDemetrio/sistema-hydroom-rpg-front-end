@@ -1,19 +1,26 @@
 import { TestBed } from '@angular/core/testing';
 import { Component, signal } from '@angular/core';
+import { SelectModule } from 'primeng/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GAVETA } from './gaveta';
 
 @Component({
-  imports: [GAVETA],
+  imports: [GAVETA, SelectModule],
   template: `
+    <main id="conteudo"></main>
+    @if (botao()) {
+      <button id="abre" (click)="aberta.set(true)">abrir</button>
+    }
+    <input id="campo" />
     @if (tela()) {
-      <p-drawer [visible]="aberta()" (visibleChange)="aberta.set($event)" [blockScroll]="true">menu</p-drawer>
+      <p-drawer [visible]="aberta()" (visibleChange)="aberta.set($event)" [blockScroll]="true"><a id="item" href="#">menu</a><p-select [options]="['um', 'dois']" appendTo="body" /></p-drawer>
     }
     <p-drawer [visible]="outra()">outra</p-drawer>
   `,
 })
 class TelaComGaveta {
   readonly tela = signal(true);
+  readonly botao = signal(true);
   readonly aberta = signal(false);
   readonly outra = signal(false);
 }
@@ -90,5 +97,106 @@ describe('GAVETA', () => {
 
     expect(mascaras()).toBe(0);
     expect(travada()).toBe(true);
+  });
+
+  describe('teclado', () => {
+    const el = (id: string) => document.getElementById(id) as HTMLElement;
+    const gaveta = () => document.querySelector('.p-drawer');
+    const esc = (alvo: EventTarget) =>
+      // Sem keyCode nem which, como manda o padrão: o PrimeNG só olha which
+      alvo.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+
+    async function abrirPeloBotao({ comFoco = true } = {}) {
+      const fixture = TestBed.createComponent(TelaComGaveta);
+      document.body.appendChild(fixture.nativeElement);
+      await fixture.whenStable();
+      if (comFoco) el('abre').focus();
+      el('abre').click();
+      await vi.waitFor(() => expect(gaveta()?.contains(document.activeElement)).toBe(true));
+      return { fixture, tela: fixture.componentInstance };
+    }
+
+    it('ao abrir, o foco entra na gaveta, no botão de fechar', async () => {
+      await abrirPeloBotao();
+
+      expect(document.activeElement?.closest('.p-drawer-close-button')).toBeTruthy();
+    });
+
+    it.each(['dentro da gaveta', 'no body'])('Esc com o foco %s fecha a gaveta e devolve o foco', async (onde) => {
+      const { tela } = await abrirPeloBotao();
+      if (onde === 'no body') (document.activeElement as HTMLElement).blur();
+
+      esc(document.activeElement!);
+
+      expect(tela.aberta()).toBe(false);
+      await vi.waitFor(() => expect(document.activeElement).toBe(el('abre')));
+      await vi.waitFor(() => expect(gaveta()).toBeNull());
+    });
+
+    it('o Safari não dá foco ao botão tocado: o foco volta a ele mesmo assim', async () => {
+      const { tela } = await abrirPeloBotao({ comFoco: false });
+
+      tela.aberta.set(false);
+
+      await vi.waitFor(() => expect(document.activeElement).toBe(el('abre')));
+    });
+
+    it('quem já foi para outro campo fica nele', async () => {
+      const { fixture, tela } = await abrirPeloBotao();
+      el('campo').focus();
+
+      tela.aberta.set(false);
+      await fixture.whenStable();
+      await new Promise(r => setTimeout(r, 20));
+
+      expect(document.activeElement).toBe(el('campo'));
+    });
+
+    it('quem abriu sumiu: o foco vai ao conteúdo', async () => {
+      const { tela } = await abrirPeloBotao();
+      tela.botao.set(false);
+
+      tela.aberta.set(false);
+
+      await vi.waitFor(() => expect(document.activeElement).toBe(el('conteudo')));
+    });
+
+    it('quem abriu está escondido: o foco vai ao conteúdo', async () => {
+      const { tela } = await abrirPeloBotao();
+      el('abre').checkVisibility = () => false; // o jsdom não calcula layout
+
+      tela.aberta.set(false);
+
+      await vi.waitFor(() => expect(document.activeElement).toBe(el('conteudo')));
+    });
+
+    it('com a lista de um select aberta, o Esc fecha só a lista', async () => {
+      const { fixture, tela } = await abrirPeloBotao();
+      const campo = gaveta()!.querySelector<HTMLElement>('p-select [role="combobox"]')!;
+      campo.focus();
+      document.querySelector<HTMLElement>('p-select')!.click();
+      // O z-index só chega quando a lista começa a aparecer
+      await vi.waitFor(() => expect(document.querySelector<HTMLElement>('.p-overlay')?.style.zIndex).toBeTruthy());
+
+      campo.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+      await fixture.whenStable();
+
+      expect(tela.aberta()).toBe(true);
+      await vi.waitFor(() => expect(document.querySelector('.p-select-overlay')).toBeNull());
+
+      esc(document.body);
+      expect(tela.aberta()).toBe(false);
+    });
+
+    it('com um diálogo por cima, o Esc é do diálogo', async () => {
+      const { tela } = await abrirPeloBotao();
+      const dialogo = document.body.appendChild(document.createElement('div'));
+      dialogo.className = 'dialogo-falso p-dialog';
+      dialogo.style.zIndex = '99999';
+
+      esc(document.body);
+
+      expect(tela.aberta()).toBe(true);
+    });
   });
 });

@@ -18,6 +18,7 @@ import {
   BaseConfigTableComponent,
   ConfigTableColumn,
 } from '@shared/components/base-config/base-config-table.component';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { RaridadeItemConfig } from '@core/models/raridade-item-config.model';
 import { RaridadeItemConfigService } from '@core/services/business/config/raridade-item-config.service';
 
@@ -34,6 +35,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AjudaComponent,
     ReactiveFormsModule,
     FormsModule,
     ButtonModule,
@@ -76,6 +78,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
       @if (hasGame()) {
         <app-base-config-table
           [titulo]="'Raridades de Item'"
+          [ajuda]="'config.raridade.tela'"
           [subtitulo]="'Dizem quão comum é cada item e se o jogador pode pegá-lo. Todo item precisa de uma.'"
           [labelNovo]="'Nova Raridade'"
           [items]="filteredItems()"
@@ -203,10 +206,14 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
             <label for="raridade-podeJogadorAdicionar" class="font-semibold cursor-pointer py-2">
               Jogador pode adicionar itens desta raridade
             </label>
+            <app-ajuda chave="config.raridade.jogadorPode" />
           </div>
 
           <!-- Ranges de bônus -->
-          <div class="rpg-section-title">Faixas de bônus (opcionais)</div>
+          <div class="flex align-items-center gap-1">
+            <div class="rpg-section-title">Faixas de bônus (opcionais)</div>
+            <app-ajuda chave="config.raridade.faixas" />
+          </div>
 
           <!-- Bônus Atributo -->
           <div class="flex flex-column gap-1">
@@ -218,8 +225,8 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
                   <p-input-number
                     [fluid]="true"
                     inputId="raridade-bonusAtributoMin"
+                    [maxFractionDigits]="0"
                     formControlName="bonusAtributoMin"
-                    [showButtons]="true"
                     [min]="0"
                   />
                 </div>
@@ -230,8 +237,8 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
                   <p-input-number
                     [fluid]="true"
                     inputId="raridade-bonusAtributoMax"
+                    [maxFractionDigits]="0"
                     formControlName="bonusAtributoMax"
-                    [showButtons]="true"
                     [min]="0"
                   />
                 </div>
@@ -249,8 +256,8 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
                   <p-input-number
                     [fluid]="true"
                     inputId="raridade-bonusDerivadoMin"
+                    [maxFractionDigits]="0"
                     formControlName="bonusDerivadoMin"
-                    [showButtons]="true"
                     [min]="0"
                   />
                 </div>
@@ -261,8 +268,8 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
                   <p-input-number
                     [fluid]="true"
                     inputId="raridade-bonusDerivadoMax"
+                    [maxFractionDigits]="0"
                     formControlName="bonusDerivadoMax"
-                    [showButtons]="true"
                     [min]="0"
                   />
                 </div>
@@ -277,8 +284,8 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
             </label>
             <p-input-number
               inputId="raridade-ordemExibicao"
+              [maxFractionDigits]="0"
               formControlName="ordemExibicao"
-              [showButtons]="true"
               [min]="1"
             />
           </div>
