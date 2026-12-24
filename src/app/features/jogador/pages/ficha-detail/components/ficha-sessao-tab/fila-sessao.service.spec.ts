@@ -155,6 +155,46 @@ describe('FilaSessaoService', () => {
     expect(envio().corpo).toEqual([{ tipo: 'VIDA', valor: -1 }]);
   });
 
+  it('(FE-57) ação recusada não volta sozinha ao reabrir: mostra a faixa e espera o toque', () => {
+    const fila = aberta();
+    fila.aplicar({ vida: -1 });
+    passar();
+    const primeiro = envio();
+    primeiro.falhar(403, 'Você não participa mais deste jogo.');
+    ler(estado());
+
+    // app fechado e aberto de novo
+    TestBed.resetTestingModule();
+    configurar();
+    const nova = abrir();
+    passar(120_000);
+    nova.tentarAgora();
+    http.expectNone(URL_ACOES);
+    expect(nova.situacao()).toBe('recusada');
+    expect(nova.naoSalvas()).toHaveLength(1);
+    expect(nova.mensagem()).toContain('Você não participa mais deste jogo.');
+
+    nova.repetir();
+    expect(envio().ids).toEqual(primeiro.ids);
+  });
+
+  it('(FE-57) depois de "Tentar de novo" sem rede, a ação volta a ser só fila e sai sozinha', () => {
+    const fila = aberta();
+    fila.aplicar({ vida: -1 });
+    passar();
+    envio().falhar(403, 'Acesso negado');
+    ler(estado());
+    fila.repetir();
+    envio().falhar(0);
+
+    TestBed.resetTestingModule();
+    configurar();
+    const nova = abrir();
+    passar(1);
+    expect(nova.situacao()).not.toBe('recusada');
+    expect(envio().corpo).toEqual([{ tipo: 'VIDA', valor: -1 }]);
+  });
+
   it('(1) dez toques em −1 geram um POST só, sem GET antes', () => {
     const fila = aberta();
     for (let i = 0; i < 10; i++) {
