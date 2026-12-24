@@ -478,6 +478,7 @@ export class StepVantagensComponent implements OnInit {
   fichaId = input.required<number>();
   jogoId = input.required<number>();
   pontosDisponiveis = input.required<number>();
+  comAptidoes = input(true);
 
   pontosAtualizados = output<number>();
   /** O assistente só avança depois que a compra em andamento termina */
@@ -774,6 +775,8 @@ export class StepVantagensComponent implements OnInit {
   protected requisitos(item: Item): string[] | null {
     const porTipo = new Map<string, VantagemPreRequisito[]>();
     for (const r of item.config.preRequisitos ?? []) {
+      // Com a parte desligada o servidor não cobra o requisito
+      if (r.tipo === 'APTIDAO' && !this.comAptidoes()) continue;
       porTipo.set(r.tipo, [...(porTipo.get(r.tipo) ?? []), r]);
     }
     const linhas = [...porTipo.values()].map((grupo) => {

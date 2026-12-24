@@ -130,6 +130,7 @@ const sobra = (n: number, tipo: string) =>
         </p-panel>
       </div>
 
+      @if (comAptidoes()) {
       <div class="col-12 md:col-6">
         <p-panel [header]="'Aptidões (' + totalAptidoes() + ')'">
           <ng-template #icons>
@@ -150,6 +151,8 @@ const sobra = (n: number, tipo: string) =>
           </div>
         </p-panel>
       </div>
+
+      }
 
       <div class="col-12 md:col-6">
         <p-panel [header]="'Vantagens (' + vantagensCompradas().length + ')'">
@@ -189,6 +192,8 @@ export class StepRevisaoComponent {
   readonly pontosVantagemNaoUsados = input.required<number>();
   readonly criando = input.required<boolean>();
   readonly vitais = input<Vital[]>([]);
+  /** Parte desligada no jogo: sem bloco nem aviso */
+  readonly comAptidoes = input(true);
   readonly numeracao = input<NumeracaoPassos>({
     identificacao: 1,
     atributos: 3,
@@ -236,7 +241,7 @@ export class StepRevisaoComponent {
       { tipo: 'atributo', n: this.pontosAtributoNaoUsados(), passo: this.numeracao().atributos },
       { tipo: 'aptidão', n: this.pontosAptidaoNaoUsados(), passo: this.numeracao().aptidoes },
     ]
-      .filter((s) => s.n > 0)
+      .filter((s) => s.n > 0 && (s.tipo !== 'aptidão' || this.comAptidoes()))
       .map((s) => ({ ...s, texto: sobra(s.n, s.tipo) })),
   );
 
