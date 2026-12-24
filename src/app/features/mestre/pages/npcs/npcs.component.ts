@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
   OnInit,
   computed,
   inject,
@@ -16,6 +17,7 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
+import { HttpContext } from '@angular/common/http';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { Observable, catchError, forkJoin, map, of } from 'rxjs';
@@ -43,6 +45,8 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
+import { AuthService } from '@services/auth.service';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
@@ -54,7 +58,11 @@ interface Pendencia {
   etapa: 'atributos' | 'completar';
 }
 
+/** O erro aparece dentro do diálogo; o toast do interceptor seria um segundo aviso */
+const semToast = () => new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
+
 interface ErroApi {
+  status?: number;
   error?: { message?: string; errors?: Record<string, string> | null };
 }
 
@@ -502,6 +510,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
 })
 export class NpcsComponent implements OnInit {
   private fb = inject(FormBuilder);
+  private injector = inject(Injector);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
   private fichaService = inject(FichaBusinessService);
@@ -814,8 +823,7 @@ export class NpcsComponent implements OnInit {
     if (!jogoId) return;
 
     const v = this.form.getRawValue();
-    // TODO(FE-3): descricao e visivelGlobalmente entram no NpcCreateDto
-    const dto: NpcCreateDto & { descricao: string | null; visivelGlobalmente: boolean } = {
+    const dto: NpcCreateDto = {
       jogoId,
       nome: v['nome'].trim(),
       racaId: v['racaId'] ?? null,
@@ -823,13 +831,13 @@ export class NpcsComponent implements OnInit {
       generoId: v['generoId'] ?? null,
       indoleId: v['indoleId'] ?? null,
       presencaId: v['presencaId'] ?? null,
-      descricao: v['descricao']?.trim() || null,
+      descricao: v['descricao']?.trim() || undefined,
       visivelGlobalmente: !!v['visivelGlobalmente'],
     };
 
     this.iniciarEnvio();
     this.fichaService
-      .criarNpc(jogoId, dto)
+      .criarNpc(jogoId, dto, semToast())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (npc) => {
@@ -850,7 +858,7 @@ export class NpcsComponent implements OnInit {
       return;
     }
     this.fichasApi
-      .atualizarAtributos(fichaId, atributos)
+      .atualizarAtributos(fichaId, atributos, semToast())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => this.concluir(fichaId),
@@ -866,7 +874,7 @@ export class NpcsComponent implements OnInit {
       return;
     }
     this.fichasApi
-      .completar(fichaId)
+      .completar(fichaId, semToast())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => this.terminar(fichaId),
@@ -908,7 +916,14 @@ export class NpcsComponent implements OnInit {
 
   /** Cada erro aparece uma vez: no campo dele ou, sem campo, no alto do diálogo */
   private mostrarErro(erro: ErroApi): void {
-    const mensagem = erro?.error?.message ?? 'Não foi possível salvar. Tente de novo.';
+    if (erro?.status === 401) {
+      this.expirarSessao();
+      return;
+    }
+    const mensagem =
+      erro?.status === 0
+        ? 'Sem conexão com o servidor. Verifique sua internet.'
+        : (erro?.error?.message ?? 'Não foi possível salvar. Tente de novo.');
     const campos: Record<string, string> = {};
     for (const [campo, texto] of Object.entries(erro?.error?.errors ?? {})) {
       const nome = this.form.controls[campo] ? campo : `${campo}Id`;
@@ -920,13 +935,21 @@ export class NpcsComponent implements OnInit {
 
     const primeiro = Object.keys(campos)[0];
     this.erroCampos.set(campos);
-    this.erroSalvar.set(primeiro ? null : mensagem);
+    const semCampo = Object.values(erro?.error?.errors ?? {}).join('; ');
+    this.erroSalvar.set(primeiro ? null : semCampo || mensagem);
     if (!primeiro) return;
     if (primeiro.startsWith('atributo_')) this.atributosRecolhidos.set(false);
     if (['generoId', 'indoleId', 'presencaId', 'descricao'].includes(primeiro)) {
       this.detalhesRecolhidos.set(false);
     }
     this.rolarAte(primeiro);
+  }
+
+  /** Sem o interceptor, a sessão expirada é tratada aqui, do mesmo jeito que lá */
+  private expirarSessao(): void {
+    this.injector.get(AuthService).expirarSessao(this.router.url);
+    this.toastService.info('Sua sessão expirou. Faça login novamente.');
+    this.router.navigate(['/login']);
   }
 
   private rolarAte(campo: string): void {

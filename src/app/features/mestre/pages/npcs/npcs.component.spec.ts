@@ -1,4 +1,5 @@
 import { Component, Input } from '@angular/core';
+import { HttpContext } from '@angular/common/http';
 import { render, screen, fireEvent } from '@testing-library/angular';
 import { TestBed } from '@angular/core/testing';
 import { Subject, of, throwError } from 'rxjs';
@@ -15,6 +16,8 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { Router } from '@angular/router';
 import { Ficha } from '@core/models/ficha.model';
 import { NpcDificuldadeConfig } from '@core/models/npc-dificuldade-config.model';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { AuthService } from '@services/auth.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 
@@ -156,6 +159,7 @@ function criarToastServiceMock() {
     success: vi.fn(),
     error:   vi.fn(),
     warning: vi.fn(),
+    info:    vi.fn(),
   };
 }
 
@@ -192,6 +196,8 @@ async function renderNpcsComponent(overrides: {
     ...fichasApiOverride,
   };
 
+  const expirarSessao = vi.fn();
+
   const result = await render(NpcsComponent, {
     configureTestBed: (tb) => {
       tb.overrideComponent(NpcsComponent, {
@@ -206,6 +212,7 @@ async function renderNpcsComponent(overrides: {
       { provide: CurrentGameService,   useValue: currentGameService },
       { provide: ToastService,         useValue: toastService },
       { provide: FichasApiService,     useValue: fichasApi },
+      { provide: AuthService, useValue: { expirarSessao } },
       ConfirmationService,
     ],
   });
@@ -215,7 +222,7 @@ async function renderNpcsComponent(overrides: {
 
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-  return { ...result, fichaService, fichasApi, configApiService, toastService, confirmationService, navigate };
+  return { ...result, fichaService, fichasApi, configApiService, toastService, confirmationService, navigate, expirarSessao };
 }
 
 // ============================================================
@@ -516,7 +523,7 @@ describe('NpcsComponent', () => {
       expect(fichaService.criarNpc).toHaveBeenCalledWith(10, expect.objectContaining({
         jogoId: 10,
         nome: 'Esqueleto Guerreiro',
-      }));
+      }), expect.anything());
     });
   });
 
@@ -535,7 +542,7 @@ describe('NpcsComponent', () => {
       expect(fichaService.criarNpc).toHaveBeenCalledWith(10, expect.objectContaining({
         jogoId: 10,
         nome: 'Goblin Chefe',
-      }));
+      }), expect.anything());
     });
 
     it('inclui racaId e classeId no payload quando selecionados via form', async () => {
@@ -558,7 +565,7 @@ describe('NpcsComponent', () => {
         nome:     'Orc Guerreiro',
         racaId:   3,
         classeId: 3,
-      }));
+      }), expect.anything());
     });
 
     it('já abre com todos os campos preenchidos e cria sem tocar em nada', async () => {
@@ -569,8 +576,8 @@ describe('NpcsComponent', () => {
 
       expect(fichaService.criarNpc).toHaveBeenCalledWith(10, expect.objectContaining({
         nome: 'NPC 1', racaId: 2, classeId: 3, generoId: 1, indoleId: 1, presencaId: 1,
-        descricao: null, visivelGlobalmente: false,
-      }));
+        visivelGlobalmente: false,
+      }), expect.anything());
     });
 
     it('abrir "Novo" duas vezes mostra os mesmos padrões', async () => {
@@ -597,7 +604,7 @@ describe('NpcsComponent', () => {
         { atributoConfigId: 101, base: 5 },
         { atributoConfigId: 102, base: 4 },
         { atributoConfigId: 103, base: 2 },
-      ]);
+      ], expect.anything());
     });
 
     it('com os cinco campos, chama completar depois dos atributos e abre a ficha', async () => {
@@ -606,7 +613,7 @@ describe('NpcsComponent', () => {
       fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
       fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
 
-      expect(fichasApi.completar).toHaveBeenCalledWith(npcMock.id);
+      expect(fichasApi.completar).toHaveBeenCalledWith(npcMock.id, expect.anything());
       expect(fichasApi.completar.mock.invocationCallOrder[0])
         .toBeGreaterThan(fichasApi.atualizarAtributos.mock.invocationCallOrder[0]);
       expect(navigate).toHaveBeenCalledWith(['/mestre/fichas', npcMock.id]);
@@ -1029,6 +1036,43 @@ describe('NpcsComponent', () => {
       fixture.detectChanges();
 
       expect(screen.getByText('Mais detalhes: gênero, índole, presença, descrição e visibilidade')).toBeTruthy();
+    });
+  });
+
+  describe('um aviso só: sem o toast do interceptor', () => {
+    const semToast = (context: HttpContext) => context.get(SKIP_ERROR_INTERCEPTOR);
+
+    it('criar, gravar atributos e concluir pedem para o interceptor não avisar', async () => {
+      const { fichaService, fichasApi } = await renderNpcsComponent();
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
+
+      expect(semToast(fichaService.criarNpc.mock.calls[0][2])).toBe(true);
+      expect(semToast(fichasApi.atualizarAtributos.mock.calls[0][2])).toBe(true);
+      expect(semToast(fichasApi.completar.mock.calls[0][1])).toBe(true);
+    });
+
+    it('sem conexão, diz isso no diálogo', async () => {
+      const { fixture } = await renderNpcsComponent({
+        fichaServiceOverride: { criarNpc: vi.fn().mockReturnValue(throwError(() => ({ status: 0 }))) },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
+      fixture.detectChanges();
+
+      expect(screen.getByText('Sem conexão com o servidor. Verifique sua internet.')).toBeTruthy();
+    });
+
+    it('sessão expirada ainda leva ao login', async () => {
+      const { fixture, navigate, expirarSessao } = await renderNpcsComponent({
+        fichaServiceOverride: { criarNpc: vi.fn().mockReturnValue(throwError(() => ({ status: 401 }))) },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
+      fixture.detectChanges();
+
+      expect(expirarSessao).toHaveBeenCalled();
+      expect(navigate).toHaveBeenCalledWith(['/login']);
     });
   });
 });
