@@ -70,12 +70,15 @@ const mestreNoCadastro = (...jogos: ReturnType<typeof participacao>[]): UserInfo
 describe('navegação dentro do app', () => {
   /** O que o back responde; `null` é sessão expirada. */
   let sessao: UserInfo | null;
+  /** A lista de jogos falha por rede. */
+  let listaFora: boolean;
   let harness: RouterTestingHarness;
 
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
     nasceu.length = 0;
+    listaFora = false;
   });
 
   afterEach(() => {
@@ -91,6 +94,7 @@ describe('navegação dentro do app', () => {
   async function abrir(url: string) {
     // Responde depois, como na rede: só assim aparece o guard que decide antes da hora.
     const back: HttpInterceptorFn = (req) => of(null).pipe(delay(1), switchMap(() => {
+      if (listaFora && req.url.endsWith('/jogos')) return throwError(() => new HttpErrorResponse({ status: 0 }));
       if (!sessao) return throwError(() => new HttpErrorResponse({ status: 401 }));
       if (req.url.endsWith('/usuarios/me')) return of(new HttpResponse({ body: { ...sessao } }));
       return of(new HttpResponse({
@@ -240,5 +244,25 @@ describe('navegação dentro do app', () => {
     const { router } = await abrir('/jogador/fichas');
 
     expect(router.url).toBe('/jogador/fichas');
+  });
+
+  it('a lista de jogos falha com um jogo já carregado: a pessoa segue para a tela pedida', async () => {
+    sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
+    const { router } = await abrir('/mestre/dashboard');
+
+    listaFora = true;
+    await router.navigateByUrl('/mestre/npcs');
+
+    expect(router.url).toBe('/mestre/npcs');
+  });
+
+  it('a lista de jogos falha: o papel continua sendo conferido', async () => {
+    sessao = { ...mestreNoCadastro(participacao(1, 'JOGADOR')), role: 'JOGADOR' };
+    const { router } = await abrir('/jogador/fichas');
+
+    listaFora = true;
+    await router.navigateByUrl('/mestre/npcs');
+
+    expect(router.url).toBe('/unauthorized');
   });
 });
