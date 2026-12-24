@@ -50,6 +50,7 @@ export class VersaoNovaService {
   private readonly gravacoes = new Set<Gravacao>();
   private readonly mexidos = new Set<Element>();
   private destino = '';
+  private caminho = '';
 
   /** O que impediu a tela de abrir; `null` não mostra nada */
   readonly erro = signal<ErroDeVersao | null>(null);
@@ -71,8 +72,13 @@ export class VersaoNovaService {
 
     this.router?.events.subscribe((evento) => {
       if (!(evento instanceof NavigationEnd)) return;
-      this.erro.set(null);
-      this.mexidos.clear();
+      // Trocar só a aba (a query) não é sair da tela: o que foi digitado continua lá
+      const caminho = evento.urlAfterRedirects.split(/[?#]/)[0];
+      if (caminho !== this.caminho) {
+        this.caminho = caminho;
+        this.erro.set(null);
+        this.mexidos.clear();
+      }
       try {
         sessionStorage.removeItem(CHAVE_RECARGA);
       } catch {
@@ -124,7 +130,8 @@ export class VersaoNovaService {
       await Promise.all([...this.gravacoes].map((gravar) => gravar())).catch(() => [false]);
     if (gravadas.includes('recusada')) this.erro.set('recusada');
     else if (gravadas.includes(false)) this.erro.set('perder');
-    else if (pedido && this.haCampoMexido(GRAVA_SOZINHA)) this.erro.set('perder');
+    // De novo: dá para digitar enquanto a gravação vai
+    else if (this.haCampoMexido(pedido ? GRAVA_SOZINHA : undefined)) this.erro.set(pedido ? 'perder' : 'digitado');
     else {
       this.marcar();
       this.recarregar(this.destino);
