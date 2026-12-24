@@ -1,11 +1,20 @@
 import { render, screen } from '@testing-library/angular';
-import { NO_ERRORS_SCHEMA, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
+import { NO_ERRORS_SCHEMA, ɵSIGNAL as SIGNAL_SYM, Component, Input } from '@angular/core';
 import { Router } from '@angular/router';
 import { Location } from '@angular/common';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { Tooltip } from 'primeng/tooltip';
+import { By } from '@angular/platform-browser';
 import { PageHeaderComponent } from './page-header.component';
+import { AjudaComponent } from '../../ajuda/ajuda.component';
+
+// Em JIT o input() do filho não recebe binding: o stub confere o que o pai passa
+@Component({ selector: 'app-ajuda', standalone: true, template: '' })
+class AjudaStub {
+  @Input() chave = '';
+  @Input() valores: Record<string, unknown> = {};
+}
 
 // Helper para setar o valor de um signal input em modo JIT
 // (input() API não é registrado no ɵcmp.inputs em JIT, então setInput() falha)
@@ -188,5 +197,39 @@ describe('PageHeaderComponent', () => {
     });
 
     expect(container.querySelector('app-page-header [acoes]')?.textContent).toBe('Novo jogo');
+  });
+
+  describe('ajuda', () => {
+    async function montar(ajuda: string | null) {
+      const { fixture } = await render(PageHeaderComponent, {
+        providers: [provideRouter([])],
+        detectChangesOnRender: false,
+        configureTestBed: (tb) =>
+          tb.overrideComponent(PageHeaderComponent, {
+            remove: { imports: [AjudaComponent] },
+            add: { imports: [AjudaStub] },
+          }),
+      });
+      setSignalInput(fixture.componentInstance, 'title', 'Atributos');
+      setSignalInput(fixture.componentInstance, 'ajuda', ajuda);
+      setSignalInput(fixture.componentInstance, 'ajudaValores', { atributo: 'Vigor' });
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    it('sem chave, não há "?"', async () => {
+      const fixture = await montar(null);
+
+      expect(fixture.debugElement.query(By.directive(AjudaStub))).toBeNull();
+    });
+
+    it('com chave, o "?" fica ao lado do título e recebe os valores', async () => {
+      const fixture = await montar('config.atributo.formulaImpeto');
+
+      const stub = fixture.debugElement.query(By.directive(AjudaStub));
+      expect(stub.componentInstance.chave).toBe('config.atributo.formulaImpeto');
+      expect(stub.componentInstance.valores).toEqual({ atributo: 'Vigor' });
+      expect(stub.nativeElement.previousElementSibling.tagName).toBe('H1');
+    });
   });
 });

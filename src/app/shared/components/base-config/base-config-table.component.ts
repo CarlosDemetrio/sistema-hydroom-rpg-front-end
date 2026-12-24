@@ -29,6 +29,8 @@ import { MessageService } from 'primeng/api';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { ConfigLoadState } from './config-load-state.service';
+import { AjudaComponent } from '../../ajuda/ajuda.component';
+import { AjudaChave, AjudaValores } from '../../ajuda/ajuda.textos';
 
 /**
  * Título do toast de erro que as telas usam quando o servidor recusa a nova
@@ -101,6 +103,7 @@ export interface ConfigTableColumn {
   selector: 'app-base-config-table',
   standalone: true,
   imports: [
+    AjudaComponent,
     FormsModule,
     ButtonModule,
     IconFieldModule,
@@ -179,10 +182,15 @@ export interface ConfigTableColumn {
     >
       <!-- Título -->
       <div class="flex flex-column gap-1">
-        <h2 class="text-2xl font-bold m-0">
-          <i class="pi pi-cog text-primary mr-2"></i>
-          {{ titulo() }}
-        </h2>
+        <div class="flex align-items-center gap-1">
+          <h2 class="text-2xl font-bold m-0">
+            <i class="pi pi-cog text-primary mr-2"></i>
+            {{ titulo() }}
+          </h2>
+          @if (ajuda(); as chave) {
+            <app-ajuda [chave]="chave" [valores]="ajudaValores()" />
+          }
+        </div>
         @if (subtitulo()) {
           <p class="text-color-secondary text-sm m-0">{{ subtitulo() }}</p>
         }
@@ -434,6 +442,10 @@ export class BaseConfigTableComponent {
 
   /** Subtítulo/descrição opcional exibido abaixo do título */
   subtitulo: InputSignal<string> = input<string>('');
+
+  /** Chave do "?" ao lado do título */
+  ajuda: InputSignal<AjudaChave | null> = input<AjudaChave | null>(null);
+  ajudaValores: InputSignal<AjudaValores> = input<AjudaValores>({});
 
   /** Label do botão "+ Novo" (padrão = titulo sem "s" final) */
   labelNovo: InputSignal<string> = input<string>('Novo');

@@ -12,15 +12,9 @@
  */
 
 import { render } from '@testing-library/angular';
-import {
-  Component,
-  NO_ERRORS_SCHEMA,
-  TemplateRef,
-  ViewChild,
-  signal,
-  ɵSIGNAL as SIGNAL_SYM,
-} from '@angular/core';
+import { Component, NO_ERRORS_SCHEMA, TemplateRef, ViewChild, signal, ɵSIGNAL as SIGNAL_SYM, Input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { MessageService } from 'primeng/api';
 import { vi } from 'vitest';
 
@@ -29,6 +23,14 @@ import {
   ConfigTableColumn,
 } from './base-config-table.component';
 import { ConfigLoadState } from './config-load-state.service';
+import { AjudaComponent } from '../../ajuda/ajuda.component';
+
+// Em JIT o input() do filho não recebe binding: o stub confere o que o pai passa
+@Component({ selector: 'app-ajuda', standalone: true, template: '' })
+class AjudaStub {
+  @Input() chave = '';
+  @Input() valores: Record<string, unknown> = {};
+}
 
 // ============================================================
 // Dados de teste
@@ -647,5 +649,43 @@ describe('BaseConfigTableComponent — correções', () => {
 
     expect(tabela().rows).toBe(5);
     expect(tabela().first).toBe(10);
+  });
+});
+
+describe('BaseConfigTableComponent — ajuda', () => {
+  async function montar(ajuda: string | null) {
+    const { fixture } = await render(BaseConfigTableComponent, {
+      detectChangesOnRender: false,
+      providers: [MessageService],
+      schemas: [NO_ERRORS_SCHEMA],
+      configureTestBed: (tb) =>
+        tb.overrideComponent(BaseConfigTableComponent, {
+          remove: { imports: [AjudaComponent] },
+          add: { imports: [AjudaStub] },
+        }),
+    });
+    const comp = fixture.componentInstance;
+    setSignalInput(comp, 'titulo', 'Atributos');
+    setSignalInput(comp, 'items', []);
+    setSignalInput(comp, 'columns', colunasPadrao);
+    setSignalInput(comp, 'ajuda', ajuda);
+    setSignalInput(comp, 'ajudaValores', { atributo: 'Vigor' });
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('sem chave, não há "?"', async () => {
+    const fixture = await montar(null);
+
+    expect(fixture.debugElement.query(By.directive(AjudaStub))).toBeNull();
+  });
+
+  it('com chave, o "?" fica ao lado do h2 e recebe os valores', async () => {
+    const fixture = await montar('config.atributo.formulaImpeto');
+
+    const stub = fixture.debugElement.query(By.directive(AjudaStub));
+    expect(stub.componentInstance.chave).toBe('config.atributo.formulaImpeto');
+    expect(stub.componentInstance.valores).toEqual({ atributo: 'Vigor' });
+    expect(stub.nativeElement.previousElementSibling.tagName).toBe('H2');
   });
 });
