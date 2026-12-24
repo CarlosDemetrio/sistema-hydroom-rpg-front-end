@@ -146,7 +146,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
             </span>
           </button>
 
-          <p-menu #userMenu [model]="userMenuItems()" [popup]="true" appendTo="body"></p-menu>
+          <p-menu #userMenu [model]="userMenuItems()" [popup]="true" appendTo="body" styleClass="menu-usuario"></p-menu>
         } @else {
           <span class="flex-1"></span>
           <app-theme-toggle />
@@ -156,6 +156,11 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
     </p-toolbar>
   `,
   styles: [`
+    /* A lista abre fora do componente, no body */
+    ::ng-deep .menu-usuario .p-menu-item-link {
+      min-height: 44px;
+    }
+
     :host ::ng-deep .seletor-contexto {
       min-height: 44px;
     }

@@ -1,6 +1,5 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { vi } from 'vitest';
 import { CurrentGameService } from './current-game.service';
 import { JogosStore } from '@core/stores/jogos.store';
 import { AuthService, UserInfo } from '@services/auth.service';
