@@ -34,7 +34,7 @@ interface Grupo {
   usados: number;
 }
 
-const semAcento = (texto: string) =>
+export const semAcento = (texto: string) =>
   texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 let proximoId = 0;
@@ -120,6 +120,9 @@ let proximoId = 0;
         [disabled]="!temAlgoParaZerar()"
         (onClick)="zerar()"
       />
+      @if (antesDeZerar()) {
+        <p-button label="Desfazer" icon="pi pi-undo" severity="secondary" [outlined]="true" (onClick)="desfazer()" />
+      }
     </div>
     <small class="block text-color-secondary mb-2">
       @if (motivoSemDividir(); as motivo) {
@@ -149,8 +152,9 @@ let proximoId = 0;
                 <p-badge
                   [value]="'' + grupo.usados"
                   [severity]="grupo.usados ? 'info' : 'secondary'"
-                  [attr.aria-label]="grupo.usados + ' pontos usados em ' + grupo.nome"
+                  aria-hidden="true"
                 />
+                <span class="p-hidden-accessible">{{ grupo.usados }} pontos usados em {{ grupo.nome }}</span>
               </span>
             </p-accordion-header>
             <p-accordion-content>
@@ -238,6 +242,8 @@ export class DistribuidorPontosComponent {
   protected readonly soComPontos = signal(false);
   protected readonly excedidos = signal<ReadonlySet<number>>(new Set());
   private readonly abertosPelaPessoa = signal<string[] | null>(null);
+  /** Valores de antes do "Zerar"; some na primeira mudança seguinte */
+  protected readonly antesDeZerar = signal<ReadonlyMap<number, number> | null>(null);
 
   protected readonly temGrupos = computed(() => this.itens().some((i) => i.grupo));
   protected readonly temBusca = computed(() => this.temGrupos() || this.itens().length > 10);
@@ -349,11 +355,19 @@ export class DistribuidorPontosComponent {
   }
 
   zerar(): void {
+    const antes = new Map(this.itens().map((i) => [i.id, i.valor]));
     this.excedidos.set(new Set());
     this.emitir(new Map(this.itens().map((i) => [i.id, i.minimo])));
+    this.antesDeZerar.set(antes);
   }
 
-  private emitir(novos: Map<number, number>): void {
+  desfazer(): void {
+    const antes = this.antesDeZerar();
+    if (antes) this.emitir(antes);
+  }
+
+  private emitir(novos: ReadonlyMap<number, number>): void {
+    this.antesDeZerar.set(null);
     this.mudou.emit(this.itens().map((i) => ({ id: i.id, valor: novos.get(i.id) ?? i.valor })));
   }
 

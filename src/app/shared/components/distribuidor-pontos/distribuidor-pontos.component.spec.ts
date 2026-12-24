@@ -166,8 +166,10 @@ describe('DistribuidorPontosComponent', () => {
 
     expect(screen.getByText('Físicas (2)')).toBeTruthy();
     expect(screen.getByText('Mentais (1)')).toBeTruthy();
-    expect(screen.getByLabelText('3 pontos usados em Físicas')).toBeTruthy();
-    expect(screen.getByLabelText('0 pontos usados em Mentais')).toBeTruthy();
+    // o leitor de tela lê o texto; o número solto do selo fica fora
+    expect(screen.getByText('3 pontos usados em Físicas').classList).toContain('p-hidden-accessible');
+    expect(screen.getByText('0 pontos usados em Mentais')).toBeTruthy();
+    expect(document.querySelector('p-badge')!.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('mostra sigla e detalhe da linha', async () => {
@@ -189,6 +191,27 @@ describe('DistribuidorPontosComponent', () => {
     expect(screen.getByText('Todos já estão no limite.')).toBeTruthy();
     expect(botao('Zerar').disabled).toBe(true);
     expect(screen.getByText('Nada para zerar.')).toBeTruthy();
+  });
+
+  it('depois de "Zerar", "Desfazer" devolve os números', async () => {
+    const t = await montar([item(1, { valor: 4 }), item(2, { valor: 2 })], { total: 10 });
+    const desfazer = () => screen.queryByRole('button', { name: 'Desfazer' });
+    expect(desfazer()).toBeNull();
+
+    await t.tocar('Zerar');
+    await t.tocar('Desfazer');
+
+    expect(t.valores()).toEqual([4, 2]);
+    expect(desfazer()).toBeNull();
+  });
+
+  it('mexer depois de zerar retira o "Desfazer", para não apagar o que veio depois', async () => {
+    const t = await montar([item(1, { valor: 4 })], { total: 10 });
+
+    await t.tocar('Zerar');
+    await t.tocar('Aumentar Item 1');
+
+    expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull();
   });
 
   describe('tecla a tecla', () => {
