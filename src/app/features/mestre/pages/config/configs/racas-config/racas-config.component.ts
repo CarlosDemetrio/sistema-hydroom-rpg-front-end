@@ -5,7 +5,6 @@ import { RouterLink } from '@angular/router';
 import { forkJoin, tap } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { Dialog, DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -44,7 +43,6 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
     FormsModule,
     ReactiveFormsModule,
     ButtonModule,
-    CardModule,
     ConfirmDialogModule,
     DialogModule,
     InputNumberModule,
@@ -91,7 +89,6 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
     }
   `,
   template: `
-    <p-card class="card-rpg card-rpg--accented">
 
       @if (!hasGame()) {
         <p-message severity="warn" styleClass="mb-3 w-full">
@@ -115,7 +112,6 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
         (onSearch)="searchQuery.set($event)"
       />
 
-    </p-card>
 
     <!-- DIALOG -->
     <p-dialog
@@ -161,7 +157,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
               (collapsedChange)="alternarSecao('bonus', !$event)">
               <div class="flex flex-column gap-3">
                 <div class="flex align-items-center gap-1">
-                  <div class="rpg-section-title">Bônus e penalidades em atributos</div>
+                  <div class="text-xl font-semibold">Bônus e penalidades em atributos</div>
                   <app-ajuda chave="config.raca.bonusAtributo" />
                 </div>
                 <small class="text-color-secondary">Valores positivos = bônus. Negativos = penalidade.</small>
@@ -221,7 +217,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
               (collapsedChange)="alternarSecao('classes', !$event)">
               <div class="flex flex-column gap-3">
                 <div class="flex align-items-center gap-1">
-                  <div class="rpg-section-title">Classes permitidas para esta raça</div>
+                  <div class="text-xl font-semibold">Classes permitidas para esta raça</div>
                   <app-ajuda chave="config.raca.classesPermitidas" />
                 </div>
                 <small class="text-color-secondary">Se vazio, todas as classes são permitidas.</small>
@@ -264,7 +260,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
             <p-fieldset [toggleable]="true" [legend]="legendaPontos()" [collapsed]="!aberta('pontos')"
               (collapsedChange)="alternarSecao('pontos', !$event)">
               <div class="flex align-items-center gap-1">
-                <div class="rpg-section-title">Pontos extras por nível</div>
+                <div class="text-xl font-semibold">Pontos extras por nível</div>
                 <app-ajuda chave="config.raca.pontos" />
               </div>
               <app-pontos-nivel [pontos]="pontosConfig()" [carregando]="loadingPontosConfig()" [erro]="erroPontos()"
@@ -275,7 +271,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
               (collapsedChange)="alternarSecao('vantagens', !$event)">
               <div class="flex flex-column gap-3">
                 <div class="flex align-items-center gap-1">
-                  <div class="rpg-section-title">Vantagens concedidas por nível</div>
+                  <div class="text-xl font-semibold">Vantagens concedidas por nível</div>
                   <app-ajuda chave="config.raca.vantagens" />
                 </div>
                 <small class="text-color-secondary">

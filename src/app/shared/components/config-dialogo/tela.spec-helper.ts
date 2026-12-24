@@ -79,3 +79,7 @@ export const botao = (rotulo: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find(
     (b) => b.textContent?.trim() === rotulo,
   );
+
+/** O botão principal do rodapé: "Criar <item>" ou "Salvar <item>" */
+export const principal = () =>
+  [...document.querySelectorAll<HTMLButtonElement>('app-rodape-dialogo button')].at(-1);

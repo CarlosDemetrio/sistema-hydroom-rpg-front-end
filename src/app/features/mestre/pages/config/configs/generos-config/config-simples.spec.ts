@@ -153,25 +153,25 @@ describe.each(TELAS)('$reordenar: tela simples', ({ tela, servico, reordenar, aj
 
     const rodape = document.querySelector('.p-dialog-footer');
     expect(rodape?.textContent).toContain('Cancelar');
-    expect(rodape?.textContent).toContain('Salvar e criar outro');
+    expect(rodape?.textContent).toContain('Criar e abrir outro');
     expect(document.querySelector('.p-fieldset')?.textContent).toContain('Mais opções');
   });
 
-  it('"Salvar e criar outro" não aparece na edição', async () => {
+  it('"Criar e abrir outro" não aparece na edição', async () => {
     const { comp, atualizar } = await montar(tela, servico);
     comp.openDrawer(itens[0]);
     await atualizar();
-    expect(botao('Salvar e criar outro')).toBeUndefined();
+    expect(botao('Criar e abrir outro')).toBeUndefined();
   });
 
-  it('"Salvar e criar outro" grava, limpa, avança a ordem e mantém o diálogo', async () => {
+  it('"Criar e abrir outro" grava, limpa, avança a ordem e mantém o diálogo', async () => {
     const { comp, service, toast, atualizar } = await montar(tela, servico);
     service.loadItems.mockReturnValueOnce(new Subject());
     comp.openDrawer();
     comp.form.patchValue({ nome: 'Novo', ...extra });
     await atualizar();
 
-    botao('Salvar e criar outro')!.click();
+    botao('Criar e abrir outro')!.click();
     await atualizar();
 
     expect(service.createItem).toHaveBeenCalledTimes(1);
