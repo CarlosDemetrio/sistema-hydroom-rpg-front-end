@@ -164,6 +164,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   <p-button label="Continuar" icon="pi pi-pencil" (onClick)="continuar(npc.id)" />
                 }
                 <p-button
+                  label="Excluir"
                   icon="pi pi-trash"
                   class="ml-auto"
                   [text]="true"
@@ -501,6 +502,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
       </form>
 
       <ng-template #footer>
+        @if (motivoSemCriar(); as motivo) {
+          <small class="block w-full mb-2 text-color-secondary">{{ motivo }}</small>
+        }
         <div class="flex justify-content-between gap-2 w-full">
           @if (pendencia()) {
             <p-button label="Abrir a ficha" [text]="true" severity="secondary" (onClick)="abrirCriado()" />
@@ -616,6 +620,12 @@ export class NpcsComponent implements OnInit {
     if (nomes.length < 2) return nomes[0] ?? null;
     return `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`;
   }
+
+  motivoSemCriar = computed(() => {
+    if (this.carregandoConfig()) return 'Aguarde as configurações do jogo carregarem.';
+    if (this.erroConfig()) return 'Para criar, carregue as configurações com "Tentar novamente".';
+    return null;
+  });
 
   resumoAtributos = computed(() => {
     const valores = this.valores();

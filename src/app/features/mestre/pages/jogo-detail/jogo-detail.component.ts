@@ -94,6 +94,7 @@ type Aba = (typeof ABAS)[number];
               (onClick)="abrirConfiguracoesDoJogo()"
             />
             <p-button
+              label="Mais"
               icon="pi pi-ellipsis-v"
               severity="secondary"
               [outlined]="true"
@@ -171,6 +172,7 @@ type Aba = (typeof ABAS)[number];
                   />
                   @if (acoesDe(participante).length > 0) {
                     <p-button
+                      label="Ações"
                       icon="pi pi-ellipsis-v"
                       severity="secondary"
                       [text]="true"

@@ -75,7 +75,7 @@ type Jogo = JogoResumo;
         </p-iconfield>
 
         @for (jogo of jogosFiltrados(); track jogo.id) {
-          <div class="flex align-items-center gap-1 border-bottom-1 surface-border">
+          <div class="flex flex-column md:flex-row md:align-items-center gap-1 pb-2 border-bottom-1 surface-border">
             <button
               type="button"
               class="flex flex-column flex-1 min-w-0 gap-1 py-3 px-0 bg-transparent border-none cursor-pointer text-left text-color"
@@ -89,20 +89,24 @@ type Jogo = JogoResumo;
               }
               <span class="text-sm text-color-secondary">{{ jogadores(jogo) }}</span>
             </button>
-            <p-button
-              icon="pi pi-pencil"
-              severity="secondary"
-              [text]="true"
-              [ariaLabel]="'Editar ' + jogo.nome"
-              (onClick)="editarJogo(jogo.id)"
-            />
-            <p-button
-              icon="pi pi-trash"
-              severity="danger"
-              [text]="true"
-              [ariaLabel]="'Excluir ' + jogo.nome"
-              (onClick)="confirmarExclusao(jogo)"
-            />
+            <div class="flex gap-2">
+              <p-button
+                label="Editar"
+                icon="pi pi-pencil"
+                severity="secondary"
+                [text]="true"
+                [ariaLabel]="'Editar ' + jogo.nome"
+                (onClick)="editarJogo(jogo.id)"
+              />
+              <p-button
+                label="Excluir"
+                icon="pi pi-trash"
+                severity="danger"
+                [text]="true"
+                [ariaLabel]="'Excluir ' + jogo.nome"
+                (onClick)="confirmarExclusao(jogo)"
+              />
+            </div>
           </div>
         } @empty {
           <app-empty-state
