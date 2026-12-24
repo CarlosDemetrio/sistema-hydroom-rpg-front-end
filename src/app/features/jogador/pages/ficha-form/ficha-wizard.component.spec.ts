@@ -218,6 +218,16 @@ describe('Casca da criação de personagem', () => {
       expect(remontar().toast.info).not.toHaveBeenCalled();
     });
 
+    it('criar a ficha não deixa para trás o guardado do personagem sem ficha', () => {
+      const { c } = montar();
+      digitar(c);
+      c.formPasso1.set({ ...preenchido });
+      c.avancar();
+      TestBed.tick();
+
+      expect(remontar().c.formPasso1().nome).toBe('');
+    });
+
     it('sair sem salvar apaga', () => {
       const { c } = montar();
       digitar(c);
