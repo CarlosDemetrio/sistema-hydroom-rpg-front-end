@@ -511,6 +511,11 @@ html {
   scroll-padding-bottom: calc(var(--barra-acoes-altura, 0px) + var(--barra-abas-altura, 0px));
 }
 
+/* O mesmo no topo, onde o passo de vantagens prende o título com o saldo */
+html:has(app-step-vantagens .faixa) {
+  scroll-padding-top: 52px;
+}
+
 /* Quem pede a altura da tela inteira desconta o recuo do body, senão cria rolagem */
 body .min-h-screen,
 app-root,
