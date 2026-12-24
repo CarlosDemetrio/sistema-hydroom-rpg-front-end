@@ -89,25 +89,25 @@ interface Progresso {
 
       <div class="grade">
         <div class="quadro">
-          <div class="flex align-items-center gap-1">
-            <span class="secundario">Vida</span>
+          <span class="secundario">Vida</span>
+          <div class="flex flex-wrap align-items-center justify-content-between">
+            <span class="numero">{{ resumo().vidaTotal }}</span>
             <app-ajuda chave="ficha.vida" [valores]="valoresAtributos()" />
           </div>
-          <span class="numero">{{ resumo().vidaTotal }}</span>
         </div>
         <div class="quadro">
-          <div class="flex align-items-center gap-1">
-            <span class="secundario">Essência</span>
+          <span class="secundario">Essência</span>
+          <div class="flex flex-wrap align-items-center justify-content-between">
+            <span class="numero">{{ resumo().essenciaTotal }}</span>
             <app-ajuda chave="ficha.essencia" [valores]="valoresAtributos()" />
           </div>
-          <span class="numero">{{ resumo().essenciaTotal }}</span>
         </div>
         <div class="quadro">
-          <div class="flex align-items-center gap-1">
-            <span class="secundario">Ameaça</span>
+          <span class="secundario">Ameaça</span>
+          <div class="flex flex-wrap align-items-center justify-content-between">
+            <span class="numero">{{ resumo().ameacaTotal }}</span>
             <app-ajuda chave="ficha.ameaca" />
           </div>
-          <span class="numero">{{ resumo().ameacaTotal }}</span>
         </div>
       </div>
 
@@ -148,7 +148,8 @@ interface Progresso {
   styles: `
     .identificacao,
     .quadro span {
-      overflow-wrap: anywhere;
+      overflow-wrap: break-word;
+      min-width: 0;
     }
 
     .secundario {
@@ -172,7 +173,7 @@ interface Progresso {
       flex-direction: column;
       justify-content: space-between;
       gap: 0.25rem;
-      padding: 0.5rem;
+      padding: 0.5rem 0.25rem;
       border-bottom: 1px solid var(--p-content-border-color);
     }
 
@@ -180,6 +181,7 @@ interface Progresso {
       font-size: 1.5rem;
       font-weight: 700;
       line-height: 1.2;
+      white-space: nowrap;
     }
 
     .atalho {
