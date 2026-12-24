@@ -1,725 +1,253 @@
 /**
- * JogosDisponiveisComponent — Spec
- *
- * NOTA JIT: Smart component com PrimeNG e componentes filhos.
- * Usamos configureTestBed + overrideTemplate para substituir o template
- * por um stub mínimo, evitando NG0950 dos sub-componentes PrimeNG em JIT.
- *
- * Os testes verificam a lógica do componente via signals/métodos do
- * componentInstance, não via DOM.
+ * JogosDisponiveisComponent: renderiza o template de verdade.
+ * O "?" é trocado por um stub porque input() obrigatório não liga em JIT.
  */
+import { Component, Input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { render } from '@testing-library/angular';
-import { signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { fireEvent, render, screen } from '@testing-library/angular';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { Router } from '@angular/router';
 
 import { JogosDisponiveisComponent } from './jogos-disponiveis.component';
+import { JogoPublico, JogosPublicosService } from './jogos-publicos.service';
 import { JogosApiService } from '@core/services/api/jogos-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { ToastService } from '@services/toast.service';
 import { JogoResumo } from '@core/models/jogo.model';
-import { Participante } from '@core/models/participante.model';
+import { StatusParticipante } from '@core/models/participante.model';
+import { AjudaComponent } from '../../../../shared/ajuda';
 
-// ============================================================
-// Dados de teste
-// ============================================================
+@Component({ selector: 'app-ajuda', standalone: true, template: '' })
+class AjudaStub {
+  @Input() chave = '';
+}
 
-const jogoJogadorBase: JogoResumo = {
+const meuJogo: JogoResumo = {
   id: 1,
-  nome: 'Campanha dos Heróis',
-  descricao: 'Uma aventura épica',
-  totalParticipantes: 5,
+  nome: 'Klayrah',
+  descricao: null,
+  totalParticipantes: 3,
   ativo: true,
   meuRole: 'JOGADOR',
 };
 
-const jogoMestre: JogoResumo = {
-  id: 2,
-  nome: 'Minha Campanha',
-  descricao: null,
-  totalParticipantes: 3,
-  ativo: true,
-  meuRole: 'MESTRE',
+const aberto: JogoPublico = {
+  id: 7,
+  nome: 'Campanha do Norte',
+  descricao: 'Frio e lobos',
+  nomeMestre: 'Rita',
+  totalJogadores: 1,
 };
 
-const participantePendente: Participante = {
-  id: 10,
-  jogoId: 1,
-  usuarioId: 99,
-  nomeUsuario: 'Jogador Teste',
-  role: 'JOGADOR',
-  status: 'PENDENTE',
-  dataCriacao: '2026-04-01T10:00:00',
-  dataUltimaAtualizacao: '2026-04-01T10:00:00',
-};
+interface Opcoes {
+  meus?: JogoResumo[];
+  abertos?: JogoPublico[];
+  status?: StatusParticipante | null;
+  jogoAtual?: number | null;
+  falhaInicial?: boolean;
+}
 
-const participanteAprovado: Participante = {
-  ...participantePendente,
-  status: 'APROVADO',
-};
-
-const participanteRejeitado: Participante = {
-  ...participantePendente,
-  status: 'REJEITADO',
-};
-
-const participanteBanido: Participante = {
-  ...participantePendente,
-  status: 'BANIDO',
-};
-
-// ============================================================
-// Helpers para criar mocks
-// ============================================================
-
-function criarJogosApiMock(jogos: JogoResumo[] = [jogoJogadorBase]) {
-  return {
-    listJogos: vi.fn().mockReturnValue(of(jogos)),
+async function montar(opcoes: Opcoes = {}) {
+  const { meus = [], abertos = [], status = null, jogoAtual = null } = opcoes;
+  const api = { listJogos: vi.fn(() => of(meus)) };
+  if (opcoes.falhaInicial) {
+    api.listJogos.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+  }
+  const publicos = { listar: vi.fn(() => of(abertos)) };
+  const participantes = {
+    meuStatus: vi.fn(() => of(status ? { status } : null)),
+    solicitarParticipacao: vi.fn(() => of({ status: 'PENDENTE' })),
+    cancelarSolicitacao: vi.fn(() => of(undefined)),
   };
-}
+  const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
+  const router = { navigate: vi.fn() };
+  const jogo = { currentGameId: signal(jogoAtual), selectGame: vi.fn() };
 
-function criarParticipanteServiceMock(statusRetorno: Participante | null = null) {
-  return {
-    meuStatus: vi.fn().mockReturnValue(of(statusRetorno)),
-    solicitarParticipacao: vi.fn().mockReturnValue(of(participantePendente)),
-    cancelarSolicitacao: vi.fn().mockReturnValue(of(void 0)),
-    loadParticipantes: vi.fn().mockReturnValue(of([])),
-  };
-}
-
-function criarCurrentGameServiceMock(jogoAtivoId: number | null = null) {
-  const jogoAtual = jogoAtivoId
-    ? { id: jogoAtivoId, nome: 'Jogo Ativo', ativo: true }
-    : null;
-  return {
-    currentGame: () => jogoAtual,
-    currentGameId: () => jogoAtivoId,
-    hasCurrentGame: () => !!jogoAtivoId,
-    availableGames: signal([]).asReadonly(),
-    selectGame: vi.fn(),
-    clearGame: vi.fn(),
-  };
-}
-
-function criarToastServiceMock() {
-  return {
-    success: vi.fn(),
-    error: vi.fn(),
-    warning: vi.fn(),
-    info: vi.fn(),
-    clear: vi.fn(),
-  };
-}
-
-function criarRouterMock() {
-  return {
-    navigate: vi.fn(),
-  };
-}
-
-// ============================================================
-// Template stub — evita NG0950 de sub-componentes PrimeNG em JIT
-// ============================================================
-
-const TEMPLATE_STUB = `
-  <div id="jogos-disponiveis-stub">
-    @if (loading()) {
-      <div id="loading">Carregando...</div>
-    }
-    @if (!loading() && erro()) {
-      <div id="erro">{{ erro() }}</div>
-    }
-    @if (!loading() && !erro() && jogos().length === 0) {
-      <div id="vazio">Nenhum jogo encontrado</div>
-    }
-    @if (!loading() && !erro() && jogos().length > 0) {
-      <div id="lista-jogos">
-        @for (jogo of jogos(); track jogo.id) {
-          <div class="jogo-card" [attr.data-jogo-id]="jogo.id">
-            <span class="status">{{ getMeuStatus(jogo.id) }}</span>
-          </div>
-        }
-      </div>
-    }
-  </div>
-`;
-
-// ============================================================
-// Helper de render
-// ============================================================
-
-interface RenderOptions {
-  jogos?: JogoResumo[];
-  statusParticipante?: Participante | null;
-  jogoAtivoId?: number | null;
-}
-
-async function renderComponente(opts: RenderOptions = {}) {
-  const {
-    jogos = [jogoJogadorBase],
-    statusParticipante = null,
-    jogoAtivoId = null,
-  } = opts;
-
-  const jogosApiMock = criarJogosApiMock(jogos);
-  const participanteServiceMock = criarParticipanteServiceMock(statusParticipante);
-  const currentGameServiceMock = criarCurrentGameServiceMock(jogoAtivoId);
-  const toastServiceMock = criarToastServiceMock();
-  const routerMock = criarRouterMock();
-
-  const result = await render(JogosDisponiveisComponent, {
+  const resultado = await render(JogosDisponiveisComponent, {
     configureTestBed: (tb) => {
-      tb.overrideTemplate(JogosDisponiveisComponent, TEMPLATE_STUB);
+      tb.overrideComponent(JogosDisponiveisComponent, {
+        remove: { imports: [AjudaComponent] },
+        add: { imports: [AjudaStub] },
+      });
     },
     providers: [
-      { provide: JogosApiService, useValue: jogosApiMock },
-      { provide: ParticipanteBusinessService, useValue: participanteServiceMock },
-      { provide: CurrentGameService, useValue: currentGameServiceMock },
-      { provide: ToastService, useValue: toastServiceMock },
-      { provide: Router, useValue: routerMock },
+      { provide: JogosApiService, useValue: api },
+      { provide: JogosPublicosService, useValue: publicos },
+      { provide: ParticipanteBusinessService, useValue: participantes },
+      { provide: CurrentGameService, useValue: jogo },
+      { provide: ToastService, useValue: toast },
+      { provide: Router, useValue: router },
     ],
   });
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const comp = result.fixture.componentInstance as any;
-  result.fixture.detectChanges();
-  await result.fixture.whenStable();
-
-  return {
-    ...result,
-    comp,
-    jogosApiMock,
-    participanteServiceMock,
-    currentGameServiceMock,
-    toastServiceMock,
-    routerMock,
+  const atualizar = () => resultado.fixture.detectChanges();
+  const tocar = (nome: string | RegExp) => {
+    fireEvent.click(screen.getByRole('button', { name: nome }));
+    atualizar();
   };
+  return { ...resultado, api, publicos, participantes, toast, router, jogo, atualizar, tocar };
 }
 
-// ============================================================
-// Testes
-// ============================================================
-
 describe('JogosDisponiveisComponent', () => {
-
   afterEach(() => {
     TestBed.resetTestingModule();
-    vi.clearAllMocks();
+    document.body.innerHTML = '';
   });
 
-  // ----------------------------------------------------------
-  // 1. Carregamento inicial
-  // ----------------------------------------------------------
+  it('"Pedir para entrar" vira "Aguardando o Mestre" sem recarregar', async () => {
+    const tela = await montar({ abertos: [aberto] });
+    expect(screen.getByText('Mestre Rita · 1 jogador')).toBeTruthy();
 
-  describe('carregamento inicial', () => {
-    it('deve chamar listJogos ao inicializar', async () => {
-      const { jogosApiMock } = await renderComponente();
-      expect(jogosApiMock.listJogos).toHaveBeenCalledTimes(1);
-    });
+    tela.tocar('Pedir para entrar');
 
-    it('deve carregar status de participação para jogos de JOGADOR', async () => {
-      const { participanteServiceMock } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participantePendente,
-      });
-      expect(participanteServiceMock.meuStatus).toHaveBeenCalledWith(jogoJogadorBase.id);
-    });
-
-    it('não deve carregar status para jogos onde é MESTRE', async () => {
-      const { participanteServiceMock } = await renderComponente({
-        jogos: [jogoMestre],
-      });
-      expect(participanteServiceMock.meuStatus).not.toHaveBeenCalled();
-    });
-
-    it('deve exibir loading durante carregamento', async () => {
-      // Simula carregamento em andamento — listJogos não resolve imediatamente
-      const { comp } = await renderComponente();
-      // Após ngOnInit, loading volta para false pois o observable já emitiu
-      // Verificamos via signal
-      expect(comp.loading()).toBe(false);
-    });
+    expect(tela.participantes.solicitarParticipacao).toHaveBeenCalledWith(7);
+    expect(screen.getByText('Aguardando o Mestre')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pedir para entrar' })).toBeNull();
+    expect(tela.toast.success).toHaveBeenCalledWith('Pedido enviado ao Mestre Rita.');
+    expect(tela.publicos.listar).toHaveBeenCalledTimes(1);
   });
 
-  // ----------------------------------------------------------
-  // 2. Status badge — PENDENTE
-  // ----------------------------------------------------------
+  it('erro ao pedir entrada não repete o aviso do interceptor e libera o botão', async () => {
+    const tela = await montar({ abertos: [aberto] });
+    tela.participantes.solicitarParticipacao.mockReturnValue(throwError(() => ({ status: 409 })));
 
-  describe('badge de status — PENDENTE', () => {
-    it('getMeuStatus retorna PENDENTE para jogo com participação pendente', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participantePendente,
-      });
-      expect(comp.getMeuStatus(jogoJogadorBase.id)).toBe('PENDENTE');
-    });
+    tela.tocar('Pedir para entrar');
 
-    it('podeCancelar retorna true para status PENDENTE', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participantePendente,
-      });
-      expect(comp.podeCancelar(jogoJogadorBase)).toBe(true);
-    });
-
-    it('podeSolicitar retorna false para status PENDENTE', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participantePendente,
-      });
-      expect(comp.podeSolicitar(jogoJogadorBase)).toBe(false);
-    });
+    expect(tela.toast.error).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Pedir para entrar' })).toBeTruthy();
   });
 
-  // ----------------------------------------------------------
-  // 3. Status badge — sem participação (null) ou REJEITADO
-  // ----------------------------------------------------------
+  it('jogo aprovado entra com um toque: seleciona e abre as fichas', async () => {
+    const tela = await montar({ meus: [meuJogo], status: 'APROVADO' });
 
-  describe('botão "Solicitar Entrada" — sem participação ou REJEITADO', () => {
-    it('podeSolicitar retorna true quando status é null (sem participação)', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: null,
-      });
-      expect(comp.podeSolicitar(jogoJogadorBase)).toBe(true);
-    });
+    tela.tocar('Entrar');
 
-    it('podeSolicitar retorna true quando status é REJEITADO', async () => {
-      const { comp, fixture } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participanteRejeitado,
-      });
-      fixture.detectChanges();
-      expect(comp.podeSolicitar(jogoJogadorBase)).toBe(true);
-    });
-
-    it('podeCancelar retorna false quando status é null', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: null,
-      });
-      expect(comp.podeCancelar(jogoJogadorBase)).toBe(false);
-    });
+    expect(tela.jogo.selectGame).toHaveBeenCalledWith(1);
+    expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas']);
   });
 
-  // ----------------------------------------------------------
-  // 4. Status badge — BANIDO
-  // ----------------------------------------------------------
+  it('marca o jogo em que se está jogando', async () => {
+    await montar({ meus: [meuJogo], status: 'APROVADO', jogoAtual: 1 });
 
-  describe('badge de status — BANIDO', () => {
-    it('getMeuStatus retorna BANIDO para jogo banido', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participanteBanido,
-      });
-      expect(comp.getMeuStatus(jogoJogadorBase.id)).toBe('BANIDO');
-    });
-
-    it('podeSolicitar retorna false para status BANIDO', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participanteBanido,
-      });
-      expect(comp.podeSolicitar(jogoJogadorBase)).toBe(false);
-    });
-
-    it('podeCancelar retorna false para status BANIDO', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participanteBanido,
-      });
-      expect(comp.podeCancelar(jogoJogadorBase)).toBe(false);
-    });
-
-    it('podeEntrar retorna false para status BANIDO', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participanteBanido,
-      });
-      expect(comp.podeEntrar(jogoJogadorBase)).toBe(false);
-    });
+    expect(screen.getByText('Jogando aqui')).toBeTruthy();
   });
 
-  // ----------------------------------------------------------
-  // 5. Status badge — APROVADO
-  // ----------------------------------------------------------
+  it('não mostra "Mestre" nem "Gerenciar" para quem é jogador', async () => {
+    await montar({ meus: [meuJogo], status: 'APROVADO' });
 
-  describe('badge de status — APROVADO', () => {
-    it('podeEntrar retorna true para jogo ativo com status APROVADO', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participanteAprovado,
-      });
-      expect(comp.podeEntrar(jogoJogadorBase)).toBe(true);
-    });
-
-    it('podeEntrar retorna false para jogo inativo com status APROVADO', async () => {
-      const jogoInativo = { ...jogoJogadorBase, ativo: false };
-      const { comp } = await renderComponente({
-        jogos: [jogoInativo],
-        statusParticipante: participanteAprovado,
-      });
-      expect(comp.podeEntrar(jogoInativo)).toBe(false);
-    });
-
-    it('podeSolicitar retorna false para status APROVADO', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participanteAprovado,
-      });
-      expect(comp.podeSolicitar(jogoJogadorBase)).toBe(false);
-    });
+    expect(screen.queryByText('Mestre')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Gerenciar' })).toBeNull();
   });
 
-  // ----------------------------------------------------------
-  // 6. Ação: Solicitar Entrada
-  // ----------------------------------------------------------
+  it('o Mestre gerencia o próprio jogo, sem consulta de participação', async () => {
+    const tela = await montar({ meus: [{ ...meuJogo, meuRole: 'MESTRE' }] });
 
-  describe('solicitarEntrada()', () => {
-    it('chama participanteService.solicitarParticipacao com o jogoId correto', async () => {
-      const { comp, participanteServiceMock } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: null,
-      });
+    tela.tocar('Gerenciar');
 
-      comp.solicitarEntrada(jogoJogadorBase);
-
-      expect(participanteServiceMock.solicitarParticipacao).toHaveBeenCalledWith(jogoJogadorBase.id);
-    });
-
-    it('atualiza statusPorJogo para PENDENTE após solicitação bem-sucedida', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: null,
-      });
-
-      comp.solicitarEntrada(jogoJogadorBase);
-
-      expect(comp.getMeuStatus(jogoJogadorBase.id)).toBe('PENDENTE');
-    });
-
-    it('exibe toast de sucesso após solicitação bem-sucedida', async () => {
-      const { comp, toastServiceMock } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: null,
-      });
-
-      comp.solicitarEntrada(jogoJogadorBase);
-
-      expect(toastServiceMock.success).toHaveBeenCalledWith(
-        'Solicitação enviada! Aguarde a aprovação do Mestre.'
-      );
-    });
-
-    it('limpa solicitandoJogo após sucesso', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: null,
-      });
-
-      comp.solicitarEntrada(jogoJogadorBase);
-
-      expect(comp.solicitandoJogo()).toBeNull();
-    });
-
-    it('exibe toast de erro quando backend retorna erro na solicitação', async () => {
-      const participanteServiceMockComErro = {
-        meuStatus: vi.fn().mockReturnValue(of(null)),
-        solicitarParticipacao: vi.fn().mockReturnValue(
-          throwError(() => ({ error: { message: 'Você já solicitou entrada neste jogo' } }))
-        ),
-        cancelarSolicitacao: vi.fn().mockReturnValue(of(void 0)),
-        loadParticipantes: vi.fn().mockReturnValue(of([])),
-      };
-
-      const result = await render(JogosDisponiveisComponent, {
-        configureTestBed: (tb) => {
-          tb.overrideTemplate(JogosDisponiveisComponent, TEMPLATE_STUB);
-        },
-        providers: [
-          { provide: JogosApiService, useValue: criarJogosApiMock([jogoJogadorBase]) },
-          { provide: ParticipanteBusinessService, useValue: participanteServiceMockComErro },
-          { provide: CurrentGameService, useValue: criarCurrentGameServiceMock() },
-          { provide: ToastService, useValue: criarToastServiceMock() },
-          { provide: Router, useValue: criarRouterMock() },
-        ],
-      });
-
-      const toastServiceMock = result.fixture.debugElement.injector.get(ToastService);
-      const comp = result.fixture.componentInstance as any;
-      result.fixture.detectChanges();
-      await result.fixture.whenStable();
-
-      comp.solicitarEntrada(jogoJogadorBase);
-
-      expect(toastServiceMock.error).toHaveBeenCalledWith(
-        'Você já solicitou entrada neste jogo'
-      );
-    });
-
-    it('exibe mensagem de erro genérica quando backend não retorna mensagem', async () => {
-      const participanteServiceMockComErro = {
-        meuStatus: vi.fn().mockReturnValue(of(null)),
-        solicitarParticipacao: vi.fn().mockReturnValue(
-          throwError(() => ({}))
-        ),
-        cancelarSolicitacao: vi.fn().mockReturnValue(of(void 0)),
-        loadParticipantes: vi.fn().mockReturnValue(of([])),
-      };
-
-      const result = await render(JogosDisponiveisComponent, {
-        configureTestBed: (tb) => {
-          tb.overrideTemplate(JogosDisponiveisComponent, TEMPLATE_STUB);
-        },
-        providers: [
-          { provide: JogosApiService, useValue: criarJogosApiMock([jogoJogadorBase]) },
-          { provide: ParticipanteBusinessService, useValue: participanteServiceMockComErro },
-          { provide: CurrentGameService, useValue: criarCurrentGameServiceMock() },
-          { provide: ToastService, useValue: criarToastServiceMock() },
-          { provide: Router, useValue: criarRouterMock() },
-        ],
-      });
-
-      const toastServiceMock = result.fixture.debugElement.injector.get(ToastService);
-      const comp = result.fixture.componentInstance as any;
-      result.fixture.detectChanges();
-      await result.fixture.whenStable();
-
-      comp.solicitarEntrada(jogoJogadorBase);
-
-      expect(toastServiceMock.error).toHaveBeenCalledWith('Erro ao solicitar entrada');
-    });
-
-    it('limpa solicitandoJogo após erro', async () => {
-      const participanteServiceMockComErro = {
-        meuStatus: vi.fn().mockReturnValue(of(null)),
-        solicitarParticipacao: vi.fn().mockReturnValue(throwError(() => ({}))),
-        cancelarSolicitacao: vi.fn().mockReturnValue(of(void 0)),
-        loadParticipantes: vi.fn().mockReturnValue(of([])),
-      };
-
-      const result = await render(JogosDisponiveisComponent, {
-        configureTestBed: (tb) => {
-          tb.overrideTemplate(JogosDisponiveisComponent, TEMPLATE_STUB);
-        },
-        providers: [
-          { provide: JogosApiService, useValue: criarJogosApiMock([jogoJogadorBase]) },
-          { provide: ParticipanteBusinessService, useValue: participanteServiceMockComErro },
-          { provide: CurrentGameService, useValue: criarCurrentGameServiceMock() },
-          { provide: ToastService, useValue: criarToastServiceMock() },
-          { provide: Router, useValue: criarRouterMock() },
-        ],
-      });
-
-      const comp = result.fixture.componentInstance as any;
-      result.fixture.detectChanges();
-      await result.fixture.whenStable();
-
-      comp.solicitarEntrada(jogoJogadorBase);
-
-      expect(comp.solicitandoJogo()).toBeNull();
-    });
+    expect(tela.router.navigate).toHaveBeenCalledWith(['/mestre/jogos', 1]);
+    expect(tela.participantes.meuStatus).not.toHaveBeenCalled();
   });
 
-  // ----------------------------------------------------------
-  // 7. Ação: Cancelar Solicitação
-  // ----------------------------------------------------------
+  it('recusado pode pedir de novo', async () => {
+    const tela = await montar({ meus: [meuJogo], status: 'REJEITADO' });
+    expect(screen.getByText('Pedido recusado')).toBeTruthy();
 
-  describe('cancelarSolicitacao()', () => {
-    it('chama participanteService.cancelarSolicitacao com o jogoId correto', async () => {
-      const { comp, participanteServiceMock } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participantePendente,
-      });
+    tela.tocar('Pedir de novo');
 
-      comp.cancelarSolicitacao(jogoJogadorBase);
-
-      expect(participanteServiceMock.cancelarSolicitacao).toHaveBeenCalledWith(jogoJogadorBase.id);
-    });
-
-    it('atualiza statusPorJogo para null após cancelamento bem-sucedido', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participantePendente,
-      });
-
-      comp.cancelarSolicitacao(jogoJogadorBase);
-
-      expect(comp.getMeuStatus(jogoJogadorBase.id)).toBeNull();
-    });
-
-    it('exibe toast de sucesso após cancelamento bem-sucedido', async () => {
-      const { comp, toastServiceMock } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participantePendente,
-      });
-
-      comp.cancelarSolicitacao(jogoJogadorBase);
-
-      expect(toastServiceMock.success).toHaveBeenCalledWith('Solicitação cancelada.');
-    });
-
-    it('exibe toast de erro quando cancelamento falha', async () => {
-      const participanteServiceMockComErro = {
-        meuStatus: vi.fn().mockReturnValue(of(participantePendente)),
-        solicitarParticipacao: vi.fn().mockReturnValue(of(participantePendente)),
-        cancelarSolicitacao: vi.fn().mockReturnValue(throwError(() => new Error('Server error'))),
-        loadParticipantes: vi.fn().mockReturnValue(of([])),
-      };
-
-      const result = await render(JogosDisponiveisComponent, {
-        configureTestBed: (tb) => {
-          tb.overrideTemplate(JogosDisponiveisComponent, TEMPLATE_STUB);
-        },
-        providers: [
-          { provide: JogosApiService, useValue: criarJogosApiMock([jogoJogadorBase]) },
-          { provide: ParticipanteBusinessService, useValue: participanteServiceMockComErro },
-          { provide: CurrentGameService, useValue: criarCurrentGameServiceMock() },
-          { provide: ToastService, useValue: criarToastServiceMock() },
-          { provide: Router, useValue: criarRouterMock() },
-        ],
-      });
-
-      const toastServiceMock = result.fixture.debugElement.injector.get(ToastService);
-      const comp = result.fixture.componentInstance as any;
-      result.fixture.detectChanges();
-      await result.fixture.whenStable();
-
-      comp.cancelarSolicitacao(jogoJogadorBase);
-
-      expect(toastServiceMock.error).toHaveBeenCalledWith('Erro ao cancelar solicitação');
-    });
+    expect(screen.getByText('Aguardando o Mestre')).toBeTruthy();
   });
 
-  // ----------------------------------------------------------
-  // 8. Ação: Selecionar Jogo (APROVADO → Entrar)
-  // ----------------------------------------------------------
+  it('banido lê o motivo e não tem botão', async () => {
+    await montar({ meus: [meuJogo], status: 'BANIDO' });
 
-  describe('selecionarJogo()', () => {
-    it('chama currentGameService.selectGame e navega para /jogador/fichas', async () => {
-      const { comp, currentGameServiceMock, routerMock } = await renderComponente({
-        jogos: [jogoJogadorBase],
-        statusParticipante: participanteAprovado,
-      });
-
-      comp.selecionarJogo(jogoJogadorBase);
-
-      expect(currentGameServiceMock.selectGame).toHaveBeenCalledWith(jogoJogadorBase.id);
-      expect(routerMock.navigate).toHaveBeenCalledWith(['/jogador/fichas']);
-    });
+    expect(screen.getByText('O Mestre não permite mais sua entrada.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Pedir|Entrar|Cancelar/ })).toBeNull();
   });
 
-  // ----------------------------------------------------------
-  // 9. Ação: Ir para Jogo (MESTRE → Gerenciar)
-  // ----------------------------------------------------------
+  it('sem participação diz "Sem participação" em vez de carregar para sempre', async () => {
+    await montar({ meus: [meuJogo], status: null });
 
-  describe('irParaJogo()', () => {
-    it('navega para /mestre/jogos/{id}', async () => {
-      const { comp, routerMock } = await renderComponente({
-        jogos: [jogoMestre],
-      });
-
-      comp.irParaJogo(jogoMestre);
-
-      expect(routerMock.navigate).toHaveBeenCalledWith(['/mestre/jogos', jogoMestre.id]);
-    });
+    expect(screen.getByText('Sem participação')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pedir para entrar' })).toBeTruthy();
   });
 
-  // ----------------------------------------------------------
-  // 10. Erro no carregamento de status
-  // ----------------------------------------------------------
+  it('falha ao consultar o status oferece tentar de novo, não pedir entrada', async () => {
+    const tela = await montar({ meus: [meuJogo], status: 'APROVADO' });
+    tela.participantes.meuStatus.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+    tela.tocar('Atualizar');
 
-  describe('carregamento de status com erro', () => {
-    it('trata erro 404 no meuStatus como null (sem participação)', async () => {
-      const participanteServiceMockComErro = {
-        meuStatus: vi.fn().mockReturnValue(throwError(() => ({ status: 404 }))),
-        solicitarParticipacao: vi.fn().mockReturnValue(of(participantePendente)),
-        cancelarSolicitacao: vi.fn().mockReturnValue(of(void 0)),
-        loadParticipantes: vi.fn().mockReturnValue(of([])),
-      };
-
-      const result = await render(JogosDisponiveisComponent, {
-        configureTestBed: (tb) => {
-          tb.overrideTemplate(JogosDisponiveisComponent, TEMPLATE_STUB);
-        },
-        providers: [
-          { provide: JogosApiService, useValue: criarJogosApiMock([jogoJogadorBase]) },
-          { provide: ParticipanteBusinessService, useValue: participanteServiceMockComErro },
-          { provide: CurrentGameService, useValue: criarCurrentGameServiceMock() },
-          { provide: ToastService, useValue: criarToastServiceMock() },
-          { provide: Router, useValue: criarRouterMock() },
-        ],
-      });
-
-      const comp = result.fixture.componentInstance as any;
-      result.fixture.detectChanges();
-      await result.fixture.whenStable();
-
-      // Deve tratar como null em vez de propagar o erro
-      expect(comp.getMeuStatus(jogoJogadorBase.id)).toBeNull();
-      // Com status null e jogo ativo, pode solicitar entrada
-      expect(comp.podeSolicitar(jogoJogadorBase)).toBe(true);
-    });
+    expect(screen.queryByRole('button', { name: 'Pedir para entrar' })).toBeNull();
+    tela.tocar('Tentar de novo');
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy();
   });
 
-  // ----------------------------------------------------------
-  // 11. Múltiplos jogos — MESTRE e JOGADOR na mesma lista
-  // ----------------------------------------------------------
+  it('cancelar o pedido pede confirmação', async () => {
+    const tela = await montar({ meus: [meuJogo], status: 'PENDENTE' });
 
-  describe('lista com múltiplos papéis', () => {
-    it('carrega status apenas para jogos de JOGADOR, não para MESTRE', async () => {
-      const { participanteServiceMock } = await renderComponente({
-        jogos: [jogoJogadorBase, jogoMestre],
-        statusParticipante: participantePendente,
-      });
+    tela.tocar('Cancelar pedido');
+    await tela.fixture.whenStable();
+    expect(tela.participantes.cancelarSolicitacao).not.toHaveBeenCalled();
 
-      // Só deve chamar meuStatus para o jogo onde é JOGADOR
-      expect(participanteServiceMock.meuStatus).toHaveBeenCalledTimes(1);
-      expect(participanteServiceMock.meuStatus).toHaveBeenCalledWith(jogoJogadorBase.id);
-      expect(participanteServiceMock.meuStatus).not.toHaveBeenCalledWith(jogoMestre.id);
-    });
-
-    it('getMeuStatus para jogo MESTRE retorna null (sem status de participação)', async () => {
-      const { comp } = await renderComponente({
-        jogos: [jogoMestre],
-      });
-
-      expect(comp.getMeuStatus(jogoMestre.id)).toBeNull();
-    });
+    tela.tocar('Sim, cancelar');
+    expect(tela.participantes.cancelarSolicitacao).toHaveBeenCalledWith(1);
   });
 
-  // ----------------------------------------------------------
-  // 12. Erro no carregamento da lista de jogos
-  // ----------------------------------------------------------
+  it('relê ao voltar o foco: o pedido aprovado aparece sozinho', async () => {
+    const tela = await montar({ meus: [meuJogo], status: 'PENDENTE' });
+    tela.participantes.meuStatus.mockReturnValue(of({ status: 'APROVADO' }));
 
-  describe('erro no carregamento de jogos', () => {
-    it('define mensagem de erro quando listJogos falha', async () => {
-      const jogosApiMockComErro = {
-        listJogos: vi.fn().mockReturnValue(throwError(() => new Error('Network error'))),
-      };
+    fireEvent.focus(window);
+    tela.atualizar();
 
-      const result = await render(JogosDisponiveisComponent, {
-        configureTestBed: (tb) => {
-          tb.overrideTemplate(JogosDisponiveisComponent, TEMPLATE_STUB);
-        },
-        providers: [
-          { provide: JogosApiService, useValue: jogosApiMockComErro },
-          { provide: ParticipanteBusinessService, useValue: criarParticipanteServiceMock() },
-          { provide: CurrentGameService, useValue: criarCurrentGameServiceMock() },
-          { provide: ToastService, useValue: criarToastServiceMock() },
-          { provide: Router, useValue: criarRouterMock() },
-        ],
-      });
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy();
+  });
 
-      const comp = result.fixture.componentInstance as any;
-      result.fixture.detectChanges();
-      await result.fixture.whenStable();
+  it('sem rede desabilita as ações e diz por quê', async () => {
+    const tela = await montar({ abertos: [aberto] });
 
-      expect(comp.erro()).toBe('Não foi possível carregar os jogos. Verifique sua conexão.');
-      expect(comp.loading()).toBe(false);
-    });
+    fireEvent(window, new Event('offline'));
+    tela.atualizar();
+
+    expect(screen.getByText('Sem conexão')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pedir para entrar' }).hasAttribute('disabled')).toBe(true);
+    fireEvent(window, new Event('online'));
+  });
+
+  it('busca só aparece com mais de 8 jogos abertos', async () => {
+    const muitos = Array.from({ length: 9 }, (_, i) => ({ ...aberto, id: i + 1, nome: `Mesa ${i + 1}` }));
+    const tela = await montar({ abertos: muitos });
+
+    fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar jogo' }), { target: { value: 'mesa 9' } });
+    tela.atualizar();
+
+    expect(screen.getByText('Mesa 9')).toBeTruthy();
+    expect(screen.queryByText('Mesa 1')).toBeNull();
+  });
+
+  it('vazio explica os dois blocos', async () => {
+    await montar();
+
+    expect(screen.getByText('Você ainda não participa de nenhum jogo.')).toBeTruthy();
+    expect(screen.getByText('Nenhum jogo aberto. Peça ao Mestre para criar um.')).toBeTruthy();
+  });
+
+  it('erro na primeira carga não vira tela vazia e permite tentar de novo', async () => {
+    const tela = await montar({ falhaInicial: true });
+    expect(screen.queryByText('Você ainda não participa de nenhum jogo.')).toBeNull();
+
+    tela.tocar('Tentar novamente');
+
+    expect(screen.getByText('Você ainda não participa de nenhum jogo.')).toBeTruthy();
+  });
+
+  it('releitura que falha mantém o que já estava na tela', async () => {
+    const tela = await montar({ meus: [meuJogo], status: 'APROVADO' });
+    tela.api.listJogos.mockReturnValueOnce(throwError(() => ({ status: 0 })));
+
+    fireEvent.focus(window);
+    tela.atualizar();
+
+    expect(screen.getByText('Klayrah')).toBeTruthy();
   });
 });
