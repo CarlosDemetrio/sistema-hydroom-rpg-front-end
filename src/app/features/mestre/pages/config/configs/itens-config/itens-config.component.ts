@@ -9,6 +9,8 @@ import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ConfirmationService } from 'primeng/api';
+import { RouterLink } from '@angular/router';
+import { Subscription, forkJoin, tap } from 'rxjs';
 import { BadgeModule } from 'primeng/badge';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
@@ -17,6 +19,7 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
 import { TableModule } from 'primeng/table';
 import { TabsModule } from 'primeng/tabs';
@@ -25,7 +28,8 @@ import { TextareaModule } from 'primeng/textarea';
 import { TooltipModule } from 'primeng/tooltip';
 
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
-import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
+import { ConfigLoadState } from '@shared/components/base-config/config-load-state.service';
+import { TABELA_EM_CARTOES } from './tabela-em-cartoes.styles';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import {
@@ -86,15 +90,16 @@ interface SelectOption {
     TagModule,
     TextareaModule,
     TooltipModule,
-    PageHeaderComponent,
+    MessageModule,
+    RouterLink,
   ],
   providers: [ConfirmationService],
+  styles: TABELA_EM_CARTOES,
   template: `
-    <app-page-header title="Itens" backRoute="/mestre/config" />
     <p-card class="card-rpg card-rpg--accented">
 
       @if (hasGame()) {
-        <div class="flex align-items-center gap-2 mb-3 p-2 border-round surface-100">
+        <div class="caixa flex align-items-center gap-2 mb-3 p-2 border-round">
           <i class="pi pi-book text-primary text-sm"></i>
           <span class="text-sm font-semibold text-primary">
             Configurando: {{ currentGameName() }}
@@ -103,8 +108,8 @@ interface SelectOption {
       }
 
       @if (!hasGame()) {
-        <div class="flex align-items-center gap-3 p-4 border-round surface-100 mb-4">
-          <i class="pi pi-exclamation-triangle text-2xl" style="color: var(--rpg-amber-400)"></i>
+        <div class="caixa flex align-items-center gap-3 p-4 border-round mb-4">
+          <i class="pi pi-exclamation-triangle text-2xl text-orange-400"></i>
           <div>
             <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
             <p class="text-sm text-color-secondary m-0">
@@ -115,10 +120,10 @@ interface SelectOption {
       }
 
       <!-- Header -->
-      <div class="flex justify-content-between align-items-center mb-3">
+      <div class="flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
           <h2 class="m-0 text-xl font-bold">Catálogo de Itens</h2>
-          <p class="text-sm text-color-secondary m-0">Gerencie todos os itens disponíveis no jogo</p>
+          <p class="text-sm text-color-secondary m-0">Os equipamentos que os personagens podem carregar</p>
         </div>
         @if (hasGame()) {
           <p-button
@@ -139,7 +144,8 @@ interface SelectOption {
             optionValue="value"
             placeholder="Filtrar por raridade..."
             [showClear]="true"
-            style="min-width: 12rem"
+            class="w-full md:w-14rem"
+            ariaLabel="Filtrar por raridade"
             (onChange)="aplicarFiltros()"
           />
           <p-select
@@ -149,15 +155,17 @@ interface SelectOption {
             optionValue="value"
             placeholder="Filtrar por categoria..."
             [showClear]="true"
-            style="min-width: 12rem"
+            class="w-full md:w-14rem"
+            ariaLabel="Filtrar por categoria"
             (onChange)="aplicarFiltros()"
           />
           <input
             pInputText
             [(ngModel)]="filtroBusca"
             placeholder="Buscar por nome..."
+            aria-label="Buscar item por nome"
             (input)="aplicarFiltros()"
-            style="min-width: 14rem"
+            class="w-full md:w-14rem"
           />
           @if (filtroAtivo()) {
             <p-button
@@ -171,108 +179,131 @@ interface SelectOption {
         </div>
       }
 
+      <!-- Aviso: o que falta cadastrar antes -->
+      @for (falta of faltaCadastrar(); track falta.rota) {
+        <p-message severity="warn" styleClass="w-full mb-3">
+          <span>
+            Para criar itens, cadastre ao menos {{ falta.oQue }} em
+            <a [routerLink]="falta.rota" class="text-primary font-semibold">{{ falta.tela }}</a>.
+          </span>
+        </p-message>
+      }
+
+      <!-- Erro de carga: nunca se parece com lista vazia -->
+      @if (carga.erro()) {
+        <p-message severity="error" styleClass="w-full mb-3">
+          <div class="flex flex-wrap align-items-center gap-3">
+            <span>Não foi possível carregar os dados de Itens.</span>
+            <p-button
+              label="Tentar novamente"
+              icon="pi pi-refresh"
+              severity="secondary"
+              [outlined]="true"
+              (onClick)="carga.tentarNovamente()"
+            />
+          </div>
+        </p-message>
+      }
+
       <!-- Tabela -->
-      <p-table
-        [value]="itensFiltrados()"
-        [loading]="loadingTable()"
-        [paginator]="true"
-        [rows]="10"
-        [rowsPerPageOptions]="[10, 25, 50]"
-        styleClass="p-datatable-sm"
-        [tableStyle]="{ 'min-width': '60rem' }"
-      >
-        <ng-template #header>
-          <tr>
-            <th>Raridade</th>
-            <th>Nome</th>
-            <th>Tipo</th>
-            <th style="width: 6rem">Peso</th>
-            <th style="width: 6rem">Valor</th>
-            <th style="width: 6rem">Nv. Mín.</th>
-            <th style="width: 6rem">Efeitos</th>
-            <th style="width: 8rem">Ações</th>
-          </tr>
-        </ng-template>
-        <ng-template #body let-item>
-          <tr>
-            <td>
-              <div class="flex align-items-center gap-2">
-                <div
-                  class="border-round"
-                  [style.background-color]="item.raridadeCor"
-                  style="width: 1rem; height: 1rem; border: 1px solid var(--surface-border); flex-shrink: 0"
-                ></div>
-                <span class="text-sm font-semibold">{{ item.raridadeNome }}</span>
-              </div>
-            </td>
-            <td class="font-semibold">{{ item.nome }}</td>
-            <td>
-              <p-tag
-                [value]="getCategoriaLabel(item.categoria)"
-                [severity]="getCategoriaSeverity(item.categoria)"
-              />
-            </td>
-            <td class="text-sm">{{ item.peso }} kg</td>
-            <td class="text-sm text-color-secondary">
-              {{ item.valor !== null && item.valor !== undefined ? (item.valor + ' po') : '—' }}
-            </td>
-            <td class="text-center text-sm">{{ item.nivelMinimo }}</td>
-            <td class="text-center">
-              <p-badge
-                [value]="'0'"
-                severity="secondary"
-                pTooltip="Clique em Editar para ver efeitos"
-              />
-            </td>
-            <td>
-              <div class="flex gap-1">
-                <p-button
-                  icon="pi pi-pencil"
-                  [rounded]="true"
-                  [text]="true"
-                  severity="secondary"
-                  (onClick)="editItem(item)"
-                  pTooltip="Editar"
-                  tooltipPosition="top"
+      @if (!carga.erro()) {
+        <p-table
+          [value]="itensFiltrados()"
+          [loading]="loadingTable() || carga.carregando()"
+          [paginator]="itensFiltrados().length > 10"
+          [rows]="10"
+          [rowsPerPageOptions]="[10, 25, 50]"
+          styleClass="p-datatable-sm"
+        >
+          <ng-template #header>
+            <tr>
+              <th>Raridade</th>
+              <th>Nome</th>
+              <th>Tipo</th>
+              <th style="width: 6rem">Peso</th>
+              <th style="width: 6rem">Valor</th>
+              <th style="width: 6rem">Nível mín.</th>
+              <th style="width: 8rem">Ações</th>
+            </tr>
+          </ng-template>
+          <ng-template #body let-item>
+            <tr>
+              <td data-label="Raridade">
+                <div class="flex align-items-center gap-2">
+                  <div
+                    class="border-round flex-shrink-0 w-1rem h-1rem border-1 surface-border"
+                    [style.background-color]="item.raridadeCor"
+                  ></div>
+                  <span class="text-sm font-semibold">{{ item.raridadeNome }}</span>
+                </div>
+              </td>
+              <td class="font-semibold" data-label="Nome">{{ item.nome }}</td>
+              <td data-label="Tipo">
+                <p-tag
+                  [value]="getCategoriaLabel(item.categoria)"
+                  [severity]="getCategoriaSeverity(item.categoria)"
                 />
-                <p-button
-                  icon="pi pi-trash"
-                  [rounded]="true"
-                  [text]="true"
-                  severity="danger"
-                  (onClick)="confirmDelete(item.id!)"
-                  pTooltip="Excluir"
-                  tooltipPosition="top"
-                />
-              </div>
-            </td>
-          </tr>
-        </ng-template>
-        <ng-template #emptymessage>
-          <tr>
-            <td colspan="8">
-              <div class="rpg-empty-state">
-                <i class="pi pi-inbox rpg-empty-state__icon"></i>
-                <p class="rpg-empty-state__title">
-                  @if (filtroAtivo()) {
-                    Nenhum item encontrado com os filtros aplicados
-                  } @else {
-                    Nenhum item configurado
-                  }
-                </p>
-                @if (!filtroAtivo()) {
+              </td>
+              <td class="text-sm" data-label="Peso">{{ item.peso }} kg</td>
+              <td class="text-sm text-color-secondary" data-label="Valor">
+                {{ item.valor !== null && item.valor !== undefined ? (item.valor + ' po') : '—' }}
+              </td>
+              <td class="text-sm" data-label="Nível mín.">{{ item.nivelMinimo }}</td>
+              <td>
+                <div class="flex gap-1 justify-content-end md:justify-content-start">
                   <p-button
-                    label="Novo Item"
-                    icon="pi pi-plus"
-                    size="small"
-                    (onClick)="openDialog()"
+                    icon="pi pi-pencil"
+                    [ariaLabel]="'Editar ' + item.nome"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="secondary"
+                    (onClick)="editItem(item)"
+                    pTooltip="Editar"
+                    tooltipPosition="top"
                   />
-                }
-              </div>
-            </td>
-          </tr>
-        </ng-template>
-      </p-table>
+                  <p-button
+                    icon="pi pi-trash"
+                    [ariaLabel]="'Excluir ' + item.nome"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="danger"
+                    (onClick)="confirmDelete(item.id!)"
+                    pTooltip="Excluir"
+                    tooltipPosition="top"
+                  />
+                </div>
+              </td>
+            </tr>
+          </ng-template>
+          <ng-template #emptymessage>
+            <tr>
+              <td colspan="7">
+                <div class="rpg-empty-state">
+                  <i class="pi pi-inbox rpg-empty-state__icon"></i>
+                  @if (filtroAtivo()) {
+                    <p class="rpg-empty-state__title">Nenhum item encontrado com os filtros aplicados</p>
+                    <p-button label="Limpar filtros" icon="pi pi-times" (onClick)="limparFiltros()" />
+                  } @else {
+                    <p class="rpg-empty-state__title">Nenhum item cadastrado</p>
+                    <p class="rpg-empty-state__subtitle">
+                      O catálogo é de onde saem os equipamentos da mochila dos personagens.
+                    </p>
+                    @for (falta of faltaCadastrar(); track falta.rota) {
+                      <p-button
+                        [label]="'Cadastrar ' + falta.tela"
+                        icon="pi pi-arrow-right"
+                        [routerLink]="falta.rota"
+                      />
+                    } @empty {
+                      <p-button label="Novo Item" icon="pi pi-plus" (onClick)="openDialog()" />
+                    }
+                  }
+                </div>
+              </td>
+            </tr>
+          </ng-template>
+        </p-table>
+      }
 
     </p-card>
 
@@ -286,7 +317,7 @@ interface SelectOption {
       [resizable]="false"
       [style]="{ width: '56rem', maxWidth: '95vw' }"
     >
-      <p-tabs [value]="activeTab()">
+      <p-tabs [(value)]="activeTab">
         <p-tablist>
           <p-tab value="dados">Dados Básicos</p-tab>
           <p-tab value="efeitos" [disabled]="!editMode()">
@@ -309,9 +340,18 @@ interface SelectOption {
             <form [formGroup]="form" (ngSubmit)="save()">
               <div class="flex flex-column gap-4 p-2">
 
+                @for (falta of faltaCadastrar(); track falta.rota) {
+                  <p-message severity="warn" styleClass="w-full">
+                    <span>
+                      Falta cadastrar {{ falta.oQue }}.
+                      <a [routerLink]="falta.rota" class="text-primary font-semibold">Ir para {{ falta.tela }}</a>
+                    </span>
+                  </p-message>
+                }
+
                 <!-- Linha: Nome + Raridade -->
                 <div class="grid">
-                  <div class="col-6">
+                  <div class="col-12 md:col-6">
                     <div class="flex flex-column gap-2">
                       <label for="item-nome" class="font-semibold">
                         Nome <span class="text-red-400">*</span>
@@ -331,20 +371,22 @@ interface SelectOption {
                       }
                     </div>
                   </div>
-                  <div class="col-6">
+                  <div class="col-12 md:col-6">
                     <div class="flex flex-column gap-2">
-                      <label class="font-semibold">
+                      <label for="item-raridade" class="font-semibold">
                         Raridade <span class="text-red-400">*</span>
                       </label>
                       <div class="flex align-items-center gap-2">
                         @if (raridadeSelecionadaCor()) {
                           <div
-                            class="border-round flex-shrink-0"
+                            class="border-round flex-shrink-0 w-1rem h-1rem border-1 surface-border"
                             [style.background-color]="raridadeSelecionadaCor()"
-                            style="width: 1.2rem; height: 1.2rem; border: 1px solid var(--surface-border)"
                           ></div>
                         }
                         <p-select
+                          inputId="item-raridade"
+                          appendTo="body"
+                          (onChange)="raridadeSelecionadaId.set($event.value)"
                           formControlName="raridadeId"
                           [options]="raridadesOptions()"
                           optionLabel="label"
@@ -359,12 +401,17 @@ interface SelectOption {
 
                 <!-- Linha: Tipo + Nível Mínimo -->
                 <div class="grid">
-                  <div class="col-6">
+                  <div class="col-12 md:col-6">
                     <div class="flex flex-column gap-2">
-                      <label class="font-semibold">
+                      <label for="item-tipo" class="font-semibold">
                         Tipo <span class="text-red-400">*</span>
                       </label>
                       <p-select
+                        inputId="item-tipo"
+                        appendTo="body"
+                        [fluid]="true"
+                        [filter]="tipos().length > 8"
+                        emptyFilterMessage="Nada encontrado"
                         formControlName="tipoId"
                         [options]="tiposOptions()"
                         optionLabel="label"
@@ -382,12 +429,13 @@ interface SelectOption {
                       </p-select>
                     </div>
                   </div>
-                  <div class="col-6">
+                  <div class="col-12 md:col-6">
                     <div class="flex flex-column gap-2">
                       <label for="item-nivelMinimo" class="font-semibold">
                         Nível Mínimo <span class="text-red-400">*</span>
                       </label>
                       <p-input-number
+                        [fluid]="true"
                         inputId="item-nivelMinimo"
                         formControlName="nivelMinimo"
                         [showButtons]="true"
@@ -399,12 +447,13 @@ interface SelectOption {
 
                 <!-- Linha: Peso + Valor -->
                 <div class="grid">
-                  <div class="col-6">
+                  <div class="col-12 md:col-6">
                     <div class="flex flex-column gap-2">
                       <label for="item-peso" class="font-semibold">
                         Peso (kg) <span class="text-red-400">*</span>
                       </label>
                       <p-input-number
+                        [fluid]="true"
                         inputId="item-peso"
                         formControlName="peso"
                         [showButtons]="true"
@@ -415,10 +464,11 @@ interface SelectOption {
                       />
                     </div>
                   </div>
-                  <div class="col-6">
+                  <div class="col-12 md:col-6">
                     <div class="flex flex-column gap-2">
                       <label for="item-valor" class="font-semibold">Valor (po)</label>
                       <p-input-number
+                        [fluid]="true"
                         inputId="item-valor"
                         formControlName="valor"
                         [showButtons]="true"
@@ -430,13 +480,14 @@ interface SelectOption {
 
                 <!-- Linha: Durabilidade + Ordem -->
                 <div class="grid">
-                  <div class="col-6">
+                  <div class="col-12 md:col-6">
                     <div class="flex flex-column gap-2">
                       <label for="item-duracaoPadrao" class="font-semibold">
-                        Durabilidade Padrão
-                        <span class="text-color-secondary text-xs ml-1">(null = indestrutível)</span>
+                        Durabilidade padrão
+                        <span class="text-color-secondary text-xs ml-1">(deixe vazio para indestrutível)</span>
                       </label>
                       <p-input-number
+                        [fluid]="true"
                         inputId="item-duracaoPadrao"
                         formControlName="duracaoPadrao"
                         [showButtons]="true"
@@ -444,12 +495,13 @@ interface SelectOption {
                       />
                     </div>
                   </div>
-                  <div class="col-6">
+                  <div class="col-12 md:col-6">
                     <div class="flex flex-column gap-2">
                       <label for="item-ordemExibicao" class="font-semibold">
                         Ordem de Exibição
                       </label>
                       <p-input-number
+                        [fluid]="true"
                         inputId="item-ordemExibicao"
                         formControlName="ordemExibicao"
                         [showButtons]="true"
@@ -485,20 +537,8 @@ interface SelectOption {
 
               </div>
 
-              <div class="flex justify-content-end gap-2 mt-5 pt-4 border-top-1 surface-border">
-                <p-button
-                  label="Cancelar"
-                  severity="secondary"
-                  [outlined]="true"
-                  type="button"
-                  (onClick)="closeDialog()"
-                />
-                <p-button
-                  [label]="editMode() ? 'Salvar Alterações' : 'Criar Item'"
-                  icon="pi pi-check"
-                  type="submit"
-                />
-              </div>
+              <!-- Enter salva: os botões visíveis ficam no rodapé do diálogo -->
+              <button type="submit" class="hidden" tabindex="-1" aria-hidden="true"></button>
             </form>
           </p-tabpanel>
 
@@ -510,7 +550,7 @@ interface SelectOption {
               @if (efeitos().length) {
                 <div class="flex flex-column gap-2">
                   @for (efeito of efeitos(); track efeito.id) {
-                    <div class="flex justify-content-between align-items-start p-3 surface-100 border-round">
+                    <div class="caixa flex justify-content-between align-items-start gap-2 p-3 border-round">
                       <div class="flex flex-column gap-1">
                         <p-tag [value]="getTipoEfeitoLabel(efeito.tipoEfeito)" severity="info" />
                         <span class="text-sm text-color-secondary">
@@ -526,6 +566,7 @@ interface SelectOption {
                         [text]="true"
                         severity="danger"
                         (onClick)="confirmRemoveEfeito(efeito.id)"
+                        ariaLabel="Remover efeito"
                         pTooltip="Remover efeito"
                       />
                     </div>
@@ -544,7 +585,7 @@ interface SelectOption {
 
                 <div class="flex flex-column gap-2">
                   <label class="font-semibold text-sm">Tipo de Efeito <span class="text-red-400">*</span></label>
-                  <p-select
+                  <p-select appendTo="body"
                     [options]="tipoEfeitoOptions"
                     [(ngModel)]="novoEfeitoTipo"
                     optionLabel="label"
@@ -559,7 +600,7 @@ interface SelectOption {
                   @if (novoEfeitoTipo() === 'BONUS_ATRIBUTO') {
                     <div class="flex flex-column gap-2">
                       <label class="font-semibold text-sm">Atributo Alvo <span class="text-red-400">*</span></label>
-                      <p-select
+                      <p-select appendTo="body"
                         [options]="atributosOptions()"
                         [(ngModel)]="novoEfeitoAtributoId"
                         optionLabel="label"
@@ -572,7 +613,7 @@ interface SelectOption {
                   @if (novoEfeitoTipo() === 'BONUS_APTIDAO') {
                     <div class="flex flex-column gap-2">
                       <label class="font-semibold text-sm">Aptidão Alvo <span class="text-red-400">*</span></label>
-                      <p-select
+                      <p-select appendTo="body"
                         [options]="aptidoesOptions()"
                         [(ngModel)]="novoEfeitoAptidaoId"
                         optionLabel="label"
@@ -585,7 +626,7 @@ interface SelectOption {
                   @if (novoEfeitoTipo() === 'BONUS_DERIVADO') {
                     <div class="flex flex-column gap-2">
                       <label class="font-semibold text-sm">Bônus Derivado Alvo <span class="text-red-400">*</span></label>
-                      <p-select
+                      <p-select appendTo="body"
                         [options]="bonusOptions()"
                         [(ngModel)]="novoEfeitoBonusId"
                         optionLabel="label"
@@ -595,12 +636,22 @@ interface SelectOption {
                     </div>
                   }
 
+                  @if (alvoSemCadastro(); as alvo) {
+                    <p-message severity="warn" styleClass="w-full">
+                      <span>
+                        Falta cadastrar {{ alvo.oQue }}.
+                        <a [routerLink]="alvo.rota" class="text-primary font-semibold">Ir para {{ alvo.tela }}</a>
+                      </span>
+                    </p-message>
+                  }
+
                   @if (novoEfeitoTipo() !== 'FORMULA_CUSTOMIZADA') {
                     <div class="flex flex-column gap-2">
                       <label class="font-semibold text-sm">
                         Valor Fixo <span class="text-red-400">*</span>
                       </label>
                       <p-input-number
+                        [fluid]="true"
                         [(ngModel)]="novoEfeitoValorFixo"
                         [showButtons]="true"
                         [min]="-999"
@@ -612,7 +663,7 @@ interface SelectOption {
 
                   @if (novoEfeitoTipo() === 'FORMULA_CUSTOMIZADA') {
                     <div class="flex flex-column gap-2">
-                      <label class="font-semibold text-sm">Fórmula</label>
+                      <label class="font-semibold text-sm">Fórmula <span class="text-red-400">*</span></label>
                       <input
                         pInputText
                         [(ngModel)]="novoEfeitoFormula"
@@ -649,13 +700,13 @@ interface SelectOption {
               @if (requisitos().length) {
                 <div class="flex flex-column gap-2">
                   @for (req of requisitos(); track req.id) {
-                    <div class="flex justify-content-between align-items-center p-3 surface-100 border-round">
-                      <div class="flex align-items-center gap-2">
+                    <div class="caixa flex justify-content-between align-items-center gap-2 p-3 border-round">
+                      <div class="flex flex-wrap align-items-center gap-2">
                         <p-tag [value]="getTipoRequisitoLabel(req.tipo)" severity="warn" />
                         @if (req.alvo) {
                           <span class="font-semibold text-sm">{{ req.alvo }}</span>
                         }
-                        @if (req.valorMinimo != null) {
+                        @if (req.valorMinimo !== null && req.valorMinimo !== undefined) {
                           <span class="text-sm text-color-secondary">&#8805; {{ req.valorMinimo }}</span>
                         }
                       </div>
@@ -665,6 +716,7 @@ interface SelectOption {
                         [text]="true"
                         severity="danger"
                         (onClick)="confirmRemoveRequisito(req.id)"
+                        ariaLabel="Remover requisito"
                         pTooltip="Remover requisito"
                       />
                     </div>
@@ -682,7 +734,7 @@ interface SelectOption {
                 <div class="text-sm font-semibold text-color-secondary">Adicionar Requisito</div>
 
                 <div class="flex gap-2 flex-wrap align-items-end">
-                  <div class="flex flex-column gap-1">
+                  <div class="flex flex-column gap-1 w-full md:w-auto">
                     <label class="text-xs font-semibold">Tipo <span class="text-red-400">*</span></label>
                     <p-select
                       [options]="tipoRequisitoOptions"
@@ -690,7 +742,8 @@ interface SelectOption {
                       optionLabel="label"
                       optionValue="value"
                       placeholder="Tipo..."
-                      style="min-width: 10rem"
+                      appendTo="body"
+                      class="w-full md:w-12rem"
                     />
                   </div>
                   <div class="flex flex-column gap-1 flex-1">
@@ -704,10 +757,10 @@ interface SelectOption {
                   <div class="flex flex-column gap-1">
                     <label class="text-xs font-semibold">Valor Mínimo</label>
                     <p-input-number
+                        [fluid]="true"
                       [(ngModel)]="novoRequisitoValorMinimo"
                       [showButtons]="true"
                       [min]="0"
-                      style="width: 8rem"
                     />
                   </div>
                   <p-button
@@ -722,6 +775,19 @@ interface SelectOption {
           </p-tabpanel>
         </p-tabpanels>
       </p-tabs>
+
+      <ng-template #footer>
+        @if (activeTab() === 'dados') {
+          <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+          <p-button
+            [label]="editMode() ? 'Salvar Alterações' : 'Criar Item'"
+            icon="pi pi-check"
+            (onClick)="save()"
+          />
+        } @else {
+          <p-button label="Fechar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+        }
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog />
@@ -735,11 +801,15 @@ export class ItensConfigComponent extends BaseConfigComponent<
   private readonly configApi = inject(ConfigApiService);
   private readonly confirmationService = inject(ConfirmationService);
 
+  protected readonly carga = inject(ConfigLoadState);
+  private edicaoEmCurso?: Subscription;
+
   // ---- Estado local de loading da tabela ----
   protected readonly loadingTable = signal(false);
 
   // ---- Estado do dialog ----
-  protected readonly activeTab = signal('dados');
+  protected readonly activeTab = signal<string | number | undefined>('dados');
+  protected readonly raridadeSelecionadaId = signal<number | null>(null);
 
   // ---- Sub-recursos do item em edição ----
   protected readonly efeitos = signal<ItemEfeitoResponse[]>([]);
@@ -751,6 +821,41 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected readonly atributos = signal<AtributoConfig[]>([]);
   protected readonly aptidoes = signal<AptidaoConfig[]>([]);
   protected readonly bonusConfigs = signal<BonusConfig[]>([]);
+
+  /** Só depois da resposta dá para afirmar que um cadastro está vazio */
+  private readonly apoioCarregado = signal(false);
+
+  protected readonly faltaCadastrar = computed(() => {
+    if (!this.apoioCarregado()) return [];
+    return [
+      ...(this.raridades().length
+        ? []
+        : [{ oQue: 'uma raridade', tela: 'Raridades', rota: '/mestre/config/raridades-item' }]),
+      ...(this.tipos().length
+        ? []
+        : [{ oQue: 'um tipo de item', tela: 'Tipos de Item', rota: '/mestre/config/tipos-item' }]),
+    ];
+  });
+
+  protected readonly alvoSemCadastro = computed(() => {
+    if (!this.apoioCarregado()) return null;
+    switch (this.novoEfeitoTipo()) {
+      case 'BONUS_ATRIBUTO':
+        return this.atributos().length
+          ? null
+          : { oQue: 'um atributo', tela: 'Atributos', rota: '/mestre/config/atributos' };
+      case 'BONUS_APTIDAO':
+        return this.aptidoes().length
+          ? null
+          : { oQue: 'uma aptidão', tela: 'Aptidões', rota: '/mestre/config/aptidoes' };
+      case 'BONUS_DERIVADO':
+        return this.bonusConfigs().length
+          ? null
+          : { oQue: 'um bônus', tela: 'Bônus', rota: '/mestre/config/bonus' };
+      default:
+        return null;
+    }
+  });
 
   // ---- Filtros ----
   protected filtroRaridadeId: number | null = null;
@@ -821,7 +926,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   );
 
   protected readonly raridadeSelecionadaCor = computed(() => {
-    const id = this.form?.get('raridadeId')?.value as number | null;
+    const id = this.raridadeSelecionadaId();
     if (!id) return null;
     return this.raridades().find((r) => r.id === id)?.cor ?? null;
   });
@@ -847,7 +952,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
     if (tipo === 'BONUS_ATRIBUTO' && !this.novoEfeitoAtributoId()) return false;
     if (tipo === 'BONUS_APTIDAO' && !this.novoEfeitoAptidaoId()) return false;
     if (tipo === 'BONUS_DERIVADO' && !this.novoEfeitoBonusId()) return false;
-    if (tipo !== 'FORMULA_CUSTOMIZADA' && this.novoEfeitoValorFixo() == null) return false;
+    if (tipo === 'FORMULA_CUSTOMIZADA') return !!this.novoEfeitoFormula().trim();
+    if (this.novoEfeitoValorFixo() == null) return false;
     return true;
   });
 
@@ -876,42 +982,39 @@ export class ItensConfigComponent extends BaseConfigComponent<
     });
   }
 
-  // ---- Sobrescreve loadData para gerenciar loading local e carregar apoio ----
+  // ---- Dados de apoio: a base carrega a cada troca de jogo ----
 
-  override loadData(): void {
-    const jogoId = this.currentGameId();
-    if (!jogoId) return;
-    this.loadingTable.set(true);
-    this.service.loadItems()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (data) => {
-          this.items.set(data);
-          this.loadingTable.set(false);
-        },
-        error: () => this.loadingTable.set(false),
-      });
-    this.loadApoio();
+  protected override dadosDeApoio(jogoId: number) {
+    return forkJoin({
+      raridades: this.configApi.listRaridadesItem(jogoId),
+      tipos: this.configApi.listTiposItem(jogoId),
+      atributos: this.configApi.listAtributos(jogoId),
+      aptidoes: this.configApi.listAptidoes(jogoId),
+      bonus: this.configApi.listBonus(jogoId),
+    }).pipe(
+      tap((r) => {
+        this.raridades.set(r.raridades);
+        this.tipos.set(r.tipos);
+        this.atributos.set(r.atributos);
+        this.aptidoes.set(r.aptidoes);
+        this.bonusConfigs.set(r.bonus);
+        this.apoioCarregado.set(true);
+      }),
+    );
   }
 
-  private loadApoio(): void {
-    const jogoId = this.currentGameId();
-    if (!jogoId) return;
-    this.configApi.listRaridadesItem(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (data) => this.raridades.set(data) });
-    this.configApi.listTiposItem(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (data) => this.tipos.set(data) });
-    this.configApi.listAtributos(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (data) => this.atributos.set(data) });
-    this.configApi.listAptidoes(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (data) => this.aptidoes.set(data) });
-    this.configApi.listBonus(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (data) => this.bonusConfigs.set(data) });
+  protected override limparDadosDeApoio(): void {
+    this.edicaoEmCurso?.unsubscribe();
+    this.loadingTable.set(false);
+    this.apoioCarregado.set(false);
+    this.raridades.set([]);
+    this.tipos.set([]);
+    this.atributos.set([]);
+    this.aptidoes.set([]);
+    this.bonusConfigs.set([]);
+    this.efeitos.set([]);
+    this.requisitos.set([]);
+    this.limparFiltros();
   }
 
   // ---- openDialog ----
@@ -923,13 +1026,15 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.activeTab.set('dados');
     this.efeitos.set([]);
     this.requisitos.set([]);
-    this.form.reset({ nivelMinimo: 1, peso: 0 });
+    this.form.reset({ nivelMinimo: 1, peso: 0, ordemExibicao: this.proximaOrdem() });
+    this.raridadeSelecionadaId.set(null);
     this.dialogVisible.set(true);
   }
 
   protected editItem(item: ItemConfigResumo): void {
     this.loadingTable.set(true);
-    this.service.getItem(item.id)
+    this.edicaoEmCurso?.unsubscribe();
+    this.edicaoEmCurso = this.service.getItem(item.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (full: ItemConfigResponse) => {
@@ -952,6 +1057,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
             descricao:     full.descricao,
             ordemExibicao: full.ordemExibicao,
           });
+          this.raridadeSelecionadaId.set(full.raridadeId);
           this.dialogVisible.set(true);
         },
         error: () => this.loadingTable.set(false),
@@ -979,7 +1085,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
     }
 
     const jogoId = this.currentGameId()!;
-    const data = this.form.value;
+    const data = { ...this.form.value };
+    data.ordemExibicao ??= this.proximaOrdem();
 
     const operation$ = this.editMode()
       ? this.service.updateItem(this.currentEditId()!, data)
@@ -990,6 +1097,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
       next: () => {
         const action = this.editMode() ? 'atualizado' : 'criado';
         this.toastService.success(`Item ${action} com sucesso`, 'Sucesso');
+        this.loadingTable.set(false);
         this.closeDialog();
         this.loadData();
       },
@@ -1008,6 +1116,22 @@ export class ItensConfigComponent extends BaseConfigComponent<
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
       accept: () => this.delete(id),
+    });
+  }
+
+  private proximaOrdem(): number {
+    return Math.max(0, ...this.items().map((i) => i.ordemExibicao ?? 0)) + 1;
+  }
+
+  private confirmarRemocao(oQue: string, remover: () => void): void {
+    this.confirmationService.confirm({
+      message: `Remover este ${oQue} do item?`,
+      header: 'Confirmar remoção',
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: 'Sim, remover',
+      rejectLabel: 'Cancelar',
+      acceptButtonProps: { severity: 'danger' },
+      accept: remover,
     });
   }
 
@@ -1049,6 +1173,10 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected confirmRemoveEfeito(efeitoId: number): void {
     const itemId = this.currentEditId();
     if (!itemId) return;
+    this.confirmarRemocao('efeito', () => this.removerEfeito(itemId, efeitoId));
+  }
+
+  private removerEfeito(itemId: number, efeitoId: number): void {
     this.configApi.removeItemEfeito(itemId, efeitoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -1095,6 +1223,10 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected confirmRemoveRequisito(requisitoId: number): void {
     const itemId = this.currentEditId();
     if (!itemId) return;
+    this.confirmarRemocao('requisito', () => this.removerRequisito(itemId, requisitoId));
+  }
+
+  private removerRequisito(itemId: number, requisitoId: number): void {
     this.configApi.removeItemRequisito(itemId, requisitoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
