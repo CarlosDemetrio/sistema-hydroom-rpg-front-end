@@ -211,8 +211,8 @@ export class ProfileComponent implements OnInit {
     return this.usuario()?.role === 'MESTRE' ? 'Mestre' : 'Jogador';
   }
 
-  getRoleSeverity(): 'success' | 'info' | 'secondary' {
-    return this.usuario()?.role === 'MESTRE' ? 'success' : 'info';
+  getRoleSeverity(): 'secondary' {
+    return 'secondary';
   }
 
   getRoleIcon(): string {

@@ -79,7 +79,7 @@ const ctxMestreOpt: ContextOption = {
   jogoId: 1,
   label: 'Campanha dos Heróis',
   tagLabel: 'Mestre',
-  tagSeverity: 'warn',
+  tagSeverity: 'secondary',
   tagIcon: 'pi pi-crown',
 };
 
@@ -111,7 +111,7 @@ const ctxJogadorOpt: ContextOption = {
   jogoId: 2,
   label: 'Outra Mesa',
   tagLabel: 'Jogador',
-  tagSeverity: 'info',
+  tagSeverity: 'secondary',
   tagIcon: 'pi pi-user',
 };
 

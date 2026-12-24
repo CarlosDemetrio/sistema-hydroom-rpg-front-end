@@ -70,8 +70,9 @@ const COR_PADRAO = '#6c757d';
       >
         <ng-template #customCell let-item let-col="col">
           @if (col.field === 'nome' && item.cor) {
-            <span class="inline-block px-3 py-1 border-round text-sm font-semibold"
-              [style.background-color]="item.cor" [style.color]="getContrastColor(item.cor)">{{ item.nome }}</span>
+            <span class="inline-flex align-items-center gap-2">
+              <span class="flex-shrink-0 border-round" style="width: 12px; height: 12px" aria-hidden="true"
+                [style.background-color]="item.cor"></span>{{ item.nome }}</span>
           }
         </ng-template>
       </app-base-config-table>
@@ -109,9 +110,9 @@ const COR_PADRAO = '#6c757d';
               <small class="erro-campo">Use o formato #RRGGBB, como #FF5500.</small>
             }
             <div class="flex align-items-center gap-2">
-              <span class="inline-block px-3 py-1 border-round text-sm font-semibold"
-                [style.background-color]="corValue()" [style.color]="getContrastColor(corValue())">
-                {{ form.get('nome')?.value || 'Exemplo' }}
+              <span class="inline-flex align-items-center gap-2">
+                <span class="flex-shrink-0 border-round" style="width: 12px; height: 12px" aria-hidden="true"
+                  [style.background-color]="corValue()"></span>{{ form.get('nome')?.value || 'Exemplo' }}
               </span>
               <small class="text-color-secondary">Como aparece na lista</small>
             </div>
@@ -225,19 +226,6 @@ export class CategoriaVantagemConfigComponent extends ConfigSimplesBase<
     const cor = !value || value.startsWith('#') ? value : `#${value}`;
     this.corValue.set(cor || COR_PADRAO);
     this.form.patchValue({ cor });
-  }
-
-  /**
-   * Retorna #000 ou #fff baseado na luminosidade da cor de fundo.
-   * Fórmula: (R*299 + G*587 + B*114) / 1000 > 128 ? '#000' : '#fff'
-   */
-  protected getContrastColor(hex: string): string {
-    if (!hex || !hex.startsWith('#') || hex.length < 7) return '#fff';
-    const r = parseInt(hex.slice(1, 3), 16);
-    const g = parseInt(hex.slice(3, 5), 16);
-    const b = parseInt(hex.slice(5, 7), 16);
-    const luminance = (r * 299 + g * 587 + b * 114) / 1000;
-    return luminance > 128 ? '#000' : '#fff';
   }
 
   protected override mensagemDeExclusao(item: CategoriaVantagem | undefined): string {

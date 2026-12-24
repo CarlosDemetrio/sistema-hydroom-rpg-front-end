@@ -63,12 +63,12 @@ let fecharAberta: (() => void) | null = null;
       border: 0;
       border-radius: 50%;
       background: transparent;
-      color: var(--app-text-secondary);
+      color: var(--ajuda-cor, var(--app-text-secondary));
       cursor: pointer;
     }
 
     .ajuda-gatilho:focus-visible {
-      outline: 2px solid var(--p-primary-color);
+      outline: 2px solid var(--ajuda-foco, var(--p-primary-color));
     }
 
     /* O conteúdo vai para o body: precisa de ::ng-deep */

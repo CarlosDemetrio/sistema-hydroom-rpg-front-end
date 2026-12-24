@@ -141,11 +141,11 @@ interface TipoUsuarioOption {
             </div>
             <div class="flex flex-wrap align-items-center gap-2">
               @if (usuario.tipoUsuario === 'ADMIN') {
-                <p-tag value="Administrador" severity="danger" />
+                <p-tag value="Administrador" severity="secondary" />
               }
               <p-tag
                 [value]="usuario.role === 'MESTRE' ? 'Mestre' : 'Jogador'"
-                [severity]="usuario.role === 'MESTRE' ? 'warn' : 'info'"
+                severity="secondary"
               />
               <p-tag
                 [value]="usuario.status === 'ATIVO' ? 'Ativo' : 'Banido'"
