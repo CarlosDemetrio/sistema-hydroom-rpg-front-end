@@ -262,7 +262,7 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
           <div class="flex flex-column gap-3">
             <div class="flex flex-column gap-1">
               <label for="sessao-valor">Quanto</label>
-              <p-inputnumber inputId="sessao-valor" inputmode="numeric" [min]="1" [useGrouping]="false"
+              <p-inputnumber inputId="sessao-valor" inputmode="numeric" [min]="1" [max]="100000" [useGrouping]="false"
                 [ngModel]="valor()" (ngModelChange)="valor.set($event)" (onInput)="valor.set(comoNumero($event.value))"
                 (keydown.enter)="d.modo && confirmarValor(d.modo === 'somar')"
                 [pAutoFocus]="true" styleClass="w-full" inputStyleClass="campo w-full" />
@@ -676,7 +676,8 @@ export class FichaSessaoTabComponent {
   private lerFicha(fila: FilaFicha): void {
     fila.lerFicha().subscribe({
       next: (ficha) => {
-        this.fichaLida = true;
+        // Resposta atrasada da ficha anterior não marca a atual como lida
+        if (this.fila() === fila) this.fichaLida = true;
         fila.definirFicha({ jogoId: ficha.jogoId, somenteLeitura: !this.fichaBusiness.canEdit(ficha) });
         fila.lerRegras(ficha.jogoId);
       },
@@ -693,8 +694,9 @@ export class FichaSessaoTabComponent {
   protected ciclo(): void {
     const fila = this.fila();
     if (!fila) return;
-    if (!this.fichaLida) this.lerFicha(fila);
-    else fila.lerRegras(fila.ficha()!.jogoId);
+    const ficha = fila.ficha();
+    if (!this.fichaLida || !ficha) this.lerFicha(fila);
+    else fila.lerRegras(ficha.jogoId);
     fila.ler();
   }
 
@@ -772,13 +774,14 @@ export class FichaSessaoTabComponent {
 
   protected pedirRestauracao(): void {
     const oQue = this.usaMembros() && this.estado()?.membros.length ? 'vida, essência e membros' : 'vida e essência';
+    const fila = this.fila();
     this.confirmacao.confirm({
       header: 'Restaurar tudo',
       message: `Restaurar ${oQue} de ${this.resumo().nome} ao máximo?`,
       acceptLabel: 'Restaurar',
       rejectLabel: 'Cancelar',
       rejectButtonStyleClass: 'p-button-text p-button-secondary',
-      accept: () => this.fila()?.restaurar(() =>
+      accept: () => fila?.restaurar(() =>
         this.toast.error('Não foi possível confirmar a restauração. Confira os valores.')),
     });
   }

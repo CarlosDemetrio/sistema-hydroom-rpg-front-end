@@ -292,6 +292,8 @@ export interface FichaEstadoCombate {
   membros: MembroEstado[];
   /** Quem pediu pode escrever e a ficha não está morta nem abandonada */
   podeEditar?: boolean;
+  /** Cresce a cada restauração da ficha; null = nunca restaurada */
+  restauracaoId?: number | null;
 }
 
 /** Um toque da aba Sessão. Em `valor`, negativo tira e positivo devolve. */
@@ -313,6 +315,8 @@ export interface ResultadoAcaoSessao {
   membroId: number | null;
   membro: number;
   motivo: string | null;
+  /** O `restauracaoId` que valia quando esta ação foi aplicada */
+  restauracaoId?: number | null;
 }
 
 /** Resposta de POST /api/v1/fichas/{id}/sessao/acoes */

@@ -274,6 +274,7 @@ describe('FichaSessaoTabComponent', () => {
     t.passar();
     http.expectOne(URL_ACOES).flush({ message: 'Acesso negado' }, { status: 403, statusText: 'x' });
     t.atualizar();
+    t.ler(estado());
     expect(t.texto()).toContain('Não foi salvo: −5 de vida, −1 de essência. Acesso negado');
     expect(t.texto()).toContain('18 / 18');
     for (const nome of ['Perder 1 de vida', 'Aplicar dano', 'Curar', 'Gastar essência']) {
@@ -402,5 +403,36 @@ describe('FichaSessaoTabComponent', () => {
     expect(atributos).toHaveBeenCalledTimes(1);
     expect(t.texto()).toContain('Força (FOR)');
     expect(t.texto()).toContain('2,5');
+  });
+
+  it('(M4) o campo "Quanto" para em 100000', async () => {
+    const t = await montar();
+    t.clicar('Outro valor de vida');
+    expect(document.querySelector('#sessao-valor')!.getAttribute('aria-valuemax')).toBe('100000');
+  });
+
+  it('(B4) resposta da ficha antiga não marca a nova como lida', async () => {
+    const t = await montar();
+    t.component['abrir'](7);
+    t.component['ciclo']();
+    const antiga = http.expectOne(URL_FICHA);
+    http.match(URL_ESTADO).forEach((r) => r.flush(estado()));
+    t.component['abrir'](8);
+    antiga.flush({ id: 7, jogoId: 1, status: 'ATIVA', jogadorId: 3 });
+    http.match(URL_REGRAS);
+    expect(() => t.component['ciclo']()).not.toThrow();
+    http.expectOne('/api/v1/fichas/8');
+  });
+
+  it('(B7) restaurar confirmado vale para a ficha que abriu a pergunta', async () => {
+    const t = await montar({ isMestre: true, inicial: estado({ vidaAtual: 5 }) });
+    const servico = t.fixture.debugElement.injector.get(ConfirmationService);
+    let pergunta!: Confirmation;
+    vi.spyOn(servico, 'confirm').mockImplementation((c) => { pergunta = c; return servico; });
+    t.clicar('Restaurar tudo');
+    t.component['abrir'](8);
+    pergunta.accept!();
+    http.expectOne(URL_ACOES);
+    http.expectNone('/api/v1/fichas/8/sessao/acoes');
   });
 });

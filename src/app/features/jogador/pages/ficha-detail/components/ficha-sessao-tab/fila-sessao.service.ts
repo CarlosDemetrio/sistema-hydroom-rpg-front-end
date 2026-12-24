@@ -9,7 +9,7 @@
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, timeout } from 'rxjs';
+import { Observable, map, timeout } from 'rxjs';
 
 import { AcaoSessao, AcoesSessaoResposta, Ficha, FichaEstadoCombate, MembroEstado } from '@core/models/ficha.model';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
@@ -56,6 +56,8 @@ export interface Efeito {
 interface Desfazivel {
   acao: Acao;
   efeito?: Efeito;
+  /** Restauração que valia quando a ação entrou; só em ação confirmada */
+  restauracaoId?: number | null;
 }
 
 export interface Recusa {
@@ -85,9 +87,27 @@ const TEMPO_LIMITE = 15_000;
 const VALIDADE = 25 * 24 * 60 * 60 * 1000;
 const LOTE = 50;
 const PILHA = 20;
+/** Acima disso o servidor recusa o lote inteiro */
+const MAXIMO = 100_000;
 
 const limitar = (valor: number, maximo: number) => Math.max(0, Math.min(valor, maximo));
 const silencioso = () => ({ context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) });
+const noMaximo = (valor: number) => Math.max(-MAXIMO, Math.min(valor, MAXIMO));
+
+/** 0 = sem rede, sem tempo ou resposta 2xx que não dá para ler */
+const statusDe = (erro: unknown) =>
+  erro instanceof HttpErrorResponse && (erro.status < 200 || erro.status >= 300) ? erro.status : 0;
+
+const ehEstado = (e: FichaEstadoCombate | null | undefined) =>
+  typeof e?.vidaAtual === 'number' && Array.isArray(e.membros);
+
+/** Portal de rede ou proxy podem responder 200 com outra coisa */
+function exigir<T>(valida: (corpo: T) => boolean) {
+  return map((corpo: T) => {
+    if (!valida(corpo)) throw new Error('Resposta inesperada');
+    return corpo;
+  });
+}
 
 let contador = 0;
 /** A ordem alfabética dos ids é a ordem dos toques */
@@ -112,10 +132,6 @@ const semEfeito = (e: Efeito) => !e.vida && !e.essencia && !e.membro;
 
 function membroCom(m: MembroEstado, dano: number): MembroEstado {
   return { ...m, danoRecebido: dano, vidaRestante: Math.max(0, m.vida - dano), perdido: m.vida > 0 && dano >= m.vida };
-}
-
-function cheio(e: FichaEstadoCombate): boolean {
-  return e.vidaAtual >= e.vidaTotal && e.essenciaAtual >= e.essenciaTotal && e.membros.every((m) => !m.danoRecebido);
 }
 
 /**
@@ -263,9 +279,9 @@ export class FilaFicha {
     let acao: Acao | null = null;
     const membro = toque.membro && antes.membros.find((m) => m.membroCorpoConfigId === toque.membro!.id);
     if (toque.membro && membro && toque.membro.dano) {
-      acao = { id: novoId(), tipo: 'MEMBRO', membroId: membro.membroCorpoConfigId, valor: -toque.membro.dano, nome: membro.nome };
-    } else if (toque.vida) acao = { id: novoId(), tipo: 'VIDA', valor: toque.vida };
-    else if (toque.essencia) acao = { id: novoId(), tipo: 'ESSENCIA', valor: toque.essencia };
+      acao = { id: novoId(), tipo: 'MEMBRO', membroId: membro.membroCorpoConfigId, valor: noMaximo(-toque.membro.dano), nome: membro.nome };
+    } else if (toque.vida) acao = { id: novoId(), tipo: 'VIDA', valor: noMaximo(toque.vida) };
+    else if (toque.essencia) acao = { id: novoId(), tipo: 'ESSENCIA', valor: noMaximo(toque.essencia) };
     if (!acao) return null;
 
     this._desfazer.update((p) => [...p, { acao: acao! }].slice(-PILHA));
@@ -372,23 +388,31 @@ export class FilaFicha {
   }
 
   private buscar(): void {
+    if (this.usuarioAtual() !== this.usuarioId) return;
     this.ocupada = true;
-    this.http.get<FichaEstadoCombate>(`${this.url}/estado-combate`, silencioso()).pipe(timeout(TEMPO_LIMITE)).subscribe({
+    const pedidaEm = Date.now();
+    this.http.get<FichaEstadoCombate>(`${this.url}/estado-combate`, silencioso())
+      .pipe(timeout(TEMPO_LIMITE), exigir<FichaEstadoCombate>(ehEstado)).subscribe({
       next: (estado) => {
         const antes = this._visto();
         this.recarregar();
+        // Outra aba gravou depois deste pedido: a resposta é velha
+        const salvoEm = this.salvoEm() ?? 0;
+        if (salvoEm > pedidaEm && salvoEm <= Date.now()) {
+          this.ocupada = false;
+          this.buscar();
+          return;
+        }
         this.ver(estado);
         if (antes && antes.vidaAtual !== estado.vidaAtual && !this._pendentes().length) {
           this.mudancaExterna.set({ de: antes.vidaAtual, para: estado.vidaAtual });
         }
-        // Tudo cheio de repente: alguém restaurou, e não há mais o que desfazer
-        if (antes && !cheio(antes) && cheio(estado)) this._desfazer.set([]);
         if (antes && JSON.stringify(antes) !== JSON.stringify(estado)) this.versao.update((v) => v + 1);
         if (this._situacao() !== 'recusada') this._situacao.set('parada');
         this.liberar();
       },
       error: (erro: unknown) => {
-        const status = erro instanceof HttpErrorResponse ? erro.status : 0;
+        const status = statusDe(erro);
         this.ocupada = false;
         this.leituraFalhou.set(true);
         if (!this._visto()) this.erroLeitura.set(true);
@@ -428,7 +452,10 @@ export class FilaFicha {
       ...(restauracao ? [{ id: novoId(), tipo: 'RESTAURAR' as const }] : []),
     ];
     this.http.post<AcoesSessaoResposta>(`${this.url}/sessao/acoes`, { acoes: corpo }, silencioso())
-      .pipe(timeout(TEMPO_LIMITE))
+      .pipe(
+        timeout(TEMPO_LIMITE),
+        exigir<AcoesSessaoResposta>((r) => ehEstado(r?.estado) && Array.isArray(r.resultados)),
+      )
       .subscribe({
         next: (resposta) => this.confirmar(resposta, acoes, !!restauracao),
         error: (erro: unknown) => this.falhar(erro, restauracao),
@@ -443,12 +470,16 @@ export class FilaFicha {
     this.lote = [];
 
     const porId = new Map(resposta.resultados.map((r) => [r.id, r]));
-    this._desfazer.update((pilha) => (restaurou ? [] : pilha.flatMap((d) => {
+    // Restaurado aqui: só continua desfazível o toque que ainda não saiu
+    const aindaPendentes = new Set(this._pendentes().map((a) => a.id));
+    this._desfazer.update((pilha) => pilha.flatMap((d) => {
       const r = porId.get(d.acao.id);
+      if (restaurou && (r || !aindaPendentes.has(d.acao.id))) return [];
       if (!r) return [d];
       const efeito: Efeito = { vida: r.vida, essencia: r.essencia, membro: r.membro, nome: d.acao.nome };
-      return semEfeito(efeito) ? [] : [{ ...d, efeito }];
-    })));
+      return semEfeito(efeito) ? [] : [{ ...d, efeito, restauracaoId: r.restauracaoId }];
+    }));
+    this.esquecerRestauradas(resposta.estado);
     const recusas = acoes.flatMap((acao) => {
       const r = porId.get(acao.id);
       return r?.motivo ? [{ acao, motivo: r.motivo, parcial: !!(r.vida || r.essencia || r.membro) }] : [];
@@ -471,7 +502,7 @@ export class FilaFicha {
   }
 
   private falhar(erro: unknown, restauracao: { aoFalhar?: () => void } | null): void {
-    const status = erro instanceof HttpErrorResponse ? erro.status : 0;
+    const status = statusDe(erro);
     this.ocupada = false;
     if (status === 401) this.aoExpirar();
     const passageiro = status === 0 || status === 401 || status === 408 || status === 429 || status >= 500;
@@ -483,6 +514,8 @@ export class FilaFicha {
     if (restauracao) {
       this.lote = [];
       this._situacao.set('parada');
+      // Sessão vencida: ler de novo seria com outra conta
+      if (status === 401) return;
       this.buscar();
       if (this._pendentes().length) this.agendar(ESPERAS[0]);
       return;
@@ -498,6 +531,8 @@ export class FilaFicha {
       this.versao.update((v) => v + 1);
     }
     this.salvar();
+    // Recusado: a tela tem de mostrar o número do servidor
+    if (!passageiro) this.buscar();
   }
 
   private desistirDeRestaurar(pedido = this.aoRestaurar): void {
@@ -512,6 +547,14 @@ export class FilaFicha {
     this.lidoEm.set(Date.now());
     this.erroLeitura.set(false);
     this.leituraFalhou.set(false);
+    this.esquecerRestauradas(estado);
+  }
+
+  /** Sai da pilha o que entrou antes da última restauração; o que está pendente fica */
+  private esquecerRestauradas({ restauracaoId }: FichaEstadoCombate): void {
+    if (restauracaoId === undefined) return;
+    this._desfazer.update((pilha) => pilha.filter(
+      (d) => d.restauracaoId === undefined || (d.restauracaoId ?? 0) >= (restauracaoId ?? 0)));
   }
 
   private liberar(): void {
@@ -592,17 +635,28 @@ export class FilaFicha {
 
   /** Traz do aparelho o que esta ou outra aba guardou */
   private recarregar(): void {
-    let dados: Guardado | null;
-    const guardado: Acao[] = [];
+    let resumo: string | null;
+    const brutas: (string | null)[] = [];
     try {
-      dados = JSON.parse(localStorage.getItem(this.chave) ?? 'null') as Guardado | null;
+      resumo = localStorage.getItem(this.chave);
       for (let i = 0; i < localStorage.length; i++) {
         const chave = localStorage.key(i);
-        if (chave?.startsWith(`${this.chave}:acao:`)) guardado.push(JSON.parse(localStorage.getItem(chave)!) as Acao);
+        if (chave?.startsWith(`${this.chave}:acao:`)) brutas.push(localStorage.getItem(chave));
       }
     } catch {
-      return; // Bloqueado ou ilegível: fica o que está na memória
+      return; // Bloqueado: fica o que está na memória
     }
+
+    // Cada um por si: uma entrada ilegível não esconde as outras
+    const ler = <T>(texto: string | null): T | null => {
+      try {
+        return JSON.parse(texto ?? 'null') as T | null;
+      } catch {
+        return null;
+      }
+    };
+    const dados = ler<Guardado>(resumo);
+    const guardado = brutas.map((b) => ler<Acao>(b)).filter((a): a is Acao => !!a?.id);
 
     if (dados && this.persistiu) {
       if ((dados.lidoEm ?? 0) >= (this.lidoEm() ?? 0)) {
@@ -619,9 +673,16 @@ export class FilaFicha {
     const soNaMemoria = this._pendentes().filter((a) => !ids.has(a.id) && !this.guardadas.has(a.id));
     ids.forEach((id) => this.guardadas.add(id));
     const todas = [...guardado, ...soNaMemoria].sort((a, b) => (a.id < b.id ? -1 : 1));
-    if (JSON.stringify(todas) === JSON.stringify(this._pendentes())) return;
-    this._pendentes.set(todas);
-    this.descartarVencidas();
+    if (JSON.stringify(todas) !== JSON.stringify(this._pendentes())) {
+      this._pendentes.set(todas);
+      this.descartarVencidas();
+    }
+    // Outra aba descartou o que estava recusado: não há mais o que escolher
+    if (this._situacao() === 'recusada' && !this._pendentes().length) {
+      this.lote = [];
+      this.mensagem.set('');
+      this._situacao.set('parada');
+    }
   }
 
   private descartarVencidas(): void {
@@ -643,11 +704,8 @@ export class FilaSessaoService {
   private readonly filas = new Map<string, FilaFicha>();
 
   constructor() {
-    const retomar = () => {
-      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
-        this.filas.forEach((fila) => fila.tentarAgora());
-      }
-    };
+    // Também ao esconder o app: o celular bloqueado não espera o relógio
+    const retomar = () => this.filas.forEach((fila) => fila.tentarAgora());
     const outraAba = (e: StorageEvent) => this.filas.forEach((fila) => fila.aoMudarGuardado(e.key));
     window.addEventListener('online', retomar);
     window.addEventListener('storage', outraAba);

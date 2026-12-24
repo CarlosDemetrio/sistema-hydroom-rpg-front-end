@@ -431,6 +431,7 @@ describe('FilaSessaoService', () => {
     fila.aplicar({ vida: -5 });
     passar();
     envio().falhar(403, 'Acesso negado');
+    ler(estado());
     expect(fila.situacao()).toBe('recusada');
     expect(fila.mensagem()).toBe('Acesso negado');
     expect(fila.estado()!.vidaAtual).toBe(18);
@@ -455,6 +456,7 @@ describe('FilaSessaoService', () => {
     passar();
     const p = envio();
     p.falhar(409);
+    ler(estado());
     fila.repetir();
     expect(envio().ids).toEqual(p.ids);
   });
@@ -620,9 +622,9 @@ describe('FilaSessaoService', () => {
     expect(aoFalhar).toHaveBeenCalledOnce();
     expect(fila.restaurando()).toBe(false);
 
+    http.match(URL_ESTADO).forEach((r) => r.flush(estado({ vidaAtual: 10 })));
     if (status === 403) {
       // recusado: nem o "Tentar de novo" leva o restaurar junto
-      http.match(URL_ESTADO).forEach((r) => r.flush(estado({ vidaAtual: 10 })));
       fila.repetir();
     } else fila.tentarAgora();
     expect(envio().corpo).toEqual([{ tipo: 'VIDA', valor: -1 }]);
@@ -655,13 +657,149 @@ describe('FilaSessaoService', () => {
     expect(fila.restaurando()).toBe(false);
   });
 
-  it('restauração feita em outro aparelho limpa o desfazer deste', () => {
+  /** Um toque de −5 confirmado quando a restauração vigente era `id` */
+  function tocadoEConfirmado(id: number | null | undefined): FilaFicha {
+    const fila = aberta(estado({ restauracaoId: id }));
+    fila.aplicar({ vida: -5 });
+    passar();
+    envio().ok(estado({ vidaAtual: 13, restauracaoId: id }), [{ vida: -5, restauracaoId: id }]);
+    return fila;
+  }
+
+  it.each([
+    [1, 2],
+    [null, 1],
+  ])('(M1) restauração em outro aparelho (%s → %s) limpa o desfazer do que é anterior', (antes, depois) => {
+    const fila = tocadoEConfirmado(antes);
+    fila.ler();
+    ler(estado({ restauracaoId: depois }));
+    expect(fila.proximoDesfazer()).toBeNull();
+  });
+
+  it.each([
+    ['mesma restauração', 1],
+    ['sem o campo', undefined],
+  ])('(M1) cura até encher não tira o desfazer: %s', (_nome, id) => {
+    const fila = tocadoEConfirmado(id);
+    fila.ler();
+    ler(estado({ restauracaoId: id }));
+    expect(fila.proximoDesfazer()).not.toBeNull();
+  });
+
+  it('(M1) toque feito durante a leitura ou o restaurar não perde o desfazer', () => {
+    const fila = tocadoEConfirmado(1);
+    fila.ler();
+    fila.aplicar({ essencia: -1 });
+    ler(estado({ restauracaoId: 2 }));
+    expect(fila.proximoDesfazer()!.essencia).toBe(-1);
+    fila.desfazer();
+    expect(fila.proximoDesfazer()).toBeNull();
+  });
+
+  it('(M1) toque durante o restaurar deste aparelho continua desfazível', () => {
+    const fila = tocadoEConfirmado(1);
+    fila.restaurar();
+    const p = envio();
+    fila.aplicar({ essencia: -1 });
+    p.ok(estado({ restauracaoId: 2 }), [{ restauracaoId: 2 }]);
+    expect(fila.proximoDesfazer()!.essencia).toBe(-1);
+    fila.desfazer();
+    expect(fila.proximoDesfazer()).toBeNull();
+  });
+
+  it('(M2) depois da recusa do lote lê o servidor na hora', () => {
     const fila = aberta();
     fila.aplicar({ vida: -5 });
     passar();
-    envio().ok(estado({ vidaAtual: 13 }));
-    fila.ler();
+    envio().falhar(403, 'Acesso negado');
+    ler(estado({ vidaAtual: 7 }));
+    expect(fila.situacao()).toBe('recusada');
+    expect(fila.estado()!.vidaAtual).toBe(7);
+  });
+
+  it('(M3) duas abas: leitura pedida antes da gravação da outra é ignorada e refeita', () => {
+    const a = aba();
+    a.ler();
     ler(estado());
-    expect(fila.proximoDesfazer()).toBeNull();
+    const b = aba();
+    a.ler();
+    const velha = http.expectOne(URL_ESTADO);
+    passar(100);
+    b.aplicar({ vida: -5 });
+    passar();
+    envio().ok(estado({ vidaAtual: 13 }));
+    velha.flush(estado());
+    expect(a.estado()!.vidaAtual).toBe(13);
+    ler(estado({ vidaAtual: 13 }));
+    expect(a.estado()!.vidaAtual).toBe(13);
+    expect(a.mudancaExterna()).toBeNull();
+  });
+
+  it('(M4) acima de 100000 o pedido é cortado, para o lote não ser recusado', () => {
+    const fila = aberta();
+    fila.aplicar({ vida: -999999 });
+    fila.aplicar({ essencia: 999999 });
+    fila.aplicar({ membro: { id: 2, dano: 999999 } });
+    passar();
+    expect(envio().acoes.map((a) => a.valor)).toEqual([-100000, 100000, -100000]);
+  });
+
+  it('(B1) uma ação ilegível não esconde as outras', () => {
+    guardado.setItem('sessao:3:7:acao:ruim', '{');
+    const fila = aberta();
+    fila.aplicar({ vida: -1 });
+    fila.encerrar();
+    expect(aba().pendentes()).toBe(1);
+  });
+
+  it('(B2) sem pendentes sai de "recusada"', () => {
+    const fila = aberta();
+    fila.aplicar({ vida: -1 });
+    passar();
+    envio().falhar(403);
+    ler(estado());
+    chavesDeAcao().forEach((k) => guardado.removeItem(k));
+    fila.aoMudarGuardado('sessao:3:7');
+    expect(fila.situacao()).toBe('parada');
+    expect(fila.mensagem()).toBe('');
+  });
+
+  it('(B3) envia ao esconder o app, sem esperar o relógio', () => {
+    const fila = aberta();
+    fila.aplicar({ vida: -1 });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    envio();
+  });
+
+  it.each([
+    ['erro de leitura do corpo', (p: ReturnType<typeof envio>) => p.req.error(new ProgressEvent('error'), { status: 200 })],
+    ['corpo que não é o esperado', (p: ReturnType<typeof envio>) => p.req.flush('<html></html>')],
+    ['corpo vazio', (p: ReturnType<typeof envio>) => p.req.flush(null)],
+  ])('(B5) 200 inválido (%s) vale como falha de rede', (_nome, responder) => {
+    const fila = aberta();
+    fila.aplicar({ vida: -1 });
+    passar();
+    const p = envio();
+    responder(p);
+    expect(fila.situacao()).toBe('sem-conexao');
+    passar(2000);
+    expect(envio().ids).toEqual(p.ids);
+  });
+
+  it('(B5) leitura com corpo inválido não vira estado', () => {
+    const fila = aberta();
+    fila.ler();
+    http.expectOne(URL_ESTADO).flush('<html></html>');
+    expect(fila.estado()!.vidaAtual).toBe(18);
+    expect(fila.leituraFalhou()).toBe(true);
+  });
+
+  it('(B6) 401 no restaurar não lê de novo', () => {
+    const fila = aberta(estado({ vidaAtual: 4 }));
+    fila.restaurar();
+    envio().falhar(401);
+    http.expectNone(URL_ESTADO);
   });
 });
