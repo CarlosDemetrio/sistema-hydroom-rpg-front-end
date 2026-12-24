@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
   Ficha,
@@ -12,6 +12,11 @@ import {
   FichaAptidaoResponse,
   FichaVantagemResponse,
   ComprarVantagemDto,
+  AtualizarVidaDto,
+  FichaPreview,
+  FichaPreviewDto,
+  FichaStatus,
+  VantagemDisponivel,
 } from '@core/models/ficha.model';
 import {
   CreateFichaDto,
@@ -142,16 +147,24 @@ export class FichasApiService {
    * Finaliza a criacao da ficha (saindo do estado rascunho).
    * Chamado ao concluir o wizard (Passo 6 — Revisao).
    */
-  completar(fichaId: number): Observable<Ficha> {
-    return this.http.put<Ficha>(`${this.baseUrl}/fichas/${fichaId}/completar`, {});
+  completar(fichaId: number, context?: HttpContext): Observable<Ficha> {
+    return this.http.put<Ficha>(`${this.baseUrl}/fichas/${fichaId}/completar`, {}, { context });
+  }
+
+  /**
+   * PUT /api/v1/fichas/{id}/status
+   * Marca a ficha como ativa, morta ou abandonada (Mestre only). Morta e abandonada não voltam.
+   */
+  atualizarStatus(fichaId: number, status: Exclude<FichaStatus, 'RASCUNHO'>): Observable<Ficha> {
+    return this.http.put<Ficha>(`${this.baseUrl}/fichas/${fichaId}/status`, { status });
   }
 
   /**
    * POST /api/v1/fichas/{id}/preview
-   * Simula mudanças de atributos/XP e retorna valores recalculados sem salvar.
+   * Recalcula sem salvar. `{}` devolve o retrato atual da ficha.
    */
-  previewFicha(id: number, dto: Record<string, unknown>): Observable<unknown> {
-    return this.http.post<unknown>(`${this.baseUrl}/fichas/${id}/preview`, dto);
+  previewFicha(id: number, dto: FichaPreviewDto): Observable<FichaPreview> {
+    return this.http.post<FichaPreview>(`${this.baseUrl}/fichas/${id}/preview`, dto);
   }
 
   /**
@@ -160,6 +173,14 @@ export class FichasApiService {
    */
   listVantagens(id: number): Observable<FichaVantagemResponse[]> {
     return this.http.get<FichaVantagemResponse[]>(`${this.baseUrl}/fichas/${id}/vantagens`);
+  }
+
+  /**
+   * GET /api/v1/fichas/{id}/vantagens/disponiveis
+   * O que a ficha pode comprar ou subir, com o custo e o motivo quando não pode.
+   */
+  listarVantagensDisponiveis(fichaId: number): Observable<VantagemDisponivel[]> {
+    return this.http.get<VantagemDisponivel[]>(`${this.baseUrl}/fichas/${fichaId}/vantagens/disponiveis`);
   }
 
   /**
@@ -183,8 +204,8 @@ export class FichasApiService {
    * Concede XP a uma ficha (Mestre only).
    * A quantidade informada é somada ao XP atual pelo backend.
    */
-  concederXp(fichaId: number, quantidade: number): Observable<Ficha> {
-    return this.http.put<Ficha>(`${this.baseUrl}/fichas/${fichaId}/xp`, { quantidade });
+  concederXp(fichaId: number, quantidade: number): Observable<FichaResumo> {
+    return this.http.put<FichaResumo>(`${this.baseUrl}/fichas/${fichaId}/xp`, { xp: quantidade });
   }
 
   /**
@@ -224,8 +245,8 @@ export class FichasApiService {
    * Mestre pode editar qualquer ficha; Jogador só as próprias.
    * Valida que base não excede o limitador do nível.
    */
-  atualizarAtributos(fichaId: number, dto: AtualizarAtributoDto[]): Observable<FichaAtributoResponse[]> {
-    return this.http.put<FichaAtributoResponse[]>(`${this.baseUrl}/fichas/${fichaId}/atributos`, dto);
+  atualizarAtributos(fichaId: number, dto: AtualizarAtributoDto[], context?: HttpContext): Observable<FichaAtributoResponse[]> {
+    return this.http.put<FichaAtributoResponse[]>(`${this.baseUrl}/fichas/${fichaId}/atributos`, dto, { context });
   }
 
   // ==================== APTIDOES DIRETAS ====================
@@ -251,9 +272,9 @@ export class FichasApiService {
 
   /**
    * PUT /api/v1/fichas/{id}/vida
-   * Atualiza estado de combate: vidaAtual, essenciaAtual, dano por membro.
+   * Atualiza estado de combate. A resposta traz os valores finais.
    */
-  atualizarVida(fichaId: number, dto: { vidaAtual: number; essenciaAtual: number; membros?: { membroCorpoConfigId: number; danoRecebido: number }[] }): Observable<FichaResumo> {
+  atualizarVida(fichaId: number, dto: AtualizarVidaDto): Observable<FichaResumo> {
     return this.http.put<FichaResumo>(`${this.baseUrl}/fichas/${fichaId}/vida`, dto);
   }
 
@@ -272,8 +293,8 @@ export class FichasApiService {
    * Cria um NPC no jogo (apenas MESTRE).
    * Endpoint dedicado, distinto do POST /fichas com isNpc=true.
    */
-  criarNpc(jogoId: number, dto: NpcCreateDto): Observable<Ficha> {
-    return this.http.post<Ficha>(`${this.baseUrl}/jogos/${jogoId}/npcs`, dto);
+  criarNpc(jogoId: number, dto: NpcCreateDto, context?: HttpContext): Observable<Ficha> {
+    return this.http.post<Ficha>(`${this.baseUrl}/jogos/${jogoId}/npcs`, dto, { context });
   }
 
   // ==================== DUPLICAR FICHA ====================
