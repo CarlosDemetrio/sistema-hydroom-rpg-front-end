@@ -599,6 +599,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Fechar e descartar',
       rejectLabel: 'Voltar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.closeDrawer(),
     });
   }
@@ -766,6 +767,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, remover',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept,
     });
   }
@@ -790,6 +792,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, excluir',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.delete(id),
     });
   }
@@ -872,6 +875,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, remover',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.deletePontosConfig(pontosConfigId),
     });
   }
@@ -946,6 +950,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
       acceptLabel: 'Sim, remover',
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => this.deleteVantagemPreDefinida(predefinidaId),
     });
   }

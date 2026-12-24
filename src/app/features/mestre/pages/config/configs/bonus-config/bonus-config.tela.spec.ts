@@ -31,13 +31,13 @@ describe('Tela de Bônus', () => {
     expect(comp.variaveis()).toEqual([{ sigla: 'FOR', label: 'Força' }]);
   });
 
-  it('fórmula com sigla que não existe desabilita o salvar', async () => {
+  it('fórmula com sigla que não existe diz por que não salva', async () => {
     const { abrir, escreverFormula } = await montar();
     await abrir(bba);
 
     await escreverFormula('DES / 2');
 
-    expect(principal()!.disabled).toBe(true);
+    expect(principal()!.disabled).toBe(false);
     expect(texto()).toContain('Corrija a fórmula para salvar.');
   });
 
