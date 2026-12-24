@@ -8,6 +8,7 @@ import { DashboardComponent } from './pages/dashboard/dashboard.component';
 import { ProfileComponent } from './pages/profile/profile.component';
 import { NotFoundComponent } from './pages/not-found/not-found.component';
 import { UnauthorizedComponent } from './pages/unauthorized/unauthorized.component';
+import { IndisponivelComponent } from './pages/indisponivel/indisponivel.component';
 import { OAuthCallbackComponent } from './pages/oauth-callback/oauth-callback.component';
 import { MainLayoutComponent } from './shared/layout/main-layout.component';
 import { MestreLayoutComponent } from './features/mestre/mestre-layout.component';
@@ -280,6 +281,10 @@ export const routes: Routes = [
   {
     path: 'unauthorized',
     component: UnauthorizedComponent
+  },
+  {
+    path: 'indisponivel',
+    component: IndisponivelComponent
   },
   {
     path: '404',

@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, UrlTree } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { RedirectCommand, Router, UrlTree } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { firstValueFrom } from 'rxjs';
 import { vi } from 'vitest';
@@ -66,21 +67,36 @@ describe('authGuard', () => {
   });
 
   it('redireciona para /login quando não autenticado (catchError)', async () => {
-    authServiceMock.getUserInfo.mockReturnValue(throwError(() => new Error('401')));
+    authServiceMock.getUserInfo.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
     const result = await runGuard('/mestre/config/atributos');
     expect(result).toBe(false);
     expect(routerMock.navigate).toHaveBeenCalledWith(['/login']);
   });
 
   it('salva state.url no sessionStorage ao redirecionar sem sessão', async () => {
-    authServiceMock.getUserInfo.mockReturnValue(throwError(() => new Error('401')));
+    authServiceMock.getUserInfo.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
     await runGuard('/mestre/config/atributos');
     expect(sessionStorage.getItem('REDIRECT_URL')).toBe('/mestre/config/atributos');
   });
 
   it('não salva REDIRECT_URL quando url é /login (evita loop)', async () => {
-    authServiceMock.getUserInfo.mockReturnValue(throwError(() => new Error('401')));
+    authServiceMock.getUserInfo.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
     await runGuard('/login');
+    expect(sessionStorage.getItem('REDIRECT_URL')).toBeNull();
+  });
+
+  it.each([500, 503, 0])('erro %s não é falta de login: abre a tela de tentar de novo', async (status) => {
+    authServiceMock.getUserInfo.mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
+
+    const result = await runGuard('/mestre/config/atributos') as unknown as RedirectCommand;
+
+    expect(result).toBeInstanceOf(RedirectCommand);
+    expect(routerMock.createUrlTree).toHaveBeenCalledWith(
+      ['/indisponivel'], { queryParams: { destino: '/mestre/config/atributos' } },
+    );
+    // Mantém o endereço na barra: um F5 também tenta de novo.
+    expect(result.navigationBehaviorOptions).toEqual({ skipLocationChange: true });
+    expect(routerMock.navigate).not.toHaveBeenCalled();
     expect(sessionStorage.getItem('REDIRECT_URL')).toBeNull();
   });
 });
