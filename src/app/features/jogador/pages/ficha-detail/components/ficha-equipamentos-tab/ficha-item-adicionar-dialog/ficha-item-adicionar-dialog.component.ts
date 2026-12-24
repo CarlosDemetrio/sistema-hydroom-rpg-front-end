@@ -30,6 +30,7 @@ import {
   AdicionarFichaItemCustomizadoRequest,
 } from '@core/models/ficha-item.model';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 
 /**
  * Diálogo de adicionar item à mochila (semi-smart): carrega o catálogo e emite o pedido;
@@ -37,8 +38,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
  *
  * Três telas: a lista do catálogo, o item escolhido e, só para o Mestre, o item próprio.
  * O jogador só escolhe itens cuja raridade tenha `podeJogadorAdicionar`.
- */import { FichaBusinessService } from '@core/services/business/ficha-business.service';
-
+ */
 @Component({
   selector: 'app-ficha-item-adicionar-dialog',
   standalone: true,

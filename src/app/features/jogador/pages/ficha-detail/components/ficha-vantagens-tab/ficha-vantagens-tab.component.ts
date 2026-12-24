@@ -37,6 +37,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 
 interface Linha {
   id: number;
@@ -60,8 +61,7 @@ const ORIGENS: Record<string, string> = {
  * Aba de vantagens da ficha: ler, subir de nível e comprar sem sair dela.
  * Custo e motivo vêm do servidor; a tela só cruza o custo com o saldo.
  * O erro de gravação é mostrado pelo interceptor HTTP.
- */import { FichaBusinessService } from '@core/services/business/ficha-business.service';
-
+ */
 @Component({
   selector: 'app-ficha-vantagens-tab',
   standalone: true,
