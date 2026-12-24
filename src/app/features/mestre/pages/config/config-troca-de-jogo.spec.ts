@@ -22,6 +22,8 @@ import { ConfigLoadState } from '@shared/components/base-config/config-load-stat
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+// Registra os inputs do "?" para os templates de verdade em JIT
+import '@shared/ajuda/ajuda.testing';
 
 @Component({ selector: 'app-config-sidebar', template: '' })
 class MenuStub {}
@@ -49,7 +51,7 @@ describe.each(TELAS)('trocar de jogo em %s', (_nome, tela, lista, apoio) => {
     const api: Record<string, ReturnType<typeof vazia>> = Object.fromEntries([
       'listClasses', 'listRacas', 'listBonus', 'listAptidoes', 'listVantagens', 'listAtributos',
       'listClassePontosConfig', 'listClasseVantagensPreDefinidas', 'listRacaPontosConfig',
-      'listRacaVantagensPreDefinidas',
+      'listRacaVantagensPreDefinidas', 'listClasseEquipamentosIniciais',
     ].map(nome => [nome, vazia()]));
     api[lista].mockImplementation(id => of([linha(id)]));
 

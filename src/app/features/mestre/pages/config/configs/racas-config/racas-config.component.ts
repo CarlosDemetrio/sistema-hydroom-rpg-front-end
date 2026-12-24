@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -7,7 +7,7 @@ import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
@@ -33,7 +33,7 @@ import {
 import { RacaConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { comSinal, legendaDaSecao, resumir } from '../classes-config/resumo-config';
+import { comSinal, Pendencia, legendaDaSecao, nomes, resumir } from '../classes-config/resumo-config';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pontos-nivel/pontos-nivel.component';
 
@@ -63,13 +63,31 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
   providers: [ConfirmationService],
   // Alvo de toque: os botões - e + saem com 40px
   styles: `
+    :host ::ng-deep .rodape-form .p-button {
+      min-height: 44px;
+    }
+
     /* Título da seção também é alvo de toque */
     :host ::ng-deep .p-fieldset-legend button {
-      min-height: 2.75rem;
+      min-height: 44px;
     }
 
     :host ::ng-deep .p-inputnumber-horizontal .p-inputnumber-button {
-      min-width: 2.75rem;
+      flex: 0 0 44px;
+      width: 44px;
+      min-height: 44px;
+    }
+
+    /* O número encolhe no lugar dos botões, sem rolagem lateral */
+    :host ::ng-deep .p-inputnumber-horizontal .p-inputnumber-input {
+      flex: 1 1 0;
+      width: 0;
+      min-width: 0;
+    }
+
+    /* Campo em que se digita não leva setas; a altura é a do toque */
+    :host ::ng-deep .p-inputnumber-input {
+      min-height: 44px;
     }
   `,
   template: `
@@ -101,8 +119,9 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
 
     <!-- DIALOG -->
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
-      (visibleChange)="onDrawerVisibleChange($event)"
+      (visibleChange)="onDrawerVisibleChange($event, dialogo)"
       [header]="editMode() ? 'Editar Raça' : 'Nova Raça'"
       [modal]="true"
       [draggable]="false"
@@ -244,7 +263,8 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
             </p-fieldset>
             <p-fieldset [toggleable]="true" [legend]="legendaPontos()" [collapsed]="!aberta('pontos')"
               (collapsedChange)="alternarSecao('pontos', !$event)">
-              <div class="flex justify-content-end">
+              <div class="flex align-items-center gap-1">
+                <div class="rpg-section-title">Pontos extras por nível</div>
                 <app-ajuda chave="config.raca.pontos" />
               </div>
               <app-pontos-nivel [pontos]="pontosConfig()" [carregando]="loadingPontosConfig()" [erro]="erroPontos()"
@@ -301,7 +321,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
                 <div class="grid m-0">
                   <div class="col-12 md:col-3 flex flex-column gap-1">
                     <label for="vantagem-nivel" class="text-sm font-semibold">Nível</label>
-                    <p-inputnumber inputId="vantagem-nivel" [(ngModel)]="vantagemFormNivel" [showButtons]="true" [min]="1"
+                    <p-inputnumber inputId="vantagem-nivel" [(ngModel)]="vantagemFormNivel" [min]="1"
                       styleClass="w-full" inputStyleClass="w-full" />
                   </div>
                   <div class="col-12 md:col-6 flex flex-column gap-1">
@@ -331,7 +351,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
                   <app-ajuda chave="config.ordemExibicao" />
                 </div>
                 <p-inputnumber inputId="ordemExibicao" formControlName="ordemExibicao"
-                  [showButtons]="true" [min]="1" />
+                  [maxFractionDigits]="0" [min]="1" />
               </div>
           </p-fieldset>
         </div>
@@ -339,15 +359,15 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
 
       <ng-template #footer>
         <!-- No celular, em coluna: Salvar, Salvar e criar outro, Cancelar -->
-        <div class="flex flex-column-reverse sm:flex-row justify-content-end gap-2 w-full">
-          <p-button label="Cancelar" severity="secondary" [outlined]="true" styleClass="w-full min-h-3rem"
-            (onClick)="closeDrawer()" />
+        <div class="rodape-form flex flex-column-reverse sm:flex-row justify-content-end gap-2 w-full">
+          <p-button [label]="editMode() ? 'Fechar' : 'Cancelar'" severity="secondary" [outlined]="true" styleClass="w-full"
+            (onClick)="pedirFechar()" />
           @if (!editMode()) {
-            <p-button label="Salvar e criar outro" severity="secondary" styleClass="w-full min-h-3rem"
+            <p-button label="Salvar e criar outro" severity="secondary" styleClass="w-full"
               [disabled]="loading()" (onClick)="save(true)" />
           }
           <p-button [label]="editMode() ? 'Salvar alterações' : 'Criar Raça'" icon="pi pi-check"
-            styleClass="w-full min-h-3rem" (onClick)="save()" />
+            styleClass="w-full" (onClick)="save()" />
         </div>
       </ng-template>
     </p-dialog>
@@ -365,6 +385,9 @@ export class RacasConfigComponent extends BaseConfigComponent<
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected drawerVisible = signal(false);
+  /** Muda a cada abrir e fechar: identifica o diálogo de onde saiu um envio */
+  private abertura = 0;
+  @ViewChild(PontosNivelComponent) private pontosNivel?: PontosNivelComponent;
   protected loading = signal(false);
   protected searchQuery = signal('');
   /** Seções abertas do formulário: todas começam recolhidas */
@@ -410,10 +433,6 @@ export class RacasConfigComponent extends BaseConfigComponent<
   protected racasComInfo = computed(() =>
     this.filteredItems().map((r) => ({
       ...r,
-      restricaoLabel: r.classesPermitidas?.length
-        ? `${r.classesPermitidas.length} classe(s)`
-        : 'Sem restrições',
-      temRestricao: (r.classesPermitidas?.length ?? 0) > 0,
       resumo: [
         resumir(
           (r.bonusAtributos ?? []).map((b) => `${comSinal(b.bonus)} ${b.atributoNome || '(excluído)'}`),
@@ -452,6 +471,20 @@ export class RacasConfigComponent extends BaseConfigComponent<
     return this.todasClasses().filter((c) => !ja.has(c.id));
   });
 
+  /** O que foi escolhido ou digitado numa seção e ainda não entrou */
+  private pendencias(): Pendencia[] {
+    if (!this.editMode()) return [];
+    const mudou = (valor: number | null, inicial: number) => valor != null && valor !== inicial;
+    return [
+      (this.selectedAtributoId() !== null || mudou(this.bonusValor(), 1)) &&
+        { secao: 'bonus', nome: 'Bônus em atributos' },
+      this.selectedClasseId() !== null && { secao: 'classes', nome: 'Classes permitidas' },
+      this.pontosNivel?.temPendencia() && { secao: 'pontos', nome: 'Pontos por nível' },
+      (this.selectedVantagemId() !== null || mudou(this.vantagemFormNivel(), 1)) &&
+        { secao: 'vantagens', nome: 'Vantagens iniciais' },
+    ].filter((p): p is Pendencia => !!p);
+  }
+
   protected getEntityName(): string { return 'Raça'; }
   protected getEntityNamePlural(): string { return 'Raças'; }
 
@@ -487,6 +520,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
     const item = linha && (this.items().find((i) => i.id === linha.id) ?? linha);
     this.openDialog(item);
     this.selectedRaca.set(item ?? null);
+    this.abertura++;
     this.secoesAbertas.set(new Set());
     this.drawerVisible.set(true);
     this.limparSubRecursos();
@@ -510,6 +544,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
   }
 
   closeDrawer(): void {
+    this.abertura++;
     this.drawerVisible.set(false);
     this.selectedRaca.set(null);
     this.limparSubRecursos();
@@ -531,8 +566,33 @@ export class RacasConfigComponent extends BaseConfigComponent<
     this.vantagemFormNivel.set(1);
   }
 
-  protected onDrawerVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDrawer();
+  protected onDrawerVisibleChange(visible: boolean, dialogo: Dialog): void {
+    if (visible) return;
+    if (this.pendencias().length) dialogo.visible = true;
+    this.pedirFechar();
+  }
+
+  /** Fechar pelo usuário: nada escolhido e não adicionado some calado */
+  protected pedirFechar(): void {
+    const pendentes = this.pendencias();
+    if (!pendentes.length) {
+      this.closeDrawer();
+      return;
+    }
+    this.abrirPendentes(pendentes);
+    this.confirmationService.confirm({
+      header: 'Ficou sem adicionar',
+      message: `Você não adicionou o que preencheu em: ${nomes(pendentes)}. Fechar mesmo assim?`,
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: 'Fechar e descartar',
+      rejectLabel: 'Voltar',
+      acceptButtonProps: { severity: 'danger' },
+      accept: () => this.closeDrawer(),
+    });
+  }
+
+  private abrirPendentes(pendentes: Pendencia[]): void {
+    pendentes.forEach((p) => this.alternarSecao(p.secao, true));
   }
 
   /** Formulário limpo para o próximo cadastro, com a ordem seguinte */
@@ -569,11 +629,30 @@ export class RacasConfigComponent extends BaseConfigComponent<
       ? this.service.updateItem(this.currentEditId()!, data)
       : this.service.createItem(data);
 
+    const abertura = this.abertura;
+    const jogoId = this.currentGameId();
     this.loading.set(true);
     operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (raca) => {
         const action = this.editMode() ? 'atualizada' : 'criada';
-        this.toastService.success(`Raça ${action} com sucesso`, 'Sucesso');
+        const mesmoJogo = this.currentGameId() === jogoId;
+        // Cancelou, abriu outro ou trocou de jogo antes da resposta: só a lista se atualiza
+        if (!mesmoJogo || abertura !== this.abertura || !this.drawerVisible()) {
+          this.toastService.success(`Raça ${action} com sucesso`, 'Sucesso');
+          if (mesmoJogo) this.loadData();
+          this.loading.set(false);
+          return;
+        }
+        const pendentes = this.editMode() ? this.pendencias() : [];
+        if (pendentes.length) {
+          this.abrirPendentes(pendentes);
+          this.toastService.warning(
+            `Os dados foram salvos, mas falta adicionar: ${nomes(pendentes)}. Toque em "Adicionar" na seção.`,
+            'Atenção',
+          );
+        } else {
+          this.toastService.success(`Raça ${action} com sucesso`, 'Sucesso');
+        }
         if (criarOutro) {
           this.prepararProximo(raca, data.ordemExibicao);
         } else if (!this.editMode()) {

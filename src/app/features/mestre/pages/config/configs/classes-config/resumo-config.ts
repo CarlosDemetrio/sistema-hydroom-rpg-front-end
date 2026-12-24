@@ -16,3 +16,11 @@ export function resumir(partes: string[]): string {
 export function legendaDaSecao(nome: string, total: number, seVazia: string): string {
   return total ? `${nome} (${total})` : `${nome} (0): ${seVazia}`;
 }
+
+/** Seção do formulário com algo preenchido e não adicionado */
+export interface Pendencia {
+  secao: string;
+  nome: string;
+}
+
+export const nomes = (pendentes: Pendencia[]) => pendentes.map((p) => p.nome).join(', ');

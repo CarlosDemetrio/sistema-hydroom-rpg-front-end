@@ -4,7 +4,7 @@
  * NOTA JIT: Usa overrideTemplate para evitar NG0950 dos componentes filhos com
  * input.required() (BaseConfigTableComponent) em modo JIT no Vitest.
  *
- * Foco: indicador de penalidade, coluna de restrição de classes (restricaoLabel),
+ * Foco: indicador de penalidade, resumo da lista,
  * filtros, abertura de drawer, pontos por nível (T7), vantagens pré-definidas (T7).
  */
 import { TestBed } from '@angular/core/testing';
@@ -207,7 +207,7 @@ const TEMPLATE_STUB = `
       <p id="sem-jogo">Nenhum jogo selecionado</p>
     }
     @for (raca of racasComInfo(); track raca.id) {
-      <span class="restricao-label">{{ raca.restricaoLabel }}</span>
+      <span class="resumo">{{ raca.resumo }}</span>
     }
     @if (selectedRaca()?.bonusAtributos?.length) {
       @for (bonus of selectedRaca()!.bonusAtributos; track bonus.id) {
@@ -311,50 +311,34 @@ describe('RacasConfigComponent', () => {
   // ----------------------------------------------------------
 
   describe('racasComInfo — computed de restrição de classes', () => {
-    it('deve gerar restricaoLabel "Sem restrições" para raça sem classesPermitidas', async () => {
+    it('o resumo diz "todas as classes" para raça sem classesPermitidas', async () => {
       const { fixture } = await renderRacas([racaSemRestricao]);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
       const info = comp.racasComInfo();
-      expect(info[0].restricaoLabel).toBe('Sem restrições');
+      expect(info[0].resumo).toContain('todas as classes');
     });
 
-    it('deve gerar restricaoLabel "2 classe(s)" para raça com 2 classesPermitidas', async () => {
+    it('o resumo conta "2 classes" para raça com 2 classesPermitidas', async () => {
       const { fixture } = await renderRacas([racaComRestricao]);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
       const info = comp.racasComInfo();
-      expect(info[0].restricaoLabel).toBe('2 classe(s)');
+      expect(info[0].resumo).toContain('2 classes');
     });
 
-    it('deve gerar temRestricao = false para raça sem classes restritas', async () => {
-      const { fixture } = await renderRacas([racaSemRestricao]);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      expect(comp.racasComInfo()[0].temRestricao).toBe(false);
-    });
-
-    it('deve gerar temRestricao = true para raça com classes restritas', async () => {
-      const { fixture } = await renderRacas([racaComRestricao]);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      expect(comp.racasComInfo()[0].temRestricao).toBe(true);
-    });
-
-    it('deve exibir "Sem restrições" na tabela para raça sem classesPermitidas', async () => {
+    it('deve exibir "todas as classes" na tabela para raça sem classesPermitidas', async () => {
       await renderRacas([racaSemRestricao]);
 
-      expect(screen.getByText('Sem restrições')).toBeTruthy();
+      expect(screen.getByText(/todas as classes/)).toBeTruthy();
     });
 
-    it('deve exibir "2 classe(s)" na tabela para raça com 2 classesPermitidas', async () => {
+    it('deve exibir "2 classes" na tabela para raça com 2 classesPermitidas', async () => {
       await renderRacas([racaComRestricao]);
 
-      expect(screen.getByText('2 classe(s)')).toBeTruthy();
+      expect(screen.getByText(/2 classes/)).toBeTruthy();
     });
   });
 
@@ -489,7 +473,7 @@ describe('RacasConfigComponent', () => {
       const racasInfo = comp.racasComInfo();
       expect(racasInfo.length).toBe(1);
       expect(racasInfo[0].nome).toBe('Elfo');
-      expect(racasInfo[0].restricaoLabel).toBe('2 classe(s)');
+      expect(racasInfo[0].resumo).toContain('2 classes');
     });
   });
 
@@ -754,7 +738,7 @@ describe('RacasConfigComponent', () => {
       const linha = comp.racasComInfo()[0];
       comp.openDrawer(racaSemRestricao);
 
-      expect(linha.restricaoLabel).toBe('1 classe(s)');
+      expect(linha.resumo).toContain('1 classe');
       expect(comp.selectedRaca().classesPermitidas).toEqual([classePermitida]);
     });
 

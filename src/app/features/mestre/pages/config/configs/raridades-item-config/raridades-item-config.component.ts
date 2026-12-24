@@ -225,6 +225,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
                   <p-input-number
                     [fluid]="true"
                     inputId="raridade-bonusAtributoMin"
+                    [maxFractionDigits]="0"
                     formControlName="bonusAtributoMin"
                     [showButtons]="true"
                     [min]="0"
@@ -237,6 +238,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
                   <p-input-number
                     [fluid]="true"
                     inputId="raridade-bonusAtributoMax"
+                    [maxFractionDigits]="0"
                     formControlName="bonusAtributoMax"
                     [showButtons]="true"
                     [min]="0"
@@ -256,6 +258,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
                   <p-input-number
                     [fluid]="true"
                     inputId="raridade-bonusDerivadoMin"
+                    [maxFractionDigits]="0"
                     formControlName="bonusDerivadoMin"
                     [showButtons]="true"
                     [min]="0"
@@ -268,6 +271,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
                   <p-input-number
                     [fluid]="true"
                     inputId="raridade-bonusDerivadoMax"
+                    [maxFractionDigits]="0"
                     formControlName="bonusDerivadoMax"
                     [showButtons]="true"
                     [min]="0"
@@ -284,6 +288,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
             </label>
             <p-input-number
               inputId="raridade-ordemExibicao"
+              [maxFractionDigits]="0"
               formControlName="ordemExibicao"
               [showButtons]="true"
               [min]="1"

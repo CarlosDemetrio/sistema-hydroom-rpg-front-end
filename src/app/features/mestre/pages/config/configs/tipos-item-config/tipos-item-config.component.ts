@@ -364,6 +364,7 @@ interface SelectOption<T> {
             </label>
             <p-input-number
               inputId="tipo-ordem"
+              [maxFractionDigits]="0"
               formControlName="ordemExibicao"
               [showButtons]="true"
               [min]="1"

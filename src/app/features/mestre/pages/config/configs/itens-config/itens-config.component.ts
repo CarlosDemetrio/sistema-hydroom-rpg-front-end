@@ -524,6 +524,7 @@ interface SelectOption {
                       <p-input-number
                         [fluid]="true"
                         inputId="item-ordemExibicao"
+                        [maxFractionDigits]="0"
                         formControlName="ordemExibicao"
                         [showButtons]="true"
                         [min]="1"
@@ -681,6 +682,7 @@ interface SelectOption {
                       <p-input-number
                         [fluid]="true"
                         [(ngModel)]="novoEfeitoValorFixo"
+                        [maxFractionDigits]="0"
                         [showButtons]="true"
                         [min]="-999"
                         [max]="999"
@@ -787,6 +789,7 @@ interface SelectOption {
                     <p-input-number
                         [fluid]="true"
                       [(ngModel)]="novoRequisitoValorMinimo"
+                      [maxFractionDigits]="0"
                       [showButtons]="true"
                       [min]="0"
                     />

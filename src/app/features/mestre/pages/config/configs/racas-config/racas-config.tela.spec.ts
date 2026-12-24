@@ -4,7 +4,7 @@
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
@@ -40,6 +40,7 @@ async function montar() {
     createItem: vi.fn().mockReturnValue(of({ ...raca, id: 2, nome: 'Anão' })),
   };
   const api = {
+    reordenarRacas: vi.fn().mockReturnValue(of(void 0)),
     listAtributos: vi.fn().mockReturnValue(of([{ id: 5, nome: 'Força' }])),
     listClasses: vi.fn().mockReturnValue(of([])),
     listVantagens: vi.fn().mockReturnValue(of([])),
@@ -206,5 +207,44 @@ describe('Tela de Raças', () => {
     expect(botoes[botoes.length - 1].disabled).toBe(true);
     comp.addRacaBonus();
     expect(api.addRacaBonusAtributo).not.toHaveBeenCalled();
+  });
+
+  it('classe escolhida e não adicionada: avisa ao fechar e mantém o valor', async () => {
+    const { comp, abrir, confirmacao } = await montar();
+    await abrir('classes');
+    comp.selectedClasseId.set(7);
+    const pergunta = vi.spyOn(confirmacao, 'confirm').mockReturnValue(confirmacao);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+
+    expect(pergunta.mock.calls[0][0].message).toContain('Classes permitidas');
+    expect(comp.drawerVisible()).toBe(true);
+    expect(comp.selectedClasseId()).toBe(7);
+  });
+
+  it('resposta de "Salvar e criar outro" depois de cancelar não reabre', async () => {
+    const { comp, service, atualizar } = await montar();
+    const resposta = new Subject();
+    service.createItem.mockReturnValue(resposta);
+    comp.openDrawer();
+    await atualizar();
+    comp.form.patchValue({ nome: 'Anão' });
+    comp.save(true);
+    comp.pedirFechar();
+
+    resposta.next({ ...raca, id: 2 });
+
+    expect(comp.drawerVisible()).toBe(false);
+  });
+
+  it('reordenar recarrega sem trocar a lista pelo esqueleto', async () => {
+    const { comp, service, api } = await montar();
+    service.loadItems.mockReturnValue(new Subject());
+
+    comp.handleReorder([{ itemId: 1, novaOrdem: 1 }]);
+
+    expect(api.reordenarRacas).toHaveBeenCalled();
+    expect(service.loadItems).toHaveBeenCalledTimes(2);
+    expect(comp.estadoCarga.carregando()).toBe(false);
   });
 });

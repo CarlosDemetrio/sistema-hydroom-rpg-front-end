@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -8,7 +8,7 @@ import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
@@ -30,7 +30,7 @@ import { VantagemConfig } from '@core/models/vantagem-config.model';
 import { ClasseConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { comSinal, legendaDaSecao, resumir } from './resumo-config';
+import { comSinal, Pendencia, legendaDaSecao, nomes, resumir } from './resumo-config';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { ClasseEquipInicialComponent } from './classe-equipamento-inicial/classe-equip-inicial.component';
 import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos-nivel.component';
@@ -62,9 +62,18 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
   ],
   providers: [ConfirmationService],
   styles: `
+    :host ::ng-deep .rodape-form .p-button {
+      min-height: 44px;
+    }
+
+    /* Campo em que se digita não leva setas; a altura é a do toque */
+    :host ::ng-deep .p-inputnumber-input {
+      min-height: 44px;
+    }
+
     /* Título da seção também é alvo de toque */
     :host ::ng-deep .p-fieldset-legend button {
-      min-height: 2.75rem;
+      min-height: 44px;
     }
   `,
   template: `
@@ -96,8 +105,9 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
 
     <!-- DIALOG -->
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
-      (visibleChange)="onDrawerVisibleChange($event)"
+      (visibleChange)="onDrawerVisibleChange($event, dialogo)"
       [header]="editMode() ? 'Editar Classe' : 'Nova Classe'"
       [modal]="true"
       [draggable]="false"
@@ -179,7 +189,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
                   </div>
                   <div class="col-12 md:col-4 flex flex-column gap-1">
                     <label for="bonus-valor" class="text-sm font-semibold">Valor por nível</label>
-                    <p-inputnumber inputId="bonus-valor" [(ngModel)]="valorPorNivelInput" [showButtons]="true"
+                    <p-inputnumber inputId="bonus-valor" [(ngModel)]="valorPorNivelInput"
                       [min]="0.01" [step]="0.01" [minFractionDigits]="2" [maxFractionDigits]="2"
                       styleClass="w-full" inputStyleClass="w-full" />
                     @if (selectedBonusId() && valorPorNivelInput() > 0) {
@@ -236,7 +246,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
                   </div>
                   <div class="col-12 md:col-4 flex flex-column gap-1">
                     <label for="aptidao-bonus" class="text-sm font-semibold">Bônus fixo</label>
-                    <p-inputnumber inputId="aptidao-bonus" [(ngModel)]="bonusAptidaoInput" [showButtons]="true"
+                    <p-inputnumber inputId="aptidao-bonus" [(ngModel)]="bonusAptidaoInput"
                       [min]="0" styleClass="w-full" inputStyleClass="w-full" />
                   </div>
                   <div class="col-12 md:col-3 flex align-items-end">
@@ -248,7 +258,8 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
             </p-fieldset>
             <p-fieldset [toggleable]="true" [legend]="legendaPontos()" [collapsed]="!aberta('pontos')"
               (collapsedChange)="alternarSecao('pontos', !$event)">
-              <div class="flex justify-content-end">
+              <div class="flex align-items-center gap-1">
+                <div class="rpg-section-title">Pontos extras por nível</div>
                 <app-ajuda chave="config.classe.pontos" />
               </div>
               <app-pontos-nivel [pontos]="pontosConfig()" [carregando]="carregandoPontos()" [erro]="erroPontos()"
@@ -303,7 +314,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
                 <div class="grid m-0">
                   <div class="col-12 md:col-3 flex flex-column gap-1">
                     <label for="vantagem-nivel" class="text-sm font-semibold">Nível</label>
-                    <p-inputnumber inputId="vantagem-nivel" [(ngModel)]="novoNivelVantagem" [showButtons]="true" [min]="1"
+                    <p-inputnumber inputId="vantagem-nivel" [(ngModel)]="novoNivelVantagem" [min]="1"
                       styleClass="w-full" inputStyleClass="w-full" />
                   </div>
                   <div class="col-12 md:col-6 flex flex-column gap-1">
@@ -320,10 +331,11 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
                 </div>
               </div>
             </p-fieldset>
-            <p-fieldset [toggleable]="true" [legend]="'Equipamentos iniciais'" [collapsed]="!aberta('equipamentos')"
+            <p-fieldset [toggleable]="true" [legend]="legendaEquipamentos()" [collapsed]="!aberta('equipamentos')"
               (collapsedChange)="alternarSecao('equipamentos', !$event)">
               @if (aberta('equipamentos') && selectedClasse(); as classe) {
-                <app-classe-equip-inicial [classeId]="classe.id" [jogoId]="classe.jogoId" />
+                <app-classe-equip-inicial [classeId]="classe.id" [jogoId]="classe.jogoId"
+                  (totalMudou)="totalEquipamentos.set($event)" />
               }
             </p-fieldset>
         } @else {
@@ -339,7 +351,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
                   <app-ajuda chave="config.ordemExibicao" />
                 </div>
                 <p-inputnumber inputId="ordemExibicao" formControlName="ordemExibicao"
-                  [showButtons]="true" [min]="1" />
+                  [maxFractionDigits]="0" [min]="1" />
               </div>
           </p-fieldset>
         </div>
@@ -347,15 +359,15 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
 
       <ng-template #footer>
         <!-- No celular, em coluna: Salvar, Salvar e criar outro, Cancelar -->
-        <div class="flex flex-column-reverse sm:flex-row justify-content-end gap-2 w-full">
-          <p-button label="Cancelar" severity="secondary" [outlined]="true" styleClass="w-full min-h-3rem"
-            (onClick)="closeDrawer()" />
+        <div class="rodape-form flex flex-column-reverse sm:flex-row justify-content-end gap-2 w-full">
+          <p-button [label]="editMode() ? 'Fechar' : 'Cancelar'" severity="secondary" [outlined]="true" styleClass="w-full"
+            (onClick)="pedirFechar()" />
           @if (!editMode()) {
-            <p-button label="Salvar e criar outro" severity="secondary" styleClass="w-full min-h-3rem"
+            <p-button label="Salvar e criar outro" severity="secondary" styleClass="w-full"
               [disabled]="loading()" (onClick)="save(true)" />
           }
           <p-button [label]="editMode() ? 'Salvar alterações' : 'Criar Classe'" icon="pi pi-check"
-            styleClass="w-full min-h-3rem" (onClick)="save()" />
+            styleClass="w-full" (onClick)="save()" />
         </div>
       </ng-template>
     </p-dialog>
@@ -373,6 +385,9 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected drawerVisible = signal(false);
+  /** Muda a cada abrir e fechar: identifica o diálogo de onde saiu um envio */
+  private abertura = 0;
+  @ViewChild(PontosNivelComponent) private pontosNivel?: PontosNivelComponent;
   protected loading = signal(false);
   protected searchQuery = signal('');
   /** Seções abertas do formulário: todas começam recolhidas */
@@ -389,6 +404,8 @@ export class ClassesConfigComponent extends BaseConfigComponent<
 
   // Sinais para Pontos por Nível e Vantagens Pré-definidas
   protected pontosConfig = signal<ClassePontosConfig[]>([]);
+  /** null = ainda não se sabe */
+  protected totalEquipamentos = signal<number | null>(null);
   protected vantagensPreDefinidas = signal<ClasseVantagemPreDefinida[]>([]);
   protected novoNivelVantagem = signal<number>(1);
   protected selectedVantagemId = signal<number | null>(null);
@@ -444,6 +461,13 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       : legendaDaSecao('Vantagens iniciais', this.vantagensPreDefinidas().length, 'nenhuma de graça'),
   );
 
+  protected legendaEquipamentos = computed(() => {
+    const total = this.totalEquipamentos();
+    return total === null
+      ? 'Equipamentos iniciais'
+      : legendaDaSecao('Equipamentos iniciais', total, 'a classe não entrega itens');
+  });
+
   protected bonusDisponiveis = computed(() => {
     const ja = new Set((this.selectedClasse()?.bonusConfig ?? []).map((b) => b.bonusId));
     return this.todosBonus().filter((b) => !ja.has(b.id));
@@ -457,6 +481,21 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   protected vantagensPreDefinidasOrdenadas = computed(() =>
     [...this.vantagensPreDefinidas()].sort((a, b) => a.nivel - b.nivel || a.vantagemConfigNome.localeCompare(b.vantagemConfigNome))
   );
+
+  /** O que foi escolhido ou digitado numa seção e ainda não entrou */
+  private pendencias(): Pendencia[] {
+    if (!this.editMode()) return [];
+    const mudou = (valor: number | null, inicial: number) => valor != null && valor !== inicial;
+    return [
+      (this.selectedBonusId() !== null || mudou(this.valorPorNivelInput(), 1)) &&
+        { secao: 'bonus', nome: 'Bônus' },
+      (this.selectedAptidaoId() !== null || mudou(this.bonusAptidaoInput(), 0)) &&
+        { secao: 'aptidoes', nome: 'Aptidões' },
+      this.pontosNivel?.temPendencia() && { secao: 'pontos', nome: 'Pontos por nível' },
+      (this.selectedVantagemId() !== null || mudou(this.novoNivelVantagem(), 1)) &&
+        { secao: 'vantagens', nome: 'Vantagens iniciais' },
+    ].filter((p): p is Pendencia => !!p);
+  }
 
   protected getEntityName(): string { return 'Classe'; }
   protected getEntityNamePlural(): string { return 'Classes'; }
@@ -498,12 +537,14 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     const item = linha && (this.items().find((i) => i.id === linha.id) ?? linha);
     this.openDialog(item);
     this.selectedClasse.set(item ?? null);
+    this.abertura++;
     this.secoesAbertas.set(new Set());
     this.drawerVisible.set(true);
     this.limparSubRecursos();
     if (item?.id) {
       this.loadPontosConfig(item.id);
       this.loadVantagensPreDefinidas(item.id);
+      this.loadTotalEquipamentos(item.id);
     }
   }
 
@@ -521,6 +562,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   }
 
   closeDrawer(): void {
+    this.abertura++;
     this.drawerVisible.set(false);
     this.selectedClasse.set(null);
     this.limparSubRecursos();
@@ -530,6 +572,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   /** Nada de uma classe pode aparecer na outra */
   private limparSubRecursos(): void {
     this.pontosConfig.set([]);
+    this.totalEquipamentos.set(null);
     this.vantagensPreDefinidas.set([]);
     this.erroPontos.set(false);
     this.erroVantagens.set(false);
@@ -543,8 +586,33 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     this.novoNivelVantagem.set(1);
   }
 
-  protected onDrawerVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDrawer();
+  protected onDrawerVisibleChange(visible: boolean, dialogo: Dialog): void {
+    if (visible) return;
+    if (this.pendencias().length) dialogo.visible = true;
+    this.pedirFechar();
+  }
+
+  /** Fechar pelo usuário: nada escolhido e não adicionado some calado */
+  protected pedirFechar(): void {
+    const pendentes = this.pendencias();
+    if (!pendentes.length) {
+      this.closeDrawer();
+      return;
+    }
+    this.abrirPendentes(pendentes);
+    this.confirmationService.confirm({
+      header: 'Ficou sem adicionar',
+      message: `Você não adicionou o que preencheu em: ${nomes(pendentes)}. Fechar mesmo assim?`,
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: 'Fechar e descartar',
+      rejectLabel: 'Voltar',
+      acceptButtonProps: { severity: 'danger' },
+      accept: () => this.closeDrawer(),
+    });
+  }
+
+  private abrirPendentes(pendentes: Pendencia[]): void {
+    pendentes.forEach((p) => this.alternarSecao(p.secao, true));
   }
 
   /** Formulário limpo para o próximo cadastro, com a ordem seguinte */
@@ -581,11 +649,30 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       ? this.service.updateItem(this.currentEditId()!, data)
       : this.service.createItem(data);
 
+    const abertura = this.abertura;
+    const jogoId = this.currentGameId();
     this.loading.set(true);
     operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (classe) => {
         const action = this.editMode() ? 'atualizada' : 'criada';
-        this.toastService.success(`Classe ${action} com sucesso`, 'Sucesso');
+        const mesmoJogo = this.currentGameId() === jogoId;
+        // Cancelou, abriu outro ou trocou de jogo antes da resposta: só a lista se atualiza
+        if (!mesmoJogo || abertura !== this.abertura || !this.drawerVisible()) {
+          this.toastService.success(`Classe ${action} com sucesso`, 'Sucesso');
+          if (mesmoJogo) this.loadData();
+          this.loading.set(false);
+          return;
+        }
+        const pendentes = this.editMode() ? this.pendencias() : [];
+        if (pendentes.length) {
+          this.abrirPendentes(pendentes);
+          this.toastService.warning(
+            `Os dados foram salvos, mas falta adicionar: ${nomes(pendentes)}. Toque em "Adicionar" na seção.`,
+            'Atenção',
+          );
+        } else {
+          this.toastService.success(`Classe ${action} com sucesso`, 'Sucesso');
+        }
         if (criarOutro) {
           this.prepararProximo(classe, data.ordemExibicao);
         } else if (!this.editMode()) {
@@ -595,6 +682,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
           this.currentEditId.set(classe.id);
           this.loadPontosConfig(classe.id);
           this.loadVantagensPreDefinidas(classe.id);
+          this.loadTotalEquipamentos(classe.id);
         }
         this.loadData();
         this.loading.set(false);
@@ -684,6 +772,17 @@ export class ClassesConfigComponent extends BaseConfigComponent<
           this.carregandoPontos.set(false);
           this.erroPontos.set(true);
         },
+      });
+  }
+
+  private loadTotalEquipamentos(classeId: number): void {
+    this.configApi.listClasseEquipamentosIniciais(classeId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (lista) => {
+          if (this.selectedClasse()?.id === classeId) this.totalEquipamentos.set(lista.length);
+        },
+        error: () => undefined, // a seção mostra o erro ao ser aberta
       });
   }
 
