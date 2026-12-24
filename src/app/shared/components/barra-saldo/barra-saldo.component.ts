@@ -11,6 +11,12 @@ export interface Vital {
 
 const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
 
+/** Vida e Essência têm sempre a mesma cor no app */
+export const CORES_DOS_VITAIS: Record<string, string> = {
+  Vida: 'var(--app-vida)',
+  Essência: 'var(--app-essencia)',
+};
+
 /** Saldo de pontos preso no topo enquanto a lista rola */
 @Component({
   selector: 'app-barra-saldo',
@@ -141,11 +147,7 @@ export class BarraSaldoComponent {
     return [this.total() > 0 ? `de ${this.total()}` : '', cada].filter(Boolean).join(', ');
   });
 
-  /** Vida e Essência têm sempre a mesma cor no app */
-  protected readonly cores: Record<string, string> = {
-    Vida: 'var(--app-vida)',
-    Essência: 'var(--app-essencia)',
-  };
+  protected readonly cores = CORES_DOS_VITAIS;
 
   protected readonly excesso = computed(() => !this.semLimite() && this.restantes() < 0);
 
