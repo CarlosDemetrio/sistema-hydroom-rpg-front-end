@@ -1,0 +1,179 @@
+import { render, screen, fireEvent } from '@testing-library/angular';
+
+import { DistribuidorPontosComponent, ItemDistribuivel } from './distribuidor-pontos.component';
+import { setInput } from './signal-inputs.testing';
+
+const item = (id: number, extra: Partial<ItemDistribuivel> = {}): ItemDistribuivel => ({
+  id, nome: `Item ${id}`, valor: 0, minimo: 0, fixo: 0, ...extra,
+});
+
+/** Faz o papel do pai: aplica o que foi emitido e recalcula o saldo */
+async function montar(
+  itens: ItemDistribuivel[],
+  { total = 40, teto = 50 as number | null, semLimite = false } = {},
+) {
+  const resultado = await render(DistribuidorPontosComponent, { detectChangesOnRender: false });
+  const { fixture } = resultado;
+  const comp = fixture.componentInstance;
+  let atuais = itens;
+  const aplicar = () => {
+    setInput(comp, 'itens', atuais);
+    setInput(comp, 'restantes', total - atuais.reduce((s, i) => s + i.valor + i.fixo, 0));
+    fixture.detectChanges();
+  };
+  setInput(comp, 'teto', teto);
+  setInput(comp, 'semLimite', semLimite);
+  comp.mudou.subscribe((mudancas) => {
+    atuais = atuais.map((i) => ({ ...i, valor: mudancas.find((m) => m.id === i.id)?.valor ?? i.valor }));
+    aplicar();
+  });
+  aplicar();
+  await fixture.whenStable();
+
+  const campo = (nome: string) => screen.getByRole('spinbutton', { name: nome }) as HTMLInputElement;
+  const digitar = async (nome: string, texto: string) => {
+    const input = campo(nome);
+    fireEvent.focus(input);
+    input.value = texto;
+    fireEvent.blur(input);
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+  const tocar = async (nome: string) => {
+    fireEvent.click(screen.getByRole('button', { name: nome }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  return { ...resultado, comp, campo, digitar, tocar, valores: () => atuais.map((i) => i.valor) };
+}
+
+const botao = (nome: string) => screen.getByRole('button', { name: nome }) as HTMLButtonElement;
+
+describe('DistribuidorPontosComponent', () => {
+  it('digitar 25 com 40 livres e teto 50 grava 25 de uma vez', async () => {
+    const t = await montar([item(1)]);
+
+    await t.digitar('Item 1', '25');
+
+    expect(t.valores()).toEqual([25]);
+  });
+
+  it('digitar 90 vira 40 e mostra o máximo', async () => {
+    const t = await montar([item(1)]);
+
+    await t.digitar('Item 1', '90');
+
+    expect(t.valores()).toEqual([40]);
+    expect(t.campo('Item 1').value).toBe('40');
+    expect(screen.getByText('Máximo aqui: 40')).toBeTruthy();
+  });
+
+  it('já no máximo, digitar acima volta o campo para o máximo', async () => {
+    const t = await montar([item(1, { valor: 40 })]);
+
+    await t.digitar('Item 1', '90');
+
+    expect(t.valores()).toEqual([40]);
+    expect(t.campo('Item 1').value).toBe('40');
+  });
+
+  it('com o fixo de 3 e teto 10, a base para em 7', async () => {
+    const t = await montar([item(1, { fixo: 3 })], { total: 40, teto: 10 });
+
+    await t.digitar('Item 1', '20');
+
+    expect(t.valores()).toEqual([7]);
+    expect(botao('Aumentar Item 1').disabled).toBe(true);
+  });
+
+  it('valor já acima do teto não é cortado sozinho', async () => {
+    const t = await montar([item(1, { valor: 9 })], { total: 9, teto: 5 });
+
+    await t.digitar('Item 1', '9');
+
+    expect(t.valores()).toEqual([9]);
+    expect(botao('Aumentar Item 1').disabled).toBe(true);
+    expect(botao('Diminuir Item 1').disabled).toBe(false);
+  });
+
+  it('+ e − somam e tiram um, parando no saldo e no mínimo', async () => {
+    const t = await montar([item(1)], { total: 1 });
+
+    expect(botao('Diminuir Item 1').disabled).toBe(true);
+    await t.tocar('Aumentar Item 1');
+    expect(t.valores()).toEqual([1]);
+    expect(botao('Aumentar Item 1').disabled).toBe(true);
+    await t.tocar('Diminuir Item 1');
+    expect(t.valores()).toEqual([0]);
+  });
+
+  it('"Dividir" reparte 10 pontos entre 7 itens zerados: 2,2,2,1,1,1,1', async () => {
+    const t = await montar([1, 2, 3, 4, 5, 6, 7].map((n) => item(n)), { total: 10 });
+
+    await t.tocar('Dividir o que sobra por igual');
+
+    expect(t.valores()).toEqual([2, 2, 2, 1, 1, 1, 1]);
+  });
+
+  it('"Dividir" respeita o teto e "Zerar" volta ao mínimo', async () => {
+    const t = await montar([item(1, { fixo: 2 }), item(2)], { total: 12, teto: 3 });
+
+    await t.tocar('Dividir o que sobra por igual');
+    expect(t.valores()).toEqual([1, 3]);
+
+    await t.tocar('Zerar');
+    expect(t.valores()).toEqual([0, 0]);
+  });
+
+  it('sem limite (NPC) passa do saldo e do teto sem travar', async () => {
+    const t = await montar([item(1)], { total: 10, teto: 10, semLimite: true });
+
+    await t.digitar('Item 1', '80');
+
+    expect(t.valores()).toEqual([80]);
+    expect(botao('Aumentar Item 1').disabled).toBe(false);
+    expect(screen.queryByText(/Máximo aqui/)).toBeNull();
+  });
+
+  it('com até 10 itens não tem busca', async () => {
+    await montar([item(1)]);
+
+    expect(screen.queryByRole('textbox', { name: 'Buscar pelo nome' })).toBeNull();
+  });
+
+  it('com mais de 10, busca sem ligar para acento e maiúscula', async () => {
+    const t = await montar([item(1, { nome: 'Força' }), ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => item(n))]);
+    const busca = screen.getByRole('textbox', { name: 'Buscar pelo nome' });
+    fireEvent.input(busca, { target: { value: 'forca' } });
+    t.fixture.detectChanges();
+
+    expect(screen.getByText('Força')).toBeTruthy();
+    expect(screen.queryByText('Item 2')).toBeNull();
+
+    fireEvent.input(busca, { target: { value: 'zzz' } });
+    t.fixture.detectChanges();
+    expect(screen.getByText('Nenhum resultado com esse nome.')).toBeTruthy();
+    await t.tocar('Limpar busca');
+    expect(screen.getByText('Item 2')).toBeTruthy();
+  });
+
+  it('com grupos, o cabeçalho mostra quantos itens e quantos pontos usados', async () => {
+    await montar([
+      item(1, { grupo: 'Físicas', valor: 2 }),
+      item(2, { grupo: 'Físicas', valor: 1 }),
+      item(3, { grupo: 'Mentais' }),
+    ]);
+
+    expect(screen.getByText('Físicas (2)')).toBeTruthy();
+    expect(screen.getByText('Mentais (1)')).toBeTruthy();
+    expect(screen.getByLabelText('3 pontos usados em Físicas')).toBeTruthy();
+    expect(screen.getByLabelText('0 pontos usados em Mentais')).toBeTruthy();
+  });
+
+  it('mostra sigla e detalhe da linha', async () => {
+    await montar([item(1, { nome: 'Força', sigla: 'FOR', detalhe: 'Outros bônus +5' })]);
+
+    expect(screen.getByText('(FOR)')).toBeTruthy();
+    expect(screen.getByText('Outros bônus +5')).toBeTruthy();
+  });
+});

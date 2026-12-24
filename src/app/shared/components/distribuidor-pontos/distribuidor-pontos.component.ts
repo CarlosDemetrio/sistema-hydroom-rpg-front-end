@@ -1,0 +1,340 @@
+import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { AccordionModule } from 'primeng/accordion';
+import { BadgeModule } from 'primeng/badge';
+import { ButtonModule } from 'primeng/button';
+import { IconFieldModule } from 'primeng/iconfield';
+import { InputIconModule } from 'primeng/inputicon';
+import { InputNumber, InputNumberModule } from 'primeng/inputnumber';
+import { InputTextModule } from 'primeng/inputtext';
+import { ToggleSwitchModule } from 'primeng/toggleswitch';
+
+export interface ItemDistribuivel {
+  id: number;
+  nome: string;
+  sigla?: string;
+  grupo?: string;
+  /** Pontos que a pessoa distribui */
+  valor: number;
+  minimo: number;
+  /** Pontos já presos no item (nível): contam no teto, não são editáveis */
+  fixo: number;
+  detalhe?: string;
+}
+
+export interface MudancaPontos {
+  id: number;
+  valor: number;
+}
+
+interface Grupo {
+  nome: string;
+  itens: ItemDistribuivel[];
+  usados: number;
+}
+
+const semAcento = (texto: string) =>
+  texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+
+let proximoId = 0;
+
+/**
+ * Distribui pontos entre itens (atributos, aptidões). Sem serviço e sem estado
+ * dos valores: emite `mudou` com todos os itens e o pai devolve `itens` e `restantes`.
+ */
+@Component({
+  selector: 'app-distribuidor-pontos',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    NgTemplateOutlet,
+    FormsModule,
+    AccordionModule,
+    BadgeModule,
+    ButtonModule,
+    IconFieldModule,
+    InputIconModule,
+    InputNumberModule,
+    InputTextModule,
+    ToggleSwitchModule,
+  ],
+  styles: `
+    :host {
+      display: block;
+    }
+
+    .linha {
+      min-height: 56px;
+      border-bottom: 1px solid var(--p-content-border-color);
+    }
+
+    .nome {
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+  `,
+  template: `
+    @if (temBusca()) {
+      <div class="flex flex-wrap align-items-center gap-3 mb-2">
+        <p-iconfield class="flex-1">
+          <p-inputicon styleClass="pi pi-search" />
+          <input
+            pInputText
+            class="w-full"
+            type="text"
+            aria-label="Buscar pelo nome"
+            placeholder="Buscar pelo nome"
+            [value]="busca()"
+            (input)="busca.set($any($event.target).value)"
+          />
+        </p-iconfield>
+        @if (temGrupos()) {
+          <div class="flex align-items-center gap-2 min-h-3rem">
+            <p-toggleswitch
+              [inputId]="idBase + '-so-com-pontos'"
+              [ngModel]="soComPontos()"
+              (ngModelChange)="soComPontos.set($event)"
+            />
+            <label [for]="idBase + '-so-com-pontos'">Só com pontos</label>
+          </div>
+        }
+      </div>
+    }
+
+    <div class="flex flex-wrap gap-2 mb-2">
+      <p-button
+        label="Dividir o que sobra por igual"
+        icon="pi pi-share-alt"
+        severity="secondary"
+        [outlined]="true"
+        [disabled]="restantes() <= 0"
+        (onClick)="dividir()"
+      />
+      <p-button
+        label="Zerar"
+        icon="pi pi-refresh"
+        severity="secondary"
+        [text]="true"
+        [disabled]="!temAlgoParaZerar()"
+        (onClick)="zerar()"
+      />
+    </div>
+
+    @if (visiveis().length === 0) {
+      <div class="text-center py-4">
+        <p class="mt-0 mb-2 text-color-secondary">
+          {{ busca() ? 'Nenhum resultado com esse nome.' : 'Nenhum item com pontos.' }}
+        </p>
+        @if (busca()) {
+          <p-button label="Limpar busca" [text]="true" (onClick)="busca.set('')" />
+        }
+      </div>
+    } @else if (temGrupos()) {
+      <p-accordion [multiple]="true" [value]="abertos()" (valueChange)="aoAbrir($event)">
+        @for (grupo of grupos(); track grupo.nome) {
+          <p-accordion-panel [value]="grupo.nome">
+            <p-accordion-header>
+              <span class="flex flex-1 align-items-center justify-content-between gap-2 mr-2">
+                <span class="nome">{{ grupo.nome }} ({{ grupo.itens.length }})</span>
+                <p-badge
+                  [value]="'' + grupo.usados"
+                  [severity]="grupo.usados ? 'info' : 'secondary'"
+                  [attr.aria-label]="grupo.usados + ' pontos usados em ' + grupo.nome"
+                />
+              </span>
+            </p-accordion-header>
+            <p-accordion-content>
+              <ng-container
+                [ngTemplateOutlet]="lista"
+                [ngTemplateOutletContext]="{ $implicit: grupo.itens }"
+              />
+            </p-accordion-content>
+          </p-accordion-panel>
+        }
+      </p-accordion>
+    } @else {
+      <ng-container [ngTemplateOutlet]="lista" [ngTemplateOutletContext]="{ $implicit: visiveis() }" />
+    }
+
+    <ng-template #lista let-linhas>
+      <div class="grid m-0">
+        @for (item of $any(linhas); track item.id) {
+          <div class="col-12 xl:col-6 px-0 xl:px-2 py-0">
+            <div class="linha flex align-items-center gap-2 py-2">
+              <div class="flex-1 min-w-0">
+                <div class="nome font-semibold">
+                  <span>{{ item.nome }}</span>
+                  @if (item.sigla) {
+                    <span class="text-color-secondary font-normal ml-1">({{ item.sigla }})</span>
+                  }
+                </div>
+                @if (item.detalhe) {
+                  <small class="block text-color-secondary">{{ item.detalhe }}</small>
+                }
+                @if (excedidos().has(item.id)) {
+                  <small class="block font-semibold" role="alert">Máximo aqui: {{ maximo(item) }}</small>
+                }
+              </div>
+              <div class="flex align-items-center gap-1 flex-shrink-0">
+                <p-button
+                  icon="pi pi-minus"
+                  severity="secondary"
+                  [outlined]="true"
+                  [style]="{ width: '44px', height: '44px' }"
+                  [ariaLabel]="'Diminuir ' + item.nome"
+                  [disabled]="item.valor <= item.minimo"
+                  (onClick)="somar(item, -1)"
+                />
+                <p-inputnumber
+                  #campo
+                  [ngModel]="item.valor"
+                  (ngModelChange)="digitado(item, $event, campo)"
+                  (onFocus)="aoFocar(item, $event)"
+                  [min]="item.minimo"
+                  [useGrouping]="false"
+                  [allowEmpty]="false"
+                  [ariaLabel]="item.nome"
+                  [inputStyle]="{ width: '3.5rem', textAlign: 'center' }"
+                />
+                <p-button
+                  icon="pi pi-plus"
+                  severity="secondary"
+                  [outlined]="true"
+                  [style]="{ width: '44px', height: '44px' }"
+                  [ariaLabel]="'Aumentar ' + item.nome"
+                  [disabled]="!semLimite() && item.valor >= maximo(item)"
+                  (onClick)="somar(item, 1)"
+                />
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    </ng-template>
+  `,
+})
+export class DistribuidorPontosComponent {
+  itens = input.required<ItemDistribuivel[]>();
+  restantes = input.required<number>();
+  /** Vale para fixo + valor */
+  teto = input<number | null>(null);
+  semLimite = input(false);
+
+  mudou = output<MudancaPontos[]>();
+
+  protected readonly idBase = `distribuidor-${proximoId++}`;
+  protected readonly busca = signal('');
+  protected readonly soComPontos = signal(false);
+  protected readonly excedidos = signal<ReadonlySet<number>>(new Set());
+  private readonly abertosPelaPessoa = signal<string[] | null>(null);
+
+  protected readonly temGrupos = computed(() => this.itens().some((i) => i.grupo));
+  protected readonly temBusca = computed(() => this.temGrupos() || this.itens().length > 10);
+  protected readonly temAlgoParaZerar = computed(() => this.itens().some((i) => i.valor > i.minimo));
+
+  protected readonly visiveis = computed(() => {
+    const termo = semAcento(this.busca().trim());
+    return this.itens().filter(
+      (i) => (!termo || semAcento(i.nome).includes(termo)) && (!this.soComPontos() || i.valor > 0),
+    );
+  });
+
+  protected readonly grupos = computed<Grupo[]>(() => {
+    const porNome = new Map<string, Grupo>();
+    for (const item of this.visiveis()) {
+      const nome = item.grupo ?? 'Sem tipo';
+      const grupo = porNome.get(nome) ?? { nome, itens: [], usados: 0 };
+      grupo.itens.push(item);
+      grupo.usados += item.valor;
+      porNome.set(nome, grupo);
+    }
+    return [...porNome.values()];
+  });
+
+  /** Buscando, todos os grupos com resultado abrem; sem busca, vale a escolha da pessoa */
+  protected readonly abertos = computed(() => {
+    const nomes = this.grupos().map((g) => g.nome);
+    if (this.busca()) return nomes;
+    return this.abertosPelaPessoa() ?? nomes.slice(0, 1);
+  });
+
+  protected aoAbrir(valor: unknown): void {
+    if (!this.busca()) this.abertosPelaPessoa.set(valor as string[]);
+  }
+
+  /** Nunca menor que o valor atual: quem já passou do teto não perde ponto sozinho */
+  protected maximo(item: ItemDistribuivel): number {
+    if (this.semLimite()) return Number.MAX_SAFE_INTEGER;
+    const teto = this.teto();
+    const peloSaldo = item.valor + Math.max(0, this.restantes());
+    const peloTeto = teto === null ? peloSaldo : teto - item.fixo;
+    return Math.max(item.valor, Math.min(peloSaldo, peloTeto));
+  }
+
+  protected somar(item: ItemDistribuivel, passo: number): void {
+    this.marcarExcesso(item.id, false);
+    const valor = Math.max(item.minimo, Math.min(item.valor + passo, this.maximo(item)));
+    this.emitir(new Map([[item.id, valor]]));
+  }
+
+  protected digitado(item: ItemDistribuivel, digitado: number | null, campo: InputNumber): void {
+    // Vazio ou abaixo do mínimo é número pela metade: o campo corrige ao sair
+    if (digitado === null || digitado < item.minimo) return;
+    const maximo = this.maximo(item);
+    const valor = Math.min(digitado, maximo);
+    if (digitado > maximo) {
+      this.marcarExcesso(item.id, true);
+      // Se o valor não mudar, o ngModel não reescreve o campo
+      campo.value = valor;
+      campo.input.nativeElement.value = String(valor);
+    } else if (digitado < maximo) {
+      this.marcarExcesso(item.id, false);
+    }
+    if (valor !== item.valor) this.emitir(new Map([[item.id, valor]]));
+  }
+
+  /** Selecionar ao focar faz a digitação substituir o número */
+  protected aoFocar(item: ItemDistribuivel, evento: Event): void {
+    this.marcarExcesso(item.id, false);
+    const campo = evento.target as HTMLInputElement;
+    setTimeout(() => campo.select());
+  }
+
+  /** Um ponto de cada vez, na ordem da lista, até acabar o saldo ou todos baterem no teto */
+  dividir(): void {
+    const teto = this.semLimite() ? null : this.teto();
+    const valores = new Map(this.itens().map((i) => [i.id, i.valor]));
+    let sobra = Math.max(0, this.restantes());
+    let andou = true;
+    while (sobra > 0 && andou) {
+      andou = false;
+      for (const item of this.itens()) {
+        const valor = valores.get(item.id)!;
+        if (sobra === 0 || (teto !== null && item.fixo + valor >= teto)) continue;
+        valores.set(item.id, valor + 1);
+        sobra--;
+        andou = true;
+      }
+    }
+    this.excedidos.set(new Set());
+    this.emitir(valores);
+  }
+
+  zerar(): void {
+    this.excedidos.set(new Set());
+    this.emitir(new Map(this.itens().map((i) => [i.id, i.minimo])));
+  }
+
+  private emitir(novos: Map<number, number>): void {
+    this.mudou.emit(this.itens().map((i) => ({ id: i.id, valor: novos.get(i.id) ?? i.valor })));
+  }
+
+  private marcarExcesso(id: number, excedeu: boolean): void {
+    if (this.excedidos().has(id) === excedeu) return;
+    const novo = new Set(this.excedidos());
+    if (excedeu) novo.add(id);
+    else novo.delete(id);
+    this.excedidos.set(novo);
+  }
+}
