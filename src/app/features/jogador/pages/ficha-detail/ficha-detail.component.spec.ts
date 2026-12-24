@@ -1,819 +1,385 @@
 /**
- * FichaDetailComponent — Spec (foco: mostrarPainelNpc, visibilidade, resetar estado,
- * conceder XP e conceder Insolitus)
- *
- * NOTA JIT (Armadilha 2): FichaDetailComponent importa multiplos filhos com input.required().
- * A abordagem correta é usar TestBed.overrideComponent() para substituir o template
- * ANTES de chamar TestBed.compileComponents(), evitando NG0950 nos filhos.
- *
- * Cenarios cobertos:
- * 1. mostrarPainelNpc retorna true quando ficha.isNpc=true e usuario e Mestre
- * 2. mostrarPainelNpc retorna false quando ficha.isNpc=false
- * 3. mostrarPainelNpc retorna false quando usuario e Jogador
- * 4. mostrarPainelNpc retorna false quando ficha e null
- * 5. listarVisibilidade chamado ao carregar NPC com MESTRE
- * 6. listarVisibilidade NAO chamado para ficha normal
- * 7. onVisibilidadeAtualizada atualiza ficha()
- * 8. podeResetar retorna true quando Mestre e ficha carregada
- * 9. podeResetar retorna false quando Jogador
- * 10. executarResetarEstado chama fichasApiService.resetarEstado com fichaId correto
- * 11. executarResetarEstado atualiza signal resumo com resposta do backend
- * --- Conceder XP ---
- * 12. dialogXpVisivel inicia false
- * 13. concederXp chama fichasApiService.concederXp com fichaId e quantidade corretos
- * 14. concederXp exibe toast de sucesso apos chamada bem-sucedida
- * 15. concederXp nao chama api quando quantidade < 1
- * --- Conceder Insolitus ---
- * 16. onConcederInsolitus chama fichaBusinessService.concederInsolitus com ids corretos
- * 17. onConcederInsolitus adiciona nova vantagem ao signal vantagens apos sucesso
- * 18. onConcederInsolitus chama vantagensTabRef.resetarConcedendo(true) apos sucesso
- * 19. carregarVantagensInsolitusConfig filtra apenas vantagens do tipo INSOLITUS
+ * Casca da ficha: aba inicial, carga só do que foi aberto, papel no jogo da ficha
+ * e as ações. O template é trocado por um vazio (input.required em JIT); o que os
+ * filhos pedem ao servidor é conferido na tela.
  */
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
+import { ConfirmationService } from 'primeng/api';
 import { vi } from 'vitest';
-import { ActivatedRoute } from '@angular/router';
-import { ChangeDetectionStrategy, NO_ERRORS_SCHEMA } from '@angular/core';
 
 import { FichaDetailComponent } from './ficha-detail.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
-import { FichaVisibilidadeApiService } from '@core/services/api/ficha-visibilidade.api.service';
+import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
-import { ConfigApiService } from '@core/services/api/config-api.service';
+import { ContextService } from '@core/services/context.service';
+import { CurrentGameService } from '@core/services/current-game.service';
+import { ConfigStore } from '@core/stores/config.store';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
-import { Ficha, FichaResumo, FichaVantagemResponse, FichaVisibilidadeResponse } from '@core/models/ficha.model';
-import { VantagemConfig } from '@core/models/vantagem-config.model';
-import { ConfirmationService, MessageService } from 'primeng/api';
-import { Router } from '@angular/router';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
-// ============================================================
-// Dados de teste
-// ============================================================
-
-function criarFicha(overrides: Partial<Ficha> = {}): Ficha {
-  return {
-    id: 1,
-    jogoId: 10,
-    nome: 'Aldric',
-    jogadorId: 42,
-    racaId: null,
-    racaNome: null,
-    classeId: null,
-    classeNome: null,
-    generoId: null,
-    generoNome: null,
-    indoleId: null,
-    indoleNome: null,
-    presencaId: null,
-    presencaNome: null,
-    nivel: 1,
-    xp: 0,
-    renascimentos: 0,
-    isNpc: false,
-    descricao: null,
-    status: 'ATIVA',
-    visivelGlobalmente: false,
-    dataCriacao: '2024-01-01T00:00:00',
-    dataUltimaAtualizacao: '2024-01-01T00:00:00',
-    ...overrides,
-  };
+interface Opcoes {
+  ficha?: Record<string, unknown>;
+  resumo?: Record<string, unknown>;
+  aba?: string;
+  /** Jogo aberto no topo */
+  jogoAtivo?: number;
+  /** Jogos em que a pessoa é Mestre */
+  mestreEm?: number[];
+  celular?: boolean;
+  erro?: number;
 }
 
-function criarResumo(): FichaResumo {
-  return {
-    id: 1,
-    nome: 'Aldric',
-    nivel: 1,
-    xp: 0,
-    racaNome: null,
-    classeNome: null,
-    atributosTotais: {},
-    bonusTotais: {},
-    vidaTotal: 50,
-    vidaAtual: 50,
-    essenciaTotal: 20,
-    essenciaAtual: 20,
-    ameacaTotal: 0,
-    pontosVantagemDisponiveis: 0,
-    pontosAtributoDisponiveis: 0,
-    pontosAptidaoDisponiveis: 0,
+function montar(o: Opcoes = {}) {
+  const ficha = { id: 1, jogoId: 10, nome: 'Aldric', jogadorId: 1, nivel: 1, isNpc: false, status: 'ATIVA', ...o.ficha };
+  const resumo = {
+    pontosAtributoDisponiveis: 0, pontosAptidaoDisponiveis: 0, pontosVantagemDisponiveis: 0, ...o.resumo,
   };
-}
-
-const visibilidadeStub: FichaVisibilidadeResponse = {
-  fichaId: 1,
-  visivelGlobalmente: false,
-  jogadoresComAcesso: [],
-};
-
-// ============================================================
-// Mock factories
-// ============================================================
-
-function criarFichaServiceMock(ficha: Ficha) {
-  return {
-    loadFichaCompleta: vi.fn().mockReturnValue(of({ ficha, resumo: criarResumo() })),
-    loadAtributos: vi.fn().mockReturnValue(of([])),
-    loadAptidoes: vi.fn().mockReturnValue(of([])),
-    loadVantagens: vi.fn().mockReturnValue(of([])),
-    canEdit: vi.fn().mockReturnValue(false),
-    deleteFicha: vi.fn().mockReturnValue(of(undefined)),
-    duplicarFicha: vi.fn().mockReturnValue(of({ fichaId: 99, nome: 'Copia', isNpc: false })),
-    aumentarNivelVantagem: vi.fn().mockReturnValue(of({})),
-    concederInsolitus: vi.fn().mockReturnValue(of({})),
-    revogarVantagem: vi.fn().mockReturnValue(of(undefined)),
+  const jogoAtivo = o.jogoAtivo ?? 10;
+  const mestreEm = o.mestreEm ?? [];
+  const params = new BehaviorSubject(convertToParamMap({ id: '1' }));
+  const router = { navigate: vi.fn() };
+  const toast = { success: vi.fn(), error: vi.fn(), levelUp: vi.fn() };
+  const api = {
+    getFichaResumo: vi.fn(() => of(resumo)),
+    concederXp: vi.fn(() => of(ficha)),
+    resetarEstado: vi.fn(() => of({ ...resumo, vidaAtual: 50 })),
+    atualizarStatus: vi.fn(() => of(ficha)),
   };
-}
+  const loader = { carregar: vi.fn(() => of(undefined)) };
 
-function criarAuthServiceMock(isMestre: boolean) {
-  return {
-    currentUser: () => ({ id: '1', role: isMestre ? 'MESTRE' : 'JOGADOR' }),
-    isMestre: () => isMestre,
-  };
-}
-
-function criarVisibilidadeApiMock() {
-  return {
-    listarVisibilidade: vi.fn().mockReturnValue(of(visibilidadeStub)),
-    atualizarVisibilidade: vi.fn().mockReturnValue(of(visibilidadeStub)),
-    revogarAcesso: vi.fn().mockReturnValue(of(undefined)),
-    atualizarGlobal: vi.fn().mockReturnValue(of({})),
-  };
-}
-
-function criarFichasApiMock(fichaOverride?: Partial<Ficha>, resumoOverride?: Partial<FichaResumo>) {
-  const resumo = { ...criarResumo(), ...resumoOverride };
-  const fichaRetorno = criarFicha(fichaOverride ?? {});
-  return {
-    resetarEstado: vi.fn().mockReturnValue(of(resumo)),
-    concederXp: vi.fn().mockReturnValue(of(fichaRetorno)),
-    getFichaResumo: vi.fn().mockReturnValue(of(resumo)),
-  };
-}
-
-// ============================================================
-// Helper de render via TestBed.overrideComponent (fix NG0950 para Smart Components)
-// ============================================================
-
-async function criarComponente(opts: {
-  ficha?: Partial<Ficha>;
-  isMestre?: boolean;
-  fichaId?: string;
-  resumoReset?: Partial<FichaResumo>;
-  fichaXpAtualizada?: Partial<Ficha>;
-  vantagensConfig?: VantagemConfig[];
-} = {}) {
-  const {
-    ficha: fichaOverrides = {},
-    isMestre = false,
-    fichaId = '1',
-    resumoReset = {},
-    fichaXpAtualizada = {},
-    vantagensConfig = [],
-  } = opts;
-
-  const ficha = criarFicha(fichaOverrides);
-  const fichaService = criarFichaServiceMock(ficha);
-  const authService = criarAuthServiceMock(isMestre);
-  const visibilidadeApi = criarVisibilidadeApiMock();
-  const fichasApi = criarFichasApiMock(fichaXpAtualizada, resumoReset);
-  const toastService = { success: vi.fn(), error: vi.fn() };
-  const configApi = { listVantagens: vi.fn().mockReturnValue(of(vantagensConfig)) };
-  const routerSpy = { navigate: vi.fn() };
-
-  // Template mínimo: sem filhos com input.required() para evitar NG0950
-  TestBed.overrideComponent(FichaDetailComponent, {
-    set: {
-      template: '<div>stub</div>',
-      changeDetection: ChangeDetectionStrategy.Default,
-      schemas: [NO_ERRORS_SCHEMA],
-    },
-  });
-
-  await TestBed.configureTestingModule({
+  TestBed.overrideComponent(FichaDetailComponent, { set: { template: '' } });
+  TestBed.configureTestingModule({
     imports: [FichaDetailComponent],
     providers: [
-      ConfirmationService,
-      MessageService,
-      { provide: FichaBusinessService,       useValue: fichaService },
-      { provide: FichaVisibilidadeApiService, useValue: visibilidadeApi },
-      { provide: FichasApiService,           useValue: fichasApi },
-      { provide: ConfigApiService,           useValue: configApi },
-      { provide: AuthService,                useValue: authService },
-      { provide: ToastService,               useValue: toastService },
-      { provide: ActivatedRoute,             useValue: { snapshot: { params: { id: fichaId } } } },
-      { provide: Router,                     useValue: routerSpy },
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      { provide: FichasApiService, useValue: api },
+      { provide: ConfigLoaderService, useValue: loader },
+      { provide: ConfigStore, useValue: { jogoId: () => null, niveis: () => [] } },
+      { provide: AuthService, useValue: { currentUser: () => ({ id: '1', role: 'MESTRE' }), isMestre: () => true } },
+      { provide: CurrentGameService, useValue: { currentGameId: () => jogoAtivo } },
+      {
+        provide: ContextService,
+        useValue: {
+          ehMestreAtivo: () => mestreEm.includes(jogoAtivo),
+          contextOptions: () => mestreEm.map((id) => ({ key: `${id}-MESTRE`, type: 'MESTRE' })),
+        },
+      },
+      { provide: ToastService, useValue: toast },
+      { provide: TelaCelular, useValue: { celular: signal(!!o.celular), deitado: signal(false) } },
+      { provide: Router, useValue: router },
+      {
+        provide: ActivatedRoute,
+        useValue: { paramMap: params, snapshot: { queryParamMap: convertToParamMap(o.aba ? { aba: o.aba } : {}) } },
+      },
     ],
-    schemas: [NO_ERRORS_SCHEMA],
-  }).compileComponents();
+  });
+
+  const negocio = TestBed.inject(FichaBusinessService);
+  const carga = vi.spyOn(negocio, 'loadFichaCompleta').mockReturnValue(
+    o.erro ? throwError(() => ({ status: o.erro })) : (of({ ficha, resumo }) as never),
+  );
+  const atributos = vi.spyOn(negocio, 'loadAtributos').mockReturnValue(of([{ base: 3, nivel: 1 }]) as never);
+  const aptidoes = vi.spyOn(negocio, 'loadAptidoes').mockReturnValue(of([]));
+  const excluir = vi.spyOn(negocio, 'deleteFicha').mockReturnValue(of(undefined) as never);
+  const duplicar = vi.spyOn(negocio, 'duplicarFicha').mockReturnValue(of({ fichaId: 99, nome: 'Cópia' }) as never);
 
   const fixture = TestBed.createComponent(FichaDetailComponent);
-  const component = fixture.componentInstance as FichaDetailComponent;
   fixture.detectChanges();
-  await fixture.whenStable();
-
-  return { fixture, component, fichaService, visibilidadeApi, fichasApi, toastService, configApi, routerSpy };
+  const tela = fixture.componentInstance as unknown as Record<string, any>;
+  return { fixture, tela, router, api, loader, toast, params, carga, atributos, aptidoes, excluir, duplicar };
 }
 
-// ============================================================
-// Testes
-// ============================================================
-
 describe('FichaDetailComponent', () => {
-
   afterEach(() => {
     TestBed.resetTestingModule();
+    document.documentElement.style.removeProperty('--barra-abas-altura');
   });
 
-  // ----------------------------------------------------------
-  // mostrarPainelNpc computed
-  // ----------------------------------------------------------
-
-  describe('mostrarPainelNpc computed', () => {
-    it('retorna true quando ficha.isNpc=true e usuario e Mestre', async () => {
-      const { component } = await criarComponente({
-        ficha: { isNpc: true, jogadorId: null },
-        isMestre: true,
-      });
-
-      const comp = component as unknown as {
-        mostrarPainelNpc: () => boolean;
-        ficha: { set: (v: Ficha | null) => void };
-      };
-
-      comp.ficha.set(criarFicha({ isNpc: true, jogadorId: null }));
-      expect(comp.mostrarPainelNpc()).toBe(true);
+  describe('aba inicial', () => {
+    it('ficha ativa abre em Sessão, sem pedir atributos nem aptidões', () => {
+      const t = montar();
+      expect(t.tela['abaAtiva']()).toBe('sessao');
+      expect([...t.tela['visitadas']()]).toEqual(['sessao']);
+      expect(t.atributos).not.toHaveBeenCalled();
+      expect(t.aptidoes).not.toHaveBeenCalled();
+      expect(t.loader.carregar).toHaveBeenCalledWith(10);
     });
 
-    it('retorna false quando ficha.isNpc=false', async () => {
-      const { component } = await criarComponente({
-        ficha: { isNpc: false },
-        isMestre: true,
-      });
-
-      const comp = component as unknown as {
-        mostrarPainelNpc: () => boolean;
-        ficha: { set: (v: Ficha | null) => void };
-      };
-
-      comp.ficha.set(criarFicha({ isNpc: false }));
-      expect(comp.mostrarPainelNpc()).toBe(false);
+    it('?aba=mochila abre a Mochila', () => {
+      const t = montar({ aba: 'mochila' });
+      expect([...t.tela['visitadas']()]).toEqual(['mochila']);
     });
 
-    it('retorna false quando usuario e Jogador mesmo com isNpc=true', async () => {
-      const { component } = await criarComponente({
-        ficha: { isNpc: true, jogadorId: null },
-        isMestre: false,
-      });
-
-      const comp = component as unknown as {
-        mostrarPainelNpc: () => boolean;
-        ficha: { set: (v: Ficha | null) => void };
-      };
-
-      comp.ficha.set(criarFicha({ isNpc: true, jogadorId: null }));
-      expect(comp.mostrarPainelNpc()).toBe(false);
+    it('rascunho, morta e abandonada abrem em Ficha', () => {
+      for (const status of ['RASCUNHO', 'MORTA', 'ABANDONADA']) {
+        expect(montar({ ficha: { status } }).tela['abaAtiva']()).toBe('ficha');
+        TestBed.resetTestingModule();
+      }
     });
 
-    it('retorna false quando ficha e null', async () => {
-      const { component } = await criarComponente({ isMestre: true });
-
-      const comp = component as unknown as {
-        mostrarPainelNpc: () => boolean;
-        ficha: { set: (v: Ficha | null) => void };
-      };
-
-      comp.ficha.set(null);
-      expect(comp.mostrarPainelNpc()).toBe(false);
-    });
-  });
-
-  // ----------------------------------------------------------
-  // carregamento de visibilidade
-  // ----------------------------------------------------------
-
-  describe('carregamento de visibilidade', () => {
-    it('chama listarVisibilidade quando NPC e carregado por Mestre', async () => {
-      const { visibilidadeApi } = await criarComponente({
-        ficha: { isNpc: true, jogadorId: null },
-        isMestre: true,
-        fichaId: '1',
-      });
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(visibilidadeApi.listarVisibilidade).toHaveBeenCalledWith(1);
-    });
-
-    it('NAO chama listarVisibilidade para ficha normal', async () => {
-      const { visibilidadeApi } = await criarComponente({
-        ficha: { isNpc: false },
-        isMestre: true,
-      });
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(visibilidadeApi.listarVisibilidade).not.toHaveBeenCalled();
-    });
-
-    it('NAO chama listarVisibilidade quando usuario e Jogador', async () => {
-      const { visibilidadeApi } = await criarComponente({
-        ficha: { isNpc: true, jogadorId: null },
-        isMestre: false,
-      });
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(visibilidadeApi.listarVisibilidade).not.toHaveBeenCalled();
-    });
-  });
-
-  // ----------------------------------------------------------
-  // carregarFichaCompleta
-  // ----------------------------------------------------------
-
-  describe('carregarFichaCompleta', () => {
-    it('chama loadFichaCompleta com fichaId da rota (id=5)', async () => {
-      const { fichaService } = await criarComponente({ fichaId: '5' });
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(fichaService.loadFichaCompleta).toHaveBeenCalledWith(5);
-    });
-
-    it('chama loadFichaCompleta com fichaId 1 quando rota tem id=1', async () => {
-      const { fichaService } = await criarComponente({ fichaId: '1' });
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(fichaService.loadFichaCompleta).toHaveBeenCalledWith(1);
-    });
-  });
-
-  // ----------------------------------------------------------
-  // onVisibilidadeAtualizada
-  // ----------------------------------------------------------
-
-  describe('onVisibilidadeAtualizada', () => {
-    it('atualiza visivelGlobalmente na ficha e recarrega visibilidade', async () => {
-      const { component, visibilidadeApi } = await criarComponente({
-        ficha: { isNpc: true, visivelGlobalmente: false },
-        isMestre: true,
-      });
-
-      // Atualizar o mock para retornar visivelGlobalmente=true apos o evento
-      visibilidadeApi.listarVisibilidade.mockReturnValue(of({
-        fichaId: 1,
-        visivelGlobalmente: true,
-        jogadoresComAcesso: [],
+    it('trocar de aba grava ?aba= sem criar histórico', () => {
+      const t = montar();
+      t.tela['onTabChange']('diario');
+      expect(t.router.navigate).toHaveBeenLastCalledWith([], expect.objectContaining({
+        queryParams: { aba: 'diario' }, replaceUrl: true,
       }));
+    });
 
-      const comp = component as unknown as {
-        ficha: { set: (v: Ficha | null) => void; (): Ficha | null };
-        onVisibilidadeAtualizada: (update: { visivelGlobalmente: boolean; jogadoresComAcesso: number[] }) => void;
-      };
-
-      comp.ficha.set(criarFicha({ isNpc: true, visivelGlobalmente: false }));
-      comp.onVisibilidadeAtualizada({ visivelGlobalmente: true, jogadoresComAcesso: [] });
-
-      // Verifica que listarVisibilidade foi chamado (recarregamento pos-salvo)
-      expect(visibilidadeApi.listarVisibilidade).toHaveBeenCalled();
+    it('NPC visto por jogador não tem abas nem pede mais nada', () => {
+      const t = montar({ ficha: { isNpc: true, jogadorId: null } });
+      expect(t.tela['somenteResumo']()).toBe(true);
+      expect(t.tela['visitadas']().size).toBe(0);
+      expect(t.loader.carregar).not.toHaveBeenCalled();
+      expect(t.atributos).not.toHaveBeenCalled();
     });
   });
 
-  // ----------------------------------------------------------
-  // podeResetar computed
-  // ----------------------------------------------------------
-
-  describe('podeResetar computed', () => {
-    it('retorna true quando Mestre e ficha carregada', async () => {
-      const { component } = await criarComponente({ isMestre: true });
-
-      const comp = component as unknown as {
-        podeResetar: () => boolean;
-        ficha: { set: (v: Ficha | null) => void };
-      };
-
-      comp.ficha.set(criarFicha());
-      expect(comp.podeResetar()).toBe(true);
+  describe('papel no jogo da ficha', () => {
+    it('Mestre no jogo do topo, jogador no jogo da ficha: sem ações de Mestre', () => {
+      const t = montar({ ficha: { jogoId: 2 }, jogoAtivo: 1, mestreEm: [1] });
+      expect(t.tela['isMestre']()).toBe(false);
+      expect(t.tela['podeResetar']()).toBe(false);
+      expect(t.tela['userRole']()).toBe('JOGADOR');
     });
 
-    it('retorna false quando Jogador mesmo com ficha carregada', async () => {
-      const { component } = await criarComponente({ isMestre: false });
-
-      const comp = component as unknown as {
-        podeResetar: () => boolean;
-        ficha: { set: (v: Ficha | null) => void };
-      };
-
-      comp.ficha.set(criarFicha());
-      expect(comp.podeResetar()).toBe(false);
+    it('jogador no jogo do topo, Mestre no jogo da ficha: com ações de Mestre', () => {
+      const t = montar({ ficha: { jogoId: 2 }, jogoAtivo: 1, mestreEm: [2] });
+      expect(t.tela['isMestre']()).toBe(true);
+      expect(t.tela['userRole']()).toBe('MESTRE');
     });
 
-    it('retorna false quando Mestre mas ficha e null', async () => {
-      const { component } = await criarComponente({ isMestre: true });
-
-      const comp = component as unknown as {
-        podeResetar: () => boolean;
-        ficha: { set: (v: Ficha | null) => void };
-      };
-
-      comp.ficha.set(null);
-      expect(comp.podeResetar()).toBe(false);
+    it('só NPC pode ser excluído', () => {
+      expect(montar({ mestreEm: [10] }).tela['podeDeletar']()).toBe(false);
+      TestBed.resetTestingModule();
+      expect(montar({ mestreEm: [10], ficha: { isNpc: true } }).tela['podeDeletar']()).toBe(true);
     });
   });
 
-  // ----------------------------------------------------------
-  // executarResetarEstado (via abrirConfirmacaoReset → accept)
-  // ----------------------------------------------------------
-
-  describe('resetarEstado', () => {
-    it('chama fichasApiService.resetarEstado com fichaId correto', async () => {
-      const { component, fichasApi } = await criarComponente({
-        isMestre: true,
-        fichaId: '7',
-      });
-
-      // Acesso direto ao metodo privado via cast
-      (component as unknown as { executarResetarEstado: () => void }).executarResetarEstado?.();
-
-      expect(fichasApi.resetarEstado).toHaveBeenCalledWith(7);
+  describe('releituras', () => {
+    it('abrir a aba Ficha relê atributos a cada visita e soma os pontos', () => {
+      const t = montar({ resumo: { pontosAtributoDisponiveis: 2 } });
+      t.tela['onTabChange']('ficha');
+      t.tela['onTabChange']('sessao');
+      t.tela['onTabChange']('ficha');
+      expect(t.atributos).toHaveBeenCalledTimes(2);
+      expect(t.tela['pontosAtributo']()).toEqual({ usados: 4, total: 6 });
     });
 
-    it('atualiza signal resumo com o retorno do backend apos reset', async () => {
-      const resumoReset = { vidaAtual: 80, vidaTotal: 80, essenciaAtual: 50, essenciaTotal: 50 };
-      const { component } = await criarComponente({
-        isMestre: true,
-        fichaId: '1',
-        resumoReset,
-      });
-
-      const comp = component as unknown as {
-        resumo: () => FichaResumo | null;
-        executarResetarEstado: () => void;
-      };
-
-      (component as unknown as { executarResetarEstado: () => void }).executarResetarEstado?.();
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      const resumo = comp.resumo();
-      expect(resumo?.vidaAtual).toBe(resumoReset.vidaAtual);
-      expect(resumo?.essenciaAtual).toBe(resumoReset.essenciaAtual);
+    it('mudança na Sessão relê o resumo e avisa a prospecção', () => {
+      const t = montar();
+      t.tela['aoMudarEstado']();
+      expect(t.api.getFichaResumo).toHaveBeenCalledWith(1);
+      expect(t.tela['estadoMudou']()).toBe(1);
     });
 
-    it('exibe toast de sucesso apos reset bem-sucedido', async () => {
-      const { component, toastService } = await criarComponente({ isMestre: true });
-
-      (component as unknown as { executarResetarEstado: () => void }).executarResetarEstado?.();
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(toastService.success).toHaveBeenCalledWith('Estado de combate resetado com sucesso.');
+    it('depois de conceder XP, só a aba aberta continua montada', () => {
+      const t = montar({ mestreEm: [10] });
+      t.tela['onTabChange']('vantagens');
+      t.tela['quantidadeXp'].set(100);
+      t.tela['concederXp']();
+      expect(t.api.concederXp).toHaveBeenCalledWith(1, 100);
+      expect([...t.tela['visitadas']()]).toEqual(['vantagens']);
+      expect(t.tela['loading']()).toBe(false);
     });
 
-    it('exibe toast de erro quando reset falha', async () => {
-      const { component, fichasApi, toastService } = await criarComponente({ isMestre: true });
+    it('não concede XP zerado', () => {
+      const t = montar({ mestreEm: [10] });
+      t.tela['concederXp']();
+      expect(t.api.concederXp).not.toHaveBeenCalled();
+    });
 
-      fichasApi.resetarEstado.mockReturnValue(
-        new (await import('rxjs')).Observable(obs => obs.error(new Error('500')))
-      );
-
-      (component as unknown as { executarResetarEstado: () => void }).executarResetarEstado?.();
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(toastService.error).toHaveBeenCalledWith('Erro ao resetar estado de combate.');
+    it('trocar o id da rota carrega a outra ficha e zera as abas', () => {
+      const t = montar({ aba: 'mochila' });
+      t.params.next(convertToParamMap({ id: '99' }));
+      expect(t.carga).toHaveBeenLastCalledWith(99);
+      expect(t.tela['fichaId']()).toBe(99);
     });
   });
 
-  // ----------------------------------------------------------
-  // Conceder XP
-  // ----------------------------------------------------------
+  describe('pontos e ações do celular', () => {
+    const resumo = { pontosAtributoDisponiveis: 1, pontosAptidaoDisponiveis: 2, pontosVantagemDisponiveis: 1 };
 
-  describe('conceder XP', () => {
-    it('dialogXpVisivel inicia como false', async () => {
-      const { component } = await criarComponente({ isMestre: true });
-
-      const comp = component as unknown as { dialogXpVisivel: () => boolean };
-      expect(comp.dialogXpVisivel()).toBe(false);
+    it('o aviso soma os saldos e só a aba Ficha tem a ação de distribuir', () => {
+      const t = montar({ resumo, celular: true });
+      expect(t.tela['textoDosPontos']()).toBe('Você tem 1 ponto de atributo, 2 de aptidão e 1 de vantagem para usar.');
+      expect(t.tela['acaoDaTela']()).toBeNull();
+      t.tela['onTabChange']('ficha');
+      expect(t.tela['acaoDaTela']().rotulo).toBe('Distribuir pontos (4)');
     });
 
-    it('concederXp chama fichasApiService.concederXp com fichaId e quantidade corretos', async () => {
-      const { component, fichasApi } = await criarComponente({
-        isMestre: true,
-        fichaId: '3',
-      });
-
-      const comp = component as unknown as {
-        quantidadeXp: { set: (v: number) => void };
-        ficha: { set: (v: Ficha | null) => void };
-        concederXp: () => void;
-      };
-
-      comp.ficha.set(criarFicha({ id: 3 }));
-      comp.quantidadeXp.set(250);
-      comp.concederXp();
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(fichasApi.concederXp).toHaveBeenCalledWith(3, 250);
+    it('saldo negativo pede para retirar', () => {
+      const t = montar({ resumo: { pontosAptidaoDisponiveis: -2 } });
+      expect(t.tela['textoDosPontos']()).toBe('Retire 2 pontos de aptidão.');
     });
 
-    it('concederXp exibe toast de sucesso apos chamada bem-sucedida', async () => {
-      const { component, toastService } = await criarComponente({
-        isMestre: true,
-        fichaId: '1',
-      });
-
-      const comp = component as unknown as {
-        quantidadeXp: { set: (v: number) => void };
-        ficha: { set: (v: Ficha | null) => void };
-        concederXp: () => void;
-      };
-
-      comp.ficha.set(criarFicha({ id: 1 }));
-      comp.quantidadeXp.set(100);
-      comp.concederXp();
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(toastService.success).toHaveBeenCalledWith('XP concedido com sucesso!');
+    it('rascunho oferece continuar no assistente', () => {
+      const t = montar({ ficha: { status: 'RASCUNHO' }, celular: true });
+      t.tela['acaoDaTela']().executar();
+      expect(t.router.navigate).toHaveBeenLastCalledWith(['/jogador/fichas/criar'], { queryParams: { fichaId: 1 } });
     });
 
-    it('concederXp nao chama api quando quantidade e 0', async () => {
-      const { component, fichasApi } = await criarComponente({
-        isMestre: true,
-        fichaId: '1',
-      });
-
-      const comp = component as unknown as {
-        quantidadeXp: { set: (v: number) => void };
-        ficha: { set: (v: Ficha | null) => void };
-        concederXp: () => void;
-      };
-
-      comp.ficha.set(criarFicha({ id: 1 }));
-      comp.quantidadeXp.set(0);
-      comp.concederXp();
-
-      expect(fichasApi.concederXp).not.toHaveBeenCalled();
+    it('reserva a altura da barra de abas no celular e devolve ao sair', () => {
+      const t = montar({ celular: true });
+      TestBed.tick();
+      const raiz = document.documentElement.style;
+      expect(raiz.getPropertyValue('--barra-abas-altura')).toContain('56px');
+      t.fixture.destroy();
+      expect(raiz.getPropertyValue('--barra-abas-altura')).toBe('');
     });
   });
 
-  // ----------------------------------------------------------
-  // Conceder Insolitus
-  // ----------------------------------------------------------
-
-  describe('conceder Insolitus', () => {
-    const vantagemInsolutusMock: FichaVantagemResponse = {
-      id: 99,
-      vantagemConfigId: 20,
-      nomeVantagem: 'Visao Arcana',
-      nivelAtual: 1,
-      nivelMaximo: 1,
-      custoPago: 0,
-      tipoVantagem: 'INSOLITUS',
-    };
-
-    it('onConcederInsolitus chama fichaBusinessService.concederInsolitus com fichaId e vantagemConfigId corretos', async () => {
-      const { component, fichaService } = await criarComponente({ isMestre: true, fichaId: '5' });
-
-      fichaService.concederInsolitus.mockReturnValue(of(vantagemInsolutusMock));
-
-      const comp = component as unknown as {
-        ficha: { set: (v: Ficha | null) => void };
-        onConcederInsolitus: (id: number) => void;
-      };
-
-      comp.ficha.set(criarFicha({ id: 5 }));
-      comp.onConcederInsolitus(20);
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(fichaService.concederInsolitus).toHaveBeenCalledWith(5, 20);
+  describe('ações', () => {
+    it('excluir NPC volta para a lista de NPCs', () => {
+      const t = montar({ mestreEm: [10], ficha: { isNpc: true } });
+      t.tela['deletarFicha']();
+      expect(t.excluir).toHaveBeenCalledWith(1);
+      expect(t.router.navigate).toHaveBeenLastCalledWith(['/mestre', 'npcs']);
     });
 
-    it('onConcederInsolitus adiciona nova vantagem ao signal vantagens apos sucesso', async () => {
-      const { component, fichaService } = await criarComponente({ isMestre: true, fichaId: '1' });
-
-      fichaService.concederInsolitus.mockReturnValue(of(vantagemInsolutusMock));
-
-      const comp = component as unknown as {
-        ficha: { set: (v: Ficha | null) => void };
-        vantagens: () => FichaVantagemResponse[];
-        onConcederInsolitus: (id: number) => void;
-      };
-
-      comp.ficha.set(criarFicha());
-      comp.onConcederInsolitus(20);
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      const lista = comp.vantagens();
-      expect(lista.some(v => v.id === 99)).toBe(true);
+    it('duplicar avisa que a cópia é rascunho e abre a cópia', () => {
+      const t = montar();
+      t.tela['novoNomeDuplicar'].set(' Cópia ');
+      t.tela['confirmarDuplicar']();
+      expect(t.duplicar).toHaveBeenCalledWith(1, { novoNome: 'Cópia', manterJogador: false });
+      expect(t.toast.success).toHaveBeenCalledWith(expect.stringContaining('rascunho'));
+      expect(t.router.navigate).toHaveBeenLastCalledWith(['/jogador', 'fichas', 99]);
     });
 
-    it('onConcederInsolitus exibe toast de sucesso apos concessao', async () => {
-      const { component, fichaService, toastService } = await criarComponente({
-        isMestre: true,
-        fichaId: '1',
-      });
-
-      fichaService.concederInsolitus.mockReturnValue(of(vantagemInsolutusMock));
-
-      const comp = component as unknown as {
-        ficha: { set: (v: Ficha | null) => void };
-        onConcederInsolitus: (id: number) => void;
-      };
-
-      comp.ficha.set(criarFicha());
-      comp.onConcederInsolitus(20);
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(toastService.success).toHaveBeenCalledWith('Insolitus concedido com sucesso!');
+    it('marcar como morto pede confirmação antes de gravar', () => {
+      const t = montar({ mestreEm: [10] });
+      const confirmar = vi.spyOn(t.fixture.debugElement.injector.get(ConfirmationService), 'confirm');
+      t.tela['abrirConfirmacaoStatus']('MORTA');
+      expect(t.api.atualizarStatus).not.toHaveBeenCalled();
+      confirmar.mock.calls[0][0].accept!();
+      expect(t.api.atualizarStatus).toHaveBeenCalledWith(1, 'MORTA');
     });
 
-    it('carregarVantagensInsolitusConfig filtra apenas configs do tipo INSOLITUS', async () => {
-      const vantagemConfig: VantagemConfig = {
-        id: 20,
-        jogoId: 10,
-        nome: 'Visao Arcana',
-        sigla: 'VA',
-        descricao: 'Ver o invisivel.',
-        categoriaVantagemId: 3,
-        categoriaNome: 'Magico',
-        nivelMaximo: 1,
-        formulaCusto: null,
-        descricaoEfeito: 'Permite ver invisiveis.',
-        ordemExibicao: 1,
-        tipoVantagem: 'INSOLITUS',
-        preRequisitos: [],
-        efeitos: [],
-        dataCriacao: '2024-01-01T00:00:00',
-        dataUltimaAtualizacao: '2024-01-01T00:00:00',
-      };
-      const vantagemNormalConfig: VantagemConfig = {
-        ...vantagemConfig,
-        id: 21,
-        nome: 'Furia',
-        sigla: 'FU',
-        tipoVantagem: 'VANTAGEM',
-      };
-
-      const { component, configApi } = await criarComponente({
-        isMestre: true,
-        vantagensConfig: [vantagemConfig, vantagemNormalConfig],
-      });
-
-      // Forcar carregamento: simular abertura da aba de vantagens com isMestre=true
-      configApi.listVantagens.mockReturnValue(of([vantagemConfig, vantagemNormalConfig]));
-
-      const comp = component as unknown as {
-        ficha: { set: (v: Ficha | null) => void };
-        carregarVantagensInsolitusConfig: (jogoId: number) => void;
-        vantagensInsolitusConfig: () => VantagemConfig[];
-      };
-
-      comp.ficha.set(criarFicha({ jogoId: 10 }));
-      comp.carregarVantagensInsolitusConfig?.(10);
-
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      const insolitusConfig = comp.vantagensInsolitusConfig();
-      expect(insolitusConfig.every(v => v.tipoVantagem === 'INSOLITUS')).toBe(true);
-      expect(insolitusConfig.some(v => v.nome === 'Visao Arcana')).toBe(true);
-      expect(insolitusConfig.some(v => v.nome === 'Furia')).toBe(false);
+    it('restaurar troca o resumo pela resposta', () => {
+      const t = montar({ mestreEm: [10] });
+      t.tela['executarResetarEstado']();
+      expect(t.tela['resumo']().vidaAtual).toBe(50);
     });
   });
 
-  // ----------------------------------------------------------
-  // BUG-015: irParaEdicao — rota correta
-  // ----------------------------------------------------------
+  describe('visibilidade do NPC', () => {
+    const update = { visivelGlobalmente: true, jogadoresComAcesso: [2] };
 
-  describe('irParaEdicao (BUG-015)', () => {
-    it('Mestre navega para /mestre/fichas/:id/edit ao clicar em Editar', async () => {
-      const { component, routerSpy } = await criarComponente({
-        isMestre: true,
-        fichaId: '7',
-      });
-
-      const comp = component as unknown as {
-        irParaEdicao: () => void;
-        fichaId: () => number | null;
-      };
-
-      (component as unknown as { irParaEdicao: () => void }).irParaEdicao();
-
-      expect(routerSpy.navigate).toHaveBeenCalledWith(['/mestre', 'fichas', 7, 'edit']);
+    it('salvar pelo diálogo refaz o painel lateral', () => {
+      const t = montar({ mestreEm: [10], ficha: { isNpc: true } });
+      t.tela['drawerVisibilidadeAberto'].set(true);
+      t.tela['onVisibilidadeAtualizada'](update);
+      expect(t.tela['versaoVisibilidade']()).toBe(1);
     });
 
-    it('Jogador navega para /jogador/fichas/:id/edit ao clicar em Editar', async () => {
-      const { component, routerSpy } = await criarComponente({
-        isMestre: false,
-        fichaId: '3',
-      });
-
-      (component as unknown as { irParaEdicao: () => void }).irParaEdicao();
-
-      expect(routerSpy.navigate).toHaveBeenCalledWith(['/jogador', 'fichas', 3, 'edit']);
+    it('salvar pelo painel lateral não o refaz, para o aviso não sumir', () => {
+      const t = montar({ mestreEm: [10], ficha: { isNpc: true } });
+      t.tela['onVisibilidadeAtualizada'](update);
+      expect(t.tela['versaoVisibilidade']()).toBe(0);
     });
   });
 
-  // ----------------------------------------------------------
-  // BUG-017 — header sticky com z-index e background corretos
-  // ----------------------------------------------------------
+  describe('falha ao ler atributos e aptidões', () => {
+    const falha = () => throwError(() => ({ status: 500 }));
 
-  describe('BUG-017 — ficha-header-sticky posicionamento', () => {
-    it('deve renderizar o template com a div ficha-header-sticky com classes surface-card e shadow-2', async () => {
-      const ficha = criarFicha({ isNpc: false });
-
-      // Override com o template real que inclui a estrutura do header
-      TestBed.overrideComponent(FichaDetailComponent, {
-        set: {
-          template: `
-            @if (!loading() && !erro() && ficha() && resumo()) {
-              <div class="ficha-header-sticky surface-card shadow-2" data-testid="header-sticky">
-                header
-              </div>
-              <div data-testid="content-area">content</div>
-            }
-          `,
-          changeDetection: ChangeDetectionStrategy.Default,
-          schemas: [NO_ERRORS_SCHEMA],
-        },
-      });
-
-      const fichaService = criarFichaServiceMock(ficha);
-      const authService = criarAuthServiceMock(false);
-      const visibilidadeApi = criarVisibilidadeApiMock();
-      const fichasApi = criarFichasApiMock();
-      const configApi = { listVantagens: vi.fn().mockReturnValue(of([])) };
-
-      await TestBed.configureTestingModule({
-        imports: [FichaDetailComponent],
-        providers: [
-          ConfirmationService,
-          MessageService,
-          { provide: FichaBusinessService,       useValue: fichaService },
-          { provide: FichaVisibilidadeApiService, useValue: visibilidadeApi },
-          { provide: FichasApiService,           useValue: fichasApi },
-          { provide: ConfigApiService,           useValue: configApi },
-          { provide: AuthService,               useValue: authService },
-          { provide: ToastService,              useValue: { success: vi.fn(), error: vi.fn() } },
-          { provide: ActivatedRoute,            useValue: { snapshot: { params: { id: '1' } } } },
-          { provide: Router,                    useValue: { navigate: vi.fn() } },
-        ],
-        schemas: [NO_ERRORS_SCHEMA],
-      }).compileComponents();
-
-      const fixture = TestBed.createComponent(FichaDetailComponent);
-      fixture.detectChanges();
-      await fixture.whenStable();
-      fixture.detectChanges();
-
-      const headerEl = fixture.nativeElement.querySelector('[data-testid="header-sticky"]');
-      expect(headerEl).toBeTruthy();
-      expect(headerEl.classList.contains('ficha-header-sticky')).toBe(true);
-      expect(headerEl.classList.contains('surface-card')).toBe(true);
-      expect(headerEl.classList.contains('shadow-2')).toBe(true);
+    it('marca o erro, e tentar de novo limpa', () => {
+      const t = montar();
+      t.atributos.mockReturnValueOnce(falha() as never);
+      t.aptidoes.mockReturnValueOnce(falha() as never);
+      t.tela['onTabChange']('ficha');
+      expect(t.tela['erroAtributos']()).toBe(true);
+      expect(t.tela['erroAptidoes']()).toBe(true);
+      expect(t.tela['loadingAtributos']()).toBe(false);
+      t.tela['carregarListas'](1);
+      expect(t.tela['erroAtributos']()).toBe(false);
+      expect(t.tela['erroAptidoes']()).toBe(false);
     });
 
-    it('deve ter z-index 100 no CSS do componente para sobrepor conteúdo corretamente', async () => {
-      const { fixture } = await criarComponente();
+    it('erro atrasado da ficha anterior não mexe na atual', () => {
+      const t = montar();
+      const atributos = new Subject<never>();
+      const aptidoes = new Subject<never>();
+      t.atributos.mockReturnValueOnce(atributos);
+      t.aptidoes.mockReturnValueOnce(aptidoes);
+      t.tela['onTabChange']('ficha');
+      t.tela['fichaId'].set(99);
+      atributos.error({ status: 500 });
+      aptidoes.error({ status: 500 });
+      expect(t.tela['erroAtributos']()).toBe(false);
+      expect(t.tela['erroAptidoes']()).toBe(false);
+      expect(t.tela['loadingAtributos']()).toBe(true);
+      expect(t.tela['loadingAptidoes']()).toBe(true);
+    });
+  });
 
-      // Verifica que o componente foi criado (o CSS inline é aplicado via styles[])
-      // A presença do componente com as classes corretas é garantida pelo template
-      expect(fixture.componentInstance).toBeTruthy();
-
-      // Verifica que o template do componente contém a classe ficha-header-sticky
-      // via o array de styles do componente (inspecionado via metadata)
-      const componentDef = (FichaDetailComponent as unknown as { ɵcmp?: { styles?: string[] } }).ɵcmp;
-      if (componentDef?.styles) {
-        const stylesStr = componentDef.styles.join('');
-        expect(stylesStr).toContain('z-index');
-        // z-index deve ser 100 (corrigido do bug onde era 10)
-        expect(stylesStr).toMatch(/z-index\s*:\s*100/);
-      }
+  describe('resumo fora de ordem', () => {
+    it('a resposta antiga não sobrescreve a nova', () => {
+      const t = montar();
+      const primeiro = new Subject<never>();
+      const segundo = new Subject<never>();
+      t.api.getFichaResumo.mockReturnValueOnce(primeiro).mockReturnValueOnce(segundo);
+      t.tela['relerResumo']();
+      t.tela['relerResumo']();
+      segundo.next({ vidaAtual: 5 } as never);
+      primeiro.next({ vidaAtual: 9 } as never);
+      expect(t.tela['resumo']().vidaAtual).toBe(5);
     });
 
-    it('deve ter background explicito no CSS para cobrir elementos PrimeNG durante o scroll', async () => {
-      const { fixture } = await criarComponente();
+    it('releitura pendente não desfaz o que o restaurar gravou', () => {
+      const t = montar({ mestreEm: [10] });
+      const antigo = new Subject<never>();
+      t.api.getFichaResumo.mockReturnValueOnce(antigo);
+      t.tela['relerResumo']();
+      t.tela['executarResetarEstado']();
+      antigo.next({ vidaAtual: 1 } as never);
+      expect(t.tela['resumo']().vidaAtual).toBe(50);
+    });
 
-      expect(fixture.componentInstance).toBeTruthy();
+    it('nem o que o atualizarTudo gravou', () => {
+      const t = montar({ resumo: { vidaAtual: 30 } });
+      const antigo = new Subject<never>();
+      t.api.getFichaResumo.mockReturnValueOnce(antigo);
+      t.tela['relerResumo']();
+      t.tela['atualizarTudo']();
+      antigo.next({ vidaAtual: 1 } as never);
+      expect(t.tela['resumo']().vidaAtual).toBe(30);
+    });
+  });
 
-      // background explicito (nao apenas background-color via classe utilitaria) é necessario
-      // para que o header sticky cubra p-tablist e p-datatable-thead que podem ter z-index
-      // proprios criando stacking contexts. Sem background, o conteudo "vaza" visualmente
-      // sob o header durante o scroll — BUG-017.
-      const componentDef = (FichaDetailComponent as unknown as { ɵcmp?: { styles?: string[] } }).ɵcmp;
-      if (componentDef?.styles) {
-        const stylesStr = componentDef.styles.join('');
-        expect(stylesStr).toContain('background');
-        expect(stylesStr).toMatch(/background\s*:\s*var\(--app-surface-card\)/);
-      }
+  describe('restaurar e trocar de ficha', () => {
+    it('a resposta da ficha anterior não entra na atual', () => {
+      const t = montar({ mestreEm: [10] });
+      const resposta = new Subject<never>();
+      t.api.resetarEstado.mockReturnValueOnce(resposta);
+      t.tela['executarResetarEstado']();
+      t.tela['fichaId'].set(99);
+      resposta.next({ vidaAtual: 50 } as never);
+      expect(t.tela['resumo']().vidaAtual).toBeUndefined();
+      expect(t.tela['resetando']()).toBe(false);
+      expect(t.toast.success).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('rótulo com saldo negativo', () => {
+    it('com algum saldo negativo vira "Ajustar pontos", sem contagem', () => {
+      const t = montar({ resumo: { pontosAtributoDisponiveis: 1, pontosAptidaoDisponiveis: -3 }, celular: true });
+      t.tela['onTabChange']('ficha');
+      expect(t.tela['rotuloDosPontos']()).toBe('Ajustar pontos');
+      expect(t.tela['acaoDaTela']().rotulo).toBe('Ajustar pontos');
+    });
+  });
+
+  describe('erro ao abrir', () => {
+    it('404 e 403 dizem que não há acesso; o resto oferece tentar de novo', () => {
+      expect(montar({ erro: 404 }).tela['erro']()).toBe('sem-acesso');
+      TestBed.resetTestingModule();
+      expect(montar({ erro: 500 }).tela['erro']()).toBe('falha');
     });
   });
 });

@@ -177,6 +177,20 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
       --p-toolbar-border-radius: 0;
       --p-button-text-primary-color: var(--app-faixa-texto);
       --p-button-text-primary-hover-background: rgb(255 255 255 / .1);
+      --p-button-text-primary-active-background: rgb(255 255 255 / .16);
+      --p-button-text-secondary-color: var(--app-faixa-texto);
+      --p-button-text-secondary-hover-background: rgb(255 255 255 / .1);
+      --p-button-text-secondary-active-background: rgb(255 255 255 / .16);
+      --p-button-primary-focus-ring-color: var(--app-traco);
+      --p-button-secondary-focus-ring-color: var(--app-traco);
+      --p-select-focus-border-color: var(--app-traco);
+    }
+
+    /* Foco de teclado que se vê sobre o verde: marca e conta não são botões do PrimeNG */
+    .topo button:focus-visible,
+    .topo a:focus-visible {
+      outline: 2px solid var(--app-traco);
+      outline-offset: 2px;
     }
 
     .marca {

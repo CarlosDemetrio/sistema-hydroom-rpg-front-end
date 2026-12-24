@@ -9,7 +9,6 @@ import {
 } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { MessageModule } from 'primeng/message';
-import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -71,7 +70,6 @@ function resumoDoAtributo(a: AtributoConfig): string {
   imports: [
     AjudaComponent,
     ReactiveFormsModule,
-    CardModule,
     ConfirmDialogModule,
     DialogModule,
     InputNumberModule,
@@ -93,17 +91,7 @@ function resumoDoAtributo(a: AtributoConfig): string {
     }
   `],
   template: `
-    <p-card class="card-rpg card-rpg--accented">
 
-      <!-- Indicador de jogo -->
-      @if (hasGame()) {
-        <div class="flex align-items-center gap-2 mb-3 p-2 border-round surface-100">
-          <i class="pi pi-book text-primary text-sm"></i>
-          <span class="text-sm font-semibold text-primary">
-            Configurando: {{ currentGameName() }}
-          </span>
-        </div>
-      }
 
       <!-- Aviso sem jogo -->
       @if (!hasGame()) {
@@ -130,7 +118,6 @@ function resumoDoAtributo(a: AtributoConfig): string {
         (onSearch)="searchQuery.set($event)"
       />
 
-    </p-card>
 
     <!-- ============================================================
          DRAWER LATERAL — Formulário criar/editar
@@ -207,7 +194,7 @@ function resumoDoAtributo(a: AtributoConfig): string {
           </div>
 
           <!-- Divider: campos avançados -->
-          <div class="rpg-section-title">Fórmula e limites</div>
+          <div class="text-xl font-semibold">Fórmula e limites</div>
 
           <!-- Fórmula Ímpeto -->
           <div class="flex flex-column gap-2">
@@ -278,7 +265,7 @@ function resumoDoAtributo(a: AtributoConfig): string {
       </form>
 
       <ng-template #footer>
-        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
+        <app-rodape-dialogo item="atributo" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
           (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>

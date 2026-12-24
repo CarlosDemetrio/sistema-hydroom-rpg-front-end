@@ -25,13 +25,13 @@ import { ESTILOS_FORMULARIO, erroDoCampo } from './formulario-config';
         <small class="erro-campo" role="alert">{{ bloqueio }}</small>
       }
       <div class="flex flex-column-reverse sm:flex-row justify-content-end gap-2">
-        <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button" styleClass="w-full"
+        <p-button label="Cancelar" severity="secondary" [text]="true" type="button" styleClass="w-full"
           (onClick)="cancelar.emit()" />
         @if (!editando) {
-          <p-button label="Salvar e criar outro" severity="secondary" type="button" styleClass="w-full"
+          <p-button label="Criar e abrir outro" severity="secondary" [text]="true" type="button" styleClass="w-full"
             [disabled]="salvando || !!bloqueio" (onClick)="criarOutro.emit()" />
         }
-        <p-button label="Salvar" icon="pi pi-check" type="button" styleClass="w-full" [loading]="salvando"
+        <p-button [label]="rotulo" type="button" styleClass="w-full" [loading]="salvando"
           [disabled]="!!bloqueio" (onClick)="salvar.emit()" />
       </div>
     </div>
@@ -39,12 +39,18 @@ import { ESTILOS_FORMULARIO, erroDoCampo } from './formulario-config';
   host: { class: 'w-full' },
 })
 export class RodapeDialogoComponent {
+  /** O que se cria ou salva: "gênero" vira "Criar gênero" */
+  @Input() item = '';
   @Input() editando = false;
   @Input() salvando = false;
   @Input() bloqueio: string | null = null;
   @Output() salvar = new EventEmitter<void>();
   @Output() criarOutro = new EventEmitter<void>();
   @Output() cancelar = new EventEmitter<void>();
+
+  get rotulo(): string {
+    return `${this.editando ? 'Salvar' : 'Criar'} ${this.item}`.trim();
+  }
 }
 
 /** A ordem já vem sugerida: fica recolhida */

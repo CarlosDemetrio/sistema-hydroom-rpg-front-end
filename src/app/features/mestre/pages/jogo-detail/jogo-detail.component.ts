@@ -595,7 +595,7 @@ export class JogoDetailComponent implements OnInit {
       PENDENTE: 'warn',
       APROVADO: 'success',
       REJEITADO: 'danger',
-      BANIDO: 'secondary'
+      BANIDO: 'danger'
     };
     return severities[status] ?? 'secondary';
   }

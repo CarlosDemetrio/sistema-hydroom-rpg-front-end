@@ -5,7 +5,6 @@ import { Observable, tap } from 'rxjs';
 import { HttpContext } from '@angular/common/http';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -56,7 +55,6 @@ import {
   imports: [
     AjudaComponent,
     ReactiveFormsModule,
-    CardModule,
     ButtonModule,
     ConfirmDialogModule,
     DialogModule,
@@ -75,16 +73,7 @@ import {
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
   template: `
-    <p-card class="card-rpg card-rpg--accented">
 
-      @if (hasGame()) {
-        <div class="flex align-items-center gap-2 mb-3 p-2 border-round surface-100">
-          <i class="pi pi-book text-primary text-sm"></i>
-          <span class="text-sm font-semibold text-primary">
-            Configurando: {{ currentGameName() }}
-          </span>
-        </div>
-      }
 
       @if (!hasGame()) {
         <p-message severity="warn" styleClass="mb-3 w-full">
@@ -127,7 +116,6 @@ import {
         </ng-template>
       </app-base-config-table>
 
-    </p-card>
 
     <!-- DIALOG -->
     <p-dialog
@@ -241,7 +229,7 @@ import {
       </form>
 
       <ng-template #footer>
-        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
+        <app-rodape-dialogo item="bônus" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
           (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>

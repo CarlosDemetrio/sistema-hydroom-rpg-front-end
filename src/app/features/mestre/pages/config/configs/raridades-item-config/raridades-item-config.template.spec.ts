@@ -51,7 +51,7 @@ describe('RaridadesItemConfigComponent — tela', () => {
     const { container } = await comJogo();
     const tabela = container.querySelector('app-base-config-table') as unknown as { ajuda: string };
 
-    expect(screen.getByText(/Configurando: Campanha/)).toBeTruthy();
+    expect(screen.queryByText(/Configurando/)).toBeNull();
     expect(screen.queryByText('Nenhum jogo selecionado')).toBeNull();
     expect(tabela.ajuda).toBe('config.raridade.tela');
   });

@@ -146,7 +146,7 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
             <section class="cartao" aria-labelledby="sessao-essencia">
               <ng-container *ngTemplateOutlet="cabecalho; context: {
                 recurso: 'essencia', titulo: 'Essência', atual: e.essenciaAtual, total: e.essenciaTotal,
-                outro: !somenteLeitura()
+                outro: !somenteLeitura() && !celular()
               }" />
               <p-progressbar [value]="essenciaPercent()" [showValue]="false" styleClass="barra-essencia"
                 [attr.aria-label]="'Essência: ' + e.essenciaAtual + ' de ' + e.essenciaTotal" />
@@ -161,7 +161,7 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
                 <ng-container *ngTemplateOutlet="acoesDeEstado; context: { curto: false }" />
               </div>
               @if (isMestre() && !somenteLeitura()) {
-                <button pButton type="button" class="alvo align-self-start" severity="warn" [outlined]="true"
+                <button pButton type="button" class="alvo align-self-start" severity="secondary" [outlined]="true"
                   [disabled]="!!motivoRestaurar()" (click)="pedirRestauracao()">
                   Restaurar tudo
                 </button>
@@ -426,8 +426,8 @@ const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrev
     .passo { font-size: 1.25rem; font-weight: 700; }
     .mais-um { margin-left: 0.25rem; }
 
-    :host ::ng-deep .barra-vida .p-progressbar-value { background: var(--p-green-500); }
-    :host ::ng-deep .barra-essencia .p-progressbar-value { background: var(--p-blue-400); }
+    :host ::ng-deep .barra-vida .p-progressbar-value { background: var(--app-vida); }
+    :host ::ng-deep .barra-essencia .p-progressbar-value { background: var(--app-essencia); }
     :host ::ng-deep .barra-vida, :host ::ng-deep .barra-essencia { height: 0.75rem; }
     ::ng-deep input.campo { font-size: 16px; min-height: 44px; }
 
@@ -593,7 +593,7 @@ export class FichaSessaoTabComponent {
     ];
     if (this.isMestre()) {
       acoes.push({
-        id: 'restaurar', rotulo: 'Restaurar tudo', icone: 'pi pi-refresh', perigo: true,
+        id: 'restaurar', rotulo: 'Restaurar tudo', icone: 'pi pi-refresh',
         desabilitada: this.motivoRestaurar(), executar: () => this.pedirRestauracao(),
       });
     }
