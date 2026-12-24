@@ -16,7 +16,7 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
-import { of } from 'rxjs';
+import { of, throwError as rxjsThrowError } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
@@ -75,6 +75,10 @@ function criarBonusServiceMock(bonus: BonusConfig[] = [bbaMock, bbmMock], temJog
 function criarConfigApiMock() {
   return {
     reordenarBonus: vi.fn().mockReturnValue(of(undefined)),
+    // siglas do jogo para o editor de fórmulas
+    listAtributos:  vi.fn().mockReturnValue(of(
+      ['FOR', 'AGI', 'INT', 'SAB', 'DES', 'CON', 'VIG'].map((abreviacao, i) => ({ id: i + 1, nome: abreviacao, abreviacao })),
+    )),
     listBonus:      vi.fn().mockReturnValue(of([bbaMock, bbmMock])),
     // BUG-008 FIX: save() chama configApi diretamente com SKIP_ERROR_INTERCEPTOR
     createBonus:    vi.fn().mockReturnValue(of(bbaMock)),
@@ -271,7 +275,6 @@ describe('BonusConfigComponent', () => {
     });
 
     it('NÃO deve exibir toast de erro se o componente for destruído antes da resposta HTTP', async () => {
-      const { throwError: rxjsThrowError } = await import('rxjs');
       const { fixture, configApiMock, toastServiceMock } = await renderBonus();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
@@ -381,7 +384,6 @@ describe('BonusConfigComponent', () => {
     });
 
     it('deve exibir toast de erro contextual ao receber 400 do backend', async () => {
-      const { throwError: rxjsThrowError } = await import('rxjs');
       const { fixture, configApiMock, toastServiceMock } = await renderBonus();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
