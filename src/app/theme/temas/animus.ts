@@ -44,6 +44,7 @@ export const ANIMUS_PRESET = criarPreset({
   claro: {
     surface: {0: '#FFFFFF', 50: '#F8F5F9', 100: '#ECE6EF', 200: '#D8CEDD', 300: '#BAABC2', 400: '#8E7C98', 500: '#65546F', 600: '#4F4058', 700: '#3A2D43', 800: '#2A1F32', 900: '#1E1525', 950: '#140D19'},
     primary: { color: '{primary.400}', contrastColor: '{primary.950}', hoverColor: '{primary.500}', activeColor: '{primary.500}' },
+    marca: '{primary.700}',
     perigo: '#B3261E', borda: '#8E7C98', bordaAoPassar: '{surface.500}', icone: '#65546F',
   },
   escuro: {

@@ -363,7 +363,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
               [disabled]="loading()" (onClick)="save(true)" />
           }
           <p-button [label]="editMode() ? 'Salvar alterações' : 'Criar Classe'" icon="pi pi-check"
-            styleClass="w-full" (onClick)="save()" />
+            styleClass="w-full" [loading]="loading()" (onClick)="save()" />
         </div>
       </ng-template>
     </p-dialog>
@@ -653,6 +653,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   }
 
   override save(criarOutro = false): void {
+    if (this.loading()) return;
     if (this.form.invalid) {
       super.save();
       return;

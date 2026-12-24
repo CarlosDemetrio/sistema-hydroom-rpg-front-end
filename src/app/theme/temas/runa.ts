@@ -54,6 +54,7 @@ export const RUNA_PRESET = criarPreset({
   claro: {
     surface: {0: '#FFFFFF', 50: '#F5F6F2', 100: '#E9EBE4', 200: '#D3D6CB', 300: '#B3B7A9', 400: '#868B7C', 500: '#5C6153', 600: '#464A3F', 700: '#33372E', 800: '#25281F', 900: '#1A1C16', 950: '#11130F'},
     primary: { color: '{primary.400}', contrastColor: '{primary.950}', hoverColor: '{primary.500}', activeColor: '{primary.500}' },
+    marca: '{primary.700}',
     perigo: '#A8321F', borda: '#5C6153', bordaAoPassar: '{surface.600}', icone: '#5C6153',
   },
   escuro: {

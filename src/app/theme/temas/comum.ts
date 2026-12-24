@@ -20,6 +20,11 @@ interface Esquema {
   bordaAoPassar: string;
   /** Lupa e outros ícones de campo, quando o tom do Aura não se lê. */
   icone?: string;
+  /**
+   * Cor do foco e do controle marcado, quando a cor da ação é clara demais para se ver
+   * sobre o cartão (3:1). Sem isto, é a própria cor da ação.
+   */
+  marca?: string;
 }
 
 const cheio = (cor: string) => {
@@ -49,12 +54,22 @@ const TOAST_INFO = { color: '{text.color}', borderColor: '{content.border.color}
 /** Trilho da chave desligada, com as mesmas cores da borda de campo. */
 const chave = (background: string, hoverBackground: string) => ({ background, hoverBackground });
 
+const ligada = (cor: string) => ({ checkedBackground: cor, checkedHoverBackground: cor });
+
+/** Token nosso, por modo: o tipo do PrimeNG só conhece os dele. */
+const foco = (color: string): object => ({ foco: { color } });
+
 const RODA = { colorOne: '{primary.color}', colorTwo: '{primary.color}', colorThree: '{primary.color}', colorFour: '{primary.color}' };
 
 const perigoCheio = (cor: string) => ({ background: cor, borderColor: cor, hoverBackground: cor, hoverBorderColor: cor });
 
 const campo = ({ borda, bordaAoPassar, icone }: Esquema) => ({
   borderColor: borda, hoverBorderColor: bordaAoPassar, ...(icone ? { iconColor: icone } : {}),
+});
+
+/** Chave, caixa e opção marcadas na cor de marca, com o sinal em branco. */
+const marcado = (cor: string) => ({
+  checkedBackground: cor, checkedBorderColor: cor, checkedHoverBackground: cor, checkedHoverBorderColor: cor,
 });
 
 const passoAtivo = {
@@ -67,36 +82,52 @@ export function criarPreset({ primitive, primary, claro, escuro, css }: CoresDoT
     light: porSentido([claro.surface[200], claro.surface[800]], ['#F7E0A8', '#5E3B00'], ['#BFE3CD', '#0F4030'], ['#F8D7DD', '#8E1530']),
     dark: porSentido([escuro.surface[700], escuro.surface[50]], ['#4A370B', '#F6D27A'], ['#1B5A41', '#C4F0D8'], ['#5A1B29', '#FFC2CB']),
   };
+  const acao = '{primary.color}';
+  const comMarca = claro.marca ? {
+    checkbox: { colorScheme: { light: { root: marcado(claro.marca), icon: { checkedColor: '{surface.0}', checkedHoverColor: '{surface.0}' } } } },
+    radiobutton: { colorScheme: { light: { root: marcado(claro.marca), icon: { checkedColor: '{surface.0}', checkedHoverColor: '{surface.0}' } } } },
+  } : {};
   return definePreset(Aura, {
     ...(primitive ? { primitive } : {}),
     semantic: {
       primary,
+      focusRing: { color: '{foco.color}' },
       colorScheme: {
-        light: { surface: claro.surface, primary: claro.primary, formField: campo(claro) },
-        dark: { surface: escuro.surface, primary: escuro.primary, formField: campo(escuro) },
+        light: {
+          surface: claro.surface, primary: claro.primary, ...foco(claro.marca ?? acao),
+          formField: { ...campo(claro), ...(claro.marca ? { focusBorderColor: claro.marca } : {}) },
+        },
+        dark: { surface: escuro.surface, primary: escuro.primary, ...foco(acao), formField: campo(escuro) },
       },
     },
     components: {
+      ...comMarca,
       toast: { colorScheme: {
-        light: { info: TOAST_INFO, warn: { color: '#5E3B00' }, error: { color: '{red.800}' } },
+        light: { info: TOAST_INFO, success: { color: '{green.800}' }, warn: { color: '#5E3B00' }, error: { color: '{red.800}' } },
         dark: { info: TOAST_INFO, error: { color: '{red.300}' } },
       } },
       toggleswitch: { colorScheme: {
-        light: { root: chave(claro.borda, claro.bordaAoPassar) },
-        dark: { root: chave(escuro.borda, escuro.bordaAoPassar), handle: { background: '{surface.950}', hoverBackground: '{surface.950}' } },
+        light: { root: { ...chave(claro.borda, claro.bordaAoPassar), ...ligada(claro.marca ?? acao) } },
+        dark: { root: { ...chave(escuro.borda, escuro.bordaAoPassar), ...ligada(acao) }, handle: { background: '{surface.950}', hoverBackground: '{surface.950}' } },
       } },
       // a roda não pisca vermelho e azul: é uma cor só, a da ação
       progressspinner: { colorScheme: { light: { root: RODA }, dark: { root: RODA } } },
       badge: { root: { fontSize: '.875rem' }, colorScheme: etiquetas },
       tag: { colorScheme: etiquetas },
-      steps: { colorScheme: { light: { itemLabel: { activeColor: '{primary.700}' } }, dark: { itemLabel: { activeColor: '{primary.400}' } } } },
+      steps: { colorScheme: {
+        light: { itemLabel: { activeColor: '{primary.700}' }, ...(claro.marca ? { itemNumber: { activeColor: claro.marca } } : {}) },
+        dark: { itemLabel: { activeColor: '{primary.400}' }, itemNumber: { activeColor: acao } },
+      } },
       message: { colorScheme: {
         light: { info: { background: claro.surface[100], borderColor: claro.surface[200], color: claro.surface[800] }, warn: { color: '{yellow.800}' }, error: { color: '{red.700}' } },
         dark: { info: { background: escuro.surface[800], borderColor: escuro.surface[700], color: escuro.surface[50] }, error: { color: '{red.300}' } },
       } },
       button: { colorScheme: {
         light: {
-          root: { success: cheio('green'), info: cheio('sky'), warn: cheio('orange'), danger: perigoCheio(claro.perigo) },
+          root: {
+            success: cheio('green'), info: cheio('sky'), warn: cheio('orange'), danger: perigoCheio(claro.perigo),
+            ...(claro.marca ? { primary: { focusRing: { color: claro.marca } } } : {}),
+          },
           text: { primary: { color: '{primary.700}' }, danger: { color: claro.perigo } },
           outlined: { primary: { color: '{primary.700}' }, danger: { color: claro.perigo, borderColor: claro.perigo } },
           link: { color: '{primary.700}' },

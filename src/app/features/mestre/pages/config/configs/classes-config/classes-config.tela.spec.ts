@@ -467,4 +467,18 @@ describe('mínimo do nome, igual ao do servidor', () => {
     nome.setValue('Z');
     expect(nome.valid).toBe(false);
   });
+
+  it('dois toques em "Criar Classe" antes da resposta mandam um pedido só', async () => {
+    const { comp, service, atualizar } = await montar();
+    service.createItem.mockReturnValue(new Subject());
+    comp.openDrawer();
+    await atualizar();
+    comp.form.patchValue({ nome: 'Novo' });
+
+    comp.save();
+    comp.save();
+
+    expect(service.createItem).toHaveBeenCalledTimes(1);
+    expect(comp.loading()).toBe(true);
+  });
 });

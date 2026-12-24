@@ -68,7 +68,7 @@ let fecharAberta: (() => void) | null = null;
     }
 
     .ajuda-gatilho:focus-visible {
-      outline: 2px solid var(--ajuda-foco, var(--p-primary-color));
+      outline: 2px solid var(--ajuda-foco, var(--p-focus-ring-color));
     }
 
     /* O conteúdo vai para o body: precisa de ::ng-deep */

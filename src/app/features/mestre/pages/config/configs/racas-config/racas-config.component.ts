@@ -363,7 +363,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
               [disabled]="loading()" (onClick)="save(true)" />
           }
           <p-button [label]="editMode() ? 'Salvar alterações' : 'Criar Raça'" icon="pi pi-check"
-            styleClass="w-full" (onClick)="save()" />
+            styleClass="w-full" [loading]="loading()" (onClick)="save()" />
         </div>
       </ng-template>
     </p-dialog>
@@ -633,6 +633,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
   }
 
   override save(criarOutro = false): void {
+    if (this.loading()) return;
     if (this.form.invalid) {
       super.save();
       return;
