@@ -167,12 +167,12 @@ export const routes: Routes = [
             children: [
               {
                 path: 'jogos/:id',
-                data: { semJogo: true },
+                data: { jogoDoEndereco: true },
                 loadComponent: () => import('./features/mestre/pages/jogo-detail/jogo-detail.component').then(m => m.JogoDetailComponent)
               },
               {
                 path: 'jogos/:id/edit',
-                data: { semJogo: true },
+                data: { jogoDoEndereco: true },
                 loadComponent: () => import('./features/mestre/pages/jogo-form/jogo-form.component').then(m => m.JogoFormComponent)
               },
               {

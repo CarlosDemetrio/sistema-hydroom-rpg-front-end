@@ -39,7 +39,7 @@ describe('currentGameGuard', () => {
     TestBed.resetTestingModule();
   });
 
-  async function executar(u: UserInfo, jogos: JogoResumo[], salvo?: number, erro?: unknown, recarregado = u, rota: object = { data: {} }) {
+  async function executar(u: UserInfo, jogos: JogoResumo[], salvo?: number, erro?: unknown, recarregado = u, rota: object = { data: {}, params: {} }) {
     user.set(u);
     if (salvo) localStorage.setItem('currentGameId', String(salvo));
     getUserInfo = vi.fn(() => {
@@ -99,6 +99,35 @@ describe('currentGameGuard', () => {
 
     expect(await executar(u, [jogo(2)], 99, undefined, u, rota)).toBe('/unauthorized');
     expect(TestBed.inject(CurrentGameService).currentGameId()).toBe(2);
+  });
+
+  describe('tela com o jogo no endereço', () => {
+    const rota = (id: number) => ({ data: {}, firstChild: { data: { jogoDoEndereco: true }, params: { id: String(id) } } });
+    const mestreEm = (jogoId: number): UserInfo => ({
+      ...usuario('JOGADOR'),
+      jogos: [
+        { jogoId, jogoNome: `Jogo ${jogoId}`, roles: ['MESTRE', 'JOGADOR'], statusParticipacao: 'APROVADO' },
+        { jogoId: 2, jogoNome: 'Jogo 2', roles: ['JOGADOR'], statusParticipacao: 'APROVADO' },
+      ],
+    });
+
+    it('jogo ativo passa a ser o atual', async () => {
+      const u = mestreEm(1);
+      expect(await executar(u, [jogo(1), jogo(2)], 2, undefined, u, rota(1))).toBe(true);
+      expect(TestBed.inject(CurrentGameService).currentGameId()).toBe(1);
+    });
+
+    it('jogo inativo abre, sem virar o atual', async () => {
+      const u = mestreEm(1);
+      expect(await executar(u, [{ ...jogo(1), ativo: false }, jogo(2)], 2, undefined, u, rota(1))).toBe(true);
+      expect(TestBed.inject(CurrentGameService).currentGameId()).toBe(2);
+    });
+
+    it('administrador abre jogo de que não participa, sem trocar o atual', async () => {
+      const u: UserInfo = { ...usuario('JOGADOR', [2, 'APROVADO']), tipoUsuario: 'ADMIN' };
+      expect(await executar(u, [jogo(2)], 2, undefined, u, rota(1))).toBe(true);
+      expect(TestBed.inject(CurrentGameService).currentGameId()).toBe(2);
+    });
   });
 
   it('tela com `semJogo` abre sem jogo atual', async () => {

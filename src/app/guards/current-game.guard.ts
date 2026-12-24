@@ -26,16 +26,30 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
   const jogoBusinessService = inject(JogoBusinessService);
   const router = inject(Router);
   const injector = inject(EnvironmentInjector);
-  const { data } = tela(route);
+  const { data, params } = tela(route);
+  /** Jogo do endereço, nas telas com `data.jogoDoEndereco`; `null` nas outras. */
+  const jogoDoEndereco = data['jogoDoEndereco'] ? Number(params['id']) : null;
+  const dispensaJogo = jogoDoEndereco !== null || data['semJogo'];
 
   const listaDeJogos = () =>
     router.createUrlTree([contextService.ehJogadorAtivo() ? '/jogador/jogos' : '/mestre/jogos']);
 
-  const conferirPapel = () => runInInjectionContext(injector, () => roleGuard(route, state)) as GuardResult;
+  const conferirPapel = () => {
+    // Vale o papel no jogo do endereço, que passa a ser o atual. Jogo inativo só abre.
+    const opcao = contextService.contextOptions().find(o => o.jogoId === jogoDoEndereco && o.type === 'MESTRE');
+    if (opcao) {
+      if (currentGameService.availableGames().some(j => j.id === jogoDoEndereco)) contextService.selecionar(opcao);
+      return true;
+    }
+    if (jogoDoEndereco !== null && authService.currentUser()?.tipoUsuario !== 'ADMIN') {
+      return router.createUrlTree(['/unauthorized']);
+    }
+    return runInInjectionContext(injector, () => roleGuard(route, state)) as GuardResult;
+  };
 
   // Quem acabou de ser aprovado escolhe um jogo que ainda não consta entre os aprovados
   // da sessão: recarrega o usuário antes de concluir que o jogo não vale.
-  const desejado = currentGameService.currentGameId();
+  const desejado = jogoDoEndereco ?? currentGameService.currentGameId();
   const participacoes = authService.currentUser()?.jogos ?? [];
   const aprovado = participacoes.some(j => j.jogoId === desejado && j.statusParticipacao === 'APROVADO');
   const usuarioEmDia = desejado === null || aprovado
@@ -46,12 +60,12 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
     switchMap(() => jogoBusinessService.loadJogos()),
     map(() => {
       currentGameService.reconcileSelection();
-      return currentGameService.hasCurrentGame() || data['semJogo'] ? conferirPapel() : listaDeJogos();
+      return currentGameService.hasCurrentGame() || dispensaJogo ? conferirPapel() : listaDeJogos();
     }),
     // O aviso do erro já saiu pelo interceptor, que também leva ao login no 401.
     catchError((erro: HttpErrorResponse) => {
       if (erro.status === 401) return of(false);
-      return of(data['semJogo'] ? conferirPapel() : listaDeJogos());
+      return of(dispensaJogo ? conferirPapel() : listaDeJogos());
     })
   );
 };
