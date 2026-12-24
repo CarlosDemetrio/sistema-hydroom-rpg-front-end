@@ -1093,8 +1093,18 @@ export class FichaWizardComponent implements OnInit {
     const resposta = this.respostaDaSaida;
     this.respostaDaSaida = null;
     if (sair) this.liberado = true;
-    if (resposta) resposta(sair);
-    else if (sair) this.irParaLista();
+    if (resposta) {
+      resposta(sair);
+      // Cancelada a saída, o roteador reescreve o endereço sem o passo
+      if (!sair) setTimeout(() => this.devolverEndereco());
+    } else if (sair) {
+      this.irParaLista();
+    }
+  }
+
+  private devolverEndereco(): void {
+    const passo = this.passo();
+    this.location.replaceState(this.endereco(passo), '', { passoCriacao: passo });
   }
 
   private perguntar(motivo: string): void {
