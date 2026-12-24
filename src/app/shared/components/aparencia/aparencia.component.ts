@@ -24,7 +24,7 @@ import { TEMAS } from '../../../theme/temas';
       (visibleChange)="$event || fechar.emit()"
       [position]="celular ? 'bottom' : 'right'"
       header="Aparência"
-      [style]="celular ? { height: 'auto', maxHeight: '88vh' } : { width: '28rem' }"
+      [style]="celular ? { height: 'auto', maxHeight: '88vh' } : { width: 'min(28rem, 100vw)' }"
     >
       <div class="flex flex-column gap-3">
         <p-selectbutton

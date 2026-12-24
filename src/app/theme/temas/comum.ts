@@ -83,9 +83,11 @@ export function criarPreset({ primitive, primary, claro, escuro, css }: CoresDoT
     dark: porSentido([escuro.surface[700], escuro.surface[50]], ['#4A370B', '#F6D27A'], ['#1B5A41', '#C4F0D8'], ['#5A1B29', '#FFC2CB']),
   };
   const acao = '{primary.color}';
+  // a marca escura é só do claro: no escuro, caixa e opção seguem a cor da ação, como no Aura
+  const noEscuro = { root: marcado(acao), icon: { checkedColor: '{primary.contrast.color}', checkedHoverColor: '{primary.contrast.color}' } };
   const comMarca = claro.marca ? {
-    checkbox: { colorScheme: { light: { root: marcado(claro.marca), icon: { checkedColor: '{surface.0}', checkedHoverColor: '{surface.0}' } } } },
-    radiobutton: { colorScheme: { light: { root: marcado(claro.marca), icon: { checkedColor: '{surface.0}', checkedHoverColor: '{surface.0}' } } } },
+    checkbox: { colorScheme: { light: { root: marcado(claro.marca), icon: { checkedColor: '{surface.0}', checkedHoverColor: '{surface.0}' } }, dark: noEscuro } },
+    radiobutton: { colorScheme: { light: { root: marcado(claro.marca), icon: { checkedColor: '{surface.0}', checkedHoverColor: '{surface.0}' } }, dark: noEscuro } },
   } : {};
   return definePreset(Aura, {
     ...(primitive ? { primitive } : {}),
