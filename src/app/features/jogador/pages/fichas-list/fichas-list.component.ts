@@ -78,7 +78,7 @@ const MINIMO_PARA_BUSCA = 6;
       @if (!hasGame()) {
         <div class="flex flex-column align-items-center text-center gap-3 py-5">
           <p class="m-0">Escolha um jogo para ver suas fichas.</p>
-          <p-button label="Ver jogos" styleClass="min-h-3rem" (onClick)="verJogos()" />
+          <p-button label="Ver jogos" [style]="toque" (onClick)="verJogos()" />
         </div>
       } @else if (fichasDoJogo().length === 0 && carregando()) {
         <div class="flex flex-column gap-3" aria-busy="true">
@@ -89,12 +89,12 @@ const MINIMO_PARA_BUSCA = 6;
       } @else if (fichasDoJogo().length === 0 && erro()) {
         <div class="flex flex-column align-items-center text-center gap-3 py-5">
           <p class="m-0">Não foi possível carregar as fichas.</p>
-          <p-button label="Tentar novamente" icon="pi pi-refresh" styleClass="min-h-3rem" (onClick)="recarregar()" />
+          <p-button label="Tentar novamente" icon="pi pi-refresh" [style]="toque" (onClick)="recarregar()" />
         </div>
       } @else if (fichasDoJogo().length === 0) {
         <div class="flex flex-column align-items-center text-center gap-3 py-5">
           <p class="m-0">Crie seu primeiro personagem. Leva poucos minutos.</p>
-          <p-button label="Criar personagem" icon="pi pi-plus" styleClass="min-h-3rem" (onClick)="criarFicha()" />
+          <p-button label="Criar personagem" icon="pi pi-plus" [style]="toque" (onClick)="criarFicha()" />
         </div>
       } @else {
         @if (fichasDoJogo().length > minimoParaBusca) {
@@ -112,7 +112,7 @@ const MINIMO_PARA_BUSCA = 6;
         @if (fichasFiltradas().length === 0) {
           <div class="flex flex-column align-items-start gap-2 py-3">
             <p class="m-0">Nenhuma ficha com esse nome.</p>
-            <p-button label="Limpar busca" [text]="true" styleClass="min-h-3rem" (onClick)="searchTerm.set('')" />
+            <p-button label="Limpar busca" [text]="true" [style]="toque" (onClick)="searchTerm.set('')" />
           </div>
         }
 
@@ -178,7 +178,7 @@ const MINIMO_PARA_BUSCA = 6;
                     <p-button
                       label="Continuar"
                       class="block"
-                      styleClass="min-h-3rem"
+                      [style]="toque"
                       [fluid]="true"
                       (onClick)="retomar(ficha)"
                     />
@@ -193,7 +193,7 @@ const MINIMO_PARA_BUSCA = 6;
       @if (hasGame() && fichasDoJogo().length > 0) {
         <div class="rodape sticky bottom-0 flex justify-content-end py-2">
           <div class="w-full sm:w-auto">
-            <p-button label="Nova ficha" icon="pi pi-plus" styleClass="min-h-3rem" [fluid]="true" (onClick)="criarFicha()" />
+            <p-button label="Nova ficha" icon="pi pi-plus" [style]="toque" [fluid]="true" (onClick)="criarFicha()" />
           </div>
         </div>
       }
@@ -203,6 +203,8 @@ const MINIMO_PARA_BUSCA = 6;
   `,
 })
 export class FichasListComponent {
+  /** Alvo de toque de 44 px */
+  protected readonly toque = { 'min-height': '2.75rem' };
   private fichaService = inject(FichaBusinessService);
   private currentGameService = inject(CurrentGameService);
   private authService = inject(AuthService);

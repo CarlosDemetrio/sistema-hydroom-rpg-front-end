@@ -97,7 +97,7 @@ const MINIMO_PARA_BUSCA = 8;
       } @else if (erro()) {
         <div class="flex flex-column align-items-center text-center gap-3 py-5">
           <p class="m-0">Não foi possível carregar os jogos.</p>
-          <p-button label="Tentar novamente" icon="pi pi-refresh" styleClass="min-h-3rem" (onClick)="carregar()" />
+          <p-button label="Tentar novamente" icon="pi pi-refresh" [style]="toque" (onClick)="carregar()" />
         </div>
       } @else {
         <div class="grid">
@@ -135,7 +135,7 @@ const MINIMO_PARA_BUSCA = 8;
                         label="Gerenciar"
                         icon="pi pi-cog"
                         class="block"
-                        styleClass="min-h-3rem"
+                        [style]="toque"
                         [outlined]="true"
                         [fluid]="true"
                         (onClick)="irParaJogo(jogo)"
@@ -146,7 +146,7 @@ const MINIMO_PARA_BUSCA = 8;
                       <span class="apoio">Não deu para ver sua situação.</span>
                       <p-button
                         label="Tentar de novo"
-                        styleClass="min-h-3rem"
+                        [style]="toque"
                         class="block"
                         [outlined]="true"
                         [fluid]="true"
@@ -165,7 +165,7 @@ const MINIMO_PARA_BUSCA = 8;
                               label="Entrar"
                               icon="pi pi-play"
                               class="block"
-                              styleClass="min-h-3rem"
+                              [style]="toque"
                               [fluid]="true"
                               (onClick)="selecionarJogo(jogo)"
                             />
@@ -195,7 +195,7 @@ const MINIMO_PARA_BUSCA = 8;
                               [label]="statusDe(jogo.id) === 'REJEITADO' ? 'Pedir de novo' : 'Pedir para entrar'"
                               icon="pi pi-send"
                               class="block"
-                              styleClass="min-h-3rem"
+                              [style]="toque"
                               [fluid]="true"
                               [loading]="solicitando() === jogo.id"
                               [disabled]="!online()"
@@ -217,7 +217,7 @@ const MINIMO_PARA_BUSCA = 8;
             @if (erroAbertos()) {
               <div class="flex flex-column align-items-start gap-2 py-3">
                 <span>Não foi possível carregar os jogos abertos.</span>
-                <p-button label="Tentar novamente" styleClass="min-h-3rem" [outlined]="true" (onClick)="carregar()" />
+                <p-button label="Tentar novamente" [style]="toque" [outlined]="true" (onClick)="carregar()" />
               </div>
             } @else {
               @if (abertos().length > minimoParaBusca) {
@@ -256,7 +256,7 @@ const MINIMO_PARA_BUSCA = 8;
                           label="Pedir para entrar"
                           icon="pi pi-send"
                           class="block"
-                          styleClass="min-h-3rem"
+                          [style]="toque"
                           [fluid]="true"
                           [loading]="solicitando() === jogo.id"
                           [disabled]="!online()"
@@ -279,7 +279,7 @@ const MINIMO_PARA_BUSCA = 8;
         <p-button
           label="Cancelar pedido"
           class="block"
-          styleClass="min-h-3rem"
+          [style]="toque"
           severity="secondary"
           [outlined]="true"
           [fluid]="true"
@@ -293,6 +293,8 @@ const MINIMO_PARA_BUSCA = 8;
   `,
 })
 export class JogosDisponiveisComponent implements OnInit {
+  /** Alvo de toque de 44 px */
+  protected readonly toque = { 'min-height': '2.75rem' };
   private jogosApi = inject(JogosApiService);
   private publicosApi = inject(JogosPublicosService);
   private participanteService = inject(ParticipanteBusinessService);

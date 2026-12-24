@@ -52,7 +52,7 @@ import { AjudaComponent } from '../../../../shared/ajuda';
       @if (!currentGameId()) {
         <div class="flex flex-column align-items-center text-center gap-3 py-5">
           <p class="m-0">Escolha um jogo para ver as habilidades.</p>
-          <p-button label="Ver jogos" styleClass="min-h-3rem" (onClick)="verJogos()" />
+          <p-button label="Ver jogos" [style]="toque" (onClick)="verJogos()" />
         </div>
       } @else if (loading()) {
         <div class="flex flex-column gap-3" aria-busy="true">
@@ -63,7 +63,7 @@ import { AjudaComponent } from '../../../../shared/ajuda';
       } @else if (erro()) {
         <div class="flex flex-column align-items-center text-center gap-3 py-5">
           <p class="m-0">Não foi possível carregar as habilidades.</p>
-          <p-button label="Tentar novamente" icon="pi pi-refresh" styleClass="min-h-3rem" (onClick)="recarregar()" />
+          <p-button label="Tentar novamente" icon="pi pi-refresh" [style]="toque" (onClick)="recarregar()" />
         </div>
       } @else {
         <ul class="list-none p-0 m-0" style="max-width: 48rem">
@@ -86,6 +86,8 @@ import { AjudaComponent } from '../../../../shared/ajuda';
   `,
 })
 export class JogadorHabilidadesComponent {
+  /** Alvo de toque de 44 px */
+  protected readonly toque = { 'min-height': '2.75rem' };
   private readonly configApi = inject(ConfigApiService);
   private readonly currentGameService = inject(CurrentGameService);
   private readonly router = inject(Router);
