@@ -19,7 +19,7 @@
 
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { Subject } from 'rxjs';
+import { NEVER, Subject, of, throwError } from 'rxjs';
 import { FichaEquipamentosStore, toViewModel } from './ficha-equipamentos.store';
 import { FichaItemService } from '@core/services/api/ficha-item.service';
 import {
@@ -87,6 +87,8 @@ describe('FichaEquipamentosStore', () => {
       adicionarCustomizado: vi.fn(),
       alterarDurabilidade: vi.fn(),
     };
+    // Toda gravação relê o inventário; aqui a releitura não responde.
+    mockService.listarInventario.mockReturnValue(NEVER);
 
     TestBed.configureTestingModule({
       providers: [
@@ -292,6 +294,92 @@ describe('FichaEquipamentosStore', () => {
 
     const vm = store.inventarioViewModel()[0];
     expect(vm.estaQuebrado).toBe(true);
+  });
+
+  // --- Releitura depois de gravar (J48) ---
+  describe('depois de gravar', () => {
+    const relido: FichaInventarioResponse = {
+      equipados: [makeItem({ id: 1, equipado: true })],
+      inventario: [],
+      pesoTotal: 2,
+      capacidadeCarga: 30,
+      sobrecarregado: true,
+    };
+
+    it('equipar relê peso, capacidade e sobrecarga sem esconder a lista, e avisa o sucesso', () => {
+      mockService.equipar.mockReturnValue(of(makeItem({ id: 1, equipado: true })));
+      mockService.listarInventario.mockReturnValue(of(relido));
+      const onSuccess = vi.fn();
+
+      store.equipar(10, 1, onSuccess);
+
+      expect(store.pesoTotal()).toBe(2);
+      expect(store.capacidadeCarga()).toBe(30);
+      expect(store.sobrecarregado()).toBe(true);
+      expect(store.loading()).toBe(false);
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+      expect(store.ocupados()).toEqual([]);
+    });
+
+    it('não repete o pedido enquanto o item está ocupado', () => {
+      mockService.equipar.mockReturnValue(NEVER);
+      store.equipar(10, 1);
+      store.equipar(10, 1);
+      expect(mockService.equipar).toHaveBeenCalledTimes(1);
+      expect(store.ocupados()).toEqual([1]);
+    });
+
+    it('falha ao remover não avisa sucesso e libera o item (J49)', () => {
+      mockService.remover.mockReturnValue(throwError(() => new Error('x')));
+      const onSuccess = vi.fn();
+      store.remover(10, 1, onSuccess);
+      expect(onSuccess).not.toHaveBeenCalled();
+      expect(store.ocupados()).toEqual([]);
+    });
+
+    it('falha ao ajustar durabilidade não avisa sucesso (J49)', () => {
+      mockService.alterarDurabilidade.mockReturnValue(throwError(() => new Error('x')));
+      const onSuccess = vi.fn();
+      store.alterarDurabilidade(10, 1, { decremento: 1, restaurar: false }, onSuccess);
+      expect(onSuccess).not.toHaveBeenCalled();
+    });
+
+    it('a releitura atualiza o item aberto no detalhe', () => {
+      store.abrirDetalhe(makeItem({ id: 1, equipado: false }));
+      mockService.equipar.mockReturnValue(of(makeItem({ id: 1, equipado: true })));
+      mockService.listarInventario.mockReturnValue(of(relido));
+      store.equipar(10, 1);
+      expect(store.itemDetalhado()?.equipado).toBe(true);
+    });
+
+    it('releitura atrasada não passa por cima da mais nova', () => {
+      const velha = new Subject<FichaInventarioResponse>();
+      mockService.listarInventario.mockReturnValueOnce(velha).mockReturnValueOnce(of(relido));
+      mockService.equipar.mockReturnValue(of(makeItem({ id: 1, equipado: true })));
+      store.equipar(10, 1);
+      store.equipar(10, 3);
+      velha.next(inventarioMock);
+      expect(store.pesoTotal()).toBe(2);
+    });
+
+    it('falha ao adicionar mantém o diálogo aberto', () => {
+      mockService.adicionar.mockReturnValue(throwError(() => new Error('x')));
+      store.abrirDialogAdicionar();
+      store.adicionar(10, { itemConfigId: 3, quantidade: 1, forcarAdicao: false }, vi.fn());
+      expect(store.dialogAdicionarAberto()).toBe(true);
+      expect(store.salvando()).toBe(false);
+    });
+
+    it('resposta atrasada não fecha o diálogo aberto depois', () => {
+      const resposta = new Subject<FichaItemResponse>();
+      mockService.adicionar.mockReturnValue(resposta);
+      store.abrirDialogAdicionar();
+      store.adicionar(10, { itemConfigId: 3, quantidade: 1, forcarAdicao: false }, vi.fn());
+      store.fecharDialogAdicionar();
+      store.abrirDialogAdicionar();
+      resposta.next(makeItem({ id: 99 }));
+      expect(store.dialogAdicionarAberto()).toBe(true);
+    });
   });
 });
 
