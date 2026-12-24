@@ -305,4 +305,46 @@ describe('LevelUpDialogComponent', () => {
     const saldo = screen.getByText('Pontos para distribuir', { exact: false }).closest('[role="status"]')!;
     expect(getComputedStyle(saldo).position).toBe('sticky');
   });
+
+  it('sem estar devendo, não deixa baixar o que já está gravado', async () => {
+    await montar();
+    expect(botao('Diminuir Atributo 1').disabled).toBe(true);
+  });
+
+  it('depois de salvar, relê os saldos e os valores', async () => {
+    const { clicar, fichasApi } = await montar({ pontos: [3, 2, 0], semTipos: true });
+    await clicar('Aumentar Atributo 1');
+    await clicar('Salvar e avançar');
+    expect(fichasApi.getFichaResumo).toHaveBeenCalledTimes(2);
+    expect(fichasApi.previewFicha).toHaveBeenCalledTimes(2);
+    expect(fichasApi.getAptidoes).toHaveBeenCalledTimes(2);
+  });
+
+  it('"Continuar" no descarte reabre o diálogo com a distribuição', async () => {
+    const { clicar, atualizar, confirmacoes, fechado } = await montar();
+    await clicar('Aumentar Atributo 1');
+    fireEvent.click(fechar()!);
+    await atualizar();
+    confirmacoes[0].reject!();
+    await atualizar();
+    await vi.waitFor(() => expect(screen.getByText('Atributos (2)')).toBeTruthy());
+    expect(botao('Concluir')).toBeTruthy();
+    expect(fechado).not.toHaveBeenCalled();
+  });
+
+  it('comprar no diálogo avisa o pai e atualiza o saldo', async () => {
+    const { fixture, atualizar, salva } = await montar({ pontos: [0, 0, 2] });
+    const passo = fixture.debugElement.query((el) => el.componentInstance instanceof VantagensFalsas);
+    (passo.componentInstance as VantagensFalsas).pontosAtualizados.emit(1);
+    await atualizar();
+    expect(salva).toHaveBeenCalled();
+    expect(screen.getByText('Vantagens (1)')).toBeTruthy();
+  });
+
+  it('NPC passa pelos três passos mesmo sem pontos', async () => {
+    await montar({ npc: true, pontos: [0, 0, 0] });
+    expect(screen.getByText('Atributos')).toBeTruthy();
+    expect(screen.getByText('Aptidões')).toBeTruthy();
+    expect(screen.getByText('Vantagens')).toBeTruthy();
+  });
 });

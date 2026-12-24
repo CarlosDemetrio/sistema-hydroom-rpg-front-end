@@ -297,4 +297,49 @@ describe('FichaVantagensTabComponent', () => {
     await atualizar();
     expect(screen.getByText('passo de vantagens')).toBeTruthy();
   });
+
+  it('depois de subir, relê a lista e mostra o nível novo', async () => {
+    let leituras = 0;
+    const { clicar, confirmacoes, atualizar } = await montar({
+      carga: () => of([minha(1, 'Combate Ofensivo', { nivelAtual: leituras++ === 0 ? 1 : 2 })]),
+    });
+    await clicar(/Combate Ofensivo/);
+    await clicar('Subir para o nível 2 (2 pts)');
+    confirmacoes[0].accept!();
+    await atualizar();
+    expect(screen.getByText('nível 2 de 5')).toBeTruthy();
+  });
+
+  it('confirmar duas vezes com a rede lenta compra um nível só', async () => {
+    const { clicar, confirmacoes, fichasApi, atualizar } = await montar();
+    fichasApi.aumentarNivelVantagem.mockImplementation(() => new Subject<FichaVantagemResponse>());
+    await clicar(/Combate Ofensivo/);
+    await clicar('Subir para o nível 2 (2 pts)');
+    confirmacoes[0].accept!();
+    confirmacoes[0].accept!();
+    await atualizar();
+    expect(fichasApi.aumentarNivelVantagem).toHaveBeenCalledTimes(1);
+  });
+
+  it('recusa do servidor relê e libera o botão', async () => {
+    const { clicar, confirmacoes, fichasApi, alteradas, atualizar } = await montar();
+    fichasApi.aumentarNivelVantagem.mockImplementation(() => throwError(() => new Error('recusa')));
+    await clicar(/Combate Ofensivo/);
+    await clicar('Subir para o nível 2 (2 pts)');
+    confirmacoes[0].accept!();
+    await atualizar();
+    expect(fichasApi.listVantagens).toHaveBeenCalledTimes(2);
+    expect(botao('Subir para o nível 2 (2 pts)').disabled).toBe(false);
+    expect(alteradas).not.toHaveBeenCalled();
+  });
+
+  it('comprar no diálogo avisa o pai e relê', async () => {
+    const { fixture, clicar, fichasApi, alteradas, atualizar } = await montar();
+    await clicar('Comprar vantagem');
+    const passo = fixture.debugElement.query((el) => el.componentInstance instanceof VantagensFalsas);
+    (passo.componentInstance as VantagensFalsas).pontosAtualizados.emit(0);
+    await atualizar();
+    expect(alteradas).toHaveBeenCalled();
+    expect(fichasApi.listVantagens).toHaveBeenCalledTimes(2);
+  });
 });
