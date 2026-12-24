@@ -17,11 +17,6 @@ export default defineConfig({
     maxWorkers: 2,
     // Heap maximo de cada worker. Medido: ate 284 MB por arquivo de spec.
     execArgv: ['--max-old-space-size=1024'],
-    server: {
-      deps: {
-        inline: [/@angular/, /primeng/, /@primeng/, /@testing-library/],
-      },
-    },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],
