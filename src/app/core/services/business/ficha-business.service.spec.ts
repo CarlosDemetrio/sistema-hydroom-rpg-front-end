@@ -8,6 +8,7 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { FichasStore } from '@core/stores/fichas.store';
 import { AuthService, UserInfo } from '@services/auth.service';
 import { ContextService } from '@core/services/context.service';
+import { CurrentGameService } from '@core/services/current-game.service';
 import { Ficha, FichaResumo, FichaCompletaData, FichaVantagemResponse } from '@core/models/ficha.model';
 
 // ============================================================
@@ -139,7 +140,9 @@ describe('FichaBusinessService', () => {
     user: UserInfo | null = null,
     fichasIniciais: Ficha[] = [],
     currentFichaInicial: Ficha | null = null,
-    mestreNoJogo = user?.role === 'MESTRE'
+    mestreNoJogo = user?.role === 'MESTRE',
+    jogoAtual: number = fichaJogadorStub.jogoId,
+    contextos: { key: string; type: string }[] = []
   ) {
     fichasStoreMock = criarFichasStoreMock(fichasIniciais, currentFichaInicial);
     authServiceMock = criarAuthServiceMock(user);
@@ -174,7 +177,8 @@ describe('FichaBusinessService', () => {
         { provide: FichasApiService, useValue: fichasApiMock },
         { provide: FichasStore, useValue: fichasStoreMock },
         { provide: AuthService, useValue: authServiceMock },
-        { provide: ContextService, useValue: { ehMestreAtivo: signal(mestreNoJogo) } },
+        { provide: ContextService, useValue: { ehMestreAtivo: signal(mestreNoJogo), contextOptions: signal(contextos) } },
+        { provide: CurrentGameService, useValue: { currentGameId: signal(jogoAtual) } },
       ],
     });
 
@@ -230,6 +234,37 @@ describe('FichaBusinessService', () => {
   // ============================================================
 
   describe('canEdit', () => {
+    describe('com dois jogos, vale o papel no jogo da ficha', () => {
+      const atual = fichaOutroJogadorStub.jogoId;
+      const deOutroJogo = { ...fichaOutroJogadorStub, jogoId: atual + 1 };
+
+      it('Mestre no jogo atual não edita ficha alheia de um jogo em que é Jogador', () => {
+        configurarTestBed(userMestreStub, [], null, true, atual, [
+          { key: `${atual}-MESTRE`, type: 'MESTRE' },
+          { key: `${atual + 1}-JOGADOR`, type: 'JOGADOR' },
+        ]);
+
+        expect(service.canEdit(fichaOutroJogadorStub)).toBe(true);
+        expect(service.canEdit(deOutroJogo)).toBe(false);
+      });
+
+      it('Jogador no jogo atual edita a ficha de um jogo que ele mestra', () => {
+        configurarTestBed(userJogadorStub, [], null, false, atual, [
+          { key: `${atual}-JOGADOR`, type: 'JOGADOR' },
+          { key: `${atual + 1}-MESTRE`, type: 'MESTRE' },
+        ]);
+
+        expect(service.canEdit(fichaOutroJogadorStub)).toBe(false);
+        expect(service.canEdit(deOutroJogo)).toBe(true);
+      });
+
+      it('o administrador edita a ficha de qualquer outro jogo', () => {
+        configurarTestBed(userJogadorStub, [], null, false, atual, [{ key: 'admin', type: 'ADMIN' }]);
+
+        expect(service.canEdit(deOutroJogo)).toBe(true);
+      });
+    });
+
     it('Mestre no cadastro que é Jogador neste jogo não edita ficha alheia', () => {
       configurarTestBed(userMestreStub, [fichaOutroJogadorStub], null, false);
 
