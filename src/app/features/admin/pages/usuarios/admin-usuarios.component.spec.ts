@@ -611,14 +611,35 @@ describe('AdminUsuariosComponent', () => {
       listarPendentes: vi.fn().mockReturnValue(of({ ...pageStub, content: [pendente], totalElements: 1 })),
     });
 
-    it('separa os pendentes da lista geral', async () => {
+    it('pendente fica também na lista geral: a página bate com o total', async () => {
       const { fixture } = await renderComponente({
         ...comPendente(),
-        listar: vi.fn().mockReturnValue(of({ ...pageStub, content: [pendente, usuarioNormalStub] })),
+        listar: vi.fn().mockReturnValue(of({ ...pageStub, content: [pendente, usuarioNormalStub], totalElements: 2 })),
       });
 
       expect(fixture.componentInstance.pendentes()).toEqual([pendente]);
-      expect(fixture.componentInstance.usuarios()).toEqual([usuarioNormalStub]);
+      expect(fixture.componentInstance.usuarios()).toEqual([pendente, usuarioNormalStub]);
+      expect(fixture.componentInstance.totalRecords()).toBe(fixture.componentInstance.usuarios().length);
+    });
+
+    it('aprovar muda só a linha e a contagem, sem recarregar a lista', async () => {
+      const listar = vi.fn().mockReturnValue(of({ ...pageStub, content: [pendente] }));
+      const { fixture } = await renderComponente({
+        listarPendentes: vi.fn()
+          .mockReturnValueOnce(of({ ...pageStub, content: [pendente], totalElements: 1 }))
+          .mockReturnValue(new Subject()),
+        listar,
+        alterarStatus: vi.fn().mockReturnValue(of({ ...pendente, status: 'ATIVO' })),
+      });
+      const component = fixture.componentInstance;
+
+      component.aprovar(pendente);
+
+      expect(listar).toHaveBeenCalledTimes(1);
+      expect(component.loading()).toBe(false);
+      expect(component.usuarios()[0].status).toBe('ATIVO');
+      expect(component.pendentes()).toEqual([]);
+      expect(component.totalPendentes()).toBe(0);
     });
 
     it('aprovar manda ATIVO sem confirmar e relê a lista e o contador', async () => {

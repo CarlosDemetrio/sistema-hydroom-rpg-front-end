@@ -113,11 +113,6 @@ export class AguardandoComponent implements OnInit {
       if (tocou) this.resposta.set('Ainda não liberada.');
       return;
     }
-    if (usuario.status === 'BANIDO') {
-      this.auth.consumirDestino(usuario.id);
-      this.router.navigate(['/unauthorized'], { replaceUrl: true });
-      return;
-    }
     this.router.navigateByUrl(this.auth.consumirDestino(usuario.id) ?? '/dashboard', { replaceUrl: true });
   }
 

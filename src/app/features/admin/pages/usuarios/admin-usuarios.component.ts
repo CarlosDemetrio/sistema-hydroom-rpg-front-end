@@ -200,10 +200,14 @@ interface TipoUsuarioOption {
                 [value]="usuario.role === 'MESTRE' ? 'Mestre' : 'Jogador'"
                 severity="secondary"
               />
-              <p-tag
-                [value]="usuario.status === 'ATIVO' ? 'Ativo' : 'Banido'"
-                [severity]="usuario.status === 'ATIVO' ? 'success' : 'danger'"
-              />
+              @if (usuario.status === 'PENDENTE') {
+                <p-tag value="Aguardando" severity="warn" />
+              } @else {
+                <p-tag
+                  [value]="usuario.status === 'ATIVO' ? 'Ativo' : 'Banido'"
+                  [severity]="usuario.status === 'ATIVO' ? 'success' : 'danger'"
+                />
+              }
             </div>
             <div class="flex gap-2">
               <p-button
@@ -224,7 +228,7 @@ interface TipoUsuarioOption {
                   [disabled]="isCurrentUser(usuario.id) || enviando().has(usuario.id)"
                   (onClick)="confirmarBanir(usuario)"
                 />
-              } @else {
+              } @else if (usuario.status === 'BANIDO') {
                 <p-button
                   label="Desbanir"
                   icon="pi pi-check-circle"
@@ -241,7 +245,6 @@ interface TipoUsuarioOption {
             }
           </div>
         } @empty {
-          @if (!pendentes().length || tipoFiltro !== 'TODOS') {
           <div class="flex flex-column align-items-center text-center py-6 gap-3 text-color-secondary">
             <i class="pi pi-users text-4xl" aria-hidden="true"></i>
             <span class="text-lg font-semibold">Nenhum usuário encontrado</span>
@@ -249,7 +252,6 @@ interface TipoUsuarioOption {
               <span class="text-sm">Tente outra busca ou outro tipo.</span>
             }
           </div>
-          }
         }
       }
 
@@ -412,8 +414,7 @@ export class AdminUsuariosComponent implements OnInit {
         this.erroCarga.set(true);
         return;
       }
-      // Os pendentes têm a própria seção, no topo
-      this.usuarios.set(page.content.filter(u => u.status !== 'PENDENTE'));
+      this.usuarios.set(page.content);
       this.totalRecords.set(page.totalElements);
     });
 
@@ -562,8 +563,13 @@ export class AdminUsuariosComponent implements OnInit {
           list.map(u => (u.id === updated.id ? updated : u)),
         );
         const acao = feito ?? (status === 'BANIDO' ? 'banido' : 'desbanido');
-        // Saiu da fila de espera: a lista, a fila e o contador mudam juntos
-        if (usuario.status === 'PENDENTE') this.carregarUsuarios();
+        // Saiu da fila de espera: só o que mudou, sem o esqueleto na tela toda
+        if (usuario.status === 'PENDENTE') {
+          this.pendentes.update(list => list.filter(u => u.id !== updated.id));
+          this.totalPendentes.update(total => total - 1);
+          this.consultaPendentes$.next(); // completa o bloco se havia mais de 50
+          this.adminApi.atualizarPendentes();
+        }
         this.messageService.add({
           severity: 'success',
           summary: 'Status atualizado',

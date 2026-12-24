@@ -103,14 +103,18 @@ describe('AguardandoComponent', () => {
     expect(screen.getByRole('status').textContent).toContain('Ainda não liberada');
   });
 
-  it('recusada vai para a tela de acesso negado', async () => {
-    let resposta = pendente;
-    const { navegar } = await abrir(() => of(resposta));
-    resposta = { ...pendente, status: 'BANIDO' };
+  // Recusada ou banida: o servidor encerra a sessão e responde 401
+  it('recusada: "Verificar de novo" recebe 401 e leva ao login', async () => {
+    let recusada = false;
+    const { auth, navegar } = await abrir(() =>
+      recusada ? (throwError(() => new HttpErrorResponse({ status: 401 })) as never) : of(pendente));
+    recusada = true;
 
     fireEvent.click(screen.getByRole('button', { name: 'Verificar de novo' }));
 
-    expect(navegar).toHaveBeenCalledWith(['/unauthorized'], { replaceUrl: true });
+    expect(auth.expirarSessao).toHaveBeenCalled();
+    expect(navegar).toHaveBeenCalledWith(['/login']);
+    expect(auth.consumirDestino).not.toHaveBeenCalled();
   });
 
   it('sessão vencida vai ao login', async () => {
