@@ -2,329 +2,730 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
+  effect,
+  inject,
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { BadgeModule } from 'primeng/badge';
+import { RouterLink } from '@angular/router';
+import { forkJoin, Observable, tap } from 'rxjs';
+import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
-import { DividerModule } from 'primeng/divider';
+import { IconFieldModule } from 'primeng/iconfield';
+import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
-import { ProgressBarModule } from 'primeng/progressbar';
-import { TagModule } from 'primeng/tag';
-import { TooltipModule } from 'primeng/tooltip';
-import { FichaVantagemResponse } from '@models/ficha.model';
-import { VantagemConfig } from '@models/vantagem-config.model';
+import { MessageModule } from 'primeng/message';
+import { RadioButtonModule } from 'primeng/radiobutton';
+import { SkeletonModule } from 'primeng/skeleton';
 
-interface GrupoVantagem {
-  categoria: string;
-  vantagens: FichaVantagemResponse[];
+import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
+import { VantagemConfig } from '@core/models/vantagem-config.model';
+import { ConfigApiService } from '@core/services/api/config-api.service';
+import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { ToastService } from '@services/toast.service';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
+import { GAVETA } from '@shared/gaveta/gaveta';
+import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
+
+interface Linha {
+  id: number;
+  nome: string;
+  config: VantagemConfig | null;
+  situacao: VantagemDisponivel | null;
+  minha: FichaVantagemResponse & { origem?: string | null };
+  insolitus: boolean;
+  exclusiva: string | null;
 }
 
+const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
+const INSOLITUS = 'Insólitus';
+const ORIGENS: Record<string, string> = {
+  JOGADOR: 'Comprada',
+  MESTRE: 'Dada pelo Mestre',
+  SISTEMA: 'Da classe ou raça',
+};
+
+/**
+ * Aba de vantagens da ficha: ler, subir de nível e comprar sem sair dela.
+ * Custo e motivo vêm do servidor; a tela só cruza o custo com o saldo.
+ * O erro de gravação é mostrado pelo interceptor HTTP.
+ */
 @Component({
   selector: 'app-ficha-vantagens-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
-    BadgeModule,
+    RouterLink,
     ButtonModule,
-    CardModule,
+    ConfirmDialogModule,
     DialogModule,
-    DividerModule,
+    IconFieldModule,
+    InputIconModule,
+    GAVETA,
     InputTextModule,
-    ProgressBarModule,
-    TagModule,
-    TooltipModule,
+    MessageModule,
+    RadioButtonModule,
+    SkeletonModule,
+    AjudaComponent,
+    BarraAcoesComponent,
+    EmptyStateComponent,
+    StepVantagensComponent,
   ],
+  providers: [ConfirmationService],
+  styles: `
+    :host {
+      display: block;
+    }
+
+    :host ::ng-deep .p-button,
+    :host ::ng-deep input.p-inputtext {
+      min-height: 44px;
+    }
+
+    :host ::ng-deep input.p-inputtext {
+      font-size: 16px;
+    }
+
+    .busca {
+      display: block;
+      max-width: 320px;
+    }
+
+    .linha {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      min-height: 64px;
+      padding-inline: 0;
+      border: 0;
+      border-bottom: 1px solid var(--p-content-border-color);
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .linha:focus-visible {
+      outline: 2px solid var(--p-primary-color);
+    }
+
+    .resumo {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .quebra {
+      overflow-wrap: anywhere;
+    }
+
+    .opcao {
+      min-height: 56px;
+      cursor: pointer;
+      border-bottom: 1px solid var(--p-content-border-color);
+    }
+  `,
   template: `
-    <!-- Cabecalho: pontos + botao conceder insolitus -->
-    <div class="p-3 flex flex-col gap-4">
-
-      <div class="flex items-center justify-between gap-2 flex-wrap">
-        <div class="flex items-center gap-2">
-          <span class="text-sm font-medium">Pontos de vantagem disponiveis:</span>
-          <p-badge [value]="pontosVantagemRestantes().toString()" [severity]="pontosVantagemRestantes() > 0 ? 'success' : 'secondary'" />
+    <div class="flex flex-column gap-3">
+      @if (carregando()) {
+        <div class="flex flex-column gap-3" aria-busy="true">
+          @for (i of [1, 2, 3]; track i) {
+            <p-skeleton height="4rem" />
+          }
         </div>
-
-        @if (isMestre()) {
-          <p-button
-            label="Conceder Insolitus"
-            icon="pi pi-gift"
-            size="small"
-            severity="secondary"
-            outlined
-            aria-label="Conceder Insolitus ao personagem"
-            (onClick)="abrirDialogInsolitus()"
+      } @else if (falhou()) {
+        <div role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-circle"
+            message="Não foi possível carregar as vantagens"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            (action)="carregar()"
           />
-        }
-      </div>
-
-      <!-- Lista de vantagens -->
-      @if (vantagens().length === 0) {
-        <div class="flex flex-col items-center py-10 gap-3 text-center">
-          <i class="pi pi-star" style="font-size: 3rem; color: var(--text-color-secondary)"></i>
-          <h3 class="text-lg font-semibold m-0">Nenhuma vantagem concedida ainda</h3>
-          <p class="text-color-secondary m-0">As vantagens serao exibidas aqui apos a compra ou concessao.</p>
         </div>
       } @else {
-        @for (grupo of vantagensAgrupadas(); track grupo.categoria) {
-          <section>
-            <p-tag [value]="grupo.categoria" class="mb-3" />
-
-            @for (vantagem of grupo.vantagens; track vantagem.id) {
-              <p-card class="vantagem-card mb-3">
-                <div class="flex items-start justify-between gap-3 flex-wrap">
-                  <div class="flex flex-col gap-1 flex-1 min-w-0">
-                    <div class="flex items-center gap-2 flex-wrap">
-                      <span class="font-semibold">{{ vantagem.nomeVantagem }}</span>
-                      @if (vantagem.tipoVantagem === 'INSOLITUS') {
-                        <p-tag
-                          value="Insolitus"
-                          severity="warn"
-                          [style]="{'font-size': '0.7rem'}"
-                        />
-                      }
-                    </div>
-                    <p-progressBar
-                      [value]="nivelPercent(vantagem)"
-                      [showValue]="false"
-                      class="vantagem-nivel-bar"
-                      [attr.aria-label]="'Nivel ' + vantagem.nivelAtual + ' de ' + vantagem.nivelMaximo"
-                    />
-                    <span class="text-sm text-color-secondary">
-                      Nivel {{ vantagem.nivelAtual }} / {{ vantagem.nivelMaximo }}
-                    </span>
-                  </div>
-
-                  <!-- Acoes do Mestre: revogar -->
-                  @if (isMestre()) {
-                    <p-button
-                      icon="pi pi-trash"
-                      severity="danger"
-                      text
-                      size="small"
-                      [attr.aria-label]="'Revogar vantagem ' + vantagem.nomeVantagem"
-                      (onClick)="revogarVantagem.emit(vantagem.id)"
-                    />
-                  }
-                </div>
-
-                <p-divider />
-
-                <div class="flex items-center justify-between gap-2">
-                  @if (vantagem.tipoVantagem === 'INSOLITUS') {
-                    <span class="text-sm text-color-secondary">
-                      Concedida pelo Mestre (sem custo)
-                    </span>
-                  } @else {
-                    <span class="text-sm text-color-secondary">
-                      Custo pago: {{ vantagem.custoPago }} pontos
-                    </span>
-                  }
-
-                  @if (podeAumentarNivel() && vantagem.nivelAtual < vantagem.nivelMaximo && vantagem.tipoVantagem !== 'INSOLITUS') {
-                    <p-button
-                      label="Subir Nivel"
-                      icon="pi pi-arrow-up"
-                      text
-                      size="small"
-                      [disabled]="vantagem.custoPago > pontosVantagemRestantes()"
-                      [pTooltip]="vantagem.custoPago > pontosVantagemRestantes() ? 'Pontos insuficientes' : ''"
-                      [attr.aria-label]="'Subir nivel da vantagem ' + vantagem.nomeVantagem"
-                      (onClick)="aumentarNivelVantagem.emit(vantagem.id)"
-                    />
-                  }
-                </div>
-              </p-card>
-            }
-          </section>
+        <div class="flex align-items-center justify-content-between flex-wrap gap-2">
+          <div data-testid="saldo">
+            <div class="flex align-items-center gap-2 text-sm text-color-secondary">
+              <span>Pontos de vantagem</span>
+              <app-ajuda chave="vantagens.saldo" />
+            </div>
+            <div class="text-5xl md:text-6xl font-bold">{{ npc() ? 'sem limite' : saldo() }}</div>
+          </div>
+          @if (!tela.celular()) {
+            <div class="flex align-items-center gap-2 flex-wrap">
+              @if (isMestre()) {
+                <p-button label="Conceder Insólitus" icon="pi pi-gift" severity="secondary" [outlined]="true" (onClick)="abrirConcessao()" />
+              }
+              @if (podeAumentarNivel()) {
+                <p-button label="Comprar vantagem" icon="pi pi-plus" [disabled]="!!motivoSemComprar()" (onClick)="compraAberta.set(true)" />
+              }
+            </div>
+          }
+        </div>
+        @if (!tela.celular() && podeAumentarNivel() && motivoSemComprar(); as motivo) {
+          <small class="text-color-secondary">{{ motivo }}</small>
         }
+        @if (!npc() && saldo() < 0) {
+          <p-message severity="warn">{{ excesso() }}</p-message>
+        }
+
+        @if (linhas().length > 8) {
+          <p-iconfield class="busca">
+            <p-inputicon styleClass="pi pi-search" />
+            <input
+              pInputText
+              type="search"
+              class="w-full"
+              placeholder="Buscar vantagem"
+              aria-label="Buscar vantagem"
+              [value]="busca()"
+              (input)="busca.set($any($event.target).value)"
+            />
+          </p-iconfield>
+        }
+
+        @if (linhas().length === 0) {
+          <app-empty-state
+            icon="pi pi-star"
+            message="Nenhuma vantagem ainda"
+            description="Vantagens são talentos que o personagem compra com pontos."
+          />
+        } @else if (grupos().length === 0) {
+          <app-empty-state
+            icon="pi pi-search"
+            [message]="'Nenhuma vantagem com “' + busca() + '”'"
+            actionLabel="Limpar busca"
+            (action)="busca.set('')"
+          />
+        }
+
+        <div class="grid m-0">
+          @for (grupo of grupos(); track grupo.titulo) {
+            <section class="col-12 lg:col-6 px-0 lg:px-2 py-0 mb-4">
+              <h2 class="text-2xl font-semibold m-0">{{ grupo.titulo }}</h2>
+              <ul class="list-none p-0 m-0">
+                @for (linha of grupo.linhas; track linha.id) {
+                  <li>
+                    <button type="button" class="linha py-2 gap-3" (click)="selecionada.set(linha.id)">
+                      <span class="flex-1 min-w-0 flex flex-column gap-2 quebra">
+                        <span class="text-xl font-semibold">{{ linha.nome }}</span>
+                        @if (apoio(linha); as dados) {
+                          <span class="text-sm text-color-secondary">{{ dados }}</span>
+                        }
+                        @if (linha.config?.descricaoEfeito || linha.config?.descricao; as texto) {
+                          <span class="resumo text-sm text-color-secondary">{{ texto }}</span>
+                        }
+                        @if (linha.situacao?.irregular) {
+                          <p-message severity="warn" icon="pi pi-exclamation-triangle">
+                            Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la.
+                          </p-message>
+                        }
+                      </span>
+                      <i class="pi pi-chevron-right text-color-secondary" aria-hidden="true"></i>
+                    </button>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+        </div>
       }
     </div>
 
-    <!-- Dialog: Conceder Insolitus -->
-    <p-dialog
-      header="Conceder Insolitus"
-      [visible]="dialogInsoliusAberto()"
-      (visibleChange)="dialogInsoliusAberto.set($event)"
+    @if (acaoPrincipal(); as principal) {
+      @if (tela.celular() && ativa() && !carregando() && !falhou()) {
+        <app-barra-acoes [principal]="principal" [secundaria]="acaoSecundaria()" />
+      }
+    }
+
+    <p-drawer
+      position="bottom"
+      appendTo="body"
+      [header]="detalhe()?.nome ?? ''"
+      ariaCloseLabel="Fechar"
+      [style]="{ height: 'auto', maxHeight: '85dvh' }"
       [modal]="true"
-      [style]="{ 'min-width': '320px', width: '500px', 'max-width': '95vw' }"
-      [draggable]="false"
-      [resizable]="false"
-      aria-label="Dialog para conceder Insolitus ao personagem"
+      [blockScroll]="true"
+      [visible]="detalhe() !== null"
+      (visibleChange)="$event || selecionada.set(null)"
     >
-      <div class="flex flex-col gap-3">
-        <p class="text-color-secondary m-0">
-          Insolitus sao vantagens especiais concedidas gratuitamente pelo Mestre, sem custo de pontos.
-        </p>
-
-        <!-- Busca por nome -->
-        <div class="flex flex-col gap-1">
-          <label for="buscaInsolitus" class="font-medium text-sm">Buscar por nome</label>
-          <input
-            pInputText
-            id="buscaInsolitus"
-            type="text"
-            [ngModel]="buscaInsolitus()"
-            (ngModelChange)="buscaInsolitus.set($event)"
-            placeholder="Digite o nome do Insolitus..."
-            class="w-full"
-            aria-label="Buscar Insolitus por nome"
-          />
-        </div>
-
-        <!-- Lista de opcoes -->
-        <div class="flex flex-col gap-2 max-h-64 overflow-y-auto" role="listbox" aria-label="Lista de Insolitus disponiveis">
-          @if (vantagensInsolitusDisponiveis().length === 0) {
-            <div class="py-6 text-center text-color-secondary">
-              <i class="pi pi-info-circle mr-2"></i>
-              @if (buscaInsolitus()) {
-                Nenhum Insolitus encontrado para "{{ buscaInsolitus() }}".
-              } @else {
-                Nenhum Insolitus configurado para este jogo.
+      <ng-template #content>
+        @if (detalhe(); as linha) {
+          <div class="flex flex-column gap-3 quebra">
+            <div class="flex flex-wrap align-items-center column-gap-3">
+              <span>Nível {{ linha.minha.nivelAtual }} de {{ linha.minha.nivelMaximo }}</span>
+              @if (!linha.insolitus) {
+                <span>Pontos gastos: {{ linha.minha.custoPago }}</span>
+              }
+              @if (linha.exclusiva) {
+                <span>{{ linha.exclusiva }}</span>
+              }
+              @if (origem(linha); as de) {
+                <span class="flex align-items-center">{{ de }} <app-ajuda chave="vantagens.origem" /></span>
               }
             </div>
-          } @else {
-            @for (v of vantagensInsolitusDisponiveis(); track v.id) {
-              <div
-                class="insolitus-item flex items-center justify-between gap-2 p-3 border-round cursor-pointer"
-                [class.insolitus-item--selecionado]="insoliusSelecionadoId() === v.id"
-                role="option"
-                [attr.aria-selected]="insoliusSelecionadoId() === v.id"
-                (click)="insoliusSelecionadoId.set(v.id)"
-                (keydown.enter)="insoliusSelecionadoId.set(v.id)"
-                tabindex="0"
-              >
-                <div class="flex flex-col gap-1 min-w-0">
-                  <span class="font-medium truncate">{{ v.nome }}</span>
-                  @if (v.descricaoEfeito) {
-                    <span class="text-xs text-color-secondary truncate">{{ v.descricaoEfeito }}</span>
-                  }
+            @if (linha.config?.descricao) {
+              <p class="m-0 line-height-3">{{ linha.config!.descricao }}</p>
+            }
+            @if (linha.config?.descricaoEfeito) {
+              <div>
+                <h3 class="text-xl font-semibold m-0 mb-2">O que dá</h3>
+                <p class="m-0 line-height-3">{{ linha.config!.descricaoEfeito }}</p>
+              </div>
+            }
+            @if (linha.situacao?.irregular) {
+              <p-message severity="warn">
+                Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la, ou volte à raça ou
+                classe anterior.
+              </p-message>
+            }
+
+            @if (podeSubir(linha)) {
+              <div class="flex flex-column gap-1">
+                <div class="flex align-items-center gap-1">
+                  <p-button
+                    class="flex-1"
+                    [fluid]="true"
+                    icon="pi pi-arrow-up"
+                    [label]="rotuloSubir(linha)"
+                    [loading]="emAndamento() === linha.id"
+                    [disabled]="emAndamento() !== null || !!motivoSemSubir(linha).length"
+                    (onClick)="pedirSubida(linha)"
+                  />
+                  <app-ajuda chave="vantagens.custo" />
                 </div>
-                @if (insoliusSelecionadoId() === v.id) {
-                  <i class="pi pi-check text-primary flex-shrink-0"></i>
+                @for (motivo of motivoSemSubir(linha); track motivo) {
+                  <small class="text-color-secondary">{{ motivo }}</small>
                 }
               </div>
             }
-          }
-        </div>
-      </div>
+            @if (isMestre()) {
+              <p-button
+                label="Revogar"
+                icon="pi pi-trash"
+                severity="secondary"
+                [text]="true"
+                [fluid]="true"
+                [loading]="revogando()"
+                (onClick)="pedirRevogacao(linha)"
+              />
+            }
+          </div>
+        }
+      </ng-template>
+    </p-drawer>
 
+    <p-dialog
+      header="Comprar vantagem"
+      [visible]="compraAberta()"
+      (visibleChange)="$event || fecharCompra()"
+      [modal]="true"
+      [closable]="!comprando()"
+      [closeOnEscape]="!comprando()"
+      [draggable]="false"
+      [resizable]="false"
+      [style]="{ width: '56rem', maxWidth: '95vw' }"
+      appendTo="body"
+    >
+      @if (compraAberta()) {
+        <app-step-vantagens
+          [fichaId]="fichaId()"
+          [jogoId]="jogoId()"
+          [pontosDisponiveis]="saldo()"
+          (pontosAtualizados)="aoComprar($event)"
+          (comprando)="comprando.set($event)"
+        />
+      }
       <ng-template #footer>
-        <p-button
-          label="Cancelar"
-          text
-          (onClick)="fecharDialogInsolitus()"
-        />
-        <p-button
-          label="Conceder"
-          icon="pi pi-gift"
-          [disabled]="!insoliusSelecionadoId()"
-          [loading]="concedendo()"
-          (onClick)="confirmarConcederInsolitus()"
-        />
+        <p-button label="Fechar" severity="secondary" [outlined]="true" [disabled]="comprando()" (onClick)="fecharCompra()" />
       </ng-template>
     </p-dialog>
+
+    <p-dialog
+      header="Conceder Insólitus"
+      [visible]="concessaoAberta()"
+      (visibleChange)="concessaoAberta.set($event)"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      [style]="{ width: '38rem', maxWidth: '95vw' }"
+      appendTo="body"
+    >
+      <div class="flex flex-column gap-2">
+        <div class="flex align-items-center gap-1 text-color-secondary">
+          <span>Sem custo de pontos.</span>
+          <app-ajuda chave="vantagens.insolitus" />
+        </div>
+        @if (paraConceder().length === 0) {
+          <app-empty-state icon="pi pi-gift" [message]="textoSemInsolitus()" />
+          <a pButton routerLink="/mestre/config/vantagens" class="justify-content-center" severity="secondary" [outlined]="true">
+            Cadastrar Insólitus
+          </a>
+        } @else {
+          <input
+            pInputText
+            type="search"
+            class="w-full"
+            placeholder="Buscar pelo nome"
+            aria-label="Buscar Insólitus"
+            [value]="buscaInsolitus()"
+            (input)="buscaInsolitus.set($any($event.target).value)"
+          />
+          @for (v of insolitusFiltrados(); track v.id) {
+            <label class="opcao flex align-items-center gap-3 py-2 quebra" [for]="'insolitus-' + v.id">
+              <p-radiobutton
+                name="insolitus"
+                [inputId]="'insolitus-' + v.id"
+                [value]="v.id"
+                [ngModel]="escolhido()"
+                (ngModelChange)="escolhido.set($event)"
+              />
+              <span class="flex flex-column min-w-0">
+                <span class="font-semibold">{{ v.nome }}</span>
+                @if (v.descricaoEfeito) {
+                  <span class="resumo text-sm text-color-secondary">{{ v.descricaoEfeito }}</span>
+                }
+              </span>
+            </label>
+          } @empty {
+            <p class="text-color-secondary m-0 py-2">Nenhum Insólitus com esse nome.</p>
+          }
+        }
+      </div>
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="concessaoAberta.set(false)" />
+        <p-button label="Conceder" icon="pi pi-gift" [disabled]="escolhido() === null" [loading]="concedendo()" (onClick)="conceder()" />
+      </ng-template>
+    </p-dialog>
+
+    <p-confirmdialog key="vantagensAba" [style]="{ width: 'min(28rem, 92vw)' }" />
   `,
-  styles: [`
-    :host ::ng-deep .vantagem-nivel-bar .p-progressbar {
-      height: 6px;
-    }
-
-    :host ::ng-deep .vantagem-nivel-bar .p-progressbar-value {
-      background: var(--primary-color);
-    }
-
-    :host ::ng-deep .vantagem-card .p-card-body {
-      padding: 0.75rem 1rem;
-    }
-
-    .insolitus-item {
-      border: 1px solid var(--surface-border);
-      transition: background 0.15s, border-color 0.15s;
-    }
-
-    .insolitus-item:hover {
-      background: var(--surface-hover);
-    }
-
-    .insolitus-item--selecionado {
-      border-color: var(--primary-color);
-      background: var(--primary-50, rgba(var(--primary-color-rgb), 0.06));
-    }
-  `],
 })
 export class FichaVantagensTabComponent {
-  // Inputs
-  vantagens = input.required<FichaVantagemResponse[]>();
-  pontosVantagemRestantes = input<number>(0);
-  podeAumentarNivel = input<boolean>(false);
-  isMestre = input<boolean>(false);
-  /** Lista de VantagemConfig do tipo INSOLITUS disponíveis para conceder. */
-  vantagensInsolitusConfig = input<VantagemConfig[]>([]);
+  private fichasApi = inject(FichasApiService);
+  private configApi = inject(ConfigApiService);
+  private toastService = inject(ToastService);
+  private confirmationService = inject(ConfirmationService);
+  private destroyRef = inject(DestroyRef);
+  protected readonly tela = inject(TelaCelular);
 
-  // Outputs
-  aumentarNivelVantagem = output<number>();
-  revogarVantagem = output<number>();
-  concederInsolitusConfirmado = output<number>();
+  fichaId = input.required<number>();
+  jogoId = input.required<number>();
+  isMestre = input(false);
+  /** Quem pode editar a ficha compra e sobe de nível */
+  podeAumentarNivel = input(false);
+  /** Falso enquanto a aba está escondida: não carrega nem mostra a barra */
+  ativa = input(true);
 
-  // Dialog state
-  protected dialogInsoliusAberto = signal(false);
-  protected buscaInsolitus = signal('');
-  protected insoliusSelecionadoId = signal<number | null>(null);
-  protected concedendo = signal(false);
+  /** Comprou, subiu, concedeu ou revogou: quem mostra o resumo deve relê-lo */
+  vantagensAlteradas = output<void>();
 
-  protected vantagensAgrupadas = computed<GrupoVantagem[]>(() => {
-    const grupos = new Map<string, FichaVantagemResponse[]>();
-    for (const v of this.vantagens()) {
-      const cat = (v as FichaVantagemResponse & { categoriaNome?: string }).categoriaNome ?? 'Vantagens';
-      if (!grupos.has(cat)) grupos.set(cat, []);
-      grupos.get(cat)!.push(v);
+  protected readonly carregando = signal(true);
+  protected readonly falhou = signal(false);
+  protected readonly busca = signal('');
+  protected readonly selecionada = signal<number | null>(null);
+  protected readonly emAndamento = signal<number | null>(null);
+  protected readonly revogando = signal(false);
+  protected readonly compraAberta = signal(false);
+  protected readonly comprando = signal(false);
+  protected readonly concessaoAberta = signal(false);
+  protected readonly concedendo = signal(false);
+  protected readonly escolhido = signal<number | null>(null);
+  protected readonly buscaInsolitus = signal('');
+
+  private readonly compradas = signal<FichaVantagemResponse[]>([]);
+  private readonly disponiveis = signal<VantagemDisponivel[]>([]);
+  private readonly configs = signal<VantagemConfig[]>([]);
+  protected readonly saldo = signal(0);
+  protected readonly npc = signal(false);
+  private readonly fichaNome = signal('');
+  private iniciado = false;
+
+  protected readonly linhas = computed<Linha[]>(() => {
+    const configs = new Map(this.configs().map((c) => [c.id, c]));
+    const situacoes = new Map(this.disponiveis().map((d) => [d.vantagemConfigId, d]));
+    return this.compradas().map((minha) => {
+      const config = configs.get(minha.vantagemConfigId) ?? null;
+      const situacao = situacoes.get(minha.vantagemConfigId) ?? null;
+      const de = situacao?.exclusivaDe;
+      const partes = de ? [de.racas, de.classes].filter((n) => n.length).map((n) => n.join(' ou ')) : [];
+      return {
+        id: minha.id,
+        nome: config ? minha.nomeVantagem : `${minha.nomeVantagem} (excluído)`,
+        config,
+        situacao,
+        minha,
+        insolitus: (config?.tipoVantagem ?? minha.tipoVantagem) === 'INSOLITUS',
+        exclusiva: partes.length ? `Exclusiva: ${partes.join(' + ')}` : null,
+      };
+    });
+  });
+
+  /** Por categoria, com Insólitus no fim */
+  protected readonly grupos = computed(() => {
+    const termo = semAcento(this.busca().trim());
+    const grupos = new Map<string, Linha[]>();
+    for (const linha of this.linhas()) {
+      if (termo && !semAcento(linha.nome).includes(termo)) continue;
+      const titulo = linha.insolitus ? INSOLITUS : (linha.config?.categoriaNome ?? 'Outras');
+      grupos.set(titulo, [...(grupos.get(titulo) ?? []), linha]);
     }
-    return Array.from(grupos.entries()).map(([categoria, vantagens]) => ({ categoria, vantagens }));
+    return [...grupos]
+      .sort(([a], [b]) => Number(a === INSOLITUS) - Number(b === INSOLITUS))
+      .map(([titulo, linhas]) => ({ titulo, linhas }));
   });
 
-  protected vantagensInsolitusDisponiveis = computed<VantagemConfig[]>(() => {
-    const busca = this.buscaInsolitus().toLowerCase().trim();
-    const config = this.vantagensInsolitusConfig();
-    if (!busca) return config;
-    return config.filter(v => v.nome.toLowerCase().includes(busca));
+  protected readonly detalhe = computed(() => this.linhas().find((l) => l.id === this.selecionada()) ?? null);
+
+  protected readonly motivoSemComprar = computed(() =>
+    !this.npc() && this.saldo() <= 0 ? 'Sem pontos de vantagem. Eles chegam ao subir de nível.' : null,
+  );
+
+  protected readonly excesso = computed(() => `Você distribuiu ${pontos(-this.saldo())} a mais.`);
+
+  protected readonly paraConceder = computed(() => {
+    const tem = new Set(this.compradas().map((v) => v.vantagemConfigId));
+    return this.configs().filter((c) => c.tipoVantagem === 'INSOLITUS' && !tem.has(c.id));
   });
+  protected readonly insolitusFiltrados = computed(() => {
+    const termo = semAcento(this.buscaInsolitus().trim());
+    return this.paraConceder().filter((v) => !termo || semAcento(v.nome).includes(termo));
+  });
+  protected readonly textoSemInsolitus = computed(() =>
+    this.configs().some((c) => c.tipoVantagem === 'INSOLITUS')
+      ? 'Todos os Insólitus do jogo já foram concedidos.'
+      : 'Nenhum Insólitus cadastrado.',
+  );
 
-  protected nivelPercent(v: FichaVantagemResponse): number {
-    if (v.nivelMaximo === 0) return 0;
-    return Math.round((v.nivelAtual / v.nivelMaximo) * 100);
+  private readonly acaoComprar = computed<AcaoBarra | null>(() =>
+    this.podeAumentarNivel()
+      ? {
+          id: 'comprar',
+          rotulo: 'Comprar vantagem',
+          icone: 'pi pi-plus',
+          desabilitada: this.motivoSemComprar() ?? undefined,
+          executar: () => this.compraAberta.set(true),
+        }
+      : null,
+  );
+  private readonly acaoConceder = computed<AcaoBarra | null>(() =>
+    this.isMestre()
+      ? { id: 'conceder', rotulo: 'Conceder Insólitus', icone: 'pi pi-gift', executar: () => this.abrirConcessao() }
+      : null,
+  );
+  protected readonly acaoPrincipal = computed(() => this.acaoComprar() ?? this.acaoConceder());
+  protected readonly acaoSecundaria = computed(() => (this.acaoComprar() ? this.acaoConceder() : null));
+
+  constructor() {
+    effect(() => {
+      if (!this.ativa() || this.iniciado) return;
+      this.iniciado = true;
+      untracked(() => this.carregar());
+    });
   }
 
-  protected abrirDialogInsolitus(): void {
+  /** Ainda chamado pelo ficha-detail, que o remove no FE-4A */
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  resetarConcedendo(_fecharDialog: boolean): void {}
+
+  protected carregar(): void {
+    this.carregando.set(true);
+    this.falhou.set(false);
+    this.ler().subscribe({
+      next: () => this.carregando.set(false),
+      error: () => {
+        this.carregando.set(false);
+        this.falhou.set(true);
+      },
+    });
+  }
+
+  private ler(): Observable<unknown> {
+    const id = this.fichaId();
+    return forkJoin({
+      ficha: this.fichasApi.getFicha(id),
+      resumo: this.fichasApi.getFichaResumo(id),
+      compradas: this.fichasApi.listVantagens(id),
+      disponiveis: this.fichasApi.listarVantagensDisponiveis(id),
+      configs: this.configApi.listVantagens(this.jogoId()),
+    }).pipe(
+      tap(({ ficha, resumo, compradas, disponiveis, configs }) => {
+        this.npc.set(ficha.isNpc);
+        this.fichaNome.set(ficha.nome);
+        this.saldo.set(resumo.pontosVantagemDisponiveis);
+        this.compradas.set(compradas);
+        this.disponiveis.set(disponiveis);
+        this.configs.set(configs);
+      }),
+      takeUntilDestroyed(this.destroyRef),
+    );
+  }
+
+  /** Relê sem esqueleto: a lista continua na tela */
+  private reler(): void {
+    this.ler().subscribe({ error: () => this.falhou.set(true) });
+  }
+
+  private mudou(): void {
+    this.reler();
+    this.vantagensAlteradas.emit();
+  }
+
+  /** Segunda linha do item: nível, de onde veio e para quem é */
+  protected apoio(linha: Linha): string {
+    const dados = linha.insolitus
+      ? ['Dado pelo Mestre']
+      : [`nível ${linha.minha.nivelAtual} de ${linha.minha.nivelMaximo}`];
+    if (linha.exclusiva) dados.push(linha.exclusiva);
+    return dados.join(' · ');
+  }
+
+  protected origem(linha: Linha): string | null {
+    if (linha.insolitus) return 'Dado pelo Mestre';
+    return ORIGENS[linha.minha.origem ?? ''] ?? null;
+  }
+
+  protected podeSubir(linha: Linha): boolean {
+    return (
+      this.podeAumentarNivel() &&
+      !linha.insolitus &&
+      linha.config !== null &&
+      linha.minha.nivelAtual < linha.minha.nivelMaximo
+    );
+  }
+
+  private custo(linha: Linha): number | null {
+    return linha.situacao?.custoProximoNivel ?? null;
+  }
+
+  protected rotuloSubir(linha: Linha): string {
+    const custo = this.custo(linha);
+    const preco = custo === null ? '' : custo === 0 ? ' (grátis)' : ` (${custo} ${custo === 1 ? 'pt' : 'pts'})`;
+    return `Subir para o nível ${linha.minha.nivelAtual + 1}${preco}`;
+  }
+
+  /** Vazio quando pode subir */
+  protected motivoSemSubir(linha: Linha): string[] {
+    const custo = this.custo(linha);
+    if (custo === null) return ['Custo indisponível. Avise o Mestre.'];
+    if (linha.situacao && !linha.situacao.podeComprar && linha.situacao.motivos.length) {
+      return linha.situacao.motivos;
+    }
+    const falta = this.npc() ? 0 : custo - this.saldo();
+    if (falta > 0) return [`${falta === 1 ? 'Falta' : 'Faltam'} ${pontos(falta)}.`];
+    return linha.situacao?.podeComprar ? [] : ['Indisponível no momento.'];
+  }
+
+  protected pedirSubida(linha: Linha): void {
+    const custo = this.custo(linha) ?? 0;
+    const depois = this.saldo() - custo;
+    const preco = custo === 0 ? 'sem gastar pontos' : `por ${pontos(custo)}`;
+    const sobra = this.npc() ? '' : ` ${depois === 1 ? 'Resta' : 'Restam'} ${depois} depois.`;
+    this.confirmationService.confirm({
+      key: 'vantagensAba',
+      header: 'Subir de nível',
+      message: `Subir ${linha.nome} ${preco}?${sobra} Só o Mestre pode desfazer.`,
+      acceptLabel: 'Subir',
+      rejectLabel: 'Agora não',
+      rejectButtonStyleClass: 'p-button-secondary p-button-text',
+      accept: () => this.subir(linha),
+    });
+  }
+
+  private subir(linha: Linha): void {
+    if (this.emAndamento() !== null) return;
+    this.emAndamento.set(linha.id);
+    this.fichasApi
+      .aumentarNivelVantagem(this.fichaId(), linha.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.emAndamento.set(null);
+          this.toastService.success(`${linha.nome} subiu de nível.`);
+          this.mudou();
+        },
+        error: () => {
+          this.emAndamento.set(null);
+          // Recusa: o que a tela mostrava pode estar velho
+          this.reler();
+        },
+      });
+  }
+
+  protected pedirRevogacao(linha: Linha): void {
+    this.confirmationService.confirm({
+      key: 'vantagensAba',
+      header: 'Revogar vantagem',
+      message: `Revogar ${linha.nome} de ${this.fichaNome()}?`,
+      acceptLabel: 'Revogar',
+      rejectLabel: 'Cancelar',
+      acceptButtonStyleClass: 'p-button-danger',
+      rejectButtonStyleClass: 'p-button-secondary p-button-text',
+      accept: () => this.revogar(linha),
+    });
+  }
+
+  private revogar(linha: Linha): void {
+    this.revogando.set(true);
+    this.fichasApi
+      .revogarVantagem(this.fichaId(), linha.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.revogando.set(false);
+          this.selecionada.set(null);
+          this.toastService.success(`${linha.nome} foi revogada.`);
+          this.mudou();
+        },
+        error: () => this.revogando.set(false),
+      });
+  }
+
+  protected abrirConcessao(): void {
+    this.escolhido.set(null);
     this.buscaInsolitus.set('');
-    this.insoliusSelecionadoId.set(null);
-    this.concedendo.set(false);
-    this.dialogInsoliusAberto.set(true);
+    this.concessaoAberta.set(true);
   }
 
-  protected fecharDialogInsolitus(): void {
-    this.dialogInsoliusAberto.set(false);
-    this.buscaInsolitus.set('');
-    this.insoliusSelecionadoId.set(null);
-  }
-
-  protected confirmarConcederInsolitus(): void {
-    const id = this.insoliusSelecionadoId();
-    if (!id) return;
+  protected conceder(): void {
+    const id = this.escolhido();
+    if (id === null) return;
     this.concedendo.set(true);
-    this.concederInsolitusConfirmado.emit(id);
+    this.fichasApi
+      .concederInsolitus(this.fichaId(), id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.concedendo.set(false);
+          this.concessaoAberta.set(false);
+          this.toastService.success('Insólitus concedido.');
+          this.mudou();
+        },
+        error: () => this.concedendo.set(false),
+      });
   }
 
-  /** Chamado pelo componente pai após sucesso ou erro para resetar o estado de loading do dialog. */
-  resetarConcedendo(fecharDialog: boolean): void {
-    this.concedendo.set(false);
-    if (fecharDialog) {
-      this.fecharDialogInsolitus();
-    }
+  protected aoComprar(saldo: number): void {
+    this.saldo.set(saldo);
+    this.mudou();
+  }
+
+  protected fecharCompra(): void {
+    this.compraAberta.set(false);
   }
 }
