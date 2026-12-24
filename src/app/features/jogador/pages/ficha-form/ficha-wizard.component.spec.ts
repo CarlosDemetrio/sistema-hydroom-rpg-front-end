@@ -1,3 +1,4 @@
+import { gravarRascunho } from '@core/services/rascunho-criacao';
 import { AuthService } from '@services/auth.service';
 import { NgTemplateOutlet } from '@angular/common';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
@@ -234,6 +235,81 @@ describe('Casca da criação de personagem', () => {
       c.responder(true);
 
       expect(remontar().c.formPasso1().nome).toBe('');
+    });
+
+    const atributos = (base6: number, base5 = 3) => ({
+      getAtributos: vi.fn(() => of([atributo(51, 5, base5), atributo(61, 6, base6)])),
+    });
+    const marcarPrimeiro = (c: FichaWizardComponent, base: number) => {
+      c.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base } : a)));
+      TestBed.tick();
+    };
+    const avisouMudanca = (toast: { info: ReturnType<typeof vi.fn> }) =>
+      toast.info.mock.calls.some(([texto]) => String(texto).includes('mudou no servidor'));
+
+    it('passo 1: repõe só o que a pessoa mudou; o resto é o do servidor', () => {
+      const antes = montar({ id: '7' }).c;
+      antes.formPasso1.update((f) => ({ ...f, nome: 'Aria Nova' }));
+      TestBed.tick();
+      const { c, toast } = remontar({ id: '7', ficha: { presencaId: 2, descricao: 'Do Mestre' } });
+
+      expect(c.formPasso1()).toMatchObject({ nome: 'Aria Nova', presencaId: 2, descricao: 'Do Mestre' });
+      expect(avisouMudanca(toast)).toBe(false);
+    });
+
+    it('passo 1: no mesmo campo vale o servidor, e o aviso diz', () => {
+      const { c } = montar({ id: '7' });
+      c.formPasso1.update((f) => ({ ...f, nome: 'Minha' }));
+      TestBed.tick();
+
+      const depois = remontar({ id: '7', ficha: { nome: 'Do Mestre' } });
+
+      expect(depois.c.formPasso1().nome).toBe('Do Mestre');
+      expect(avisouMudanca(depois.toast)).toBe(true);
+    });
+
+    it('pontos: o que o servidor mudou em outro atributo não é desfeito', () => {
+      marcarPrimeiro(montar({ id: '7', query: { passo: '2' }, api: atributos(0) }).c, 6);
+
+      const { c, toast } = remontar({ id: '7', api: atributos(4) });
+
+      expect(c.atributos.itens().map((a) => a.base)).toEqual([6, 4]);
+      expect(avisouMudanca(toast)).toBe(false);
+    });
+
+    it('pontos: no mesmo atributo vale o servidor, e o aviso diz', () => {
+      marcarPrimeiro(montar({ id: '7', query: { passo: '2' }, api: atributos(0) }).c, 6);
+
+      const { c, toast } = remontar({ id: '7', api: atributos(0, 5) });
+
+      expect(c.atributos.itens()[0].base).toBe(5);
+      expect(avisouMudanca(toast)).toBe(true);
+    });
+
+    it('abrir outra ficha não apaga o personagem novo que ficou por criar', () => {
+      digitar(montar().c);
+      remontar({ id: '7' });
+
+      expect(remontar().c.formPasso1().nome).toBe('Aria');
+    });
+
+    it.each([{}, { nome: null }])('guardado estragado (%o) é descartado sem derrubar a tela', (passo1) => {
+      gravarRascunho<unknown>({ usuario: 1, jogo: 10, npc: false, fichaId: null, passo: 1, passo1 });
+
+      const { c, toast } = montar();
+
+      expect(c.formPasso1().nome).toBe('');
+      expect(toast.info).not.toHaveBeenCalled();
+      expect(sessionStorage.length).toBe(0);
+    });
+
+    it('raça que o jogo não tem mais volta vazia, para ser cobrada', () => {
+      const { c } = montar();
+      digitar(c);
+      c.formPasso1.update((f) => ({ ...f, racaId: 99, classeId: 2 }));
+      TestBed.tick();
+
+      expect(remontar().c.formPasso1()).toMatchObject({ nome: 'Aria', racaId: null, classeId: 2 });
     });
 
     it('pontos marcados no passo aberto voltam ao recarregar, e concluir apaga', () => {
