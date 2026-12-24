@@ -3,21 +3,22 @@ import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { TabsModule } from 'primeng/tabs';
-import { CardModule } from 'primeng/card';
+import { Observable, forkJoin } from 'rxjs';
+import { ConfirmationService, MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { TableModule } from 'primeng/table';
-import { TagModule } from 'primeng/tag';
-import { TooltipModule } from 'primeng/tooltip';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { SelectButtonModule } from 'primeng/selectbutton';
-import { ConfirmationService } from 'primeng/api';
+import { MenuModule } from 'primeng/menu';
+import { MessageModule } from 'primeng/message';
+import { SelectModule } from 'primeng/select';
+import { TabsModule } from 'primeng/tabs';
+import { TagModule } from 'primeng/tag';
 import { JogoManagementFacadeService } from '@features/mestre/services/jogo-management-facade.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
-import { ParticipanteStatus, Participante } from '@core/models';
+import { ParticipanteStatus, Participante, Ficha } from '@core/models';
 import { JogosStore } from '@core/stores/jogos.store';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
@@ -25,10 +26,13 @@ import { ToastService } from '@services/toast.service';
 
 type FiltroStatus = 'TODOS' | 'PENDENTE' | 'APROVADO' | 'REJEITADO' | 'BANIDO';
 
+const ABAS = ['participantes', 'fichas', 'sobre'] as const;
+type Aba = (typeof ABAS)[number];
+
 /**
  * Jogo Detail Component
  *
- * Visualização detalhada do jogo com tabs
+ * Pedidos de entrada, participantes e fichas de um jogo do Mestre.
  * SMART COMPONENT - usa Facades e Business Services
  */
 @Component({
@@ -38,277 +42,184 @@ type FiltroStatus = 'TODOS' | 'PENDENTE' | 'APROVADO' | 'REJEITADO' | 'BANIDO';
   imports: [
     DatePipe,
     FormsModule,
-    TabsModule,
-    CardModule,
     ButtonModule,
-    TableModule,
-    TagModule,
-    TooltipModule,
     ConfirmDialogModule,
-    SelectButtonModule,
+    MenuModule,
+    MessageModule,
+    SelectModule,
+    TabsModule,
+    TagModule,
+    AjudaComponent,
     EmptyStateComponent,
     LoadingSpinnerComponent,
     PageHeaderComponent,
   ],
   providers: [ConfirmationService],
+  styles: `
+    /* Nome sem espaços não pode alargar a página no celular */
+    :host ::ng-deep app-page-header h1 {
+      overflow-wrap: anywhere;
+    }
+  `,
   template: `
-    <div class="p-4">
+    <div class="p-3 md:p-4">
       @if (jogoFacade.loading()) {
-        <app-loading-spinner message="Carregando jogo..."></app-loading-spinner>
+        <app-loading-spinner message="Carregando jogo..." />
+      } @else if (erroCarga()) {
+        <div class="flex flex-column align-items-start gap-3">
+          <p-message severity="error">Não foi possível carregar o jogo.</p-message>
+          <p-button label="Tentar novamente" icon="pi pi-refresh" [outlined]="true" (onClick)="carregar()" />
+        </div>
       } @else if (!jogo()) {
         <app-empty-state
-          icon="pi-exclamation-triangle"
+          icon="pi pi-exclamation-triangle"
           message="Jogo não encontrado"
-          description="O jogo solicitado não existe ou foi removido"
-        ></app-empty-state>
+          description="Ele não existe ou foi excluído."
+          actionLabel="Voltar aos jogos"
+          (action)="voltarAosJogos()"
+        />
       } @else {
-        <!-- Header -->
-        <div class="flex justify-content-between align-items-center">
-          <app-page-header
-            [title]="jogo()!.nome"
-            backRoute="/mestre/jogos"
-          />
-          <div class="flex align-items-center gap-3 mb-4">
-            <p-tag
-              [value]="getStatusLabel(jogo()!.ativo)"
-              [severity]="getStatusSeverity(jogo()!.ativo)"
-            ></p-tag>
-            <span class="text-color-secondary">
-              {{ participantes().length }} participantes
-            </span>
+        <app-page-header [title]="jogo()!.nome" backRoute="/mestre/jogos" [subtitle]="resumoParticipantes()">
+          <div acoes class="flex gap-2">
+            <p-button
+              label="Configurar"
+              icon="pi pi-cog"
+              class="flex-1"
+              [fluid]="true"
+              (onClick)="abrirConfiguracoesDoJogo()"
+            />
+            <p-button
+              icon="pi pi-ellipsis-v"
+              severity="secondary"
+              [outlined]="true"
+              ariaLabel="Mais ações do jogo"
+              (onClick)="menuJogo.toggle($event)"
+            />
           </div>
-        </div>
-        <div class="flex gap-2 mb-4">
-          <p-button
-            [label]="isCurrentGame() ? 'Jogo Atual' : 'Usar como Atual'"
-            icon="pi pi-compass"
-            [severity]="isCurrentGame() ? 'success' : 'secondary'"
-            [outlined]="!isCurrentGame()"
-            (onClick)="definirJogoAtual()"
-          ></p-button>
-          <p-button
-            label="Configurar este Jogo"
-            icon="pi pi-cog"
-            [text]="true"
-            (onClick)="abrirConfiguracoesDoJogo()"
-          ></p-button>
-          <p-button
-            label="Editar"
-            icon="pi pi-pencil"
-            [outlined]="true"
-            (onClick)="editarJogo()"
-          ></p-button>
-          <p-button
-            label="Excluir"
-            icon="pi pi-trash"
-            [severity]="'danger'"
-            [outlined]="true"
-            (onClick)="confirmarExclusao()"
-          ></p-button>
-        </div>
+        </app-page-header>
+        <p-menu #menuJogo [popup]="true" appendTo="body" [model]="acoesDoJogo()" />
 
-        <!-- Tabs -->
-        <p-tabs [value]="activeTabIndex().toString()">
+        @if (semJogadorAprovado()) {
+          <p-message severity="info" class="block mb-3">
+            <div>
+              <p class="font-semibold mt-0 mb-2">Próximos passos</p>
+              <ol class="m-0 pl-3 line-height-3">
+                <li>Confira a configuração do jogo em "Configurar".</li>
+                <li>Peça aos jogadores para abrirem Jogos e tocarem em "Pedir para entrar".</li>
+                <li>Aprove os pedidos aqui.</li>
+              </ol>
+            </div>
+          </p-message>
+        }
+
+        @if (participantesPendentes().length > 0) {
+          <section class="mb-4" aria-label="Pedidos de entrada">
+            <h2 class="text-lg font-semibold mt-0 mb-2">Pedidos</h2>
+            @for (pedido of participantesPendentes(); track pedido.id) {
+              <div class="flex flex-wrap align-items-center gap-2 py-2 border-bottom-1 surface-border">
+                <div class="flex flex-column flex-1 min-w-0">
+                  <span class="font-semibold" style="overflow-wrap: anywhere">{{ nomeDe(pedido) }}</span>
+                  <small class="text-color-secondary">Pediu em {{ pedido.dataCriacao | date: 'dd/MM' }}</small>
+                </div>
+                <p-button label="Aprovar" icon="pi pi-check" (onClick)="aprovarParticipante(pedido.id)" />
+                <p-button
+                  label="Recusar"
+                  severity="danger"
+                  [outlined]="true"
+                  (onClick)="rejeitarParticipante(pedido.id)"
+                />
+              </div>
+            }
+          </section>
+        }
+
+        <p-tabs [value]="aba()" [scrollable]="true" (valueChange)="mudarAba($event)">
           <p-tablist>
-            <p-tab value="0">Informações</p-tab>
-            <p-tab value="1">Participantes</p-tab>
-            <p-tab value="2">Fichas</p-tab>
+            <p-tab value="participantes">Participantes</p-tab>
+            <p-tab value="fichas">Fichas</p-tab>
+            <p-tab value="sobre">Sobre</p-tab>
           </p-tablist>
 
           <p-tabpanels>
-            <!-- Tab 1: Informações -->
-            <p-tabpanel value="0">
-              <p-card>
-                <div class="grid">
-                  <div class="col-12 md:col-6">
-                    <h3 class="text-xl font-bold mb-3">Detalhes do Jogo</h3>
-                    <div class="flex flex-column gap-3">
-                      <div>
-                        <span class="font-semibold">Nome:</span>
-                        <p class="m-0 mt-1">{{ jogo()!.nome }}</p>
-                      </div>
+            <p-tabpanel value="participantes">
+              <div class="flex align-items-center gap-2 mb-2">
+                <p-select
+                  class="flex-1 md:flex-none md:w-15rem"
+                  ariaLabel="Filtrar participantes por situação"
+                  [options]="opcoesFiltro"
+                  [ngModel]="filtroStatus()"
+                  (ngModelChange)="filtroStatus.set($event)"
+                  optionLabel="label"
+                  optionValue="value"
+                />
+                <app-ajuda chave="jogo.participantes" />
+              </div>
 
-                      @if (jogo()!.descricao) {
-                        <div>
-                          <span class="font-semibold">Descrição:</span>
-                          <p class="m-0 mt-1">{{ jogo()!.descricao }}</p>
-                        </div>
-                      }
-
-                      <div>
-                        <span class="font-semibold">Status:</span>
-                        <p class="m-0 mt-1">{{ getStatusLabel(jogo()!.ativo) }}</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="col-12 md:col-6">
-                    <h3 class="text-xl font-bold mb-3">Estatísticas</h3>
-                    <div class="flex flex-column gap-3">
-                      <div>
-                        <span class="font-semibold">Total de Participantes:</span>
-                        <p class="m-0 mt-1">{{ participantes().length }}</p>
-                      </div>
-
-                      <div>
-                        <span class="font-semibold">Aprovados:</span>
-                        <p class="m-0 mt-1">{{ participantesAprovados().length }}</p>
-                      </div>
-
-                      <div>
-                        <span class="font-semibold">Pendentes:</span>
-                        <p class="m-0 mt-1">{{ participantesPendentes().length }}</p>
-                      </div>
-
-                      <div>
-                        <span class="font-semibold">Participantes:</span>
-                        <p class="m-0 mt-1">{{ jogo()!.totalParticipantes }}</p>
-                      </div>
-                    </div>
-                  </div>
+              @for (participante of participantesNaLista(); track participante.id) {
+                <div class="flex align-items-center gap-2 py-2 border-bottom-1 surface-border">
+                  <span class="font-semibold flex-1 min-w-0" style="overflow-wrap: anywhere">
+                    {{ nomeDe(participante) }}
+                  </span>
+                  <p-tag
+                    [value]="getParticipanteStatusLabel(participante.status)"
+                    [severity]="getParticipanteStatusSeverity(participante.status)"
+                  />
+                  @if (acoesDe(participante).length > 0) {
+                    <p-button
+                      icon="pi pi-ellipsis-v"
+                      severity="secondary"
+                      [text]="true"
+                      [ariaLabel]="'Ações de ' + nomeDe(participante)"
+                      (onClick)="abrirAcoes($event, participante, menuParticipante)"
+                    />
+                  }
                 </div>
-              </p-card>
+              } @empty {
+                <p class="text-color-secondary">
+                  @if (filtroStatus() !== 'TODOS') {
+                    Ninguém nesta situação.
+                  } @else if (participantesPendentes().length === 0) {
+                    Ninguém pediu para entrar ainda. Peça aos jogadores para abrirem Jogos e tocarem em
+                    "Pedir para entrar".
+                  }
+                </p>
+              }
+              <p-menu #menuParticipante [popup]="true" appendTo="body" [model]="acoesDoParticipante()" />
             </p-tabpanel>
 
-            <!-- Tab 2: Participantes -->
-            <p-tabpanel value="1">
-              <p-card>
-                <!-- Filtro por status -->
-                <div class="mb-3">
-                  <p-selectbutton
-                    [options]="opcoesFiltroBotao"
-                    [(ngModel)]="filtroStatusModel"
-                    optionLabel="label"
-                    optionValue="value"
-                    aria-label="Filtrar participantes por status"
-                  ></p-selectbutton>
-                </div>
-
-                @if (participantesFiltrados().length === 0) {
-                  <app-empty-state
-                    icon="pi-users"
-                    message="Nenhum participante"
-                    description="Aguarde jogadores solicitarem participação neste jogo"
-                  ></app-empty-state>
-                } @else {
-                  <p-table [value]="participantesFiltrados()" [rowHover]="true">
-                    <ng-template #header>
-                      <tr>
-                        <th>Jogador</th>
-                        <th>Status</th>
-                        <th>Data</th>
-                        <th class="text-center">Ações</th>
-                      </tr>
-                    </ng-template>
-
-                    <ng-template #body let-participante>
-                      <tr>
-                        <td>
-                          <div class="font-semibold">{{ participante.nomeUsuario || 'Jogador #' + participante.usuarioId }}</div>
-                        </td>
-                        <td>
-                          <p-tag
-                            [value]="getParticipanteStatusLabel(participante.status)"
-                            [severity]="getParticipanteStatusSeverity(participante.status)"
-                          ></p-tag>
-                        </td>
-                        <td>{{ participante.dataCriacao | date:'dd/MM/yyyy' }}</td>
-                        <td class="text-center">
-                          <div class="flex gap-2 justify-content-center">
-                            @if (participante.status === 'PENDENTE') {
-                              <p-button
-                                icon="pi pi-check"
-                                [rounded]="true"
-                                [text]="true"
-                                severity="success"
-                                pTooltip="Aprovar"
-                                (onClick)="aprovarParticipante(participante.id)"
-                              ></p-button>
-                              <p-button
-                                icon="pi pi-times"
-                                [rounded]="true"
-                                [text]="true"
-                                [severity]="'danger'"
-                                pTooltip="Rejeitar"
-                                (onClick)="rejeitarParticipante(participante.id)"
-                              ></p-button>
-                            }
-                            @if (participante.status === 'APROVADO') {
-                              <p-button
-                                icon="pi pi-ban"
-                                [rounded]="true"
-                                [text]="true"
-                                [severity]="'danger'"
-                                [outlined]="true"
-                                pTooltip="Banir"
-                                (onClick)="banirParticipante(participante.id)"
-                              ></p-button>
-                              <p-button
-                                icon="pi pi-trash"
-                                [rounded]="true"
-                                [text]="true"
-                                [severity]="'danger'"
-                                pTooltip="Remover (provisório)"
-                                (onClick)="removerParticipante(participante.id)"
-                              ></p-button>
-                            }
-                            @if (participante.status === 'BANIDO') {
-                              <p-button
-                                icon="pi pi-check-circle"
-                                [rounded]="true"
-                                [text]="true"
-                                severity="warn"
-                                pTooltip="Desbanir"
-                                (onClick)="desbanirParticipante(participante.id)"
-                              ></p-button>
-                            }
-                          </div>
-                        </td>
-                      </tr>
-                    </ng-template>
-                  </p-table>
-                }
-              </p-card>
+            <p-tabpanel value="fichas">
+              @for (ficha of fichasDoJogo(); track ficha.id) {
+                <button
+                  type="button"
+                  class="flex align-items-center gap-2 w-full py-3 px-0 bg-transparent border-none border-bottom-1 surface-border cursor-pointer text-left text-color"
+                  (click)="verFicha(ficha.id)"
+                >
+                  <span class="flex flex-column flex-1 min-w-0">
+                    <span class="font-semibold" style="overflow-wrap: anywhere">{{ ficha.nome }}</span>
+                    <small class="text-color-secondary">{{ resumoFicha(ficha) }}</small>
+                  </span>
+                  <i class="pi pi-chevron-right" aria-hidden="true"></i>
+                </button>
+              } @empty {
+                <app-empty-state
+                  icon="pi pi-id-card"
+                  message="Nenhuma ficha"
+                  description="As fichas dos jogadores e os NPCs deste jogo aparecem aqui."
+                />
+              }
             </p-tabpanel>
 
-            <!-- Tab 3: Fichas -->
-            <p-tabpanel value="2">
-              <p-card>
-                @if (fichasDoJogo().length === 0) {
-                  <app-empty-state
-                    icon="pi-id-card"
-                    message="Nenhuma ficha"
-                    description="Ainda não há fichas vinculadas a este jogo"
-                  ></app-empty-state>
-                } @else {
-                  <div class="grid">
-                    @for (ficha of fichasDoJogo(); track ficha.id) {
-                      <div class="col-12 md:col-6 lg:col-4">
-                        <p-card>
-                          <div class="flex flex-column gap-2">
-                            <h4 class="font-bold text-lg m-0">{{ ficha.nome }}</h4>
-                            <span class="text-sm text-color-secondary">Nível {{ ficha.nivel }}</span>
-                            <p-button
-                              label="Ver Ficha"
-                              icon="pi pi-eye"
-                              [text]="true"
-                              class="w-full"
-                              (onClick)="verFicha(ficha.id!)"
-                            ></p-button>
-                          </div>
-                        </p-card>
-                      </div>
-                    }
-                  </div>
-                }
-              </p-card>
+            <p-tabpanel value="sobre">
+              <p class="m-0" style="white-space: pre-line; overflow-wrap: anywhere">
+                {{ jogo()!.descricao || 'Este jogo não tem descrição. Use "Editar" para escrever uma.' }}
+              </p>
             </p-tabpanel>
           </p-tabpanels>
         </p-tabs>
       }
     </div>
 
-    <p-confirmDialog></p-confirmDialog>
+    <p-confirmDialog />
   `
 })
 export class JogoDetailComponent implements OnInit {
@@ -323,25 +234,18 @@ export class JogoDetailComponent implements OnInit {
   private toastService = inject(ToastService);
   private destroyRef = inject(DestroyRef);
 
-  readonly opcoesFiltroBotao: { label: string; value: FiltroStatus }[] = [
+  readonly opcoesFiltro: { label: string; value: FiltroStatus }[] = [
     { label: 'Todos', value: 'TODOS' },
     { label: 'Aprovados', value: 'APROVADO' },
-    { label: 'Pendentes', value: 'PENDENTE' },
-    { label: 'Rejeitados', value: 'REJEITADO' },
+    { label: 'Recusados', value: 'REJEITADO' },
     { label: 'Banidos', value: 'BANIDO' },
   ];
 
   jogoId = signal<number | null>(null);
-  activeTabIndex = signal<string>('0');
+  aba = signal<Aba>('participantes');
   filtroStatus = signal<FiltroStatus>('TODOS');
-
-  /** Two-way binding helper para o SelectButton via ngModel */
-  get filtroStatusModel(): FiltroStatus {
-    return this.filtroStatus();
-  }
-  set filtroStatusModel(value: FiltroStatus) {
-    this.filtroStatus.set(value);
-  }
+  erroCarga = signal(false);
+  private participanteDoMenu = signal<Participante | null>(null);
 
   jogo = computed(() => {
     const id = this.jogoId();
@@ -351,10 +255,11 @@ export class JogoDetailComponent implements OnInit {
 
   isCurrentGame = computed(() => this.currentGameService.currentGameId() === this.jogoId());
 
+  /** O Mestre também é participante na API, mas não é jogador */
   participantes = computed<Participante[]>(() => {
     const id = this.jogoId();
     if (!id) return [];
-    return this.jogosStore.getParticipantes(id);
+    return this.jogosStore.getParticipantes(id).filter(p => p.role !== 'MESTRE');
   });
 
   participantesFiltrados = computed<Participante[]>(() => {
@@ -364,6 +269,11 @@ export class JogoDetailComponent implements OnInit {
     return todos.filter(p => p.status === filtro);
   });
 
+  /** Os pendentes já aparecem em "Pedidos", no topo */
+  participantesNaLista = computed(() =>
+    this.participantesFiltrados().filter(p => p.status !== 'PENDENTE')
+  );
+
   participantesAprovados = computed(() =>
     this.participantes().filter(p => p.status === 'APROVADO')
   );
@@ -371,6 +281,29 @@ export class JogoDetailComponent implements OnInit {
   participantesPendentes = computed(() =>
     this.participantes().filter(p => p.status === 'PENDENTE')
   );
+
+  resumoParticipantes = computed(() => {
+    const jogadores = this.participantesAprovados().length;
+    const pedidos = this.participantesPendentes().length;
+    const texto = `${jogadores} ${jogadores === 1 ? 'jogador' : 'jogadores'}`;
+    return pedidos ? `${texto} · ${pedidos} ${pedidos === 1 ? 'pedido' : 'pedidos'}` : texto;
+  });
+
+  semJogadorAprovado = computed(() => this.participantesAprovados().length === 0);
+
+  acoesDoJogo = computed<MenuItem[]>(() => [
+    ...(this.isCurrentGame()
+      ? []
+      : [{ label: 'Usar como atual', icon: 'pi pi-compass', command: () => this.definirJogoAtual() }]),
+    { label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarJogo() },
+    { separator: true },
+    { label: 'Excluir', icon: 'pi pi-trash', command: () => this.confirmarExclusao() },
+  ]);
+
+  acoesDoParticipante = computed<MenuItem[]>(() => {
+    const participante = this.participanteDoMenu();
+    return participante ? this.acoesDe(participante) : [];
+  });
 
   fichasDoJogo = computed(() => {
     const id = this.jogoId();
@@ -380,21 +313,73 @@ export class JogoDetailComponent implements OnInit {
 
   ngOnInit() {
     const id = this.route.snapshot.paramMap.get('id');
+    const aba = this.route.snapshot.queryParamMap?.get('aba') as Aba | null;
+    if (aba && ABAS.includes(aba)) this.aba.set(aba);
     if (id) {
       this.jogoId.set(Number(id));
-
-      this.jogoFacade.loadJogos().pipe(
-        takeUntilDestroyed(this.destroyRef)
-      ).subscribe();
-
-      this.participanteService.loadParticipantes(Number(id)).pipe(
-        takeUntilDestroyed(this.destroyRef)
-      ).subscribe();
-
-      this.fichaService.loadFichas(Number(id)).pipe(
-        takeUntilDestroyed(this.destroyRef)
-      ).subscribe();
+      this.carregar();
     }
+  }
+
+  carregar() {
+    const id = this.jogoId();
+    if (!id) return;
+    this.erroCarga.set(false);
+    forkJoin([
+      this.jogoFacade.loadJogos(),
+      this.participanteService.loadParticipantes(id),
+      this.fichaService.loadFichas(id),
+    ]).pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      error: () => this.erroCarga.set(true),
+    });
+  }
+
+  mudarAba(valor: string | number | undefined) {
+    const aba = valor as Aba;
+    if (!ABAS.includes(aba)) return;
+    this.aba.set(aba);
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { aba },
+      replaceUrl: true,
+    });
+  }
+
+  voltarAosJogos() {
+    this.router.navigate(['/mestre/jogos']);
+  }
+
+  nomeDe(participante: Participante): string {
+    return participante.nomeUsuario || 'Jogador #' + participante.usuarioId;
+  }
+
+  acoesDe(participante: Participante): MenuItem[] {
+    switch (participante.status) {
+      case 'APROVADO':
+        return [
+          { label: 'Banir', icon: 'pi pi-ban', command: () => this.banirParticipante(participante.id) },
+          { label: 'Remover', icon: 'pi pi-trash', command: () => this.removerParticipante(participante.id) },
+        ];
+      case 'BANIDO':
+        return [
+          { label: 'Desbanir', icon: 'pi pi-check-circle', command: () => this.desbanirParticipante(participante.id) },
+        ];
+      default:
+        return [];
+    }
+  }
+
+  abrirAcoes(evento: Event, participante: Participante, menu: { toggle: (e: Event) => void }) {
+    this.participanteDoMenu.set(participante);
+    menu.toggle(evento);
+  }
+
+  resumoFicha(ficha: Ficha): string {
+    const jogador = this.participantes().find(p => p.usuarioId === ficha.jogadorId);
+    const dono = ficha.isNpc ? 'NPC' : (jogador ? this.nomeDe(jogador) : null);
+    return [dono, `Nível ${ficha.nivel}`].filter(Boolean).join(' · ');
   }
 
   editarJogo() {
@@ -408,7 +393,7 @@ export class JogoDetailComponent implements OnInit {
     }
 
     this.currentGameService.selectGame(jogoId);
-    this.toastService.success('Agora voce esta gerenciando este jogo');
+    this.toastService.success('Agora você está gerenciando este jogo');
   }
 
   abrirConfiguracoesDoJogo() {
@@ -423,23 +408,22 @@ export class JogoDetailComponent implements OnInit {
 
   confirmarExclusao() {
     this.confirmationService.confirm({
-      message: `Tem certeza que deseja excluir o jogo "${this.jogo()?.nome}"?`,
-      header: 'Confirmar Exclusão',
+      header: 'Excluir jogo',
+      message: `Excluir o jogo "${this.jogo()?.nome}"?`,
       icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Sim, Excluir',
+      acceptLabel: 'Excluir',
       rejectLabel: 'Cancelar',
-      acceptButtonStyleClass: 'p-button-danger',
+      acceptButtonProps: { severity: 'danger' },
+      // Os erros (inclusive o 409) aparecem pelo interceptor
       accept: () => {
         this.jogoFacade.deleteJogo(this.jogoId()!).pipe(
           takeUntilDestroyed(this.destroyRef)
         ).subscribe({
           next: () => {
-            this.toastService.success('Jogo excluído com sucesso');
+            this.toastService.success('Jogo excluído');
             this.router.navigate(['/mestre/jogos']);
           },
-          error: () => {
-            this.toastService.error('Erro ao excluir jogo');
-          }
+          error: () => undefined,
         });
       }
     });
@@ -449,70 +433,38 @@ export class JogoDetailComponent implements OnInit {
     this.participanteService.aprovarParticipante(this.jogoId()!, participanteId).pipe(
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
-      next: () => {
-        this.toastService.success('Participante aprovado');
-      },
-      error: () => {
-        this.toastService.error('Erro ao aprovar participante');
-      }
+      next: () => this.toastService.success('Participante aprovado'),
+      error: () => undefined,
     });
   }
 
   rejeitarParticipante(participanteId: number) {
-    this.participanteService.rejeitarParticipante(this.jogoId()!, participanteId).pipe(
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe({
-      next: () => {
-        this.toastService.success('Participante rejeitado');
-      },
-      error: () => {
-        this.toastService.error('Erro ao rejeitar participante');
-      }
+    this.confirmarSobre(participanteId, {
+      header: 'Recusar pedido',
+      message: (nome) => `Recusar o pedido de ${nome}?`,
+      acao: 'Recusar',
+      executar: () => this.participanteService.rejeitarParticipante(this.jogoId()!, participanteId),
+      sucesso: 'Pedido recusado',
     });
   }
 
   removerParticipante(participanteId: number) {
-    this.confirmationService.confirm({
-      message: 'Tem certeza que deseja remover este participante? Ele poderá solicitar participação novamente depois.',
-      header: 'Confirmar Remoção',
-      icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Sim, Remover',
-      rejectLabel: 'Cancelar',
-      accept: () => {
-        this.participanteService.removerParticipante(this.jogoId()!, participanteId).pipe(
-          takeUntilDestroyed(this.destroyRef)
-        ).subscribe({
-          next: () => {
-            this.toastService.success('Participante removido');
-          },
-          error: () => {
-            this.toastService.error('Erro ao remover participante');
-          }
-        });
-      }
+    this.confirmarSobre(participanteId, {
+      header: 'Remover do jogo',
+      message: (nome) => `Remover ${nome} do jogo? Pode pedir para entrar de novo.`,
+      acao: 'Remover',
+      executar: () => this.participanteService.removerParticipante(this.jogoId()!, participanteId),
+      sucesso: 'Participante removido',
     });
   }
 
   banirParticipante(participanteId: number) {
-    this.confirmationService.confirm({
-      message: 'Tem certeza que deseja banir este participante? O ban pode ser revertido depois.',
-      header: 'Confirmar Banimento',
-      icon: 'pi pi-ban',
-      acceptLabel: 'Sim, Banir',
-      rejectLabel: 'Cancelar',
-      acceptButtonStyleClass: 'p-button-danger',
-      accept: () => {
-        this.participanteService.banirParticipante(this.jogoId()!, participanteId).pipe(
-          takeUntilDestroyed(this.destroyRef)
-        ).subscribe({
-          next: () => {
-            this.toastService.warning('Participante banido do jogo', 'Banido');
-          },
-          error: () => {
-            this.toastService.error('Erro ao banir participante');
-          }
-        });
-      }
+    this.confirmarSobre(participanteId, {
+      header: 'Banir do jogo',
+      message: (nome) => `Banir ${nome}? Não poderá pedir de novo até ser desbanido.`,
+      acao: 'Banir',
+      executar: () => this.participanteService.banirParticipante(this.jogoId()!, participanteId),
+      sucesso: 'Participante banido do jogo',
     });
   }
 
@@ -520,11 +472,36 @@ export class JogoDetailComponent implements OnInit {
     this.participanteService.desbanirParticipante(this.jogoId()!, participanteId).pipe(
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
-      next: () => {
-        this.toastService.success('Participante desbanido');
-      },
-      error: () => {
-        this.toastService.error('Erro ao desbanir participante');
+      next: () => this.toastService.success('Participante desbanido'),
+      error: () => undefined,
+    });
+  }
+
+  private confirmarSobre(
+    participanteId: number,
+    pedido: {
+      header: string;
+      message: (nome: string) => string;
+      acao: string;
+      executar: () => Observable<unknown>;
+      sucesso: string;
+    },
+  ) {
+    const participante = this.participantes().find(p => p.id === participanteId);
+    this.confirmationService.confirm({
+      header: pedido.header,
+      message: pedido.message(participante ? this.nomeDe(participante) : 'este participante'),
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: pedido.acao,
+      rejectLabel: 'Cancelar',
+      acceptButtonProps: { severity: 'danger' },
+      accept: () => {
+        pedido.executar().pipe(
+          takeUntilDestroyed(this.destroyRef)
+        ).subscribe({
+          next: () => this.toastService.success(pedido.sucesso),
+          error: () => undefined,
+        });
       }
     });
   }
@@ -533,19 +510,11 @@ export class JogoDetailComponent implements OnInit {
     this.router.navigate(['/mestre/fichas', fichaId]);
   }
 
-  getStatusLabel(ativo: boolean): string {
-    return ativo ? 'Ativo' : 'Inativo';
-  }
-
-  getStatusSeverity(ativo: boolean): 'success' | 'secondary' {
-    return ativo ? 'success' : 'secondary';
-  }
-
   getParticipanteStatusLabel(status: ParticipanteStatus): string {
     const labels: Record<ParticipanteStatus, string> = {
       PENDENTE: 'Pendente',
       APROVADO: 'Aprovado',
-      REJEITADO: 'Rejeitado',
+      REJEITADO: 'Recusado',
       BANIDO: 'Banido'
     };
     return labels[status] ?? status;
