@@ -11,18 +11,30 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
+import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { Router } from '@angular/router';
 import { Ficha } from '@core/models/ficha.model';
 import { NpcDificuldadeConfig } from '@core/models/npc-dificuldade-config.model';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 
 @Component({
   selector: 'app-page-header',
   standalone: true,
-  template: '<div data-testid="page-header-stub">{{ title }}</div>',
+  template: '<div data-testid="page-header-stub">{{ title }}</div><ng-content />',
 })
 class PageHeaderStubComponent {
   @Input() title = '';
   @Input() backRoute: string | null = null;
+}
+
+@Component({
+  selector: 'app-ajuda',
+  standalone: true,
+  template: '',
+})
+class AjudaStubComponent {
+  @Input() chave = '';
 }
 
 // ============================================================
@@ -158,6 +170,7 @@ async function renderNpcsComponent(overrides: {
   fichaServiceOverride?: Partial<ReturnType<typeof criarFichaServiceMock>>;
   configApiServiceOverride?: Partial<ReturnType<typeof criarConfigApiServiceMock>>;
   dificuldades?: NpcDificuldadeConfig[];
+  fichasApiOverride?: Record<string, ReturnType<typeof vi.fn>>;
 } = {}) {
   const {
     temJogo = true,
@@ -166,18 +179,24 @@ async function renderNpcsComponent(overrides: {
     fichaServiceOverride,
     configApiServiceOverride,
     dificuldades = [dificuldadeFisicaMock, dificuldadeMagicaMock],
+    fichasApiOverride,
   } = overrides;
 
   const fichaService     = { ...criarFichaServiceMock(npcs, npcRetornado), ...fichaServiceOverride };
   const configApiService = { ...criarConfigApiServiceMock(dificuldades), ...configApiServiceOverride };
   const currentGameService = criarCurrentGameServiceMock(temJogo);
   const toastService     = criarToastServiceMock();
+  const fichasApi = {
+    atualizarAtributos: vi.fn().mockReturnValue(of([])),
+    completar: vi.fn().mockReturnValue(of(npcRetornado)),
+    ...fichasApiOverride,
+  };
 
   const result = await render(NpcsComponent, {
     configureTestBed: (tb) => {
       tb.overrideComponent(NpcsComponent, {
-        remove: { imports: [PageHeaderComponent] },
-        add: { imports: [PageHeaderStubComponent] },
+        remove: { imports: [PageHeaderComponent, AjudaComponent] },
+        add: { imports: [PageHeaderStubComponent, AjudaStubComponent] },
       });
     },
     providers: [
@@ -186,6 +205,7 @@ async function renderNpcsComponent(overrides: {
       { provide: ConfigApiService,     useValue: configApiService },
       { provide: CurrentGameService,   useValue: currentGameService },
       { provide: ToastService,         useValue: toastService },
+      { provide: FichasApiService,     useValue: fichasApi },
       ConfirmationService,
     ],
   });
@@ -193,7 +213,9 @@ async function renderNpcsComponent(overrides: {
   // ConfirmationService do injector do componente (providers: [ConfirmationService])
   const confirmationService = result.fixture.componentRef.injector.get(ConfirmationService);
 
-  return { ...result, fichaService, configApiService, toastService, confirmationService };
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+  return { ...result, fichaService, fichasApi, configApiService, toastService, confirmationService, navigate };
 }
 
 // ============================================================
@@ -251,7 +273,7 @@ describe('NpcsComponent', () => {
 
     it('não exibe a tabela de NPCs quando lista está vazia', async () => {
       const { fixture } = await renderNpcsComponent({ npcs: [] });
-      const tabela = fixture.nativeElement.querySelector('p-table');
+      const tabela = fixture.nativeElement.querySelector('p-table, [data-testid="npc-card"]');
       expect(tabela).toBeNull();
     });
   });
@@ -265,17 +287,17 @@ describe('NpcsComponent', () => {
 
     it('exibe raça do NPC quando disponível', async () => {
       await renderNpcsComponent({ npcs: [npcMock] });
-      expect(screen.getByText('Goblin')).toBeTruthy();
+      expect(screen.getByText('Goblin · Nível 1')).toBeTruthy();
     });
 
     it('exibe classe do NPC quando disponível', async () => {
       await renderNpcsComponent({ npcs: [npcMock2] });
-      expect(screen.getByText('Guerreiro')).toBeTruthy();
+      expect(screen.getByText(/Guerreiro · Nível 1/)).toBeTruthy();
     });
 
-    it('exibe badge "NPC" para cada linha', async () => {
+    it('marca o NPC em rascunho', async () => {
       await renderNpcsComponent({ npcs: [npcMock] });
-      expect(screen.getByText('NPC')).toBeTruthy();
+      expect(screen.getByText('Rascunho')).toBeTruthy();
     });
   });
 
@@ -357,12 +379,12 @@ describe('NpcsComponent', () => {
       expect(options[0]).toEqual({ label: 'Guerreiro', value: 3 });
     });
 
-    it('não exibe campo dificuldade quando lista está vazia', async () => {
+    it('sem dificuldades não mostra select vazio e diz que não há nenhuma', async () => {
       const { fixture } = await renderNpcsComponent({ dificuldades: [] });
       fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
       fixture.detectChanges();
-      // O select de dificuldade é renderizado mas sem opções — aria-label presente
-      expect(screen.getByLabelText('Nível de Dificuldade do NPC')).toBeTruthy();
+      expect(screen.queryByLabelText('Nível de Dificuldade do NPC')).toBeNull();
+      expect(screen.getByText('Nenhuma dificuldade cadastrada.')).toBeTruthy();
     });
   });
 
@@ -466,30 +488,14 @@ describe('NpcsComponent', () => {
       expect(comp.dificuldadeSelecionada()).toBeNull();
     });
 
-    it('exibe informação de foco após selecionar dificuldade física', async () => {
+    it('avisa de qual dificuldade vieram os valores', async () => {
       const { fixture } = await renderNpcsComponent({ npcs: [] });
 
       fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fixture.componentInstance.onDificuldadeChange(dificuldadeFisicaMock.id);
       fixture.detectChanges();
 
-      const comp = fixture.componentInstance as NpcsComponent;
-      comp.onDificuldadeChange(dificuldadeFisicaMock.id);
-      fixture.detectChanges();
-
-      expect(screen.getByText(/Foco: Físico/)).toBeTruthy();
-    });
-
-    it('exibe informação de foco após selecionar dificuldade mágica', async () => {
-      const { fixture } = await renderNpcsComponent({ npcs: [] });
-
-      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
-      fixture.detectChanges();
-
-      const comp = fixture.componentInstance as NpcsComponent;
-      comp.onDificuldadeChange(dificuldadeMagicaMock.id);
-      fixture.detectChanges();
-
-      expect(screen.getByText(/Foco: Mágico/)).toBeTruthy();
+      expect(screen.getByText('Valores de Fraco. Você pode mudar.')).toBeTruthy();
     });
   });
 
@@ -555,24 +561,122 @@ describe('NpcsComponent', () => {
       }));
     });
 
-    it('envia racaId e classeId como null quando campos opcionais não são preenchidos', async () => {
-      const { fichaService, fixture } = await renderNpcsComponent({ npcs: [] });
+    it('já abre com todos os campos preenchidos e cria sem tocar em nada', async () => {
+      const { fichaService } = await renderNpcsComponent({ npcs: [] });
 
       fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
-      fixture.detectChanges();
-
-      const comp = fixture.componentInstance as any;
-      comp.form.patchValue({ nome: 'Espectro Sem Classe' });
-      fixture.detectChanges();
-
       fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
 
       expect(fichaService.criarNpc).toHaveBeenCalledWith(10, expect.objectContaining({
-        jogoId:   10,
-        nome:     'Espectro Sem Classe',
-        racaId:   null,
-        classeId: null,
+        nome: 'NPC 1', racaId: 2, classeId: 3, generoId: 1, indoleId: 1, presencaId: 1,
+        descricao: null, visivelGlobalmente: false,
       }));
+    });
+
+    it('abrir "Novo" duas vezes mostra os mesmos padrões', async () => {
+      const { fixture } = await renderNpcsComponent({ npcs: [] });
+      const comp = fixture.componentInstance;
+
+      comp.abrirDrawer();
+      const primeiro = comp.form.getRawValue();
+      comp.form.patchValue({ nome: 'Outro', racaId: 3, atributo_101: 9 });
+      comp.fecharDrawer();
+      comp.abrirDrawer();
+
+      expect(comp.form.getRawValue()).toEqual(primeiro);
+    });
+
+    it('grava os atributos da dificuldade depois de criar (QA-38)', async () => {
+      const { fixture, fichasApi } = await renderNpcsComponent({ npcs: [] });
+
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fixture.componentInstance.onDificuldadeChange(dificuldadeFisicaMock.id);
+      fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
+
+      expect(fichasApi.atualizarAtributos).toHaveBeenCalledWith(npcMock.id, [
+        { atributoConfigId: 101, base: 5 },
+        { atributoConfigId: 102, base: 4 },
+        { atributoConfigId: 103, base: 2 },
+      ]);
+    });
+
+    it('com os cinco campos, chama completar depois dos atributos e abre a ficha', async () => {
+      const { fichasApi, navigate } = await renderNpcsComponent({ npcs: [] });
+
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
+
+      expect(fichasApi.completar).toHaveBeenCalledWith(npcMock.id);
+      expect(fichasApi.completar.mock.invocationCallOrder[0])
+        .toBeGreaterThan(fichasApi.atualizarAtributos.mock.invocationCallOrder[0]);
+      expect(navigate).toHaveBeenCalledWith(['/mestre/fichas', npcMock.id]);
+    });
+
+    it('em jogo sem raças não chama completar e explica', async () => {
+      const { fixture, fichasApi, navigate } = await renderNpcsComponent({
+        configApiServiceOverride: { listRacas: vi.fn().mockReturnValue(of([])) },
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fixture.detectChanges();
+      expect(screen.getByText(/Este jogo não tem raças/)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
+
+      expect(fichasApi.completar).not.toHaveBeenCalled();
+      expect(navigate).toHaveBeenCalledWith(['/mestre/fichas', npcMock.id]);
+    });
+
+    it('se os atributos falham, não repete o cadastro ao tentar novamente', async () => {
+      const atualizarAtributos = vi.fn()
+        .mockReturnValueOnce(throwError(() => ({ error: { message: 'excede o limitador' } })))
+        .mockReturnValue(of([]));
+      const { fixture, fichaService, fichasApi, navigate } = await renderNpcsComponent({
+        fichasApiOverride: { atualizarAtributos },
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
+      fixture.detectChanges();
+
+      expect(screen.getByText(/O NPC foi criado, mas os atributos não foram gravados/)).toBeTruthy();
+      expect(screen.getByText(/excede o limitador/)).toBeTruthy();
+      expect(navigate).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: /Tentar novamente/i }));
+
+      expect(fichaService.criarNpc).toHaveBeenCalledTimes(1);
+      expect(atualizarAtributos).toHaveBeenCalledTimes(2);
+      expect(fichasApi.completar).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenCalledWith(['/mestre/fichas', npcMock.id]);
+    });
+
+    it('classe fora das permitidas pela raça sai da seleção', async () => {
+      const { fixture } = await renderNpcsComponent({
+        configApiServiceOverride: {
+          listRacas: vi.fn().mockReturnValue(of([
+            { id: 2, nome: 'Goblin', classesPermitidas: [{ id: 1, classeId: 4, classeNome: 'Mago' }] },
+          ])),
+        },
+      });
+      const comp = fixture.componentInstance;
+      comp.abrirDrawer();
+
+      expect(comp.form.value.classeId).toBe(4);
+      expect(comp.classesOptions()).toEqual([{ label: 'Mago', value: 4 }]);
+    });
+
+    it('fechar com alterações pede confirmação', async () => {
+      const { fixture, confirmationService } = await renderNpcsComponent();
+      const confirmar = vi.spyOn(confirmationService, 'confirm');
+      const comp = fixture.componentInstance;
+      comp.abrirDrawer();
+      comp.form.controls['nome'].setValue('Outro');
+      comp.form.markAsDirty();
+
+      comp.tentarFechar();
+
+      expect(confirmar).toHaveBeenCalledWith(expect.objectContaining({ header: 'Descartar as alterações?' }));
+      expect(comp.drawerVisible()).toBe(true);
     });
 
     it('exibe toast de sucesso após criar NPC', async () => {
@@ -589,47 +693,60 @@ describe('NpcsComponent', () => {
       expect(toastService.success).toHaveBeenCalledWith(expect.stringContaining('Goblin Chefe'));
     });
 
-    it('exibe erro de validação quando nome está vazio', async () => {
-      const { toastService } = await renderNpcsComponent({ npcs: [] });
+    it('nome vazio mostra a mensagem no campo e não chama a API', async () => {
+      const { fixture, fichaService } = await renderNpcsComponent({ npcs: [] });
 
       fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      fixture.componentInstance.form.controls['nome'].setValue('');
       fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
+      fixture.detectChanges();
 
-      expect(toastService.warning).toHaveBeenCalledWith(
-        'Preencha todos os campos obrigatórios',
-        'Atenção'
-      );
+      expect(screen.getByText('Campo obrigatório')).toBeTruthy();
+      expect(fichaService.criarNpc).not.toHaveBeenCalled();
     });
 
-    it('exibe toast de erro quando a API falha', async () => {
-      const { toastService } = await renderNpcsComponent({
+    it('mostra a mensagem do servidor dentro do diálogo e mantém os campos', async () => {
+      const { fixture } = await renderNpcsComponent({
         npcs: [],
         fichaServiceOverride: {
-          criarNpc: vi.fn().mockReturnValue(throwError(() => new Error('HTTP 500'))),
+          criarNpc: vi.fn().mockReturnValue(throwError(() => ({ error: { message: 'Classe não permitida' } }))),
         },
       });
 
       fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
-
-      const nomeInput = screen.getByLabelText('Nome do NPC') as HTMLInputElement;
-      fireEvent.input(nomeInput, { target: { value: 'Goblin Chefe' } });
-      fireEvent.blur(nomeInput);
-
       fireEvent.click(screen.getByRole('button', { name: /Criar NPC/i }));
+      fixture.detectChanges();
 
-      expect(toastService.error).toHaveBeenCalledWith('Erro ao criar NPC');
+      expect(screen.getByText('Classe não permitida')).toBeTruthy();
+      expect(fixture.componentInstance.drawerVisible()).toBe(true);
+      expect(fixture.componentInstance.form.value.nome).toBe('NPC 1');
     });
   });
 
   describe('erro ao carregar NPCs', () => {
-    it('exibe toast de erro quando loadNpcs falha', async () => {
-      const { toastService } = await renderNpcsComponent({
-        fichaServiceOverride: {
-          loadNpcs: vi.fn().mockReturnValue(throwError(() => new Error('HTTP 500'))),
-        },
-      });
+    it('não parece lista vazia e oferece tentar novamente, sem toast duplicado', async () => {
+      const loadNpcs = vi.fn()
+        .mockReturnValueOnce(throwError(() => new Error('HTTP 500')))
+        .mockReturnValue(of([npcMock]));
+      const { fixture, toastService } = await renderNpcsComponent({ fichaServiceOverride: { loadNpcs } });
 
-      expect(toastService.error).toHaveBeenCalledWith('Erro ao carregar NPCs');
+      expect(fixture.nativeElement.querySelector('app-empty-state')).toBeNull();
+      expect(toastService.error).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: /Tentar novamente/i }));
+      fixture.detectChanges();
+
+      expect(screen.getByText('Goblin Chefe')).toBeTruthy();
+    });
+  });
+
+  describe('NPC em rascunho', () => {
+    it('tem o botão "Continuar" que abre o assistente', async () => {
+      const { navigate } = await renderNpcsComponent({ npcs: [npcMock] });
+
+      fireEvent.click(screen.getByRole('button', { name: /Continuar/i }));
+
+      expect(navigate).toHaveBeenCalledWith(['/mestre/fichas', npcMock.id, 'edit']);
     });
   });
 
