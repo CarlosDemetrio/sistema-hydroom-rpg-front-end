@@ -886,6 +886,39 @@ describe('ClassesConfigComponent', () => {
       expect(configApiMock[lista]).not.toHaveBeenCalled();
     });
 
+    it('reabrir o mesmo registro antes da resposta pede a lista de novo', async () => {
+      const { comp, configApiMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock.addClassePontosConfig.mockReturnValue(resposta);
+
+      comp.openDrawer(classeMock);
+      comp.salvarPontos({ id: null, dto: { nivel: 2, pontosAtributo: 1, pontosVantagem: 1 } });
+      comp.closeDrawer();
+      comp.openDrawer(classeMock);
+      configApiMock.listClassePontosConfig.mockClear();
+      resposta.next({});
+
+      expect(configApiMock.listClassePontosConfig).toHaveBeenCalledWith(classeMock.id);
+    });
+
+    it('reabrir o mesmo registro recarrega as vantagens sem apagar a escolha nova', async () => {
+      const { comp, configApiMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock.addClasseVantagemPreDefinida.mockReturnValue(resposta);
+
+      comp.openDrawer(classeMock);
+      comp.selectedVantagemId.set(9);
+      comp.addClasseVantagemPreDefinida();
+      comp.closeDrawer();
+      comp.openDrawer(classeMock);
+      comp.selectedVantagemId.set(7);
+      configApiMock.listClasseVantagensPreDefinidas.mockClear();
+      resposta.next({});
+
+      expect(configApiMock.listClasseVantagensPreDefinidas).toHaveBeenCalledWith(classeMock.id);
+      expect(comp.selectedVantagemId()).toBe(7);
+    });
+
     it('lista atrasada da abertura anterior não vale na reabertura da mesma classe', async () => {
       const { comp, configApiMock } = await tela();
       const antiga = new Subject<never[]>();

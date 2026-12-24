@@ -97,6 +97,20 @@ interface SelectOption {
   styles: [
     TABELA_EM_CARTOES,
     `
+    :host ::ng-deep .p-inputnumber-horizontal .p-inputnumber-button {
+      flex: 0 0 44px;
+      width: 44px;
+      min-height: 44px;
+    }
+
+    /* O número encolhe no lugar dos botões, sem rolagem lateral */
+    :host ::ng-deep .p-inputnumber-horizontal .p-inputnumber-input {
+      flex: 1 1 0;
+      width: 0;
+      min-width: 0;
+      min-height: 44px;
+    }
+
     @media (max-width: 767px) {
       :host ::ng-deep .p-datatable-tbody > tr > td {
         text-align: left;
@@ -674,10 +688,16 @@ interface SelectOption {
                       <label class="font-semibold text-sm">
                         Valor Fixo <span class="text-red-400">*</span>
                       </label>
+                      <!-- Botões dos lados: o teclado do iOS não tem sinal de menos -->
                       <p-input-number
                         [fluid]="true"
                         [(ngModel)]="novoEfeitoValorFixo"
                         [maxFractionDigits]="0"
+                        [showButtons]="true"
+                        buttonLayout="horizontal"
+                        incrementButtonIcon="pi pi-plus"
+                        decrementButtonIcon="pi pi-minus"
+                        inputStyleClass="text-center"
                         [min]="-999"
                         [max]="999"
                         placeholder="Ex: 2"

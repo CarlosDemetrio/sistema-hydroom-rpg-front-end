@@ -862,9 +862,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
     pedido$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.avisarSecao(id ? 'Pontos atualizados com sucesso.' : 'Nível adicionado com sucesso.', nome, aindaAqui);
-        if (aindaAqui()) {
-          this.loadPontosConfig(racaId);
-        }
+        if (this.selectedRaca()?.id === racaId) this.loadPontosConfig(racaId);
       },
       error: () => undefined, // o interceptor já mostra a mensagem do back
     });
@@ -892,9 +890,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
       .subscribe({
         next: () => {
           this.avisarSecao('Configuração removida com sucesso.', nome, aindaAqui);
-          if (aindaAqui()) {
-            this.loadPontosConfig(racaId);
-          }
+          if (this.selectedRaca()?.id === racaId) this.loadPontosConfig(racaId);
         },
         error: () => undefined, // o interceptor já mostra a mensagem do back
       });
@@ -939,8 +935,8 @@ export class RacasConfigComponent extends BaseConfigComponent<
         if (aindaAqui()) {
           this.selectedVantagemId.set(null);
           this.vantagemFormNivel.set(1);
-          this.loadVantagensPreDefinidas(racaId);
         }
+        if (this.selectedRaca()?.id === racaId) this.loadVantagensPreDefinidas(racaId);
       },
       error: () => undefined, // o interceptor já mostra a mensagem do back
     });
@@ -968,9 +964,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
       .subscribe({
         next: () => {
           this.avisarSecao('Vantagem removida com sucesso.', nome, aindaAqui);
-          if (aindaAqui()) {
-            this.loadVantagensPreDefinidas(racaId);
-          }
+          if (this.selectedRaca()?.id === racaId) this.loadVantagensPreDefinidas(racaId);
         },
         error: () => undefined, // o interceptor já mostra a mensagem do back
       });

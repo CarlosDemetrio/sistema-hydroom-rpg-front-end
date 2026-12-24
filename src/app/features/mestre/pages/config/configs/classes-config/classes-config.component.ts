@@ -849,9 +849,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     const nome = this.selectedClasse()!.nome;
     pedido$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        if (aindaAqui()) {
-          this.loadPontosConfig(classeId);
-        }
+        if (this.selectedClasse()?.id === classeId) this.loadPontosConfig(classeId);
         this.avisarSecao(id ? 'Pontos do nível atualizados' : 'Pontos do nível adicionados', nome, aindaAqui);
       },
       error: () => undefined, // o interceptor já mostra a mensagem do back
@@ -875,9 +873,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
             next: () => {
-              if (aindaAqui()) {
-                this.loadPontosConfig(classeId);
-              }
+              if (this.selectedClasse()?.id === classeId) this.loadPontosConfig(classeId);
               this.avisarSecao('Pontos do nível removidos', nome, aindaAqui);
             },
           });
@@ -902,8 +898,8 @@ export class ClassesConfigComponent extends BaseConfigComponent<
           if (aindaAqui()) {
             this.selectedVantagemId.set(null);
             this.novoNivelVantagem.set(1);
-            this.loadVantagensPreDefinidas(classeId);
           }
+          if (this.selectedClasse()?.id === classeId) this.loadVantagensPreDefinidas(classeId);
           this.avisarSecao('Vantagem pré-definida adicionada', nome, aindaAqui);
         },
         error: () => undefined, // o interceptor já mostra a mensagem do back
@@ -927,9 +923,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
             next: () => {
-              if (aindaAqui()) {
-                this.loadVantagensPreDefinidas(classeId);
-              }
+              if (this.selectedClasse()?.id === classeId) this.loadVantagensPreDefinidas(classeId);
               this.avisarSecao('Vantagem removida', nome, aindaAqui);
             },
           });

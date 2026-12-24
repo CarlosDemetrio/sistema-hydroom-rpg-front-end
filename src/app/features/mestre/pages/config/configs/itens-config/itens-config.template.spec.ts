@@ -187,4 +187,21 @@ describe('ItensConfigComponent — tela', () => {
     expect(document.body.textContent).toContain('deixe vazio para indestrutível');
     expect(document.body.textContent).not.toContain('null =');
   });
+
+  it('Valor Fixo do efeito aceita negativo pelo toque: botões dos lados', async () => {
+    const { comp, atualizar } = await abrir();
+    comp.editItem(item);
+    await atualizar();
+    comp.activeTab.set('efeitos');
+    comp.novoEfeitoTipo.set('BONUS_VIDA');
+    await atualizar();
+
+    const campo = document.querySelector('.p-inputnumber-horizontal');
+    expect(campo).toBeTruthy();
+    fireEvent.mouseDown(campo!.querySelector('.p-inputnumber-decrement-button')!);
+    fireEvent.mouseUp(campo!.querySelector('.p-inputnumber-decrement-button')!);
+    await atualizar();
+
+    expect(comp.novoEfeitoValorFixo()).toBeLessThan(0);
+  });
 });
