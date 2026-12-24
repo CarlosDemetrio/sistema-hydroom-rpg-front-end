@@ -1,0 +1,266 @@
+import { render } from '@testing-library/angular';
+import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { vi } from 'vitest';
+
+import { ConfigApiService } from '@core/services/api/config-api.service';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import {
+  registrarInputs,
+  setInput,
+} from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { EfeitosEscolhaComponent } from '../efeitos-escolha/efeitos-escolha.component';
+import { FormPasso1 } from '../../ficha-wizard.types';
+import { StepIdentificacaoComponent } from './step-identificacao.component';
+
+registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarInputs(EfeitosEscolhaComponent, ['raca', 'classe', 'nivelFicha']);
+
+const item = (id: number, nome: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  nome,
+  ordemExibicao: id,
+  ...extra,
+});
+const raca = (id: number, nome: string, permitidas: number[] = []) =>
+  item(id, nome, {
+    bonusAtributos: [],
+    classesPermitidas: permitidas.map((classeId) => ({ classeId, classeNome: `C${classeId}` })),
+  });
+const classe = (id: number, nome: string) => item(id, nome, { bonusConfig: [], aptidaoBonus: [] });
+
+const racas = [raca(1, 'Humano'), raca(2, 'Elfo', [3, 4]), raca(3, 'Anão', [1])];
+const classes = [
+  classe(4, 'Mago'),
+  classe(1, 'Guerreiro'),
+  classe(3, 'Arqueiro'),
+  classe(2, 'Ladino'),
+];
+
+const vazio: FormPasso1 = {
+  nome: '',
+  generoId: null,
+  racaId: null,
+  classeId: null,
+  indoleId: null,
+  presencaId: null,
+  isNpc: false,
+  descricao: null,
+};
+
+async function montar(inputs: Record<string, unknown> = {}) {
+  const lista = vi.fn(() => of([]));
+  const r = await render(StepIdentificacaoComponent, {
+    detectChangesOnRender: false,
+    providers: [
+      provideRouter([]),
+      {
+        provide: ConfigApiService,
+        useValue: {
+          listRacaPontosConfig: lista,
+          listRacaVantagensPreDefinidas: lista,
+          listClassePontosConfig: lista,
+          listClasseVantagensPreDefinidas: lista,
+        },
+      },
+    ],
+  });
+  const comp = r.fixture.componentInstance;
+  const emitido = vi.fn<(f: FormPasso1) => void>();
+  const racaEmitida = vi.fn();
+  comp.formChanged.subscribe(emitido);
+  comp.racaSelecionada.subscribe(racaEmitida);
+  const padrao = {
+    jogoId: 1,
+    generos: [item(2, 'Masculino'), item(1, 'Feminino')],
+    racas,
+    classesFiltradas: classes,
+    indoles: [item(1, 'Bom'), item(2, 'Mau')],
+    presencas: [item(1, 'Boa')],
+  };
+  const atualizar = async (novos: Record<string, unknown>) => {
+    for (const [nome, valor] of Object.entries(novos)) setInput(comp, nome, valor);
+    r.fixture.detectChanges();
+    await r.fixture.whenStable();
+    r.fixture.detectChanges();
+  };
+  await atualizar({ ...padrao, ...inputs });
+  const texto = () => r.fixture.nativeElement.textContent.replace(/\s+/g, ' ') as string;
+  const ultimo = () => emitido.mock.calls.at(-1)?.[0] as FormPasso1;
+  return { ...r, comp, emitido, racaEmitida, atualizar, texto, ultimo };
+}
+
+describe('StepIdentificacaoComponent', () => {
+  describe('valores padrão', () => {
+    it('jogador: raça e classe vazias, os outros três com o primeiro', async () => {
+      const t = await montar({ aplicarPadroes: true, dadosIniciais: vazio });
+
+      expect(t.ultimo()).toMatchObject({
+        racaId: null,
+        classeId: null,
+        generoId: 1,
+        indoleId: 1,
+        presencaId: 1,
+      });
+    });
+
+    it('jogador: com uma raça só e uma classe só, elas vêm escolhidas', async () => {
+      const t = await montar({
+        aplicarPadroes: true,
+        racas: [racas[0]],
+        classesFiltradas: [classes[0]],
+      });
+
+      expect(t.ultimo()).toMatchObject({ racaId: 1, classeId: 4 });
+      expect(t.racaEmitida).toHaveBeenCalledWith(1);
+    });
+
+    it('NPC: os cinco preenchidos pela ordem de exibição', async () => {
+      const t = await montar({ aplicarPadroes: true, dadosIniciais: { ...vazio, isNpc: true } });
+
+      expect(t.ultimo()).toMatchObject({
+        racaId: 1,
+        classeId: 1,
+        generoId: 1,
+        indoleId: 1,
+        presencaId: 1,
+      });
+    });
+
+    it('sem aplicarPadroes nada muda', async () => {
+      const t = await montar({ racas: [racas[0]], dadosIniciais: { ...vazio, isNpc: true } });
+
+      expect(t.emitido).not.toHaveBeenCalled();
+    });
+
+    it('não volta a preencher o que a pessoa limpou', async () => {
+      const t = await montar({ aplicarPadroes: true });
+
+      t.comp.onGeneroChange(null);
+      await t.atualizar({ generos: [item(1, 'Feminino')] });
+
+      expect(t.ultimo().generoId).toBeNull();
+    });
+  });
+
+  describe('troca de raça', () => {
+    const inicial = { ...vazio, racaId: 1, classeId: 1 };
+
+    it('jogador: classe proibida sai e a tela diz por quê', async () => {
+      const t = await montar({ dadosIniciais: inicial });
+
+      t.comp.onRacaChange(2);
+      expect(t.ultimo().classeId).toBeNull();
+      await t.atualizar({ classesFiltradas: [classes[0], classes[2]] });
+
+      expect(t.ultimo().classeId).toBeNull();
+      expect(t.texto()).toContain('Guerreiro não é permitido para Elfo. Escolha outra classe.');
+    });
+
+    it('NPC: entra a primeira permitida', async () => {
+      const t = await montar({ dadosIniciais: { ...inicial, isNpc: true } });
+
+      t.comp.onRacaChange(2);
+      await t.atualizar({ classesFiltradas: [classes[0], classes[2]] });
+
+      expect(t.ultimo().classeId).toBe(3);
+      expect(t.texto()).toContain('Mudamos para Arqueiro.');
+    });
+
+    it('classe permitida fica', async () => {
+      const t = await montar({ dadosIniciais: inicial });
+
+      t.comp.onRacaChange(3);
+
+      expect(t.ultimo().classeId).toBe(1);
+    });
+
+    it('raça sem nenhuma classe disponível explica', async () => {
+      const t = await montar({ dadosIniciais: { ...vazio, racaId: 3 }, classesFiltradas: [] });
+
+      expect(t.texto()).toContain('Nenhuma classe permitida para esta raça.');
+    });
+  });
+
+  describe('configuração que sumiu', () => {
+    it('id que não está na lista vira aviso e campo vazio', async () => {
+      const t = await montar({
+        dadosIniciais: { ...vazio, racaId: 99, classeId: 1, generoId: 98 },
+      });
+
+      expect(t.texto()).toContain('A raça anterior foi excluída pelo Mestre. Escolha outra.');
+      expect(t.texto()).toContain('O gênero anterior foi excluído pelo Mestre. Escolha outro.');
+      expect(t.ultimo()).toMatchObject({ racaId: null, generoId: null, classeId: 1 });
+      expect(t.racaEmitida).toHaveBeenCalledWith(null);
+    });
+
+    it('jogo sem raças e índoles: jogador fala com o Mestre', async () => {
+      const t = await montar({ racas: [], indoles: [] });
+
+      expect(t.texto()).toContain('Este jogo ainda não tem: raças e índoles.');
+      expect(t.texto()).toContain('Fale com o Mestre.');
+      expect(t.texto()).not.toContain('Cadastrar raças');
+    });
+
+    it('Mestre recebe o link de cada item que falta', async () => {
+      const t = await montar({ isMestre: true, racas: [], classesFiltradas: [] });
+
+      expect(t.container.querySelector('a[href="/mestre/config/racas"]')?.textContent).toContain(
+        'Cadastrar raças',
+      );
+      expect(t.container.querySelector('a[href="/mestre/config/classes"]')).not.toBeNull();
+    });
+  });
+
+  describe('estados e campos', () => {
+    it('erro ao carregar oferece tentar de novo, sem selects vazios', async () => {
+      const t = await montar({ erroCarga: true, racas: [] });
+      const recarregar = vi.fn();
+      t.comp.recarregar.subscribe(recarregar);
+
+      expect(t.texto()).toContain('Não foi possível carregar as opções do jogo.');
+      expect(t.container.querySelector('p-select')).toBeNull();
+      (t.container.querySelector('p-message button') as HTMLButtonElement).click();
+      expect(recarregar).toHaveBeenCalled();
+    });
+
+    it('carregando mostra o esqueleto', async () => {
+      const t = await montar({ carregando: true });
+
+      expect(t.container.querySelectorAll('p-skeleton')).toHaveLength(6);
+      expect(t.container.querySelector('p-select')).toBeNull();
+    });
+
+    it('apagar a descrição emite texto vazio, nunca nulo', async () => {
+      const t = await montar({ dadosIniciais: { ...vazio, descricao: 'história' } });
+
+      t.comp.onDescricaoChange('');
+
+      expect(t.ultimo().descricao).toBe('');
+    });
+
+    it('desligar o NPC não apaga a descrição', async () => {
+      const t = await montar({
+        isMestre: true,
+        dadosIniciais: { ...vazio, isNpc: true, descricao: 'x' },
+      });
+
+      t.comp.onIsNpcChange(false);
+
+      expect(t.ultimo().descricao).toBe('x');
+    });
+
+    it('nome começa com maiúscula no celular', async () => {
+      const t = await montar();
+
+      expect(t.container.querySelector('#nome')?.getAttribute('autocapitalize')).toBe('words');
+    });
+
+    it('NPC já criado não muda de tipo e a tela diz por quê', async () => {
+      const t = await montar({ isMestre: true, npcTravado: true });
+
+      expect(t.texto()).toContain('não dá mais para trocar');
+      expect((t.container.querySelector('#isNpc') as HTMLInputElement).disabled).toBe(true);
+    });
+  });
+});
