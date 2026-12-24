@@ -781,4 +781,107 @@ describe('RacasConfigComponent', () => {
       expect(comp[carregando]()).toBe(true);
     });
   });
+
+  // ----------------------------------------------------------
+  // Resposta atrasada de uma seção de A com B aberto
+  // ----------------------------------------------------------
+
+  describe('seção de uma raça respondendo com outra aberta', () => {
+    async function tela() {
+      const t = await renderRacas();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = t.fixture.componentInstance as any;
+      vi.spyOn(t.confirmationService, 'confirm').mockImplementation((c) => {
+        c.accept?.();
+        return t.confirmationService;
+      });
+      return { ...t, comp };
+    }
+
+    const preencherBonus = (c: any) => { c.selectedAtributoId.set(9); c.addRacaBonus(); };
+    const preencherClasse = (c: any) => { c.selectedClasseId.set(9); c.addRacaClasse(); };
+    const preencherVantagem = (c: any) => { c.selectedVantagemId.set(9); c.addVantagemPreDefinida(); };
+
+    it('salvar pontos de A não deixa os pontos de B carregando', async () => {
+      const { comp, configApiMock, toastServiceMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock.createRacaPontosConfig.mockReturnValue(resposta);
+
+      comp.openDrawer(racaSemRestricao);
+      comp.salvarPontos({ id: null, dto: { nivel: 2, pontosAtributo: 1, pontosVantagem: 1 } });
+      comp.closeDrawer();
+      comp.openDrawer(racaComRestricao);
+      configApiMock.listRacaPontosConfig.mockClear().mockReturnValue(new Subject());
+      resposta.next({});
+
+      expect(comp.loadingPontosConfig()).toBe(false);
+      expect(configApiMock.listRacaPontosConfig).not.toHaveBeenCalled();
+      expect(toastServiceMock.success).toHaveBeenCalledWith(expect.stringContaining('Humano'), 'Sucesso');
+    });
+
+    it.each([
+      ['bônus', 'addRacaBonusAtributo', preencherBonus, 'selectedAtributoId'],
+      ['classe', 'addRacaClassePermitida', preencherClasse, 'selectedClasseId'],
+      ['vantagem', 'createRacaVantagemPreDefinida', preencherVantagem, 'selectedVantagemId'],
+    ] as const)('adicionar %s em A não apaga a escolha feita em B', async (_nome, chamada, enviar, campo) => {
+      const { comp, configApiMock, toastServiceMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock[chamada].mockReturnValue(resposta);
+
+      comp.openDrawer(racaSemRestricao);
+      enviar(comp);
+      comp.closeDrawer();
+      comp.openDrawer(racaComRestricao);
+      comp[campo].set(7);
+      resposta.next({});
+
+      expect(comp[campo]()).toBe(7);
+      expect(toastServiceMock.success).toHaveBeenCalledWith(expect.stringContaining('Humano'), 'Sucesso');
+    });
+
+    it.each([
+      ['deleteRacaPontosConfig', 'listRacaPontosConfig', 'confirmDeletePontosConfig'],
+      ['deleteRacaVantagemPreDefinida', 'listRacaVantagensPreDefinidas', 'confirmDeleteVantagemPreDefinida'],
+    ] as const)('%s atrasado não recarrega nada em B', async (chamada, lista, acao) => {
+      const { comp, configApiMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock[chamada].mockReturnValue(resposta);
+
+      comp.openDrawer(racaSemRestricao);
+      comp[acao](100);
+      comp.closeDrawer();
+      comp.openDrawer(racaComRestricao);
+      configApiMock[lista].mockClear();
+      resposta.next(undefined);
+
+      expect(configApiMock[lista]).not.toHaveBeenCalled();
+    });
+
+    it('lista atrasada da abertura anterior não vale na reabertura da mesma raça', async () => {
+      const { comp, configApiMock } = await tela();
+      const antiga = new Subject<never[]>();
+      configApiMock.listRacaPontosConfig.mockReturnValueOnce(antiga).mockReturnValue(new Subject());
+
+      comp.openDrawer(racaSemRestricao);
+      comp.closeDrawer();
+      comp.openDrawer(racaSemRestricao);
+      antiga.next([]);
+
+      expect(comp.loadingPontosConfig()).toBe(true);
+    });
+
+    it('o aviso do salvar diz o que foi enviado, não o que o diálogo atual faz', async () => {
+      const { comp, racaServiceMock, toastServiceMock } = await tela();
+      const resposta = new Subject<Raca>();
+      racaServiceMock.updateItem.mockReturnValue(resposta);
+
+      comp.openDrawer(racaSemRestricao);
+      comp.save();
+      comp.closeDrawer();
+      comp.openDrawer();
+      resposta.next(racaSemRestricao);
+
+      expect(toastServiceMock.success).toHaveBeenCalledWith('Raça atualizada com sucesso', 'Sucesso');
+    });
+  });
 });

@@ -809,4 +809,108 @@ describe('ClassesConfigComponent', () => {
       expect(comp[carregando]()).toBe(true);
     });
   });
+
+  // ----------------------------------------------------------
+  // Resposta atrasada de uma seção de A com B aberto
+  // ----------------------------------------------------------
+
+  describe('seção de uma classe respondendo com outra aberta', () => {
+    async function tela() {
+      const t = await renderClasses();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = t.fixture.componentInstance as any;
+      vi.spyOn(t.confirmationService, 'confirm').mockImplementation((c) => {
+        c.accept?.();
+        return t.confirmationService;
+      });
+      return { ...t, comp };
+    }
+
+    const preencherBonus = (c: any) => { c.selectedBonusId.set(9); c.valorPorNivelInput.set(2); c.addClasseBonus(); };
+    const preencherAptidao = (c: any) => { c.selectedAptidaoId.set(9); c.addClasseAptidaoBonus(); };
+    const preencherVantagem = (c: any) => { c.selectedVantagemId.set(9); c.addClasseVantagemPreDefinida(); };
+    const salvar = (c: any) => c.salvarPontos({ id: null, dto: { nivel: 2, pontosAtributo: 1, pontosVantagem: 1 } });
+
+    it('salvar pontos de A não deixa os pontos de B carregando', async () => {
+      const { comp, configApiMock, toastServiceMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock.addClassePontosConfig.mockReturnValue(resposta);
+
+      comp.openDrawer(classeMock);
+      salvar(comp);
+      comp.closeDrawer();
+      comp.openDrawer(classeVazia);
+      configApiMock.listClassePontosConfig.mockClear().mockReturnValue(new Subject());
+      resposta.next({});
+
+      expect(comp.carregandoPontos()).toBe(false);
+      expect(configApiMock.listClassePontosConfig).not.toHaveBeenCalled();
+      expect(toastServiceMock.success).toHaveBeenCalledWith(expect.stringContaining('Guerreiro'), 'Sucesso');
+    });
+
+    it.each([
+      ['bônus', 'addClasseBonus', preencherBonus, 'selectedBonusId'],
+      ['aptidão', 'addClasseAptidaoBonus', preencherAptidao, 'selectedAptidaoId'],
+      ['vantagem', 'addClasseVantagemPreDefinida', preencherVantagem, 'selectedVantagemId'],
+    ] as const)('adicionar %s em A não apaga a escolha feita em B', async (_nome, chamada, enviar, campo) => {
+      const { comp, configApiMock, toastServiceMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock[chamada].mockReturnValue(resposta);
+
+      comp.openDrawer(classeMock);
+      enviar(comp);
+      comp.closeDrawer();
+      comp.openDrawer(classeVazia);
+      comp[campo].set(7);
+      resposta.next({});
+
+      expect(comp[campo]()).toBe(7);
+      expect(toastServiceMock.success).toHaveBeenCalledWith(expect.stringContaining('Guerreiro'), 'Sucesso');
+    });
+
+    it.each([
+      ['removeClassePontosConfig', 'listClassePontosConfig', 'confirmRemoveClassePontos'],
+      ['removeClasseVantagemPreDefinida', 'listClasseVantagensPreDefinidas', 'confirmRemoveClasseVantagem'],
+    ] as const)('%s atrasado não recarrega nada em B', async (chamada, lista, acao) => {
+      const { comp, configApiMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock[chamada].mockReturnValue(resposta);
+
+      comp.openDrawer(classeMock);
+      comp[acao](30);
+      comp.closeDrawer();
+      comp.openDrawer(classeVazia);
+      configApiMock[lista].mockClear();
+      resposta.next(undefined);
+
+      expect(configApiMock[lista]).not.toHaveBeenCalled();
+    });
+
+    it('lista atrasada da abertura anterior não vale na reabertura da mesma classe', async () => {
+      const { comp, configApiMock } = await tela();
+      const antiga = new Subject<never[]>();
+      configApiMock.listClassePontosConfig.mockReturnValueOnce(antiga).mockReturnValue(new Subject());
+
+      comp.openDrawer(classeMock);
+      comp.closeDrawer();
+      comp.openDrawer(classeMock);
+      antiga.next([]);
+
+      expect(comp.carregandoPontos()).toBe(true);
+    });
+
+    it('o aviso do salvar diz o que foi enviado, não o que o diálogo atual faz', async () => {
+      const { comp, classeServiceMock, toastServiceMock } = await tela();
+      const resposta = new Subject<ClassePersonagem>();
+      classeServiceMock.updateItem.mockReturnValue(resposta);
+
+      comp.openDrawer(classeMock);
+      comp.save();
+      comp.closeDrawer();
+      comp.openDrawer();
+      resposta.next(classeMock);
+
+      expect(toastServiceMock.success).toHaveBeenCalledWith('Classe atualizada com sucesso', 'Sucesso');
+    });
+  });
 });

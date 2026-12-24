@@ -533,6 +533,21 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     this.todasVantagens.set([]);
   }
 
+  /**
+   * Guarda de todo pedido do diálogo, chamado no envio: a função devolvida diz,
+   * na resposta, se ainda é a mesma abertura e o mesmo jogo
+   */
+  private guardaDoEnvio(): () => boolean {
+    const abertura = this.abertura;
+    const jogoId = this.currentGameId();
+    return () => abertura === this.abertura && jogoId === this.currentGameId();
+  }
+
+  /** Aviso de seção: se o diálogo já é outro, diz de qual registro foi */
+  private avisarSecao(mensagem: string, registro: string, aindaAqui: () => boolean): void {
+    this.toastService.success(aindaAqui() ? mensagem : `${mensagem.replace(/\.$/, '')} (${registro})`, 'Sucesso');
+  }
+
   openDrawer(linha?: ClassePersonagem): void {
     const item = linha && (this.items().find((i) => i.id === linha.id) ?? linha);
     this.openDialog(item);
@@ -571,6 +586,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
 
   /** Nada de uma classe pode aparecer na outra */
   private limparSubRecursos(): void {
+    this.loading.set(false);
     this.pontosConfig.set([]);
     this.totalEquipamentos.set(null);
     this.vantagensPreDefinidas.set([]);
@@ -649,18 +665,18 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       ? this.service.updateItem(this.currentEditId()!, data)
       : this.service.createItem(data);
 
-    const abertura = this.abertura;
+    const aindaAqui = this.guardaDoEnvio();
     const jogoId = this.currentGameId();
+    const editando = this.editMode();
     this.loading.set(true);
     operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (classe) => {
-        const action = this.editMode() ? 'atualizada' : 'criada';
+        const action = editando ? 'atualizada' : 'criada';
         const mesmoJogo = this.currentGameId() === jogoId;
         // Cancelou, abriu outro ou trocou de jogo antes da resposta: só a lista se atualiza
-        if (!mesmoJogo || abertura !== this.abertura || !this.drawerVisible()) {
+        if (!aindaAqui() || !this.drawerVisible()) {
           this.toastService.success(`Classe ${action} com sucesso`, 'Sucesso');
           if (mesmoJogo) this.loadData();
-          this.loading.set(false);
           return;
         }
         const pendentes = this.editMode() ? this.pendencias() : [];
@@ -687,7 +703,9 @@ export class ClassesConfigComponent extends BaseConfigComponent<
         this.loadData();
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: () => {
+        if (aindaAqui()) this.loading.set(false);
+      },
     });
   }
 
@@ -696,14 +714,18 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     const bonusId = this.selectedBonusId();
     const valorPorNivel = this.valorPorNivelInput();
     if (!classeId || !bonusId || valorPorNivel <= 0) return;
+    const aindaAqui = this.guardaDoEnvio();
+    const nome = this.selectedClasse()!.nome;
     this.configApi.addClasseBonus(classeId, { bonusId, valorPorNivel })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.selectedBonusId.set(null);
-          this.valorPorNivelInput.set(1.0);
+          if (aindaAqui()) {
+            this.selectedBonusId.set(null);
+            this.valorPorNivelInput.set(1.0);
+          }
           this.refreshSelectedClasse(classeId);
-          this.toastService.success('Bônus adicionado à classe', 'Sucesso');
+          this.avisarSecao('Bônus adicionado à classe', nome, aindaAqui);
         },
       });
   }
@@ -712,12 +734,14 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     const classeId = this.selectedClasse()?.id;
     if (!classeId) return;
     this.confirmarRemocao('Remover este bônus da classe?', () => {
+      const aindaAqui = this.guardaDoEnvio();
+      const nome = this.selectedClasse()!.nome;
       this.configApi.removeClasseBonus(classeId, bonusId)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: () => {
             this.refreshSelectedClasse(classeId);
-            this.toastService.success('Bônus removido da classe', 'Sucesso');
+            this.avisarSecao('Bônus removido da classe', nome, aindaAqui);
           },
         });
     });
@@ -728,14 +752,18 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     const aptidaoId = this.selectedAptidaoId();
     const bonus = this.bonusAptidaoInput();
     if (!classeId || !aptidaoId || bonus === null || bonus < 0) return;
+    const aindaAqui = this.guardaDoEnvio();
+    const nome = this.selectedClasse()!.nome;
     this.configApi.addClasseAptidaoBonus(classeId, { aptidaoId, bonus })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.selectedAptidaoId.set(null);
-          this.bonusAptidaoInput.set(0);
+          if (aindaAqui()) {
+            this.selectedAptidaoId.set(null);
+            this.bonusAptidaoInput.set(0);
+          }
           this.refreshSelectedClasse(classeId);
-          this.toastService.success('Aptidão adicionada à classe', 'Sucesso');
+          this.avisarSecao('Aptidão adicionada à classe', nome, aindaAqui);
         },
       });
   }
@@ -744,31 +772,34 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     const classeId = this.selectedClasse()?.id;
     if (!classeId) return;
     this.confirmarRemocao('Remover esta aptidão da classe?', () => {
+      const aindaAqui = this.guardaDoEnvio();
+      const nome = this.selectedClasse()!.nome;
       this.configApi.removeClasseAptidaoBonus(classeId, aptidaoBonusId)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: () => {
             this.refreshSelectedClasse(classeId);
-            this.toastService.success('Aptidão removida da classe', 'Sucesso');
+            this.avisarSecao('Aptidão removida da classe', nome, aindaAqui);
           },
         });
     });
   }
 
   protected loadPontosConfig(classeId: number): void {
+    const aindaAqui = this.guardaDoEnvio();
     this.erroPontos.set(false);
     this.carregandoPontos.set(true);
     this.configApi.listClassePontosConfig(classeId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (p) => {
-          // Resposta atrasada de outra classe não mexe na que está aberta
-          if (this.selectedClasse()?.id !== classeId) return;
+          // Resposta atrasada de outra abertura não mexe na que está na tela
+          if (!aindaAqui()) return;
           this.carregandoPontos.set(false);
           this.pontosConfig.set(p);
         },
         error: () => {
-          if (this.selectedClasse()?.id !== classeId) return;
+          if (!aindaAqui()) return;
           this.carregandoPontos.set(false);
           this.erroPontos.set(true);
         },
@@ -776,30 +807,32 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   }
 
   private loadTotalEquipamentos(classeId: number): void {
+    const aindaAqui = this.guardaDoEnvio();
     this.configApi.listClasseEquipamentosIniciais(classeId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lista) => {
-          if (this.selectedClasse()?.id === classeId) this.totalEquipamentos.set(lista.length);
+          if (aindaAqui()) this.totalEquipamentos.set(lista.length);
         },
         error: () => undefined, // a seção mostra o erro ao ser aberta
       });
   }
 
   protected loadVantagensPreDefinidas(classeId: number): void {
+    const aindaAqui = this.guardaDoEnvio();
     this.erroVantagens.set(false);
     this.carregandoVantagens.set(true);
     this.configApi.listClasseVantagensPreDefinidas(classeId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (v) => {
-          // Resposta atrasada de outra classe não mexe na que está aberta
-          if (this.selectedClasse()?.id !== classeId) return;
+          // Resposta atrasada de outra abertura não mexe na que está na tela
+          if (!aindaAqui()) return;
           this.carregandoVantagens.set(false);
           this.vantagensPreDefinidas.set(v);
         },
         error: () => {
-          if (this.selectedClasse()?.id !== classeId) return;
+          if (!aindaAqui()) return;
           this.carregandoVantagens.set(false);
           this.erroVantagens.set(true);
         },
@@ -812,10 +845,14 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     const pedido$ = id
       ? this.configApi.updateClassePontosConfig(classeId, id, dto)
       : this.configApi.addClassePontosConfig(classeId, dto);
+    const aindaAqui = this.guardaDoEnvio();
+    const nome = this.selectedClasse()!.nome;
     pedido$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        this.loadPontosConfig(classeId);
-        this.toastService.success(id ? 'Pontos do nível atualizados' : 'Pontos do nível adicionados', 'Sucesso');
+        if (aindaAqui()) {
+          this.loadPontosConfig(classeId);
+        }
+        this.avisarSecao(id ? 'Pontos do nível atualizados' : 'Pontos do nível adicionados', nome, aindaAqui);
       },
       error: () => undefined, // o interceptor já mostra a mensagem do back
     });
@@ -832,12 +869,16 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       accept: () => {
         const classeId = this.selectedClasse()?.id;
         if (!classeId) return;
+        const aindaAqui = this.guardaDoEnvio();
+        const nome = this.selectedClasse()!.nome;
         this.configApi.removeClassePontosConfig(classeId, pontosConfigId)
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
             next: () => {
-              this.loadPontosConfig(classeId);
-              this.toastService.success('Pontos do nível removidos', 'Sucesso');
+              if (aindaAqui()) {
+                this.loadPontosConfig(classeId);
+              }
+              this.avisarSecao('Pontos do nível removidos', nome, aindaAqui);
             },
           });
       },
@@ -852,14 +893,18 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       nivel: this.novoNivelVantagem(),
       vantagemConfigId: vantagemId,
     };
+    const aindaAqui = this.guardaDoEnvio();
+    const nome = this.selectedClasse()!.nome;
     this.configApi.addClasseVantagemPreDefinida(classeId, dto)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.selectedVantagemId.set(null);
-          this.novoNivelVantagem.set(1);
-          this.loadVantagensPreDefinidas(classeId);
-          this.toastService.success('Vantagem pré-definida adicionada', 'Sucesso');
+          if (aindaAqui()) {
+            this.selectedVantagemId.set(null);
+            this.novoNivelVantagem.set(1);
+            this.loadVantagensPreDefinidas(classeId);
+          }
+          this.avisarSecao('Vantagem pré-definida adicionada', nome, aindaAqui);
         },
         error: () => undefined, // o interceptor já mostra a mensagem do back
       });
@@ -876,12 +921,16 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       accept: () => {
         const classeId = this.selectedClasse()?.id;
         if (!classeId) return;
+        const aindaAqui = this.guardaDoEnvio();
+        const nome = this.selectedClasse()!.nome;
         this.configApi.removeClasseVantagemPreDefinida(classeId, predefinidaId)
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
             next: () => {
-              this.loadVantagensPreDefinidas(classeId);
-              this.toastService.success('Vantagem removida', 'Sucesso');
+              if (aindaAqui()) {
+                this.loadVantagensPreDefinidas(classeId);
+              }
+              this.avisarSecao('Vantagem removida', nome, aindaAqui);
             },
           });
       },

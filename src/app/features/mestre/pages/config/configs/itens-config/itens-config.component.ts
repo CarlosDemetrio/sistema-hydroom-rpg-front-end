@@ -451,7 +451,6 @@ interface SelectOption {
                         inputId="item-nivelMinimo"
                         [maxFractionDigits]="0"
                         formControlName="nivelMinimo"
-                        [showButtons]="true"
                         [min]="1"
                       />
                     </div>
@@ -472,7 +471,6 @@ interface SelectOption {
                         [fluid]="true"
                         inputId="item-peso"
                         formControlName="peso"
-                        [showButtons]="true"
                         [min]="0"
                         [step]="0.1"
                         [minFractionDigits]="1"
@@ -488,7 +486,6 @@ interface SelectOption {
                         inputId="item-valor"
                         [maxFractionDigits]="0"
                         formControlName="valor"
-                        [showButtons]="true"
                         [min]="0"
                       />
                     </div>
@@ -511,7 +508,6 @@ interface SelectOption {
                         inputId="item-duracaoPadrao"
                         [maxFractionDigits]="0"
                         formControlName="duracaoPadrao"
-                        [showButtons]="true"
                         [min]="1"
                       />
                     </div>
@@ -526,7 +522,6 @@ interface SelectOption {
                         inputId="item-ordemExibicao"
                         [maxFractionDigits]="0"
                         formControlName="ordemExibicao"
-                        [showButtons]="true"
                         [min]="1"
                       />
                     </div>
@@ -683,7 +678,6 @@ interface SelectOption {
                         [fluid]="true"
                         [(ngModel)]="novoEfeitoValorFixo"
                         [maxFractionDigits]="0"
-                        [showButtons]="true"
                         [min]="-999"
                         [max]="999"
                         placeholder="Ex: 2"
@@ -790,7 +784,6 @@ interface SelectOption {
                         [fluid]="true"
                       [(ngModel)]="novoRequisitoValorMinimo"
                       [maxFractionDigits]="0"
-                      [showButtons]="true"
                       [min]="0"
                     />
                   </div>

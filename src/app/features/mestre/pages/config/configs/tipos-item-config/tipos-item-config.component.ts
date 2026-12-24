@@ -366,7 +366,6 @@ interface SelectOption<T> {
               inputId="tipo-ordem"
               [maxFractionDigits]="0"
               formControlName="ordemExibicao"
-              [showButtons]="true"
               [min]="1"
             />
           </div>

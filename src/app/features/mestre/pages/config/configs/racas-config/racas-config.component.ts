@@ -516,6 +516,21 @@ export class RacasConfigComponent extends BaseConfigComponent<
     this.todasVantagens.set([]);
   }
 
+  /**
+   * Guarda de todo pedido do diálogo, chamado no envio: a função devolvida diz,
+   * na resposta, se ainda é a mesma abertura e o mesmo jogo
+   */
+  private guardaDoEnvio(): () => boolean {
+    const abertura = this.abertura;
+    const jogoId = this.currentGameId();
+    return () => abertura === this.abertura && jogoId === this.currentGameId();
+  }
+
+  /** Aviso de seção: se o diálogo já é outro, diz de qual registro foi */
+  private avisarSecao(mensagem: string, registro: string, aindaAqui: () => boolean): void {
+    this.toastService.success(aindaAqui() ? mensagem : `${mensagem.replace(/\.$/, '')} (${registro})`, 'Sucesso');
+  }
+
   openDrawer(linha?: Raca): void {
     const item = linha && (this.items().find((i) => i.id === linha.id) ?? linha);
     this.openDialog(item);
@@ -553,6 +568,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
 
   /** Nada de uma raça pode aparecer na outra */
   private limparSubRecursos(): void {
+    this.loading.set(false);
     this.pontosConfig.set([]);
     this.vantagensPreDefinidas.set([]);
     this.erroPontos.set(false);
@@ -629,18 +645,18 @@ export class RacasConfigComponent extends BaseConfigComponent<
       ? this.service.updateItem(this.currentEditId()!, data)
       : this.service.createItem(data);
 
-    const abertura = this.abertura;
+    const aindaAqui = this.guardaDoEnvio();
     const jogoId = this.currentGameId();
+    const editando = this.editMode();
     this.loading.set(true);
     operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (raca) => {
-        const action = this.editMode() ? 'atualizada' : 'criada';
+        const action = editando ? 'atualizada' : 'criada';
         const mesmoJogo = this.currentGameId() === jogoId;
         // Cancelou, abriu outro ou trocou de jogo antes da resposta: só a lista se atualiza
-        if (!mesmoJogo || abertura !== this.abertura || !this.drawerVisible()) {
+        if (!aindaAqui() || !this.drawerVisible()) {
           this.toastService.success(`Raça ${action} com sucesso`, 'Sucesso');
           if (mesmoJogo) this.loadData();
-          this.loading.set(false);
           return;
         }
         const pendentes = this.editMode() ? this.pendencias() : [];
@@ -666,7 +682,9 @@ export class RacasConfigComponent extends BaseConfigComponent<
         this.loadData();
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: () => {
+        if (aindaAqui()) this.loading.set(false);
+      },
     });
   }
 
@@ -674,14 +692,18 @@ export class RacasConfigComponent extends BaseConfigComponent<
     const racaId = this.selectedRaca()?.id;
     const atributoId = this.selectedAtributoId();
     if (!racaId || !atributoId || this.bonusValor() === null) return;
+    const aindaAqui = this.guardaDoEnvio();
+    const nome = this.selectedRaca()!.nome;
     this.configApi.addRacaBonusAtributo(racaId, { atributoId, bonus: this.bonusValor() })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.selectedAtributoId.set(null);
-          this.bonusValor.set(1);
+          if (aindaAqui()) {
+            this.selectedAtributoId.set(null);
+            this.bonusValor.set(1);
+          }
           this.refreshSelectedRaca(racaId);
-          this.toastService.success('Bônus adicionado à raça', 'Sucesso');
+          this.avisarSecao('Bônus adicionado à raça', nome, aindaAqui);
         },
       });
   }
@@ -690,12 +712,14 @@ export class RacasConfigComponent extends BaseConfigComponent<
     const racaId = this.selectedRaca()?.id;
     if (!racaId) return;
     this.confirmarRemocao('Remover este bônus da raça?', () => {
+      const aindaAqui = this.guardaDoEnvio();
+      const nome = this.selectedRaca()!.nome;
       this.configApi.removeRacaBonusAtributo(racaId, bonusId)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: () => {
             this.refreshSelectedRaca(racaId);
-            this.toastService.success('Bônus removido da raça', 'Sucesso');
+            this.avisarSecao('Bônus removido da raça', nome, aindaAqui);
           },
         });
     });
@@ -705,13 +729,17 @@ export class RacasConfigComponent extends BaseConfigComponent<
     const racaId = this.selectedRaca()?.id;
     const classeId = this.selectedClasseId();
     if (!racaId || !classeId) return;
+    const aindaAqui = this.guardaDoEnvio();
+    const nome = this.selectedRaca()!.nome;
     this.configApi.addRacaClassePermitida(racaId, { classeId })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.selectedClasseId.set(null);
+          if (aindaAqui()) {
+            this.selectedClasseId.set(null);
+          }
           this.refreshSelectedRaca(racaId);
-          this.toastService.success('Classe adicionada à raça', 'Sucesso');
+          this.avisarSecao('Classe adicionada à raça', nome, aindaAqui);
         },
       });
   }
@@ -720,12 +748,14 @@ export class RacasConfigComponent extends BaseConfigComponent<
     const racaId = this.selectedRaca()?.id;
     if (!racaId) return;
     this.confirmarRemocao('Remover esta classe das permitidas?', () => {
+      const aindaAqui = this.guardaDoEnvio();
+      const nome = this.selectedRaca()!.nome;
       this.configApi.removeRacaClassePermitida(racaId, classePermitidaId)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: () => {
             this.refreshSelectedRaca(racaId);
-            this.toastService.success('Classe removida da raça', 'Sucesso');
+            this.avisarSecao('Classe removida da raça', nome, aindaAqui);
           },
         });
     });
@@ -801,19 +831,20 @@ export class RacasConfigComponent extends BaseConfigComponent<
   // ─── Pontos por Nível ────────────────────────────────────────────────────────
 
   protected loadPontosConfig(racaId: number): void {
+    const aindaAqui = this.guardaDoEnvio();
     this.loadingPontosConfig.set(true);
     this.erroPontos.set(false);
     this.configApi.listRacaPontosConfig(racaId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lista) => {
-          // Resposta atrasada de outra raça não mexe na que está aberta
-          if (this.selectedRaca()?.id !== racaId) return;
+          // Resposta atrasada de outra abertura não mexe na que está na tela
+          if (!aindaAqui()) return;
           this.loadingPontosConfig.set(false);
           this.pontosConfig.set([...lista].sort((a, b) => a.nivel - b.nivel));
         },
         error: () => {
-          if (this.selectedRaca()?.id !== racaId) return;
+          if (!aindaAqui()) return;
           this.erroPontos.set(true);
           this.loadingPontosConfig.set(false);
         },
@@ -826,10 +857,14 @@ export class RacasConfigComponent extends BaseConfigComponent<
     const pedido$ = id
       ? this.configApi.updateRacaPontosConfig(racaId, id, dto)
       : this.configApi.createRacaPontosConfig(racaId, dto);
+    const aindaAqui = this.guardaDoEnvio();
+    const nome = this.selectedRaca()!.nome;
     pedido$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        this.toastService.success(id ? 'Pontos atualizados com sucesso.' : 'Nível adicionado com sucesso.', 'Sucesso');
-        this.loadPontosConfig(racaId);
+        this.avisarSecao(id ? 'Pontos atualizados com sucesso.' : 'Nível adicionado com sucesso.', nome, aindaAqui);
+        if (aindaAqui()) {
+          this.loadPontosConfig(racaId);
+        }
       },
       error: () => undefined, // o interceptor já mostra a mensagem do back
     });
@@ -850,12 +885,16 @@ export class RacasConfigComponent extends BaseConfigComponent<
   private deletePontosConfig(pontosConfigId: number): void {
     const racaId = this.selectedRaca()?.id;
     if (!racaId) return;
+    const aindaAqui = this.guardaDoEnvio();
+    const nome = this.selectedRaca()!.nome;
     this.configApi.deleteRacaPontosConfig(racaId, pontosConfigId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.toastService.success('Configuração removida com sucesso.', 'Sucesso');
-          this.loadPontosConfig(racaId);
+          this.avisarSecao('Configuração removida com sucesso.', nome, aindaAqui);
+          if (aindaAqui()) {
+            this.loadPontosConfig(racaId);
+          }
         },
         error: () => undefined, // o interceptor já mostra a mensagem do back
       });
@@ -864,19 +903,20 @@ export class RacasConfigComponent extends BaseConfigComponent<
   // ─── Vantagens Pré-definidas ─────────────────────────────────────────────────
 
   protected loadVantagensPreDefinidas(racaId: number): void {
+    const aindaAqui = this.guardaDoEnvio();
     this.loadingVantagens.set(true);
     this.erroVantagens.set(false);
     this.configApi.listRacaVantagensPreDefinidas(racaId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lista) => {
-          // Resposta atrasada de outra raça não mexe na que está aberta
-          if (this.selectedRaca()?.id !== racaId) return;
+          // Resposta atrasada de outra abertura não mexe na que está na tela
+          if (!aindaAqui()) return;
           this.loadingVantagens.set(false);
           this.vantagensPreDefinidas.set([...lista].sort((a, b) => a.nivel - b.nivel));
         },
         error: () => {
-          if (this.selectedRaca()?.id !== racaId) return;
+          if (!aindaAqui()) return;
           this.erroVantagens.set(true);
           this.loadingVantagens.set(false);
         },
@@ -888,15 +928,19 @@ export class RacasConfigComponent extends BaseConfigComponent<
     const vantagemId = this.selectedVantagemId();
     if (!racaId || !vantagemId || this.vantagemFormNivel() < 1) return;
 
+    const aindaAqui = this.guardaDoEnvio();
+    const nome = this.selectedRaca()!.nome;
     this.configApi.createRacaVantagemPreDefinida(racaId, {
       nivel: this.vantagemFormNivel(),
       vantagemConfigId: vantagemId,
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        this.toastService.success('Vantagem adicionada com sucesso.', 'Sucesso');
-        this.selectedVantagemId.set(null);
-        this.vantagemFormNivel.set(1);
-        this.loadVantagensPreDefinidas(racaId);
+        this.avisarSecao('Vantagem adicionada com sucesso.', nome, aindaAqui);
+        if (aindaAqui()) {
+          this.selectedVantagemId.set(null);
+          this.vantagemFormNivel.set(1);
+          this.loadVantagensPreDefinidas(racaId);
+        }
       },
       error: () => undefined, // o interceptor já mostra a mensagem do back
     });
@@ -917,12 +961,16 @@ export class RacasConfigComponent extends BaseConfigComponent<
   private deleteVantagemPreDefinida(predefinidaId: number): void {
     const racaId = this.selectedRaca()?.id;
     if (!racaId) return;
+    const aindaAqui = this.guardaDoEnvio();
+    const nome = this.selectedRaca()!.nome;
     this.configApi.deleteRacaVantagemPreDefinida(racaId, predefinidaId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.toastService.success('Vantagem removida com sucesso.', 'Sucesso');
-          this.loadVantagensPreDefinidas(racaId);
+          this.avisarSecao('Vantagem removida com sucesso.', nome, aindaAqui);
+          if (aindaAqui()) {
+            this.loadVantagensPreDefinidas(racaId);
+          }
         },
         error: () => undefined, // o interceptor já mostra a mensagem do back
       });
