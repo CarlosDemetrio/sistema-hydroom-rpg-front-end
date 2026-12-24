@@ -497,6 +497,8 @@ export class StepIdentificacaoComponent {
   private limparExcluidos(): void {
     if (this.carregando() || this.erroCarga()) return;
 
+    this.soltarClasseProibida();
+
     const campos: [Referencia, WritableSignal<number | null>, Opcao[]][] = [
       ['raca', this.racaIdLocal, this.racas()],
       ['classe', this.classeIdLocal, this.classesFiltradas()],
@@ -514,6 +516,20 @@ export class StepIdentificacaoComponent {
       for (const [, alvo] of sumidos) alvo.set(null);
       this.excluidos.update((atual) => new Set([...atual, ...sumidos.map(([campo]) => campo)]));
       if (sumidos.some(([campo]) => campo === 'raca')) this.racaSelecionada.emit(null);
+      this.emitirFormChanged();
+    });
+  }
+
+  /** A raça restringe e a classe gravada ficou de fora: existe, só não vale mais aqui */
+  private soltarClasseProibida(): void {
+    const raca = this.racaEscolhida();
+    const id = this.classeIdLocal();
+    const ids = raca?.classesPermitidas?.map((c) => c.classeId) ?? [];
+    if (!raca || id === null || !ids.length || ids.includes(id)) return;
+
+    untracked(() => {
+      this.classeIdLocal.set(null);
+      this.avisoTroca.set(`A classe anterior não é permitida para ${raca.nome}. Escolha outra.`);
       this.emitirFormChanged();
     });
   }

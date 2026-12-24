@@ -317,6 +317,26 @@ class PaiComponent {
   });
 }
 
+describe('StepIdentificacaoComponent: classe que a raça deixou de permitir', () => {
+  const gravada = { ...vazio, nome: 'Aria', racaId: 2, classeId: 1, generoId: 1, indoleId: 1, presencaId: 1 };
+  const aviso = 'A classe anterior não é permitida para Elfo. Escolha outra.';
+
+  it('diz que não é permitida, não que foi excluída, e solta o id', async () => {
+    const t = await montar({ dadosIniciais: gravada });
+
+    expect(t.texto()).toContain(aviso);
+    expect(t.texto()).not.toContain('excluída');
+    expect(t.ultimo().classeId).toBeNull();
+  });
+
+  it('vale também quando não sobra classe nenhuma para a raça', async () => {
+    const t = await montar({ dadosIniciais: gravada, classesFiltradas: [] });
+
+    expect(t.ultimo().classeId).toBeNull();
+    expect(t.texto()).toContain(aviso);
+  });
+});
+
 describe('StepIdentificacaoComponent: erros ao tentar avançar', () => {
   const erros = (el: HTMLElement) =>
     [...el.querySelectorAll('[data-erro]')].map((e) => e.textContent?.trim());
