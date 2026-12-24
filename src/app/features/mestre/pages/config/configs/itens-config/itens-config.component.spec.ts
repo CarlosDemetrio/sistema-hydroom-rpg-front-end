@@ -551,9 +551,13 @@ describe('ItensConfigComponent', () => {
     });
 
     it('deve chamar configApi.removeItemEfeito ao remover efeito', async () => {
-      const { fixture, configApiMock } = await renderItens();
+      const { fixture, configApiMock, confirmationService } = await renderItens();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
+      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }) => {
+        accept?.();
+        return confirmationService;
+      });
 
       comp.editItem(itemResumoMock);
       await fixture.whenStable();
@@ -587,9 +591,13 @@ describe('ItensConfigComponent', () => {
     });
 
     it('deve chamar configApi.removeItemRequisito ao remover requisito', async () => {
-      const { fixture, configApiMock } = await renderItens();
+      const { fixture, configApiMock, confirmationService } = await renderItens();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
+      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }) => {
+        accept?.();
+        return confirmationService;
+      });
 
       comp.editItem(itemResumoMock);
       await fixture.whenStable();
@@ -664,6 +672,102 @@ describe('ItensConfigComponent', () => {
 
       const result = comp.descreverEfeito({ tipoEfeito: 'BONUS_ATRIBUTO', valorFixo: 2 });
       expect(result).toContain('+2');
+    });
+  });
+
+  // ----------------------------------------------------------
+  // FE-11
+  // ----------------------------------------------------------
+
+  describe('FE-11', () => {
+    const comp = async () => {
+      const r = await renderItens();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return { ...r, c: r.fixture.componentInstance as any };
+    };
+
+    it('FM-08: a cor da raridade aparece depois de escolhida', async () => {
+      const { c } = await comp();
+      c.openDialog();
+      expect(c.raridadeSelecionadaCor()).toBeNull();
+
+      c.raridadeSelecionadaId.set(1);
+
+      expect(c.raridadeSelecionadaCor()).toBe('#9d9d9d');
+    });
+
+    it('FM-08: editar um item já mostra a cor', async () => {
+      const { c } = await comp();
+      c.editItem(itemResumoMock);
+
+      expect(c.raridadeSelecionadaCor()).toBe('#9d9d9d');
+    });
+
+    it('FM-10: fórmula customizada vazia não pode ser adicionada', async () => {
+      const { c } = await comp();
+      c.novoEfeitoTipo.set('FORMULA_CUSTOMIZADA');
+      c.novoEfeitoFormula.set('   ');
+      expect(c.podeAdicionarEfeito()).toBe(false);
+
+      c.novoEfeitoFormula.set('FOR * 2');
+      expect(c.podeAdicionarEfeito()).toBe(true);
+    });
+
+    it('FM-11: remover efeito e requisito pede confirmação', async () => {
+      const { c, configApiMock, confirmationService } = await comp();
+      const confirmar = vi.spyOn(confirmationService, 'confirm').mockImplementation(() => confirmationService);
+      c.editItem(itemResumoMock);
+
+      c.confirmRemoveEfeito(1);
+      c.confirmRemoveRequisito(1);
+
+      expect(confirmar).toHaveBeenCalledTimes(2);
+      expect(configApiMock.removeItemEfeito).not.toHaveBeenCalled();
+      expect(configApiMock.removeItemRequisito).not.toHaveBeenCalled();
+    });
+
+    it('QA-88: item novo já vem com a próxima ordem', async () => {
+      const { c } = await comp();
+      c.openDialog();
+
+      expect(c.form.get('ordemExibicao').value).toBe(3);
+    });
+
+    it('QA-88: ordem apagada é preenchida ao salvar', async () => {
+      const { c, itemServiceMock } = await comp();
+      c.openDialog();
+      c.form.patchValue({ nome: 'Adaga', raridadeId: 1, tipoId: 1, ordemExibicao: null });
+
+      c.save();
+
+      expect(itemServiceMock.createItem).toHaveBeenCalledWith(expect.objectContaining({ ordemExibicao: 3 }));
+    });
+
+    it('FM-52: sabe dizer o que falta, só depois de carregar', async () => {
+      const { c } = await comp();
+      expect(c.faltaCadastrar()).toEqual([]);
+
+      c.raridades.set([]);
+      c.tipos.set([]);
+
+      expect(c.faltaCadastrar().map((f: { rota: string }) => f.rota))
+        .toEqual(['/mestre/config/raridades-item', '/mestre/config/tipos-item']);
+
+      c.limparDadosDeApoio();
+      expect(c.faltaCadastrar()).toEqual([]);
+    });
+
+    it('troca de jogo limpa filtros e sub-recursos', async () => {
+      const { c } = await comp();
+      c.filtroRaridadeId = 1;
+      c.aplicarFiltros();
+      c.editItem(itemResumoMock);
+
+      c.limparDadosDeApoio();
+
+      expect(c.filtroAtivo()).toBe(false);
+      expect(c.efeitos()).toEqual([]);
+      expect(c.raridades()).toEqual([]);
     });
   });
 });

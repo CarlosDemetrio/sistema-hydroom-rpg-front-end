@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ConfirmationService } from 'primeng/api';
+import { MessageModule } from 'primeng/message';
 import { BadgeModule } from 'primeng/badge';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
@@ -30,6 +31,8 @@ import {
   CATEGORIA_SEVERITY,
   TagSeverity,
 } from '@core/models/tipo-item-config.model';
+import { ConfigLoadState } from '@shared/components/base-config/config-load-state.service';
+import { TABELA_EM_CARTOES } from '../itens-config/tabela-em-cartoes.styles';
 import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';
 
 interface SelectOption<T> {
@@ -63,6 +66,7 @@ interface SelectOption<T> {
     InputIconModule,
     InputNumberModule,
     InputTextModule,
+    MessageModule,
     SelectModule,
     TableModule,
     TagModule,
@@ -70,11 +74,12 @@ interface SelectOption<T> {
     TooltipModule,
   ],
   providers: [ConfirmationService],
+  styles: TABELA_EM_CARTOES,
   template: `
     <p-card class="card-rpg card-rpg--accented">
 
       @if (hasGame()) {
-        <div class="flex align-items-center gap-2 mb-3 p-2 border-round surface-100">
+        <div class="caixa flex align-items-center gap-2 mb-3 p-2 border-round">
           <i class="pi pi-book text-primary text-sm"></i>
           <span class="text-sm font-semibold text-primary">
             Configurando: {{ currentGameName() }}
@@ -83,8 +88,8 @@ interface SelectOption<T> {
       }
 
       @if (!hasGame()) {
-        <div class="flex align-items-center gap-3 p-4 border-round surface-100 mb-4">
-          <i class="pi pi-exclamation-triangle text-2xl" style="color: var(--rpg-amber-400)"></i>
+        <div class="caixa flex align-items-center gap-3 p-4 border-round mb-4">
+          <i class="pi pi-exclamation-triangle text-2xl text-orange-400"></i>
           <div>
             <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
             <p class="text-sm text-color-secondary m-0">
@@ -105,13 +110,13 @@ interface SelectOption<T> {
             Tipos de Item
           </h2>
           <p class="text-color-secondary text-sm m-0">
-            Configure os tipos de itens disponíveis (Espada, Arco, Poção, etc.)
+            Espada, Arco, Poção… Todo item do catálogo precisa de um tipo.
           </p>
         </div>
 
-        <div class="flex align-items-center gap-2 flex-wrap">
+        <div class="flex align-items-center gap-2 flex-wrap w-full md:w-auto">
           <!-- Campo de busca -->
-          <p-icon-field iconPosition="left">
+          <p-icon-field iconPosition="left" class="flex-1 md:flex-none">
             <p-inputicon class="pi pi-search" />
             <input
               pInputText
@@ -119,125 +124,145 @@ interface SelectOption<T> {
               placeholder="Buscar tipos de item..."
               [(ngModel)]="searchTermLocal"
               (ngModelChange)="searchQuery.set($event)"
-              class="w-14rem"
+              aria-label="Buscar tipos de item"
+              class="w-full md:w-14rem"
             />
           </p-icon-field>
 
           <!-- Botão Novo -->
           <p-button
-            label="+ Novo Tipo"
+            label="Novo Tipo"
             icon="pi pi-plus"
             (onClick)="openDialog()"
           />
         </div>
       </div>
 
-      <!-- Tabela com agrupamento por categoria -->
-      <p-table
-        [value]="filteredItems()"
-        [loading]="loading()"
-        [paginator]="true"
-        [rows]="10"
-        [rowsPerPageOptions]="[10, 25, 50]"
-        styleClass="p-datatable-sm"
-        [tableStyle]="{ 'min-width': '50rem' }"
-        [rowGroupMode]="'subheader'"
-        groupRowsBy="categoria"
-        sortField="categoria"
-        [sortOrder]="1"
-      >
-        <ng-template #header>
-          <tr>
-            <th>Nome</th>
-            <th>Categoria</th>
-            <th>Subcategoria</th>
-            <th style="width: 6rem">2 Mãos</th>
-            <th style="width: 6rem">Ordem</th>
-            <th style="width: 8rem" class="text-center">Ações</th>
-          </tr>
-        </ng-template>
+      <!-- Erro de carga: nunca se parece com lista vazia -->
+      @if (carga.erro()) {
+        <p-message severity="error" styleClass="w-full mb-3">
+          <div class="flex flex-wrap align-items-center gap-3">
+            <span>Não foi possível carregar os dados de Tipos de Item.</span>
+            <p-button
+              label="Tentar novamente"
+              icon="pi pi-refresh"
+              severity="secondary"
+              [outlined]="true"
+              (onClick)="carga.tentarNovamente()"
+            />
+          </div>
+        </p-message>
+      }
 
-        <ng-template #groupheader let-tipo>
-          <tr pRowGroupHeader>
-            <td colspan="6">
-              <div class="flex align-items-center gap-2 py-1">
+      @if (!carga.erro()) {
+        <!-- Tabela com agrupamento por categoria -->
+        <p-table
+          [value]="filteredItems()"
+          [loading]="loading() || carga.carregando()"
+          [paginator]="filteredItems().length > 10"
+          [rows]="10"
+          [rowsPerPageOptions]="[10, 25, 50]"
+          styleClass="p-datatable-sm"
+          [rowGroupMode]="'subheader'"
+          groupRowsBy="categoria"
+          sortField="categoria"
+          [sortOrder]="1"
+        >
+          <ng-template #header>
+            <tr>
+              <th>Nome</th>
+              <th>Categoria</th>
+              <th>Subcategoria</th>
+              <th style="width: 6rem">2 Mãos</th>
+              <th style="width: 6rem">Ordem</th>
+              <th style="width: 8rem" class="text-center">Ações</th>
+            </tr>
+          </ng-template>
+
+          <ng-template #groupheader let-tipo>
+            <tr pRowGroupHeader>
+              <td colspan="6">
+                <div class="flex align-items-center gap-2 py-1">
+                  <p-tag
+                    [value]="getCategoriaLabel(tipo.categoria)"
+                    [severity]="getCategoriaSeverity(tipo.categoria)"
+                  />
+                  <span class="font-semibold text-color-secondary text-sm">
+                    {{ contarPorCategoria(tipo.categoria) }} tipo(s)
+                  </span>
+                </div>
+              </td>
+            </tr>
+          </ng-template>
+
+          <ng-template #body let-tipo>
+            <tr>
+              <td class="font-semibold" data-label="Nome">{{ tipo.nome }}</td>
+              <td data-label="Categoria">
                 <p-tag
                   [value]="getCategoriaLabel(tipo.categoria)"
                   [severity]="getCategoriaSeverity(tipo.categoria)"
                 />
-                <span class="font-semibold text-color-secondary text-sm">
-                  {{ contarPorCategoria(tipo.categoria) }} tipo(s)
-                </span>
-              </div>
-            </td>
-          </tr>
-        </ng-template>
+              </td>
+              <td class="text-sm text-color-secondary" data-label="Subcategoria">
+                {{ tipo.subcategoria ? getSubcategoriaLabel(tipo.subcategoria) : '—' }}
+              </td>
+              <td class="md:text-center" data-label="2 Mãos">
+                @if (tipo.requerDuasMaos) {
+                  <i class="pi pi-check-circle text-green-400" pTooltip="Requer duas mãos"></i>
+                } @else {
+                  <span class="text-color-secondary">—</span>
+                }
+              </td>
+              <td class="md:text-center" data-label="Ordem">{{ tipo.ordemExibicao }}</td>
+              <td class="text-center">
+                <div class="flex gap-1 justify-content-end md:justify-content-center">
+                  <p-button
+                    icon="pi pi-pencil"
+                    [ariaLabel]="'Editar ' + tipo.nome"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="secondary"
+                    (onClick)="openDialog(tipo)"
+                    pTooltip="Editar"
+                    tooltipPosition="top"
+                  />
+                  <p-button
+                    icon="pi pi-trash"
+                    [ariaLabel]="'Excluir ' + tipo.nome"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="danger"
+                    (onClick)="confirmDelete(tipo.id!)"
+                    pTooltip="Excluir"
+                    tooltipPosition="top"
+                  />
+                </div>
+              </td>
+            </tr>
+          </ng-template>
 
-        <ng-template #body let-tipo>
-          <tr>
-            <td class="font-semibold">{{ tipo.nome }}</td>
-            <td>
-              <p-tag
-                [value]="getCategoriaLabel(tipo.categoria)"
-                [severity]="getCategoriaSeverity(tipo.categoria)"
-              />
-            </td>
-            <td class="text-sm text-color-secondary">
-              {{ tipo.subcategoria ? getSubcategoriaLabel(tipo.subcategoria) : '—' }}
-            </td>
-            <td class="text-center">
-              @if (tipo.requerDuasMaos) {
-                <i class="pi pi-check-circle text-green-400" pTooltip="Requer duas mãos"></i>
-              } @else {
-                <span class="text-color-secondary">—</span>
-              }
-            </td>
-            <td class="text-center">{{ tipo.ordemExibicao }}</td>
-            <td class="text-center">
-              <div class="flex gap-1 justify-content-center">
-                <p-button
-                  icon="pi pi-pencil"
-                  [rounded]="true"
-                  [text]="true"
-                  severity="secondary"
-                  (onClick)="openDialog(tipo)"
-                  pTooltip="Editar"
-                  tooltipPosition="top"
-                />
-                <p-button
-                  icon="pi pi-trash"
-                  [rounded]="true"
-                  [text]="true"
-                  severity="danger"
-                  (onClick)="confirmDelete(tipo.id!)"
-                  pTooltip="Excluir"
-                  tooltipPosition="top"
-                />
-              </div>
-            </td>
-          </tr>
-        </ng-template>
-
-        <ng-template #emptymessage>
-          <tr>
-            <td colspan="6" class="p-0">
-              <div class="rpg-empty-state">
-                <i class="pi pi-inbox rpg-empty-state__icon"></i>
-                <p class="rpg-empty-state__title">Nenhum tipo de item configurado</p>
-                <p class="rpg-empty-state__subtitle">
-                  Clique em "+ Novo Tipo" para criar o primeiro registro.
-                </p>
-                <p-button
-                  label="+ Novo Tipo"
-                  icon="pi pi-plus"
-                  size="small"
-                  (onClick)="openDialog()"
-                />
-              </div>
-            </td>
-          </tr>
-        </ng-template>
-      </p-table>
+          <ng-template #emptymessage>
+            <tr>
+              <td colspan="6" class="p-0">
+                <div class="rpg-empty-state">
+                  <i class="pi pi-inbox rpg-empty-state__icon"></i>
+                  @if (searchQuery()) {
+                    <p class="rpg-empty-state__title">Nenhum resultado para a busca</p>
+                    <p class="rpg-empty-state__subtitle">Ajuste ou limpe a busca para ver os tipos.</p>
+                  } @else {
+                    <p class="rpg-empty-state__title">Nenhum tipo de item cadastrado</p>
+                    <p class="rpg-empty-state__subtitle">
+                      O tipo diz o que o item é (Espada, Poção) e é obrigatório para criar itens.
+                    </p>
+                    <p-button label="Novo Tipo" icon="pi pi-plus" (onClick)="openDialog()" />
+                  }
+                </div>
+              </td>
+            </tr>
+          </ng-template>
+        </p-table>
+      }
 
     </p-card>
 
@@ -249,7 +274,7 @@ interface SelectOption<T> {
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
-      [style]="{ width: '38rem', maxWidth: '95vw' }"
+      [style]="{ width: '32rem', maxWidth: '95vw' }"
     >
       <form [formGroup]="form" (ngSubmit)="save()">
         <div class="flex flex-column gap-4 p-2">
@@ -281,6 +306,7 @@ interface SelectOption<T> {
             </label>
             <p-select
               inputId="tipo-categoria"
+              appendTo="body"
               formControlName="categoria"
               [options]="categoriaOptions"
               optionLabel="label"
@@ -299,6 +325,7 @@ interface SelectOption<T> {
               <label for="tipo-subcategoria" class="font-semibold">Subcategoria</label>
               <p-select
                 inputId="tipo-subcategoria"
+                appendTo="body"
                 formControlName="subcategoria"
                 [options]="subcategoriaOptions()"
                 optionLabel="label"
@@ -344,21 +371,18 @@ interface SelectOption<T> {
 
         </div>
 
-        <div class="flex justify-content-end gap-2 mt-5 pt-4 border-top-1 surface-border">
-          <p-button
-            label="Cancelar"
-            severity="secondary"
-            [outlined]="true"
-            type="button"
-            (onClick)="closeDialog()"
-          />
-          <p-button
-            [label]="editMode() ? 'Salvar Alterações' : 'Criar Tipo'"
-            icon="pi pi-check"
-            type="submit"
-          />
-        </div>
+        <!-- Enter salva: os botões visíveis ficam no rodapé do diálogo -->
+        <button type="submit" class="hidden" tabindex="-1" aria-hidden="true"></button>
       </form>
+
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+        <p-button
+          [label]="editMode() ? 'Salvar Alterações' : 'Criar Tipo'"
+          icon="pi pi-check"
+          (onClick)="save()"
+        />
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog />
@@ -371,6 +395,8 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
   protected override service = inject(TipoItemConfigService);
   private readonly confirmationService = inject(ConfirmationService);
 
+  protected readonly carga = inject(ConfigLoadState);
+
   // ---- Estado específico desta tela ----
   protected readonly loading = signal(false);
   protected readonly searchQuery = signal('');
@@ -381,8 +407,11 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
     Object.keys(CATEGORIA_LABELS) as CategoriaItem[]
   ).map((key) => ({ label: CATEGORIA_LABELS[key], value: key }));
 
+  /** Espelho do control: o formulário não é signal e o computed não o enxergaria */
+  protected readonly categoriaSelecionada = signal<CategoriaItem | null>(null);
+
   protected readonly subcategoriaOptions = computed((): SelectOption<SubcategoriaItem>[] => {
-    const categoria = this.form?.get('categoria')?.value as CategoriaItem | null;
+    const categoria = this.categoriaSelecionada();
     if (!categoria) return [];
     return (SUBCATEGORIA_POR_CATEGORIA[categoria] ?? []).map((sub) => ({
       label: SUBCATEGORIA_LABELS[sub],
@@ -412,7 +441,7 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
   }
 
   protected buildForm(): FormGroup {
-    return this.fb.group({
+    const form = this.fb.group({
       nome:          ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
       categoria:     [null, [Validators.required]],
       subcategoria:  [null],
@@ -420,6 +449,13 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
       ordemExibicao: [null, [Validators.min(1)]],
       descricao:     ['', [Validators.maxLength(500)]],
     });
+
+    this.categoriaSelecionada.set(null);
+    form.controls.categoria.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((categoria) => this.categoriaSelecionada.set(categoria));
+
+    return form;
   }
 
   // ---- Dialog ----
@@ -442,9 +478,13 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
       this.form = this.buildForm();
       this.editMode.set(false);
       this.currentEditId.set(null);
-      this.form.reset({ requerDuasMaos: false });
+      this.form.reset({ requerDuasMaos: false, ordemExibicao: this.proximaOrdem() });
     }
     this.dialogVisible.set(true);
+  }
+
+  private proximaOrdem(): number {
+    return Math.max(0, ...this.items().map((t) => t.ordemExibicao ?? 0)) + 1;
   }
 
   protected onDialogVisibleChange(visible: boolean): void {
@@ -465,7 +505,8 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
     }
 
     const jogoId = this.currentGameId()!;
-    const data = this.form.value;
+    const data = { ...this.form.value };
+    data.ordemExibicao ??= this.proximaOrdem();
 
     const operation$ = this.editMode()
       ? this.service.updateItem(this.currentEditId()!, data)
@@ -476,6 +517,7 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
       next: () => {
         const action = this.editMode() ? 'atualizado' : 'criado';
         this.toastService.success(`Tipo de item ${action} com sucesso`, 'Sucesso');
+        this.loading.set(false);
         this.closeDialog();
         this.loadData();
       },
@@ -495,23 +537,6 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
       acceptButtonProps: { severity: 'danger' },
       accept: () => this.delete(id),
     });
-  }
-
-  // ---- Sobrescreve loadData para gerenciar loading local ----
-
-  override loadData(): void {
-    const jogoId = this.currentGameId();
-    if (!jogoId) return;
-    this.loading.set(true);
-    this.service.loadItems()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (data) => {
-          this.items.set(data);
-          this.loading.set(false);
-        },
-        error: () => this.loading.set(false),
-      });
   }
 
   // ---- Helpers de label ----

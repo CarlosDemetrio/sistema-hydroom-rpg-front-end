@@ -2,8 +2,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
+  inject,
   input,
   model,
   output,
@@ -11,40 +13,55 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
-import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
-import { TagModule } from 'primeng/tag';
-import { TooltipModule } from 'primeng/tooltip';
+
+import {
+  AvaliacaoResult,
+  compilarFormula,
+  DIVIDE_POR_ZERO,
+  executar,
+  FormulaCompilada,
+} from './formula-parser';
 
 export interface VariavelDinamica {
   sigla: string;
   label: string;
 }
 
-interface AvaliacaoResult {
-  ok: boolean;
-  resultado?: number;
-  erro?: string;
+export interface TabelaNiveis {
+  variavel: string;
+  ate: number;
 }
 
+const NOMES_FIXOS: Record<string, string> = {
+  total: 'Total',
+  nivel: 'Nível',
+  base: 'Base',
+  custo_base: 'Custo base',
+  nivel_vantagem: 'Nível da vantagem',
+};
+
+const MAXIMO_LINHAS = 10;
+
+const formatador = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+
+let proximoId = 0;
+
 /**
- * FormulaEditorComponent — Editor visual de fórmulas matemáticas (DUMB)
+ * Editor de fórmulas (DUMB): botões com as variáveis do cálculo, exemplo em frase,
+ * tabela por nível opcional e erros em português.
  *
- * Permite ao usuário digitar fórmulas com chips clicáveis de variáveis disponíveis,
- * preview em tempo real com valores ajustáveis e validação sintática local.
- *
- * Usage:
  * ```html
  * <app-formula-editor
  *   [(formula)]="valorFormula"
  *   [variaveisFixas]="['total', 'nivel']"
  *   [variaveisDinamicas]="atributosDoJogo"
- *   label="Fórmula de Ímpeto"
- *   placeholder="Ex: total / 10"
+ *   [valoresExemplo]="{ total: 20 }"
+ *   fraseResultado="o ímpeto é"
+ *   textoVazio="Sem fórmula, o ímpeto vale 0."
  *   (validationChange)="onValidationChange($event)"
  * />
  * ```
@@ -53,283 +70,329 @@ interface AvaliacaoResult {
   selector: 'app-formula-editor',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    DecimalPipe,
-    FormsModule,
-    ButtonModule,
-    InputNumberModule,
-    InputTextModule,
-    MessageModule,
-    TagModule,
-    TooltipModule,
-  ],
+  imports: [FormsModule, ButtonModule, InputTextModule, MessageModule],
   template: `
-    <div class="flex flex-column gap-3">
-
-      <!-- Label -->
-      <label class="font-semibold text-sm">{{ label() }}</label>
-
-      <!-- Campo de texto da fórmula -->
+    <div class="flex flex-column gap-3 formula-editor">
       <div class="flex flex-column gap-1">
+        <label class="font-semibold text-sm" [for]="campoId">{{ label() }}</label>
         <input
           #formulaInput
           pInputText
+          [id]="campoId"
           [ngModel]="formula()"
           (ngModelChange)="onFormulaInput($event)"
           [placeholder]="placeholder()"
           [disabled]="disabled()"
+          autocapitalize="off"
+          autocorrect="off"
+          autocomplete="off"
+          spellcheck="false"
+          inputmode="text"
           style="font-family: var(--rpg-font-mono, monospace);"
           class="w-full"
-          aria-label="Campo de fórmula matemática"
+          [attr.aria-invalid]="!!validationError()"
+          [attr.aria-describedby]="validationError() ? campoId + '-erro' : null"
         />
+        @if (validationError()) {
+          <div [id]="campoId + '-erro'">
+            <p-message severity="error" size="small">{{ validationError() }}</p-message>
+          </div>
+        } @else if (!formula().trim()) {
+          @if (textoVazio()) {
+            <small class="text-color-secondary">{{ textoVazio() }}</small>
+          }
+        } @else if (compilada().calcular) {
+          <small class="flex align-items-center gap-1 text-color-secondary">
+            <i class="pi pi-check" aria-hidden="true"></i> Fórmula válida
+          </small>
+        }
       </div>
 
-      <!-- Chips de variáveis disponíveis -->
       @if (todasVariaveis().length > 0) {
-        <div class="flex flex-column gap-1">
-          <span class="text-xs text-color-secondary font-semibold uppercase">
-            Variáveis disponíveis:
-          </span>
-          <div class="flex flex-wrap gap-1">
+        <div class="flex flex-column gap-1" data-testid="variaveis">
+          <span class="text-sm text-color-secondary">Inserir variável</span>
+          <div class="flex flex-wrap gap-2 formula-variaveis">
             @for (variavel of todasVariaveis(); track variavel.sigla) {
-              <p-tag
-                [value]="variavel.sigla"
+              <p-button
                 severity="secondary"
-                [rounded]="true"
-                [pTooltip]="variavel.label"
-                tooltipPosition="top"
-                (click)="inserirVariavel(variavel.sigla)"
-                class="cursor-pointer"
-                style="cursor: pointer;"
-                role="button"
-                [attr.aria-label]="'Inserir variável ' + variavel.label"
+                size="small"
+                styleClass="formula-botao"
+                [label]="rotuloBotao(variavel)"
+                [ariaLabel]="'Inserir variável ' + variavel.label"
+                [disabled]="disabled()"
+                (onClick)="inserirVariavel(variavel.sigla)"
               />
             }
           </div>
         </div>
       }
 
-      <!-- Seção de Preview -->
-      @if (formula() && todasVariaveis().length > 0) {
-        <div class="border-1 surface-border border-round p-3 surface-50">
-          <div class="flex align-items-center gap-2 mb-2">
-            <i class="pi pi-eye text-xs text-color-secondary"></i>
-            <span class="text-xs font-semibold text-color-secondary uppercase">Preview</span>
-          </div>
+      <div class="flex flex-column gap-1" data-testid="funcoes">
+        <span class="text-sm text-color-secondary">Funções</span>
+        <div class="flex flex-wrap gap-2">
+          @for (funcao of funcoes; track funcao.rotulo) {
+            <p-button
+              severity="secondary"
+              size="small"
+              styleClass="formula-botao"
+              [label]="funcao.rotulo"
+              [disabled]="disabled()"
+              (onClick)="inserirTexto(funcao.texto, funcao.cursor)"
+            />
+          }
+        </div>
+      </div>
 
-          <div class="flex flex-wrap align-items-center gap-2">
-            @for (variavel of todasVariaveis(); track variavel.sigla) {
-              <div class="flex align-items-center gap-1">
-                <span
-                  class="text-xs font-mono font-semibold"
-                  style="font-family: var(--rpg-font-mono, monospace);"
-                >{{ variavel.sigla }}</span>
-                <p-inputNumber
-                  [ngModel]="getPreviewValue(variavel.sigla)"
+      @if (formula().trim() && compilada().calcular) {
+        <div class="flex flex-column gap-2 border-1 surface-border border-round p-3">
+          <span class="text-sm text-color-secondary">Exemplo</span>
+
+          @for (variavel of variaveisDoExemplo(); track variavel.sigla) {
+            <div class="flex align-items-center justify-content-between gap-2">
+              <span class="min-w-0">{{ nomeNaFrase(variavel.sigla) }}</span>
+              <div class="flex align-items-center gap-1 flex-shrink-0">
+                <p-button
+                  icon="pi pi-minus"
+                  severity="secondary"
+                  styleClass="formula-botao"
+                  [ariaLabel]="'Diminuir ' + nomeNaFrase(variavel.sigla)"
+                  (onClick)="setPreviewValue(variavel.sigla, getPreviewValue(variavel.sigla) - 1)"
+                />
+                <input
+                  pInputText
+                  type="number"
+                  inputmode="decimal"
+                  class="formula-valor text-center"
+                  [attr.aria-label]="'Valor de exemplo: ' + nomeNaFrase(variavel.sigla)"
+                  [ngModel]="valorNoCampo(variavel.sigla)"
                   (ngModelChange)="setPreviewValue(variavel.sigla, $event)"
-                  [showButtons]="true"
-                  buttonLayout="horizontal"
-                  incrementButtonIcon="pi pi-plus"
-                  decrementButtonIcon="pi pi-minus"
-                  inputStyleClass="w-4rem text-center text-xs"
-                  [inputStyle]="{ 'font-size': '0.75rem', 'padding': '0.25rem' }"
-                  [disabled]="disabled()"
-                  [attr.aria-label]="'Valor de ' + variavel.label + ' para preview'"
+                  (blur)="restaurarValorVazio(variavel.sigla)"
+                />
+                <p-button
+                  icon="pi pi-plus"
+                  severity="secondary"
+                  styleClass="formula-botao"
+                  [ariaLabel]="'Aumentar ' + nomeNaFrase(variavel.sigla)"
+                  (onClick)="setPreviewValue(variavel.sigla, getPreviewValue(variavel.sigla) + 1)"
                 />
               </div>
-            }
-
-            <div class="flex align-items-center gap-2 ml-auto">
-              <i class="pi pi-arrow-right text-color-secondary text-xs"></i>
-              <span class="font-semibold">Resultado:</span>
-              @if (previewResult().ok) {
-                <code
-                  class="font-mono text-primary font-bold"
-                  style="font-family: var(--rpg-font-mono, monospace);"
-                >
-                  {{ previewResult().resultado | number:'1.0-4' }}
-                </code>
-              } @else {
-                <span class="text-red-400 text-xs">—</span>
-              }
             </div>
-          </div>
+          }
+
+          @if (linhasTabela().length > 0) {
+            <ul class="list-none p-0 m-0 flex flex-wrap gap-3" data-testid="tabela-niveis">
+              @for (linha of linhasTabela(); track linha.nivel) {
+                <li>Nível {{ linha.nivel }}: <strong>{{ linha.valor }}</strong></li>
+              }
+            </ul>
+          } @else {
+            <p class="m-0 font-semibold" aria-live="polite">{{ frase() }}</p>
+          }
         </div>
       }
 
-      <!-- Mensagem de erro de validação -->
-      @if (validationError()) {
-        <p-message severity="error">{{ validationError() }}</p-message>
-      }
-
+      <details class="text-sm">
+        <summary class="formula-ajuda cursor-pointer">Como escrever fórmulas</summary>
+        <p class="m-0 text-color-secondary line-height-3">
+          Use + − * / ^ % e parênteses. Funções: min(a, b), max(a, b), floor, ceil, abs e sqrt.
+          Decimais com ponto (1.5). Ex.: total / 3 · min(total / 20, 3)
+        </p>
+      </details>
     </div>
+  `,
+  styles: `
+    :host { display: block; min-width: 0; }
+    :host ::ng-deep .formula-botao { min-height: 44px; min-width: 44px; max-width: 100%; overflow-wrap: anywhere; }
+    /* Com muitos atributos, o exemplo continua perto do campo; a linha cortada indica a rolagem. */
+    .formula-variaveis { max-height: 12.5rem; overflow-y: auto; }
+    .formula-valor { width: 5rem; min-height: 44px; }
+    .formula-ajuda { line-height: 44px; }
+    .min-w-0 { min-width: 0; overflow-wrap: anywhere; }
   `,
 })
 export class FormulaEditorComponent {
-  // ---- Inputs / Outputs ----
-
   formula = model<string>('');
   variaveisFixas = input<string[]>([]);
   variaveisDinamicas = input<VariavelDinamica[]>([]);
   placeholder = input<string>('Ex: FOR + AGI / 2');
   label = input<string>('Fórmula');
   disabled = input<boolean>(false);
+  valoresExemplo = input<Record<string, number>>({});
+  fraseResultado = input<string>('o resultado é');
+  tabelaNiveis = input<TabelaNiveis | undefined>(undefined);
+  textoVazio = input<string>('');
+  /** Custo de vantagem: o back arredonda para cima. */
+  arredondarParaCima = input<boolean>(false);
   validationChange = output<boolean>();
 
-  // ---- Referência ao input nativo para cursor ----
+  protected readonly campoId = `formula-editor-${proximoId++}`;
+  protected readonly funcoes = [
+    { rotulo: 'min( , )', texto: 'min(, )', cursor: 4 },
+    { rotulo: 'max( , )', texto: 'max(, )', cursor: 4 },
+    { rotulo: 'floor( )', texto: 'floor()', cursor: 6 },
+  ];
+
   private formulaInputRef = viewChild<ElementRef<HTMLInputElement>>('formulaInput');
 
-  // ---- Estado interno ----
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Fórmula e variáveis já tratadas, para o effect não atropelar a digitação. */
+  private tratada: string | null = null;
   protected validationError = signal<string | null>(null);
-  private previewValues = signal<Record<string, number>>({});
+  private previewValues = signal<Record<string, number | null>>({});
 
-  // ---- Computed: todas as variáveis unificadas ----
   protected todasVariaveis = computed<VariavelDinamica[]>(() => {
-    const fixas = this.variaveisFixas().map((s) => ({ sigla: s, label: s }));
-    const dinamicas = this.variaveisDinamicas();
-    return [...fixas, ...dinamicas];
+    const fixas = this.variaveisFixas().map((s) => ({ sigla: s, label: NOMES_FIXOS[s] ?? s }));
+    return [...fixas, ...this.variaveisDinamicas()];
   });
 
-  // ---- Computed: resultado do preview ----
+  protected compilada = computed<FormulaCompilada>(() =>
+    compilarFormula(this.formula(), this.todasVariaveis().map((v) => v.sigla)),
+  );
+
+  private valores = computed<Record<string, number>>(() =>
+    Object.fromEntries(this.todasVariaveis().map((v) => [v.sigla, this.getPreviewValue(v.sigla)])),
+  );
+
   protected previewResult = computed<AvaliacaoResult>(() => {
-    const f = this.formula();
-    if (!f.trim()) return { ok: false };
-
-    const valores: Record<string, number> = {};
-    for (const v of this.todasVariaveis()) {
-      valores[v.sigla] = this.previewValues()[v.sigla] ?? 1;
-    }
-    return this.avaliarFormula(f, valores);
+    if (!this.formula().trim()) return { ok: false };
+    return executar(this.compilada(), this.valores(), this.arredondarParaCima());
   });
 
-  // ---- Effect: sincroniza previewValues ao mudar variáveis ----
-  constructor() {
-    effect(() => {
-      const variaveis = this.todasVariaveis();
-      // untracked: não rastrear previewValues para evitar loop infinito
-      const current = untracked(() => this.previewValues());
-      const updated: Record<string, number> = {};
-      for (const v of variaveis) {
-        updated[v.sigla] = current[v.sigla] ?? 1;
-      }
-      this.previewValues.set(updated);
+  protected variaveisDoExemplo = computed<VariavelDinamica[]>(() => {
+    const usadas = this.compilada().usadas;
+    const variavelDaTabela = this.tabelaNiveis()?.variavel;
+    return usadas
+      .filter((s) => s !== variavelDaTabela)
+      .map((s) => this.todasVariaveis().find((v) => v.sigla === s)!);
+  });
+
+  protected frase = computed<string>(() => {
+    const { ok, resultado, erro } = this.previewResult();
+    if (!ok) return erro === DIVIDE_POR_ZERO ? 'Com esses valores, a conta divide por zero.' : (erro ?? '');
+
+    const partes = this.variaveisDoExemplo().map(
+      (v) => `${this.nomeNaFrase(v.sigla)} ${formatador.format(this.getPreviewValue(v.sigla))}`,
+    );
+    const inicio = partes.length
+      ? `Com ${[partes.slice(0, -1).join(', '), partes.at(-1)].filter(Boolean).join(' e ')}, ${this.fraseResultado()}`
+      : this.fraseResultado().charAt(0).toUpperCase() + this.fraseResultado().slice(1);
+    return `${inicio} ${formatador.format(resultado!)}.`;
+  });
+
+  protected linhasTabela = computed<{ nivel: number; valor: string }[]>(() => {
+    const tabela = this.tabelaNiveis();
+    if (!tabela || !this.formula().trim()) return [];
+
+    const quantidade = Math.max(0, Math.min(tabela.ate, MAXIMO_LINHAS));
+    return Array.from({ length: quantidade }, (_, i) => {
+      const nivel = i + 1;
+      const valores = { ...this.valores(), [tabela.variavel]: nivel };
+      const r = executar(this.compilada(), valores, this.arredondarParaCima());
+      return { nivel, valor: r.ok ? formatador.format(r.resultado!) : '—' };
     });
+  });
+
+  constructor() {
+    // Fórmula carregada de fora (abrir a edição) ou variáveis que chegaram depois.
+    effect(() => {
+      const chave = this.chave(this.formula());
+      if (chave !== this.tratada) untracked(() => this.validarFormula(this.formula()));
+    });
+    inject(DestroyRef).onDestroy(() => this.cancelarEspera());
   }
 
-  // ---- Handlers ----
+  protected rotuloBotao(v: VariavelDinamica): string {
+    const ehFixa = this.variaveisFixas().includes(v.sigla);
+    return ehFixa ? v.label : `${v.sigla} ${v.label}`;
+  }
+
+  /** Atributos aparecem pela sigla; as variáveis do sistema, pelo nome. */
+  protected nomeNaFrase(sigla: string): string {
+    return NOMES_FIXOS[sigla]?.toLowerCase() ?? sigla;
+  }
 
   protected onFormulaInput(value: string): void {
+    this.cancelarEspera();
+    this.tratada = this.chave(value);
     this.formula.set(value);
 
-    if (this.debounceTimer) {
-      clearTimeout(this.debounceTimer);
-    }
-
     if (!value.trim()) {
-      this.validationError.set(null);
-      this.validationChange.emit(true);
+      this.validarFormula(value);
       return;
     }
 
-    this.debounceTimer = setTimeout(() => {
-      this.validarFormula(value);
-    }, 600);
+    this.debounceTimer = setTimeout(() => this.validarFormula(value), 600);
   }
 
   protected inserirVariavel(sigla: string): void {
+    this.inserirTexto(sigla, sigla.length);
+  }
+
+  protected inserirTexto(texto: string, cursor: number): void {
     if (this.disabled()) return;
 
-    const inputEl = this.formulaInputRef()?.nativeElement;
-    const formulaAtual = this.formula();
+    const campo = this.formulaInputRef()?.nativeElement;
+    const atual = this.formula();
+    const inicio = campo?.selectionStart ?? atual.length;
+    const fim = campo?.selectionEnd ?? atual.length;
+    const antes = atual.substring(0, inicio);
+    const separador = /[\p{L}\p{N}_)]$/u.test(antes) ? ' ' : '';
 
-    if (inputEl) {
-      const start = inputEl.selectionStart ?? formulaAtual.length;
-      const end = inputEl.selectionEnd ?? formulaAtual.length;
-      const prefix = formulaAtual.substring(0, start);
-      const suffix = formulaAtual.substring(end);
-      const inserido = prefix + sigla + suffix;
-      this.formula.set(inserido);
+    this.formula.set(antes + separador + texto + atual.substring(fim));
 
-      // Reposicionar cursor após a variável inserida
+    if (campo) {
       requestAnimationFrame(() => {
-        inputEl.focus();
-        const novaPosicao = start + sigla.length;
-        inputEl.setSelectionRange(novaPosicao, novaPosicao);
+        campo.focus();
+        const posicao = inicio + separador.length + cursor;
+        campo.setSelectionRange(posicao, posicao);
       });
-    } else {
-      const separador = formulaAtual && !formulaAtual.endsWith(' ') ? ' ' : '';
-      this.formula.set(formulaAtual + separador + sigla);
     }
 
+    this.cancelarEspera();
     this.validarFormula(this.formula());
   }
 
   protected getPreviewValue(sigla: string): number {
-    return this.previewValues()[sigla] ?? 1;
+    return (
+      this.previewValues()[sigla] ??
+      this.valoresExemplo()[sigla] ??
+      (sigla.startsWith('nivel') ? 1 : 10)
+    );
   }
 
-  protected setPreviewValue(sigla: string, valor: number): void {
-    this.previewValues.update((prev) => ({ ...prev, [sigla]: valor ?? 1 }));
+  /** Vazio enquanto se digita outro valor; a conta segue com o inicial. */
+  protected valorNoCampo(sigla: string): number | null {
+    return this.previewValues()[sigla] === null ? null : this.getPreviewValue(sigla);
   }
 
-  // ---- Validação ----
+  protected setPreviewValue(sigla: string, valor: number | null): void {
+    this.previewValues.update((prev) => ({ ...prev, [sigla]: valor }));
+  }
+
+  protected restaurarValorVazio(sigla: string): void {
+    if (this.previewValues()[sigla] !== null) return;
+    this.previewValues.update((prev) => {
+      const novo = { ...prev };
+      delete novo[sigla];
+      return novo;
+    });
+  }
+
+  private chave(formula: string): string {
+    return JSON.stringify([formula, this.todasVariaveis().map((v) => v.sigla)]);
+  }
+
+  private cancelarEspera(): void {
+    if (this.debounceTimer) clearTimeout(this.debounceTimer);
+    this.debounceTimer = null;
+  }
 
   private validarFormula(formula: string): void {
-    if (!formula.trim()) {
-      this.validationError.set(null);
-      this.validationChange.emit(true);
-      return;
-    }
-
-    const variaveisConhecidas = new Set(this.todasVariaveis().map((v) => v.sigla));
-    const valores: Record<string, number> = {};
-    for (const v of this.todasVariaveis()) {
-      valores[v.sigla] = 1;
-    }
-
-    // Checar variáveis desconhecidas
-    const tokens = formula.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
-    for (const token of tokens) {
-      if (!variaveisConhecidas.has(token)) {
-        const erro = `Variável '${token}' não reconhecida`;
-        this.validationError.set(erro);
-        this.validationChange.emit(false);
-        return;
-      }
-    }
-
-    const resultado = this.avaliarFormula(formula, valores);
-    if (resultado.ok) {
-      this.validationError.set(null);
-      this.validationChange.emit(true);
-    } else {
-      this.validationError.set(resultado.erro ?? 'Erro de sintaxe na fórmula');
-      this.validationChange.emit(false);
-    }
-  }
-
-  private avaliarFormula(formula: string, variaveis: Record<string, number>): AvaliacaoResult {
-    try {
-      let expr = formula;
-      // Substituir variáveis do mais longo para o mais curto (evita substituição parcial)
-      const chaves = Object.keys(variaveis).sort((a, b) => b.length - a.length);
-      for (const key of chaves) {
-        const regex = new RegExp(`\\b${key}\\b`, 'g');
-        expr = expr.replace(regex, variaveis[key].toString());
-      }
-      // Validação: só permite chars seguros após substituição
-      if (!/^[0-9+\-*/().\s]+$/.test(expr)) {
-        return { ok: false, erro: 'Fórmula contém caracteres inválidos após substituição das variáveis' };
-      }
-      // eslint-disable-next-line no-new-func
-      const resultado = Function(`"use strict"; return (${expr})`)() as number;
-      if (!isFinite(resultado)) {
-        return { ok: false, erro: 'Resultado inválido (divisão por zero ou overflow)' };
-      }
-      return { ok: true, resultado };
-    } catch {
-      return { ok: false, erro: 'Erro de sintaxe na fórmula' };
-    }
+    this.tratada = this.chave(formula);
+    const erro = formula.trim()
+      ? (compilarFormula(formula, this.todasVariaveis().map((v) => v.sigla)).erro ?? null)
+      : null;
+    this.validationError.set(erro);
+    this.validationChange.emit(erro === null);
   }
 }

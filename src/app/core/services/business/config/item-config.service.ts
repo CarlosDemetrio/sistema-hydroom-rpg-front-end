@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { Observable, forkJoin, of } from 'rxjs';
+import { map, switchMap } from 'rxjs/operators';
 import {
   ItemConfigResumo,
   ItemConfigResponse,
@@ -14,7 +14,7 @@ import { BaseConfigService } from './base-config.service';
  * Gerencia o catálogo de itens disponíveis no jogo.
  * Endpoint: /api/v1/configuracoes/itens
  *
- * Nota: loadItems busca até 200 itens em uma única página.
+ * loadItems busca o catálogo inteiro, página por página (filtros são locais).
  * Para paginação server-side, usar configApi.listItens() diretamente.
  */
 @Injectable({ providedIn: 'root' })
@@ -25,9 +25,16 @@ export class ItemConfigService extends BaseConfigService<ItemConfigResumo> {
   }
 
   protected getApiListMethod(): (jogoId: number) => Observable<ItemConfigResumo[]> {
+    const pagina = (jogoId: number, numero: number) => this.configApi.listItens(jogoId, numero, 200);
     return (jogoId) =>
-      this.configApi.listItens(jogoId, 0, 200).pipe(
-        map((page) => page.content)
+      pagina(jogoId, 0).pipe(
+        switchMap((primeira) => {
+          const restantes = Array.from({ length: Math.max(0, primeira.totalPages - 1) }, (_, i) =>
+            pagina(jogoId, i + 1),
+          );
+          return restantes.length ? forkJoin(restantes).pipe(map((r) => [primeira, ...r])) : of([primeira]);
+        }),
+        map((paginas) => paginas.flatMap((p) => p.content)),
       );
   }
 
