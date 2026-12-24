@@ -1,5 +1,8 @@
 <app-aviso-acordando />
 <router-outlet></router-outlet>
+@defer (when instalar.passosAbertos()) {
+  <app-passos-instalar />
+}
 <!-- As variáveis trocam o fundo translúcido do tema por um opaco, no claro e no escuro. -->
 <p-toast
   position="top-right"

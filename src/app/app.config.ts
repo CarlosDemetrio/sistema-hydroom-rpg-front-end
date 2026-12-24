@@ -10,6 +10,7 @@ import { TEMA_PADRAO } from './theme/temas';
 import { routes } from './app.routes';
 import { authInterceptor } from './interceptors/auth.interceptor';
 import { acordarInterceptor } from './interceptors/acordar.interceptor';
+import { InstalarService } from '@core/services/instalar.service';
 import { ServidorService } from '@core/services/servidor.service';
 import { loadingInterceptor } from './interceptors/loading.interceptor';
 import { errorInterceptor } from './interceptors/error.interceptor';
@@ -168,6 +169,8 @@ export const appConfig: ApplicationConfig = {
     ),
     // Acorda o servidor já na abertura, sem segurar a tela pela resposta
     provideAppInitializer(() => inject(ServidorService).iniciar()),
+    // O navegador oferece a instalação logo na abertura, uma vez só
+    provideAppInitializer(() => inject(InstalarService).iniciar()),
     providePrimeNG({
       theme: {
         preset: TEMA_PADRAO.preset,
