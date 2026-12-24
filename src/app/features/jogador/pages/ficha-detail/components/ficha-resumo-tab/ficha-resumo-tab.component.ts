@@ -16,6 +16,8 @@ import { SkeletonModule } from 'primeng/skeleton';
 
 import { Ficha, FichaAtributoResponse, FichaResumo } from '@models/ficha.model';
 import { NivelConfig } from '@core/models/config.models';
+import { AparenciaResposta } from '@core/models/aparencia.model';
+import { FichaQuemEComponent } from '../ficha-quem-e/ficha-quem-e.component';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { AjudaComponent } from '@shared/ajuda';
@@ -38,6 +40,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
   imports: [
     AjudaComponent,
     ButtonModule,
+    FichaQuemEComponent,
     MessageModule,
     ProgressBarModule,
     RouterLink,
@@ -139,6 +142,10 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
           </div>
         </div>
       </div>
+
+      @if (aparencia(); as dados) {
+        <app-ficha-quem-e [aparencia]="dados" [podeEditar]="podeEditar()" (editar)="editarAparencia.emit()" />
+      }
 
       @if (npcDeOutro()) {
         <section>
@@ -252,6 +259,9 @@ export class FichaResumoTabComponent {
   niveis = input<NivelConfig[]>([]);
 
   abrirDialogXp = output<void>();
+  readonly aparencia = input<AparenciaResposta | null>(null);
+  readonly podeEditar = input(false);
+  readonly editarAparencia = output<void>();
 
   /** Jogador vendo NPC liberado: só o resumo, sem pedir mais nada ao servidor. */
   protected npcDeOutro = computed(() => !!this.ficha()?.isNpc && !this.isMestre());

@@ -38,6 +38,7 @@ import { ContextService } from '@core/services/context.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
+import { AparenciaResposta } from '@core/models/aparencia.model';
 import { DuplicarFichaDto } from '@models/dtos/ficha.dto';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
@@ -224,6 +225,9 @@ const SECOES_DO_DIARIO = [
                         [ficha]="ficha()"
                         [isMestre]="isMestre()"
                         [avisarExcesso]="!mostrarAvisoDePontos()"
+                        [aparencia]="aparencia()"
+                        [podeEditar]="podeEditar()"
+                        (editarAparencia)="editarAparencia()"
                         (abrirDialogXp)="dialogXpVisivel.set(true)"
                       />
                       @if (loadingAtributos()) {
@@ -693,6 +697,24 @@ export class FichaDetailComponent implements OnInit {
     return { id: 'distribuir', rotulo, icone: 'pi pi-arrow-circle-up', executar: () => this.levelUpDialogVisivel.set(true) };
   });
 
+  protected readonly aparencia = signal<AparenciaResposta | null>(null);
+
+  /** Sem resposta, o bloco não aparece: o resto da ficha não depende dele */
+  private carregarAparencia(id: number): void {
+    this.fichasApiService.getAparencia(id).subscribe({
+      next: (aparencia) => {
+        if (id === this.fichaId()) this.aparencia.set(aparencia);
+      },
+      // o interceptor avisa
+      error: () => {},
+    });
+  }
+
+  protected editarAparencia(): void {
+    const id = this.fichaId();
+    if (id) this.router.navigate([this.area(), 'fichas', id, 'edit'], { queryParams: { passo: 1 } });
+  }
+
   /** Só a resposta do último pedido de resumo vale */
   private pedidoResumo = 0;
 
@@ -746,6 +768,7 @@ export class FichaDetailComponent implements OnInit {
   private carregarFicha(id: number, abaPedida: string | null): void {
     this.loading.set(true);
     this.erro.set(null);
+    this.aparencia.set(null);
     this.fichaBusinessService.loadFichaCompleta(id).subscribe({
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;
@@ -753,6 +776,7 @@ export class FichaDetailComponent implements OnInit {
         this.resumo.set(resumo);
         this.loading.set(false);
         if (this.somenteResumo()) return;
+        this.carregarAparencia(id);
         this.configLoader.carregar(ficha.jogoId).subscribe();
         const fora = ficha.status === 'RASCUNHO' || ficha.status === 'MORTA' || ficha.status === 'ABANDONADA';
         this.abrirAba(ABAS.find((a) => a.id === abaPedida)?.id ?? (fora ? 'ficha' : 'sessao'));
@@ -782,6 +806,7 @@ export class FichaDetailComponent implements OnInit {
         this.resumo.set(resumo);
         this.visitadas.set(new Set([this.abaAtiva()]));
         this.geracao.update((g) => g + 1);
+        this.carregarAparencia(id);
         if (this.abaAtiva() === 'ficha') this.carregarListas(id);
       },
       // o interceptor avisa
