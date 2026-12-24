@@ -366,6 +366,15 @@ describe('FichaDetailComponent', () => {
     });
   });
 
+  describe('rótulo com saldo negativo', () => {
+    it('com algum saldo negativo vira "Ajustar pontos", sem contagem', () => {
+      const t = montar({ resumo: { pontosAtributoDisponiveis: 1, pontosAptidaoDisponiveis: -3 }, celular: true });
+      t.tela['onTabChange']('ficha');
+      expect(t.tela['rotuloDosPontos']()).toBe('Ajustar pontos');
+      expect(t.tela['acaoDaTela']().rotulo).toBe('Ajustar pontos');
+    });
+  });
+
   describe('erro ao abrir', () => {
     it('404 e 403 dizem que não há acesso; o resto oferece tentar de novo', () => {
       expect(montar({ erro: 404 }).tela['erro']()).toBe('sem-acesso');

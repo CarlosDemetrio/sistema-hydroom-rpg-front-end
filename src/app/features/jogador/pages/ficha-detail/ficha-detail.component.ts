@@ -213,7 +213,7 @@ const SECOES_DO_DIARIO = [
                           <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ textoDosPontos() }}</p-message>
                           <app-ajuda chave="ficha.pontos" />
                           @if (!tela.celular()) {
-                            <p-button label="Distribuir pontos" (onClick)="levelUpDialogVisivel.set(true)" />
+                            <p-button [label]="rotuloDosPontos()" (onClick)="levelUpDialogVisivel.set(true)" />
                           }
                         </div>
                       }
@@ -658,6 +658,11 @@ export class FichaDetailComponent implements OnInit {
     return [sobra && `${sobra} para usar.`, falta && `${falta}.`].filter(Boolean).join(' ');
   });
 
+  /** Com saldo negativo o que se faz é retirar: "Distribuir" contradiz o aviso */
+  protected rotuloDosPontos = computed(() =>
+    this.pontos().some((p) => p.quantos < 0) ? 'Ajustar pontos' : 'Distribuir pontos',
+  );
+
   /** A ação fixa no celular; as outras abas têm a própria */
   protected acaoDaTela = computed<AcaoBarra | null>(() => {
     const aba = this.abaAtiva();
@@ -668,7 +673,9 @@ export class FichaDetailComponent implements OnInit {
     }
     if (aba !== 'ficha' || !this.mostrarAvisoDePontos()) return null;
     const total = this.pontos().reduce((soma, p) => soma + Math.abs(p.quantos), 0);
-    return { id: 'distribuir', rotulo: `Distribuir pontos (${total})`, icone: 'pi pi-arrow-circle-up', executar: () => this.levelUpDialogVisivel.set(true) };
+    const nome = this.rotuloDosPontos();
+    const rotulo = nome === 'Distribuir pontos' ? `${nome} (${total})` : nome;
+    return { id: 'distribuir', rotulo, icone: 'pi pi-arrow-circle-up', executar: () => this.levelUpDialogVisivel.set(true) };
   });
 
   /** Só a resposta do último pedido de resumo vale */
