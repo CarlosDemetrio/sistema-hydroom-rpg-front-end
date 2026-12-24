@@ -1,658 +1,418 @@
-/**
- * StepVantagensComponent — Spec
- *
- * Smart component com chamadas proprias a APIs.
- * Padrao JIT: render com NO_ERRORS_SCHEMA + overrideTemplate para evitar NG0950.
- * Aqui, como e Smart (nao tem input.required() vindos de pai), usamos render normal
- * com NO_ERRORS_SCHEMA e setSignalInput para os inputs obrigatorios.
- *
- * Cenarios cobertos:
- * 1. Renderiza vantagens agrupadas por categoria
- * 2. Filtro por categoria filtra vantagens exibidas
- * 3. Busca por nome filtra em tempo real
- * 4. Clicar "Comprar" chama comprarVantagem do fichasApi
- * 5. Apos compra, botao muda para "Comprada" e fica disabled
- * 6. Emite pontosAtualizados apos compra com saldo do resumo
- * 7. Botao "Sem pontos" quando pontos insuficientes
- * 8. Toast de erro quando backend retorna erro na compra
- * 9. Anti-duplo-clique: durante request, comprando !== null
- * 10. Rascunho: vantagens ja compradas mostradas como "Comprada"
- * 11. Estado de carregamento inicial exibe skeletons
- * 12. Busca em tempo real: digitar no campo filtra a lista
- */
-
-import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { render } from '@testing-library/angular';
-import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
-import { of, throwError, Subject } from 'rxjs';
+import { fireEvent, render, screen } from '@testing-library/angular';
+import { provideRouter } from '@angular/router';
+import { Confirmation, ConfirmationService, MessageService } from 'primeng/api';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { MessageService } from 'primeng/api';
-import { ToastService } from '@services/toast.service';
 
 import { StepVantagensComponent } from './step-vantagens.component';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { BarraSaldoComponent } from '@shared/components/barra-saldo/barra-saldo.component';
+import { registrarInputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
-import { VantagemConfig } from '@core/models/vantagem-config.model';
-import { FichaVantagemResponse, FichaResumo } from '@core/models/ficha.model';
+import { AuthService } from '@services/auth.service';
+import { ToastService } from '@services/toast.service';
+import { VantagemConfig, VantagemPreRequisito } from '@core/models/vantagem-config.model';
+import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
 
-// ============================================================
-// Helper JIT: atribuir valor a input() / input.required() signal
-// ============================================================
+registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarInputs(BarraSaldoComponent, ['restantes', 'total', 'rotulo', 'vitais', 'semLimite']);
 
-function setSignalInput<T>(component: unknown, inputName: string, value: T): void {
-  const signalFn = (component as Record<string, unknown>)[inputName];
-  if (signalFn && (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol]) {
-    const node = (signalFn as Record<symbol, unknown>)[SIGNAL_SYM as symbol] as {
-      applyValueToInputSignal: (node: unknown, v: T) => void;
-    };
-    node.applyValueToInputSignal(node, value);
-  }
-}
-
-// ============================================================
-// Dados de teste
-// ============================================================
-
-const vantagemCombateMock: VantagemConfig = {
-  id: 1,
+const config = (id: number, nome: string, extra: Partial<VantagemConfig> = {}): VantagemConfig => ({
+  id,
   jogoId: 10,
-  nome: 'Furia Berserker',
-  sigla: 'FB',
-  descricao: 'O personagem entra em furia.',
+  nome,
+  sigla: null,
+  descricao: null,
   categoriaVantagemId: 1,
   categoriaNome: 'Combate',
   nivelMaximo: 3,
-  formulaCusto: '2',
-  descricaoEfeito: 'Aumenta o dano em combate por 3 rodadas.',
-  ordemExibicao: 1,
+  formulaCusto: 'nivel_vantagem * 2',
+  descricaoEfeito: `Efeito de ${nome}`,
+  ordemExibicao: id,
+  tipoVantagem: 'VANTAGEM',
   preRequisitos: [],
   efeitos: [],
-  dataCriacao: '2024-01-01T00:00:00',
-  dataUltimaAtualizacao: '2024-01-01T00:00:00',
-};
+  dataCriacao: '',
+  dataUltimaAtualizacao: '',
+  ...extra,
+});
 
-const vantagemMagiaMock: VantagemConfig = {
-  id: 2,
-  jogoId: 10,
-  nome: 'Conjuracao Rapida',
-  sigla: 'CR',
-  descricao: 'Lanca magias mais rapidamente.',
-  categoriaVantagemId: 2,
-  categoriaNome: 'Magia',
-  nivelMaximo: 1,
-  formulaCusto: '3',
-  descricaoEfeito: 'Reduz o tempo de conjuracao em 1 acao.',
-  ordemExibicao: 1,
-  preRequisitos: [],
-  efeitos: [],
-  dataCriacao: '2024-01-01T00:00:00',
-  dataUltimaAtualizacao: '2024-01-01T00:00:00',
-};
+const disponivel = (id: number, extra: Partial<VantagemDisponivel> = {}): VantagemDisponivel => ({
+  vantagemConfigId: id,
+  nivelAtual: 0,
+  nivelMaximo: 3,
+  custoProximoNivel: 4,
+  podeComprar: true,
+  motivos: [],
+  exclusivaDe: { racas: [], classes: [] },
+  foraDoPerfil: false,
+  irregular: false,
+  ...extra,
+});
 
-const vantagemComPreRequisitoMock: VantagemConfig = {
-  ...vantagemCombateMock,
-  id: 3,
-  nome: 'Maestria Berserker',
-  formulaCusto: '4',
-  preRequisitos: [
-    { id: 1, vantagemId: 3, preRequisitoId: 1, preRequisitoNome: 'Furia Berserker' },
-  ],
-};
-
-const fichaVantagemCompradaMock: FichaVantagemResponse = {
-  id: 1,
-  vantagemConfigId: 1,
-  nomeVantagem: 'Furia Berserker',
+const comprada = (id: number, nome: string, extra: Record<string, unknown> = {}): FichaVantagemResponse => ({
+  id: 100 + id,
+  vantagemConfigId: id,
+  nomeVantagem: nome,
   nivelAtual: 1,
   nivelMaximo: 3,
   custoPago: 2,
-};
+  ...extra,
+});
 
-const fichaResumoMock: Partial<FichaResumo> = {
-  id: 42,
-  nome: 'Aragorn',
-  nivel: 1,
-  xp: 0,
-  pontosVantagemDisponiveis: 5,
-  vidaTotal: 20,
-  essenciaTotal: 10,
-  ameacaTotal: 5,
-  atributosTotais: {},
-  bonusTotais: {},
-};
+interface Cenario {
+  configs?: VantagemConfig[];
+  disponiveis?: VantagemDisponivel[];
+  compradas?: FichaVantagemResponse[];
+  saldo?: number;
+  mestre?: boolean;
+  carga?: () => Observable<VantagemDisponivel[]>;
+  compra?: () => Observable<FichaVantagemResponse>;
+}
 
-// ============================================================
-// Factories de mocks
-// ============================================================
-
-function criarConfigApiMock(overrides: Partial<{ listVantagens: ReturnType<typeof vi.fn> }> = {}) {
-  return {
-    listVantagens: vi.fn().mockReturnValue(of([vantagemCombateMock, vantagemMagiaMock])),
-    ...overrides,
+async function montar(cenario: Cenario = {}) {
+  const configs = cenario.configs ?? [config(1, 'Combate Ofensivo'), config(2, 'Ataque Poderoso')];
+  const disponiveis = cenario.disponiveis ?? [
+    disponivel(1),
+    disponivel(2, { custoProximoNivel: 8, podeComprar: false, motivos: ['Faltam 2 pontos', 'Requer Força 5 (você tem 3)'] }),
+  ];
+  const fichasApi = {
+    listVantagens: vi.fn(() => of(cenario.compradas ?? [])),
+    listarVantagensDisponiveis: vi.fn(cenario.carga ?? (() => of(disponiveis))),
+    comprarVantagem: vi.fn(cenario.compra ?? (() => of(comprada(1, 'Combate Ofensivo')))),
+    aumentarNivelVantagem: vi.fn(() => of(comprada(1, 'Combate Ofensivo', { nivelAtual: 2 }))),
+    getFichaResumo: vi.fn(() => of({ pontosVantagemDisponiveis: 2 })),
   };
-}
+  const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
 
-function criarFichasApiMock(overrides: Partial<{
-  listVantagens: ReturnType<typeof vi.fn>;
-  comprarVantagem: ReturnType<typeof vi.fn>;
-  getFichaResumo: ReturnType<typeof vi.fn>;
-}> = {}) {
-  return {
-    listVantagens: vi.fn().mockReturnValue(of([])),
-    comprarVantagem: vi.fn().mockReturnValue(of(fichaVantagemCompradaMock)),
-    getFichaResumo: vi.fn().mockReturnValue(of(fichaResumoMock)),
-    ...overrides,
-  };
-}
-
-// ============================================================
-// Helper de render
-// ============================================================
-
-interface RenderOptions {
-  fichaId?: number;
-  jogoId?: number;
-  pontosDisponiveis?: number;
-  configApiOverride?: Partial<ReturnType<typeof criarConfigApiMock>>;
-  fichasApiOverride?: Partial<ReturnType<typeof criarFichasApiMock>>;
-}
-
-async function renderStep(opts: RenderOptions = {}) {
-  const {
-    fichaId = 42,
-    jogoId = 10,
-    pontosDisponiveis = 5,
-    configApiOverride = {},
-    fichasApiOverride = {},
-  } = opts;
-
-  const configApi = criarConfigApiMock(configApiOverride);
-  const fichasApi = criarFichasApiMock(fichasApiOverride);
-
-  const toastServiceMock = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
-
-  const result = await render(StepVantagensComponent, {
-    schemas: [NO_ERRORS_SCHEMA],
+  const resultado = await render(StepVantagensComponent, {
     detectChangesOnRender: false,
     providers: [
-      { provide: ConfigApiService, useValue: configApi },
+      provideRouter([]),
+      { provide: ConfigApiService, useValue: { listVantagens: vi.fn(() => of(configs)) } },
       { provide: FichasApiService, useValue: fichasApi },
-      { provide: ToastService, useValue: toastServiceMock },
+      { provide: AuthService, useValue: { isMestre: () => cenario.mestre ?? false } },
+      { provide: ToastService, useValue: toast },
       { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn() } },
     ],
   });
 
-  const comp = result.fixture.componentInstance;
+  const { fixture } = resultado;
+  const comp = fixture.componentInstance;
+  const emitido = vi.fn();
+  comp.pontosAtualizados.subscribe(emitido);
+  setInput(comp, 'fichaId', 42);
+  setInput(comp, 'jogoId', 10);
+  setInput(comp, 'pontosDisponiveis', cenario.saldo ?? 6);
 
-  setSignalInput(comp, 'fichaId', fichaId);
-  setSignalInput(comp, 'jogoId', jogoId);
-  setSignalInput(comp, 'pontosDisponiveis', pontosDisponiveis);
+  const atualizar = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  await atualizar();
 
-  result.fixture.detectChanges();
-  await result.fixture.whenStable();
-  result.fixture.detectChanges();
+  const confirmacoes: Confirmation[] = [];
+  const confirmacao = fixture.debugElement.injector.get(ConfirmationService);
+  vi.spyOn(confirmacao, 'confirm').mockImplementation((c) => {
+    confirmacoes.push(c);
+    return confirmacao;
+  });
 
-  return { ...result, comp, configApi, fichasApi, toastServiceMock };
+  const texto = () => (fixture.nativeElement.textContent as string).replace(/\s+/g, ' ');
+  const clicar = async (nome: string | RegExp) => {
+    fireEvent.click(screen.getByRole('button', { name: nome }));
+    await atualizar();
+  };
+  const aceitar = async () => {
+    confirmacoes.at(-1)?.accept?.();
+    await atualizar();
+  };
+
+  return { ...resultado, comp, fichasApi, toast, emitido, confirmacoes, texto, clicar, aceitar, atualizar };
 }
 
-// ============================================================
-// Testes
-// ============================================================
+const aba = /Ainda não/;
 
 describe('StepVantagensComponent', () => {
+  it('quem não pode comprar aparece só em "Ainda não", com os motivos escritos', async () => {
+    const t = await montar();
 
-  // ----------------------------------------------------------
-  // 1. Carregamento inicial
-  // ----------------------------------------------------------
+    expect(t.texto()).toContain('Combate Ofensivo');
+    expect(t.texto()).not.toContain('Ataque Poderoso');
 
-  describe('carregamento inicial', () => {
-    it('chama listVantagens do configApi com jogoId correto ao inicializar', async () => {
-      const { configApi } = await renderStep({ jogoId: 10 });
-      expect(configApi.listVantagens).toHaveBeenCalledWith(10);
-    });
+    await t.clicar(aba);
 
-    it('chama listVantagens do fichasApi com fichaId correto ao inicializar', async () => {
-      const { fichasApi } = await renderStep({ fichaId: 42 });
-      expect(fichasApi.listVantagens).toHaveBeenCalledWith(42);
-    });
-
-    it('exibe pontos disponiveis no cabecalho de controles', async () => {
-      const { fixture } = await renderStep({ pontosDisponiveis: 7 });
-      expect(fixture.nativeElement.textContent).toContain('7');
-    });
-
-    it('exibe estado de carregamento (skeletons) antes dos dados chegarem', async () => {
-      const subject = new Subject<VantagemConfig[]>();
-      const { comp, fixture } = await renderStep({
-        configApiOverride: {
-          listVantagens: vi.fn().mockReturnValue(subject.asObservable()),
-        },
-      });
-
-      // Forcamos carregando=true para simular estado anterior ao retorno da API
-      comp.carregando.set(true);
-      fixture.detectChanges();
-
-      const skeletons = fixture.nativeElement.querySelectorAll('p-skeleton');
-      expect(skeletons.length).toBeGreaterThan(0);
-    });
-
-    it('exibe mensagem quando nao ha vantagens configuradas', async () => {
-      const { fixture } = await renderStep({
-        configApiOverride: {
-          listVantagens: vi.fn().mockReturnValue(of([])),
-        },
-      });
-
-      expect(fixture.nativeElement.textContent).toContain('Nenhuma vantagem configurada');
-    });
+    expect(t.texto()).toContain('Ataque Poderoso');
+    expect(t.texto()).toContain('Faltam 2 pontos');
+    expect(t.texto()).toContain('Requer Força 5 (você tem 3)');
+    expect(t.texto()).not.toContain('Combate Ofensivo');
+    expect(screen.queryByRole('button', { name: 'Comprar Ataque Poderoso' })).toBeNull();
   });
 
-  // ----------------------------------------------------------
-  // 2. Renderizacao de vantagens agrupadas por categoria
-  // ----------------------------------------------------------
+  it('mostra o custo calculado pelo servidor, nunca a fórmula', async () => {
+    const t = await montar();
 
-  describe('renderizacao de vantagens', () => {
-    it('renderiza vantagens agrupadas por categoria', async () => {
-      const { fixture } = await renderStep();
-
-      const texto = fixture.nativeElement.textContent as string;
-      expect(texto).toContain('Combate');
-      expect(texto).toContain('Magia');
-      expect(texto).toContain('Furia Berserker');
-      expect(texto).toContain('Conjuracao Rapida');
-    });
-
-    it('exibe pre-requisitos como tags quando existem', async () => {
-      const { fixture } = await renderStep({
-        configApiOverride: {
-          listVantagens: vi.fn().mockReturnValue(of([vantagemComPreRequisitoMock])),
-        },
-      });
-
-      const texto = fixture.nativeElement.textContent as string;
-      expect(texto).toContain('Furia Berserker');
-    });
-
-    it('exibe custo de vantagem numerica sem formula', async () => {
-      const { fixture } = await renderStep({
-        configApiOverride: {
-          listVantagens: vi.fn().mockReturnValue(of([vantagemCombateMock])),
-        },
-      });
-
-      const texto = fixture.nativeElement.textContent as string;
-      expect(texto).toContain('2');
-    });
+    expect(t.texto()).toContain('4 pts');
+    expect(t.texto()).not.toContain('nivel_vantagem');
   });
 
-  // ----------------------------------------------------------
-  // 3. Filtro por categoria
-  // ----------------------------------------------------------
-
-  describe('filtro por categoria', () => {
-    it('inicialmente exibe todas as categorias', async () => {
-      const { comp } = await renderStep();
-
-      expect(comp.categorias()).toContain('Todas');
-      expect(comp.categorias()).toContain('Combate');
-      expect(comp.categorias()).toContain('Magia');
+  it('as abas mostram quantas há em cada uma e o saldo diz o total', async () => {
+    const t = await montar({
+      configs: [config(1, 'Combate Ofensivo'), config(2, 'Ataque Poderoso'), config(3, 'Ambidestria')],
+      compradas: [comprada(3, 'Ambidestria')],
     });
 
-    it('filtra vantagens ao selecionar categoria especifica', async () => {
-      const { comp, fixture } = await renderStep();
-
-      comp.onFiltroCategoria('Combate');
-      fixture.detectChanges();
-
-      expect(comp.vantagensExibidas().length).toBe(1);
-      expect(comp.vantagensExibidas()[0].categoriaNome).toBe('Combate');
-    });
-
-    it('restaura todas as vantagens ao selecionar Todas', async () => {
-      const { comp, fixture } = await renderStep();
-
-      comp.onFiltroCategoria('Combate');
-      fixture.detectChanges();
-
-      comp.onFiltroCategoria('Todas');
-      fixture.detectChanges();
-
-      expect(comp.vantagensExibidas().length).toBe(2);
-    });
-
-    it('filtroCategoria signal fica null ao selecionar Todas', async () => {
-      const { comp } = await renderStep();
-
-      comp.onFiltroCategoria('Magia');
-      expect(comp.filtroCategoria()).toBe('Magia');
-
-      comp.onFiltroCategoria('Todas');
-      expect(comp.filtroCategoria()).toBeNull();
-    });
+    expect(t.texto()).toMatch(/Posso comprar ?1/);
+    expect(t.texto()).toMatch(/Ainda não ?1/);
+    expect(t.texto()).toMatch(/Minhas ?1/);
+    expect(t.texto()).toContain('Restam 6 de 8 pontos');
   });
 
-  // ----------------------------------------------------------
-  // 4. Busca por nome
-  // ----------------------------------------------------------
+  it('comprar pede confirmação com custo e saldo; recusar não chama a API', async () => {
+    const t = await montar();
 
-  describe('busca por nome', () => {
-    it('filtra vantagens em tempo real pelo nome', async () => {
-      const { comp, fixture } = await renderStep();
+    await t.clicar('Comprar Combate Ofensivo');
 
-      comp.termoBusca.set('furia');
-      fixture.detectChanges();
-
-      expect(comp.vantagensExibidas().length).toBe(1);
-      expect(comp.vantagensExibidas()[0].nome).toBe('Furia Berserker');
-    });
-
-    it('busca e case-insensitive', async () => {
-      const { comp, fixture } = await renderStep();
-
-      comp.termoBusca.set('CONJURACAO');
-      fixture.detectChanges();
-
-      expect(comp.vantagensExibidas().length).toBe(1);
-      expect(comp.vantagensExibidas()[0].nome).toContain('Conjuracao');
-    });
-
-    it('exibe mensagem quando busca nao encontra vantagens', async () => {
-      const { comp, fixture } = await renderStep();
-
-      comp.termoBusca.set('xyzxyzxyz');
-      fixture.detectChanges();
-
-      expect(fixture.nativeElement.textContent).toContain('Nenhuma vantagem encontrada');
-    });
+    expect(t.confirmacoes[0].message).toBe(
+      'Comprar Combate Ofensivo por 4 pontos? Restam 2 depois. Só o Mestre pode desfazer.',
+    );
+    expect(t.confirmacoes[0].rejectLabel).toBe('Agora não');
+    t.confirmacoes[0].reject?.();
+    expect(t.fichasApi.comprarVantagem).not.toHaveBeenCalled();
   });
 
-  // ----------------------------------------------------------
-  // 5. Logica de estadoBotao
-  // ----------------------------------------------------------
+  it('confirmada a compra, chama a API, recarrega a lista e emite o saldo do servidor', async () => {
+    const t = await montar();
 
-  describe('estadoBotao', () => {
-    it('retorna "comprada" quando vantagem ja esta na lista de compradas', async () => {
-      const { comp } = await renderStep({
-        fichasApiOverride: {
-          listVantagens: vi.fn().mockReturnValue(of([fichaVantagemCompradaMock])),
-        },
-      });
+    await t.clicar('Comprar Combate Ofensivo');
+    await t.aceitar();
 
-      expect(comp.estadoBotao(1, '2')).toBe('comprada');
-    });
-
-    it('retorna "comprando" quando comprando === vantagemConfigId', async () => {
-      const { comp } = await renderStep();
-
-      comp.comprando.set(2);
-      expect(comp.estadoBotao(2, '3')).toBe('comprando');
-    });
-
-    it('retorna "sem-pontos" quando custo excede pontos disponiveis', async () => {
-      const { comp } = await renderStep({ pontosDisponiveis: 1 });
-
-      // custo = 2, disponiveis = 1
-      expect(comp.estadoBotao(1, '2')).toBe('sem-pontos');
-    });
-
-    it('retorna "comprar" quando tem pontos suficientes e nao comprou ainda', async () => {
-      const { comp } = await renderStep({ pontosDisponiveis: 10 });
-
-      expect(comp.estadoBotao(1, '2')).toBe('comprar');
-    });
-
-    it('assume custo 1 quando formulaCusto e null', async () => {
-      const { comp } = await renderStep({ pontosDisponiveis: 0 });
-
-      expect(comp.estadoBotao(99, null)).toBe('sem-pontos');
-    });
-
-    it('assume custo 1 quando formulaCusto e formula nao numerica', async () => {
-      const { comp } = await renderStep({ pontosDisponiveis: 0 });
-
-      // "nivel * 2" nao e numero puro, assume 1
-      expect(comp.estadoBotao(99, 'nivel * 2')).toBe('sem-pontos');
-    });
+    expect(t.fichasApi.comprarVantagem).toHaveBeenCalledWith(42, { vantagemConfigId: 1 });
+    expect(t.fichasApi.listarVantagensDisponiveis).toHaveBeenCalledTimes(2);
+    expect(t.emitido).toHaveBeenCalledWith(2);
+    expect(t.toast.success).toHaveBeenCalledTimes(1);
   });
 
-  // ----------------------------------------------------------
-  // 6. Compra de vantagem
-  // ----------------------------------------------------------
+  it('desconta o saldo no toque e trava a compra até a resposta', async () => {
+    const resposta = new Subject<FichaVantagemResponse>();
+    const t = await montar({ compra: () => resposta });
 
-  describe('compra de vantagem', () => {
-    it('chama comprarVantagem com fichaId e vantagemConfigId corretos', async () => {
-      const { comp, fichasApi } = await renderStep({ fichaId: 42 });
+    await t.clicar('Comprar Combate Ofensivo');
+    await t.aceitar();
 
-      comp.comprar(1);
-
-      expect(fichasApi.comprarVantagem).toHaveBeenCalledWith(42, { vantagemConfigId: 1 });
-    });
-
-    it('adiciona vantagem comprada ao signal vantagensCompradas apos sucesso', async () => {
-      const { comp } = await renderStep();
-
-      expect(comp.vantagensCompradas().length).toBe(0);
-      comp.comprar(1);
-      expect(comp.vantagensCompradas().length).toBe(1);
-      expect(comp.vantagensCompradas()[0].vantagemConfigId).toBe(1);
-    });
-
-    it('botao passa para estado "comprada" apos compra com sucesso', async () => {
-      const { comp } = await renderStep({ pontosDisponiveis: 10 });
-
-      expect(comp.estadoBotao(1, '2')).toBe('comprar');
-
-      comp.comprar(1);
-
-      expect(comp.estadoBotao(1, '2')).toBe('comprada');
-    });
-
-    it('emite pontosAtualizados com valor do resumo apos compra', async () => {
-      const emitSpy = vi.fn();
-      const { comp } = await renderStep();
-
-      comp.pontosAtualizados.subscribe(emitSpy);
-      comp.comprar(1);
-
-      expect(emitSpy).toHaveBeenCalledWith(5);
-    });
-
-    it('chama getFichaResumo apos compra bem-sucedida para atualizar saldo', async () => {
-      const { comp, fichasApi } = await renderStep({ fichaId: 42 });
-
-      comp.comprar(1);
-
-      expect(fichasApi.getFichaResumo).toHaveBeenCalledWith(42);
-    });
-
-    it('reset comprando para null apos compra bem-sucedida', async () => {
-      const { comp } = await renderStep();
-
-      comp.comprar(1);
-
-      expect(comp.comprando()).toBeNull();
-    });
-
-    it('anti-duplo-clique: nao inicia nova compra enquanto comprando !== null', async () => {
-      const subject = new Subject<FichaVantagemResponse>();
-      const { comp, fichasApi } = await renderStep({
-        fichasApiOverride: {
-          comprarVantagem: vi.fn().mockReturnValue(subject.asObservable()),
-          listVantagens: vi.fn().mockReturnValue(of([])),
-          getFichaResumo: vi.fn().mockReturnValue(of(fichaResumoMock)),
-        },
-      });
-
-      comp.comprar(1);
-      comp.comprar(2); // deve ser ignorado
-
-      expect(fichasApi.comprarVantagem).toHaveBeenCalledTimes(1);
-    });
-
-    it('comprando === vantagemConfigId durante o request', async () => {
-      const subject = new Subject<FichaVantagemResponse>();
-      const { comp } = await renderStep({
-        fichasApiOverride: {
-          comprarVantagem: vi.fn().mockReturnValue(subject.asObservable()),
-          listVantagens: vi.fn().mockReturnValue(of([])),
-          getFichaResumo: vi.fn().mockReturnValue(of(fichaResumoMock)),
-        },
-      });
-
-      comp.comprar(3);
-
-      expect(comp.comprando()).toBe(3);
-    });
+    expect(t.texto()).toContain('Restam 2 de');
+    expect(screen.getByRole('button', { name: 'Comprar Combate Ofensivo' })).toHaveProperty('disabled', true);
   });
 
-  // ----------------------------------------------------------
-  // 7. Tratamento de erros
-  // ----------------------------------------------------------
+  it('na recusa o saldo volta, o item continua e o componente não repete o toast', async () => {
+    const t = await montar({ compra: () => throwError(() => ({ status: 422, error: { message: 'Pontos insuficientes' } })) });
 
-  describe('tratamento de erros', () => {
-    it('exibe toast de erro quando comprarVantagem falha', async () => {
-      const { comp, toastServiceMock } = await renderStep({
-        fichasApiOverride: {
-          comprarVantagem: vi.fn().mockReturnValue(
-            throwError(() => ({ error: { message: 'Pontos insuficientes' } }))
-          ),
-        },
-      });
+    await t.clicar('Comprar Combate Ofensivo');
+    await t.aceitar();
 
-      comp.comprar(1);
-
-      expect(toastServiceMock.error).toHaveBeenCalledWith(
-        'Pontos insuficientes',
-        'Erro ao comprar vantagem'
-      );
-    });
-
-    it('exibe mensagem generica quando erro nao tem detail', async () => {
-      const { comp, toastServiceMock } = await renderStep({
-        fichasApiOverride: {
-          comprarVantagem: vi.fn().mockReturnValue(throwError(() => ({}))),
-        },
-      });
-
-      comp.comprar(1);
-
-      expect(toastServiceMock.error).toHaveBeenCalledWith(
-        'Tente novamente.',
-        'Erro ao comprar vantagem'
-      );
-    });
-
-    it('reset comprando para null quando compra falha', async () => {
-      const { comp } = await renderStep({
-        fichasApiOverride: {
-          comprarVantagem: vi.fn().mockReturnValue(throwError(() => ({}))),
-        },
-      });
-
-      comp.comprar(1);
-
-      expect(comp.comprando()).toBeNull();
-    });
-
-    it('exibe toast de erro quando carregamento inicial falha', async () => {
-      const { comp, toastServiceMock } = await renderStep({
-        configApiOverride: {
-          listVantagens: vi.fn().mockReturnValue(throwError(() => new Error('Network error'))),
-        },
-      });
-
-      // carregamento já foi disparado no renderStep — toastService.error deve ter sido chamado
-      expect(toastServiceMock.error).toHaveBeenCalledWith(
-        expect.stringContaining('possível carregar'),
-        'Erro ao carregar'
-      );
-    });
+    // o único toast do erro é o do interceptor HTTP
+    expect(t.toast.error).not.toHaveBeenCalled();
+    expect(t.texto()).toContain('Combate Ofensivo');
+    expect(t.texto()).toContain('Restam 6 de 6 pontos');
+    expect(screen.getByRole('button', { name: 'Comprar Combate Ofensivo' })).toHaveProperty('disabled', false);
   });
 
-  // ----------------------------------------------------------
-  // 8. Rascunho: vantagens ja compradas
-  // ----------------------------------------------------------
-
-  describe('rascunho — vantagens ja compradas', () => {
-    it('carrega vantagens ja compradas da ficha e as exibe como Comprada', async () => {
-      const { comp } = await renderStep({
-        fichasApiOverride: {
-          listVantagens: vi.fn().mockReturnValue(of([fichaVantagemCompradaMock])),
-        },
-      });
-
-      expect(comp.idsComprados().has(1)).toBe(true);
-      expect(comp.estadoBotao(1, '2')).toBe('comprada');
+  it('em "Minhas" mostra nível, origem e sobe de nível com confirmação', async () => {
+    const t = await montar({
+      compradas: [comprada(1, 'Combate Ofensivo', { origem: 'JOGADOR' }), comprada(2, 'Ataque Poderoso', { origem: 'SISTEMA' })],
+      disponiveis: [disponivel(1, { nivelAtual: 1, custoProximoNivel: 2 }), disponivel(2, { nivelAtual: 1, podeComprar: false, custoProximoNivel: 8, motivos: ['Faltam 2 pontos'] })],
     });
 
-    it('idsComprados contem todos os ids das vantagens carregadas', async () => {
-      const outraVantagem: FichaVantagemResponse = {
-        ...fichaVantagemCompradaMock,
-        id: 2,
-        vantagemConfigId: 2,
-        nomeVantagem: 'Conjuracao Rapida',
-      };
-      const { comp } = await renderStep({
-        fichasApiOverride: {
-          listVantagens: vi.fn().mockReturnValue(of([fichaVantagemCompradaMock, outraVantagem])),
-        },
-      });
+    await t.clicar(/Minhas/);
 
-      expect(comp.idsComprados().has(1)).toBe(true);
-      expect(comp.idsComprados().has(2)).toBe(true);
-      expect(comp.idsComprados().has(3)).toBe(false);
-    });
+    expect(t.texto()).toContain('Nível 1 de 3');
+    expect(t.texto()).toContain('comprada');
+    expect(t.texto()).toContain('da classe ou raça');
+    expect(t.texto()).toContain('Faltam 2 pontos');
+
+    await t.clicar('Subir Combate Ofensivo de nível');
+    expect(t.confirmacoes[0].message).toContain('para o nível 2 por 2 pontos');
+    await t.aceitar();
+
+    expect(t.fichasApi.aumentarNivelVantagem).toHaveBeenCalledWith(42, 101);
   });
 
-  // ----------------------------------------------------------
-  // 9. calcularCustoExibicao
-  // ----------------------------------------------------------
-
-  describe('calcularCustoExibicao', () => {
-    it('retorna "1" quando formulaCusto e null', async () => {
-      const { comp } = await renderStep();
-      expect(comp.calcularCustoExibicao(null)).toBe('1');
+  it('vantagem irregular avisa o que fazer', async () => {
+    const t = await montar({
+      compradas: [comprada(1, 'Combate Ofensivo')],
+      disponiveis: [disponivel(1, { nivelAtual: 1, irregular: true, podeComprar: false, motivos: ['Exclusiva da raça Elfo (a ficha é Humano)'] })],
     });
 
-    it('retorna valor numerico como string quando formulaCusto e numero', async () => {
-      const { comp } = await renderStep();
-      expect(comp.calcularCustoExibicao('3')).toBe('3');
-    });
+    await t.clicar(/Minhas/);
 
-    it('retorna a formula original quando e uma expressao nao numerica', async () => {
-      const { comp } = await renderStep();
-      expect(comp.calcularCustoExibicao('nivel * 2')).toBe('nivel * 2');
-    });
+    expect(t.texto()).toContain('Peça ao Mestre');
+    expect(t.texto()).toContain('Exclusiva da raça Elfo');
   });
 
-  // ----------------------------------------------------------
-  // 10. Agrupamento por categoria
-  // ----------------------------------------------------------
-
-  describe('agrupamento por categoria', () => {
-    it('agrupa vantagens por categoria no computed', async () => {
-      const { comp } = await renderStep();
-
-      const grupos = comp.vantagensAgrupadasPorCategoria();
-      expect(grupos.length).toBe(2);
-
-      const catCombate = grupos.find((g) => g.cat === 'Combate');
-      const catMagia = grupos.find((g) => g.cat === 'Magia');
-
-      expect(catCombate?.vantagens.length).toBe(1);
-      expect(catMagia?.vantagens.length).toBe(1);
+  it('as exclusivas do personagem vêm primeiro e com etiqueta', async () => {
+    const t = await montar({
+      disponiveis: [disponivel(1), disponivel(2, { exclusivaDe: { racas: ['Elfo'], classes: ['Mago'] } })],
     });
 
-    it('combina filtro de categoria e busca corretamente', async () => {
-      const { comp, fixture } = await renderStep();
-
-      comp.onFiltroCategoria('Combate');
-      comp.termoBusca.set('conjuracao'); // nao existe em Combate
-      fixture.detectChanges();
-
-      expect(comp.vantagensExibidas().length).toBe(0);
-    });
+    expect(t.texto()).toContain('Exclusiva: Elfo + Mago');
+    expect(t.texto().indexOf('Ataque Poderoso')).toBeLessThan(t.texto().indexOf('Combate Ofensivo'));
   });
 
+  it('as de outras raças e classes ficam escondidas até a pessoa pedir', async () => {
+    const t = await montar({
+      disponiveis: [disponivel(1), disponivel(2, { podeComprar: false, foraDoPerfil: true, motivos: ['Exclusiva da classe Mago (a ficha é Guerreiro)'] })],
+    });
+
+    expect(t.texto()).toMatch(/Ainda não ?0/);
+    await t.clicar(aba);
+    expect(t.texto()).not.toContain('Ataque Poderoso');
+
+    await t.clicar(/Ver as de outras raças e classes/);
+
+    expect(t.texto()).toContain('Ataque Poderoso');
+    expect(t.texto()).toContain('Exclusiva da classe Mago');
+  });
+
+  it('"Detalhes" mostra descrição inteira, custo e pré-requisitos com nome', async () => {
+    const requisitos: VantagemPreRequisito[] = [
+      { id: 1, vantagemId: 1, tipo: 'ATRIBUTO', atributoNome: 'Força', valorMinimo: 5 },
+      { id: 2, vantagemId: 1, tipo: 'VANTAGEM', requisitoNome: 'Fúria', nivelMinimo: 2 },
+      { id: 3, vantagemId: 1, tipo: 'RACA', racaNome: 'Elfo' },
+      { id: 4, vantagemId: 1, tipo: 'RACA', racaNome: 'Anão' },
+      { id: 5, vantagemId: 1, tipo: 'NIVEL', valorMinimo: 3 },
+    ];
+    const t = await montar({
+      configs: [config(1, 'Combate Ofensivo', { descricao: 'Golpes mais fortes.', preRequisitos: requisitos })],
+      disponiveis: [disponivel(1)],
+    });
+
+    await t.clicar('Detalhes de Combate Ofensivo');
+
+    const dialogo = (screen.getByRole('dialog').textContent ?? '').replace(/\s+/g, ' ');
+    expect(dialogo).toContain('Golpes mais fortes.');
+    expect(dialogo).toContain('4 pts');
+    expect(dialogo).toContain('Raça Elfo ou Anão');
+    expect(dialogo).toContain('Força 5');
+    expect(dialogo).toContain('Fúria nível 2');
+    expect(dialogo).toContain('Nível 3 do personagem');
+  });
+
+  it('Insólitus não aparece', async () => {
+    const t = await montar({
+      configs: [config(1, 'Dom Divino', { tipoVantagem: 'INSOLITUS' })],
+      disponiveis: [disponivel(1)],
+    });
+
+    expect(t.texto()).not.toContain('Dom Divino');
+    expect(t.texto()).toContain('Este jogo ainda não tem vantagens.');
+  });
+
+  it('jogo sem vantagens: avisa que pode avançar; o Mestre tem o caminho para criar', async () => {
+    const t = await montar({ configs: [], disponiveis: [], mestre: true });
+
+    expect(t.texto()).toContain('Este jogo ainda não tem vantagens. Pode avançar.');
+    expect(screen.getByRole('link', { name: 'Criar vantagens' }).getAttribute('href')).toBe('/mestre/config/vantagens');
+  });
+
+  it('sem saldo explica de onde vêm os pontos', async () => {
+    const t = await montar({
+      saldo: 0,
+      disponiveis: [disponivel(1, { podeComprar: false, motivos: ['Faltam 4 pontos'] })],
+    });
+
+    expect(t.texto()).toContain('Você não tem pontos de vantagem agora. Eles chegam ao subir de nível.');
+  });
+
+  it('aba vazia com saldo diz onde ver o que falta', async () => {
+    const t = await montar({
+      saldo: 1,
+      disponiveis: [disponivel(1, { podeComprar: false, motivos: ['Faltam 3 pontos'] })],
+    });
+
+    expect(t.texto()).toContain("Nada para comprar com 1 ponto. Veja em 'Ainda não' o que falta.");
+  });
+
+  it('erro de carga oferece tentar de novo', async () => {
+    let tentativas = 0;
+    const t = await montar({
+      carga: () => (++tentativas === 1 ? throwError(() => new Error('rede')) : of([disponivel(1)])),
+    });
+
+    expect(t.texto()).toContain('Não foi possível carregar as vantagens.');
+
+    await t.clicar('Tentar novamente');
+
+    expect(t.texto()).toContain('Combate Ofensivo');
+  });
+
+  it('mostra 30 por vez e o resto em "Mostrar mais"', async () => {
+    const ids = Array.from({ length: 35 }, (_, i) => i + 1);
+    const t = await montar({
+      configs: ids.map((id) => config(id, `Vantagem ${id}`)),
+      disponiveis: ids.map((id) => disponivel(id)),
+    });
+
+    expect(screen.queryByRole('button', { name: 'Comprar Vantagem 31' })).toBeNull();
+
+    await t.clicar(/Mostrar mais/);
+
+    expect(screen.getByRole('button', { name: 'Comprar Vantagem 35' })).toBeTruthy();
+  });
+
+  it('a busca filtra por nome', async () => {
+    const t = await montar({ disponiveis: [disponivel(1), disponivel(2)] });
+
+    fireEvent.input(screen.getByRole('textbox', { name: 'Buscar vantagem' }), { target: { value: 'poder' } });
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Ataque Poderoso');
+    expect(t.texto()).not.toContain('Combate Ofensivo');
+  });
+
+  it('NPC compra além do saldo: a tela não fala em falta de pontos', async () => {
+    const t = await montar({ saldo: 0, disponiveis: [disponivel(1, { custoProximoNivel: 4 })] });
+
+    expect(t.texto()).toContain('Gastos: 0 (sugerido: 0)');
+    expect(t.texto()).not.toContain('Você não tem pontos de vantagem agora.');
+
+    await t.clicar('Comprar Combate Ofensivo');
+
+    expect(t.confirmacoes[0].message).toContain('NPC não tem limite de pontos.');
+  });
+
+  it('também compra pelo diálogo de detalhes, que fecha antes de confirmar', async () => {
+    const t = await montar();
+
+    await t.clicar('Detalhes de Combate Ofensivo');
+    await t.clicar('Comprar');
+    await t.aceitar();
+
+    expect(t.fichasApi.comprarVantagem).toHaveBeenCalledWith(42, { vantagemConfigId: 1 });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('filtra por categoria', async () => {
+    const t = await montar({
+      configs: [config(1, 'Combate Ofensivo'), config(2, 'Conjuração Rápida', { categoriaNome: 'Magia' })],
+      disponiveis: [disponivel(1), disponivel(2)],
+    });
+
+    (t.comp as unknown as { filtrar(c: string): void }).filtrar('Magia');
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Conjuração Rápida');
+    expect(t.texto()).not.toContain('Combate Ofensivo');
+  });
+
+  it('se o resumo falhar depois da compra, emite o saldo descontado, não zero', async () => {
+    const t = await montar();
+    t.fichasApi.getFichaResumo.mockReturnValue(throwError(() => new Error('rede')));
+
+    await t.clicar('Comprar Combate Ofensivo');
+    await t.aceitar();
+
+    expect(t.emitido).toHaveBeenCalledWith(2);
+  });
 });
