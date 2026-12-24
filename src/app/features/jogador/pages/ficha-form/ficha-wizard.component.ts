@@ -16,6 +16,7 @@ import {
   gravarRascunho,
   lerRascunho,
   RascunhoCriacao,
+  reporMudancas,
 } from '@core/services/rascunho-criacao';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -117,6 +118,13 @@ function escolhasDoPasso1(f: FormPasso1) {
     presencaId: f.presencaId,
     descricao: f.descricao ?? '',
   };
+}
+
+function porChave<T extends { base: number }>(
+  itens: T[],
+  chave: (item: T) => number,
+): Record<number, number> {
+  return Object.fromEntries(itens.map((i) => [chave(i), i.base]));
 }
 
 const SEM_NOME = 'Sem um nome, este personagem não é guardado.';
@@ -1136,8 +1144,12 @@ export class FichaWizardComponent implements OnInit {
     }
   }
 
-  private avisarRecuperacao(): void {
-    this.toastService.info('Recuperamos o que você tinha preenchido');
+  private avisarRecuperacao(mudouNoServidor = false): void {
+    this.toastService.info(
+      mudouNoServidor
+        ? 'Recuperamos o que você tinha preenchido, mas algo mudou no servidor: nisso vale o gravado.'
+        : 'Recuperamos o que você tinha preenchido',
+    );
   }
 
   /** Só o que ainda não está no servidor; sem nada pendente, apaga */
@@ -1154,13 +1166,21 @@ export class FichaWizardComponent implements OnInit {
       lista: ReturnType<typeof criarDistribuicao<T>>,
       chave: (item: T) => number,
     ) =>
-      lista.estado() === 'ok' && lista.mudou()
-        ? Object.fromEntries(lista.itens().map((i) => [chave(i), i.base]))
-        : undefined;
+      lista.estado() === 'ok' && lista.mudou() ? porChave(lista.itens(), chave) : undefined;
     const passo1 = mudouPasso1 ? f : undefined;
-    const atributos =
-      pontos(this.atributos, (a) => a.atributoConfigId) ?? this.aRecuperar?.atributos;
-    const aptidoes = pontos(this.aptidoes, (a) => a.aptidaoConfigId) ?? this.aRecuperar?.aptidoes;
+    const passo1Partida =
+      passo1 && id !== null ? (JSON.parse(this.passo1Salvo) as Partial<FormPasso1>) : undefined;
+    const meusAtributos = pontos(this.atributos, (a) => a.atributoConfigId);
+    const minhasAptidoes = pontos(this.aptidoes, (a) => a.aptidaoConfigId);
+    // O que ainda não chegou à tela segue com a partida de quando foi guardado
+    const atributos = meusAtributos ?? this.aRecuperar?.atributos;
+    const atributosPartida = meusAtributos
+      ? porChave(this.atributos.salvos(), (a) => a.atributoConfigId)
+      : this.aRecuperar?.atributosPartida;
+    const aptidoes = minhasAptidoes ?? this.aRecuperar?.aptidoes;
+    const aptidoesPartida = minhasAptidoes
+      ? porChave(this.aptidoes.salvos(), (a) => a.aptidaoConfigId)
+      : this.aRecuperar?.aptidoesPartida;
     const passo = this.passo();
 
     if (!passo1 && !atributos && !aptidoes) {
@@ -1174,8 +1194,11 @@ export class FichaWizardComponent implements OnInit {
       fichaId: id,
       passo,
       passo1,
+      passo1Partida,
       atributos,
+      atributosPartida,
       aptidoes,
+      aptidoesPartida,
     });
   }
 
@@ -1186,7 +1209,13 @@ export class FichaWizardComponent implements OnInit {
   ): void {
     const bases = this.aRecuperar?.[campo];
     if (!bases) return;
-    lista.itens.update((itens) => itens.map((i) => ({ ...i, base: bases[chave(i)] ?? i.base })));
+    const { valor, conflito } = reporMudancas(
+      porChave(lista.itens(), chave),
+      bases,
+      this.aRecuperar?.[`${campo}Partida`],
+    );
+    lista.itens.update((itens) => itens.map((i) => ({ ...i, base: valor[chave(i)] })));
+    if (conflito) this.avisarRecuperacao(true);
     this.aRecuperar = { ...this.aRecuperar!, [campo]: undefined };
   }
 
@@ -1220,10 +1249,17 @@ export class FichaWizardComponent implements OnInit {
           this.perfilSalvo = `${ficha.racaId}/${ficha.classeId}`;
           this.passo1Salvo = JSON.stringify(escolhasDoPasso1(this.formPasso1()));
           const guardado = this.aRecuperar;
+          let conflito = false;
           if (guardado?.passo1) {
-            this.formPasso1.set({ ...guardado.passo1, isNpc: ficha.isNpc });
+            const juntos = reporMudancas(
+              escolhasDoPasso1(this.formPasso1()),
+              escolhasDoPasso1(guardado.passo1),
+              guardado.passo1Partida as Partial<ReturnType<typeof escolhasDoPasso1>>,
+            );
+            this.formPasso1.update((f) => ({ ...f, ...juntos.valor }));
+            conflito = juntos.conflito;
           }
-          if (guardado) this.avisarRecuperacao();
+          if (guardado) this.avisarRecuperacao(conflito);
           this.carregandoFicha.set(false);
           // Retomada: só o "Quem é" tem campo obrigatório, então o gravado já libera o resto
           if (ficha.status !== 'RASCUNHO' || this.passo1Completo()) this.maiorVisto.set(NOMES.length);
