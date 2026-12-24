@@ -65,6 +65,14 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
       min-height: 44px;
     }
 
+    /* O saldo acompanha a rolagem: no celular os últimos atributos ficam longe dele */
+    .saldo {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--p-dialog-background);
+    }
+
     /* Os três passos cabem em 360 px com o rótulo embaixo do número */
     @media (max-width: 767.98px) {
       :host ::ng-deep .p-step-header {
@@ -129,7 +137,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
             @if (saldoAtributos() < 0) {
               <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mt-3">{{ excesso(saldoAtributos()) }}</p-message>
             }
-            <div class="my-3" role="status">
+            <div class="saldo py-2 mb-2" role="status">
               <div class="text-sm text-color-secondary">
                 Pontos para distribuir
                 @if (teto() !== null) {
@@ -150,7 +158,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
             @if (saldoAptidoes() < 0) {
               <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mt-3">{{ excesso(saldoAptidoes()) }}</p-message>
             }
-            <div class="my-3" role="status">
+            <div class="saldo py-2 mb-2" role="status">
               <div class="text-sm text-color-secondary">Pontos para distribuir</div>
               <div class="text-5xl md:text-6xl font-bold">{{ saldoAptidoes() }}</div>
             </div>

@@ -296,4 +296,13 @@ describe('LevelUpDialogComponent', () => {
     await atualizar();
     expect(fechado).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['atributos', [3, 0, 0] as [number, number, number]],
+    ['aptidões', [0, 2, 0] as [number, number, number]],
+  ])('o saldo de %s fica preso no topo enquanto a lista rola', async (_passo, pontos) => {
+    await montar({ pontos, semTipos: true });
+    const saldo = screen.getByText('Pontos para distribuir', { exact: false }).closest('[role="status"]')!;
+    expect(getComputedStyle(saldo).position).toBe('sticky');
+  });
 });
