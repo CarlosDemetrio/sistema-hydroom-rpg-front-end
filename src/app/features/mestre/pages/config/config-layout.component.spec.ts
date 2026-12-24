@@ -10,6 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigLayoutComponent } from './config-layout.component';
 import { ConfigSidebarComponent } from './config-sidebar.component';
 import { ContextService } from '@core/services/context.service';
+import { AuthService } from '@services/auth.service';
+import { JogoBusinessService } from '@core/services/business/jogo-business.service';
+import { of } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
 
 @Component({ selector: 'app-config-sidebar', template: 'menu' })
@@ -23,15 +26,18 @@ class TelaStub implements OnInit {
 }
 
 const opcao = (id: number, type: 'MESTRE' | 'JOGADOR') =>
-  ({ key: `${id}-${type}`, type, jogoId: id, label: `Campanha ${id}` });
+  ({ key: `${id}-${type}`, type, jogoId: id, label: `Campanha ${id}`, tagLabel: type, tagSeverity: 'info', tagIcon: '' });
 
 describe('ConfigLayoutComponent', () => {
   const selecionar = vi.fn((o: { jogoId: number }) => jogoId.set(o.jogoId));
+
+  const switchContext = vi.fn();
 
   beforeEach(() => {
     abertas.length = 0;
     jogoId.set(1);
     selecionar.mockClear();
+    switchContext.mockClear();
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -50,10 +56,20 @@ describe('ConfigLayoutComponent', () => {
           },
           { path: 'mestre/jogos/:id', component: TelaStub },
         ]),
-        { provide: ContextService, useValue: { contextOptions: signal(opcoes), selecionar } },
+        { provide: ContextService, useValue: {
+          contextOptions: signal(opcoes), selecionar, switchContext,
+          activeContext: () => opcoes.find(o => o.jogoId === jogoId() && o.type === 'MESTRE') ?? null,
+          isAdminInAlternateContext: () => false,
+          ehMestreAtivo: () => true,
+        } },
+        { provide: AuthService, useValue: {
+          isAuthenticated: signal(true), currentUser: signal({ nome: 'Ana Lima', role: 'MESTRE' }),
+        } },
+        { provide: JogoBusinessService, useValue: { loadJogos: () => of([]) } },
         { provide: CurrentGameService, useValue: {
           currentGameId: jogoId,
           currentGame: () => ({ id: jogoId(), nome: `Campanha ${jogoId()}` }),
+          reconcileSelection: vi.fn(),
         } },
       ],
     });
@@ -72,52 +88,75 @@ describe('ConfigLayoutComponent', () => {
     expect(TestBed.inject(Router).url).toBe('/mestre/jogos/1');
   });
 
-  it('só oferece jogos em que a pessoa é Mestre', async () => {
+  it('usa o topo do app: tema, perfil e um seletor de jogo só', async () => {
     const harness = await abrir();
-    const seletor = harness.fixture.debugElement.query(By.directive(Select)).componentInstance as Select;
+    const raiz = harness.fixture.debugElement;
 
-    expect((seletor.options as { key: string }[]).map(o => o.key)).toEqual(['1-MESTRE', '2-MESTRE']);
+    expect(raiz.query(By.css('app-header app-theme-toggle'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Menu do usuário' })).toBeTruthy();
+    expect(raiz.queryAll(By.directive(Select))).toHaveLength(1);
+    expect(raiz.queryAll(By.css('header'))).toHaveLength(0);
   });
 
-  it('com um jogo só, mostra o nome sem seletor', async () => {
-    const harness = await abrir([opcao(1, 'MESTRE')]);
+  it('o menu lateral tem o título e começa por "Voltar ao jogo"', async () => {
+    const harness = await abrir();
+    const menu = harness.fixture.debugElement.query(By.css('aside')).nativeElement as HTMLElement;
 
-    expect(harness.fixture.debugElement.query(By.directive(Select))).toBeNull();
-    expect(screen.getByText('Campanha 1')).toBeTruthy();
+    expect(menu.querySelector('h2')?.textContent).toContain('Configurações do jogo');
+    expect(menu.querySelector('button')?.textContent).toContain('Voltar ao jogo');
   });
 
-  it('trocar o jogo reabre a tela com os dados do novo jogo (QA-11)', async () => {
-    const harness = await abrir();
-    expect(abertas).toEqual([1]);
-    const seletor = harness.fixture.debugElement.query(By.directive(Select));
-
-    seletor.triggerEventHandler('ngModelChange', '2-MESTRE');
+  async function trocar(harness: RouterTestingHarness, key: string) {
+    harness.fixture.debugElement.query(By.directive(Select)).triggerEventHandler('ngModelChange', key);
     harness.detectChanges();
     await harness.fixture.whenStable();
+  }
+
+  it('outro jogo como Mestre: reabre a mesma tela com os dados dele (QA-11)', async () => {
+    const harness = await abrir();
+    expect(abertas).toEqual([1]);
+
+    await trocar(harness, '2-MESTRE');
 
     expect(selecionar).toHaveBeenCalledWith(expect.objectContaining({ key: '2-MESTRE' }));
+    expect(switchContext).not.toHaveBeenCalled();
     expect(abertas).toEqual([1, 2]);
     expect(TestBed.inject(Router).url).toBe('/mestre/config/atributos');
   });
+
+  it('jogo em que é Jogador: sai pela troca normal, que leva ao painel dele', async () => {
+    const harness = await abrir();
+
+    await trocar(harness, '3-JOGADOR');
+
+    expect(switchContext).toHaveBeenCalledExactlyOnceWith('3-JOGADOR');
+    expect(selecionar).not.toHaveBeenCalled();
+  });
+
+  // O Vitest compila em JIT, que não liga o output() do cabeçalho: o evento é disparado no elemento.
+  const abrirMenu = (harness: RouterTestingHarness) =>
+    harness.fixture.debugElement.query(By.css('app-header')).triggerEventHandler('menuToggle');
 
   it('no computador, menu fixo e sem gaveta', async () => {
     const harness = await abrir();
 
     expect(harness.fixture.debugElement.query(By.css('aside'))).toBeTruthy();
     expect(harness.fixture.debugElement.query(By.directive(Drawer))).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Abrir menu de configurações' })).toBeNull();
-  });
+      });
 
   it('no celular, o menu só nasce ao abrir e fecha ao navegar', async () => {
     const harness = await abrir(undefined, false);
     const raiz = harness.fixture.debugElement;
     expect(raiz.query(By.directive(MenuStub))).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir menu de configurações' }));
+    abrirMenu(harness);
     harness.detectChanges();
     const gaveta = raiz.query(By.directive(Drawer)).componentInstance as Drawer;
     expect(gaveta.visible).toBe(true);
     expect(raiz.query(By.directive(MenuStub))).toBeTruthy();
+    expect(gaveta.header).toBe('Configurações do jogo');
+    const conteudo = gaveta.container!.querySelector('.p-drawer-content')!;
+    expect(conteudo.querySelector('button')?.textContent).toContain('Voltar ao jogo');
 
     await TestBed.inject(Router).navigateByUrl('/mestre/config/classes');
     harness.detectChanges();
@@ -132,7 +171,7 @@ describe('ConfigLayoutComponent', () => {
       consulta.dispatchEvent(Object.assign(new Event('change'), { matches }));
       girado.detectChanges();
     };
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir menu de configurações' }));
+    abrirMenu(girado);
     girado.detectChanges();
 
     girar(true);

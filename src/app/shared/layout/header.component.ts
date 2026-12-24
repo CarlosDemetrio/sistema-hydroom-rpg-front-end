@@ -74,7 +74,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
               optionLabel="label"
               optionValue="key"
               [ngModel]="activeContextKey()"
-              (ngModelChange)="contextService.switchContext($event)"
+              (ngModelChange)="trocarContexto($event)"
               [placeholder]="contextService.contextOptions().length ? 'Escolha o jogo' : 'Nenhum jogo'"
               emptyMessage="Você ainda não participa de nenhum jogo"
               ariaLabel="Jogo atual"
@@ -254,6 +254,16 @@ export class HeaderComponent implements OnInit {
         next: () => this.currentGameService.reconcileSelection(),
         error: () => undefined, // o aviso já saiu pelo interceptor
       });
+    }
+  }
+
+  /** Nas configurações, outro jogo como Mestre mantém a pessoa na tela em que está. */
+  protected trocarContexto(key: string): void {
+    const opcao = this.contextService.contextOptions().find(o => o.key === key);
+    if (opcao?.type === 'MESTRE' && this.router.url.startsWith('/mestre/config')) {
+      this.contextService.selecionar(opcao);
+    } else {
+      this.contextService.switchContext(key);
     }
   }
 
