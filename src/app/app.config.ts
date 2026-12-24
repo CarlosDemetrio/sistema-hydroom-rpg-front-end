@@ -175,9 +175,8 @@ export const appConfig: ApplicationConfig = {
       translation: TRADUCAO_PRIMENG,
       ripple: true,
       inputStyle: 'outlined',
-      overlayOptions: {
-        appendTo: 'body'
-      }
+      // Sem isto a lista abre dentro do cartão e sai cortada pela borda dele
+      overlayAppendTo: 'body'
     }),
     MessageService
   ]
