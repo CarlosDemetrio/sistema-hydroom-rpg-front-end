@@ -360,6 +360,16 @@ export interface FichaPreviewDto {
   aptidaoBase?: Record<number, number>;
 }
 
+/** Espelho de dto/response/OrigemValorResponse.java: uma parcela de um número da ficha. */
+export interface OrigemValor {
+  origem: 'PONTOS' | 'NIVEL' | 'RACA' | 'CLASSE' | 'VANTAGEM' | 'ITEM' | 'FORMULA' | 'OUTROS';
+  nome: string;
+  valor: number;
+  insolitus: boolean;
+  formula: string | null;
+  atributos: Record<string, number> | null;
+}
+
 /** Espelho de dto/response/FichaPreviewResponse.java. */
 export interface FichaPreview {
   fichaId: number;
@@ -375,6 +385,7 @@ export interface FichaPreview {
     outros: number;
     total: number;
     impeto: number;
+    origens?: OrigemValor[];
   }[];
   bonus: {
     fichaBonusId: number;
@@ -388,14 +399,16 @@ export interface FichaPreview {
     gloria: number;
     outros: number;
     total: number;
+    origens?: OrigemValor[];
   }[];
   vida: {
     vt: number;
     outros: number;
     vidaTotal: number;
     membros: { fichaVidaMembroId: number; membroConfigId: number; nome: string; vida: number }[];
+    origens?: OrigemValor[];
   };
   /** `null` com a parte desligada no jogo */
-  essencia: { vantagens: number; outros: number; total: number } | null;
+  essencia: { vantagens: number; outros: number; total: number; origens?: OrigemValor[] } | null;
   ameaca: { itens: number; titulos: number; renascimentos: number; outros: number; total: number } | null;
 }

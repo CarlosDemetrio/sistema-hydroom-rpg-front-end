@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
+import { CORES_DOS_VITAIS, Vital } from '@shared/components/barra-saldo/barra-saldo.component';
 
 /** O personagem como está na tela: coluna no computador, gaveta no celular */
 @Component({
@@ -27,7 +27,7 @@ import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
         @for (linha of vitais(); track linha.nome) {
           <div class="flex justify-content-between align-items-baseline gap-3">
             <dt class="text-sm text-color-secondary">{{ linha.nome }}</dt>
-            <dd class="m-0 text-xl font-semibold">
+            <dd class="m-0 text-xl font-semibold" [style.color]="cores[linha.nome]">
               {{ linha.depois }}
               @if (linha.depois !== linha.antes) {
                 <span
@@ -52,6 +52,9 @@ export class ResumoAoVivoComponent {
   detalhe = input('');
   vitais = input<Vital[]>([]);
   indisponivel = input(false);
+
+  /** As mesmas cores da barra de saldo */
+  protected readonly cores = CORES_DOS_VITAIS;
 
   protected diferenca({ antes, depois }: Vital): string {
     return `${depois > antes ? '▲' : '▼'}${Math.abs(depois - antes)}`;

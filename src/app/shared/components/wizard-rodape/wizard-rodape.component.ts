@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, input, linkedSignal } from '@angular/core';
 import { ButtonModule } from 'primeng/button';
 
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
@@ -19,6 +19,9 @@ const ICONES: Record<EstadoSalvamento, string> = {
   erro: 'pi pi-exclamation-triangle',
 };
 
+/** Quanto tempo "Rascunho salvo" fica na tela */
+export const TEMPO_DO_AVISO = 4000;
+
 /**
  * Rodapé do assistente (dumb): no celular, a barra fixa de ações; no computador,
  * os botões no fim do passo. O motivo de estar desabilitado fica sempre escrito.
@@ -33,12 +36,17 @@ const ICONES: Record<EstadoSalvamento, string> = {
       display: block;
     }
 
+    /* Fora do fundo: a folga para o conteúdo não vira faixa do rodapé */
+    :host(.grudado) {
+      margin-top: 21px;
+    }
+
     /* No host: dentro dele o rodapé não teria para onde grudar */
     :host(.grudado) {
       position: sticky;
       bottom: 0;
       z-index: 3;
-      background: var(--p-content-background);
+      background: var(--app-bg-solid);
       border-top: 1px solid var(--p-content-border-color);
     }
   `,
@@ -58,7 +66,7 @@ const ICONES: Record<EstadoSalvamento, string> = {
         </div>
       </app-barra-acoes>
     } @else {
-      <div class="flex flex-wrap align-items-center justify-content-between gap-3 mt-4 py-3">
+      <div class="flex flex-wrap align-items-center justify-content-between gap-3 py-2">
         <div class="flex align-items-center gap-2 text-sm" aria-live="polite">
           @if (aviso()) {
             <i [class]="icone()" aria-hidden="true"></i><span>{{ aviso() }}</span>
@@ -83,6 +91,7 @@ const ICONES: Record<EstadoSalvamento, string> = {
             [label]="principal().rotulo"
             [icon]="principal().icone"
             [style]="{ minHeight: '44px' }"
+            [ariaLabel]="principal().descricao"
             [disabled]="!!principal().desabilitada"
             [loading]="!!principal().carregando"
             (onClick)="principal().executar()"
@@ -101,8 +110,19 @@ export class WizardRodapeComponent {
   readonly mais = input<AcaoBarra[]>([]);
   readonly estado = input<EstadoSalvamento>('idle');
 
+  /** Cada mudança de estado volta a mostrar o aviso */
+  private readonly vencido = linkedSignal({ source: this.estado, computation: () => false });
+
+  constructor() {
+    effect((aoLimpar) => {
+      if (this.estado() !== 'salvo') return;
+      const espera = setTimeout(() => this.vencido.set(true), TEMPO_DO_AVISO);
+      aoLimpar(() => clearTimeout(espera));
+    });
+  }
+
   protected aviso(): string {
-    return AVISOS[this.estado()];
+    return this.vencido() ? '' : AVISOS[this.estado()];
   }
 
   protected icone(): string {

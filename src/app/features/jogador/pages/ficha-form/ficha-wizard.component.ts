@@ -14,9 +14,12 @@ import { Location, NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, Observable, of, Subject } from 'rxjs';
-import { catchError, map, switchMap } from 'rxjs/operators';
-import { ButtonModule } from 'primeng/button';
+import { catchError, debounceTime, map, switchMap } from 'rxjs/operators';
+import { ButtonDirective, ButtonIcon, ButtonLabel, ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
+import { MenuItem } from 'primeng/api';
+import { MenuModule } from 'primeng/menu';
+import { ProgressBarModule } from 'primeng/progressbar';
 import { DialogModule } from 'primeng/dialog';
 import { DrawerModule } from 'primeng/drawer';
 import { MessageModule } from 'primeng/message';
@@ -40,6 +43,8 @@ import {
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ContextService } from '@core/services/context.service';
+import { VersaoNovaService } from '@core/services/versao-nova.service';
+import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
@@ -47,6 +52,7 @@ import { AcaoBarra } from '@shared/components/barra-acoes/barra-acoes.component'
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { FaixaComponent } from '@shared/components/tema';
 import { ResumoAoVivoComponent } from '@shared/components/resumo-ao-vivo/resumo-ao-vivo.component';
 import { WizardRodapeComponent } from '@shared/components/wizard-rodape/wizard-rodape.component';
 import {
@@ -156,13 +162,20 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(window:beforeunload)': 'aoFechar($event)' },
   imports: [
+    VoltarDaTelaDirective,
     NgTemplateOutlet,
+    ButtonDirective,
+    ButtonIcon,
+    ButtonLabel,
     ButtonModule,
     CardModule,
     DialogModule,
     DrawerModule,
     EmptyStateComponent,
+    FaixaComponent,
+    MenuModule,
     MessageModule,
+    ProgressBarModule,
     SkeletonModule,
     StepperModule,
     ResumoAoVivoComponent,
@@ -225,42 +238,34 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
       position: sticky;
       top: 7px;
     }
-
-    .rotulo {
-      display: none;
-    }
-
-    @media (min-width: 768px) {
-      .rotulo {
-        display: inline;
-      }
-    }
   `,
   template: `
-    <div class="casca p-3 md:p-5">
-      <header class="flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
-        <div class="min-w-0">
-          <h1 class="text-3xl md:text-4xl font-semibold m-0">{{ titulo() }}</h1>
-          <!-- No celular o jogo já está no cabeçalho do app: a linha diz onde a pessoa está -->
-          @if (tela.celular()) {
-            <p class="m-0 text-color-secondary">Passo {{ passo() }} de 5</p>
-          } @else if (currentGame(); as jogo) {
-            <p class="m-0 text-color-secondary">{{ jogo.nome }}</p>
-          }
-        </div>
-        @if (!tela.celular()) {
-          <p-button
-            label="Sair e continuar depois"
-            icon="pi pi-sign-out"
-            severity="secondary"
-            [text]="true"
-            [style]="{ minHeight: '44px' }"
-            [disabled]="ocupado() || comprando()"
-            (onClick)="sair()"
-          />
-        }
-      </header>
+    <!-- Do passo 2 em diante o rodapé tem o "Voltar": o cabeçalho não põe outro -->
+    @if (passo() > 1) {
+      <span appVoltarDaTela hidden></span>
+    }
+    <app-faixa>
+      <div titulo>
+        <h1>{{ titulo() }}</h1>
+        <p class="resumo">
+          {{ currentGame()?.nome }}
+        </p>
+      </div>
+      @if (!tela.celular()) {
+        <p-button
+          acoes
+          label="Sair e continuar depois"
+          icon="pi pi-sign-out"
+          severity="secondary"
+          [text]="true"
+          [style]="{ minHeight: '44px' }"
+          [disabled]="ocupado() || comprando()"
+          (onClick)="sair()"
+        />
+      }
+    </app-faixa>
 
+    <div class="casca p-3 md:p-5">
       @if (erroFicha()) {
         <div class="flex flex-column align-items-center" role="alert">
           <app-empty-state
@@ -281,37 +286,61 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
       } @else if (carregandoFicha()) {
         <ng-container [ngTemplateOutlet]="esqueleto" />
       } @else {
-        <p-stepper #stepper [value]="passo()" [linear]="false" (valueChange)="tocarNoPasso($event, stepper)">
-          <p-step-list>
-            @for (p of passos(); track p.numero) {
-              <p-step [value]="p.numero" [disabled]="!p.liberado">
-                <ng-template #content let-activateCallback="activateCallback">
-                  <button
-                    type="button"
-                    class="passo"
-                    [class.ativo]="p.numero === passo()"
-                    [disabled]="!p.liberado || ocupado() || comprando()"
-                    [attr.aria-current]="p.numero === passo() ? 'step' : null"
-                    [attr.aria-label]="p.numero + '. ' + p.nome + (p.feito ? ' (feito)' : '')"
-                    (click)="activateCallback()"
-                  >
-                    <span class="bola" aria-hidden="true">
-                      @if (p.feito && p.numero !== passo()) {
-                        <i class="pi pi-check"></i>
-                      } @else {
-                        {{ p.numero }}
-                      }
-                    </span>
-                    <span class="rotulo">{{ p.nome }}</span>
-                  </button>
-                </ng-template>
-              </p-step>
-            }
-          </p-step-list>
-        </p-stepper>
+        @if (tela.celular()) {
+          <div class="flex align-items-center gap-3 mb-2">
+            <button
+              pButton
+              type="button"
+              [text]="true"
+              aria-haspopup="menu"
+              style="min-height: 44px"
+              (click)="menu.toggle($event)"
+            >
+              <span pButtonLabel>Passo {{ passo() }} de 5: {{ nomeDoPasso() }}</span>
+              <i pButtonIcon class="pi pi-chevron-down" aria-hidden="true"></i>
+            </button>
+            <p-progressbar
+              class="flex-1"
+              [value]="passo() * 20"
+              [showValue]="false"
+              [style]="{ height: '6px' }"
+              aria-hidden="true"
+            />
+            <p-menu #menu [popup]="true" appendTo="body" [model]="menuDePassos()" />
+          </div>
+        } @else {
+          <p-stepper #stepper [value]="passo()" [linear]="false" (valueChange)="tocarNoPasso($event, stepper)">
+            <p-step-list>
+              @for (p of passos(); track p.numero) {
+                <p-step [value]="p.numero" [disabled]="!p.liberado">
+                  <ng-template #content let-activateCallback="activateCallback">
+                    <button
+                      type="button"
+                      class="passo"
+                      [class.ativo]="p.numero === passo()"
+                      [disabled]="!p.liberado || ocupado() || comprando()"
+                      [attr.aria-current]="p.numero === passo() ? 'step' : null"
+                      [attr.aria-label]="p.numero + '. ' + p.nome + (p.feito ? ' (feito)' : '')"
+                      (click)="activateCallback()"
+                    >
+                      <span class="bola" aria-hidden="true">
+                        @if (p.feito && p.numero !== passo()) {
+                          <i class="pi pi-check"></i>
+                        } @else {
+                          {{ p.numero }}
+                        }
+                      </span>
+                      <span class="rotulo">{{ p.nome }}</span>
+                    </button>
+                  </ng-template>
+                </p-step>
+              }
+            </p-step-list>
+          </p-stepper>
+        }
 
         <div class="grid m-0">
-          <div class="col-12 px-0" [class.lg:col-8]="passo() < 4" [class.lg:pr-3]="passo() < 4">
+          <div class="col-12 px-0" [class.lg:col-8]="comResumo()" [class.lg:pr-3]="comResumo()">
             <div data-passo [attr.inert]="ocupado() ? '' : null">
             @if (passo() === 1) {
               <app-step-identificacao
@@ -345,6 +374,9 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                     [isMestre]="ehMestre()"
                     [semNiveis]="semNiveis()"
                     [semLimite]="semLimite()"
+                    [calculo]="calculo()"
+                    [formulas]="formulasBonus()"
+                    [semConferencia]="semConferencia()"
                     (atributosChanged)="atributos.itens.set($event)"
                   />
                 }
@@ -453,6 +485,12 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
 
             </div>
 
+            @if (faltando(); as texto) {
+              <p-message severity="warn" icon="pi pi-exclamation-triangle" data-faltando role="alert">
+                {{ texto }}
+              </p-message>
+            }
+
             @if (falha(); as f) {
               <p-message severity="error" styleClass="w-full mt-3">
                 <div class="flex flex-column align-items-start gap-2" role="alert" data-falha>
@@ -502,8 +540,8 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
             }
           </div>
 
-          <!-- Os cartões de vantagem precisam da largura toda, e a revisão já é o resumo -->
-          @if (!tela.celular() && passo() < 4) {
+          <!-- Atributos tem o painel de bônus, vantagens precisam da largura e a revisão já é o resumo -->
+          @if (!tela.celular() && comResumo()) {
             <aside class="hidden lg:block lg:col-4 px-0" aria-label="Resumo do personagem">
               <p-card class="resumo">
                 <app-resumo-ao-vivo
@@ -562,7 +600,13 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
           [style]="{ minHeight: '44px' }"
           (onClick)="responder(true)"
         />
-        <p-button label="Continuar aqui" [style]="{ minHeight: '44px' }" (onClick)="responder(false)" />
+        <p-button
+          label="Continuar aqui"
+          severity="secondary"
+          [outlined]="true"
+          [style]="{ minHeight: '44px' }"
+          (onClick)="responder(false)"
+        />
       </ng-template>
     </p-dialog>
 
@@ -613,8 +657,6 @@ export class FichaWizardComponent implements OnInit {
   private passoPedido: number | null = null;
   /** A pessoa já decidiu sair, com ou sem gravar */
   private liberado = false;
-  /** Para onde o "voltar" do navegador ia quando a saída foi pedida */
-  private voltandoPara: string | null = null;
   private respostaDaSaida: ((sair: boolean) => void) | null = null;
   /** Pergunta antes de perder o que não está gravado */
   readonly confirmacao = signal<string | null>(null);
@@ -653,6 +695,8 @@ export class FichaWizardComponent implements OnInit {
   /** O passo 1 como está no servidor: sem mudança, não há o que mandar */
   private passo1Salvo = '';
   private readonly pedirRetrato$ = new Subject<number>();
+  private readonly conferido = signal<{ chave: string; ficha: FichaPreview | null } | null>(null);
+  private readonly pedirConferencia$ = new Subject<Record<number, number>>();
 
   // ----------------------------------------------------------
   // Regras do jogo (ConfigStore)
@@ -741,13 +785,26 @@ export class FichaWizardComponent implements OnInit {
 
   private readonly maiorVisto = signal(1);
 
+  /** Vale para o menu do celular e para o computador: tudo até o passo mais alto alcançado */
   readonly passos = computed(() => {
-    const liberado = this.fichaId() !== null && this.passo1Completo();
-    return NOMES.map((nome, i) => ({
-      numero: i + 1,
-      nome,
-      liberado: i === 0 || liberado,
-      feito: liberado && i + 1 < this.maiorVisto(),
+    const ficha =
+      this.fichaId() !== null && (this.passo1Completo() || this.status() !== 'RASCUNHO');
+    return NOMES.map((nome, i) => {
+      const liberado = i === 0 || (ficha && i < this.maiorVisto());
+      return { numero: i + 1, nome, liberado, feito: liberado && i + 1 < this.maiorVisto() };
+    });
+  });
+
+  protected readonly nomeDoPasso = computed(() => NOMES[this.passo() - 1]);
+
+  /** No celular o menu troca as bolinhas, com as mesmas travas */
+  readonly menuDePassos = computed<MenuItem[]>(() => {
+    const travado = this.ocupado() || this.comprando();
+    return this.passos().map((p) => ({
+      label: `${p.numero}. ${p.nome}`,
+      icon: p.numero === this.passo() ? 'pi pi-map-marker' : p.feito ? 'pi pi-check' : 'pi pi-circle',
+      disabled: travado || p.numero === this.passo() || !p.liberado,
+      command: () => this.irPara(p.numero),
     }));
   });
 
@@ -776,6 +833,8 @@ export class FichaWizardComponent implements OnInit {
     };
   });
 
+  protected readonly comResumo = computed(() => this.passo() === 1 || this.passo() === 3);
+
   readonly detalheResumo = computed(() => {
     const f = this.formRevisao();
     return [f.racaNome, f.classeNome].filter(Boolean).join(' · ');
@@ -788,27 +847,55 @@ export class FichaWizardComponent implements OnInit {
       this.vantagensProntas(),
   );
 
-  /** Vida, essência e ameaça: o salvo (antes) e o que está na tela (depois), sem gravar */
-  readonly vitais = computed<Vital[]>(() => {
-    const retrato = this.retrato();
-    if (!retrato) return [];
-
-    const base: SnapshotFicha = { ...retrato, aptidoes: [], rascunho: this.status() === 'RASCUNHO' };
-    const atributos = Object.fromEntries(
+  /** Pontos de atributo que estão na tela, pela chave do preview */
+  private readonly atributoBase = computed<Record<number, number>>(() =>
+    Object.fromEntries(
       this.atributos
         .itens()
         .filter((a) => a.id !== undefined)
-        .map((a) => [a.id!, { base: a.base }]),
+        .map((a) => [a.id!, a.base]),
+    ),
+  );
+
+  /** A ficha com o que está na tela: calculada no aparelho na hora, conferida pelo servidor depois */
+  readonly calculo = computed<FichaPreview | null>(() => {
+    const retrato = this.retrato();
+    if (!retrato) return null;
+
+    const conferido = this.conferido();
+    if (conferido?.chave === JSON.stringify(this.atributoBase()) && conferido.ficha) {
+      return conferido.ficha;
+    }
+    const base: SnapshotFicha = { ...retrato, aptidoes: [], rascunho: this.status() === 'RASCUNHO' };
+    const atributos = Object.fromEntries(
+      Object.entries(this.atributoBase()).map(([id, valor]) => [id, { base: valor }]),
     );
     const agora = aplicarDistribuicao(base, { atributos, aptidoes: {} }, this.regrasCalculo());
+    // Os nomes e siglas são os do preview; o cálculo local só mexe nos números
+    return { ...retrato, ...agora, nivel: retrato.nivel, xp: retrato.xp } as FichaPreview;
+  });
+
+  /** O servidor não respondeu para o que está na tela */
+  readonly semConferencia = computed(() => {
+    const conferido = this.conferido();
+    return !!conferido && !conferido.ficha && conferido.chave === JSON.stringify(this.atributoBase());
+  });
+
+  readonly formulasBonus = computed(() => this.regrasCalculo().formulasBonus);
+
+  /** Vida, essência e ameaça: o salvo (antes) e o que está na tela (depois), sem gravar */
+  readonly vitais = computed<Vital[]>(() => {
+    const retrato = this.retrato();
+    const agora = this.calculo();
+    if (!retrato || !agora) return [];
     return [
-      { nome: 'Vida', antes: base.vida.vidaTotal, depois: agora.vida.vidaTotal },
+      { nome: 'Vida', antes: retrato.vida.vidaTotal, depois: agora.vida.vidaTotal },
       // parte desligada no jogo vem nula e não ganha linha
-      ...(base.essencia && agora.essencia
-        ? [{ nome: 'Essência', antes: base.essencia.total, depois: agora.essencia.total }]
+      ...(retrato.essencia && agora.essencia
+        ? [{ nome: 'Essência', antes: retrato.essencia.total, depois: agora.essencia.total }]
         : []),
-      ...(base.ameaca && agora.ameaca
-        ? [{ nome: 'Ameaça', antes: base.ameaca.total, depois: agora.ameaca.total }]
+      ...(retrato.ameaca && agora.ameaca
+        ? [{ nome: 'Ameaça', antes: retrato.ameaca.total, depois: agora.ameaca.total }]
         : []),
     ];
   });
@@ -816,23 +903,33 @@ export class FichaWizardComponent implements OnInit {
   readonly ocupado = computed(() => this.estadoSalvamento() === 'salvando' || this.criando());
 
   /** Por que não dá para seguir. Campo faltando não entra aqui: mostra erro ao tocar. */
-  private readonly motivo = computed<string | undefined>(() => {
+  /** Só enquanto se espera o botão fica desligado */
+  private readonly espera = computed<string | undefined>(() => {
     if (this.comprando()) return 'Aguarde a compra terminar.';
     const passo = this.passo();
+    if (passo === 1 && this.carregandoRegras()) return 'Carregando as opções do jogo.';
+    if (passo === 2 && this.atributos.estado() === 'carregando') return 'Carregando os atributos.';
+    if (passo === 3 && this.aptidoes.estado() === 'carregando') return 'Carregando as aptidões.';
+    if (passo === 5 && !this.revisaoPronta()) return 'A revisão ainda não carregou.';
+    return undefined;
+  });
+
+  /** O que falta: o botão segue ligado e o toque mostra */
+  private readonly falta = computed<string | undefined>(() => {
+    const passo = this.passo();
     if (passo === 1) {
-      if (this.carregandoRegras()) return 'Carregando as opções do jogo.';
       if (this.erroRegras()) return 'As opções do jogo não carregaram.';
       const faltam = this.listasDoPasso1()
         .filter((l) => !l.lista.length)
         .map((l) => l.nome);
       return faltam.length ? `Falta cadastrar: ${juntar(faltam)}.` : undefined;
     }
-    if (passo === 2 && this.atributos.estado() === 'carregando') return 'Carregando os atributos.';
-    if (passo === 3 && this.aptidoes.estado() === 'carregando') return 'Carregando as aptidões.';
-    if (passo === 5 && !this.revisaoPronta()) return 'A revisão ainda não carregou.';
     if (passo === 5 && !this.semLimite()) return this.pontosAMais();
     return undefined;
   });
+
+  private readonly tocouSemPoder = signal(false);
+  readonly faltando = computed(() => (this.tocouSemPoder() ? this.falta() : undefined));
 
   private pontosAMais(): string | undefined {
     const falta = (nome: string, restantes: number) =>
@@ -850,12 +947,16 @@ export class FichaWizardComponent implements OnInit {
       this.status() !== 'RASCUNHO'
         ? 'Salvar alterações'
         : `Concluir ${this.ehNpc() ? 'NPC' : 'personagem'}`;
+    const proximo = `Próximo: ${NOMES[passo]}`;
+    // No celular o nome do passo já está no menu do topo e o texto longo quebrava a barra
+    const curto = !ultimo && this.tela.celular();
     return {
       id: 'principal',
-      rotulo: ultimo ? concluir : `Próximo: ${NOMES[passo]}`,
+      rotulo: ultimo ? concluir : curto ? 'Próximo' : proximo,
+      descricao: curto ? proximo : undefined,
       icone: ultimo ? 'pi pi-check' : 'pi pi-arrow-right',
       executar: () => this.avancar(),
-      desabilitada: this.motivo(),
+      desabilitada: this.espera(),
       carregando: this.ocupado(),
     };
   });
@@ -911,6 +1012,9 @@ export class FichaWizardComponent implements OnInit {
   });
 
   constructor() {
+    // Recarga por versão nova: antes, grava o que está na tela
+    this.destroyRef.onDestroy(inject(VersaoNovaService).antesDeSair(() => this.gravarAntesDaRecarga()));
+
     this.pedirRetrato$
       .pipe(
         switchMap((id) => this.fichasApi.previewFicha(id, {}).pipe(catchError(() => of(null)))),
@@ -920,6 +1024,27 @@ export class FichaWizardComponent implements OnInit {
         this.retrato.set(retrato);
         this.semCalculo.set(!retrato);
       });
+
+    this.pedirConferencia$
+      .pipe(
+        debounceTime(400),
+        switchMap((atributoBase) =>
+          this.fichasApi.previewFicha(this.fichaId()!, { atributoBase }).pipe(
+            catchError(() => of(null)),
+            map((ficha) => ({ chave: JSON.stringify(atributoBase), ficha })),
+          ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((conferido) => this.conferido.set(conferido));
+
+    // Um toque muda a tela na hora; o servidor confere quando a pessoa parar
+    effect(() => {
+      const atributoBase = this.atributoBase();
+      untracked(() => {
+        if (this.passo() === 2 && this.atributos.mudou()) this.pedirConferencia$.next(atributoBase);
+      });
+    });
 
     // O passo de vantagens sumiu no meio de uma compra: ele não vai avisar o fim,
     // e o servidor pode já ter gravado
@@ -1006,6 +1131,8 @@ export class FichaWizardComponent implements OnInit {
           this.perfilSalvo = `${ficha.racaId}/${ficha.classeId}`;
           this.passo1Salvo = JSON.stringify(escolhasDoPasso1(this.formPasso1()));
           this.carregandoFicha.set(false);
+          // Retomada: só o "Quem é" tem campo obrigatório, então o gravado já libera o resto
+          if (ficha.status !== 'RASCUNHO' || this.passo1Completo()) this.maiorVisto.set(NOMES.length);
           const pedido = Math.min(5, Math.max(1, this.passoPedido ?? 2));
           if (this.passo1Completo() && pedido > 1) this.mostrar(pedido);
           else this.registrarPasso(1);
@@ -1022,9 +1149,15 @@ export class FichaWizardComponent implements OnInit {
   // ----------------------------------------------------------
 
   avancar(): void {
-    if (this.ocupado() || this.motivo()) return;
-    if (this.passo() === 1 && !this.passo1Completo()) {
-      this.mostrarErros.set(true);
+    if (this.ocupado() || this.espera()) return;
+    const incompleto = this.passo() === 1 && !this.passo1Completo();
+    if (incompleto) this.mostrarErros.set(true);
+    if (this.falta()) {
+      this.tocouSemPoder.set(true);
+      this.rolarAte(incompleto ? '[data-erro]' : '[data-faltando]');
+      return;
+    }
+    if (incompleto) {
       this.rolarAte('[data-erro]');
       return;
     }
@@ -1072,14 +1205,13 @@ export class FichaWizardComponent implements OnInit {
   /** Chamado ao deixar a tela por menu, troca de jogo ou "voltar" do primeiro passo */
   podeSair(): boolean | Promise<boolean> {
     if (this.liberado) return true;
-    const navegacao = this.router.currentNavigation?.();
-    this.voltandoPara =
-      navegacao?.trigger === 'popstate' ? navegacao.extractedUrl.toString() : null;
-    // A compra não pode ser abandonada: o passo seria destruído no meio do pedido
-    if (this.comprando()) {
-      setTimeout(() => this.devolverEndereco());
+    // Com a pergunta aberta, outro "voltar" só a fecha; o roteador devolve o histórico
+    if (this.router.currentNavigation?.()?.trigger === 'popstate' && this.confirmacao() !== null) {
+      this.fecharPergunta();
       return false;
     }
+    // A compra não pode ser abandonada: o passo seria destruído no meio do pedido
+    if (this.comprando()) return false;
     // Sem ficha ainda, não grava sozinho: a troca de jogo já mudou o destino
     if (this.fichaId() === null) {
       return this.temAlgoEscrito() ? this.perguntarEEsperar(this.motivoDePerder()) : true;
@@ -1110,25 +1242,16 @@ export class FichaWizardComponent implements OnInit {
     if (sair) this.liberado = true;
     if (resposta) {
       resposta(sair);
-      // Cancelada a saída, o roteador reescreve o endereço sem o passo
-      if (!sair) setTimeout(() => this.devolverEndereco());
     } else if (sair) {
       this.irParaLista();
     }
   }
 
-  private devolverEndereco(): void {
-    const passo = this.passo();
-    if (!this.voltandoPara) {
-      this.location.replaceState(this.endereco(passo), '', { passoCriacao: passo });
-      return;
-    }
-    // No "voltar", o roteador escreveu o endereço da criação por cima da tela anterior:
-    // ela é reposta, e os passos entram de novo depois dela
-    this.location.replaceState(this.voltandoPara);
-    for (let n = 1; n <= passo; n++) {
-      this.location.go(this.endereco(n), '', { passoCriacao: n });
-    }
+  /** Fecha sem sair; quem esperava a resposta fica sabendo que não */
+  private fecharPergunta(): void {
+    this.confirmacao.set(null);
+    this.respostaDaSaida?.(false);
+    this.respostaDaSaida = null;
   }
 
   private perguntar(motivo: string): void {
@@ -1179,7 +1302,8 @@ export class FichaWizardComponent implements OnInit {
       return;
     }
     for (let n = atual + 1; n <= passo; n++) {
-      this.location.go(this.endereco(n), '', { passoCriacao: n });
+      // O número da página do roteador vai junto: é por ele que uma saída recusada volta ao lugar
+      this.location.go(this.endereco(n), '', { ...estado, passoCriacao: n });
     }
   }
 
@@ -1196,6 +1320,11 @@ export class FichaWizardComponent implements OnInit {
     const pedido = Number(new URLSearchParams(query).get('passo')) || 1;
     const atual = this.passo();
     if (pedido === atual) return;
+    if (this.confirmacao() !== null) {
+      this.fecharPergunta();
+      this.location.historyGo(atual - pedido);
+      return;
+    }
     if (this.ocupado() || this.comprando()) {
       this.location.historyGo(atual - pedido);
       return;
@@ -1219,6 +1348,7 @@ export class FichaWizardComponent implements OnInit {
     this.passo.set(passo);
     this.maiorVisto.update((maior) => Math.max(maior, passo));
     this.falha.set(null);
+    this.tocouSemPoder.set(false);
     this.carregarPasso(passo);
     this.registrarPasso(passo);
     setTimeout(() => this.elemento?.nativeElement.scrollIntoView?.({ block: 'start' }));
@@ -1312,6 +1442,8 @@ export class FichaWizardComponent implements OnInit {
   }
 
   private atualizarRetrato(): void {
+    // O que o servidor conferiu antes não vale sobre o retrato que vem agora
+    this.conferido.set(null);
     const id = this.fichaId();
     if (id !== null) this.pedirRetrato$.next(id);
   }
@@ -1377,6 +1509,19 @@ export class FichaWizardComponent implements OnInit {
           .querySelector(seletor)
           ?.scrollIntoView?.({ block: 'center' }),
       350,
+    );
+  }
+
+  /** `false` quando há algo na tela que não deu para gravar */
+  private gravarAntesDaRecarga(): Promise<boolean> {
+    // Quem escolheu sair sem gravar já respondeu
+    if (this.liberado) return Promise.resolve(true);
+    if (this.ocupado() || this.comprando() || this.semNomeParaGuardar()) return Promise.resolve(false);
+    return new Promise((resolver) =>
+      this.salvarEntao(
+        () => resolver(true),
+        () => resolver(false),
+      ),
     );
   }
 
@@ -1474,7 +1619,7 @@ export class FichaWizardComponent implements OnInit {
 
   concluir(): void {
     const id = this.fichaId();
-    if (id === null || this.ocupado() || this.motivo()) return;
+    if (id === null || this.ocupado() || this.espera() || this.falta()) return;
     if (this.pedidoPendente()) {
       this.salvarEntao(() => this.concluir());
       return;

@@ -29,15 +29,17 @@ import { FaixaComponent } from '../tema/faixa.component';
  * - Se backRoute for null ou omitido: usa location.back()
  * - Se backRoute for string: navega para a rota fornecida
  */
+import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
 @Component({
   selector: 'app-page-header',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AjudaComponent, ButtonModule, TooltipModule, FaixaComponent],
+  imports: [VoltarDaTelaDirective, AjudaComponent, ButtonModule, TooltipModule, FaixaComponent],
   template: `
     <app-faixa>
       <p-button
         antes
+        appVoltarDaTela
         icon="pi pi-arrow-left"
         [text]="true"
         severity="secondary"

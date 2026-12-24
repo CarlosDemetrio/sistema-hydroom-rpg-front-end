@@ -15,14 +15,15 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { FaixaComponent } from '../../../../../../shared/components/tema/faixa.component';
 import { EmblemaComponent } from '../../../../../../shared/components/tema/emblema.component';
 
+import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
 @Component({
   selector: 'app-ficha-header',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FaixaComponent, EmblemaComponent, ButtonModule, MenuModule, TagModule],
+  imports: [VoltarDaTelaDirective, FaixaComponent, EmblemaComponent, ButtonModule, MenuModule, TagModule],
   template: `
     <app-faixa [class.level-up-animating]="animandoLevelUp()">
-      <p-button antes icon="pi pi-arrow-left" severity="secondary" [text]="true" [rounded]="true"
+      <p-button antes appVoltarDaTela icon="pi pi-arrow-left" severity="secondary" [text]="true" [rounded]="true"
         styleClass="toque" ariaLabel="Voltar" (onClick)="voltarClick.emit()" />
       @if (!tela.celular()) {
         <app-emblema emblema chave="raca" [nome]="ficha().nome" />
