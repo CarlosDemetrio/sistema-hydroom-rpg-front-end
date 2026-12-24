@@ -1,78 +1,54 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, inject, signal,
+} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormsModule } from '@angular/forms';
 import { NavigationEnd, NavigationSkipped, Router, RouterOutlet } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { ButtonProps } from 'primeng/types/button';
-import { SelectModule } from 'primeng/select';
 import { EMPTY, filter, fromEvent } from 'rxjs';
-import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { HeaderComponent } from '@shared/layout/header.component';
 import { ConfigSidebarComponent } from './config-sidebar.component';
 import { GAVETA } from '@shared/gaveta/gaveta';
 
 /**
- * Layout das configurações do jogo: saída para o jogo, seletor e menu das telas.
+ * Layout das configurações do jogo: o topo do app e o menu das telas, que começa pela volta ao jogo.
  * O menu fica ao lado em telas largas (a partir do `lg` do PrimeFlex) e em gaveta nas menores.
  */
 @Component({
   selector: 'app-config-layout',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, FormsModule, SelectModule, ButtonModule, GAVETA, ConfigSidebarComponent],
+  imports: [NgTemplateOutlet, RouterOutlet, ButtonModule, GAVETA, HeaderComponent, ConfigSidebarComponent],
   template: `
     <div class="flex flex-column surface-ground" style="min-height: 100dvh">
-      <header class="surface-card border-bottom-1 surface-border flex align-items-center gap-2 px-3 py-2">
-        @if (!telaLarga()) {
+      <app-header (menuToggle)="abrirMenu()" />
+
+      <ng-template #voltar>
+        <div class="p-2">
           <p-button
-            icon="pi pi-bars"
-            ariaLabel="Abrir menu de configurações"
+            label="Voltar ao jogo"
+            icon="pi pi-arrow-left"
+            severity="secondary"
             [text]="true"
-            [rounded]="true"
+            [fluid]="true"
             [style]="alvoDeToque"
-            class="flex-shrink-0"
-            (onClick)="abrirMenu()"
+            (onClick)="voltarAoJogo()"
           />
-        }
-        <p-button
-          icon="pi pi-arrow-left"
-          [label]="telaLarga() ? 'Voltar ao jogo' : undefined"
-          ariaLabel="Voltar ao jogo"
-          [text]="true"
-          [style]="alvoDeToque"
-          class="flex-shrink-0"
-          (onClick)="voltarAoJogo()"
-        />
-        @if (telaLarga()) {
-          <h1 class="text-xl font-bold m-0 flex-1">Configurações do jogo</h1>
-        }
-        @if (jogosComoMestre().length > 1) {
-          <p-select
-            [options]="jogosComoMestre()"
-            optionLabel="label"
-            optionValue="key"
-            [ngModel]="jogoSelecionado()"
-            (ngModelChange)="trocarJogo($event)"
-            placeholder="Escolha o jogo"
-            ariaLabel="Jogo sendo configurado"
-            appendTo="body"
-            [panelStyle]="{ maxWidth: 'calc(100vw - 1rem)' }"
-            styleClass="seletor-jogo min-w-0 flex-1 lg:flex-none lg:w-20rem align-items-center"
-          />
-        } @else {
-          <span class="flex-1 lg:flex-none min-w-0 font-semibold white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ nomeDoJogo() }}</span>
-        }
-      </header>
+        </div>
+      </ng-template>
 
       @if (!telaLarga()) {
         <p-drawer
           [visible]="menuAberto()"
           (visibleChange)="menuAberto.set($event)"
           position="left"
-          header="Configurações"
+          header="Configurações do jogo"
           [style]="{ width: '20rem', maxWidth: '85vw' }"
           [closeButtonProps]="botaoFechar"
         >
+          <ng-container [ngTemplateOutlet]="voltar" />
           <!-- Nasce no primeiro toque: quem não abre o menu não baixa as contagens -->
           @if (menuUsado()) {
             <app-config-sidebar />
@@ -83,6 +59,8 @@ import { GAVETA } from '@shared/gaveta/gaveta';
       <div class="flex flex-1">
         @if (telaLarga()) {
           <aside class="menu-lateral flex-shrink-0 surface-card border-right-1 surface-border">
+            <ng-container [ngTemplateOutlet]="voltar" />
+            <h2 class="text-2xl font-semibold m-0 px-3 py-2">Configurações do jogo</h2>
             <app-config-sidebar />
           </aside>
         }
@@ -97,36 +75,34 @@ import { GAVETA } from '@shared/gaveta/gaveta';
     </div>
   `,
   styles: [`
+    /* Sem caixa própria, o topo gruda no alto da página inteira e o guia dele segue por cima de tudo */
+    app-header {
+      display: contents;
+    }
+
+    /* Abaixo das camadas do PrimeNG (gaveta, diálogo e listas começam em 1000) */
+    :host ::ng-deep app-header > p-toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
     .menu-lateral {
       width: 18rem;
       position: sticky;
-      top: 0;
-      height: 100dvh;
+      top: var(--topo-altura, 0px);
+      height: calc(100dvh - var(--topo-altura, 0px));
       overflow-y: auto;
-    }
-
-    :host ::ng-deep .seletor-jogo {
-      min-height: 44px;
     }
   `],
 })
 export class ConfigLayoutComponent {
-  private readonly contexto = inject(ContextService);
   private readonly currentGameService = inject(CurrentGameService);
   private readonly router = inject(Router);
 
   protected readonly alvoDeToque = { minHeight: '44px', minWidth: '44px' };
 
   protected readonly jogoId = this.currentGameService.currentGameId;
-  protected readonly nomeDoJogo = computed(() => this.currentGameService.currentGame()?.nome ?? '');
-
-  /** Só o Mestre configura: jogos em que a pessoa é Jogador não entram na lista. */
-  protected readonly jogosComoMestre = computed(() =>
-    this.contexto.contextOptions().filter(o => o.type === 'MESTRE')
-  );
-  protected readonly jogoSelecionado = computed(() =>
-    this.jogosComoMestre().find(o => o.jogoId === this.jogoId())?.key ?? null
-  );
 
   private readonly consultaTelaLarga = globalThis.matchMedia?.('(min-width: 992px)');
   protected readonly telaLarga = signal(this.consultaTelaLarga?.matches ?? true);
@@ -148,6 +124,8 @@ export class ConfigLayoutComponent {
       filter(e => e instanceof NavigationEnd || e instanceof NavigationSkipped),
       takeUntilDestroyed(),
     ).subscribe(() => this.menuAberto.set(false));
+
+    this.acompanharTopo();
   }
 
   protected abrirMenu(): void {
@@ -155,13 +133,30 @@ export class ConfigLayoutComponent {
     this.menuAberto.set(true);
   }
 
-  protected trocarJogo(key: string): void {
-    const opcao = this.jogosComoMestre().find(o => o.key === key);
-    if (opcao) this.contexto.selecionar(opcao);
-  }
-
   protected voltarAoJogo(): void {
     const id = this.jogoId();
     this.router.navigate(id === null ? ['/mestre/jogos'] : ['/mestre/jogos', id]);
+  }
+
+  /** O menu lateral começa abaixo do topo, e o campo focado não para atrás dele. */
+  private acompanharTopo(): void {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const pagina = host.ownerDocument.documentElement;
+    const aoSair = inject(DestroyRef);
+
+    afterNextRender(() => {
+      const topo = host.querySelector<HTMLElement>('p-toolbar');
+      if (!topo || !globalThis.ResizeObserver) return;
+      const observador = new ResizeObserver(() => {
+        const altura = `${topo.offsetHeight}px`;
+        host.style.setProperty('--topo-altura', altura);
+        pagina.style.scrollPaddingTop = altura;
+      });
+      observador.observe(topo);
+      aoSair.onDestroy(() => {
+        observador.disconnect();
+        pagina.style.scrollPaddingTop = '';
+      });
+    });
   }
 }

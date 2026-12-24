@@ -153,6 +153,7 @@ const juntar = (nomes: string[]) =>
           <input
             pInputText
             id="nome"
+            autocomplete="off"
             type="text"
             class="w-full"
             autocapitalize="words"

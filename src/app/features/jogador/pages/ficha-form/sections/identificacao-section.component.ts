@@ -39,6 +39,7 @@ import { FormFieldErrorComponent } from '@shared/components/form-field-error.com
           </label>
           <input
             id="nome"
+            autocomplete="off"
             type="text"
             pInputText
             formControlName="nome"
