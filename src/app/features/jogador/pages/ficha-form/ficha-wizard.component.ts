@@ -128,6 +128,14 @@ function porChave<T extends { base: number }>(
   return Object.fromEntries(itens.map((i) => [chave(i), i.base]));
 }
 
+const ESCOLHAS_DO_CATALOGO: (keyof FormPasso1)[] = [
+  'generoId',
+  'racaId',
+  'classeId',
+  'indoleId',
+  'presencaId',
+];
+
 const SEM_NOME = 'Sem um nome, este personagem não é guardado.';
 const NAO_CRIADO = 'Este personagem ainda não foi guardado.';
 const NAO_SALVOU = 'O que você fez por último não foi salvo.';
@@ -683,6 +691,8 @@ export class FichaWizardComponent implements OnInit {
   /** O que veio do rascunho e ainda não chegou à tela (os pontos só com o passo carregado) */
   private aRecuperar: RascunhoCriacao<FormPasso1> | null = null;
   private readonly guardando = signal(false);
+  /** Escolhas vindas do guardado, a conferir quando as regras chegarem */
+  private readonly aConferir = signal<(keyof FormPasso1)[]>([]);
 
   readonly formPasso1 = signal<FormPasso1>({
     nome: '',
@@ -1031,6 +1041,7 @@ export class FichaWizardComponent implements OnInit {
 
   constructor() {
     effect(() => this.guardarNaAba());
+    effect(() => this.esvaziarOQueNaoExiste());
     // Recarga por versão nova: antes, grava o que está na tela
     this.destroyRef.onDestroy(inject(VersaoNovaService).antesDeSair(() => this.gravarAntesDaRecarga()));
 
@@ -1122,6 +1133,7 @@ export class FichaWizardComponent implements OnInit {
       const guardado = this.aRecuperar?.passo1;
       if (guardado) {
         this.formPasso1.set({ ...guardado, isNpc: guardado.isNpc || this.npcRota() });
+        this.aConferir.set(ESCOLHAS_DO_CATALOGO);
         this.avisarRecuperacao();
       }
       this.aRecuperar = null;
@@ -1138,6 +1150,29 @@ export class FichaWizardComponent implements OnInit {
 
   private estaTela() {
     return { jogo: this.jogoId(), npc: this.npcRota(), fichaId: this.fichaId() };
+  }
+
+  /** Raça, classe e afins que saíram do jogo voltam vazios, para o campo ser cobrado */
+  private esvaziarOQueNaoExiste(): void {
+    const campos = this.aConferir();
+    if (!campos.length || !this.regrasProntas()) return;
+    const listas = {
+      generoId: this.generos(),
+      racaId: this.racas(),
+      classeId: this.classes(),
+      indoleId: this.indoles(),
+      presencaId: this.presencas(),
+    };
+    untracked(() => {
+      this.aConferir.set([]);
+      this.formPasso1.update((f) => {
+        const novo = { ...f };
+        for (const campo of campos as (keyof typeof listas)[]) {
+          if (!listas[campo].some((i) => i.id === novo[campo])) novo[campo] = null;
+        }
+        return novo;
+      });
+    });
   }
 
   private avisarRecuperacao(mudouNoServidor = false): void {
@@ -1253,6 +1288,7 @@ export class FichaWizardComponent implements OnInit {
               guardado.passo1Partida as Partial<ReturnType<typeof escolhasDoPasso1>>,
             );
             this.formPasso1.update((f) => ({ ...f, ...juntos.valor }));
+            this.aConferir.set(ESCOLHAS_DO_CATALOGO.filter((c) => juntos.repostos.some((r) => r === c)));
             conflito = juntos.conflito;
           }
           if (guardado) this.avisarRecuperacao(conflito);
