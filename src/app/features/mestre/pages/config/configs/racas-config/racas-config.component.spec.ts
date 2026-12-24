@@ -10,7 +10,7 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
@@ -34,30 +34,26 @@ import { CurrentGameService } from '@core/services/current-game.service';
 
 const bonusPositivo: RacaBonusAtributo = {
   id: 30,
-  racaId: 1,
-  atributoConfigId: 3,
+  atributoId: 3,
   atributoNome: 'Vigor',
   bonus: 2,
 };
 
 const bonusNegativo: RacaBonusAtributo = {
   id: 31,
-  racaId: 1,
-  atributoConfigId: 4,
+  atributoId: 4,
   atributoNome: 'Força',
   bonus: -1,
 };
 
 const classePermitida: RacaClassePermitida = {
   id: 40,
-  racaId: 1,
   classeId: 7,
   classeNome: 'Mago',
 };
 
 const outraClassePermitida: RacaClassePermitida = {
   id: 41,
-  racaId: 1,
   classeId: 8,
   classeNome: 'Arqueiro',
 };
@@ -554,12 +550,7 @@ describe('RacasConfigComponent', () => {
       const comp = fixture.componentInstance as any;
 
       comp.selectedRaca.set(racaSemRestricao);
-      comp.pontosFormNivel.set(3);
-      comp.pontosFormAtributo.set(2);
-      comp.pontosFormVantagem.set(1);
-      comp.editingPontosConfigId.set(null);
-
-      comp.salvarPontosConfig();
+      comp.salvarPontos({ id: null, dto: { nivel: 3, pontosAtributo: 2, pontosVantagem: 1 } });
       fixture.detectChanges();
 
       expect(configApiMock.createRacaPontosConfig).toHaveBeenCalledWith(
@@ -576,9 +567,10 @@ describe('RacasConfigComponent', () => {
       const comp = fixture.componentInstance as any;
 
       comp.selectedRaca.set(racaSemRestricao);
-      comp.editarPontosConfig(pontosNivel1);
-      comp.pontosFormAtributo.set(5);
-      comp.salvarPontosConfig();
+      comp.salvarPontos({
+        id: pontosNivel1.id,
+        dto: { nivel: pontosNivel1.nivel, pontosAtributo: 5, pontosVantagem: pontosNivel1.pontosVantagem },
+      });
       fixture.detectChanges();
 
       expect(configApiMock.updateRacaPontosConfig).toHaveBeenCalledWith(
@@ -588,7 +580,7 @@ describe('RacasConfigComponent', () => {
       );
     });
 
-    it('deve exibir erro quando createRacaPontosConfig retorna 409 (nível duplicado)', async () => {
+    it('não duplica o toast do interceptor quando o nível já existe (409)', async () => {
       const { fixture, configApiMock, toastServiceMock } = await renderRacas(
         [racaSemRestricao], true, [],
       );
@@ -599,14 +591,10 @@ describe('RacasConfigComponent', () => {
       const comp = fixture.componentInstance as any;
 
       comp.selectedRaca.set(racaSemRestricao);
-      comp.pontosFormNivel.set(1);
-      comp.salvarPontosConfig();
+      comp.salvarPontos({ id: null, dto: { nivel: 1, pontosAtributo: 0, pontosVantagem: 0 } });
       fixture.detectChanges();
 
-      expect(toastServiceMock.error).toHaveBeenCalledWith(
-        'Já existe uma configuração para este nível.',
-        'Erro',
-      );
+      expect(toastServiceMock.error).not.toHaveBeenCalled();
     });
 
     it('deve chamar deleteRacaPontosConfig e recarregar após confirmação', async () => {
@@ -722,7 +710,7 @@ describe('RacasConfigComponent', () => {
       );
     });
 
-    it('deve exibir erro toast quando addVantagemPreDefinida falha', async () => {
+    it('não duplica o toast do interceptor quando a vantagem é recusada', async () => {
       const { fixture, configApiMock, toastServiceMock } = await renderRacas(
         [racaSemRestricao], true, [], [],
       );
@@ -738,10 +726,75 @@ describe('RacasConfigComponent', () => {
       comp.addVantagemPreDefinida();
       fixture.detectChanges();
 
-      expect(toastServiceMock.error).toHaveBeenCalledWith(
-        'Erro ao adicionar vantagem pré-definida.',
-        'Erro',
+      expect(toastServiceMock.error).not.toHaveBeenCalled();
+    });
+  });
+
+  // ----------------------------------------------------------
+  // Reabrir e reordenar (FM-50, FM-03)
+  // ----------------------------------------------------------
+
+  describe('dados de cada raça', () => {
+    async function tela() {
+      const t = await renderRacas();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return { ...t, comp: t.fixture.componentInstance as any };
+    }
+
+    it('reabrir a raça mostra a classe recém-permitida, também na coluna', async () => {
+      const { comp, configApiMock } = await tela();
+      configApiMock.getRaca.mockReturnValue(
+        of({ ...racaSemRestricao, classesPermitidas: [classePermitida] }),
       );
+
+      comp.openDrawer(racaSemRestricao);
+      comp.selectedClasseId.set(7);
+      comp.addRacaClasse();
+      comp.closeDrawer();
+      const linha = comp.racasComInfo()[0];
+      comp.openDrawer(racaSemRestricao);
+
+      expect(linha.restricaoLabel).toBe('1 classe(s)');
+      expect(comp.selectedRaca().classesPermitidas).toEqual([classePermitida]);
+    });
+
+    it.each([
+      ['aceita', of(void 0)],
+      ['recusada', throwError(() => ({ status: 500 }))],
+    ])('recarrega a lista depois da reordenação %s', async (_caso, resposta) => {
+      const { comp, configApiMock, racaServiceMock } = await tela();
+      configApiMock.reordenarRacas.mockReturnValue(resposta);
+      racaServiceMock.loadItems.mockClear();
+
+      comp.handleReorder([{ itemId: 1, novaOrdem: 1 }]);
+
+      expect(racaServiceMock.loadItems).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // ----------------------------------------------------------
+  // Respostas lentas
+  // ----------------------------------------------------------
+
+  describe('respostas lentas', () => {
+    it.each([
+      ['listRacaPontosConfig', 'loadingPontosConfig', 'erroPontos'],
+      ['listRacaVantagensPreDefinidas', 'loadingVantagens', 'erroVantagens'],
+    ] as const)('%s: falha atrasada de uma raça não marca a outra', async (chamada, carregando, erro) => {
+      const { fixture, configApiMock } = await renderRacas();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+      const daPrimeira = new Subject<never[]>();
+      const daSegunda = new Subject<never[]>();
+      configApiMock[chamada].mockReturnValueOnce(daPrimeira).mockReturnValueOnce(daSegunda);
+
+      comp.openDrawer(racaSemRestricao);
+      comp.closeDrawer();
+      comp.openDrawer(racaComRestricao);
+      daPrimeira.error({ status: 500 });
+
+      expect(comp[erro]()).toBe(false);
+      expect(comp[carregando]()).toBe(true);
     });
   });
 });

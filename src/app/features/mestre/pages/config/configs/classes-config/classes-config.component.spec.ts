@@ -10,7 +10,7 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
-import { of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
@@ -40,16 +40,14 @@ const bonusConfigMock: BonusConfig = {
 
 const classeBonusMock: ClasseBonusConfig = {
   id: 10,
-  classeId: 1,
-  bonusConfigId: 2,
+  bonusId: 2,
   bonusNome: 'B.B.A',
   valorPorNivel: 1.5,
 };
 
 const classeAptidaoMock: ClasseAptidaoBonus = {
   id: 20,
-  classeId: 1,
-  aptidaoConfigId: 5,
+  aptidaoId: 5,
   aptidaoNome: 'Furtividade',
   bonus: 2,
 };
@@ -346,7 +344,7 @@ describe('ClassesConfigComponent', () => {
       expect(configApiMock.addClasseBonus).not.toHaveBeenCalled();
     });
 
-    it('deve chamar configApi.addClasseBonus com bonusConfigId e valorPorNivel quando válido', async () => {
+    it('deve chamar configApi.addClasseBonus com bonusId e valorPorNivel quando válido', async () => {
       const { fixture, configApiMock } = await renderClasses();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
@@ -359,7 +357,7 @@ describe('ClassesConfigComponent', () => {
 
       expect(configApiMock.addClasseBonus).toHaveBeenCalledWith(
         classeVazia.id,
-        { bonusConfigId: 2, valorPorNivel: 0.5 },
+        { bonusId: 2, valorPorNivel: 0.5 },
       );
     });
 
@@ -411,7 +409,7 @@ describe('ClassesConfigComponent', () => {
       expect(configApiMock.addClasseAptidaoBonus).not.toHaveBeenCalled();
     });
 
-    it('deve chamar configApi.addClasseAptidaoBonus com aptidaoConfigId e bonus zero', async () => {
+    it('deve chamar configApi.addClasseAptidaoBonus com aptidaoId e bonus zero', async () => {
       const { fixture, configApiMock } = await renderClasses();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
@@ -424,7 +422,7 @@ describe('ClassesConfigComponent', () => {
 
       expect(configApiMock.addClasseAptidaoBonus).toHaveBeenCalledWith(
         classeVazia.id,
-        { aptidaoConfigId: 5, bonus: 0 },
+        { aptidaoId: 5, bonus: 0 },
       );
     });
 
@@ -441,7 +439,7 @@ describe('ClassesConfigComponent', () => {
 
       expect(configApiMock.addClasseAptidaoBonus).toHaveBeenCalledWith(
         classeVazia.id,
-        { aptidaoConfigId: 5, bonus: 3 },
+        { aptidaoId: 5, bonus: 3 },
       );
     });
 
@@ -623,6 +621,7 @@ describe('ClassesConfigComponent', () => {
       const { fixture } = await renderClasses();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
+      comp.selectedClasse.set(classeMock);
       comp.loadPontosConfig(classeMock.id);
       expect(comp.pontosConfig()).toEqual([pontosMock]);
     });
@@ -632,38 +631,11 @@ describe('ClassesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
       comp.selectedClasse.set(classeVazia);
-      comp.novoNivelPontos.set(3);
-      comp.novoPontosAtributo.set(2);
-      comp.novoPontosVantagem.set(1);
-      comp.addClassePontos();
+      comp.salvarPontos({ id: null, dto: { nivel: 3, pontosAtributo: 2, pontosVantagem: 1 } });
       expect(configApiMock.addClassePontosConfig).toHaveBeenCalledWith(
         classeVazia.id,
         { nivel: 3, pontosAtributo: 2, pontosVantagem: 1 },
       );
-    });
-
-    it('não deve chamar addClassePontosConfig quando nivel < 1', async () => {
-      const { fixture, configApiMock } = await renderClasses();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-      comp.selectedClasse.set(classeVazia);
-      comp.novoNivelPontos.set(0);
-      comp.addClassePontos();
-      expect(configApiMock.addClassePontosConfig).not.toHaveBeenCalled();
-    });
-
-    it('deve resetar campos após adicionar pontos com sucesso', async () => {
-      const { fixture } = await renderClasses();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-      comp.selectedClasse.set(classeVazia);
-      comp.novoNivelPontos.set(5);
-      comp.novoPontosAtributo.set(3);
-      comp.novoPontosVantagem.set(2);
-      comp.addClassePontos();
-      expect(comp.novoNivelPontos()).toBe(1);
-      expect(comp.novoPontosAtributo()).toBe(0);
-      expect(comp.novoPontosVantagem()).toBe(0);
     });
 
     it('deve chamar addClasseVantagemPreDefinida com valores corretos', async () => {
@@ -718,6 +690,122 @@ describe('ClassesConfigComponent', () => {
       comp.vantagensPreDefinidas.set([vantagemPreDefinidaMock]);
       fixture.detectChanges();
       expect(screen.getByText(/Visão Noturna/)).toBeTruthy();
+    });
+  });
+
+  // ----------------------------------------------------------
+  // Reabrir, trocar de classe e reordenar (FM-50, FM-51, FM-03)
+  // ----------------------------------------------------------
+
+  describe('dados de cada classe', () => {
+    async function tela() {
+      const t = await renderClasses();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return { ...t, comp: t.fixture.componentInstance as any };
+    }
+
+    it('reabrir a classe mostra o bônus recém-adicionado', async () => {
+      const { comp, configApiMock } = await tela();
+      const atualizada = { ...classeVazia, bonusConfig: [classeBonusMock] };
+      configApiMock.getClasse.mockReturnValue(of(atualizada));
+
+      comp.openDrawer(classeVazia);
+      comp.selectedBonusId.set(2);
+      comp.addClasseBonus();
+      comp.closeDrawer();
+      comp.openDrawer(classeVazia);
+
+      expect(comp.selectedClasse().bonusConfig).toEqual([classeBonusMock]);
+    });
+
+    it('criar outra classe não mostra pontos nem vantagens da anterior', async () => {
+      const { comp } = await tela();
+
+      comp.openDrawer(classeMock);
+      comp.closeDrawer();
+      comp.openDrawer();
+
+      expect(comp.pontosConfig()).toEqual([]);
+      expect(comp.vantagensPreDefinidas()).toEqual([]);
+    });
+
+    it('depois de criar, carrega os pontos e vantagens da classe nova', async () => {
+      const { comp, configApiMock, classeServiceMock } = await tela();
+      classeServiceMock.createItem.mockReturnValue(of(classeVazia));
+
+      comp.openDrawer();
+      comp.form.patchValue({ nome: 'Clérigo' });
+      comp.save();
+
+      expect(configApiMock.listClassePontosConfig).toHaveBeenCalledWith(classeVazia.id);
+      expect(configApiMock.listClasseVantagensPreDefinidas).toHaveBeenCalledWith(classeVazia.id);
+    });
+
+    it('falha ao carregar os pontos vira erro, não lista vazia', async () => {
+      const { comp, configApiMock } = await tela();
+      configApiMock.listClassePontosConfig.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+
+      comp.openDrawer(classeMock);
+
+      expect(comp.erroPontos()).toBe(true);
+    });
+
+    it.each([
+      ['aceita', of(void 0)],
+      ['recusada', throwError(() => ({ status: 500 }))],
+    ])('recarrega a lista depois da reordenação %s', async (_caso, resposta) => {
+      const { comp, configApiMock, classeServiceMock } = await tela();
+      configApiMock.reordenarClasses.mockReturnValue(resposta);
+      classeServiceMock.loadItems.mockClear();
+
+      comp.handleReorder([{ itemId: 1, novaOrdem: 1 }]);
+
+      expect(classeServiceMock.loadItems).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // ----------------------------------------------------------
+  // Respostas lentas
+  // ----------------------------------------------------------
+
+  describe('respostas lentas', () => {
+    async function tela() {
+      const t = await renderClasses();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return { ...t, comp: t.fixture.componentInstance as any };
+    }
+
+    it.each([
+      ['listClassePontosConfig', 'carregandoPontos'],
+      ['listClasseVantagensPreDefinidas', 'carregandoVantagens'],
+    ] as const)('%s: fica carregando até responder', async (chamada, carregando) => {
+      const { comp, configApiMock } = await tela();
+      const resposta = new Subject<never[]>();
+      configApiMock[chamada].mockReturnValue(resposta);
+
+      comp.openDrawer(classeMock);
+      expect(comp[carregando]()).toBe(true);
+
+      resposta.next([]);
+      expect(comp[carregando]()).toBe(false);
+    });
+
+    it.each([
+      ['listClassePontosConfig', 'carregandoPontos', 'erroPontos'],
+      ['listClasseVantagensPreDefinidas', 'carregandoVantagens', 'erroVantagens'],
+    ] as const)('%s: falha atrasada de uma classe não marca a outra', async (chamada, carregando, erro) => {
+      const { comp, configApiMock } = await tela();
+      const daPrimeira = new Subject<never[]>();
+      const daSegunda = new Subject<never[]>();
+      configApiMock[chamada].mockReturnValueOnce(daPrimeira).mockReturnValueOnce(daSegunda);
+
+      comp.openDrawer(classeMock);
+      comp.closeDrawer();
+      comp.openDrawer(classeVazia);
+      daPrimeira.error({ status: 500 });
+
+      expect(comp[erro]()).toBe(false);
+      expect(comp[carregando]()).toBe(true);
     });
   });
 });

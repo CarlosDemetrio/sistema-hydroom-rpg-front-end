@@ -6,7 +6,7 @@
  */
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { ConfirmationService } from 'primeng/api';
@@ -372,8 +372,9 @@ describe('ClasseEquipInicialComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }: { accept?: () => void }) => {
+      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }) => {
         accept?.();
+        return confirmationService;
       });
 
       comp.confirmRemove(equipObrigatorioMock);
@@ -383,30 +384,93 @@ describe('ClasseEquipInicialComponent', () => {
   });
 
   // ----------------------------------------------------------
-  // 7. carregarItensParaJogo (método público)
+  // 7. Catálogo de itens (FM-63, FM-64)
   // ----------------------------------------------------------
 
-  describe('carregarItensParaJogo', () => {
-    it('deve carregar catálogo de itens quando chamado com jogoId', async () => {
-      const { fixture, configApiMock } = await renderEquipInicial();
-      const comp = fixture.componentInstance;
+  describe('catálogo de itens', () => {
+    async function comJogo(prepararApi?: (api: ReturnType<typeof criarConfigApiMock>) => void) {
+      const tela = await renderEquipInicial([]);
+      prepararApi?.(tela.configApiMock);
+      setSignalInput(tela.fixture.componentInstance, 'jogoId', 5);
+      tela.fixture.detectChanges();
+      await tela.fixture.whenStable();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return { ...tela, comp: tela.fixture.componentInstance as any };
+    }
 
-      comp.carregarItensParaJogo(5);
+    it('carrega ao receber o jogo, mesmo sem equipamento na classe', async () => {
+      const { comp, configApiMock } = await comJogo();
 
       expect(configApiMock.listItens).toHaveBeenCalledWith(5, 0, 200);
+      expect(comp.itensOptions()).toEqual([expect.objectContaining({ label: 'Espada Longa' })]);
     });
 
-    it('deve preencher itensCatalogo após carregamento', async () => {
-      const { fixture } = await renderEquipInicial();
+    it('busca todas as páginas do catálogo', async () => {
+      const { comp, configApiMock } = await comJogo((api) =>
+        api.listItens.mockImplementation((_jogo: number, pagina: number) =>
+          of({ ...pageItens, totalPages: 3, content: [{ ...itemResumoMock, id: pagina + 1 }] }),
+        ),
+      );
+
+      expect(configApiMock.listItens).toHaveBeenCalledTimes(3);
+      expect(comp.itensCatalogo().map((i: ItemConfigResumo) => i.id)).toEqual([1, 2, 3]);
+    });
+
+    it('falha no catálogo não parece lista vazia e pode ser repetida', async () => {
+      const { comp, configApiMock } = await comJogo((api) =>
+        api.listItens.mockReturnValueOnce(throwError(() => ({ status: 500 }))),
+      );
+
+      expect(comp.erroCatalogo()).toBe(true);
+
+      comp.recarregarCatalogo();
+
+      expect(comp.erroCatalogo()).toBe(false);
+      expect(configApiMock.listItens).toHaveBeenCalledTimes(2);
+      expect(comp.itensCatalogo().length).toBe(1);
+    });
+  });
+
+  // ----------------------------------------------------------
+  // 8. Falhas (FM-65)
+  // ----------------------------------------------------------
+
+  describe('falhas', () => {
+    it('remoção de grupo com um item recusado recarrega a lista real', async () => {
+      const { fixture, configApiMock, confirmationService, toastMock } = await renderEquipInicial(
+        [equipGrupo1Mock, equipGrupo1Mock2],
+      );
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
+      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }) => {
+        accept?.();
+        return confirmationService;
+      });
+      configApiMock.removeClasseEquipamentoInicial.mockImplementation((_classe: number, id: number) =>
+        id === 2 ? throwError(() => ({ status: 409 })) : of(void 0),
+      );
+      configApiMock.listClasseEquipamentosIniciais.mockReturnValue(of([equipGrupo1Mock]));
 
-      comp.carregarItensParaJogo(5);
-      await fixture.whenStable();
-      fixture.detectChanges();
+      comp.confirmRemoveGrupo(1);
 
-      expect(comp.itensCatalogo().length).toBe(1);
-      expect(comp.itensCatalogo()[0].nome).toBe('Espada Longa');
+      expect(configApiMock.removeClasseEquipamentoInicial).toHaveBeenCalledTimes(2);
+      expect(comp.equipamentos()).toEqual([equipGrupo1Mock]);
+      expect(toastMock.success).not.toHaveBeenCalled();
+    });
+
+    it('falha ao listar equipamentos é marcada como erro, não como vazio', async () => {
+      const { fixture, configApiMock } = await renderEquipInicial([]);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+      configApiMock.listClasseEquipamentosIniciais.mockReturnValueOnce(
+        throwError(() => ({ status: 500 })),
+      );
+
+      comp.recarregarEquipamentos();
+      expect(comp.erro()).toBe(true);
+
+      comp.recarregarEquipamentos();
+      expect(comp.erro()).toBe(false);
     });
   });
 });
