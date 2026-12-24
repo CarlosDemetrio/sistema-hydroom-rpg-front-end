@@ -1,10 +1,10 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
+import { ButtonModule } from 'primeng/button';
 
 /**
  * Empty State Component (DUMB)
  *
- * Pure UI component - displays empty state with icon and message
- * NO LOGIC - only receives inputs
+ * Pure UI component - displays empty state with icon, message and optional action
  * Uses ONLY PrimeFlex classes (NEVER styleClass, NEVER custom CSS)
  *
  * Usage:
@@ -19,11 +19,11 @@ import { Component, input } from '@angular/core';
 @Component({
   selector: 'app-empty-state',
   standalone: true,
-  imports: [],
+  imports: [ButtonModule],
   template: `
     <div class="flex flex-column align-items-center justify-content-center gap-3 p-6 text-center">
       @if (icon()) {
-        <i [class]="icon() + ' text-6xl text-color-secondary'"></i>
+        <i [class]="classeDoIcone()"></i>
       }
 
       <div class="flex flex-column gap-2">
@@ -33,6 +33,10 @@ import { Component, input } from '@angular/core';
           <p class="text-base text-color-secondary m-0">{{ description() }}</p>
         }
       </div>
+
+      @if (actionLabel()) {
+        <p-button [label]="actionLabel()" (onClick)="action.emit()" />
+      }
     </div>
   `
 })
@@ -40,4 +44,13 @@ export class EmptyStateComponent {
   icon = input<string>('pi pi-inbox');
   message = input<string>('Nenhum item encontrado');
   description = input<string>('');
+  /** Rótulo do botão que resolve o vazio; sem ele não há botão */
+  actionLabel = input<string>('');
+  action = output<void>();
+
+  /** Aceita "pi-book" e "pi pi-book" */
+  protected classeDoIcone = computed(() => {
+    const classes = this.icon().split(' ').filter((c) => c && c !== 'pi');
+    return ['pi', ...classes, 'text-6xl', 'text-color-secondary'].join(' ');
+  });
 }
