@@ -157,7 +157,7 @@ const ORIGENS: Record<string, string> = {
   `,
   template: `
     <div class="flex flex-column gap-3">
-      <div class="faixa flex align-items-center gap-1">
+      <div class="faixa flex align-items-center gap-1 px-3">
         <h3 class="text-xl font-bold m-0">
           Vantagens
           @if (resumoDoSaldo(); as resumo) {
