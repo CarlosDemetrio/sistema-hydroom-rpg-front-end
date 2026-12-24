@@ -7,6 +7,7 @@ import {
 import { Location } from '@angular/common';
 import { Router } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
+import { TooltipModule } from 'primeng/tooltip';
 
 /**
  * PageHeaderComponent (DUMB)
@@ -17,6 +18,9 @@ import { ButtonModule } from 'primeng/button';
  * ```html
  * <app-page-header title="Meus Jogos" />
  * <app-page-header title="Detalhes" backRoute="/mestre/jogos" />
+ * <app-page-header title="Jogos" subtitle="Suas mesas">
+ *   <p-button acoes label="Novo jogo" />
+ * </app-page-header>
  * ```
  *
  * - Se backRoute for null ou omitido: usa location.back()
@@ -26,7 +30,7 @@ import { ButtonModule } from 'primeng/button';
   selector: 'app-page-header',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule],
+  imports: [ButtonModule, TooltipModule],
   template: `
     <div class="flex align-items-center gap-3 mb-4">
       <p-button
@@ -35,16 +39,27 @@ import { ButtonModule } from 'primeng/button';
         severity="secondary"
         [rounded]="true"
         (onClick)="voltar()"
-        [attr.aria-label]="'Voltar'"
+        ariaLabel="Voltar"
         pTooltip="Voltar"
         tooltipPosition="right"
       />
-      <h1 class="text-3xl font-bold m-0">{{ title() }}</h1>
+      <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-3 flex-1">
+        <div class="flex flex-column gap-1">
+          <h1 class="text-3xl font-bold m-0">{{ title() }}</h1>
+          @if (subtitle()) {
+            <p class="text-color-secondary m-0">{{ subtitle() }}</p>
+          }
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <ng-content select="[acoes]" />
+        </div>
+      </div>
     </div>
   `,
 })
 export class PageHeaderComponent {
   title = input.required<string>();
+  subtitle = input<string>('');
   backRoute = input<string | null>(null);
 
   private location = inject(Location);
