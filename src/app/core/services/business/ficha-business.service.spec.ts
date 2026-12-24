@@ -487,8 +487,8 @@ describe('FichaBusinessService', () => {
     it('deve retornar as imagens recebidas da API', () => {
       const imagemMock = {
         id: 1, fichaId: 42,
-        urlCloudinary: 'https://res.cloudinary.com/test/image/upload/avatar.jpg',
-        publicId: 'rpg-fichas/1/fichas/42/avatar',
+        url: '/api/v1/fichas/42/imagens/1/arquivo',
+        urlMiniatura: '/api/v1/fichas/42/imagens/1/arquivo?tamanho=miniatura',
         titulo: 'Avatar',
         tipoImagem: 'AVATAR' as const,
         ordemExibicao: 0,
@@ -511,8 +511,8 @@ describe('FichaBusinessService', () => {
     it('deve delegar para fichasApiService.adicionarImagem com UploadImagemDto correto', () => {
       const novaImagem = {
         id: 2, fichaId: 42,
-        urlCloudinary: 'https://res.cloudinary.com/test/image/upload/galeria.jpg',
-        publicId: 'rpg-fichas/1/fichas/42/galeria',
+        url: '/api/v1/fichas/42/imagens/1/arquivo',
+        urlMiniatura: '/api/v1/fichas/42/imagens/1/arquivo?tamanho=miniatura',
         titulo: null,
         tipoImagem: 'GALERIA' as const,
         ordemExibicao: 1,
@@ -538,8 +538,8 @@ describe('FichaBusinessService', () => {
     it('deve delegar para fichasApiService.atualizarImagem com parametros corretos', () => {
       const imagemAtualizada = {
         id: 1, fichaId: 42,
-        urlCloudinary: 'https://res.cloudinary.com/test/image/upload/avatar.jpg',
-        publicId: 'rpg-fichas/1/fichas/42/avatar',
+        url: '/api/v1/fichas/42/imagens/1/arquivo',
+        urlMiniatura: '/api/v1/fichas/42/imagens/1/arquivo?tamanho=miniatura',
         titulo: 'Novo Titulo',
         tipoImagem: 'AVATAR' as const,
         ordemExibicao: 0,
@@ -680,8 +680,8 @@ describe('FichaBusinessService', () => {
     it('deve retornar a imagem criada com tipoImagem e url da API', () => {
       const imagemCriada = {
         id: 10, fichaId: 42,
-        urlCloudinary: 'https://res.cloudinary.com/test/image/upload/novo.jpg',
-        publicId: 'rpg-fichas/1/fichas/42/novo',
+        url: '/api/v1/fichas/42/imagens/1/arquivo',
+        urlMiniatura: '/api/v1/fichas/42/imagens/1/arquivo?tamanho=miniatura',
         titulo: 'Capa do Personagem',
         tipoImagem: 'GALERIA' as const,
         ordemExibicao: 2,
@@ -709,8 +709,8 @@ describe('FichaBusinessService', () => {
     it('deve retornar a imagem atualizada com novo titulo', () => {
       const imagemAtualizada = {
         id: 1, fichaId: 42,
-        urlCloudinary: 'https://res.cloudinary.com/test/image/upload/avatar.jpg',
-        publicId: 'rpg-fichas/1/fichas/42/avatar',
+        url: '/api/v1/fichas/42/imagens/1/arquivo',
+        urlMiniatura: '/api/v1/fichas/42/imagens/1/arquivo?tamanho=miniatura',
         titulo: 'Avatar Atualizado',
         tipoImagem: 'AVATAR' as const,
         ordemExibicao: 0,

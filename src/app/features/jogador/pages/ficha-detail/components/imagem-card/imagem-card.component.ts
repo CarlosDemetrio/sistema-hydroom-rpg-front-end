@@ -1,6 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, linkedSignal, output } from '@angular/core';
 import { FichaImagem } from '@core/models/ficha-imagem.model';
-import { urlMiniatura } from './imagem-url';
 
 /** ImagemCardComponent — DUMB: a miniatura inteira é o botão que abre a imagem. */
 @Component({
@@ -19,7 +18,7 @@ import { urlMiniatura } from './imagem-url';
           loading="lazy"
           width="400"
           height="400"
-          [src]="miniatura()"
+          [src]="imagem().urlMiniatura"
           [alt]="imagem().titulo || 'Imagem do personagem'"
           (error)="falhou.set(true)"
         />
@@ -59,6 +58,5 @@ export class ImagemCardComponent {
   imagem = input.required<FichaImagem>();
   expandir = output<FichaImagem>();
 
-  protected miniatura = computed(() => urlMiniatura(this.imagem().urlCloudinary));
   protected falhou = linkedSignal(() => (this.imagem(), false));
 }
