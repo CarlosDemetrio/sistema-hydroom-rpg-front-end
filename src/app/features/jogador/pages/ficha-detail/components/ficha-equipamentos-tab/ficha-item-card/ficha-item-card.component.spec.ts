@@ -1,37 +1,21 @@
 /**
- * FichaItemCardComponent — Spec
+ * FichaItemCardComponent — Spec: a linha de um item da mochila.
  *
- * Componente dumb: recebe FichaItemViewModel via input() e emite eventos.
- *
- * NOTA JIT (Armadilha 1): input.required() => usar setSignalInput() antes de detectChanges().
- * NOTA JIT (Armadilha 8): p-button (onClick) => clicar no <button> interno.
- *
- * Cenarios cobertos:
- * 1.  Renderiza o nome do item
- * 2.  Exibe chip de raridade com nome correto
- * 3.  Exibe "Customizado" quando raridadeNome e null
- * 4.  Exibe QUEBRADO badge quando estaQuebrado=true
- * 5.  Exibe barra de durabilidade apenas quando duracaoPadrao != null
- * 6.  Barra de durabilidade ausente quando duracaoPadrao = null
- * 7.  Exibe botao "Desequipar" quando item esta equipado
- * 8.  Exibe botao "Equipar" quando item nao esta equipado
- * 9.  Botao "Equipar" desabilitado quando estaQuebrado=true
- * 10. Emite desequipar com id correto ao clicar "Desequipar"
- * 11. Emite equipar com id correto ao clicar "Equipar"
- * 12. Emite verDetalhes com item ao clicar pi-info-circle
- * 13. Botao "Remover" visivel para Mestre
- * 14. Botao "Remover" visivel para Jogador dono (podeEditar=true)
- * 15. Botao "Remover" NAO visivel quando podeEditar=false e nao e Mestre
- * 16. Emite remover com id correto ao clicar "Remover"
- * 17. Opacidade 50% quando estaQuebrado=true
+ * NOTA JIT: input.required() => usar setSignalInput() antes de detectChanges().
  */
 
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { Input, NO_ERRORS_SCHEMA, Output } from '@angular/core';
 import { render, screen, fireEvent } from '@testing-library/angular';
 import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { describe, it, expect, vi } from 'vitest';
-import { FichaItemCardComponent } from './ficha-item-card.component';
+import { FichaItemAcaoComponent, FichaItemCardComponent } from './ficha-item-card.component';
 import { FichaItemViewModel } from '@core/models/ficha-item.model';
+
+// JIT: o botão de ação é filho da linha e só recebe os input() assim
+for (const nome of ['item', 'podeEditar', 'ocupado']) {
+  Input({ isSignal: true, alias: nome } as Input)(FichaItemAcaoComponent.prototype, nome);
+}
+for (const nome of ['equipar', 'desequipar']) Output(nome)(FichaItemAcaoComponent.prototype, nome);
 
 // ---------------------------------------------------------------------------
 // Helper JIT — Armadilha 1: atribuir valor a input.required() signal
@@ -85,7 +69,6 @@ function makeItem(overrides: Partial<FichaItemViewModel> = {}): FichaItemViewMod
 async function renderCard(
   item: FichaItemViewModel,
   podeEditar = true,
-  isMestre = false,
 ) {
   const { fixture } = await render(FichaItemCardComponent, {
     schemas: [NO_ERRORS_SCHEMA],
@@ -93,7 +76,6 @@ async function renderCard(
   });
   setSignalInput(fixture.componentInstance, 'item', item);
   setSignalInput(fixture.componentInstance, 'podeEditar', podeEditar);
-  setSignalInput(fixture.componentInstance, 'isMestre', isMestre);
   fixture.detectChanges();
   return fixture;
 }
@@ -102,176 +84,69 @@ async function renderCard(
 // Suite
 // ---------------------------------------------------------------------------
 
+const texto = (f: { nativeElement: HTMLElement }) => f.nativeElement.textContent!.replace(/\s+/g, ' ');
+const botao = (nome: string) => screen.queryByRole('button', { name: nome }) as HTMLButtonElement | null;
+
 describe('FichaItemCardComponent', () => {
-
-  // 1. Renderiza o nome do item
-  it('renderiza o nome do item', async () => {
-    await renderCard(makeItem({ nome: 'Machado de Batalha' }));
-    expect(screen.getByText('Machado de Batalha')).toBeTruthy();
+  it('mostra nome, raridade, peso e quantidade', async () => {
+    const f = await renderCard(makeItem({ raridadeNome: 'Incomum', quantidade: 3 }));
+    expect(texto(f)).toContain('Espada Curta');
+    expect(texto(f)).toContain('Incomum');
+    expect(texto(f)).toContain('2 kg · 3x');
   });
 
-  // 2. Exibe chip de raridade com nome correto
-  it('exibe chip de raridade quando raridadeNome e definido', async () => {
-    await renderCard(makeItem({ raridadeNome: 'Incomum' }));
-    expect(screen.getByText('Incomum')).toBeTruthy();
+  it('a cor do Mestre vai só no quadrado ao lado, nunca no texto', async () => {
+    const f = await renderCard(makeItem({ raridadeNome: 'Rara', raridadeCorEfetiva: '#ffff00' }));
+    const quadrado = f.nativeElement.querySelector('.raridade') as HTMLElement;
+    expect(quadrado.style.backgroundColor).toBe('rgb(255, 255, 0)');
+    expect(quadrado.textContent).toBe('');
+    expect(quadrado.parentElement!.getAttribute('style')).toBeNull();
   });
 
-  // 3. Exibe "Customizado" quando raridadeNome e null
-  it('exibe "Customizado" quando raridadeNome e null', async () => {
-    await renderCard(makeItem({ raridadeNome: null, isCustomizado: true }));
-    expect(screen.getByText('Customizado')).toBeTruthy();
+  it('item do catálogo sem raridade não vira "Customizado"', async () => {
+    const f = await renderCard(makeItem({ raridadeNome: null, raridadeId: null }));
+    expect(texto(f)).not.toContain('Customizado');
+    expect(f.nativeElement.querySelector('.raridade')).toBeNull();
   });
 
-  // 4. Exibe QUEBRADO badge quando estaQuebrado=true
-  it('exibe "QUEBRADO" quando estaQuebrado=true', async () => {
-    await renderCard(makeItem({ estaQuebrado: true, duracaoAtual: 0 }));
-    expect(screen.getByText('QUEBRADO')).toBeTruthy();
+  it('item próprio diz "Customizado" uma vez', async () => {
+    const f = await renderCard(makeItem({ isCustomizado: true, itemConfigId: null }));
+    expect(texto(f).match(/Customizado/g)).toHaveLength(1);
   });
 
-  // 5. Exibe barra de durabilidade quando duracaoPadrao != null
-  it('exibe texto de durabilidade quando duracaoPadrao esta definido', async () => {
-    const fixture = await renderCard(
-      makeItem({ duracaoPadrao: 100, duracaoAtual: 80 }),
-    );
-    expect(fixture.nativeElement.querySelector('p-progressBar')).toBeTruthy();
+  it('quebrado mostra a etiqueta, desabilita "Equipar" e diz o motivo', async () => {
+    const f = await renderCard(makeItem({ estaQuebrado: true, duracaoAtual: 0 }));
+    expect(texto(f)).toContain('Quebrado');
+    expect(texto(f)).toContain('Item quebrado');
+    expect(botao('Equipar Espada Curta')!.disabled).toBe(true);
   });
 
-  // 6. Barra de durabilidade ausente quando duracaoPadrao = null
-  it('nao exibe barra de durabilidade quando duracaoPadrao e null', async () => {
-    const fixture = await renderCard(makeItem({ duracaoPadrao: null }));
-    // Sem texto "Durabilidade" quando nao ha duracaoPadrao
-    expect(screen.queryByText('Durabilidade')).toBeFalsy();
-  });
-
-  // 7. Exibe botao "Desequipar" quando item esta equipado
-  it('exibe botao "Desequipar" quando item esta equipado', async () => {
-    await renderCard(makeItem({ equipado: true }));
-    expect(screen.getByText('Desequipar')).toBeTruthy();
-  });
-
-  // 8. Exibe botao "Equipar" quando item nao esta equipado
-  it('exibe botao "Equipar" quando item nao esta equipado', async () => {
-    await renderCard(makeItem({ equipado: false }));
-    expect(screen.getByText('Equipar')).toBeTruthy();
-  });
-
-  // 9. Botao "Equipar" desabilitado quando estaQuebrado=true
-  it('botao "Equipar" esta desabilitado quando estaQuebrado=true', async () => {
-    const fixture = await renderCard(
-      makeItem({ equipado: false, estaQuebrado: true, duracaoAtual: 0 }),
-    );
-    const botaoEquipar = fixture.nativeElement.querySelector(
-      'p-button[aria-label="Equipar Espada Curta"] button',
-    );
-    expect(botaoEquipar?.disabled).toBe(true);
-  });
-
-  // 10. Emite desequipar com id correto ao clicar
-  it('emite desequipar com o id correto ao clicar', async () => {
-    const fixture = await renderCard(makeItem({ equipado: true, id: 42 }));
+  it('"Equipar" emite o id', async () => {
+    const f = await renderCard(makeItem({ id: 7 }));
     const spy = vi.fn();
-    fixture.componentInstance.desequipar.subscribe(spy);
-
-    const btn = fixture.nativeElement.querySelector(
-      'p-button[aria-label="Desequipar Espada Curta"] button',
-    );
-    if (btn) {
-      fireEvent.click(btn);
-      fixture.detectChanges();
-    }
-
-    expect(spy).toHaveBeenCalledWith(42);
-  });
-
-  // 11. Emite equipar com id correto ao clicar
-  it('emite equipar com o id correto ao clicar', async () => {
-    const fixture = await renderCard(makeItem({ equipado: false, id: 7 }));
-    const spy = vi.fn();
-    fixture.componentInstance.equipar.subscribe(spy);
-
-    const btn = fixture.nativeElement.querySelector(
-      'p-button[aria-label="Equipar Espada Curta"] button',
-    );
-    if (btn) {
-      fireEvent.click(btn);
-      fixture.detectChanges();
-    }
-
+    f.componentInstance.equipar.subscribe(spy);
+    fireEvent.click(botao('Equipar Espada Curta')!);
     expect(spy).toHaveBeenCalledWith(7);
   });
 
-  // 12. Emite verDetalhes ao clicar pi-info-circle
-  it('emite verDetalhes ao clicar no botao de detalhes', async () => {
-    const item = makeItem({ id: 99 });
-    const fixture = await renderCard(item);
+  it('"Tirar" emite o id', async () => {
+    const f = await renderCard(makeItem({ id: 42, equipado: true }));
     const spy = vi.fn();
-    fixture.componentInstance.verDetalhes.subscribe(spy);
+    f.componentInstance.desequipar.subscribe(spy);
+    fireEvent.click(botao('Tirar Espada Curta')!);
+    expect(spy).toHaveBeenCalledWith(42);
+  });
 
-    const btn = fixture.nativeElement.querySelector(
-      'p-button[aria-label="Ver detalhes de Espada Curta"] button',
-    );
-    if (btn) {
-      fireEvent.click(btn);
-      fixture.detectChanges();
-    }
-
+  it('tocar no resto da linha abre o detalhe', async () => {
+    const f = await renderCard(makeItem({ id: 99 }));
+    const spy = vi.fn();
+    f.componentInstance.verDetalhes.subscribe(spy);
+    fireEvent.click(botao('Ver detalhes de Espada Curta')!);
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ id: 99 }));
   });
 
-  // 13. Botao "Remover" visivel para Mestre
-  it('exibe botao remover para Mestre', async () => {
-    const fixture = await renderCard(makeItem(), true, true);
-    expect(
-      fixture.nativeElement.querySelector(
-        'p-button[aria-label="Remover Espada Curta do inventario"]',
-      ),
-    ).toBeTruthy();
+  it('quem não edita não equipa', async () => {
+    await renderCard(makeItem(), false);
+    expect(botao('Equipar Espada Curta')!.disabled).toBe(true);
   });
-
-  // 14. Botao "Remover" visivel para Jogador dono (podeEditar=true)
-  it('exibe botao remover para Jogador dono (podeEditar=true)', async () => {
-    const fixture = await renderCard(makeItem(), true, false);
-    expect(
-      fixture.nativeElement.querySelector(
-        'p-button[aria-label="Remover Espada Curta do inventario"]',
-      ),
-    ).toBeTruthy();
-  });
-
-  // 15. Botao "Remover" NAO visivel quando podeEditar=false e nao e Mestre
-  it('nao exibe botao remover quando podeEditar=false e nao e Mestre', async () => {
-    const fixture = await renderCard(makeItem(), false, false);
-    expect(
-      fixture.nativeElement.querySelector(
-        'p-button[aria-label="Remover Espada Curta do inventario"]',
-      ),
-    ).toBeFalsy();
-  });
-
-  // 16. Emite remover com id correto
-  it('emite remover com id correto ao clicar', async () => {
-    const fixture = await renderCard(makeItem({ id: 55 }), true, true);
-    const spy = vi.fn();
-    fixture.componentInstance.remover.subscribe(spy);
-
-    const btn = fixture.nativeElement.querySelector(
-      'p-button[aria-label="Remover Espada Curta do inventario"] button',
-    );
-    if (btn) {
-      fireEvent.click(btn);
-      fixture.detectChanges();
-    }
-
-    expect(spy).toHaveBeenCalledWith(55);
-  });
-
-  // 17. Opacidade 50% quando estaQuebrado=true
-  it('aplica opacity-50 no container quando estaQuebrado=true', async () => {
-    const fixture = await renderCard(
-      makeItem({ estaQuebrado: true, duracaoAtual: 0 }),
-    );
-    const container = fixture.nativeElement.querySelector('div[class*="border-1"]');
-    expect(container?.className).toContain('opacity-50');
-  });
-
 });

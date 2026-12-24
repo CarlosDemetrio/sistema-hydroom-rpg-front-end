@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { providePrimeNG } from 'primeng/config';
 import { Translation } from 'primeng/api';
-import { CustomPreset } from './theme/custom-preset';
+import { TEMA_PADRAO } from './theme/temas';
 
 import { routes } from './app.routes';
 import { authInterceptor } from './interceptors/auth.interceptor';
@@ -165,7 +165,7 @@ export const appConfig: ApplicationConfig = {
     ),
     providePrimeNG({
       theme: {
-        preset: CustomPreset,
+        preset: TEMA_PADRAO.preset,
         options: {
           // Selector usado para ativar dark mode — deve coincidir com o que o ThemeService usa
           darkModeSelector: '.app-dark',
@@ -175,9 +175,8 @@ export const appConfig: ApplicationConfig = {
       translation: TRADUCAO_PRIMENG,
       ripple: true,
       inputStyle: 'outlined',
-      overlayOptions: {
-        appendTo: 'body'
-      }
+      // Sem isto a lista abre dentro do cartão e sai cortada pela borda dele
+      overlayAppendTo: 'body'
     }),
     MessageService
   ]

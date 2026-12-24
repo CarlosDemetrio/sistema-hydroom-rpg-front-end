@@ -84,4 +84,20 @@ describe('MarkdownPipe', () => {
     const markdown = `# Titulo\n\n**negrito** e _italico_\n\n- Item 1\n- Item 2\n\n\`codigo inline\``;
     expect(() => pipe.transform(markdown)).not.toThrow();
   });
+
+  it('J79: HTML do editor nao passa pelo conversor de Markdown', () => {
+    const sanitizeSpy = vi.spyOn(sanitizerService, 'sanitizeHtml');
+
+    pipe.transform('<p>a_b_c e *d*</p>');
+
+    expect(sanitizeSpy).toHaveBeenCalledWith('<p>a_b_c e *d*</p>');
+  });
+
+  it('troca os espacos fixos do editor por espacos comuns, para a linha quebrar', () => {
+    const sanitizeSpy = vi.spyOn(sanitizerService, 'sanitizeHtml');
+
+    pipe.transform('<p>uma&nbsp;frase&nbsp;longa\u00a0aqui</p>');
+
+    expect(sanitizeSpy).toHaveBeenCalledWith('<p>uma frase longa aqui</p>');
+  });
 });

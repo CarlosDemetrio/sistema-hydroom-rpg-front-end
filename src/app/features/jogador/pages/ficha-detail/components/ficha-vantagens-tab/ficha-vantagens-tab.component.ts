@@ -254,7 +254,7 @@ interface GrupoVantagem {
 
     .insolitus-item--selecionado {
       border-color: var(--primary-color);
-      background: var(--primary-50, rgba(var(--primary-color-rgb), 0.06));
+      background: var(--primary-50);
     }
   `],
 })
