@@ -244,4 +244,28 @@ describe('LevelUpDialogComponent', () => {
     await clicar('Aumentar Atributo 1');
     expect(screen.getByTestId('efeito').textContent).toContain('Vida 16 → 17');
   });
+
+  it('Voltar e "Salvar e avançar" nos atributos grava as aptidões pendentes e não manda lista vazia', async () => {
+    const { clicar, fichasApi } = await montar({ pontos: [3, 2, 0], semTipos: true });
+    await clicar('Salvar e avançar');
+    await clicar('Aumentar Atletismo');
+    await clicar('Voltar');
+    await clicar('Salvar e avançar');
+    expect(fichasApi.atualizarAtributos).not.toHaveBeenCalled();
+    expect(fichasApi.atualizarAptidoes).toHaveBeenCalledWith(42, [{ aptidaoConfigId: 20, base: 2 }]);
+  });
+
+  it('se só as aptidões falharem, a distribuição delas continua na tela', async () => {
+    const { clicar, fichasApi, salva } = await montar({ pontos: [3, 2, 0], semTipos: true });
+    fichasApi.atualizarAptidoes.mockImplementation(() => throwError(() => new Error('rede')));
+    await clicar('Salvar e avançar');
+    await clicar('Aumentar Atletismo');
+    await clicar('Voltar');
+    await clicar('Aumentar Atributo 1');
+    await clicar('Salvar e avançar');
+    expect(fichasApi.atualizarAtributos).toHaveBeenCalled();
+    expect(salva).toHaveBeenCalled();
+    expect(botao('Tentar novamente')).toBeTruthy();
+    expect(screen.getByText('Aptidões (1)')).toBeTruthy();
+  });
 });

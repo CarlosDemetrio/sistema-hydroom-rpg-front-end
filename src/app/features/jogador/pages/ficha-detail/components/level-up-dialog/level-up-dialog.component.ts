@@ -10,7 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { forkJoin, Observable, switchMap, tap } from 'rxjs';
+import { concat, forkJoin, Observable, switchMap, tap, toArray } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -434,8 +434,8 @@ export class LevelUpDialogComponent implements OnInit {
       });
   }
 
-  /** Saldos e valores gravados; a distribuição da tela recomeça do zero */
-  private lerValores(): Observable<unknown> {
+  /** Saldos e valores gravados; da tela só sai o que acabou de ser gravado */
+  private lerValores(gravados: ReadonlySet<Passo> = new Set()): Observable<unknown> {
     const id = this.fichaId();
     return forkJoin({
       resumo: this.fichasApi.getFichaResumo(id),
@@ -445,8 +445,8 @@ export class LevelUpDialogComponent implements OnInit {
       tap(({ resumo, previa, aptidoes }) => {
         this.resumo.set(resumo);
         this.snapshot.set({ ...previa, aptidoes, rascunho: this.ficha()?.status === 'RASCUNHO' } as SnapshotFicha);
-        this.novosAtributos.set(new Map());
-        this.novasAptidoes.set(new Map());
+        if (gravados.has('atributos')) this.novosAtributos.set(new Map());
+        if (gravados.has('aptidoes')) this.novasAptidoes.set(new Map());
       }),
     );
   }
@@ -472,56 +472,73 @@ export class LevelUpDialogComponent implements OnInit {
   }
 
   protected avancar(): void {
-    const gravacao = this.gravacao();
-    if (!gravacao) {
+    const gravacoes = this.gravacoes();
+    if (!gravacoes.length) {
       this.seguir();
       return;
     }
     this.salvando.set(true);
     this.falhouAoSalvar.set(false);
-    gravacao.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        this.distribuicaoSalva.emit();
-        this.lerValores()
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe({
-            next: () => {
-              this.salvando.set(false);
-              this.seguir();
-            },
-            error: () => {
-              this.salvando.set(false);
-              this.falhou.set(true);
-            },
-          });
-      },
-      error: () => {
-        this.salvando.set(false);
-        this.falhouAoSalvar.set(true);
-      },
-    });
+    const gravados = new Set<Passo>();
+    concat(...gravacoes.map(([passo, pedido]) => pedido.pipe(tap(() => gravados.add(passo)))))
+      .pipe(toArray(), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.reler(gravados, () => this.seguir()),
+        error: () => {
+          const falhar = () => this.falhouAoSalvar.set(true);
+          if (gravados.size) {
+            this.reler(gravados, falhar);
+          } else {
+            this.salvando.set(false);
+            falhar();
+          }
+        },
+      });
   }
 
-  /** Só o que a pessoa edita: outros, sorte e classe são calculados ou do Mestre */
-  private gravacao(): Observable<unknown> | null {
-    const snapshot = this.snapshot();
-    const { atributos, aptidoes } = this.mudancas();
-    if (!snapshot || !this.alterado()) return null;
+  private reler(gravados: ReadonlySet<Passo>, depois: () => void): void {
+    this.distribuicaoSalva.emit();
+    this.lerValores(gravados)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.salvando.set(false);
+          depois();
+        },
+        error: () => {
+          this.salvando.set(false);
+          this.falhou.set(true);
+        },
+      });
+  }
 
-    if (this.passo() === 'atributos') {
-      const dto = snapshot.atributos
-        .filter((a) => atributos[a.fichaAtributoId])
-        .map((a) => ({
-          atributoConfigId: a.atributoConfigId,
-          base: atributos[a.fichaAtributoId].base!,
-          nivel: atributos[a.fichaAtributoId].nivel!,
-        }));
-      return this.fichasApi.atualizarAtributos(this.fichaId(), dto);
-    }
-    const dto = snapshot.aptidoes
+  /**
+   * Tudo o que está pendente, de qualquer passo, e nunca uma lista vazia.
+   * Só vai o que a pessoa edita: outros, sorte e classe são calculados ou do Mestre.
+   */
+  private gravacoes(): [Passo, Observable<unknown>][] {
+    const snapshot = this.snapshot();
+    if (!snapshot) return [];
+    const { atributos, aptidoes } = this.mudancas();
+    const dtoAtributos = snapshot.atributos
+      .filter((a) => atributos[a.fichaAtributoId])
+      .map((a) => ({
+        atributoConfigId: a.atributoConfigId,
+        base: atributos[a.fichaAtributoId].base!,
+        nivel: atributos[a.fichaAtributoId].nivel!,
+      }));
+    const dtoAptidoes = snapshot.aptidoes
       .filter((a) => aptidoes[a.id] !== undefined)
       .map((a) => ({ aptidaoConfigId: a.aptidaoConfigId, base: aptidoes[a.id] }));
-    return dto.length ? this.fichasApi.atualizarAptidoes(this.fichaId(), dto) : null;
+
+    const gravacoes: [Passo, Observable<unknown>][] = [];
+    if (dtoAtributos.length) {
+      gravacoes.push(['atributos', this.fichasApi.atualizarAtributos(this.fichaId(), dtoAtributos)]);
+    }
+    if (dtoAptidoes.length) {
+      gravacoes.push(['aptidoes', this.fichasApi.atualizarAptidoes(this.fichaId(), dtoAptidoes)]);
+    }
+    return gravacoes;
   }
 
   private seguir(): void {
