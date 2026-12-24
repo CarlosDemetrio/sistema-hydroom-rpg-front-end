@@ -1,9 +1,11 @@
+import { HttpContext } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { TagModule } from 'primeng/tag';
 import { catchError, forkJoin, Observable, of } from 'rxjs';
 
 import { ClassePersonagem, Raca } from '@core/models/config.models';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
 interface PontosNivel {
   nivel: number;
@@ -22,7 +24,11 @@ interface Extras {
   falhou: boolean;
 }
 
-const comSinal = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+const comSinal = (n: number) => `${n > 0 ? '+' : ''}${n.toLocaleString('pt-BR')}`;
+const efeito = (valor: number, resto: string) => ({
+  texto: `${comSinal(valor)} ${resto}`,
+  penalidade: valor < 0,
+});
 const plural = (n: number) => (n === 1 ? 'ponto' : 'pontos');
 
 /**
@@ -40,13 +46,16 @@ const plural = (n: number) => (n === 1 ? 'ponto' : 'pontos');
         @if (efeitos().length) {
           <span class="text-color-secondary mr-1">{{ n }} dá:</span>
           @for (efeito of efeitos(); track $index) {
-            <p-tag severity="secondary" [value]="efeito" />
+            <p-tag [severity]="efeito.penalidade ? 'warn' : 'secondary'" [value]="efeito.texto" />
           }
         } @else if (extras() && !extras()!.falhou) {
           <span class="text-color-secondary">{{ n }} não altera valores.</span>
         }
         @if (extras()?.falhou) {
           <span class="text-color-secondary">Não deu para ver tudo o que {{ n }} dá.</span>
+        }
+        @if (permitidas()) {
+          <span class="w-full">Classes permitidas: {{ permitidas() }}</span>
         }
       </div>
     }
@@ -68,35 +77,38 @@ export class EfeitosEscolhaComponent {
     return raca ? `raca:${raca.id}` : this.classe() ? `classe:${this.classe()!.id}` : null;
   });
 
-  protected readonly efeitos = computed<string[]>(() => {
+  protected readonly permitidas = computed(() =>
+    (this.raca()?.classesPermitidas ?? []).map((c) => c.classeNome).join(', '),
+  );
+
+  protected readonly efeitos = computed<{ texto: string; penalidade: boolean }[]>(() => {
     const raca = this.raca();
     const classe = this.classe();
     const nivel = this.nivelFicha();
     const extras = this.extras();
-    const lista: string[] = [];
+    const lista: { texto: string; penalidade: boolean }[] = [];
+    const ganho = (texto: string) => ({ texto, penalidade: false });
 
     for (const b of raca?.bonusAtributos ?? []) {
-      if (b.bonus) lista.push(`${comSinal(b.bonus)} ${b.atributoNome}`);
+      if (b.bonus) lista.push(efeito(b.bonus, b.atributoNome));
     }
     for (const b of classe?.bonusConfig ?? []) {
-      if (b.valorPorNivel) lista.push(`${comSinal(b.valorPorNivel)} ${b.bonusNome} por nível`);
+      if (b.valorPorNivel) lista.push(efeito(b.valorPorNivel, `${b.bonusNome} por nível`));
     }
     for (const b of classe?.aptidaoBonus ?? []) {
-      if (b.bonus) lista.push(`${comSinal(b.bonus)} ${b.aptidaoNome}`);
+      if (b.bonus) lista.push(efeito(b.bonus, b.aptidaoNome));
     }
 
     const ateAqui = (extras?.pontos ?? []).filter((p) => p.nivel <= nivel);
     const atributo = ateAqui.reduce((s, p) => s + p.pontosAtributo, 0);
     const vantagem = ateAqui.reduce((s, p) => s + p.pontosVantagem, 0);
-    if (atributo) lista.push(`${atributo} ${plural(atributo)} de atributo`);
-    if (vantagem) lista.push(`${vantagem} ${plural(vantagem)} de vantagem`);
+    if (atributo) lista.push(ganho(`${atributo} ${plural(atributo)} de atributo`));
+    if (vantagem) lista.push(ganho(`${vantagem} ${plural(vantagem)} de vantagem`));
 
-    for (const v of extras?.vantagens ?? []) {
-      if (v.nivel <= nivel) lista.push(`começa com ${v.vantagemConfigNome}`);
+    const iniciais = (extras?.vantagens ?? []).filter((v) => v.nivel <= nivel);
+    for (const nomeVantagem of new Set(iniciais.map((v) => v.vantagemConfigNome))) {
+      lista.push(ganho(`começa com ${nomeVantagem}`));
     }
-
-    const permitidas = raca?.classesPermitidas ?? [];
-    if (permitidas.length) lista.push(`Classes: ${permitidas.map((c) => c.classeNome).join(', ')}`);
 
     return lista;
   });
@@ -114,14 +126,16 @@ export class EfeitosEscolhaComponent {
         falhou = true;
         return of([]);
       };
+      // O passo já diz "Não deu para ver tudo": sem um aviso flutuante por chamada
+      const contexto = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
       const pontos$: Observable<PontosNivel[]> =
         tipo === 'raca'
-          ? this.configApi.listRacaPontosConfig(id)
-          : this.configApi.listClassePontosConfig(id);
+          ? this.configApi.listRacaPontosConfig(id, contexto)
+          : this.configApi.listClassePontosConfig(id, contexto);
       const vantagens$: Observable<VantagemNivel[]> =
         tipo === 'raca'
-          ? this.configApi.listRacaVantagensPreDefinidas(id)
-          : this.configApi.listClasseVantagensPreDefinidas(id);
+          ? this.configApi.listRacaVantagensPreDefinidas(id, contexto)
+          : this.configApi.listClasseVantagensPreDefinidas(id, contexto);
 
       const busca = forkJoin({
         pontos: pontos$.pipe(catchError(vazioSeFalhar)),

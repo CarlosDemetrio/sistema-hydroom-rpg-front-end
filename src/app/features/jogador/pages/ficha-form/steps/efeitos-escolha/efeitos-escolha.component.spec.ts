@@ -2,6 +2,8 @@ import { render } from '@testing-library/angular';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { EfeitosEscolhaComponent } from './efeitos-escolha.component';
@@ -80,7 +82,7 @@ describe('EfeitosEscolhaComponent', () => {
 
     expect(texto()).toContain('-1 Força');
     expect(texto()).toContain('+2 Agilidade');
-    expect(texto()).toContain('Classes: Arqueiro');
+    expect(texto()).toContain('Classes permitidas: Arqueiro');
   });
 
   it('sem efeito diz que não altera valores', async () => {
@@ -95,5 +97,61 @@ describe('EfeitosEscolhaComponent', () => {
 
     expect(texto()).toContain('Não deu para ver tudo o que Mago dá.');
     expect(texto()).not.toContain('não altera valores');
+  });
+
+  it('raça que só restringe classes não "dá" nada: as permitidas vêm em linha própria', async () => {
+    const soRestringe = { id: 5, nome: 'Anão', bonusAtributos: [], classesPermitidas: [{ classeId: 2, classeNome: 'Ferreiro' }] };
+    const texto = await montar({ raca: soRestringe });
+
+    expect(texto()).toContain('Anão não altera valores.');
+    expect(texto()).not.toContain('Anão dá:');
+    expect(texto()).toContain('Classes permitidas: Ferreiro');
+  });
+
+  it('decimal em pt-BR e a mesma vantagem inicial uma vez só', async () => {
+    const servico = api({
+      listClasseVantagensPreDefinidas: vi.fn(() =>
+        of([
+          { nivel: 1, vantagemConfigNome: 'Fúria' },
+          { nivel: 1, vantagemConfigNome: 'Fúria' },
+        ]),
+      ),
+    });
+    const texto = await montar(
+      { classe: { ...classe, bonusConfig: [{ bonusNome: 'Defesa', valorPorNivel: 0.5 }] } },
+      servico,
+    );
+
+    expect(texto()).toContain('+0,5 Defesa por nível');
+    expect(texto().match(/começa com Fúria/g)).toHaveLength(1);
+  });
+
+  it('penalidade se distingue do bônus', async () => {
+    const r = await render(EfeitosEscolhaComponent, {
+      detectChangesOnRender: false,
+      providers: [{ provide: ConfigApiService, useValue: api() }],
+    });
+    setInput(r.fixture.componentInstance, 'raca', raca);
+    r.fixture.detectChanges();
+    const severidade = (rotulo: string) =>
+      [...r.fixture.nativeElement.querySelectorAll('.p-tag')]
+        .find((tag) => (tag as HTMLElement).textContent?.includes(rotulo)) as HTMLElement;
+
+    expect(severidade('-1 Força').className).toContain('p-tag-warn');
+    expect(severidade('+2 Agilidade').className).toContain('p-tag-secondary');
+  });
+
+  it.each(['raca', 'classe'])('busca de %s que falha não solta um aviso por chamada', async (tipo) => {
+    const servico = api();
+    await montar(tipo === 'raca' ? { raca } : { classe }, servico);
+    const chamadas =
+      tipo === 'raca'
+        ? [servico.listRacaPontosConfig, servico.listRacaVantagensPreDefinidas]
+        : [servico.listClassePontosConfig, servico.listClasseVantagensPreDefinidas];
+
+    for (const chamada of chamadas) {
+      const [, contexto] = chamada.mock.calls[0] as unknown as [number, { get(t: unknown): boolean }];
+      expect(contexto.get(SKIP_ERROR_INTERCEPTOR)).toBe(true);
+    }
   });
 });
