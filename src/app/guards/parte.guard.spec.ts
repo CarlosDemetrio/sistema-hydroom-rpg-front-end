@@ -104,4 +104,36 @@ describe('vigiarParteDaRota', () => {
     expect(reler).toHaveBeenCalledWith(2);
     expect(toast.warning).toHaveBeenCalledTimes(1);
   });
+
+  it('troca de papel em andamento: decide pela rota que ficar, sem sequestrar o destino', async () => {
+    const jogo = signal(1);
+    const toast = { warning: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'jogador/habilidades', data: { parte: 'HABILIDADES' }, component: Vazio },
+          { path: 'jogador/fichas', component: Vazio },
+          { path: 'mestre/dashboard', component: Vazio },
+        ]),
+        { provide: CurrentGameService, useValue: { currentGameId: jogo } },
+        { provide: PartesJogoService, useValue: { ligada: (_: string, id: number) => id === 1, reler: vi.fn() } },
+        { provide: ToastService, useValue: toast },
+      ],
+    });
+    const router = TestBed.inject(Router);
+    TestBed.runInInjectionContext(() => vigiarParteDaRota());
+    await router.navigateByUrl('/jogador/habilidades');
+    TestBed.tick();
+
+    // Como o ContextService.ativar: troca o jogo e navega em seguida
+    jogo.set(2);
+    const navegacao = router.navigateByUrl('/mestre/dashboard');
+    TestBed.tick();
+    await navegacao;
+    TestBed.tick();
+    await new Promise((r) => setTimeout(r));
+
+    expect(router.url).toBe('/mestre/dashboard');
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
 });

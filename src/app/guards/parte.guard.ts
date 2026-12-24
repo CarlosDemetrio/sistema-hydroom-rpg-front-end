@@ -59,6 +59,8 @@ export function vigiarParteDaRota(): void {
   let anterior = jogo.currentGameId();
 
   effect(() => {
+    // Navegação em curso (a troca de papel navega logo depois do jogo): decide pela rota que ficar
+    if (router.currentNavigation()) return;
     const aberta = url();
     const jogoId = jogo.currentGameId();
     let rota = router.routerState.snapshot.root;

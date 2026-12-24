@@ -9,6 +9,7 @@ import { ButtonProps } from 'primeng/types/button';
 import { EMPTY, filter, fromEvent } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { vigiarParteDaRota } from '../../../../guards/parte.guard';
 import { HeaderComponent } from '@shared/layout/header.component';
 import { ConfigSidebarComponent } from './config-sidebar.component';
 import { GAVETA } from '@shared/gaveta/gaveta';
@@ -117,6 +118,8 @@ export class ConfigLayoutComponent {
   protected readonly menuUsado = signal(false);
 
   constructor() {
+    vigiarParteDaRota();
+
     effect(() => {
       const jogoId = this.jogoId();
       if (jogoId !== null) untracked(() => this.partes.reler(jogoId));
