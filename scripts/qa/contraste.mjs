@@ -167,10 +167,12 @@ async function medirGrupo(nome, login, telas) {
     for (let tela = fila.shift(); tela; tela = fila.shift()) {
       try {
         await ir(p, tela, problemas);
+        // Sem isto a leitura pega a cor no meio da troca de claro para escuro.
+        await p.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
         for (const larg of nome === 'foco' ? [1440] : [1440, 390]) for (const modo of ['claro', 'escuro']) {
           await p.setViewportSize({ width: larg, height: larg === 390 ? 844 : 900 });
           await p.evaluate(modoNaPagina, modo);
-          await p.waitForTimeout(300); // as transições do tema levam 200 ms
+          await p.waitForTimeout(300);
           guardar(tela, larg, modo, nome === 'foco' ? await focoEToque(p) : await p.evaluate(() => window.__contraste.tudo()));
           if (PRINTS) await p.screenshot({ path: path.join(SAIDA, `${nome}${tela.replace(/\W+/g, '_').slice(0, 90)}-${larg}-${modo}.png`), fullPage: true });
         }
