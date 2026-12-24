@@ -166,4 +166,27 @@ describe('roleGuard', () => {
     expect(router.createUrlTree).toHaveBeenCalledWith(['/unauthorized']);
     expect(result).toEqual({ commands: ['/unauthorized'] });
   });
+
+  describe('roleCadastro (telas que valem para o papel do cadastro, com qualquer jogo atual)', () => {
+    const rota = () => buildRoute({ roleCadastro: 'MESTRE' });
+
+    it('libera quem é Mestre no cadastro mesmo atuando como Jogador no jogo atual', () => {
+      const auth = createAuthServiceMock({ nome: 'M', email: 'm@test.com', role: 'MESTRE' });
+
+      expect(runGuard(rota(), auth, createContextServiceMock('JOGADOR'), createRouterMock())).toBe(true);
+    });
+
+    it('barra quem é Jogador no cadastro', () => {
+      const auth = createAuthServiceMock({ nome: 'J', email: 'j@test.com', role: 'JOGADOR' });
+
+      expect(runGuard(rota(), auth, createContextServiceMock(null), createRouterMock()))
+        .toEqual({ commands: ['/unauthorized'] });
+    });
+
+    it('libera quem é Mestre no jogo atual', () => {
+      const auth = createAuthServiceMock({ nome: 'J', email: 'j@test.com', role: 'JOGADOR' });
+
+      expect(runGuard(rota(), auth, createContextServiceMock('MESTRE'), createRouterMock())).toBe(true);
+    });
+  });
 });
