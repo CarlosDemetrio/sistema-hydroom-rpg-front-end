@@ -39,8 +39,8 @@ interface ParticipanteOption {
  * NpcVisibilidadeComponent — DUMB/SMART hybrid
  *
  * Painel de controle de visibilidade de NPC para o Mestre.
- * - Toggle global: todos os jogadores veem os stats
- * - MultiSelect: quais jogadores têm acesso granular
+ * - Toggle global: o NPC aparece na lista de todos os jogadores
+ * - MultiSelect: quais jogadores podem ver os números
  * - Botão "Salvar" habilitado somente quando há alterações pendentes
  *
  * Inputs:
@@ -93,7 +93,7 @@ interface ParticipanteOption {
         <span class="flex flex-column gap-1">
           <span class="font-medium">Visível globalmente</span>
           <span class="text-sm text-color-secondary">
-            Todos os jogadores veem os stats deste NPC
+            Aparece na lista de todos os jogadores
           </span>
         </span>
         <p-toggleswitch
@@ -104,11 +104,10 @@ interface ParticipanteOption {
         />
       </label>
 
-      <!-- Acesso por jogador (somente quando não visível globalmente) -->
-      @if (!visivelGlobalmenteLocal()) {
+      <!-- Acesso aos números é por jogador, com o NPC na lista ou não -->
         <div class="flex flex-column gap-2">
           <label class="font-medium" for="jogadores-acesso">
-            Jogadores com acesso aos stats
+            Quem pode ver os números
           </label>
           <p-multiselect
             inputId="jogadores-acesso"
@@ -151,14 +150,6 @@ interface ParticipanteOption {
             </div>
           }
         </div>
-      } @else {
-        <div class="flex align-items-center gap-2 p-3 border-1 surface-border border-round">
-          <i class="pi pi-info-circle text-primary" aria-hidden="true"></i>
-          <span class="text-sm text-color-secondary">
-            Todos os jogadores aprovados podem ver os stats deste NPC.
-          </span>
-        </div>
-      }
 
       <p-divider />
 
@@ -314,10 +305,6 @@ export class NpcVisibilidadeComponent {
 
   protected onToggleGlobal(value: boolean): void {
     this.visivelGlobalmenteLocal.set(value);
-    // Ao ativar visibilidade global, limpamos a seleção granular local
-    if (value) {
-      this.jogadoresSelecionados.set([]);
-    }
   }
 
   protected onJogadoresChange(ids: number[]): void {
@@ -354,12 +341,20 @@ export class NpcVisibilidadeComponent {
     idsSelecionados: number[],
     visivelGlobalmente: boolean,
   ): void {
+    const originais = this.jogadoresOriginais();
+    const mesmos = (a: number[], b: number[]) => a.length === b.length && a.every(id => b.includes(id));
+
+    // A lista só vai quando o Mestre a mudou: o envio substitui o que está gravado.
+    if (mesmos(idsSelecionados, originais)) {
+      this.finalizarSalvamento(visivelGlobalmente, originais);
+      return;
+    }
+
     // O back recusa a lista se houver quem já não participa do jogo.
     const ids = idsSelecionados.filter(id =>
       this.participantes().some(p => p.usuarioId === id && p.status === 'APROVADO'));
-    const originais = this.jogadoresOriginais();
 
-    if (ids.length === originais.length && ids.every(id => originais.includes(id))) {
+    if (mesmos(ids, originais)) {
       this.finalizarSalvamento(visivelGlobalmente, ids);
       return;
     }

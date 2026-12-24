@@ -214,22 +214,45 @@ describe('NpcVisibilidadeComponent', () => {
   // Toggle visibilidade global
   // ----------------------------------------------------------
 
-  describe('toggle visibilidade global — multiselect', () => {
-    it('exibe multiselect quando visivelGlobalmente e false', async () => {
-      const { fixture } = await renderComponent({ visivelGlobalmente: false });
-      const multiselect = fixture.nativeElement.querySelector('p-multiselect');
-      expect(multiselect).not.toBeNull();
+  describe('visibilidade global: só faz o NPC aparecer na lista', () => {
+    type Comp = {
+      jogadoresSelecionados: () => number[];
+      onToggleGlobal: (v: boolean) => void;
+      salvar: () => void;
+    };
+
+    for (const global of [false, true]) {
+      it(`mostra a escolha de quem vê os números com o global ${global ? 'ligado' : 'desligado'}`, async () => {
+        const { fixture } = await renderComponent({ visivelGlobalmente: global });
+
+        expect(fixture.nativeElement.querySelector('p-multiselect')).not.toBeNull();
+        expect(screen.getByText('Quem pode ver os números')).toBeTruthy();
+        expect(screen.getByText('Aparece na lista de todos os jogadores')).toBeTruthy();
+        expect(screen.queryByText(/podem ver os stats/i)).toBeNull();
+      });
+    }
+
+    it('ligar e salvar não mexe na lista de quem vê os números', async () => {
+      const { component, visibilidadeApi } = await renderComponent({ jogadoresComAcesso: [jogadorAcesso1] });
+      const comp = component as unknown as Comp;
+
+      comp.onToggleGlobal(true);
+      expect(comp.jogadoresSelecionados()).toEqual([10]);
+      comp.salvar();
+
+      expect(visibilidadeApi.atualizarGlobal).toHaveBeenCalledWith(3, true);
+      expect(visibilidadeApi.atualizarVisibilidade).not.toHaveBeenCalled();
     });
 
-    it('nao exibe multiselect quando visivelGlobalmente e true', async () => {
-      const { fixture } = await renderComponent({ visivelGlobalmente: true });
-      const multiselect = fixture.nativeElement.querySelector('p-multiselect');
-      expect(multiselect).toBeNull();
-    });
+    it('não reenvia a lista só porque alguém com acesso saiu do jogo', async () => {
+      const saiu: JogadorAcessoItem = { jogadorId: 99, jogadorNome: 'Caio', nomePersonagem: '' };
+      const { component, visibilidadeApi } = await renderComponent({ jogadoresComAcesso: [saiu] });
+      const comp = component as unknown as Comp;
 
-    it('exibe mensagem informativa quando visivel globalmente', async () => {
-      await renderComponent({ visivelGlobalmente: true });
-      expect(screen.getByText(/Todos os jogadores aprovados podem ver os stats/i)).toBeTruthy();
+      comp.onToggleGlobal(true);
+      comp.salvar();
+
+      expect(visibilidadeApi.atualizarVisibilidade).not.toHaveBeenCalled();
     });
   });
 
