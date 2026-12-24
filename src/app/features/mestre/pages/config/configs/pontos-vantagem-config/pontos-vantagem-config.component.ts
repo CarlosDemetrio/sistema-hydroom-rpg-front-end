@@ -18,12 +18,20 @@ import {
 } from '@shared/components/base-config/base-config-table.component';
 import { PontosVantagemConfig } from '@core/models/config.models';
 import { PontosVantagemConfigService } from '@core/services/business/config';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import {
+  DIALOGO_SIMPLES,
+  ESTILOS_FORMULARIO,
+  erroDoCampo,
+  focar,
+} from '../atributos-config/formulario-config';
 
 @Component({
   selector: 'app-pontos-vantagem-config',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AjudaComponent,
     ReactiveFormsModule,
     ButtonModule,
     CardModule,
@@ -36,6 +44,7 @@ import { PontosVantagemConfigService } from '@core/services/business/config';
     BaseConfigTableComponent,
   ],
   providers: [ConfirmationService],
+  styles: ESTILOS_FORMULARIO,
   template: `
     <p-card class="card-rpg card-rpg--accented">
 
@@ -68,15 +77,15 @@ import { PontosVantagemConfigService } from '@core/services/business/config';
         />
       }
 
-      <div class="text-sm text-color-secondary mb-3 p-3 surface-50 border-round">
-        <i class="pi pi-info-circle mr-2"></i>
-        Níveis sem registro ganham 0 pontos de vantagem. Apenas os níveis aqui cadastrados concedem pontos.
-      </div>
+      <p-message severity="info" styleClass="mb-3 w-full">
+        Só os níveis cadastrados aqui dão pontos de vantagem. Os demais dão 0.
+      </p-message>
 
       <app-base-config-table
         [titulo]="'Pontos de Vantagem por Nível'"
         [subtitulo]="'Configure quantos pontos de vantagem os personagens ganham ao atingir cada nível'"
         [labelNovo]="'Novo Nível'"
+        ajuda="config.pontosVantagem.tela"
         [items]="filteredItems()"
         [loading]="loading()"
         [columns]="columns"
@@ -116,63 +125,64 @@ import { PontosVantagemConfigService } from '@core/services/business/config';
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
-      [style]="{ width: '30rem', maxWidth: '95vw' }"
+      [style]="estiloDialogo"
     >
       <form [formGroup]="form" (ngSubmit)="save()">
-        <div class="flex flex-column gap-4 p-2">
+        <button type="submit" hidden aria-hidden="true"></button>
+        <div class="flex flex-column gap-4">
 
           <!-- Nível -->
           <div class="flex flex-column gap-2">
             <label for="nivel" class="font-semibold">
-              Nível <span class="text-red-400">*</span>
+              Nível <span class="obrigatorio">*</span>
             </label>
-            <p-input-number
-              inputId="nivel"
-              formControlName="nivel"
-              [showButtons]="true"
-              [min]="1"
-              [max]="35"
-            />
-            <small class="text-color-secondary">Nível em que os pontos são concedidos (1 a 35). Cada nível pode ter apenas um registro.</small>
-            @if (form.get('nivel')?.invalid && form.get('nivel')?.touched) {
-              <small class="text-red-400">Nível é obrigatório (1–35).</small>
+            <p-input-number inputId="nivel" formControlName="nivel" [showButtons]="true" [min]="1" />
+            <small class="text-color-secondary">Cada nível tem um só registro.</small>
+            @if (erro('nivel', 'o nível'); as mensagem) {
+              <small id="nivel-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
           <!-- Pontos Ganhos -->
           <div class="flex flex-column gap-2">
-            <label for="pontosGanhos" class="font-semibold">
-              Pontos Ganhos <span class="text-red-400">*</span>
-            </label>
-            <p-input-number
-              inputId="pontosGanhos"
-              formControlName="pontosGanhos"
-              [showButtons]="true"
-              [min]="0"
-            />
-            <small class="text-color-secondary">Pontos de vantagem concedidos ao atingir este nível.</small>
-            @if (form.get('pontosGanhos')?.invalid && form.get('pontosGanhos')?.touched) {
-              <small class="text-red-400">Pontos ganhos é obrigatório (mínimo 0).</small>
+            <div class="flex align-items-center gap-1">
+              <label for="pontosGanhos" class="font-semibold">
+                Pontos ganhos <span class="obrigatorio">*</span>
+              </label>
+              <app-ajuda chave="config.pontosVantagem.pontos" />
+            </div>
+            <p-input-number inputId="pontosGanhos" formControlName="pontosGanhos" [showButtons]="true" [min]="0" />
+            @if (erro('pontosGanhos', 'os pontos ganhos'); as mensagem) {
+              <small id="pontosGanhos-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
           </div>
 
         </div>
-
-        <div class="flex justify-content-end gap-2 mt-5 pt-4 border-top-1 surface-border">
-          <p-button
-            label="Cancelar"
-            severity="secondary"
-            [outlined]="true"
-            type="button"
-            (onClick)="closeDrawer()"
-          />
-          <p-button
-            [label]="editMode() ? 'Salvar Alterações' : 'Criar Configuração'"
-            icon="pi pi-check"
-            type="submit"
-          />
-        </div>
       </form>
+
+      <ng-template #footer>
+        <div class="flex flex-column gap-2 w-full">
+          <div class="flex flex-column-reverse sm:flex-row justify-content-end gap-2">
+          <p-button label="Cancelar" severity="secondary" [outlined]="true" type="button" (onClick)="closeDrawer()" />
+          @if (!editMode()) {
+            <p-button
+              label="Salvar e criar outro"
+              severity="secondary"
+              type="button"
+              [loading]="salvando()"
+              (onClick)="save(true)"
+            />
+          }
+          <p-button
+            label="Salvar"
+            icon="pi pi-check"
+            type="button"
+            [loading]="salvando()"
+            (onClick)="save()"
+          />
+          </div>
+        </div>
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog />
@@ -188,6 +198,8 @@ export class PontosVantagemConfigComponent extends BaseConfigComponent<
   protected drawerVisible = signal(false);
   protected loading = signal(false);
   protected searchQuery = signal('');
+  protected salvando = signal(false);
+  protected readonly estiloDialogo = DIALOGO_SIMPLES;
 
   readonly columns: ConfigTableColumn[] = [
     { field: 'nivel',        header: 'Nível',         width: '8rem' },
@@ -234,7 +246,7 @@ export class PontosVantagemConfigComponent extends BaseConfigComponent<
 
   protected buildForm(): FormGroup {
     return this.fb.group({
-      nivel:        [1,  [Validators.required, Validators.min(1), Validators.max(35)]],
+      nivel:        [1,  [Validators.required, Validators.min(1)]],
       pontosGanhos: [1,  [Validators.required, Validators.min(0)]],
     });
   }
@@ -253,7 +265,7 @@ export class PontosVantagemConfigComponent extends BaseConfigComponent<
     if (!visible) this.closeDrawer();
   }
 
-  override save(): void {
+  override save(criarOutro = false): void {
     if (this.form.invalid) {
       super.save();
       return;
@@ -263,17 +275,26 @@ export class PontosVantagemConfigComponent extends BaseConfigComponent<
       ? this.service.updateItem(this.currentEditId()!, data)
       : this.service.createItem(data);
 
-    this.loading.set(true);
+    this.salvando.set(true);
     operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        const action = this.editMode() ? 'atualizada' : 'criada';
-        this.toastService.success(`Configuração ${action} com sucesso`, 'Sucesso');
-        this.closeDrawer();
+        this.salvando.set(false);
+        this.toastService.success(`Configuração ${this.editMode() ? 'atualizada' : 'criada'} com sucesso`, 'Sucesso');
+        if (criarOutro) {
+          this.openDrawer();
+          this.form.patchValue({ nivel: data.nivel + 1 });
+          focar('nivel');
+        } else {
+          this.closeDrawer();
+        }
         this.loadData();
-        this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: () => this.salvando.set(false),
     });
+  }
+
+  protected erro(campo: string, nome: string): string | null {
+    return erroDoCampo(this.form.get(campo), nome);
   }
 
   override confirmDelete(id: number): void {
@@ -283,7 +304,7 @@ export class PontosVantagemConfigComponent extends BaseConfigComponent<
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Sim, excluir',
       rejectLabel: 'Cancelar',
-      acceptButtonStyleClass: 'p-button-danger',
+      acceptButtonProps: { severity: 'danger' },
       accept: () => this.delete(id),
     });
   }
