@@ -48,6 +48,19 @@ describe('AdminApiService', () => {
   // listar
   // ============================================================
 
+  describe('listarPendentes', () => {
+    it('pede só os pendentes, os 50 primeiros, com a busca', () => {
+      service.listarPendentes(' ana ').subscribe();
+
+      const req = httpMock.expectOne(r => r.url === BASE_URL);
+      expect(req.request.params.get('status')).toBe('PENDENTE');
+      expect(req.request.params.get('page')).toBe('0');
+      expect(req.request.params.get('size')).toBe('50');
+      expect(req.request.params.get('search')).toBe('ana');
+      req.flush(pageStub);
+    });
+  });
+
   describe('listar', () => {
     it('deve fazer GET em /api/v1/admin/usuarios com parâmetros page e size', () => {
       service.listar(0, 20).subscribe();

@@ -142,4 +142,17 @@ describe('AuthService', () => {
       expect(service.saiu()).toBe(false);
     });
   });
+
+  describe('conta pendente', () => {
+    it('perde id e papéis, guarda a tela e nunca guarda a própria espera', () => {
+      sessionStorage.clear();
+      service.setCurrentUser({ id: 3, nome: 'Nova', email: 'nova@example.com', role: 'JOGADOR' });
+
+      service.marcarPendente('/jogador/fichas/7');
+      service.marcarPendente('/aguardando');
+
+      expect(service.currentUser()).toEqual({ nome: 'Nova', email: 'nova@example.com', status: 'PENDENTE' });
+      expect(service.destinoGuardado()).toBe('/jogador/fichas/7');
+    });
+  });
 });
