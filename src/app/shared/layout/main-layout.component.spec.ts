@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Component, EventEmitter, Output } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { By } from '@angular/platform-browser';
@@ -26,7 +27,7 @@ describe('MainLayoutComponent', () => {
       add: { imports: [CabecalhoStub, MenuStub] },
     });
     TestBed.configureTestingModule({
-      providers: [provideRouter([{
+      providers: [provideHttpClient(), provideRouter([{
         path: '', component: MainLayoutComponent,
         children: [{ path: 'a', component: TelaStub }, { path: 'b', component: TelaStub }],
       }])],

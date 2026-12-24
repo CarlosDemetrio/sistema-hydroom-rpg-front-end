@@ -4,6 +4,7 @@ import { NavigationEnd, NavigationSkipped, Router, RouterOutlet } from '@angular
 import { DrawerModule } from 'primeng/drawer';
 import { ButtonProps } from 'primeng/types/button';
 import { filter } from 'rxjs';
+import { CurrentGameService } from '@core/services/current-game.service';
 import { HeaderComponent } from '@shared/layout/header.component';
 import { SidebarComponent } from '@shared/layout/sidebar.component';
 
@@ -41,7 +42,9 @@ import { SidebarComponent } from '@shared/layout/sidebar.component';
         </aside>
 
         <main class="flex-1 min-w-0">
-          <router-outlet></router-outlet>
+          @for (versao of [versaoDaTela()]; track versao) {
+            <router-outlet (activate)="telaCriadaPara = contextoDaTela()"></router-outlet>
+          }
         </main>
       </div>
     </div>
@@ -54,12 +57,29 @@ export class MainLayoutComponent {
   protected readonly menuAberto = signal(false);
   protected readonly menuUsado = signal(false);
 
+  private readonly router = inject(Router);
+  private readonly currentGameService = inject(CurrentGameService);
+
+  /** Mudar a versão recria a tela aberta. */
+  protected readonly versaoDaTela = signal(0);
+  protected telaCriadaPara = '';
+
   constructor() {
     // NavigationSkipped: tocar no item da tela em que já se está também fecha.
-    inject(Router).events.pipe(
+    this.router.events.pipe(
       filter(e => e instanceof NavigationEnd || e instanceof NavigationSkipped),
       takeUntilDestroyed(),
-    ).subscribe(() => this.menuAberto.set(false));
+    ).subscribe(() => {
+      this.menuAberto.set(false);
+      // As telas buscam os dados ao nascer. O roteador reaproveita a que já está aberta
+      // quando só o jogo muda: sem recriar, ela seguiria com o anterior.
+      if (this.telaCriadaPara !== this.contextoDaTela()) this.versaoDaTela.update(v => v + 1);
+    });
+  }
+
+  /** Aquilo de que a tela aberta depende: o jogo atual. */
+  protected contextoDaTela(): string {
+    return `${this.currentGameService.currentGameId()}`;
   }
 
   protected abrirMenu(): void {

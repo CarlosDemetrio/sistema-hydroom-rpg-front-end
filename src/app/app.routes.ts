@@ -11,7 +11,6 @@ import { UnauthorizedComponent } from './pages/unauthorized/unauthorized.compone
 import { IndisponivelComponent } from './pages/indisponivel/indisponivel.component';
 import { OAuthCallbackComponent } from './pages/oauth-callback/oauth-callback.component';
 import { MainLayoutComponent } from './shared/layout/main-layout.component';
-import { MestreLayoutComponent } from './features/mestre/mestre-layout.component';
 import { AdminLayoutComponent } from './shared/layout/admin-layout.component';
 
 /** Rotas filhas do ConfigLayoutComponent — reutilizadas na entrada raiz independente */
@@ -162,34 +161,27 @@ export const routes: Routes = [
           },
 
           {
-            path: '',
-            component: MestreLayoutComponent,
-            children: [
-              {
-                path: 'jogos/:id',
-                data: { jogoDoEndereco: true },
-                loadComponent: () => import('./features/mestre/pages/jogo-detail/jogo-detail.component').then(m => m.JogoDetailComponent)
-              },
-              {
-                path: 'jogos/:id/edit',
-                data: { jogoDoEndereco: true },
-                loadComponent: () => import('./features/mestre/pages/jogo-form/jogo-form.component').then(m => m.JogoFormComponent)
-              },
-              {
-                path: 'dashboard',
-                loadComponent: () => import('./features/mestre/pages/dashboard/dashboard-mestre.component').then(m => m.DashboardMestreComponent)
-              },
-              {
-                path: 'npcs',
-                loadComponent: () => import('./features/mestre/pages/npcs/npcs.component').then(m => m.NpcsComponent)
-              },
-              {
-                path: 'prospeccao-pendentes',
-                loadComponent: () => import('./features/mestre/pages/prospeccao-pendentes/prospeccao-pendentes.component').then(m => m.ProspeccaoPendentesComponent)
-              },
-            ]
+            path: 'jogos/:id',
+            data: { jogoDoEndereco: true },
+            loadComponent: () => import('./features/mestre/pages/jogo-detail/jogo-detail.component').then(m => m.JogoDetailComponent)
           },
-
+          {
+            path: 'jogos/:id/edit',
+            data: { jogoDoEndereco: true },
+            loadComponent: () => import('./features/mestre/pages/jogo-form/jogo-form.component').then(m => m.JogoFormComponent)
+          },
+          {
+            path: 'dashboard',
+            loadComponent: () => import('./features/mestre/pages/dashboard/dashboard-mestre.component').then(m => m.DashboardMestreComponent)
+          },
+          {
+            path: 'npcs',
+            loadComponent: () => import('./features/mestre/pages/npcs/npcs.component').then(m => m.NpcsComponent)
+          },
+          {
+            path: 'prospeccao-pendentes',
+            loadComponent: () => import('./features/mestre/pages/prospeccao-pendentes/prospeccao-pendentes.component').then(m => m.ProspeccaoPendentesComponent)
+          },
           {
             path: 'fichas/criar',
             loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
