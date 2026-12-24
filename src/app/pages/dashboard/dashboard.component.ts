@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, OnInit, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
@@ -6,6 +7,8 @@ import { TagModule } from 'primeng/tag';
 import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
+import { GuiaPrimeirosPassosComponent } from '@shared/ajuda/guia-primeiros-passos.component';
+import { GuiaService } from '@shared/ajuda/guia.service';
 
 /**
  * Home: ponto de passagem. Com contexto, vai direto ao painel do papel;
@@ -15,7 +18,7 @@ import { JogoBusinessService } from '@core/services/business/jogo-business.servi
   selector: 'app-dashboard',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, ProgressSpinnerModule, TagModule],
+  imports: [ButtonModule, GuiaPrimeirosPassosComponent, ProgressSpinnerModule, TagModule],
   template: `
     <div class="flex flex-column align-items-center gap-3 px-3 py-5 mx-auto w-full max-w-30rem">
       @switch (estado()) {
@@ -51,6 +54,8 @@ import { JogoBusinessService } from '@core/services/business/jogo-business.servi
         }
       }
     </div>
+
+    <app-guia-primeiros-passos />
   `,
 })
 export class DashboardComponent implements OnInit {
@@ -58,6 +63,8 @@ export class DashboardComponent implements OnInit {
   private readonly currentGameService = inject(CurrentGameService);
   private readonly jogoService = inject(JogoBusinessService);
   private readonly router = inject(Router);
+  private readonly guia = inject(GuiaService);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly estado = signal<'carregando' | 'pronto' | 'erro'>('carregando');
   protected readonly alvo = { minHeight: '44px' };
@@ -68,21 +75,29 @@ export class DashboardComponent implements OnInit {
     return this.contexto.contextOptions().filter(o => o.jogoId !== undefined && ativos.has(o.jogoId));
   });
 
+  constructor() {
+    let aberto = false;
+    effect(() => {
+      const visivel = this.guia.visivel();
+      if (aberto && !visivel) untracked(() => this.aoFecharGuia());
+      aberto = visivel;
+    });
+    // O diálogo mora aqui: sem isto, sair com ele aberto o faria reaparecer na próxima visita.
+    this.destroyRef.onDestroy(() => this.guia.fechar());
+  }
+
   ngOnInit(): void {
     this.carregar();
   }
 
   protected carregar(): void {
     this.estado.set('carregando');
-    this.jogoService.loadJogos().subscribe({
+    this.jogoService.loadJogos().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.currentGameService.reconcileSelection();
-        const destino = this.destino();
-        if (destino) {
-          this.router.navigateByUrl(destino, { replaceUrl: true });
-        } else {
-          this.estado.set('pronto');
-        }
+        this.guia.abrirSeForAPrimeiraVez(this.contexto.ehMestreAtivo() ? 'mestre' : 'jogador');
+        // Com o guia aberto, a home espera: seguir agora o levaria embora antes da leitura.
+        if (this.guia.visivel() || !this.seguir()) this.estado.set('pronto');
       },
       error: () => this.estado.set('erro'),
     });
@@ -90,6 +105,18 @@ export class DashboardComponent implements OnInit {
 
   protected ir(rota: string): void {
     this.router.navigate([rota]);
+  }
+
+  /** O "Ir" do guia já está navegando; "Fechar" retoma o caminho da home. */
+  private aoFecharGuia(): void {
+    if (this.estado() === 'pronto' && !this.router.currentNavigation()) this.seguir();
+  }
+
+  /** Vai ao painel do papel; `false` quando não há para onde ir. */
+  private seguir(): boolean {
+    const destino = this.destino();
+    if (destino) this.router.navigateByUrl(destino, { replaceUrl: true });
+    return destino !== null;
   }
 
   private destino(): string | null {

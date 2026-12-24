@@ -135,6 +135,9 @@ export class ContextService {
   /** Age como Jogador no jogo atual. */
   ehJogadorAtivo = computed(() => this.activeRole() === 'JOGADOR');
 
+  /** Tela inicial do papel ativo. */
+  inicioDoPapel = computed(() => this.ehMestreAtivo() ? '/mestre/dashboard' : '/jogador/fichas');
+
   /** Verdadeiro quando o contexto ativo é ADMIN. */
   isAdminMode = computed(() => this.activeContext()?.type === 'ADMIN');
 
@@ -213,7 +216,7 @@ export class ContextService {
     }
 
     this.selecionar(opt);
-    this.router.navigate([opt.type === 'MESTRE' ? '/mestre/dashboard' : '/jogador/fichas']);
+    this.router.navigate([this.inicioDoPapel()]);
   }
 
   /** Uma tentativa só: se algo falhar, avisa e para. */
