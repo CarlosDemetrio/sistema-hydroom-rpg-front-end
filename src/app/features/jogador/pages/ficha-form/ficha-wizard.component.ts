@@ -47,6 +47,7 @@ import { AcaoBarra } from '@shared/components/barra-acoes/barra-acoes.component'
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { FaixaComponent } from '@shared/components/tema';
 import { ResumoAoVivoComponent } from '@shared/components/resumo-ao-vivo/resumo-ao-vivo.component';
 import { WizardRodapeComponent } from '@shared/components/wizard-rodape/wizard-rodape.component';
 import {
@@ -162,6 +163,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
     DialogModule,
     DrawerModule,
     EmptyStateComponent,
+    FaixaComponent,
     MessageModule,
     SkeletonModule,
     StepperModule,
@@ -237,30 +239,31 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
     }
   `,
   template: `
-    <div class="casca p-3 md:p-5">
-      <header class="flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
-        <div class="min-w-0">
-          <h1 class="text-3xl md:text-4xl font-semibold m-0">{{ titulo() }}</h1>
-          <!-- No celular o jogo já está no cabeçalho do app: a linha diz onde a pessoa está -->
+    <app-faixa>
+      <div titulo>
+        <h1>{{ titulo() }}</h1>
+        <p class="resumo">
+          {{ currentGame()?.nome }}
           @if (tela.celular()) {
-            <p class="m-0 text-color-secondary">Passo {{ passo() }} de 5</p>
-          } @else if (currentGame(); as jogo) {
-            <p class="m-0 text-color-secondary">{{ jogo.nome }}</p>
+            · Passo {{ passo() }} de 5
           }
-        </div>
-        @if (!tela.celular()) {
-          <p-button
-            label="Sair e continuar depois"
-            icon="pi pi-sign-out"
-            severity="secondary"
-            [text]="true"
-            [style]="{ minHeight: '44px' }"
-            [disabled]="ocupado() || comprando()"
-            (onClick)="sair()"
-          />
-        }
-      </header>
+        </p>
+      </div>
+      @if (!tela.celular()) {
+        <p-button
+          acoes
+          label="Sair e continuar depois"
+          icon="pi pi-sign-out"
+          severity="secondary"
+          [text]="true"
+          [style]="{ minHeight: '44px' }"
+          [disabled]="ocupado() || comprando()"
+          (onClick)="sair()"
+        />
+      }
+    </app-faixa>
 
+    <div class="casca p-3 md:p-5">
       @if (erroFicha()) {
         <div class="flex flex-column align-items-center" role="alert">
           <app-empty-state
@@ -565,7 +568,11 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
           [style]="{ minHeight: '44px' }"
           (onClick)="responder(true)"
         />
-        <p-button label="Continuar aqui" [style]="{ minHeight: '44px' }" (onClick)="responder(false)" />
+        <p-button
+          label="Continuar aqui"
+          [style]="{ minHeight: '44px' }"
+          (onClick)="responder(false)"
+        />
       </ng-template>
     </p-dialog>
 
