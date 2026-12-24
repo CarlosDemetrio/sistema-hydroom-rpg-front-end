@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Location } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { HttpErrorResponse, HttpInterceptorFn, HttpResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { ActivatedRoute, Route, Router, RouterOutlet, provideRouter } from '@angular/router';
@@ -264,5 +265,23 @@ describe('navegação dentro do app', () => {
     await router.navigateByUrl('/mestre/npcs');
 
     expect(router.url).toBe('/unauthorized');
+  });
+
+  it.each([
+    ['jogador para Mestre', '2', '/jogador/fichas', '1-MESTRE', '/mestre/dashboard'],
+    ['Mestre para jogador', '1', '/mestre/npcs', '2-JOGADOR', '/jogador/fichas'],
+  ])('trocou de %s e tocou em voltar: fica no início do papel atual', async (_c, jogo, tela, troca, inicio) => {
+    sessao = mestreNoCadastro(participacao(1, 'MESTRE'), participacao(2, 'JOGADOR'));
+    localStorage.setItem('currentGameId', jogo);
+    const { router, contexto } = await abrir(tela);
+    router.initialNavigation(); // liga o roteador ao botão de voltar
+    contexto.switchContext(troca);
+    await assentar();
+    expect(router.url).toBe(inicio);
+
+    TestBed.inject(Location).back();
+    await assentar();
+
+    expect(router.url).toBe(inicio);
   });
 });

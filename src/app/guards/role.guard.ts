@@ -38,13 +38,11 @@ export const roleGuard: CanActivateFn = (route, _state) => {
 
   const activeRole = contextService.activeRole();
 
-  if (requiredRole && activeRole !== requiredRole) {
-    return router.createUrlTree(['/unauthorized']);
-  }
+  const aceitos = requiredRoles?.length ? requiredRoles : [requiredRole];
+  if (aceitos.includes(activeRole ?? undefined)) return true;
 
-  if (requiredRoles?.length && !requiredRoles.includes(activeRole ?? '')) {
-    return router.createUrlTree(['/unauthorized']);
-  }
-
-  return true;
+  // Tem esse papel em algum jogo, mas não está nele agora (ex.: trocou de jogo e tocou em
+  // voltar): vai ao início do papel atual. O 403 fica para quem não tem o papel em jogo nenhum.
+  const temEmOutroJogo = contextService.contextOptions().some(o => aceitos.includes(o.type));
+  return router.createUrlTree([temEmOutroJogo ? contextService.inicioDoPapel() : '/unauthorized']);
 };
