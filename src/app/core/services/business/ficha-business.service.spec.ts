@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { HttpContext } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
@@ -6,6 +7,8 @@ import { FichaBusinessService } from './ficha-business.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { FichasStore } from '@core/stores/fichas.store';
 import { AuthService, UserInfo } from '@services/auth.service';
+import { ContextService } from '@core/services/context.service';
+import { CurrentGameService } from '@core/services/current-game.service';
 import { Ficha, FichaResumo, FichaCompletaData, FichaVantagemResponse } from '@core/models/ficha.model';
 
 // ============================================================
@@ -136,7 +139,10 @@ describe('FichaBusinessService', () => {
   function configurarTestBed(
     user: UserInfo | null = null,
     fichasIniciais: Ficha[] = [],
-    currentFichaInicial: Ficha | null = null
+    currentFichaInicial: Ficha | null = null,
+    mestreNoJogo = user?.role === 'MESTRE',
+    jogoAtual: number = fichaJogadorStub.jogoId,
+    contextos: { key: string; type: string }[] = []
   ) {
     fichasStoreMock = criarFichasStoreMock(fichasIniciais, currentFichaInicial);
     authServiceMock = criarAuthServiceMock(user);
@@ -171,6 +177,8 @@ describe('FichaBusinessService', () => {
         { provide: FichasApiService, useValue: fichasApiMock },
         { provide: FichasStore, useValue: fichasStoreMock },
         { provide: AuthService, useValue: authServiceMock },
+        { provide: ContextService, useValue: { ehMestreAtivo: signal(mestreNoJogo), contextOptions: signal(contextos) } },
+        { provide: CurrentGameService, useValue: { currentGameId: signal(jogoAtual) } },
       ],
     });
 
@@ -226,6 +234,44 @@ describe('FichaBusinessService', () => {
   // ============================================================
 
   describe('canEdit', () => {
+    describe('com dois jogos, vale o papel no jogo da ficha', () => {
+      const atual = fichaOutroJogadorStub.jogoId;
+      const deOutroJogo = { ...fichaOutroJogadorStub, jogoId: atual + 1 };
+
+      it('Mestre no jogo atual não edita ficha alheia de um jogo em que é Jogador', () => {
+        configurarTestBed(userMestreStub, [], null, true, atual, [
+          { key: `${atual}-MESTRE`, type: 'MESTRE' },
+          { key: `${atual + 1}-JOGADOR`, type: 'JOGADOR' },
+        ]);
+
+        expect(service.canEdit(fichaOutroJogadorStub)).toBe(true);
+        expect(service.canEdit(deOutroJogo)).toBe(false);
+      });
+
+      it('Jogador no jogo atual edita a ficha de um jogo que ele mestra', () => {
+        configurarTestBed(userJogadorStub, [], null, false, atual, [
+          { key: `${atual}-JOGADOR`, type: 'JOGADOR' },
+          { key: `${atual + 1}-MESTRE`, type: 'MESTRE' },
+        ]);
+
+        expect(service.canEdit(fichaOutroJogadorStub)).toBe(false);
+        expect(service.canEdit(deOutroJogo)).toBe(true);
+      });
+
+      it('o administrador edita a ficha de qualquer outro jogo', () => {
+        configurarTestBed(userJogadorStub, [], null, false, atual, [{ key: 'admin', type: 'ADMIN' }]);
+
+        expect(service.canEdit(deOutroJogo)).toBe(true);
+      });
+    });
+
+    it('Mestre no cadastro que é Jogador neste jogo não edita ficha alheia', () => {
+      configurarTestBed(userMestreStub, [fichaOutroJogadorStub], null, false);
+
+      expect(service.canEdit(fichaOutroJogadorStub)).toBe(false);
+      expect(service.minhasFichas()).toEqual([]);
+    });
+
     it('deve retornar true para MESTRE independente do dono da ficha', () => {
       configurarTestBed(userMestreStub);
 
@@ -729,6 +775,18 @@ describe('FichaBusinessService', () => {
       service.listarPastas(10).subscribe(pastas => (resultado = pastas));
 
       expect(resultado).toHaveLength(0);
+    });
+  });
+
+  describe('criarNpc', () => {
+    it('repassa o contexto da chamada para a API', () => {
+      configurarTestBed();
+      fichasApiMock['criarNpc'].mockReturnValue(of(fichaJogadorStub));
+      const ctx = new HttpContext();
+
+      service.criarNpc(10, { jogoId: 10, nome: 'Goblin' }, ctx).subscribe();
+
+      expect(fichasApiMock['criarNpc']).toHaveBeenCalledWith(10, { jogoId: 10, nome: 'Goblin' }, ctx);
     });
   });
 });
