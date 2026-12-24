@@ -392,7 +392,10 @@ export class FilaFicha {
         this.ocupada = false;
         this.leituraFalhou.set(true);
         if (!this._visto()) this.erroLeitura.set(true);
-        if (status === 401) this.aoExpirar();
+        if (status === 401) {
+          this.aoExpirar();
+          this.desistirDeRestaurar();
+        }
         if (this._situacao() !== 'recusada') this._situacao.set(status === 0 ? 'sem-conexao' : 'parada');
         if (this.aoRestaurar) this.enviar();
         else if (this._pendentes().length && this._situacao() !== 'recusada') this.agendar(ESPERA_DO_TOQUE);
@@ -401,7 +404,13 @@ export class FilaFicha {
   }
 
   private enviar(): void {
-    if (this.ocupada || this.encerrada || this.usuarioAtual() !== this.usuarioId) return;
+    if (this.ocupada || this.encerrada) return;
+    if (this.usuarioAtual() !== this.usuarioId) {
+      // Outra conta no aparelho: o pedido de restaurar não sobrevive à troca
+      this.aoRestaurar = null;
+      this.restaurando.set(false);
+      return;
+    }
     this.cancelarEspera();
     const pendentes = this._pendentes();
     const repetido = pendentes.filter((a) => this.lote.includes(a.id));
@@ -467,10 +476,11 @@ export class FilaFicha {
     if (status === 401) this.aoExpirar();
     const passageiro = status === 0 || status === 401 || status === 408 || status === 429 || status >= 500;
 
+    // Qualquer falha solta o restaurar, tenha ele saído ou não: um "Restaurar"
+    // que fica à espera curaria todo mundo mais tarde
+    this.desistirDeRestaurar(restauracao ?? this.aoRestaurar);
+
     if (restauracao) {
-      // Não se repete sozinho: um "Restaurar" perdido curaria todo mundo mais tarde
-      this.restaurando.set(false);
-      restauracao.aoFalhar?.();
       this.lote = [];
       this._situacao.set('parada');
       this.buscar();
@@ -488,6 +498,13 @@ export class FilaFicha {
       this.versao.update((v) => v + 1);
     }
     this.salvar();
+  }
+
+  private desistirDeRestaurar(pedido = this.aoRestaurar): void {
+    if (!pedido) return;
+    this.aoRestaurar = null;
+    this.restaurando.set(false);
+    pedido.aoFalhar?.();
   }
 
   private ver(estado: FichaEstadoCombate): void {

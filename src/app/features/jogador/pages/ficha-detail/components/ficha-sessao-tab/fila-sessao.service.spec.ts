@@ -49,7 +49,7 @@ describe('FilaSessaoService', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([]),
+        provideRouter([{ path: 'login', children: [] }]),
         { provide: AuthService, useValue: { currentUser: usuario, expirarSessao: vi.fn() } },
         { provide: ToastService, useValue: { info: vi.fn(), error: vi.fn(), success: vi.fn() } },
       ],
@@ -601,6 +601,57 @@ describe('FilaSessaoService', () => {
     ler(estado({ vidaAtual: 4 }));
     passar(60_000);
     http.expectNone(URL_ACOES);
+    expect(fila.restaurando()).toBe(false);
+  });
+
+  it.each([
+    ['rede', 0],
+    ['401', 401],
+    ['4xx', 403],
+    ['500', 500],
+  ])('(A1) restaurar pedido durante um envio que falha (%s) não sai depois sozinho', (_nome, status) => {
+    const fila = aberta(estado({ vidaAtual: 10 }));
+    fila.aplicar({ vida: -1 });
+    passar();
+    const p = envio();
+    const aoFalhar = vi.fn();
+    fila.restaurar(aoFalhar);
+    p.falhar(status);
+    expect(aoFalhar).toHaveBeenCalledOnce();
+    expect(fila.restaurando()).toBe(false);
+
+    if (status === 403) {
+      // recusado: nem o "Tentar de novo" leva o restaurar junto
+      http.match(URL_ESTADO).forEach((r) => r.flush(estado({ vidaAtual: 10 })));
+      fila.repetir();
+    } else fila.tentarAgora();
+    expect(envio().corpo).toEqual([{ tipo: 'VIDA', valor: -1 }]);
+  });
+
+  it('(A1) trocar de conta com o restaurar à espera larga o pedido', () => {
+    const fila = aberta(estado({ vidaAtual: 10 }));
+    fila.aplicar({ vida: -1 });
+    passar();
+    const p = envio();
+    fila.restaurar();
+    usuario.set({ id: 9 });
+    p.ok(estado({ vidaAtual: 9 }));
+    expect(fila.restaurando()).toBe(false);
+    usuario.set({ id: 3 });
+    fila.ler();
+    ler(estado({ vidaAtual: 9 }));
+    passar(60_000);
+    http.expectNone(URL_ACOES);
+  });
+
+  it('(A1) leitura com 401 não manda o restaurar', () => {
+    const fila = aberta(estado({ vidaAtual: 10 }));
+    const aoFalhar = vi.fn();
+    fila.ler();
+    fila.restaurar(aoFalhar);
+    http.expectOne(URL_ESTADO).flush({}, { status: 401, statusText: 'x' });
+    http.expectNone(URL_ACOES);
+    expect(aoFalhar).toHaveBeenCalledOnce();
     expect(fila.restaurando()).toBe(false);
   });
 
