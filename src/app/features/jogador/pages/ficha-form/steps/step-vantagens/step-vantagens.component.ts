@@ -418,6 +418,8 @@ export class StepVantagensComponent implements OnInit {
   pontosDisponiveis = input.required<number>();
 
   pontosAtualizados = output<number>();
+  /** O assistente só avança depois que a compra em andamento termina */
+  comprando = output<boolean>();
 
   private readonly configs = signal<VantagemConfig[]>([]);
   private readonly compradas = signal<FichaVantagemResponse[]>([]);
@@ -668,6 +670,7 @@ export class StepVantagensComponent implements OnInit {
     const custo = item.situacao?.custoProximoNivel ?? 0;
     this.emAndamento.set(item.id);
     this.pendente.set(custo);
+    this.comprando.emit(true);
 
     const pedido = item.minha
       ? this.fichasApi.aumentarNivelVantagem(this.fichaId(), item.minha.id)
@@ -706,6 +709,7 @@ export class StepVantagensComponent implements OnInit {
           this.pontosAtualizados.emit(saldo);
         }
         this.emAndamento.set(null);
+        this.comprando.emit(false);
       });
   }
 

@@ -415,4 +415,28 @@ describe('StepVantagensComponent', () => {
 
     expect(t.emitido).toHaveBeenCalledWith(2);
   });
+
+  it.each([
+    ['com sucesso', false],
+    ['recusada', true],
+  ])('avisa o assistente enquanto a compra está no ar e quando termina (%s)', async (_, recusa) => {
+    const resposta = new Subject<FichaVantagemResponse>();
+    const t = await montar({ compra: () => resposta });
+    const comprando = vi.fn();
+    t.comp.comprando.subscribe(comprando);
+
+    await t.clicar(/^Comprar/);
+    expect(comprando).not.toHaveBeenCalled();
+    await t.aceitar();
+    expect(comprando.mock.calls).toEqual([[true]]);
+
+    if (recusa) resposta.error({ status: 400 });
+    else {
+      resposta.next(comprada(1, 'Combate Ofensivo'));
+      resposta.complete();
+    }
+    await t.atualizar();
+
+    expect(comprando.mock.calls).toEqual([[true], [false]]);
+  });
 });
