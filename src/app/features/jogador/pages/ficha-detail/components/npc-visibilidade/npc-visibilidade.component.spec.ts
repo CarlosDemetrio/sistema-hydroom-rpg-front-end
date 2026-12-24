@@ -612,4 +612,34 @@ describe('NpcVisibilidadeComponent', () => {
       expect(screen.getByText(/\(sem ficha neste jogo\)/)).toBeTruthy();
     });
   });
+
+  describe('durante o salvamento', () => {
+    it('trava o global e a escolha de jogadores até a resposta', async () => {
+      const global = new Subject<unknown>();
+      const { component, fixture } = await renderComponent({
+        visibilidadeApiOverride: { atualizarGlobal: vi.fn().mockReturnValue(global) },
+      });
+      const comp = component as unknown as { onToggleGlobal: (v: boolean) => void; salvar: () => void };
+      const travados = () => [
+        fixture.nativeElement.querySelector('#visivel-global').disabled,
+        fixture.nativeElement.querySelector('p-multiselect').classList.contains('p-disabled'),
+      ];
+
+      comp.onToggleGlobal(true);
+      fixture.detectChanges();
+      expect(travados()).toEqual([false, false]);
+
+      comp.salvar();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(travados()).toEqual([true, true]);
+
+      global.next({});
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(travados()).toEqual([false, false]);
+    });
+  });
 });

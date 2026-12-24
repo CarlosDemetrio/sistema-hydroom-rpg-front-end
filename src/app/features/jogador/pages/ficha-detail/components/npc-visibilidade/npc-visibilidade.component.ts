@@ -100,7 +100,7 @@ interface ParticipanteOption {
           inputId="visivel-global"
           [ngModel]="visivelGlobalmenteLocal()"
           (ngModelChange)="onToggleGlobal($event)"
-          [disabled]="estado() !== 'ok'"
+          [disabled]="estado() !== 'ok' || salvando()"
         />
       </label>
 
@@ -119,7 +119,7 @@ interface ParticipanteOption {
             placeholder="Selecionar jogadores..."
             emptyMessage="Nenhum jogador aprovado neste jogo"
             [loading]="estado() === 'carregando'"
-            [disabled]="estado() !== 'ok'"
+            [disabled]="estado() !== 'ok' || salvando()"
             [showClear]="true"
             [fluid]="true"
             appendTo="body"
