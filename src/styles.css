@@ -814,3 +814,101 @@ html.app-dark {
   --p-button-secondary-hover-border-color: var(--p-surface-400);
   --p-button-secondary-hover-color: var(--p-surface-0);
 }
+
+/* ========================================
+   CELULAR PRIMEIRO (até 767px)
+   ======================================== */
+@media (max-width: 767px) {
+  body {
+    overflow-x: hidden;
+  }
+
+  h1 {
+    font-size: 1.75rem;
+  }
+
+  /* Diálogo em tela cheia: cabeçalho e #footer fixos, só o conteúdo rola.
+     !important vence a largura inline que cada tela passa em [style]. */
+  .p-dialog:not(.p-confirmdialog) {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .p-dialog:not(.p-confirmdialog) .p-dialog-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  app-page-header [acoes] .p-button,
+  app-page-header .p-button[acoes] {
+    width: 100%;
+  }
+
+  /* Toque mínimo de 44px */
+  .p-button,
+  .p-inputtext,
+  .p-select,
+  .p-multiselect,
+  .p-tabs .p-tab,
+  .p-paginator button {
+    min-height: 44px;
+  }
+
+  .p-button-icon-only,
+  .p-paginator button {
+    min-width: 44px;
+  }
+
+  /* Abaixo de 16px o iOS amplia a tela ao focar o campo */
+  .p-inputtext,
+  .p-textarea,
+  .p-select-label,
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* ========================================
+   CONTRASTE NO TEMA CLARO (mínimo 4,5:1)
+   O sky-500 e o âmbar do tema escuro somem sobre branco.
+   A primária do PrimeNG é ajustada em app/theme/custom-preset.ts.
+   ======================================== */
+html:not(.app-dark) {
+  --app-primary: #0369a1;
+  --app-primary-hover: #075985;
+  --app-primary-active: #0c4a6e;
+  --app-text-muted: #6b6b73;
+
+  /* Tons usados como texto (.text-red-400 e afins) */
+  --red-400: var(--p-red-600);
+  --orange-400: var(--p-orange-700);
+  --yellow-400: var(--p-yellow-700);
+  --green-400: var(--p-green-700);
+  --blue-400: var(--p-blue-600);
+}
+
+html:not(.app-dark) .badge-atributo,
+html:not(.app-dark) .valor-numerico {
+  color: var(--rpg-amber-800);
+  text-shadow: none;
+}
+
+html:not(.app-dark) .badge-atributo--success {
+  color: #166534;
+}
+
+html:not(.app-dark) .badge-atributo--danger,
+html:not(.app-dark) .valor-numerico--negative {
+  color: #b91c1c;
+}
+
+html.app-dark {
+  --app-text-muted: var(--rpg-surface-200);
+}
