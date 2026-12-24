@@ -5,19 +5,22 @@ import {
   inject,
   input,
   signal,
-  OnInit,
   DestroyRef,
   effect,
+  untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
+import { EMPTY, catchError, expand, forkJoin, map, of, reduce } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { DividerModule } from 'primeng/divider';
 import { InputNumberModule } from 'primeng/inputnumber';
+import { MessageModule } from 'primeng/message';
+import { SkeletonModule } from 'primeng/skeleton';
 import { RadioButtonModule } from 'primeng/radiobutton';
 import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
@@ -47,14 +50,16 @@ interface ItemOption {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
+    RouterLink,
     ButtonModule,
-    CardModule,
     ConfirmDialogModule,
     DialogModule,
     DividerModule,
     InputNumberModule,
+    MessageModule,
     RadioButtonModule,
     SelectModule,
+    SkeletonModule,
     TagModule,
     TooltipModule,
   ],
@@ -62,13 +67,25 @@ interface ItemOption {
   template: `
     <div class="flex flex-column gap-3 p-2">
 
+      @if (erro()) {
+        <p-message severity="error">
+          <div class="flex flex-wrap align-items-center gap-3">
+            <span>Não foi possível carregar os equipamentos iniciais.</span>
+            <p-button label="Tentar novamente" icon="pi pi-refresh" size="small" severity="secondary"
+              [outlined]="true" (onClick)="recarregarEquipamentos()" />
+          </div>
+        </p-message>
+      } @else if (loading()) {
+        <p-skeleton height="6rem" />
+      } @else {
+
       <!-- Seção: Itens Obrigatórios -->
       <div class="flex flex-column gap-2">
-        <div class="flex justify-content-between align-items-center">
+        <div class="flex flex-wrap gap-2 justify-content-between align-items-center">
           <div class="rpg-section-title">Itens Obrigatórios</div>
           <p-button
             icon="pi pi-plus"
-            label="Adicionar Item Obrigatório"
+            label="Item obrigatório"
             size="small"
             [outlined]="true"
             (onClick)="openAddDialog(true)"
@@ -78,8 +95,8 @@ interface ItemOption {
         @if (obrigatorios().length) {
           <div class="flex flex-column gap-2">
             @for (equip of obrigatorios(); track equip.id) {
-              <div class="flex justify-content-between align-items-center p-3 surface-100 border-round">
-                <div class="flex align-items-center gap-2">
+              <div class="flex justify-content-between align-items-center gap-2 p-3 surface-100 border-round">
+                <div class="flex flex-wrap align-items-center gap-2">
                   <div
                     class="border-round flex-shrink-0"
                     [style.background-color]="equip.itemRaridadeCor"
@@ -96,6 +113,7 @@ interface ItemOption {
                   severity="danger"
                   (onClick)="confirmRemove(equip)"
                   pTooltip="Remover"
+                  [ariaLabel]="'Remover ' + equip.itemConfigNome"
                 />
               </div>
             }
@@ -103,7 +121,7 @@ interface ItemOption {
         } @else {
           <div class="text-center p-3 text-color-secondary text-sm surface-50 border-round">
             <i class="pi pi-box mb-1 block"></i>
-            Nenhum item obrigatório configurado
+            Nenhum item obrigatório. Todo personagem desta classe começaria com o que for colocado aqui.
           </div>
         }
       </div>
@@ -112,11 +130,11 @@ interface ItemOption {
 
       <!-- Seção: Grupos de Escolha -->
       <div class="flex flex-column gap-2">
-        <div class="flex justify-content-between align-items-center">
+        <div class="flex flex-wrap gap-2 justify-content-between align-items-center">
           <div class="rpg-section-title">Grupos de Escolha</div>
           <p-button
             icon="pi pi-plus"
-            label="Novo Grupo de Escolha"
+            label="Grupo de escolha"
             size="small"
             [outlined]="true"
             (onClick)="openAddDialog(false, novoNumeroGrupo())"
@@ -126,7 +144,7 @@ interface ItemOption {
         @if (grupos().length === 0) {
           <div class="text-center p-3 text-color-secondary text-sm surface-50 border-round">
             <i class="pi pi-list mb-1 block"></i>
-            Nenhum grupo de escolha configurado
+            Nenhum grupo de escolha. Em um grupo, o jogador escolhe 1 item ao criar o personagem.
           </div>
         }
 
@@ -135,7 +153,7 @@ interface ItemOption {
             class="border-round p-3"
             style="border: 2px solid var(--primary-200, var(--surface-border))"
           >
-            <div class="flex justify-content-between align-items-center mb-2">
+            <div class="flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
               <span class="font-semibold text-primary">
                 Grupo {{ grupo.numero }}
                 <span class="text-color-secondary font-normal text-sm ml-1">
@@ -157,6 +175,7 @@ interface ItemOption {
                   [text]="true"
                   severity="danger"
                   pTooltip="Remover grupo inteiro"
+                  [ariaLabel]="'Remover grupo ' + grupo.numero"
                   (onClick)="confirmRemoveGrupo(grupo.numero)"
                 />
               </div>
@@ -182,6 +201,7 @@ interface ItemOption {
                     severity="danger"
                     (onClick)="confirmRemove(equip)"
                     pTooltip="Remover do grupo"
+                    [ariaLabel]="'Remover ' + equip.itemConfigNome + ' do grupo'"
                   />
                 </div>
               }
@@ -190,6 +210,7 @@ interface ItemOption {
         }
       </div>
 
+      }
     </div>
 
     <!-- Dialog de Adicionar Item -->
@@ -204,9 +225,26 @@ interface ItemOption {
     >
       <div class="flex flex-column gap-4 p-2">
 
+        @if (erroCatalogo()) {
+          <p-message severity="error">
+            <div class="flex flex-wrap align-items-center gap-3">
+              <span>Não foi possível carregar os itens do jogo.</span>
+              <p-button label="Tentar novamente" icon="pi pi-refresh" size="small" severity="secondary"
+                [outlined]="true" (onClick)="recarregarCatalogo()" />
+            </div>
+          </p-message>
+        } @else if (itensCatalogo().length === 0) {
+          <p-message severity="warn">
+            <span>
+              Este jogo ainda não tem itens para entregar à classe.
+              <a routerLink="/mestre/config/itens" class="font-semibold">Cadastrar itens</a>
+            </span>
+          </p-message>
+        }
+
         <!-- Select de item com chip de raridade -->
         <div class="flex flex-column gap-2">
-          <label class="font-semibold">Item <span class="text-red-400">*</span></label>
+          <label class="font-semibold">Item <span class="text-red-500">*</span></label>
           <p-select
             [options]="itensOptions()"
             [(ngModel)]="novoItemId"
@@ -215,6 +253,8 @@ interface ItemOption {
             placeholder="Buscar item..."
             [filter]="true"
             filterBy="label"
+            appendTo="body"
+            emptyMessage="Nenhum item cadastrado"
           >
             <ng-template #item let-opt>
               <div class="flex align-items-center gap-2">
@@ -232,12 +272,13 @@ interface ItemOption {
 
         <!-- Quantidade -->
         <div class="flex flex-column gap-2">
-          <label class="font-semibold">Quantidade <span class="text-red-400">*</span></label>
+          <label class="font-semibold">Quantidade <span class="text-red-500">*</span></label>
           <p-input-number
             [(ngModel)]="novaQuantidade"
             [showButtons]="true"
             [min]="1"
             [max]="99"
+            inputmode="numeric"
           />
         </div>
 
@@ -269,7 +310,7 @@ interface ItemOption {
 
         @if (!novoObrigatorio()) {
           <div class="flex flex-column gap-2">
-            <label class="font-semibold">Grupo <span class="text-red-400">*</span></label>
+            <label class="font-semibold">Grupo <span class="text-red-500">*</span></label>
             <p-input-number
               [(ngModel)]="novoGrupoEscolha"
               [showButtons]="true"
@@ -286,7 +327,7 @@ interface ItemOption {
 
       </div>
 
-      <div class="flex justify-content-end gap-2 mt-4 pt-3 border-top-1 surface-border">
+      <ng-template #footer>
         <p-button
           label="Cancelar"
           severity="secondary"
@@ -300,14 +341,16 @@ interface ItemOption {
           [disabled]="!podeAdicionar()"
           (onClick)="adicionarEquipamento()"
         />
-      </div>
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog />
   `,
 })
-export class ClasseEquipInicialComponent implements OnInit {
+export class ClasseEquipInicialComponent {
   readonly classeId = input.required<number>();
+  /** Jogo da classe: é dele o catálogo de itens */
+  readonly jogoId = input<number | null>(null);
 
   private readonly configApi = inject(ConfigApiService);
   private readonly toastService = inject(ToastService);
@@ -316,6 +359,8 @@ export class ClasseEquipInicialComponent implements OnInit {
 
   protected readonly equipamentos = signal<ClasseEquipamentoInicial[]>([]);
   protected readonly loading = signal(false);
+  protected readonly erro = signal(false);
+  protected readonly erroCatalogo = signal(false);
   protected readonly addDialogVisible = signal(false);
 
   // Listas de apoio
@@ -370,21 +415,32 @@ export class ClasseEquipInicialComponent implements OnInit {
   });
 
   constructor() {
-    // Recarrega quando classeId muda
     effect(() => {
       const id = this.classeId();
       if (id) {
-        this.loadEquipamentos(id);
+        untracked(() => this.loadEquipamentos(id));
+      }
+    });
+    effect(() => {
+      const jogoId = this.jogoId();
+      if (jogoId) {
+        untracked(() => this.loadCatalogo(jogoId));
       }
     });
   }
 
-  ngOnInit(): void {
-    this.loadCatalogo();
+  protected recarregarEquipamentos(): void {
+    this.loadEquipamentos(this.classeId());
+  }
+
+  protected recarregarCatalogo(): void {
+    const jogoId = this.jogoId();
+    if (jogoId) this.loadCatalogo(jogoId);
   }
 
   private loadEquipamentos(classeId: number): void {
     this.loading.set(true);
+    this.erro.set(false);
     this.configApi.listClasseEquipamentosIniciais(classeId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -392,19 +448,27 @@ export class ClasseEquipInicialComponent implements OnInit {
           this.equipamentos.set(data);
           this.loading.set(false);
         },
-        error: () => this.loading.set(false),
+        error: () => {
+          this.erro.set(true);
+          this.loading.set(false);
+        },
       });
   }
 
-  private loadCatalogo(): void {
-    // Carrega todos itens para o select — usa jogoId via relação de classe
-    // Nota: a lista de itens não tem jogoId direto aqui; a classe já tem
-    // Para MVP: carregamos via o configApi com page grande
-    // O jogoId deve vir de um contexto externo; para simplificar,
-    // os itens são carregados quando o componente recebe equipamentos
-    // e extrai o jogoId deles, ou fazemos lazy-load quando necessário.
-    // Implementação prática: o componente pai passa o jogoId se disponível.
-    // Para esta versão, o catálogo é carregado na primeira vez via endpoint público.
+  /** O endpoint é paginado: o select precisa de todos os itens */
+  private loadCatalogo(jogoId: number): void {
+    const pagina = (n: number) => this.configApi.listItens(jogoId, n, 200);
+    this.erroCatalogo.set(false);
+    pagina(0)
+      .pipe(
+        expand((r, i) => (i + 1 < r.totalPages ? pagina(i + 1) : EMPTY)),
+        reduce((todos, r) => todos.concat(r.content), [] as ItemConfigResumo[]),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (itens) => this.itensCatalogo.set(itens),
+        error: () => this.erroCatalogo.set(true),
+      });
   }
 
   protected openAddDialog(obrigatorio: boolean, grupo: number | null = null): void {
@@ -413,33 +477,7 @@ export class ClasseEquipInicialComponent implements OnInit {
     this.novoObrigatorio.set(obrigatorio);
     this.novoGrupoEscolha.set(grupo);
 
-    // Carrega catálogo se vazio
-    if (this.itensCatalogo().length === 0) {
-      this.carregarCatalogoPorClasseId();
-    }
-
     this.addDialogVisible.set(true);
-  }
-
-  private carregarCatalogoPorClasseId(): void {
-    // O classeId está disponível, mas precisamos do jogoId para listar itens.
-    // Buscamos os equipamentos já existentes para inferir o jogoId.
-    // Se não há equipamentos, precisamos de outra abordagem.
-    // Por ora, tentamos carregar via getClasse para obter jogoId.
-    // Esta é uma limitação do design atual — o jogoId deveria ser um input separado.
-    // Implementação: o componente-pai ClassesConfigComponent passará o jogoId.
-  }
-
-  /**
-   * Carrega o catálogo de itens dado um jogoId.
-   * Chamado pelo componente pai quando o jogoId está disponível.
-   */
-  carregarItensParaJogo(jogoId: number): void {
-    this.configApi.listItens(jogoId, 0, 200)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (page) => this.itensCatalogo.set(page.content),
-      });
   }
 
   protected closeAddDialog(): void {
@@ -481,7 +519,7 @@ export class ClasseEquipInicialComponent implements OnInit {
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Sim, remover',
       rejectLabel: 'Cancelar',
-      acceptButtonStyleClass: 'p-button-danger',
+      acceptButtonProps: { severity: 'danger' },
       accept: () => {
         this.configApi.removeClasseEquipamentoInicial(classeId, equip.id)
           .pipe(takeUntilDestroyed(this.destroyRef))
@@ -506,23 +544,24 @@ export class ClasseEquipInicialComponent implements OnInit {
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Sim, remover grupo',
       rejectLabel: 'Cancelar',
-      acceptButtonStyleClass: 'p-button-danger',
+      acceptButtonProps: { severity: 'danger' },
       accept: () => {
-        const idsGrupo = grupo.itens.map((e) => e.id);
-        let removed = 0;
-        for (const id of idsGrupo) {
-          this.configApi.removeClasseEquipamentoInicial(classeId, id)
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-              next: () => {
-                removed++;
-                if (removed === idsGrupo.length) {
-                  this.equipamentos.set(this.equipamentos().filter((e) => !idsGrupo.includes(e.id)));
-                  this.toastService.success(`Grupo ${numeroGrupo} removido`, 'Sucesso');
-                }
-              },
-            });
-        }
+        // Uma recusa não pode esconder as remoções que deram certo: recarrega sempre
+        forkJoin(
+          grupo.itens.map((e) =>
+            this.configApi.removeClasseEquipamentoInicial(classeId, e.id).pipe(
+              map(() => true),
+              catchError(() => of(false)),
+            ),
+          ),
+        )
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe((resultados) => {
+            if (resultados.every(Boolean)) {
+              this.toastService.success(`Grupo ${numeroGrupo} removido`, 'Sucesso');
+            }
+            this.loadEquipamentos(classeId);
+          });
       },
     });
   }
