@@ -281,3 +281,46 @@ export function aplicarDistribuicao(
 
   return { ...base, atributos, aptidoes, bonus, vida, essencia };
 }
+
+const somar = (valores: number[]) => valores.reduce((a, b) => a + b, 0);
+
+/**
+ * Saldo do servidor menos o que mudou na tela; pode ser negativo.
+ * Com semLimites (NPC) não há saldo: null.
+ */
+export function saldoDePontos(
+  saldoServidor: number,
+  valoresNoServidor: number[],
+  valoresNaTela: number[],
+  semLimites = false,
+): number | null {
+  if (semLimites) return null;
+  return saldoServidor - (somar(valoresNaTela) - somar(valoresNoServidor));
+}
+
+/** adicionados são os pontos ainda não salvos em base ou nivel. */
+export function cabeNoTeto(
+  valores: { base: number; nivel: number; adicionados: number },
+  limitador: number | null | undefined,
+  semLimites = false,
+): boolean {
+  if (semLimites || limitador == null) return true;
+  return valores.base + valores.nivel + valores.adicionados <= limitador;
+}
+
+/**
+ * Como no back: o custo do próximo nível menos o custoPago da ficha, que é 0 em
+ * vantagem dada de graça. nivelAtual 0 é quem ainda não a tem.
+ * Não olha o nível máximo; null se a fórmula falhar.
+ */
+export function custoProximoNivel(p: {
+  formula: string | null | undefined;
+  custoBase: number | null | undefined;
+  nivelAtual: number;
+  custoPago: number;
+  modo: ModoCusto;
+}): number | null {
+  const proximo = custoVantagem({ ...p, nivel: p.nivelAtual + 1 });
+  if (proximo === null) return null;
+  return p.nivelAtual > 0 ? proximo - p.custoPago : proximo;
+}

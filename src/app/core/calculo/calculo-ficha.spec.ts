@@ -1,8 +1,11 @@
 import {
   aplicarDistribuicao,
   arred2,
+  cabeNoTeto,
+  custoProximoNivel,
   custoVantagem,
   RegrasCalculo,
+  saldoDePontos,
   SnapshotFicha,
   valorDaFormula,
 } from './calculo-ficha';
@@ -88,6 +91,65 @@ describe('custoVantagem', () => {
       expect(custoVantagem({ formula, custoBase: 0, nivel: 1, modo: 'TOTAL' })).toBeNull();
       expect(custoVantagem({ formula, custoBase: 0, nivel: 2, modo: 'POR_NIVEL' })).toBeNull();
     }
+  });
+});
+
+describe('saldoDePontos', () => {
+  it('desconta só a diferença entre a tela e o servidor', () => {
+    expect(saldoDePontos(5, [3, 2], [4, 4])).toBe(2);
+  });
+
+  it('diminuir devolve ponto', () => {
+    expect(saldoDePontos(0, [3, 2], [1, 2])).toBe(2);
+  });
+
+  it('não esconde saldo negativo', () => {
+    expect(saldoDePontos(-3, [5], [4])).toBe(-2);
+    expect(saldoDePontos(1, [0], [4])).toBe(-3);
+  });
+
+  it('sem limites não há saldo', () => {
+    expect(saldoDePontos(0, [0], [9], true)).toBeNull();
+  });
+});
+
+describe('cabeNoTeto', () => {
+  const valores = { base: 6, nivel: 3, adicionados: 1 };
+
+  it('a soma dos três pode chegar ao teto, não passar', () => {
+    expect(cabeNoTeto(valores, 10)).toBe(true);
+    expect(cabeNoTeto(valores, 9)).toBe(false);
+  });
+
+  it('sem limitador ou sem limites, cabe', () => {
+    expect(cabeNoTeto(valores, null)).toBe(true);
+    expect(cabeNoTeto(valores, 1, true)).toBe(true);
+  });
+});
+
+describe('custoProximoNivel', () => {
+  const vantagem = { formula: 'nivel*3', custoBase: 0, modo: 'TOTAL' as const };
+
+  it('cobra o custo do próximo nível menos o que a ficha já pagou', () => {
+    expect(custoProximoNivel({ ...vantagem, nivelAtual: 1, custoPago: 3 })).toBe(3);
+  });
+
+  it('vantagem dada de graça cobra o custo inteiro do próximo nível', () => {
+    expect(custoProximoNivel({ ...vantagem, nivelAtual: 1, custoPago: 0 })).toBe(6);
+  });
+
+  it('sem a vantagem, é o custo do nível 1', () => {
+    expect(custoProximoNivel({ ...vantagem, nivelAtual: 0, custoPago: 0 })).toBe(3);
+  });
+
+  it('no modo POR_NIVEL parte da soma dos níveis', () => {
+    expect(
+      custoProximoNivel({ ...vantagem, modo: 'POR_NIVEL', nivelAtual: 2, custoPago: 9 }),
+    ).toBe(9);
+  });
+
+  it('devolve null quando a fórmula falha', () => {
+    expect(custoProximoNivel({ ...vantagem, formula: 'XYZ', nivelAtual: 1, custoPago: 0 })).toBeNull();
   });
 });
 
