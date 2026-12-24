@@ -8,6 +8,8 @@ import {
   contentChild,
   linkedSignal,
   effect,
+  afterRenderEffect,
+  ElementRef,
   untracked,
   TemplateRef,
   InputSignal,
@@ -29,6 +31,8 @@ import { MessageService } from 'primeng/api';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { ConfigLoadState } from './config-load-state.service';
+import { AjudaComponent } from '../../ajuda/ajuda.component';
+import { AjudaChave, AjudaValores } from '../../ajuda/ajuda.textos';
 
 /**
  * Título do toast de erro que as telas usam quando o servidor recusa a nova
@@ -101,6 +105,7 @@ export interface ConfigTableColumn {
   selector: 'app-base-config-table',
   standalone: true,
   imports: [
+    AjudaComponent,
     FormsModule,
     ButtonModule,
     IconFieldModule,
@@ -161,6 +166,10 @@ export interface ConfigTableColumn {
         font-weight: 600;
         text-align: left;
         color: var(--app-text-secondary);
+        /* "Descrição" não parte ao meio; rótulo longo quebra entre palavras */
+        flex-shrink: 0;
+        max-width: 50%;
+        overflow-wrap: normal;
       }
 
       /* Arrastar linha não funciona com o toque */
@@ -179,10 +188,15 @@ export interface ConfigTableColumn {
     >
       <!-- Título -->
       <div class="flex flex-column gap-1">
-        <h2 class="text-2xl font-bold m-0">
-          <i class="pi pi-cog text-primary mr-2"></i>
-          {{ titulo() }}
-        </h2>
+        <div class="flex align-items-center gap-1">
+          <h2 class="text-2xl font-bold m-0">
+            <i class="pi pi-cog text-primary mr-2"></i>
+            {{ titulo() }}
+          </h2>
+          @if (ajuda(); as chave) {
+            <app-ajuda [chave]="chave" [valores]="ajudaValores()" />
+          }
+        </div>
         @if (subtitulo()) {
           <p class="text-color-secondary text-sm m-0">{{ subtitulo() }}</p>
         }
@@ -211,6 +225,13 @@ export interface ConfigTableColumn {
         />
       </div>
     </div>
+
+    <!-- No computador o aviso está na alça de arraste, que o celular não tem -->
+    @if (canReorder() && searchTerm()) {
+      <p class="aviso-reordenar md:hidden text-color-secondary text-sm mt-0 mb-2" role="status">
+        Limpe a busca para reordenar
+      </p>
+    }
 
     <!-- ================================================================
          SKELETON — exibido enquanto loading = true
@@ -435,6 +456,10 @@ export class BaseConfigTableComponent {
   /** Subtítulo/descrição opcional exibido abaixo do título */
   subtitulo: InputSignal<string> = input<string>('');
 
+  /** Chave do "?" ao lado do título */
+  ajuda: InputSignal<AjudaChave | null> = input<AjudaChave | null>(null);
+  ajudaValores: InputSignal<AjudaValores> = input<AjudaValores>({});
+
   /** Label do botão "+ Novo" (padrão = titulo sem "s" final) */
   labelNovo: InputSignal<string> = input<string>('Novo');
 
@@ -515,6 +540,8 @@ export class BaseConfigTableComponent {
   protected primeiraLinha = signal(0);
   protected idNovo = signal<number | null>(null);
   private idsVistos = new Set<number>();
+  private idRolado: number | null = null;
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {
     inject(MessageService, { optional: true })
@@ -529,6 +556,20 @@ export class BaseConfigTableComponent {
     effect(() => {
       const itens = this.items();
       untracked(() => this.irAoItemCriado(itens));
+    });
+
+    // Só depois do desenho a linha existe: a página pode ter acabado de trocar
+    afterRenderEffect(() => {
+      const id = this.idNovo();
+      this.linhas();
+      this.primeiraLinha();
+      if (this.carregando() || id === null || id === this.idRolado) return;
+
+      const linha = this.host.nativeElement.querySelector<HTMLElement>('.linha-nova');
+      if (!linha) return;
+      this.idRolado = id;
+      const semMovimento = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      linha.scrollIntoView?.({ block: 'center', behavior: semMovimento ? 'auto' : 'smooth' });
     });
   }
 

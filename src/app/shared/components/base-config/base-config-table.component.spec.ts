@@ -12,15 +12,9 @@
  */
 
 import { render } from '@testing-library/angular';
-import {
-  Component,
-  NO_ERRORS_SCHEMA,
-  TemplateRef,
-  ViewChild,
-  signal,
-  ɵSIGNAL as SIGNAL_SYM,
-} from '@angular/core';
+import { Component, NO_ERRORS_SCHEMA, TemplateRef, ViewChild, signal, ɵSIGNAL as SIGNAL_SYM, Input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { MessageService } from 'primeng/api';
 import { vi } from 'vitest';
 
@@ -29,6 +23,14 @@ import {
   ConfigTableColumn,
 } from './base-config-table.component';
 import { ConfigLoadState } from './config-load-state.service';
+import { AjudaComponent } from '../../ajuda/ajuda.component';
+
+// Em JIT o input() do filho não recebe binding: o stub confere o que o pai passa
+@Component({ selector: 'app-ajuda', standalone: true, template: '' })
+class AjudaStub {
+  @Input() chave = '';
+  @Input() valores: Record<string, unknown> = {};
+}
 
 // ============================================================
 // Dados de teste
@@ -647,5 +649,142 @@ describe('BaseConfigTableComponent — correções', () => {
 
     expect(tabela().rows).toBe(5);
     expect(tabela().first).toBe(10);
+  });
+});
+
+describe('BaseConfigTableComponent — ajuda', () => {
+  async function montar(ajuda: string | null) {
+    const { fixture } = await render(BaseConfigTableComponent, {
+      detectChangesOnRender: false,
+      providers: [MessageService],
+      schemas: [NO_ERRORS_SCHEMA],
+      configureTestBed: (tb) =>
+        tb.overrideComponent(BaseConfigTableComponent, {
+          remove: { imports: [AjudaComponent] },
+          add: { imports: [AjudaStub] },
+        }),
+    });
+    const comp = fixture.componentInstance;
+    setSignalInput(comp, 'titulo', 'Atributos');
+    setSignalInput(comp, 'items', []);
+    setSignalInput(comp, 'columns', colunasPadrao);
+    setSignalInput(comp, 'ajuda', ajuda);
+    setSignalInput(comp, 'ajudaValores', { atributo: 'Vigor' });
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('sem chave, não há "?"', async () => {
+    const fixture = await montar(null);
+
+    expect(fixture.debugElement.query(By.directive(AjudaStub))).toBeNull();
+  });
+
+  it('com chave, o "?" fica ao lado do h2 e recebe os valores', async () => {
+    const fixture = await montar('config.atributo.formulaImpeto');
+
+    const stub = fixture.debugElement.query(By.directive(AjudaStub));
+    expect(stub.componentInstance.chave).toBe('config.atributo.formulaImpeto');
+    expect(stub.componentInstance.valores).toEqual({ atributo: 'Vigor' });
+    expect(stub.nativeElement.previousElementSibling.tagName).toBe('H2');
+  });
+});
+
+describe('BaseConfigTableComponent — ajustes do QA no celular', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const muitos = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, nome: `Item ${i + 1}` }));
+
+  async function criarItem(menosMovimento: boolean) {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: menosMovimento && query === '(prefers-reduced-motion: reduce)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    }));
+    const rolar = vi.fn(function (this: HTMLElement) {
+      return this;
+    });
+    Element.prototype.scrollIntoView = rolar as never;
+    const tela = await renderTabela({ items: muitos });
+
+    setSignalInput(tela.comp, 'items', [...muitos, { id: 13, nome: 'Novíssimo' }]);
+    tela.fixture.detectChanges();
+    await tela.fixture.whenStable();
+    return { ...tela, rolar };
+  }
+
+  it.each([
+    [false, 'smooth'],
+    [true, 'auto'],
+  ])('R1: rola até a linha criada (menos movimento=%s: %s)', async (menosMovimento, behavior) => {
+    const { rolar, fixture } = await criarItem(menosMovimento);
+
+    expect(rolar).toHaveBeenCalledTimes(1);
+    expect(rolar).toHaveBeenCalledWith({ block: 'center', behavior });
+    expect((rolar.mock.contexts[0] as HTMLElement).textContent).toContain('Novíssimo');
+    fixture.detectChanges();
+    expect(rolar).toHaveBeenCalledTimes(1);
+  });
+
+  it('R1: se a lista recarrega com esqueleto, rola quando a linha aparece', async () => {
+    const rolar = vi.fn();
+    Element.prototype.scrollIntoView = rolar;
+    const { fixture, comp } = await renderTabela({ items: muitos });
+
+    setSignalInput(comp, 'loading', true);
+    setSignalInput(comp, 'items', [...muitos, { id: 13, nome: 'Novíssimo' }]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(rolar).not.toHaveBeenCalled();
+
+    setSignalInput(comp, 'loading', false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(rolar).toHaveBeenCalledTimes(1);
+  });
+
+  it('R1: não rola na primeira carga nem ao editar', async () => {
+    const rolar = vi.fn();
+    Element.prototype.scrollIntoView = rolar;
+    const { fixture, comp } = await renderTabela({ items: muitos });
+
+    setSignalInput(comp, 'items', muitos.map((m) => ({ ...m, nome: `${m.nome} editado` })));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(rolar).not.toHaveBeenCalled();
+  });
+
+  it('R2: o rótulo do cartão não encolhe nem quebra no meio da palavra', () => {
+    const css = (BaseConfigTableComponent as any).ɵcmp.styles.join('\n') as string;
+    const rotulo = css.match(/td\[data-label\][^{]*::?before\s*\{([^}]*)\}/)![1];
+
+    expect(rotulo).toMatch(/flex-shrink:\s*0/);
+    expect(rotulo).toMatch(/max-width:\s*50%/);
+    expect(rotulo).toMatch(/overflow-wrap:\s*normal/);
+  });
+
+  it('com busca ativa, explica no celular por que não dá para reordenar', async () => {
+    const { fixture, comp } = await renderTabela({ canReorder: true });
+    expect(fixture.nativeElement.querySelector('.aviso-reordenar')).toBeNull();
+
+    (comp as any).searchTerm.set('for');
+    fixture.detectChanges();
+
+    const aviso = fixture.nativeElement.querySelector('.aviso-reordenar') as HTMLElement;
+    expect(aviso.textContent).toContain('Limpe a busca para reordenar');
+    expect(aviso.classList).toContain('md:hidden');
+  });
+
+  it('sem reordenação, a busca não mostra aviso', async () => {
+    const { fixture, comp } = await renderTabela({ canReorder: false });
+
+    (comp as any).searchTerm.set('for');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.aviso-reordenar')).toBeNull();
   });
 });
