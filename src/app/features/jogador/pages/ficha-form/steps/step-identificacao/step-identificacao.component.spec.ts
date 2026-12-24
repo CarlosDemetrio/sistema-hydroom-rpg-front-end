@@ -31,6 +31,7 @@ registrarInputs(StepIdentificacaoComponent, [
   'erroCarga',
   'npcTravado',
   'nivelFicha',
+  'mostrarErros',
 ]);
 registrarOutputs(StepIdentificacaoComponent, ['formChanged', 'racaSelecionada', 'recarregar']);
 
@@ -315,6 +316,42 @@ class PaiComponent {
     return ids?.length ? classes.filter((c) => ids.some((p) => p.classeId === c.id)) : classes;
   });
 }
+
+describe('StepIdentificacaoComponent: erros ao tentar avançar', () => {
+  const erros = (el: HTMLElement) =>
+    [...el.querySelectorAll('[data-erro]')].map((e) => e.textContent?.trim());
+
+  it('sem tentativa de avançar não acusa campo vazio', async () => {
+    const { fixture } = await montar();
+
+    expect(erros(fixture.nativeElement)).toEqual([]);
+  });
+
+  it('com mostrarErros, escreve o que falta embaixo de cada campo e some ao preencher', async () => {
+    const r = await montar({ generos: [], indoles: [], presencas: [] });
+    await r.atualizar({ mostrarErros: true });
+
+    expect(erros(r.fixture.nativeElement)).toEqual([
+      'Escreva o nome do personagem.',
+      'Escolha a raça.',
+      'Escolha a classe.',
+      'Escolha o gênero.',
+      'Escolha a índole.',
+      'Escolha a presença.',
+    ]);
+
+    r.comp.onNomeChange('Aria');
+    r.comp.onRacaChange(1);
+    r.fixture.detectChanges();
+
+    expect(erros(r.fixture.nativeElement)).toEqual([
+      'Escolha a classe.',
+      'Escolha o gênero.',
+      'Escolha a índole.',
+      'Escolha a presença.',
+    ]);
+  });
+});
 
 describe('StepIdentificacaoComponent ligado ao assistente', () => {
   it('preenche o NPC, troca a classe junto com a raça e para de emitir', async () => {

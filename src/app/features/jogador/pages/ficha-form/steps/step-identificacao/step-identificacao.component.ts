@@ -162,6 +162,11 @@ const juntar = (nomes: string[]) =>
             [ngModel]="nomeLocal()"
             (ngModelChange)="onNomeChange($event)"
           />
+          @if (mostrarErros() && !nomeLocal().trim()) {
+            <p-message severity="error" variant="simple" size="small" data-erro>
+              Escreva o nome do personagem.
+            </p-message>
+          }
           @if (nomeLocal().trim().length === 1) {
             <p-message severity="error" variant="simple" size="small">
               O nome precisa de pelo menos 2 letras.
@@ -185,6 +190,9 @@ const juntar = (nomes: string[]) =>
             [ngModel]="racaIdLocal()"
             (ngModelChange)="onRacaChange($event)"
           />
+          @if (mostrarErros() && racaIdLocal() === null) {
+            <p-message severity="error" variant="simple" size="small" data-erro>Escolha a raça.</p-message>
+          }
           @if (excluidos().has('raca')) {
             <p-message severity="warn" variant="simple" size="small">{{ avisos.raca }}</p-message>
           }
@@ -208,6 +216,9 @@ const juntar = (nomes: string[]) =>
             [ngModel]="classeIdLocal()"
             (ngModelChange)="onClasseChange($event)"
           />
+          @if (mostrarErros() && classeIdLocal() === null) {
+            <p-message severity="error" variant="simple" size="small" data-erro>Escolha a classe.</p-message>
+          }
           @if (avisoTroca(); as aviso) {
             <p-message severity="warn" variant="simple" size="small">{{ aviso }}</p-message>
           }
@@ -241,6 +252,9 @@ const juntar = (nomes: string[]) =>
             [ngModel]="generoIdLocal()"
             (ngModelChange)="onGeneroChange($event)"
           />
+          @if (mostrarErros() && generoIdLocal() === null) {
+            <p-message severity="error" variant="simple" size="small" data-erro>Escolha o gênero.</p-message>
+          }
           @if (excluidos().has('genero')) {
             <p-message severity="warn" variant="simple" size="small">{{ avisos.genero }}</p-message>
           }
@@ -262,6 +276,9 @@ const juntar = (nomes: string[]) =>
             [ngModel]="indoleIdLocal()"
             (ngModelChange)="onIndoleChange($event)"
           />
+          @if (mostrarErros() && indoleIdLocal() === null) {
+            <p-message severity="error" variant="simple" size="small" data-erro>Escolha a índole.</p-message>
+          }
           @if (excluidos().has('indole')) {
             <p-message severity="warn" variant="simple" size="small">{{ avisos.indole }}</p-message>
           }
@@ -283,6 +300,9 @@ const juntar = (nomes: string[]) =>
             [ngModel]="presencaIdLocal()"
             (ngModelChange)="onPresencaChange($event)"
           />
+          @if (mostrarErros() && presencaIdLocal() === null) {
+            <p-message severity="error" variant="simple" size="small" data-erro>Escolha a presença.</p-message>
+          }
           @if (excluidos().has('presenca')) {
             <p-message severity="warn" variant="simple" size="small">{{ avisos.presenca }}</p-message>
           }
@@ -332,6 +352,8 @@ export class StepIdentificacaoComponent {
   erroCarga = input(false);
   npcTravado = input(false);
   nivelFicha = input(1);
+  /** O assistente liga quando a pessoa tenta avançar com campo faltando */
+  mostrarErros = input(false);
 
   formChanged = output<FormPasso1>();
   racaSelecionada = output<number | null>();
