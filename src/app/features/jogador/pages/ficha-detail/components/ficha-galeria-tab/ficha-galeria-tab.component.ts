@@ -20,6 +20,7 @@ import { MessageModule } from 'primeng/message';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { FichaImagem, TipoImagem } from '@core/models/ficha-imagem.model';
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ToastService } from '@services/toast.service';
 import { BarraAcoesComponent, AcaoBarra } from '@shared/components/barra-acoes/barra-acoes.component';
@@ -29,7 +30,12 @@ import { ImagemCardComponent } from '../imagem-card/imagem-card.component';
 import { PREPARAR_IMAGEM } from './preparar-imagem';
 
 const LIMITE = 20;
-const TAMANHO_MAXIMO = 10 * 1024 * 1024;
+/** Antes da redução só se recusa o que é grande demais para abrir no celular. */
+const MAXIMO_NA_ESCOLHA_MB = 40;
+/** O servidor aceita até este tamanho: confere depois da redução. */
+const MAXIMO_NO_ENVIO_MB = 10;
+const passaDe = (arquivo: File, mb: number) => arquivo.size > mb * 1024 * 1024;
+const avisoDeTamanho = (mb: number) => `A imagem passa de ${mb} MB. Escolha outra.`;
 const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra.`;
 
 /** O que dizer no diálogo: a mensagem do servidor, quando ele manda uma. */
@@ -379,8 +385,8 @@ export class FichaGaleriaTabComponent implements OnInit {
     if (!arquivo) return;
     this.soltarPrevia();
     this.falhaEnvio.set('');
-    const grande = arquivo.size > TAMANHO_MAXIMO;
-    this.avisoArquivo.set(grande ? 'A imagem passa de 10 MB. Escolha outra.' : '');
+    const grande = passaDe(arquivo, MAXIMO_NA_ESCOLHA_MB);
+    this.avisoArquivo.set(grande ? avisoDeTamanho(MAXIMO_NA_ESCOLHA_MB) : '');
     this.arquivoSelecionado.set(grande ? null : arquivo);
     if (!grande) this.previa.set(URL.createObjectURL(arquivo));
   }
@@ -395,13 +401,23 @@ export class FichaGaleriaTabComponent implements OnInit {
     const abertura = this.abertura;
     this.uploading.set(true);
     this.falhaEnvio.set('');
-    // O que foi escolhido vale como estava no toque, mesmo que o diálogo feche durante o preparo
     const fichaId = this.fichaId();
     const tipoImagem = this.novoTipo();
     const titulo = this.novoTitulo().trim() || undefined;
     const pronta = await this.preparar(arquivo).catch(() => ({ arquivo }));
+    // Cancelou durante o preparo: nada saiu ainda, e nada sai
+    if (abertura !== this.abertura) return;
+    if (passaDe(pronta.arquivo, MAXIMO_NO_ENVIO_MB)) {
+      this.uploading.set(false);
+      this.soltarPrevia();
+      this.arquivoSelecionado.set(null);
+      this.avisoArquivo.set(avisoDeTamanho(MAXIMO_NO_ENVIO_MB));
+      return;
+    }
     this.fichaBusinessService
       .adicionarImagem(fichaId, { ...pronta, tipoImagem, titulo })
+      // Sem o aviso global: o diálogo mostra o erro (401 e conta pendente continuam tratados)
+      .pipe(emSilencio())
       .subscribe({
         next: (nova) => {
           this.imagens.update((lista) => [
@@ -414,7 +430,11 @@ export class FichaGaleriaTabComponent implements OnInit {
           if (abertura === this.abertura) this.fecharAdicionar();
         },
         error: (erro: HttpErrorResponse) => {
-          if (abertura !== this.abertura) return;
+          if (abertura !== this.abertura) {
+            // Diálogo fechado: não há onde mostrar. No 401 o interceptor já avisou
+            if (erro.status !== 401) this.toastService.error(mensagemDeEnvio(erro));
+            return;
+          }
           this.uploading.set(false);
           this.falhaEnvio.set(mensagemDeEnvio(erro));
         },

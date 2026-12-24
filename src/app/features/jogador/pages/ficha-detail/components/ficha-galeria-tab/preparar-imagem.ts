@@ -1,7 +1,8 @@
 import { InjectionToken } from '@angular/core';
 
 const LADO_MAXIMO = 1600;
-const LADO_DA_MINIATURA = 320;
+/** No lado menor: o cartão recorta em quadrado. */
+const LADO_DA_MINIATURA = 480;
 const QUALIDADE = 0.85;
 
 export interface ImagemPreparada {
@@ -61,7 +62,7 @@ const navegador: Desenhista = {
 };
 
 /**
- * Reduz a foto a 1600 px e faz a miniatura de 320 px antes do envio. GIF vai como está, para não
+ * Reduz a foto a 1600 px e faz a miniatura de 480 px no lado menor antes do envio. GIF vai como está, para não
  * perder a animação. O que não der para reduzir segue como o original.
  */
 export async function prepararImagem(
@@ -78,8 +79,7 @@ export async function prepararImagem(
   // JPEG continua JPEG; o resto pode ter transparência (o Safari devolve PNG no lugar de WebP)
   const tipo = arquivo.type === 'image/jpeg' ? 'image/jpeg' : 'image/webp';
 
-  const reduzir = async (lado: number): Promise<File | null> => {
-    const escala = Math.min(1, lado / maior);
+  const reduzir = async (escala: number): Promise<File | null> => {
     const blob = await desenhista
       .desenhar(
         aberta.fonte,
@@ -96,8 +96,12 @@ export async function prepararImagem(
 
   try {
     const reduzida =
-      arquivo.type !== 'image/gif' && maior > LADO_MAXIMO ? await reduzir(LADO_MAXIMO) : null;
-    const miniatura = await reduzir(LADO_DA_MINIATURA);
+      arquivo.type !== 'image/gif' && maior > LADO_MAXIMO
+        ? await reduzir(LADO_MAXIMO / maior)
+        : null;
+    const menor = Math.min(aberta.largura, aberta.altura);
+    // Nunca aumenta; o teto no lado maior segura as imagens muito compridas
+    const miniatura = await reduzir(Math.min(1, LADO_DA_MINIATURA / menor, LADO_MAXIMO / maior));
     return { arquivo: reduzida ?? arquivo, ...(miniatura && { miniatura }) };
   } finally {
     aberta.fechar();

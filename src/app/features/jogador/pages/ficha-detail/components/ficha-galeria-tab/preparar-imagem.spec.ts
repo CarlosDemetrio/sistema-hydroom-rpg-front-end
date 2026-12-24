@@ -19,12 +19,12 @@ const medidas = (d: ReturnType<typeof desenhista>['d']) =>
   d.desenhar.mock.calls.map(([, l, a, tipo]) => `${l}x${a} ${tipo}`);
 
 describe('prepararImagem', () => {
-  it('foto em pé (medidas já com a orientação do celular) reduz a 1600 e 320 no lado maior', async () => {
+  it('foto em pé reduz a 1600 no lado maior; a miniatura tem 480 no lado menor', async () => {
     const { d, fechar } = desenhista(3000, 4000);
 
     const pronta = await prepararImagem(foto(), d);
 
-    expect(medidas(d)).toEqual(['1200x1600 image/jpeg', '240x320 image/jpeg']);
+    expect(medidas(d)).toEqual(['1200x1600 image/jpeg', '480x640 image/jpeg']);
     expect(pronta.arquivo.name).toBe('foto.jpg');
     expect(pronta.arquivo.type).toBe('image/jpeg');
     expect(pronta.miniatura!.type).toBe('image/jpeg');
@@ -38,7 +38,7 @@ describe('prepararImagem', () => {
     const pronta = await prepararImagem(original, d);
 
     expect(pronta.arquivo).toBe(original);
-    expect(medidas(d)).toEqual(['320x180 image/jpeg']);
+    expect(medidas(d)).toEqual(['853x480 image/jpeg']);
   });
 
   it('PNG mantém a transparência: sai em WebP, com o nome trocado', async () => {
@@ -46,7 +46,7 @@ describe('prepararImagem', () => {
 
     const pronta = await prepararImagem(foto('image/png', 'mapa.png'), d);
 
-    expect(medidas(d)).toEqual(['1600x800 image/webp', '320x160 image/webp']);
+    expect(medidas(d)).toEqual(['1600x800 image/webp', '960x480 image/webp']);
     expect(pronta.arquivo.name).toBe('mapa.webp');
   });
 
@@ -58,7 +58,23 @@ describe('prepararImagem', () => {
 
     expect(pronta.arquivo).toBe(original);
     expect(pronta.miniatura!.type).toBe('image/webp');
-    expect(medidas(d)).toEqual(['320x320 image/webp']);
+    expect(medidas(d)).toEqual(['480x480 image/webp']);
+  });
+
+  it('a miniatura não aumenta imagem pequena', async () => {
+    const { d } = desenhista(600, 200);
+
+    await prepararImagem(foto(), d);
+
+    expect(medidas(d)).toEqual(['600x200 image/jpeg']);
+  });
+
+  it('em imagem muito comprida a miniatura não passa de 1600', async () => {
+    const { d } = desenhista(10000, 1000);
+
+    await prepararImagem(foto(), d);
+
+    expect(medidas(d)).toEqual(['1600x160 image/jpeg', '1600x160 image/jpeg']);
   });
 
   it('sem conseguir abrir ou desenhar, envia o original', async () => {
