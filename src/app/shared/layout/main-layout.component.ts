@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, NavigationSkipped, Router, RouterOutlet } from '@angular/router';
 import { DrawerModule } from 'primeng/drawer';
+import { ButtonProps } from 'primeng/types/button';
 import { filter } from 'rxjs';
 import { HeaderComponent } from '@shared/layout/header.component';
 import { SidebarComponent } from '@shared/layout/sidebar.component';
@@ -24,6 +25,7 @@ import { SidebarComponent } from '@shared/layout/sidebar.component';
         (visibleChange)="menuAberto.set($event)"
         position="left"
         [style]="{ width: '18rem', maxWidth: '85vw' }"
+        [closeButtonProps]="botaoFechar"
         header="Menu"
         styleClass="lg:hidden"
       >
@@ -46,6 +48,9 @@ import { SidebarComponent } from '@shared/layout/sidebar.component';
   `
 })
 export class MainLayoutComponent {
+  protected readonly botaoFechar: ButtonProps = {
+    text: true, rounded: true, ariaLabel: 'Fechar menu', style: { minWidth: '44px', minHeight: '44px' },
+  };
   protected readonly menuAberto = signal(false);
   protected readonly menuUsado = signal(false);
 

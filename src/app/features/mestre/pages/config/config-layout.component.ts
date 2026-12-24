@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, NavigationSkipped, Router, RouterOutlet } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
+import { ButtonProps } from 'primeng/types/button';
 import { DrawerModule } from 'primeng/drawer';
 import { SelectModule } from 'primeng/select';
 import { EMPTY, filter, fromEvent } from 'rxjs';
@@ -26,7 +27,6 @@ import { ConfigSidebarComponent } from './config-sidebar.component';
           <p-button
             icon="pi pi-bars"
             ariaLabel="Abrir menu de configurações"
-            severity="secondary"
             [text]="true"
             [rounded]="true"
             [style]="alvoDeToque"
@@ -38,7 +38,6 @@ import { ConfigSidebarComponent } from './config-sidebar.component';
           icon="pi pi-arrow-left"
           [label]="telaLarga() ? 'Voltar ao jogo' : undefined"
           ariaLabel="Voltar ao jogo"
-          severity="secondary"
           [text]="true"
           [style]="alvoDeToque"
           class="flex-shrink-0"
@@ -72,6 +71,7 @@ import { ConfigSidebarComponent } from './config-sidebar.component';
           position="left"
           header="Configurações"
           [style]="{ width: '20rem', maxWidth: '85vw' }"
+          [closeButtonProps]="botaoFechar"
         >
           <!-- Nasce no primeiro toque: quem não abre o menu não baixa as contagens -->
           @if (menuUsado()) {
@@ -130,6 +130,9 @@ export class ConfigLayoutComponent {
 
   private readonly consultaTelaLarga = globalThis.matchMedia?.('(min-width: 992px)');
   protected readonly telaLarga = signal(this.consultaTelaLarga?.matches ?? true);
+  protected readonly botaoFechar: ButtonProps = {
+    text: true, rounded: true, ariaLabel: 'Fechar menu', style: { minWidth: '44px', minHeight: '44px' },
+  };
   protected readonly menuAberto = signal(false);
   protected readonly menuUsado = signal(false);
 

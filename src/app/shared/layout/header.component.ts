@@ -50,6 +50,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
         <button
           type="button"
           class="hidden md:flex align-items-center gap-2 cursor-pointer border-none bg-transparent p-0 flex-shrink-0"
+          [style]="alvoDeToque"
           aria-label="Ir para o início"
           (click)="navigateHome()"
         >

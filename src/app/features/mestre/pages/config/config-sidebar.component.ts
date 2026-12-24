@@ -40,7 +40,7 @@ interface ItemConfig {
               <i [class]="item.icon + ' text-xl flex-shrink-0'" aria-hidden="true"></i>
               <span class="flex-1 min-w-0">
                 <span class="block font-semibold">{{ item.label }}</span>
-                <span class="descricao block text-sm">{{ falta ? 'Falta para criar fichas' : item.descricao }}</span>
+                <span class="descricao block text-sm text-color-secondary">{{ falta ? 'Falta para criar fichas' : item.descricao }}</span>
               </span>
               @if (total || falta) {
                 <p-badge [value]="'' + total" [severity]="falta ? 'warn' : 'secondary'" />
@@ -56,10 +56,6 @@ interface ItemConfig {
       min-height: 44px;
     }
 
-    .descricao {
-      color: var(--p-text-muted-color);
-    }
-
     .item-menu:hover {
       background: var(--app-surface-100);
     }
@@ -71,7 +67,7 @@ interface ItemConfig {
     }
 
     .item-ativo .descricao {
-      color: inherit;
+      color: inherit !important;
     }
   `]
 })

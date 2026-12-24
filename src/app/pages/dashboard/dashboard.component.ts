@@ -30,7 +30,7 @@ import { JogoBusinessService } from '@core/services/business/jogo-business.servi
             <h1 class="text-2xl font-bold m-0 text-color">Escolha o jogo</h1>
             @for (opcao of jogos(); track opcao.key) {
               <p-button severity="secondary" [outlined]="true" [fluid]="true" class="w-full" [style]="alvo" (onClick)="contexto.switchContext(opcao.key)">
-                <span class="flex-1 min-w-0 text-left white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ opcao.label }}</span>
+                <span class="flex-1 min-w-0 text-left text-color white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ opcao.label }}</span>
                 <p-tag [value]="opcao.tagLabel" [severity]="opcao.tagSeverity" [icon]="opcao.tagIcon" />
               </p-button>
             }
