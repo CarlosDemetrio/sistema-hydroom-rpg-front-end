@@ -3,7 +3,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   OnInit,
+  afterRenderEffect,
   computed,
   inject,
   signal,
@@ -110,7 +112,7 @@ const MINIMO_PARA_BUSCA = 8;
 
             <ul class="list-none p-0 m-0">
               @for (jogo of jogos(); track jogo.id) {
-                <li class="linha flex flex-column gap-2 py-3">
+                <li class="linha flex flex-column gap-2 py-3" tabindex="-1" [id]="'meu-jogo-' + jogo.id">
                   <div class="flex align-items-start justify-content-between flex-wrap gap-2">
                     <div class="flex-1 min-w-0">
                       <h3 class="nome text-lg font-semibold line-height-2 m-0">{{ jogo.nome }}</h3>
@@ -221,7 +223,7 @@ const MINIMO_PARA_BUSCA = 8;
                 <p-button label="Tentar novamente" [style]="toque" [outlined]="true" (onClick)="carregar()" />
               </div>
             } @else {
-              @if (abertos().length > minimoParaBusca || busca()) {
+              @if (disponiveis().length > minimoParaBusca || busca()) {
                 <input
                   pInputText
                   type="search"
@@ -233,8 +235,10 @@ const MINIMO_PARA_BUSCA = 8;
                 />
               }
 
-              @if (abertos().length === 0) {
-                <p>Nenhum jogo aberto. Peça ao Mestre para criar um.</p>
+              @if (disponiveis().length === 0) {
+                <p>
+                  {{ temPendente() ? 'Não há outros jogos abertos.' : 'Nenhum jogo aberto. Peça ao Mestre para criar um.' }}
+                </p>
               } @else if (abertosFiltrados().length === 0) {
                 <p>Nenhum jogo com esse nome.</p>
               }
@@ -307,6 +311,7 @@ export class JogosDisponiveisComponent implements OnInit {
   private toastService = inject(ToastService);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly minimoParaBusca = MINIMO_PARA_BUSCA;
 
@@ -319,6 +324,8 @@ export class JogosDisponiveisComponent implements OnInit {
   protected busca = signal('');
   protected online = signal(navigator.onLine);
   protected solicitando = signal<ReadonlySet<number>>(new Set());
+  /** Jogo recém-pedido, à espera de aparecer em Meus jogos. */
+  private irPara = signal<number | null>(null);
 
   /** Sem a chave, ainda consultando; `null`, sem participação. */
   private statusPorJogo = signal<ReadonlyMap<number, StatusParticipante | null>>(new Map());
@@ -329,14 +336,33 @@ export class JogosDisponiveisComponent implements OnInit {
   private consultas = new Map<number, Subscription>();
   private carregado = false;
 
+  /** Se a lista de abertos ficou velha, o jogo que já é meu não aparece duas vezes. */
+  protected disponiveis = computed(() => {
+    const meus = new Set(this.jogos().map((j) => j.id));
+    return this.abertos().filter((j) => !meus.has(j.id));
+  });
+
   protected abertosFiltrados = computed(() => {
     const termo = this.busca().trim().toLocaleLowerCase('pt-BR');
-    // Se a lista de abertos ficou velha, o jogo que já é meu não aparece duas vezes
-    const meus = new Set(this.jogos().map((j) => j.id));
-    return this.abertos().filter(
-      (j) => !meus.has(j.id) && j.nome.toLocaleLowerCase('pt-BR').includes(termo),
-    );
+    return this.disponiveis().filter((j) => j.nome.toLocaleLowerCase('pt-BR').includes(termo));
   });
+
+  protected temPendente = computed(() => this.jogos().some((j) => this.statusDe(j.id) === 'PENDENTE'));
+
+  constructor() {
+    // O cartão do pedido muda de bloco: leva a pessoa até ele assim que aparece
+    afterRenderEffect(() => {
+      const id = this.irPara();
+      this.jogos();
+      if (id === null) return;
+      const cartao = this.host.nativeElement.querySelector<HTMLElement>(`#meu-jogo-${id}`);
+      if (!cartao) return;
+      this.irPara.set(null);
+      const parado = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      cartao.scrollIntoView({ behavior: parado ? 'auto' : 'smooth', block: 'center' });
+      cartao.focus({ preventScroll: true });
+    });
+  }
 
   ngOnInit(): void {
     this.carregar();
@@ -368,6 +394,7 @@ export class JogosDisponiveisComponent implements OnInit {
           this.carregando.set(false);
           this.atualizando.set(false);
           this.erro.set(!this.carregado);
+          this.irPara.set(null);
         },
       });
   }
@@ -420,9 +447,12 @@ export class JogosDisponiveisComponent implements OnInit {
         next: () => {
           this.marcarSolicitando(jogoId, false);
           const mestre = this.mestres.get(jogoId);
+          const para = mestre ? `ao Mestre ${mestre}` : 'ao Mestre';
           this.toastService.success(
-            mestre ? `Pedido enviado ao Mestre ${mestre}.` : 'Pedido enviado ao Mestre.',
+            `Pedido enviado ${para}. O jogo agora está em Meus jogos, no alto da tela.`,
           );
+          this.busca.set('');
+          this.irPara.set(jogoId);
           this.relerDepoisDaAcao(jogoId, 'PENDENTE');
         },
         // O aviso do erro sai pelo interceptor; a tela estava velha, então relê

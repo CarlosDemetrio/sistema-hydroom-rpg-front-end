@@ -100,7 +100,7 @@ const MINIMO_PARA_BUSCA = 6;
           </div>
         }
 
-        @if (fichasDoJogo().length > minimoParaBusca) {
+        @if (fichasDoJogo().length > minimoParaBusca || searchTerm()) {
           <input
             pInputText
             type="search"
@@ -112,7 +112,7 @@ const MINIMO_PARA_BUSCA = 6;
           />
         }
 
-        @if (fichasFiltradas().length === 0) {
+        @if (fichasDoJogo().length > 0 && fichasFiltradas().length === 0) {
           <div class="flex flex-column align-items-start gap-2 py-3">
             <p class="m-0">Nenhuma ficha com esse nome.</p>
             <p-button label="Limpar busca" [text]="true" [style]="toque" (onClick)="searchTerm.set('')" />

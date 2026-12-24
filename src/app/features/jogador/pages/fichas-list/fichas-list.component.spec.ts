@@ -242,4 +242,22 @@ describe('FichasListComponent', () => {
 
     expect(screen.getByText('Outra mesa')).toBeTruthy();
   });
+
+  it('jogador sem nenhuma ficha vê só o convite, sem falar em busca', async () => {
+    await montar({ fichas: [] });
+
+    expect(screen.queryByText('Nenhuma ficha com esse nome.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Limpar busca' })).toBeNull();
+  });
+
+  it('com a busca preenchida o campo continua, mesmo com poucas fichas', async () => {
+    const muitas = Array.from({ length: 7 }, (_, i) => ({ ...base, id: i + 1, nome: `Herói ${i + 1}` }));
+    const tela = await montar({ fichas: muitas });
+    fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar ficha' }), { target: { value: 'Herói 1' } });
+
+    tela.fichaService.fichas.set(muitas.slice(0, 2));
+    tela.atualizar();
+
+    expect(screen.getByRole('searchbox', { name: 'Buscar ficha' })).toBeTruthy();
+  });
 });

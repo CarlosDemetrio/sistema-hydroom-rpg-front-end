@@ -90,7 +90,27 @@ async function montar(opcoes: Opcoes = {}) {
 }
 
 describe('JogosDisponiveisComponent', () => {
+  const rolar = vi.fn();
+  let poucoMovimento = false;
+
+  beforeEach(() => {
+    poucoMovimento = false;
+    rolar.mockClear();
+    // O jsdom não tem rolagem nem consulta de mídia
+    Element.prototype.scrollIntoView = rolar;
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: poucoMovimento && query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    }));
+  });
+
   afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
     TestBed.resetTestingModule();
     document.body.innerHTML = '';
   });
@@ -112,7 +132,9 @@ describe('JogosDisponiveisComponent', () => {
     expect(tela.participantes.solicitarParticipacao).toHaveBeenCalledWith(7);
     expect(screen.getByText('Aguardando o Mestre')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Pedir para entrar' })).toBeNull();
-    expect(tela.toast.success).toHaveBeenCalledWith('Pedido enviado ao Mestre Rita.');
+    expect(tela.toast.success).toHaveBeenCalledWith(
+      'Pedido enviado ao Mestre Rita. O jogo agora está em Meus jogos, no alto da tela.',
+    );
   });
 
   it('releitura antiga que chega depois do pedido não desfaz o PENDENTE', async () => {
@@ -353,5 +375,52 @@ describe('JogosDisponiveisComponent', () => {
     tela.atualizar();
 
     expect(screen.getByText('Klayrah')).toBeTruthy();
+  });
+
+  it('depois do pedido leva a tela e o foco ao cartão em Meus jogos', async () => {
+    const tela = await montar({ abertos: [aberto] });
+    pedidoGravado(tela);
+
+    tela.tocar('Pedir para entrar');
+    await tela.fixture.whenStable();
+
+    const cartao = screen.getByText('Aguardando o Mestre').closest('li');
+    expect(document.activeElement).toBe(cartao);
+    expect(cartao?.closest('section')?.getAttribute('aria-labelledby')).toBe('meus-jogos');
+    expect(rolar).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+  });
+
+  it('sem animação para quem pede menos movimento', async () => {
+    poucoMovimento = true;
+    const tela = await montar({ abertos: [aberto] });
+    pedidoGravado(tela);
+
+    tela.tocar('Pedir para entrar');
+    await tela.fixture.whenStable();
+
+    expect(rolar).toHaveBeenCalledWith({ behavior: 'auto', block: 'center' });
+  });
+
+  it('com pedido pendente e nada sobrando não diz para pedir ao Mestre criar um', async () => {
+    const tela = await montar({ abertos: [aberto] });
+    pedidoGravado(tela);
+
+    tela.tocar('Pedir para entrar');
+
+    expect(screen.getByText('Não há outros jogos abertos.')).toBeTruthy();
+    expect(screen.queryByText('Nenhum jogo aberto. Peça ao Mestre para criar um.')).toBeNull();
+  });
+
+  it('pedido aceito limpa a busca', async () => {
+    const muitos = Array.from({ length: 9 }, (_, i) => ({ ...aberto, id: i + 1, nome: `Mesa ${i + 1}` }));
+    const tela = await montar({ abertos: muitos });
+    const campo = () => screen.getByRole('searchbox', { name: 'Buscar jogo' }) as HTMLInputElement;
+    fireEvent.input(campo(), { target: { value: 'mesa 9' } });
+    tela.atualizar();
+
+    tela.tocar('Pedir para entrar');
+
+    expect(screen.getByText('Mesa 1')).toBeTruthy();
+    expect(campo().value).toBe('');
   });
 });
