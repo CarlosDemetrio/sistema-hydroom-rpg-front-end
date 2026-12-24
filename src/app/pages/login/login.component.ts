@@ -24,10 +24,11 @@ export class LoginComponent implements OnInit {
   constructor() {
     // O endereço do Google passa pelo servidor: navegar antes de ele acordar deixa a tela branca
     effect(() => {
-      if (this.pediuEntrar() && this.servidor.estado() === 'pronto') {
-        this.pediuEntrar.set(false);
-        this.authService.login();
-      }
+      const estado = this.servidor.estado();
+      if (!this.pediuEntrar() || estado === 'aguardando') return;
+      // Falhou: esquece o toque, para uma releitura sozinha não levar ao Google depois
+      this.pediuEntrar.set(false);
+      if (estado === 'pronto') this.authService.login();
     });
   }
 
