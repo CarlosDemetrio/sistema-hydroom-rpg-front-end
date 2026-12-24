@@ -671,6 +671,24 @@ describe('AdminUsuariosComponent', () => {
       expect(adminApiMock.atualizarPendentes).toHaveBeenCalled();
     });
 
+    it.each([
+      ['JOGADOR', 'warn'],
+      ['MESTRE', 'success'],
+    ] as const)('aprovar como Mestre e voltar %s: aviso %s', async (role, severidade) => {
+      const { fixture } = await renderComponente({
+        ...comPendente(),
+        alterarStatus: vi.fn().mockReturnValue(of({ ...pendente, status: 'ATIVO', role })),
+      });
+      const mensagens = vi.spyOn(fixture.debugElement.injector.get(MessageService), 'add');
+      const tela = fixture.componentInstance;
+
+      tela.aprovar(pendente);
+      tela.papelDaAprovacao = 'MESTRE';
+      tela.confirmarAprovacao();
+
+      expect(mensagens).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ severity: severidade }));
+    });
+
     it('recusar só manda BANIDO depois de confirmar', async () => {
       const { fixture, adminApiMock, confirmationMock } = await renderComponente(comPendente());
 

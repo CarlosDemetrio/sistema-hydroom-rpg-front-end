@@ -617,11 +617,21 @@ export class AdminUsuariosComponent implements OnInit {
           this.consultaPendentes$.next(); // completa o bloco se havia mais de 50
           this.adminApi.atualizarPendentes();
         }
-        this.messageService.add({
-          severity: 'success',
-          summary: 'Status atualizado',
-          detail: `${updated.nome} foi ${acao} com sucesso.`,
-        });
+        // Servidor antigo ignora o papel e aprova como Jogador, sem dizer nada
+        const nomeDe = (r: string) => (r === 'MESTRE' ? 'Mestre' : 'Jogador');
+        const outroPapel = !!papel && updated.role !== papel;
+        this.messageService.add(outroPapel
+          ? {
+              severity: 'warn',
+              summary: 'Papel diferente do escolhido',
+              detail: `${updated.nome} foi liberado como ${nomeDe(updated.role ?? '')}, e não como ${nomeDe(papel)}. Troque em "Alterar tipo".`,
+              sticky: true,
+            }
+          : {
+              severity: 'success',
+              summary: 'Status atualizado',
+              detail: `${updated.nome} foi ${acao} com sucesso.`,
+            });
       },
     });
   }
