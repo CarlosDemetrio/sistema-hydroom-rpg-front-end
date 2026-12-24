@@ -15,8 +15,9 @@ import { HeaderComponent } from '@shared/layout/header.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, HeaderComponent, TagModule],
   template: `
-    <div class="min-h-screen surface-ground">
-      <app-header></app-header>
+    <div class="surface-ground" style="min-height: 100dvh">
+      <!-- A administração tem uma tela só: não há menu para abrir. -->
+      <app-header [mostrarMenu]="false"></app-header>
 
       <div
         class="w-full px-4 py-2 flex align-items-center gap-2"

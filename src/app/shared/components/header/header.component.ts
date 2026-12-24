@@ -4,6 +4,7 @@ import { ButtonModule } from 'primeng/button';
 import { AvatarModule } from 'primeng/avatar';
 import { MenuModule } from 'primeng/menu';
 import { MenuItem } from 'primeng/api';
+import { ContextService } from '@core/services/context.service';
 import { AuthService } from '@services/auth.service';
 import {CurrentGameService} from '@core/services';
 import {Select} from 'primeng/select';
@@ -109,6 +110,7 @@ import {FormsModule} from '@angular/forms';
 export class HeaderComponent {
   currentGameService = inject(CurrentGameService);
   authService = inject(AuthService);
+  private contextService = inject(ContextService);
   private router = inject(Router);
 
   // Signal local para binding do p-select
@@ -138,7 +140,7 @@ export class HeaderComponent {
           this.router.navigate(['/mestre/config']);
         }
       },
-      visible: this.authService.isMestre(),
+      visible: this.contextService.ehMestreAtivo(),
       disabled: !this.currentGameService.hasCurrentGame(),
       title: !this.currentGameService.hasCurrentGame()
         ? 'Selecione ou crie um jogo para acessar as configurações'
@@ -171,6 +173,6 @@ export class HeaderComponent {
   }
 
   getUserRole(): string {
-    return this.authService.isMestre() ? 'Mestre' : 'Jogador';
+    return this.contextService.ehMestreAtivo() ? 'Mestre' : 'Jogador';
   }
 }

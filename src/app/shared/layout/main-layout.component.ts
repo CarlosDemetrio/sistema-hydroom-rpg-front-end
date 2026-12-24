@@ -1,41 +1,55 @@
-import { Component, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, NavigationSkipped, Router, RouterOutlet } from '@angular/router';
 import { DrawerModule } from 'primeng/drawer';
+import { filter } from 'rxjs';
 import { HeaderComponent } from '@shared/layout/header.component';
 import { SidebarComponent } from '@shared/layout/sidebar.component';
 
 /**
- * Main Layout Component
- *
- * Layout wrapper para rotas autenticadas
- * Inclui Header com seletor de jogo + RouterOutlet para conteúdo
- * Em mobile: hamburger abre um p-drawer lateral com o menu de navegação
+ * Layout das telas autenticadas: cabeçalho, menu e conteúdo.
+ * O menu é um só: fixo ao lado em telas largas, gaveta nas menores.
  */
 @Component({
   selector: 'app-main-layout',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, HeaderComponent, SidebarComponent, DrawerModule],
   template: `
-    <div class="min-h-screen surface-ground">
-      <app-header (menuToggle)="mobileMenuOpen.set(true)"></app-header>
+    <div class="flex flex-column surface-ground" style="min-height: 100dvh">
+      <app-header (menuToggle)="menuAberto.set(true)"></app-header>
 
       <p-drawer
-        [visible]="mobileMenuOpen()"
-        (visibleChange)="mobileMenuOpen.set($event)"
+        [visible]="menuAberto()"
+        (visibleChange)="menuAberto.set($event)"
         position="left"
-        [style]="{'width': '18rem'}"
+        [style]="{ width: '18rem', maxWidth: '85vw' }"
         header="Menu"
         styleClass="lg:hidden"
       >
         <app-sidebar></app-sidebar>
       </p-drawer>
 
-      <main>
-        <router-outlet></router-outlet>
-      </main>
+      <div class="flex flex-1">
+        <aside class="hidden lg:block w-16rem flex-shrink-0 surface-card border-right-1 surface-border">
+          <app-sidebar></app-sidebar>
+        </aside>
+
+        <main class="flex-1 min-w-0">
+          <router-outlet></router-outlet>
+        </main>
+      </div>
     </div>
   `
 })
 export class MainLayoutComponent {
-  mobileMenuOpen = signal(false);
+  protected readonly menuAberto = signal(false);
+
+  constructor() {
+    // NavigationSkipped: tocar no item da tela em que já se está também fecha.
+    inject(Router).events.pipe(
+      filter(e => e instanceof NavigationEnd || e instanceof NavigationSkipped),
+      takeUntilDestroyed(),
+    ).subscribe(() => this.menuAberto.set(false));
+  }
 }
