@@ -51,6 +51,7 @@ function createMockContextService(
     ).asReadonly(),
     isSimulatingJogador: signal(false).asReadonly(),
     switchContext: vi.fn(),
+    selecionar: vi.fn(),
   };
 }
 
@@ -185,6 +186,26 @@ describe('HeaderComponent', () => {
     fireEvent.click(screen.getByText('Outra Mesa'));
 
     expect(contexto.switchContext).toHaveBeenCalledExactlyOnceWith('2-JOGADOR');
+  });
+
+  it.each([
+    ['/mestre/config/niveis', 'MESTRE', false],
+    ['/mestre/config/niveis', 'JOGADOR', true],
+    ['/mestre/dashboard', 'MESTRE', true],
+  ] as const)('em %s, escolher um jogo como %s: troca de tela? %s', async (url, papel, sai) => {
+    const outro = { ...ctxJogadorOpt, key: `2-${papel}`, type: papel };
+    @Component({ template: '' })
+    class Tela {}
+    const { contexto, fixture, navegar } = await abrir(
+      mestreMock, [ctxMestreOpt, outro], '1-MESTRE', [{ path: '**', component: Tela }]);
+    navegar.mockRestore();
+    await TestBed.inject(Router).navigateByUrl(url);
+
+    await abrirSeletor(fixture);
+    fireEvent.click(screen.getByText('Outra Mesa'));
+
+    expect(vi.mocked(contexto.switchContext).mock.calls).toEqual(sai ? [[outro.key]] : []);
+    expect(vi.mocked(contexto.selecionar).mock.calls).toEqual(sai ? [] : [[outro]]);
   });
 
   it.each([
