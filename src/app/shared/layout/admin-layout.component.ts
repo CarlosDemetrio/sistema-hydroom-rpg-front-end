@@ -21,7 +21,7 @@ import { HeaderComponent } from '@shared/layout/header.component';
 
       <div
         class="w-full px-4 py-2 flex align-items-center gap-2"
-        style="background: var(--red-900); color: var(--red-50);"
+        style="background: var(--p-red-900); color: var(--p-red-50);"
         role="banner"
         aria-label="Área de administração"
       >
