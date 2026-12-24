@@ -1,4 +1,4 @@
-import { ApplicationConfig, LOCALE_ID } from '@angular/core';
+import { ApplicationConfig, LOCALE_ID, inject, provideAppInitializer } from '@angular/core';
 import { registerLocaleData } from '@angular/common';
 import localePt from '@angular/common/locales/pt';
 import { provideRouter } from '@angular/router';
@@ -9,6 +9,8 @@ import { TEMA_PADRAO } from './theme/temas';
 
 import { routes } from './app.routes';
 import { authInterceptor } from './interceptors/auth.interceptor';
+import { acordarInterceptor } from './interceptors/acordar.interceptor';
+import { ServidorService } from '@core/services/servidor.service';
 import { loadingInterceptor } from './interceptors/loading.interceptor';
 import { errorInterceptor } from './interceptors/error.interceptor';
 import { reordenacaoInterceptor } from './shared/components/base-config/reordenacao.interceptor';
@@ -159,10 +161,13 @@ export const appConfig: ApplicationConfig = {
       withInterceptors([
         loadingInterceptor,  // Loading automático
         errorInterceptor,    // Error handling automático
+        acordarInterceptor,  // Repete enquanto o servidor acorda (depois do erro: só avisa o final)
         authInterceptor,     // Auth (já existente)
         reordenacaoInterceptor // Só observa: ordem recusada pelo servidor
       ])
     ),
+    // Acorda o servidor já na abertura, sem segurar a tela pela resposta
+    provideAppInitializer(() => inject(ServidorService).iniciar()),
     providePrimeNG({
       theme: {
         preset: TEMA_PADRAO.preset,

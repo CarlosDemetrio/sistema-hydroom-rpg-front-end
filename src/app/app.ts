@@ -2,10 +2,11 @@ import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { ToastModule } from 'primeng/toast';
 import { ThemeService } from '@services/theme.service';
+import { AvisoAcordandoComponent } from '@shared/components/aviso-acordando/aviso-acordando.component';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, ToastModule],
+  imports: [RouterOutlet, ToastModule, AvisoAcordandoComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
