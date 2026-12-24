@@ -145,4 +145,21 @@ describe('Saída da criação (Router e interceptor de verdade)', () => {
     expect(router.url).toBe('/login');
     expect(c.confirmacao()).toBeNull();
   });
+
+  it('depois do login volta para a mesma ficha e o mesmo passo', async () => {
+    const { c, http } = await abrir('/jogador/fichas/criar');
+    c.formPasso1.set({
+      nome: 'Aria', racaId: 1, classeId: 1, generoId: 1, indoleId: 1, presencaId: 1,
+      isNpc: false, descricao: null,
+    });
+    c.avancar();
+    http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/fichas')).flush(ficha);
+    responderCarga(http);
+    c.atributos.itens.update((l) => l.map((a) => ({ ...a, base: 4 })));
+
+    c.avancar();
+    await recusarGravacoes(http, 'PUT');
+
+    expect(TestBed.inject(AuthService).destinoGuardado()).toBe('/jogador/fichas/criar?fichaId=42&passo=2');
+  });
 });
