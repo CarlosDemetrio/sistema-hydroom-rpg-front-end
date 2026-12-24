@@ -226,6 +226,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
                 [ngModel]="proprioPeso()"
                 (ngModelChange)="proprioPeso.set($event ?? 0)"
                 [min]="0"
+                [max]="999.99"
                 [maxFractionDigits]="2"
                 inputmode="decimal"
                 inputStyleClass="w-full"
@@ -299,6 +300,11 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
               [ngModel]="filtroTipo()"
               (ngModelChange)="filtroTipo.set($event)"
             />
+            }
+            @if (totalNoJogo() > todosItens().length) {
+              <p class="text-sm text-color-secondary m-0">
+                Mostrando {{ todosItens().length }} de {{ totalNoJogo() }} itens do jogo.
+              </p>
             }
             <p-listbox
               ariaLabel="Itens do jogo"
@@ -375,6 +381,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   private configApi = inject(ConfigApiService);
 
   protected todosItens = signal<ItemConfigResumo[]>([]);
+  protected totalNoJogo = signal(0);
   protected raridades = signal<RaridadeItemConfig[]>([]);
   protected carregando = signal(false);
   protected falhou = signal(false);
@@ -424,6 +431,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     ]).subscribe({
       next: ([pagina, raridades]) => {
         this.todosItens.set(pagina.content);
+        this.totalNoJogo.set(pagina.totalElements);
         this.raridades.set(raridades);
         this.carregando.set(false);
       },

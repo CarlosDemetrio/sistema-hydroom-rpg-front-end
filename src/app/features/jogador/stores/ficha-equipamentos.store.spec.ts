@@ -138,6 +138,13 @@ describe('FichaEquipamentosStore', () => {
   });
 
   // --- 4. equipar: move item ---
+  it('erro ao gravar rele a mochila: o item pode ja nao existir', () => {
+    mockService.equipar.mockReturnValue(throwError(() => ({ status: 404 })));
+    store.equipar(10, 1);
+    expect(mockService.listarInventario).toHaveBeenCalledWith(10);
+    expect(store.ocupados()).toEqual([]);
+  });
+
   it('move item de inventario para equipados ao equipar', () => {
     const itemInv = makeItem({ id: 1, equipado: false });
     const itemEq = makeItem({ id: 1, equipado: true });
