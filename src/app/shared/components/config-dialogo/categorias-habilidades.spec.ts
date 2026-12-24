@@ -7,7 +7,7 @@ import { CategoriaVantagemConfigComponent } from '@features/mestre/pages/config/
 import { HabilidadesConfigComponent } from '@features/mestre/pages/config/configs/habilidades-config/habilidades-config.component';
 import { CategoriaVantagemConfigService } from '@core/services/business/config';
 import { HabilidadeConfigService } from '@core/services/business/config/habilidade-config.service';
-import { montarTela } from './tela.spec-helper';
+import { botao, montarTela } from './tela.spec-helper';
 
 afterEach(() => {
   TestBed.resetTestingModule();
@@ -61,5 +61,46 @@ describe('Habilidades: exemplo de dano', () => {
 
   it('sem atributos, não dá exemplo', async () => {
     expect(await montar([])).toBeFalsy();
+  });
+});
+
+describe.each([
+  ['Categorias', CategoriaVantagemConfigComponent, CategoriaVantagemConfigService, 'createItem'],
+  ['Habilidades', HabilidadesConfigComponent, HabilidadeConfigService, 'createHabilidade'],
+] as const)('%s: criar outro e trocar de jogo', (_nome, tela, servico, gravacao) => {
+  const montar = async () => {
+    const createHabilidade = vi.fn(() => of({ id: 99, jogoId: 10, nome: 'Novo', ordemExibicao: 1 }));
+    const t = await montarTela(tela as typeof HabilidadesConfigComponent, servico, {
+      api: { listAtributos: () => of([]), listVantagens: () => of([]), createHabilidade },
+    });
+    const criar = gravacao === 'createItem' ? t.service.createItem : createHabilidade;
+    return { ...t, criar };
+  };
+
+  it('"Salvar e criar outro" grava, limpa e sugere a ordem seguinte', async () => {
+    const t = await montar();
+    t.service.loadItems.mockReturnValue(new Subject());
+    await t.abrir();
+    t.comp.form.patchValue({ nome: 'Novo' });
+
+    botao('Salvar e criar outro')!.click();
+    await t.atualizar();
+
+    expect(t.criar).toHaveBeenCalledTimes(1);
+    expect(t.comp.drawerVisible()).toBe(true);
+    expect(t.comp.form.value.nome).toBe('');
+    expect(t.comp.form.value.ordemExibicao).toBe(2);
+  });
+
+  it('trocar de jogo fecha o diálogo e recarrega a lista', async () => {
+    const t = await montar();
+    await t.abrir();
+    const cargas = t.service.loadItems.mock.calls.length;
+
+    t.jogo.set(11);
+    await t.atualizar();
+
+    expect(t.comp.drawerVisible()).toBe(false);
+    expect(t.service.loadItems.mock.calls.length).toBe(cargas + 1);
   });
 });

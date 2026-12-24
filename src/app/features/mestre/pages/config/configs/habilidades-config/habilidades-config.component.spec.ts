@@ -2,7 +2,7 @@
  * HabilidadesConfigComponent — Spec (Mestre)
  *
  * Migrado para BaseConfigComponent + HabilidadeConfigService.
- * NOTA JIT: Usa overrideTemplate para evitar NG0950 em modo JIT no Vitest.
+ * NOTA JIT: a tabela e a ajuda saem dos imports para evitar NG0950.
  * Foco: sinais, CRUD, tratamento de 409, truncamento, estado sem jogo.
  */
 import { TestBed } from '@angular/core/testing';
@@ -114,30 +114,17 @@ function criarToastServiceMock() {
   };
 }
 
-// Template stub mínimo — evita NG0950 em JIT
-const TEMPLATE_STUB = `
-  <div id="habilidades-config-stub">
-    @if (hasGame()) {
-      <span id="jogo-ativo">{{ currentGameName() }}</span>
-    }
-    @if (!hasGame()) {
-      <p id="sem-jogo">Nenhum jogo selecionado</p>
-    }
-    @for (h of items(); track h.id) {
-      <span class="habilidade-nome">{{ h.nome }}</span>
-      <span class="habilidade-efeito">{{ h.danoEfeito }}</span>
-    }
-    @if (dialogVisible()) {
-      <div id="dialog-visible">Dialog aberto</div>
-    }
-    @if (editMode()) {
-      <div id="edit-mode">Modo edição</div>
-    }
-    @if (erroConflito()) {
-      <div id="erro-conflito">Nome duplicado</div>
-    }
-  </div>
-`;
+/** O template é o de verdade; só a tabela e a ajuda (inputs de signal) ficam de fora no JIT. */
+function semFilhosDeSignal(tb: TestBed) {
+  tb.overrideComponent(HabilidadesConfigComponent, {
+    remove: { imports: [BaseConfigTableComponent, AjudaComponent] },
+    add: { schemas: [NO_ERRORS_SCHEMA] },
+  });
+  tb.overrideComponent(CampoOrdemComponent, {
+    remove: { imports: [AjudaComponent] },
+    add: { schemas: [NO_ERRORS_SCHEMA] },
+  });
+}
 
 async function renderHabilidades(
   habilidades: HabilidadeConfig[] = [golpeBrutalMock, chamaSagradaMock],
@@ -149,14 +136,13 @@ async function renderHabilidades(
   const toastServiceMock       = criarToastServiceMock();
 
   const result = await render(HabilidadesConfigComponent, {
-    configureTestBed: (tb) => {
-      tb.overrideTemplate(HabilidadesConfigComponent, TEMPLATE_STUB);
-    },
+    configureTestBed: semFilhosDeSignal,
     providers: [
       { provide: HabilidadeConfigService, useValue: habilidadeServiceMock },
       { provide: ConfigApiService,        useValue: configApiMock },
       { provide: CurrentGameService,      useValue: currentGameServiceMock },
       { provide: ToastService,            useValue: toastServiceMock },
+      MessageService,
       ConfirmationService,
     ],
   });
@@ -187,10 +173,11 @@ describe('HabilidadesConfigComponent', () => {
     });
 
     it('deve exibir habilidades carregadas', async () => {
-      await renderHabilidades();
+      const { fixture } = await renderHabilidades();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const linhas = (fixture.componentInstance as any).linhas() as { nome: string }[];
 
-      expect(screen.getByText('Golpe Brutal')).toBeTruthy();
-      expect(screen.getByText('Chama Sagrada')).toBeTruthy();
+      expect(linhas.map((h) => h.nome)).toEqual(['Golpe Brutal', 'Chama Sagrada']);
     });
 
     it('não deve carregar quando não há jogo selecionado', async () => {
@@ -202,7 +189,7 @@ describe('HabilidadesConfigComponent', () => {
     it('deve exibir aviso de sem jogo quando hasGame é false', async () => {
       await renderHabilidades([], false);
 
-      expect(screen.getByText('Nenhum jogo selecionado')).toBeTruthy();
+      expect(screen.getByText(/Selecione um jogo no cabeçalho/)).toBeTruthy();
     });
   });
 
@@ -365,14 +352,13 @@ describe('HabilidadesConfigComponent', () => {
       };
 
       const result = await render(HabilidadesConfigComponent, {
-        configureTestBed: (tb) => {
-          tb.overrideTemplate(HabilidadesConfigComponent, TEMPLATE_STUB);
-        },
+        configureTestBed: semFilhosDeSignal,
         providers: [
           { provide: HabilidadeConfigService, useValue: criarHabilidadeServiceMock([golpeBrutalMock]) },
           { provide: ConfigApiService,        useValue: configApiMock },
           { provide: CurrentGameService,      useValue: criarCurrentGameServiceMock() },
           { provide: ToastService,            useValue: criarToastServiceMock() },
+          MessageService,
           ConfirmationService,
         ],
       });
@@ -537,16 +523,7 @@ describe('HabilidadesConfigComponent', () => {
     async function abrir() {
       const api = criarConfigApiMock();
       const result = await render(HabilidadesConfigComponent, {
-        configureTestBed: (tb) => {
-          tb.overrideComponent(HabilidadesConfigComponent, {
-            remove: { imports: [BaseConfigTableComponent, AjudaComponent] },
-            add: { schemas: [NO_ERRORS_SCHEMA] },
-          });
-          tb.overrideComponent(CampoOrdemComponent, {
-            remove: { imports: [AjudaComponent] },
-            add: { schemas: [NO_ERRORS_SCHEMA] },
-          });
-        },
+        configureTestBed: semFilhosDeSignal,
         providers: [
           { provide: HabilidadeConfigService, useValue: criarHabilidadeServiceMock() },
           { provide: ConfigApiService, useValue: api },
@@ -571,16 +548,18 @@ describe('HabilidadesConfigComponent', () => {
 
     it('tem Salvar, Salvar e criar outro e Cancelar no rodapé', async () => {
       await abrir();
-      const rodape = document.querySelector('.p-dialog-footer')?.textContent ?? '';
-      for (const rotulo of ['Salvar', 'Salvar e criar outro', 'Cancelar', ]) {
-        expect(rodape).toContain(rotulo);
-      }
+      const rotulos = [...document.querySelectorAll('.p-dialog-footer button')].map((b) => b.textContent?.trim());
+      expect(rotulos).toEqual(['Cancelar', 'Salvar e criar outro', 'Salvar']);
     });
 
     it('Enter no formulário salva', async () => {
       const { comp, api } = await abrir();
       comp.form.patchValue({ nome: 'Investida' });
-      document.querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+      // O jsdom não faz o envio implícito do Enter: pede o envio ao próprio formulário,
+      // que só existe para o Enter porque há um botão de envio dentro dele
+      const form = document.querySelector<HTMLFormElement>('.p-dialog form')!;
+      expect(form.querySelector('button[type="submit"]')).not.toBeNull();
+      form.requestSubmit();
       expect(api.createHabilidade).toHaveBeenCalledTimes(1);
     });
 

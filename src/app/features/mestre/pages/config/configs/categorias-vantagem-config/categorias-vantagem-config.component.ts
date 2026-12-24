@@ -47,8 +47,8 @@ const COR_PADRAO = '#6c757d';
   // Alvo de toque do seletor de cor
   styles: [ESTILOS_FORMULARIO, `
     :host ::ng-deep .p-colorpicker-preview {
-      width: 2.75rem;
-      height: 2.75rem;
+      width: 44px;
+      height: 44px;
     }
   `],
   template: `

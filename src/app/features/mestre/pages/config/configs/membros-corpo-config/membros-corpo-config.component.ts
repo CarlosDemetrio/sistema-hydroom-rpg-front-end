@@ -117,7 +117,6 @@ function formatPorcentagem(v: number | null): string {
             <p-input-number
               inputId="porcentagemVida"
               formControlName="porcentagemVida"
-              [showButtons]="true"
               [min]="1"
               [max]="100"
               suffix="%"

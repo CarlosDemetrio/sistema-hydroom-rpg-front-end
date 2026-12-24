@@ -127,7 +127,7 @@ import {
             <label for="nivel" class="font-semibold">
               Nível <span class="obrigatorio">*</span>
             </label>
-            <p-input-number #primeiroCampo inputId="nivel" formControlName="nivel" [showButtons]="true" [min]="1" />
+            <p-input-number #primeiroCampo inputId="nivel" formControlName="nivel" [min]="1" />
             <small class="text-color-secondary">Cada nível tem um só registro.</small>
             @if (erro('nivel', 'o nível'); as mensagem) {
               <small id="nivel-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
@@ -142,7 +142,7 @@ import {
               </label>
               <app-ajuda chave="config.pontosVantagem.pontos" />
             </div>
-            <p-input-number inputId="pontosGanhos" formControlName="pontosGanhos" [showButtons]="true" [min]="0" />
+            <p-input-number inputId="pontosGanhos" formControlName="pontosGanhos" [min]="0" />
             @if (erro('pontosGanhos', 'os pontos ganhos'); as mensagem) {
               <small id="pontosGanhos-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }

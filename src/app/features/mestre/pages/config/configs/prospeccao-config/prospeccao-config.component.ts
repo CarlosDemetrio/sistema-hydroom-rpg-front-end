@@ -98,7 +98,7 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
             <div class="flex flex-wrap gap-2" role="group" aria-label="Dados comuns">
               @for (faces of dadosComuns; track faces) {
                 <p-button [label]="'d' + faces" severity="secondary" [outlined]="form.get('numeroFaces')?.value !== faces"
-                  [style]="{ minWidth: '2.75rem', minHeight: '2.75rem' }" (onClick)="escolherFaces(faces)" />
+                  [style]="{ minWidth: '44px', minHeight: '44px' }" (onClick)="escolherFaces(faces)" />
               }
             </div>
             <p-input-number inputId="numeroFaces" formControlName="numeroFaces" [min]="1" [max]="100" inputmode="numeric"

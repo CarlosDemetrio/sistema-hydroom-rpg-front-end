@@ -134,3 +134,9 @@ it('Atributos: apagar o mínimo e o máximo envia null', async () => {
 
   expect(t.service.updateItem).toHaveBeenCalledWith(1, expect.objectContaining({ valorMinimo: null, valorMaximo: null }));
 });
+
+it.each(COM_NOME.map((t) => t[0]))('%s: o diálogo não tem setas pequenas no número', async (nome) => {
+  const t = await montar(nome);
+  await t.abrir();
+  expect(document.querySelector('.p-dialog .p-inputnumber button')).toBeNull();
+});

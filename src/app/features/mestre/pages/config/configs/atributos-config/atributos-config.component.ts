@@ -248,11 +248,11 @@ function resumoDoAtributo(a: AtributoConfig): string {
             <div class="grid">
               <div class="col-12 md:col-6 flex flex-column gap-2">
                 <label for="valorMinimo">Valor mínimo</label>
-                <p-input-number inputId="valorMinimo" formControlName="valorMinimo" [showButtons]="true" />
+                <p-input-number inputId="valorMinimo" formControlName="valorMinimo" />
               </div>
               <div class="col-12 md:col-6 flex flex-column gap-2">
                 <label for="valorMaximo">Valor máximo</label>
-                <p-input-number inputId="valorMaximo" formControlName="valorMaximo" [showButtons]="true" />
+                <p-input-number inputId="valorMaximo" formControlName="valorMaximo" />
               </div>
             </div>
             @if (form.errors?.['faixa']) {

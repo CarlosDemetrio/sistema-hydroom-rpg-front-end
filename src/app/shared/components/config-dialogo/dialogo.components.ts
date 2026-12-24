@@ -60,7 +60,7 @@ export class RodapeDialogoComponent {
           <label for="ordemExibicao" class="font-semibold">Ordem de exibição</label>
           <app-ajuda chave="config.ordemExibicao" />
         </div>
-        <p-input-number inputId="ordemExibicao" [formControl]="controle" [showButtons]="true"
+        <p-input-number inputId="ordemExibicao" [formControl]="controle"
           [min]="minimo" inputmode="numeric" />
         @if (erro; as mensagem) {
           <small id="ordemExibicao-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
