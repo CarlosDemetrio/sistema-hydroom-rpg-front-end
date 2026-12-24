@@ -12,6 +12,7 @@ import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
+import { SkeletonModule } from 'primeng/skeleton';
 import { TabsModule } from 'primeng/tabs';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
@@ -46,6 +47,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
     InputNumberModule,
     InputTextModule,
     MessageModule,
+    SkeletonModule,
     RouterLink,
     TabsModule,
     TagModule,
@@ -265,14 +267,14 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
                 </div>
                 <div class="col-12 md:col-3 flex align-items-end">
                   <p-button icon="pi pi-plus" label="Adicionar" styleClass="w-full" class="w-full"
-                    [disabled]="!selectedAptidaoId() || bonusAptidaoInput() < 0" (onClick)="addClasseAptidaoBonus()" />
+                    [disabled]="!selectedAptidaoId() || bonusAptidaoInput() === null || bonusAptidaoInput() < 0" (onClick)="addClasseAptidaoBonus()" />
                 </div>
               </div>
             </div>
           </p-tabpanel>
 
           <p-tabpanel value="pontos-nivel">
-            <app-pontos-nivel [pontos]="pontosConfig()" [erro]="erroPontos()"
+            <app-pontos-nivel [pontos]="pontosConfig()" [carregando]="carregandoPontos()" [erro]="erroPontos()"
               (tentarNovamente)="loadPontosConfig(selectedClasse()!.id)" (salvar)="salvarPontos($event)"
               (remover)="confirmRemoveClassePontos($event)" />
           </p-tabpanel>
@@ -292,6 +294,8 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
                       [outlined]="true" (onClick)="loadVantagensPreDefinidas(selectedClasse()!.id)" />
                   </div>
                 </p-message>
+              } @else if (carregandoVantagens()) {
+                <p-skeleton height="4rem" />
               } @else {
                 @for (vp of vantagensPreDefinidasOrdenadas(); track vp.id) {
                     <div class="flex justify-content-between align-items-center gap-2 p-3 surface-100 border-round">
@@ -390,6 +394,8 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   protected todasVantagens = signal<VantagemConfig[]>([]);
   protected erroPontos = signal(false);
   protected erroVantagens = signal(false);
+  protected carregandoPontos = signal(false);
+  protected carregandoVantagens = signal(false);
 
   readonly columns: ConfigTableColumn[] = [
     { field: 'ordemExibicao', header: 'Ordem', width: '5rem' },
@@ -416,10 +422,6 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     const ja = new Set((this.selectedClasse()?.aptidaoBonus ?? []).map((a) => a.aptidaoId));
     return this.todasAptidoes().filter((a) => !ja.has(a.id));
   });
-
-  protected pontosConfigOrdenado = computed(() =>
-    [...this.pontosConfig()].sort((a, b) => a.nivel - b.nivel)
-  );
 
   protected vantagensPreDefinidasOrdenadas = computed(() =>
     [...this.vantagensPreDefinidas()].sort((a, b) => a.nivel - b.nivel || a.vantagemConfigNome.localeCompare(b.vantagemConfigNome))
@@ -495,6 +497,8 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     this.vantagensPreDefinidas.set([]);
     this.erroPontos.set(false);
     this.erroVantagens.set(false);
+    this.carregandoPontos.set(false);
+    this.carregandoVantagens.set(false);
     this.selectedBonusId.set(null);
     this.selectedAptidaoId.set(null);
     this.selectedVantagemId.set(null);
@@ -588,7 +592,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     const classeId = this.selectedClasse()?.id;
     const aptidaoId = this.selectedAptidaoId();
     const bonus = this.bonusAptidaoInput();
-    if (!classeId || !aptidaoId || bonus < 0) return;
+    if (!classeId || !aptidaoId || bonus === null || bonus < 0) return;
     this.configApi.addClasseAptidaoBonus(classeId, { aptidaoId, bonus })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -618,25 +622,41 @@ export class ClassesConfigComponent extends BaseConfigComponent<
 
   protected loadPontosConfig(classeId: number): void {
     this.erroPontos.set(false);
+    this.carregandoPontos.set(true);
     this.configApi.listClassePontosConfig(classeId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (p) => {
-          if (this.selectedClasse()?.id === classeId) this.pontosConfig.set(p);
+          // Resposta atrasada de outra classe não mexe na que está aberta
+          if (this.selectedClasse()?.id !== classeId) return;
+          this.carregandoPontos.set(false);
+          this.pontosConfig.set(p);
         },
-        error: () => this.erroPontos.set(true),
+        error: () => {
+          if (this.selectedClasse()?.id !== classeId) return;
+          this.carregandoPontos.set(false);
+          this.erroPontos.set(true);
+        },
       });
   }
 
   protected loadVantagensPreDefinidas(classeId: number): void {
     this.erroVantagens.set(false);
+    this.carregandoVantagens.set(true);
     this.configApi.listClasseVantagensPreDefinidas(classeId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (v) => {
-          if (this.selectedClasse()?.id === classeId) this.vantagensPreDefinidas.set(v);
+          // Resposta atrasada de outra classe não mexe na que está aberta
+          if (this.selectedClasse()?.id !== classeId) return;
+          this.carregandoVantagens.set(false);
+          this.vantagensPreDefinidas.set(v);
         },
-        error: () => this.erroVantagens.set(true),
+        error: () => {
+          if (this.selectedClasse()?.id !== classeId) return;
+          this.carregandoVantagens.set(false);
+          this.erroVantagens.set(true);
+        },
       });
   }
 

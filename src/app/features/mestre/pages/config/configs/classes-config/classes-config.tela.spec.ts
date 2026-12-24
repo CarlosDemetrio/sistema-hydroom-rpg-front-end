@@ -4,7 +4,7 @@
 import { render, screen } from '@testing-library/angular';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
@@ -48,6 +48,7 @@ async function montar(apoio: { bonus?: unknown[] } = {}) {
     addClassePontosConfig: vi.fn().mockReturnValue(of({})),
     updateClassePontosConfig: vi.fn().mockReturnValue(of({})),
     getClasse: vi.fn().mockReturnValue(of(classe)),
+    addClasseAptidaoBonus: vi.fn().mockReturnValue(of({})),
   };
 
   const result = await render(ClassesConfigComponent, {
@@ -148,5 +149,26 @@ describe('Tela de Classes', () => {
     comp.salvarPontos({ id: 7, dto });
 
     expect(api.updateClassePontosConfig).toHaveBeenCalledWith(1, 7, dto);
+  });
+
+  it('vantagens carregando não parecem lista vazia', async () => {
+    const { abrir, api } = await montar();
+    api.listClasseVantagensPreDefinidas.mockReturnValue(new Subject());
+    await abrir('vantagens-predefinidas');
+
+    expect(texto()).not.toContain('Nenhuma vantagem pré-definida');
+  });
+
+  it('bônus de aptidão apagado não pode ser adicionado', async () => {
+    const { abrir, comp, api, atualizar } = await montar();
+    await abrir('aptidoes');
+    comp.selectedAptidaoId.set(6);
+    comp.bonusAptidaoInput.set(null);
+    await atualizar();
+
+    const painel = document.getElementById('aptidao-bonus')!.closest('.grid')!;
+    expect(painel.querySelector<HTMLButtonElement>('p-button button')!.disabled).toBe(true);
+    comp.addClasseAptidaoBonus();
+    expect(api.addClasseAptidaoBonus).not.toHaveBeenCalled();
   });
 });

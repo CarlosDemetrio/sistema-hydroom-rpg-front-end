@@ -45,6 +45,7 @@ async function montar() {
     removeRacaBonusAtributo: vi.fn().mockReturnValue(of(void 0)),
     removeRacaClassePermitida: vi.fn().mockReturnValue(of(void 0)),
     getRaca: vi.fn().mockReturnValue(of(raca)),
+    addRacaBonusAtributo: vi.fn().mockReturnValue(of({})),
   };
 
   const result = await render(RacasConfigComponent, {
@@ -135,5 +136,19 @@ describe('Tela de Raças', () => {
     expect(remover).not.toHaveBeenCalled();
     pergunta.mock.calls[0][0].accept!();
     expect(remover).toHaveBeenCalledWith(1, id);
+  });
+
+  it('valor de atributo apagado não pode ser adicionado', async () => {
+    const { abrir, comp, api, atualizar } = await montar();
+    await abrir('bonus-atributos');
+    comp.selectedAtributoId.set(5);
+    comp.bonusValor.set(null);
+    await atualizar();
+
+    const painel = document.getElementById('atributo-bonus')!.closest('.grid')!;
+    const botoes = painel.querySelectorAll<HTMLButtonElement>('p-button button');
+    expect(botoes[botoes.length - 1].disabled).toBe(true);
+    comp.addRacaBonus();
+    expect(api.addRacaBonusAtributo).not.toHaveBeenCalled();
   });
 });

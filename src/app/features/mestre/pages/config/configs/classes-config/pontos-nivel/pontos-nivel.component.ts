@@ -59,35 +59,35 @@ export interface SalvarPontosDoNivel {
             Nenhum nível configurado
           </div>
         }
-      }
 
-      <div class="grid border-top-1 surface-border pt-3 m-0">
-        <div class="col-12 font-semibold">
-          {{ editando() === null ? 'Adicionar nível' : 'Editar nível' }}
+        <div class="grid border-top-1 surface-border pt-3 m-0">
+          <div class="col-12 font-semibold">
+            {{ editando() === null ? 'Adicionar nível' : 'Editar nível' }}
+          </div>
+          <div class="col-12 md:col-4 flex flex-column gap-1">
+            <label for="pontos-nivel" class="text-sm font-semibold">Nível</label>
+            <p-inputnumber inputId="pontos-nivel" [(ngModel)]="nivel" [showButtons]="true" [min]="1"
+              styleClass="w-full" inputStyleClass="w-full" />
+          </div>
+          <div class="col-12 md:col-4 flex flex-column gap-1">
+            <label for="pontos-atributo" class="text-sm font-semibold">Pontos de atributo</label>
+            <p-inputnumber inputId="pontos-atributo" [(ngModel)]="atributo" [showButtons]="true" [min]="0"
+              styleClass="w-full" inputStyleClass="w-full" />
+          </div>
+          <div class="col-12 md:col-4 flex flex-column gap-1">
+            <label for="pontos-vantagem" class="text-sm font-semibold">Pontos de vantagem</label>
+            <p-inputnumber inputId="pontos-vantagem" [(ngModel)]="vantagem" [showButtons]="true" [min]="0"
+              styleClass="w-full" inputStyleClass="w-full" />
+          </div>
+          <div class="col-12 flex flex-column-reverse sm:flex-row justify-content-end gap-2">
+            @if (editando() !== null) {
+              <p-button label="Cancelar edição" severity="secondary" [outlined]="true" (onClick)="limpar()" />
+            }
+            <p-button [label]="editando() === null ? 'Adicionar' : 'Salvar nível'" icon="pi pi-check"
+              [disabled]="!(nivel() >= 1)" (onClick)="enviar()" />
+          </div>
         </div>
-        <div class="col-12 md:col-4 flex flex-column gap-1">
-          <label for="pontos-nivel" class="text-sm font-semibold">Nível</label>
-          <p-inputnumber inputId="pontos-nivel" [(ngModel)]="nivel" [showButtons]="true" [min]="1"
-            styleClass="w-full" inputStyleClass="w-full" />
-        </div>
-        <div class="col-12 md:col-4 flex flex-column gap-1">
-          <label for="pontos-atributo" class="text-sm font-semibold">Pontos de atributo</label>
-          <p-inputnumber inputId="pontos-atributo" [(ngModel)]="atributo" [showButtons]="true" [min]="0"
-            styleClass="w-full" inputStyleClass="w-full" />
-        </div>
-        <div class="col-12 md:col-4 flex flex-column gap-1">
-          <label for="pontos-vantagem" class="text-sm font-semibold">Pontos de vantagem</label>
-          <p-inputnumber inputId="pontos-vantagem" [(ngModel)]="vantagem" [showButtons]="true" [min]="0"
-            styleClass="w-full" inputStyleClass="w-full" />
-        </div>
-        <div class="col-12 flex flex-column-reverse sm:flex-row justify-content-end gap-2">
-          @if (editando() !== null) {
-            <p-button label="Cancelar edição" severity="secondary" [outlined]="true" (onClick)="limpar()" />
-          }
-          <p-button [label]="editando() === null ? 'Adicionar' : 'Salvar nível'" icon="pi pi-check"
-            [disabled]="!(nivel() >= 1)" (onClick)="enviar()" />
-        </div>
-      </div>
+      }
     </div>
   `,
 })

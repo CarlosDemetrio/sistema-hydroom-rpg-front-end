@@ -10,7 +10,7 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
@@ -769,6 +769,32 @@ describe('RacasConfigComponent', () => {
       comp.handleReorder([{ itemId: 1, novaOrdem: 1 }]);
 
       expect(racaServiceMock.loadItems).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // ----------------------------------------------------------
+  // Respostas lentas
+  // ----------------------------------------------------------
+
+  describe('respostas lentas', () => {
+    it.each([
+      ['listRacaPontosConfig', 'loadingPontosConfig', 'erroPontos'],
+      ['listRacaVantagensPreDefinidas', 'loadingVantagens', 'erroVantagens'],
+    ] as const)('%s: falha atrasada de uma raça não marca a outra', async (chamada, carregando, erro) => {
+      const { fixture, configApiMock } = await renderRacas();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+      const daPrimeira = new Subject<never[]>();
+      const daSegunda = new Subject<never[]>();
+      configApiMock[chamada].mockReturnValueOnce(daPrimeira).mockReturnValueOnce(daSegunda);
+
+      comp.openDrawer(racaSemRestricao);
+      comp.closeDrawer();
+      comp.openDrawer(racaComRestricao);
+      daPrimeira.error({ status: 500 });
+
+      expect(comp[erro]()).toBe(false);
+      expect(comp[carregando]()).toBe(true);
     });
   });
 });

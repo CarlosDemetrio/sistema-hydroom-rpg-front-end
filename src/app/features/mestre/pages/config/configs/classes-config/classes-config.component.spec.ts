@@ -10,7 +10,7 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
@@ -761,6 +761,51 @@ describe('ClassesConfigComponent', () => {
       comp.handleReorder([{ itemId: 1, novaOrdem: 1 }]);
 
       expect(classeServiceMock.loadItems).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // ----------------------------------------------------------
+  // Respostas lentas
+  // ----------------------------------------------------------
+
+  describe('respostas lentas', () => {
+    async function tela() {
+      const t = await renderClasses();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return { ...t, comp: t.fixture.componentInstance as any };
+    }
+
+    it.each([
+      ['listClassePontosConfig', 'carregandoPontos'],
+      ['listClasseVantagensPreDefinidas', 'carregandoVantagens'],
+    ] as const)('%s: fica carregando até responder', async (chamada, carregando) => {
+      const { comp, configApiMock } = await tela();
+      const resposta = new Subject<never[]>();
+      configApiMock[chamada].mockReturnValue(resposta);
+
+      comp.openDrawer(classeMock);
+      expect(comp[carregando]()).toBe(true);
+
+      resposta.next([]);
+      expect(comp[carregando]()).toBe(false);
+    });
+
+    it.each([
+      ['listClassePontosConfig', 'carregandoPontos', 'erroPontos'],
+      ['listClasseVantagensPreDefinidas', 'carregandoVantagens', 'erroVantagens'],
+    ] as const)('%s: falha atrasada de uma classe não marca a outra', async (chamada, carregando, erro) => {
+      const { comp, configApiMock } = await tela();
+      const daPrimeira = new Subject<never[]>();
+      const daSegunda = new Subject<never[]>();
+      configApiMock[chamada].mockReturnValueOnce(daPrimeira).mockReturnValueOnce(daSegunda);
+
+      comp.openDrawer(classeMock);
+      comp.closeDrawer();
+      comp.openDrawer(classeVazia);
+      daPrimeira.error({ status: 500 });
+
+      expect(comp[erro]()).toBe(false);
+      expect(comp[carregando]()).toBe(true);
     });
   });
 });

@@ -102,4 +102,11 @@ describe('PontosNivelComponent', () => {
     expect(screen.getByText('Tentar novamente')).toBeTruthy();
     expect(screen.queryByText(/Nenhum nível configurado/)).toBeNull();
   });
+
+  it('não deixa digitar enquanto carrega: a chegada da lista zeraria o digitado', async () => {
+    await montar({ carregando: true });
+
+    expect(screen.queryByLabelText('Nível')).toBeNull();
+    expect(screen.queryByText(/Nenhum nível configurado/)).toBeNull();
+  });
 });

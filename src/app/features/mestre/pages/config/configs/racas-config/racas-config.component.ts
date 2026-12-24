@@ -58,6 +58,12 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
     PontosNivelComponent,
   ],
   providers: [ConfirmationService],
+  // Alvo de toque: os botões - e + saem com 40px
+  styles: `
+    :host ::ng-deep .p-inputnumber-horizontal .p-inputnumber-button {
+      min-width: 2.75rem;
+    }
+  `,
   template: `
     <p-card class="card-rpg card-rpg--accented">
 
@@ -214,7 +220,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
                 </div>
                 <div class="col-12 md:col-3 flex align-items-end">
                   <p-button icon="pi pi-plus" label="Adicionar" styleClass="w-full" class="w-full"
-                    [disabled]="!selectedAtributoId()" (onClick)="addRacaBonus()" />
+                    [disabled]="!selectedAtributoId() || bonusValor() === null" (onClick)="addRacaBonus()" />
                 </div>
               </div>
             </div>
@@ -480,6 +486,8 @@ export class RacasConfigComponent extends BaseConfigComponent<
     this.vantagensPreDefinidas.set([]);
     this.erroPontos.set(false);
     this.erroVantagens.set(false);
+    this.loadingPontosConfig.set(false);
+    this.loadingVantagens.set(false);
     this.selectedAtributoId.set(null);
     this.selectedClasseId.set(null);
     this.selectedVantagemId.set(null);
@@ -539,7 +547,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
   addRacaBonus(): void {
     const racaId = this.selectedRaca()?.id;
     const atributoId = this.selectedAtributoId();
-    if (!racaId || !atributoId) return;
+    if (!racaId || !atributoId || this.bonusValor() === null) return;
     this.configApi.addRacaBonusAtributo(racaId, { atributoId, bonus: this.bonusValor() })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -661,11 +669,13 @@ export class RacasConfigComponent extends BaseConfigComponent<
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lista) => {
-          this.loadingPontosConfig.set(false);
+          // Resposta atrasada de outra raça não mexe na que está aberta
           if (this.selectedRaca()?.id !== racaId) return;
+          this.loadingPontosConfig.set(false);
           this.pontosConfig.set([...lista].sort((a, b) => a.nivel - b.nivel));
         },
         error: () => {
+          if (this.selectedRaca()?.id !== racaId) return;
           this.erroPontos.set(true);
           this.loadingPontosConfig.set(false);
         },
@@ -722,11 +732,13 @@ export class RacasConfigComponent extends BaseConfigComponent<
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lista) => {
-          this.loadingVantagens.set(false);
+          // Resposta atrasada de outra raça não mexe na que está aberta
           if (this.selectedRaca()?.id !== racaId) return;
+          this.loadingVantagens.set(false);
           this.vantagensPreDefinidas.set([...lista].sort((a, b) => a.nivel - b.nivel));
         },
         error: () => {
+          if (this.selectedRaca()?.id !== racaId) return;
           this.erroVantagens.set(true);
           this.loadingVantagens.set(false);
         },
