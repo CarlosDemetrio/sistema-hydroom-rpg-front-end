@@ -2,7 +2,6 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { MessageModule } from 'primeng/message';
-import { CardModule } from 'primeng/card';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -35,7 +34,6 @@ function formatPorcentagem(v: number | null): string {
   imports: [
     AjudaComponent,
     ReactiveFormsModule,
-    CardModule,
     ConfirmDialogModule,
     DialogModule,
     InputNumberModule,
@@ -48,14 +46,7 @@ function formatPorcentagem(v: number | null): string {
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
   template: `
-    <p-card class="card-rpg card-rpg--accented">
 
-      @if (hasGame()) {
-        <div class="flex align-items-center gap-2 mb-3 p-2 border-round surface-100">
-          <i class="pi pi-book text-primary text-sm"></i>
-          <span class="text-sm font-semibold text-primary">Configurando: {{ currentGameName() }}</span>
-        </div>
-      }
 
       @if (!hasGame()) {
         <p-message severity="warn" styleClass="mb-3 w-full">
@@ -80,7 +71,6 @@ function formatPorcentagem(v: number | null): string {
         (onSearch)="searchQuery.set($event)"
       />
 
-    </p-card>
 
     <p-dialog
       [visible]="drawerVisible()"
@@ -135,7 +125,7 @@ function formatPorcentagem(v: number | null): string {
       </form>
 
       <ng-template #footer>
-        <app-rodape-dialogo [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
+        <app-rodape-dialogo item="membro" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
           (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
       </ng-template>
     </p-dialog>
