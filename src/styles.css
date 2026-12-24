@@ -236,7 +236,7 @@ body {
   background: var(--app-bg-gradient);
   color: var(--app-text-primary);
   overflow-x: hidden;
-  min-height: 100vh;
+  min-height: 100dvh;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -844,6 +844,10 @@ html.app-dark {
     overflow-y: auto;
   }
 
+  .p-dialog:not(.p-confirmdialog) .p-dialog-footer {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+
   app-page-header [acoes] .p-button,
   app-page-header .p-button[acoes] {
     width: 100%;
@@ -870,9 +874,50 @@ html.app-dark {
   .p-select-label,
   input,
   select,
-  textarea {
+  textarea,
+  .p-multiselect-label,
+  .ql-editor {
     font-size: 16px !important;
   }
+}
+
+/* ========================================
+   TOQUE (qualquer largura: tablet e celular deitado)
+   ======================================== */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  .p-inputtext,
+  .p-select-label,
+  .p-multiselect-label,
+  .ql-editor {
+    font-size: 16px !important;
+  }
+
+  .p-button,
+  .p-inputtext,
+  .p-select,
+  .p-multiselect,
+  .p-tab {
+    min-height: 44px;
+  }
+
+  .p-button-icon-only,
+  .p-inputnumber-button {
+    min-width: 44px;
+  }
+}
+
+/* ========================================
+   ÁREA SEGURA DO IPHONE (viewport-fit=cover)
+   Seletor composto: o estilo do PrimeNG é injetado depois deste arquivo.
+   ======================================== */
+.p-toolbar.p-component {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+.p-drawer .p-drawer-content {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
 }
 
 /* ========================================
