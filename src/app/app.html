@@ -1,2 +1,13 @@
 <router-outlet></router-outlet>
-<p-toast position="center" class="w-11 md:w-8 lg:w-6" [baseZIndex]="9999"></p-toast>
+<!-- As variáveis trocam o fundo translúcido do tema por um opaco, no claro e no escuro. -->
+<p-toast
+  position="top-right"
+  [baseZIndex]="9999"
+  [preventOpenDuplicates]="true"
+  style="
+    --p-toast-info-background: color-mix(in srgb, var(--p-blue-500) 16%, var(--app-surface-card));
+    --p-toast-success-background: color-mix(in srgb, var(--p-green-500) 16%, var(--app-surface-card));
+    --p-toast-warn-background: color-mix(in srgb, var(--p-yellow-500) 16%, var(--app-surface-card));
+    --p-toast-error-background: color-mix(in srgb, var(--p-red-500) 16%, var(--app-surface-card));
+  "
+></p-toast>
