@@ -67,7 +67,7 @@ async function montar([, tela, servico, dados]: Tela) {
     listTiposAptidao: () => of([{ id: 1, nome: 'Física' }]),
   };
   const t = await montarTela(tela, servico, { api });
-  t.service.createItem.mockImplementation(criar);
+  t.service.createItem.mockImplementation(criar as never);
   const enviar = async (criarOutro: boolean) => {
     await t.abrir();
     t.comp.form.patchValue(dados);
