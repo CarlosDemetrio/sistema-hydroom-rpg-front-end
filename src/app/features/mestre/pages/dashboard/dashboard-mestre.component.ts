@@ -1,355 +1,1043 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
-  OnInit,
   signal,
+  untracked,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
+import { CheckboxModule } from 'primeng/checkbox';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { DialogModule } from 'primeng/dialog';
+import { InputNumberModule } from 'primeng/inputnumber';
+import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
-import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
-import { TooltipModule } from 'primeng/tooltip';
+import { firstValueFrom, Observable } from 'rxjs';
+
+import { Ficha, FichaEstadoCombate, FichaResumo, ProspeccaoUsoResponse } from '@core/models/ficha.model';
+import { Participante } from '@core/models/participante.model';
+import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { JogosApiService } from '@core/services/api/jogos-api.service';
-import { DashboardMestre } from '@core/models/jogo.model';
+import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { ToastService } from '@services/toast.service';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { LinhaVisivelDirective } from './linha-visivel.directive';
+import { PainelLeituraService } from './painel-leitura.service';
+
+/** Leitura do servidor enquanto não há o canal de tempo real */
+const INTERVALO = 30_000;
+/** Voltar o foco de novo antes disso não relê */
+const ENTRE_FOCOS = 10_000;
+const CHAVE_ULTIMO_XP = 'painel-ultimo-xp';
+
+interface Membro {
+  texto: string;
+  perdido: boolean;
+}
+
+interface Linha {
+  resumo?: FichaResumo;
+  membros?: Membro[];
+  falhou?: boolean;
+}
+
+interface Grupo {
+  id: 'npcs' | 'fora';
+  titulo: string;
+  fichas: Ficha[];
+}
 
 /**
- * DashboardMestreComponent — Smart Component
- *
- * Painel de visão geral do jogo atual para o Mestre.
- * Exibe estatísticas: total de fichas, participantes, fichas por nível e últimas alterações.
- *
- * Endpoint: GET /api/v1/jogos/{id}/dashboard
+ * Painel da sessão do Mestre: pedidos esperando, o grupo com vida e essência e
+ * XP para um ou vários sem abrir ficha.
  */
 @Component({
   selector: 'app-dashboard-mestre',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [ConfirmationService],
   imports: [
+    NgTemplateOutlet,
+    FormsModule,
+    RouterLink,
     ButtonModule,
-    CardModule,
+    CheckboxModule,
+    ConfirmDialogModule,
+    DialogModule,
+    InputNumberModule,
+    ProgressBarModule,
     SkeletonModule,
-    TableModule,
     TagModule,
-    TooltipModule,
+    AjudaComponent,
+    BarraAcoesComponent,
     EmptyStateComponent,
+    LinhaVisivelDirective,
   ],
+  styles: `
+    .alvo {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+      cursor: pointer;
+    }
+
+    .nome {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 44px;
+      overflow-wrap: anywhere;
+    }
+
+    .titulo {
+      min-height: 44px;
+    }
+
+    .medidor {
+      flex: 1 1 8rem;
+      min-width: 0;
+    }
+
+    .grupo {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      width: 100%;
+      min-height: 44px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    @media (min-width: 992px) {
+      .identidade {
+        flex: 0 0 16rem;
+      }
+    }
+  `,
   template: `
-    <div class="p-4">
-
-      <!-- Cabeçalho -->
-      <div class="flex justify-content-between align-items-center mb-4">
-        <div>
-          <h1 class="text-3xl font-bold m-0 mb-2">
-            <i class="pi pi-chart-bar text-primary mr-2" aria-hidden="true"></i>
-            Dashboard
-          </h1>
-          <p class="text-color-secondary m-0">
-            Visão geral do jogo
-            @if (currentGameName()) {
-              <span class="font-semibold text-primary"> — {{ currentGameName() }}</span>
-            }
-          </p>
-        </div>
-
-        <p-button
-          label="Atualizar"
-          icon="pi pi-refresh"
-          severity="secondary"
-          [outlined]="true"
-          [loading]="isLoading()"
-          [disabled]="!hasGame()"
-          (onClick)="carregarDashboard()"
-          aria-label="Recarregar dados do dashboard"
-        />
-      </div>
-
-      <!-- Aviso: sem jogo selecionado -->
-      @if (!hasGame()) {
-        <p-card>
-          <div class="flex align-items-center gap-3 p-4 border-round surface-100">
-            <i class="pi pi-exclamation-triangle text-2xl" style="color: var(--p-amber-400)" aria-hidden="true"></i>
-            <div>
-              <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
-              <p class="text-sm text-color-secondary m-0">Selecione um jogo no cabeçalho para ver o dashboard.</p>
-            </div>
-          </div>
-        </p-card>
-
-      } @else {
-
-        <!-- Card Resumo -->
-        <div class="grid mb-4">
-          <div class="col-12 md:col-6">
-            <p-card styleClass="h-full">
-              <ng-template #header>
-                <div class="p-3 pb-0">
-                  <h2 class="text-xl font-semibold m-0">
-                    <i class="pi pi-users text-primary mr-2" aria-hidden="true"></i>
-                    Resumo
-                  </h2>
-                </div>
-              </ng-template>
-
-              @if (isLoading()) {
-                <div class="flex gap-4 p-2">
-                  <div class="flex-1">
-                    <p-skeleton width="100%" height="4rem" styleClass="mb-2" />
-                    <p-skeleton width="60%" height="1.25rem" />
-                  </div>
-                  <div class="flex-1">
-                    <p-skeleton width="100%" height="4rem" styleClass="mb-2" />
-                    <p-skeleton width="60%" height="1.25rem" />
-                  </div>
-                </div>
-              } @else if (dashboard()) {
-                <div class="flex gap-4 p-2">
-                  <div
-                    class="flex-1 text-center p-3 border-round surface-100"
-                    role="region"
-                    aria-label="Total de fichas"
-                  >
-                    <div class="text-4xl font-bold text-primary mb-2">
-                      {{ dashboard()!.totalFichas }}
-                    </div>
-                    <div class="text-color-secondary text-sm font-medium">
-                      <i class="pi pi-id-card mr-1" aria-hidden="true"></i>
-                      Fichas
-                    </div>
-                  </div>
-                  <div
-                    class="flex-1 text-center p-3 border-round surface-100"
-                    role="region"
-                    aria-label="Total de participantes"
-                  >
-                    <div class="text-4xl font-bold text-primary mb-2">
-                      {{ dashboard()!.totalParticipantes }}
-                    </div>
-                    <div class="text-color-secondary text-sm font-medium">
-                      <i class="pi pi-users mr-1" aria-hidden="true"></i>
-                      Participantes
-                    </div>
-                  </div>
-                </div>
-              }
-
-              @if (!isLoading() && !dashboard()) {
-                <p class="text-color-secondary text-center p-3">Nenhum dado disponível</p>
-              }
-            </p-card>
-          </div>
-
-          <!-- Card Fichas por Nível -->
-          <div class="col-12 md:col-6">
-            <p-card styleClass="h-full">
-              <ng-template #header>
-                <div class="p-3 pb-0">
-                  <h2 class="text-xl font-semibold m-0">
-                    <i class="pi pi-chart-line text-primary mr-2" aria-hidden="true"></i>
-                    Fichas por Nível
-                  </h2>
-                </div>
-              </ng-template>
-
-              @if (isLoading()) {
-                @for (i of skeletonRows; track i) {
-                  <div class="flex justify-content-between align-items-center py-2 border-bottom-1 surface-border">
-                    <p-skeleton width="5rem" height="1.25rem" />
-                    <p-skeleton width="3rem" height="1.25rem" />
-                  </div>
-                }
-              } @else if (fichasPorNivelEntries().length > 0) {
-                <p-table
-                  [value]="fichasPorNivelEntries()"
-                  styleClass="p-datatable-sm"
-                  [showGridlines]="false"
-                  aria-label="Distribuição de fichas por nível"
-                >
-                  <ng-template #header>
-                    <tr>
-                      <th scope="col">Nível</th>
-                      <th scope="col" class="text-right">Fichas</th>
-                    </tr>
-                  </ng-template>
-                  <ng-template #body let-entry>
-                    <tr>
-                      <td>
-                        <p-tag
-                          [value]="'Nível ' + entry.nivel"
-                          severity="secondary"
-                          [rounded]="true"
-                        />
-                      </td>
-                      <td class="text-right font-semibold">{{ entry.quantidade }}</td>
-                    </tr>
-                  </ng-template>
-                </p-table>
-              } @else if (!isLoading()) {
-                <app-empty-state
-                  icon="pi-chart-line"
-                  message="Sem dados de nível"
-                  description="Nenhuma ficha com nível registrado ainda."
-                />
-              }
-            </p-card>
-          </div>
-        </div>
-
-        <!-- Card Últimas Alterações -->
-        <p-card>
-          <ng-template #header>
-            <div class="p-3 pb-0">
-              <h2 class="text-xl font-semibold m-0">
-                <i class="pi pi-history text-primary mr-2" aria-hidden="true"></i>
-                Últimas Alterações
-              </h2>
-            </div>
-          </ng-template>
-
-          @if (isLoading()) {
-            @for (i of skeletonRows; track i) {
-              <div class="flex justify-content-between align-items-center py-2 border-bottom-1 surface-border">
-                <p-skeleton width="12rem" height="1.25rem" />
-                <p-skeleton width="8rem" height="1.25rem" />
-              </div>
-            }
-          } @else if (ultimasAlteracoes().length > 0) {
-            <p-table
-              [value]="ultimasAlteracoes()"
-              [rowHover]="true"
-              styleClass="p-datatable-sm"
-              aria-label="Fichas modificadas recentemente"
-            >
-              <ng-template #header>
-                <tr>
-                  <th scope="col">#</th>
-                  <th scope="col">Personagem</th>
-                  <th scope="col" class="hidden md:table-cell text-right">Última Alteração</th>
-                  <th scope="col" class="text-center">Ação</th>
-                </tr>
-              </ng-template>
-              <ng-template #body let-alteracao>
-                <tr>
-                  <td class="text-color-secondary text-sm">{{ alteracao.fichaId }}</td>
-                  <td class="font-semibold">{{ alteracao.nome }}</td>
-                  <td class="hidden md:table-cell text-right text-color-secondary text-sm">
-                    {{ formatarData(alteracao.dataUltimaAlteracao) }}
-                  </td>
-                  <td class="text-center">
-                    <p-button
-                      icon="pi pi-eye"
-                      [text]="true"
-                      [rounded]="true"
-                      size="small"
-                      severity="secondary"
-                      (onClick)="verFicha(alteracao.fichaId)"
-                      [pTooltip]="'Ver ficha de ' + alteracao.nome"
-                      tooltipPosition="top"
-                      [attr.aria-label]="'Ver ficha de ' + alteracao.nome"
-                    />
-                  </td>
-                </tr>
-              </ng-template>
-              <ng-template #emptymessage>
-                <tr>
-                  <td colspan="4" class="text-center p-4 text-color-secondary">
-                    Nenhuma alteração recente
-                  </td>
-                </tr>
-              </ng-template>
-            </p-table>
-          } @else if (!isLoading()) {
-            <app-empty-state
-              icon="pi-history"
-              message="Nenhuma alteração recente"
-              description="As fichas modificadas aparecerão aqui."
+    <div class="p-3 md:p-5" style="max-width: 1280px">
+      <header class="flex align-items-center gap-3 mb-3">
+        <h1 class="flex-1 min-w-0 text-3xl md:text-4xl font-semibold m-0" style="overflow-wrap: anywhere">
+          Sessão @if (nomeDoJogo()) { · {{ nomeDoJogo() }} }
+        </h1>
+        @if (jogoId()) {
+          <p-button
+            icon="pi pi-refresh"
+            severity="secondary"
+            [text]="true"
+            ariaLabel="Atualizar"
+            [style]="{ 'min-width': '44px', 'min-height': '44px' }"
+            [loading]="atualizando()"
+            (onClick)="atualizar()"
+          />
+          @if (!tela.celular() && pronto()) {
+            <p-button
+              [label]="acaoXp().rotulo"
+              icon="pi pi-star"
+              [disabled]="!!acaoXp().desabilitada"
+              (onClick)="acaoXp().executar()"
             />
           }
-        </p-card>
+        }
+      </header>
 
+      @if (semConexao() && ultimaLeitura()) {
+        <p class="mt-0 mb-3" role="status" style="color: var(--app-perda, var(--p-red-500))">
+          <i class="pi pi-wifi mr-2" aria-hidden="true"></i>Sem conexão, última leitura às {{ ultimaLeitura() }}
+        </p>
+      }
+
+      @if (!jogoId()) {
+        <app-empty-state
+          icon="pi pi-book"
+          message="Escolha um jogo."
+          description="Use o seletor de jogo no topo da tela."
+        />
+      } @else if (carregando()) {
+        <div class="flex flex-column gap-3" aria-busy="true">
+          @for (i of [1, 2, 3]; track i) {
+            <p-skeleton height="4rem" />
+          }
+        </div>
+      } @else if (erro()) {
+        <div role="alert">
+          <app-empty-state
+            icon="pi pi-exclamation-circle"
+            message="Não foi possível carregar o painel"
+            description="Confira a conexão e tente de novo."
+            actionLabel="Tentar novamente"
+            (action)="atualizar()"
+          />
+        </div>
+      } @else {
+        <div class="grid">
+          @if (temPedidos()) {
+            <section class="col-12 lg:col-4 lg:flex-order-2" aria-label="Esperando você">
+              <div class="titulo flex align-items-center">
+                <h2 class="text-2xl font-semibold m-0">Esperando você ({{ totalPedidos() }})</h2>
+              </div>
+              <ul class="list-none p-0 m-0">
+                @for (pedido of entradas(); track pedido.id) {
+                  <li class="flex flex-wrap align-items-center gap-2 py-2 border-bottom-1 surface-border">
+                    <span class="flex-1 font-semibold" style="min-width: 10rem; overflow-wrap: anywhere">{{ pedido.nomeUsuario }} quer entrar</span>
+                    <p-button
+                      label="Aprovar"
+                      severity="secondary"
+                      [outlined]="true"
+                      [ariaLabel]="'Aprovar ' + pedido.nomeUsuario"
+                      [style]="{ 'min-height': '44px' }"
+                      [disabled]="resolvendo().has('p' + pedido.id)"
+                      (onClick)="aprovar(pedido)"
+                    />
+                    <p-button
+                      label="Recusar"
+                      severity="secondary"
+                      [text]="true"
+                      [ariaLabel]="'Recusar ' + pedido.nomeUsuario"
+                      [style]="{ 'min-height': '44px' }"
+                      [disabled]="resolvendo().has('p' + pedido.id)"
+                      (onClick)="recusar(pedido)"
+                    />
+                  </li>
+                }
+                @for (uso of usos(); track uso.usoId) {
+                  <li class="flex flex-wrap align-items-center gap-2 py-2 border-bottom-1 surface-border">
+                    <span class="flex-1 font-semibold" style="min-width: 10rem; overflow-wrap: anywhere">{{ uso.personagemNome }} usou {{ uso.dadoNome }}</span>
+                    <p-button
+                      label="Confirmar"
+                      severity="secondary"
+                      [outlined]="true"
+                      [ariaLabel]="'Confirmar ' + uso.dadoNome + ' de ' + uso.personagemNome"
+                      [style]="{ 'min-height': '44px' }"
+                      [disabled]="resolvendo().has('u' + uso.usoId)"
+                      (onClick)="resolverUso(uso, 'confirmar')"
+                    />
+                    <p-button
+                      label="Devolver"
+                      severity="secondary"
+                      [text]="true"
+                      [ariaLabel]="'Devolver ' + uso.dadoNome + ' de ' + uso.personagemNome"
+                      [style]="{ 'min-height': '44px' }"
+                      [disabled]="resolvendo().has('u' + uso.usoId)"
+                      (onClick)="resolverUso(uso, 'reverter')"
+                    />
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+
+          <section
+            class="col-12 lg:flex-order-1"
+            [class.lg:col-8]="temPedidos()"
+            aria-label="Personagens"
+          >
+            <div class="titulo flex align-items-center gap-3">
+              <h2 class="flex-1 text-2xl font-semibold m-0">Personagens ({{ emJogo().length }})</h2>
+              @if (emJogo().length > 0) {
+                <label class="alvo gap-2" for="painel-todos">
+                  <p-checkbox
+                    inputId="painel-todos"
+                    ariaLabel="Selecionar todos"
+                    [binary]="true"
+                    [ngModel]="todosMarcados()"
+                    (ngModelChange)="marcarTodos($event)"
+                  />
+                  <span>Todos</span>
+                </label>
+              }
+            </div>
+
+            @if (fichas().length === 0) {
+              <app-empty-state
+                icon="pi pi-users"
+                message="Nenhum personagem ainda."
+                description="Os jogadores entram pela lista de jogos e criam as fichas deles."
+              />
+            }
+
+            <ul class="list-none p-0 m-0">
+              @for (ficha of emJogo(); track ficha.id) {
+                <ng-container *ngTemplateOutlet="linha; context: { $implicit: ficha, podeReceber: true }" />
+              }
+            </ul>
+
+            @for (grupo of grupos(); track grupo.id) {
+              <button
+                type="button"
+                class="grupo mt-3"
+                [attr.aria-expanded]="abertos().has(grupo.id)"
+                (click)="alternar(grupo)"
+              >
+                <i class="pi" [class.pi-chevron-right]="!abertos().has(grupo.id)" [class.pi-chevron-down]="abertos().has(grupo.id)" aria-hidden="true"></i>
+                <span class="text-xl font-semibold">{{ grupo.titulo }} ({{ grupo.fichas.length }})</span>
+              </button>
+              @if (abertos().has(grupo.id)) {
+                <ul class="list-none p-0 m-0">
+                  @for (ficha of grupo.fichas; track ficha.id) {
+                    <ng-container *ngTemplateOutlet="linha; context: { $implicit: ficha, podeReceber: grupo.id === 'npcs' }" />
+                  }
+                </ul>
+              }
+            }
+          </section>
+        </div>
       }
     </div>
+
+    <ng-template #linha let-ficha let-podeReceber="podeReceber">
+      <li
+        class="flex flex-wrap lg:flex-nowrap align-items-center gap-2 lg:gap-3 py-2 border-bottom-1 surface-border"
+        [attr.aria-label]="ficha.nome"
+        (appLinhaVisivel)="aVista(ficha.id, $event)"
+      >
+        <div class="identidade flex flex-1 align-items-center gap-2 min-w-0">
+          @if (podeReceber) {
+            <label class="alvo" [for]="'painel-ficha-' + ficha.id">
+              <p-checkbox
+                [inputId]="'painel-ficha-' + ficha.id"
+                [ariaLabel]="'Selecionar ' + ficha.nome"
+                [binary]="true"
+                [ngModel]="selecionados().has(ficha.id)"
+                (ngModelChange)="marcar(ficha.id, $event)"
+              />
+            </label>
+          }
+          <a class="nome flex-1 min-w-0 no-underline text-color" [routerLink]="['/mestre/fichas', ficha.id]">
+            <span class="text-xl font-semibold">{{ ficha.nome }}</span>
+            <span class="text-sm text-color-secondary">
+              Nv {{ linhas()[ficha.id]?.resumo?.nivel ?? ficha.nivel }}
+              @if (jogadores().get(ficha.jogadorId); as jogador) {
+                · {{ jogador }}
+              }
+            </span>
+          </a>
+          @if (ficha.status === 'RASCUNHO') {
+            <p-tag value="Rascunho" severity="warn" />
+          } @else if (ficha.status === 'MORTA') {
+            <p-tag value="Morta" severity="danger" />
+          } @else if (ficha.status === 'ABANDONADA') {
+            <p-tag value="Abandonada" severity="secondary" />
+          }
+        </div>
+
+        <div class="w-full lg:w-auto lg:flex-1 min-w-0 flex-order-2 lg:flex-order-1">
+          @if (linhas()[ficha.id]; as estado) {
+            @if (estado.resumo; as resumo) {
+              <div class="flex gap-3">
+                <div class="medidor">
+                  <span class="block text-sm mb-1"><i class="pi pi-heart mr-1" aria-hidden="true"></i>Vida {{ resumo.vidaAtual }}/{{ resumo.vidaTotal }}</span>
+                  <p-progressbar
+                    [value]="porcentagem(resumo.vidaAtual, resumo.vidaTotal)"
+                    [showValue]="false"
+                    color="var(--app-vida, var(--p-red-500))"
+                    [style]="{ height: '7px' }"
+                    [attr.aria-label]="'Vida de ' + ficha.nome"
+                  />
+                </div>
+                <div class="medidor">
+                  <span class="block text-sm mb-1"><i class="pi pi-bolt mr-1" aria-hidden="true"></i>Essência {{ resumo.essenciaAtual }}/{{ resumo.essenciaTotal }}</span>
+                  <p-progressbar
+                    [value]="porcentagem(resumo.essenciaAtual, resumo.essenciaTotal)"
+                    [showValue]="false"
+                    color="var(--app-essencia, var(--p-primary-color))"
+                    [style]="{ height: '7px' }"
+                    [attr.aria-label]="'Essência de ' + ficha.nome"
+                  />
+                </div>
+              </div>
+              @if (estado.membros?.length) {
+                <div class="flex flex-wrap gap-2 mt-2">
+                  @for (membro of estado.membros; track membro.texto) {
+                    <p-tag [value]="membro.texto" [severity]="membro.perdido ? 'danger' : 'secondary'" />
+                  }
+                </div>
+              }
+            } @else if (estado.falhou) {
+              <div class="flex align-items-center gap-2">
+                <span class="text-sm text-color-secondary">Não carregou</span>
+                <p-button
+                  label="Tentar de novo"
+                  severity="secondary"
+                  [text]="true"
+                  [ariaLabel]="'Tentar de novo ' + ficha.nome"
+                  [style]="{ 'min-height': '44px' }"
+                  (onClick)="tentarLinha(ficha.id)"
+                />
+              </div>
+            }
+          } @else {
+            <p-skeleton height="2rem" />
+          }
+          @if (subiu()[ficha.id] || naoEnviados().has(ficha.id)) {
+            <div class="flex flex-wrap gap-2 mt-2">
+              @if (subiu()[ficha.id]; as nivel) {
+                <p-tag [value]="'Subiu para o nível ' + nivel" severity="secondary" />
+              }
+              @if (naoEnviados().has(ficha.id)) {
+                <p-tag value="XP não enviado" severity="warn" />
+              }
+            </div>
+          }
+        </div>
+
+        @if (podeReceber) {
+          <p-button
+            class="flex-order-1 lg:flex-order-2"
+            label="XP"
+            icon="pi pi-plus"
+            severity="secondary"
+            [outlined]="true"
+            [ariaLabel]="'Dar XP a ' + ficha.nome"
+            [style]="{ 'min-height': '44px' }"
+            (onClick)="abrirXp([ficha.id])"
+          />
+        }
+      </li>
+    </ng-template>
+
+    <p-dialog
+      [visible]="dialogoAberto()"
+      (visibleChange)="fecharXp()"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      [closable]="!enviando()"
+      [closeOnEscape]="!enviando()"
+      [style]="{ width: '30rem' }"
+    >
+      <ng-template #header>
+        <div class="flex align-items-center gap-1">
+          <h2 class="text-2xl font-semibold m-0">Dar XP</h2>
+          <app-ajuda chave="painel.xp" />
+        </div>
+      </ng-template>
+
+      <form class="flex flex-column gap-3" (submit)="$event.preventDefault(); enviarXp()">
+        <div class="flex flex-column gap-2">
+          <label for="painel-xp" class="font-semibold">XP para cada um *</label>
+          <p-inputnumber
+            inputId="painel-xp"
+            inputmode="numeric"
+            [min]="1"
+            [useGrouping]="false"
+            [fluid]="true"
+            [disabled]="!!enviando() || houveFalha()"
+            [ngModel]="valorXp()"
+            [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="valorXp.set($event)"
+            (onInput)="valorXp.set(numero($event.value))"
+          />
+          @if (faltaValor()) {
+            <small role="alert" style="color: var(--app-perda, var(--p-red-500))">Diga quanto de XP, a partir de 1.</small>
+          }
+        </div>
+
+        <div>
+          <span class="block text-sm text-color-secondary mb-1">Quem recebe ({{ destinatarios().length }})</span>
+          <p class="m-0" style="overflow-wrap: anywhere">{{ nomes(destinatarios()) }}</p>
+        </div>
+
+        @if (!houveFalha() && avisoAnterior()) {
+          <p class="m-0" role="status">{{ avisoAnterior() }}</p>
+        }
+
+        @if (enviando(); as progresso) {
+          <p class="m-0" aria-live="polite">Enviando {{ progresso.atual }} de {{ progresso.total }}…</p>
+        } @else if (houveFalha()) {
+          <p class="m-0" role="alert" [style.color]="falhas().length > 0 ? 'var(--app-perda, var(--p-red-500))' : null">
+            @if (entregues() > 0) { XP entregue a {{ contar(entregues()) }}. }
+            @if (falhas().length > 0) { Não foi para: {{ nomes(falhas()) }}. }
+          </p>
+        }
+      </form>
+
+      <ng-template #footer>
+        <p-button
+          [label]="houveFalha() ? 'Fechar' : 'Cancelar'"
+          severity="secondary"
+          [text]="true"
+          [disabled]="!!enviando()"
+          (onClick)="fecharXp()"
+        />
+        @if (!houveFalha() || falhas().length > 0 || enviando()) {
+          <p-button
+            [label]="houveFalha() ? 'Tentar de novo' : 'Dar XP'"
+            [loading]="!!enviando()"
+            [disabled]="conferindo()"
+            (onClick)="enviarXp()"
+          />
+        }
+      </ng-template>
+    </p-dialog>
+
+    <p-confirmDialog />
+
+    @if (tela.celular() && jogoId() && pronto()) {
+      <app-barra-acoes [principal]="acaoXp()" />
+    }
   `,
 })
-export class DashboardMestreComponent implements OnInit {
+export class DashboardMestreComponent {
+  private readonly leitura = inject(PainelLeituraService);
+  private readonly fichasApi = inject(FichasApiService);
   private readonly jogosApi = inject(JogosApiService);
-  private readonly currentGameService = inject(CurrentGameService);
-  private readonly router = inject(Router);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly prospeccaoApi = inject(ProspeccaoApiService);
+  private readonly jogoAtual = inject(CurrentGameService);
+  private readonly confirmacao = inject(ConfirmationService);
+  private readonly toast = inject(ToastService);
+  protected readonly tela = inject(TelaCelular);
 
-  // Estado
-  protected readonly dashboard = signal<DashboardMestre | null>(null);
-  protected readonly isLoading = signal(false);
+  protected readonly jogoId = this.jogoAtual.currentGameId;
+  protected readonly nomeDoJogo = computed(() => this.jogoAtual.currentGame()?.nome ?? '');
 
-  // Jogo atual
-  protected readonly hasGame = this.currentGameService.hasCurrentGame;
-  protected readonly currentGameId = this.currentGameService.currentGameId;
-  protected readonly currentGameName = computed(() => this.currentGameService.currentGame()?.nome ?? null);
+  protected readonly carregando = signal(false);
+  protected readonly atualizando = signal(false);
+  protected readonly erro = signal(false);
+  protected readonly semConexao = signal(false);
+  protected readonly ultimaLeitura = signal('');
+  protected readonly pronto = computed(() => !this.carregando() && !this.erro());
 
-  // Computed derivados
-  protected readonly fichasPorNivelEntries = computed(() => {
-    const raw = this.dashboard()?.fichasPorNivel ?? {};
-    return Object.entries(raw)
-      .map(([nivel, quantidade]) => ({ nivel: Number(nivel), quantidade }))
-      .sort((a, b) => a.nivel - b.nivel);
-  });
+  protected readonly fichas = signal<Ficha[]>([]);
+  protected readonly linhas = signal<Record<number, Linha>>({});
+  private readonly participantes = signal<Participante[]>([]);
+  private readonly pendentes = signal<ProspeccaoUsoResponse[]>([]);
+  /**
+   * Pedidos já respondidos e o ciclo da resposta: leitura que saiu antes não os
+   * traz de volta; a que começar depois vale, porque o back reaproveita o registro.
+   */
+  private readonly resolvidos = signal<ReadonlyMap<string, number>>(new Map());
+  protected readonly resolvendo = signal<ReadonlySet<string>>(new Set());
 
-  protected readonly ultimasAlteracoes = computed(() =>
-    this.dashboard()?.ultimasAlteracoes ?? []
+  protected readonly entradas = computed(() =>
+    this.participantes().filter((p) => p.status === 'PENDENTE' && !this.resolvidos().has('p' + p.id)),
+  );
+  protected readonly usos = computed(() => this.pendentes().filter((u) => !this.resolvidos().has('u' + u.usoId)));
+  protected readonly totalPedidos = computed(() => this.entradas().length + this.usos().length);
+  protected readonly temPedidos = computed(() => this.totalPedidos() > 0);
+  protected readonly jogadores = computed(
+    () => new Map<number | null, string>(this.participantes().map((p) => [p.usuarioId, p.nomeUsuario])),
   );
 
-  // Auxiliar para skeleton rows
-  protected readonly skeletonRows = [1, 2, 3, 4, 5];
+  protected readonly emJogo = computed(() => this.fichas().filter((f) => !f.isNpc && f.status === 'ATIVA'));
+  protected readonly grupos = computed<Grupo[]>(() => {
+    const fichas = this.fichas();
+    const grupos: Grupo[] = [
+      { id: 'npcs', titulo: 'NPCs', fichas: fichas.filter((f) => f.isNpc && f.status === 'ATIVA') },
+      { id: 'fora', titulo: 'Fora de jogo', fichas: fichas.filter((f) => f.status !== 'ATIVA') },
+    ];
+    return grupos.filter((g) => g.fichas.length > 0);
+  });
+  protected readonly abertos = signal<ReadonlySet<Grupo['id']>>(new Set());
 
-  ngOnInit(): void {
-    if (this.hasGame()) {
-      this.carregarDashboard();
+  protected readonly selecionados = signal<ReadonlySet<number>>(new Set());
+  protected readonly todosMarcados = computed(
+    () => this.emJogo().length > 0 && this.emJogo().every((f) => this.selecionados().has(f.id)),
+  );
+
+  // XP
+  readonly valorXp = signal<number | null>(null);
+  protected readonly dialogoAberto = signal(false);
+  protected readonly destinatarios = signal<number[]>([]);
+  protected readonly falhas = signal<number[]>([]);
+  /** O lote terminou com alguém de fora: o diálogo passa a ser o do resultado */
+  protected readonly houveFalha = signal(false);
+  /** Lendo se um envio sem confirmação chegou, antes de deixar somar de novo */
+  protected readonly conferindo = signal(false);
+  protected readonly avisoAnterior = signal('');
+  private abertura = 0;
+  protected readonly entregues = signal(0);
+  protected readonly faltaValor = signal(false);
+  protected readonly enviando = signal<{ atual: number; total: number } | null>(null);
+  protected readonly subiu = signal<Record<number, number>>({});
+  protected readonly naoEnviados = signal<ReadonlySet<number>>(new Set());
+  /** XP de antes de um envio sem confirmação: ao repetir, só reenvia se não subiu */
+  private readonly semConfirmacao = new Map<number, { xp: number; nivel: number; valor: number }>();
+
+  protected readonly acaoXp = computed<AcaoBarra>(() => {
+    const marcados = [...this.selecionados()];
+    const alvos = marcados.length > 0 ? marcados : this.emJogo().map((f) => f.id);
+    return {
+      id: 'dar-xp',
+      rotulo: marcados.length > 0 ? `Dar XP a ${marcados.length}` : 'Dar XP ao grupo',
+      icone: 'pi pi-star',
+      desabilitada: alvos.length > 0 ? undefined : 'Nenhum personagem em jogo',
+      executar: () => this.abrirXp(alvos),
+    };
+  });
+
+  /** Muda a cada troca de jogo: resposta do jogo anterior é descartada */
+  private epoca = 0;
+  /** Última leitura pedida por ficha: resposta atrasada não passa por cima */
+  private readonly leituras = new Map<number, number>();
+  /** Fichas à vista: só delas se lê o detalhe */
+  private readonly visiveis = new Set<number>();
+  private readonly lidaEm = new Map<number, number>();
+  private ultimoCiclo = 0;
+  private ciclo = 0;
+  private cicloComFalha = 0;
+  /** O servidor respondeu 429: nada de novo até o próximo ciclo */
+  private esperando = false;
+
+  constructor() {
+    effect(() => {
+      const jogoId = this.jogoId();
+      untracked(() => this.trocarDeJogo(jogoId));
+    });
+
+    const visivel = () => document.visibilityState === 'visible';
+    const noRelogio = () => {
+      if (!visivel()) return;
+      this.esperando = false;
+      this.atualizar(false);
+    };
+    const noFoco = () => {
+      if (visivel() && !this.esperando && Date.now() - this.ultimoCiclo >= ENTRE_FOCOS) this.atualizar(false);
+    };
+    const relogio = setInterval(noRelogio, INTERVALO);
+    document.addEventListener('visibilitychange', noFoco);
+    window.addEventListener('focus', noFoco);
+    inject(DestroyRef).onDestroy(() => {
+      this.epoca++;
+      clearInterval(relogio);
+      document.removeEventListener('visibilitychange', noFoco);
+      window.removeEventListener('focus', noFoco);
+    });
+  }
+
+  // ===== Leitura =====
+
+  private trocarDeJogo(jogoId: number | null): void {
+    this.epoca++;
+    this.leituras.clear();
+    this.semConfirmacao.clear();
+    this.fichas.set([]);
+    this.linhas.set({});
+    this.participantes.set([]);
+    this.pendentes.set([]);
+    this.resolvidos.set(new Map());
+    this.resolvendo.set(new Set());
+    this.selecionados.set(new Set());
+    this.abertos.set(new Set());
+    this.subiu.set({});
+    this.naoEnviados.set(new Set());
+    this.dialogoAberto.set(false);
+    this.enviando.set(null);
+    this.erro.set(false);
+    this.semConexao.set(false);
+    this.ultimaLeitura.set('');
+    this.visiveis.clear();
+    this.lidaEm.clear();
+    this.esperando = false;
+    this.atualizando.set(false);
+    this.carregando.set(jogoId !== null);
+    this.confirmacao.close();
+    this.atualizar();
+  }
+
+  /** `pedida`: o Mestre tocou em atualizar. Sem isso é leitura de fundo. */
+  protected atualizar(pedida = true): void {
+    const jogoId = this.jogoId();
+    if (!jogoId || this.atualizando()) return;
+
+    const epoca = this.epoca;
+    const ciclo = ++this.ciclo;
+    this.ultimoCiclo = Date.now();
+    if (pedida) this.esperando = false;
+    this.atualizando.set(true);
+    // Na tela de erro, a tentativa de fundo não troca a mensagem por esqueleto
+    if (this.erro() && pedida) {
+      this.erro.set(false);
+      this.carregando.set(true);
+    }
+
+    this.leitura.listParticipantes(jogoId).subscribe({
+      next: (lista) => {
+        if (epoca !== this.epoca) return;
+        this.participantes.set(lista);
+        this.esquecerResolvidos('p', ciclo);
+      },
+      error: (erro) => this.falhouLeitura(erro, epoca),
+    });
+    this.leitura.listarPendentesJogo(jogoId).subscribe({
+      next: (lista) => {
+        if (epoca !== this.epoca) return;
+        this.pendentes.set(lista);
+        this.esquecerResolvidos('u', ciclo);
+      },
+      error: (erro) => this.falhouLeitura(erro, epoca),
+    });
+    this.leitura.listFichas(jogoId).subscribe({
+      next: (fichas) => {
+        if (epoca !== this.epoca) return;
+        this.fichas.set([...fichas].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
+        const ativos = new Set(fichas.filter((f) => f.status === 'ATIVA').map((f) => f.id));
+        this.selecionados.update((s) => new Set([...s].filter((id) => ativos.has(id))));
+        this.erro.set(false);
+        this.carregando.set(false);
+        this.atualizando.set(false);
+        this.ultimaLeitura.set(new Date(Date.now()).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
+        if (this.cicloComFalha !== ciclo) this.semConexao.set(false);
+        const existem = new Set(fichas.map((f) => f.id));
+        this.visiveis.forEach((id) => existem.has(id) && this.lerLinha(id));
+      },
+      error: (erro) => {
+        if (epoca !== this.epoca) return;
+        this.falhouLeitura(erro, epoca);
+        // Com o painel já na tela, a falha de uma releitura não apaga nada
+        this.erro.set(this.erro() || this.carregando());
+        this.carregando.set(false);
+        this.atualizando.set(false);
+      },
+    });
+  }
+
+  private esquecerResolvidos(tipo: 'p' | 'u', ciclo: number): void {
+    this.resolvidos.update(
+      (r) => new Map([...r].filter(([chave, resolvidoNo]) => !chave.startsWith(tipo) || resolvidoNo >= ciclo)),
+    );
+  }
+
+  private falhouLeitura(erro: { status?: number }, epoca: number): void {
+    if (epoca !== this.epoca) return;
+    if (erro.status === 429) {
+      this.esperando = true;
+    } else if (!erro.status || erro.status >= 500) {
+      this.cicloComFalha = this.ciclo;
+      this.semConexao.set(true);
     }
   }
 
-  carregarDashboard(): void {
-    const jogoId = this.currentGameId();
-    if (!jogoId) return;
-
-    this.isLoading.set(true);
-    this.jogosApi
-      .getDashboard(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (data) => {
-          this.dashboard.set(data);
-          this.isLoading.set(false);
-        },
-        error: () => {
-          // Interceptor exibe o toast de erro automaticamente
-          this.isLoading.set(false);
-        },
-      });
+  protected aVista(fichaId: number, visivel: boolean): void {
+    if (!visivel) {
+      this.visiveis.delete(fichaId);
+      return;
+    }
+    this.visiveis.add(fichaId);
+    // Rolar para lá e para cá não relê o que acabou de ser lido
+    if (Date.now() - (this.lidaEm.get(fichaId) ?? -INTERVALO) >= INTERVALO) this.lerLinha(fichaId);
   }
 
-  verFicha(fichaId: number): void {
-    this.router.navigate(['/mestre/fichas', fichaId]);
+  protected lerLinha(fichaId: number): void {
+    if (this.esperando) return;
+    this.lidaEm.set(fichaId, Date.now());
+    const leitura = this.novaLeitura(fichaId);
+    const epoca = this.epoca;
+    this.leitura.getFichaResumo(fichaId).subscribe({
+      next: (resumo) => {
+        if (leitura()) this.mudarLinha(fichaId, { resumo, falhou: false });
+      },
+      error: (erro) => {
+        this.falhouLeitura(erro, epoca);
+        if (leitura()) this.mudarLinha(fichaId, { falhou: true });
+      },
+    });
+    this.leitura.getEstadoCombate(fichaId).subscribe({
+      next: (estado) => {
+        if (leitura()) this.mudarLinha(fichaId, { membros: this.feridos(estado) });
+      },
+      // Sem o estado de combate a linha só fica sem as etiquetas
+      error: (erro) => this.falhouLeitura(erro, epoca),
+    });
   }
 
-  protected formatarData(isoString: string): string {
-    if (!isoString) return '';
+  /** Devolve um teste: "esta ainda é a última leitura desta ficha, neste jogo?" */
+  private novaLeitura(fichaId: number): () => boolean {
+    const epoca = this.epoca;
+    const numero = (this.leituras.get(fichaId) ?? 0) + 1;
+    this.leituras.set(fichaId, numero);
+    return () => epoca === this.epoca && this.leituras.get(fichaId) === numero;
+  }
+
+  private mudarLinha(fichaId: number, mudanca: Linha): void {
+    this.linhas.update((l) => ({ ...l, [fichaId]: { ...l[fichaId], ...mudanca } }));
+    if (mudanca.resumo) this.conferirEnvio(fichaId, mudanca.resumo);
+  }
+
+  /** Envio sem confirmação que a leitura mostra ter chegado deixa de estar pendente */
+  private conferirEnvio(fichaId: number, resumo: FichaResumo): void {
+    const pendencia = this.semConfirmacao.get(fichaId);
+    // Durante um envio quem confere é o próprio envio
+    if (this.enviando() || !pendencia || resumo.xp < pendencia.xp + pendencia.valor) return;
+
+    this.semConfirmacao.delete(fichaId);
+    this.marcarNaoEnviado(fichaId, false);
+    this.marcar(fichaId, false);
+    this.anotarNivel(fichaId, pendencia.nivel, resumo.nivel);
+    if (this.falhas().includes(fichaId)) {
+      this.falhas.update((f) => f.filter((id) => id !== fichaId));
+      this.entregues.update((n) => n + 1);
+    }
+  }
+
+  private marcarNaoEnviado(fichaId: number, marcado: boolean): void {
+    this.naoEnviados.update((n) => {
+      const novo = new Set(n);
+      if (marcado) novo.add(fichaId);
+      else novo.delete(fichaId);
+      return novo;
+    });
+  }
+
+  private anotarNivel(fichaId: number, antes: number, depois: number): void {
+    if (depois > antes) this.subiu.update((s) => ({ ...s, [fichaId]: depois }));
+  }
+
+  private feridos(estado: FichaEstadoCombate): Membro[] {
+    return (estado.membros ?? [])
+      .filter((m) => m.perdido || m.danoRecebido > 0)
+      .map((m) => ({
+        texto: m.perdido ? `Perdido: ${m.nome}` : `${m.nome} ${m.vidaRestante}/${m.vida}`,
+        perdido: !!m.perdido,
+      }));
+  }
+
+  protected tentarLinha(fichaId: number): void {
+    this.esperando = false;
+    this.lerLinha(fichaId);
+  }
+
+  protected porcentagem(atual: number, total: number): number {
+    return total > 0 ? Math.max(0, Math.min(100, (atual / total) * 100)) : 0;
+  }
+
+  // ===== Seleção e grupos =====
+
+  protected marcar(fichaId: number, marcado: boolean): void {
+    this.selecionados.update((s) => {
+      const novo = new Set(s);
+      if (marcado) novo.add(fichaId);
+      else novo.delete(fichaId);
+      return novo;
+    });
+  }
+
+  protected marcarTodos(marcado: boolean): void {
+    this.selecionados.set(new Set(marcado ? this.emJogo().map((f) => f.id) : []));
+  }
+
+  protected alternar(grupo: Grupo): void {
+    const abrir = !this.abertos().has(grupo.id);
+    this.abertos.update((a) => {
+      const novo = new Set(a);
+      if (abrir) novo.add(grupo.id);
+      else novo.delete(grupo.id);
+      return novo;
+    });
+  }
+
+  // ===== Pedidos =====
+
+  protected aprovar(pedido: Participante): void {
+    this.responder('p' + pedido.id, this.jogosApi.aprovarParticipante(this.jogoId()!, pedido.id));
+  }
+
+  protected recusar(pedido: Participante): void {
+    const jogoId = this.jogoId()!;
+    this.confirmacao.confirm({
+      header: 'Recusar pedido',
+      message: `Recusar o pedido de ${pedido.nomeUsuario}?`,
+      acceptLabel: 'Recusar pedido',
+      rejectLabel: 'Cancelar',
+      acceptButtonStyleClass: 'p-button-danger',
+      rejectButtonStyleClass: 'p-button-text p-button-secondary',
+      accept: () => this.responder('p' + pedido.id, this.jogosApi.rejeitarParticipante(jogoId, pedido.id)),
+    });
+  }
+
+  protected resolverUso(uso: ProspeccaoUsoResponse, acao: 'confirmar' | 'reverter'): void {
+    this.responder('u' + uso.usoId, this.prospeccaoApi[acao](uso.fichaId, uso.usoId));
+  }
+
+  private responder(chave: string, chamada: Observable<unknown>): void {
+    if (this.resolvendo().has(chave)) return;
+    const epoca = this.epoca;
+    this.resolvendo.update((r) => new Set(r).add(chave));
+    const soltar = () =>
+      this.resolvendo.update((r) => new Set([...r].filter((c) => c !== chave)));
+    chamada.subscribe({
+      next: () => {
+        if (epoca !== this.epoca) return;
+        this.resolvidos.update((r) => new Map(r).set(chave, this.ciclo));
+        soltar();
+      },
+      // O interceptor mostra o erro; o pedido continua na lista
+      error: () => {
+        if (epoca === this.epoca) soltar();
+      },
+    });
+  }
+
+  // ===== XP =====
+
+  protected abrirXp(alvos: number[]): void {
+    if (this.enviando() || alvos.length === 0) return;
+    this.destinatarios.set(alvos);
+    this.falhas.set([]);
+    this.houveFalha.set(false);
+    this.entregues.set(0);
+    this.faltaValor.set(false);
+    this.valorXp.set(this.ultimoXp());
+    this.dialogoAberto.set(true);
+    void this.conferirAnteriores(alvos);
+  }
+
+  private async conferirAnteriores(alvos: number[]): Promise<void> {
+    const abertura = ++this.abertura;
+    // Guardado antes de ler: a própria leitura que confirma apaga a pendência
+    const pendentes = alvos.flatMap((id) => {
+      const p = this.semConfirmacao.get(id);
+      return p ? [{ id, alvo: p.xp + p.valor }] : [];
+    });
+    this.avisoAnterior.set('');
+    this.conferindo.set(pendentes.length > 0);
+    if (pendentes.length === 0) return;
+
+    const resumos = await Promise.all(pendentes.map((p) => this.reler(p.id)));
+    if (abertura !== this.abertura) return;
+
+    const avisos = pendentes.map(({ id, alvo }, i) => {
+      const resumo = resumos[i];
+      if (!resumo) return `Não deu para conferir o envio anterior de ${this.nomes([id])}.`;
+      return resumo.xp >= alvo ? `O envio anterior de ${this.nomes([id])} chegou. Dar XP agora soma de novo.` : '';
+    });
+    this.avisoAnterior.set(avisos.filter(Boolean).join(' '));
+    this.conferindo.set(false);
+  }
+
+  protected fecharXp(): void {
+    if (!this.enviando()) this.dialogoAberto.set(false);
+  }
+
+  /** Um por vez. Falha não para a fila: quem faltou fica marcado para repetir. */
+  protected async enviarXp(): Promise<void> {
+    if (this.enviando() || this.conferindo()) return;
+    const valor = this.valorXp();
+    this.faltaValor.set(!valor || valor < 1);
+    if (!valor || valor < 1) return;
+
+    const epoca = this.epoca;
+    // Só "Tentar de novo" confere o envio anterior; uma rodada nova sempre soma
+    const repetindo = this.houveFalha();
+    const alvos = repetindo ? this.falhas() : this.destinatarios();
+    if (alvos.length === 0) return;
+    if (!repetindo) alvos.forEach((id) => this.semConfirmacao.delete(id));
+    const falhas: number[] = [];
+    this.guardarUltimoXp(valor);
+
+    for (const [indice, fichaId] of alvos.entries()) {
+      this.enviando.set({ atual: indice + 1, total: alvos.length });
+      const entregue = await this.entregarXp(fichaId, valor, epoca);
+      if (epoca !== this.epoca) return;
+
+      if (entregue) {
+        this.entregues.update((n) => n + 1);
+        this.marcar(fichaId, false);
+      } else {
+        falhas.push(fichaId);
+        this.marcar(fichaId, true);
+      }
+      this.marcarNaoEnviado(fichaId, !entregue);
+    }
+
+    this.enviando.set(null);
+    this.falhas.set(falhas);
+    this.houveFalha.set(falhas.length > 0);
+    if (falhas.length === 0) {
+      this.dialogoAberto.set(false);
+      this.toast.success(`XP entregue a ${this.contar(this.entregues())}.`);
+    }
+  }
+
+  private async entregarXp(fichaId: number, valor: number, epoca: number): Promise<boolean> {
+    // Relê antes: é o ponto de partida para saber se o XP chegou
+    const antes = await this.reler(fichaId);
+    if (!antes || epoca !== this.epoca) return false;
+
+    // Só existe ao repetir: a rodada nova apaga as pendências antes de começar
+    const anterior = this.semConfirmacao.get(fichaId);
+    const partida = anterior ?? { xp: antes.xp, nivel: antes.nivel, valor };
+    const chegou = (resumo: FichaResumo) => resumo.xp >= partida.xp + valor;
+
+    let depois: FichaResumo | null = anterior && chegou(antes) ? antes : null;
+    if (!depois) {
+      try {
+        depois = await firstValueFrom(this.fichasApi.concederXp(fichaId, valor));
+      } catch {
+        // A resposta pode ter se perdido depois de gravar
+        const atual = await this.reler(fichaId);
+        depois = atual && chegou(atual) ? atual : null;
+      }
+    }
+    if (epoca !== this.epoca) return false;
+
+    if (!depois) {
+      this.semConfirmacao.set(fichaId, partida);
+      return false;
+    }
+    this.semConfirmacao.delete(fichaId);
+    this.novaLeitura(fichaId);
+    this.mudarLinha(fichaId, { resumo: depois, falhou: false });
+    this.anotarNivel(fichaId, partida.nivel, depois.nivel);
+    return true;
+  }
+
+  private async reler(fichaId: number): Promise<FichaResumo | null> {
+    const leitura = this.novaLeitura(fichaId);
     try {
-      return new Date(isoString).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
+      const resumo = await firstValueFrom(this.leitura.getFichaResumo(fichaId));
+      if (leitura()) this.mudarLinha(fichaId, { resumo, falhou: false });
+      return resumo;
     } catch {
-      return isoString;
+      return null;
+    }
+  }
+
+  protected nomes(ids: number[]): string {
+    const porId = new Map(this.fichas().map((f) => [f.id, f.nome]));
+    return ids.map((id) => porId.get(id)).join(', ');
+  }
+
+  protected contar(total: number): string {
+    return total === 1 ? '1 personagem' : `${total} personagens`;
+  }
+
+  protected numero(valor: string | number | null): number | null {
+    return typeof valor === 'number' ? valor : null;
+  }
+
+  private ultimoXp(): number | null {
+    try {
+      return Number(localStorage.getItem(CHAVE_ULTIMO_XP)) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  private guardarUltimoXp(valor: number): void {
+    try {
+      localStorage.setItem(CHAVE_ULTIMO_XP, String(valor));
+    } catch {
+      // Sem armazenamento o campo só começa vazio
     }
   }
 }
