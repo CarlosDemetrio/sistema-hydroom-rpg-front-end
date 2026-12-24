@@ -1244,14 +1244,23 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     return pedeAlvo.includes(efeito.tipoEfeito) ? `${tipo}: (excluído)` : tipo;
   }
 
+  /** Efeito gravado continua na lista; a nota diz por que não vale agora */
+  private avisoSemEfeito(tipo: VantagemEfeito['tipoEfeito']): string {
+    const [parte, desligada] = ({
+      BONUS_APTIDAO: ['APTIDOES', 'aptidões desligadas'],
+      BONUS_ESSENCIA: ['ESSENCIA', 'essência desligada'],
+      BONUS_VIDA_MEMBRO: ['DANO_MEMBRO', 'dano por membro desligado'],
+    } as const)[tipo as 'BONUS_APTIDAO'] ?? [];
+    return parte && !this.partes.ligada(parte, this.currentGameId()) ? `sem efeito: ${desligada}` : '';
+  }
+
   protected detalheEfeito(efeito: VantagemEfeito): string {
     return [
       efeito.valorFixo != null ? `fixo ${efeito.valorFixo}` : '',
       efeito.valorPorNivel != null ? `${efeito.valorPorNivel} por nível` : '',
       efeito.formula ?? '',
       efeito.descricaoEfeito ?? '',
-      efeito.tipoEfeito === 'BONUS_VIDA_MEMBRO' && !this.partes.ligada('DANO_MEMBRO', this.currentGameId())
-        ? 'sem efeito: dano por membro desligado' : '',
+      this.avisoSemEfeito(efeito.tipoEfeito),
     ].filter(Boolean).join(' · ');
   }
 

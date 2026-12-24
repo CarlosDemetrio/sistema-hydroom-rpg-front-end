@@ -144,4 +144,19 @@ describe('AJUDA', () => {
       expect(preencher(item.texto, {})).not.toMatch(/[{}]|undefined|null|[⚠⏳]/);
     }
   });
+
+  it('com a parte desligada, o texto preenchido não cita o que sumiu', () => {
+    const casos = [
+      ['ficha.pontos', { pontos: '3 de atributo e 2 de vantagem' }],
+      ['subirNivel.tela', { maximos: 'vida', pontos: '3 de atributo, 2 de vantagem' }],
+      ['config.classe.pontos', { aptidao: ' ' }],
+      ['config.raca.pontos', { aptidao: ' ' }],
+      ['config.vantagem.tipoEfeito', { alvos: 'atributo, bônus, vida ou o dado' }],
+    ] as const;
+    for (const [chave, valores] of casos) {
+      const { texto, exemplo } = AJUDA[chave] as AjudaTexto;
+      const tudo = `${preencher(texto, valores)} ${preencher(exemplo ?? '', valores)}`;
+      expect(tudo, chave).not.toMatch(/[Aa]ptid|[Ee]ssência|membro|[{}]/);
+    }
+  });
 });

@@ -259,7 +259,8 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
               (collapsedChange)="alternarSecao('pontos', !$event)">
               <div class="flex align-items-center gap-1">
                 <div class="text-xl font-semibold">Pontos extras por nível</div>
-                <app-ajuda chave="config.classe.pontos" />
+                <app-ajuda chave="config.classe.pontos"
+                  [valores]="{ aptidao: comAptidoes() ? null : ' ' }" />
               </div>
               <app-pontos-nivel [pontos]="pontosConfig()" [carregando]="carregandoPontos()" [erro]="erroPontos()"
                 (tentarNovamente)="loadPontosConfig(selectedClasse()!.id)" (salvar)="salvarPontos($event)"

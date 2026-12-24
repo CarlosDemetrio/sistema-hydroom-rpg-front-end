@@ -134,7 +134,7 @@ interface EfeitoFormState {
       <div class="flex flex-column gap-2">
         <div class="flex align-items-center gap-1">
           <label for="efeito-tipo" class="font-semibold">Tipo de efeito <span class="text-red-500">*</span></label>
-          <app-ajuda chave="config.vantagem.tipoEfeito" />
+          <app-ajuda chave="config.vantagem.tipoEfeito" [valores]="valoresTipoEfeito()" />
         </div>
         <p-select
           inputId="efeito-tipo"
@@ -488,6 +488,16 @@ export class EfeitoFormComponent {
   // ============================================================
 
   private readonly partes = inject(PartesJogoService);
+  protected readonly valoresTipoEfeito = computed(() => {
+    const alvos = [
+      'atributo',
+      ...(this.partes.ligada('APTIDOES') ? ['aptidão'] : []),
+      'bônus', 'vida',
+      ...(this.partes.ligada('ESSENCIA') ? ['essência'] : []),
+      ...(this.partes.ligada('DANO_MEMBRO') ? ['um membro'] : []),
+    ];
+    return { alvos: `${alvos.join(', ')} ou o dado` };
+  });
   private readonly tiposDoJogo = computed(() =>
     TIPOS_EFEITO.filter((t) => !PARTE_DO_EFEITO[t.value] || this.partes.ligada(PARTE_DO_EFEITO[t.value]!)));
   get tiposEfeito(): TipoEfeitoOption[] {

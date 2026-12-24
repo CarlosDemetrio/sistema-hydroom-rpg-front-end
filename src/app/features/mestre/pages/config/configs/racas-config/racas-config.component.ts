@@ -1,4 +1,5 @@
 import { Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -261,7 +262,8 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
               (collapsedChange)="alternarSecao('pontos', !$event)">
               <div class="flex align-items-center gap-1">
                 <div class="text-xl font-semibold">Pontos extras por nível</div>
-                <app-ajuda chave="config.raca.pontos" />
+                <app-ajuda chave="config.raca.pontos"
+                  [valores]="{ aptidao: comAptidoes() ? null : ' ' }" />
               </div>
               <app-pontos-nivel [pontos]="pontosConfig()" [carregando]="loadingPontosConfig()" [erro]="erroPontos()"
                 (tentarNovamente)="loadPontosConfig(selectedRaca()!.id)" (salvar)="salvarPontos($event)"
@@ -378,6 +380,8 @@ export class RacasConfigComponent extends BaseConfigComponent<
   protected service = inject(RacaConfigService);
   private confirmationService = inject(ConfirmationService);
   private configApi = inject(ConfigApiService);
+  private partes = inject(PartesJogoService);
+  protected comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.currentGameId()));
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected drawerVisible = signal(false);

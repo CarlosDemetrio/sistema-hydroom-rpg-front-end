@@ -99,7 +99,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
       <ng-template #header>
         <div class="flex align-items-center gap-1">
           <h2 class="text-2xl font-semibold m-0">{{ titulo() }}</h2>
-          <app-ajuda chave="subirNivel.tela" />
+          <app-ajuda chave="subirNivel.tela" [valores]="valoresAjuda()" />
         </div>
       </ng-template>
 
@@ -218,6 +218,11 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
 export class LevelUpDialogComponent implements OnInit {
   private fichasApi = inject(FichasApiService);
   private readonly partes = inject(PartesJogoService);
+  protected readonly valoresAjuda = computed(() => ({
+    maximos: this.partes.ligada('ESSENCIA', this.jogoId()) ? 'vida e de essência' : 'vida',
+    pontos: this.partes.ligada('APTIDOES', this.jogoId())
+      ? '3 de atributo, 3 de aptidão, 2 de vantagem' : '3 de atributo, 2 de vantagem',
+  }));
   private configApi = inject(ConfigApiService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);

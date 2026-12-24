@@ -216,7 +216,7 @@ const SECOES_DO_DIARIO = [
                       @if (mostrarAvisoDePontos()) {
                         <div class="faixa-estado">
                           <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ textoDosPontos() }}</p-message>
-                          <app-ajuda chave="ficha.pontos" />
+                          <app-ajuda chave="ficha.pontos" [valores]="valoresPontos()" />
                           @if (!tela.celular()) {
                             <p-button [label]="rotuloDosPontos()" (onClick)="levelUpDialogVisivel.set(true)" />
                           }
@@ -577,6 +577,9 @@ export class FichaDetailComponent implements OnInit {
   private readonly partes = inject(PartesJogoService);
   protected readonly comProspeccao = computed(() => this.partes.ligada('PROSPECCAO', this.ficha()?.jogoId));
   protected readonly comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.ficha()?.jogoId));
+  protected readonly valoresPontos = computed(() => ({
+    pontos: this.comAptidoes() ? '3 de atributo, 3 de aptidão e 2 de vantagem' : '3 de atributo e 2 de vantagem',
+  }));
   protected readonly secoesDoDiario = SECOES_DO_DIARIO;
 
   protected fichaId = signal<number | null>(null);
