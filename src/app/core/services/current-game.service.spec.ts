@@ -70,7 +70,7 @@ describe('CurrentGameService', () => {
       providers: [
         CurrentGameService,
         { provide: JogosStore, useValue: storeMock },
-        { provide: AuthService, useValue: { currentUser: usuario.asReadonly() } },
+        { provide: AuthService, useValue: { currentUser: usuario.asReadonly(), saiu: signal(false) } },
       ],
     });
 

@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { errorInterceptor } from './error.interceptor';
+import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
@@ -16,7 +17,8 @@ describe('errorInterceptor', () => {
     warning: ReturnType<typeof vi.fn>;
     success: ReturnType<typeof vi.fn>;
   };
-  let router: { navigate: ReturnType<typeof vi.fn> };
+  let router: { navigate: ReturnType<typeof vi.fn>; url: string; currentNavigation: ReturnType<typeof vi.fn> };
+  let expirarSessao: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     toastService = {
@@ -25,14 +27,16 @@ describe('errorInterceptor', () => {
       warning: vi.fn(),
       success: vi.fn()
     };
-    router = { navigate: vi.fn() };
+    router = { navigate: vi.fn(), url: '/mestre/npcs?x=1', currentNavigation: vi.fn(() => null) };
+    expirarSessao = vi.fn();
 
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([errorInterceptor])),
         provideHttpClientTesting(),
         { provide: ToastService, useValue: toastService },
-        { provide: Router, useValue: router }
+        { provide: Router, useValue: router },
+        { provide: AuthService, useValue: { expirarSessao } }
       ]
     });
 
@@ -50,6 +54,21 @@ describe('errorInterceptor', () => {
       expect(toastService.info).toHaveBeenCalledWith(expect.stringContaining('sess'));
       expect(router.navigate).toHaveBeenCalledWith(['/login']);
       expect(toastService.error).not.toHaveBeenCalled();
+    });
+
+    it('guarda a tela aberta para voltar a ela depois do login', () => {
+      http.get('/api/v1/jogos').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/jogos').flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(expirarSessao).toHaveBeenCalledExactlyOnceWith('/mestre/npcs?x=1');
+    });
+
+    it('durante uma navegação, guarda a tela pedida', () => {
+      router.currentNavigation.mockReturnValue({ extractedUrl: '/mestre/dashboard' });
+      http.get('/api/v1/jogos').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/jogos').flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(expirarSessao).toHaveBeenCalledExactlyOnceWith('/mestre/dashboard');
     });
   });
 

@@ -1,7 +1,8 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
-import { inject } from '@angular/core';
+import { Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
+import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
@@ -15,6 +16,7 @@ function mensagensDosCampos(error: HttpErrorResponse): string | null {
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const toast = inject(ToastService);
+  const injector = inject(Injector);
 
   const skip = req.context.get(SKIP_ERROR_INTERCEPTOR);
 
@@ -26,6 +28,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
       switch (error.status) {
         case 401:
+          // Durante uma navegação, o destino é a tela pedida, e não a que ainda está aberta.
+          // O AuthService só é buscado aqui: ele também usa o HttpClient.
+          injector.get(AuthService).expirarSessao(router.currentNavigation()?.extractedUrl.toString() ?? router.url);
           toast.info('Sua sessão expirou. Faça login novamente.');
           router.navigate(['/login']);
           break;

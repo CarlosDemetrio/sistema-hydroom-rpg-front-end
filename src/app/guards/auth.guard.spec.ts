@@ -26,16 +26,15 @@ async function runGuard(url: string): Promise<boolean | UrlTree> {
 }
 
 describe('authGuard', () => {
-  let authServiceMock: { getUserInfo: ReturnType<typeof vi.fn>; setCurrentUser: ReturnType<typeof vi.fn> };
+  let authServiceMock: { getUserInfo: ReturnType<typeof vi.fn>; setCurrentUser: ReturnType<typeof vi.fn>; expirarSessao: ReturnType<typeof vi.fn> };
   let routerMock: { navigate: ReturnType<typeof vi.fn>; createUrlTree: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
-    authServiceMock = { getUserInfo: vi.fn(), setCurrentUser: vi.fn() };
+    authServiceMock = { getUserInfo: vi.fn(), setCurrentUser: vi.fn(), expirarSessao: vi.fn() };
     routerMock = {
       navigate: vi.fn(),
       createUrlTree: vi.fn((commands: any[]) => ({ commands }) as unknown as UrlTree),
     };
-    sessionStorage.clear();
 
     TestBed.configureTestingModule({
       providers: [
@@ -73,16 +72,10 @@ describe('authGuard', () => {
     expect(routerMock.navigate).toHaveBeenCalledWith(['/login']);
   });
 
-  it('salva state.url no sessionStorage ao redirecionar sem sessão', async () => {
+  it('encerra a sessão guardando o endereço pedido', async () => {
     authServiceMock.getUserInfo.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
     await runGuard('/mestre/config/atributos');
-    expect(sessionStorage.getItem('REDIRECT_URL')).toBe('/mestre/config/atributos');
-  });
-
-  it('não salva REDIRECT_URL quando url é /login (evita loop)', async () => {
-    authServiceMock.getUserInfo.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
-    await runGuard('/login');
-    expect(sessionStorage.getItem('REDIRECT_URL')).toBeNull();
+    expect(authServiceMock.expirarSessao).toHaveBeenCalledExactlyOnceWith('/mestre/config/atributos');
   });
 
   it.each([500, 503, 0])('erro %s não é falta de login: abre a tela de tentar de novo', async (status) => {
@@ -97,6 +90,6 @@ describe('authGuard', () => {
     // Mantém o endereço na barra: um F5 também tenta de novo.
     expect(result.navigationBehaviorOptions).toEqual({ skipLocationChange: true });
     expect(routerMock.navigate).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem('REDIRECT_URL')).toBeNull();
+    expect(authServiceMock.expirarSessao).not.toHaveBeenCalled();
   });
 });

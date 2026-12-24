@@ -67,4 +67,47 @@ describe('AuthService', () => {
       expect(sessionStorage.getItem('REDIRECT_URL')).toBe('/jogador/fichas?x=1');
     });
   });
+
+  describe('fim da sessão', () => {
+    beforeEach(() => service.setCurrentUser({ nome: 'Carlos', email: 'c@teste.com' }));
+
+    it('expirada: guarda o destino e não conta como saída', () => {
+      service.expirarSessao('/mestre/npcs');
+
+      expect(sessionStorage.getItem('REDIRECT_URL')).toBe('/mestre/npcs');
+      expect(service.isAuthenticated()).toBe(false);
+      expect(service.saiu()).toBe(false);
+    });
+
+    it('expirada já na tela de login: mantém o destino guardado antes', () => {
+      service.expirarSessao('/mestre/npcs');
+      service.expirarSessao('/login');
+
+      expect(sessionStorage.getItem('REDIRECT_URL')).toBe('/mestre/npcs');
+    });
+
+    it.each([200, 401])('sair de propósito (back responde %s): não guarda destino e conta como saída', (status) => {
+      sessionStorage.setItem('REDIRECT_URL', '/mestre/npcs');
+      const concluiu = vi.fn();
+
+      service.logout().subscribe(concluiu);
+      httpMock.expectOne('/api/v1/auth/logout').flush(null, { status, statusText: 'x' });
+
+      expect(concluiu).toHaveBeenCalledOnce();
+      expect(sessionStorage.getItem('REDIRECT_URL')).toBeNull();
+      expect(service.isAuthenticated()).toBe(false);
+      expect(service.saiu()).toBe(true);
+    });
+
+    it('sair com o back fora do ar: continua conectado', () => {
+      const falhou = vi.fn();
+
+      service.logout().subscribe({ error: falhou });
+      httpMock.expectOne('/api/v1/auth/logout').flush(null, { status: 500, statusText: 'x' });
+
+      expect(falhou).toHaveBeenCalledOnce();
+      expect(service.isAuthenticated()).toBe(true);
+      expect(service.saiu()).toBe(false);
+    });
+  });
 });

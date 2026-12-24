@@ -47,12 +47,8 @@ export class ContextService {
   private _papelPreferido = signal<string | null>(sessionStorage.getItem(CHAVE_PAPEL));
 
   constructor() {
-    let haviaUsuario = false;
     effect(() => {
-      if (this.auth.currentUser()) {
-        haviaUsuario = true;
-      } else if (haviaUsuario) {
-        haviaUsuario = false;
+      if (this.auth.saiu()) {
         this._papelPreferido.set(null);
         sessionStorage.removeItem(CHAVE_PAPEL);
       }

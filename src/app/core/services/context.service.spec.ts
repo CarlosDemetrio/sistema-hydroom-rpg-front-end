@@ -16,7 +16,9 @@ import { JogoContextoApiService } from './api/jogo-contexto-api.service';
 
 function criarAuthServiceMock(user: UserInfo | null = null) {
   const userSignal = signal<UserInfo | null>(user);
+  const saiu = signal(false);
   return {
+    saiu,
     currentUser: userSignal.asReadonly(),
     setUser: (u: UserInfo | null) => userSignal.set(u),
     isAuthenticated: signal(user !== null).asReadonly(),
@@ -335,12 +337,25 @@ describe('ContextService', () => {
       TestBed.tick();
 
       authMock.setUser(null);
+      authMock.saiu.set(true);
       TestBed.tick();
 
       expect(localStorage.getItem('currentGameId')).toBeNull();
       expect(sessionStorage.getItem('papelPreferido')).toBeNull();
       expect(sessionStorage.getItem('modoAdmin')).toBeNull();
       expect(jogoAtual.currentGameId()).toBeNull();
+    });
+
+    it('sessão expirada mantém jogo e papel para depois do login', () => {
+      configurarTestBed(mestreEJogadorNoMesmoJogo);
+      service.switchContext('10-JOGADOR');
+      TestBed.tick();
+
+      authMock.setUser(null);
+      TestBed.tick();
+
+      expect(localStorage.getItem('currentGameId')).toBe('10');
+      expect(sessionStorage.getItem('papelPreferido')).toBe('JOGADOR');
     });
   });
 

@@ -15,7 +15,7 @@ const CHAVE_MODO_ADMIN = 'modoAdmin';
  *   trocar o jogo em qualquer lugar troca também o contexto.
  * - Só entram os jogos em que a participação do usuário está APROVADA.
  * - Com um único jogo aprovado, ele é o atual sem precisar escolher.
- * - No logout, a escolha é apagada.
+ * - Ao sair de propósito, a escolha é apagada; sessão expirada a mantém.
  */
 @Injectable({
   providedIn: 'root'
@@ -88,13 +88,9 @@ export class CurrentGameService {
     });
 
     // Quem entrar depois no mesmo navegador não herda o jogo de quem saiu.
-    let haviaUsuario = false;
+    // Sessão expirada não passa por aqui: depois do login a pessoa segue no mesmo jogo.
     effect(() => {
-      const usuario = this.auth.currentUser();
-      if (usuario) {
-        haviaUsuario = true;
-      } else if (haviaUsuario) {
-        haviaUsuario = false;
+      if (this.auth.saiu()) {
         untracked(() => {
           this.clearGame();
           this.setModoAdmin(null);

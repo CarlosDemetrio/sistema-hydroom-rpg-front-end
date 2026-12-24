@@ -56,7 +56,7 @@ describe('currentGameGuard', () => {
       providers: [
         provideRouter([]),
         { provide: ToastService, useValue: {} },
-        { provide: AuthService, useValue: { currentUser: user.asReadonly(), getUserInfo: () => getUserInfo() } },
+        { provide: AuthService, useValue: { currentUser: user.asReadonly(), saiu: signal(false), getUserInfo: () => getUserInfo() } },
         { provide: JogoBusinessService, useValue: { loadJogos: () => loadJogos() } },
       ],
     });

@@ -4,12 +4,6 @@ import { RedirectCommand, Router, CanActivateFn } from '@angular/router';
 import { AuthService } from '@services/auth.service';
 import { map, catchError, of } from 'rxjs';
 
-function saveRedirectUrl(url: string): void {
-  if (url && url !== '/login') {
-    sessionStorage.setItem('REDIRECT_URL', url);
-  }
-}
-
 export const authGuard: CanActivateFn = (_route, state) => {
   const authService = inject(AuthService);
   const router = inject(Router);
@@ -26,7 +20,7 @@ export const authGuard: CanActivateFn = (_route, state) => {
 
         return true;
       }
-      saveRedirectUrl(state.url);
+      authService.expirarSessao(state.url);
       router.navigate(['/login']);
       return false;
     }),
@@ -40,7 +34,7 @@ export const authGuard: CanActivateFn = (_route, state) => {
         ));
       }
 
-      saveRedirectUrl(state.url);
+      authService.expirarSessao(state.url);
       router.navigate(['/login']);
       return of(false);
     })
