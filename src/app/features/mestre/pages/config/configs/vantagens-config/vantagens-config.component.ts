@@ -1,29 +1,31 @@
 import { Component, computed, effect, inject, Injector, runInInjectionContext, signal } from '@angular/core';
-import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { FormsModule } from '@angular/forms';
+import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
+import { Observable, concatMap, finalize, forkJoin, from, map, of, tap, toArray } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { CheckboxModule } from 'primeng/checkbox';
-import { ChipModule } from 'primeng/chip';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
+import { FieldsetModule } from 'primeng/fieldset';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
-import { TabsModule } from 'primeng/tabs';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
-import { TooltipModule } from 'primeng/tooltip';
 
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
 import {
   BaseConfigTableComponent,
   ConfigTableColumn,
 } from '@shared/components/base-config/base-config-table.component';
+import { FormulaEditorComponent } from '../../../../../../shared/components/formula-editor/formula-editor.component';
+import { compilarFormula, executar } from '../../../../../../shared/components/formula-editor/formula-parser';
+import { AjudaComponent } from '../../../../../../shared/ajuda/ajuda.component';
 import { VantagemConfig, CategoriaVantagem } from '@core/models';
 import {
   VantagemPreRequisito,
@@ -43,7 +45,9 @@ import { VantagemEfeito, CriarVantagemEfeitoDto } from '@core/models/vantagem-ef
 import { VantagemConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
-import { EfeitoFormComponent } from './efeito-form/efeito-form.component';
+import { EfeitoFormComponent, rotuloTipoEfeito } from './efeito-form/efeito-form.component';
+import { OpcaoQuemPode, QuemPodeComponent } from './quem-pode.component';
+import { mudancasQuemPode, rotuloQuemPode } from './quem-pode';
 
 interface TipoPreRequisitoOpcao {
   label: string;
@@ -56,64 +60,103 @@ interface TipoPreRequisitoOpcao {
   imports: [
     FormsModule,
     ReactiveFormsModule,
+    RouterLink,
     ButtonModule,
     CardModule,
     CheckboxModule,
-    ChipModule,
     ConfirmDialogModule,
     DialogModule,
+    FieldsetModule,
     InputNumberModule,
     InputTextModule,
     MessageModule,
     SelectModule,
     SkeletonModule,
-    TabsModule,
     TagModule,
     TextareaModule,
-    TooltipModule,
+    AjudaComponent,
     BaseConfigTableComponent,
     EfeitoFormComponent,
+    FormulaEditorComponent,
+    QuemPodeComponent,
   ],
   providers: [ConfirmationService],
   template: `
     <p-card class="card-rpg card-rpg--accented">
 
-      @if (hasGame()) {
-        <div class="flex align-items-center gap-2 mb-3 p-2 border-round surface-100">
-          <i class="pi pi-book text-primary text-sm"></i>
-          <span class="text-sm font-semibold text-primary">
-            Configurando: {{ currentGameName() }}
-          </span>
-        </div>
+      @if (!hasGame()) {
+        <p-message severity="warn" styleClass="mb-3 w-full">
+          Selecione um jogo no cabeçalho para gerenciar Vantagens.
+        </p-message>
       }
 
-      @if (!hasGame()) {
-        <div class="flex align-items-center gap-3 p-4 border-round surface-100 mb-4">
-          <i class="pi pi-exclamation-triangle text-2xl" style="color: var(--rpg-amber-400)"></i>
-          <div>
-            <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
-            <p class="text-sm text-color-secondary m-0">
-              Selecione um jogo no cabeçalho para gerenciar Vantagens.
-            </p>
-          </div>
-        </div>
+      @if (apoioCarregado() && !categoriasVantagem().length) {
+        <p-message severity="warn" styleClass="mb-3 w-full">
+          <span>
+            Toda vantagem precisa de uma categoria, e este jogo não tem nenhuma.
+            <a routerLink="/mestre/config/categorias-vantagem" class="font-semibold">Cadastrar categorias</a>
+          </span>
+        </p-message>
       }
 
       <app-base-config-table
         [titulo]="'Vantagens'"
-        [subtitulo]="'Configure as vantagens/perks do sistema (TCO, TCD, Saúde de Ferro, etc.)'"
+        [subtitulo]="'Poderes e talentos que o personagem compra com pontos de vantagem.'"
+        ajuda="config.vantagem.tela"
         [labelNovo]="'Nova Vantagem'"
         [items]="filteredItems()"
-        [loading]="loading()"
         [columns]="columns"
-        [canReorder]="true"
+        [canReorder]="!filtrando()"
+        [filtrado]="filtrando()"
         [rowsPerPage]="15"
         (onCreate)="openDrawer()"
         (onEdit)="openDrawer($event)"
         (onDelete)="confirmDelete($event.id!)"
         (onReorder)="handleReorder($event)"
         (onSearch)="searchQuery.set($event)"
-      />
+      >
+        <div filtros>
+        @if (racas().length || classes().length) {
+          <div class="flex flex-column sm:flex-row gap-2 mb-3">
+            @if (racas().length) {
+              <p-select
+                ariaLabel="Filtrar por raça"
+                [options]="racas()"
+                [ngModel]="filtroRaca()"
+                (ngModelChange)="filtroRaca.set($event)"
+                optionLabel="nome"
+                optionValue="id"
+                placeholder="Exclusivas de qualquer raça"
+                [showClear]="true"
+                styleClass="w-full"
+                class="w-full sm:w-18rem"
+              />
+            }
+            @if (classes().length) {
+              <p-select
+                ariaLabel="Filtrar por classe"
+                [options]="classes()"
+                [ngModel]="filtroClasse()"
+                (ngModelChange)="filtroClasse.set($event)"
+                optionLabel="nome"
+                optionValue="id"
+                placeholder="Exclusivas de qualquer classe"
+                [showClear]="true"
+                styleClass="w-full"
+                class="w-full sm:w-18rem"
+              />
+            }
+          </div>
+        }
+        </div>
+        <ng-template #customCell let-item let-col="col">
+          @if (col.field === 'resumo' && item.semFormula) {
+            <p-tag severity="warn" value="Sem fórmula" />
+          } @else if (col.field === 'quemPode' && item.quemPode) {
+            <p-tag severity="info" [value]="item.quemPode" />
+          }
+        </ng-template>
+      </app-base-config-table>
 
     </p-card>
 
@@ -125,503 +168,162 @@ interface TipoPreRequisitoOpcao {
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
+      [focusOnShow]="!editMode()"
+      [style]="{ width: '56rem', maxWidth: '95vw' }"
     >
-      <p-tabs [value]="activeTab()">
-        <p-tablist>
-          <p-tab value="dados">Dados Gerais</p-tab>
-          <p-tab
-            value="prerequisitos"
-            [disabled]="!editMode()"
-            pTooltip="Salve os dados gerais primeiro para habilitar esta aba"
-            tooltipPosition="top"
-          >
-            Pré-requisitos
-            @if (selectedVantagem()?.preRequisitos?.length) {
-              <span class="ml-1 badge-atributo">{{ selectedVantagem()!.preRequisitos.length }}</span>
-            }
-          </p-tab>
-          <p-tab
-            value="efeitos"
-            [disabled]="!editMode()"
-            pTooltip="Salve os dados gerais primeiro para habilitar esta aba"
-            tooltipPosition="top"
-          >
-            Efeitos
-            @if (efeitos().length) {
-              <span class="ml-1 badge-atributo">{{ efeitos().length }}</span>
-            }
-          </p-tab>
-        </p-tablist>
-
-        <p-tabpanels>
-          <!-- Aba: Dados Gerais -->
-          <p-tabpanel value="dados">
-            <form [formGroup]="form" (ngSubmit)="save()">
-              <div class="flex flex-column gap-4 p-2">
-
-                <!-- Nome -->
-                <div class="flex flex-column gap-2">
-                  <label for="nome" class="font-semibold">
-                    Nome <span class="text-red-400">*</span>
-                  </label>
-                  <input
-                    pInputText
-                    id="nome"
-                    formControlName="nome"
-                    placeholder="Ex: Treinamento em Combate Ofensivo"
-                    [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
-                  />
-                  @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
-                    <small class="text-red-400">
-                      @if (form.get('nome')?.errors?.['required']) { Campo obrigatório }
-                      @if (form.get('nome')?.errors?.['minlength']) { Mínimo de 3 caracteres }
-                      @if (form.get('nome')?.errors?.['uniqueName']) { Este nome já está em uso }
-                    </small>
-                  }
-                </div>
-
-                <!-- Sigla -->
-                <div class="flex flex-column gap-2">
-                  <label for="sigla" class="font-semibold">Sigla</label>
-                  <input
-                    pInputText
-                    id="sigla"
-                    formControlName="sigla"
-                    placeholder="Ex: TCO"
-                    style="text-transform: uppercase; font-family: var(--rpg-font-mono); font-weight: 700;"
-                  />
-                  <small class="text-color-secondary">Opcional. 2-5 chars maiúsculos, única por jogo.</small>
-                </div>
-
-                <!-- Categoria -->
-                <div class="flex flex-column gap-2">
-                  <label for="categoriaVantagemId" class="font-semibold">
-                    Categoria <span class="text-red-400">*</span>
-                  </label>
-                  <p-select
-                    inputId="categoriaVantagemId"
-                    formControlName="categoriaVantagemId"
-                    [options]="categoriasVantagem()"
-                    optionLabel="nome"
-                    optionValue="id"
-                    placeholder="Selecione a categoria..."
-                    [class.ng-invalid]="form.get('categoriaVantagemId')?.invalid && form.get('categoriaVantagemId')?.touched"
-                  />
-                  @if (form.get('categoriaVantagemId')?.invalid && form.get('categoriaVantagemId')?.touched) {
-                    <small class="text-red-400">Campo obrigatório</small>
-                  }
-                </div>
-
-                <!-- Tipo Vantagem (Insólitus) -->
-                <div class="flex flex-column gap-2">
-                  <div class="flex align-items-center gap-2">
-                    <p-checkbox
-                      inputId="isInsolitus"
-                      [(ngModel)]="isInsolitus"
-                      [ngModelOptions]="{ standalone: true }"
-                      [binary]="true"
-                      data-testid="checkbox-insolitus"
-                    />
-                    <label for="isInsolitus" class="font-semibold cursor-pointer">
-                      Esta vantagem é Insólitus
-                    </label>
-                  </div>
-                  <small class="text-color-secondary">
-                    Concedida gratuitamente pelo Mestre, sem custo de pontos.
+      @if (drawerVisible()) {
+        <div class="flex flex-column gap-3">
+          <form [formGroup]="form" (ngSubmit)="save()">
+            <div class="grid m-0">
+              <div class="col-12 md:col-6 flex flex-column gap-1 p-0 md:pr-2 mb-3">
+                <label for="nome" class="font-semibold">Nome <span class="text-red-500">*</span></label>
+                <input
+                  pInputText
+                  id="nome"
+                  formControlName="nome"
+                  class="w-full"
+                  placeholder="Ex: Treinamento Ofensivo"
+                  [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
+                />
+                @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
+                  <small class="text-red-500">
+                    @if (form.get('nome')?.errors?.['required']) { Escreva o nome. }
+                    @if (form.get('nome')?.errors?.['minlength']) { Use pelo menos 3 letras. }
+                    @if (form.get('nome')?.errors?.['uniqueName']) { Este nome já está em uso. }
                   </small>
-                </div>
-
-                <!-- Nível Máximo -->
-                <div class="flex flex-column gap-2">
-                  <label for="nivelMaximo" class="font-semibold">
-                    Nível Máximo <span class="text-red-400">*</span>
-                  </label>
-                  <p-input-number
-                    inputId="nivelMaximo"
-                    formControlName="nivelMaximo"
-                    [showButtons]="true"
-                    [min]="1"
-                    [max]="99"
-                  />
-                  <small class="text-color-secondary">Quantas vezes esta vantagem pode ser melhorada.</small>
-                </div>
-
-                <!-- Fórmula de Custo -->
-                <div class="flex flex-column gap-2">
-                  <label for="formulaCusto" class="font-semibold">Fórmula de Custo</label>
-                  <input
-                    pInputText
-                    id="formulaCusto"
-                    formControlName="formulaCusto"
-                    placeholder="Ex: nivel * 2"
-                    style="font-family: var(--rpg-font-mono);"
-                  />
-                  <small class="text-color-secondary">
-                    Variáveis: nivel (nível atual da vantagem).
-                  </small>
-                </div>
-
-                <!-- Descrição Efeito -->
-                <div class="flex flex-column gap-2">
-                  <label for="descricaoEfeito" class="font-semibold">Descrição do Efeito</label>
-                  <textarea
-                    pTextarea
-                    id="descricaoEfeito"
-                    formControlName="descricaoEfeito"
-                    [rows]="3"
-                    placeholder="Ex: +1 em BBA por nível comprado"
-                    [autoResize]="true"
-                  ></textarea>
-                </div>
-
-                <!-- Descrição geral -->
-                <div class="flex flex-column gap-2">
-                  <label for="descricao" class="font-semibold">Descrição</label>
-                  <textarea
-                    pTextarea
-                    id="descricao"
-                    formControlName="descricao"
-                    [rows]="3"
-                    placeholder="Descrição geral da vantagem..."
-                    [autoResize]="true"
-                  ></textarea>
-                </div>
-
-                <!-- Ordem -->
-                <div class="flex flex-column gap-2">
-                  <label for="ordemExibicao" class="font-semibold">
-                    Ordem de Exibição
-                  </label>
-                  <p-input-number
-                    inputId="ordemExibicao"
-                    formControlName="ordemExibicao"
-                    [showButtons]="true"
-                    [min]="1"
-                  />
-                </div>
-
+                }
               </div>
 
-              <div class="flex justify-content-end gap-2 mt-5 pt-4 border-top-1 surface-border">
-                <p-button
-                  label="Cancelar"
-                  severity="secondary"
-                  [outlined]="true"
-                  type="button"
-                  (onClick)="closeDrawer()"
+              <div class="col-12 md:col-6 flex flex-column gap-1 p-0 md:pl-2 mb-3">
+                <label for="categoriaVantagemId" class="font-semibold">
+                  Categoria <span class="text-red-500">*</span>
+                </label>
+                <p-select
+                  inputId="categoriaVantagemId"
+                  formControlName="categoriaVantagemId"
+                  [options]="categoriasVantagem()"
+                  optionLabel="nome"
+                  optionValue="id"
+                  placeholder="Selecione a categoria..."
+                  emptyMessage="Nenhuma categoria cadastrada"
+                  appendTo="body"
+                  styleClass="w-full"
+                  class="w-full"
                 />
-                <p-button
-                  [label]="editMode() ? 'Salvar Alterações' : 'Criar Vantagem'"
-                  icon="pi pi-check"
-                  type="submit"
+                @if (apoioCarregado() && !categoriasVantagem().length) {
+                  <small>
+                    <a routerLink="/mestre/config/categorias-vantagem" class="font-semibold">Cadastrar categorias</a>
+                  </small>
+                } @else if (form.get('categoriaVantagemId')?.invalid && form.get('categoriaVantagemId')?.touched) {
+                  <small class="text-red-500">Escolha a categoria.</small>
+                }
+              </div>
+
+              <div class="col-12 flex flex-column p-0 mb-3">
+                <div class="flex align-items-center gap-2">
+                  <p-checkbox
+                    inputId="isInsolitus"
+                    [ngModel]="isInsolitus()"
+                    (ngModelChange)="isInsolitus.set($event)"
+                    [ngModelOptions]="{ standalone: true }"
+                    [binary]="true"
+                    data-testid="checkbox-insolitus"
+                  />
+                  <label for="isInsolitus" class="font-semibold cursor-pointer py-3">É Insólitus</label>
+                  <app-ajuda chave="config.vantagem.insolitus" />
+                </div>
+                <small class="text-color-secondary">Só o Mestre concede, sem custo de pontos.</small>
+              </div>
+
+              <div class="col-12 md:col-6 flex flex-column gap-1 p-0 md:pr-2 mb-3">
+                <div class="flex align-items-center gap-1">
+                  <label for="nivelMaximo" class="font-semibold">Nível máximo <span class="text-red-500">*</span></label>
+                  <app-ajuda chave="config.vantagem.nivelMaximo" />
+                </div>
+                <p-inputnumber
+                  inputId="nivelMaximo"
+                  formControlName="nivelMaximo"
+                  [showButtons]="true"
+                  buttonLayout="horizontal"
+                  incrementButtonIcon="pi pi-plus"
+                  decrementButtonIcon="pi pi-minus"
+                  [min]="1"
+                  [max]="99"
+                  styleClass="w-full"
+                  inputStyleClass="w-full text-center"
                 />
               </div>
-            </form>
-          </p-tabpanel>
 
-          <!-- Aba: Pré-requisitos -->
-          <p-tabpanel value="prerequisitos">
-            <div class="flex flex-column gap-3 p-2">
-              <div class="rpg-section-title">Pré-requisitos para esta Vantagem</div>
-
-              <!-- Hint de lógica OR/AND -->
-              <p-message severity="info" styleClass="w-full" data-testid="hint-or-and">
-                Pré-requisitos do <strong>mesmo tipo</strong> são alternativos (OU). Tipos diferentes são cumulativos (E).
-                Exemplo: [RAÇA] Elfo OU Anão  E  [ATRIBUTO] FOR ≥ 14
-              </p-message>
-
-              <!-- Lista de chips por tipo -->
-              @if (selectedVantagem()?.preRequisitos?.length) {
-                <div class="flex flex-wrap gap-2" data-testid="lista-prerequisitos">
-                  @for (pr of selectedVantagem()!.preRequisitos; track pr.id) {
-                    <p-chip
-                      [label]="labelPreRequisito(pr)"
-                      [removable]="true"
-                      (onRemove)="removePreRequisito(pr.id)"
-                      styleClass="chip-prerequisito"
-                    />
-                  }
-                </div>
-              } @else {
-                <!-- Estado vazio com CTA -->
-                <div class="flex flex-column align-items-center gap-3 p-4 surface-100 border-round text-center" data-testid="estado-vazio-prerequisitos">
-                  <i class="pi pi-list text-3xl text-color-secondary"></i>
-                  <p class="m-0 text-color-secondary">Nenhum pré-requisito configurado</p>
-                  <p-button
-                    label="Adicionar primeiro pré-requisito"
-                    icon="pi pi-plus"
-                    [outlined]="true"
-                    size="small"
-                    (onClick)="mostrarFormAdicionarPreRequisito.set(true)"
-                    data-testid="btn-adicionar-primeiro-prerequisito"
+              @if (!isInsolitus()) {
+                <div class="col-12 p-0 mb-2 relative">
+                  <app-ajuda class="absolute top-0 right-0 z-1" chave="config.vantagem.formulaCusto" />
+                  <app-formula-editor
+                    label="Fórmula de custo *"
+                    [formula]="formulaCusto()"
+                    (formulaChange)="definirFormula($event)"
+                    (validationChange)="formulaValida.set($event)"
+                    [variaveisFixas]="variaveisCusto()"
+                    [tabelaNiveis]="tabelaCusto()"
+                    [arredondarParaCima]="true"
+                    placeholder="Ex: nivel_vantagem * 2"
+                    fraseResultado="o custo é"
+                    textoVazio="Sem fórmula não dá para salvar: ela diz quantos pontos a vantagem custa."
                   />
                 </div>
               }
-
-              <!-- Formulário de adição -->
-              @if (mostrarFormAdicionarPreRequisito()) {
-                <div class="flex flex-column gap-3 p-3 border-1 border-round surface-border" data-testid="form-adicionar-prerequisito">
-                  <p class="font-semibold m-0">Novo Pré-requisito</p>
-
-                  <!-- Select tipo -->
-                  <div class="flex flex-column gap-2">
-                    <label class="font-semibold text-sm">
-                      Tipo <span class="text-red-400">*</span>
-                    </label>
-                    <p-select
-                      [options]="tiposPreRequisito"
-                      [(ngModel)]="novoPreRequisitoTipo"
-                      optionLabel="label"
-                      optionValue="value"
-                      placeholder="Selecione o tipo..."
-                      (onChange)="onTipoPreRequisitoChange()"
-                      data-testid="select-tipo-prerequisito"
-                    />
-                  </div>
-
-                  <!-- Campos condicionais por tipo -->
-
-                  @if (novoPreRequisitoTipo() === 'VANTAGEM') {
-                    <div class="flex flex-column gap-2" data-testid="campos-tipo-VANTAGEM">
-                      <label class="font-semibold text-sm">
-                        Vantagem <span class="text-red-400">*</span>
-                      </label>
-                      <p-select
-                        [options]="vantagensDisponiveis()"
-                        [(ngModel)]="novoPreRequisitoVantagemId"
-                        optionValue="id"
-                        placeholder="Selecione a vantagem..."
-                        data-testid="select-vantagem-prerequisito"
-                      >
-                        <ng-template #item let-v>
-                          <div class="flex align-items-center gap-2">
-                            @if (v.tipoVantagem === 'INSOLITUS') {
-                              <p-tag value="INSÓLITUS" severity="warn" styleClass="text-xs" />
-                            }
-                            <span>{{ v.nome }}</span>
-                          </div>
-                        </ng-template>
-                        <ng-template #selectedItem let-v>
-                          <div class="flex align-items-center gap-2">
-                            @if (v?.tipoVantagem === 'INSOLITUS') {
-                              <p-tag value="INSÓLITUS" severity="warn" styleClass="text-xs" />
-                            }
-                            <span>{{ v?.nome }}</span>
-                          </div>
-                        </ng-template>
-                      </p-select>
-                      <label class="font-semibold text-sm mt-1">Nível mínimo</label>
-                      <p-input-number
-                        [(ngModel)]="novoPreRequisitoNivelMinimo"
-                        [showButtons]="true"
-                        [min]="1"
-                        [max]="99"
-                        data-testid="input-nivel-minimo-vantagem"
-                      />
-                    </div>
-                  }
-
-                  @if (novoPreRequisitoTipo() === 'RACA') {
-                    <div class="flex flex-column gap-2" data-testid="campos-tipo-RACA">
-                      <label class="font-semibold text-sm">
-                        Raça <span class="text-red-400">*</span>
-                      </label>
-                      <p-select
-                        [options]="racas()"
-                        [(ngModel)]="novoPreRequisitoRacaId"
-                        optionLabel="nome"
-                        optionValue="id"
-                        placeholder="Selecione a raça..."
-                        data-testid="select-raca-prerequisito"
-                      />
-                    </div>
-                  }
-
-                  @if (novoPreRequisitoTipo() === 'CLASSE') {
-                    <div class="flex flex-column gap-2" data-testid="campos-tipo-CLASSE">
-                      <label class="font-semibold text-sm">
-                        Classe <span class="text-red-400">*</span>
-                      </label>
-                      <p-select
-                        [options]="classes()"
-                        [(ngModel)]="novoPreRequisitoClasseId"
-                        optionLabel="nome"
-                        optionValue="id"
-                        placeholder="Selecione a classe..."
-                        data-testid="select-classe-prerequisito"
-                      />
-                    </div>
-                  }
-
-                  @if (novoPreRequisitoTipo() === 'ATRIBUTO') {
-                    <div class="flex flex-column gap-2" data-testid="campos-tipo-ATRIBUTO">
-                      <label class="font-semibold text-sm">
-                        Atributo <span class="text-red-400">*</span>
-                      </label>
-                      <p-select
-                        [options]="atributosConfig()"
-                        [(ngModel)]="novoPreRequisitoAtributoId"
-                        optionLabel="nome"
-                        optionValue="id"
-                        placeholder="Selecione o atributo..."
-                        data-testid="select-atributo-prerequisito"
-                      />
-                      <label class="font-semibold text-sm mt-1">
-                        Valor mínimo <span class="text-red-400">*</span>
-                      </label>
-                      <p-input-number
-                        [(ngModel)]="novoPreRequisitoValorMinimo"
-                        [showButtons]="true"
-                        [min]="1"
-                        data-testid="input-valor-minimo-atributo"
-                      />
-                    </div>
-                  }
-
-                  @if (novoPreRequisitoTipo() === 'NIVEL') {
-                    <div class="flex flex-column gap-2" data-testid="campos-tipo-NIVEL">
-                      <label class="font-semibold text-sm">
-                        Nível mínimo do personagem <span class="text-red-400">*</span>
-                      </label>
-                      <p-input-number
-                        [(ngModel)]="novoPreRequisitoValorMinimo"
-                        [showButtons]="true"
-                        [min]="1"
-                        data-testid="input-nivel-minimo-personagem"
-                      />
-                    </div>
-                  }
-
-                  @if (novoPreRequisitoTipo() === 'APTIDAO') {
-                    <div class="flex flex-column gap-2" data-testid="campos-tipo-APTIDAO">
-                      <label class="font-semibold text-sm">
-                        Aptidão <span class="text-red-400">*</span>
-                      </label>
-                      <p-select
-                        [options]="aptidoesConfig()"
-                        [(ngModel)]="novoPreRequisitoAptidaoId"
-                        optionLabel="nome"
-                        optionValue="id"
-                        placeholder="Selecione a aptidão..."
-                        data-testid="select-aptidao-prerequisito"
-                      />
-                      <label class="font-semibold text-sm mt-1">
-                        Valor mínimo <span class="text-red-400">*</span>
-                      </label>
-                      <p-input-number
-                        [(ngModel)]="novoPreRequisitoValorMinimo"
-                        [showButtons]="true"
-                        [min]="1"
-                        data-testid="input-valor-minimo-aptidao"
-                      />
-                    </div>
-                  }
-
-                  <div class="flex gap-2 mt-2">
-                    <p-button
-                      label="Adicionar"
-                      icon="pi pi-plus"
-                      [disabled]="!preRequisitoFormValido()"
-                      (onClick)="addPreRequisito()"
-                      data-testid="btn-confirmar-adicionar-prerequisito"
-                    />
-                    <p-button
-                      label="Cancelar"
-                      severity="secondary"
-                      [outlined]="true"
-                      (onClick)="cancelarAdicionarPreRequisito()"
-                    />
-                  </div>
-                </div>
-              }
-
-              <!-- Botão para abrir formulário (quando já existem pré-requisitos) -->
-              @if (!mostrarFormAdicionarPreRequisito() && selectedVantagem()?.preRequisitos?.length) {
-                <p-button
-                  label="Adicionar pré-requisito"
-                  icon="pi pi-plus"
-                  [outlined]="true"
-                  (onClick)="mostrarFormAdicionarPreRequisito.set(true)"
-                  data-testid="btn-adicionar-prerequisito"
-                />
-              }
-
             </div>
-          </p-tabpanel>
+            <!-- Enter no teclado salva: os botões visíveis ficam no rodapé -->
+            <button type="submit" hidden></button>
+          </form>
 
-          <!-- Aba: Efeitos Mecânicos -->
-          <p-tabpanel value="efeitos">
-            <div class="flex flex-column gap-3 p-2">
-              <div class="rpg-section-title">Efeitos Mecânicos</div>
-              <small class="text-color-secondary">
-                Defina os efeitos concretos que esta vantagem concede ao personagem.
-                Cada nível comprado pode aumentar os bônus conforme configurado.
-              </small>
+          <app-quem-pode
+            [racas]="opcoesRaca()"
+            [classes]="opcoesClasse()"
+            [(racasMarcadas)]="quemRacas"
+            [(classesMarcadas)]="quemClasses"
+          />
 
-              <!-- Loading dos efeitos -->
-              @if (loadingEfeitos()) {
-                <div class="flex flex-column gap-2">
-                  <p-skeleton height="3rem" />
-                  <p-skeleton height="3rem" />
-                </div>
+          <div class="flex flex-column gap-1" [formGroup]="form">
+            <label for="descricao" class="font-semibold">Descrição</label>
+            <textarea pTextarea id="descricao" formControlName="descricao" [rows]="3" class="w-full"
+              placeholder="O que o jogador lê antes de comprar" [autoResize]="true"></textarea>
+          </div>
+
+          <!-- Efeitos -->
+          <p-fieldset
+            [legend]="'Efeitos (' + efeitos().length + ')'"
+            [toggleable]="true"
+            [collapsed]="efeitosFechado()"
+            (collapsedChange)="efeitosFechado.set($event)"
+          >
+            <div class="flex flex-column gap-3">
+              <div class="flex align-items-center gap-1">
+                <span class="text-color-secondary text-sm">O que a vantagem muda na ficha.</span>
+                <app-ajuda chave="config.vantagem.efeitos" />
+              </div>
+
+              @if (!selectedVantagem()) {
+                <small class="text-color-secondary">Salve a vantagem para adicionar efeitos.</small>
+              } @else if (loadingEfeitos()) {
+                <p-skeleton height="3rem" />
               } @else {
-
-                <!-- Lista de efeitos existentes -->
-                @if (efeitos().length) {
-                  <div class="flex flex-column gap-2">
-                    @for (efeito of efeitos(); track efeito.id) {
-                      <div class="flex justify-content-between align-items-center p-3 surface-100 border-round">
-                        <div class="flex flex-column gap-1 flex-1">
-                          <div class="flex align-items-center gap-2">
-                            <p-tag [value]="efeito.tipoEfeito" severity="info" />
-                            @if (efeito.atributoAlvoNome) {
-                              <span class="text-sm">→ {{ efeito.atributoAlvoNome }}</span>
-                            }
-                            @if (efeito.aptidaoAlvoNome) {
-                              <span class="text-sm">→ {{ efeito.aptidaoAlvoNome }}</span>
-                            }
-                            @if (efeito.bonusAlvoNome) {
-                              <span class="text-sm">→ {{ efeito.bonusAlvoNome }}</span>
-                            }
-                            @if (efeito.membroAlvoNome) {
-                              <span class="text-sm">→ {{ efeito.membroAlvoNome }}</span>
-                            }
-                          </div>
-                          <div class="flex gap-3 text-sm text-color-secondary">
-                            @if (efeito.valorFixo != null) {
-                              <span>Fixo: {{ efeito.valorFixo }}</span>
-                            }
-                            @if (efeito.valorPorNivel != null) {
-                              <span>Por nível: {{ efeito.valorPorNivel }}</span>
-                            }
-                            @if (efeito.descricaoEfeito) {
-                              <span>{{ efeito.descricaoEfeito }}</span>
-                            }
-                          </div>
-                        </div>
-                        <p-button
-                          icon="pi pi-trash"
-                          [rounded]="true"
-                          [text]="true"
-                          severity="danger"
-                          (onClick)="confirmarDelecaoEfeito(efeito)"
-                          pTooltip="Remover efeito"
-                        />
-                      </div>
-                    }
+                @for (efeito of efeitos(); track efeito.id) {
+                  <div class="flex justify-content-between align-items-center gap-2 p-3 surface-100 border-round">
+                    <div class="flex flex-column gap-1 flex-1">
+                      <span class="font-semibold">{{ tituloEfeito(efeito) }}</span>
+                      <span class="text-sm text-color-secondary">{{ detalheEfeito(efeito) }}</span>
+                    </div>
+                    <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger"
+                      [ariaLabel]="'Remover efeito ' + tituloEfeito(efeito)"
+                      (onClick)="confirmarDelecaoEfeito(efeito)" />
                   </div>
-                } @else {
-                  <div class="text-center p-4 text-color-secondary">
-                    <i class="pi pi-bolt text-3xl mb-2 block"></i>
-                    <p class="m-0">Nenhum efeito configurado</p>
-                    <small>Adicione efeitos para definir o impacto mecânico desta vantagem.</small>
-                  </div>
+                } @empty {
+                  <small class="text-color-secondary">Sem efeito, a vantagem não muda a ficha.</small>
                 }
 
-                <!-- Formulário para novo efeito -->
                 @if (mostrarFormAdicionarEfeito()) {
                   <div class="p-3 border-1 border-round surface-border">
-                    <p class="font-semibold mb-3 mt-0">Novo Efeito</p>
+                    <p class="font-semibold mb-3 mt-0">Novo efeito</p>
                     <app-efeito-form
                       [vantagemId]="selectedVantagem()!.id"
                       [nivelMaximoVantagem]="selectedVantagem()!.nivelMaximo"
@@ -634,23 +336,201 @@ interface TipoPreRequisitoOpcao {
                       (cancelar)="mostrarFormAdicionarEfeito.set(false)"
                     />
                   </div>
+                } @else {
+                  <p-button label="Adicionar efeito" icon="pi pi-plus" [outlined]="true"
+                    (onClick)="mostrarFormAdicionarEfeito.set(true)" />
                 }
-
-                @if (!mostrarFormAdicionarEfeito()) {
-                  <p-button
-                    label="Adicionar Efeito"
-                    icon="pi pi-plus"
-                    [outlined]="true"
-                    (onClick)="mostrarFormAdicionarEfeito.set(true)"
-                  />
-                }
-
               }
             </div>
-          </p-tabpanel>
+          </p-fieldset>
 
-        </p-tabpanels>
-      </p-tabs>
+          <!-- Outros pré-requisitos -->
+          <p-fieldset
+            [legend]="'Outros pré-requisitos (' + outrosPreRequisitos().length + ')'"
+            [toggleable]="true"
+            [collapsed]="requisitosFechado()"
+            (collapsedChange)="requisitosFechado.set($event)"
+          >
+            <div class="flex flex-column gap-3">
+              <div class="flex align-items-center gap-1">
+                <span class="text-color-secondary text-sm" data-testid="hint-or-and">
+                  Do mesmo tipo, basta um. De tipos diferentes, precisa de todos.
+                </span>
+                <app-ajuda chave="config.vantagem.preRequisitos" />
+              </div>
+
+              @if (!selectedVantagem()) {
+                <small class="text-color-secondary">Salve a vantagem para exigir nível, atributo, aptidão ou outra vantagem.</small>
+              } @else {
+                <div class="flex flex-column gap-2" data-testid="lista-prerequisitos">
+                  @for (pr of outrosPreRequisitos(); track pr.id) {
+                    <div class="flex justify-content-between align-items-center gap-2 p-2 surface-100 border-round">
+                      <span class="font-semibold">{{ labelPreRequisito(pr) }}</span>
+                      <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger"
+                        [ariaLabel]="'Remover pré-requisito ' + labelPreRequisito(pr)"
+                        (onClick)="confirmarRemocaoPreRequisito(pr)" />
+                    </div>
+                  } @empty {
+                    <small class="text-color-secondary" data-testid="estado-vazio-prerequisitos">
+                      Nenhum: não precisa de mais nada para comprar.
+                    </small>
+                  }
+                </div>
+
+                @if (mostrarFormAdicionarPreRequisito()) {
+                  <div class="flex flex-column gap-3 p-3 border-1 border-round surface-border" data-testid="form-adicionar-prerequisito">
+                    <div class="grid m-0">
+                      <div class="col-12 md:col-4 flex flex-column gap-1 p-0 md:pr-2 mb-2">
+                        <label for="pr-tipo" class="text-sm font-semibold">Exigir</label>
+                        <p-select
+                          inputId="pr-tipo"
+                          [options]="tiposPreRequisito"
+                          [ngModel]="novoPreRequisitoTipo()"
+                          (ngModelChange)="novoPreRequisitoTipo.set($event); onTipoPreRequisitoChange()"
+                          optionLabel="label"
+                          optionValue="value"
+                          placeholder="O quê?"
+                          appendTo="body"
+                          styleClass="w-full"
+                          class="w-full"
+                          data-testid="select-tipo-prerequisito"
+                        />
+                      </div>
+
+                      @switch (novoPreRequisitoTipo()) {
+                        @case ('VANTAGEM') {
+                          <div class="col-12 md:col-8 flex flex-column gap-1 p-0" data-testid="campos-tipo-VANTAGEM">
+                            <label for="pr-vantagem" class="text-sm font-semibold">Vantagem</label>
+                            <p-select
+                              inputId="pr-vantagem"
+                              [options]="vantagensDisponiveis()"
+                              [ngModel]="novoPreRequisitoVantagemId()"
+                              (ngModelChange)="novoPreRequisitoVantagemId.set($event)"
+                              optionLabel="nome"
+                              optionValue="id"
+                              placeholder="Selecione a vantagem..."
+                              emptyMessage="Nenhuma outra vantagem cadastrada"
+                              [filter]="true"
+                              appendTo="body"
+                              styleClass="w-full"
+                              class="w-full"
+                              data-testid="select-vantagem-prerequisito"
+                            />
+                            <label for="pr-nivel-vantagem" class="text-sm font-semibold mt-2">Nível mínimo dela</label>
+                            <p-inputnumber inputId="pr-nivel-vantagem" [ngModel]="novoPreRequisitoNivelMinimo()"
+                              (ngModelChange)="novoPreRequisitoNivelMinimo.set($event ?? 1)" [showButtons]="true"
+                              buttonLayout="horizontal" incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus"
+                              [min]="1" [max]="99" styleClass="w-full" inputStyleClass="w-full text-center" />
+                          </div>
+                        }
+                        @case ('ATRIBUTO') {
+                          <div class="col-12 md:col-8 flex flex-column gap-1 p-0" data-testid="campos-tipo-ATRIBUTO">
+                            <label for="pr-atributo" class="text-sm font-semibold">Atributo</label>
+                            <p-select inputId="pr-atributo" [options]="atributosConfig()"
+                              [ngModel]="novoPreRequisitoAtributoId()" (ngModelChange)="novoPreRequisitoAtributoId.set($event)"
+                              optionLabel="nome" optionValue="id" placeholder="Selecione o atributo..."
+                              emptyMessage="Nenhum atributo cadastrado" appendTo="body" styleClass="w-full" class="w-full" />
+                          </div>
+                        }
+                        @case ('APTIDAO') {
+                          <div class="col-12 md:col-8 flex flex-column gap-1 p-0" data-testid="campos-tipo-APTIDAO">
+                            <label for="pr-aptidao" class="text-sm font-semibold">Aptidão</label>
+                            <p-select inputId="pr-aptidao" [options]="aptidoesConfig()"
+                              [ngModel]="novoPreRequisitoAptidaoId()" (ngModelChange)="novoPreRequisitoAptidaoId.set($event)"
+                              optionLabel="nome" optionValue="id" placeholder="Selecione a aptidão..."
+                              emptyMessage="Nenhuma aptidão cadastrada" appendTo="body" [filter]="true"
+                              styleClass="w-full" class="w-full" />
+                          </div>
+                        }
+                      }
+
+                      @if (pedeValor()) {
+                        <div class="col-12 md:col-8 flex flex-column gap-1 p-0 mt-2" [attr.data-testid]="novoPreRequisitoTipo() === 'NIVEL' ? 'campos-tipo-NIVEL' : null">
+                          <label for="pr-valor" class="text-sm font-semibold">
+                            {{ novoPreRequisitoTipo() === 'NIVEL' ? 'Nível mínimo do personagem' : 'Valor mínimo' }}
+                          </label>
+                          <p-inputnumber inputId="pr-valor" [ngModel]="novoPreRequisitoValorMinimo()"
+                            (ngModelChange)="novoPreRequisitoValorMinimo.set($event)" [showButtons]="true"
+                            buttonLayout="horizontal" incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus"
+                            [min]="1" styleClass="w-full" inputStyleClass="w-full text-center" />
+                        </div>
+                      }
+                    </div>
+
+                    <div class="flex flex-wrap gap-2">
+                      <p-button label="Adicionar" icon="pi pi-plus" [disabled]="!preRequisitoFormValido()"
+                        (onClick)="addPreRequisito()" data-testid="btn-confirmar-adicionar-prerequisito" />
+                      <p-button label="Cancelar" severity="secondary" [outlined]="true"
+                        (onClick)="cancelarAdicionarPreRequisito()" />
+                    </div>
+                  </div>
+                } @else {
+                  <p-button label="Adicionar pré-requisito" icon="pi pi-plus" [outlined]="true"
+                    (onClick)="mostrarFormAdicionarPreRequisito.set(true)" data-testid="btn-adicionar-prerequisito" />
+                }
+              }
+            </div>
+          </p-fieldset>
+
+          <p-fieldset legend="Mais opções" [toggleable]="true" [collapsed]="opcoesFechado()"
+            (collapsedChange)="opcoesFechado.set($event)">
+            <div class="grid m-0" [formGroup]="form">
+              <div class="col-12 md:col-6 flex flex-column gap-1 p-0 md:pr-2 mb-3">
+                <div class="flex align-items-center gap-1">
+                  <label for="sigla" class="font-semibold">Sigla</label>
+                  <app-ajuda chave="config.sigla" />
+                </div>
+                <input pInputText id="sigla" formControlName="sigla" class="w-full" maxlength="5"
+                  autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Ex: TCO" />
+                @if (form.get('sigla')?.errors?.['minlength']) {
+                  <small class="text-red-500">A sigla tem de 2 a 5 letras.</small>
+                } @else {
+                  <small class="text-color-secondary">Opcional. De 2 a 5 letras.</small>
+                }
+              </div>
+              <div class="col-12 md:col-6 flex flex-column gap-1 p-0 md:pl-2 mb-3">
+                <div class="flex align-items-center gap-1">
+                  <label for="ordemExibicao" class="font-semibold">Ordem de exibição</label>
+                  <app-ajuda chave="config.ordemExibicao" />
+                </div>
+                <p-inputnumber inputId="ordemExibicao" formControlName="ordemExibicao" [showButtons]="true"
+                  buttonLayout="horizontal" incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus"
+                  [min]="1" styleClass="w-full" inputStyleClass="w-full text-center" />
+              </div>
+              <div class="col-12 flex flex-column gap-1 p-0">
+                <label for="descricaoEfeito" class="font-semibold">Resumo do efeito</label>
+                <textarea pTextarea id="descricaoEfeito" formControlName="descricaoEfeito" [rows]="2" class="w-full"
+                  placeholder="Ex: +1 em BBA por nível" [autoResize]="true"></textarea>
+              </div>
+            </div>
+          </p-fieldset>
+        </div>
+      }
+
+      <ng-template #footer>
+        <div class="flex flex-column w-full gap-2">
+          @if (errosApi().length) {
+            <p-message severity="error" styleClass="w-full">
+              <div class="flex flex-column text-left">
+                @for (erro of errosApi(); track erro) { <span>{{ erro }}</span> }
+              </div>
+            </p-message>
+          }
+          @if (motivoSalvar()) {
+            <small class="text-left text-red-500" role="status">{{ motivoSalvar() }}</small>
+          }
+          <div class="flex flex-column-reverse sm:flex-row sm:justify-content-end gap-2 w-full">
+            <p-button [label]="editMode() ? 'Fechar' : 'Cancelar'" severity="secondary" [outlined]="true"
+              styleClass="w-full" (onClick)="closeDrawer()" />
+            @if (!editMode()) {
+              <p-button label="Salvar e criar outro" severity="secondary" styleClass="w-full"
+                [disabled]="!!motivoSalvar() || loading()" (onClick)="save(true)" />
+            }
+            <p-button label="Salvar" icon="pi pi-check" styleClass="w-full" [loading]="loading()"
+              [disabled]="!!motivoSalvar()" (onClick)="save()" />
+          </div>
+        </div>
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog />
@@ -668,7 +548,17 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   protected drawerVisible            = signal(false);
   protected loading                  = signal(false);
   protected searchQuery              = signal('');
-  protected activeTab                = signal('dados');
+  protected efeitosFechado           = signal(true);
+  protected requisitosFechado        = signal(true);
+  protected opcoesFechado            = signal(true);
+  protected apoioCarregado           = signal(false);
+  protected errosApi                 = signal<string[]>([]);
+  protected formulaCusto             = signal('');
+  protected formulaValida            = signal(true);
+  protected quemRacas                = signal<number[]>([]);
+  protected quemClasses              = signal<number[]>([]);
+  protected filtroRaca               = signal<number | null>(null);
+  protected filtroClasse             = signal<number | null>(null);
   protected selectedVantagem         = signal<VantagemConfig | null>(null);
   protected categoriasVantagem       = signal<CategoriaVantagem[]>([]);
   protected isInsolitus              = signal(false);
@@ -700,44 +590,120 @@ export class VantagensConfigComponent extends BaseConfigComponent<
 
   readonly tiposPreRequisito: TipoPreRequisitoOpcao[] = [
     { label: 'Vantagem',  value: 'VANTAGEM'  },
-    { label: 'Raça',      value: 'RACA'      },
-    { label: 'Classe',    value: 'CLASSE'    },
     { label: 'Atributo',  value: 'ATRIBUTO'  },
     { label: 'Nível',     value: 'NIVEL'     },
     { label: 'Aptidão',   value: 'APTIDAO'   },
   ];
 
   readonly columns: ConfigTableColumn[] = [
-    { field: 'ordemExibicao',     header: 'Ordem',      width: '5rem' },
-    { field: 'nome',              header: 'Nome' },
-    { field: 'sigla',             header: 'Sigla',      width: '6rem' },
-    { field: 'categoriaNome',     header: 'Categoria',  width: '12rem' },
-    { field: 'nivelMaximo',       header: 'Nível Máx.', width: '8rem' },
-    { field: 'tipoVantagemLabel', header: 'Tipo',       width: '7rem' },
+    { field: 'nome',     header: 'Nome' },
+    { field: 'sigla',    header: 'Sigla', width: '6rem' },
+    { field: 'resumo',   header: 'Resumo' },
+    { field: 'quemPode', header: 'Quem pode ter' },
   ];
+
+  protected filtrando = computed(() => this.filtroRaca() != null || this.filtroClasse() != null);
 
   protected filteredItems = computed(() => {
     const q = this.searchQuery().toLowerCase().trim();
-    const base = !q
-      ? this.items()
-      : this.items().filter(
-          (v) =>
-            v.nome?.toLowerCase().includes(q) ||
-            (v.sigla ?? '').toLowerCase().includes(q) ||
-            (v.categoriaNome ?? '').toLowerCase().includes(q),
-        );
-    return base.map((v) => ({
-      ...v,
-      tipoVantagemLabel: v.tipoVantagem === 'INSOLITUS' ? 'Insólitus' : '—',
-    }));
+    const raca = this.filtroRaca();
+    const classe = this.filtroClasse();
+
+    return this.items()
+      .filter(
+        (v) =>
+          (raca == null || v.preRequisitos?.some((p) => p.tipo === 'RACA' && p.racaId === raca)) &&
+          (classe == null || v.preRequisitos?.some((p) => p.tipo === 'CLASSE' && p.classeId === classe)),
+      )
+      .map((v) => {
+        const insolitus = v.tipoVantagem === 'INSOLITUS';
+        const prs = v.preRequisitos ?? [];
+        return {
+          ...v,
+          tipoVantagemLabel: insolitus ? 'Insólitus' : '—',
+          semFormula: !insolitus && !v.formulaCusto?.trim(),
+          resumo: this.resumoDe(v),
+          quemPode: rotuloQuemPode(
+            prs.filter((p) => p.tipo === 'RACA').map((p) => p.racaNome ?? '(excluído)'),
+            prs.filter((p) => p.tipo === 'CLASSE').map((p) => p.classeNome ?? '(excluído)'),
+          ),
+        };
+      })
+      .filter(
+        (v) =>
+          !q ||
+          [v.nome, v.sigla, v.categoriaNome, v.quemPode].some((t) => t?.toLowerCase().includes(q)),
+      );
   });
+
+  private resumoDe(v: VantagemConfig): string {
+    const categoria = v.categoriaNome ?? (v.categoriaVantagemId ? '(excluído)' : 'Sem categoria');
+    if (v.tipoVantagem === 'INSOLITUS') return `${categoria} · Insólitus, só o Mestre concede`;
+    const partes = [categoria, `até nível ${v.nivelMaximo}`];
+    const custo = this.custoPorNivel(v.formulaCusto, Math.min(v.nivelMaximo, 3));
+    if (custo) partes.push(`custo ${custo}${v.nivelMaximo > 3 ? '…' : ''}`);
+    return partes.join(' · ');
+  }
+
+  /** "2, 4, 6"; se a conta não fechar aqui (custo base, fórmula antiga), mostra a fórmula */
+  private custoPorNivel(formula: string | null, ate: number): string {
+    if (!formula?.trim()) return '';
+    const compilada = compilarFormula(formula, ['nivel', 'nivel_vantagem']);
+    const custos = Array.from({ length: ate }, (_, i) =>
+      executar(compilada, { nivel: i + 1, nivel_vantagem: i + 1 }, true),
+    );
+    return custos.every((c) => c.ok) ? custos.map((c) => c.resultado).join(', ') : formula;
+  }
+
+  /** "nivel" é sinônimo aceito pelo back; só aparece para quem já o usa. Custo base espera o BE-6. */
+  protected variaveisCusto = computed(() => {
+    const formula = this.formulaCusto();
+    return [
+      'nivel_vantagem',
+      ...['nivel', 'custo_base'].filter((nome) => new RegExp(`\\b${nome}\\b`).test(formula)),
+    ];
+  });
+
+  private nivelMaximo = signal(1);
+
+  protected tabelaCusto = computed(() => ({
+    variavel: /\bnivel_vantagem\b/.test(this.formulaCusto()) || !/\bnivel\b/.test(this.formulaCusto())
+      ? 'nivel_vantagem'
+      : 'nivel',
+    ate: this.nivelMaximo(),
+  }));
+
+  protected opcoesRaca = computed(() => this.comExcluidos(this.racas(), 'RACA'));
+  protected opcoesClasse = computed(() => this.comExcluidos(this.classes(), 'CLASSE'));
+
+  /** Restrição que aponta para raça ou classe excluída continua visível para ser desmarcada */
+  private comExcluidos(opcoes: OpcaoQuemPode[], tipo: 'RACA' | 'CLASSE'): OpcaoQuemPode[] {
+    if (!this.apoioCarregado()) return opcoes;
+    const existentes = new Set(opcoes.map((o) => o.id));
+    const excluidos = (this.selectedVantagem()?.preRequisitos ?? [])
+      .filter((p) => p.tipo === tipo)
+      .map((p) => ({
+        id: (tipo === 'RACA' ? p.racaId : p.classeId)!,
+        nome: `${(tipo === 'RACA' ? p.racaNome : p.classeNome) ?? (tipo === 'RACA' ? 'Raça' : 'Classe')} (excluído)`,
+      }))
+      .filter((o) => !existentes.has(o.id));
+    return [...opcoes, ...excluidos];
+  }
+
+  protected outrosPreRequisitos = computed(() =>
+    (this.selectedVantagem()?.preRequisitos ?? []).filter((p) => p.tipo !== 'RACA' && p.tipo !== 'CLASSE'),
+  );
+
+  protected pedeValor = computed(() =>
+    ['ATRIBUTO', 'APTIDAO', 'NIVEL'].includes(this.novoPreRequisitoTipo() ?? ''),
+  );
 
   protected vantagensDisponiveis = computed(() => {
     const self = this.selectedVantagem()?.id;
     const jaIds = new Set(
       (this.selectedVantagem()?.preRequisitos ?? [])
         .filter((p) => p.tipo === 'VANTAGEM')
-        .map((p) => p.preRequisitoId),
+        .map((p) => p.requisitoId),
     );
     return this.items().filter((v) => v.id !== self && !jaIds.has(v.id));
   });
@@ -763,10 +729,10 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   protected buildForm(): FormGroup {
     return this.fb.group({
       nome:                ['', [Validators.required, Validators.minLength(3), Validators.maxLength(50)]],
-      sigla:               ['', [Validators.maxLength(5)]],
+      sigla:               ['', [Validators.minLength(2), Validators.maxLength(5)]],
       categoriaVantagemId: [null, [Validators.required]],
       nivelMaximo:         [1,    [Validators.required, Validators.min(1)]],
-      formulaCusto:        ['',   [Validators.maxLength(200)]],
+      formulaCusto:        ['',   [Validators.maxLength(100)]],
       descricaoEfeito:     ['',   [Validators.maxLength(500)]],
       descricao:           ['',   [Validators.maxLength(500)]],
       ordemExibicao:       [null, [Validators.min(1)]],
@@ -783,8 +749,12 @@ export class VantagensConfigComponent extends BaseConfigComponent<
         if (insolitus) {
           formulaCusto?.disable();
           formulaCusto?.setValue('');
+          this.formulaCusto.set('');
+          this.formulaValida.set(true);
         } else {
           formulaCusto?.enable();
+          // "0" é o que se grava para Insólitus: deixaria a vantagem de graça sem ninguém ver
+          if (formulaCusto?.value === '0') this.definirFormula('');
         }
       });
     });
@@ -793,47 +763,83 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   override ngOnInit(): void {
     super.ngOnInit();
     this.setupInsolitusEffect();
-    const jogoId = this.service.currentGameId();
-    if (jogoId) {
-      this.configApi.listCategoriasVantagem(jogoId)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({ next: (c) => this.categoriasVantagem.set(c) });
+    this.form.get('sigla')!.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((sigla: string | null) => {
+        if (sigla && sigla !== sigla.toUpperCase()) {
+          this.form.get('sigla')!.setValue(sigla.toUpperCase(), { emitEvent: false });
+        }
+      });
+    this.form.get('nivelMaximo')!.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((nivel: number | null) => this.nivelMaximo.set(nivel ?? 1));
+  }
 
-      this.configApi.listAtributos(jogoId)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({ next: (a) => this.atributosConfig.set(a) });
+  protected override dadosDeApoio(jogoId: number): Observable<unknown> {
+    return forkJoin({
+      categorias: this.configApi.listCategoriasVantagem(jogoId),
+      atributos: this.configApi.listAtributos(jogoId),
+      aptidoes: this.configApi.listAptidoes(jogoId),
+      bonus: this.configApi.listBonus(jogoId),
+      membros: this.configApi.listMembrosCorpo(jogoId),
+      dados: this.configApi.listDadosProspeccao(jogoId),
+      racas: this.configApi.listRacas(jogoId),
+      classes: this.configApi.listClasses(jogoId),
+    }).pipe(
+      tap((r) => {
+        this.categoriasVantagem.set(r.categorias);
+        this.atributosConfig.set(r.atributos);
+        this.aptidoesConfig.set(r.aptidoes);
+        this.bonusConfig.set(r.bonus);
+        this.membrosConfig.set(r.membros);
+        this.dadosConfig.set(r.dados);
+        this.racas.set(r.racas);
+        this.classes.set(r.classes);
+        this.apoioCarregado.set(true);
+      }),
+    );
+  }
 
-      this.configApi.listAptidoes(jogoId)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({ next: (a) => this.aptidoesConfig.set(a) });
+  protected override limparDadosDeApoio(): void {
+    this.apoioCarregado.set(false);
+    [
+      this.categoriasVantagem, this.atributosConfig, this.aptidoesConfig, this.bonusConfig,
+      this.membrosConfig, this.dadosConfig, this.racas, this.classes,
+    ].forEach((lista) => lista.set([]));
+    this.limparFiltros();
+  }
 
-      this.configApi.listBonus(jogoId)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({ next: (b) => this.bonusConfig.set(b) });
+  protected limparFiltros(): void {
+    this.filtroRaca.set(null);
+    this.filtroClasse.set(null);
+  }
 
-      this.configApi.listMembrosCorpo(jogoId)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({ next: (m) => this.membrosConfig.set(m) });
+  protected definirFormula(formula: string): void {
+    this.formulaCusto.set(formula);
+    this.form.get('formulaCusto')!.setValue(formula);
+  }
 
-      this.configApi.listDadosProspeccao(jogoId)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({ next: (d) => this.dadosConfig.set(d) });
-
-      this.configApi.listRacas(jogoId)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({ next: (r) => this.racas.set(r) });
-
-      this.configApi.listClasses(jogoId)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({ next: (c) => this.classes.set(c) });
-    }
+  /** O que impede salvar, por escrito (no celular não há dica ao passar o mouse) */
+  protected motivoSalvar(): string {
+    if (this.isInsolitus()) return '';
+    const formula = this.formulaCusto();
+    if (!formula.trim()) return 'Escreva a fórmula de custo para salvar.';
+    if (formula.length > 100) return 'A fórmula de custo passa de 100 caracteres.';
+    return this.formulaValida() ? '' : 'Corrija a fórmula de custo para salvar.';
   }
 
   openDrawer(item?: VantagemConfig): void {
     this.openDialog(item);
     this.selectedVantagem.set(item ?? null);
     this.isInsolitus.set(item?.tipoVantagem === 'INSOLITUS');
-    this.activeTab.set('dados');
+    this.formulaCusto.set(item && item.tipoVantagem !== 'INSOLITUS' ? (item.formulaCusto ?? '') : '');
+    this.formulaValida.set(true);
+    this.nivelMaximo.set(item?.nivelMaximo ?? 1);
+    this.marcarQuemPode(item ?? null);
+    this.errosApi.set([]);
+    this.efeitosFechado.set(true);
+    this.requisitosFechado.set(true);
+    this.opcoesFechado.set(true);
     this.efeitos.set([]);
     this.mostrarFormAdicionarEfeito.set(false);
     this.resetFormPreRequisito();
@@ -841,6 +847,12 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     if (item?.id) {
       this.carregarEfeitos(item.id);
     }
+  }
+
+  private marcarQuemPode(vantagem: VantagemConfig | null): void {
+    const prs = vantagem?.preRequisitos ?? [];
+    this.quemRacas.set(prs.filter((p) => p.tipo === 'RACA').map((p) => p.racaId!));
+    this.quemClasses.set(prs.filter((p) => p.tipo === 'CLASSE').map((p) => p.classeId!));
   }
 
   closeDrawer(): void {
@@ -871,33 +883,87 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     }
   }
 
-  override save(): void {
+  override save(criarOutro = false): void {
+    if (this.loading()) return;
+    const sigla = this.form.get('sigla')!;
     if (this.form.invalid) {
+      if (sigla.invalid) this.opcoesFechado.set(false);
       super.save();
       return;
     }
-    const data = this.form.value;
-    const operation$ = this.editMode()
-      ? this.service.updateItem(this.currentEditId()!, data)
-      : this.service.createItem(data);
+    if (this.motivoSalvar()) return;
+
+    const bruto = this.form.getRawValue();
+    const data = {
+      ...bruto,
+      // o back valida 2 a 5 letras: sigla vazia tem de ir como ausente
+      sigla: bruto.sigla?.trim() || null,
+      // o back exige fórmula até para Insólitus, que não tem custo
+      formulaCusto: this.isInsolitus() ? '0' : bruto.formulaCusto.trim(),
+    };
+    const criando = !this.editMode();
+    const operation$ = criando
+      ? this.service.createItem(data)
+      : this.service.updateItem(this.currentEditId()!, data);
+    const racas = this.quemRacas();
+    const classes = this.quemClasses();
 
     this.loading.set(true);
-    operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (v) => {
-        const action = this.editMode() ? 'atualizada' : 'criada';
-        this.toastService.success(`Vantagem ${action} com sucesso`, 'Sucesso');
-        if (!this.editMode()) {
-          this.selectedVantagem.set(v);
-          this.activeTab.set('prerequisitos');
+    this.errosApi.set([]);
+    operation$
+      .pipe(
+        // a partir daqui ela existe: repetir o "Salvar" não pode criar outra
+        tap((v) => {
+          if (!criando) return;
           this.editMode.set(true);
           this.currentEditId.set(v.id);
-          this.carregarEfeitos(v.id);
-        }
-        this.loadData();
-        this.loading.set(false);
-      },
-      error: () => this.loading.set(false),
-    });
+          this.selectedVantagem.set({ ...v, preRequisitos: v.preRequisitos ?? [] });
+        }),
+        concatMap((v) => this.gravarQuemPode(v.id, racas, classes).pipe(map(() => v))),
+        finalize(() => this.loading.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (v) => {
+          this.toastService.success(`Vantagem ${criando ? 'criada' : 'atualizada'} com sucesso`, 'Sucesso');
+          this.loadData();
+          if (criando && criarOutro) {
+            this.recomecar(bruto.categoriaVantagemId);
+          } else if (criando) {
+            this.refreshSelectedVantagem(v.id);
+            this.carregarEfeitos(v.id);
+            this.efeitosFechado.set(false);
+          } else {
+            this.closeDrawer();
+          }
+        },
+        // o toast vem do interceptor; aqui só os erros de cada campo e o que ficou salvo
+        error: (e: { error?: { errors?: Record<string, string> } }) => {
+          this.errosApi.set(Object.values(e?.error?.errors ?? {}));
+          const id = this.selectedVantagem()?.id;
+          if (id) {
+            this.loadData();
+            this.refreshSelectedVantagem(id, true);
+          }
+        },
+      });
+  }
+
+  private recomecar(categoriaId: number | null): void {
+    this.openDrawer();
+    this.form.patchValue({ categoriaVantagemId: categoriaId });
+    setTimeout(() => document.getElementById('nome')?.focus());
+  }
+
+  /** Um pedido de cada vez, incluindo antes de remover: a vantagem nunca fica liberada no meio */
+  private gravarQuemPode(vantagemId: number, racas: number[], classes: number[]): Observable<unknown> {
+    const atuais = this.selectedVantagem()?.preRequisitos ?? [];
+    const { adicionar, remover } = mudancasQuemPode(atuais, racas, classes);
+    const pedidos: Observable<unknown>[] = [
+      ...adicionar.map((dto) => this.configApi.addVantagemPreRequisito(vantagemId, dto)),
+      ...remover.map((id) => this.configApi.removeVantagemPreRequisito(vantagemId, id)),
+    ];
+    return pedidos.length ? from(pedidos).pipe(concatMap((p) => p), toArray()) : of([]);
   }
 
   // ============================================================
@@ -908,17 +974,17 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   labelPreRequisito(pr: VantagemPreRequisito): string {
     switch (pr.tipo) {
       case 'VANTAGEM':
-        return `Vantagem: ${pr.preRequisitoNome ?? '?'} (nível ${pr.nivelMinimo ?? 1})`;
+        return `Vantagem: ${pr.requisitoNome ?? '(excluído)'} (nível ${pr.nivelMinimo ?? 1})`;
       case 'RACA':
-        return `Raça: ${pr.racaNome ?? '?'}`;
+        return `Raça: ${pr.racaNome ?? '(excluído)'}`;
       case 'CLASSE':
-        return `Classe: ${pr.classeNome ?? '?'}`;
+        return `Classe: ${pr.classeNome ?? '(excluído)'}`;
       case 'ATRIBUTO':
-        return `${pr.atributoAbreviacao ?? pr.atributoNome ?? '?'} \u2265 ${pr.valorMinimo ?? '?'}`;
+        return `${pr.atributoAbreviacao ?? pr.atributoNome ?? '(excluído)'} \u2265 ${pr.valorMinimo ?? '?'}`;
       case 'NIVEL':
         return `Nível \u2265 ${pr.valorMinimo ?? '?'}`;
       case 'APTIDAO':
-        return `Aptidão: ${pr.aptidaoNome ?? '?'} \u2265 ${pr.valorMinimo ?? '?'}`;
+        return `Aptidão: ${pr.aptidaoNome ?? '(excluído)'} \u2265 ${pr.valorMinimo ?? '?'}`;
       default:
         return 'Pré-requisito';
     }
@@ -943,7 +1009,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
 
     switch (tipo) {
       case 'VANTAGEM':
-        dto.preRequisitoId = this.novoPreRequisitoVantagemId()!;
+        dto.requisitoId = this.novoPreRequisitoVantagemId()!;
         dto.nivelMinimo    = this.novoPreRequisitoNivelMinimo();
         break;
       case 'RACA':
@@ -972,6 +1038,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
           this.resetFormPreRequisito();
           this.refreshSelectedVantagem(vantagemId);
           this.toastService.success('Pré-requisito adicionado', 'Sucesso');
+          this.loadData();
         },
       });
   }
@@ -985,8 +1052,27 @@ export class VantagensConfigComponent extends BaseConfigComponent<
         next: () => {
           this.refreshSelectedVantagem(vantagemId);
           this.toastService.success('Pré-requisito removido', 'Sucesso');
+          this.loadData();
         },
       });
+  }
+
+  protected confirmarRemocaoPreRequisito(pr: VantagemPreRequisito): void {
+    this.confirmar(`Remover o pré-requisito "${this.labelPreRequisito(pr)}"?`, 'Sim, remover', () =>
+      this.removePreRequisito(pr.id),
+    );
+  }
+
+  private confirmar(message: string, acceptLabel: string, accept: () => void): void {
+    this.confirmationService.confirm({
+      message,
+      header: 'Confirmar',
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel,
+      rejectLabel: 'Cancelar',
+      acceptButtonProps: { severity: 'danger' },
+      accept,
+    });
   }
 
   cancelarAdicionarPreRequisito(): void {
@@ -1005,10 +1091,17 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     this.novoPreRequisitoValorMinimo.set(null);
   }
 
-  private refreshSelectedVantagem(vantagemId: number): void {
+  private refreshSelectedVantagem(vantagemId: number, remarcar = false): void {
     this.configApi.getVantagem(vantagemId)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (v) => this.selectedVantagem.set(v) });
+      .subscribe({
+        next: (v) => {
+          // o diálogo pode já estar em outra vantagem
+          if (this.selectedVantagem()?.id !== vantagemId) return;
+          this.selectedVantagem.set(v);
+          if (remarcar) this.marcarQuemPode(v);
+        },
+      });
   }
 
   // ============================================================
@@ -1046,9 +1139,26 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       });
   }
 
+  protected tituloEfeito(efeito: VantagemEfeito): string {
+    const tipo = rotuloTipoEfeito(efeito.tipoEfeito);
+    const pedeAlvo = ['BONUS_ATRIBUTO', 'BONUS_APTIDAO', 'BONUS_DERIVADO', 'BONUS_VIDA_MEMBRO'];
+    const alvo = efeito.atributoAlvoNome ?? efeito.aptidaoAlvoNome ?? efeito.bonusAlvoNome ?? efeito.membroAlvoNome;
+    if (alvo) return `${tipo}: ${alvo}`;
+    return pedeAlvo.includes(efeito.tipoEfeito) ? `${tipo}: (excluído)` : tipo;
+  }
+
+  protected detalheEfeito(efeito: VantagemEfeito): string {
+    return [
+      efeito.valorFixo != null ? `fixo ${efeito.valorFixo}` : '',
+      efeito.valorPorNivel != null ? `${efeito.valorPorNivel} por nível` : '',
+      efeito.formula ?? '',
+      efeito.descricaoEfeito ?? '',
+    ].filter(Boolean).join(' · ');
+  }
+
   confirmarDelecaoEfeito(efeito: VantagemEfeito): void {
     this.confirmationService.confirm({
-      message: `Tem certeza que deseja remover o efeito "${efeito.tipoEfeito}"? Esta ação não pode ser desfeita.`,
+      message: `Tem certeza que deseja remover o efeito "${this.tituloEfeito(efeito)}"? Esta ação não pode ser desfeita.`,
       header: 'Confirmar Remoção',
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Sim, remover',
@@ -1075,7 +1185,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
 
   override confirmDelete(id: number): void {
     this.confirmationService.confirm({
-      message: 'Tem certeza que deseja excluir esta Vantagem? Esta ação não pode ser desfeita.',
+      message: `Excluir a vantagem "${this.items().find((v) => v.id === id)?.nome ?? ''}"? Esta ação não pode ser desfeita.`,
       header: 'Confirmar Exclusão',
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Sim, excluir',
@@ -1092,7 +1202,8 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => this.toastService.success('Ordem salva com sucesso.', 'Reordenação'),
-        error: () => this.toastService.error('Erro ao salvar a ordem.', 'Reordenação'),
+        // recusa: o interceptor avisa e a base relê a lista
+        error: () => undefined,
       });
   }
 }

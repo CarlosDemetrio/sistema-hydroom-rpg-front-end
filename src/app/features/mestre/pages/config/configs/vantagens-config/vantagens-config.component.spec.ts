@@ -11,7 +11,7 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
@@ -126,7 +126,7 @@ const vantagemInsolitusMock: VantagemConfig = {
 // Pré-requisitos de cada tipo
 const prVantagem: VantagemPreRequisito = {
   id: 1, vantagemId: 10, tipo: 'VANTAGEM',
-  preRequisitoId: 11, preRequisitoNome: 'Chama Sagrada', nivelMinimo: 2,
+  requisitoId: 11, requisitoNome: 'Chama Sagrada', nivelMinimo: 2,
 };
 
 const prRaca: VantagemPreRequisito = {
@@ -780,7 +780,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
 
       comp.addPreRequisito();
 
-      const esperado: AddPreRequisitoDto = { tipo: 'VANTAGEM', preRequisitoId: 11, nivelMinimo: 2 };
+      const esperado: AddPreRequisitoDto = { tipo: 'VANTAGEM', requisitoId: 11, nivelMinimo: 2 };
       expect(configApiMock.addVantagemPreRequisito).toHaveBeenCalledWith(10, esperado);
     });
 
@@ -1027,7 +1027,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
 
       comp.selectedVantagem.set({
         ...vantagemTCOMock,
-        preRequisitos: [prVantagem], // preRequisitoId=11 (Chama Sagrada)
+        preRequisitos: [prVantagem], // requisitoId=11 (Chama Sagrada)
       });
       fixture.detectChanges();
 
@@ -1307,17 +1307,6 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       expect(items.length).toBe(1);
       expect(items[0].tipoVantagemLabel).toBe('Insólitus');
     });
-
-    it('deve conter coluna tipoVantagemLabel no array columns', async () => {
-      const { fixture } = await renderVantagens();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      const colTipo = comp.columns.find((c: { field: string }) => c.field === 'tipoVantagemLabel');
-      expect(colTipo).toBeTruthy();
-      expect(colTipo.header).toBe('Tipo');
-      expect(colTipo.width).toBe('7rem');
-    });
   });
 
   // ----------------------------------------------------------
@@ -1416,4 +1405,120 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
     });
   });
 
+
+  // ----------------------------------------------------------
+  // FE-9: quem pode ter, lista, gravação
+  // ----------------------------------------------------------
+
+  describe('quem pode ter e gravação', () => {
+    const exclusiva: VantagemConfig = {
+      ...vantagemTCOMock,
+      formulaCusto: 'nivel_vantagem * 2',
+      preRequisitos: [prRaca, prClasse, prNivel],
+    };
+
+    async function abrir(item?: VantagemConfig) {
+      const tela = await renderVantagens({ vantagens: [exclusiva, vantagemInsolitusMock] });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = tela.fixture.componentInstance as any;
+      const api = tela.configApiMock as typeof tela.configApiMock & Record<string, ReturnType<typeof vi.fn>>;
+      api['createVantagem'] = vi.fn().mockReturnValue(of({ ...vantagemTCOMock, id: 50, preRequisitos: [] }));
+      api['updateVantagem'] = vi.fn().mockReturnValue(of(vantagemTCOMock));
+      api['addVantagemPreRequisito'].mockReturnValue(of(prRaca));
+      comp.openDrawer(item);
+      tela.fixture.detectChanges();
+      return { ...tela, comp, api };
+    }
+
+    it('a lista etiqueta a exclusividade, resume o custo e filtra por raça e classe', async () => {
+      const { comp } = await abrir();
+      const linha = comp.filteredItems()[0];
+      expect(linha.quemPode).toBe('Elfo + Mago');
+      expect(linha.resumo).toContain('custo 2, 4, 6');
+
+      comp.filtroRaca.set(3);
+      expect(comp.filteredItems().map((v: VantagemConfig) => v.id)).toEqual([10]);
+      comp.filtroClasse.set(999);
+      expect(comp.filteredItems()).toEqual([]);
+    });
+
+    it('abre com as raças e classes marcadas e fora dos outros pré-requisitos', async () => {
+      const { comp } = await abrir(exclusiva);
+      expect(comp.quemRacas()).toEqual([3]);
+      expect(comp.quemClasses()).toEqual([4]);
+      expect(comp.outrosPreRequisitos()).toEqual([prNivel]);
+      expect(comp.tiposPreRequisito.map((t: { value: string }) => t.value)).not.toContain('RACA');
+    });
+
+    it('nova vantagem: cria, depois grava quem pode ter e fica aberta para os efeitos', async () => {
+      const { comp, api } = await abrir();
+      comp.form.patchValue({ nome: 'Visão', categoriaVantagemId: 1, sigla: 'vis' });
+      comp.definirFormula('2');
+      comp.quemRacas.set([3]);
+
+      comp.save();
+
+      expect(api['createVantagem']).toHaveBeenCalledWith(
+        expect.objectContaining({ sigla: 'VIS', formulaCusto: '2', tipoVantagem: 'VANTAGEM', jogoId: 10 }),
+      );
+      expect(api['addVantagemPreRequisito']).toHaveBeenCalledWith(50, { tipo: 'RACA', racaId: 3 });
+      expect(comp.drawerVisible()).toBe(true);
+      expect(comp.editMode()).toBe(true);
+      expect(comp.efeitosFechado()).toBe(false);
+    });
+
+    it('"Salvar e criar outro" limpa o formulário e mantém a categoria', async () => {
+      const { comp } = await abrir();
+      comp.form.patchValue({ nome: 'Visão', categoriaVantagemId: 1 });
+      comp.definirFormula('2');
+
+      comp.save(true);
+
+      expect(comp.editMode()).toBe(false);
+      expect(comp.form.get('nome').value).toBe('');
+      expect(comp.form.get('categoriaVantagemId').value).toBe(1);
+      expect(comp.formulaCusto()).toBe('');
+    });
+
+    it('edição: grava a diferença e fecha', async () => {
+      const { comp, api } = await abrir(exclusiva);
+      comp.quemClasses.set([]);
+
+      comp.save();
+
+      expect(api['removeVantagemPreRequisito']).toHaveBeenCalledWith(10, prClasse.id);
+      expect(api['addVantagemPreRequisito']).not.toHaveBeenCalled();
+      expect(comp.drawerVisible()).toBe(false);
+    });
+
+    it('sem fórmula não salva e diz o porquê; Insólitus vai sem custo e sem sigla vazia', async () => {
+      const { comp, api } = await abrir();
+      comp.form.patchValue({ nome: 'Dom', categoriaVantagemId: 1 });
+      expect(comp.motivoSalvar()).toContain('Escreva a fórmula');
+      comp.save();
+      expect(api['createVantagem']).not.toHaveBeenCalled();
+
+      comp.isInsolitus.set(true);
+      TestBed.tick();
+      comp.save();
+
+      expect(api['createVantagem']).toHaveBeenCalledWith(
+        expect.objectContaining({ formulaCusto: '0', sigla: null, tipoVantagem: 'INSOLITUS' }),
+      );
+    });
+
+    it('recusa do servidor mostra o erro de cada campo sem repetir o aviso', async () => {
+      const { comp, api, toastServiceMock } = await abrir();
+      api['createVantagem'] = vi.fn().mockReturnValue(
+        throwError(() => ({ error: { errors: { nome: 'Nome muito longo' } } })),
+      );
+      comp.form.patchValue({ nome: 'Dom', categoriaVantagemId: 1 });
+      comp.definirFormula('2');
+
+      comp.save();
+
+      expect(comp.errosApi()).toEqual(['Nome muito longo']);
+      expect(toastServiceMock.error).not.toHaveBeenCalled();
+    });
+  });
 });
