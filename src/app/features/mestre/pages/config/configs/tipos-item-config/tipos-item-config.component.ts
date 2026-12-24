@@ -32,7 +32,8 @@ import {
   TagSeverity,
 } from '@core/models/tipo-item-config.model';
 import { ConfigLoadState } from '@shared/components/base-config/config-load-state.service';
-import { TABELA_EM_CARTOES } from '../itens-config/tabela-em-cartoes.styles';
+import { TABELA_EM_CARTOES } from '@shared/styles/tabela-em-cartoes.styles';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';
 
 interface SelectOption<T> {
@@ -54,6 +55,7 @@ interface SelectOption<T> {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AjudaComponent,
     ReactiveFormsModule,
     FormsModule,
     BadgeModule,
@@ -74,12 +76,21 @@ interface SelectOption<T> {
     TooltipModule,
   ],
   providers: [ConfirmationService],
-  styles: TABELA_EM_CARTOES,
+  styles: [
+    TABELA_EM_CARTOES,
+    `
+    @media (max-width: 767px) {
+      :host ::ng-deep .p-datatable-tbody > tr > td {
+        text-align: left;
+      }
+    }
+  `,
+  ],
   template: `
     <p-card class="card-rpg card-rpg--accented">
 
       @if (hasGame()) {
-        <div class="caixa flex align-items-center gap-2 mb-3 p-2 border-round">
+        <div class="surface-100 flex align-items-center gap-2 mb-3 p-2 border-round">
           <i class="pi pi-book text-primary text-sm"></i>
           <span class="text-sm font-semibold text-primary">
             Configurando: {{ currentGameName() }}
@@ -88,7 +99,7 @@ interface SelectOption<T> {
       }
 
       @if (!hasGame()) {
-        <div class="caixa flex align-items-center gap-3 p-4 border-round mb-4">
+        <div class="surface-100 flex align-items-center gap-3 p-4 border-round mb-4">
           <i class="pi pi-exclamation-triangle text-2xl text-orange-400"></i>
           <div>
             <p class="font-semibold m-0 mb-1">Nenhum jogo selecionado</p>
@@ -105,10 +116,13 @@ interface SelectOption<T> {
                justify-content-between gap-3 mb-4"
       >
         <div class="flex flex-column gap-1">
-          <h2 class="text-2xl font-bold m-0">
-            <i class="pi pi-cog text-primary mr-2"></i>
-            Tipos de Item
-          </h2>
+          <div class="flex align-items-center gap-1">
+            <h2 class="text-2xl font-bold m-0">
+              <i class="pi pi-cog text-primary mr-2"></i>
+              Tipos de Item
+            </h2>
+            <app-ajuda chave="config.tipoItem.tela" />
+          </div>
           <p class="text-color-secondary text-sm m-0">
             Espada, Arco, Poção… Todo item do catálogo precisa de um tipo.
           </p>
@@ -350,8 +364,8 @@ interface SelectOption<T> {
             </label>
             <p-input-number
               inputId="tipo-ordem"
+              [maxFractionDigits]="0"
               formControlName="ordemExibicao"
-              [showButtons]="true"
               [min]="1"
             />
           </div>

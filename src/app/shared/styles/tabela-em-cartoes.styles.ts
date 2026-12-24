@@ -1,12 +1,8 @@
 /**
- * Para as p-table próprias destas telas: abaixo de 768 px cada linha vira um cartão.
+ * Abaixo de 768 px cada linha de uma p-table vira um cartão.
  * A célula com `data-label` mostra o rótulo à esquerda do valor.
  */
 export const TABELA_EM_CARTOES = `
-  .caixa {
-    background: var(--app-surface-100);
-  }
-
   @media (max-width: 767px) {
     :host ::ng-deep .p-datatable-table,
     :host ::ng-deep .p-datatable-tbody,
@@ -29,7 +25,6 @@ export const TABELA_EM_CARTOES = `
     :host ::ng-deep .p-datatable-tbody > tr > td {
       border: 0;
       padding: 0.25rem 0.5rem;
-      text-align: left;
       overflow-wrap: anywhere;
     }
 
