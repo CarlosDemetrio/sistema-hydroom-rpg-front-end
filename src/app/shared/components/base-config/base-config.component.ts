@@ -1,6 +1,7 @@
-import { Directive, DestroyRef, OnInit, inject, signal, computed } from '@angular/core';
+import { Directive, DestroyRef, Injector, OnInit, inject, signal, computed } from '@angular/core';
 import { FormBuilder, FormGroup } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { Subscription, filter, tap } from 'rxjs';
 import { JogoScopedConfig } from '@core/models/config-base.model';
 import { BaseConfigService } from '@core/services/business/config/base-config.service';
 import { IConfigComponent } from '@shared/interfaces/config-component.interface';
@@ -36,6 +37,8 @@ export abstract class BaseConfigComponent<
   protected destroyRef = inject(DestroyRef);
   protected fb = inject(FormBuilder);
   protected toastService = inject(ToastService);
+  private injector = inject(Injector);
+  private cargaAtual?: Subscription;
 
   // Service específico (cada subclasse injeta o seu)
   protected abstract service: S;
@@ -45,6 +48,8 @@ export abstract class BaseConfigComponent<
   dialogVisible = signal(false);
   editMode = signal(false);
   currentEditId = signal<number | null>(null);
+  /** Telas que usam gaveta própria ligam o p-dialog a este signal */
+  protected drawerVisible = signal(false);
 
   // Referências do jogo
   hasGame = computed(() => this.service.hasCurrentGame());
@@ -74,6 +79,7 @@ export abstract class BaseConfigComponent<
    */
   ngOnInit(): void {
     this.form = this.buildForm();
+    this.observarTrocaDeJogo();
 
     if (!this.hasGame()) {
       this.toastService.warning(
@@ -86,12 +92,30 @@ export abstract class BaseConfigComponent<
     this.loadData();
   }
 
+  private observarTrocaDeJogo(): void {
+    let jogoCarregado = this.currentGameId();
+    toObservable(this.currentGameId, { injector: this.injector })
+      .pipe(
+        filter((jogoId) => jogoId !== jogoCarregado),
+        tap((jogoId) => (jogoCarregado = jogoId)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((jogoId) => {
+        // Nada do jogo anterior pode sobrar na tela: um "Salvar" gravaria no jogo errado
+        this.cargaAtual?.unsubscribe();
+        this.closeDialog();
+        this.items.set([]);
+        if (jogoId) this.loadData();
+      });
+  }
+
   /**
    * Carrega lista de itens
    * Loading e erros são gerenciados por interceptors globais
    */
   loadData(): void {
-    this.service.loadItems()
+    this.cargaAtual?.unsubscribe();
+    this.cargaAtual = this.service.loadItems()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (items) => {
@@ -124,6 +148,7 @@ export abstract class BaseConfigComponent<
    */
   closeDialog(): void {
     this.dialogVisible.set(false);
+    this.drawerVisible.set(false);
     this.resetForm();
   }
 
