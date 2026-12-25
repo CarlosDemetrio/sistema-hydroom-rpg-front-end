@@ -491,7 +491,11 @@ export class JogoDetailComponent implements OnInit {
       finalize(() => this.carregando.set(false)),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
-      next: () => this.erroCarga.set(false),
+      next: () => {
+        this.erroCarga.set(false);
+        // Quem saiu da lista fecha, e a gaveta dele também
+        this.bonus.manter(new Set(this.fichasDoJogo().map((f) => f.id)));
+      },
       error: (erro: { status?: number }) => {
         if (!silenciosa || erro.status === 403 || erro.status === 404) this.erroCarga.set(true);
       },

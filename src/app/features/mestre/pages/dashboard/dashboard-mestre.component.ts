@@ -49,6 +49,7 @@ import { PainelLeituraService } from './painel-leitura.service';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
 import { NumeroAberto } from '@shared/components/parcelas/bonus-da-ficha.component';
+import { ListaEstreitaDirective } from './lista-estreita.directive';
 import { BonusAbertoComponent } from '../../bonus-na-linha/bonus-aberto.component';
 import { BonusNaLinhaService } from '../../bonus-na-linha/bonus-na-linha.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -116,6 +117,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     SelectModule,
     TagModule,
     BonusAbertoComponent,
+    ListaEstreitaDirective,
     GavetaDaContaComponent,
     NumeroDeTesteComponent,
     AjudaComponent,
@@ -256,10 +258,6 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
 
       .barra {
         flex: none;
-      }
-
-      .acoes ::ng-deep .p-button-icon {
-        display: none;
       }
     }
 
@@ -489,16 +487,16 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     <ng-template #listas let-fichas let-podeReceber="podeReceber">
       <div class="colunas">
         @for (coluna of colunas(fichas); track $index) {
-          <ul class="lista list-none p-0 m-0">
+          <ul class="lista list-none p-0 m-0" appListaEstreita #medida="listaEstreita">
             @for (ficha of coluna; track ficha.id) {
-              <ng-container *ngTemplateOutlet="linha; context: { $implicit: ficha, podeReceber: podeReceber }" />
+              <ng-container *ngTemplateOutlet="linha; context: { $implicit: ficha, podeReceber: podeReceber, estreita: medida.estreita() }" />
             }
           </ul>
         }
       </div>
     </ng-template>
 
-    <ng-template #linha let-ficha let-podeReceber="podeReceber">
+    <ng-template #linha let-ficha let-podeReceber="podeReceber" let-estreita="estreita">
       <li
         class="py-1 border-bottom-1 surface-border"
         [attr.aria-label]="ficha.nome"
@@ -642,7 +640,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
           @if (podeReceber) {
             <p-button
               label="XP"
-              icon="pi pi-plus"
+              [icon]="estreita ? '' : 'pi pi-plus'"
               severity="secondary"
               [text]="true"
               [ariaLabel]="'Dar XP a ' + ficha.nome"
@@ -651,7 +649,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
             />
             <p-button
               label="Dano ou cura"
-              icon="pi pi-heart"
+              [icon]="estreita ? '' : 'pi pi-heart'"
               [outlined]="true"
               [ariaLabel]="'Dano ou cura em ' + ficha.nome"
               [style]="{ 'min-height': '44px' }"
@@ -875,10 +873,13 @@ export class DashboardMestreComponent {
     const resumo = chave ? this.linhas()[ficha.id]?.resumo : undefined;
     if (!chave || !resumo) return null;
     const nome = chave.slice(2);
-    if (chave.startsWith('a:')) return resumo.origens?.aptidoes?.find((a) => a.nome === nome) ?? null;
+    if (chave.startsWith('a:')) {
+      const aptidao = resumo.origens?.aptidoes?.find((a) => a.nome === nome);
+      return aptidao ? { ...aptidao, tipo: 'APTIDAO' } : null;
+    }
     const total = resumo.bonusTotais?.[nome];
     return total === undefined ? null
-      : { nome, total, origens: resumo.origens?.bonus?.find((b) => b.nome === nome)?.origens ?? [] };
+      : { tipo: 'BONUS', nome, total, origens: resumo.origens?.bonus?.find((b) => b.nome === nome)?.origens ?? [] };
   }
 
   protected colunas(fichas: Ficha[]): Ficha[][] {

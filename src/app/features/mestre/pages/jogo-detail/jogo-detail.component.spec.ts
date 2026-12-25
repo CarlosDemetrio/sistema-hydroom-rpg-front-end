@@ -191,6 +191,13 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes, a
 describe('JogoDetailComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
 
+  it('a ficha que sai da lista relida fecha a linha dela', () => {
+    const { component, fixture } = configurarTestBed();
+    const manter = vi.spyOn(fixture.debugElement.injector.get(BonusNaLinhaService), 'manter');
+    component.carregar(true);
+    expect(manter).toHaveBeenCalledWith(new Set());
+  });
+
   describe('ao vivo', () => {
     it('relê a lista quando uma ficha do jogo muda (título dado na ficha)', () => {
       vi.useFakeTimers();

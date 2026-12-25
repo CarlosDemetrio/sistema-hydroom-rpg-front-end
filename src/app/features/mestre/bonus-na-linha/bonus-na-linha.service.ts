@@ -19,6 +19,8 @@ interface Escolhido {
   jogoId: number;
   fichaId: number;
   de: string;
+  /** Bônus e aptidão podem ter o mesmo nome */
+  tipo: NumeroAberto['tipo'];
   nome: string;
 }
 
@@ -38,6 +40,8 @@ export class BonusNaLinhaService {
 
   /** Muda na troca de jogo: resposta atrasada não vale */
   private epoca = 0;
+  /** Última leitura de resumo pedida por ficha: resposta vencida não vale */
+  private readonly leituras = new Map<number, number>();
 
   readonly abertas = signal<ReadonlySet<number>>(new Set());
   /** Para as telas que não leem o resumo por conta própria */
@@ -55,7 +59,8 @@ export class BonusNaLinhaService {
     const resumo = escolhido && this.fonte(escolhido.fichaId);
     if (!escolhido || !resumo) return null;
     const origens = resumo.origens;
-    if (escolhido.nome in resumo.bonusTotais) {
+    if (escolhido.tipo === 'BONUS') {
+      if (!(escolhido.nome in resumo.bonusTotais)) return null;
       return contaDoNumero({
         nome: escolhido.nome,
         total: resumo.bonusTotais[escolhido.nome],
@@ -98,8 +103,10 @@ export class BonusNaLinhaService {
 
   lerResumo(fichaId: number): void {
     const epoca = this.epoca;
+    const numero = (this.leituras.get(fichaId) ?? 0) + 1;
+    this.leituras.set(fichaId, numero);
     const mudar = (mudanca: ResumoDaLinha) => {
-      if (epoca === this.epoca) this.resumos.update((r) => ({ ...r, [fichaId]: { ...r[fichaId], ...mudanca } }));
+      if (epoca === this.epoca && numero === this.leituras.get(fichaId)) this.resumos.update((r) => ({ ...r, [fichaId]: { ...r[fichaId], ...mudanca } }));
     };
     mudar({ falhou: false });
     this.leitura.getFichaResumo(fichaId).subscribe({
@@ -134,7 +141,7 @@ export class BonusNaLinhaService {
 
   abrirConta(jogoId: number, ficha: { id: number; nome: string }, numero: NumeroAberto): void {
     this.jaAbriu.set(true);
-    this.escolhido.set({ jogoId, fichaId: ficha.id, de: ficha.nome, nome: numero.nome });
+    this.escolhido.set({ jogoId, fichaId: ficha.id, de: ficha.nome, tipo: numero.tipo, nome: numero.nome });
   }
 
   fecharConta(): void {
