@@ -51,6 +51,8 @@ const danoDoAviso = (aviso: string) => Number(/(\d+) de dano$/.exec(aviso)?.[1] 
   selector: 'app-painel-condicoes',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // No documento: o botão tocado some da tela e o foco cai no body, fora do diálogo
+  host: { '(document:keydown.escape)': 'rodada() && tentarFechar()' },
   imports: [
     VOLTAR_FECHA, AjudaComponent, FormsModule, RouterLink, ButtonModule, DialogModule, GAVETA,
     InputNumberModule, SelectModule, SkeletonModule,
@@ -132,7 +134,7 @@ const danoDoAviso = (aviso: string) => Number(/(\d+) de dano$/.exec(aviso)?.[1] 
     <!-- Sem o X do PrimeNG: ele fecha por conta própria, e aqui fechar às vezes só volta ou pergunta -->
     <p-dialog [visible]="!!rodada()" [modal]="true" [draggable]="false" [resizable]="false"
       [position]="tela.celular() ? 'bottom' : 'center'" [closable]="false" [closeOnEscape]="false"
-      (keydown.escape)="tentarFechar()" [style]="{ width: '28rem', maxWidth: '100vw' }">
+      [style]="{ width: '28rem', maxWidth: '100vw' }">
       <ng-template #header>
         <div class="flex align-items-center gap-1">
           <h2 class="text-2xl font-semibold m-0">

@@ -317,6 +317,10 @@ describe('DashboardMestreComponent', () => {
     await t.tocar('Fechar');
     expect(screen.getByRole('button', { name: 'Aplicar dano em Bruno' })).toBeTruthy();
     await t.tocar('Entendi');
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await t.assentar();
+    expect(screen.getByRole('button', { name: 'Aplicar dano em Bruno' })).toBeTruthy();
+    await t.tocar('Entendi');
     expect(document.body.textContent).toContain('Falta aplicar o dano em Aria, Bruno. Se fechar, o aviso não volta.');
     await t.tocar('Voltar');
     expect(screen.getByRole('button', { name: 'Aplicar dano em Bruno' })).toBeTruthy();
