@@ -35,7 +35,7 @@ import {
 import { RacaConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { comSinal, Pendencia, legendaDaSecao, nomes, botaoDaSecao, avisoAoFechar, resumir } from '../classes-config/resumo-config';
+import { comSinal, Pendencia, legendaDaSecao, faltaNasSecoes, avisoAoFechar, resumir } from '../classes-config/resumo-config';
 import { ClasseEquipInicialComponent } from '../classes-config/classe-equipamento-inicial/classe-equip-inicial.component';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pontos-nivel/pontos-nivel.component';
@@ -880,8 +880,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
         if (pendentes.length) {
           this.abrirPendentes(pendentes);
           this.toastService.warning(
-            `Os dados foram salvos, mas falta adicionar: ${nomes(pendentes)}. ` +
-              `Toque em "${botaoDaSecao(pendentes)}" na seção.`,
+            `Os dados foram salvos, mas ${faltaNasSecoes(pendentes)}`,
             'Atenção',
           );
         } else {

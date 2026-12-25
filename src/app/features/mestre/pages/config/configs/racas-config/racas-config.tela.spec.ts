@@ -42,6 +42,7 @@ async function montar() {
     hasCurrentGame: () => true,
     currentGame: () => ({ id: 10, nome: 'Campanha' }),
     createItem: vi.fn().mockReturnValue(of({ ...raca, id: 2, nome: 'Anão' })),
+    updateItem: vi.fn().mockReturnValue(of(raca)),
   };
   const api = {
     reordenarRacas: vi.fn().mockReturnValue(of(void 0)),
@@ -236,7 +237,25 @@ describe('Tela de Raças', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
 
     expect(pergunta.mock.calls[0][0].message).toBe('Você não salvou: Dinheiro inicial. Fechar mesmo assim?');
+    expect(pergunta.mock.calls[0][0].header).toBe('Não foi salvo');
     expect(comp.drawerVisible()).toBe(true);
+  });
+
+  it.each([
+    [false, 'falta salvar: Dinheiro inicial. Toque em "Salvar dinheiro inicial" na seção.'],
+    [true, 'falta salvar: Dinheiro inicial, Aparência. Toque em "Salvar dinheiro inicial" e "Salvar aparência" na seção.'],
+  ])('salvar com dinheiro pendente diz o botão que grava (aparência junto: %s)', async (comAparencia, esperado) => {
+    const { comp, service, abrir, atualizar, fixture } = await montar();
+    await abrir('equipamentos');
+    const toast = fixture.componentRef.injector.get(ToastService) as unknown as { warning: ReturnType<typeof vi.fn> };
+    service.updateItem.mockReturnValue(of(raca));
+    comp.dinheiroInicial = { temPendencia: () => true };
+    if (comAparencia) vi.spyOn(comp, 'aparenciaMudou').mockReturnValue(true);
+
+    comp.save();
+    await atualizar();
+
+    expect(toast.warning.mock.calls[0][0]).toBe(`Os dados foram salvos, mas ${esperado}`);
   });
 
   it('resposta de "Salvar e criar outro" depois de cancelar não reabre', async () => {

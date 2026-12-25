@@ -28,7 +28,7 @@ import { VantagemConfig } from '@core/models/vantagem-config.model';
 import { ClasseConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { comSinal, Pendencia, legendaDaSecao, nomes, botaoDaSecao, avisoAoFechar, resumir } from './resumo-config';
+import { comSinal, Pendencia, legendaDaSecao, faltaNasSecoes, avisoAoFechar, resumir } from './resumo-config';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { ClasseEquipInicialComponent } from './classe-equipamento-inicial/classe-equip-inicial.component';
 import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos-nivel.component';
@@ -721,7 +721,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
         if (pendentes.length) {
           this.abrirPendentes(pendentes);
           this.toastService.warning(
-            `Os dados foram salvos, mas falta adicionar: ${nomes(pendentes)}. Toque em "${botaoDaSecao(pendentes)}" na seção.`,
+            `Os dados foram salvos, mas ${faltaNasSecoes(pendentes)}`,
             'Atenção',
           );
         } else {

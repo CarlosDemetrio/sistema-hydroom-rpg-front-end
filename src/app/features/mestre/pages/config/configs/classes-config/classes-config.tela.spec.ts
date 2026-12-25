@@ -294,7 +294,7 @@ describe('Tela de Classes', () => {
       comp.save();
       await atualizar();
 
-      expect(toast.warning.mock.calls[0][0]).toContain('Toque em "Salvar dinheiro inicial" na seção.');
+      expect(toast.warning.mock.calls[0][0]).toContain('falta salvar: Dinheiro inicial. Toque em "Salvar dinheiro inicial" na seção.');
     });
 
     it('sem pendência, fecha direto', async () => {
