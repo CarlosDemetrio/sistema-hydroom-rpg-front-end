@@ -1,5 +1,6 @@
+import { DatePipe } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
@@ -15,6 +16,12 @@ import { ToastService } from '@services/toast.service';
 import { Participante } from '@core/models/participante.model';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
+import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+
+// JIT: sem isto o pai não passa valores aos input() das peças
+registrarInputs(FotoUsuarioComponent, ['nome', 'foto', 'tamanho']);
+
 
 // ============================================================
 // Stubs
@@ -122,7 +129,7 @@ function criarCurrentGameServiceMock() {
 // Helpers de configuração do TestBed
 // ============================================================
 
-function configurarTestBed(participantes: Participante[] = todosParticipantes, aba: string | null = null, meuRole: 'MESTRE' | 'JOGADOR' = 'MESTRE') {
+function configurarTestBed(participantes: Participante[] = todosParticipantes, aba: string | null = null, meuRole: 'MESTRE' | 'JOGADOR' = 'MESTRE', comTela = false) {
   const participanteServiceMock = criarParticipanteServiceMock(participantes);
   const jogosStoreMock = criarJogosStoreMock(participantes);
   const jogoFacadeMock = criarJogoFacadeMock(meuRole);
@@ -158,10 +165,12 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes, a
       providers: [
         { provide: ConfirmationService, useValue: confirmationServiceMock },
       ],
+      // Com a tela, só o avatar é de verdade: o resto fica inerte, sem puxar o PrimeNG inteiro
+      ...(comTela && { imports: [FotoUsuarioComponent, DatePipe], schemas: [NO_ERRORS_SCHEMA] }),
     },
   });
 
-  TestBed.overrideTemplate(JogoDetailComponent, '<div></div>');
+  if (!comTela) TestBed.overrideTemplate(JogoDetailComponent, '<div></div>');
 
   const fixture = TestBed.createComponent(JogoDetailComponent);
   const component = fixture.componentInstance;
@@ -587,6 +596,16 @@ describe('JogoDetailComponent', () => {
       component.aoFecharCopia();
       expect(jogoFacadeMock.recarregar).toHaveBeenCalled();
       expect(routerMock.navigate).toHaveBeenCalledWith(['/mestre/jogos']);
+    });
+
+    it('participante aparece com a foto', () => {
+      const { fixture } = configurarTestBed(
+        [{ ...participanteAprovado, fotoUrl: '/api/v1/usuarios/42/foto/arquivo?v=1' }], null, 'MESTRE', true,
+      );
+      fixture.detectChanges();
+
+      const img = (fixture.nativeElement as HTMLElement).querySelector('app-foto-usuario img');
+      expect(img?.getAttribute('src')).toBe('/api/v1/usuarios/42/foto/arquivo?v=1');
     });
 
     it('troca de jogo no endereço recarrega a tela', () => {

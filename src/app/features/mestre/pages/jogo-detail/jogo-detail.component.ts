@@ -5,6 +5,7 @@ import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { EMPTY, merge } from 'rxjs';
 import { Component, inject, signal, computed, OnInit, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
 import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, ActivatedRoute } from '@angular/router';
@@ -51,6 +52,7 @@ type Aba = (typeof ABAS)[number];
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FotoUsuarioComponent,
     VOLTAR_FECHA,
     DatePipe,
     FormsModule,
@@ -146,6 +148,7 @@ type Aba = (typeof ABAS)[number];
             <h2 class="text-lg font-semibold mt-0 mb-2">Pedidos</h2>
             @for (pedido of participantesPendentes(); track pedido.id) {
               <div class="flex flex-wrap align-items-center gap-2 py-2 border-bottom-1 surface-border">
+                <app-foto-usuario class="flex-shrink-0" [nome]="pedido.nomeUsuario" [foto]="pedido.fotoUrl" />
                 <div class="flex flex-column flex-1 min-w-0">
                   <span class="font-semibold" style="overflow-wrap: anywhere">{{ nomeDe(pedido) }}</span>
                   <small class="text-color-secondary">Pediu em {{ pedido.dataCriacao | date: 'dd/MM' }}</small>
@@ -193,6 +196,7 @@ type Aba = (typeof ABAS)[number];
 
               @for (participante of participantesNaLista(); track participante.id) {
                 <div class="flex align-items-center gap-2 py-2 border-bottom-1 surface-border">
+                  <app-foto-usuario class="flex-shrink-0" [nome]="participante.nomeUsuario" [foto]="participante.fotoUrl" />
                   <span class="font-semibold flex-1 min-w-0" style="overflow-wrap: anywhere">
                     {{ nomeDe(participante) }}
                   </span>
