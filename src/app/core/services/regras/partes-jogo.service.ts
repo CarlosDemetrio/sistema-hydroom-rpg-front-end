@@ -6,9 +6,10 @@
  */
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, Injector, effect, inject, signal, untracked } from '@angular/core';
-import { Observable, catchError, defer, map, of, tap, throwError, timeout } from 'rxjs';
+import { Observable, catchError, defer, finalize, map, of, shareReplay, tap, throwError, timeout } from 'rxjs';
 
 import { CurrentGameService } from '@core/services/current-game.service';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
 import { AuthService } from '@services/auth.service';
@@ -45,12 +46,19 @@ export class PartesJogoService {
   private readonly injector = inject(Injector);
 
   private readonly lidas = signal<Record<number, Guardado>>({});
+  /** Leitura em voo por pessoa e jogo: a ficha e a Sessão pedem juntas */
+  private readonly noAr = new Map<string, Observable<void>>();
 
   constructor() {
     effect(() => {
       this.auth.currentUser?.();
       this.auth.saiu?.();
       untracked(() => this.conferirDono());
+    });
+    // O Mestre mudou as regras: menu, ficha e criação acompanham sem navegar
+    inject(TempoRealService).versoesDasRegras().subscribe((evento) => {
+      if (evento === 'tudo') this.relerLidas();
+      else if (evento.jogoId !== undefined && this.guardada(evento.jogoId)) this.reler(evento.jogoId);
     });
   }
 
@@ -73,7 +81,21 @@ export class PartesJogoService {
   }
 
   carregar(jogoId: number): Observable<void> {
-    return this.ler(jogoId).pipe(map(() => undefined));
+    return defer(() => {
+      const chave = `${this.auth.currentUser?.()?.id}:${jogoId}`;
+      let pedido = this.noAr.get(chave);
+      if (!pedido) {
+        const novo: Observable<void> = this.ler(jogoId).pipe(
+          map(() => undefined),
+          finalize(() => {
+            if (this.noAr.get(chave) === novo) this.noAr.delete(chave);
+          }),
+          shareReplay({ bufferSize: 1, refCount: false }),
+        );
+        this.noAr.set(chave, (pedido = novo));
+      }
+      return pedido;
+    });
   }
 
   /** Para quem só quer atualizar: falhou, vale o que já se sabe */
@@ -83,6 +105,7 @@ export class PartesJogoService {
 
   /** Depois de uma recusa: o Mestre pode ter acabado de desligar */
   relerLidas(): void {
+    this.noAr.clear();
     Object.keys(this.lidas()).forEach((id) => this.reler(Number(id)));
   }
 
@@ -114,7 +137,11 @@ export class PartesJogoService {
     mudanca: { partes?: Partial<Record<Parte, boolean>>; danoMembroAfetaVidaTotal?: boolean },
   ): Observable<RegrasDoJogo> {
     return this.http.put<RegrasDoJogo>(this.url(jogoId), mudanca, silencioso())
-      .pipe(tap((r) => this.gravar(jogoId, r)));
+      .pipe(tap((r) => {
+        // Quem ler agora não pode pegar a resposta pedida antes de salvar
+        this.noAr.clear();
+        this.gravar(jogoId, r);
+      }));
   }
 
   efeito(jogoId: number, parte: Parte): Observable<EfeitoParte> {

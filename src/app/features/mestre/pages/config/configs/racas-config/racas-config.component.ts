@@ -538,6 +538,17 @@ export class RacasConfigComponent extends BaseConfigComponent<
   protected mudarLimite(campo: LimiteRaca, valor: number | null): void {
     const gravado = valor !== null && campo.startsWith('altura') ? Math.round(valor * 100) : valor;
     this.aparencia.update((a) => ({ ...a, [campo]: gravado }));
+    this.limparErroDaFaixa(campo);
+  }
+
+  /** O que o servidor recusou na faixa some quando mínimo e máximo voltam a combinar */
+  private limparErroDaFaixa(campo: LimiteRaca): void {
+    const par = [campo.replace(/Max$/, 'Min'), campo.replace(/Min$/, 'Max')] as LimiteRaca[];
+    const [minimo, maximo] = par.map((c) => this.aparencia()[c]);
+    if (minimo !== null && maximo !== null && minimo > maximo) return;
+    this.errosAparencia.update((erros) =>
+      Object.fromEntries(Object.entries(erros).filter(([c]) => !(par as string[]).includes(c))),
+    );
   }
 
   protected mudarCores(campo: (typeof CORES_DA_RACA)[number]['campo'], cores: string[] | null): void {

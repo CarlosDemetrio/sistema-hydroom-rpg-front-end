@@ -121,7 +121,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             </label>
             <p-select
               inputId="tipoAptidaoId"
-              formControlName="tipoAptidaoId"
+              formControlName="tipoAptidaoId" [invalid]="!!form.get('tipoAptidaoId')?.invalid && !!form.get('tipoAptidaoId')?.touched"
               [options]="opcoesDeTipo()"
               optionLabel="nome"
               optionValue="id"

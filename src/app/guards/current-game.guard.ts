@@ -27,6 +27,8 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
   const router = inject(Router);
   const injector = inject(EnvironmentInjector);
   const { data, params } = tela(route);
+  /** A home acabou de ler os jogos e só está encaminhando: vale a leitura dela. */
+  const vindoDaHome = router.currentNavigation?.()?.extras.info === 'mesmos-jogos';
   /** Jogo do endereço, nas telas com `data.jogoDoEndereco`; `null` nas outras. */
   const jogoDoEndereco = data['jogoDoEndereco'] ? Number(params['id']) : null;
   const dispensaJogo = jogoDoEndereco !== null || data['semJogo'];
@@ -59,7 +61,9 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
     : authService.getUserInfo().pipe(catchError(() => of(null)));
 
   return usuarioEmDia.pipe(
-    switchMap(() => jogoBusinessService.loadJogos()),
+    switchMap(() => jogoBusinessService.loadJogos(
+      vindoDaHome ? { reaproveitar: true, daAnterior: true } : undefined,
+    )),
     map(() => {
       currentGameService.reconcileSelection();
       if (desejado !== null && jogoDoEndereco === null

@@ -39,7 +39,9 @@ import { EMPTY, filter, identity, merge, switchMap, map } from 'rxjs';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
+import { FichasStore } from '@core/stores/fichas.store';
 import { AcessoNegadoService } from '@core/services/acesso-negado.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -603,8 +605,10 @@ export class FichaDetailComponent implements OnInit {
   private fichasApiService = inject(FichasApiService);
   private configLoader = inject(ConfigLoaderService);
   private configStore = inject(ConfigStore);
+  private fichasStore = inject(FichasStore);
   private authService = inject(AuthService);
   private contextService = inject(ContextService);
+  private currentGameService = inject(CurrentGameService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
   private destroyRef = inject(DestroyRef);
@@ -834,8 +838,19 @@ export class FichaDetailComponent implements OnInit {
   /** Só a resposta do último pedido de resumo vale */
   private pedidoResumo = 0;
 
+  /** Banido, removido ou pendente não espera o diálogo fechar: pergunta na hora se ainda participa */
+  private ouvirParticipacao(): void {
+    this.noCanal$
+      .pipe(
+        switchMap((c) => (c ? this.tempo.doJogo('participantes', c[1]) : EMPTY)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => this.conferirAcesso(() => {}));
+  }
+
   constructor() {
     this.ouvirEstado();
+    this.ouvirParticipacao();
     // A barra de abas avisa a altura: a barra de ações senta em cima e a página reserva o fim
     effect(() => {
       const fixa = this.abasEmbaixo() && !this.loading() && !this.erro() && !this.somenteResumo();
@@ -881,6 +896,35 @@ export class FichaDetailComponent implements OnInit {
     this.showDuplicarDialog.set(false);
     this.duplicando.set(false);
     this.novoNomeDuplicar.set('');
+  }
+
+  /** Onde fica anotado, no aparelho, o jogo de uma ficha já aberta por inteiro */
+  private chaveDaFichaCompleta(id: number): string {
+    return `ficha-completa:${this.authService.currentUser()?.id ?? 0}:${id}`;
+  }
+
+  /**
+   * Jogo cujas regras dá para pedir junto com a ficha, ou `null`. Só quando já se sabe que
+   * a ficha não vai aparecer em modo só resumo.
+   */
+  private jogoEsperado(id: number): number | null {
+    const naLista = this.fichasStore.fichas().find((f) => f.id === id);
+    if (this.contextService.ehMestreAtivo()) return naLista?.jogoId ?? this.currentGameService.currentGameId();
+    if (naLista) return naLista.isNpc ? null : naLista.jogoId;
+    try {
+      return Number(localStorage.getItem(this.chaveDaFichaCompleta(id))) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  private anotarFichaCompleta(id: number, jogoId: number | null): void {
+    try {
+      if (jogoId === null) localStorage.removeItem(this.chaveDaFichaCompleta(id));
+      else localStorage.setItem(this.chaveDaFichaCompleta(id), String(jogoId));
+    } catch {
+      // Sem armazenamento: só não adianta da próxima vez
+    }
   }
 
   /** Um 403 com a ficha aberta: pergunta ao servidor se ainda se participa do jogo dela */
@@ -947,22 +991,34 @@ export class FichaDetailComponent implements OnInit {
     this.aparencia.set(null);
     this.aguardandoMestre.set(false);
     this.textoPerdido.set(null);
+    // O que foi adiantado para a ficha anterior não serve a esta
+    this.configLoader.descartarAdiantado();
+    const esperado = this.jogoEsperado(id);
+    if (esperado) this.configLoader.adiantar(esperado);
     this.fichaBusinessService.loadFichaCompleta(id).subscribe({
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;
         this.ficha.set(ficha);
         this.resumo.set(resumo);
         this.loading.set(false);
-        if (this.somenteResumo()) return;
+        if (this.somenteResumo()) {
+          this.configLoader.descartarAdiantado();
+          this.anotarFichaCompleta(id, null);
+          return;
+        }
+        this.anotarFichaCompleta(id, ficha.jogoId);
         this.carregarAparencia(id);
         this.configLoader.carregar(ficha.jogoId).subscribe();
+        this.configLoader.descartarAdiantado();
         // As regras são as do jogo da ficha, não as do jogo do topo
         this.partes.reler(ficha.jogoId);
         const fora = ficha.status === 'RASCUNHO' || ficha.status === 'MORTA' || ficha.status === 'ABANDONADA';
         this.abrirAba(ABAS.find((a) => a.id === abaPedida)?.id ?? (fora ? 'ficha' : 'sessao'));
       },
       error: (err: { status?: number }) => {
-        if (id !== this.fichaId() || this.erro() === 'saiu') return;
+        if (id !== this.fichaId()) return;
+        this.configLoader.descartarAdiantado();
+        if (this.erro() === 'saiu') return;
         this.erro.set(err.status === 404 || err.status === 403 ? 'sem-acesso' : 'falha');
         this.loading.set(false);
       },

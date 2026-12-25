@@ -422,6 +422,7 @@ interface SelectOption {
                           appendTo="body"
                           (onChange)="raridadeSelecionadaId.set($event.value)"
                           formControlName="raridadeId"
+                          [invalid]="!!form.get('raridadeId')?.invalid && !!form.get('raridadeId')?.touched"
                           [options]="raridadesOptions()"
                           optionLabel="label"
                           optionValue="value"
@@ -447,6 +448,7 @@ interface SelectOption {
                         [filter]="tipos().length > 8"
                         emptyFilterMessage="Nada encontrado"
                         formControlName="tipoId"
+                        [invalid]="!!form.get('tipoId')?.invalid && !!form.get('tipoId')?.touched"
                         [options]="tiposOptions()"
                         optionLabel="label"
                         optionValue="value"
@@ -473,6 +475,7 @@ interface SelectOption {
                         inputId="item-nivelMinimo"
                         [maxFractionDigits]="0"
                         formControlName="nivelMinimo"
+                        [invalid]="!!form.get('nivelMinimo')?.invalid && !!form.get('nivelMinimo')?.touched"
                         [min]="1"
                       />
                     </div>
@@ -494,6 +497,7 @@ interface SelectOption {
                           [fluid]="true"
                           inputId="item-peso"
                           formControlName="peso"
+                          [invalid]="!!form.get('peso')?.invalid && !!form.get('peso')?.touched"
                           [min]="0"
                           [step]="0.1"
                           [minFractionDigits]="1"

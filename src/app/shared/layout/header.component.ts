@@ -324,7 +324,7 @@ export class HeaderComponent implements OnInit {
       this.adminApi.atualizarPendentes();
     }
     if (this.authService.isAuthenticated()) {
-      this.jogoService.loadJogos().subscribe({
+      this.jogoService.loadJogos({ reaproveitar: true }).subscribe({
         next: () => this.currentGameService.reconcileSelection(),
         error: () => undefined, // o aviso já saiu pelo interceptor
       });

@@ -259,13 +259,13 @@ export class JogosListComponent {
   }
 
   constructor() {
-    this.carregar();
+    this.carregar(true);
   }
 
-  carregar() {
+  carregar(reaproveitar = false) {
     this.erroCarga.set(false);
     this.carregando.set(true);
-    this.jogoFacade.loadJogos().pipe(
+    this.jogoFacade.loadJogos({ reaproveitar }).pipe(
       finalize(() => this.carregando.set(false)),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({ error: () => this.erroCarga.set(true) });

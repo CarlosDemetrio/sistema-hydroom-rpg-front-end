@@ -26,6 +26,7 @@ import { TagModule } from 'primeng/tag';
 import { Subscription, forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
+import { JogoBusinessService } from '@core/services/business/jogo-business.service';
 import { JogosApiService } from '@core/services/api/jogos-api.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { CurrentGameService } from '@core/services/current-game.service';
@@ -318,6 +319,7 @@ export class JogosDisponiveisComponent implements OnInit {
   /** Alvo de toque de 44 px */
   protected readonly toque = { 'min-height': '2.75rem' };
   private jogosApi = inject(JogosApiService);
+  private jogoService = inject(JogoBusinessService);
   private publicosApi = inject(JogosPublicosService);
   private participanteService = inject(ParticipanteBusinessService);
   private currentGameService = inject(CurrentGameService);
@@ -399,18 +401,18 @@ export class JogosDisponiveisComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.carregar();
+    this.carregar(false, true);
   }
 
   /** Depois da primeira carga, relê sem esconder a tela; se falhar, fica o que estava. */
-  protected carregar(calada = false): void {
+  protected carregar(calada = false, reaproveitar = false): void {
     this.carga?.unsubscribe();
     if (!this.carregado) this.carregando.set(true);
     this.erro.set(false);
     this.atualizando.set(true);
 
     this.carga = forkJoin([
-      this.jogosApi.listJogos(),
+      reaproveitar ? this.jogoService.loadJogos({ reaproveitar }) : this.jogosApi.listJogos(),
       this.publicosApi.listar().pipe(catchError(() => of(null))),
     ])
       .pipe(emSilencio(calada), takeUntilDestroyed(this.destroyRef))

@@ -1,6 +1,6 @@
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { switchMap } from 'rxjs';
+import { filter, map, merge, switchMap } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -729,11 +729,14 @@ export class FichaSessaoTabComponent {
 
   /** Repetida a cada ciclo até responder uma vez: traz o jogo das regras */
   private lerFicha(fila: FilaFicha): void {
+    // Com o jogo já conhecido, as regras não esperam a ficha
+    const jogoId = untracked(() => this.jogoId());
+    if (jogoId) fila.lerRegras(jogoId);
     fila.lerFicha().subscribe({
       next: (ficha) => {
         // Resposta atrasada da ficha anterior não marca a atual como lida
         if (this.fila() === fila) this.fichaLida = true;
-        this.definirDados(fila, ficha);
+        this.definirDados(fila, ficha, ficha.jogoId !== jogoId);
       },
       error: () => {
         // Sem rede vale o que ficou guardado
@@ -747,11 +750,15 @@ export class FichaSessaoTabComponent {
 
   /**
    * Aqui só o estado de combate, na hora. A ficha é relida uma vez pela casca, que a entrega
-   * em `atualizarFicha`.
+   * em `atualizarFicha`. Regra mudada também o muda: essência desligada vem nula.
    */
   private ouvirCanal(): void {
+    const regrasDaFicha = this.tempo.versoesDasRegras().pipe(
+      filter((e) => e !== 'tudo' && e.jogoId === this.fila()?.ficha()?.jogoId),
+      map(() => 'estado' as const),
+    );
     toObservable(this.fichaId)
-      .pipe(switchMap((id) => this.tempo.ficha(id)), takeUntilDestroyed())
+      .pipe(switchMap((id) => merge(this.tempo.ficha(id), regrasDaFicha)), takeUntilDestroyed())
       .subscribe((parte) => {
         if (this.ativa() && parte !== 'prospeccao' && parte !== 'anotacoes' && parte !== 'imagens') {
           this.fila()?.ler();
@@ -766,9 +773,9 @@ export class FichaSessaoTabComponent {
     this.definirDados(fila, ficha);
   }
 
-  private definirDados(fila: FilaFicha, ficha: Ficha): void {
+  private definirDados(fila: FilaFicha, ficha: Ficha, lerRegras = true): void {
     fila.definirFicha({ jogoId: ficha.jogoId, somenteLeitura: !this.fichaBusiness.canEdit(ficha) });
-    fila.lerRegras(ficha.jogoId);
+    if (lerRegras) fila.lerRegras(ficha.jogoId);
   }
 
   protected ciclo(): void {

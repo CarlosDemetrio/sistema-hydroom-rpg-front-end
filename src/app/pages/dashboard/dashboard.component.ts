@@ -87,17 +87,17 @@ export class DashboardComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.carregar();
+    this.carregar(true);
   }
 
-  protected carregar(): void {
+  protected carregar(reaproveitar = false): void {
     this.estado.set('carregando');
-    this.jogoService.loadJogos().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.jogoService.loadJogos({ reaproveitar }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.currentGameService.reconcileSelection();
         this.guia.abrirSeForAPrimeiraVez(this.contexto.ehMestreAtivo() ? 'mestre' : 'jogador');
         // Com o guia aberto, a home espera: seguir agora o levaria embora antes da leitura.
-        if (this.guia.visivel() || !this.seguir()) this.estado.set('pronto');
+        if (this.guia.visivel() || !this.seguir(true)) this.estado.set('pronto');
       },
       error: () => this.estado.set('erro'),
     });
@@ -113,9 +113,11 @@ export class DashboardComponent implements OnInit {
   }
 
   /** Vai ao painel do papel; `false` quando não há para onde ir. */
-  private seguir(): boolean {
+  private seguir(jogosRecentes = false): boolean {
     const destino = this.destino();
-    if (destino) this.router.navigateByUrl(destino, { replaceUrl: true });
+    // Seguindo direto, a próxima tela não precisa reler os jogos
+    const info = jogosRecentes ? 'mesmos-jogos' : undefined;
+    if (destino) this.router.navigateByUrl(destino, { replaceUrl: true, info });
     return destino !== null;
   }
 

@@ -980,5 +980,27 @@ describe('RacasConfigComponent', () => {
 
       expect(perguntar.mock.calls[0][0].message).toContain('Aparência');
     });
+
+    it('"o mínimo não pode passar do máximo" some quando o valor é corrigido', async () => {
+      const { comp, configApiMock } = await tela();
+      const erro = 'O mínimo não pode passar do máximo';
+      configApiMock.salvarAparenciaRaca.mockReturnValue(
+        throwError(() => ({ error: { errors: { alturaMin: erro, idadeMin: erro } } })),
+      );
+      comp.openDrawer(comLimites);
+      comp.mudarLimite('alturaMin', 1.6);
+      comp.mudarLimite('idadeMin', 30);
+      comp.mudarLimite('idadeMax', 20);
+      comp.salvarAparencia();
+
+      comp.mudarLimite('alturaMin', 1.5);
+      expect(comp.errosAparencia()).toEqual({ alturaMin: erro, idadeMin: erro });
+
+      // Corrigido pelo outro campo do par
+      comp.mudarLimite('idadeMax', 40);
+      expect(comp.errosAparencia()).toEqual({ alturaMin: erro });
+      comp.mudarLimite('alturaMin', 1.2);
+      expect(comp.errosAparencia()).toEqual({});
+    });
   });
 });

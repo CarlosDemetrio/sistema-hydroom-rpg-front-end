@@ -1046,3 +1046,25 @@ describe('EfeitoFormComponent', () => {
     });
   });
 });
+
+describe('EfeitoFormComponent: borda de erro nos campos obrigatórios', () => {
+  const comErro = (raiz: HTMLElement) =>
+    [...raiz.querySelectorAll('p-select, p-inputnumber')]
+      .filter((c) => c.classList.contains('p-invalid') || c.querySelector('.p-invalid'))
+      .map((c) => c.querySelector('[id^="efeito-"]')?.id ?? c.id);
+
+  it('só depois de tentar salvar, e só no que falta', async () => {
+    const { fixture } = await renderEfeitoForm();
+    const comp = fixture.componentInstance;
+    selecionarTipo(comp, 'BONUS_ATRIBUTO');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(comErro(fixture.nativeElement)).toEqual([]);
+
+    comp.salvar();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(comErro(fixture.nativeElement)).toEqual(['efeito-atributo', 'efeito-fixo', 'efeito-nivel']);
+  });
+});

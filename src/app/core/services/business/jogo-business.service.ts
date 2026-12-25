@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, forkJoin, of } from 'rxjs';
-import { catchError, map, switchMap, tap } from 'rxjs/operators';
+import { Router } from '@angular/router';
+import { Observable, defer, forkJoin, of } from 'rxjs';
+import { catchError, map, shareReplay, switchMap, tap } from 'rxjs/operators';
 import { AuthService } from '@services/auth.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { JogosStore } from '@core/stores/jogos.store';
@@ -30,6 +31,9 @@ export class JogoBusinessService {
   private jogosApi = inject(JogosApiService);
   private auth = inject(AuthService);
   private currentGameService = inject(CurrentGameService);
+  private router = inject(Router);
+  /** O último `GET /jogos`, para quem abre junto com ele. */
+  private ultimo: { navegacao?: number; pedido: Observable<JogoResumo[]> } | null = null;
 
   // Exposed state
   jogos = this.jogosStore.jogos;
@@ -40,10 +44,31 @@ export class JogoBusinessService {
   // LOAD
   // ============================================
 
-  loadJogos(): Observable<JogoResumo[]> {
-    return this.jogosApi.listJogos().pipe(
-      tap(jogos => this.jogosStore.setJogos(jogos))
-    );
+  /**
+   * Sem opções, sempre pede de novo. `reaproveitar`: usa o pedido (em voo ou concluído)
+   * da mesma navegação; com `daAnterior`, o da que redirecionou para esta.
+   */
+  loadJogos(opcoes: { reaproveitar?: boolean; daAnterior?: boolean } = {}): Observable<JogoResumo[]> {
+    return defer(() => {
+      const navegacao = (this.router.currentNavigation?.() ?? this.router.lastSuccessfulNavigation?.())?.id;
+      const ultimo = this.ultimo;
+      if (opcoes.reaproveitar && ultimo && (opcoes.daAnterior || ultimo.navegacao === navegacao)) {
+        ultimo.navegacao = navegacao;
+        // O pedido alheio falhou: este faz o seu
+        return ultimo.pedido.pipe(catchError(() => this.loadJogos()));
+      }
+      const pedido: Observable<JogoResumo[]> = this.jogosApi.listJogos().pipe(
+        tap({
+          next: jogos => this.jogosStore.setJogos(jogos),
+          error: () => {
+            if (this.ultimo?.pedido === pedido) this.ultimo = null;
+          },
+        }),
+        shareReplay({ bufferSize: 1, refCount: false }),
+      );
+      this.ultimo = { navegacao, pedido };
+      return pedido;
+    });
   }
 
   loadMeusJogos(): Observable<MeuJogo[]> {

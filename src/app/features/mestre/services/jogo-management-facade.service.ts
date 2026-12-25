@@ -37,8 +37,8 @@ export class JogoManagementFacadeService {
   // DELEGAÇÃO
   // ============================================
 
-  loadJogos(): Observable<JogoResumo[]> {
-    return this.jogoService.loadJogos();
+  loadJogos(opcoes?: { reaproveitar?: boolean }): Observable<JogoResumo[]> {
+    return this.jogoService.loadJogos(opcoes);
   }
 
   getJogo(id: number): Observable<Jogo> {

@@ -13,6 +13,7 @@ describe('AuthService: o que fica no aparelho', () => {
     localStorage.setItem('regras:1:7', '{}');
     localStorage.setItem('sessao:1:4', '{}');
     localStorage.setItem('sessao:1:4:acao:a', '{}');
+    localStorage.setItem('ficha-completa:1:4', '7');
     localStorage.setItem('tema', 'x');
   };
 
@@ -45,6 +46,7 @@ describe('AuthService: o que fica no aparelho', () => {
     auth.logout().subscribe();
     TestBed.inject(HttpTestingController).expectOne((r) => r.url.endsWith('/auth/logout')).flush({});
     expect(localStorage.getItem('regras:1:7')).toBeNull();
+    expect(localStorage.getItem('ficha-completa:1:4')).toBeNull();
     expect(localStorage.getItem('sessao:1:4:acao:a')).toBeNull();
     expect(localStorage.getItem('tema')).toBe('x');
   });

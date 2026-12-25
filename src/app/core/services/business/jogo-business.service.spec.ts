@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
+import { Router } from '@angular/router';
 import { vi } from 'vitest';
 import { JogoBusinessService } from './jogo-business.service';
 import { JogosStore } from '@core/stores/jogos.store';
@@ -375,5 +376,62 @@ describe('JogoBusinessService', () => {
 
       expect(authMock.currentUser()?.jogos).toEqual([]);
     });
+  });
+});
+
+describe('JogoBusinessService: um GET /jogos por navegação', () => {
+  function montar() {
+    const navegacao = { id: 1 };
+    const api = { listJogos: vi.fn(() => of([jogoResumoStub])) };
+    TestBed.configureTestingModule({
+      providers: [
+        JogoBusinessService,
+        { provide: JogosStore, useValue: criarJogosStoreMock() },
+        { provide: JogosApiService, useValue: api },
+        { provide: AuthService, useValue: {} },
+        { provide: CurrentGameService, useValue: {} },
+        { provide: Router, useValue: { currentNavigation: () => navegacao, lastSuccessfulNavigation: () => null } },
+      ],
+    });
+    const service = TestBed.inject(JogoBusinessService);
+    const pedir = (opcoes?: { reaproveitar?: boolean; daAnterior?: boolean }) => service.loadJogos(opcoes).subscribe();
+    return { service, api, navegacao, pedir };
+  }
+
+  it('quem pede para reaproveitar usa o pedido da mesma navegação', () => {
+    const t = montar();
+    t.pedir();
+    t.pedir({ reaproveitar: true });
+    expect(t.api.listJogos).toHaveBeenCalledTimes(1);
+  });
+
+  it('nova navegação e quem não pede para reaproveitar buscam de novo', () => {
+    const t = montar();
+    t.pedir();
+    t.pedir();
+    t.navegacao.id = 2;
+    t.pedir({ reaproveitar: true });
+    expect(t.api.listJogos).toHaveBeenCalledTimes(3);
+  });
+
+  it('o redirecionamento da home aproveita o pedido da navegação anterior', () => {
+    const t = montar();
+    t.pedir({ reaproveitar: true });
+    t.navegacao.id = 2;
+    t.pedir({ reaproveitar: true, daAnterior: true });
+    t.pedir({ reaproveitar: true });
+    expect(t.api.listJogos).toHaveBeenCalledTimes(1);
+  });
+
+  it('pedido em voo que falha não derruba quem pegou carona', () => {
+    const t = montar();
+    const emVoo = new Subject<JogoResumo[]>();
+    t.api.listJogos.mockReturnValueOnce(emVoo);
+    let recebidos: JogoResumo[] | undefined;
+    t.service.loadJogos().subscribe({ error: () => {} });
+    t.service.loadJogos({ reaproveitar: true }).subscribe((j) => (recebidos = j));
+    emVoo.error({ status: 500 });
+    expect(recebidos).toEqual([jogoResumoStub]);
+    expect(t.api.listJogos).toHaveBeenCalledTimes(2);
   });
 });

@@ -160,6 +160,7 @@ export function lerFaces(texto: string): number[] | null {
           optionValue="value"
           placeholder="Selecione o tipo de efeito..."
           [(ngModel)]="tipoSelecionadoModel"
+          [invalid]="tentouSubmeter() && !tipoSelecionado()"
           (onChange)="onTipoChange($event.value)"
         />
         @if (tipoSelecionado()) {
@@ -193,6 +194,7 @@ export function lerFaces(texto: string): number[] | null {
               class="w-full"
               [filter]="atributosDisponiveis().length > 8"
               [(ngModel)]="form.atributoAlvoId"
+              [invalid]="tentouSubmeter() && !form.atributoAlvoId"
             />
             @if (dadosCarregados() && !atributosDisponiveis().length) {
               <small class="text-color-secondary">
@@ -220,6 +222,7 @@ export function lerFaces(texto: string): number[] | null {
               class="w-full"
               [filter]="aptidoesDisponiveis().length > 8"
               [(ngModel)]="form.aptidaoAlvoId"
+              [invalid]="tentouSubmeter() && !form.aptidaoAlvoId"
             />
             @if (dadosCarregados() && !aptidoesDisponiveis().length) {
               <small class="text-color-secondary">
@@ -247,6 +250,7 @@ export function lerFaces(texto: string): number[] | null {
               class="w-full"
               [filter]="bonusDisponiveis().length > 8"
               [(ngModel)]="form.bonusAlvoId"
+              [invalid]="tentouSubmeter() && !form.bonusAlvoId"
             />
             @if (dadosCarregados() && !bonusDisponiveis().length) {
               <small class="text-color-secondary">
@@ -274,6 +278,7 @@ export function lerFaces(texto: string): number[] | null {
               class="w-full"
               [filter]="membrosDisponiveis().length > 8"
               [(ngModel)]="form.membroAlvoId"
+              [invalid]="tentouSubmeter() && !form.membroAlvoId"
             />
             @if (dadosCarregados() && !membrosDisponiveis().length) {
               <small class="text-color-secondary">
@@ -292,6 +297,7 @@ export function lerFaces(texto: string): number[] | null {
               <p-inputnumber
                 inputId="efeito-fixo"
                 [(ngModel)]="form.valorFixo"
+                [invalid]="tentouSubmeter() && !form.valorFixo && !form.valorPorNivel"
                 placeholder="0"
                 [showButtons]="true"
                 buttonLayout="horizontal"
@@ -309,6 +315,7 @@ export function lerFaces(texto: string): number[] | null {
               <p-inputnumber
                 inputId="efeito-nivel"
                 [(ngModel)]="form.valorPorNivel"
+                [invalid]="tentouSubmeter() && !form.valorFixo && !form.valorPorNivel"
                 placeholder="0"
                 [showButtons]="true"
                 buttonLayout="horizontal"
@@ -394,6 +401,7 @@ export function lerFaces(texto: string): number[] | null {
               [options]="camposAlvoFormula()"
               optionLabel="nome"
               [(ngModel)]="form.campoAlvoFormula"
+              [invalid]="tentouSubmeter() && !form.campoAlvoFormula"
               placeholder="Selecione o campo que receberá o resultado..."
               [filter]="true"
               filterPlaceholder="Buscar campo..."

@@ -8,6 +8,9 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { signal } from '@angular/core';
 import { PartesJogoService, type Parte } from '@core/services/regras/partes-jogo.service';
 
@@ -114,6 +117,8 @@ interface Opcoes {
   conta?: number;
   /** Partes que o Mestre desligou */
   desligadas?: Parte[];
+  /** Partes de verdade, com o canal na mão do teste */
+  canal?: Subject<unknown>;
 }
 
 function montar(o: Opcoes = {}) {
@@ -168,7 +173,13 @@ function montar(o: Opcoes = {}) {
       },
       { provide: ContextService, useValue: { ehMestreAtivo: () => !!o.mestre } },
       { provide: ToastService, useValue: toast },
-      { provide: PartesJogoService, useValue: partes },
+      ...(o.canal
+        ? [
+            provideHttpClient(),
+            provideHttpClientTesting(),
+            { provide: TempoRealService, useValue: { versoesDasRegras: () => o.canal } },
+          ]
+        : [{ provide: PartesJogoService, useValue: partes }]),
       { provide: AuthService, useValue: { currentUser: () => ({ id: o.conta ?? 1 }) } },
       { provide: TelaCelular, useValue: { celular: () => !!o.celular, deitado: () => false } },
     ],
@@ -1227,6 +1238,67 @@ describe('Casca da criação de personagem', () => {
     });
   });
 
+  describe('miúdos da aparência (FE-63)', () => {
+    const racas = [item(1, 'Humano', { classesPermitidas: [], bonusAtributos: [], idadeMax: 25 })];
+
+    it('a revisão separa o que falta do que está fora da raça', () => {
+      const fora = { ...aparenciaCompleta, idade: 30, olhos: null };
+      const { c } = montar({ id: '7', regras: { racas }, api: { getAparencia: vi.fn(() => of(fora)) } });
+
+      expect((c as unknown as { textoPendencias(): string }).textoPendencias()).toBe(
+        'Falta em Quem é: olhos. Fora do que a raça permite: idade.',
+      );
+    });
+  });
+
+  describe('valor liberado pelo Mestre (FE-63)', () => {
+    const racas = [item(1, 'Humano', { classesPermitidas: [], bonusAtributos: [], idadeMax: 25 })];
+    const liberada = { ...aparenciaCompleta, idade: 30, foraDaRacaLiberado: true };
+    const recusa = 'Só o Mestre pode mudar este valor liberado.';
+
+    function editar(mudanca: object, mestre = false) {
+      const t = montar({
+        id: '7',
+        query: { passo: '1' },
+        mestre,
+        ficha: { status: 'ATIVA' },
+        regras: { racas },
+        api: { getAparencia: vi.fn(() => of(liberada)) },
+      });
+      t.c.formPasso1.update((f) => ({
+        ...f,
+        aparencia: { ...f.aparencia!, foraDaRacaLiberado: false, ...mudanca },
+      }));
+      t.c.avancar();
+      return t;
+    }
+
+    it('o jogador muda o valor: recusa no campo, e o resto do passo grava com o liberado', () => {
+      const { c, api } = editar({ idade: 31, origem: 'Vale' });
+
+      expect(api.salvarAparencia.mock.calls.map((chamada) => chamada[1])).toEqual([
+        expect.objectContaining({ idade: 30, origem: 'Vale', foraDaRacaLiberado: true }),
+      ]);
+      expect(c.passo()).toBe(1);
+      expect(c.errosAparencia()).toEqual({ idade: recusa });
+      expect(c.voltarAparencia()).toEqual({ idade: 30 });
+      expect(c.formPasso1().aparencia!.idade).toBe(31);
+    });
+
+    it('sem outra mudança, nada é enviado', () => {
+      const { c, api } = editar({ idade: 31 });
+
+      expect(api.salvarAparencia).not.toHaveBeenCalled();
+      expect(c.errosAparencia()).toEqual({ idade: recusa });
+    });
+
+    it('valor que passa a caber na raça, ou mudado pelo Mestre, grava normalmente', () => {
+      expect(editar({ idade: 20 }).api.salvarAparencia).toHaveBeenCalledWith(7, expect.objectContaining({ idade: 20 }));
+      TestBed.resetTestingModule();
+      expect(editar({ idade: 31 }, true).api.salvarAparencia).toHaveBeenCalledWith(7, expect.objectContaining({ idade: 31 }));
+    });
+  });
+
   describe('aparência no guardado da aba (campo a campo)', () => {
     const remontar = (o: Opcoes) => {
       TestBed.resetTestingModule();
@@ -1421,5 +1493,43 @@ describe('Casca da criação de personagem', () => {
       expect(JSON.parse(sessionStorage.getItem('CRIACAO_RASCUNHO:10:false:7')!).aptidoes).toEqual({ 9: 5 });
       expect(toast.info).toHaveBeenCalledExactlyOnceWith('Recuperamos o que você tinha preenchido');
     });
+  });
+});
+
+describe('FichaWizardComponent: parte mudada com a criação aberta', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('aptidões desligadas no passo delas: avisa, vai adiante e, religadas, voltam com os pontos', () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    const canal = new Subject<unknown>();
+    const t = montar({ id: '7', query: { passo: '3' }, canal });
+    const http = TestBed.inject(HttpTestingController);
+    const responder = (corpo: object) =>
+      http.match('/api/v1/jogos/10/regras').forEach((r) => !r.cancelled && r.flush(corpo));
+    const regras = (corpo: object) => {
+      canal.next({ tipo: 'regras', jogoId: 10 });
+      responder(corpo);
+      TestBed.tick();
+    };
+    responder({ partes: {} });
+    TestBed.tick();
+    expect(t.c.passo()).toBe(3);
+    t.c.aptidoes.itens.update((itens) => itens.map((i) => ({ ...i, base: 4 })));
+
+    regras({ partes: { APTIDOES: false } });
+    expect(t.c.passo()).toBe(4);
+    expect(t.c.passos().map((p) => p.id)).not.toContain(3);
+    expect(t.toast.warning).toHaveBeenCalledWith('As aptidões estão desligadas neste jogo.');
+    expect(t.toast.error).not.toHaveBeenCalled();
+
+    responder({ partes: { APTIDOES: false } });
+    regras({ partes: {} });
+    expect(t.c.passos().map((p) => p.id)).toContain(3);
+    expect(t.c.aptidoes.itens().map((i) => i.base)).toEqual([4]);
   });
 });
