@@ -21,6 +21,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { FABRICA_EVENT_SOURCE, TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import '@shared/ajuda/ajuda.testing';
 import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 import { FichaSessaoTabComponent } from './ficha-sessao-tab.component';
@@ -105,6 +106,7 @@ describe('FichaSessaoTabComponent', () => {
   const toast = { info: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() };
   const atributos = vi.fn();
   const alterado = vi.fn();
+  const canais: EventSource[] = [];
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -138,6 +140,14 @@ describe('FichaSessaoTabComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
+        {
+          provide: FABRICA_EVENT_SOURCE,
+          useValue: () => {
+            const canal = { readyState: 0, close() {} } as unknown as EventSource;
+            canais.push(canal);
+            return canal;
+          },
+        },
         { provide: AuthService, useValue: { currentUser: signal({ id: 3 }), expirarSessao: vi.fn() } },
         { provide: ToastService, useValue: toast },
         { provide: FichasApiService, useValue: { getAtributos: atributos } },
@@ -195,6 +205,22 @@ describe('FichaSessaoTabComponent', () => {
     };
     return { ...view, component, atualizar, passar, clicar, ler, texto, enviado };
   }
+
+  it('essência desligada ou religada: a regra nova relê o estado-combate sozinha', async () => {
+    const t = await montar();
+    TestBed.inject(TempoRealService).ligar();
+    canais.at(-1)!.onopen!(new Event('open'));
+    const regraMudou = () =>
+      canais.at(-1)!.onmessage!(new MessageEvent('message', { data: JSON.stringify({ tipo: 'regras', jogoId: 1, v: 2 }) }));
+
+    regraMudou();
+    t.ler(estado({ essenciaAtual: null, essenciaTotal: null }));
+    expect(t.texto()).not.toContain('Essência');
+
+    regraMudou();
+    t.ler(estado());
+    expect(t.texto()).toContain('4 / 4');
+  });
 
   it('carga: dentro do limite só peso e limite; passando, o aviso muda na própria leitura', async () => {
     const carga = { peso: 12, limite: 32, temFaixas: true, faixa: null, aliviar: null };

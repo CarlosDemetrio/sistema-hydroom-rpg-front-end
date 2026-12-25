@@ -830,8 +830,19 @@ export class FichaDetailComponent implements OnInit {
   /** Só a resposta do último pedido de resumo vale */
   private pedidoResumo = 0;
 
+  /** Banido, removido ou pendente não espera o diálogo fechar: pergunta na hora se ainda participa */
+  private ouvirParticipacao(): void {
+    this.noCanal$
+      .pipe(
+        switchMap((c) => (c ? this.tempo.doJogo('participantes', c[1]) : EMPTY)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => this.conferirAcesso(() => {}));
+  }
+
   constructor() {
     this.ouvirEstado();
+    this.ouvirParticipacao();
     // A barra de abas avisa a altura: a barra de ações senta em cima e a página reserva o fim
     effect(() => {
       const fixa = this.abasEmbaixo() && !this.loading() && !this.erro() && !this.somenteResumo();

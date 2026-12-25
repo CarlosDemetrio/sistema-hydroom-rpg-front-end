@@ -2,10 +2,12 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AuthService } from '@services/auth.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { TempoRealService, type Evento } from '@core/services/tempo-real/tempo-real.service';
 import { PartesJogoService } from './partes-jogo.service';
 
 const URL = '/api/v1/jogos/1/regras';
@@ -15,15 +17,18 @@ describe('PartesJogoService', () => {
   const saiu = signal(false);
   const jogoAtual = signal<number | null>(1);
   let http: HttpTestingController;
+  let avisos: Subject<Evento | 'tudo'>;
 
   function servico(): PartesJogoService {
     TestBed.resetTestingModule();
+    avisos = new Subject();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: AuthService, useValue: { currentUser: usuario, saiu } },
         { provide: CurrentGameService, useValue: { currentGameId: jogoAtual } },
+        { provide: TempoRealService, useValue: { versoesDasRegras: () => avisos } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -91,6 +96,22 @@ describe('PartesJogoService', () => {
     partes.carregar(1).subscribe({ error: () => undefined });
     http.expectOne(URL).error(new ProgressEvent('error'));
     expect(partes.ligada('APTIDOES')).toBe(true);
+  });
+
+  it('regra mudada pelo canal: relê as partes do jogo, e todas ao reconectar', () => {
+    const partes = servico();
+    ler(partes, { partes: {} });
+
+    avisos.next({ tipo: 'regras', jogoId: 1 });
+    http.expectOne(URL).flush({ partes: { APTIDOES: false } });
+    expect(partes.ligada('APTIDOES', 1)).toBe(false);
+
+    avisos.next('tudo');
+    http.expectOne(URL).flush({ partes: {} });
+    expect(partes.ligada('APTIDOES', 1)).toBe(true);
+
+    // Jogo que este aparelho nunca leu: nada a atualizar
+    avisos.next({ tipo: 'regras', jogoId: 9 });
   });
 
   it('guarda no aparelho e relê ao abrir de novo', () => {

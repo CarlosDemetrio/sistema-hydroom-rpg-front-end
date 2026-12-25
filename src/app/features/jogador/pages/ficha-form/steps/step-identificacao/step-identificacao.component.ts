@@ -328,6 +328,7 @@ const juntar = (nomes: string[]) =>
             [isNpc]="isNpcLocal()"
             [mostrarErros]="mostrarErrosAparencia()"
             [errosServidor]="errosAparencia()"
+            [voltarPara]="voltarAparencia()"
             (mudou)="onAparenciaChange($event)"
           />
         </div>
@@ -381,6 +382,7 @@ export class StepIdentificacaoComponent {
   /** Só quando se tenta concluir: a aparência não tranca os outros passos */
   mostrarErrosAparencia = input(false);
   errosAparencia = input<Partial<Record<CampoAparencia, string>>>({});
+  voltarAparencia = input<Partial<Record<CampoAparencia, number | string>>>({});
 
   formChanged = output<FormPasso1>();
   racaSelecionada = output<number | null>();

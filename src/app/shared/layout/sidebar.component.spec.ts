@@ -5,7 +5,8 @@ import { TestBed } from '@angular/core/testing';
 import { AdminApiService } from '@core/services/api/admin-api.service';
 import { provideRouter } from '@angular/router';
 import { render, screen, within } from '@testing-library/angular';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
+import { TempoRealService, type Evento } from '@core/services/tempo-real/tempo-real.service';
 import { describe, expect, it, vi } from 'vitest';
 import { SidebarComponent } from './sidebar.component';
 import { InstalarService } from '@core/services/instalar.service';
@@ -19,6 +20,7 @@ describe('SidebarComponent — menu único por papel', () => {
     const instalar = vi.fn();
     const mestre = signal(op.mestre);
     const jogoId = signal<number | null>(op.jogoId === undefined ? 7 : op.jogoId);
+    const avisos = new Subject<Evento | 'tudo'>();
     const carregarPendentes = vi.fn(() => op.falha ? throwError(() => new Error('rede')) : of(3));
     const { fixture } = await render(SidebarComponent, {
       providers: [
@@ -26,13 +28,14 @@ describe('SidebarComponent — menu único por papel', () => {
         { provide: InstalarService, useValue: { modo: signal(op.modo ?? null), instalar } },
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: TempoRealService, useValue: { versoesDasRegras: () => avisos } },
         { provide: AuthService, useValue: { currentUser: signal({ tipoUsuario: op.admin ? 'ADMIN' : 'USUARIO' }) } },
         { provide: ContextService, useValue: { ehMestreAtivo: mestre } },
         { provide: CurrentGameService, useValue: { currentGameId: jogoId } },
         { provide: ParticipanteBusinessService, useValue: { carregarPendentes, totalPendentes: () => op.falha ? 0 : 3 } },
       ],
     });
-    return { fixture, mestre, jogoId, carregarPendentes, instalar };
+    return { fixture, mestre, jogoId, carregarPendentes, instalar, avisos };
   }
 
   // Só o menu: os links de crédito do "Sobre" ficam fora da navegação
@@ -93,6 +96,25 @@ describe('SidebarComponent — menu único por papel', () => {
     await abrir({ mestre });
 
     expect(links().map(([nome]) => nome)).not.toContain(rotulo);
+    localStorage.clear();
+  });
+
+  it('parado numa tela, o menu acompanha Habilidades desligada e religada', async () => {
+    localStorage.clear();
+    const { fixture, avisos } = await abrir({ mestre: false });
+    const http = TestBed.inject(HttpTestingController);
+    http.match('/api/v1/jogos/7/regras').forEach((r) => r.flush({ partes: {} }));
+    const mudar = (corpo: object) => {
+      avisos.next({ tipo: 'regras', jogoId: 7 });
+      http.expectOne('/api/v1/jogos/7/regras').flush(corpo);
+      fixture.detectChanges();
+    };
+
+    mudar({ partes: { HABILIDADES: false } });
+    expect(links().map(([nome]) => nome)).not.toContain('Habilidades');
+
+    mudar({ partes: {} });
+    expect(links().map(([nome]) => nome)).toContain('Habilidades');
     localStorage.clear();
   });
 

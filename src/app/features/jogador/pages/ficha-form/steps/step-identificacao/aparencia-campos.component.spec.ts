@@ -12,7 +12,7 @@ import {
 import { AparenciaCamposComponent } from './aparencia-campos.component';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
-registrarInputs(AparenciaCamposComponent, ['valor', 'raca', 'isMestre', 'mostrarErros', 'isNpc', 'errosServidor']);
+registrarInputs(AparenciaCamposComponent, ['valor', 'raca', 'isMestre', 'mostrarErros', 'isNpc', 'errosServidor', 'voltarPara']);
 registrarOutputs(AparenciaCamposComponent, ['mudou']);
 
 const raca = (id: number, nome: string, extra: Record<string, unknown> = {}) => ({ id, nome, ...extra });
@@ -149,5 +149,19 @@ describe('AparenciaCamposComponent', () => {
     await t.atualizar({ isNpc: true });
     expect(t.texto()).not.toContain('Altura *');
     expect(t.texto()).not.toContain('Informe a altura.');
+  });
+
+  it('valor liberado recusado: "Voltar para 30" devolve o valor e a liberação', async () => {
+    const t = await montar({
+      valor: { ...APARENCIA_VAZIA, idade: 31 },
+      errosServidor: { idade: 'Só o Mestre pode mudar este valor liberado.' },
+      voltarPara: { idade: 30 },
+    });
+    expect(t.texto()).toContain('Só o Mestre pode mudar este valor liberado.');
+
+    const botao = [...t.el.querySelectorAll('button')].find((b) => b.textContent!.includes('Voltar para 30'))!;
+    botao.click();
+
+    expect(t.ultimo()).toEqual({ ...APARENCIA_VAZIA, idade: 30, foraDaRacaLiberado: true });
   });
 });

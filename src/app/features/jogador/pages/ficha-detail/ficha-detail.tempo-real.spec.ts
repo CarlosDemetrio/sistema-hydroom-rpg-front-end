@@ -14,6 +14,7 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ConfigStore } from '@core/stores/config.store';
+import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -48,7 +49,9 @@ function montar(o: Opcoes = {}) {
     concederXp: vi.fn(() => of(ficha)),
     resetarEstado: vi.fn(() => of({ ...resumo, vidaAtual: 50 })),
     atualizarStatus: vi.fn(() => of(ficha)),
+    sondarFicha: vi.fn(() => of(ficha)),
   };
+  const participantes = { meuStatus: vi.fn(() => of(null)) };
   const loader = { carregar: vi.fn(() => of(undefined)), recarregar: vi.fn(() => of(undefined)), adiantar: vi.fn(), descartarAdiantado: vi.fn() };
   const usuario = signal<{ id: string; role: string } | null>({ id: '1', role: 'MESTRE' });
 
@@ -61,7 +64,8 @@ function montar(o: Opcoes = {}) {
       { provide: FichasApiService, useValue: api },
       { provide: ConfigLoaderService, useValue: loader },
       { provide: ConfigStore, useValue: { jogoId: () => null, niveis: () => [] } },
-      { provide: AuthService, useValue: { currentUser: usuario, isMestre: () => true } },
+      { provide: AuthService, useValue: { currentUser: usuario, isMestre: () => true, getUserInfo: () => of(null) } },
+      { provide: ParticipanteBusinessService, useValue: participantes },
       { provide: CurrentGameService, useValue: { currentGameId: () => jogoAtivo } },
       {
         provide: ContextService,
@@ -94,7 +98,7 @@ function montar(o: Opcoes = {}) {
   const fixture = TestBed.createComponent(FichaDetailComponent);
   fixture.detectChanges();
   const tela = fixture.componentInstance as unknown as Record<string, any>;
-  return { fixture, tela, usuario, router, api, loader, toast, params, carga, atributos, aptidoes, excluir, duplicar };
+  return { fixture, tela, participantes, usuario, router, api, loader, toast, params, carga, atributos, aptidoes, excluir, duplicar };
 }
 
 
@@ -111,6 +115,20 @@ describe('FichaDetailComponent: uma rajada, uma releitura', () => {
     t.carga.mockClear();
     return { t, tempo };
   }
+  it('banido com um diálogo aberto: a tela sai na hora e o texto do Diário fica para copiar', () => {
+    const { t } = preparar();
+    const dialogo = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'p-dialog' }));
+    t.tela['diario'] = () => ({ textoNaoSalvo: () => 'Pista no poço', reler: () => {} });
+    t.api.sondarFicha.mockReturnValue(
+      throwError(() => ({ status: 403, error: { message: 'Você não participa mais deste jogo.' } })),
+    );
+    canais.at(-1).onmessage({ data: JSON.stringify({ tipo: 'participantes', jogoId: 10 }) });
+    vi.advanceTimersByTime(1000);
+    dialogo.remove();
+    expect(t.tela['erro']()).toBe('saiu');
+    expect(t.tela['ficha']()).toBeNull();
+    expect(t.tela['textoPerdido']()).toBe('Pista no poço');
+  });
   it('uma reconexão relê a ficha uma vez e não força as regras', () => {
     const { t } = preparar();
     canais.at(-1).onerror();
