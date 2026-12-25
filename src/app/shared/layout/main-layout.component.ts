@@ -13,6 +13,11 @@ import { GAVETA } from '@shared/gaveta/gaveta';
 import { ConviteInstalarComponent } from '@shared/components/instalar/convite-instalar.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
+/** Uma tela que está mostrando algo que só existe nela pede para não ser recriada */
+interface TelaAberta {
+  seguraTela?(): boolean;
+}
+
 /**
  * Layout das telas autenticadas: cabeçalho, menu e conteúdo.
  * O menu é um só: fixo ao lado em telas largas, gaveta nas menores.
@@ -49,7 +54,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         <main class="flex-1 min-w-0">
           <app-convite-instalar />
           @for (versao of [versaoDaTela()]; track versao) {
-            <router-outlet (activate)="telaCriadaPara = contextoDaTela()"></router-outlet>
+            <router-outlet (activate)="aoCriarTela($event)"></router-outlet>
           }
         </main>
       </div>
@@ -68,7 +73,8 @@ export class MainLayoutComponent {
 
   /** Mudar a versão recria a tela aberta. */
   protected readonly versaoDaTela = signal(0);
-  protected telaCriadaPara = '';
+  private telaCriadaPara = '';
+  private tela?: TelaAberta;
 
   constructor() {
     vigiarParteDaRota();
@@ -89,14 +95,22 @@ export class MainLayoutComponent {
       takeUntilDestroyed(),
     ).subscribe(() => {
       this.menuAberto.set(false);
+      // Recriar apagaria o que ela ainda mostra: ao banir, o jogo do topo muda e o
+      // fechamento do editor gera um evento destes
+      if (this.tela?.seguraTela?.()) return;
       // As telas buscam os dados ao nascer. O roteador reaproveita a que já está aberta
       // quando só o jogo ou o :id muda: sem recriar, ela seguiria com o anterior.
       if (this.telaCriadaPara !== this.contextoDaTela()) this.versaoDaTela.update(v => v + 1);
     });
   }
 
+  protected aoCriarTela(tela: TelaAberta): void {
+    this.tela = tela;
+    this.telaCriadaPara = this.contextoDaTela();
+  }
+
   /** Aquilo de que a tela aberta depende: o jogo atual e o :id do endereço. */
-  protected contextoDaTela(): string {
+  private contextoDaTela(): string {
     let rota = this.router.routerState.snapshot.root;
     while (rota.firstChild) rota = rota.firstChild;
     return `${this.currentGameService.currentGameId()}/${rota.params['id']}`;

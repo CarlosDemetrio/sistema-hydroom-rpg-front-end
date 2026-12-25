@@ -366,8 +366,11 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 
     <ng-template #cabecalho let-recurso="recurso" let-titulo="titulo" let-atual="atual" let-total="total" let-outro="outro">
       <div class="flex align-items-center justify-content-between gap-2">
-        <div class="flex align-items-center gap-1">
+        <div class="flex align-items-center gap-1 nome-recurso">
           <h3 class="titulo" [id]="'sessao-' + recurso">{{ titulo }}</h3>
+          @if (atualizando()) {
+            <small class="atualizando">Atualizando…</small>
+          }
           @if (recurso === 'vida') {
             <app-ajuda chave="sessao.vida" [valores]="valoresAjuda()" />
           } @else {
@@ -432,6 +435,17 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     }
 
     .titulo { margin: 0; font-size: 1.125rem; font-weight: 600; }
+    /* Fora do fluxo: nada muda de lugar quando o sinal some */
+    .nome-recurso { position: relative; }
+    .atualizando {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      white-space: nowrap;
+      font-size: 0.75rem;
+      line-height: 1;
+      color: var(--app-text-secondary);
+    }
     .grande { font-size: 2rem; line-height: 1.2; margin-left: auto; white-space: nowrap; }
 
     .alvo { min-height: 44px; min-width: 44px; justify-content: center; touch-action: manipulation; }
@@ -538,6 +552,14 @@ export class FichaSessaoTabComponent {
   protected readonly naoSalvas = computed(() => (this.fila()?.naoSalvas() ?? []).map(descreverAcao).join(', '));
   protected readonly recusas = computed(() => (this.fila()?.recusas() ?? []).map((r: Recusa) =>
     r.parcial ? r.motivo : `Não entrou: ${descreverAcao(r.acao)}. ${r.motivo}`));
+  /** Desde quando se espera a leitura: abertura da aba ou volta ao app */
+  private readonly desde = signal(Date.now());
+  /** Os números são os últimos vistos e o servidor ainda não respondeu. Sem rede, vale o outro aviso. */
+  protected readonly atualizando = computed(() => {
+    const fila = this.fila();
+    return !!fila?.estado() && fila.situacao() !== 'sem-conexao' && !fila.leituraFalhou()
+      && (fila.lidoEm() ?? 0) < this.desde();
+  });
   /** O servidor manda nulo com a essência desligada */
   protected readonly temEssencia = computed(() => this.estado()?.essenciaTotal != null);
   protected readonly usaMembros = computed(() => this.fila()?.regras().usaDanoPorMembro ?? true);
@@ -645,19 +667,26 @@ export class FichaSessaoTabComponent {
     // Lê ao abrir, a cada 30 s com a tela visível e ao voltar para o app
     effect((aoSair) => {
       if (!this.fila() || !this.ativa()) return;
-      untracked(() => this.ciclo());
+      const reabrir = () => {
+        this.desde.set(Date.now());
+        this.ciclo();
+      };
+      untracked(reabrir);
       const lerSeVisivel = () => {
         if (document.visibilityState !== 'hidden') this.ciclo();
+      };
+      const aoVoltar = () => {
+        if (document.visibilityState !== 'hidden') reabrir();
       };
       // Com o canal ligado quem manda ler é o evento; o relógio é a reserva
       const relogio = setInterval(() => {
         if (!this.tempo.conectado()) lerSeVisivel();
       }, CICLO_MS);
-      document.addEventListener('visibilitychange', lerSeVisivel);
+      document.addEventListener('visibilitychange', aoVoltar);
       window.addEventListener('online', lerSeVisivel);
       aoSair(() => {
         clearInterval(relogio);
-        document.removeEventListener('visibilitychange', lerSeVisivel);
+        document.removeEventListener('visibilitychange', aoVoltar);
         window.removeEventListener('online', lerSeVisivel);
       });
     });

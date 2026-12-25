@@ -127,6 +127,34 @@ describe('FichaSessaoTabComponent', () => {
     document.dispatchEvent(new Event('visibilitychange'));
   }
 
+  it('(FE-67) ao voltar para o app diz "Atualizando…" na vida e na essência até o servidor responder', async () => {
+    const t = await montar();
+    expect(t.texto()).not.toContain('Atualizando…');
+    visibilidade('hidden');
+    t.passar(5000);
+
+    visibilidade('visible');
+    t.passar(0);
+    expect(screen.getAllByText('Atualizando…')).toHaveLength(2);
+
+    t.ler(estado({ vidaAtual: 3 }));
+    expect(t.texto()).not.toContain('Atualizando…');
+  });
+
+  it('(FE-67) F5: o último visto aparece marcado; sem rede a marca sai', async () => {
+    await montar();
+    TestBed.resetTestingModule();
+    vi.advanceTimersByTime(5000);
+
+    const t = await montar({ inicial: null });
+    expect(t.texto()).toContain('18 / 18');
+    expect(screen.getAllByText('Atualizando…')).toHaveLength(2);
+
+    http.expectOne(URL_ESTADO).error(new ProgressEvent('error'));
+    t.passar(0);
+    expect(t.texto()).not.toContain('Atualizando…');
+  });
+
   it('com o jogo conhecido pede as regras junto com a ficha, uma vez só', async () => {
     await montar({ jogoId: 1 });
     http.expectNone(URL_REGRAS);

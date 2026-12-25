@@ -28,6 +28,15 @@
             </p-message>
           }
 
+          @if (texto(); as escrito) {
+            @if (!bloqueada()) {
+              <p-message severity="warn" icon="pi pi-clock" role="alert">
+                Sua sessão expirou: é preciso entrar de novo. Copie o texto antes, porque ao entrar ele sai da tela.
+              </p-message>
+            }
+            <app-texto-nao-salvo [texto]="escrito" />
+          }
+
           <p-button
             [label]="naoEntrou || bloqueada() ? 'Tentar de novo' : 'Entrar com Google'"
             icon="pi pi-google"
