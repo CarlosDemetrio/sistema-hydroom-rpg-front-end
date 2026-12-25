@@ -873,3 +873,25 @@ describe('título fora da criação', () => {
     expect((t.fixture.componentInstance as unknown as { itens(): unknown[] }).itens()).toHaveLength(1);
   });
 });
+
+describe('Vantagens: busca depois da compra', () => {
+  const busca = () => document.querySelector('input[type="search"], input[pInputText]') as HTMLInputElement;
+  const comprar = async (compra?: Cenario['compra']) => {
+    const t = await montar(compra ? { compra } : {});
+    fireEvent.input(busca(), { target: { value: 'Combate' } });
+    await t.atualizar();
+    await t.clicar(/^Assumir Combate|^Comprar Combate/);
+    await t.aceitar();
+    return t;
+  };
+
+  it('compra feita limpa a busca', async () => {
+    await comprar();
+    expect(busca().value).toBe('');
+  });
+
+  it('compra recusada mantém a busca', async () => {
+    await comprar(() => throwError(() => new Error('recusada')));
+    expect(busca().value).toBe('Combate');
+  });
+});

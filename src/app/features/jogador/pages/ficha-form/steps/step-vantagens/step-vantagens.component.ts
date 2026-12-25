@@ -1033,6 +1033,8 @@ export class StepVantagensComponent implements OnInit {
 
     pedido.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
+        // Compra feita: a lista volta às categorias
+        this.busca.set('');
         if (this.ehDesvantagem(item)) {
           this.toastService.success(`${item.nome} assumida.`);
           // O saldo é o que o servidor disser: a tela não soma a devolução
