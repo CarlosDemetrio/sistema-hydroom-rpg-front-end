@@ -5,6 +5,7 @@ import { CurrentGameService } from './current-game.service';
 import { JogosStore } from '@core/stores/jogos.store';
 import { AuthService, UserInfo } from '@services/auth.service';
 import { JogoResumo } from '@core/models/jogo.model';
+import { CONTA_TROCADA } from './dono-da-aba';
 
 // ============================================================
 // Stubs
@@ -147,6 +148,24 @@ describe('CurrentGameService', () => {
   // ============================================================
   // selectGame / currentGameId
   // ============================================================
+
+  describe('a aba passou para outra conta (FE-110)', () => {
+    it('larga o jogo que tinha na memória e fica com o que está no aparelho', () => {
+      sessionStorage.setItem('currentGameId', '1');
+      sessionStorage.setItem('modoAdmin', 'true');
+      configurarTestBed();
+      const service = TestBed.inject(CurrentGameService);
+      TestBed.tick();
+
+      sessionStorage.clear();
+      localStorage.setItem('currentGameId', '2');
+      TestBed.inject(CONTA_TROCADA).update((n) => n + 1);
+      TestBed.tick();
+
+      expect(service.currentGameId()).toBe(2);
+      expect(service.modoAdmin()).toBeNull();
+    });
+  });
 
   describe('selectGame e currentGameId', () => {
     it('deve definir o ID do jogo atual ao selecionar', () => {
