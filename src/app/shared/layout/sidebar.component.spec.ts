@@ -69,14 +69,13 @@ describe('SidebarComponent — menu único por papel', () => {
     expect(carregarPendentes).not.toHaveBeenCalled();
   });
 
-  it('Jogador: fichas, jogos e habilidades', async () => {
+  it('Jogador: fichas e jogos, sem menu de habilidades', async () => {
     const { carregarPendentes } = await abrir({ mestre: false });
 
     expect(links()).toEqual([
       ['Minhas fichas', '/jogador/fichas'],
       ['Mural do grupo', '/jogador/mural'],
       ['Jogos', '/jogador/jogos'],
-      ['Habilidades', '/jogador/habilidades'],
     ]);
     expect(carregarPendentes).not.toHaveBeenCalled();
   });
@@ -113,7 +112,6 @@ describe('SidebarComponent — menu único por papel', () => {
 
   it.each([
     ['Mestre', true, 'Prospecções pendentes'],
-    ['Jogador', false, 'Habilidades'],
   ])('%s: a parte desligada sai do menu', async (_papel, mestre, rotulo) => {
     localStorage.setItem('regras:7', JSON.stringify({ desligadas: ['PROSPECCAO', 'HABILIDADES'], afetaVida: true }));
     await abrir({ mestre });
@@ -122,9 +120,9 @@ describe('SidebarComponent — menu único por papel', () => {
     localStorage.clear();
   });
 
-  it('parado numa tela, o menu acompanha Habilidades desligada e religada', async () => {
+  it('parado numa tela, o menu acompanha Prospecção desligada e religada', async () => {
     localStorage.clear();
-    const { fixture, avisos } = await abrir({ mestre: false });
+    const { fixture, avisos } = await abrir({ mestre: true });
     const http = TestBed.inject(HttpTestingController);
     http.match('/api/v1/jogos/7/regras').forEach((r) => r.flush({ partes: {} }));
     const mudar = (corpo: object) => {
@@ -133,11 +131,11 @@ describe('SidebarComponent — menu único por papel', () => {
       fixture.detectChanges();
     };
 
-    mudar({ partes: { HABILIDADES: false } });
-    expect(links().map(([nome]) => nome)).not.toContain('Habilidades');
+    mudar({ partes: { PROSPECCAO: false } });
+    expect(links().map(([nome]) => nome)).not.toContain('Prospecções pendentes');
 
     mudar({ partes: {} });
-    expect(links().map(([nome]) => nome)).toContain('Habilidades');
+    expect(links().map(([nome]) => nome)).toContain('Prospecções pendentes');
     localStorage.clear();
   });
 

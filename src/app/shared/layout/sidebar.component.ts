@@ -170,7 +170,6 @@ export class SidebarComponent {
         rotuloPendentes: avisosNovos(novos),
       }]),
       { label: 'Jogos', icon: 'pi pi-search', rota: '/jogador/jogos' },
-      { label: 'Habilidades', icon: 'pi pi-bolt', rota: '/jogador/habilidades', parte: 'HABILIDADES' },
     ];
   }
 }

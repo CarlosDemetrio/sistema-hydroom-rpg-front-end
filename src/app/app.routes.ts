@@ -280,12 +280,8 @@ export const routes: Routes = [
             path: 'mural',
             loadComponent: () => import('./features/mural/mural-pagina.component').then(m => m.MuralPaginaComponent)
           },
-          {
-            path: 'habilidades',
-            canActivate: [parteGuard],
-            data: { parte: 'HABILIDADES' },
-            loadComponent: () => import('./features/jogador/pages/habilidades/jogador-habilidades.component').then(m => m.JogadorHabilidadesComponent)
-          }
+          // A tela saiu: as habilidades estão na ficha. Há quem tenha o endereço salvo.
+          { path: 'habilidades', redirectTo: '/jogador/fichas' }
         ]
       }
     ]

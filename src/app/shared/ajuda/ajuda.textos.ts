@@ -86,7 +86,7 @@ export const AJUDA = {
   },
   'config.habilidade.tela': {
     titulo: 'Habilidades',
-    texto: 'É o catálogo de habilidades do jogo para consulta. Só o Mestre edita, e o jogador lê.',
+    texto: 'É a lista de habilidades do jogo. Cada personagem põe as suas na ficha.',
     exemplo: '"Golpe giratório", dano "2d6".',
   },
   'config.raridade.tela': {
@@ -468,6 +468,11 @@ export const AJUDA = {
     texto: 'É um personagem do Mestre, sem jogador. Não trava por pontos nem por teto.',
     exemplo: 'um chefe pode ter 80 pontos no nível 1.',
   },
+  'ficha.habilidades': {
+    titulo: 'Habilidades',
+    texto: 'Habilidade é o que o personagem faz na vez dele; pode gastar essência. Vantagem é comprada com pontos e muda os números.',
+    exemplo: '"Golpe giratório", dano "2D6+FOR".',
+  },
   'ficha.titulos': {
     titulo: 'Títulos',
     texto: 'Apelidos que o Mestre dá ao personagem pelo que ele fez. Você escolhe qual aparece junto do nome.',
@@ -622,11 +627,6 @@ export const AJUDA = {
     titulo: 'Quem vê',
     texto: 'Define se a anotação é só sua ou também de outros.',
     exemplo: '1 nota secreta e 1 compartilhada.',
-  },
-  'habilidades.tela': {
-    titulo: 'Habilidades',
-    texto: 'É o catálogo do jogo, para consultar na mesa. Só o Mestre edita.',
-    exemplo: '"Golpe giratório", dano "2d6".',
   },
 } as const satisfies Record<string, AjudaTexto>;
 
