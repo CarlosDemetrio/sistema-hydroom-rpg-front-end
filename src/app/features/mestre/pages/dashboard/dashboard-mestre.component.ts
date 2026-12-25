@@ -160,8 +160,8 @@ interface Grupo {
   `,
   template: `
     <div class="p-3 md:p-5" style="max-width: 1280px">
-      <header class="flex align-items-center gap-3 mb-3">
-        <h1 class="flex-1 min-w-0 text-3xl md:text-4xl font-semibold m-0" style="overflow-wrap: anywhere">
+      <header class="flex flex-wrap align-items-center justify-content-end gap-2 md:gap-3 mb-3">
+        <h1 class="min-w-0 text-3xl md:text-4xl font-semibold m-0" style="flex: 1 1 14rem; overflow-wrap: anywhere">
           Sessão @if (nomeDoJogo()) { · {{ nomeDoJogo() }} }
         </h1>
         @if (jogoId()) {
@@ -562,7 +562,7 @@ interface Grupo {
     }
 
     @if (condicoesLigadas() && jogoId()) {
-      <app-painel-condicoes [jogoId]="jogoId()!" [fichas]="fichas()" (mudou)="lerCondicoes()"
+      <app-painel-condicoes [jogoId]="jogoId()!" [fichas]="fichas()" (mudou)="lerCondicoes()" (danoGravado)="lerLinha($event)"
         (aplicou)="aoAplicarCondicao($event)" />
     }
 
@@ -773,7 +773,10 @@ export class DashboardMestreComponent {
   private leituraDeCondicoes = 0;
 
   protected aoAplicarCondicao({ entregues, recusados }: { entregues: number[]; recusados: number[] }): void {
-    entregues.forEach((id) => this.marcar(id, false));
+    entregues.forEach((id) => {
+      this.marcar(id, false);
+      this.lerLinha(id);
+    });
     recusados.forEach((id) => this.marcar(id, true));
   }
 

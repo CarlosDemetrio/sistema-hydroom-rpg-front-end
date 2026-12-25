@@ -304,6 +304,70 @@ describe('DashboardMestreComponent', () => {
     expect(t.fila.aplicar).toHaveBeenCalledExactlyOnceWith({ vida: -5 });
   });
 
+  const danoEmDois = () => of([
+    { fichaId: 1, sairam: [], avisos: ['Envenenado: 1 de dano'] },
+    { fichaId: 2, sairam: ['Sangrando'], avisos: ['Sangrando: 4 de dano'] },
+  ]);
+
+  it('fechar a tela de dano volta à lista, e fechar a lista com dano por aplicar pergunta', async () => {
+    const t = await montar({ ativas: [veneno(1), veneno(2)] });
+    t.fichasApi.avancarRodada.mockReturnValueOnce(danoEmDois());
+    await t.tocar('Avançar rodada');
+    await t.tocar('Aplicar dano em Aria');
+    await t.tocar('Fechar');
+    expect(screen.getByRole('button', { name: 'Aplicar dano em Bruno' })).toBeTruthy();
+    await t.tocar('Entendi');
+    expect(document.body.textContent).toContain('Falta aplicar o dano em Aria, Bruno. Se fechar, o aviso não volta.');
+    await t.tocar('Voltar');
+    expect(screen.getByRole('button', { name: 'Aplicar dano em Bruno' })).toBeTruthy();
+    await t.tocar('Fechar');
+    await t.tocar('Fechar mesmo assim');
+    expect(screen.queryByRole('button', { name: 'Aplicar dano em Bruno' })).toBeNull();
+    expect(t.fila.aplicar).not.toHaveBeenCalled();
+  });
+
+  it('reenvio sem resultado mostra só a ressalva', async () => {
+    const t = await montar({ ativas: [veneno(1)] });
+    t.fichasApi.avancarRodada.mockReturnValueOnce(erro());
+    t.fichasApi.avancarRodada.mockReturnValue(of([]));
+    await t.tocar('Avançar rodada');
+    await t.tocar('Tentar de novo');
+    expect(document.body.textContent).toContain('o resultado dele não volta');
+    expect(document.body.textContent).not.toContain('Nenhuma condição saiu');
+  });
+
+  it('trocar de jogo fecha a rodada falhada', async () => {
+    const t = await montar({ ativas: [veneno(1)] });
+    t.fichasApi.avancarRodada.mockReturnValue(erro());
+    await t.tocar('Avançar rodada');
+    t.jogoId.set(11);
+    await t.assentar();
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
+  });
+
+  it('recusa antiga não vira "Não entrou" no dano novo, e a linha é relida', async () => {
+    const t = await montar({ ativas: [veneno(1)] });
+    t.fila.recusas.set([{ motivo: 'Item acabou.', parcial: false, acao: { id: 'x', tipo: 'ITEM' } }] as never);
+    t.fichasApi.avancarRodada.mockReturnValue(of([{ fichaId: 1, sairam: [], avisos: ['Envenenado: 1 de dano'] }]));
+    await t.tocar('Avançar rodada');
+    await t.tocar('Aplicar dano em Aria');
+    t.fichasApi.getFichaResumo.mockClear();
+    await t.tocar('Dano de 1');
+    expect(document.body.textContent).toContain('Dano aplicado.');
+    expect(document.body.textContent).not.toContain('Não entrou');
+    expect(t.fichasApi.getFichaResumo).toHaveBeenCalledWith(1);
+  });
+
+  it('aplicar condição relê as linhas de quem recebeu', async () => {
+    const t = await montar({ fichas: [ficha(1, 'Aria'), ficha(2, 'Bruno'), ficha(3, 'Cora')] });
+    await t.marcar('Selecionar todos');
+    await t.tocar('Aplicar condição');
+    await t.tocar(/^Caído/);
+    t.fichasApi.getFichaResumo.mockClear();
+    await t.tocar('Aplicar a 3');
+    expect(t.fichasApi.getFichaResumo.mock.calls.length).toBeGreaterThan(0);
+  });
+
   it('mostra nível, vida, essência e jogador de cada personagem', async () => {
     const t = await montar();
 

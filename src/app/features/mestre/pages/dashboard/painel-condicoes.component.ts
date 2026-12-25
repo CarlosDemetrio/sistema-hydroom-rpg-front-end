@@ -1,4 +1,7 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, computed, effect, inject,
+  signal, untracked,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
@@ -18,7 +21,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import {
-  FilaFicha, FilaSessaoService, novoId,
+  FilaFicha, FilaSessaoService, Recusa, novoId,
 } from '../../../jogador/pages/ficha-detail/components/ficha-sessao-tab/fila-sessao.service';
 import { PainelLeituraService } from './painel-leitura.service';
 
@@ -29,6 +32,13 @@ interface Rodada {
   repetida: boolean;
   motivo?: string;
   resultados: AvancoRodada[];
+}
+
+/** O dano confirmado aqui, com as recusas que a fila já guardava antes dele */
+interface Dano {
+  fila: FilaFicha;
+  valor: number;
+  antigas: Recusa[];
 }
 
 type Falha = { status?: number; error?: { message?: string } };
@@ -119,9 +129,10 @@ const danoDoAviso = (aviso: string) => Number(/(\d+) de dano$/.exec(aviso)?.[1] 
       </ng-template>
     </p-drawer>
 
-    <p-dialog [visible]="!!rodada()" (visibleChange)="$event || fecharRodada()" [modal]="true" [draggable]="false"
-      [resizable]="false" [position]="tela.celular() ? 'bottom' : 'center'" [closable]="rodada()?.passo !== 'enviando'"
-      [closeOnEscape]="rodada()?.passo !== 'enviando'" [style]="{ width: '28rem', maxWidth: '100vw' }">
+    <!-- Sem o X do PrimeNG: ele fecha por conta própria, e aqui fechar às vezes só volta ou pergunta -->
+    <p-dialog [visible]="!!rodada()" [modal]="true" [draggable]="false" [resizable]="false"
+      [position]="tela.celular() ? 'bottom' : 'center'" [closable]="false" [closeOnEscape]="false"
+      (keydown.escape)="tentarFechar()" [style]="{ width: '28rem', maxWidth: '100vw' }">
       <ng-template #header>
         <div class="flex align-items-center gap-1">
           <h2 class="text-2xl font-semibold m-0">
@@ -129,10 +140,18 @@ const danoDoAviso = (aviso: string) => Number(/(\d+) de dano$/.exec(aviso)?.[1] 
           </h2>
           <app-ajuda chave="painel.rodada" />
         </div>
+        @if (rodada()?.passo !== 'enviando') {
+          <p-button icon="pi pi-times" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Fechar"
+            styleClass="ml-auto" [style]="{ minWidth: '44px', minHeight: '44px' }" (onClick)="tentarFechar()" />
+        }
       </ng-template>
 
       @if (rodada(); as r) {
-        @if (ferido(); as f) {
+        @if (perguntando()) {
+          <p class="m-0" role="alert">
+            Falta aplicar o dano em {{ nomes(porAplicar()) }}. Se fechar, o aviso não volta.
+          </p>
+        } @else if (ferido(); as f) {
           <div class="flex flex-column gap-2">
             <label for="painel-dano" class="font-semibold">Quanto de dano</label>
             <p-inputnumber inputId="painel-dano" inputmode="numeric" [min]="1" [max]="100000" [useGrouping]="false"
@@ -156,10 +175,10 @@ const danoDoAviso = (aviso: string) => Number(/(\d+) de dano$/.exec(aviso)?.[1] 
           <p class="m-0">Tentar de novo não avança duas vezes. Se fechar, confira as condições antes de avançar de novo.</p>
         } @else {
           <div class="flex flex-column gap-3">
-            @if (!comAlgo().length) {
+            @if (!comAlgo().length && !r.repetida) {
               <p class="m-0">A rodada passou. Nenhuma condição saiu e não há dano a aplicar.</p>
             }
-            @if (r.repetida) {
+            @if (!comAlgo().length && r.repetida) {
               <p class="m-0 text-sm text-color-secondary">
                 Se o primeiro envio já tinha chegado, o resultado dele não volta: confira as condições de cada um.
               </p>
@@ -175,8 +194,8 @@ const danoDoAviso = (aviso: string) => Number(/(\d+) de dano$/.exec(aviso)?.[1] 
                     <span>Saiu: {{ item.sairam.join(', ') }}</span>
                   }
                   @if (item.total) {
-                    @if (aplicados()[item.fichaId]; as fila) {
-                      <span role="status">{{ situacaoDoDano(fila) }}</span>
+                    @if (aplicados()[item.fichaId]; as dano) {
+                      <span role="status">{{ situacaoDoDano(dano) }}</span>
                     } @else {
                       <p-button label="Aplicar dano" severity="danger" [outlined]="true" styleClass="align-self-start"
                         [style]="{ minHeight: '44px' }" [ariaLabel]="'Aplicar dano em ' + nome(item.fichaId)"
@@ -191,27 +210,32 @@ const danoDoAviso = (aviso: string) => Number(/(\d+) de dano$/.exec(aviso)?.[1] 
       }
 
       <ng-template #footer>
-        @if (ferido()) {
+        @if (perguntando()) {
+          <p-button label="Voltar" severity="secondary" [text]="true" (onClick)="perguntando.set(false)" />
+          <p-button label="Fechar mesmo assim" severity="danger" (onClick)="fecharRodada()" />
+        } @else if (ferido()) {
           <p-button label="Voltar" severity="secondary" [text]="true" (onClick)="ferido.set(null)" />
           <p-button [label]="'Dano de ' + (dano() ?? 0)" severity="danger"
             [disabled]="!dano() || !ferido()!.fila.estado() || ferido()!.fila.situacao() === 'recusada'"
             (onClick)="confirmarDano()" />
         } @else if (rodada()?.passo === 'falhou') {
-          <p-button label="Fechar" severity="secondary" [text]="true" (onClick)="fecharRodada()" />
+          <p-button label="Desistir" severity="secondary" [text]="true" (onClick)="fecharRodada()" />
           <p-button label="Tentar de novo" (onClick)="repetir()" />
         } @else if (rodada()?.passo === 'feito') {
-          <p-button label="Entendi" (onClick)="fecharRodada()" />
+          <p-button label="Entendi" (onClick)="tentarFechar()" />
         }
       </ng-template>
     </p-dialog>
   `,
 })
-export class PainelCondicoesComponent {
+export class PainelCondicoesComponent implements OnChanges {
   // Decorators: o Vitest compila em JIT e não liga input() pelo template
   @Input({ required: true }) jogoId!: number;
   @Input({ required: true }) fichas: Ficha[] = [];
   /** Algo mudou no servidor: o painel relê as condições */
   @Output() mudou = new EventEmitter<void>();
+  /** O dano desta ficha chegou ao servidor: o painel relê a linha */
+  @Output() danoGravado = new EventEmitter<number>();
   @Output() aplicou = new EventEmitter<{ entregues: number[]; recusados: number[] }>();
 
   private readonly leitura = inject(PainelLeituraService);
@@ -237,12 +261,38 @@ export class PainelCondicoesComponent {
   protected readonly rodada = signal<Rodada | null>(null);
   protected readonly ferido = signal<{ fichaId: number; fila: FilaFicha } | null>(null);
   protected readonly dano = signal<number | null>(null);
-  protected readonly aplicados = signal<Record<number, FilaFicha>>({});
+  protected readonly aplicados = signal<Record<number, Dano>>({});
+  protected readonly perguntando = signal(false);
+  private readonly avisados = new Set<Dano>();
+  /** Muda a cada troca de jogo: resposta do jogo anterior é descartada */
+  private epoca = 0;
 
   protected readonly comAlgo = computed(() =>
     (this.rodada()?.resultados ?? [])
       .filter((r) => r.avisos.length || r.sairam.length)
       .map((r) => ({ ...r, total: r.avisos.reduce((soma, a) => soma + danoDoAviso(a), 0) })));
+
+  protected readonly porAplicar = computed(() =>
+    this.comAlgo().filter((r) => r.total && !this.aplicados()[r.fichaId]).map((r) => r.fichaId));
+
+  constructor() {
+    effect(() => {
+      for (const [fichaId, dano] of Object.entries(this.aplicados())) {
+        if (dano.fila.pendentes() || this.avisados.has(dano)) continue;
+        this.avisados.add(dano);
+        untracked(() => this.danoGravado.emit(Number(fichaId)));
+      }
+    });
+  }
+
+  ngOnChanges(mudancas: SimpleChanges): void {
+    if (!mudancas['jogoId'] || mudancas['jogoId'].firstChange) return;
+    this.epoca++;
+    this.enviando.set(false);
+    this.alvos.set(null);
+    this.esquecerRodada();
+    this.aplicados.set({});
+  }
 
   abrirAplicar(fichaIds: number[]): void {
     if (this.enviando() || !fichaIds.length) return;
@@ -274,6 +324,7 @@ export class PainelCondicoesComponent {
     if (!fichaIds || !condicao || this.enviando()) return;
     this.enviando.set(true);
     this.erro.set('');
+    const epoca = this.epoca;
     this.api.aplicarCondicaoEmLote(this.jogoId, {
       fichaIds,
       condicaoId: condicao.id,
@@ -281,6 +332,7 @@ export class PainelCondicoesComponent {
       rodadas: this.duracao() === 'RODADAS' ? this.rodadas() : null,
     }).subscribe({
       next: (resultados) => {
+        if (epoca !== this.epoca) return;
         this.enviando.set(false);
         const fora = resultados.filter((r) => r.motivo);
         const entregues = resultados.filter((r) => !r.motivo).map((r) => r.fichaId);
@@ -295,6 +347,7 @@ export class PainelCondicoesComponent {
         this.alvos.set(null);
       },
       error: (e: Falha) => {
+        if (epoca !== this.epoca) return;
         this.enviando.set(false);
         // Sem resposta a condição pode ter entrado: repetir somaria o acúmulo
         this.erro.set(e.error?.message
@@ -323,23 +376,41 @@ export class PainelCondicoesComponent {
   private enviarRodada(rodada: Rodada): void {
     this.rodada.set(rodada);
     const { acaoId, fichaIds } = rodada;
+    const epoca = this.epoca;
     this.api.avancarRodada(this.jogoId, { acaoId, fichaIds }).subscribe({
       next: (resultados) => {
+        if (epoca !== this.epoca) return;
         this.rodada.set({ ...rodada, passo: 'feito', resultados });
         this.mudou.emit();
       },
-      error: (e: Falha) => this.rodada.set({
-        ...rodada, passo: 'falhou',
-        motivo: e.error?.message ?? 'Não deu para confirmar a rodada. Confira a conexão.',
-      }),
+      error: (e: Falha) => {
+        if (epoca !== this.epoca) return;
+        this.rodada.set({
+          ...rodada, passo: 'falhou',
+          motivo: e.error?.message ?? 'Não deu para confirmar a rodada. Confira a conexão.',
+        });
+      },
     });
   }
 
-  protected fecharRodada(): void {
+  /** X, Esc, "voltar" do celular e "Entendi": o aviso de dano não volta, então nada dele some sem querer */
+  protected tentarFechar(): void {
     if (this.rodada()?.passo === 'enviando') return;
+    if (this.perguntando()) this.perguntando.set(false);
+    else if (this.ferido()) this.ferido.set(null);
+    else if (this.porAplicar().length) this.perguntando.set(true);
+    else this.fecharRodada();
+  }
+
+  protected fecharRodada(): void {
+    this.esquecerRodada();
+    this.mudou.emit();
+  }
+
+  private esquecerRodada(): void {
+    this.perguntando.set(false);
     this.ferido.set(null);
     this.rodada.set(null);
-    this.mudou.emit();
   }
 
   /** O dano vai pela fila da Sessão: id próprio, guardado no aparelho e repetido sem contar duas vezes */
@@ -356,14 +427,16 @@ export class PainelCondicoesComponent {
     const ferido = this.ferido();
     const dano = this.dano();
     if (!ferido || !dano || !ferido.fila.estado()) return;
+    const antigas = ferido.fila.recusas();
     ferido.fila.aplicar({ vida: -dano });
-    this.aplicados.update((a) => ({ ...a, [ferido.fichaId]: ferido.fila }));
+    this.aplicados.update((a) => ({ ...a, [ferido.fichaId]: { fila: ferido.fila, valor: -dano, antigas } }));
     this.ferido.set(null);
   }
 
-  protected situacaoDoDano(fila: FilaFicha): string {
+  protected situacaoDoDano({ fila, valor, antigas }: Dano): string {
     if (fila.situacao() === 'recusada') return `Não salvou. ${fila.mensagem()} Abra a ficha.`;
-    const recusa = fila.recusas().at(-1);
+    const recusa = fila.recusas()
+      .find((r) => !antigas.includes(r) && r.acao.tipo === 'VIDA' && r.acao.valor === valor);
     if (recusa) return `Não entrou. ${recusa.motivo}`;
     if (!fila.pendentes()) return 'Dano aplicado.';
     return fila.situacao() === 'sem-conexao' ? 'Sem conexão: o dano ficou guardado neste aparelho.' : 'Salvando o dano…';
