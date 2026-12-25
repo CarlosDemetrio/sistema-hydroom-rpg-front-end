@@ -1352,6 +1352,17 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       expect(comp.filteredItems()).toEqual([]);
     });
 
+    it('jogo por nível: o resumo e a ajuda dizem que cada nível é pago', async () => {
+      const antes = await abrir();
+      expect(antes.comp.chaveDaFormula()).toBe('config.vantagem.formulaCusto');
+      TestBed.resetTestingModule();
+      localStorage.setItem('regras:10', JSON.stringify({ desligadas: [], afetaVida: true, porNivel: true }));
+      const { comp } = await abrir();
+      expect(comp.filteredItems()[0].resumo).toContain('custo por nível 2, 4, 6');
+      expect(comp.chaveDaFormula()).toBe('config.vantagem.formulaCusto.porNivel');
+      localStorage.clear();
+    });
+
     it('abre com as raças e classes marcadas e fora dos outros pré-requisitos', async () => {
       const { comp } = await abrir(exclusiva);
       expect(comp.quemRacas()).toEqual([3]);

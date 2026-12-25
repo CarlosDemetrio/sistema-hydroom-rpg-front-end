@@ -239,6 +239,11 @@ export const AJUDA = {
     texto: 'Calcula quantos pontos custa ter a vantagem naquele nível. "nivel_vantagem" é o nível dela.',
     exemplo: '"nivel_vantagem * 2" custa 4 no nível 2.',
   },
+  'config.vantagem.formulaCusto.porNivel': {
+    titulo: 'Fórmula de custo',
+    texto: 'Calcula quanto custa cada nível: o jogador paga um de cada vez, e eles somam. "nivel_vantagem" é o nível que está sendo pago.',
+    exemplo: '"nivel_vantagem * 2" custa 2, depois 4: 6 no total até o nível 2.',
+  },
   'config.vantagem.custoBase': {
     titulo: 'Custo base',
     texto: 'Um número fixo que a fórmula de custo pode usar como "custo_base".',

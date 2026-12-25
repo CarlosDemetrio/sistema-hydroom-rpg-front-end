@@ -335,7 +335,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 
               @if (tipo() === 'VANTAGEM') {
                 <div class="col-12 p-0 mb-2 relative">
-                  <app-ajuda class="absolute top-0 right-0 z-1" chave="config.vantagem.formulaCusto" />
+                  <app-ajuda class="absolute top-0 right-0 z-1" [chave]="chaveDaFormula()" />
                   <app-formula-editor
                     label="Fórmula de custo *"
                     [formula]="formulaCusto()"
@@ -345,7 +345,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
                     [tabelaNiveis]="tabelaCusto()"
                     [arredondarParaCima]="true"
                     placeholder="Ex: nivel_vantagem * 2"
-                    fraseResultado="o custo é"
+                    [fraseResultado]="porNivel() ? 'o nível custa' : 'o custo é'"
                     textoVazio="Sem fórmula não dá para salvar: ela diz quantos pontos a vantagem custa."
                   />
                 </div>
@@ -748,7 +748,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       return partes.join(' · ');
     }
     const custo = this.custoPorNivel(v.formulaCusto, Math.min(v.nivelMaximo, 3));
-    if (custo) partes.push(`custo ${custo}${v.nivelMaximo > 3 ? '…' : ''}`);
+    if (custo) partes.push(`${this.porNivel() ? 'custo por nível' : 'custo'} ${custo}${v.nivelMaximo > 3 ? '…' : ''}`);
     return partes.join(' · ');
   }
 
@@ -761,6 +761,12 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     );
     return custos.every((c) => c.ok) ? custos.map((c) => c.resultado).join(', ') : formula;
   }
+
+  protected porNivel = computed(() => this.partes.modoCusto(this.currentGameId()) === 'POR_NIVEL');
+
+  protected chaveDaFormula = computed(() =>
+    this.porNivel() ? ('config.vantagem.formulaCusto.porNivel' as const) : ('config.vantagem.formulaCusto' as const),
+  );
 
   protected chaveDoTipo = computed(() =>
     this.tipo() === 'TITULO'
