@@ -6,6 +6,7 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
   OnInit,
   signal,
   untracked,
@@ -52,7 +53,8 @@ import {
 import { Aparencia, CampoAparencia } from '@core/models/aparencia.model';
 import { CreateFichaDto, UpdateFichaDto } from '@core/models/dtos/ficha.dto';
 import { ItemDoKit, KitInicial, SalvarKitDto } from '@core/models/kit-inicial.model';
-import { dtoDoKit, kitComMudanca, textoDoQueFalta, textoDoQueSaiu } from './kit-inicial';
+import { dtoDoKit, kitComMudanca, saidaNaTroca, textoDoQueFalta, textoDoQueSaiu } from './kit-inicial';
+import { ConfigApiService } from '@core/services/api/config-api.service';
 import {
   EscolhaNoKit,
   StepEquipamentosComponent,
@@ -364,7 +366,7 @@ const TOQUE_DUPLO_MS = 400;
               style="min-height: 44px"
               (click)="menu.toggle($event)"
             >
-              <span pButtonLabel>Passo {{ posicao() }} de {{ passos().length }}: {{ nomeDoPasso() }}</span>
+              <span pButtonLabel>Passo {{ posicao() }}{{ totalConhecido() ? ' de ' + passos().length : '' }}: {{ nomeDoPasso() }}</span>
               <i pButtonIcon class="pi pi-chevron-down" aria-hidden="true"></i>
             </button>
             <p-progressbar
@@ -414,6 +416,11 @@ const TOQUE_DUPLO_MS = 400;
                 {{ avisoDoKit() }}
               </p-message>
             }
+            @if (chave() === 'quem' && textoDaSaida(); as sai) {
+              <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="w-full mb-3" role="status">
+                {{ sai }}
+              </p-message>
+            }
 
             <div data-passo [attr.inert]="ocupado() ? '' : null">
             @if (chave() === 'quem') {
@@ -435,7 +442,7 @@ const TOQUE_DUPLO_MS = 400;
                 [mostrarErrosAparencia]="mostrarErrosAparencia()"
                 [errosAparencia]="errosAparencia()"
                 [voltarAparencia]="voltarAparencia()"
-                (formChanged)="formPasso1.set($event)"
+                (formChanged)="aoMudarPasso1($event)"
                 (recarregar)="recarregarRegras()"
               />
             }
@@ -707,6 +714,22 @@ const TOQUE_DUPLO_MS = 400;
       </ng-template>
     </p-dialog>
 
+    <p-dialog
+      header="Trocar mesmo assim?"
+      [visible]="!!trocaComPerda()"
+      (visibleChange)="responderTroca(false)"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      [style]="{ width: '28rem' }"
+    >
+      <p class="m-0">{{ textoDaSaida() }} Você tinha escolhido ou equipado isso.</p>
+      <ng-template #footer>
+        <p-button label="Trocar" severity="danger" [outlined]="true" [style]="{ minHeight: '44px' }" (onClick)="responderTroca(true)" />
+        <p-button label="Manter como estava" severity="secondary" [outlined]="true" [style]="{ minHeight: '44px' }" (onClick)="responderTroca(false)" />
+      </ng-template>
+    </p-dialog>
+
     <ng-template #esqueleto>
       <div class="flex flex-column gap-3" aria-busy="true" aria-label="Carregando">
         @for (linha of [1, 2, 3]; track linha) {
@@ -759,7 +782,17 @@ export class FichaWizardComponent implements OnInit {
     const kit = this.kit();
     return kit && kitComMudanca(kit, this.desejadoNoKit());
   });
-  private readonly temKit = computed(() => this.status() === 'RASCUNHO' && !!this.kit()?.temKit);
+  /** No passo 1, o que a raça e a classe marcadas vão dar; null enquanto vale o kit do servidor */
+  private readonly previsto = signal<boolean | null>(null);
+  private readonly temKit = computed(() =>
+    this.status() === 'RASCUNHO' &&
+    !!(this.passo() === 1 && this.previsto() !== null ? this.previsto() : this.kit()?.temKit));
+  /** Sem raça e classe ainda não se sabe se haverá o passo Equipamentos */
+  readonly totalConhecido = computed(
+    () => this.status() !== 'RASCUNHO' || this.kit() !== null || this.previsto() !== null);
+  private readonly injector = inject(Injector);
+  /** O formulário de antes da troca que tiraria algo escolhido */
+  readonly trocaComPerda = signal<FormPasso1 | null>(null);
   private readonly chaves = computed(() => (this.temKit() ? COM_KIT_PASSOS : SEM_KIT_PASSOS));
   readonly chave = computed<ChavePasso>(() => this.chaves()[this.passo() - 1] ?? 'revisao');
   private readonly pedidosDoKit = signal(0);
@@ -1590,6 +1623,11 @@ export class FichaWizardComponent implements OnInit {
       this.concluir();
       return;
     }
+    // Falta algo obrigatório da aparência: grava o que há e leva até o campo, sem avançar
+    if (this.chave() === 'quem' && this.pendenciasAparencia().length) {
+      this.salvarEntao(() => this.irParaAparencia());
+      return;
+    }
     this.irPara(this.vizinho(1));
   }
 
@@ -2006,9 +2044,11 @@ export class FichaWizardComponent implements OnInit {
   /** Kit novo do servidor: avisa o que saiu e mantém a pessoa no mesmo passo */
   private receberKit(kit: KitInicial): void {
     const atual = this.chave();
-    const antes = this.temKit();
+    // O kit do servidor, sem a previsão: é por ele que o "mais alto alcançado" foi contado
+    const antes = this.status() === 'RASCUNHO' && !!this.kit()?.temKit;
     const saiu = textoDoQueSaiu(this.kit(), kit);
     this.kit.set(kit);
+    this.previsto.set(null);
     if (saiu) {
       this.avisoDoKit.set(saiu);
       this.avisoVisto = false;
@@ -2378,6 +2418,61 @@ export class FichaWizardComponent implements OnInit {
             repetir: () => this.concluir(),
           });
         },
+      });
+  }
+
+  private saida(f: { racaId: number | null; classeId: number | null }) {
+    const [raca, classe] = this.perfilSalvo.split('/');
+    return saidaNaTroca(this.kitNaTela(), {
+      RACA: !!this.perfilSalvo && raca !== String(f.racaId),
+      CLASSE: !!this.perfilSalvo && classe !== String(f.classeId),
+    });
+  }
+
+  readonly textoDaSaida = computed(() => (this.status() === 'RASCUNHO' ? this.saida(this.formPasso1()).texto : ''));
+
+  aoMudarPasso1(novo: FormPasso1): void {
+    const antes = this.formPasso1();
+    const mudou = antes.racaId !== novo.racaId || antes.classeId !== novo.classeId;
+    this.formPasso1.set(novo);
+    if (!mudou || this.status() !== 'RASCUNHO') return;
+    const perde = this.saida(novo);
+    if (perde.perdeEscolha && perde.texto !== this.saida(antes).texto) {
+      this.trocaComPerda.update((guardado) => guardado ?? antes);
+    } else if (perde.texto && perde.texto !== this.saida(antes).texto) {
+      // O aviso fixo fica no alto do passo, fora da tela de quem está no campo Classe
+      this.toastService.warning(perde.texto, 'Na troca');
+    }
+    this.preverKit(novo);
+  }
+
+  responderTroca(trocar: boolean): void {
+    const antes = this.trocaComPerda();
+    if (!antes) return;
+    this.trocaComPerda.set(null);
+    if (trocar) return;
+    this.formPasso1.set({ ...antes });
+    this.preverKit(antes);
+  }
+
+  /** Só para o contador: com falha na consulta vale o que o servidor disser ao gravar */
+  private preverKit({ racaId, classeId }: FormPasso1): void {
+    this.previsto.set(null);
+    if (racaId === null || classeId === null || this.perfilSalvo === `${racaId}/${classeId}`) return;
+    const api = this.injector.get(ConfigApiService);
+    forkJoin([
+      api.listEquipamentosIniciais('raca', racaId),
+      api.listEquipamentosIniciais('classe', classeId),
+      api.getDinheiroInicial('raca', racaId),
+      api.getDinheiroInicial('classe', classeId),
+    ])
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (listas) => {
+          const f = this.formPasso1();
+          if (f.racaId === racaId && f.classeId === classeId) this.previsto.set(listas.some((l) => l.length > 0));
+        },
+        error: () => undefined,
       });
   }
 

@@ -2,12 +2,14 @@ import { ChangeDetectorRef } from '@angular/core';
 import { Component, Input, signal, ɵSIGNAL as SIGNAL } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { render, screen } from '@testing-library/angular';
+import { fireEvent, render, screen } from '@testing-library/angular';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 
 import { FichaResumoTabComponent } from './ficha-resumo-tab.component';
 import { AjudaComponent } from '@shared/ajuda';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 import { FichaAjustesComponent } from '../ficha-ajustes/ficha-ajustes.component';
 import { FichaTitulosComponent } from '../ficha-titulos/ficha-titulos.component';
 import { FichaHistoricoXpComponent } from '../ficha-historico-xp/ficha-historico-xp.component';
@@ -16,6 +18,9 @@ import { ConfigLoaderService } from '@core/services/business/config-loader.servi
 import { ConfigStore } from '@core/stores/config.store';
 import { Ficha, FichaResumo } from '@core/models/ficha.model';
 import { NivelConfig } from '@core/models/config.models';
+
+Input({ isSignal: true, alias: 'conta' } as Input)(GavetaDaContaComponent.prototype, 'conta');
+for (const nome of ['parcelas', 'total']) Input({ isSignal: true, alias: nome } as Input)(ParcelasComponent.prototype, nome);
 
 @Component({ selector: 'app-ajuda', template: '<span [attr.data-ajuda]="chave">{{ valores?.[\'atributoVida\'] }}</span>' })
 class AjudaStub {
@@ -165,7 +170,7 @@ describe('FichaResumoTabComponent', () => {
 
   it('mostra identificação, ameaça e bônus, sem repetir os atributos', async () => {
     const { texto, container } = await montar();
-    expect(texto()).toContain('Humano · Guerreiro · Bom · Presença Boa');
+    expect(texto()).toContain('Humano · Guerreiro · Índole Bom · Presença Boa');
     expect(texto()).toMatch(/Ameaça.*2/);
     expect(texto()).toContain('+6');
     expect(texto()).toContain('−1');
@@ -241,5 +246,32 @@ describe('FichaResumoTabComponent', () => {
     await montar();
     expect(screen.getByText('−1').style.color).toBe('var(--app-perda)');
     expect(screen.getByText('+6').style.color).toBe('');
+  });
+});
+
+describe('de onde vêm os bônus e a vida (FE-111)', () => {
+  const origens = {
+    atributos: [],
+    bonus: [{ id: 1, configId: 1, nome: 'B.B.A', total: 6, origens: [
+      { origem: 'FORMULA' as const, nome: 'Fórmula', valor: 5, insolitus: false, formula: '(FOR + AGI) / 2', atributos: { FOR: 6, AGI: 4 } },
+      { origem: 'ITEM' as const, nome: 'Anel', valor: 1, insolitus: false, formula: null, atributos: null },
+    ] }],
+  };
+
+  it('o bônus com conta é um botão que abre a fórmula com os valores, o item e o total', async () => {
+    const r = await montar({ resumo: resumo({ origens }) });
+
+    fireEvent.click(screen.getByRole('button', { name: /^B\.B\.A: \+6\. Ver de onde vem/ }));
+    r.fixture.detectChanges();
+
+    expect(document.body.textContent).toContain('(FOR + AGI) / 2 = (6 + 4) / 2');
+    expect(document.body.textContent).toContain('Equipamento: Anel');
+    expect(screen.queryByRole('button', { name: /^Defesa/ })).toBeNull();
+  });
+
+  it('índole tem rótulo na linha de identificação', async () => {
+    await montar();
+
+    expect(document.body.textContent).toContain('Índole Bom · Presença Boa');
   });
 });

@@ -173,7 +173,7 @@ const SECOES_DO_DIARIO = [
       </div>
       <app-ficha-header
         [ficha]="ficha()!"
-        [resumo]="resumo()!"
+        [resumo]="resumoDoCabecalho()!"
         [mostrarVida]="abaAtiva() !== 'sessao' && !somenteResumo()"
         [podeEditar]="podeEditar()"
         [podeDeletar]="podeDeletar()"
@@ -701,6 +701,21 @@ export class FichaDetailComponent implements OnInit {
   // Dados
   protected ficha = signal<Ficha | null>(null);
   protected resumo = signal<FichaResumo | null>(null);
+  /** Com toque ainda por enviar, ou sem rede, o topo mostra a mesma vida da aba Sessão */
+  protected readonly resumoDoCabecalho = computed<FichaResumo | null>(() => {
+    const resumo = this.resumo();
+    const fila = this.filaDaFicha();
+    const estado = fila?.estado();
+    if (!resumo || !estado || (!fila!.pendentes() && fila!.situacao() === 'parada')) return resumo;
+    return {
+      ...resumo,
+      vidaAtual: estado.vidaAtual,
+      vidaTotal: estado.vidaTotal,
+      essenciaAtual: resumo.essenciaTotal === null ? null : estado.essenciaAtual,
+      essenciaTotal: resumo.essenciaTotal === null ? null : estado.essenciaTotal,
+    };
+  });
+  private readonly filaDaFicha = signal<FilaFicha | null>(null);
   protected atributos = signal<FichaAtributoResponse[]>([]);
   protected aptidoes = signal<FichaAptidaoResponse[]>([]);
 
@@ -799,7 +814,8 @@ export class FichaDetailComponent implements OnInit {
       { quantos: r?.pontosAtributoDisponiveis ?? 0, de: 'atributo' },
       { quantos: r?.pontosAptidaoDisponiveis ?? 0, de: 'aptidão' },
       { quantos: r?.pontosVantagemDisponiveis ?? 0, de: 'vantagem' },
-    ].filter((p) => p.quantos !== 0);
+    // NPC não tem teto: o saldo de atributo não diz nada, e o de aptidão negativo também não
+    ].filter((p) => p.quantos !== 0 && !(this.ficha()?.isNpc && (p.de === 'atributo' || (p.de === 'aptidão' && p.quantos < 0))));
   });
   protected mostrarAvisoDePontos = computed(
     () => this.pontos().length > 0 && this.podeEditar() && this.ficha()?.status === 'ATIVA',
@@ -1082,6 +1098,7 @@ export class FichaDetailComponent implements OnInit {
   }
 
   private carregarFicha(id: number, abaPedida: string | null): void {
+    this.filaDaFicha.set(this.filas.abrir(id));
     this.loading.set(true);
     this.erro.set(null);
     this.aparencia.set(null);

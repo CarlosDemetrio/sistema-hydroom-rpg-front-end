@@ -872,4 +872,11 @@ describe('FichaSessaoTabComponent', () => {
       expect(t.texto()).not.toContain('penalidade');
     });
   });
+
+  it('membro em 0 / 0 com vida diz ali que a parte arredonda para zero (FE-111)', async () => {
+    const braco = { membroCorpoConfigId: 2, nome: 'Braço direito', vida: 0, danoRecebido: 0, vidaRestante: 0 };
+    const t = await montar({ inicial: estado({ vidaAtual: 8, vidaTotal: 8, membros: [braco] }) });
+
+    expect(t.texto()).toContain('Braço direito: cada membro aguenta uma parte da vida máxima (8), arredondada para baixo.');
+  });
 });

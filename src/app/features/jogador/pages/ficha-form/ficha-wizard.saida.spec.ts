@@ -18,6 +18,7 @@ import { vi } from 'vitest';
 
 import { EstrategiaDeRota } from '@shared/voltar-fecha/estrategia-de-rota';
 import { VoltarFechaMenu } from '@shared/voltar-fecha/voltar-fecha';
+import { normalizarAparencia } from '@core/calculo/aparencia';
 import { FichaWizardComponent } from './ficha-wizard.component';
 import { SEM_KIT } from './kit-inicial.testing';
 import { sairDaCriacaoGuard } from './sair-da-criacao.guard';
@@ -186,6 +187,7 @@ describe('Saída da criação (Router e interceptor de verdade)', () => {
     c.formPasso1.set({
       nome: 'Aria', racaId: 1, classeId: 1, generoId: 1, indoleId: 1, presencaId: 1,
       isNpc: false, descricao: null,
+      aparencia: normalizarAparencia({ altura: 170, idade: 20, olhos: 'verdes', cabelo: 'preto' }),
     });
     c.avancar();
     http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/fichas')).flush(ficha);

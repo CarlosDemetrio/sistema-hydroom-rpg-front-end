@@ -178,3 +178,11 @@ describe('título junto do nome', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent!.trim()).toBe('Aldric');
   });
 });
+
+describe('índole e presença com rótulo (FE-111)', () => {
+  it('"Bom, Bom" vira "Índole Bom, Presença Bom"', async () => {
+    await renderComponent({ ficha: { ...fichaMock, indoleNome: 'Bom', presencaNome: 'Bom' } });
+
+    expect(document.body.textContent).toContain('Índole Bom, Presença Bom, nível');
+  });
+});

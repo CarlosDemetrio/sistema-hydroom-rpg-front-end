@@ -133,6 +133,7 @@ export interface FichaResumo {
     atributos: OrigensDeUmNumero[];
     aptidoes?: OrigensDeUmNumero[];
     bonus?: OrigensDeUmNumero[];
+    vida?: OrigensDeUmNumero;
   } | null;
 }
 

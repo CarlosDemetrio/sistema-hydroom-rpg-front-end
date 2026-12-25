@@ -123,6 +123,11 @@ interface ItemOption {
                   <span class="font-semibold min-w-0" style="overflow-wrap: anywhere">{{ equip.itemConfigNome }}</span>
                   <span class="text-sm text-color-secondary">× {{ equip.quantidade }}</span>
                   <p-tag [value]="equip.itemRaridade" severity="secondary" />
+                  @if (nivelExigido().get(equip.itemConfigId); as nivel) {
+                    <p-message severity="warn" variant="simple" size="small" class="w-full">
+                      Exige nível {{ nivel }}: quem começa no nível 1 não consegue usar
+                    </p-message>
+                  }
                 </div>
                 <p-button
                   icon="pi pi-trash"
@@ -202,7 +207,7 @@ interface ItemOption {
             <div class="flex flex-column gap-2">
               @for (equip of grupo.itens; track equip.id) {
                 <div class="flex justify-content-between align-items-center p-2 surface-200 border-round">
-                  <div class="flex align-items-center gap-2 min-w-0">
+                  <div class="flex flex-wrap align-items-center gap-2 min-w-0">
                     <div
                       class="border-round flex-shrink-0"
                       [style.background-color]="equip.itemRaridadeCor"
@@ -210,6 +215,11 @@ interface ItemOption {
                     ></div>
                     <span class="font-semibold text-sm min-w-0" style="overflow-wrap: anywhere">{{ equip.itemConfigNome }}</span>
                     <span class="text-xs text-color-secondary">× {{ equip.quantidade }}</span>
+                    @if (nivelExigido().get(equip.itemConfigId); as nivel) {
+                      <p-message severity="warn" variant="simple" size="small" class="w-full">
+                        Exige nível {{ nivel }}: quem começa no nível 1 não consegue usar
+                      </p-message>
+                    }
                   </div>
                   <p-button
                     icon="pi pi-times"
@@ -422,6 +432,11 @@ export class ClasseEquipInicialComponent {
 
   protected readonly gruposNumeros = computed(() =>
     this.grupos().map((g) => g.numero)
+  );
+
+  /** Só os itens que um personagem de nível 1 não usa */
+  protected readonly nivelExigido = computed(
+    () => new Map(this.itensCatalogo().filter((i) => i.nivelMinimo > 1).map((i) => [i.id, i.nivelMinimo])),
   );
 
   protected readonly itensOptions = computed((): ItemOption[] =>
