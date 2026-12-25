@@ -51,6 +51,7 @@ import {
   CategoriaItem,
   TagSeverity,
 } from '@core/models/tipo-item-config.model';
+import { MoedaConfig } from '@core/models/moeda-config.model';
 import { AtributoConfig } from '@core/models/atributo-config.model';
 import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { BonusConfig } from '@core/models/config.models';
@@ -275,7 +276,7 @@ interface SelectOption {
                 <td class="text-sm" data-label="Peso">{{ item.peso }} kg</td>
               }
               <td class="text-sm text-color-secondary" data-label="Valor">
-                {{ item.valor !== null && item.valor !== undefined ? (item.valor + ' po') : '—' }}
+                {{ item.valor !== null && item.valor !== undefined ? (nomeMoeda() ? item.valor + ' ' + nomeMoeda() : item.valor) : '—' }}
               </td>
               <td class="text-sm" data-label="Nível mín.">{{ item.nivelMinimo }}</td>
               <td>
@@ -508,7 +509,7 @@ interface SelectOption {
                   }
                   <div class="col-12 md:col-6">
                     <div class="flex flex-column gap-2">
-                      <label for="item-valor" class="font-semibold">Valor (po)</label>
+                      <label for="item-valor" class="font-semibold">{{ nomeMoeda() ? 'Valor (' + nomeMoeda() + ')' : 'Valor' }}</label>
                       <p-input-number
                         [fluid]="true"
                         inputId="item-valor"
@@ -939,6 +940,9 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected readonly atributos = signal<AtributoConfig[]>([]);
   protected readonly aptidoes = signal<AptidaoConfig[]>([]);
   protected readonly bonusConfigs = signal<BonusConfig[]>([]);
+  private readonly moedas = signal<MoedaConfig[]>([]);
+  /** Vazio quando o jogo não diz em que moeda está o preço */
+  protected readonly nomeMoeda = computed(() => this.moedas().find((m) => m.precoCatalogo)?.nome ?? '');
 
   /** Só depois da resposta dá para afirmar que um cadastro está vazio */
   private readonly apoioCarregado = signal(false);
@@ -1145,6 +1149,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
       atributos: this.configApi.listAtributos(jogoId),
       aptidoes: this.configApi.listAptidoes(jogoId),
       bonus: this.configApi.listBonus(jogoId),
+      moedas: this.configApi.listMoedas(jogoId),
     }).pipe(
       tap((r) => {
         this.raridades.set(r.raridades);
@@ -1152,6 +1157,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
         this.atributos.set(r.atributos);
         this.aptidoes.set(r.aptidoes);
         this.bonusConfigs.set(r.bonus);
+        this.moedas.set(r.moedas);
         this.apoioCarregado.set(true);
       }),
     );
@@ -1166,6 +1172,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.atributos.set([]);
     this.aptidoes.set([]);
     this.bonusConfigs.set([]);
+    this.moedas.set([]);
     this.efeitos.set([]);
     this.requisitos.set([]);
     this.limparFiltros();

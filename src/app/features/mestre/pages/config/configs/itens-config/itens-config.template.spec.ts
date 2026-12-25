@@ -43,6 +43,7 @@ async function abrir(
   raridades: unknown[] = [],
   celular = false,
   temJogo = true,
+  moedas: unknown[] = [],
 ) {
   const vazio = vi.fn().mockReturnValue(of([]));
   const updateItem = vi.fn().mockReturnValue(of({}));
@@ -72,6 +73,7 @@ async function abrir(
           listAtributos: vazio,
           listAptidoes: vazio,
           listBonus: vazio,
+          listMoedas: vi.fn().mockReturnValue(of(moedas)),
         },
       },
       { provide: ToastService, useValue: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } },
@@ -105,6 +107,22 @@ describe('ItensConfigComponent — tela', () => {
   beforeAll(prepararAjuda);
   afterEach(() => vi.restoreAllMocks());
   afterAll(() => vi.unstubAllGlobals());
+
+  it.each([
+    [[{ id: 1, nome: 'Prata', precoCatalogo: false }, { id: 2, nome: 'Ouro', precoCatalogo: true }], '50 Ouro', 'Valor (Ouro)'],
+    [[], '50', 'Valor'],
+  ])('o preço leva o nome da moeda do catálogo (%#)', async (moedas, preco, rotulo) => {
+    const { comp, atualizar } = await abrir(
+      vi.fn().mockReturnValue(of([{ ...item, raridadeNome: 'Comum', raridadeCor: '#999999', categoria: 'ARMA' }])),
+      [], false, true, moedas,
+    );
+    await atualizar();
+    expect(document.querySelector('td[data-label="Valor"]')?.textContent?.trim()).toBe(preco);
+
+    comp.openDialog();
+    await atualizar();
+    expect(document.querySelector('label[for="item-valor"]')?.textContent?.trim()).toBe(rotulo);
+  });
 
   it('o "?" da tela abre o texto pelo toque', async () => {
     const { atualizar } = await abrir();

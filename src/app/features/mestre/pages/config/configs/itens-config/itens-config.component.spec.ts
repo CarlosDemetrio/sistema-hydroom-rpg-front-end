@@ -110,6 +110,7 @@ function criarConfigApiMock() {
     listTiposItem:       vi.fn().mockReturnValue(of([tipoMock])),
     listAtributos:       vi.fn().mockReturnValue(of([])),
     listAptidoes:        vi.fn().mockReturnValue(of([])),
+    listMoedas: vi.fn().mockReturnValue(of([])),
     listBonus:           vi.fn().mockReturnValue(of([])),
     addItemEfeito:       vi.fn().mockReturnValue(of(efeitoMock)),
     removeItemEfeito:    vi.fn().mockReturnValue(of(void 0)),
