@@ -109,9 +109,9 @@ describe('BonusDaFichaComponent', () => {
     tocar('Aptidões (2)');
     tocar(/^Atletismo/);
     expect(abrir.mock.calls).toEqual([
-      [{ nome: 'Bloqueio', total: 5, origens: [origem] }],
-      [{ nome: 'Reflexo', total: -2, origens: [] }],
-      [{ nome: 'Atletismo', total: 3, origens: [origem] }],
+      [{ tipo: 'BONUS', nome: 'Bloqueio', total: 5, origens: [origem] }],
+      [{ tipo: 'BONUS', nome: 'Reflexo', total: -2, origens: [] }],
+      [{ tipo: 'APTIDAO', nome: 'Atletismo', total: 3, origens: [origem] }],
     ]);
   });
 
@@ -148,6 +148,16 @@ describe('BonusDaFichaComponent', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(3 + 1);
     fireEvent.input(busca, { target: { value: 'x' } });
     expect(screen.getByText('Nenhuma vantagem com “x”')).toBeTruthy();
+  });
+
+  it('lista que cai para 8 perde o campo e a busca junto', async () => {
+    const { tela } = await montar({ vantagens: lidas(muitas.slice(0, 9)) });
+    tocar('Vantagens (9)');
+    fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar vantagem' }), { target: { value: 'Vantagem 9' } });
+    expect(screen.getAllByRole('listitem')).toHaveLength(3 + 1);
+    await tela.rerender({ inputs: { vantagens: lidas(muitas.slice(0, 8)) }, partialUpdate: true });
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(3 + 8);
   });
 
   it('Insólitus em texto; a descrição abre inteira e leitura nova não fecha', async () => {

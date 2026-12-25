@@ -78,7 +78,8 @@ export class VantagensDaFichaComponent {
   protected readonly abertas = signal<ReadonlySet<number>>(new Set());
 
   protected readonly itens = computed(() => {
-    const termo = semAcento(this.busca());
+    // Com 8 ou menos o campo some: o que ficou digitado não pode continuar filtrando
+    const termo = this.lista().length > A_VISTA ? semAcento(this.busca()) : '';
     if (termo) return this.lista().filter((v) => semAcento(v.nome).includes(termo));
     return this.todas() ? this.lista() : this.lista().slice(0, A_VISTA);
   });
