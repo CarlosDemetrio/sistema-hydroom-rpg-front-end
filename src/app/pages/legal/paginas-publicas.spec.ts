@@ -40,6 +40,23 @@ describe('Páginas públicas (FE-86)', () => {
     expect(CONTATO).toBe('[contato a definir]');
   });
 
+  it('a privacidade fala das cópias de segurança', () => {
+    const tela = texto(desenhar(PrivacidadeComponent));
+
+    expect(tela).toContain('cópia de segurança diária, guardada na Cloudflare (R2)');
+    expect(tela).toContain('As cópias antigas não são apagadas automaticamente');
+    expect(tela).toContain('Dados apagados podem continuar nas cópias de segurança antigas');
+  });
+
+  it('sem JavaScript, o index diz o que é o app e leva às duas páginas', () => {
+    const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8');
+    const semScript = new DOMParser()
+      .parseFromString(html.match(/<noscript>([\s\S]*?)<\/noscript>/)?.[1] ?? '', 'text/html').body;
+
+    expect(texto(semScript)).toContain('fichas de RPG de mesa');
+    expect(destinos(semScript)).toEqual(['/privacidade', '/termos']);
+  });
+
   it('a tela de entrada diz o que é o app e leva às duas páginas', () => {
     TestBed.overrideComponent(LoginComponent, {
       set: {
@@ -61,6 +78,16 @@ describe('Páginas públicas (FE-86)', () => {
     const tela = desenhar(LoginComponent);
 
     expect(texto(tela)).toContain('Fichas de RPG de mesa');
+    expect(texto(tela)).not.toContain('Gerencie suas fichas');
+    // A apresentação vem depois do cartão de entrar, e vale também no celular
+    const apresentacao = tela.querySelector('p-card ~ section')!;
+    expect([...apresentacao.querySelectorAll('h3')].map((h) => h.textContent!.trim())).toEqual([
+      'O Mestre define as regras',
+      'A ficha faz as contas',
+      'Mesa em tempo real',
+      'No celular',
+    ]);
+    expect(apresentacao.closest('.hidden')).toBeNull();
     expect(destinos(tela)).toEqual(expect.arrayContaining(['/termos', '/privacidade']));
   });
 });

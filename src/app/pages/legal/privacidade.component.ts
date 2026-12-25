@@ -65,6 +65,10 @@ import { CONTATO } from './contato';
           guardadas na Cloudflare. A entrada é feita pelo Google, e a foto do perfil é carregada direto do
           Google.
         </p>
+        <p class="mt-2">
+          O banco de dados que está no ar tem uma cópia de segurança diária, guardada na Cloudflare
+          (R2). As cópias antigas não são apagadas automaticamente.
+        </p>
 
         <h2 class="text-xl font-semibold mt-4 mb-2">Como pedir a exclusão</h2>
         <p>
@@ -74,6 +78,7 @@ import { CONTATO } from './contato';
           Apagar algo dentro do app pode apenas esconder o registro, que continua no banco de dados. Se
           você quer a remoção completa, diga isso no pedido.
         </p>
+        <p class="mt-2">Dados apagados podem continuar nas cópias de segurança antigas.</p>
         <nav class="flex flex-wrap column-gap-4 mt-5" aria-label="Outras páginas">
           <a class="text-primary py-3" routerLink="/">Início</a>
           <a class="text-primary py-3" routerLink="/termos">Termos de uso</a>
