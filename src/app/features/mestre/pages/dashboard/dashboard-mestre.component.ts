@@ -156,7 +156,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
 
     .colunas {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 44rem), 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 37rem), 1fr));
       column-gap: 14px;
       align-items: start;
     }
@@ -216,9 +216,14 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
       }
     }
 
+    /* Lista estreita (duas ao lado dos pedidos): sobra barra */
     @container lista (max-width: 700px) {
       .identidade {
-        width: 11rem;
+        width: 10rem;
+      }
+
+      .rotulo {
+        min-width: 7.5rem;
       }
     }
 

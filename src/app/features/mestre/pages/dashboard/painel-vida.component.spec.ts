@@ -154,4 +154,39 @@ describe('PainelVidaComponent', () => {
     expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull();
     TestBed.inject(MessageService).clear();
   });
+
+  it('um aviso por tipo: o segundo dano substitui o primeiro, e desfeito o último o aviso oferece o anterior', async () => {
+    const t = await montar();
+    const golpe = async (valor: string, botao: string) => {
+      t.tela.fixture.componentInstance.abrir({ id: 1, nome: 'Aria' });
+      t.tela.fixture.detectChanges();
+      await t.assentar();
+      await t.digitar(valor);
+      await t.tocar(botao);
+    };
+    await t.digitar('2');
+    await t.tocar('Dano');
+    await golpe('3', 'Dano');
+
+    expect(screen.getAllByRole('button', { name: 'Desfazer' })).toHaveLength(1);
+    expect(texto()).toContain('3 de dano em Aria');
+    expect(texto()).not.toContain('2 de dano em Aria');
+
+    await golpe('4', 'Cura');
+    expect(screen.getAllByRole('button', { name: 'Desfazer' })).toHaveLength(2);
+
+    const [primeiro, segundo] = t.enviadas();
+    const desfazerDano = async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: 'Desfazer' })[1]);
+      await t.assentar();
+    };
+    // o aviso tocado por último vai para o fim: a cura está embaixo do dano
+    fireEvent.click(screen.getAllByRole('button', { name: 'Desfazer' })[0]);
+    await t.assentar();
+    expect(t.enviadas().at(-1)).toEqual(expect.objectContaining({ tipo: 'DESFAZER', alvo: segundo.id }));
+    expect(texto()).toContain('2 de dano em Aria');
+    await desfazerDano();
+    expect(t.enviadas().at(-1)).toEqual(expect.objectContaining({ tipo: 'DESFAZER', alvo: primeiro.id }));
+    TestBed.inject(MessageService).clear();
+  });
 });
