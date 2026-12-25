@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { HeaderComponent } from './header.component';
 import { AdminApiService } from '@core/services/api/admin-api.service';
+import { IaApiService } from '@core/services/api/ia-api.service';
 import { AuthService, UserInfo } from '@services/auth.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
@@ -124,8 +125,9 @@ describe('HeaderComponent', () => {
   });
   afterAll(() => vi.unstubAllGlobals());
 
-  async function abrir(user: UserInfo | null, opcoes: ContextOption[] = [], ativo: string | null = null, rotas: Routes = [], aguardando = 0, deferBlockBehavior = DeferBlockBehavior.Playthrough) {
+  async function abrir(user: UserInfo | null, opcoes: ContextOption[] = [], ativo: string | null = null, rotas: Routes = [], aguardando = 0, deferBlockBehavior = DeferBlockBehavior.Playthrough, iaLigada = false) {
     const admin = { totalPendentes: signal(aguardando), atualizarPendentes: vi.fn() };
+    const ia = { ligada: signal(iaLigada), atualizarEstado: vi.fn() };
     const contexto = createMockContextService(opcoes, ativo);
     if (!ativo) contexto.activeContext = signal<ContextOption | null>(null).asReadonly();
     const jogos = createMockJogoBusinessService();
@@ -139,13 +141,14 @@ describe('HeaderComponent', () => {
         { provide: JogoBusinessService, useValue: jogos },
         { provide: ContextService, useValue: contexto },
         { provide: AdminApiService, useValue: admin },
+        { provide: IaApiService, useValue: ia },
         MessageService,
       ],
     });
     await resultado.fixture.whenStable();
     resultado.fixture.detectChanges();
     const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    return { ...resultado, contexto, jogos, jogoAtual, navegar, admin };
+    return { ...resultado, contexto, jogos, jogoAtual, navegar, admin, ia };
   }
 
   const seletor = () => document.querySelector<HTMLElement>('p-select')!;
@@ -154,6 +157,25 @@ describe('HeaderComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
   };
+
+  it.each([
+    ['ligado e Mestre de um jogo', true, [ctxMestreOpt], true],
+    ['desligado', false, [ctxMestreOpt], false],
+    ['ligado e só Jogador', true, [ctxJogadorOpt], false],
+  ])('"IAs conectadas" no menu da conta: %s', async (_, ligada, opcoes, aparece) => {
+    const { fixture, ia, navegar } = await abrir(mestreMock, opcoes, null, [], 0, DeferBlockBehavior.Playthrough, ligada);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Menu do usuário' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(ia.atualizarEstado).toHaveBeenCalledTimes(opcoes[0].type === 'MESTRE' ? 1 : 0);
+    expect(!!screen.queryByText('IAs conectadas')).toBe(aparece);
+    if (aparece) {
+      fireEvent.click(screen.getByText('IAs conectadas'));
+      expect(navegar).toHaveBeenCalledWith(['/ia/conectadas']);
+    }
+  });
 
   it('carrega os jogos de qualquer pessoa conectada, inclusive o Jogador', async () => {
     const { jogos, jogoAtual } = await abrir(jogadorMock);

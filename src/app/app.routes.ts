@@ -171,6 +171,11 @@ export const routes: Routes = [
         path: 'profile',
         component: ProfileComponent
       },
+      // Fora do currentGameGuard: a lista junta as IAs de todos os jogos da pessoa
+      {
+        path: 'ia/conectadas',
+        loadComponent: () => import('./features/ia/ias-conectadas.component').then(m => m.IasConectadasComponent)
+      },
 
       // Valem para o papel do cadastro, com qualquer jogo atual ou nenhum:
       // sem elas o Mestre não cria o primeiro jogo nem o Jogador encontra um.
@@ -342,6 +347,10 @@ export const routes: Routes = [
               import('./features/admin/pages/usuarios/admin-usuarios.component').then(
                 m => m.AdminUsuariosComponent,
               ),
+          },
+          {
+            path: 'ia',
+            loadComponent: () => import('./features/admin/pages/ia/admin-ia.component').then(m => m.AdminIaComponent),
           },
         ],
       },

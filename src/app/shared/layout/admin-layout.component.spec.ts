@@ -13,6 +13,13 @@ class CabecalhoStub {
   @Input() mostrarMenu = true;
 }
 
+// As abas observam o próprio tamanho, e o jsdom não tem ResizeObserver
+globalThis.ResizeObserver ??= class {
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+};
+
 describe('AdminLayoutComponent', () => {
   async function abrir(temJogo: boolean) {
     const contexto = { temJogoParaVoltar: signal(temJogo), voltarAoJogo: vi.fn() };
@@ -47,4 +54,9 @@ describe('AdminLayoutComponent', () => {
 
       expect(contexto.voltarAoJogo).toHaveBeenCalledOnce();
     });
+
+  it('leva às telas da administração pelas abas', async () => {
+    await abrir(true);
+    expect(screen.getAllByRole('tab').map((aba) => aba.textContent?.trim())).toEqual(['Usuários', 'Conexões de IA']);
+  });
 });
