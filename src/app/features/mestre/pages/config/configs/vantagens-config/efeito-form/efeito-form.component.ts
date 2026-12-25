@@ -87,7 +87,7 @@ const TIPOS_EFEITO: TipoEfeitoOption[] = [
   {
     value: 'DADO_UP',
     label: 'Avanço de Dado (Dado Up)',
-    descricao: 'Cada nível desta vantagem avança o dado de prospecção uma posição na sequência.',
+    descricao: 'Cada nível desta vantagem avança o dado uma posição na sequência.',
   },
   {
     value: 'FORMULA_CUSTOMIZADA',

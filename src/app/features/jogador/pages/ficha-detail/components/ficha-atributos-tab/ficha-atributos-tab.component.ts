@@ -3,10 +3,11 @@ import { DrawerModule } from 'primeng/drawer';
 import { ProgressBarModule } from 'primeng/progressbar';
 
 import { FichaAtributoResponse, OrigensDeUmNumero } from '@models/ficha.model';
+import { somaDasOrigens } from '@core/calculo/calculo-ficha';
 import { AjudaComponent } from '@shared/ajuda';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { parcelasDe } from '@shared/components/parcelas/parcelas';
-import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
+import { comSinal, ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 @Component({
@@ -56,7 +57,16 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                 }
               </div>
               <div class="flex align-items-center flex-wrap gap-1 secundario">
-                <span>base {{ a.base }} · nível {{ a.nivel }} · outros {{ a.outros }} · ímpeto {{ a.impetoTexto }}</span>
+                <span>
+                  base {{ a.base }} · nível {{ a.nivel }} · outros {{ a.outros }}
+                  @if (a.ajuste) {
+                    · ajuste {{ sinal(a.ajuste) }}
+                  }
+                  @if (a.condicao) {
+                    · condição {{ sinal(a.condicao) }}
+                  }
+                  · ímpeto {{ a.impetoTexto }}
+                </span>
                 @if (primeiro) {
                   <app-ajuda chave="ficha.impeto" />
                 }
@@ -145,16 +155,25 @@ export class FichaAtributosTabComponent {
     };
   });
 
+  protected readonly sinal = comSinal;
+
   protected linhas = computed(() =>
-    this.atributos().map((a) => ({
-      ...a,
-      // O back pode mandar o ímpeto nulo.
-      impetoTexto:
-        a.impeto?.toLocaleString('pt-BR', {
-          minimumFractionDigits: 1,
-          maximumFractionDigits: 1,
-        }) ?? '—',
-    })),
+    this.atributos().map((a) => {
+      // A lista de atributos não manda o ajuste: é o que falta para a linha fechar com o total
+      const condicao = somaDasOrigens(
+        this.origens()?.find((o) => o.configId === a.atributoConfigId)?.origens, 'CONDICAO');
+      return {
+        ...a,
+        condicao,
+        ajuste: a.total - a.base - a.nivel - a.outros - condicao,
+        // O back pode mandar o ímpeto nulo.
+        impetoTexto:
+          a.impeto?.toLocaleString('pt-BR', {
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1,
+          }) ?? '—',
+      };
+    }),
   );
 
   protected percentualPontosUsados = computed(() => {

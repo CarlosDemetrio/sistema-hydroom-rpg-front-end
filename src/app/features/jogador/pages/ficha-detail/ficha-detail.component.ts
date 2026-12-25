@@ -291,6 +291,7 @@ const SECOES_DO_DIARIO = [
                         } @else {
                           <app-ficha-aptidoes-tab
                             [aptidoes]="aptidoes()"
+                            [origens]="resumo()?.origens?.aptidoes"
                             [fichaId]="fichaId()!"
                             [isMestre]="isMestre()"
                             [podeDarSorte]="isMestre() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"

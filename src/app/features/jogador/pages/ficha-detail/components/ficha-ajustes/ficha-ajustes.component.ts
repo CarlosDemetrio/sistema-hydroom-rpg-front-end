@@ -143,7 +143,7 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
             <label for="ajuste-valor" class="font-semibold">Valor</label>
             <p-inputnumber inputId="ajuste-valor" class="w-full" styleClass="w-full" inputStyleClass="w-full text-center"
               [showButtons]="true" buttonLayout="horizontal" incrementButtonIcon="pi pi-plus"
-              decrementButtonIcon="pi pi-minus" [min]="-999" [max]="999"
+              decrementButtonIcon="pi pi-minus"
               [ngModel]="form().valor" (onInput)="mudar({ valor: numero($event.value) })" />
             <small class="text-color-secondary">Negativo tira, positivo soma.</small>
           </div>

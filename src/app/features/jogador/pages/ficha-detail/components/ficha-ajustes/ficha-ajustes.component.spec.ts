@@ -212,4 +212,18 @@ describe('FichaAjustesComponent', () => {
     await atualizar();
     expect(texto()).toContain('Veneno');
   });
+
+  it('fora da faixa, o número à vista continua o digitado ao perder o foco', async () => {
+    const { comp, clicar, atualizar } = await montar({ mestre: true });
+    await clicar('Dar ajuste');
+    comp.mudar({ alvo: 'VIDA', valor: 5000, nome: 'x' });
+    await atualizar();
+    const campo = document.querySelector<HTMLInputElement>('#ajuste-valor')!;
+    fireEvent.blur(campo);
+    await atualizar();
+
+    expect(campo.value.replace(/\D/g, '')).toBe('5000');
+    expect(comp.form().valor).toBe(5000);
+    expect((screen.getByRole('button', { name: 'Salvar ajuste' }) as HTMLButtonElement).disabled).toBe(true);
+  });
 });

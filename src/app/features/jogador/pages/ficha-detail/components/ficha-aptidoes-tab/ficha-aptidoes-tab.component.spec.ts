@@ -1,3 +1,4 @@
+import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 import { Component, Input, signal, ɵSIGNAL as SIGNAL } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -20,6 +21,10 @@ function setSignalInput(component: unknown, nome: string, valor: unknown): void 
   const sinal = (component as Record<string, unknown>)[nome] as Record<symbol, any>;
   const no = sinal[SIGNAL as symbol];
   no.applyValueToInputSignal(no, valor);
+}
+
+for (const nome of ['parcelas', 'total']) {
+  Input({ isSignal: true, alias: nome } as Input)(ParcelasComponent.prototype, nome);
 }
 
 const aptidao = (id: number, nome: string, total = 3): FichaAptidaoResponse => ({
@@ -136,5 +141,44 @@ describe('FichaAptidoesTabComponent', () => {
     resposta.next([]);
 
     expect(comp.emEdicao()?.aptidaoNome).toBe('Atletismo');
+  });
+
+  it('Sorte fora de −999 a 999 é recusada, com o motivo, e o campo mostra o que vai', async () => {
+    const { abrir, fixture } = await montar([aptidao(1, 'Atletismo')], [], true);
+    const comp = fixture.componentInstance as any;
+    await abrir();
+    fireEvent.click(document.querySelector('[aria-label="Sorte de Atletismo"]')!);
+    comp.sorte.set(5000);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const campo = document.querySelector<HTMLInputElement>('#sorte-valor')!;
+    fireEvent.blur(campo);
+    fixture.detectChanges();
+
+    const salvar = screen.getByRole('button', { name: 'Salvar sorte' }) as HTMLButtonElement;
+    expect(campo.value.replace(/\D/g, '')).toBe('5000');
+    expect(comp.sorte()).toBe(5000);
+    expect(salvar.disabled).toBe(true);
+    expect(document.body.textContent).toContain('A sorte vai de −999 a 999.');
+    comp.gravarSorte();
+    expect(atualizarAptidoes).not.toHaveBeenCalled();
+  });
+
+  it('tocar no total abre a conta, e a linha mostra o ajuste à parte', async () => {
+    const { abrir, fixture, texto } = await montar([aptidao(1, 'Atletismo', 5)]);
+    setSignalInput(fixture.componentInstance, 'origens', [{ id: 1, configId: 1, nome: 'Atletismo', total: 5, origens: [
+      { origem: 'PONTOS', nome: 'Pontos', valor: 2, insolitus: false, formula: null, atributos: null },
+      { origem: 'AJUSTE', nome: 'Bênção', valor: 2, insolitus: false, formula: null, atributos: null },
+    ] }]);
+    fixture.detectChanges();
+    await abrir();
+    expect(texto()).toContain('classe 1 · ajuste +2');
+    expect(texto()).not.toContain('outros');
+    fireEvent.click(document.querySelector('[aria-label="Atletismo: total 5. Ver de onde vem"]')!);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(document.body.textContent).toContain('Ajuste do Mestre: Bênção');
   });
 });

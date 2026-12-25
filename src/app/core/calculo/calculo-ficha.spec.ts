@@ -284,4 +284,18 @@ describe('ajuste do Mestre', () => {
     expect(depois.vida.vidaTotal).toBe(0);
     expect(depois.essencia!.total).toBe(0);
   });
+
+  it('na distribuição, a conta parte do total bruto e não do já cortado em zero', () => {
+    // Vigor 10 + nível 2 + ajuste = bruto; essência = (10+7)/2 + nível 2 + ajuste
+    const cortada = (ajusteVida: number, ajusteEssencia: number) => {
+      const s = snapshot();
+      s.vida = { ...s.vida, vidaTotal: 0, ajuste: ajusteVida };
+      s.essencia = { ...s.essencia!, total: 0, ajuste: ajusteEssencia };
+      return aplicarDistribuicao(s, { atributos: { 101: { base: 13 } }, aptidoes: {} }, regras);
+    };
+    expect(cortada(-20, -20).vida.vidaTotal).toBe(0);
+    expect(cortada(-20, -20).essencia!.total).toBe(0);
+    expect(cortada(-14, -11).vida.vidaTotal).toBe(1);
+    expect(cortada(-14, -11).essencia!.total).toBe(1);
+  });
 });

@@ -256,7 +256,7 @@ export const AJUDA = {
   },
   'config.vantagem.dadoUp': {
     titulo: 'Evolução de dado',
-    texto: 'A cada nível da vantagem, o dado sobe um degrau na lista de dados do jogo.',
+    texto: 'A cada nível da vantagem, o dado sobe um degrau: nas faces do efeito ou, sem elas, nos dados do jogo.',
     exemplo: 'com d3, d4, d6 cadastrados, o nível 3 usa d6.',
   },
   'config.vantagem.formulaCustomizada': {

@@ -96,4 +96,15 @@ describe('FichaAtributosTabComponent', () => {
     });
     expect(texto()).not.toContain('a mais');
   });
+
+  it('a linha mostra o ajuste e a condição, e assim fecha com o total', async () => {
+    const { texto } = await montar({
+      atributos: [{ ...atributo(1, 'FOR'), total: 2 }, { ...atributo(2, 'VIG'), total: 3 }],
+      origens: [{ id: 2, configId: 2, nome: 'Atributo VIG', total: 3, origens: [
+        { origem: 'CONDICAO', nome: 'Excesso de peso', valor: -1, insolitus: false, formula: null, atributos: null },
+      ] }],
+    });
+    expect(texto()).toContain('base 3 · nível 1 · outros 0 · ajuste −2 · ímpeto');
+    expect(texto()).toContain('base 3 · nível 1 · outros 0 · condição −1 · ímpeto');
+  });
 });

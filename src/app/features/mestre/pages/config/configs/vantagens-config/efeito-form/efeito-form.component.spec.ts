@@ -1,3 +1,4 @@
+import { AJUDA } from '@shared/ajuda/ajuda.textos';
 /**
  * EfeitoFormComponent — Spec
  *
@@ -1066,5 +1067,14 @@ describe('EfeitoFormComponent: borda de erro nos campos obrigatórios', () => {
     await fixture.whenStable();
 
     expect(comErro(fixture.nativeElement)).toEqual(['efeito-atributo', 'efeito-fixo', 'efeito-nivel']);
+  });
+
+  it('em DADO_UP, o texto e a ajuda não citam dado de prospecção', async () => {
+    const { fixture } = await renderEfeitoForm();
+    const comp = fixture.componentInstance;
+    selecionarTipo(comp, 'DADO_UP');
+
+    expect(comp.descricaoTipoAtual()).not.toContain('prospecção');
+    expect(AJUDA['config.vantagem.dadoUp'].texto).toContain('faces do efeito');
   });
 });

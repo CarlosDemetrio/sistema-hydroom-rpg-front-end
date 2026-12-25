@@ -5,6 +5,7 @@
  * Efeitos de vantagem, item, raça e classe não são refeitos aqui: já vêm somados
  * no snapshot do servidor, e só a diferença é aplicada sobre ele.
  */
+import type { OrigemValor } from '../models/ficha.model';
 import { compilarFormula, executar } from '../../shared/components/formula-editor/formula-parser';
 
 export type ModoCusto = 'TOTAL' | 'POR_NIVEL';
@@ -103,6 +104,11 @@ export function baseDoBonus(
   valores: Record<string, number>,
 ): number {
   return Math.round(valorDaFormula(formula, valores));
+}
+
+/** Quanto das parcelas de um número vem de cada um destes tipos de origem. */
+export function somaDasOrigens(origens: OrigemValor[] | undefined, ...tipos: OrigemValor['origem'][]): number {
+  return (origens ?? []).reduce((s, o) => s + (tipos.includes(o.origem) ? o.valor : 0), 0);
 }
 
 export function atributoTotal(p: { base: number; nivel: number; outros: number; ajuste?: number | null }): number {
@@ -271,10 +277,14 @@ export function aplicarDistribuicao(
     lista.find((a) => a.atributoConfigId === configId)?.total ?? 0;
   const { atributoVidaId: vidaId, atributoEssenciaId: essenciaId } = regras;
 
-  const vidaTotalNova = Math.max(
-    0,
-    base.vida.vidaTotal + total(atributos, vidaId) - total(base.atributos, vidaId),
+  // O total vem cortado em zero; aí o bruto é refeito com as partes que o preview manda
+  // (equipamento e renascimento não vêm, então o bruto refeito nunca fica acima do real)
+  const bruto = (cortado: number, partes: number) => (cortado > 0 ? cortado : Math.min(0, partes));
+  const vidaBruta = bruto(
+    base.vida.vidaTotal,
+    total(base.atributos, vidaId) + (base.nivel ?? 1) + base.vida.vt + base.vida.outros + (base.vida.ajuste ?? 0),
   );
+  const vidaTotalNova = Math.max(0, vidaBruta + total(atributos, vidaId) - total(base.atributos, vidaId));
   const membros = base.vida.membros.map((m) => {
     const porcentagem = regras.porcentagensMembros[m.membroConfigId];
     let vida = m.vida;
@@ -299,9 +309,14 @@ export function aplicarDistribuicao(
   }
   let essencia = base.essencia;
   if (base.essencia) {
+    const essenciaBruta = bruto(
+      base.essencia.total,
+      baseDaEssencia(total(base.atributos, vidaId), total(base.atributos, essenciaId)) +
+        (base.nivel ?? 1) + base.essencia.vantagens + base.essencia.outros + (base.essencia.ajuste ?? 0),
+    );
     const essenciaNova = Math.max(
       0,
-      base.essencia.total +
+      essenciaBruta +
         baseDaEssencia(total(atributos, vidaId), total(atributos, essenciaId)) -
         baseDaEssencia(total(base.atributos, vidaId), total(base.atributos, essenciaId)),
     );
