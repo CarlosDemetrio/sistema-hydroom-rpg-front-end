@@ -160,3 +160,79 @@ describe('RegrasJogoService', () => {
     });
   });
 });
+
+describe('RegrasJogoService: menos esperas', () => {
+  let regras: RegrasJogoService;
+  let store: InstanceType<typeof ConfigStore>;
+  let http: HttpTestingController;
+  let eventos: Subject<unknown>;
+  const chamada = () => http.expectOne((r) => r.url.endsWith(URL));
+  const nenhuma = () => http.expectNone((r) => r.url.endsWith(URL));
+
+  beforeEach(() => {
+    localStorage.clear();
+    eventos = new Subject();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: { currentUser: signal({ id: 3 }), expirarSessao: vi.fn() } },
+        { provide: ToastService, useValue: { error: vi.fn() } },
+        { provide: Router, useValue: { url: '/x', navigate: vi.fn() } },
+        { provide: TempoRealService, useValue: { versoesDasRegras: () => eventos } },
+      ],
+    });
+    regras = TestBed.inject(RegrasJogoService);
+    store = TestBed.inject(ConfigStore);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('o adiantado não toca no store até ser usado, e é um pedido só', () => {
+    regras.adiantar(7);
+    const req = chamada();
+    expect(store.jogoId()).toBeNull();
+    req.flush(pacote(1));
+    expect(store.niveis()).toEqual([]);
+    regras.carregar(7).subscribe();
+    nenhuma();
+    expect(store.niveis()).toEqual([{ id: 1 }]);
+  });
+
+  it('descartado é cancelado e não escreve por cima do jogo certo', () => {
+    regras.adiantar(7);
+    const req = chamada();
+    regras.descartarAdiantado();
+    expect(req.cancelled).toBe(true);
+  });
+
+  it('adiantado que falhou não vale: pede de novo', () => {
+    regras.adiantar(7);
+    chamada().flush(null, { status: 500, statusText: 'Erro' });
+    regras.carregar(7).subscribe();
+    chamada().flush(pacote(2));
+    expect(store.niveis()).toEqual([{ id: 2 }]);
+  });
+
+  it('mudança de regra descarta o adiantado', () => {
+    regras.adiantar(7);
+    const req = chamada();
+    eventos.next({ tipo: 'regras', jogoId: 7, v: 2 });
+    expect(req.cancelled).toBe(true);
+  });
+
+  it('depois do evento, a tela aproveita o mesmo pedido', () => {
+    regras.carregar(7).subscribe();
+    chamada().flush(pacote(1));
+    eventos.next({ tipo: 'regras', jogoId: 7, v: 2 });
+    let terminou = false;
+    regras.aposMudanca(7).subscribe(() => (terminou = true));
+    const req = chamada();
+    expect(terminou).toBe(false);
+    req.flush(pacote(2));
+    expect(terminou).toBe(true);
+    regras.aposMudanca(7).subscribe();
+    nenhuma();
+  });
+});

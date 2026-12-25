@@ -39,7 +39,9 @@ import { EMPTY, filter, merge, switchMap, map } from 'rxjs';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
+import { FichasStore } from '@core/stores/fichas.store';
 import { ConfigStore } from '@core/stores/config.store';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
@@ -567,8 +569,10 @@ export class FichaDetailComponent implements OnInit {
   private fichasApiService = inject(FichasApiService);
   private configLoader = inject(ConfigLoaderService);
   private configStore = inject(ConfigStore);
+  private fichasStore = inject(FichasStore);
   private authService = inject(AuthService);
   private contextService = inject(ContextService);
+  private currentGameService = inject(CurrentGameService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
   private destroyRef = inject(DestroyRef);
@@ -804,22 +808,60 @@ export class FichaDetailComponent implements OnInit {
     this.novoNomeDuplicar.set('');
   }
 
+  /** Onde fica anotado, no aparelho, o jogo de uma ficha já aberta por inteiro */
+  private chaveDaFichaCompleta(id: number): string {
+    return `ficha-completa:${this.authService.currentUser()?.id ?? 0}:${id}`;
+  }
+
+  /**
+   * Jogo cujas regras dá para pedir junto com a ficha, ou `null`. Só quando já se sabe que
+   * a ficha não vai aparecer em modo só resumo.
+   */
+  private jogoEsperado(id: number): number | null {
+    const naLista = this.fichasStore.fichas().find((f) => f.id === id);
+    if (this.contextService.ehMestreAtivo()) return naLista?.jogoId ?? this.currentGameService.currentGameId();
+    if (naLista) return naLista.isNpc ? null : naLista.jogoId;
+    try {
+      return Number(localStorage.getItem(this.chaveDaFichaCompleta(id))) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  private anotarFichaCompleta(id: number, jogoId: number | null): void {
+    try {
+      if (jogoId === null) localStorage.removeItem(this.chaveDaFichaCompleta(id));
+      else localStorage.setItem(this.chaveDaFichaCompleta(id), String(jogoId));
+    } catch {
+      // Sem armazenamento: só não adianta da próxima vez
+    }
+  }
+
   private carregarFicha(id: number, abaPedida: string | null): void {
     this.loading.set(true);
     this.erro.set(null);
+    const esperado = this.jogoEsperado(id);
+    if (esperado) this.configLoader.adiantar(esperado);
     this.fichaBusinessService.loadFichaCompleta(id).subscribe({
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;
         this.ficha.set(ficha);
         this.resumo.set(resumo);
         this.loading.set(false);
-        if (this.somenteResumo()) return;
+        if (this.somenteResumo()) {
+          this.configLoader.descartarAdiantado();
+          this.anotarFichaCompleta(id, null);
+          return;
+        }
+        this.anotarFichaCompleta(id, ficha.jogoId);
         this.configLoader.carregar(ficha.jogoId).subscribe();
+        this.configLoader.descartarAdiantado();
         const fora = ficha.status === 'RASCUNHO' || ficha.status === 'MORTA' || ficha.status === 'ABANDONADA';
         this.abrirAba(ABAS.find((a) => a.id === abaPedida)?.id ?? (fora ? 'ficha' : 'sessao'));
       },
       error: (err: { status?: number }) => {
         if (id !== this.fichaId()) return;
+        this.configLoader.descartarAdiantado();
         this.erro.set(err.status === 404 || err.status === 403 ? 'sem-acesso' : 'falha');
         this.loading.set(false);
       },

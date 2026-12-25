@@ -692,11 +692,14 @@ export class FichaSessaoTabComponent {
 
   /** Repetida a cada ciclo até responder uma vez: traz o jogo das regras */
   private lerFicha(fila: FilaFicha): void {
+    // Com o jogo já conhecido, as regras não esperam a ficha
+    const jogoId = untracked(() => this.jogoId());
+    if (jogoId) fila.lerRegras(jogoId);
     fila.lerFicha().subscribe({
       next: (ficha) => {
         // Resposta atrasada da ficha anterior não marca a atual como lida
         if (this.fila() === fila) this.fichaLida = true;
-        this.definirDados(fila, ficha);
+        this.definirDados(fila, ficha, ficha.jogoId !== jogoId);
       },
       error: () => {
         // Sem rede vale o que ficou guardado
@@ -729,9 +732,9 @@ export class FichaSessaoTabComponent {
     this.definirDados(fila, ficha);
   }
 
-  private definirDados(fila: FilaFicha, ficha: Ficha): void {
+  private definirDados(fila: FilaFicha, ficha: Ficha, lerRegras = true): void {
     fila.definirFicha({ jogoId: ficha.jogoId, somenteLeitura: !this.fichaBusiness.canEdit(ficha) });
-    fila.lerRegras(ficha.jogoId);
+    if (lerRegras) fila.lerRegras(ficha.jogoId);
   }
 
   protected ciclo(): void {

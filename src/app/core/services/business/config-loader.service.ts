@@ -16,8 +16,17 @@ export class ConfigLoaderService {
     return this.regras.carregar(jogoId);
   }
 
+  /** Começa a buscar antes de confirmar o jogo; `carregar` aproveita. */
+  adiantar(jogoId: number): void {
+    this.regras.adiantar(jogoId);
+  }
+
+  descartarAdiantado(): void {
+    this.regras.descartarAdiantado();
+  }
+
   /** Para depois de uma mudança de regra: só termina com a resposta do servidor. */
   recarregar(jogoId: number): Observable<void> {
-    return this.regras.conferir(jogoId);
+    return this.regras.aposMudanca(jogoId);
   }
 }

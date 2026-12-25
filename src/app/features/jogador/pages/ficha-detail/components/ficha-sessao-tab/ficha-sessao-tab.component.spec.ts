@@ -91,6 +91,7 @@ interface Opcoes {
   celular?: boolean;
   status?: string;
   regras?: object;
+  jogoId?: number;
 }
 
 describe('FichaSessaoTabComponent', () => {
@@ -118,8 +119,13 @@ describe('FichaSessaoTabComponent', () => {
     document.dispatchEvent(new Event('visibilitychange'));
   }
 
+  it('com o jogo conhecido pede as regras junto com a ficha, uma vez só', async () => {
+    await montar({ jogoId: 1 });
+    http.expectNone(URL_REGRAS);
+  });
+
   async function montar(opcoes: Opcoes = {}) {
-    const { inicial = estado(), isMestre = false, celular = false, status = 'ATIVA', regras } = opcoes;
+    const { inicial = estado(), isMestre = false, celular = false, status = 'ATIVA', regras, jogoId } = opcoes;
     const view = await render(FichaSessaoTabComponent, {
       detectChangesOnRender: false,
       providers: [
@@ -144,14 +150,19 @@ describe('FichaSessaoTabComponent', () => {
     setSignalInput(component, 'fichaId', 7);
     setSignalInput(component, 'resumo', RESUMO);
     setSignalInput(component, 'isMestre', isMestre);
+    if (jogoId) setSignalInput(component, 'jogoId', jogoId);
     component.estadoAlterado.subscribe(alterado);
     http = TestBed.inject(HttpTestingController);
     const atualizar = () => view.fixture.detectChanges();
     atualizar();
 
-    http.expectOne(URL_FICHA).flush({ id: 7, jogoId: 1, status, jogadorId: 3 });
-    if (regras) http.expectOne(URL_REGRAS).flush(regras);
-    else http.expectOne(URL_REGRAS).flush({}, { status: 404, statusText: 'Not Found' });
+    const pedidoDaFicha = http.expectOne(URL_FICHA);
+    // Com o jogo já conhecido, as regras saem antes de a ficha responder
+    const junto = jogoId ? http.expectOne(URL_REGRAS) : null;
+    pedidoDaFicha.flush({ id: 7, jogoId: 1, status, jogadorId: 3 });
+    const pedidoDasRegras = junto ?? http.expectOne(URL_REGRAS);
+    if (regras) pedidoDasRegras.flush(regras);
+    else pedidoDasRegras.flush({}, { status: 404, statusText: 'Not Found' });
     if (inicial) http.expectOne(URL_ESTADO).flush(inicial);
     atualizar();
 

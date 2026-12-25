@@ -1,7 +1,7 @@
 import { HttpClient, HttpContext, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, effect, inject, untracked } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, catchError, defer, finalize, map, of, shareReplay, switchMap } from 'rxjs';
+import { AsyncSubject, Observable, Subscription, catchError, defer, finalize, map, of, shareReplay, switchMap } from 'rxjs';
 
 import { RegrasCalculo } from '@core/calculo/calculo-ficha';
 import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
@@ -41,6 +41,13 @@ export class RegrasJogoService {
   /** O pedido mais novo de cada pessoa e jogo: só a resposta dele vale. */
   private readonly pedidos = new Map<string, Observable<void>>();
   private dono?: number;
+  /** Busca feita antes de saber se a tela vai usar: não toca no store nem no guardado. */
+  private adiantado: {
+    chave: string;
+    conhecida: number | null;
+    resposta: Observable<PacoteRegras | null>;
+    busca: Subscription;
+  } | null = null;
 
   constructor() {
     effect(() => {
@@ -50,6 +57,8 @@ export class RegrasJogoService {
     });
     inject(TempoRealService).versoesDasRegras().subscribe((evento) => {
       const jogoId = this.store.jogoId();
+      // O que foi adiantado pode ter saído antes da mudança
+      this.descartarAdiantado();
       if (jogoId === null || !this.auth.currentUser()) return;
       if (evento !== 'tudo' && (evento.jogoId !== jogoId || evento.v === this.ler(jogoId)?.versao)) return;
       this.conferir(jogoId).subscribe();
@@ -69,6 +78,31 @@ export class RegrasJogoService {
     });
   }
 
+  /** Pede o pacote desde já; `carregar` usa a resposta se o jogo se confirmar. */
+  adiantar(jogoId: number): void {
+    this.conferirDono();
+    this.descartarAdiantado();
+    const chave = this.chave(jogoId);
+    if (this.pedidos.has(chave)) return;
+    const conhecida = this.versaoConhecida(jogoId);
+    const resposta = new AsyncSubject<PacoteRegras | null>();
+    const busca = this.buscar(jogoId, conhecida).subscribe(resposta);
+    this.adiantado = { chave, conhecida, resposta, busca };
+  }
+
+  descartarAdiantado(): void {
+    this.adiantado?.busca.unsubscribe();
+    this.adiantado = null;
+  }
+
+  /** Depois do aviso de regra nova: o pedido que o aviso já disparou vale para a tela. */
+  aposMudanca(jogoId: number): Observable<void> {
+    return defer(() => {
+      if (this.store.jogoId() !== jogoId) return this.conferir(jogoId);
+      return this.pedidos.get(this.chave(jogoId)) ?? of(undefined);
+    });
+  }
+
   /**
    * Pergunta ao servidor se o que está aqui ainda vale. Sempre pede de novo: a busca que
    * já estava no ar pode ter saído antes da mudança. Nunca termina em erro.
@@ -78,17 +112,12 @@ export class RegrasJogoService {
       this.conferirDono();
       const chave = this.chave(jogoId);
       const guardado = this.ler(jogoId);
-      // Sem guardado, ou com o papel trocado, pede o pacote inteiro
-      const conhecida = guardado && this.mesmoPapel(jogoId, guardado.papel) ? guardado.versao : null;
+      const conhecida = this.versaoConhecida(jogoId);
       if (this.store.jogoId() !== jogoId) this.store.iniciarRegras(jogoId);
       if (!guardado) this.store.setLoading(true);
 
       const vale = () => this.pedidos.get(chave) === meu && chave === this.chave(jogoId);
-      const meu: Observable<void> = this.http
-        .get<PacoteRegras | null>(`${environment.apiUrl}/jogos/${jogoId}/pacote-regras`, {
-          params: conhecida === null ? new HttpParams() : new HttpParams().set('conhecida', conhecida),
-          context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
-        })
+      const meu: Observable<void> = this.usarAdiantado(chave, jogoId, conhecida)
         .pipe(
           map((pacote) => {
             // Passado por um pedido mais novo, ou de outra conta
@@ -123,6 +152,27 @@ export class RegrasJogoService {
     });
   }
 
+  /** Sem guardado, ou com o papel trocado, pede o pacote inteiro. */
+  private versaoConhecida(jogoId: number): number | null {
+    const guardado = this.ler(jogoId);
+    return guardado && this.mesmoPapel(jogoId, guardado.papel) ? guardado.versao : null;
+  }
+
+  private buscar(jogoId: number, conhecida: number | null): Observable<PacoteRegras | null> {
+    return this.http.get<PacoteRegras | null>(`${environment.apiUrl}/jogos/${jogoId}/pacote-regras`, {
+      params: conhecida === null ? new HttpParams() : new HttpParams().set('conhecida', conhecida),
+      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+    });
+  }
+
+  private usarAdiantado(chave: string, jogoId: number, conhecida: number | null): Observable<PacoteRegras | null> {
+    const adiantado = this.adiantado;
+    if (adiantado?.chave !== chave || adiantado.conhecida !== conhecida) return this.buscar(jogoId, conhecida);
+    this.adiantado = null;
+    // Falha do adiantado não vale como resposta
+    return adiantado.resposta.pipe(catchError(() => this.buscar(jogoId, conhecida)));
+  }
+
   /** Saiu ou trocou de conta: nada da anterior fica na memória nem no ConfigStore. */
   private conferirDono(): void {
     const id = this.auth.currentUser()?.id;
@@ -131,6 +181,7 @@ export class RegrasJogoService {
       this.store.descartarRegras();
       this.memoria.clear();
       this.pedidos.clear();
+      this.descartarAdiantado();
       this.dono = undefined;
     }
     if (id !== undefined) this.dono = id;

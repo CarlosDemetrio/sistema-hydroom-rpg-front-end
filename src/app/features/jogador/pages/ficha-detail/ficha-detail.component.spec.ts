@@ -33,6 +33,8 @@ interface Opcoes {
   mestreEm?: number[];
   celular?: boolean;
   erro?: number;
+  /** A ficha e o resumo ainda não responderam */
+  pendente?: boolean;
 }
 
 function montar(o: Opcoes = {}) {
@@ -51,7 +53,8 @@ function montar(o: Opcoes = {}) {
     resetarEstado: vi.fn(() => of({ ...resumo, vidaAtual: 50 })),
     atualizarStatus: vi.fn(() => of(ficha)),
   };
-  const loader = { carregar: vi.fn(() => of(undefined)) };
+  const loader = { carregar: vi.fn(() => of(undefined)), adiantar: vi.fn(), descartarAdiantado: vi.fn() };
+  const resposta = new Subject<unknown>();
   const usuario = signal<{ id: string; role: string } | null>({ id: '1', role: 'MESTRE' });
 
   TestBed.overrideComponent(FichaDetailComponent, { set: { template: '' } });
@@ -85,7 +88,8 @@ function montar(o: Opcoes = {}) {
 
   const negocio = TestBed.inject(FichaBusinessService);
   const carga = vi.spyOn(negocio, 'loadFichaCompleta').mockReturnValue(
-    o.erro ? throwError(() => ({ status: o.erro })) : (of({ ficha, resumo }) as never),
+    o.erro ? throwError(() => ({ status: o.erro }))
+      : o.pendente ? (resposta as never) : (of({ ficha, resumo }) as never),
   );
   const atributos = vi.spyOn(negocio, 'loadAtributos').mockReturnValue(of([{ base: 3, nivel: 1 }]) as never);
   const aptidoes = vi.spyOn(negocio, 'loadAptidoes').mockReturnValue(of([]));
@@ -95,7 +99,7 @@ function montar(o: Opcoes = {}) {
   const fixture = TestBed.createComponent(FichaDetailComponent);
   fixture.detectChanges();
   const tela = fixture.componentInstance as unknown as Record<string, any>;
-  return { fixture, tela, usuario, router, api, loader, toast, params, carga, atributos, aptidoes, excluir, duplicar };
+  return { fixture, tela, responder: () => resposta.next({ ficha, resumo }), usuario, router, api, loader, toast, params, carga, atributos, aptidoes, excluir, duplicar };
 }
 
 describe('FichaDetailComponent', () => {
@@ -147,6 +151,52 @@ describe('FichaDetailComponent', () => {
       expect(t.tela['visitadas']().size).toBe(0);
       expect(t.loader.carregar).not.toHaveBeenCalled();
       expect(t.atributos).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('regras pedidas junto com a ficha', () => {
+    afterEach(() => localStorage.clear());
+
+    it('Mestre: pede antes de a ficha responder', () => {
+      const t = montar({ mestreEm: [10], pendente: true });
+      expect(t.loader.adiantar).toHaveBeenCalledWith(10);
+      expect(t.loader.carregar).not.toHaveBeenCalled();
+      t.responder();
+      expect(t.loader.carregar).toHaveBeenCalledWith(10);
+      expect(t.loader.descartarAdiantado).toHaveBeenCalled();
+    });
+
+    it('ficha de outro jogo: carrega o certo e descarta o adiantado', () => {
+      const t = montar({ mestreEm: [10], ficha: { jogoId: 2 }, pendente: true });
+      t.responder();
+      expect(t.loader.carregar).toHaveBeenCalledWith(2);
+      expect(t.loader.descartarAdiantado).toHaveBeenCalled();
+    });
+
+    it('jogador sem saber se a ficha é completa: espera a ficha', () => {
+      const t = montar({ pendente: true });
+      expect(t.loader.adiantar).not.toHaveBeenCalled();
+    });
+
+    it('jogador que já abriu a ficha completa neste aparelho: pede junto', () => {
+      montar();
+      TestBed.resetTestingModule();
+      const t = montar({ pendente: true });
+      expect(t.loader.adiantar).toHaveBeenCalledWith(10);
+    });
+
+    it('só resumo não pede, nem na segunda vez', () => {
+      montar({ ficha: { isNpc: true, jogadorId: null } });
+      TestBed.resetTestingModule();
+      const t = montar({ ficha: { isNpc: true, jogadorId: null }, pendente: true });
+      t.responder();
+      expect(t.loader.adiantar).not.toHaveBeenCalled();
+      expect(t.loader.carregar).not.toHaveBeenCalled();
+    });
+
+    it('ficha que falha descarta o adiantado', () => {
+      const t = montar({ mestreEm: [10], erro: 500 });
+      expect(t.loader.descartarAdiantado).toHaveBeenCalled();
     });
   });
 

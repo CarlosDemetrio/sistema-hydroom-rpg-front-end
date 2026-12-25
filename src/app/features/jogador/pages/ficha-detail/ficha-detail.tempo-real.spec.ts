@@ -48,7 +48,7 @@ function montar(o: Opcoes = {}) {
     resetarEstado: vi.fn(() => of({ ...resumo, vidaAtual: 50 })),
     atualizarStatus: vi.fn(() => of(ficha)),
   };
-  const loader = { carregar: vi.fn(() => of(undefined)), recarregar: vi.fn(() => of(undefined)) };
+  const loader = { carregar: vi.fn(() => of(undefined)), recarregar: vi.fn(() => of(undefined)), adiantar: vi.fn(), descartarAdiantado: vi.fn() };
   const usuario = signal<{ id: string; role: string } | null>({ id: '1', role: 'MESTRE' });
 
   TestBed.overrideComponent(FichaDetailComponent, { set: { template: '' } });
