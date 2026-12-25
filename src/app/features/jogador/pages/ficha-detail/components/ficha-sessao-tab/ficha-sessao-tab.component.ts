@@ -33,6 +33,7 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { GAVETA } from '@shared/gaveta/gaveta';
@@ -79,6 +80,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     RouterLink,
     AjudaComponent,
     AutoFocusModule,
+    AvisoCargaComponent,
     BarraAcoesComponent,
     ButtonModule,
     ConfirmDialogModule,
@@ -158,6 +160,10 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                   <ng-container *ngTemplateOutlet="passos; context: { recurso: 'essencia', nome: 'essência' }" />
                 }
               </section>
+            }
+
+            @if (e.carga; as carga) {
+              <app-aviso-carga [carga]="carga" [comLinha]="true" />
             }
 
             @if (!celular()) {

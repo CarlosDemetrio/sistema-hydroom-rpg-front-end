@@ -264,6 +264,7 @@ const SECOES_DO_DIARIO = [
                       } @else {
                         <app-ficha-atributos-tab
                           [atributos]="atributos()"
+                          [origens]="resumo()!.origens?.atributos"
                           [limitadorAtributo]="nivelAtual()?.limitadorAtributo ?? 0"
                           [pontosAtributoTotal]="pontosAtributo().total"
                           [pontosAtributoUsados]="pontosAtributo().usados"
@@ -1192,7 +1193,8 @@ export class FichaDetailComponent implements OnInit {
         this.resetando.set(false);
         if (id !== this.fichaId()) return;
         this.pedidoResumo++;
-        this.resumo.set(resumo);
+        // Restaurar não muda os atributos, e esta resposta vem sem as origens
+        this.resumo.update((antes) => ({ ...resumo, origens: resumo.origens ?? antes?.origens }));
         this.geracao.update((g) => g + 1);
         this.toastService.success('Vida e essência restauradas.');
       },
