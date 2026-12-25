@@ -12,6 +12,7 @@ import { ToastService } from '@services/toast.service';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FaixaComponent } from '@shared/components/tema/faixa.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { FaixasCargaComponent } from './faixas-carga.component';
 
 const AFETA = 'AFETA';
@@ -24,6 +25,7 @@ type Chave = Parte | typeof AFETA;
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
   imports: [
+    VOLTAR_FECHA,
     FormsModule,
     ConfirmDialogModule,
     SkeletonModule,

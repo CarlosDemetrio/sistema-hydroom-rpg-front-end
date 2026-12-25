@@ -27,6 +27,7 @@ import { BarraAcoesComponent, AcaoBarra } from '@shared/components/barra-acoes/b
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { ImagemCardComponent } from '../imagem-card/imagem-card.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { ImagemPreparada, PREPARAR_IMAGEM } from './preparar-imagem';
 
 const LIMITE = 20;
@@ -53,6 +54,7 @@ function mensagemDeEnvio(erro: HttpErrorResponse): string {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     FormsModule,
     ButtonModule,
     ConfirmDialogModule,

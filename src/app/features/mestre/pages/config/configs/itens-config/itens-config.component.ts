@@ -56,6 +56,7 @@ import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { BonusConfig } from '@core/models/config.models';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 interface SelectOption {
@@ -76,6 +77,7 @@ interface SelectOption {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     AjudaComponent,
     FormsModule,
     ReactiveFormsModule,

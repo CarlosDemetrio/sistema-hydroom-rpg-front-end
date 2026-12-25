@@ -38,6 +38,7 @@ import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/b
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { Acao, Efeito, FilaFicha, FilaSessaoService, Recusa, pedido } from './fila-sessao.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 const CICLO_MS = 30_000;
 
@@ -75,6 +76,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     NgTemplateOutlet,
     FormsModule,
     RouterLink,

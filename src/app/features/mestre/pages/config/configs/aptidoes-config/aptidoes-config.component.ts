@@ -24,11 +24,13 @@ import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
 } from '@shared/components/config-dialogo/formulario-config';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 @Component({
   selector: 'app-aptidoes-config',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     ReactiveFormsModule,
     RouterLink,
     ConfirmDialogModule,

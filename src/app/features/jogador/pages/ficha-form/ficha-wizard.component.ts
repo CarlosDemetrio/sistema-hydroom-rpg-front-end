@@ -88,6 +88,7 @@ import {
   StepRevisaoComponent,
 } from './steps/step-revisao/step-revisao.component';
 import { StepVantagensComponent } from './steps/step-vantagens/step-vantagens.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 const NOMES = ['Quem é', 'Atributos', 'Aptidões', 'Vantagens', 'Revisão'];
 /** O número de cada passo é fixo (endereço e rascunho); a posição na tela muda se um some */
@@ -198,6 +199,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(window:beforeunload)': 'aoFechar($event)' },
   imports: [
+    VOLTAR_FECHA,
     VoltarDaTelaDirective,
     NgTemplateOutlet,
     ButtonDirective,

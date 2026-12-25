@@ -18,6 +18,7 @@ import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 interface Queda {
   /** "ATRIBUTO:3", "VIDA:" */
@@ -50,6 +51,7 @@ const chaveDe = (p: PenalidadeCarga) => `${p.alvo}:${p.alvoConfigId ?? ''}`;
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
   imports: [
+    VOLTAR_FECHA,
     FormsModule,
     AjudaComponent,
     ButtonModule,
