@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ConfirmDialogModule } from '@openng/optimus-ui/confirmdialog';
 import { DialogModule } from '@openng/optimus-ui/dialog';
@@ -36,6 +36,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
       @if (!hasGame()) {
         <p-message severity="warn" styleClass="mb-3 w-full">

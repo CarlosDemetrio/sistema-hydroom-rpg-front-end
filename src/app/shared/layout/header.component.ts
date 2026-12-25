@@ -151,8 +151,8 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             <span class="relative">
               <app-foto-usuario
                 tamanho="large"
-                [nome]="authService.currentUser()?.nome"
-                [foto]="authService.currentUser()?.imagemUrl"
+                [nome]="$safeNavigationMigration(authService.currentUser()?.nome)"
+                [foto]="$safeNavigationMigration(authService.currentUser()?.imagemUrl)"
               />
               <!-- Contas esperando o administrador liberar, sem precisar abrir o menu -->
               @if (pendentes()) {

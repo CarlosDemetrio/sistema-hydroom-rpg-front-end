@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, Injector, runInInjectionContext, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, Injector, runInInjectionContext, signal, untracked, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -105,6 +105,7 @@ import { menos } from '@shared/sinal-de-menos';
       min-height: 44px;
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
 
       @if (!hasGame()) {

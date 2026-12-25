@@ -15,6 +15,7 @@ import {
   TemplateRef,
   InputSignal,
   OutputEmitterRef,
+  ChangeDetectionStrategy
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -132,6 +133,7 @@ export interface ConfigTableColumn {
       display: none;
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div [style.max-width]="larguraMaxima()">
       <header class="flex align-items-center gap-3 mb-3">

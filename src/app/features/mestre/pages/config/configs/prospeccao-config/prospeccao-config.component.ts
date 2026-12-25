@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { ConfirmDialogModule } from '@openng/optimus-ui/confirmdialog';
@@ -45,6 +45,7 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
       @if (!hasGame()) {
         <p-message severity="warn" styleClass="mb-3 w-full">

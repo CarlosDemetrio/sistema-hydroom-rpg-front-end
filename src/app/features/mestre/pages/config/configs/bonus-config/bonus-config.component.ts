@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Observable, tap } from 'rxjs';
@@ -74,6 +74,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
 
 

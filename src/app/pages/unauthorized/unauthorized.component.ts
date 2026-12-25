@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
@@ -8,6 +8,7 @@ import { AuthService } from '@services/auth.service';
   selector: 'app-unauthorized',
   standalone: true,
   imports: [ButtonModule, CardModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './unauthorized.component.html'
 })
 export class UnauthorizedComponent {

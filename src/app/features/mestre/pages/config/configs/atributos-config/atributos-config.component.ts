@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import {
   AbstractControl,
   FormGroup,
@@ -92,6 +92,7 @@ function resumoDoAtributo(a: AtributoConfig): string {
       min-height: 44px;
     }
   `],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
 
 

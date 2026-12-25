@@ -38,7 +38,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     <div class="flex justify-content-center p-3">
       <div class="perfil w-full flex flex-column gap-4">
         <div class="flex flex-column align-items-center gap-2">
-          <app-foto-usuario tamanho="xlarge" [nome]="usuario()?.nome" [foto]="usuario()?.fotoPerfil" />
+          <app-foto-usuario tamanho="xlarge" [nome]="$safeNavigationMigration(usuario()?.nome)" [foto]="$safeNavigationMigration(usuario()?.fotoPerfil)" />
           <span class="text-xs text-color-secondary">Foto gerenciada pelo Google</span>
         </div>
 
@@ -117,13 +117,13 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
         <div class="flex flex-column gap-2">
           <span class="text-sm font-semibold text-color-secondary">Membro desde</span>
-          <div class="text-color">{{ formatDate(usuario()?.dataCriacao) }}</div>
+          <div class="text-color">{{ formatDate($safeNavigationMigration(usuario()?.dataCriacao)) }}</div>
         </div>
 
         @if (usuario()?.dataUltimaAtualizacao) {
           <div class="flex flex-column gap-2">
             <span class="text-sm font-semibold text-color-secondary">Última atualização</span>
-            <div class="text-color">{{ formatDate(usuario()?.dataUltimaAtualizacao) }}</div>
+            <div class="text-color">{{ formatDate($safeNavigationMigration(usuario()?.dataUltimaAtualizacao)) }}</div>
           </div>
         }
 

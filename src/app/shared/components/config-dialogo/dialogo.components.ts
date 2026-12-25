@@ -64,6 +64,7 @@ export class RodapeDialogoComponent {
   standalone: true,
   imports: [ReactiveFormsModule, AjudaComponent, FieldsetModule, InputNumberModule],
   styles: ESTILOS_FORMULARIO,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <p-fieldset legend="Mais opções" [toggleable]="true" [collapsed]="!erro">
       <div class="flex flex-column gap-2">

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ConfirmationService } from '@openng/optimus-ui/api';
 import { MessageModule } from '@openng/optimus-ui/message';
@@ -47,6 +47,7 @@ function formatPorcentagem(v: number | null): string {
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
 
 

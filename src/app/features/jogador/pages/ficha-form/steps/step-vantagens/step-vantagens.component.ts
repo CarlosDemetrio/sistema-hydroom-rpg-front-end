@@ -504,7 +504,7 @@ const ORIGENS: Record<string, string> = {
       @if (detalhe(); as item) {
         <div class="flex flex-column gap-3 quebra">
           <div class="flex align-items-center flex-wrap gap-2">
-            @if (item.situacao?.custoProximoNivel !== null && item.situacao) {
+            @if ($safeNavigationMigration(item.situacao?.custoProximoNivel) !== null && item.situacao) {
               <span class="font-bold text-lg">{{ rotuloCusto(item) }}</span>
               <app-ajuda [chave]="chaveDoCusto()" />
             }

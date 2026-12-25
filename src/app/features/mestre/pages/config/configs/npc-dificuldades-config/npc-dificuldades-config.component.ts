@@ -1,5 +1,5 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -70,6 +70,7 @@ function assinatura(itens: NpcDificuldadeConfig[], atributos: AtributoConfig[]):
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (!hasGame()) {
       <p-message severity="warn" styleClass="mb-3 w-full">

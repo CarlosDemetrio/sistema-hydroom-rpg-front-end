@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, computed, DestroyRef, effect, inject, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { ignorarRolagemParada } from '@shared/rolagem-parada';
 import { manterDentroDaTela } from '@shared/dentro-da-tela';
@@ -17,6 +17,7 @@ import { AvisoAcordandoComponent } from '@shared/components/aviso-acordando/avis
   selector: 'app-root',
   imports: [RouterOutlet, ToastModule, AvisoAcordandoComponent, AvisoVersaoComponent, PassosInstalarComponent],
   templateUrl: './app.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.css'
 })
 export class App {

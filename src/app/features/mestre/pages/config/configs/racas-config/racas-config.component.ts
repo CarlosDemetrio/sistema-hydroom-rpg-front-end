@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -145,6 +145,7 @@ const CORES_DA_RACA = [
       min-height: 44px;
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
 
       @if (!hasGame()) {

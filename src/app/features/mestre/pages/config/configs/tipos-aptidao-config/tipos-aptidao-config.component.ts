@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { tap } from 'rxjs';
 import { ConfirmationService } from '@openng/optimus-ui/api';
@@ -44,6 +44,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
 
 

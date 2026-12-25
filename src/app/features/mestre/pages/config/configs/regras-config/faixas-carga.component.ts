@@ -112,7 +112,7 @@ const chaveDe = (p: PenalidadeCarga) => `${p.alvo}:${p.alvoConfigId ?? ''}`;
       }
     </section>
 
-    <p-dialog [header]="edicao()?.indice === null ? 'Nova faixa' : 'Editar faixa'" [visible]="!!edicao()"
+    <p-dialog [header]="$safeNavigationMigration(edicao()?.indice) === null ? 'Nova faixa' : 'Editar faixa'" [visible]="!!edicao()"
       (visibleChange)="$event || fechar()" [modal]="true" [draggable]="false" [resizable]="false"
       appendTo="body" [style]="{ width: '38rem' }">
       @if (edicao(); as e) {

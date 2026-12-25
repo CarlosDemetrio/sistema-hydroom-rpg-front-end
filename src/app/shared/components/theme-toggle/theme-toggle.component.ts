@@ -1,4 +1,4 @@
-import { Component, inject, computed } from '@angular/core';
+import { Component, inject, computed, ChangeDetectionStrategy } from '@angular/core';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { Tooltip } from '@openng/optimus-ui/tooltip';
 import { ThemeService } from '@services/theme.service';
@@ -16,6 +16,7 @@ import { ThemeService } from '@services/theme.service';
   selector: 'app-theme-toggle',
   standalone: true,
   imports: [ButtonModule, Tooltip],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <p-button
       [icon]="themeIcon()"

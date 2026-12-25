@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, input, ChangeDetectionStrategy } from '@angular/core';
 
 /**
  * Form Field Error Component (DUMB)
@@ -19,6 +19,7 @@ import { Component, input } from '@angular/core';
   selector: 'app-form-field-error',
   standalone: true,
   imports: [],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (touched() && errors()) {
       <div class="text-sm text-red-500 mt-1">

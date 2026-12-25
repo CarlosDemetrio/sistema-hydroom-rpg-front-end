@@ -294,7 +294,7 @@ const SECOES_DO_DIARIO = [
                       } @else {
                         <app-ficha-atributos-tab
                           [atributos]="atributos()"
-                          [origens]="resumo()!.origens?.atributos"
+                          [origens]="$safeNavigationMigration(resumo()!.origens?.atributos)"
                           [limitadorAtributo]="nivelAtual()?.limitadorAtributo ?? 0"
                           [pontosAtributoTotal]="pontosAtributo().total"
                           [pontosAtributoUsados]="pontosAtributo().usados"
@@ -311,7 +311,7 @@ const SECOES_DO_DIARIO = [
                         } @else {
                           <app-ficha-aptidoes-tab
                             [aptidoes]="aptidoes()"
-                            [origens]="resumo()?.origens?.aptidoes"
+                            [origens]="$safeNavigationMigration(resumo()?.origens?.aptidoes)"
                             [fichaId]="fichaId()!"
                             [isMestre]="isMestre()"
                             [podeDarSorte]="isMestre() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"

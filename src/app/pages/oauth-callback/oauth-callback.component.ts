@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { retry, timer } from 'rxjs';
 import { ProgressSpinnerModule } from '@openng/optimus-ui/progressspinner';
@@ -9,6 +9,7 @@ import { ToastService } from '@services/toast.service';
   selector: 'app-oauth-callback',
   standalone: true,
   imports: [ProgressSpinnerModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="flex flex-column align-items-center justify-content-center min-h-screen surface-ground gap-4">
       <p-progressSpinner />

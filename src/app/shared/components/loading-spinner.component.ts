@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, input, ChangeDetectionStrategy } from '@angular/core';
 import { ProgressSpinnerModule } from '@openng/optimus-ui/progressspinner';
 
 /**
@@ -12,6 +12,7 @@ import { ProgressSpinnerModule } from '@openng/optimus-ui/progressspinner';
   selector: 'app-loading-spinner',
   standalone: true,
   imports: [ProgressSpinnerModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="flex flex-column align-items-center justify-content-center gap-3 p-5">
       <p-progressSpinner

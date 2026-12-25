@@ -1,4 +1,4 @@
-import { Component, signal, computed, input } from '@angular/core';
+import { Component, signal, computed, input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { TableModule } from '@openng/optimus-ui/table';
@@ -7,6 +7,7 @@ import { TableModule } from '@openng/optimus-ui/table';
   selector: 'app-example',
   standalone: true,
   imports: [CommonModule, ButtonModule, TableModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="card">
       <h2>{{ title() }}</h2>

@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -82,6 +82,7 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
       min-height: 44px;
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
 
       @if (!hasGame()) {

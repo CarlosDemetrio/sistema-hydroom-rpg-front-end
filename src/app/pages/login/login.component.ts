@@ -1,5 +1,6 @@
 import {
   ChangeDetectorRef, Component, computed, effect, inject, OnDestroy, OnInit, signal,
+  ChangeDetectionStrategy
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CardModule } from '@openng/optimus-ui/card';
@@ -14,6 +15,7 @@ import { TextoNaoSalvoComponent } from '@shared/components/texto-nao-salvo/texto
   selector: 'app-login',
   standalone: true,
   imports: [CardModule, ButtonModule, MessageModule, TextoNaoSalvoComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './login.component.html'
 })
 export class LoginComponent implements OnInit, OnDestroy {

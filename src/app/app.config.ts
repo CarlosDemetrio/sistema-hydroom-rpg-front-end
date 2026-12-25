@@ -2,7 +2,7 @@ import { ApplicationConfig, LOCALE_ID, inject, provideAppInitializer } from '@an
 import { LocationStrategy, registerLocaleData } from '@angular/common';
 import localePt from '@angular/common/locales/pt';
 import { provideRouter, withNavigationErrorHandler, withRouterConfig } from '@angular/router';
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import { provideOptimus } from '@openng/optimus-ui/config';
 import { Translation } from '@openng/optimus-ui/api';
 import { TEMA_PADRAO } from './theme/temas';
@@ -171,7 +171,7 @@ export const configurarApp = (tema: TemaDeAbertura = TEMA_PADRAO): ApplicationCo
     // Navegar com diálogo aberto não deixa a entrada dele sobrando no histórico
     { provide: LocationStrategy, useClass: EstrategiaDeRota },
     provideAppInitializer(() => inject(VersaoNovaService).iniciar()),
-    provideHttpClient(
+    provideHttpClient(withXhr(), 
       withInterceptors([
         loadingInterceptor,  // Loading automático
         errorInterceptor,    // Error handling automático

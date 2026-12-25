@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input, output, ChangeDetectionStrategy } from '@angular/core';
 import { ButtonModule } from '@openng/optimus-ui/button';
 
 /**
@@ -20,6 +20,7 @@ import { ButtonModule } from '@openng/optimus-ui/button';
   selector: 'app-empty-state',
   standalone: true,
   imports: [ButtonModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="flex flex-column align-items-center justify-content-center gap-3 p-6 text-center">
       @if (icon()) {

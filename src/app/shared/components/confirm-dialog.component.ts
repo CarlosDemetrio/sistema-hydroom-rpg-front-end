@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { Component, input, output, ChangeDetectionStrategy } from '@angular/core';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { DialogModule } from '@openng/optimus-ui/dialog';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -27,6 +27,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   selector: 'app-confirm-dialog',
   standalone: true,
   imports: [VOLTAR_FECHA, DialogModule, ButtonModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <p-dialog
       [visible]="visible()"

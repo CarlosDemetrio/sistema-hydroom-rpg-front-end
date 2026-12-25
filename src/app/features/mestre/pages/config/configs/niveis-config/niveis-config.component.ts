@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ConfirmationService } from '@openng/optimus-ui/api';
 import { CheckboxModule } from '@openng/optimus-ui/checkbox';
@@ -44,6 +44,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
 
 
