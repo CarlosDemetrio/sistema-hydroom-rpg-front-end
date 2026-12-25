@@ -1,6 +1,11 @@
-import { DatePipe } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { Dialog } from 'primeng/dialog';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
+import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
@@ -163,14 +168,19 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes, a
   TestBed.overrideComponent(JogoDetailComponent, {
     set: {
       providers: [
-        { provide: ConfirmationService, useValue: confirmationServiceMock },
+        comTela ? ConfirmationService : { provide: ConfirmationService, useValue: confirmationServiceMock },
       ],
-      // Com a tela, só o avatar é de verdade: o resto fica inerte, sem puxar o PrimeNG inteiro
-      ...(comTela && { imports: [FotoUsuarioComponent, DatePipe], schemas: [NO_ERRORS_SCHEMA] }),
     },
   });
 
   if (!comTela) TestBed.overrideTemplate(JogoDetailComponent, '<div></div>');
+  else {
+    // Os filhos próprios têm input obrigatório, que o JIT não liga; a janela é do PrimeNG
+    TestBed.overrideComponent(JogoDetailComponent, {
+      remove: { imports: [AjudaComponent, EmptyStateComponent, LoadingSpinnerComponent, PageHeaderComponent] },
+      add: { schemas: [NO_ERRORS_SCHEMA] },
+    });
+  }
 
   const fixture = TestBed.createComponent(JogoDetailComponent);
   const component = fixture.componentInstance;
@@ -548,6 +558,47 @@ describe('JogoDetailComponent', () => {
       expect(jogoFacadeMock.duplicarJogo).toHaveBeenCalledWith(1, { novoNome: 'Mesa de sábado' });
     });
 
+    describe('Esc na janela', () => {
+      // As abas medem a si mesmas; o jsdom não tem o observador
+      beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
+      afterEach(() => vi.unstubAllGlobals());
+
+      async function abrirNaTela() {
+        const ctx = configurarTestBed(todosParticipantes, null, 'MESTRE', true);
+        ctx.component.acoesDoJogo().find(a => a.label === 'Duplicar jogo')!.command!({});
+        ctx.fixture.detectChanges();
+        await ctx.fixture.whenStable();
+        // O p-confirmDialog tem um p-dialog por dentro: escolhe pelo título
+        const janela = ctx.fixture.debugElement.queryAll(By.directive(Dialog))
+          .map(d => d.componentInstance as Dialog).find(d => d.header === 'Duplicar jogo')!;
+        const esc = () => {
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+          ctx.fixture.detectChanges();
+        };
+        return { ...ctx, janela, esc };
+      }
+
+      it('parada, fecha', async () => {
+        const { component, esc } = await abrirNaTela();
+
+        esc();
+
+        expect(component.copiaAberta()).toBe(false);
+      });
+
+      it('com a cópia a caminho, continua aberta', async () => {
+        const { component, fixture, jogoFacadeMock, janela, esc } = await abrirNaTela();
+        jogoFacadeMock.duplicarJogo.mockReturnValue(new Subject());
+        component.duplicar();
+        fixture.detectChanges();
+
+        esc();
+
+        expect(component.copiaAberta()).toBe(true);
+        expect(janela.visible).toBe(true);
+      });
+    });
+
     it('um POST só com toque duplo', () => {
       const { component, jogoFacadeMock } = abrir();
       jogoFacadeMock.duplicarJogo.mockReturnValue(new Subject());
@@ -599,6 +650,7 @@ describe('JogoDetailComponent', () => {
     });
 
     it('participante aparece com a foto', () => {
+      vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
       const { fixture } = configurarTestBed(
         [{ ...participanteAprovado, fotoUrl: '/api/v1/usuarios/42/foto/arquivo?v=1' }], null, 'MESTRE', true,
       );
@@ -606,6 +658,7 @@ describe('JogoDetailComponent', () => {
 
       const img = (fixture.nativeElement as HTMLElement).querySelector('app-foto-usuario img');
       expect(img?.getAttribute('src')).toBe('/api/v1/usuarios/42/foto/arquivo?v=1');
+      vi.unstubAllGlobals();
     });
 
     it('troca de jogo no endereço recarrega a tela', () => {

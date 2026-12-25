@@ -30,6 +30,7 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { ESTILOS_TEXTO } from '../../../features/jogador/pages/ficha-detail/components/anotacao-card/anotacao-texto';
+import { RecargaDeConta } from '@core/services/dono-da-aba';
 
 /** Durante este tempo de envio não se sai; depois a pessoa decide (a gravação não é cortada). */
 const ESPERA_DO_ENVIO_MS = 20_000;
@@ -206,6 +207,7 @@ const ESPERA_DO_ENVIO_MS = 20_000;
   ],
 })
 export class MuralComponent {
+  private readonly recarga = inject(RecargaDeConta);
   // Decorators: o Vitest compila em JIT e não liga input() pelo template
   @Input({ required: true }) set jogoId(valor: number) {
     this.jogo.set(valor);
@@ -480,7 +482,7 @@ export class MuralComponent {
   }
 
   protected avisarAoSair(evento: Event): void {
-    if (this.temTextoNaoSalvo()) evento.preventDefault();
+    if (!this.recarga.emCurso && this.temTextoNaoSalvo()) evento.preventDefault();
   }
 
   private temTextoNaoSalvo(): boolean {

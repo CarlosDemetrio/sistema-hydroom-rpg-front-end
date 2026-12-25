@@ -39,7 +39,7 @@ describe('currentGameGuard', () => {
     TestBed.resetTestingModule();
   });
 
-  async function executar(u: UserInfo, jogos: JogoResumo[], salvo?: number, erro?: unknown, recarregado = u, rota: object = { data: {}, params: {} }) {
+  async function executar(u: UserInfo, jogos: JogoResumo[], salvo?: number, erro?: unknown, recarregado = u, rota: object = { data: {}, params: {} }, url = '') {
     user.set(u);
     if (salvo) localStorage.setItem('currentGameId', String(salvo));
     getUserInfo = vi.fn(() => {
@@ -61,7 +61,7 @@ describe('currentGameGuard', () => {
       ],
     });
     const resultado = await TestBed.runInInjectionContext(() =>
-      firstValueFrom(currentGameGuard(rota as never, {} as never) as Observable<boolean | UrlTree>)
+      firstValueFrom(currentGameGuard(rota as never, { url } as never) as Observable<boolean | UrlTree>)
     );
     return resultado instanceof UrlTree ? resultado.toString() : resultado;
   }
@@ -192,13 +192,27 @@ describe('currentGameGuard', () => {
       expect(await executar(u, [], undefined, undefined, u, daFicha)).toBe(true);
     });
 
+    const mestreDe1: UserInfo = { nome: 'Bia', email: 'b@t.com', role: 'MESTRE', jogos: [
+      { jogoId: 1, jogoNome: 'Jogo 1', roles: ['MESTRE'], statusParticipacao: 'APROVADO' },
+    ] };
+    const rotaDe = (papel: string) => ({ data: { roles: [papel], jogoDaFicha: true }, params: { id: '9' } });
+
+    it.each([
+      ['JOGADOR', '/jogador/fichas/9?aba=ficha', mestreDe1, '/mestre/fichas/9?aba=ficha'],
+      ['MESTRE', '/mestre/fichas/9', usuario('JOGADOR', [1, 'APROVADO']), '/jogador/fichas/9'],
+    ])('link de ficha para %s aberto por quem só tem o outro papel: troca de área', async (papel, url, u, esperado) => {
+      expect(await executar(u, [jogo(1)], 1, undefined, u, rotaDe(papel), url)).toBe(esperado);
+    });
+
     it('abre sem jogo atual: a ficha escolhe o dela', async () => {
       expect(await executar(dosDois, [jogo(1), jogo(2)], undefined, undefined, dosDois, rota)).toBe(true);
     });
 
-    it('quem não tem o papel em jogo nenhum segue barrado', async () => {
-      const u = usuario('JOGADOR', [1, 'APROVADO']);
-      expect(await executar(u, [jogo(1)], 1, undefined, u, rota)).toBe('/unauthorized');
+    it('o ADMIN não é levado para a outra área', async () => {
+      const u: UserInfo = { ...usuario('JOGADOR', [1, 'APROVADO']), tipoUsuario: 'ADMIN' };
+      const doMestre = { data: { roles: ['MESTRE'], jogoDaFicha: true }, params: { id: '9' } };
+
+      expect(await executar(u, [jogo(1)], 1, undefined, u, doMestre, '/mestre/fichas/9')).toBe(true);
     });
   });
 

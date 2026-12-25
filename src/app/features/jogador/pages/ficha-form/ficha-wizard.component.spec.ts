@@ -24,6 +24,7 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
 import { ToastService } from '@services/toast.service';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { RecargaDeConta } from '@core/services/dono-da-aba';
 
 const item = (id: number, nome: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -993,6 +994,17 @@ describe('Casca da criação de personagem', () => {
       expect(ruim.c.confirmacao()).toContain('não foi salvo');
       ruim.c.responder(false);
       await expect(resposta).resolves.toBe(false);
+    });
+
+    it('(FE-110) na recarga por troca de conta, o navegador não pergunta', () => {
+      const { c } = montar({ id: '7' });
+      subir(c, 4);
+      TestBed.inject(RecargaDeConta).emCurso = true;
+      const evento = new Event('beforeunload', { cancelable: true });
+
+      c.aoFechar(evento);
+
+      expect(evento.defaultPrevented).toBe(false);
     });
 
     it('fechar a aba com ponto não gravado pede confirmação ao navegador', () => {
