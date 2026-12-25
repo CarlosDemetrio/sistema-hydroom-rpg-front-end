@@ -31,13 +31,22 @@ import { ProspeccaoConfigComponent } from './configs/prospeccao-config/prospecca
 import { GenerosConfigComponent } from './configs/generos-config/generos-config.component';
 import { IndolesConfigComponent } from './configs/indoles-config/indoles-config.component';
 import { PresencasConfigComponent } from './configs/presencas-config/presencas-config.component';
+import { CondicoesConfigComponent } from './configs/condicoes-config/condicoes-config.component';
+import { MoedasConfigComponent } from './configs/moedas-config/moedas-config.component';
+import { NpcDificuldadesConfigComponent } from './configs/npc-dificuldades-config/npc-dificuldades-config.component';
+import { RaridadesItemConfigComponent } from './configs/raridades-item-config/raridades-item-config.component';
+import { TiposItemConfigComponent } from './configs/tipos-item-config/tipos-item-config.component';
 import { AtributoConfigService, AptidaoConfigService, TipoAptidaoConfigService, BonusConfigService, NivelConfigService, PontosVantagemConfigService, CategoriaVantagemConfigService, MembroCorpoConfigService, ProspeccaoConfigService, GeneroConfigService, IndoleConfigService, PresencaConfigService, NpcDificuldadeConfigService } from '@core/services/business/config';
+import { CondicaoConfigService } from '@core/services/business/config/condicao-config.service';
+import { MoedaConfigService } from '@core/services/business/config/moeda-config.service';
+import { RaridadeItemConfigService } from '@core/services/business/config/raridade-item-config.service';
+import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';
 
 registrarInputs(AjudaComponent, ['chave', 'valores']);
 registrarInputs(BaseConfigTableComponent, ['titulo', 'subtitulo', 'ajuda', 'ajudaValores', 'labelNovo', 'items', 'loading',
   'columns', 'filtrado', 'grupos', 'canReorder', 'rowsPerPage', 'comDetalhe', 'abertoId']);
 registrarOutputs(BaseConfigTableComponent, ['onDetalhe', 'onCreate', 'onEdit', 'onDelete', 'onReorder', 'onSearch', 'alternarGrupo']);
-registrarInputs(DetalheGavetaComponent, ['jogoId', 'tipo', 'linhas', 'itens', 'indice', 'podeEditar', 'moeda', 'editando']);
+registrarInputs(DetalheGavetaComponent, ['jogoId', 'tipo', 'linhas', 'itens', 'indice', 'podeEditar', 'moeda', 'editando', 'daTela']);
 registrarOutputs(DetalheGavetaComponent, ['indiceMudou', 'editar', 'fechou']);
 registrarInputs(DetalheConteudoComponent, ['detalhe', 'comLigacoes']);
 registrarOutputs(DetalheConteudoComponent, ['abrir']);
@@ -96,8 +105,15 @@ describe('detalhe nas listas de configuração', () => {
     ['genero', GenerosConfigComponent, GeneroConfigService, { nome: 'Feminino' }, 'Feminino'],
     ['indole', IndolesConfigComponent, IndoleConfigService, { nome: 'Leal' }, 'Leal'],
     ['presenca', PresencasConfigComponent, PresencaConfigService, { nome: 'Marcante' }, 'Marcante'],
+    ['condicao', CondicoesConfigComponent, CondicaoConfigService, { nome: 'Caído', cor: '#00ff00', duracaoTipo: 'ATE_RETIRAR', efeitos: [] }, 'Caído'],
+    ['moeda', MoedasConfigComponent, MoedaConfigService, { nome: 'Ouro', cor: '#ffd700', valorBase: 1, relacao: null }, 'Ouro'],
+    ['npcDificuldade', NpcDificuldadesConfigComponent, NpcDificuldadeConfigService, { nome: 'Chefe', foco: 'FISICO', valoresAtributo: [] }, 'Chefe'],
+    ['raridade', RaridadesItemConfigComponent, RaridadeItemConfigService, { nome: 'Raro', cor: '#0000ff' }, 'Raro'],
+    ['tipoItem', TiposItemConfigComponent, TipoItemConfigService, { nome: 'Espada', categoria: 'ARMA' }, 'Espada'],
   ])('%s: tocar no nome abre e Editar abre o diálogo daquele registro', async (_tipo, tela, servico, registro, titulo) => {
     const t = await abrir(tela, servico, [registro]);
+    // Dificuldade só abre o formulário com os atributos do jogo carregados
+    t.comp.atributos?.set([{ id: 1, nome: 'Força', ordemExibicao: 1 }]);
     t.nomes()[0].click();
     await t.atualizar();
     expect(t.titulo()).toBe(titulo);
@@ -105,8 +121,35 @@ describe('detalhe nas listas de configuração', () => {
     expect(editar).toHaveLength(1);
     (editar[0] as HTMLButtonElement).click();
     await t.atualizar();
-    expect(t.comp.drawerVisible()).toBe(true);
+    expect(t.comp.drawerVisible?.() || t.comp.dialogVisible()).toBe(true);
     expect(t.comp.currentEditId()).toBe(1);
   });
 
+  it('tipos de item: Próximo segue a ordem mostrada, por categoria', async () => {
+    const t = await abrir(TiposItemConfigComponent, TipoItemConfigService, [
+      { nome: 'Poção', categoria: 'CONSUMIVEL' }, { nome: 'Espada', categoria: 'ARMA' },
+    ]);
+    [...t.nomes()].find((b) => b.getAttribute('aria-label') === 'Detalhes de Espada')!.click();
+    await t.atualizar();
+    t.botao('Próximo')!.click();
+    await t.atualizar();
+    expect(t.titulo()).toBe('Poção');
+  });
+
+  it('moedas: depois de mudar a ordem, o detalhe mostra a relação nova', async () => {
+    const t = await abrir(MoedasConfigComponent, MoedaConfigService, [
+      { nome: 'Prata', cor: '#cccccc', valorBase: 1, relacao: null },
+      { nome: 'Ouro', cor: '#ffd700', valorBase: 10, relacao: 10 },
+    ]);
+    [...t.nomes()].find((b) => b.getAttribute('aria-label') === 'Detalhes de Ouro')!.click();
+    await t.atualizar();
+    expect(t.el.querySelector('aside')!.textContent).toContain('1 Ouro = 10 Prata');
+    // O que o servidor devolve depois de o Ouro passar para baixo da Prata
+    t.comp.items.update(([prata, ouro]: object[]) => [
+      { ...ouro, valorBase: 1, relacao: null },
+      { ...prata, valorBase: 10, relacao: 10 },
+    ]);
+    await t.atualizar();
+    expect(t.el.querySelector('aside')!.textContent).toContain('É a menor moeda');
+  });
 });

@@ -23,13 +23,18 @@ import { detalheNivel } from './detalhe-nivel';
 import { detalhePontosVantagem } from './detalhe-pontos-vantagem';
 import { detalheCategoria } from './detalhe-categoria';
 import { detalheMembro } from './detalhe-membro';
+import { detalheCondicao } from './detalhe-condicao';
+import { detalheMoeda } from './detalhe-moeda';
+import { detalheNpcDificuldade } from './detalhe-npc-dificuldade';
+import { detalheRaridade } from './detalhe-raridade';
+import { detalheTipoItem } from './detalhe-tipo-item';
 import { detalheSimples } from './detalhe-simples';
 import { detalheClasse } from './detalhe-classe';
 import { detalheHabilidade } from './detalhe-habilidade';
 import { detalheItem } from './detalhe-item';
 import { detalheRaca } from './detalhe-raca';
 import { detalheVantagem } from './detalhe-vantagem';
-import { ContextoDetalhe, Detalhe, Ligacao, TipoDetalhe } from './detalhe.model';
+import { ContextoDetalhe, DadosDaTela, Detalhe, Ligacao, TipoDetalhe } from './detalhe.model';
 import { FonteDetalheService } from './fonte-detalhe.service';
 
 type Montador = (registro: any, contexto: ContextoDetalhe) => Detalhe;
@@ -46,8 +51,13 @@ const MONTADORES: Partial<Record<TipoDetalhe, Montador>> = {
   bonus: (r, c) => detalheBonus(r, c),
   nivel: (r, c) => detalheNivel(r, c),
   categoria: (r, c) => detalheCategoria(r, c),
+  condicao: (r, c) => detalheCondicao(r, c),
+  npcDificuldade: (r, c) => detalheNpcDificuldade(r, c),
   pontosVantagem: (r) => detalhePontosVantagem(r),
   membro: (r) => detalheMembro(r),
+  moeda: (r) => detalheMoeda(r),
+  raridade: (r) => detalheRaridade(r),
+  tipoItem: (r) => detalheTipoItem(r),
   aptidao: (r: AptidaoConfig) => detalheSimples(r, [r.tipoAptidaoNome ?? '(excluído)']),
   prospeccao: (r: DadoProspeccaoConfig) => detalheSimples(r, [`D${r.numeroFaces}`]),
   genero: (r) => detalheSimples(r),
@@ -193,6 +203,7 @@ export class DetalheGavetaComponent {
   /** O diálogo de edição da tela está aberto */
   editando = input(false);
   moeda = input('');
+  daTela = input<DadosDaTela>();
 
   indiceMudou = output<number>();
   editar = output<any>();
@@ -228,6 +239,7 @@ export class DetalheGavetaComponent {
       ligada: (parte) => this.partes.ligada(parte, jogoId),
       podeEditar: this.podeEditar(),
       moeda: this.moeda(),
+      tela: this.daTela(),
       ...this.extra(),
     };
   });
