@@ -4,10 +4,10 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
 
-/** O container dorme depois deste tempo sem uso. */
-const DORME_APOS_MS = 15 * 60 * 1000;
+/** Fora do app por mais que isto, o servidor é lido de novo na volta. */
+const RELER_APOS_MS = 15 * 60 * 1000;
 
-/** Sabe se o servidor está acordando e faz a leitura leve que o acorda. Nunca em intervalo. */
+/** Sabe se o servidor está demorando para responder e faz a leitura leve de saúde. Nunca em intervalo. */
 @Injectable({ providedIn: 'root' })
 export class ServidorService {
   private readonly http = inject(HttpClient);
@@ -16,7 +16,7 @@ export class ServidorService {
   private readonly _estado = signal<'aguardando' | 'pronto' | 'falhou'>('aguardando');
   private lendo = false;
 
-  /** Há pedido parado esperando o servidor acordar. */
+  /** Há pedido parado esperando o servidor responder. */
   readonly acordando = computed(() => this.esperas() > 0);
   /** Resposta da última leitura feita por `acordar`. */
   readonly estado = this._estado.asReadonly();
@@ -27,13 +27,13 @@ export class ServidorService {
     return () => this.esperas.update((n) => n - 1);
   }
 
-  /** Ao abrir o app, e ao voltar a ele depois do tempo em que o servidor dorme. */
+  /** Ao abrir o app, e ao voltar a ele depois de um bom tempo fora. */
   iniciar(): void {
     let saiuEm: number | null = null;
     const aoMudar = () => {
       if (document.visibilityState === 'hidden') {
         saiuEm = Date.now();
-      } else if (saiuEm !== null && Date.now() - saiuEm >= DORME_APOS_MS) {
+      } else if (saiuEm !== null && Date.now() - saiuEm >= RELER_APOS_MS) {
         saiuEm = null;
         this.acordar();
       }

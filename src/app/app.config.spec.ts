@@ -21,7 +21,7 @@ class TelaComGaveta {
 }
 
 describe('appConfig', () => {
-  // Sem o dublê, a leitura que acorda o servidor vira um pedido de verdade e o app nunca estabiliza
+  // Sem o dublê, a leitura que confere o servidor vira um pedido de verdade e o app nunca estabiliza
   const iniciar = vi.fn();
   const ouvirInstalacao = vi.fn();
   const recarregar = vi.fn();
@@ -42,7 +42,7 @@ describe('appConfig', () => {
     });
   });
 
-  it('acorda o servidor na abertura', () => {
+  it('lê o servidor na abertura', () => {
     TestBed.inject(LOCALE_ID);
 
     expect(iniciar).toHaveBeenCalledTimes(1);

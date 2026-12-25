@@ -80,7 +80,8 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           router.navigate(['/login']);
           break;
         case 0:
-          toast.error('Sem conexão com o servidor. Verifique sua internet.');
+          // Uma linha e pouco tempo: no celular o aviso fica por cima da tela, e dos botões dela
+          toast.error('', 'Sem conexão', 4000);
           break;
         case 404:
           toast.warning(error.error?.message ?? 'Recurso não encontrado.');

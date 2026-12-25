@@ -3,10 +3,16 @@ import { inject } from '@angular/core';
 import { defer, finalize, retry, throwError, timer } from 'rxjs';
 import { ServidorService } from '@core/services/servidor.service';
 
-/** Espera antes de cada nova tentativa; a última se repete até o prazo. */
-const ESPERAS_MS = [2000, 5000, 10_000, 20_000];
-const PRAZO_MS = 120_000;
-/** Sem resposta neste tempo, a entrada no app avisa que o servidor está acordando. */
+/**
+ * Espera antes de cada nova tentativa (a última se repete) e até quando começar uma. O servidor
+ * fica sempre ligado e só some por cerca de 1 minuto numa publicação: a entrada no app pode cair
+ * no meio dela e espera; o resto mostra o erro logo, com "Tentar novamente".
+ */
+const COMUM = { esperas: [2000, 3000, 5000], prazo: 15_000 };
+const LONGA = { esperas: [2000, 5000, 10_000, 20_000], prazo: 120_000 };
+/** Com menos que isto de prazo, não vale tentar de novo. */
+const MINIMO_MS = 1000;
+/** Sem resposta neste tempo, a entrada no app avisa que o servidor está demorando. */
 const DEMORA_MS = 2000;
 const ENTRADA = /\/(usuarios\/me|public\/health)$/;
 /** A fila da Sessão decide sozinha quando reenviar. */
@@ -21,7 +27,7 @@ function podeRepetir(req: HttpRequest<unknown>, erro: HttpErrorResponse): boolea
   // Vale até para gravação: o Worker só manda este 503 quando não entregou o pedido ao servidor
   if (erro.status === 503 && erro.headers.has('retry-after')) return true;
   if (req.method !== 'GET') return false;
-  // Aparelho sem rede não é servidor dormindo: o erro aparece na hora
+  // Aparelho sem rede não é servidor demorando: o erro aparece na hora
   return erro.status === 503 || erro.status === 504 || (erro.status === 0 && navigator.onLine);
 }
 
@@ -30,6 +36,7 @@ export const acordarInterceptor: HttpInterceptorFn = (req, next) => {
 
   return defer(() => {
     const inicio = Date.now();
+    const { esperas, prazo } = req.method === 'GET' && ENTRADA.test(req.url) ? LONGA : COMUM;
     let liberar: (() => void) | undefined;
     const avisar = () => (liberar ??= servidor.esperar());
     const demora = ENTRADA.test(req.url) ? setTimeout(avisar, DEMORA_MS) : undefined;
@@ -37,10 +44,19 @@ export const acordarInterceptor: HttpInterceptorFn = (req, next) => {
     return next(req).pipe(
       retry({
         delay: (erro: HttpErrorResponse, tentativa) => {
-          if (!podeRepetir(req, erro) || Date.now() - inicio >= PRAZO_MS) return throwError(() => erro);
-          avisar();
+          if (!podeRepetir(req, erro)) return throwError(() => erro);
           const pedido = Number(erro.headers.get('retry-after')) * 1000 || 0;
-          return timer(Math.max(pedido, ESPERAS_MS[Math.min(tentativa, ESPERAS_MS.length) - 1]));
+          let espera = Math.max(pedido, esperas[Math.min(tentativa, esperas.length) - 1]);
+          const resta = prazo - (Date.now() - inicio);
+          if (prazo === LONGA.prazo) {
+            if (resta <= 0) return throwError(() => erro);
+          } else {
+            // A última espera encolhe: o tempo das respostas empurrava a tentativa para depois do prazo
+            if (resta < MINIMO_MS || pedido > resta) return throwError(() => erro);
+            espera = Math.min(espera, resta);
+          }
+          avisar();
+          return timer(espera);
         },
       }),
       finalize(() => {

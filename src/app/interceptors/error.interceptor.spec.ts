@@ -209,7 +209,8 @@ describe('errorInterceptor', () => {
       http.get('/api/v1/jogos').subscribe({ error: () => {} });
       httpMock.expectOne('/api/v1/jogos').error(new ProgressEvent('error'), { status: 0 });
 
-      expect(toastService.error).toHaveBeenCalledWith(expect.stringContaining('conex'));
+      // uma linha e pouco tempo: no celular o aviso não pode cobrir o botão
+      expect(toastService.error).toHaveBeenCalledWith('', 'Sem conexão', 4000);
       expect(router.navigate).not.toHaveBeenCalled();
     });
   });

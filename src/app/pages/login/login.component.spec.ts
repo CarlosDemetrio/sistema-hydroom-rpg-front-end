@@ -10,7 +10,7 @@ import { AuthService } from '@services/auth.service';
 import { ServidorService } from '@core/services/servidor.service';
 import { TextoPreservadoService } from '@core/services/texto-preservado.service';
 
-describe('LoginComponent com o servidor dormindo', () => {
+describe('LoginComponent com o servidor sem responder', () => {
   const estado = signal<'aguardando' | 'pronto' | 'falhou'>('aguardando');
   let acordar: ReturnType<typeof vi.fn>;
   let login: ReturnType<typeof vi.fn>;

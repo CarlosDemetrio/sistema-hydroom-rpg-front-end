@@ -24,7 +24,7 @@ import { ServidorService } from '@core/services/servidor.service';
               border-radius: 999px; z-index: 10000; pointer-events: none"
           >
             <p-progressSpinner [style]="{ width: '20px', height: '20px' }" ariaLabel="Carregando" />
-            <p class="m-0 text-sm">Acordando o servidor. Pode levar até um minuto.</p>
+            <p class="m-0 text-sm">O servidor está demorando para responder.</p>
           </div>
         } @else {
           <div
@@ -32,7 +32,7 @@ import { ServidorService } from '@core/services/servidor.service';
             style="pointer-events: none; padding-top: max(1rem, env(safe-area-inset-top))"
           >
             <p-progressSpinner [style]="{ width: '48px', height: '48px' }" ariaLabel="Carregando" />
-            <p class="m-0">Acordando o servidor. Pode levar até um minuto.</p>
+            <p class="m-0">O servidor está demorando para responder.</p>
           </div>
         }
       }

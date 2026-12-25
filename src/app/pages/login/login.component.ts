@@ -42,7 +42,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   protected falhou = computed(() => this.servidor.estado() === 'falhou');
 
   constructor() {
-    // O endereço do Google passa pelo servidor: navegar antes de ele acordar deixa a tela branca
+    // O endereço do Google passa pelo servidor: navegar antes de ele responder deixa a tela branca
     effect(() => {
       const estado = this.servidor.estado();
       if (!this.pediuEntrar() || estado === 'aguardando') return;
