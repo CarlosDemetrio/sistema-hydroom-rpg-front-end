@@ -1871,6 +1871,16 @@ describe('troca de raça ou classe diz os pontos que mudam (FE-145)', () => {
 
     expect(c.pontosDaTroca()?.retirar).toEqual([{ texto: 'Retire 1 ponto de atributo.', nome: 'Atributos', passo: 2 }]);
   });
+
+  it('gravada a troca, o aviso some', () => {
+    const { c, api } = trocar(0);
+    expect(c.pontosDaTroca()).not.toBeNull();
+
+    c.avancar();
+
+    expect(api.updateFicha).toHaveBeenCalled();
+    expect(c.pontosDaTroca()).toBeNull();
+  });
 });
 
 describe('uso no celular (FE-145 B)', () => {

@@ -1588,6 +1588,7 @@ export class FichaWizardComponent implements OnInit {
           this.status.set(ficha.status);
           this.nivelFicha.set(ficha.nivel ?? 1);
           this.perfilSalvo = `${ficha.racaId}/${ficha.classeId}`;
+          this.pontosDaTroca.set(null);
           this.passo1Salvo = JSON.stringify(escolhasDoPasso1(this.formPasso1()));
           const guardado = this.aRecuperar;
           let conflito = false;
@@ -2351,6 +2352,8 @@ export class FichaWizardComponent implements OnInit {
       this.atributos.esquecer();
       this.aptidoes.esquecer();
       this.aRecuperar = null;
+      // A prévia da troca já foi gravada: o que sobrar a mais, a Revisão cobra
+      this.pontosDaTroca.set(null);
     }
     this.perfilSalvo = perfil;
   }

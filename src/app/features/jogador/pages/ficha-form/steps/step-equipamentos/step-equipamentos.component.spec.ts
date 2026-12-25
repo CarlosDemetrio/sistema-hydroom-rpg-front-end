@@ -44,7 +44,7 @@ describe('StepEquipamentosComponent', () => {
     await montar(kitDeGuerreiro());
 
     expect(screen.getByText('Vem com a classe Guerreiro')).toBeTruthy();
-    expect(screen.getByText('Escolha 1 · Arma do Guerreiro')).toBeTruthy();
+    expect(screen.getByText('Escolha 1 · Arma · Guerreiro')).toBeTruthy();
     expect(screen.getByText('+2 Defesa')).toBeTruthy();
     expect(screen.getAllByText(/1,36 kg/).length).toBe(3);
   });

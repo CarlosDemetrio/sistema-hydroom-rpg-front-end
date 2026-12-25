@@ -306,7 +306,7 @@ export class StepEquipamentosComponent {
   protected tituloDoGrupo(grupo: KitInicial['grupos'][number]): string {
     const categorias = new Set(grupo.opcoes.map((o) => o.categoria));
     const tipo = categorias.size === 1 ? CATEGORIA_LABELS[grupo.opcoes[0].categoria as CategoriaItem] : undefined;
-    return `Escolha 1 · ${tipo ?? 'Item'} do ${grupo.origemNome}`;
+    return `Escolha 1 · ${tipo ?? 'Item'} · ${grupo.origemNome}`;
   }
 
   protected nivelDoMotivo(motivo: string): string | undefined {
