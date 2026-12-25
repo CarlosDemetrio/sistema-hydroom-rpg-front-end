@@ -1,4 +1,6 @@
-import { Component, computed, effect, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectorRef, Component, computed, effect, inject, OnDestroy, OnInit, signal,
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
@@ -19,6 +21,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private servidor = inject(ServidorService);
   private preservado = inject(TextoPreservadoService);
+  private desenho = inject(ChangeDetectorRef);
   /** O que estava sendo escrito quando a conta caiu */
   protected readonly texto = this.preservado.texto.asReadonly();
 
@@ -46,7 +49,20 @@ export class LoginComponent implements OnInit, OnDestroy {
     });
   }
 
+  /**
+   * Ir ao Google congela a página em vez de fechá-la, e o "voltar" a devolve inteira para quem
+   * estiver no aparelho. O desenho é refeito na hora: é ele que fica congelado.
+   */
+  private readonly esquecer = (evento: PageTransitionEvent) => {
+    // O pageshow da primeira carga não devolve nada antigo
+    if (evento.type === 'pageshow' && !evento.persisted) return;
+    this.preservado.texto.set(null);
+    this.desenho.detectChanges();
+  };
+
   ngOnInit() {
+    window.addEventListener('pagehide', this.esquecer);
+    window.addEventListener('pageshow', this.esquecer);
     this.servidor.acordar();
     // Se já estiver autenticado, redireciona para o dashboard
     if (this.authService.isAuthenticated()) {
@@ -55,6 +71,8 @@ export class LoginComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    window.removeEventListener('pagehide', this.esquecer);
+    window.removeEventListener('pageshow', this.esquecer);
     this.preservado.texto.set(null);
   }
 

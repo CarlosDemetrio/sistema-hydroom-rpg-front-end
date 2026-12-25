@@ -164,6 +164,7 @@ describe('FichaDetailComponent', () => {
       expect(t.tela['erro']()).toBe('saiu');
       expect(t.tela['ficha']()).toBeNull();
       expect(t.tela['resumo']()).toBeNull();
+      expect(t.tela['aparencia']()).toBeNull();
       expect(t.tela['aguardandoMestre']()).toBe(false);
       expect(avisar).not.toHaveBeenCalled();
       expect(t.participantes.meuStatus).toHaveBeenCalledWith(10);

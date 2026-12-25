@@ -554,10 +554,10 @@ export class FichaSessaoTabComponent {
     r.parcial ? r.motivo : `Não entrou: ${descreverAcao(r.acao)}. ${r.motivo}`));
   /** Desde quando se espera a leitura: abertura da aba ou volta ao app */
   private readonly desde = signal(Date.now());
-  /** Os números são os últimos vistos e o servidor ainda não respondeu. Sem rede, vale o outro aviso. */
+  /** Os números são os últimos vistos e o servidor ainda não respondeu. Sem rede ou com envio recusado pelo servidor, vale o outro aviso. */
   protected readonly atualizando = computed(() => {
     const fila = this.fila();
-    return !!fila?.estado() && fila.situacao() !== 'sem-conexao' && !fila.leituraFalhou()
+    return !!fila?.estado() && !['sem-conexao', 'falhou'].includes(fila.situacao()) && !fila.leituraFalhou()
       && (fila.lidoEm() ?? 0) < this.desde();
   });
   /** O servidor manda nulo com a essência desligada */
