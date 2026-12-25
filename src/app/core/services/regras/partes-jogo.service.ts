@@ -9,6 +9,7 @@ import { Injectable, Injector, effect, inject, signal, untracked } from '@angula
 import { Observable, catchError, defer, map, of, tap, throwError, timeout } from 'rxjs';
 
 import { CurrentGameService } from '@core/services/current-game.service';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
 import { AuthService } from '@services/auth.service';
@@ -51,6 +52,11 @@ export class PartesJogoService {
       this.auth.currentUser?.();
       this.auth.saiu?.();
       untracked(() => this.conferirDono());
+    });
+    // O Mestre mudou as regras: menu, ficha e criação acompanham sem navegar
+    inject(TempoRealService).versoesDasRegras().subscribe((evento) => {
+      if (evento === 'tudo') this.relerLidas();
+      else if (evento.jogoId !== undefined && this.guardada(evento.jogoId)) this.reler(evento.jogoId);
     });
   }
 
