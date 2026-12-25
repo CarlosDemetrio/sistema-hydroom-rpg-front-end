@@ -151,6 +151,20 @@ describe('FichaHabilidadesComponent', () => {
     expect(pedido.request.body).toEqual({ nome: 'Grito', danoEfeito: 'medo', descricao: 'Assusta', custoEssencia: null });
   });
 
+  it('tirar pede confirmação e só então apaga e relê', async () => {
+    const t = await montar();
+    t.c.pedirRetirada(PROPRIA);
+    t.atualizar();
+    t.http.expectNone(`${URL_LISTA}/2`);
+    expect(t.texto()).toContain('Ela é só dele e será apagada.');
+    t.clicar('Tirar da ficha');
+
+    const pedido = t.http.expectOne(`${URL_LISTA}/2`);
+    expect(pedido.request.method).toBe('DELETE');
+    pedido.flush(null);
+    t.http.expectOne(URL_LISTA).flush([DO_JOGO]);
+  });
+
   it('lista do jogo vazia abre em "Criar a minha" e explica', async () => {
     const t = await montar([]);
     t.abrir([]);
