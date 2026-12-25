@@ -99,8 +99,15 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
       [style]="{ width: '56rem', maxWidth: '95vw' }"
     >
       <ng-template #header>
-        <div class="flex align-items-center gap-1">
-          <h2 class="text-2xl font-semibold m-0">{{ titulo() }}</h2>
+        <div class="flex align-items-center gap-1 min-w-0">
+          <h2 class="flex flex-wrap column-gap-2 min-w-0 text-2xl font-semibold m-0">
+            @if (ajuste()) {
+              Ajustar pontos de {{ nome() }}
+            } @else {
+              <span class="min-w-0 white-space-nowrap overflow-hidden text-overflow-ellipsis" [title]="nome()">{{ nome() }}</span>&ngsp;
+              <span class="white-space-nowrap">chegou ao nível {{ nivel() }}</span>
+            }
+          </h2>
           <app-ajuda chave="subirNivel.tela" [valores]="valoresAjuda()" />
         </div>
       </ng-template>
@@ -267,10 +274,7 @@ export class LevelUpDialogComponent implements OnInit {
   protected readonly npc = computed(() => this.ficha()?.isNpc ?? false);
   protected readonly jogoId = computed(() => this.ficha()?.jogoId ?? 0);
   protected readonly nivel = computed(() => this.ficha()?.nivel ?? this.nivelNovo());
-  protected readonly titulo = computed(() => {
-    const nome = this.ficha()?.nome ?? this.fichaNome() ?? 'Personagem';
-    return this.ajuste() ? `Ajustar pontos de ${nome}` : `${nome} chegou ao nível ${this.nivel() ?? ''}`;
-  });
+  protected readonly nome = computed(() => this.ficha()?.nome ?? this.fichaNome() ?? 'Personagem');
   protected readonly pontosVantagem = computed(() => this.resumo()?.pontosVantagemDisponiveis ?? 0);
 
   protected readonly saldoAtributos = computed(() => {
