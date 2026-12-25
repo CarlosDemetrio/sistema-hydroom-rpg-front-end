@@ -132,7 +132,8 @@ const semAcento = (texto: string) =>
           <p-inputnumber inputId="sorte-valor" styleClass="w-full" inputStyleClass="w-full text-center"
             [showButtons]="true" buttonLayout="horizontal" incrementButtonIcon="pi pi-plus"
             decrementButtonIcon="pi pi-minus"
-            [ngModel]="sorte()" (onInput)="sorte.set($any($event.value))" />
+            [ngModel]="sorte()" (onInput)="sorte.set($any($event.value))"
+            (onFocus)="selecionarTudo($event)" />
           @if (falta()) {
             <small class="secundario" role="alert">{{ falta() }}</small>
           }
@@ -255,6 +256,12 @@ export class FichaAptidoesTabComponent {
     this.salvando.set(false);
     this.sorte.set(a.sorte);
     this.emEdicao.set(a);
+  }
+
+  /** Com o 0 escrito, o número digitado se juntava a ele */
+  protected selecionarTudo(evento: Event): void {
+    const campo = evento.target as HTMLInputElement;
+    setTimeout(() => campo.select());
   }
 
   protected fecharSorte(): void {

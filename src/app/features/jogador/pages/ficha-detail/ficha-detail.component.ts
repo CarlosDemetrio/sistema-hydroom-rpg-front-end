@@ -509,7 +509,7 @@ const SECOES_DO_DIARIO = [
           <p-button
             label="Conceder XP"
             [loading]="salvandoXp()"
-            [disabled]="!quantidadeXp() || quantidadeXp() < 1"
+            [disabled]="!quantidadeXp() || quantidadeXp()! < 1"
             (onClick)="concederXp()"
           />
         </ng-template>
@@ -744,7 +744,7 @@ export class FichaDetailComponent implements OnInit {
   protected fichaHeaderAnimando = signal(false);
   protected dialogXpVisivel = signal(false);
   protected levelUpDialogVisivel = signal(false);
-  protected quantidadeXp = signal<number>(0);
+  protected quantidadeXp = signal<number | null>(null);
   protected motivoXp = signal('');
   private readonly dialogoXp = viewChild<Dialog>('dialogoXp');
   protected salvandoXp = signal(false);
@@ -1286,14 +1286,14 @@ export class FichaDetailComponent implements OnInit {
     const fichaId = this.fichaId();
     const ficha = this.ficha();
     const qtd = this.quantidadeXp();
-    if (!fichaId || !ficha || qtd < 1 || this.salvandoXp()) return;
+    if (!fichaId || !ficha || !qtd || qtd < 1 || this.salvandoXp()) return;
     const nivelAntes = ficha.nivel;
     const motivo = this.motivoXp().trim();
     this.salvandoXp.set(true);
     this.fichasApiService.concederXp(fichaId, qtd, ...(motivo ? [motivo] as const : [])).subscribe({
       next: (atualizada) => {
         this.dialogXpVisivel.set(false);
-        this.quantidadeXp.set(0);
+        this.quantidadeXp.set(null);
         this.motivoXp.set('');
         this.salvandoXp.set(false);
         this.toastService.success('XP concedido.');

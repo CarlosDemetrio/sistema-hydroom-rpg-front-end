@@ -216,7 +216,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                 <p-inputnumber
                   inputId="pesoProprio"
                   [ngModel]="proprioPeso()"
-                  (ngModelChange)="proprioPeso.set($event ?? 0)"
+                  (ngModelChange)="proprioPeso.set($event)"
                   [min]="0"
                   [max]="999.99"
                   [maxFractionDigits]="2"
@@ -395,7 +395,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   protected proprio = signal(false);
   protected proprioNome = signal('');
   protected proprioRaridadeId = signal<number | null>(null);
-  protected proprioPeso = signal(0);
+  protected proprioPeso = signal<number | null>(null);
 
   private readonly partes = inject(PartesJogoService);
   /** O catálogo do jogo continua com peso: quem esconde é a tela */
@@ -482,7 +482,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     this.adicionarCustomizado.emit({
       nome: this.proprioNome().trim(),
       raridadeId,
-      peso: this.proprioPeso(),
+      peso: this.proprioPeso() ?? 0,
       quantidade: this.quantidade(),
       notas: this.notas() || undefined,
     });

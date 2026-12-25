@@ -165,6 +165,20 @@ describe('FichaAptidoesTabComponent', () => {
     expect(atualizarAptidoes).not.toHaveBeenCalled();
   });
 
+  it('tocar no campo da Sorte seleciona o que está escrito, para o número não se juntar ao 0', async () => {
+    const { abrir, fixture } = await montar([aptidao(1, 'Atletismo')], [], true);
+    await abrir();
+    fireEvent.click(document.querySelector('[aria-label="Sorte de Atletismo"]')!);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const campo = document.querySelector<HTMLInputElement>('#sorte-valor')!;
+    expect(campo.value).toBe('0');
+    fireEvent.focus(campo);
+    await new Promise((r) => setTimeout(r));
+
+    expect([campo.selectionStart, campo.selectionEnd]).toEqual([0, 1]);
+  });
+
   it('tocar no total abre a conta, e a linha mostra o ajuste à parte', async () => {
     const { abrir, fixture, texto } = await montar([aptidao(1, 'Atletismo', 5)]);
     setSignalInput(fixture.componentInstance, 'origens', [{ id: 1, configId: 1, nome: 'Atletismo', total: 5, origens: [

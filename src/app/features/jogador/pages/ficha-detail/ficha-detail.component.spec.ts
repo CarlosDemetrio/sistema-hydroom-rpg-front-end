@@ -210,6 +210,18 @@ describe('FichaDetailComponent', () => {
       expect(t.perguntar.mock.lastCall![0].acceptButtonProps.label).toBe('Sair');
     });
 
+    it('o campo de XP abre vazio, não com 0, e volta vazio depois de conceder', () => {
+      const t = montar({ mestreEm: [10] });
+      expect(t.tela['quantidadeXp']()).toBeNull();
+
+      t.tela['concederXp']();
+      expect(t.api.concederXp).not.toHaveBeenCalled();
+
+      t.tela['quantidadeXp'].set(500);
+      t.tela['concederXp']();
+      expect(t.tela['quantidadeXp']()).toBeNull();
+    });
+
     it('sem motivo escrito, fecha sem perguntar', () => {
       const t = abrirDialogo('');
       t.tela['fecharDialogXp']();
