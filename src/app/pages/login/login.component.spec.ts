@@ -1,10 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { LoginComponent } from './login.component';
+import { ToastService } from '@services/toast.service';
 import { AuthService } from '@services/auth.service';
 import { ServidorService } from '@core/services/servidor.service';
+import { TextoPreservadoService } from '@core/services/texto-preservado.service';
 
 describe('LoginComponent com o servidor dormindo', () => {
   const estado = signal<'aguardando' | 'pronto' | 'falhou'>('aguardando');
@@ -49,6 +53,60 @@ describe('LoginComponent com o servidor dormindo', () => {
 
     expect((abrir() as unknown as { bloqueada: () => boolean }).bloqueada()).toBe(esperado);
   });
+
+  it('(FE-67) o texto preservado some quando a tela de entrada fecha: não passa para outra pessoa', () => {
+    const tela = abrir();
+    const preservado = TestBed.inject(TextoPreservadoService);
+    preservado.texto.set('Pista no poço');
+    expect((tela as unknown as { texto: () => string | null }).texto()).toBe('Pista no poço');
+
+    TestBed.resetTestingModule();
+    expect(preservado.texto()).toBeNull();
+  });
+
+  const passagem = (tipo: string, persisted: boolean) =>
+    window.dispatchEvent(Object.assign(new Event(tipo), { persisted }));
+
+  it.each([['pagehide', true], ['pageshow', true]])(
+    '(FE-67) %s: página congelada (indo ou voltando do Google) não guarda o texto', (tipo, persisted) => {
+      abrir();
+      const preservado = TestBed.inject(TextoPreservadoService);
+      preservado.texto.set('Pista no poço');
+
+      passagem(tipo, persisted);
+      expect(preservado.texto()).toBeNull();
+    });
+
+  it('(FE-67) pageshow da primeira carga não apaga o texto', () => {
+    abrir();
+    const preservado = TestBed.inject(TextoPreservadoService);
+    preservado.texto.set('Pista no poço');
+
+    passagem('pageshow', false);
+    expect(preservado.texto()).toBe('Pista no poço');
+  });
+
+  it.each([[false, 'ao entrar'], [true, 'ao tentar de novo']])(
+    '(FE-67) conta bloqueada %s: avisa para copiar antes, e o texto sai do desenho ao congelar', (bloqueada, quando) => {
+      TestBed.overrideProvider(AuthService, {
+        useValue: { isAuthenticated: () => false, login, bloqueada: () => bloqueada },
+      });
+      TestBed.overrideComponent(LoginComponent, {
+        set: { templateUrl: undefined, template: readFileSync(resolve(__dirname, 'login.component.html'), 'utf8') },
+      });
+      TestBed.overrideProvider(ToastService, { useValue: {} });
+      TestBed.configureTestingModule({ providers: [{ provide: ToastService, useValue: {} }] });
+      TestBed.inject(TextoPreservadoService).texto.set('Pista no poço');
+      const fixture = TestBed.createComponent(LoginComponent);
+      fixture.detectChanges();
+      const tela = () => (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+      expect(tela()).toContain(`Copie o texto antes, porque ${quando} ele sai da tela.`);
+      expect(tela()).toContain('Pista no poço');
+
+      // Sem esperar o Angular: o navegador congela o que estiver desenhado
+      passagem('pagehide', true);
+      expect(tela()).not.toContain('Pista no poço');
+    });
 
   it('lê o servidor ao abrir e só vai ao Google depois da resposta', () => {
     const tela = abrir();

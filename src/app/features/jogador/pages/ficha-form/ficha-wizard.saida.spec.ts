@@ -4,7 +4,7 @@
  */
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Location } from '@angular/common';
+import { BrowserPlatformLocation, Location, LocationStrategy, PlatformLocation } from '@angular/common';
 import { provideLocationMocks, SpyLocation } from '@angular/common/testing';
 import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
 import { Route } from '@angular/router';
@@ -16,6 +16,8 @@ import { Menu } from 'primeng/menu';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 
+import { EstrategiaDeRota } from '@shared/voltar-fecha/estrategia-de-rota';
+import { VoltarFechaMenu } from '@shared/voltar-fecha/voltar-fecha';
 import { FichaWizardComponent } from './ficha-wizard.component';
 import { SEM_KIT } from './kit-inicial.testing';
 import { sairDaCriacaoGuard } from './sair-da-criacao.guard';
@@ -45,7 +47,8 @@ const atributo = {
 /** O que o guard de uma tela qualquer responde (Diário e configurações têm o seu) */
 let podeSairDaOutra = false;
 
-async function abrir(url: string, { comTemplate = false } = {}) {
+async function abrir(url: string, { comTemplate = false, historicoReal = false } = {}) {
+  if (historicoReal) window.history.replaceState(null, '', '/');
   TestBed.configureTestingModule({
     providers: [
       provideRouter(
@@ -59,7 +62,12 @@ async function abrir(url: string, { comTemplate = false } = {}) {
         ],
         withRouterConfig(OPCOES_DO_ROTEADOR),
       ),
-      provideLocationMocks(),
+      ...(historicoReal
+        ? [
+            { provide: PlatformLocation, useClass: BrowserPlatformLocation },
+            { provide: LocationStrategy, useClass: EstrategiaDeRota },
+          ]
+        : [provideLocationMocks()]),
       provideHttpClient(withInterceptors([errorInterceptor])),
       provideHttpClientTesting(),
       { provide: ConfigLoaderService, useValue: { carregar: () => of(undefined), recarregar: () => of(undefined) } },
@@ -77,7 +85,7 @@ async function abrir(url: string, { comTemplate = false } = {}) {
   TestBed.overrideComponent(FichaWizardComponent, {
     set: comTemplate
       ? // O template de verdade com o gatilho e o menu; o resto fica como elemento sem comportamento
-        { imports: [ButtonDirective, ButtonIcon, ButtonLabel, Menu], schemas: [NO_ERRORS_SCHEMA] }
+        { imports: [VoltarFechaMenu, ButtonDirective, ButtonIcon, ButtonLabel, Menu], schemas: [NO_ERRORS_SCHEMA] }
       : { imports: [], template: '', schemas: [NO_ERRORS_SCHEMA] },
   });
   const nome = (id: number) => ({ id, nome: `n${id}`, ordemExibicao: id });
@@ -335,5 +343,66 @@ describe('Saída da criação (Router e interceptor de verdade)', () => {
     await assentar();
 
     expect(router.url).toBe('/jogador/fichas');
+  });
+});
+
+/** O menu aberto de verdade e o histórico do navegador (o do jsdom) */
+describe('Criação: passo escolhido no menu', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  async function montar() {
+    const { c, http, harness } = await abrir('/jogador/fichas/criar?fichaId=42&passo=1', {
+      comTemplate: true,
+      historicoReal: true,
+    });
+    const tela = () => harness.routeNativeElement!;
+    const andar = async () => {
+      for (let i = 0; i < 6; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+        responderCarga(http);
+        harness.detectChanges();
+      }
+    };
+    const tocar = async (alvo: HTMLElement) => {
+      alvo.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      alvo.click();
+      await andar();
+    };
+    const escolher = async (numero: number) => {
+      await tocar([...tela().querySelectorAll('button')].find((b) => /Passo \d de/.test(b.textContent!))!);
+      const item = [...document.querySelectorAll<HTMLElement>('.p-menu-item-link')]
+        .find((a) => a.textContent!.trim().startsWith(`${numero}.`))!;
+      await tocar(item);
+    };
+    const voltar = async () => {
+      window.history.back();
+      await andar();
+    };
+    const onde = () => [c.passo(), new URLSearchParams(window.location.search).get('passo')];
+    await andar();
+    return { escolher, voltar, onde };
+  }
+
+  it('para a frente, pulando um: vai, e o voltar recua um por vez', async () => {
+    const { escolher, voltar, onde } = await montar();
+
+    await escolher(3);
+    expect(onde()).toEqual([3, '3']);
+
+    await voltar();
+    expect(onde()).toEqual([2, '2']);
+    await voltar();
+    expect(onde()).toEqual([1, '1']);
+  });
+
+  it('para trás e de novo para a frente', async () => {
+    const { escolher, voltar, onde } = await montar();
+
+    for (const passo of [3, 2, 3, 1, 2]) {
+      await escolher(passo);
+      expect(onde()).toEqual([passo, String(passo)]);
+    }
+    await voltar();
+    expect(onde()).toEqual([1, '1']);
   });
 });

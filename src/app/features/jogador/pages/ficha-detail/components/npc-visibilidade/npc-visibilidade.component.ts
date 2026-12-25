@@ -28,6 +28,7 @@ import { FichaVisibilidadeApiService } from '@core/services/api/ficha-visibilida
 import { JogosApiService } from '@core/services/api/jogos-api.service';
 import { Participante } from '@core/models/participante.model';
 import { AjudaComponent } from '@shared/ajuda';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 interface ParticipanteOption {
   label: string;
@@ -57,6 +58,7 @@ interface ParticipanteOption {
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [MessageService],
   imports: [
+    VOLTAR_FECHA,
     FormsModule,
     ButtonModule,
     CardModule,

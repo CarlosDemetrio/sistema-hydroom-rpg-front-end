@@ -6,6 +6,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { Textarea } from 'primeng/textarea';
 import { SelectModule } from 'primeng/select';
 import { Checkbox } from 'primeng/checkbox';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * Equipamentos Section Component (DUMB)
@@ -25,6 +26,7 @@ import { Checkbox } from 'primeng/checkbox';
   selector: 'app-equipamentos-section',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     ReactiveFormsModule,
     CardModule,
     ButtonModule,
