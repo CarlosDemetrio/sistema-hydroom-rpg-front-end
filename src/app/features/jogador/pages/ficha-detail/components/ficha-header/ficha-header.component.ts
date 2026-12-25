@@ -30,7 +30,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         <app-emblema emblema chave="raca" [nome]="ficha().nome" />
       }
       <div titulo>
-        <h1>{{ ficha().nome }}@if (ficha().titulo; as titulo) {<span class="titulo-ficha">, {{ titulo }}</span>}</h1>
+        <h1 [title]="ficha().titulo ? ficha().nome + ', ' + ficha().titulo : ficha().nome">{{ ficha().nome }}@if (ficha().titulo; as titulo) {<span class="titulo-ficha">, {{ titulo }}</span>}</h1>
         @if (!tela.celular()) {
           <p class="resumo">{{ origem() }}</p>
         }
@@ -86,6 +86,16 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     :host ::ng-deep .toque {
       min-width: 44px;
       min-height: 44px;
+    }
+
+    /* No celular o título longo tomava metade do topo: duas linhas, o resto fica no title e no leitor de tela */
+    @media (max-width: 767px) {
+      h1 {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+      }
     }
 
     .titulo-ficha {

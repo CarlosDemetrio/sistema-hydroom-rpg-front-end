@@ -151,6 +151,8 @@ describe('título junto do nome', () => {
     const h1 = screen.getByRole('heading', { level: 1 });
     expect(h1.textContent!.replace(/\s+/g, ' ').trim()).toBe('Aldric, o Matador de Dragões');
     expect(h1.querySelector('.titulo-ficha')).not.toBeNull();
+    // FE-73: duas linhas no celular, com o nome inteiro ainda alcançável
+    expect(h1.getAttribute('title')).toBe(h1.textContent!.trim());
   });
 
   it('sem título o h1 é só o nome', async () => {
