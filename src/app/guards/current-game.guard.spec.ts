@@ -171,6 +171,27 @@ describe('currentGameGuard', () => {
       expect(await executar(dosDois, [jogo(1), jogo(2)], 1, undefined, dosDois, rota)).toBe(true);
     });
 
+    const jogadorDe = (...jogos: [number, string][]) => usuario('JOGADOR', ...jogos);
+    const daFicha = { data: { roles: ['JOGADOR'], jogoDaFicha: true }, params: { id: '8' } };
+
+    it('sem nenhum jogo aprovado, vai para a busca de jogos', async () => {
+      const u = jogadorDe([1, 'PENDENTE']);
+
+      expect(await executar(u, [jogo(1)], undefined, undefined, u, daFicha)).toBe('/jogador/jogos');
+      expect(getUserInfo).toHaveBeenCalled();
+    });
+
+    it('aprovado há pouco: relê o usuário antes de barrar', async () => {
+      expect(await executar(jogadorDe([1, 'PENDENTE']), [jogo(1)], undefined, undefined,
+        jogadorDe([1, 'APROVADO']), daFicha)).toBe(true);
+    });
+
+    it('ADMIN sem participação abre a ficha', async () => {
+      const u: UserInfo = { ...jogadorDe(), tipoUsuario: 'ADMIN' };
+
+      expect(await executar(u, [], undefined, undefined, u, daFicha)).toBe(true);
+    });
+
     it('abre sem jogo atual: a ficha escolhe o dela', async () => {
       expect(await executar(dosDois, [jogo(1), jogo(2)], undefined, undefined, dosDois, rota)).toBe(true);
     });
