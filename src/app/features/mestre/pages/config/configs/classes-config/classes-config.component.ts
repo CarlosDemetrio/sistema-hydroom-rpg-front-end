@@ -65,7 +65,7 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
       min-height: 44px;
     }
 
-    :host ::ng-deep .botoes-44 .p-inputnumber-button {
+    ::ng-deep .botoes-44 .p-inputnumber-button {
       min-width: 44px;
       min-height: 44px;
     }

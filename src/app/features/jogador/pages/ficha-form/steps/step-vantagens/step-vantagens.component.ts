@@ -354,7 +354,7 @@ const ORIGENS: Record<string, string> = {
           <span class="font-semibold">Dada pelo Mestre</span>
         } @else if (item.minha?.origem === 'SISTEMA') {
           <span class="font-semibold">Da classe ou raça</span>
-        } @else if (motivos(item); as lista) {
+        } @else if (!noMaximo(item) && motivos(item); as lista) {
           <p-message severity="secondary" icon="pi pi-lock">
             <ul class="list-none m-0 p-0 text-sm">
               @for (motivo of lista; track motivo) {
@@ -844,6 +844,10 @@ export class StepVantagensComponent implements OnInit {
 
   private ehDesvantagem(item: Item): boolean {
     return item.config.tipoVantagem === 'DESVANTAGEM';
+  }
+
+  protected noMaximo(item: Item): boolean {
+    return !!item.minha && item.minha.nivelAtual >= item.minha.nivelMaximo;
   }
 
   protected efeitos(item: Item) {

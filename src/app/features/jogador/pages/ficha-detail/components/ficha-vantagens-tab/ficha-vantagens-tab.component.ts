@@ -196,7 +196,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
             </div>
           }
         </div>
-        @if (tela.celular() && isMestre() && podeAumentarNivel() && temDesvantagemNoJogo()) {
+        @if (tela.celular() && isMestre() && temDesvantagemNoJogo()) {
           <p-button label="Dar desvantagem" severity="secondary" [outlined]="true" [fluid]="true" (onClick)="abrirDesvantagem()" />
         }
         @if (!tela.celular() && podeAumentarNivel() && motivoSemComprar(); as motivo) {
@@ -352,7 +352,9 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                     [disabled]="emAndamento() !== null || !!motivoSemSubir(linha).length"
                     (onClick)="pedirSubida(linha)"
                   />
-                  <app-ajuda chave="vantagens.custo" />
+                  @if (!linha.desvantagem) {
+                    <app-ajuda chave="vantagens.custo" />
+                  }
                 </div>
                 @for (motivo of motivoSemSubir(linha); track motivo) {
                   <small class="text-color-secondary">{{ motivo }}</small>

@@ -87,7 +87,18 @@ interface TipoPreRequisitoOpcao {
   ],
   providers: [ConfirmationService],
   styles: `
-    :host ::ng-deep .botoes-44 .p-inputnumber-button {
+    /* Três tipos lado a lado cabem em 360 px sem cortar o nome */
+    ::ng-deep p-selectbutton.tipo-vantagem p-togglebutton.p-togglebutton {
+      min-height: 44px;
+      flex: 1 1 auto;
+      padding-inline: 1px;
+    }
+
+    ::ng-deep .tipo-vantagem .p-togglebutton-content {
+      padding-inline: 0;
+    }
+
+    ::ng-deep .botoes-44 .p-inputnumber-button {
       min-width: 44px;
       min-height: 44px;
     }
@@ -237,6 +248,7 @@ interface TipoPreRequisitoOpcao {
                   <app-ajuda [chave]="chaveDoTipo()" />
                 </div>
                 <p-selectbutton
+                  class="tipo-vantagem"
                   [options]="tipos"
                   optionLabel="label"
                   optionValue="value"
