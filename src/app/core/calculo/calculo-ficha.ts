@@ -56,6 +56,8 @@ export interface SnapshotFicha {
     vt: number;
     outros: number;
     vidaTotal: number;
+    /** Antes do corte em zero; vem do resumo */
+    bruta?: number;
     ajuste?: number | null;
     vidaAtual?: number;
     membros: {
@@ -68,7 +70,7 @@ export interface SnapshotFicha {
     }[];
   };
   /** Essência e ameaça vêm `null` quando o Mestre as desligou */
-  essencia: { vantagens: number; outros: number; total: number; ajuste?: number | null; essenciaAtual?: number } | null;
+  essencia: { vantagens: number; outros: number; total: number; bruta?: number; ajuste?: number | null; essenciaAtual?: number } | null;
   ameaca: { itens: number; titulos: number; renascimentos: number; outros: number; total: number; ajuste?: number | null } | null;
 }
 
@@ -236,6 +238,18 @@ function ajustarAtual(rascunho: boolean, atual: number, antes: number, depois: n
   return Math.max(0, depois - perdido);
 }
 
+/** Junta à prévia o total antes do corte em zero, que só o resumo manda (servidor antigo não manda). */
+export function comBrutos<T extends { vida: object; essencia?: object | null }>(
+  previa: T,
+  resumo: { vidaBruta?: number; essenciaBruta?: number | null },
+): T {
+  return {
+    ...previa,
+    vida: { ...previa.vida, bruta: resumo.vidaBruta },
+    essencia: previa.essencia && { ...previa.essencia, bruta: resumo.essenciaBruta ?? undefined },
+  };
+}
+
 export function aplicarDistribuicao(
   base: SnapshotFicha,
   mudancas: MudancasDistribuicao,
@@ -277,10 +291,10 @@ export function aplicarDistribuicao(
     lista.find((a) => a.atributoConfigId === configId)?.total ?? 0;
   const { atributoVidaId: vidaId, atributoEssenciaId: essenciaId } = regras;
 
-  // O total vem cortado em zero; aí o bruto é refeito com as partes que o preview manda
-  // (equipamento e renascimento não vêm: com os dois em zero a conta é exata)
+  // O total vem cortado em zero. Sem o bruto do resumo (servidor antigo), ele é refeito com as
+  // partes que o preview manda (equipamento e renascimento não vêm: com os dois em zero é exato)
   const bruto = (cortado: number, partes: number) => (cortado > 0 ? cortado : Math.min(0, partes));
-  const vidaBruta = bruto(
+  const vidaBruta = base.vida.bruta ?? bruto(
     base.vida.vidaTotal,
     total(base.atributos, vidaId) + (base.nivel ?? 1) + base.vida.vt + base.vida.outros + (base.vida.ajuste ?? 0),
   );
@@ -309,7 +323,7 @@ export function aplicarDistribuicao(
   }
   let essencia = base.essencia;
   if (base.essencia) {
-    const essenciaBruta = bruto(
+    const essenciaBruta = base.essencia.bruta ?? bruto(
       base.essencia.total,
       baseDaEssencia(total(base.atributos, vidaId), total(base.atributos, essenciaId)) +
         (base.nivel ?? 1) + base.essencia.vantagens + base.essencia.outros + (base.essencia.ajuste ?? 0),

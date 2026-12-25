@@ -37,6 +37,7 @@ import { StepperModule } from 'primeng/stepper';
 
 import {
   aplicarDistribuicao,
+  comBrutos,
   RegrasCalculo,
   SnapshotFicha,
 } from '@core/calculo/calculo-ficha';
@@ -1251,7 +1252,20 @@ export class FichaWizardComponent implements OnInit {
 
     this.pedirRetrato$
       .pipe(
-        switchMap((id) => this.fichasApi.previewFicha(id, {}).pipe(catchError(() => of(null)))),
+        switchMap((id) =>
+          this.fichasApi.previewFicha(id, {}).pipe(
+            // Total cortado em zero: a conta local precisa do bruto, que só o resumo manda
+            switchMap((previa) =>
+              previa && (previa.vida.vidaTotal === 0 || previa.essencia?.total === 0)
+                ? this.fichasApi.getFichaResumo(id).pipe(
+                    map((resumo) => comBrutos(previa, resumo)),
+                    catchError(() => of(previa)),
+                  )
+                : of(previa),
+            ),
+            catchError(() => of(null)),
+          ),
+        ),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((retrato) => {
