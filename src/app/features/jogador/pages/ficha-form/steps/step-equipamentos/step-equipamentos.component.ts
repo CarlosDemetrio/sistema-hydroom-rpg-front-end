@@ -8,7 +8,7 @@ import { MessageModule } from 'primeng/message';
 import { RadioButtonModule } from 'primeng/radiobutton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { GrupoDoKit, ItemDoKit, KitInicial, OrigemKit } from '@core/models/kit-inicial.model';
-import { textoDoDinheiro } from '../../kit-inicial';
+import { itensParaEquipar, textoDoDinheiro } from '../../kit-inicial';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { FichaPreview } from '@core/models/ficha.model';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -143,6 +143,16 @@ const TEXTO_CURTO = 90;
 
       <div class="corpo" [class.com-painel]="!tela.celular() && bonus().length">
       <div>
+      @if (paraEquipar() >= 2) {
+        <p-button
+          class="block mb-3"
+          [label]="'Equipar tudo o que dá (' + paraEquipar() + ')'"
+          severity="secondary"
+          [outlined]="true"
+          [style]="{ minHeight: '44px' }"
+          (onClick)="equiparTudo.emit()"
+        />
+      }
       @for (origem of origens(); track origem.origem) {
         <section class="mb-4">
           <h3 class="text-xl font-semibold mt-0 mb-2">
@@ -299,6 +309,8 @@ export class StepEquipamentosComponent {
   readonly escolher = output<EscolhaNoKit>();
   readonly equipar = output<{ item: ItemDoKit; equipado: boolean }>();
   readonly pular = output<boolean>();
+  readonly equiparTudo = output<void>();
+  protected readonly paraEquipar = computed(() => itensParaEquipar(this.kit()).length);
 
   protected readonly tela = inject(TelaCelular);
   private readonly confirmacao = inject(ConfirmationService);

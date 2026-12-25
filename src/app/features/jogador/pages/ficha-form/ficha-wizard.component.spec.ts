@@ -2010,3 +2010,29 @@ describe('passo atual no topo (FE-123)', () => {
     expect(c.menuDePassos().every((i) => i.disabled)).toBe(true);
   });
 });
+
+describe('equipar tudo de uma vez (FE-123)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  it('faz um pedido só e não marca opção não escolhida', () => {
+    const kit = {
+      ...SEM_KIT,
+      temKit: true,
+      fixos: [itemDoKit(1, 'Couro'), itemDoKit(2, 'Elmo')],
+      grupos: [
+        {
+          origem: 'CLASSE' as const, origemNome: 'Guerreiro', grupo: 1, escolhidoId: 3,
+          opcoes: [itemDoKit(3, 'Espada'), itemDoKit(4, 'Machado', { fichaItemId: null })],
+        },
+      ],
+    };
+    const { c, api } = montar({ id: '7', api: { getKitInicial: vi.fn(() => of(kit)) } });
+    api.salvarKitInicial.mockClear();
+
+    c.equiparTudoNoKit();
+
+    expect(api.salvarKitInicial).toHaveBeenCalledTimes(1);
+    const dto = (api.salvarKitInicial.mock.calls[0] as unknown[])[1] as { equipados: { equipamentoId: number }[] };
+    expect(dto.equipados.map((i) => i.equipamentoId)).toEqual([1, 2, 3]);
+  });
+});

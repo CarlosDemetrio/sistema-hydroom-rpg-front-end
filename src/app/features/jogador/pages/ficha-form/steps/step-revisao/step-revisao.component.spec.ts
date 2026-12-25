@@ -241,3 +241,26 @@ describe('StepRevisaoComponent: equipamentos', () => {
     expect(screen.queryByText('Couro Batido')).toBeNull();
   });
 });
+
+describe('StepRevisaoComponent: nada equipado (FE-123)', () => {
+  const com = (fixos: ReturnType<typeof itemDoKit>[]) => criarFixture({ kit: kitDeGuerreiro({ fixos, grupos: [] }) });
+  const aviso = () => screen.queryByText('Nada começa equipado.');
+
+  it('avisa quando há o que vestir e nada está vestido', async () => {
+    await com([itemDoKit(1, 'Couro')]);
+
+    expect(aviso()).toBeTruthy();
+  });
+
+  it('com algo equipado não avisa', async () => {
+    await com([itemDoKit(1, 'Couro', { equipado: true }), itemDoKit(2, 'Elmo')]);
+
+    expect(aviso()).toBeNull();
+  });
+
+  it('só consumíveis não avisa', async () => {
+    await com([itemDoKit(1, 'Poção', { equipavel: false, categoria: 'CONSUMIVEL' })]);
+
+    expect(aviso()).toBeNull();
+  });
+});

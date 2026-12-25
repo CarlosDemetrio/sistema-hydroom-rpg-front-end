@@ -136,3 +136,41 @@ describe('StepEquipamentosComponent', () => {
     expect(texto().classList).toContain('cortado');
   });
 });
+
+describe('StepEquipamentosComponent: equipar tudo (FE-123)', () => {
+  const botao = () => screen.queryByRole('button', { name: /Equipar tudo o que dá/ });
+  const fixos = [
+    itemDoKit(1, 'Couro'),
+    itemDoKit(2, 'Poção', { equipavel: false, categoria: 'CONSUMIVEL' }),
+    itemDoKit(3, 'Anel', { podeEquipar: false, motivos: ['Precisa do nível 5'] }),
+  ];
+  const grupo = (escolhidoId: number | null) => [
+    {
+      origem: 'CLASSE' as const, origemNome: 'Guerreiro', grupo: 1, escolhidoId,
+      opcoes: [itemDoKit(4, 'Espada'), itemDoKit(5, 'Machado')],
+    },
+  ];
+
+  it('conta os fixos e a opção escolhida, sem consumível nem o que pede nível', async () => {
+    const t = await montar(kitDeGuerreiro({ fixos, grupos: grupo(4) }));
+    const emitido = vi.fn();
+    t.fixture.componentInstance.equiparTudo.subscribe(emitido);
+
+    expect(botao()!.textContent).toContain('Equipar tudo o que dá (2)');
+    fireEvent.click(botao()!);
+
+    expect(emitido).toHaveBeenCalledTimes(1);
+  });
+
+  it('com menos de 2 some', async () => {
+    await montar(kitDeGuerreiro({ fixos, grupos: grupo(null) }));
+
+    expect(botao()).toBeNull();
+  });
+
+  it('NPC que pulou o kit não tem o botão', async () => {
+    await montar(kitDeGuerreiro({ pulado: true, fixos, grupos: grupo(4) }));
+
+    expect(botao()).toBeNull();
+  });
+});

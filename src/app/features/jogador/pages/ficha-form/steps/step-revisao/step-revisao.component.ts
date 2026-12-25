@@ -247,6 +247,9 @@ const sobra = (n: number, tipo: string) =>
             @if (dinheiro(); as texto) {
               <p class="mt-0">{{ texto }}</p>
             }
+            @if (nadaEquipado()) {
+              <p class="mt-0">Nada começa equipado.</p>
+            }
             <ul class="list-none p-0 m-0 flex flex-column gap-2">
               @for (item of itensEntregues(); track item.origem + item.equipamentoId) {
                 <li class="flex flex-wrap align-items-center gap-2">
@@ -312,6 +315,14 @@ export class StepRevisaoComponent {
   protected readonly itensEntregues = computed(() => {
     const kit = this.kit();
     return kit ? itensDoPersonagem(kit).filter((i) => i.fichaItemId !== null) : [];
+  });
+  /** Só quando havia o que vestir */
+  protected readonly nadaEquipado = computed(() => {
+    const itens = this.itensEntregues();
+    return (
+      !itens.some((i) => i.equipado && i.podeEquipar) &&
+      itens.some((i) => i.equipavel && i.podeEquipar)
+    );
   });
 
   protected readonly cabecalho = computed(() => {

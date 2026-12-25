@@ -53,7 +53,7 @@ import {
 import { Aparencia, CampoAparencia } from '@core/models/aparencia.model';
 import { CreateFichaDto, UpdateFichaDto } from '@core/models/dtos/ficha.dto';
 import { ItemDoKit, KitInicial, SalvarKitDto } from '@core/models/kit-inicial.model';
-import { dtoDoKit, kitComMudanca, saidaNaTroca, textoDoQueFalta, textoDoQueSaiu } from './kit-inicial';
+import { itensParaEquipar, dtoDoKit, kitComMudanca, saidaNaTroca, textoDoQueFalta, textoDoQueSaiu } from './kit-inicial';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import {
   EscolhaNoKit,
@@ -574,6 +574,7 @@ const TOQUE_DUPLO_MS = 400;
                 [formulas]="formulasBonus()"
                 (escolher)="escolherNoKit($event)"
                 (equipar)="equiparNoKit($event)"
+                (equiparTudo)="equiparTudoNoKit()"
                 (pular)="pularKit($event)"
               />
             }
@@ -2018,6 +2019,18 @@ export class FichaWizardComponent implements OnInit {
   equiparNoKit({ item, equipado }: { item: ItemDoKit; equipado: boolean }): void {
     const marcar = (i: ItemDoKit) =>
       i.origem === item.origem && i.equipamentoId === item.equipamentoId ? { ...i, equipado } : i;
+    this.mudarKit((kit) => ({
+      ...kit,
+      fixos: kit.fixos.map(marcar),
+      grupos: kit.grupos.map((g) => ({ ...g, opcoes: g.opcoes.map(marcar) })),
+    }));
+  }
+
+  /** Um pedido só: o servidor decide, e o que ele recusar volta desligado com o motivo */
+  equiparTudoNoKit(): void {
+    const chaves = new Set(itensParaEquipar(this.kitNaTela()!).map((i) => `${i.origem}/${i.equipamentoId}`));
+    const marcar = (i: ItemDoKit) =>
+      chaves.has(`${i.origem}/${i.equipamentoId}`) ? { ...i, equipado: true } : i;
     this.mudarKit((kit) => ({
       ...kit,
       fixos: kit.fixos.map(marcar),
