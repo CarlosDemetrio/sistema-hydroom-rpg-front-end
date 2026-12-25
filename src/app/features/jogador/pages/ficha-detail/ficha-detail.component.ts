@@ -173,7 +173,7 @@ const SECOES_DO_DIARIO = [
       </div>
       <app-ficha-header
         [ficha]="ficha()!"
-        [resumo]="resumo()!"
+        [resumo]="resumoDoCabecalho()!"
         [mostrarVida]="abaAtiva() !== 'sessao' && !somenteResumo()"
         [podeEditar]="podeEditar()"
         [podeDeletar]="podeDeletar()"
@@ -701,6 +701,21 @@ export class FichaDetailComponent implements OnInit {
   // Dados
   protected ficha = signal<Ficha | null>(null);
   protected resumo = signal<FichaResumo | null>(null);
+  /** Com toque ainda por enviar, ou sem rede, o topo mostra a mesma vida da aba Sessão */
+  protected readonly resumoDoCabecalho = computed<FichaResumo | null>(() => {
+    const resumo = this.resumo();
+    const fila = this.filaDaFicha();
+    const estado = fila?.estado();
+    if (!resumo || !estado || (!fila!.pendentes() && fila!.situacao() === 'parada')) return resumo;
+    return {
+      ...resumo,
+      vidaAtual: estado.vidaAtual,
+      vidaTotal: estado.vidaTotal,
+      essenciaAtual: resumo.essenciaTotal === null ? null : estado.essenciaAtual,
+      essenciaTotal: resumo.essenciaTotal === null ? null : estado.essenciaTotal,
+    };
+  });
+  private readonly filaDaFicha = signal<FilaFicha | null>(null);
   protected atributos = signal<FichaAtributoResponse[]>([]);
   protected aptidoes = signal<FichaAptidaoResponse[]>([]);
 
@@ -1083,6 +1098,7 @@ export class FichaDetailComponent implements OnInit {
   }
 
   private carregarFicha(id: number, abaPedida: string | null): void {
+    this.filaDaFicha.set(this.filas.abrir(id));
     this.loading.set(true);
     this.erro.set(null);
     this.aparencia.set(null);

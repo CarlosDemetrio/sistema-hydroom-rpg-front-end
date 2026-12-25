@@ -644,4 +644,21 @@ describe('FichaDetailComponent', () => {
       expect(t.tela['textoDosPontos']()).toBe('Você tem 6 pontos de vantagem para usar.');
     });
   });
+
+  describe('sem rede, o topo mostra a vida guardada (FE-111)', () => {
+    afterEach(() => localStorage.clear());
+
+    it('toque ainda por enviar aparece no cabeçalho; sem ele, vale o resumo', () => {
+      const visto = { vidaAtual: 2, vidaTotal: 3, essenciaAtual: null, essenciaTotal: null, membros: [] };
+      localStorage.setItem('sessao:1:1', JSON.stringify({ desfazer: [], visto, lidoEm: 1, salvoEm: 1, regras: { usaDanoPorMembro: true, danoMembroAfetaVidaTotal: true }, ficha: null }));
+      localStorage.setItem('sessao:1:1:acao:a', JSON.stringify({ id: `${Date.now().toString(36)}-001-x`, tipo: 'VIDA', valor: -1 }));
+
+      const t = montar({ resumo: { vidaAtual: 2, vidaTotal: 3, essenciaAtual: null, essenciaTotal: null } });
+      expect(t.tela['resumoDoCabecalho']().vidaAtual).toBe(1);
+
+      localStorage.clear();
+      TestBed.resetTestingModule();
+      expect(montar({ resumo: { vidaAtual: 2 } }).tela['resumoDoCabecalho']().vidaAtual).toBe(2);
+    });
+  });
 });
