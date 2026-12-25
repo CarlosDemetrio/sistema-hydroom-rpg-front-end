@@ -35,6 +35,10 @@ describe('VoltarInstaladoComponent', () => {
     return { voltar, navegar };
   }
 
+  it('o endereço antigo de Habilidades não conta mais como tela do menu', async () => {
+    expect(await abrirEm('/jogador/habilidades', true)).not.toBeNull();
+  });
+
   it('instalado, com tela anterior no app, volta no histórico', async () => {
     const { voltar, navegar } = await tocarCom(3);
 
