@@ -14,7 +14,7 @@ import { resumoDaAparencia } from '@core/calculo/aparencia';
 import { Aparencia } from '@core/models/aparencia.model';
 import { FichaVantagemResponse } from '@core/models/ficha.model';
 import { KitInicial } from '@core/models/kit-inicial.model';
-import { itensDoPersonagem, textoDoQueFalta } from '../../kit-inicial';
+import { itensDoPersonagem, textoDoDinheiro, textoDoQueFalta } from '../../kit-inicial';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
 import {
@@ -234,6 +234,9 @@ const sobra = (n: number, tipo: string) =>
                 (onClick)="editarPasso.emit(numeracao().equipamentos!)"
               />
             </ng-template>
+            @if (dinheiro(); as texto) {
+              <p class="mt-0">{{ texto }}</p>
+            }
             <ul class="list-none p-0 m-0 flex flex-column gap-2">
               @for (item of itensEntregues(); track item.origem + item.equipamentoId) {
                 <li class="flex flex-wrap align-items-center gap-2">
@@ -292,6 +295,7 @@ export class StepRevisaoComponent {
   protected readonly verTodos = signal(false);
 
   protected readonly mostraKit = computed(() => !!this.kit()?.temKit && !this.kit()!.pulado);
+  protected readonly dinheiro = computed(() => textoDoDinheiro(this.kit()));
   protected readonly faltaNoKit = computed(() => textoDoQueFalta(this.kit()));
   protected readonly itensEntregues = computed(() => {
     const kit = this.kit();

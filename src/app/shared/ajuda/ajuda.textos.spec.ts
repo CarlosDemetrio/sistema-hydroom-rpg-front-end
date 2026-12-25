@@ -95,6 +95,7 @@ const CHAVES_DO_AJUDA_MD = [
   'ficha.aptidoes',
   'ficha.atributos',
   'ficha.bonus',
+  'ficha.carteira',
   'ficha.essencia',
   'ficha.gloria',
   'ficha.impeto',

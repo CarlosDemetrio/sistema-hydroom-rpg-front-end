@@ -583,6 +583,11 @@ export const AJUDA = {
     texto: 'Passar do limite de carga pode baixar números da ficha, conforme o Mestre definiu. Eles voltam sozinhos quando o peso diminui.',
     exemplo: 'com limite de 32 kg, 42 kg passam 10 do limite.',
   },
+  'ficha.carteira': {
+    titulo: 'Dinheiro',
+    texto: 'O que o personagem tem em cada moeda. Toque em + ao ganhar e em − ao gastar. O saldo não fica negativo.',
+    exemplo: 'com 10 de Prata, gastar 3 deixa 7.',
+  },
   'mochila.carga': {
     titulo: 'Carga',
     texto: 'É o peso que você leva contra o seu limite. O limite é {atributoCarga|o atributo de carga} vezes {multiplicador|um número do jogo}.',

@@ -62,3 +62,12 @@ export function textoDoQueSaiu(antes: KitInicial | null, depois: KitInicial): st
     .map((o) => `Saiu o que era de ${o}: ${juntar(sairam.filter((i) => i.origemNome === o).map((i) => i.nome))}.`)
     .join(' ');
 }
+
+/** Vazio quando o kit não dá dinheiro ou foi pulado */
+export function textoDoDinheiro(kit: KitInicial | null): string {
+  if (!kit || kit.pulado || !kit.dinheiro?.length) return '';
+  const partes = kit.dinheiro.map(
+    (d) => `${d.quantidade.toLocaleString('pt-BR')} ${d.nome} (${d.origem === 'CLASSE' ? 'classe' : 'raça'})`,
+  );
+  return `Começa com: ${partes.join(', ')}`;
+}

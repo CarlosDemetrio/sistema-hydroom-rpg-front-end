@@ -16,6 +16,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FichaItemResponse, FichaInventarioResponse } from '@core/models/ficha-item.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichaItemService } from '@core/services/api/ficha-item.service';
+import { CarteiraApiService } from '@core/services/api/carteira-api.service';
+import { ligarCarteira } from '../carteira/carteira.testing';
 import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
 import { BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
@@ -46,6 +48,7 @@ ligar(FichaItemEfeitoDialogComponent, ['fichaId', 'alvos'], ['salvo']);
 ligar(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel'], ['action']);
 ligar(AvisoCargaComponent, ['carga', 'comLinha']);
 ligar(BarraAcoesComponent, ['principal', 'secundaria', 'mais', 'rotulo']);
+ligarCarteira();
 
 const item = (extra: Partial<FichaItemResponse> = {}): FichaItemResponse => ({
   id: 1,
@@ -144,6 +147,7 @@ describe('FichaEquipamentosTabComponent', () => {
       providers: [
         provideRouter([]),
         MessageService,
+        { provide: CarteiraApiService, useValue: { obter: () => of({ moedas: [], podeEditar: true }) } },
         { provide: FichaItemService, useValue: api },
         { provide: ConfigApiService, useValue: {} },
         { provide: ConfigStore, useValue: { atributos: () => [{ abreviacao: 'FOR', nome: 'Força' }] } },

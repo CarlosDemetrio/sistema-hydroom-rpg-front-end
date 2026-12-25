@@ -40,6 +40,9 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { LinhaVisivelDirective } from './linha-visivel.directive';
 import { PainelLeituraService } from './painel-leitura.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { Moeda } from '@core/models/carteira.model';
+import { CarteiraApiService } from '@core/services/api/carteira-api.service';
+import { PainelDinheiroComponent } from './painel-dinheiro.component';
 
 /** Leitura do servidor enquanto não há o canal de tempo real */
 const INTERVALO = 30_000;
@@ -75,6 +78,7 @@ interface Grupo {
   providers: [ConfirmationService],
   imports: [
     VOLTAR_FECHA,
+    PainelDinheiroComponent,
     NgTemplateOutlet,
     FormsModule,
     RouterLink,
@@ -156,6 +160,10 @@ interface Grupo {
             (onClick)="atualizar()"
           />
           @if (!tela.celular() && pronto()) {
+            @if (acaoDinheiro(); as dinheiro) {
+              <p-button [label]="dinheiro.rotulo" icon="pi pi-wallet" severity="secondary" [outlined]="true"
+                [disabled]="!!dinheiro.desabilitada" (onClick)="dinheiro.executar()" />
+            }
             <p-button
               [label]="acaoXp().rotulo"
               icon="pi pi-star"
@@ -503,8 +511,13 @@ interface Grupo {
 
     <p-confirmDialog />
 
+    @if (alvosDoDinheiro(); as alvos) {
+      <app-painel-dinheiro [moedas]="moedas()" [alvos]="alvos" (fechar)="alvosDoDinheiro.set(null)"
+        (resultado)="aoDarDinheiro($event)" />
+    }
+
     @if (tela.celular() && jogoId() && pronto()) {
-      <app-barra-acoes [principal]="acaoXp()" />
+      <app-barra-acoes [principal]="acaoXp()" [secundaria]="acaoDinheiro()" />
     }
   `,
 })
@@ -596,6 +609,36 @@ export class DashboardMestreComponent {
     };
   });
 
+  // Dinheiro: a ação só existe em jogo com moedas
+  private readonly carteiraApi = inject(CarteiraApiService);
+  protected readonly moedas = signal<Moeda[]>([]);
+  protected readonly alvosDoDinheiro = signal<{ id: number; nome: string }[] | null>(null);
+
+  protected readonly acaoDinheiro = computed<AcaoBarra | null>(() => {
+    if (this.moedas().length === 0) return null;
+    const marcados = this.selecionados();
+    const alvos = this.emJogo().filter((f) => marcados.size === 0 || marcados.has(f.id));
+    return {
+      id: 'dinheiro',
+      rotulo: marcados.size > 0 ? `Dinheiro (${marcados.size})` : 'Dinheiro',
+      icone: 'pi pi-wallet',
+      desabilitada: alvos.length > 0 ? undefined : 'Nenhum personagem em jogo',
+      executar: () => this.alvosDoDinheiro.set(alvos.map(({ id, nome }) => ({ id, nome }))),
+    };
+  });
+
+  protected aoDarDinheiro({ entregues, falharam, tirou }: {
+    entregues: number[];
+    falharam: number[];
+    tirou: boolean;
+  }): void {
+    entregues.forEach((id) => this.marcar(id, false));
+    falharam.forEach((id) => this.marcar(id, true));
+    if (falharam.length > 0) return;
+    const feito = tirou ? 'Dinheiro tirado de' : 'Dinheiro enviado a';
+    this.toast.success(`${feito} ${this.contar(entregues.length)}.`);
+  }
+
   /** Muda a cada troca de jogo: resposta do jogo anterior é descartada */
   private epoca = 0;
   /** Última leitura pedida por ficha: resposta atrasada não passa por cima */
@@ -672,6 +715,8 @@ export class DashboardMestreComponent {
     this.naoEnviados.set(new Set());
     this.dialogoAberto.set(false);
     this.enviando.set(null);
+    this.moedas.set([]);
+    this.alvosDoDinheiro.set(null);
     this.erro.set(false);
     this.semConexao.set(false);
     this.ultimaLeitura.set('');
@@ -700,6 +745,14 @@ export class DashboardMestreComponent {
       this.carregando.set(true);
     }
 
+    if (pedida) {
+      this.carteiraApi.moedas(jogoId).subscribe({
+        next: (moedas) => epoca === this.epoca && this.moedas.set(moedas),
+        error: () => {
+          // Sem a lista a ação só não aparece; "Atualizar" tenta de novo
+        },
+      });
+    }
     this.leitura.listParticipantes(jogoId).subscribe({
       next: (lista) => {
         if (epoca !== this.epoca) return;
