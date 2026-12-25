@@ -1018,4 +1018,21 @@ describe('BaseConfigTableComponent: agrupado', () => {
     el.querySelector<HTMLButtonElement>('app-cabecalho-grupo button')!.click();
     expect(alternar).toHaveBeenCalledWith('fogo');
   });
+
+  it('grupos refeitos mantêm o botão do cabeçalho, e o foco nele', async () => {
+    const item = { id: 1, ordemExibicao: 1, nome: 'Item', abreviacao: 'X', chaveDaLinha: 'fogo:1' };
+    const cabecalho = () => ({ grupoTag: 'Fogo', chave: 'fogo', chaveDaLinha: 'grupo:fogo', quantidade: 1, aberto: true });
+    const t = await renderTabela({ items: [item] });
+    const atualizar = async () => {
+      t.fixture.detectChanges();
+      await t.fixture.whenStable();
+    };
+    setSignalInput(t.fixture.componentInstance, 'grupos', [cabecalho(), item]);
+    await atualizar();
+    const botao = (t.fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('app-cabecalho-grupo button')!;
+    botao.focus();
+    setSignalInput(t.fixture.componentInstance, 'grupos', [cabecalho()]);
+    await atualizar();
+    expect(document.activeElement).toBe(botao);
+  });
 });

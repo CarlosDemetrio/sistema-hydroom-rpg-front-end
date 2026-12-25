@@ -224,7 +224,7 @@ async function renderNpcsComponent(overrides: {
       { provide: CurrentGameService,   useValue: currentGameService },
       { provide: ToastService,         useValue: toastService },
       { provide: FichasApiService,     useValue: fichasApi },
-      { provide: AuthService, useValue: { expirarSessao } },
+      { provide: AuthService, useValue: { expirarSessao, currentUser: () => ({ id: '1' }) } },
       ConfirmationService,
     ],
   });
@@ -1274,6 +1274,19 @@ describe('NpcsComponent: agrupar por tag', () => {
   afterEach(() => {
     localStorage.clear();
     TestBed.resetTestingModule();
+  });
+
+  it('fechar um grupo pelo teclado deixa o foco no cabeçalho, e a escolha é da conta e do jogo', async () => {
+    const t = await montar();
+    t.comp.agrupamento.ligar(true);
+    await t.atualizar();
+    expect(Object.keys(localStorage).find((k) => k.startsWith('agrupar-por-tag:npcs:'))).toMatch(/^agrupar-por-tag:npcs:[^:]+:\d+$/);
+    const botao = t.el.querySelector<HTMLButtonElement>('app-cabecalho-grupo button')!;
+    botao.focus();
+    botao.click();
+    await t.atualizar();
+    expect(botao.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(botao);
   });
 
   it('ligar mostra os grupos com quantidade e o total sem repetir; desligar volta', async () => {

@@ -1,4 +1,4 @@
-import { ehGrupo } from '@shared/tags/agrupar';
+import { ehGrupo, trilhaDaLinha } from '@shared/tags/agrupar';
 import { CabecalhoGrupoComponent } from '@shared/tags/cabecalho-grupo.component';
 import {
   Component,
@@ -220,6 +220,7 @@ export interface ConfigTableColumn {
       @if (!carregando() && !estadoCarga.erroItens()) {
         <p-table
           [value]="grupos() ?? linhas()"
+          [rowTrackBy]="trilhaDaLinha"
           [rowHover]="true"
           [paginator]="!grupos() && linhas().length > menorPagina()"
           [rows]="linhasPorPagina()"
@@ -545,6 +546,7 @@ export class BaseConfigTableComponent {
 
   protected skeletonRows = computed(() => [0, 1, 2]);
   protected readonly ehGrupo = ehGrupo;
+  protected readonly trilhaDaLinha = trilhaDaLinha;
 
   /** A ordem é a posição na lista, não um texto */
   /** Minúsculas, menos as siglas: "Dificuldades de NPC" não vira "npc" */

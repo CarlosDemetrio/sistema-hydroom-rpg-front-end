@@ -29,7 +29,8 @@ import { BaseConfigComponent } from '@shared/components/base-config/base-config.
 import { ConfigLoadState } from '@shared/components/base-config/config-load-state.service';
 import { TABELA_EM_CARTOES } from '@shared/styles/tabela-em-cartoes.styles';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { Agrupamento, ehGrupo } from '@shared/tags/agrupar';
+import { AuthService } from '@services/auth.service';
+import { Agrupamento, ehGrupo, trilhaDaLinha } from '@shared/tags/agrupar';
 import { CabecalhoGrupoComponent } from '@shared/tags/cabecalho-grupo.component';
 import { CampoTagsComponent } from '@shared/tags/campo-tags.component';
 import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
@@ -252,6 +253,7 @@ interface SelectOption {
       @if (!carga.erro()) {
         <p-table
           [value]="linhas()"
+          [rowTrackBy]="trilhaDaLinha"
           [loading]="loadingTable() || carga.carregando()"
           [paginator]="!agrupado() && itensFiltrados().length > 10"
           [rows]="10"
@@ -946,6 +948,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected override service = inject(ItemConfigService);
   private readonly configApi = inject(ConfigApiService);
   private readonly partes = inject(PartesJogoService);
+  private readonly authService = inject(AuthService);
   /** Campo escondido continua no formulário: salvar mantém o valor gravado */
   protected comPeso = computed(() => this.partes.ligada('PESO_CARGA', this.currentGameId()));
   protected comDesgaste = computed(() => this.partes.ligada('DURABILIDADE', this.currentGameId()));
@@ -1031,7 +1034,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected filtroTags: string[] = [];
   protected readonly textoDasTags = textoDasTags;
   protected readonly ehGrupo = ehGrupo;
-  readonly agrupamento = new Agrupamento('itens');
+  readonly agrupamento = new Agrupamento('itens', () => `${this.authService.currentUser()?.id}:${this.currentGameId()}`);
   protected readonly tagsDoJogo = computed(() => tagsUsadas(this.items()));
   protected readonly filtrosAplicados = signal<{
     raridadeId: number | null;
@@ -1151,6 +1154,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
     });
   });
 
+  protected readonly trilhaDaLinha = trilhaDaLinha;
   protected readonly agrupado = computed(() => this.agrupamento.ligado() && this.tagsDoJogo().length > 0);
   protected readonly linhas = computed(() =>
     this.agrupado() ? this.agrupamento.linhas(this.itensFiltrados()) : this.itensFiltrados(),
