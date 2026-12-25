@@ -99,7 +99,7 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
                   [style]="{ minWidth: '44px', minHeight: '44px' }" (onClick)="escolherFaces(faces)" />
               }
             </div>
-            <p-input-number inputId="numeroFaces" formControlName="numeroFaces" [min]="1" [max]="100" inputmode="numeric"
+            <p-input-number inputId="numeroFaces" formControlName="numeroFaces" [invalid]="!!form.get('numeroFaces')?.invalid && !!form.get('numeroFaces')?.touched" [min]="1" [max]="100" inputmode="numeric"
               placeholder="De 1 a 100" />
             @if (erro('numeroFaces', 'o número de faces'); as mensagem) {
               <small id="numeroFaces-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
