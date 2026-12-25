@@ -25,6 +25,7 @@ import { ConfigStore } from '@core/stores/config.store';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { lerUltimaTela } from '@core/services/ultima-tela';
 
 interface Opcoes {
   ficha?: Record<string, unknown>;
@@ -165,6 +166,8 @@ describe('FichaDetailComponent', () => {
   });
 
   describe('resposta atrasada e "Voltar ao jogo" (FE-110)', () => {
+    beforeEach(() => sessionStorage.clear());
+
     it('ficha que responde depois de a pessoa sair não troca o seletor', () => {
       const t = montar({ pendente: true, jogadorEm: [10, 20], ficha: { jogoId: 20 } });
 
@@ -172,6 +175,21 @@ describe('FichaDetailComponent', () => {
       t.responder();
 
       expect(t.selecionar).not.toHaveBeenCalled();
+    });
+
+    it('antes de a ficha chegar, não há de que jogo guardar', () => {
+      montar({ url: '/mestre/fichas/1', pendente: true, mestreEm: [10, 20], ficha: { jogoId: 20 } });
+
+      expect(lerUltimaTela()).toBeNull();
+    });
+
+    it.each([
+      ['com o seletor passando para ele', { mestreEm: [10, 20] }],
+      ['sem o seletor poder passar (ADMIN de fora)', { mestreEm: [10] }],
+    ])('guarda a tela com o jogo da ficha, %s', (_caso, papeis) => {
+      montar({ url: '/mestre/fichas/1', ...papeis, ficha: { jogoId: 20 } });
+
+      expect(lerUltimaTela()).toEqual({ jogoId: 20, url: '/mestre/fichas/1' });
     });
   });
 

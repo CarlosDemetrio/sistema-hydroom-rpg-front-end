@@ -40,6 +40,7 @@ import { MuralComponent } from '@shared/components/mural/mural.component';
 import { AvisoMudouForaComponent } from '@shared/components/aviso-mudou-fora/aviso-mudou-fora.component';
 import { aoMudarFora } from '@core/services/tempo-real/quando-livre';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { guardarUltimaTela } from '@core/services/ultima-tela';
 import { EMPTY, filter, identity, merge, switchMap, map } from 'rxjs';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
@@ -1097,6 +1098,8 @@ export class FichaDetailComponent implements OnInit {
         if (id !== this.fichaId()) return;
         // Antes de mostrar: o resto da tela já vale para o jogo e o papel da ficha
         this.mudarParaOJogo(ficha.jogoId);
+        // Só agora se sabe o jogo: é sob ele que "Voltar ao jogo" acha esta tela
+        guardarUltimaTela(ficha.jogoId, this.router.url);
         this.ficha.set(ficha);
         this.resumo.set(resumo);
         this.loading.set(false);

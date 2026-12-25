@@ -99,7 +99,9 @@ export class MainLayoutComponent {
     ).subscribe(() => {
       this.menuAberto.set(false);
       const jogoId = this.currentGameService.currentGameId();
-      if (jogoId !== null) guardarUltimaTela(jogoId, this.router.url);
+      // A ficha diz de que jogo é; o seletor pode estar em outro até ela ser lida
+      const jogoDaUrl = /^\/mestre\/fichas\/\d/.test(this.router.url) ? this.tela?.jogoDaTela?.() ?? null : jogoId;
+      if (jogoDaUrl !== null) guardarUltimaTela(jogoDaUrl, this.router.url);
       // Recriar apagaria o que ela ainda mostra: ao banir, o jogo do topo muda e o
       // fechamento do editor gera um evento destes
       if (this.tela?.seguraTela?.()) return;

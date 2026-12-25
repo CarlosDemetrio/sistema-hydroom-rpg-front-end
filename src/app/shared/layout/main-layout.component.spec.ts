@@ -130,6 +130,33 @@ describe('MainLayoutComponent', () => {
     expect(lerUltimaTela()).toEqual({ jogoId: 5, url: '/mestre/npcs' });
   });
 
+  it('(FE-110) ficha só é guardada com o jogo dela, nunca com o do seletor', async () => {
+    sessionStorage.clear();
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: '', component: MainLayoutComponent, children: [
+      { path: 'mestre/npcs', component: TelaStub }, { path: 'mestre/fichas/:id', component: TelaStub },
+      { path: 'mestre/fichas/:id/edit', component: TelaStub },
+    ] }]);
+    const harness = await RouterTestingHarness.create('/mestre/npcs');
+    TestBed.inject(CurrentGameService).selectGame(5);
+    await router.navigateByUrl('/mestre/npcs');
+
+    // Jogo ainda desconhecido: fica a tela anterior
+    await router.navigateByUrl('/mestre/fichas/3');
+    harness.detectChanges();
+    await router.navigateByUrl('/mestre/fichas/3/edit');
+    harness.detectChanges();
+    expect(lerUltimaTela()).toEqual({ jogoId: 5, url: '/mestre/npcs' });
+
+    await router.navigateByUrl('/mestre/fichas/4');
+    harness.detectChanges();
+    (harness.fixture.debugElement.query(By.directive(TelaStub)).componentInstance as TelaStub).jogo = 99;
+    await router.navigateByUrl('/mestre/fichas/4?aba=ficha');
+    harness.detectChanges();
+
+    expect(lerUltimaTela()).toEqual({ jogoId: 99, url: '/mestre/fichas/4?aba=ficha' });
+  });
+
   describe('girar o tablet', () => {
     afterEach(() => vi.unstubAllGlobals());
 
