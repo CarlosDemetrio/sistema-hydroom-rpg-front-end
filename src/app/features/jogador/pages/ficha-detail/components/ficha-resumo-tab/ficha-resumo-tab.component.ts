@@ -171,7 +171,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
             @for (item of atributosDoResumo(); track item.nome) {
               <div class="quadro">
                 <span class="secundario">{{ item.nome }}</span>
-                <span class="numero">{{ item.valor }}</span>
+                <span class="numero" [style.color]="+item.valor < 0 ? 'var(--app-perda)' : null">{{ item.valor }}</span>
               </div>
             }
           </div>
@@ -190,7 +190,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
             @for (item of bonus(); track item.nome) {
               <div class="quadro">
                 <span class="secundario">{{ item.nome }}</span>
-                <span class="numero">{{ item.valor }}</span>
+                <span class="numero" [style.color]="item.valor.startsWith('-') ? 'var(--app-perda)' : null">{{ item.valor }}</span>
               </div>
             }
           </div>

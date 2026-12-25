@@ -72,12 +72,14 @@ interface Cenario {
   podeEditar?: boolean;
   carga?: () => Observable<FichaVantagemResponse[]>;
   ativa?: boolean;
+  status?: string;
 }
 
 async function montar(cenario: Cenario = {}) {
   const compradas = cenario.compradas ?? [minha(1, 'Combate Ofensivo')];
   const fichasApi = {
-    getFicha: vi.fn(() => of({ id: 42, jogoId: 7, nome: 'Aria', isNpc: false })),
+    getFicha: vi.fn(() => of({ id: 42, jogoId: 7, nome: 'Aria', isNpc: false, status: cenario.status ?? 'ATIVA' })),
+    comprarVantagem: vi.fn(() => of(compradas[0])),
     getFichaResumo: vi.fn(() => of({ pontosVantagemDisponiveis: cenario.saldo ?? 2 })),
     listVantagens: vi.fn(cenario.carga ?? (() => of(compradas))),
     listarVantagensDisponiveis: vi.fn(() => of(cenario.disponiveis ?? [situacao(1)])),
@@ -385,5 +387,150 @@ describe('FichaVantagensTabComponent', () => {
       await montar({ compradas: [minha(1, 'Combate Ofensivo', { dados: [] })] });
       expect(screen.queryByTestId('dado')).toBeNull();
     });
+  });
+});
+
+describe('FichaVantagensTabComponent: desvantagens', () => {
+  const des = (id: number, nome: string, extra: Record<string, unknown> = {}) =>
+    config(id, nome, {
+      tipoVantagem: 'DESVANTAGEM',
+      pontosDevolvidos: 2,
+      permiteEscolhaJogador: false,
+      efeitos: [{ id, tipoEfeito: 'BONUS_ATRIBUTO', atributoAlvoNome: 'Força', valorFixo: -1 }],
+      ...extra,
+    });
+  const tida = (id: number, nome: string, extra: Record<string, unknown> = {}) =>
+    minha(id, nome, { tipoVantagem: 'DESVANTAGEM', origem: 'MESTRE', custoPago: 0, pontosDevolvidos: 2, ...extra });
+  const texto = () => document.body.textContent!.replace(/\s+/g, ' ');
+
+  it('fica num grupo próprio, com etiqueta, efeito em vermelho e os pontos devolvidos', async () => {
+    await montar({ compradas: [tida(5, 'Manco')], configs: [des(5, 'Manco')], disponiveis: [situacao(5)] });
+
+    expect(screen.getByRole('heading', { name: 'Desvantagens' })).toBeTruthy();
+    expect(texto()).toContain('Desvantagem');
+    expect(screen.getByText('−1 Força').style.color).toBe('var(--app-perda)');
+    expect(texto()).toContain('Devolveu 2 pontos');
+  });
+
+  it('o jogador não vê "Dar desvantagem"', async () => {
+    await montar({ configs: [des(5, 'Manco')] });
+    expect(screen.queryByRole('button', { name: 'Dar desvantagem' })).toBeNull();
+  });
+
+  it('o Mestre dá pela compra e a lista é relida', async () => {
+    const t = await montar({ mestre: true, compradas: [], configs: [des(5, 'Manco')], disponiveis: [situacao(5)] });
+    await t.clicar('Dar desvantagem');
+    (t.comp as unknown as { escolhida: { set(v: number): void } }).escolhida.set(5);
+    await t.atualizar();
+    await t.clicar('Dar');
+
+    expect(t.fichasApi.comprarVantagem).toHaveBeenCalledWith(42, { vantagemConfigId: 5 });
+    expect(t.fichasApi.listVantagens).toHaveBeenCalledTimes(2);
+    expect(t.alteradas).toHaveBeenCalled();
+  });
+
+  it('resposta de um diálogo já fechado não fecha o que está aberto', async () => {
+    const t = await montar({ mestre: true, compradas: [], configs: [des(5, 'Manco')], disponiveis: [situacao(5)] });
+    const resposta = new Subject<FichaVantagemResponse>();
+    t.fichasApi.comprarVantagem.mockReturnValueOnce(resposta);
+    const comp = t.comp as unknown as {
+      escolhida: { set(v: number): void };
+      abrirDesvantagem(): void;
+      fecharDesvantagem(): void;
+      darDesvantagem(): void;
+      dandoAberto(): boolean;
+    };
+    comp.abrirDesvantagem();
+    comp.escolhida.set(5);
+    comp.darDesvantagem();
+    comp.fecharDesvantagem();
+    comp.abrirDesvantagem();
+
+    resposta.next(tida(5, 'Manco'));
+
+    expect(comp.dandoAberto()).toBe(true);
+  });
+
+  it('retirar e subir pedem confirmação', async () => {
+    const t = await montar({
+      mestre: true,
+      compradas: [tida(5, 'Manco', { nivelAtual: 1, nivelMaximo: 2 })],
+      configs: [des(5, 'Manco', { nivelMaximo: 2 })],
+      disponiveis: [situacao(5, { custoProximoNivel: 0 })],
+    });
+    await t.clicar(/Manco/);
+    await t.clicar('Subir para o nível 2');
+    expect(t.confirmacoes.at(-1)?.header).toBe('Subir desvantagem');
+    await t.clicar('Retirar');
+    expect(t.confirmacoes.at(-1)?.header).toBe('Retirar desvantagem');
+    t.confirmacoes.at(-1)?.accept?.();
+    await t.atualizar();
+    expect(t.fichasApi.revogarVantagem).toHaveBeenCalledWith(42, 105);
+  });
+
+  it('o jogador retira no rascunho a que escolheu, e não a do Mestre', async () => {
+    const t = await montar({
+      status: 'RASCUNHO',
+      compradas: [tida(5, 'Manco', { origem: 'JOGADOR' })],
+      configs: [des(5, 'Manco')],
+      disponiveis: [situacao(5)],
+    });
+    await t.clicar(/Manco/);
+    await t.clicar('Retirar');
+    expect(t.confirmacoes.at(-1)?.header).toBe('Retirar desvantagem');
+  });
+
+  it('a do Mestre não tem "Retirar" para o jogador', async () => {
+    const t = await montar({ status: 'RASCUNHO', compradas: [tida(5, 'Manco')], configs: [des(5, 'Manco')], disponiveis: [situacao(5)] });
+    await t.clicar(/Manco/);
+    await t.atualizar();
+    expect(screen.queryByRole('button', { name: 'Retirar' })).toBeNull();
+  });
+
+  it('a que o jogador assumiu é "Escolhida na criação", não "Comprada"', async () => {
+    const t = await montar({ compradas: [tida(5, 'Manco', { origem: 'JOGADOR' })], configs: [des(5, 'Manco')], disponiveis: [situacao(5)] });
+    await t.clicar(/Manco/);
+    expect(texto()).toContain('Escolhida na criação');
+    expect(texto()).not.toContain('Comprada');
+  });
+
+  it('sem pontos devolvidos, o detalhe não diz "Devolveu 0"', async () => {
+    const t = await montar({ compradas: [tida(5, 'Manco', { pontosDevolvidos: 0 })], configs: [des(5, 'Manco')], disponiveis: [situacao(5)] });
+    await t.clicar(/Manco/);
+    expect(texto()).not.toContain('Devolveu');
+  });
+
+  it('subir diz quantos pontos devolve', async () => {
+    const t = await montar({
+      mestre: true,
+      compradas: [tida(5, 'Manco', { nivelMaximo: 2 })],
+      configs: [des(5, 'Manco', { nivelMaximo: 2 })],
+      disponiveis: [situacao(5, { custoProximoNivel: 0 })],
+    });
+    await t.clicar(/Manco/);
+    await t.clicar('Subir para o nível 2');
+    expect(t.confirmacoes.at(-1)?.message).toBe('Subir Manco para o nível 2? Devolve mais 2 pontos.');
+  });
+
+  it('retirar sem saldo para devolver avisa que o saldo fica negativo', async () => {
+    const t = await montar({ mestre: true, compradas: [tida(5, 'Manco', { pontosDevolvidos: 99 })], configs: [des(5, 'Manco')], disponiveis: [situacao(5)] });
+    await t.clicar(/Manco/);
+    await t.clicar('Retirar');
+    expect(t.confirmacoes.at(-1)?.message).toContain('O saldo de pontos de vantagem ficará negativo.');
+  });
+
+  it.each([
+    ['repete a conta', '-1 de Força', false],
+    ['diz outra coisa', 'Não levanta peso', true],
+  ])('descrição do efeito que %s', async (_caso, descricaoEfeito, aparece) => {
+    const t = await montar({
+      compradas: [tida(5, 'Manco')],
+      configs: [des(5, 'Manco', { descricao: null, descricaoEfeito })],
+      disponiveis: [situacao(5)],
+    });
+    expect(texto().includes(descricaoEfeito)).toBe(aparece);
+    await t.clicar(/Manco/);
+    expect(texto().includes(descricaoEfeito)).toBe(aparece);
+    expect(texto().includes('O que dá')).toBe(aparece);
   });
 });

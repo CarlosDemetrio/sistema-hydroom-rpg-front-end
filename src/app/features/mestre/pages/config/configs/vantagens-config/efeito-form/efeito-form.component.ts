@@ -337,7 +337,7 @@ export function lerFaces(texto: string): number[] | null {
                 <span class="font-semibold text-sm">Previsão no nível {{ nivelPreview() }}</span>
                 <p-tag
                   [value]="(calcularPreview() > 0 ? '+' : '') + calcularPreview()"
-                  severity="success"
+                  [severity]="calcularPreview() < 0 ? 'danger' : 'success'"
                 />
               </div>
               @if (nivelMaximoVantagem() > 1) {

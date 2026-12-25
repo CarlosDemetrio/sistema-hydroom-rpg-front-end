@@ -49,6 +49,8 @@ export interface AddPreRequisitoDto {
  * Configuração de Vantagem.
  * Aligned with backend VantagemResponse record.
  */
+export type TipoVantagem = 'VANTAGEM' | 'INSOLITUS' | 'DESVANTAGEM';
+
 export interface VantagemConfig {
   id: number;
   jogoId: number;
@@ -61,8 +63,12 @@ export interface VantagemConfig {
   formulaCusto: string | null;
   descricaoEfeito: string | null;
   ordemExibicao: number;
-  /** Tipo da vantagem: VANTAGEM (custa pontos) ou INSOLITUS (concedida gratuitamente pelo Mestre). */
-  tipoVantagem?: 'VANTAGEM' | 'INSOLITUS';
+  /** VANTAGEM custa pontos, INSOLITUS é dado pelo Mestre e DESVANTAGEM devolve pontos. */
+  tipoVantagem?: TipoVantagem;
+  /** Só DESVANTAGEM: o jogador escolhe na criação */
+  permiteEscolhaJogador?: boolean;
+  /** Só DESVANTAGEM: pontos de vantagem que devolve, por nível */
+  pontosDevolvidos?: number;
   preRequisitos: VantagemPreRequisito[];
   efeitos: VantagemEfeito[];
   dataCriacao: string;
@@ -79,7 +85,11 @@ export interface CreateVantagemDto {
   formulaCusto?: string;
   descricaoEfeito?: string;
   ordemExibicao?: number;
-  tipoVantagem?: 'VANTAGEM' | 'INSOLITUS';
+  tipoVantagem?: TipoVantagem;
+  /** Só DESVANTAGEM: o jogador escolhe na criação */
+  permiteEscolhaJogador?: boolean;
+  /** Só DESVANTAGEM: pontos de vantagem que devolve, por nível */
+  pontosDevolvidos?: number;
 }
 
 export interface UpdateVantagemDto {
@@ -91,5 +101,9 @@ export interface UpdateVantagemDto {
   formulaCusto?: string;
   descricaoEfeito?: string;
   ordemExibicao?: number;
-  tipoVantagem?: 'VANTAGEM' | 'INSOLITUS';
+  tipoVantagem?: TipoVantagem;
+  /** Só DESVANTAGEM: o jogador escolhe na criação */
+  permiteEscolhaJogador?: boolean;
+  /** Só DESVANTAGEM: pontos de vantagem que devolve, por nível */
+  pontosDevolvidos?: number;
 }

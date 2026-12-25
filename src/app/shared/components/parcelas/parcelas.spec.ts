@@ -55,3 +55,11 @@ describe('parcelasDe', () => {
     expect(lista?.map((p) => [p.rotulo, p.valor])).toEqual([['Seus pontos', 3], ['Nível', 1], ['Outros', 5]]);
   });
 });
+
+describe('parcela de desvantagem', () => {
+  it('mostra o nome e o valor negativo', () => {
+    const lista = parcelasDe({ origens: [o('VANTAGEM', 'Desajeitado', -2)], total: -2 });
+
+    expect(lista).toEqual([{ rotulo: 'Vantagem: Desajeitado', valor: -2, conta: undefined }]);
+  });
+});

@@ -216,4 +216,10 @@ describe('FichaResumoTabComponent', () => {
     expect(t.texto()).not.toMatch(/Essência|Ameaça|null/);
     expect(t.container.querySelectorAll('.grade--numeros .quadro')).toHaveLength(1);
   });
+
+  it('bônus total negativo fica em vermelho', async () => {
+    await montar();
+    expect(screen.getByText('-1').style.color).toBe('var(--app-perda)');
+    expect(screen.getByText('+6').style.color).toBe('');
+  });
 });

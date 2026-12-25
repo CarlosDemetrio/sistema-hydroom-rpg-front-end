@@ -137,7 +137,7 @@ describe('EfeitosEscolhaComponent', () => {
       [...r.fixture.nativeElement.querySelectorAll('.p-tag')]
         .find((tag) => (tag as HTMLElement).textContent?.includes(rotulo)) as HTMLElement;
 
-    expect(severidade('-1 Força').className).toContain('p-tag-warn');
+    expect(severidade('Penalidade: -1 Força').className).toContain('p-tag-danger');
     expect(severidade('+2 Agilidade').className).toContain('p-tag-secondary');
   });
 

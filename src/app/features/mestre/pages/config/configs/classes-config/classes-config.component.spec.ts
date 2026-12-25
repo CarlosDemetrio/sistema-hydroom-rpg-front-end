@@ -331,7 +331,7 @@ describe('ClassesConfigComponent', () => {
       expect(configApiMock.addClasseBonus).not.toHaveBeenCalled();
     });
 
-    it('não deve chamar configApi.addClasseBonus quando valorPorNivel é negativo', async () => {
+    it('grava o bônus negativo por nível', async () => {
       const { fixture, configApiMock } = await renderClasses();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
@@ -342,7 +342,7 @@ describe('ClassesConfigComponent', () => {
 
       comp.addClasseBonus();
 
-      expect(configApiMock.addClasseBonus).not.toHaveBeenCalled();
+      expect(configApiMock.addClasseBonus).toHaveBeenCalledWith(classeVazia.id, { bonusId: 2, valorPorNivel: -1 });
     });
 
     it('deve chamar configApi.addClasseBonus com bonusId e valorPorNivel quando válido', async () => {
@@ -396,7 +396,7 @@ describe('ClassesConfigComponent', () => {
   // ----------------------------------------------------------
 
   describe('addClasseAptidaoBonus', () => {
-    it('não deve chamar configApi.addClasseAptidaoBonus quando bonus é negativo', async () => {
+    it('grava o bônus negativo de aptidão', async () => {
       const { fixture, configApiMock } = await renderClasses();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
@@ -407,7 +407,7 @@ describe('ClassesConfigComponent', () => {
 
       comp.addClasseAptidaoBonus();
 
-      expect(configApiMock.addClasseAptidaoBonus).not.toHaveBeenCalled();
+      expect(configApiMock.addClasseAptidaoBonus).toHaveBeenCalledWith(classeVazia.id, expect.objectContaining({ bonus: -1 }));
     });
 
     it('deve chamar configApi.addClasseAptidaoBonus com aptidaoId e bonus zero', async () => {
@@ -945,5 +945,33 @@ describe('ClassesConfigComponent', () => {
 
       expect(toastServiceMock.success).toHaveBeenCalledWith('Classe atualizada com sucesso', 'Sucesso');
     });
+  });
+});
+
+describe('valores negativos na classe', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function classes() {
+    const tudo = await renderClasses();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = tudo.fixture.componentInstance as any;
+    comp.selectedClasse.set(classeVazia);
+    comp.selectedBonusId.set(2);
+    return { ...tudo, comp };
+  }
+
+  it.each([-2, -0.5])('grava %s por nível', async (valor) => {
+    const { comp, configApiMock } = await classes();
+    comp.valorPorNivelInput.set(valor);
+    comp.addClasseBonus();
+
+    expect(configApiMock.addClasseBonus).toHaveBeenCalledWith(classeVazia.id, { bonusId: 2, valorPorNivel: valor });
+  });
+
+  it('o resumo do valor leva o sinal', async () => {
+    const { comp } = await classes();
+
+    expect(comp.comSinal(-2)).toBe('-2');
+    expect(comp.comSinal(1.5)).toBe('+1,5');
   });
 });

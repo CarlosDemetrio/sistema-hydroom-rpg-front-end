@@ -1050,7 +1050,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       comp.openDrawer(); // sem item = nova vantagem
       fixture.detectChanges();
 
-      expect(comp.isInsolitus()).toBe(false);
+      expect(comp.tipo()).toBe('VANTAGEM');
     });
 
     it('deve setar isInsolitus=true ao abrir edição de item INSOLITUS', async () => {
@@ -1061,7 +1061,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       comp.openDrawer(vantagemInsolitusMock);
       fixture.detectChanges();
 
-      expect(comp.isInsolitus()).toBe(true);
+      expect(comp.tipo()).toBe('INSOLITUS');
     });
 
     it('deve setar isInsolitus=false ao abrir edição de item VANTAGEM normal', async () => {
@@ -1072,7 +1072,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       comp.openDrawer(vantagemTCOMock);
       fixture.detectChanges();
 
-      expect(comp.isInsolitus()).toBe(false);
+      expect(comp.tipo()).toBe('VANTAGEM');
     });
 
     it('deve atualizar tipoVantagem no form para INSOLITUS ao marcar checkbox', async () => {
@@ -1083,7 +1083,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       comp.openDrawer(vantagemTCOMock);
       fixture.detectChanges();
 
-      comp.isInsolitus.set(true);
+      comp.tipo.set('INSOLITUS');
       fixture.detectChanges();
 
       expect(comp.form.get('tipoVantagem').value).toBe('INSOLITUS');
@@ -1097,7 +1097,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       comp.openDrawer(vantagemInsolitusMock);
       fixture.detectChanges();
 
-      comp.isInsolitus.set(false);
+      comp.tipo.set('VANTAGEM');
       fixture.detectChanges();
 
       expect(comp.form.get('tipoVantagem').value).toBe('VANTAGEM');
@@ -1111,7 +1111,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       comp.openDrawer(vantagemTCOMock);
       fixture.detectChanges();
 
-      comp.isInsolitus.set(true);
+      comp.tipo.set('INSOLITUS');
       fixture.detectChanges();
 
       expect(comp.form.get('formulaCusto').disabled).toBe(true);
@@ -1124,9 +1124,9 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
 
       comp.openDrawer(vantagemTCOMock);
       comp.definirFormula('nivel * 3');
-      comp.isInsolitus.set(true);
+      comp.tipo.set('INSOLITUS');
       TestBed.tick();
-      comp.isInsolitus.set(false);
+      comp.tipo.set('VANTAGEM');
       TestBed.tick();
 
       expect(comp.form.get('formulaCusto').value).toBe('nivel * 3');
@@ -1144,7 +1144,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       // Garante que está desabilitado (INSOLITUS)
       expect(comp.form.get('formulaCusto').disabled).toBe(true);
 
-      comp.isInsolitus.set(false);
+      comp.tipo.set('VANTAGEM');
       fixture.detectChanges();
 
       expect(comp.form.get('formulaCusto').enabled).toBe(true);
@@ -1236,7 +1236,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       comp.openDrawer(vantagemInsolitusMock);
       fixture.detectChanges();
 
-      expect(comp.isInsolitus()).toBe(true);
+      expect(comp.tipo()).toBe('INSOLITUS');
     });
 
     it('openDrawer deve setar isInsolitus como false para vantagem normal', async () => {
@@ -1247,7 +1247,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       comp.openDrawer(vantagemTCOMock);
       fixture.detectChanges();
 
-      expect(comp.isInsolitus()).toBe(false);
+      expect(comp.tipo()).toBe('VANTAGEM');
     });
 
     it('isInsolitus signal deve poder ser alterado sem conflito com formGroup', async () => {
@@ -1259,10 +1259,10 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       fixture.detectChanges();
 
       // Simula toggle do checkbox (que usa ngModel standalone)
-      expect(() => comp.isInsolitus.set(true)).not.toThrow();
+      expect(() => comp.tipo.set('INSOLITUS')).not.toThrow();
       fixture.detectChanges();
 
-      expect(comp.isInsolitus()).toBe(true);
+      expect(comp.tipo()).toBe('INSOLITUS');
     });
   });
 
@@ -1280,7 +1280,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       fixture.detectChanges();
 
       // Seta isInsolitus para true — o effect deve patchear o form
-      comp.isInsolitus.set(true);
+      comp.tipo.set('INSOLITUS');
       fixture.detectChanges();
 
       expect(comp.form.get('tipoVantagem')?.value).toBe('INSOLITUS');
@@ -1294,7 +1294,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       comp.openDrawer(vantagemTCOMock);
       fixture.detectChanges();
 
-      comp.isInsolitus.set(true);
+      comp.tipo.set('INSOLITUS');
       fixture.detectChanges();
 
       expect(comp.form.get('formulaCusto')?.disabled).toBe(true);
@@ -1308,7 +1308,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       comp.openDrawer(vantagemInsolitusMock);
       fixture.detectChanges();
 
-      comp.isInsolitus.set(false);
+      comp.tipo.set('VANTAGEM');
       fixture.detectChanges();
 
       expect(comp.form.get('formulaCusto')?.enabled).toBe(true);
@@ -1408,7 +1408,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       comp.save();
       expect(api['createVantagem']).not.toHaveBeenCalled();
 
-      comp.isInsolitus.set(true);
+      comp.tipo.set('INSOLITUS');
       TestBed.tick();
       comp.save();
 
@@ -1650,5 +1650,63 @@ describe('efeito gravado de parte desligada', () => {
     expect(nota('BONUS_ESSENCIA')).toBe('fixo 2 · sem efeito: essência desligada');
     expect(nota('BONUS_VIDA_MEMBRO')).toBe('fixo 2 · sem efeito: dano por membro desligado');
     expect(nota('BONUS_VIDA')).toBe('fixo 2');
+  });
+});
+
+describe('desvantagem no cadastro', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const desvantagem: VantagemConfig = {
+    ...vantagemTCOMock,
+    id: 12,
+    nome: 'Manco',
+    tipoVantagem: 'DESVANTAGEM',
+    formulaCusto: '0',
+    permiteEscolhaJogador: true,
+    pontosDevolvidos: 2,
+  };
+
+  async function abrir(item?: VantagemConfig) {
+    const { fixture } = await renderVantagens();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = fixture.componentInstance as any;
+    comp.openDrawer(item);
+    fixture.detectChanges();
+    return comp;
+  }
+
+  it('escolher Desvantagem dispensa a fórmula', async () => {
+    const comp = await abrir();
+    comp.definirFormula('');
+    comp.tipo.set('DESVANTAGEM');
+
+    expect(comp.motivoSalvar()).toBe('');
+  });
+
+  it('envia custo "0" com os dois campos', async () => {
+    const comp = await abrir();
+    const criar = vi.spyOn(comp.service, 'createItem').mockReturnValue(of(desvantagem));
+    comp.form.patchValue({ nome: 'Manco', categoriaVantagemId: 1, permiteEscolhaJogador: true, pontosDevolvidos: 2 });
+    comp.tipo.set('DESVANTAGEM');
+    TestBed.tick();
+    comp.save();
+
+    expect(criar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tipoVantagem: 'DESVANTAGEM',
+        formulaCusto: '0',
+        permiteEscolhaJogador: true,
+        pontosDevolvidos: 2,
+      }),
+    );
+  });
+
+  it('editar reabre igual, e a lista diz "Desvantagem"', async () => {
+    const comp = await abrir(desvantagem);
+
+    expect(comp.tipo()).toBe('DESVANTAGEM');
+    expect(comp.form.get('permiteEscolhaJogador').value).toBe(true);
+    expect(comp.form.get('pontosDevolvidos').value).toBe(2);
+    expect(comp.formulaCusto()).toBe('');
   });
 });

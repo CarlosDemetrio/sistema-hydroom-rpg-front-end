@@ -196,8 +196,12 @@ export interface FichaVantagemResponse {
   custoPago: number;
   /** null no nível máximo ou quando a fórmula de custo é inválida. */
   custoProximoNivel?: number | null;
-  /** Tipo da vantagem: VANTAGEM (normal) ou INSOLITUS (concedida gratuitamente pelo Mestre). */
-  tipoVantagem?: 'VANTAGEM' | 'INSOLITUS';
+  /** VANTAGEM custa pontos, INSOLITUS é dado pelo Mestre e DESVANTAGEM devolve pontos. */
+  tipoVantagem?: 'VANTAGEM' | 'INSOLITUS' | 'DESVANTAGEM';
+  /** Quem deu: JOGADOR, MESTRE ou SISTEMA (raça ou classe) */
+  origem?: string | null;
+  /** Só desvantagem: total devolvido no nível atual */
+  pontosDevolvidos?: number;
   /** Vazia quando a vantagem não dá dado */
   dados?: DadoVantagem[];
 }

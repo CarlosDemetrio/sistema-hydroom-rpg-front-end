@@ -1,5 +1,4 @@
 import { Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -41,7 +40,6 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
   standalone: true,
   imports: [
     VOLTAR_FECHA,
-    DecimalPipe,
     FormsModule,
     ReactiveFormsModule,
     ButtonModule,
@@ -64,6 +62,11 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
   providers: [ConfirmationService],
   styles: `
     :host ::ng-deep .rodape-form .p-button {
+      min-height: 44px;
+    }
+
+    ::ng-deep .botoes-44 .p-inputnumber-button {
+      min-width: 44px;
       min-height: 44px;
     }
 
@@ -154,8 +157,9 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
                   <div class="flex justify-content-between align-items-center gap-2 p-3 surface-100 border-round">
                         <div class="flex flex-column gap-1">
                           <span class="font-semibold">{{ bonus.bonusNome }}</span>
-                          <span class="text-sm text-color-secondary">
-                            +{{ bonus.valorPorNivel | number:'1.0-2' }} por nível
+                          <span class="text-sm" [class.text-color-secondary]="bonus.valorPorNivel >= 0"
+                            [style.color]="bonus.valorPorNivel < 0 ? 'var(--app-perda)' : null">
+                            {{ comSinal(bonus.valorPorNivel) }} por nível
                           </span>
                           @if (getBonusFormula(bonus.bonusId); as formula) {
                             <code class="text-xs text-color-secondary">{{ formula }}</code>
@@ -189,17 +193,21 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
                   <div class="col-12 md:col-4 flex flex-column gap-1">
                     <label for="bonus-valor" class="text-sm font-semibold">Valor por nível</label>
                     <p-inputnumber inputId="bonus-valor" [(ngModel)]="valorPorNivelInput"
-                      [min]="0.01" [step]="0.01" [minFractionDigits]="2" [maxFractionDigits]="2"
-                      styleClass="w-full" inputStyleClass="w-full" />
-                    @if (selectedBonusId() && valorPorNivelInput() > 0) {
+                      [step]="0.5" [minFractionDigits]="0" [maxFractionDigits]="2"
+                      [showButtons]="true" buttonLayout="horizontal" incrementButtonIcon="pi pi-plus"
+                      decrementButtonIcon="pi pi-minus" incrementButtonAriaLabel="Aumentar"
+                      decrementButtonAriaLabel="Diminuir"
+                      styleClass="w-full botoes-44" inputStyleClass="w-full text-center" />
+                    @if (selectedBonusId() && valorPorNivelInput()) {
                       <small class="text-color-secondary">
-                        Exemplo no nível 5: +{{ (valorPorNivelInput() * 5) | number:'1.0-2' }}
+                        Exemplo no nível 5:
+                        <span [style.color]="valorPorNivelInput() < 0 ? 'var(--app-perda)' : null">{{ comSinal(valorPorNivelInput() * 5) }}</span>
                       </small>
                     }
                   </div>
                   <div class="col-12 md:col-3 flex align-items-end">
                     <p-button icon="pi pi-plus" label="Adicionar" styleClass="w-full" class="w-full"
-                      [disabled]="!selectedBonusId() || valorPorNivelInput() <= 0" (onClick)="addClasseBonus()" />
+                      [disabled]="!selectedBonusId() || !valorPorNivelInput()" (onClick)="addClasseBonus()" />
                   </div>
                 </div>
               </div>
@@ -217,7 +225,7 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
                     <div class="flex justify-content-between align-items-center gap-2 p-3 surface-100 border-round">
                           <div class="flex flex-wrap align-items-center gap-2">
                             <span class="font-semibold">{{ apt.aptidaoNome }}</span>
-                            <span class="font-semibold text-green-500">+{{ apt.bonus }}</span>
+                            <span class="font-semibold" [style.color]="apt.bonus < 0 ? 'var(--app-perda)' : 'var(--app-sucesso)'">{{ comSinal(apt.bonus) }}</span>
                           </div>
                           <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger"
                             [ariaLabel]="'Remover ' + apt.aptidaoNome" (onClick)="removeClasseAptidaoBonus(apt.id)" />
@@ -247,11 +255,14 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
                     <div class="col-12 md:col-4 flex flex-column gap-1">
                       <label for="aptidao-bonus" class="text-sm font-semibold">Bônus fixo</label>
                       <p-inputnumber inputId="aptidao-bonus" [(ngModel)]="bonusAptidaoInput"
-                        [min]="0" styleClass="w-full" inputStyleClass="w-full" />
+                        [showButtons]="true" buttonLayout="horizontal" incrementButtonIcon="pi pi-plus"
+                      decrementButtonIcon="pi pi-minus" incrementButtonAriaLabel="Aumentar"
+                      decrementButtonAriaLabel="Diminuir"
+                        styleClass="w-full botoes-44" inputStyleClass="w-full text-center" />
                     </div>
                     <div class="col-12 md:col-3 flex align-items-end">
                       <p-button icon="pi pi-plus" label="Adicionar" styleClass="w-full" class="w-full"
-                        [disabled]="!selectedAptidaoId() || bonusAptidaoInput() === null || bonusAptidaoInput() < 0" (onClick)="addClasseAptidaoBonus()" />
+                        [disabled]="!selectedAptidaoId() || bonusAptidaoInput() === null" (onClick)="addClasseAptidaoBonus()" />
                     </div>
                   </div>
                 </div>
@@ -402,6 +413,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   protected todosBonus = signal<BonusConfig[]>([]);
   protected todasAptidoes = signal<AptidaoConfig[]>([]);
   protected selectedBonusId = signal<number | null>(null);
+  protected readonly comSinal = comSinal;
   protected selectedAptidaoId = signal<number | null>(null);
   protected valorPorNivelInput = signal<number>(1.0);
   protected bonusAptidaoInput = signal<number>(0);
@@ -719,7 +731,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     const classeId = this.selectedClasse()?.id;
     const bonusId = this.selectedBonusId();
     const valorPorNivel = this.valorPorNivelInput();
-    if (!classeId || !bonusId || valorPorNivel <= 0) return;
+    if (!classeId || !bonusId || !valorPorNivel) return;
     const aindaAqui = this.guardaDoEnvio();
     const nome = this.selectedClasse()!.nome;
     this.configApi.addClasseBonus(classeId, { bonusId, valorPorNivel })
@@ -757,7 +769,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     const classeId = this.selectedClasse()?.id;
     const aptidaoId = this.selectedAptidaoId();
     const bonus = this.bonusAptidaoInput();
-    if (!classeId || !aptidaoId || bonus === null || bonus < 0) return;
+    if (!classeId || !aptidaoId || bonus === null) return;
     const aindaAqui = this.guardaDoEnvio();
     const nome = this.selectedClasse()!.nome;
     this.configApi.addClasseAptidaoBonus(classeId, { aptidaoId, bonus })

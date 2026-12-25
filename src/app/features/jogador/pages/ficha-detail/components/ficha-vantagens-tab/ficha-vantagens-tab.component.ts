@@ -27,6 +27,8 @@ import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { RadioButtonModule } from 'primeng/radiobutton';
+import { SelectModule } from 'primeng/select';
+import { TagModule } from 'primeng/tag';
 import { SkeletonModule } from 'primeng/skeleton';
 
 import { DadoVantagem, FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
@@ -39,6 +41,7 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
+import { descricaoAlemDaConta, efeitosEmTexto } from '@shared/components/desvantagem/desvantagem';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
@@ -49,18 +52,22 @@ interface Linha {
   nome: string;
   config: VantagemConfig | null;
   situacao: VantagemDisponivel | null;
-  minha: FichaVantagemResponse & { origem?: string | null };
+  minha: FichaVantagemResponse;
   insolitus: boolean;
+  desvantagem: boolean;
   exclusiva: string | null;
 }
 
 const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
 const INSOLITUS = 'Insólitus';
+const DESVANTAGENS = 'Desvantagens';
 const ORIGENS: Record<string, string> = {
   JOGADOR: 'Comprada',
   MESTRE: 'Dada pelo Mestre',
   SISTEMA: 'Da classe ou raça',
 };
+
+const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(titulo) + 1;
 
 /**
  * Aba de vantagens da ficha: ler, subir de nível e comprar sem sair dela.
@@ -84,7 +91,9 @@ const ORIGENS: Record<string, string> = {
     InputTextModule,
     MessageModule,
     RadioButtonModule,
+    SelectModule,
     SkeletonModule,
+    TagModule,
     AjudaComponent,
     BarraAcoesComponent,
     EmptyStateComponent,
@@ -177,6 +186,9 @@ const ORIGENS: Record<string, string> = {
             <div class="flex align-items-center gap-2 flex-wrap">
               @if (isMestre()) {
                 <p-button label="Conceder Insólitus" icon="pi pi-gift" severity="secondary" [outlined]="true" (onClick)="abrirConcessao()" />
+                @if (temDesvantagemNoJogo()) {
+                  <p-button label="Dar desvantagem" severity="secondary" [outlined]="true" (onClick)="abrirDesvantagem()" />
+                }
               }
               @if (podeAumentarNivel()) {
                 <p-button label="Comprar vantagem" icon="pi pi-plus" [disabled]="!!motivoSemComprar()" (onClick)="compraAberta.set(true)" />
@@ -184,6 +196,9 @@ const ORIGENS: Record<string, string> = {
             </div>
           }
         </div>
+        @if (tela.celular() && isMestre() && temDesvantagemNoJogo()) {
+          <p-button label="Dar desvantagem" severity="secondary" [outlined]="true" [fluid]="true" (onClick)="abrirDesvantagem()" />
+        }
         @if (!tela.celular() && podeAumentarNivel() && motivoSemComprar(); as motivo) {
           <small class="text-color-secondary">{{ motivo }}</small>
         }
@@ -231,6 +246,14 @@ const ORIGENS: Record<string, string> = {
                     <button type="button" class="linha py-2 gap-3" (click)="selecionada.set(linha.id)">
                       <span class="flex-1 min-w-0 flex flex-column gap-2 quebra">
                         <span class="text-xl font-semibold">{{ linha.nome }}</span>
+                        @if (linha.desvantagem) {
+                          <span><p-tag severity="danger" value="Desvantagem" /></span>
+                          @for (efeito of efeitos(linha); track $index) {
+                            <span class="font-semibold" [style.color]="efeito.penalidade ? 'var(--app-perda)' : null">{{
+                              efeito.texto
+                            }}</span>
+                          }
+                        }
                         @for (d of linha.minha.dados; track d.nome) {
                           <span class="flex flex-column" data-testid="dado">
                             <span><strong class="text-2xl">{{ d.dado }}</strong> · {{ d.nome }}</span>
@@ -242,7 +265,7 @@ const ORIGENS: Record<string, string> = {
                         @if (apoio(linha); as dados) {
                           <span class="text-sm text-color-secondary">{{ dados }}</span>
                         }
-                        @if (linha.config?.descricaoEfeito || linha.config?.descricao; as texto) {
+                        @if (descricaoDoEfeito(linha) || linha.config?.descricao; as texto) {
                           <span class="resumo text-sm text-color-secondary">{{ texto }}</span>
                         }
                         @if (linha.situacao?.irregular) {
@@ -284,7 +307,11 @@ const ORIGENS: Record<string, string> = {
           <div class="flex flex-column gap-3 quebra">
             <div class="flex flex-wrap align-items-center column-gap-3">
               <span>Nível {{ linha.minha.nivelAtual }} de {{ linha.minha.nivelMaximo }}</span>
-              @if (!linha.insolitus) {
+              @if (linha.desvantagem) {
+                @if (linha.minha.pontosDevolvidos) {
+                  <span>Devolveu {{ emPontos(linha.minha.pontosDevolvidos) }}</span>
+                }
+              } @else if (!linha.insolitus) {
                 <span>Pontos gastos: {{ linha.minha.custoPago }}</span>
               }
               @if (linha.exclusiva) {
@@ -294,13 +321,18 @@ const ORIGENS: Record<string, string> = {
                 <span class="flex align-items-center">{{ de }} <app-ajuda chave="vantagens.origem" /></span>
               }
             </div>
+            @if (linha.desvantagem) {
+              @for (efeito of efeitos(linha); track $index) {
+                <span class="font-semibold" [style.color]="efeito.penalidade ? 'var(--app-perda)' : null">{{ efeito.texto }}</span>
+              }
+            }
             @if (linha.config?.descricao) {
               <p class="m-0 line-height-3">{{ linha.config!.descricao }}</p>
             }
-            @if (linha.config?.descricaoEfeito) {
+            @if (descricaoDoEfeito(linha); as efeito) {
               <div>
                 <h3 class="text-xl font-semibold m-0 mb-2">O que dá</h3>
-                <p class="m-0 line-height-3">{{ linha.config!.descricaoEfeito }}</p>
+                <p class="m-0 line-height-3">{{ efeito }}</p>
               </div>
             }
             @if (linha.situacao?.irregular) {
@@ -322,14 +354,27 @@ const ORIGENS: Record<string, string> = {
                     [disabled]="emAndamento() !== null || !!motivoSemSubir(linha).length"
                     (onClick)="pedirSubida(linha)"
                   />
-                  <app-ajuda chave="vantagens.custo" />
+                  @if (!linha.desvantagem) {
+                    <app-ajuda chave="vantagens.custo" />
+                  }
                 </div>
                 @for (motivo of motivoSemSubir(linha); track motivo) {
                   <small class="text-color-secondary">{{ motivo }}</small>
                 }
               </div>
             }
-            @if (isMestre()) {
+            @if (linha.desvantagem) {
+              @if (podeRetirar(linha)) {
+                <p-button
+                  label="Retirar"
+                  severity="secondary"
+                  [text]="true"
+                  [fluid]="true"
+                  [loading]="revogando()"
+                  (onClick)="pedirRevogacao(linha)"
+                />
+              }
+            } @else if (isMestre()) {
               <p-button
                 label="Revogar"
                 icon="pi pi-trash"
@@ -429,6 +474,46 @@ const ORIGENS: Record<string, string> = {
       </ng-template>
     </p-dialog>
 
+    <p-dialog
+      header="Dar desvantagem"
+      [visible]="dandoAberto()"
+      (visibleChange)="$event || fecharDesvantagem()"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      [style]="{ width: '38rem', maxWidth: '95vw' }"
+      appendTo="body"
+    >
+      <div class="flex flex-column gap-2">
+        <div class="flex align-items-center gap-1 text-color-secondary">
+          <span>Sem custo, e pode devolver pontos.</span>
+          <app-ajuda chave="config.vantagem.desvantagem" />
+        </div>
+        @if (paraDar().length === 0) {
+          <p class="m-0">Todas as desvantagens do jogo já foram dadas.</p>
+        } @else {
+          <label for="desvantagem" class="font-semibold">Desvantagem</label>
+          <p-select
+            inputId="desvantagem"
+            [options]="paraDar()"
+            optionLabel="nome"
+            optionValue="id"
+            [filter]="true"
+            filterBy="nome"
+            placeholder="Escolha"
+            appendTo="body"
+            [fluid]="true"
+            [ngModel]="escolhida()"
+            (ngModelChange)="escolhida.set($event)"
+          />
+        }
+      </div>
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fecharDesvantagem()" />
+        <p-button label="Dar" ariaLabel="Dar" [disabled]="escolhida() === null" [loading]="dando()" (onClick)="darDesvantagem()" />
+      </ng-template>
+    </p-dialog>
+
     <p-confirmdialog key="vantagensAba" [style]="{ width: 'min(28rem, 92vw)' }" />
   `,
 })
@@ -469,6 +554,12 @@ export class FichaVantagensTabComponent {
   protected readonly concedendo = signal(false);
   protected readonly escolhido = signal<number | null>(null);
   protected readonly buscaInsolitus = signal('');
+  protected readonly dandoAberto = signal(false);
+  protected readonly dando = signal(false);
+  protected readonly escolhida = signal<number | null>(null);
+  /** Muda ao abrir e ao fechar: resposta de um diálogo já fechado não mexe no atual */
+  private sessao = 0;
+  private readonly rascunho = signal(false);
 
   private readonly compradas = signal<FichaVantagemResponse[]>([]);
   private readonly disponiveis = signal<VantagemDisponivel[]>([]);
@@ -493,6 +584,7 @@ export class FichaVantagensTabComponent {
         situacao,
         minha,
         insolitus: (config?.tipoVantagem ?? minha.tipoVantagem) === 'INSOLITUS',
+        desvantagem: (config?.tipoVantagem ?? minha.tipoVantagem) === 'DESVANTAGEM',
         exclusiva: partes.length ? `Exclusiva: ${partes.join(' + ')}` : null,
       };
     });
@@ -504,17 +596,21 @@ export class FichaVantagensTabComponent {
     return `${quando} vira ${d.proximoDado}`;
   }
 
-  /** Por categoria, com Insólitus no fim */
+  /** Por categoria, com Insólitus e Desvantagens no fim */
   protected readonly grupos = computed(() => {
     const termo = semAcento(this.busca().trim());
     const grupos = new Map<string, Linha[]>();
     for (const linha of this.linhas()) {
       if (termo && !semAcento(linha.nome).includes(termo)) continue;
-      const titulo = linha.insolitus ? INSOLITUS : (linha.config?.categoriaNome ?? 'Outras');
+      const titulo = linha.desvantagem
+        ? DESVANTAGENS
+        : linha.insolitus
+          ? INSOLITUS
+          : (linha.config?.categoriaNome ?? 'Outras');
       grupos.set(titulo, [...(grupos.get(titulo) ?? []), linha]);
     }
     return [...grupos]
-      .sort(([a], [b]) => Number(a === INSOLITUS) - Number(b === INSOLITUS))
+      .sort(([a], [b]) => posicaoDoGrupo(a) - posicaoDoGrupo(b))
       .map(([titulo, linhas]) => ({ titulo, linhas }));
   });
 
@@ -539,6 +635,19 @@ export class FichaVantagensTabComponent {
       ? 'Todos os Insólitus do jogo já foram concedidos.'
       : 'Nenhum Insólitus cadastrado.',
   );
+
+  protected readonly emPontos = pontos;
+  protected efeitos(linha: Linha) {
+    return efeitosEmTexto(linha.config?.efeitos);
+  }
+
+  protected readonly temDesvantagemNoJogo = computed(() =>
+    this.configs().some((c) => c.tipoVantagem === 'DESVANTAGEM'),
+  );
+  protected readonly paraDar = computed(() => {
+    const tem = new Set(this.compradas().map((v) => v.vantagemConfigId));
+    return this.configs().filter((c) => c.tipoVantagem === 'DESVANTAGEM' && !tem.has(c.id));
+  });
 
   private readonly acaoComprar = computed<AcaoBarra | null>(() =>
     this.podeAumentarNivel()
@@ -590,6 +699,7 @@ export class FichaVantagensTabComponent {
     }).pipe(
       tap(({ ficha, resumo, compradas, disponiveis, configs }) => {
         this.npc.set(ficha.isNpc);
+        this.rascunho.set(ficha.status === 'RASCUNHO');
         this.fichaNome.set(ficha.nome);
         this.saldo.set(resumo.pontosVantagemDisponiveis);
         this.compradas.set(compradas);
@@ -631,12 +741,60 @@ export class FichaVantagensTabComponent {
     const dados = linha.insolitus
       ? ['Dado pelo Mestre']
       : [`nível ${linha.minha.nivelAtual} de ${linha.minha.nivelMaximo}`];
+    if (linha.desvantagem && linha.minha.pontosDevolvidos) dados.push(`Devolveu ${pontos(linha.minha.pontosDevolvidos)}`);
     if (linha.exclusiva) dados.push(linha.exclusiva);
     return dados.join(' · ');
   }
 
+  /** O Mestre retira qualquer uma; o jogador, no rascunho, a que ele escolheu */
+  protected podeRetirar(linha: Linha): boolean {
+    return this.isMestre() || (this.podeAumentarNivel() && this.rascunho() && linha.minha.origem === 'JOGADOR');
+  }
+
+  protected abrirDesvantagem(): void {
+    this.sessao++;
+    this.escolhida.set(null);
+    this.dando.set(false);
+    this.dandoAberto.set(true);
+  }
+
+  protected fecharDesvantagem(): void {
+    this.sessao++;
+    this.dandoAberto.set(false);
+  }
+
+  protected darDesvantagem(): void {
+    const id = this.escolhida();
+    if (id === null || this.dando()) return;
+    const sessao = this.sessao;
+    this.dando.set(true);
+    this.fichasApi
+      .comprarVantagem(this.fichaId(), { vantagemConfigId: id })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        // Gravou: a ficha é relida mesmo que o diálogo já seja outro
+        next: () => {
+          this.toastService.success('Desvantagem dada.');
+          this.mudou();
+          if (sessao !== this.sessao) return;
+          this.dando.set(false);
+          this.fecharDesvantagem();
+        },
+        error: () => {
+          if (sessao === this.sessao) this.dando.set(false);
+        },
+      });
+  }
+
+  /** Na desvantagem a conta já está à vista: a descrição só entra se disser outra coisa */
+  protected descricaoDoEfeito(linha: Linha): string | null {
+    const texto = linha.config?.descricaoEfeito;
+    return linha.desvantagem ? descricaoAlemDaConta(texto, linha.config?.efeitos) : (texto ?? null);
+  }
+
   protected origem(linha: Linha): string | null {
     if (linha.insolitus) return 'Dado pelo Mestre';
+    if (linha.desvantagem && linha.minha.origem === 'JOGADOR') return 'Escolhida na criação';
     return ORIGENS[linha.minha.origem ?? ''] ?? null;
   }
 
@@ -655,7 +813,7 @@ export class FichaVantagensTabComponent {
 
   protected rotuloSubir(linha: Linha): string {
     const custo = this.custo(linha);
-    const preco = custo === null ? '' : custo === 0 ? ' (grátis)' : ` (${custo} ${custo === 1 ? 'pt' : 'pts'})`;
+    const preco = custo === null || linha.desvantagem ? '' : custo === 0 ? ' (grátis)' : ` (${custo} ${custo === 1 ? 'pt' : 'pts'})`;
     return `Subir para o nível ${linha.minha.nivelAtual + 1}${preco}`;
   }
 
@@ -676,10 +834,13 @@ export class FichaVantagensTabComponent {
     const depois = this.saldo() - custo;
     const preco = custo === 0 ? 'sem gastar pontos' : `por ${pontos(custo)}`;
     const sobra = this.npc() ? '' : ` ${depois === 1 ? 'Resta' : 'Restam'} ${depois} depois.`;
+    const devolve = linha.config?.pontosDevolvidos ?? 0;
     this.confirmationService.confirm({
       key: 'vantagensAba',
-      header: 'Subir de nível',
-      message: `Subir ${linha.nome} ${preco}?${sobra} Só o Mestre pode desfazer.`,
+      header: linha.desvantagem ? 'Subir desvantagem' : 'Subir de nível',
+      message: linha.desvantagem
+        ? `Subir ${linha.nome} para o nível ${linha.minha.nivelAtual + 1}?${devolve ? ` Devolve mais ${pontos(devolve)}.` : ''}`
+        : `Subir ${linha.nome} ${preco}?${sobra} Só o Mestre pode desfazer.`,
       acceptLabel: 'Subir',
       rejectLabel: 'Agora não',
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
@@ -705,11 +866,15 @@ export class FichaVantagensTabComponent {
   }
 
   protected pedirRevogacao(linha: Linha): void {
+    const verbo = linha.desvantagem ? 'Retirar' : 'Revogar';
+    // Só o Mestre passa daqui com saldo negativo: ao jogador o servidor recusa. NPC não tem saldo.
+    const fica =
+      linha.desvantagem && this.isMestre() && !this.npc() && (linha.minha.pontosDevolvidos ?? 0) > this.saldo();
     this.confirmationService.confirm({
       key: 'vantagensAba',
-      header: 'Revogar vantagem',
-      message: `Revogar ${linha.nome} de ${this.fichaNome()}?`,
-      acceptLabel: 'Revogar',
+      header: linha.desvantagem ? 'Retirar desvantagem' : 'Revogar vantagem',
+      message: `${verbo} ${linha.nome} de ${this.fichaNome()}?${fica ? ' O saldo de pontos de vantagem ficará negativo.' : ''}`,
+      acceptLabel: verbo,
       rejectLabel: 'Cancelar',
       acceptButtonStyleClass: 'p-button-danger',
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
@@ -726,7 +891,7 @@ export class FichaVantagensTabComponent {
         next: () => {
           this.revogando.set(false);
           this.selecionada.set(null);
-          this.toastService.success(`${linha.nome} foi revogada.`);
+          this.toastService.success(`${linha.nome} foi ${linha.desvantagem ? 'retirada' : 'revogada'}.`);
           this.mudou();
         },
         error: () => this.revogando.set(false),
