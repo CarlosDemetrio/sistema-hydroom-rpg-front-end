@@ -10,6 +10,8 @@ export type { VantagemDaLinha } from './vantagens-da-ficha.component';
 
 /** O número tocado; `contaDoNumero` monta a conta da gaveta a partir dele */
 export interface NumeroAberto {
+  /** Bônus e aptidão podem ter o mesmo nome */
+  tipo: 'BONUS' | 'APTIDAO';
   nome: string;
   total: number;
   origens: OrigemValor[];
@@ -118,11 +120,11 @@ export class BonusDaFichaComponent {
   protected readonly bonus = computed<NumeroAberto[]>(() => {
     const { bonusTotais, origens } = this.resumo();
     return Object.entries(bonusTotais).map(([nome, total]) =>
-      ({ nome, total, origens: origens?.bonus?.find((b) => b.nome === nome)?.origens ?? [] }));
+      ({ tipo: 'BONUS', nome, total, origens: origens?.bonus?.find((b) => b.nome === nome)?.origens ?? [] }));
   });
   protected readonly aptidoes = computed<NumeroAberto[]>(() =>
     this.partes.ligada('APTIDOES', this.jogoId())
-      ? (this.resumo().origens?.aptidoes ?? []).map(({ nome, total, origens }) => ({ nome, total, origens }))
+      ? (this.resumo().origens?.aptidoes ?? []).map(({ nome, total, origens }) => ({ tipo: 'APTIDAO', nome, total, origens }))
       : []);
 
   protected readonly aberta = signal<Secao | null>(null);
