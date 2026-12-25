@@ -305,4 +305,75 @@ describe('Cache das regras: serviço, interceptor e ConfigApiService', () => {
     pedido().flush(null, semMudanca('s1'));
     http.expectOne((r) => r.url.endsWith('/classes/99/pontos-config')).flush([]);
   });
+
+  it('G1 guardado de MESTRE e pessoa agora Jogador: nao aparece enquanto confere', () => {
+    localStorage.setItem('regras:3:7', JSON.stringify({ esquema: 3, versao: 1, papel: 'MESTRE', selo: 'M', dados: pacote('segredo do mestre') }));
+    regras.carregar(7).subscribe();
+    const p = pedido();
+    expect(p.request.params.keys()).toEqual([]);
+    expect(store.atributos()).toEqual([]);
+  });
+  it('G1b idem, e sem rede', () => {
+    localStorage.setItem('regras:3:7', JSON.stringify({ esquema: 3, versao: 1, papel: 'MESTRE', selo: 'M', dados: pacote('segredo do mestre') }));
+    regras.carregar(7).subscribe();
+    pedido().error(new ProgressEvent('error'));
+    expect(store.atributos()).toEqual([]);
+  });
+  it.each([429, 400, 409])('G2 salvou, abre a ficha e a conferencia da %s: mostra o guardado ou avisa', (status) => {
+    carregado();
+    gravar().flush({});
+    store.descartarRegras();
+    regras.carregar(7).subscribe();
+    pedido().flush(null, erro(status));
+    expect(store.atributos().length > 0 || toast.error.mock.calls.length > 0 || !!store.error()).toBe(true);
+  });
+  it('G3 revogacao chega com a primeira carga no ar: o Insolitus sai', () => {
+    regras.carregar(7).subscribe();
+    const primeira = pedido();
+    segredos.next({ jogoId: 7 });
+    primeira.flush(pacote('um', { vantagens: [{ id: 50 }] }), comSelo('s2'));
+    const novas = http.match((r) => r.url.endsWith(PACOTE));
+    novas.forEach((n) => n.flush(pacote('um'), comSelo('s1')));
+    expect(store.vantagens()).toEqual([]);
+  });
+  it('G4 401 na conferencia da lista: nao segue pela rota', () => {
+    carregado();
+    listar();
+    pedido().flush(null, erro(401));
+    http.match((r) => r.url.endsWith(ATRIBUTOS)).forEach((r) => r.flush([]));
+  });
+  it('G5 resposta mais velha chega depois da nova', () => {
+    carregado();
+    regras.conferir(7).subscribe(); const a = pedido();
+    regras.conferir(7).subscribe(); const b = pedido();
+    b.flush(pacote('novo'), comSelo('s3'));
+    a.flush(pacote('velho'), comSelo('s2'));
+    expect(store.atributos()[0].nome).toBe('novo');
+    expect(guardado().selo).toBe('s3');
+  });
+  it('G6 204 atrasado depois da troca de conta A-B-A nao ressuscita', () => {
+    carregado();
+    regras.conferir(7).subscribe(); const a = pedido();
+    usuario.set({ id: 9, jogos: [] }); TestBed.tick();
+    usuario.set({ id: 3, jogos: [{ jogoId: 7, roles: ['JOGADOR'] }] }); TestBed.tick();
+    a.flush(null, semMudanca('s1'));
+    expect(store.atributos()).toEqual([]);
+  });
+
+  it('G1c papel muda com as regras de Mestre ja na tela: saem, e dados() nao as entrega', () => {
+    usuario.set({ id: 3, jogos: [{ jogoId: 7, roles: ['MESTRE'] }] });
+    carregado('M', { papel: 'MESTRE' });
+    usuario.set({ id: 3, jogos: [{ jogoId: 7, roles: ['JOGADOR'] }] });
+    expect(regras.dados(7)).toBeNull();
+    regras.carregar(7).subscribe();
+    pedido().error(new ProgressEvent('error'));
+    expect(store.atributos()).toEqual([]);
+  });
+
+  it('o interceptor marca a aplicacao de proposta da IA', () => {
+    const sujar = vi.spyOn(regras, 'sujar');
+    cliente.post('/api/v1/ia/propostas/12/aplicar', {}).subscribe();
+    http.expectOne((r) => r.method === 'POST').flush({});
+    expect(sujar).toHaveBeenCalledTimes(1);
+  });
 });

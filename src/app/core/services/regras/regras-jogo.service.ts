@@ -99,8 +99,10 @@ export class RegrasJogoService {
       const jogoId = this.store.jogoId();
       this.descartarAdiantado();
       if (jogoId === null || evento.jogoId !== jogoId || !this.auth.currentUser()) return;
-      // Servidor antigo não tem selo: seria o pacote inteiro a cada aviso
-      if (this.ler(jogoId)?.selo) this.conferir(jogoId).subscribe();
+      const chave = this.chave(jogoId);
+      // Com pedido no ar, a resposta pode ter sido montada antes da mudança.
+      // Sem ele e sem selo (servidor antigo), seria o pacote inteiro a cada aviso.
+      if (this.pedidos.has(chave) || this.ler(jogoId)?.selo) this.conferir(jogoId, this.caladas.has(chave)).subscribe();
     });
     tempo.versoesDasRegras().subscribe((evento) => {
       const jogoId = this.store.jogoId();
@@ -118,15 +120,19 @@ export class RegrasJogoService {
       this.conferirDono();
       const chave = this.chave(jogoId);
       const guardado = this.ler(jogoId);
+      // Papel mudou com as regras do outro já na tela: saem antes de pedir de novo
+      if (!guardado && this.doAparelho(jogoId) && this.store.jogoId() === jogoId) this.store.descartarRegras();
       const noAr = this.pedidos.get(chave);
       if (noAr) this.caladas.delete(chave);
       if (!guardado) return noAr ?? this.conferir(jogoId);
       if (this.sujo(chave)) {
         const pedido = noAr && this.pedidoApos.get(chave) === this.gravacoes ? noAr : this.conferir(jogoId);
-        // Sem rede: melhor o guardado do que a tela vazia
+        // Conferência falhou: melhor o guardado do que a tela vazia. 403 e 404 já o apagaram.
         return pedido.pipe(
           tap(() => {
-            if (this.falhas.has(chave) && this.store.jogoId() === jogoId) this.entregar(jogoId, guardado.dados);
+            if (this.erradas.has(chave) && this.ler(jogoId) && this.store.jogoId() === jogoId) {
+              this.entregar(jogoId, guardado.dados);
+            }
           }),
         );
       }
@@ -279,10 +285,9 @@ export class RegrasJogoService {
     return (this.conferidoApos.get(chave) ?? 0) < this.gravacoes;
   }
 
-  /** Sem selo guardado, ou com o papel trocado, pede o pacote inteiro. */
+  /** Sem selo guardado (ou com o papel trocado), pede o pacote inteiro. */
   private seloConhecido(jogoId: number): string | undefined {
-    const guardado = this.ler(jogoId);
-    return guardado && this.mesmoPapel(jogoId, guardado.papel) ? guardado.selo : undefined;
+    return this.ler(jogoId)?.selo;
   }
 
   private buscar(jogoId: number, selo?: string): Observable<Resposta> {
@@ -389,8 +394,14 @@ export class RegrasJogoService {
     return `regras:${this.auth.currentUser()?.id ?? 0}:${jogoId}`;
   }
 
-  /** Memória primeiro: converter o texto inteiro a cada leitura custa. */
+  /** O guardado, só se for do papel que a pessoa tem agora: o de outro papel não existe. */
   private ler(jogoId: number): Guardado | null {
+    const guardado = this.doAparelho(jogoId);
+    return guardado && this.mesmoPapel(jogoId, guardado.papel) ? guardado : null;
+  }
+
+  /** Memória primeiro: converter o texto inteiro a cada leitura custa. */
+  private doAparelho(jogoId: number): Guardado | null {
     const chave = this.chave(jogoId);
     const naMemoria = this.memoria.get(chave);
     if (naMemoria) return naMemoria;

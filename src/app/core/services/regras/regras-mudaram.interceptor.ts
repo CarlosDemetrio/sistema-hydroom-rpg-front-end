@@ -5,7 +5,7 @@ import { tap } from 'rxjs';
 import { RegrasJogoService } from './regras-jogo.service';
 
 const GRAVACOES = ['POST', 'PUT', 'PATCH', 'DELETE'];
-const DE_REGRA = /\/(configuracoes|config)\/|\/jogos\/\d+\/regras(\/|\?|$)/;
+const DE_REGRA = /\/(configuracoes|config)\/|\/jogos\/\d+\/regras(\/|\?|$)|\/ia\/propostas\/[^/]+\/aplicar(\?|$)/;
 
 /**
  * Gravou configuração: o que foi pedido antes não vale mais. A aba ignora o próprio aviso em
