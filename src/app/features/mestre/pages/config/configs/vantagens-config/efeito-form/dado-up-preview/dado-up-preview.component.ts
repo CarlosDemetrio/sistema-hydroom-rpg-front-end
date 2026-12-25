@@ -72,7 +72,7 @@ import { DadoProspeccaoConfig } from '@core/models/config.models';
           <div class="flex justify-content-between align-items-center">
             <span class="text-sm font-semibold">Simular nível {{ nivelPreview() }}</span>
             @if (texto()) {
-              <p-tag [value]="texto()" severity="secondary" />
+              <p-tag [value]="texto()" severity="success" />
             }
           </div>
           <p-slider
