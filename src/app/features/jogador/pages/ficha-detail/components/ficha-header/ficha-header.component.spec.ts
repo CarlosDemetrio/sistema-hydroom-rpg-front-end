@@ -5,6 +5,7 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen, fireEvent } from '@testing-library/angular';
 import { signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { vi } from 'vitest';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -132,7 +133,18 @@ describe('FichaHeaderComponent', () => {
 
   it('o menu só tem o que é permitido, com as destrutivas no fim', async () => {
     const t = await renderComponent({ podeEditar: true, podeMarcar: true, podeDeletar: true });
-    expect(t.rotulos()).toEqual(['Editar', '—', 'Marcar como morto', 'Marcar como abandonado', 'Excluir ficha']);
+    expect(t.rotulos()).toEqual(['Editar', 'Imprimir ou salvar em PDF', '—', 'Marcar como morto', 'Marcar como abandonado', 'Excluir ficha']);
+  });
+
+  it('imprimir é do dono e do Mestre: leva à folha; quem só vê o NPC não tem o item', async () => {
+    const t = await renderComponent({ podeEditar: true });
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const itens = (t.component as unknown as { itens(): { label?: string; command?: (e: unknown) => void }[] }).itens();
+    itens.find((i) => i.label === 'Imprimir ou salvar em PDF')!.command!({});
+    expect(navegar).toHaveBeenCalledWith(['/fichas', 1, 'imprimir']);
+    TestBed.resetTestingModule();
+    const npc = await renderComponent({ ficha: { ...fichaMock, isNpc: true }, podeEditar: false });
+    expect(npc.rotulos()).not.toContain('Imprimir ou salvar em PDF');
   });
 
   it('sem nenhuma ação, o botão do menu não aparece', async () => {

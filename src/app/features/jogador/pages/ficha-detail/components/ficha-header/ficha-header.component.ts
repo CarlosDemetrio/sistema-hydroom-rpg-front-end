@@ -6,6 +6,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { Router } from '@angular/router';
 import { MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { MenuModule } from 'primeng/menu';
@@ -172,6 +173,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 })
 export class FichaHeaderComponent {
   protected readonly tela = inject(TelaCelular);
+  private readonly router = inject(Router);
 
   ficha = input.required<Ficha>();
   resumo = input.required<FichaResumo>();
@@ -200,6 +202,8 @@ export class FichaHeaderComponent {
   protected itens = computed<MenuItem[]>(() => {
     const comuns: MenuItem[] = [
       { visible: this.podeEditar(), label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarClick.emit() },
+      // podeEditar é o dono ou o Mestre do jogo, os mesmos que podem imprimir
+      { visible: this.podeEditar(), label: 'Imprimir ou salvar em PDF', icon: 'pi pi-print', command: () => this.router.navigate(['/fichas', this.ficha().id, 'imprimir']) },
       { visible: this.podeDuplicar(), label: 'Duplicar', icon: 'pi pi-copy', command: () => this.duplicarClick.emit() },
       { visible: this.podeConcederXp(), label: 'Conceder XP', icon: 'pi pi-plus', command: () => this.concederXpClick.emit() },
       { visible: this.mostrarBotaoVisibilidade(), label: 'Visibilidade do NPC', icon: 'pi pi-eye', command: () => this.visibilidadeClick.emit() },

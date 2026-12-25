@@ -143,6 +143,12 @@ export const routes: Routes = [
     path: 'aguardando',
     loadComponent: () => import('./pages/aguardando/aguardando.component').then(m => m.AguardandoComponent)
   },
+  // Fora dos layouts: a folha impressa não tem menu nem topo para esconder
+  {
+    path: 'fichas/:id/imprimir',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/jogador/pages/ficha-imprimir/ficha-imprimir.component').then(m => m.FichaImprimirComponent)
+  },
   {
     path: '',
     component: MainLayoutComponent,
