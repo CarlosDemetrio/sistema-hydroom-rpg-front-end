@@ -16,6 +16,7 @@ import { FormPasso1 } from '../../ficha-wizard.types';
 import { StepIdentificacaoComponent } from './step-identificacao.component';
 import { AparenciaCamposComponent } from './aparencia-campos.component';
 import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarInputs(AparenciaCamposComponent, ['valor', 'raca', 'isMestre', 'mostrarErros', 'isNpc', 'errosServidor', 'voltarPara']);
@@ -74,12 +75,13 @@ const vazio: FormPasso1 = {
   descricao: null,
 };
 
-async function montar(inputs: Record<string, unknown> = {}) {
+async function montar(inputs: Record<string, unknown> = {}, celular = false) {
   const lista = vi.fn(() => of([]));
   const r = await render(StepIdentificacaoComponent, {
     detectChangesOnRender: false,
     providers: [
       provideRouter([]),
+      { provide: TelaCelular, useValue: { celular: () => celular } },
       {
         provide: ConfigApiService,
         useValue: {
@@ -534,5 +536,59 @@ describe('StepIdentificacaoComponent: a lista diz o que cada uma dá (FE-122)', 
     });
 
     expect(abrir(t, 'classe')).toEqual(['Guardião | +2 Bloqueio por nível']);
+  });
+});
+
+describe('StepIdentificacaoComponent: gênero, índole e presença numa linha (FE-122)', () => {
+  const preenchido = { ...vazio, generoId: 2, indoleId: 1, presencaId: 1 };
+  const campos = (el: HTMLElement) => el.querySelectorAll('#genero, #indole, #presenca').length;
+  const mudar = (el: HTMLElement) =>
+    el.querySelector<HTMLButtonElement>('button[aria-label="Mudar gênero, índole e presença"]');
+
+  it('no celular, com os três preenchidos, é uma linha só', async () => {
+    const t = await montar({ dadosIniciais: preenchido }, true);
+    const el = t.fixture.nativeElement as HTMLElement;
+
+    expect(t.texto()).toContain('Masculino · Índole Bom · Presença Boa');
+    expect(campos(el)).toBe(0);
+  });
+
+  it('"Mudar" abre os três, foca o primeiro e eles ficam abertos', async () => {
+    const t = await montar({ dadosIniciais: preenchido }, true);
+    const el = t.fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+
+    mudar(el)!.click();
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+
+    expect(campos(el)).toBe(3);
+    expect(document.activeElement?.id).toBe('genero');
+  });
+
+  it('faltando um, vêm abertos; ao escolher o que falta não recolhem', async () => {
+    const t = await montar({ dadosIniciais: { ...preenchido, indoleId: null } }, true);
+    const el = t.fixture.nativeElement as HTMLElement;
+    expect(campos(el)).toBe(3);
+
+    t.comp.onIndoleChange(2);
+    t.fixture.detectChanges();
+
+    expect(campos(el)).toBe(3);
+  });
+
+  it('índole excluída pelo Mestre abre os três', async () => {
+    const t = await montar({ dadosIniciais: { ...preenchido, indoleId: 99 } }, true);
+
+    expect(campos(t.fixture.nativeElement)).toBe(3);
+    expect(t.texto()).toContain('A índole anterior foi excluída pelo Mestre.');
+  });
+
+  it('no computador os três continuam abertos', async () => {
+    const t = await montar({ dadosIniciais: preenchido });
+    const el = t.fixture.nativeElement as HTMLElement;
+
+    expect(campos(el)).toBe(3);
+    expect(mudar(el)).toBeNull();
   });
 });

@@ -12,6 +12,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
+import { FieldsetModule } from 'primeng/fieldset';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
@@ -33,11 +34,17 @@ import { AlturaEmCmDirective } from '@shared/altura/altura-em-cm.directive';
 
 type Cor = 'olhos' | 'cabelo' | 'pele';
 
-const CORES: { campo: Cor; rotulo: string }[] = [
+interface CampoCor {
+  campo: Cor;
+  rotulo: string;
+}
+
+/** Obrigatórias ficam à vista; a pele vai no bloco opcional */
+const CORES: CampoCor[] = [
   { campo: 'olhos', rotulo: 'Olhos' },
   { campo: 'cabelo', rotulo: 'Cabelo' },
-  { campo: 'pele', rotulo: 'Pele' },
 ];
+const PELE: CampoCor = { campo: 'pele', rotulo: 'Pele' };
 
 const LISTAS = { olhos: 'coresOlhos', cabelo: 'coresCabelo', pele: 'coresPele' } as const;
 
@@ -61,6 +68,7 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
     AlturaEmCmDirective,
     NgTemplateOutlet,
     ButtonModule,
+    FieldsetModule,
     FormsModule,
     InputNumberModule,
     InputTextModule,
@@ -83,6 +91,16 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
     :host ::ng-deep .p-select .p-inputtext {
       min-height: 0;
     }
+
+    :host ::ng-deep .p-fieldset-toggle-button {
+      min-height: 44px;
+    }
+
+    /* Duas colunas também no celular: a mensagem quebra dentro da coluna */
+    .grid > * {
+      min-width: 0;
+      overflow-wrap: break-word;
+    }
   `,
   template: `
     <ng-template #voltar let-campo="campo">
@@ -91,6 +109,47 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
           style="min-height: 44px" (click)="voltarAoLiberado(campo)">
           {{ texto }}
         </button>
+      }
+    </ng-template>
+
+    <ng-template #campoCor let-contexto="cor">
+      @let cor = daCor(contexto);
+      <label [for]="'aparencia-' + cor.campo" class="block font-semibold mb-2">
+        {{ cor.rotulo }}{{ cor.campo === 'pele' ? '' : marca() }}
+      </label>
+      @if (temLista(cor.campo)) {
+        <p-select
+          [inputId]="'aparencia-' + cor.campo"
+          placeholder="Escolha"
+          appendTo="body"
+          [fluid]="true"
+          [showClear]="true"
+          [editable]="isMestre()"
+          [options]="opcoes(cor.campo)"
+          [ngModel]="valor()[cor.campo]"
+          (ngModelChange)="mudarTexto(cor.campo, $event, 100)"
+        />
+      } @else {
+        <input
+          pInputText
+          type="text"
+          class="w-full"
+          maxlength="100"
+          autocomplete="off"
+          [id]="'aparencia-' + cor.campo"
+          [ngModel]="valor()[cor.campo]"
+          (ngModelChange)="mudarTexto(cor.campo, $event, 100)"
+        />
+      }
+      @if (falta(cor.campo); as texto) {
+        <p-message severity="error" variant="simple" size="small">{{ texto }}</p-message>
+      }
+      @if (errosServidor()[cor.campo]) {
+        <p-message severity="error" variant="simple" size="small">{{ errosServidor()[cor.campo] }}</p-message>
+      }
+      <ng-container *ngTemplateOutlet="voltar; context: { campo: cor.campo }" />
+      @if (fora()[cor.campo]) {
+        <p-message severity="warn" styleClass="w-full mt-1" size="small">{{ fora()[cor.campo] }}</p-message>
       }
     </ng-template>
 
@@ -104,7 +163,7 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
     }
 
     <div class="grid">
-      <div class="col-12 md:col-6">
+      <div class="col-6">
         <label for="aparencia-altura" class="block font-semibold mb-2">Altura{{ marca() }}</label>
         <p-inputnumber
           inputId="aparencia-altura"
@@ -134,7 +193,7 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
         }
       </div>
 
-      <div class="col-12 md:col-6">
+      <div class="col-6">
         <label for="aparencia-idade" class="block font-semibold mb-2">Idade{{ marca() }}</label>
         <p-inputnumber
           inputId="aparencia-idade"
@@ -164,89 +223,67 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
         }
       </div>
 
-      <div class="col-12 md:col-6">
-        <label for="aparencia-peso" class="block font-semibold mb-2">Peso</label>
-        <p-inputnumber
-          inputId="aparencia-peso"
-          locale="pt-BR"
-          suffix=" kg"
-          [useGrouping]="false"
-          [maxFractionDigits]="2"
-          [min]="0.01"
-          [max]="999.99"
-          [fluid]="true"
-          [ngModel]="valor().peso"
-          (ngModelChange)="mudar('peso', $event)"
-        />
-        @if (faixas().peso) {
-          <small class="block mt-1 text-color-secondary">{{ faixas().peso }}</small>
-        }
-        @if (errosServidor().peso) {
-          <p-message severity="error" variant="simple" size="small">{{ errosServidor().peso }}</p-message>
-        }
-        <ng-container *ngTemplateOutlet="voltar; context: { campo: 'peso' }" />
-        @if (fora().peso) {
-          <p-message severity="warn" styleClass="w-full mt-1" size="small">{{ fora().peso }}</p-message>
-        }
-      </div>
-
       @for (cor of cores; track cor.campo) {
-        <div class="col-12 md:col-6">
-          <label [for]="'aparencia-' + cor.campo" class="block font-semibold mb-2">
-            {{ cor.rotulo }}{{ cor.campo === 'pele' ? '' : marca() }}
-          </label>
-          @if (temLista(cor.campo)) {
-            <p-select
-              [inputId]="'aparencia-' + cor.campo"
-              placeholder="Escolha"
-              appendTo="body"
-              [fluid]="true"
-              [showClear]="true"
-              [editable]="isMestre()"
-              [options]="opcoes(cor.campo)"
-              [ngModel]="valor()[cor.campo]"
-              (ngModelChange)="mudarTexto(cor.campo, $event, 100)"
-            />
-          } @else {
-            <input
-              pInputText
-              type="text"
-              class="w-full"
-              maxlength="100"
-              autocomplete="off"
-              [id]="'aparencia-' + cor.campo"
-              [ngModel]="valor()[cor.campo]"
-              (ngModelChange)="mudarTexto(cor.campo, $event, 100)"
-            />
-          }
-          @if (falta(cor.campo); as texto) {
-            <p-message severity="error" variant="simple" size="small">{{ texto }}</p-message>
-          }
-          @if (errosServidor()[cor.campo]) {
-            <p-message severity="error" variant="simple" size="small">{{ errosServidor()[cor.campo] }}</p-message>
-          }
-          <ng-container *ngTemplateOutlet="voltar; context: { campo: cor.campo }" />
-          @if (fora()[cor.campo]) {
-            <p-message severity="warn" styleClass="w-full mt-1" size="small">{{ fora()[cor.campo] }}</p-message>
-          }
+        <div class="col-6">
+          <ng-container *ngTemplateOutlet="campoCor; context: { cor: cor }" />
         </div>
       }
-
-      <div class="col-12">
-        <label for="aparencia-origem" class="block font-semibold mb-2">Origem</label>
-        <input
-          pInputText
-          id="aparencia-origem"
-          type="text"
-          class="w-full"
-          maxlength="200"
-          autocomplete="off"
-          placeholder="De onde o personagem veio"
-          [ngModel]="valor().origem"
-          (ngModelChange)="mudarTexto('origem', $event, 200)"
-        />
-      </div>
     </div>
+
+    <p-fieldset
+      class="block"
+      legend="Peso, pele e origem (opcional)"
+      [toggleable]="true"
+      [collapsed]="!opcionaisAbertos()"
+      (collapsedChange)="opcionaisAbertos.set(!$event)"
+    >
+      <div class="grid">
+        <div class="col-12 md:col-6">
+          <label for="aparencia-peso" class="block font-semibold mb-2">Peso</label>
+          <p-inputnumber
+            inputId="aparencia-peso"
+            locale="pt-BR"
+            suffix=" kg"
+            [useGrouping]="false"
+            [maxFractionDigits]="2"
+            [min]="0.01"
+            [max]="999.99"
+            [fluid]="true"
+            [ngModel]="valor().peso"
+            (ngModelChange)="mudar('peso', $event)"
+          />
+          @if (faixas().peso) {
+            <small class="block mt-1 text-color-secondary">{{ faixas().peso }}</small>
+          }
+          @if (errosServidor().peso) {
+            <p-message severity="error" variant="simple" size="small">{{ errosServidor().peso }}</p-message>
+          }
+          <ng-container *ngTemplateOutlet="voltar; context: { campo: 'peso' }" />
+          @if (fora().peso) {
+            <p-message severity="warn" styleClass="w-full mt-1" size="small">{{ fora().peso }}</p-message>
+          }
+        </div>
+
+        <div class="col-12 md:col-6">
+          <ng-container *ngTemplateOutlet="campoCor; context: { cor: pele }" />
+        </div>
+
+        <div class="col-12">
+          <label for="aparencia-origem" class="block font-semibold mb-2">Origem</label>
+          <input
+            pInputText
+            id="aparencia-origem"
+            type="text"
+            class="w-full"
+            maxlength="200"
+            autocomplete="off"
+            placeholder="De onde o personagem veio"
+            [ngModel]="valor().origem"
+            (ngModelChange)="mudarTexto('origem', $event, 200)"
+          />
+        </div>
+      </div>
+    </p-fieldset>
 
     @if (temViolacao()) {
       @if (isMestre()) {
@@ -284,6 +321,7 @@ export class AparenciaCamposComponent {
   readonly mudou = output<Aparencia>();
 
   protected readonly cores = CORES;
+  protected readonly pele = PELE;
   /** O p-inputnumber fixa o teclado decimal; a idade é inteira */
   protected readonly tecladoInteiro = { pcInputText: { root: { inputmode: 'numeric' } } };
 
@@ -315,6 +353,23 @@ export class AparenciaCamposComponent {
 
   protected readonly marca = computed(() => (this.isNpc() ? '' : ' *'));
 
+  /** Preenchido, fora da raça ou recusado: o bloco opcional não pode ficar escondido */
+  private readonly pedeAbrir = computed(() => {
+    const { peso, pele, origem } = this.valor();
+    const fora = this.fora();
+    const erros = this.errosServidor();
+    const tem = peso != null || !!pele?.trim() || !!origem?.trim();
+    const acusa = !!(fora.peso || fora.pele || erros.peso || erros.pele);
+    // Muda quando se tenta concluir: reabre o que a pessoa tinha fechado
+    return `${tem || acusa}|${this.mostrarErros()}|${erros.peso ?? ''}${erros.pele ?? ''}`;
+  });
+
+  /** Abre sozinho; quem fecha é a pessoa */
+  protected readonly opcionaisAbertos = linkedSignal<string, boolean>({
+    source: this.pedeAbrir,
+    computation: (pede, antes) => pede.startsWith('true') || (antes?.value ?? false),
+  });
+
   /** Última raça vista: a carga (nenhuma → a gravada) não conta como troca */
   private racaAnterior: number | null = null;
   private readonly trocou = signal(false);
@@ -334,6 +389,11 @@ export class AparenciaCamposComponent {
         this.racaAnterior = id;
       });
     });
+  }
+
+  /** O contexto do ng-template chega sem tipo */
+  protected daCor(cor: CampoCor): CampoCor {
+    return cor;
   }
 
   protected temLista(campo: Cor): boolean {
