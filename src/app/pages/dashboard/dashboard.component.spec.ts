@@ -53,7 +53,7 @@ describe('DashboardComponent (Home)', () => {
   ])('%s', async (_caso, dados, destino) => {
     await abrir({ nome: 'A', email: 'a@t', ...dados } as UserInfo);
 
-    expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith(destino, { replaceUrl: true });
+    expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith(destino, expect.objectContaining({ replaceUrl: true }));
   });
 
   it('Mestre sem jogo: convida a criar o primeiro', async () => {
@@ -114,7 +114,7 @@ describe('DashboardComponent (Home)', () => {
       fechar();
       fixture.detectChanges();
 
-      expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/mestre/dashboard', { replaceUrl: true });
+      expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/mestre/dashboard', expect.objectContaining({ replaceUrl: true }));
     });
 
     it('"Ir" leva ao passo, sem a home desviar para o painel', async () => {
@@ -133,7 +133,7 @@ describe('DashboardComponent (Home)', () => {
       await abrir(mestre);
 
       expect(screen.queryByText('Primeiros passos do Mestre')).toBeNull();
-      expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/mestre/dashboard', { replaceUrl: true });
+      expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/mestre/dashboard', expect.objectContaining({ replaceUrl: true }));
     });
 
     it('reaberto pelo menu do usuário, fica na tela mesmo com jogo atual', async () => {

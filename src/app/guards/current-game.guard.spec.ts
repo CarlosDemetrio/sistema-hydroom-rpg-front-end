@@ -57,7 +57,7 @@ describe('currentGameGuard', () => {
         provideRouter([]),
         { provide: ToastService, useValue: {} },
         { provide: AuthService, useValue: { currentUser: user.asReadonly(), saiu: signal(false), getUserInfo: () => getUserInfo() } },
-        { provide: JogoBusinessService, useValue: { loadJogos: () => loadJogos() } },
+        { provide: JogoBusinessService, useValue: { loadJogos: (o?: unknown) => (loadJogos as (o?: unknown) => unknown)(o) } },
       ],
     });
     const resultado = await TestBed.runInInjectionContext(() =>

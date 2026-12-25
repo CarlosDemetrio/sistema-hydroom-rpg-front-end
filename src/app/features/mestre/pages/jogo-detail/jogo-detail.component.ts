@@ -373,11 +373,11 @@ export class JogoDetailComponent implements OnInit {
     if (aba && ABAS.includes(aba)) this.aba.set(aba);
     if (id) {
       this.jogoId.set(Number(id));
-      this.carregar();
+      this.carregar(false, true);
     }
   }
 
-  carregar(silenciosa = false) {
+  carregar(silenciosa = false, reaproveitar = false) {
     const id = this.jogoId();
     if (!id) return;
     if (!silenciosa) {
@@ -385,7 +385,7 @@ export class JogoDetailComponent implements OnInit {
       this.carregando.set(true);
     }
     // Primeiro os jogos: participantes e fichas a API só entrega ao Mestre
-    this.jogoFacade.loadJogos().pipe(
+    this.jogoFacade.loadJogos({ reaproveitar }).pipe(
       switchMap(() => this.souSoJogador()
         ? of(null)
         : forkJoin([
