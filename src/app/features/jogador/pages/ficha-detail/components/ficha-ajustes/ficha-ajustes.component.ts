@@ -205,7 +205,7 @@ const doCicloAtual = (a: FichaAjuste, etapa: EtapaDaFicha) => etapa.ascensoes > 
             }
             @if (passaDoMaximo()) {
               <p-message severity="warn">Este ciclo vai a {{ somaDoCiclo() }} de {{ gloria()!.maximo }}.</p-message>
-            } @else if (somaDoCiclo() !== null) {
+            } @else if (somaDoCiclo() !== null && !recusada()) {
               <small class="text-color-secondary">
                 Este ciclo tem {{ gloria()!.noCiclo }} de {{ gloria()!.maximo }}.
               </small>
@@ -295,7 +295,7 @@ export class FichaAjustesComponent {
   protected readonly erro = signal('');
   protected readonly passarPorCima = signal(false);
   /** O servidor recusou pelo máximo, mesmo a conta daqui dizendo que cabia */
-  private readonly recusada = signal(false);
+  protected readonly recusada = signal(false);
   /** Como o ajuste em edição estava antes */
   private readonly original = signal<FichaAjuste | null>(null);
   /** Muda ao abrir e fechar: resposta de outra abertura não mexe no diálogo */
@@ -501,7 +501,11 @@ export class FichaAjustesComponent {
         if (n !== this.abertura) return;
         this.salvando.set(false);
         const mensagem: string | undefined = resposta.error?.message;
-        this.recusada.set(!!mensagem && RECUSA_DO_CICLO.test(mensagem));
+        const doCiclo = !!mensagem && RECUSA_DO_CICLO.test(mensagem);
+        this.recusada.set(doCiclo);
+        // Outro Mestre mexeu: a Glória à vista está velha. Outra falha não herda a caixa marcada
+        if (doCiclo) this.ajustesAlterados.emit();
+        else this.passarPorCima.set(false);
         this.erro.set(mensagem ?? 'Não foi possível salvar. Confira a conexão e tente de novo.');
       },
     });

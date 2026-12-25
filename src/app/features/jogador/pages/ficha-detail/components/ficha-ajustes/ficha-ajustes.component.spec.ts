@@ -569,6 +569,31 @@ describe('FichaAjustesComponent: Glória do ciclo', () => {
     expect(t.http.expectOne(URL).request.body.passarPorCima).toBe(true);
   });
 
+  it('falha que não é do ciclo desmarca a caixa', async () => {
+    const t = await anotando(3);
+    fireEvent.click(caixa()!);
+    await t.atualizar();
+    await t.clicar('Salvar Glória');
+    t.http.expectOne(URL).error(new ProgressEvent('error'));
+    await t.atualizar();
+
+    expect(t.comp.passarPorCima()).toBe(false);
+    expect(salvar().disabled).toBe(true);
+  });
+
+  it('depois da recusa do ciclo não mostra a conta velha e pede o resumo de novo', async () => {
+    const t = await anotando(2);
+    const releu = vi.fn();
+    t.comp.ajustesAlterados.subscribe(releu);
+    await t.clicar('Salvar Glória');
+    t.http.expectOne(URL).flush(
+      { message: 'Este ciclo já tem 10 de 10 de Glória.' }, { status: 422, statusText: 'x' });
+    await t.atualizar();
+
+    expect(t.texto()).not.toContain('Este ciclo tem 8 de 10.');
+    expect(releu).toHaveBeenCalled();
+  });
+
   it('outra recusa não ganha a caixa', async () => {
     const t = await anotando(2);
     await t.clicar('Salvar Glória');
