@@ -16,6 +16,7 @@ import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { ToastService } from '@services/toast.service';
 import { Aviso } from '@models/aviso.model';
+import { RecargaDeConta } from '@core/services/dono-da-aba';
 
 // Ocupa o lugar do editor do PrimeNG.
 @Component({
@@ -298,6 +299,18 @@ describe('Mural do grupo', () => {
     expect(tela.comp['aberto']()).toBe(true);
     (perguntar.mock.calls[0][0] as Confirmation).accept!();
     expect(tela.comp['aberto']()).toBe(false);
+  });
+
+  it('(FE-110) na recarga por troca de conta, o navegador não pergunta', async () => {
+    const tela = await montar({ escrever: true });
+    tela.tocar('Novo aviso');
+    tela.comp['titulo'].set('Rascunho');
+    TestBed.inject(RecargaDeConta).emCurso = true;
+    const evento = new Event('beforeunload', { cancelable: true });
+
+    window.dispatchEvent(evento);
+
+    expect(evento.defaultPrevented).toBe(false);
   });
 
   it('Mestre edita, fixa e apaga com confirmação', async () => {

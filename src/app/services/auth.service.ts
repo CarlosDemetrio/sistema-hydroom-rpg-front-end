@@ -1,12 +1,12 @@
 import { apagarRascunhos } from '@core/services/rascunho-criacao';
-import { Injectable, inject, signal, computed } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { catchError, tap } from 'rxjs/operators';
 import { environment } from '@env/environment';
 import { esquecerUltimaTela } from '@core/services/ultima-tela';
-import { CONTA_TROCADA } from '@core/services/dono-da-aba';
+import { CONTA_TROCADA, RecargaDeConta } from '@core/services/dono-da-aba';
 
 export interface JogoMembro {
   jogoId: number;
@@ -147,9 +147,28 @@ export class AuthService {
 
   private http = inject(HttpClient);
   private readonly contaTrocada = inject(CONTA_TROCADA);
+  private readonly recarga = inject(RecargaDeConta);
+  /** Conta que esta página já carregou; sessão expirada não a esquece. */
+  private contaDaPagina?: number;
+
+  constructor() {
+    // Outra aba entrou: relê na hora, para não seguir mostrando a tela de quem não está mais
+    const outraAba = (e: StorageEvent) => {
+      if (e.key !== CHAVE_DONO || !e.newValue || this.contaDaPagina === undefined
+        || e.newValue === String(this.contaDaPagina)) return;
+      this.getUserInfo().subscribe({ error: () => {} });
+    };
+    window.addEventListener('storage', outraAba);
+    inject(DestroyRef).onDestroy(() => window.removeEventListener('storage', outraAba));
+  }
 
   setCurrentUser(user: UserInfo | null) {
-    if (user?.id !== undefined && conferirDono(user.id)) this.contaTrocada.update((n) => n + 1);
+    if (user?.id !== undefined) {
+      if (conferirDono(user.id)) this.contaTrocada.update((n) => n + 1);
+      // A memória ainda é da conta anterior: só recomeçando nada dela sobra
+      if (this.contaDaPagina !== undefined && this.contaDaPagina !== user.id) this.recarga.recarregar();
+      this.contaDaPagina = user.id;
+    }
     this.currentUserSignal.set(user);
     if (user) this._saiu.set(false);
     if (user) this._bloqueada.set(false);

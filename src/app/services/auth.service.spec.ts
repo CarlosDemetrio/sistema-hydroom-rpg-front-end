@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AuthService } from './auth.service';
-import { CONTA_TROCADA } from '@core/services/dono-da-aba';
+import { CONTA_TROCADA, RecargaDeConta } from '@core/services/dono-da-aba';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -128,6 +128,59 @@ describe('AuthService', () => {
 
       expect(DA_ABA.map((c) => sessionStorage.getItem(c))).toEqual(Array(4).fill('da conta 1'));
       expect(TestBed.inject(CONTA_TROCADA)()).toBe(0);
+    });
+  });
+
+  describe('outra conta entrou em outra aba (FE-110)', () => {
+    const conta = (id: number) => ({ id, nome: 'C', email: 'c@teste.com' });
+    let recarregar: ReturnType<typeof vi.spyOn>;
+    const outraAbaGravou = (id: string) => window.dispatchEvent(new StorageEvent('storage', { key: 'usuarioId', newValue: id }));
+
+    beforeEach(() => {
+      localStorage.clear();
+      recarregar = vi.spyOn(TestBed.inject(RecargaDeConta), 'recarregar').mockImplementation(() => undefined);
+      service.setCurrentUser(conta(1));
+    });
+    afterEach(() => localStorage.clear());
+
+    it('relê o usuário na hora e, sendo outro, a página recomeça', () => {
+      outraAbaGravou('2');
+      httpMock.expectOne('/api/v1/usuarios/me').flush(conta(2));
+
+      expect(recarregar).toHaveBeenCalledOnce();
+    });
+
+    it('com a sessão expirada aqui, a troca também é percebida', () => {
+      service.expirarSessao('/mestre/npcs');
+      service.setCurrentUser(conta(2));
+
+      expect(recarregar).toHaveBeenCalledOnce();
+    });
+
+    it('reler a mesma conta não recarrega', () => {
+      outraAbaGravou('1');
+      service.setCurrentUser(conta(1));
+
+      expect(recarregar).not.toHaveBeenCalled();
+    });
+
+    it('sair e entrar com a mesma conta não recarrega', () => {
+      service.logout().subscribe();
+      httpMock.expectOne('/api/v1/auth/logout').flush(null);
+      service.setCurrentUser(conta(1));
+
+      expect(recarregar).not.toHaveBeenCalled();
+    });
+
+    it('aba recém-carregada não tem nada na memória: não recarrega', () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+      const outra = vi.spyOn(TestBed.inject(RecargaDeConta), 'recarregar').mockImplementation(() => undefined);
+      httpMock = TestBed.inject(HttpTestingController);
+
+      TestBed.inject(AuthService).setCurrentUser(conta(2));
+
+      expect(outra).not.toHaveBeenCalled();
     });
   });
 
