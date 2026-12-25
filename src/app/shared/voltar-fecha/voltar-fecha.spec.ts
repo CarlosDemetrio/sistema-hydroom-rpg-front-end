@@ -331,6 +331,30 @@ describe('Voltar do celular', () => {
     expect(document.activeElement).toBe(botao());
   });
 
+  it('(FE-100) devolver a entrada não puxa a página para onde estava quando o menu abriu', async () => {
+    const t = await montar();
+    window.history.scrollRestoration = 'auto';
+    // O navegador guarda o modo na entrada que está aberta na hora de criar a seguinte
+    const modos: string[] = [];
+    const empurrar = window.history.pushState.bind(window.history);
+    const vigia = vi.spyOn(window.history, 'pushState').mockImplementation((...args) => {
+      modos.push(window.history.scrollRestoration);
+      empurrar(...args);
+    });
+
+    await t.tocar('#abre-menu');
+    expect(modos).toEqual(['manual']);
+
+    await t.tocar('#abre-menu');
+    expect(window.history.state?.sobreposto ?? 0).toBe(0);
+    expect(window.history.scrollRestoration).toBe('manual');
+
+    // Saindo da tela, o navegador volta a cuidar da rolagem
+    await t.abrir(() => void t.router.navigateByUrl('/outra'));
+    expect(window.history.scrollRestoration).toBe('auto');
+    vigia.mockRestore();
+  });
+
   it('o comando do menu só roda depois de devolvida a entrada dele', async () => {
     const { tela, voltar, router, tocar } = await montar();
     await tocar('#abre-menu');

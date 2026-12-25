@@ -49,7 +49,12 @@ export class VoltarFechaService {
     const eventos = this.router.events?.subscribe((e) => {
       if (e instanceof NavigationStart) {
         // Outra tela: a entrada que o último "voltar" consumiu ficou para trás
-        if (e.navigationTrigger !== 'popstate') this.repor = 0;
+        if (e.navigationTrigger !== 'popstate') {
+          this.repor = 0;
+          // Saindo da tela, ela volta a restaurar a rolagem. Antes disso não: o Safari restaura
+          // depois de avisar o "voltar" que devolve a entrada
+          window.history.scrollRestoration = 'auto';
+        }
         this.fecharListas(e.url);
       } else if (
         e instanceof NavigationEnd || e instanceof NavigationCancel ||
@@ -131,6 +136,9 @@ export class VoltarFechaService {
       this.fazerPendentes();
       return;
     }
+    // Voltar para a tela não restaura a rolagem de quando algo abriu: quem rolou com o menu
+    // aberto era puxado de volta ao fechá-lo. O modo fica gravado na entrada que está aberta.
+    if (marcadas < this.pilha.length) window.history.scrollRestoration = 'manual';
     for (let n = marcadas + 1; n <= this.pilha.length; n++) {
       window.history.pushState({ ...window.history.state, [MARCA]: n }, '');
       this.criou = true;

@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { Component, computed, DestroyRef, effect, inject, untracked } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { ignorarRolagemParada } from '@shared/rolagem-parada';
+import { manterDentroDaTela } from '@shared/dentro-da-tela';
 import { selecionarNumeroAoFocar } from '@shared/selecionar-numero';
 import { ToastModule } from 'primeng/toast';
 import { AuthService } from '@services/auth.service';
@@ -26,6 +27,7 @@ export class App {
     // (configurações, login) abriam sempre no escuro.
     inject(ThemeService);
     ignorarRolagemParada();
+    manterDentroDaTela();
     inject(DestroyRef).onDestroy(selecionarNumeroAoFocar(inject(DOCUMENT)));
     this.ligarTempoReal();
   }
