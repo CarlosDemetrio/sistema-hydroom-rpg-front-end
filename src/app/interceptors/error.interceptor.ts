@@ -22,6 +22,15 @@ function mensagensDosCampos(error: HttpErrorResponse): string | null {
 export const TEMPO_PARA_CORRIGIR = 15000;
 const recusado = (metodo: string, status: number) => metodo !== 'GET' && [400, 409, 422].includes(status);
 
+/**
+ * Sem servidor, a leitura que falhou costuma deixar na tela o erro com "Tentar novamente": o aviso
+ * só repetiria, por cima dos botões. A espera dá tempo de a tela se desenhar, e de chegar a leitura
+ * dela quando a que falhou antes foi a da navegação.
+ */
+const ESPERA_DA_TELA_MS = 1500;
+const telaJaDiz = () => [...document.querySelectorAll('button')].some(
+  (b) => /^Tentar (novamente|de novo)$/.test(b.textContent?.trim() ?? '') && (b.checkVisibility?.() ?? true));
+
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const toast = inject(ToastService);
@@ -70,6 +79,10 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         return throwError(() => error);
       }
 
+      const avisarSemServidor = (avisar: () => void) => req.method === 'GET'
+        ? void setTimeout(() => { if (!telaJaDiz()) avisar(); }, ESPERA_DA_TELA_MS)
+        : avisar();
+
       switch (error.status) {
         case 401:
           if (injector.get(AuthService).bloqueada()) break;
@@ -82,7 +95,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           break;
         case 0:
           // Uma linha e pouco tempo: no celular o aviso fica por cima da tela, e dos botões dela
-          toast.error('', 'Sem conexão', 4000);
+          avisarSemServidor(() => toast.error('', 'Sem conexão', 4000));
           break;
         case 404:
           toast.warning(error.error?.message ?? 'Recurso não encontrado.');
@@ -98,6 +111,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             ?? error.error?.error
             ?? `Erro ${error.status}: ${error.statusText || 'Erro inesperado'}`;
           if (recusado(req.method, error.status)) toast.error(message, 'Erro', TEMPO_PARA_CORRIGIR);
+          else if (servidorFora(error.status)) avisarSemServidor(() => toast.error(message));
           else toast.error(message);
           break;
         }

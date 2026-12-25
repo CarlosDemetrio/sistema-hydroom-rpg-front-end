@@ -116,6 +116,7 @@ describe('servidor demorando para responder', () => {
 
     expect(ateDesistir('/api/v1/jogos', falhou, { status, statusText: 'x' })).toEqual([0, 2, 5, 10, 15]);
     expect(falhou).toHaveBeenCalled();
+    vi.advanceTimersByTime(1500);
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(servidor.acordando()).toBe(false);
   });
@@ -321,5 +322,31 @@ describe('servidor demorando para responder', () => {
 
     expect(falhou).not.toHaveBeenCalled();
     mock.expectOne('/api/v1/fichas/1/imagens').flush({});
+  });
+
+  describe('(FE-73) aviso e tela com erro próprio', () => {
+    const falhar = () => {
+      http.get('/api/v1/jogos').subscribe({ error: vi.fn() });
+      vi.advanceTimersByTime(16_000);
+      mock.match('/api/v1/jogos');
+    };
+
+    it('tela com "Tentar novamente": sem toast', () => {
+      const botao = document.body.appendChild(document.createElement('button'));
+      botao.textContent = ' Tentar novamente ';
+
+      falhar();
+      vi.advanceTimersByTime(2000);
+      botao.remove();
+
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('tela sem botão: o toast sai', () => {
+      falhar();
+      vi.advanceTimersByTime(2000);
+
+      expect(toast.error).toHaveBeenCalledWith('O servidor não respondeu. Tente de novo.');
+    });
   });
 });

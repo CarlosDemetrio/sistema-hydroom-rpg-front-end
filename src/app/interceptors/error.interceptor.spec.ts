@@ -55,7 +55,10 @@ describe('errorInterceptor', () => {
     httpMock = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => httpMock.verify());
+  afterEach(() => {
+    httpMock.verify();
+    vi.useRealTimers();
+  });
 
   it('chamada calada que pede o login: 401 leva ao login, os outros erros seguem calados', () => {
     const context = () => new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true);
@@ -212,7 +215,9 @@ describe('errorInterceptor', () => {
     };
 
     it.each(CODIGOS)('leitura com %i: "O servidor não respondeu. Tente de novo."', (status) => {
+      vi.useFakeTimers();
       pedir('GET', status);
+      vi.advanceTimersByTime(1500);
       expect(toastService.error).toHaveBeenCalledWith('O servidor não respondeu. Tente de novo.');
     });
 
@@ -222,7 +227,9 @@ describe('errorInterceptor', () => {
     });
 
     it('o "error" genérico de um JSON de proxy não aparece cru', () => {
+      vi.useFakeTimers();
       pedir('GET', 503, { status: 503, error: 'Service Unavailable' });
+      vi.advanceTimersByTime(1500);
       expect(toastService.error).toHaveBeenCalledWith('O servidor não respondeu. Tente de novo.');
     });
 
@@ -234,10 +241,12 @@ describe('errorInterceptor', () => {
 
   describe('status 0 (rede/CORS)', () => {
     it('dispara toast.error com mensagem de conexão e não navega', () => {
+      vi.useFakeTimers();
       http.get('/api/v1/jogos').subscribe({ error: () => {} });
       httpMock.expectOne('/api/v1/jogos').error(new ProgressEvent('error'), { status: 0 });
 
       // uma linha e pouco tempo: no celular o aviso não pode cobrir o botão
+      vi.advanceTimersByTime(1500);
       expect(toastService.error).toHaveBeenCalledWith('', 'Sem conexão', 4000);
       expect(router.navigate).not.toHaveBeenCalled();
     });
