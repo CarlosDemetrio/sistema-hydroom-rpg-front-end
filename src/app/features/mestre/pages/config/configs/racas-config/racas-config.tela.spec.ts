@@ -26,7 +26,7 @@ import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
 import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
 import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 
-registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem']);
+registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem', 'entregarDepois']);
 registrarOutputs(CampoImagemComponent, ['mudou']);
 
 const raca = {
@@ -462,5 +462,20 @@ describe('RacasConfigComponent: imagem', () => {
 
     t.comp.save();
     expect(t.service.updateItem.mock.calls[0][1]).not.toHaveProperty('imagem');
+  });
+
+  it('envio que termina com o diálogo fechado ainda chega à lista', async () => {
+    const t = await montar();
+    t.comp.openDrawer(t.comp.items()[0]);
+    await t.atualizar();
+    const entregar = t.fixture.debugElement
+      .query(By.directive(CampoImagemComponent))
+      .componentInstance.entregarDepois();
+
+    t.comp.closeDrawer();
+    await t.atualizar();
+    entregar(1, imagem);
+
+    expect(t.comp.items()[0].imagem).toEqual(imagem);
   });
 });

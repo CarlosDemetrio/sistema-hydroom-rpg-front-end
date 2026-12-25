@@ -215,7 +215,7 @@ const CORES_DA_RACA = [
         @if (editMode()) {
             @if (selectedRaca(); as raca) {
               <app-campo-imagem cadastro="racas" [idDoCadastro]="raca.id" [nome]="raca.nome"
-                [imagem]="raca.imagem" (mudou)="aoMudarImagem(raca.id, $event)" />
+                [imagem]="raca.imagem" (mudou)="aoMudarImagem(raca.id, $event)" [entregarDepois]="imagemChegou" />
             }
             <p-fieldset [toggleable]="true" [legend]="legendaBonus()" [collapsed]="!aberta('bonus')"
               (collapsedChange)="alternarSecao('bonus', !$event)">
@@ -859,6 +859,9 @@ export class RacasConfigComponent extends BaseConfigComponent<
     this.items.update((itens) => itens.map((i) => (i.id === racaId ? { ...i, imagem } : i)));
     this.selectedRaca.update((r) => (r?.id === racaId ? { ...r, imagem } : r));
   }
+
+  protected readonly imagemChegou = (racaId: number, imagem: ImagemCadastro) =>
+    this.aoMudarImagem(racaId, imagem);
 
   override openDialog(item?: Raca): void {
     super.openDialog(item);

@@ -17,6 +17,7 @@ import { MessageModule } from 'primeng/message';
 import { CadastroComImagem, ImagemCadastro } from '@core/models/imagem-cadastro.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
+import { ToastService } from '@services/toast.service';
 import {
   avisoDeTamanho,
   MAXIMO_NA_ESCOLHA_MB,
@@ -108,12 +109,15 @@ export class CampoImagemComponent {
   private api = inject(ConfigApiService);
   private confirmationService = inject(ConfirmationService);
   private preparar = inject(PREPARAR_IMAGEM);
+  private toast = inject(ToastService);
 
   cadastro = input.required<CadastroComImagem>();
   idDoCadastro = input.required<number>();
   nome = input('');
   imagem = input<ImagemCadastro | null | undefined>(null);
   mudou = output<ImagemCadastro | null>();
+  /** Envio que termina com o campo já fechado: o output não emite mais, então vai por aqui */
+  entregarDepois = input<(id: number, imagem: ImagemCadastro) => void>();
 
   protected foto = signal<File | null>(null);
   protected previa = signal('');
@@ -161,18 +165,26 @@ export class CampoImagemComponent {
       this.aviso.set(avisoDeTamanho(MAXIMO_NO_ENVIO_MB));
       return;
     }
+    const entregarDepois = this.entregarDepois();
     this.api
       .enviarImagem(this.cadastro(), id, pronta)
       // Sem o aviso global: o campo mostra o erro
       .pipe(emSilencio())
       .subscribe({
         next: (imagem) => {
-          if (this.saiuDe(id)) return;
+          if (this.saiuDe(id)) {
+            entregarDepois?.(id, imagem);
+            return;
+          }
           this.limpar();
           this.mudou.emit(imagem);
         },
         error: (erro: HttpErrorResponse) => {
-          if (this.saiuDe(id)) return;
+          if (this.saiuDe(id)) {
+            // 401 já leva à tela de entrar
+            if (erro.status !== 401) this.toast.error(mensagemDeEnvio(erro));
+            return;
+          }
           this.enviando.set(false);
           this.falha.set(mensagemDeEnvio(erro));
         },

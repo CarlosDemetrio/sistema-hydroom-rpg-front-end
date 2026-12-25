@@ -591,6 +591,7 @@ interface SelectOption {
                     [nome]="nomeDoItem()"
                     [imagem]="imagemDoItem()"
                     (mudou)="aoMudarImagem(currentEditId()!, $event)"
+                    [entregarDepois]="imagemChegou"
                   />
                 } @else {
                   <small class="text-color-secondary">Depois de criar, abra o item para pôr uma imagem.</small>
@@ -1203,6 +1204,9 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.items.update((itens) => itens.map((i) => (i.id === itemId ? { ...i, imagem } : i)));
     if (this.currentEditId() === itemId) this.imagemDoItem.set(imagem);
   }
+
+  protected readonly imagemChegou = (itemId: number, imagem: ImagemCadastro) =>
+    this.aoMudarImagem(itemId, imagem);
 
   // ---- openDialog ----
 

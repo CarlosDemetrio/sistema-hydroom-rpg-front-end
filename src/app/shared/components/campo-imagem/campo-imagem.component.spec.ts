@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { leituraCalada } from '@core/services/tempo-real/leitura-calada';
 import { setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { ToastService } from '@services/toast.service';
 import { PREPARAR_IMAGEM } from '@shared/imagem/preparar-imagem';
 import { CampoImagemComponent } from './campo-imagem.component';
 
@@ -17,6 +18,7 @@ describe('CampoImagemComponent', () => {
   let api: { enviarImagem: ReturnType<typeof vi.fn>; tirarImagem: ReturnType<typeof vi.fn> };
   let confirmar: ReturnType<typeof vi.fn>;
   let preparar: ReturnType<typeof vi.fn>;
+  let toast: { error: ReturnType<typeof vi.fn> };
   const assentar = () => new Promise((resolve) => setTimeout(resolve));
 
   beforeEach(() => {
@@ -24,12 +26,14 @@ describe('CampoImagemComponent', () => {
     URL.revokeObjectURL = vi.fn();
     api = { enviarImagem: vi.fn(() => of(nova)), tirarImagem: vi.fn(() => of(undefined)) };
     confirmar = vi.fn();
+    toast = { error: vi.fn() };
     preparar = vi.fn(async (arquivo: File) => ({ arquivo, miniatura }));
     TestBed.configureTestingModule({
       providers: [
         { provide: ConfigApiService, useValue: api },
         { provide: ConfirmationService, useValue: { confirm: confirmar } },
         { provide: PREPARAR_IMAGEM, useValue: preparar },
+        { provide: ToastService, useValue: toast },
       ],
     });
   });
@@ -58,7 +62,7 @@ describe('CampoImagemComponent', () => {
       (c as any).aoEscolher({ files: [arquivo] });
       await atualizar();
     };
-    return { c, el, mudou, atualizar, botoes, botao, escolher };
+    return { c, el, fixture, mudou, atualizar, botoes, botao, escolher };
   }
 
   it('sem imagem mostra o rótulo e só "Escolher imagem"', () => {
@@ -159,5 +163,39 @@ describe('CampoImagemComponent', () => {
     soltar();
     await atualizar();
     expect(api.enviarImagem).not.toHaveBeenCalled();
+  });
+
+  describe('diálogo fechado com o envio no ar', () => {
+    async function fecharNoMeio() {
+      const resposta = new Subject<typeof nova>();
+      api.enviarImagem.mockReturnValue(resposta);
+      const t = montar();
+      const entregar = vi.fn();
+      setInput(t.c, 'entregarDepois', entregar);
+      await t.escolher();
+      t.fixture.destroy();
+      return { ...t, resposta, entregar };
+    }
+
+    it('deu certo: entrega a imagem a quem hospeda, com o id do cadastro', async () => {
+      const { resposta, entregar, mudou } = await fecharNoMeio();
+      resposta.next(nova);
+      expect(entregar).toHaveBeenCalledWith(5, nova);
+      expect(mudou).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('falhou: avisa por toast', async () => {
+      const { resposta, entregar } = await fecharNoMeio();
+      resposta.error(new HttpErrorResponse({ status: 0 }));
+      expect(toast.error).toHaveBeenCalledWith('Sem conexão com o servidor.');
+      expect(entregar).not.toHaveBeenCalled();
+    });
+
+    it('sessão vencida: não repete o aviso', async () => {
+      const { resposta } = await fecharNoMeio();
+      resposta.error(new HttpErrorResponse({ status: 401 }));
+      expect(toast.error).not.toHaveBeenCalled();
+    });
   });
 });

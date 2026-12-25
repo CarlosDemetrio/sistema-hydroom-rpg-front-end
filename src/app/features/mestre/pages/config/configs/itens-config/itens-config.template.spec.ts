@@ -18,7 +18,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
 import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 
-registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem']);
+registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem', 'entregarDepois']);
 registrarOutputs(CampoImagemComponent, ['mudou']);
 
 @Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
@@ -385,6 +385,22 @@ describe('ItensConfigComponent — imagem', () => {
 
     comp.save();
     expect(updateItem.mock.calls[0][1]).not.toHaveProperty('imagem');
+  });
+
+  it('envio que termina com o diálogo fechado ainda chega à lista', async () => {
+    const resumo = { ...item, raridadeNome: 'Comum', raridadeCor: '#999999', categoria: 'ARMA' };
+    const { comp, atualizar, fixture } = await abrir(vi.fn().mockReturnValue(of([resumo])));
+    comp.editItem(item);
+    await atualizar();
+    const entregar = fixture.debugElement
+      .query(By.directive(CampoImagemComponent))
+      .componentInstance.entregarDepois();
+
+    comp.closeDialog();
+    await atualizar();
+    entregar(7, imagem);
+
+    expect(comp.items()[0].imagem).toEqual(imagem);
   });
 
   it('abrir um item novo não herda a imagem do anterior', async () => {
