@@ -3,9 +3,9 @@ import { Observable, forkJoin } from 'rxjs';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
-import { JogoResumo, Jogo } from '@core/models/jogo.model';
+import { JogoResumo, Jogo, DuplicarJogoResponse } from '@core/models/jogo.model';
 import { Participante } from '@core/models/participante.model';
-import { CreateJogoDto, UpdateJogoDto } from '@core/models/dtos/jogo.dto';
+import { CreateJogoDto, DuplicarJogoDto, UpdateJogoDto } from '@core/models/dtos/jogo.dto';
 import { Ficha } from '@core/models/ficha.model';
 
 /**
@@ -55,6 +55,15 @@ export class JogoManagementFacadeService {
 
   deleteJogo(id: number): Observable<void> {
     return this.jogoService.deleteJogo(id);
+  }
+
+  duplicarJogo(id: number, dto: DuplicarJogoDto): Observable<DuplicarJogoResponse> {
+    return this.jogoService.duplicarJogo(id, dto);
+  }
+
+  /** Jogos e usuário: é de onde saem a lista e o seletor */
+  recarregar(): Observable<void> {
+    return this.jogoService.recarregar();
   }
 
   // Participantes

@@ -1,5 +1,6 @@
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
-import { debounceTime } from 'rxjs';
+import { debounceTime, distinctUntilChanged, map, skip } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { EMPTY, merge } from 'rxjs';
@@ -12,6 +13,8 @@ import { Observable, finalize, forkJoin, of, switchMap } from 'rxjs';
 import { ConfirmationService, MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { DialogModule } from 'primeng/dialog';
+import { InputTextModule } from 'primeng/inputtext';
 import { MenuModule } from 'primeng/menu';
 import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
@@ -29,6 +32,8 @@ import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.comp
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { ToastService } from '@services/toast.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { VoltarFechaService } from '@shared/voltar-fecha/voltar-fecha.service';
+import { servidorFora } from '../../../../interceptors/servidor-fora';
 
 type FiltroStatus = 'TODOS' | 'PENDENTE' | 'APROVADO' | 'REJEITADO' | 'BANIDO';
 
@@ -51,6 +56,8 @@ type Aba = (typeof ABAS)[number];
     FormsModule,
     ButtonModule,
     ConfirmDialogModule,
+    DialogModule,
+    InputTextModule,
     MenuModule,
     MessageModule,
     SelectModule,
@@ -262,6 +269,36 @@ type Aba = (typeof ABAS)[number];
     </div>
 
     <p-confirmDialog />
+
+    <p-dialog header="Duplicar jogo" [visible]="copiaAberta()" (visibleChange)="copiaAberta.set($event)"
+      [modal]="true" [draggable]="false" [resizable]="false" [closable]="!copiando()" [closeOnEscape]="!copiando()"
+      [style]="{ width: '38rem', maxWidth: '95vw' }" (onHide)="aoFecharCopia()">
+      <form id="duplicar-jogo" class="flex flex-column gap-3" (ngSubmit)="duplicar()">
+        <div class="flex flex-column gap-2">
+          <label for="nome-da-copia" class="font-semibold">Nome do novo jogo *</label>
+          <input pInputText id="nome-da-copia" name="nomeDaCopia" class="w-full" maxlength="200" autocomplete="off"
+            [ngModel]="nomeDaCopia()" (ngModelChange)="nomeDaCopia.set($event)" />
+        </div>
+        <p class="m-0">
+          Vão as configurações: regras, atributos, aptidões, raças, classes, vantagens, itens, moedas,
+          condições e dificuldades de NPC.
+        </p>
+        <p class="m-0 font-semibold">Fichas, NPCs e participantes não vão.</p>
+        @if (erroDaCopia()) {
+          <p-message severity="error" role="alert">{{ erroDaCopia() }}</p-message>
+        }
+      </form>
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [outlined]="true" [disabled]="copiando()"
+          (onClick)="copiaAberta.set(false)" />
+        @if (copiaIncerta()) {
+          <p-button label="Ir para Meus jogos" (onClick)="irParaMeusJogos()" />
+        } @else {
+          <p-button label="Duplicar jogo" type="submit" [loading]="copiando()" [disabled]="copiando()"
+            (onClick)="duplicar()" />
+        }
+      </ng-template>
+    </p-dialog>
   `
 })
 export class JogoDetailComponent implements OnInit {
@@ -275,6 +312,9 @@ export class JogoDetailComponent implements OnInit {
   private confirmationService = inject(ConfirmationService);
   private toastService = inject(ToastService);
   private destroyRef = inject(DestroyRef);
+  private voltar = inject(VoltarFechaService);
+  /** Para onde ir quando o diálogo da cópia terminar de fechar */
+  private depoisDaCopia: unknown[] | null = null;
 
   readonly opcoesFiltro: { label: string; value: FiltroStatus }[] = [
     { label: 'Todos', value: 'TODOS' },
@@ -291,6 +331,13 @@ export class JogoDetailComponent implements OnInit {
   /** Participantes com Aprovar ou Desbanir a caminho */
   enviando = signal<ReadonlySet<number>>(new Set<number>());
   private participanteDoMenu = signal<Participante | null>(null);
+
+  copiaAberta = signal(false);
+  nomeDaCopia = signal('');
+  copiando = signal(false);
+  erroDaCopia = signal('');
+  /** O envio ficou sem resposta: o jogo pode existir, e repetir criaria outro */
+  copiaIncerta = signal(false);
 
   jogo = computed(() => {
     const id = this.jogoId();
@@ -344,6 +391,7 @@ export class JogoDetailComponent implements OnInit {
       ? []
       : [{ label: 'Usar como atual', icon: 'pi pi-compass', command: () => this.definirJogoAtual() }]),
     { label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarJogo() },
+    { label: 'Duplicar jogo', icon: 'pi pi-copy', command: () => this.abrirDuplicacao() },
     { separator: true },
     { label: 'Excluir', icon: 'pi pi-trash', command: () => this.confirmarExclusao() },
   ]);
@@ -373,6 +421,18 @@ export class JogoDetailComponent implements OnInit {
   }
 
   ngOnInit() {
+    // A tela é reaproveitada quando o endereço troca de jogo (a cópia recém-criada, o "voltar")
+    this.route.paramMap.pipe(
+      map((p) => Number(p.get('id'))),
+      distinctUntilChanged(),
+      skip(1),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe((novo) => {
+      this.jogoId.set(novo);
+      this.aba.set('participantes');
+      this.filtroStatus.set('TODOS');
+      this.carregar();
+    });
     const id = this.route.snapshot.paramMap.get('id');
     const aba = this.route.snapshot.queryParamMap?.get('aba') as Aba | null;
     if (aba && ABAS.includes(aba)) this.aba.set(aba);
@@ -492,6 +552,61 @@ export class JogoDetailComponent implements OnInit {
 
     this.currentGameService.selectGame(jogoId);
     this.router.navigate(['/mestre/config']);
+  }
+
+  abrirDuplicacao() {
+    const sufixo = ' (cópia)';
+    this.nomeDaCopia.set((this.jogo()?.nome ?? '').slice(0, 200 - sufixo.length) + sufixo);
+    this.erroDaCopia.set('');
+    this.copiaIncerta.set(false);
+    this.copiaAberta.set(true);
+  }
+
+  duplicar() {
+    if (this.copiando() || this.copiaIncerta()) return;
+    const novoNome = this.nomeDaCopia().trim();
+    if (novoNome.length < 3) {
+      this.erroDaCopia.set('O nome precisa ter pelo menos 3 letras.');
+      return;
+    }
+    this.erroDaCopia.set('');
+    this.copiando.set(true);
+    this.jogoFacade.duplicarJogo(this.jogoId()!, { novoNome }).pipe(
+      finalize(() => this.copiando.set(false)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: (novo) => {
+        this.depoisDaCopia = ['/mestre/jogos', novo.jogoId];
+        this.copiaAberta.set(false);
+        this.toastService.success('Jogo duplicado');
+      },
+      error: (erro: HttpErrorResponse) => this.falhaNaCopia(erro),
+    });
+  }
+
+  private falhaNaCopia(erro: HttpErrorResponse) {
+    // 503 com Retry-After: o pedido nem chegou ao servidor
+    const semResposta = (erro.status === 0 || servidorFora(erro.status))
+      && !(erro.status === 503 && erro.headers.has('retry-after'));
+    this.copiaIncerta.set(semResposta);
+    const campos = Object.values((erro.error?.errors ?? {}) as Record<string, string>).join('; ');
+    this.erroDaCopia.set(semResposta
+      ? 'Sem resposta do servidor. O jogo pode ter sido criado: confira em "Meus jogos" antes de repetir.'
+      : campos || erro.error?.message || 'Não foi possível duplicar o jogo. Tente de novo.');
+  }
+
+  irParaMeusJogos() {
+    // Se a cópia existe, o seletor do topo já a mostra
+    this.jogoFacade.recarregar().subscribe();
+    this.depoisDaCopia = ['/mestre/jogos'];
+    this.copiaAberta.set(false);
+  }
+
+  /** O fechamento devolve a entrada do "voltar": navegar antes disso é cancelado por ela */
+  aoFecharCopia() {
+    const destino = this.depoisDaCopia;
+    this.depoisDaCopia = null;
+    if (destino) this.voltar.depois(() => this.router.navigate(destino));
   }
 
   confirmarExclusao() {
