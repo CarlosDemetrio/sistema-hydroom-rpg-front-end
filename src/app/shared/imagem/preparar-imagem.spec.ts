@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { Desenhista, prepararImagem } from './preparar-imagem';
+import { Desenhista, prepararFoto, prepararImagem } from './preparar-imagem';
 
 const foto = (tipo = 'image/jpeg', nome = 'foto.jpg') =>
   new File(['original'], nome, { type: tipo });
@@ -87,5 +87,78 @@ describe('prepararImagem', () => {
     expect(await prepararImagem(original, semAbrir)).toEqual({ arquivo: original });
     expect(await prepararImagem(original, semDesenhar.d)).toEqual({ arquivo: original });
     expect(semDesenhar.fechar).toHaveBeenCalled();
+  });
+});
+
+/** O File do jsdom não tem text() */
+const lerTexto = (arquivo: File) =>
+  new Promise<string>((ok) => {
+    const leitor = new FileReader();
+    leitor.onload = () => ok(String(leitor.result));
+    leitor.readAsText(arquivo);
+  });
+
+describe('prepararFoto', () => {
+  const recortes = (d: ReturnType<typeof desenhista>['d']) =>
+    (d.desenhar.mock.calls as unknown[][]).map((c) => c[4]);
+
+  it('corta o quadrado do centro: a foto com até 800 px e a miniatura com 480', async () => {
+    const { d, fechar } = desenhista(3000, 4000);
+
+    const pronta = await prepararFoto(foto(), d);
+
+    expect(medidas(d)).toEqual(['800x800 image/jpeg', '480x480 image/jpeg']);
+    expect(recortes(d)).toEqual([{ x: 0, y: 500, lado: 3000 }, { x: 0, y: 500, lado: 3000 }]);
+    expect(pronta.arquivo.name).toBe('foto.jpg');
+    expect(pronta.miniatura).toBeDefined();
+    expect(fechar).toHaveBeenCalled();
+  });
+
+  it('foto já quadrada e pequena também é redesenhada', async () => {
+    const { d } = desenhista(600, 600);
+    const original = foto('image/png', 'eu.png');
+
+    const pronta = await prepararFoto(original, d);
+
+    expect(pronta.arquivo).not.toBe(original);
+    expect(medidas(d)).toEqual(['600x600 image/webp', '480x480 image/webp']);
+  });
+
+  it('JPEG com EXIF entra e o que sai é o desenho, sem EXIF', async () => {
+    const { d } = desenhista(400, 400);
+    const comExif = new File(
+      [new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0x00, 0x08]), 'Exif\0\0', new Uint8Array([0xff, 0xd9])],
+      'gps.jpg',
+      { type: 'image/jpeg' },
+    );
+
+    const pronta = await prepararFoto(comExif, d);
+
+    for (const arquivo of [pronta.arquivo, pronta.miniatura!]) {
+      expect(await lerTexto(arquivo)).not.toContain('Exif');
+    }
+  });
+
+  it('GIF e formato da câmera saem em quadrado redesenhado', async () => {
+    for (const tipo of ['image/gif', 'image/heic']) {
+      const { d } = desenhista(300, 300);
+      const pronta = await prepararFoto(foto(tipo, 'x'), d);
+      expect(pronta.arquivo.type).toBe('image/webp');
+    }
+  });
+
+  it('o que não abre é recusado, nunca devolvido como veio', async () => {
+    const { d } = desenhista(10, 10);
+    d.abrir.mockRejectedValue(new Error('não abre'));
+
+    await expect(prepararFoto(foto('image/heic'), d)).rejects.toThrow();
+  });
+
+  it('se o desenho falhar, também é recusado', async () => {
+    const { d, fechar } = desenhista(600, 600);
+    d.desenhar.mockResolvedValue(null);
+
+    await expect(prepararFoto(foto(), d)).rejects.toThrow();
+    expect(fechar).toHaveBeenCalled();
   });
 });
