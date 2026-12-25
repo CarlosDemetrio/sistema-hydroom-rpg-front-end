@@ -46,6 +46,10 @@ export const CONFIG_ROUTES: Routes = [
     loadComponent: () => import('./features/mestre/pages/config/configs/niveis-config/niveis-config.component').then(m => m.NiveisConfigComponent)
   },
   {
+    path: 'npc-dificuldades',
+    loadComponent: () => import('./features/mestre/pages/config/configs/npc-dificuldades-config/npc-dificuldades-config.component').then(m => m.NpcDificuldadesConfigComponent)
+  },
+  {
     path: 'pontos-vantagem',
     loadComponent: () => import('./features/mestre/pages/config/configs/pontos-vantagem-config/pontos-vantagem-config.component').then(m => m.PontosVantagemConfigComponent)
   },
