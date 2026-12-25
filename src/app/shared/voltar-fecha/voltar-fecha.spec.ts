@@ -233,7 +233,8 @@ describe('Voltar do celular', () => {
     expect(lista.overlayVisible).toBe(true);
 
     await voltar();
-    expect(lista.overlayVisible).toBeFalsy();
+    // O `overlayVisible` do menu espera a animação de saída
+    expect(lista instanceof Menu ? lista.visible : lista.overlayVisible).toBeFalsy();
     expect(router.url).toBe('/tela');
     await voltar();
     expect(router.url).toBe('/inicio');

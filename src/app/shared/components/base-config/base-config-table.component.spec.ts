@@ -501,6 +501,8 @@ describe('BaseConfigTableComponent — correções', () => {
     });
     const molde = TestBed.createComponent(Molde);
     molde.detectChanges();
+    // Criar o segundo componente tira o primeiro da página, e fora dela não há estilo calculado
+    document.body.append(fixture.nativeElement);
     (comp as unknown as { customCell: unknown }).customCell = signal(molde.componentInstance.molde);
     setSignalInput(comp, 'titulo', 'Pontos');
     fixture.detectChanges();

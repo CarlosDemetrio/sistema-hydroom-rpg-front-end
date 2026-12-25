@@ -137,6 +137,7 @@ const TRADUCAO_PRIMENG: Translation = {
     cancelEdit: 'Cancelar edição',
     listView: 'Ver em lista',
     gridView: 'Ver em grade',
+    home: 'Início',
     slide: 'Slide',
     slideNumber: '{slideNumber}',
     zoomImage: 'Ampliar imagem',
@@ -171,7 +172,8 @@ export const configurarApp = (tema: TemaDeAbertura = TEMA_PADRAO): ApplicationCo
     // Navegar com diálogo aberto não deixa a entrada dele sobrando no histórico
     { provide: LocationStrategy, useClass: EstrategiaDeRota },
     provideAppInitializer(() => inject(VersaoNovaService).iniciar()),
-    provideHttpClient(withXhr(), 
+    provideHttpClient(
+      withXhr(),
       withInterceptors([
         loadingInterceptor,  // Loading automático
         errorInterceptor,    // Error handling automático

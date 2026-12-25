@@ -136,6 +136,11 @@ export class VoltarFechaMenu extends VoltarFechaLista {
     };
   }
 
+  /** `overlayVisible` só cai no fim da animação; até lá o "voltar" achava que o menu recusou fechar */
+  override aberta(): boolean {
+    return !!this.alvo.popup && !!this.alvo.visible;
+  }
+
   override fechar(): void {
     fecharDevolvendoFoco(this.alvo);
   }

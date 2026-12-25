@@ -24,6 +24,8 @@ module.exports = defineConfig([
       "@angular-eslint/use-lifecycle-interface": "error",
       "@angular-eslint/no-output-native": "error",
       "@angular-eslint/no-output-on-prefix": "warn",
+      // Os que a migracao do Angular 22 marcou como Eager mudam um por um, com teste
+      "@angular-eslint/prefer-on-push-component-change-detection": "warn",
       "@angular-eslint/no-input-rename": "error",
 
       // TypeScript: evitar any e erros comuns
