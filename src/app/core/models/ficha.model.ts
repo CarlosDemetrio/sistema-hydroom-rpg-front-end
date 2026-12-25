@@ -453,7 +453,7 @@ export interface FichaPreview {
   ameaca: { itens: number; titulos: number; renascimentos: number; outros: number; total: number } | null;
 }
 
-// ==================== AJUSTES DO MESTRE =============
+// ==================== AJUSTES DO MESTRE ====================
 
 export type AlvoAjuste = 'ATRIBUTO' | 'APTIDAO' | 'BONUS' | 'VIDA' | 'ESSENCIA' | 'AMEACA';
 export type CategoriaAjuste = 'GLORIA' | 'OUTROS';
@@ -473,7 +473,7 @@ export interface FichaAjuste extends FichaAjusteDto {
   criadoPor: string;
   criadoEm: string;
 }
-=======
+
 /** NPC que o Jogador vê sem estatísticas: o servidor só manda nome e avatar */
 export const npcTravado = (ficha: Ficha): boolean => ficha.isNpc && ficha.jogadorTemAcessoStats === false;
 
