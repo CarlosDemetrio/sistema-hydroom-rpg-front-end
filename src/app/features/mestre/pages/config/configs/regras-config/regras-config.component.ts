@@ -2,11 +2,16 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormsModule } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { MessageModule } from 'primeng/message';
 import { RadioButtonModule } from 'primeng/radiobutton';
+import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
+import { map, of, switchMap } from 'rxjs';
 
 import { ModoCusto, custoVantagem } from '@core/calculo/calculo-ficha';
+import { AtributoConfig } from '@core/models/atributo-config.model';
+import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService, RegrasDoJogo } from '@core/services/regras/partes-jogo.service';
 import { ItemCatalogo, PARTES, Parte } from '@core/services/regras/partes.catalogo';
@@ -19,7 +24,32 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { FaixasCargaComponent } from './faixas-carga.component';
 
 const AFETA = 'AFETA';
-type Chave = Parte | typeof AFETA | 'CUSTO';
+
+/** Qual atributo entra em cada conta da ficha */
+const PAPEIS = [
+  {
+    chave: 'atributoVidaId', nome: 'Atributo da vida', ajuda: 'config.regras.atributoVida', valor: 'atributoVida',
+    zero: 'A vida dos personagens fica zero.',
+    pergunta: 'Trocar o atributo da vida?',
+    efeito: 'A vida e a essência de todas as fichas deste jogo são recalculadas.',
+  },
+  {
+    chave: 'atributoEssenciaId', nome: 'Atributo da essência', ajuda: 'config.regras.atributoEssencia', valor: 'atributoEssencia',
+    zero: 'A essência dos personagens fica zero.',
+    pergunta: 'Trocar o atributo da essência?',
+    efeito: 'A essência de todas as fichas deste jogo é recalculada.',
+  },
+  {
+    chave: 'atributoCargaId', nome: 'Atributo da carga', ajuda: 'config.regras.carga', valor: 'atributoCarga',
+    zero: 'A carga dos personagens fica zero.',
+    pergunta: 'Trocar o atributo da carga?',
+    efeito: 'O limite de peso de todas as fichas deste jogo é recalculado.',
+  },
+] as const;
+
+type Papel = (typeof PAPEIS)[number];
+type Papeis = Record<Papel['chave'], number | null>;
+type Chave = Parte | typeof AFETA | 'CUSTO' | Papel['chave'];
 
 /** A mesma fórmula fixa nos dois modos, para comparar */
 const comQuatro = (modo: ModoCusto) =>
@@ -42,6 +72,8 @@ const comQuatro = (modo: ModoCusto) =>
     FaixasCargaComponent,
     RadioButtonModule,
     AjudaComponent,
+    SelectModule,
+    MessageModule,
   ],
   template: `
     <app-faixa class="block -mx-3 -mt-3 mb-3">
@@ -96,6 +128,28 @@ const comQuatro = (modo: ModoCusto) =>
             </ul>
           </section>
         }
+        @if (papeis(); as escolhidos) {
+          <section class="mb-4">
+            <h2 class="text-2xl font-semibold m-0 mb-2">Cálculos da ficha</h2>
+            <div class="flex flex-column gap-3">
+              @for (papel of opcoesDePapel; track papel.chave) {
+                <div class="flex flex-column gap-2">
+                  <div class="flex align-items-center gap-1">
+                    <span [id]="papel.chave + '-rotulo'" class="font-semibold">{{ papel.nome }}</span>
+                    <app-ajuda [chave]="papel.ajuda" [valores]="nomesDosPapeis()" />
+                  </div>
+                  <p-select class="w-full" [options]="atributos()" optionLabel="nome" optionValue="id"
+                    [ariaLabelledBy]="papel.chave + '-rotulo'" appendTo="body" placeholder="Escolha um atributo"
+                    [ngModel]="escolhidos[papel.chave]" (ngModelChange)="trocarPapel(papel, $event)"
+                    [disabled]="gravando().has(papel.chave) || !!perguntando()" />
+                  @if (escolhidos[papel.chave] === null) {
+                    <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ papel.zero }}</p-message>
+                  }
+                </div>
+              }
+            </div>
+          </section>
+        }
         @if (modoCusto(); as modo) {
           <section class="mb-4">
             <div class="flex align-items-center gap-1 mb-2">
@@ -135,6 +189,7 @@ export class RegrasConfigComponent {
   private readonly partes = inject(PartesJogoService);
   private readonly confirmacao = inject(ConfirmationService);
   private readonly toast = inject(ToastService);
+  private readonly configApi = inject(ConfigApiService);
   protected readonly tela = inject(TelaCelular);
   /** O layout recria a tela quando o jogo muda */
   private readonly jogoId = inject(CurrentGameService).currentGameId()!;
@@ -149,7 +204,14 @@ export class RegrasConfigComponent {
     { modo: 'TOTAL' as const, nome: 'O número é o custo total', exemplo: comQuatro('TOTAL') },
     { modo: 'POR_NIVEL' as const, nome: 'Cada nível é pago à parte', exemplo: comQuatro('POR_NIVEL') },
   ];
-  /** Chave cujo desligar ainda espera o efeito ou a resposta */
+  protected readonly opcoesDePapel = PAPEIS;
+  /** Nulo com servidor sem os papéis: a seção não aparece */
+  protected readonly papeis = signal<Papeis | null>(null);
+  protected readonly atributos = signal<AtributoConfig[]>([]);
+  protected readonly nomesDosPapeis = computed(() => Object.fromEntries(
+    PAPEIS.map((p) => [p.valor, this.atributos().find((a) => a.id === this.papeis()?.[p.chave])?.nome]),
+  ));
+  /** Chave cujo desligar ou trocar ainda espera o efeito ou a resposta */
   protected readonly perguntando = signal<Chave | null>(null);
 
   protected readonly grupos = computed(() => {
@@ -165,8 +227,20 @@ export class RegrasConfigComponent {
   protected carregar(): void {
     this.carregando.set(true);
     this.erro.set(false);
-    this.partes.ler(this.jogoId).subscribe({
-      next: (r) => {
+    this.partes.ler(this.jogoId).pipe(
+      switchMap((r) => 'atributoVidaId' in r
+        ? this.configApi.listAtributos(this.jogoId).pipe(map((atributos) => ({ r, atributos })))
+        : of({ r, atributos: null })),
+    ).subscribe({
+      next: ({ r, atributos }) => {
+        if (atributos) {
+          this.atributos.set(atributos);
+          this.papeis.set({
+            atributoVidaId: r.atributoVidaId ?? null,
+            atributoEssenciaId: r.atributoEssenciaId ?? null,
+            atributoCargaId: r.atributoCargaId ?? null,
+          });
+        }
         this.valores.set({ ...r.partes, AFETA: r.danoMembroAfetaVidaTotal !== false });
         this.modoCusto.set(r.modoCustoVantagem ?? null);
         this.carregando.set(false);
@@ -234,6 +308,40 @@ export class RegrasConfigComponent {
         this.modoCusto.set(antes);
         this.terminar('CUSTO');
         this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
+      },
+    });
+  }
+
+  /** Trocar recalcula as fichas: pergunta antes */
+  protected trocarPapel({ chave, pergunta, efeito }: Papel, id: number): void {
+    const antes = this.papeis()![chave];
+    if (id === antes || this.perguntando() || this.gravando().has(chave)) return;
+    const mostrar = (valor: number | null) => this.papeis.update((p) => ({ ...p!, [chave]: valor }));
+    mostrar(id);
+    this.perguntando.set(chave);
+    this.confirmacao.confirm({
+      header: pergunta,
+      message: efeito,
+      acceptLabel: 'Trocar atributo',
+      rejectLabel: 'Manter como está',
+      rejectButtonProps: { severity: 'secondary', outlined: true },
+      closable: false,
+      closeOnEscape: false,
+      accept: () => {
+        this.perguntando.set(null);
+        this.gravando.update((g) => new Set(g).add(chave));
+        this.partes.salvar(this.jogoId, { [chave]: id }).subscribe({
+          next: () => this.terminar(chave),
+          error: (e: { error?: { message?: string } }) => {
+            mostrar(antes);
+            this.terminar(chave);
+            this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
+          },
+        });
+      },
+      reject: () => {
+        this.perguntando.set(null);
+        mostrar(antes);
       },
     });
   }

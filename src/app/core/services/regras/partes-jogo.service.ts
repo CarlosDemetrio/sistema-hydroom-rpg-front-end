@@ -23,6 +23,10 @@ export interface RegrasDoJogo {
   danoMembroAfetaVidaTotal?: boolean;
   partes?: Partial<Record<Parte, boolean>>;
   modoCustoVantagem?: ModoCusto;
+  /** Atributo em vigor em cada conta; nulo quando não há */
+  atributoVidaId?: number | null;
+  atributoEssenciaId?: number | null;
+  atributoCargaId?: number | null;
 }
 
 export interface EfeitoParte {
@@ -142,7 +146,8 @@ export class PartesJogoService {
 
   salvar(
     jogoId: number,
-    mudanca: Pick<RegrasDoJogo, 'partes' | 'danoMembroAfetaVidaTotal' | 'modoCustoVantagem'>,
+    /** Só o que o Mestre trocou: atributo enviado fica fixado no servidor */
+    mudanca: RegrasDoJogo,
   ): Observable<RegrasDoJogo> {
     return this.http.put<RegrasDoJogo>(this.url(jogoId), mudanca, silencioso())
       .pipe(tap((r) => {
