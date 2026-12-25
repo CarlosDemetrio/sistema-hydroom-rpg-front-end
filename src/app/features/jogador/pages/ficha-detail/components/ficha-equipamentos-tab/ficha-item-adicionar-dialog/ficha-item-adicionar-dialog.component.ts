@@ -31,6 +31,7 @@ import {
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
+import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
@@ -60,6 +61,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     SelectModule,
     SkeletonModule,
     AjudaComponent,
+    DetalheCadastroComponent,
   ],
   styles: `
     .opcao {
@@ -144,6 +146,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               {{ item.raridadeNome }}@if (comPeso()) { · {{ item.peso | number: '1.0-2' }} kg }
             </span>
           </div>
+          <app-detalhe-cadastro [nome]="item.nome" [imagem]="item.imagem" [descricao]="item.descricao" />
           <div class="flex flex-column gap-2">
             <label for="quantidadeItem" class="font-semibold">Quantidade</label>
             <p-inputnumber

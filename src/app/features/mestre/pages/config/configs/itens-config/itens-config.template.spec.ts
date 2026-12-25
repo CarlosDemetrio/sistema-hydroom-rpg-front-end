@@ -15,6 +15,11 @@ import { AJUDA } from '@shared/ajuda/ajuda.textos';
 import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
+import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+
+registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem']);
+registrarOutputs(CampoImagemComponent, ['mudou']);
 
 @Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
 class BarraStub {
@@ -332,3 +337,62 @@ describe('ItensConfigComponent — tela', () => {
   });
 });
 
+
+describe('ItensConfigComponent — imagem', () => {
+  const imagem = { url: '/img/7', urlMiniatura: '/img/7/mini' };
+  const campo = () => document.querySelector('app-campo-imagem');
+  const APOIO = 'Depois de criar, abra o item para pôr uma imagem.';
+
+  beforeAll(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+  beforeAll(prepararAjuda);
+  afterAll(() => vi.unstubAllGlobals());
+
+  it('na criação há só o texto de apoio; o campo aparece na edição', async () => {
+    const { comp, atualizar } = await abrir();
+
+    comp.openDialog();
+    await atualizar();
+    expect(campo()).toBeNull();
+    expect(document.body.textContent).toContain(APOIO);
+
+    comp.editItem(item);
+    await atualizar();
+    expect(campo()?.textContent).toContain('Escolher imagem');
+    expect(document.body.textContent).not.toContain(APOIO);
+  });
+
+  it('pôr imagem atualiza o diálogo e a lista, sem marcar o formulário nem ir no salvar', async () => {
+    const resumo = { ...item, raridadeNome: 'Comum', raridadeCor: '#999999', categoria: 'ARMA' };
+    const { comp, atualizar, updateItem, fixture } = await abrir(vi.fn().mockReturnValue(of([resumo])));
+    comp.editItem(item);
+    await atualizar();
+
+    fixture.debugElement.query(By.directive(CampoImagemComponent)).componentInstance.mudou.emit(imagem);
+    await atualizar();
+
+    expect(campo()!.querySelector('img')?.getAttribute('src')).toBe('/img/7');
+    expect(comp.items()[0].imagem).toEqual(imagem);
+    expect(comp.form.dirty).toBe(false);
+
+    comp.save();
+    expect(updateItem.mock.calls[0][1]).not.toHaveProperty('imagem');
+  });
+
+  it('abrir um item novo não herda a imagem do anterior', async () => {
+    const { comp, atualizar } = await abrir();
+    comp.editItem(item);
+    await atualizar();
+    comp.aoMudarImagem(7, imagem);
+    comp.openDialog();
+    expect(comp.imagemDoItem()).toBeNull();
+  });
+});

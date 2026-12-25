@@ -1,4 +1,5 @@
 import { CategoriaItem } from './tipo-item-config.model';
+import { ImagemCadastro } from './imagem-cadastro.model';
 
 /**
  * Tipos de efeito de item — alinhado com backend TipoItemEfeito enum.
@@ -121,6 +122,8 @@ export interface ItemConfigResumo {
   nivelMinimo: number;
   propriedades?: string | null;
   ordemExibicao: number;
+  descricao?: string | null;
+  imagem?: ImagemCadastro | null;
 }
 
 /**
@@ -148,6 +151,7 @@ export interface ItemConfigResponse {
   requisitos: ItemRequisitoResponse[];
   dataCriacao: string;
   dataUltimaAtualizacao: string;
+  imagem?: ImagemCadastro | null;
 }
 
 /**

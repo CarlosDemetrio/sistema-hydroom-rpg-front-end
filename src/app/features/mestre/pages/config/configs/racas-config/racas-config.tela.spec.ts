@@ -23,6 +23,11 @@ import { ToastService } from '@services/toast.service';
 import { preencher } from '@shared/ajuda/ajuda.component';
 import { AJUDA } from '@shared/ajuda/ajuda.textos';
 import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
+import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
+import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+
+registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem']);
+registrarOutputs(CampoImagemComponent, ['mudou']);
 
 const raca = {
   id: 1, jogoId: 10, nome: 'Elfo', descricao: '', ordemExibicao: 1,
@@ -421,5 +426,41 @@ describe('Aparência da raça (FE-33)', () => {
 
       expect(api.listEquipamentosIniciais).toHaveBeenCalledWith('raca', 2);
     });
+  });
+});
+
+describe('RacasConfigComponent: imagem', () => {
+  const imagem = { url: '/img/1', urlMiniatura: '/img/1/mini' };
+  const campo = () => document.querySelector('app-campo-imagem');
+
+  it('o campo só aparece na edição', async () => {
+    const t = await montar();
+
+    t.comp.openDrawer();
+    await t.atualizar();
+    expect(campo()).toBeNull();
+
+    t.comp.openDrawer(t.comp.items()[0]);
+    await t.atualizar();
+    expect(campo()?.textContent).toContain('Escolher imagem');
+  });
+
+  it('pôr imagem atualiza a tela e a lista, sem marcar o formulário nem ir no salvar', async () => {
+    const t = await montar();
+    t.comp.openDrawer(t.comp.items()[0]);
+    await t.atualizar();
+    const antes = t.service.loadItems.mock.calls.length;
+
+    const filho = t.fixture.debugElement.query(By.directive(CampoImagemComponent));
+    filho.componentInstance.mudou.emit(imagem);
+    await t.atualizar();
+
+    expect(campo()!.querySelector('img')?.getAttribute('src')).toBe('/img/1');
+    expect(t.comp.items()[0].imagem).toEqual(imagem);
+    expect(t.comp.form.dirty).toBe(false);
+    expect(t.service.loadItems.mock.calls.length).toBe(antes);
+
+    t.comp.save();
+    expect(t.service.updateItem.mock.calls[0][1]).not.toHaveProperty('imagem');
   });
 });

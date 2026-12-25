@@ -13,6 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog.component';
+import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
+import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+
+registrarInputs(DetalheCadastroComponent, ['nome', 'imagem', 'descricao']);
 
 const item = (id: number, nome: string, raridadeId = 1) => ({
   id,
@@ -207,5 +211,53 @@ describe('FichaItemAdicionarDialogComponent', () => {
     fireEvent.click(botao('Tentar novamente')!);
     await atualizar();
     expect(textoDe(conteudo())).toContain('Espada longa');
+  });
+});
+
+describe('FichaItemAdicionarDialogComponent: imagem e descrição', () => {
+  beforeEach(() => {
+    window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as any;
+    api = {
+      listItens: vi.fn(() =>
+        of({
+          content: [
+            { ...item(1, 'Espada longa'), descricao: 'Ferro antigo', imagem: { url: '/img/1', urlMiniatura: '/m' } },
+            item(2, 'Corda'),
+          ],
+        }),
+      ),
+      listRaridadesItem: vi.fn(() => of(raridades)),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ConfigApiService, useValue: api },
+        { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+  });
+
+  it('com imagem: aparece no item escolhido, não na lista', async () => {
+    const { atualizar } = await montar();
+    expect(conteudo().querySelector('img')).toBeNull();
+
+    fireEvent.click(opcao('Espada longa'));
+    await atualizar();
+    expect(conteudo().querySelector('img')!.getAttribute('src')).toBe('/img/1');
+    expect(conteudo().textContent).toContain('Ferro antigo');
+  });
+
+  it('sem imagem nem descrição: nada no lugar', async () => {
+    const { atualizar } = await montar();
+    fireEvent.click(opcao('Corda'));
+    await atualizar();
+    const detalhe = conteudo().querySelector('app-detalhe-cadastro') as HTMLElement;
+    expect(detalhe.style.display).toBe('none');
+    expect(conteudo().querySelector('img')).toBeNull();
   });
 });

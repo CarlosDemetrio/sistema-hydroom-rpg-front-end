@@ -18,6 +18,8 @@ import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
 import { AutoCompleteModule } from 'primeng/autocomplete';
 import { RacaAparencia } from '@core/models/aparencia.model';
+import { ImagemCadastro } from '@core/models/imagem-cadastro.model';
+import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
 
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
 import {
@@ -108,6 +110,7 @@ const CORES_DA_RACA = [
     BaseConfigTableComponent,
     PontosNivelComponent,
     AutoCompleteModule,
+    CampoImagemComponent,
   ],
   providers: [ConfirmationService],
   // Alvo de toque: os botões - e + saem com 40px
@@ -210,6 +213,10 @@ const CORES_DA_RACA = [
         </form>
 
         @if (editMode()) {
+            @if (selectedRaca(); as raca) {
+              <app-campo-imagem cadastro="racas" [idDoCadastro]="raca.id" [nome]="raca.nome"
+                [imagem]="raca.imagem" (mudou)="aoMudarImagem(raca.id, $event)" />
+            }
             <p-fieldset [toggleable]="true" [legend]="legendaBonus()" [collapsed]="!aberta('bonus')"
               (collapsedChange)="alternarSecao('bonus', !$event)">
               <div class="flex flex-column gap-3">
@@ -845,6 +852,12 @@ export class RacasConfigComponent extends BaseConfigComponent<
     this.openDrawer();
     if (ordem != null) this.form.patchValue({ ordemExibicao: ordem + 1 });
     this.host.nativeElement.ownerDocument.getElementById('nome')?.focus();
+  }
+
+  /** A imagem já foi salva no servidor: só a tela acompanha, sem mexer no formulário */
+  protected aoMudarImagem(racaId: number, imagem: ImagemCadastro | null): void {
+    this.items.update((itens) => itens.map((i) => (i.id === racaId ? { ...i, imagem } : i)));
+    this.selectedRaca.update((r) => (r?.id === racaId ? { ...r, imagem } : r));
   }
 
   override openDialog(item?: Raca): void {

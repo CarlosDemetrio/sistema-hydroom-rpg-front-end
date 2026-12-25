@@ -29,6 +29,8 @@ import { BaseConfigComponent } from '@shared/components/base-config/base-config.
 import { ConfigLoadState } from '@shared/components/base-config/config-load-state.service';
 import { TABELA_EM_CARTOES } from '@shared/styles/tabela-em-cartoes.styles';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
+import { ImagemCadastro } from '@core/models/imagem-cadastro.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import {
@@ -100,6 +102,7 @@ interface SelectOption {
     TooltipModule,
     MessageModule,
     RouterLink,
+    CampoImagemComponent,
   ],
   providers: [ConfirmationService],
   styles: [
@@ -579,6 +582,19 @@ interface SelectOption {
                     [autoResize]="true"
                   ></textarea>
                 </div>
+
+                <!-- Imagem: envia na hora, fora do formulário -->
+                @if (editMode()) {
+                  <app-campo-imagem
+                    cadastro="itens"
+                    [idDoCadastro]="currentEditId()!"
+                    [nome]="nomeDoItem()"
+                    [imagem]="imagemDoItem()"
+                    (mudou)="aoMudarImagem(currentEditId()!, $event)"
+                  />
+                } @else {
+                  <small class="text-color-secondary">Depois de criar, abra o item para pôr uma imagem.</small>
+                }
 
               </div>
 
@@ -1178,6 +1194,16 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.limparFiltros();
   }
 
+  protected readonly imagemDoItem = signal<ImagemCadastro | null>(null);
+  /** O nome salvo, para a confirmação: o do formulário pode estar sendo digitado */
+  protected readonly nomeDoItem = signal('');
+
+  /** A imagem já foi salva no servidor: só a tela acompanha, sem mexer no formulário */
+  protected aoMudarImagem(itemId: number, imagem: ImagemCadastro | null): void {
+    this.items.update((itens) => itens.map((i) => (i.id === itemId ? { ...i, imagem } : i)));
+    if (this.currentEditId() === itemId) this.imagemDoItem.set(imagem);
+  }
+
   // ---- openDialog ----
 
   override openDialog(): void {
@@ -1189,6 +1215,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.requisitos.set([]);
     this.form.reset({ nivelMinimo: 1, peso: 0, ordemExibicao: this.proximaOrdem() });
     this.raridadeSelecionadaId.set(null);
+    this.imagemDoItem.set(null);
+    this.nomeDoItem.set('');
     this.dialogVisible.set(true);
   }
 
@@ -1219,6 +1247,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
             ordemExibicao: full.ordemExibicao,
           });
           this.raridadeSelecionadaId.set(full.raridadeId);
+          this.imagemDoItem.set(full.imagem ?? null);
+          this.nomeDoItem.set(full.nome);
           this.dialogVisible.set(true);
         },
         error: () => this.loadingTable.set(false),
