@@ -21,6 +21,11 @@ export class PainelLeituraService {
     return this.ler(`/jogos/${jogoId}/fichas`);
   }
 
+  /** Vêm à parte: o servidor tira os NPCs da lista de fichas */
+  listNpcs(jogoId: number): Observable<Ficha[]> {
+    return this.ler(`/jogos/${jogoId}/npcs`);
+  }
+
   getFichaResumo(fichaId: number): Observable<FichaResumo> {
     return this.ler(`/fichas/${fichaId}/resumo`);
   }

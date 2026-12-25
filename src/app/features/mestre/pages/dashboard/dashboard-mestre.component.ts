@@ -1,7 +1,7 @@
 import { debounceTime } from 'rxjs';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, switchMap, merge } from 'rxjs';
+import { catchError, EMPTY, forkJoin, merge, of, switchMap } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -306,7 +306,7 @@ interface Grupo {
               }
             </div>
 
-            @if (fichas().length === 0) {
+            @if (fichas().every((f) => f.isNpc)) {
               <app-empty-state
                 icon="pi pi-users"
                 message="Nenhum personagem ainda."
@@ -944,10 +944,12 @@ export class DashboardMestreComponent {
       },
       error: (erro) => this.falhouLeitura(erro, epoca),
     });
-    this.leitura.listFichas(jogoId).subscribe({
-      next: (fichas) => {
+    // As duas juntas antes de ordenar e de limpar as marcas: sem os NPCs, um marcado se perderia
+    forkJoin([this.leitura.listFichas(jogoId), this.lerNpcs(jogoId, epoca)]).subscribe({
+      next: ([personagens, npcs]) => {
         if (epoca !== this.epoca) return;
-        this.fichas.set([...fichas].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
+        const fichas = [...personagens, ...npcs];
+        this.fichas.set(fichas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
         const ativos = new Set(fichas.filter((f) => f.status === 'ATIVA').map((f) => f.id));
         this.selecionados.update((s) => new Set([...s].filter((id) => ativos.has(id))));
         this.erro.set(false);
@@ -975,6 +977,17 @@ export class DashboardMestreComponent {
         this.atualizando.set(false);
       },
     });
+  }
+
+  /** A falha só deles não derruba o painel: ficam os da tela, a não ser que o acesso tenha caído */
+  private lerNpcs(jogoId: number, epoca: number): Observable<Ficha[]> {
+    return this.leitura.listNpcs(jogoId).pipe(
+      catchError((erro: { status?: number }) => {
+        this.falhouLeitura(erro, epoca);
+        const semAcesso = erro.status === 403 || erro.status === 404;
+        return of(semAcesso ? [] : this.fichas().filter((f) => f.isNpc));
+      }),
+    );
   }
 
   private esquecerResolvidos(tipo: 'p' | 'u', ciclo: number): void {

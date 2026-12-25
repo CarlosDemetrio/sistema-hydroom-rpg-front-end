@@ -102,6 +102,7 @@ function observador() {
 interface Opcoes {
   moedas?: { id: number; nome: string; cor: string; ordemExibicao: number }[];
   fichas?: Ficha[];
+  npcs?: Ficha[];
   celular?: boolean;
   semJogo?: boolean;
   combate?: Partial<FichaEstadoCombate>;
@@ -111,7 +112,8 @@ interface Opcoes {
 
 async function montar(opcoes: Opcoes = {}) {
   const fichas = opcoes.fichas ?? [ficha(1, 'Aria'), ficha(2, 'Bruno')];
-  const servidor = new Map(fichas.map((f) => [f.id, resumo(f.id)]));
+  const npcs = opcoes.npcs ?? [];
+  const servidor = new Map([...fichas, ...npcs].map((f) => [f.id, resumo(f.id)]));
   const somar = (id: number, xp: number) => {
     const atual = servidor.get(id)!;
     const total = atual.xp + xp;
@@ -122,6 +124,7 @@ async function montar(opcoes: Opcoes = {}) {
 
   const fichasApi = {
     listFichas: vi.fn(() => of(fichas)),
+    listNpcs: vi.fn(() => of(npcs)),
     getFichaResumo: vi.fn((id: number) => of(servidor.get(id)!)),
     getEstadoCombate: vi.fn(() => of({ membros: [], ...opcoes.combate } as unknown as FichaEstadoCombate)),
     concederXp: vi.fn(somar),
@@ -573,8 +576,91 @@ describe('DashboardMestreComponent', () => {
     expect(t.linha('Bruno').textContent).toContain('Morta');
   });
 
+  const ogro = () => ficha(9, 'Ogro', { isNpc: true, jogadorId: null });
+
+  it('os NPCs vêm da lista deles e não entram na conta de personagens', async () => {
+    const t = await montar({ npcs: [ogro(), ficha(8, 'Lobo', { isNpc: true, jogadorId: null })] });
+
+    expect(t.fichasApi.listNpcs).toHaveBeenCalledWith(10);
+    expect(screen.getByRole('heading', { name: 'Personagens (2)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /NPCs \(2\)/ }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('jogo só com NPCs continua dizendo que não há personagem', async () => {
+    const t = await montar({ fichas: [], npcs: [ogro()] });
+
+    expect(t.container.textContent).toContain('Nenhum personagem ainda.');
+    expect(screen.getByRole('button', { name: /NPCs \(1\)/ })).toBeTruthy();
+  });
+
+  it('NPC marcado continua marcado depois de reler', async () => {
+    const t = await montar({ npcs: [ogro()] });
+    await t.tocar(/NPCs \(1\)/);
+    await t.marcar('Selecionar Ogro');
+
+    t.fixture.componentInstance['atualizar']();
+    await t.assentar();
+
+    expect(t.fichasApi.listNpcs).toHaveBeenCalledTimes(2);
+    expect((screen.getByRole('checkbox', { name: 'Selecionar Ogro' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('falha só nos NPCs: os que estavam ficam e os personagens são relidos', async () => {
+    const t = await montar({ npcs: [ogro()] });
+    t.fichasApi.listNpcs.mockReturnValue(erro(500));
+    t.fichasApi.listFichas.mockReturnValue(of([ficha(1, 'Aria'), ficha(3, 'Caio')]));
+
+    t.fixture.componentInstance['atualizar']();
+    await t.assentar();
+
+    expect(t.linha('Caio')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /NPCs \(1\)/ })).toBeTruthy();
+  });
+
+  it('falha nos NPCs na primeira leitura não esconde os personagens', async () => {
+    const t = await montar();
+    t.fichasApi.listNpcs.mockReturnValue(erro(500));
+    t.jogoId.set(11);
+    await t.assentar();
+
+    expect(t.linha('Aria')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /NPCs/ })).toBeNull();
+  });
+
+  it.each([403, 404])('sem acesso aos NPCs (%i), eles saem da tela', async (status) => {
+    const t = await montar({ npcs: [ogro()] });
+    t.fichasApi.listNpcs.mockReturnValue(erro(status));
+
+    t.fixture.componentInstance['atualizar']();
+    await t.assentar();
+
+    expect(t.linha('Aria')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /NPCs/ })).toBeNull();
+  });
+
+  it('sem acesso ao jogo, apaga personagens e NPCs', async () => {
+    const t = await montar({ npcs: [ogro()] });
+    t.fichasApi.listFichas.mockReturnValue(erro(403));
+    t.fichasApi.listNpcs.mockReturnValue(erro(403));
+
+    t.fixture.componentInstance['atualizar']();
+    await t.assentar();
+
+    expect(screen.queryByRole('button', { name: /NPCs/ })).toBeNull();
+    expect(screen.queryByRole('listitem', { name: 'Aria' })).toBeNull();
+  });
+
+  it('"Dar XP ao grupo" não inclui NPC', async () => {
+    const t = await montar({ npcs: [ogro()] });
+
+    await t.tocar('Dar XP ao grupo');
+    await t.darXp(100);
+
+    expect(t.fichasApi.concederXp.mock.calls.map(([id]) => id)).toEqual([1, 2]);
+  });
+
   it('NPCs ficam recolhidos e só são lidos ao abrir', async () => {
-    const t = await montar({ fichas: [ficha(1, 'Aria'), ficha(2, 'Ogro', { isNpc: true, jogadorId: null })] });
+    const t = await montar({ fichas: [ficha(1, 'Aria')], npcs: [ficha(2, 'Ogro', { isNpc: true, jogadorId: null })] });
 
     expect(t.fichasApi.getFichaResumo).not.toHaveBeenCalledWith(2);
     await t.tocar(/NPCs \(1\)/);
@@ -784,7 +870,7 @@ describe('DashboardMestreComponent', () => {
 
   it('NPC recolhido de novo deixa de ser lido', async () => {
     const r = relogio();
-    const t = await montar({ fichas: [ficha(1, 'Aria'), ficha(2, 'Ogro', { isNpc: true, jogadorId: null })] });
+    const t = await montar({ fichas: [ficha(1, 'Aria')], npcs: [ficha(2, 'Ogro', { isNpc: true, jogadorId: null })] });
     await t.tocar(/NPCs \(1\)/);
     await t.tocar(/NPCs \(1\)/);
     t.fichasApi.getFichaResumo.mockClear();
