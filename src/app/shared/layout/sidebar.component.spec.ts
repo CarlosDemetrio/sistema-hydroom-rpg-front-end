@@ -58,6 +58,7 @@ describe('SidebarComponent — menu único por papel', () => {
       ['Prospecções pendentes', '/mestre/prospeccao-pendentes'],
       ['Configurações', '/mestre/config'],
       ['Meus jogos', '/mestre/jogos'],
+      ['Dados', '/dados'],
     ]);
     expect(screen.getByLabelText('3 pedidos pendentes').textContent).toContain('3');
   });
@@ -65,7 +66,7 @@ describe('SidebarComponent — menu único por papel', () => {
   it('Mestre sem jogo atual: só o que funciona sem jogo', async () => {
     const { carregarPendentes } = await abrir({ mestre: true, jogoId: null });
 
-    expect(links()).toEqual([['Meus jogos', '/mestre/jogos']]);
+    expect(links()).toEqual([['Meus jogos', '/mestre/jogos'], ['Dados', '/dados']]);
     expect(carregarPendentes).not.toHaveBeenCalled();
   });
 
@@ -76,6 +77,7 @@ describe('SidebarComponent — menu único por papel', () => {
       ['Minhas fichas', '/jogador/fichas'],
       ['Mural do grupo', '/jogador/mural'],
       ['Jogos', '/jogador/jogos'],
+      ['Dados', '/dados'],
     ]);
     expect(carregarPendentes).not.toHaveBeenCalled();
   });
@@ -157,6 +159,15 @@ describe('SidebarComponent — menu único por papel', () => {
     await abrir({ mestre: true, admin: true });
 
     expect(links()).toContainEqual(['Administração', '/admin/usuarios']);
+    expect(links().at(-1)).toEqual(['Dados', '/dados']);
+  });
+
+  it('com rolar dados desligado no jogo, o item some', async () => {
+    localStorage.setItem('regras:7', JSON.stringify({ desligadas: ['ROLAR_DADOS'], afetaVida: true }));
+    await abrir({ mestre: false });
+
+    expect(links().map(([nome]) => nome)).not.toContain('Dados');
+    localStorage.clear();
   });
 
   it('acompanha a troca de jogo e de papel', async () => {
@@ -175,7 +186,7 @@ describe('SidebarComponent — menu único por papel', () => {
   it('se a contagem falhar, o menu aparece do mesmo jeito', async () => {
     await abrir({ mestre: true, falha: true });
 
-    expect(links()).toHaveLength(7);
+    expect(links()).toHaveLength(8);
     expect(screen.queryByLabelText(/pendente/)).toBeNull();
   });
 
