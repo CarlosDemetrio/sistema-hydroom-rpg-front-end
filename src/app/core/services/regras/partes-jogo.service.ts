@@ -28,6 +28,8 @@ export interface RegrasDoJogo {
   atributoEssenciaId?: number | null;
   atributoCargaId?: number | null;
   dadoTeste?: number | null;
+  /** Ligado, o Mestre aprova quem entra; ausente em servidor antigo */
+  entradaComAprovacao?: boolean;
 }
 
 export interface EfeitoParte {

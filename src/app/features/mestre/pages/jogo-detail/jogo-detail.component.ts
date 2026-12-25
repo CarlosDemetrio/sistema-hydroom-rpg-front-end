@@ -1,5 +1,5 @@
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
-import { debounceTime, distinctUntilChanged, map, skip } from 'rxjs';
+import { debounceTime, distinctUntilChanged, map, skip, catchError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { toObservable } from '@angular/core/rxjs-interop';
@@ -26,6 +26,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { ParticipanteStatus, Participante, Ficha } from '@core/models';
 import { JogosStore } from '@core/stores/jogos.store';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
@@ -330,6 +331,7 @@ type Aba = (typeof ABAS)[number];
   `
 })
 export class JogoDetailComponent implements OnInit {
+  private readonly partesJogo = inject(PartesJogoService);
   jogoFacade = inject(JogoManagementFacadeService); // público para template
   private participanteService = inject(ParticipanteBusinessService);
   private fichaService = inject(FichaBusinessService);
@@ -696,13 +698,20 @@ export class JogoDetailComponent implements OnInit {
   }
 
   removerParticipante(participanteId: number) {
-    this.confirmarSobre(participanteId, {
+    // Lido na hora: a chave pode ter mudado nas configurações
+    this.partesJogo.ler(this.jogoId()!).pipe(
+      map((regras) => regras.entradaComAprovacao),
+      catchError(() => of(undefined)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe((comAprovacao) => this.confirmarSobre(participanteId, {
       header: 'Remover do jogo',
-      message: (nome) => `Remover ${nome} do jogo? Pode pedir para entrar de novo.`,
+      message: (nome) => comAprovacao === false
+        ? `Remover ${nome} do jogo? Esta pessoa pode entrar de novo. Para impedir, use Banir.`
+        : `Remover ${nome} do jogo? Pode pedir para entrar de novo.`,
       acao: 'Remover',
       executar: () => this.participanteService.removerParticipante(this.jogoId()!, participanteId),
       sucesso: 'Participante removido',
-    });
+    }));
   }
 
   banirParticipante(participanteId: number) {
