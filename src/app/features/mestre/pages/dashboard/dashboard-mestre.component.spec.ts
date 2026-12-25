@@ -10,6 +10,8 @@ import { vi } from 'vitest';
 
 import { DashboardMestreComponent } from './dashboard-mestre.component';
 import { PainelLeituraService } from './painel-leitura.service';
+import { FilaSessaoService } from '../../../jogador/pages/ficha-detail/components/ficha-sessao-tab/fila-sessao.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { PainelDinheiroComponent } from './painel-dinheiro.component';
 import { CarteiraApiService } from '@core/services/api/carteira-api.service';
 import { ligarCarteira } from '../../../jogador/pages/ficha-detail/components/carteira/carteira.testing';
@@ -102,6 +104,8 @@ interface Opcoes {
   celular?: boolean;
   semJogo?: boolean;
   combate?: Partial<FichaEstadoCombate>;
+  ativas?: { fichaId: number; condicoes: object[] }[];
+  semCondicoes?: boolean;
 }
 
 async function montar(opcoes: Opcoes = {}) {
@@ -120,7 +124,20 @@ async function montar(opcoes: Opcoes = {}) {
     getFichaResumo: vi.fn((id: number) => of(servidor.get(id)!)),
     getEstadoCombate: vi.fn(() => of({ membros: [], ...opcoes.combate } as unknown as FichaEstadoCombate)),
     concederXp: vi.fn(somar),
+    listCondicoesAtivas: vi.fn(() => of(opcoes.ativas ?? [])),
+    listCondicoes: vi.fn(() => of([
+      { id: 2, nome: 'Caído', cor: '#8D6E63', duracaoTipo: 'ATE_RETIRAR', duracaoRodadas: null, efeitos: [] },
+    ])),
+    aplicarCondicaoEmLote: vi.fn((_jogo: number, p: { fichaIds: number[] }) =>
+      of(p.fichaIds.map((fichaId) => ({ fichaId, motivo: fichaId === 2 ? 'Só em personagem em jogo.' : null })))),
+    avancarRodada: vi.fn(),
   };
+  const fila = {
+    estado: signal({ vidaAtual: 14 }), erroLeitura: signal(false), situacao: signal('parada'), pendentes: signal(0), mensagem: signal(''),
+    recusas: signal([]), versao: signal(0), definirFicha: vi.fn(), lerRegras: vi.fn(), ler: vi.fn(),
+    tentarAgora: vi.fn(), aplicar: vi.fn(),
+  };
+  const filas = { abrir: vi.fn(() => fila) };
   const jogosApi = {
     listParticipantes: vi.fn(() =>
       of([
@@ -150,6 +167,8 @@ async function montar(opcoes: Opcoes = {}) {
       provideRouter([]),
       { provide: TelaCelular, useValue: { celular: signal(!!opcoes.celular), deitado: signal(false) } },
       { provide: FichasApiService, useValue: fichasApi },
+      { provide: FilaSessaoService, useValue: filas },
+      { provide: PartesJogoService, useValue: { ligada: () => !opcoes.semCondicoes, reler: vi.fn() } },
       { provide: JogosApiService, useValue: jogosApi },
       { provide: ProspeccaoApiService, useValue: prospeccaoApi },
       { provide: CarteiraApiService, useValue: {
@@ -196,7 +215,7 @@ async function montar(opcoes: Opcoes = {}) {
   };
   const linha = (nome: string) => screen.getByRole('listitem', { name: nome });
 
-  return { ...tela, fichasApi, jogosApi, prospeccaoApi, servidor, somar, assentar, barra, tocar, darXp, marcar, linha, jogoId };
+  return { ...tela, fila, filas, fichasApi, jogosApi, prospeccaoApi, servidor, somar, assentar, barra, tocar, darXp, marcar, linha, jogoId };
 }
 
 describe('DashboardMestreComponent', () => {
@@ -220,6 +239,69 @@ describe('DashboardMestreComponent', () => {
     expect(t.linha('Aria').textContent).toContain('Subiu para o nível 3');
     expect(t.linha('Aria').textContent).toContain('Nv 3');
     expect(t.linha('Bruno').textContent).toContain('Nv 2');
+  });
+
+  const veneno = (fichaId: number) => ({
+    fichaId,
+    condicoes: [{ id: fichaId, condicaoId: 1, nome: 'Envenenado', cor: '#2E7D32', duracaoTipo: 'RODADAS',
+      rodadasRestantes: 2, acumulos: 1, efeitos: [], danoPorRodada: 1, podeRemover: true }],
+  });
+
+  it('condição: etiqueta na linha; parte desligada esconde e não lê', async () => {
+    const t = await montar({ ativas: [veneno(1)] });
+    expect(t.linha('Aria').textContent).toContain('Envenenado');
+    expect(t.linha('Aria').textContent).toContain('2 rodadas');
+
+    TestBed.resetTestingModule();
+    const sem = await montar({ ativas: [veneno(1)], semCondicoes: true });
+    expect(sem.linha('Aria').textContent).not.toContain('Envenenado');
+    expect(sem.fichasApi.listCondicoesAtivas).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Avançar rodada' })).toBeNull();
+  });
+
+  it('aplicar a 3 com 1 recusada mostra quem não recebeu e o motivo', async () => {
+    const t = await montar({ fichas: [ficha(1, 'Aria'), ficha(2, 'Bruno'), ficha(3, 'Cora')] });
+    await t.marcar('Selecionar todos');
+    await t.tocar('Aplicar condição');
+    await t.tocar(/^Caído/);
+    await t.tocar('Aplicar a 3');
+
+    expect(t.fichasApi.aplicarCondicaoEmLote).toHaveBeenCalledExactlyOnceWith(10, {
+      fichaIds: [1, 2, 3], condicaoId: 2, duracaoTipo: 'ATE_RETIRAR', rodadas: null,
+    });
+    expect(document.body.textContent).toContain('Bruno: Só em personagem em jogo.');
+  });
+
+  it('avançar rodada: o reenvio usa o mesmo acaoId, um toque novo usa outro', async () => {
+    const t = await montar({ ativas: [veneno(1)] });
+    t.fichasApi.avancarRodada.mockReturnValueOnce(erro());
+    t.fichasApi.avancarRodada.mockReturnValue(of([{ fichaId: 1, sairam: [], avisos: [] }]));
+
+    await t.tocar('Avançar rodada');
+    await t.tocar('Tentar de novo');
+    const [primeiro, segundo] = t.fichasApi.avancarRodada.mock.calls.map(([, p]) => p);
+    expect(segundo).toEqual(primeiro);
+    expect(primeiro.fichaIds).toEqual([1]);
+    expect(primeiro.acaoId).toMatch(/^[A-Za-z0-9-]{8,24}$/);
+
+    await t.tocar('Entendi');
+    await t.tocar('Avançar rodada');
+    expect(t.fichasApi.avancarRodada.mock.calls[2][1].acaoId).not.toBe(primeiro.acaoId);
+  });
+
+  it('aviso de dano não aplica sozinho: o Mestre confirma a quantidade', async () => {
+    const t = await montar({ ativas: [veneno(1)] });
+    t.fichasApi.avancarRodada.mockReturnValue(
+      of([{ fichaId: 1, sairam: ['Atordoado'], avisos: ['Envenenado: 1 de dano', 'Sangrando: 4 de dano'] }]));
+
+    await t.tocar('Avançar rodada');
+    expect(document.body.textContent).toContain('Saiu: Atordoado');
+    expect(t.fila.aplicar).not.toHaveBeenCalled();
+
+    await t.tocar('Aplicar dano em Aria');
+    expect(t.fila.aplicar).not.toHaveBeenCalled();
+    await t.tocar('Dano de 5');
+    expect(t.fila.aplicar).toHaveBeenCalledExactlyOnceWith({ vida: -5 });
   });
 
   it('mostra nível, vida, essência e jogador de cada personagem', async () => {

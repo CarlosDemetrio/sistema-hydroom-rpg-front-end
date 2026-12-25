@@ -4,6 +4,7 @@ import { catchError, Observable, throwError } from 'rxjs';
 
 import { Ficha, FichaEstadoCombate, FichaResumo, ProspeccaoUsoResponse } from '@core/models/ficha.model';
 import { Participante } from '@core/models/participante.model';
+import { CondicaoConfig, CondicoesDaFicha } from '@core/models/condicao.model';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
 
@@ -34,6 +35,15 @@ export class PainelLeituraService {
 
   listarPendentesJogo(jogoId: number): Observable<ProspeccaoUsoResponse[]> {
     return this.ler(`/jogos/${jogoId}/prospeccao/pendentes`);
+  }
+
+  /** Só quem está em jogo e tem alguma */
+  listCondicoesAtivas(jogoId: number): Observable<CondicoesDaFicha[]> {
+    return this.ler(`/jogos/${jogoId}/condicoes/ativas`);
+  }
+
+  listCondicoes(jogoId: number): Observable<CondicaoConfig[]> {
+    return this.ler(`/configuracoes/condicoes?jogoId=${jogoId}`);
   }
 
   private ler<T>(caminho: string): Observable<T> {
