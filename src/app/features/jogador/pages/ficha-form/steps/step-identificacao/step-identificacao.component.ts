@@ -33,6 +33,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EfeitosEscolhaComponent } from '../efeitos-escolha/efeitos-escolha.component';
 import { FormPasso1 } from '../../ficha-wizard.types';
 import { AparenciaCamposComponent } from './aparencia-campos.component';
+import { resumoDaClasse, resumoDaRaca } from './resumo-escolha';
 import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
@@ -201,7 +202,15 @@ const juntar = (nomes: string[]) =>
             [invalid]="mostrarErros() && racaIdLocal() === null"
             [ngModel]="racaIdLocal()"
             (ngModelChange)="onRacaChange($event)"
-          />
+            scrollHeight="50vh"
+          >
+            <ng-template #item let-r>
+              <div class="flex flex-column" style="white-space: normal">
+                <span class="font-semibold">{{ r.nome }}</span>
+                <span class="text-sm text-color-secondary">{{ resumoRaca(r) }}</span>
+              </div>
+            </ng-template>
+          </p-select>
           @if (mostrarErros() && racaIdLocal() === null) {
             <p-message severity="error" variant="simple" size="small" data-erro>Escolha a raça.</p-message>
           }
@@ -231,7 +240,15 @@ const juntar = (nomes: string[]) =>
             [invalid]="mostrarErros() && classeIdLocal() === null"
             [ngModel]="classeIdLocal()"
             (ngModelChange)="onClasseChange($event)"
-          />
+            scrollHeight="50vh"
+          >
+            <ng-template #item let-c>
+              <div class="flex flex-column" style="white-space: normal">
+                <span class="font-semibold">{{ c.nome }}</span>
+                <span class="text-sm text-color-secondary">{{ resumoClasse(c) }}</span>
+              </div>
+            </ng-template>
+          </p-select>
           @if (mostrarErros() && classeIdLocal() === null && racaIdLocal()) {
             <p-message severity="error" variant="simple" size="small" data-erro>Escolha a classe.</p-message>
           }
@@ -405,6 +422,8 @@ export class StepIdentificacaoComponent {
   descricaoLocal = signal<string | null>(null);
   aparenciaLocal = signal<Aparencia>(APARENCIA_VAZIA);
 
+  protected readonly resumoRaca = resumoDaRaca;
+  protected readonly resumoClasse = resumoDaClasse;
   protected readonly avisos = AVISO_EXCLUIDO;
   protected readonly excluidos = signal<ReadonlySet<Referencia>>(new Set());
   protected readonly avisoTroca = signal<string | null>(null);

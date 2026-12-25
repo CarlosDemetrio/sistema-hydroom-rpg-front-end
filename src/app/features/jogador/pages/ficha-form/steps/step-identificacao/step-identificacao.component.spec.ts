@@ -18,7 +18,7 @@ import { AparenciaCamposComponent } from './aparencia-campos.component';
 import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
-registrarInputs(AparenciaCamposComponent, ['valor', 'raca', 'isMestre', 'mostrarErros', 'isNpc', 'errosServidor']);
+registrarInputs(AparenciaCamposComponent, ['valor', 'raca', 'isMestre', 'mostrarErros', 'isNpc', 'errosServidor', 'voltarPara']);
 registrarOutputs(AparenciaCamposComponent, ['mudou']);
 registrarInputs(EfeitosEscolhaComponent, ['raca', 'classe', 'nivelFicha']);
 registrarInputs(DetalheCadastroComponent, ['nome', 'imagem', 'descricao']);
@@ -489,5 +489,50 @@ describe('StepIdentificacaoComponent: imagem e descrição da raça', () => {
     const detalhe = t.fixture.nativeElement.querySelector('app-detalhe-cadastro') as HTMLElement;
     expect(detalhe.style.display).toBe('none');
     expect(detalhe.textContent!.trim()).toBe('');
+  });
+});
+
+describe('StepIdentificacaoComponent: a lista diz o que cada uma dá (FE-122)', () => {
+  // O jsdom não tem matchMedia e o painel do p-select pergunta por ele ao abrir
+  // Fica até o fim do bloco: o painel ainda pergunta por ele ao ser destruído
+  beforeAll(() => {
+    Object.defineProperty(document.defaultView, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    });
+  });
+  afterAll(() => {
+    delete (document.defaultView as { matchMedia?: unknown }).matchMedia;
+  });
+
+  const abrir = (t: Awaited<ReturnType<typeof montar>>, id: string) => {
+    (t.fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(`#${id}`)!.click();
+    t.fixture.detectChanges();
+    return [...document.querySelectorAll('[role=option]')].map((o) =>
+      [...o.querySelectorAll('.flex-column > span')].map((e) => e.textContent!.trim()).join(' | '),
+    );
+  };
+
+  it('raça: nome e bônus de atributo em cada linha', async () => {
+    const forte = item(1, 'Forte', {
+      bonusAtributos: [{ atributoNome: 'Força', bonus: 8 }],
+      classesPermitidas: [],
+    });
+    const t = await montar({ racas: [forte, racas[0]] });
+
+    expect(abrir(t, 'raca')).toEqual(['Forte | +8 Força', 'Humano | Sem bônus de atributo']);
+  });
+
+  it('classe: nome e bônus em cada linha', async () => {
+    const guardiao = item(1, 'Guardião', {
+      bonusConfig: [{ bonusNome: 'Bloqueio', valorPorNivel: 2 }],
+      aptidaoBonus: [],
+    });
+    const t = await montar({
+      classesFiltradas: [guardiao],
+      dadosIniciais: { ...vazio, racaId: 1 },
+    });
+
+    expect(abrir(t, 'classe')).toEqual(['Guardião | +2 Bloqueio por nível']);
   });
 });
