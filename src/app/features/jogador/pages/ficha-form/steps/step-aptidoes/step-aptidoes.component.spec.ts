@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen, fireEvent } from '@testing-library/angular';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
@@ -102,5 +104,14 @@ describe('StepAptidoesComponent', () => {
     expect(t.texto()).toContain('Este jogo ainda não tem aptidões. Pode avançar.');
     expect(t.texto()).not.toContain('Restam');
     expect(screen.getByRole('link', { name: 'Cadastrar aptidões' }).getAttribute('href')).toBe('/mestre/config/aptidoes');
+  });
+});
+
+// Voltando pelo teclado, de baixo para cima, o botão focado parava debaixo do saldo preso no topo
+describe('passo de aptidões: o saldo preso no topo', () => {
+  it('a rolagem até o foco desconta a altura dele', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
+
+    expect(css).toMatch(/html:has\(app-step-aptidoes app-barra-saldo\)\s*\{\s*scroll-padding-top:\s*\d+px/);
   });
 });
