@@ -8,7 +8,7 @@ import { FisicaGravada } from './fisica-gravada';
 /** Material do dado. Trocar aqui: a textura fica em public/dados/textures. */
 const MATERIAL = { outline: 'none', foreground: '#1c0f06', background: '#a88652', edge: '#b8965e', texture: 'osso', material: 'wood' };
 const LUZ = 1;
-const PASTA = '/dados/';
+const PASTA = '/dados-3d/';
 const SEGUNDOS = 1.5;
 
 /** Fonte dos números, por tema, em public/fontes */
