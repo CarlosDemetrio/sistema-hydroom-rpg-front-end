@@ -274,4 +274,52 @@ describe('servidor demorando para responder', () => {
     mock.expectOne(SAUDE).flush({});
     visibilidade.mockRestore();
   });
+
+  it('(FE-73) servidor mudo: a leitura comum desiste em cerca de 15 s e cancela o pedido', () => {
+    const falhou = vi.fn();
+    http.get('/api/v1/jogos').subscribe({ error: falhou });
+    const pedido = mock.expectOne('/api/v1/jogos');
+
+    vi.advanceTimersByTime(14_999);
+    expect(falhou).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1001);
+
+    expect(falhou).toHaveBeenCalledWith(expect.objectContaining({ status: 504 }));
+    expect(pedido.cancelled).toBe(true);
+    expect(servidor.acordando()).toBe(false);
+  });
+
+  it('(FE-73) o prazo conta junto as tentativas anteriores', () => {
+    const falhou = vi.fn();
+    http.get('/api/v1/jogos').subscribe({ error: falhou });
+    mock.expectOne('/api/v1/jogos').flush(null, { status: 503, statusText: 'x' });
+    vi.advanceTimersByTime(2000);
+    mock.expectOne('/api/v1/jogos');
+
+    vi.advanceTimersByTime(14_000);
+
+    expect(falhou).toHaveBeenCalled();
+  });
+
+  it('(FE-73) a entrada muda espera até 2 min', () => {
+    const falhou = vi.fn();
+    http.get('/api/v1/usuarios/me').subscribe({ error: falhou });
+    mock.expectOne('/api/v1/usuarios/me');
+
+    vi.advanceTimersByTime(119_000);
+    expect(falhou).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2000);
+
+    expect(falhou).toHaveBeenCalled();
+  });
+
+  it('(FE-73) gravação muda não é cortada', () => {
+    const falhou = vi.fn();
+    http.post('/api/v1/fichas/1/imagens', {}).subscribe({ error: falhou });
+
+    vi.advanceTimersByTime(600_000);
+
+    expect(falhou).not.toHaveBeenCalled();
+    mock.expectOne('/api/v1/fichas/1/imagens').flush({});
+  });
 });

@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { ButtonModule } from 'primeng/button';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { ServidorService } from '@core/services/servidor.service';
 
@@ -12,7 +14,7 @@ import { ServidorService } from '@core/services/servidor.service';
 @Component({
   selector: 'app-aviso-acordando',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ProgressSpinnerModule],
+  imports: [ButtonModule, ProgressSpinnerModule],
   template: `
     <div role="status">
       @if (servidor.acordando()) {
@@ -33,6 +35,11 @@ import { ServidorService } from '@core/services/servidor.service';
           >
             <p-progressSpinner [style]="{ width: '48px', height: '48px' }" ariaLabel="Carregando" />
             <p class="m-0">O servidor está demorando para responder.</p>
+            @if (demorou()) {
+              <div style="pointer-events: auto">
+                <p-button label="Tentar novamente" [style]="{ minHeight: '44px' }" (onClick)="recarregar()" />
+              </div>
+            }
           </div>
         }
       }
@@ -40,6 +47,22 @@ import { ServidorService } from '@core/services/servidor.service';
   `,
 })
 export class AvisoAcordandoComponent {
+  private readonly documento = inject(DOCUMENT);
+  /** 15 s desde o pedido: o aviso só aparece depois dos 2 primeiros. */
+  protected readonly demorou = signal(false);
+
+  constructor() {
+    effect((aoSair) => {
+      if (!this.servidor.acordando()) return this.demorou.set(false);
+      const espera = setTimeout(() => this.demorou.set(true), 13_000);
+      aoSair(() => clearTimeout(espera));
+    });
+  }
+
+  protected recarregar(): void {
+    this.documento.location.reload();
+  }
+
   protected readonly servidor = inject(ServidorService);
   private readonly router = inject(Router);
 

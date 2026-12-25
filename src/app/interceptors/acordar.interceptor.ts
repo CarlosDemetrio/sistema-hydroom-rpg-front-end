@@ -1,6 +1,6 @@
 import { HttpErrorResponse, HttpInterceptorFn, HttpRequest } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { defer, finalize, retry, throwError, timer } from 'rxjs';
+import { defer, finalize, map, retry, takeUntil, throwError, timer } from 'rxjs';
 import { ServidorService } from '@core/services/servidor.service';
 import { servidorFora } from './servidor-fora';
 
@@ -11,7 +11,7 @@ import { servidorFora } from './servidor-fora';
  */
 const COMUM = { esperas: [2000, 3000, 5000], prazo: 15_000 };
 const LONGA = { esperas: [2000, 5000, 10_000, 20_000], prazo: 120_000 };
-/** Com menos que isto de prazo, não vale tentar de novo. */
+/** Com menos que isto de prazo, não vale tentar de novo. É também o que a última tentativa tem para responder. */
 const MINIMO_MS = 1000;
 /** Sem resposta neste tempo, a entrada no app avisa que o servidor está demorando. */
 const DEMORA_MS = 2000;
@@ -43,7 +43,7 @@ export const acordarInterceptor: HttpInterceptorFn = (req, next) => {
     const avisar = () => (liberar ??= servidor.esperar());
     const demora = ENTRADA.test(req.url) ? setTimeout(avisar, DEMORA_MS) : undefined;
 
-    return next(req).pipe(
+    const pedido$ = next(req).pipe(
       retry({
         delay: (erro: HttpErrorResponse, tentativa) => {
           if (!podeRepetir(req, erro)) return throwError(() => erro);
@@ -61,6 +61,16 @@ export const acordarInterceptor: HttpInterceptorFn = (req, next) => {
           return timer(espera);
         },
       }),
+    );
+    // Leitura que não responde também acaba: sem isto, o servidor mudo deixava a tela esperando
+    // para sempre. Gravação (e envio de imagem) nunca se corta: pode já ter gravado.
+    const comPrazo$ = req.method !== 'GET' ? pedido$ : pedido$.pipe(
+      takeUntil(timer(prazo + MINIMO_MS).pipe(map(() => {
+        throw new HttpErrorResponse({ status: 504, statusText: 'Gateway Timeout', url: req.url });
+      }))),
+    );
+
+    return comPrazo$.pipe(
       finalize(() => {
         clearTimeout(demora);
         liberar?.();
