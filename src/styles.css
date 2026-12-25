@@ -566,6 +566,14 @@ app-indisponivel > div {
   }
 }
 
+/* Com diálogo ou gaveta aberta o rodapé é deles: o aviso volta para cima */
+@media (max-width: 767px), (pointer: coarse) {
+  body:not(:has(.p-dialog-mask, .p-drawer)) .p-toast.toast-rodape {
+    top: auto !important;
+    bottom: calc(var(--barra-abas-altura, 0px) + var(--barra-acoes-altura, 0px)) !important;
+  }
+}
+
 @media (pointer: coarse) {
   /* O toque no aviso contava como "mouse em cima" e parava o tempo dele. Agora ele passa para
      a tela de baixo; só o X responde. */

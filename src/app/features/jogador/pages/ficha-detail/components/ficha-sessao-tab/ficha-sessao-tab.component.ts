@@ -881,7 +881,7 @@ export class FichaSessaoTabComponent {
       if (!fila || !mudanca) return;
       untracked(() => {
         const quem = this.isMestre() ? 'A vida mudou' : 'Sua vida mudou';
-        this.toast.info(`${quem}: ${mudanca.de} → ${mudanca.para}.`);
+        this.toast.info(`${quem}: ${mudanca.de} → ${mudanca.para}.`, undefined, undefined, 'rodape');
         fila.mudancaExterna.set(null);
       });
     });

@@ -468,6 +468,8 @@ describe('FichaSessaoTabComponent', () => {
     t.ler(estado({ vidaAtual: 12 }));
     expect(toast.info).toHaveBeenCalledTimes(1);
     expect(toast.info.mock.calls[0][0]).toBe('Sua vida mudou: 18 → 12.');
+    // Sai embaixo: em cima cobria o voltar e o título
+    expect(toast.info.mock.calls[0][3]).toBe('rodape');
   });
 
   it('(T1) morta no meio da sessão: os botões somem na leitura seguinte', async () => {
