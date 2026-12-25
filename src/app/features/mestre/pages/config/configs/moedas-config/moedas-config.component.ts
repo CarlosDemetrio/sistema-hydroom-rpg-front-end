@@ -144,6 +144,12 @@ const TECLADO_NUMERICO = { pcInputText: { root: { inputmode: 'numeric' } } };
           <label for="moeda-tem-valor">Tem valor fixo</label>
         </div>
 
+        @if (!form.get('temValor')?.value && currentEditId(); as id) {
+          @if (oQueMudaSem(id); as muda) {
+            <p class="m-0 text-sm" role="status">{{ muda }}</p>
+          }
+        }
+
         @if (form.get('temValor')?.value) {
           @if (abaixo(); as menor) {
             <div class="flex flex-column gap-2">
@@ -294,7 +300,8 @@ export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, Moed
     // A menor não pergunta: devolve a relacao guardada, que volta a valer se ela subir
     const corpo = { ...dados, relacao: temValor ? (menor ? relacao : (relacao ?? 1)) : null };
     const pedido$ = id
-      ? this.service.updateItem(id, { ...corpo, ordemExibicao: this.items().find((m) => m.id === id)?.ordemExibicao })
+      // Sem a ordem: a da lista pode estar velha, e o servidor mantém a dele
+      ? this.service.updateItem(id, corpo)
       : this.service.createItem({ ...corpo, ordemExibicao: this.proximaOrdem() });
 
     this.salvando.set(true);
@@ -363,10 +370,31 @@ export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, Moed
       });
   }
 
+  /**
+   * O que muda nas outras se a moeda sair ou perder o valor fixo: cada uma passa a ser
+   * contada sobre a que sobrar abaixo. Vazio quando nada muda.
+   */
+  protected oQueMudaSem(id: number): string {
+    const restantes = this.items().filter((m) => m.id !== id && m.valorBase != null);
+    const menor = restantes[0];
+    let novo = 1;
+    for (const moeda of restantes.slice(1)) {
+      novo *= moeda.relacao!;
+      const hoje = moeda.valorBase! / menor.valorBase!;
+      if (novo !== hoje) {
+        const saiu = this.items().find((m) => m.id === id)!.nome;
+        return `Sem ${saiu}, 1 ${moeda.nome} passa a valer ${numero(novo)} ${menor.nome} (hoje ${numero(hoje)}), também no saldo dos personagens.`;
+      }
+    }
+    return '';
+  }
+
   override confirmDelete(id: number): void {
     this.confirmationService.confirm({
       header: 'Excluir moeda',
-      message: 'Tem certeza que deseja excluir esta moeda? Esta ação não pode ser desfeita.',
+      message: ['Tem certeza que deseja excluir esta moeda? Esta ação não pode ser desfeita.', this.oQueMudaSem(id)]
+        .filter(Boolean)
+        .join(' '),
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Sim, excluir',
       rejectLabel: 'Cancelar',

@@ -5,6 +5,7 @@ import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
+import { ConfirmationService } from 'primeng/api';
 
 import { MoedasConfigComponent } from './moedas-config.component';
 import { MoedaConfigService } from '@core/services/business/config/moeda-config.service';
@@ -108,7 +109,9 @@ describe('MoedasConfigComponent', () => {
     tela.form.patchValue({ nome: 'Gema' });
     tela.save();
 
-    expect(service.updateItem.mock.calls[0][1]).toEqual(expect.objectContaining({ relacao: 1000, ordemExibicao: 4 }));
+    expect(service.updateItem.mock.calls[0][1]).toEqual(expect.objectContaining({ relacao: 1000 }));
+    // A ordem é do reordenar: a da lista pode estar velha e devolveria a moeda ao lugar antigo
+    expect(service.updateItem.mock.calls[0][1]).not.toHaveProperty('ordemExibicao');
   });
 
   describe('a menor moeda guarda a relacao que tinha antes de mudar de lugar', () => {
@@ -170,6 +173,39 @@ describe('MoedasConfigComponent', () => {
     await montar();
 
     expect(screen.queryByRole('button', { name: 'Criar Bronze, Prata, Ouro e Joia' })).toBeNull();
+  });
+
+  describe('excluir ou tirar o valor diz o que muda nas outras', () => {
+    const frase = 'Sem Prata, 1 Ouro passa a valer 100 Bronze (hoje 10.000), também no saldo dos personagens.';
+
+    async function perguntar(id: number) {
+      const tela = await montar();
+      const confirmacao = tela.fixture.componentRef.injector.get(ConfirmationService);
+      const pergunta = vi.spyOn(confirmacao, 'confirm').mockReturnValue(confirmacao);
+      tela.tela.confirmDelete(id);
+      return pergunta.mock.calls[0][0].message;
+    }
+
+    it('excluir uma do meio', async () => {
+      expect(await perguntar(2)).toBe(`Tem certeza que deseja excluir esta moeda? Esta ação não pode ser desfeita. ${frase}`);
+    });
+
+    it.each([['a maior', 4], ['a menor, que não muda a proporção das outras', 1]])('excluir %s não diz nada', async (_caso, id) => {
+      expect(await perguntar(id)).toBe('Tem certeza que deseja excluir esta moeda? Esta ação não pode ser desfeita.');
+    });
+
+    it('desligar "Tem valor fixo" mostra a frase no diálogo', async () => {
+      const { tela, fixture } = await montar();
+      tela.openDialog(quatro[1]);
+      fixture.detectChanges();
+      expect(document.body.textContent).not.toContain('passa a valer');
+
+      tela.form.patchValue({ temValor: false });
+      fixture.componentRef.changeDetectorRef.markForCheck();
+      fixture.detectChanges();
+
+      expect(document.body.textContent).toContain(frase);
+    });
   });
 
   it('reordenar grava a ordem e relê os valores', async () => {
