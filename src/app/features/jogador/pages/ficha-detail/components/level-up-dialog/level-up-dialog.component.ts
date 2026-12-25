@@ -16,6 +16,7 @@ import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { Dialog, DialogModule } from 'primeng/dialog';
 import { MessageModule } from 'primeng/message';
+import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
 import { StepperModule } from 'primeng/stepper';
 
@@ -24,6 +25,7 @@ import { Ficha, FichaResumo } from '@core/models/ficha.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ToastService } from '@services/toast.service';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
   DistribuidorPontosComponent,
@@ -60,6 +62,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
     DistribuidorPontosComponent,
     EmptyStateComponent,
     MessageModule,
+    ProgressBarModule,
     SkeletonModule,
     StepperModule,
     StepVantagensComponent,
@@ -75,14 +78,6 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
       top: 0;
       z-index: 2;
       background: var(--p-dialog-background);
-    }
-
-    /* Os três passos cabem em 360 px com o rótulo embaixo do número */
-    @media (max-width: 767.98px) {
-      :host ::ng-deep .p-step-header {
-        flex-direction: column;
-        gap: 7px;
-      }
     }
   `,
   template: `
@@ -136,6 +131,18 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
         <p class="text-sm text-color-secondary mt-0 mb-3">{{ ganhos() }}</p>
 
         @if (!ajuste() || passos().length > 1) {
+          @if (celular()) {
+            <div class="flex align-items-center gap-3 mb-2">
+              <span class="font-semibold white-space-nowrap">Passo {{ indice() + 1 }} de {{ passos().length }}: {{ rotulo(passo()!) }}</span>
+              <p-progressbar
+                class="flex-1"
+                [value]="((indice() + 1) * 100) / passos().length"
+                [showValue]="false"
+                [style]="{ height: '6px' }"
+                aria-hidden="true"
+              />
+            </div>
+          } @else {
           <p-stepper [value]="indice() + 1" [linear]="true">
             <p-step-list>
               @for (p of passos(); track p; let i = $index) {
@@ -143,6 +150,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
               }
             </p-step-list>
           </p-stepper>
+          }
         }
 
         @switch (passo()) {
@@ -234,6 +242,7 @@ export class LevelUpDialogComponent implements OnInit {
     pontos: this.partes.ligada('APTIDOES', this.jogoId())
       ? '3 de atributo, 3 de aptidão, 2 de vantagem' : '3 de atributo, 2 de vantagem',
   }));
+  protected readonly celular = inject(TelaCelular).celular;
   private configApi = inject(ConfigApiService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);

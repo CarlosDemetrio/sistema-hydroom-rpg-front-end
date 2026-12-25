@@ -1,5 +1,5 @@
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
-import { Component, input, output } from '@angular/core';
+import { Component, input, output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Confirmation, ConfirmationService, MessageService } from 'primeng/api';
@@ -19,6 +19,7 @@ import {
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ToastService } from '@services/toast.service';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
@@ -50,6 +51,7 @@ interface Cenario {
   vidaBruta?: number;
   /** Papéis que o servidor devolve em /regras */
   papeis?: { atributoVidaId: number | null; atributoEssenciaId: number | null };
+  celular?: boolean;
 }
 
 async function montar(cenario: Cenario = {}) {
@@ -120,6 +122,7 @@ async function montar(cenario: Cenario = {}) {
       { provide: ConfigApiService, useValue: configApi },
       { provide: PartesJogoService, useValue: partes },
       { provide: ToastService, useValue: toast },
+      { provide: TelaCelular, useValue: { celular: signal(cenario.celular ?? false) } },
       { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn() } },
     ],
   });
@@ -396,5 +399,22 @@ describe('LevelUpDialogComponent', () => {
     expect(screen.queryByText('Pontos para distribuir', { exact: false })).toBeNull();
     expect(screen.queryByText('limite por atributo', { exact: false })).toBeNull();
     expect(screen.getByText('NPC não tem limite de pontos.')).toBeTruthy();
+  });
+});
+
+describe('Subir de nível: passos', () => {
+  it('no celular, "Passo 1 de 2" e barra no lugar do stepper', async () => {
+    const { clicar } = await montar({ celular: true, pontos: [3, 2, 0] });
+    expect(document.querySelector('p-stepper')).toBeNull();
+    expect(screen.getByText('Passo 1 de 2: Atributos (3)')).toBeTruthy();
+    expect(document.querySelector('p-progressbar')?.getAttribute('aria-hidden')).toBe('true');
+    await clicar('Salvar e avançar');
+    expect(screen.getByText('Passo 2 de 2: Aptidões (2)')).toBeTruthy();
+  });
+
+  it('no computador, o stepper como antes', async () => {
+    await montar({ pontos: [3, 2, 0] });
+    expect(document.querySelector('p-stepper')).toBeTruthy();
+    expect(screen.queryByText(/^Passo 1 de/)).toBeNull();
   });
 });
