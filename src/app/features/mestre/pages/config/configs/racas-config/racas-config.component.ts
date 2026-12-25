@@ -35,11 +35,13 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { comSinal, Pendencia, legendaDaSecao, nomes, resumir } from '../classes-config/resumo-config';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pontos-nivel/pontos-nivel.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 @Component({
   selector: 'app-racas-config',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     FormsModule,
     ReactiveFormsModule,
     ButtonModule,

@@ -20,6 +20,7 @@ import {
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { RaridadeItemConfig } from '@core/models/raridade-item-config.model';
 import { RaridadeItemConfigService } from '@core/services/business/config/raridade-item-config.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * RaridadesItemConfigComponent — CRUD de Raridades de Item.
@@ -34,6 +35,7 @@ import { RaridadeItemConfigService } from '@core/services/business/config/rarida
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     AjudaComponent,
     ReactiveFormsModule,
     FormsModule,

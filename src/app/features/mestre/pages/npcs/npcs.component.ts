@@ -51,6 +51,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Etapa que falhou depois de o NPC já existir: repetir o POST criaria outro */
 interface Pendencia {
@@ -80,6 +81,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     ReactiveFormsModule,
     ButtonModule,
     ConfirmDialogModule,

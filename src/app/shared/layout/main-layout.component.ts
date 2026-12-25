@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, NavigationSkipped, Router, RouterOutlet } from '@angular/router';
+import {
+  NavigationCancel, NavigationCancellationCode, NavigationEnd, NavigationSkipped, Router, RouterOutlet,
+} from '@angular/router';
 import { ButtonProps } from 'primeng/types/button';
 import { EMPTY, filter, fromEvent } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
@@ -8,6 +10,7 @@ import { HeaderComponent } from '@shared/layout/header.component';
 import { SidebarComponent } from '@shared/layout/sidebar.component';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { ConviteInstalarComponent } from '@shared/components/instalar/convite-instalar.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * Layout das telas autenticadas: cabeçalho, menu e conteúdo.
@@ -17,7 +20,7 @@ import { ConviteInstalarComponent } from '@shared/components/instalar/convite-in
   selector: 'app-main-layout',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, HeaderComponent, SidebarComponent, GAVETA, ConviteInstalarComponent],
+  imports: [VOLTAR_FECHA, RouterOutlet, HeaderComponent, SidebarComponent, GAVETA, ConviteInstalarComponent],
   template: `
     <div class="flex flex-column surface-ground" style="min-height: 100dvh">
       <app-header (menuToggle)="abrirMenu()"></app-header>
@@ -75,7 +78,11 @@ export class MainLayoutComponent {
 
     // NavigationSkipped: tocar no item da tela em que já se está também fecha.
     this.router.events.pipe(
-      filter(e => e instanceof NavigationEnd || e instanceof NavigationSkipped),
+      filter(e =>
+        e instanceof NavigationEnd || e instanceof NavigationSkipped ||
+        // A tela pediu para ficar ("Continuar aqui"): o menu não continua por cima dela
+        (e instanceof NavigationCancel && e.code === NavigationCancellationCode.GuardRejected),
+      ),
       takeUntilDestroyed(),
     ).subscribe(() => {
       this.menuAberto.set(false);

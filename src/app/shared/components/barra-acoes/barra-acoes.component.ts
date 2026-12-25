@@ -15,6 +15,7 @@ import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 
 import { GAVETA } from '../../gaveta/gaveta';
 import { BarraAcoesAlturaService } from './barra-acoes-altura.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 export interface AcaoBarra {
   id: string;
@@ -66,7 +67,7 @@ function abreTeclado(alvo: EventTarget | null): boolean {
   selector: 'app-barra-acoes',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonDirective, ButtonIcon, ButtonLabel, GAVETA],
+  imports: [VOLTAR_FECHA, ButtonDirective, ButtonIcon, ButtonLabel, GAVETA],
   styles: `
     .barra {
       position: fixed;

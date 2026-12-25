@@ -20,6 +20,7 @@ import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * Catálogo de habilidades do jogo (tela do Mestre).
@@ -32,6 +33,7 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     ReactiveFormsModule,
     ConfirmDialogModule,
     DialogModule,

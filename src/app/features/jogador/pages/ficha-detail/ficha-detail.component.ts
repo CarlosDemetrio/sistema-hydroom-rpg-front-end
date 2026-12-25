@@ -55,6 +55,7 @@ import { FichaVantagensTabComponent } from './components/ficha-vantagens-tab/fic
 import { NpcVisibilidadeComponent } from './components/npc-visibilidade/npc-visibilidade.component';
 import { ProspeccaoComponent } from './components/prospeccao/prospeccao.component';
 import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-dialog.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 type Aba = 'sessao' | 'ficha' | 'vantagens' | 'mochila' | 'diario';
 
@@ -78,6 +79,7 @@ const SECOES_DO_DIARIO = [
   providers: [ConfirmationService],
   host: { '(document:keydown.escape)': 'aoApertarEscape()' },
   imports: [
+    VOLTAR_FECHA,
     FormsModule,
     ButtonModule,
     ConfirmDialogModule,

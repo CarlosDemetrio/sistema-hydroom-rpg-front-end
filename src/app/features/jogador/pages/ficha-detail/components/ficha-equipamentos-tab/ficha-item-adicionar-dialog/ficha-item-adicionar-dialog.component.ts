@@ -31,6 +31,7 @@ import {
 } from '@core/models/ficha-item.model';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * Diálogo de adicionar item à mochila (semi-smart): carrega o catálogo e emite o pedido;
@@ -44,6 +45,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     DecimalPipe,
     FormsModule,
     RouterLink,

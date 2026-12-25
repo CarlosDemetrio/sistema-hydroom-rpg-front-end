@@ -36,6 +36,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 interface SelectOption<T> {
   label: string;
@@ -56,6 +57,7 @@ interface SelectOption<T> {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     AjudaComponent,
     ReactiveFormsModule,
     FormsModule,

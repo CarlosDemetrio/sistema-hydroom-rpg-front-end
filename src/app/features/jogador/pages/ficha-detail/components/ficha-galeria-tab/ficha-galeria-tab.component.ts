@@ -26,6 +26,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { ImagemCardComponent } from '../imagem-card/imagem-card.component';
 import { urlAmpliada } from '../imagem-card/imagem-url';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 const LIMITE = 20;
 const TAMANHO_MAXIMO = 10 * 1024 * 1024;
@@ -37,6 +38,7 @@ const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     FormsModule,
     ButtonModule,
     ConfirmDialogModule,

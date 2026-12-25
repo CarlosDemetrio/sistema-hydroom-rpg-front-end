@@ -32,6 +32,7 @@ import {
 } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 type Passo = 'atributos' | 'aptidoes' | 'vantagens';
 
@@ -49,6 +50,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
   imports: [
+    VOLTAR_FECHA,
     AjudaComponent,
     ButtonModule,
     ConfirmDialogModule,

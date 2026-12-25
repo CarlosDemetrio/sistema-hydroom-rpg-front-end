@@ -21,6 +21,7 @@ import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
 } from '@shared/components/config-dialogo/formulario-config';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
@@ -28,6 +29,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
   selector: 'app-niveis-config',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     AjudaComponent,
     ReactiveFormsModule,
     CheckboxModule,
