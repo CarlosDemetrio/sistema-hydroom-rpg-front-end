@@ -29,6 +29,8 @@ import { BaseConfigComponent } from '@shared/components/base-config/base-config.
 import { ConfigLoadState } from '@shared/components/base-config/config-load-state.service';
 import { TABELA_EM_CARTOES } from '@shared/styles/tabela-em-cartoes.styles';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { Agrupamento, ehGrupo } from '@shared/tags/agrupar';
+import { CabecalhoGrupoComponent } from '@shared/tags/cabecalho-grupo.component';
 import { CampoTagsComponent } from '@shared/tags/campo-tags.component';
 import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
 import { achaPorTag, tagsUsadas, temTodas, textoDasTags } from '@shared/tags/tags';
@@ -108,6 +110,7 @@ interface SelectOption {
     CampoImagemComponent,
     CampoTagsComponent,
     FiltroTagsComponent,
+    CabecalhoGrupoComponent,
   ],
   providers: [ConfirmationService],
   styles: [
@@ -202,8 +205,9 @@ interface SelectOption {
             (input)="aplicarFiltros()"
             class="w-full md:w-14rem"
           />
-          <app-filtro-tags class="w-full md:w-14rem" [opcoes]="tagsDoJogo()" [selecionadas]="filtroTags"
-            (mudou)="mudarFiltroTags($event)" />
+          <app-filtro-tags class="w-full md:w-30rem" [opcoes]="tagsDoJogo()" [selecionadas]="filtroTags"
+            (mudou)="mudarFiltroTags($event)" [agrupado]="agrupado()" [total]="itensFiltrados().length"
+            (agrupar)="agrupamento.ligar($event)" />
           @if (filtroAtivo()) {
             @if (!tela.celular()) {
               <p-button
@@ -247,9 +251,9 @@ interface SelectOption {
       <!-- Tabela -->
       @if (!carga.erro()) {
         <p-table
-          [value]="itensFiltrados()"
+          [value]="linhas()"
           [loading]="loadingTable() || carga.carregando()"
-          [paginator]="itensFiltrados().length > 10"
+          [paginator]="!agrupado() && itensFiltrados().length > 10"
           [rows]="10"
           [rowsPerPageOptions]="[10, 25, 50]"
           styleClass="p-datatable-sm"
@@ -268,6 +272,13 @@ interface SelectOption {
             </tr>
           </ng-template>
           <ng-template #body let-item>
+            @if (ehGrupo(item)) {
+              <tr>
+                <td colspan="7">
+                  <app-cabecalho-grupo [grupo]="item" (alternar)="agrupamento.alternar($event)" />
+                </td>
+              </tr>
+            } @else {
             <tr>
               <td data-label="Raridade">
                 <div class="flex align-items-center gap-2">
@@ -324,6 +335,7 @@ interface SelectOption {
                 </div>
               </td>
             </tr>
+            }
           </ng-template>
           <ng-template #emptymessage>
             <tr>
@@ -1018,6 +1030,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected filtroBusca = '';
   protected filtroTags: string[] = [];
   protected readonly textoDasTags = textoDasTags;
+  protected readonly ehGrupo = ehGrupo;
+  readonly agrupamento = new Agrupamento('itens');
   protected readonly tagsDoJogo = computed(() => tagsUsadas(this.items()));
   protected readonly filtrosAplicados = signal<{
     raridadeId: number | null;
@@ -1136,6 +1150,11 @@ export class ItensConfigComponent extends BaseConfigComponent<
       return true;
     });
   });
+
+  protected readonly agrupado = computed(() => this.agrupamento.ligado() && this.tagsDoJogo().length > 0);
+  protected readonly linhas = computed(() =>
+    this.agrupado() ? this.agrupamento.linhas(this.itensFiltrados()) : this.itensFiltrados(),
+  );
 
   protected readonly podeAdicionarEfeito = computed(() => {
     const tipo = this.novoEfeitoTipo();

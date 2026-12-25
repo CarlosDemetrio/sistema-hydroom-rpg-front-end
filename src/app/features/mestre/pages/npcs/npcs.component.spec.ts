@@ -1253,3 +1253,56 @@ describe('NpcsComponent: tags', () => {
     expect(document.body.textContent).toContain('Use no máximo 20 tags.');
   });
 });
+
+describe('NpcsComponent: agrupar por tag', () => {
+  const chefe = { ...npcMock, tags: ['Porto', 'Cidade X'] };
+  const dragao = { ...npcMock2, tags: [] as string[] };
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const montar = async (npcs: Ficha[] = [chefe, dragao]) => {
+    const r = await renderNpcsComponent({ npcs });
+    const comp = r.fixture.componentInstance as any;
+    const atualizar = async () => {
+      r.fixture.detectChanges();
+      await r.fixture.whenStable();
+      r.fixture.detectChanges();
+    };
+    const el = r.fixture.nativeElement as HTMLElement;
+    const grupos = () => [...el.querySelectorAll('app-cabecalho-grupo')].map((g) => g.textContent!.replace(/\s+/g, ' ').trim());
+    return { ...r, comp, atualizar, el, grupos };
+  };
+
+  afterEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
+
+  it('ligar mostra os grupos com quantidade e o total sem repetir; desligar volta', async () => {
+    const t = await montar();
+    expect(t.grupos()).toEqual([]);
+    t.comp.agrupamento.ligar(true);
+    await t.atualizar();
+    expect(t.grupos()).toEqual(['Cidade X (1)', 'Porto (1)', 'Sem tag (1)']);
+    expect(t.el.textContent).toContain('2 no total');
+    t.comp.agrupamento.ligar(false);
+    await t.atualizar();
+    expect(t.grupos()).toEqual([]);
+  });
+
+  it('com busca agrupa só o que sobrou, e a tabela fica sem paginação', async () => {
+    const muitos = Array.from({ length: 12 }, (_, i) => ({ ...chefe, id: i + 10, nome: `Guarda ${i}` }));
+    const t = await montar([...muitos, dragao]);
+    t.comp.agrupamento.ligar(true);
+    await t.atualizar();
+    expect(t.el.querySelector('p-paginator')).toBeNull();
+    t.comp.busca.set('dragão');
+    await t.atualizar();
+    expect(t.grupos()).toEqual(['Sem tag (1)']);
+  });
+
+  it('sem nenhuma tag (como para o Jogador) não há botão nem grupo, mesmo lembrado', async () => {
+    localStorage.setItem('agrupar-por-tag:npcs', '1');
+    const t = await montar([{ ...chefe, tags: null as unknown as string[] }]);
+    expect(t.el.querySelector('p-togglebutton')).toBeNull();
+    expect(t.grupos()).toEqual([]);
+  });
+});

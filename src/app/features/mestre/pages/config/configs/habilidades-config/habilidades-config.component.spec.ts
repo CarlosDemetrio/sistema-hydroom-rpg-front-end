@@ -674,3 +674,21 @@ describe('HabilidadesConfigComponent: tags', () => {
     expect(com.comp.linhas()[0].tagsTexto).toBe('Fogo · Área');
   });
 });
+
+describe('HabilidadesConfigComponent: agrupar por tag', () => {
+  afterEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
+
+  it('passa à tabela os grupos só quando ligado e com tag no jogo', async () => {
+    const r = await renderHabilidades([{ ...golpeBrutalMock, tags: ['Fogo'] }, chamaSagradaMock]);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = r.fixture.componentInstance as any;
+    expect(comp.grupos()).toBeNull();
+    comp.agrupamento.ligar(true);
+    expect(comp.grupos().map((l: { grupoTag?: string; nome?: string }) => l.grupoTag ?? l.nome)).toEqual([
+      'Fogo', 'Golpe Brutal', 'Sem tag', 'Chama Sagrada',
+    ]);
+  });
+});

@@ -22,6 +22,7 @@ import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { Agrupamento } from '@shared/tags/agrupar';
 import { CampoTagsComponent } from '@shared/tags/campo-tags.component';
 import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
 import { achaPorTag, tagsUsadas, temTodas, textoDasTags } from '@shared/tags/tags';
@@ -79,6 +80,8 @@ const COM_CUSTO_COM_TAGS = [...COM_CUSTO, COLUNA_TAGS];
         [columns]="columns"
         [canReorder]="false"
         [filtrado]="tagsEscolhidas().length > 0"
+        [grupos]="grupos()"
+        (alternarGrupo)="agrupamento.alternar($event)"
         [rowsPerPage]="10"
         (onCreate)="openDrawer()"
         (onEdit)="openDrawer($event)"
@@ -86,7 +89,8 @@ const COM_CUSTO_COM_TAGS = [...COM_CUSTO, COLUNA_TAGS];
         (onSearch)="searchQuery.set($event)"
       >
         <app-filtro-tags filtros [opcoes]="tagsDoJogo()" [selecionadas]="tagsEscolhidas()"
-          (mudou)="tagsEscolhidas.set($event)" />
+          (mudou)="tagsEscolhidas.set($event)" [agrupado]="agrupado()" [total]="linhas().length"
+          (agrupar)="agrupamento.ligar($event)" />
       </app-base-config-table>
 
     <p-dialog
@@ -215,6 +219,11 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
       tagsTexto: textoDasTags(h.tags) || null,
     })),
   );
+
+  readonly agrupamento = new Agrupamento('habilidades');
+  protected readonly agrupado = computed(() => this.agrupamento.ligado() && this.tagsDoJogo().length > 0);
+  /** Nulo desagrupado: a tabela segue com a lista e a paginação de sempre */
+  protected readonly grupos = computed(() => (this.agrupado() ? this.agrupamento.linhas(this.linhas()) : null));
 
   protected getEntityName(): string { return 'Habilidade'; }
   protected getEntityNamePlural(): string { return 'Habilidades'; }

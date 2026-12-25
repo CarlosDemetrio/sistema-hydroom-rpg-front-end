@@ -524,3 +524,33 @@ describe('ItensConfigComponent — tags', () => {
     expect(document.querySelector('app-filtro-tags p-multiselect')).not.toBeNull();
   });
 });
+
+describe('ItensConfigComponent — agrupar por tag', () => {
+  const resumo = { ...item, raridadeNome: 'Comum', raridadeCor: '#999999', categoria: 'ARMA' };
+
+  beforeAll(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterAll(() => vi.unstubAllGlobals());
+  afterEach(() => localStorage.clear());
+
+  it('o botão liga os grupos na tabela, e fechar um grupo esconde os itens dele', async () => {
+    const { comp, atualizar } = await abrir(vi.fn().mockReturnValue(of([{ ...resumo, tags: ['Arma'] }])));
+    document.querySelector<HTMLElement>('app-filtro-tags p-togglebutton')!.click();
+    await atualizar();
+    const grupo = document.querySelector<HTMLButtonElement>('app-cabecalho-grupo button')!;
+    expect(grupo.textContent).toContain('Arma');
+    expect(grupo.getAttribute('aria-expanded')).toBe('true');
+    grupo.click();
+    await atualizar();
+    expect(document.querySelector('[aria-label="Editar Espada"]')).toBeNull();
+    expect(comp.agrupamento.ligado()).toBe(true);
+  });
+});

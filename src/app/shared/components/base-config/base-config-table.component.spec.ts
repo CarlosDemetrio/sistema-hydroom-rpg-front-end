@@ -28,10 +28,12 @@ import { AcaoBarra, BarraAcoesComponent } from '../barra-acoes/barra-acoes.compo
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { EmptyStateComponent } from '../empty-state.component';
+import { registrarTags } from '@shared/tags/tags.testing';
 import { registrarInputs, registrarOutputs } from '../distribuidor-pontos/signal-inputs.testing';
 
 registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
 registrarOutputs(EmptyStateComponent, ['action']);
+registrarTags();
 
 /** Abre o "Ações" da linha e devolve o item do menu (o menu vai para o body) */
 async function acao(fixture: { detectChanges(): void; whenStable(): Promise<unknown>; nativeElement: HTMLElement }, item: string, rotulo: string) {
@@ -994,5 +996,26 @@ describe('BaseConfigTableComponent — rótulo no celular', () => {
       e.textContent!.replace(/\s+/g, ' ').trim(),
     );
     expect(itens).toEqual(['CAB', 'Parte vital', 'Vida 25%', 'Bônus derivado 1 a 3']);
+  });
+});
+
+describe('BaseConfigTableComponent: agrupado', () => {
+  it('desenha o cabeçalho no meio da lista, sem paginação, e avisa quem fecha', async () => {
+    const muitos = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, ordemExibicao: i, nome: `Item ${i}`, abreviacao: 'X' }));
+    const t = await renderTabela({ items: muitos });
+    const alternar = vi.fn();
+    t.fixture.componentInstance.alternarGrupo.subscribe(alternar);
+    setSignalInput(t.fixture.componentInstance, 'grupos', [
+      { grupoTag: 'Fogo', chave: 'fogo', quantidade: 30, aberto: true },
+      ...muitos,
+    ]);
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+
+    const el = t.fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('p-paginator')).toBeNull();
+    expect(el.textContent).toContain('Item 29');
+    el.querySelector<HTMLButtonElement>('app-cabecalho-grupo button')!.click();
+    expect(alternar).toHaveBeenCalledWith('fogo');
   });
 });

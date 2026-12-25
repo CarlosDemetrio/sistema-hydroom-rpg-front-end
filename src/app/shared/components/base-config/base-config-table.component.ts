@@ -1,3 +1,5 @@
+import { ehGrupo } from '@shared/tags/agrupar';
+import { CabecalhoGrupoComponent } from '@shared/tags/cabecalho-grupo.component';
 import {
   Component,
   input,
@@ -104,6 +106,7 @@ export interface ConfigTableColumn {
   selector: 'app-base-config-table',
   standalone: true,
   imports: [
+    CabecalhoGrupoComponent,
     VOLTAR_FECHA,
     AjudaComponent,
     BarraAcoesComponent,
@@ -216,9 +219,9 @@ export interface ConfigTableColumn {
 
       @if (!carregando() && !estadoCarga.erroItens()) {
         <p-table
-          [value]="linhas()"
+          [value]="grupos() ?? linhas()"
           [rowHover]="true"
-          [paginator]="linhas().length > menorPagina()"
+          [paginator]="!grupos() && linhas().length > menorPagina()"
           [rows]="linhasPorPagina()"
           [first]="primeiraLinha()"
           (onPage)="mudarPagina($event)"
@@ -241,7 +244,13 @@ export interface ConfigTableColumn {
           </ng-template>
 
           <ng-template #body let-item let-index="rowIndex">
-            @if (tela.celular()) {
+            @if (ehGrupo(item)) {
+              <tr>
+                <td [attr.colspan]="emptyColspan()">
+                  <app-cabecalho-grupo [grupo]="item" (alternar)="alternarGrupo.emit($event)" />
+                </td>
+              </tr>
+            } @else if (tela.celular()) {
               <tr [class.linha-nova]="item.id === idNovo()" [class.p-datatable-row-selected]="item.id === idNovo()">
                 <td>
                   <div class="flex align-items-center gap-3" style="min-height: 48px">
@@ -398,6 +407,10 @@ export class BaseConfigTableComponent {
   /** A tela filtrou a lista por conta própria: vazio não é "nada cadastrado" */
   filtrado: InputSignal<boolean> = input<boolean>(false);
 
+  /** Lista agrupada, com os cabeçalhos no meio: substitui os itens na tabela, sem paginação */
+  grupos: InputSignal<any[] | null> = input<any[] | null>(null);
+  alternarGrupo: OutputEmitterRef<string> = output<string>();
+
   /** Habilita drag-and-drop para reordenação de linhas */
   canReorder: InputSignal<boolean> = input<boolean>(false);
 
@@ -531,6 +544,7 @@ export class BaseConfigTableComponent {
   );
 
   protected skeletonRows = computed(() => [0, 1, 2]);
+  protected readonly ehGrupo = ehGrupo;
 
   /** A ordem é a posição na lista, não um texto */
   /** Minúsculas, menos as siglas: "Dificuldades de NPC" não vira "npc" */
