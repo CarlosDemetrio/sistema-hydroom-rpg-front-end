@@ -37,7 +37,7 @@ class Inicio {}
     </p-dialog>
     <p-confirmDialog />
     <button id="abre-menu" (click)="menu.toggle($event)">menu</button>
-    <p-menu #menu [popup]="true" [model]="[{ label: 'Item' }]" />
+    <p-menu #menu [popup]="true" [model]="itens" />
     <button id="abre-popover" (click)="ajuda.toggle($event)">?</button>
     <p-popover #ajuda>ajuda</p-popover>
     <p-select [options]="['a', 'b']" />
@@ -56,6 +56,9 @@ class Tela {
   gaveta = signal(false);
   editor = signal(false);
   comLista = signal(false);
+  /** Entradas de sobreposição no histórico na hora em que o comando rodou */
+  comandos: number[] = [];
+  itens = [{ label: 'Item', command: () => this.comandos.push(window.history.state?.sobreposto ?? 0) }];
   pedidos = 0;
   recusas = 0;
 
@@ -127,7 +130,7 @@ async function montar() {
   const de = <T>(tipo: new (...args: never[]) => T, css?: string) =>
     raiz.debugElement.query((e) => e.componentInstance instanceof tipo && (!css || e.nativeElement.classList.contains(css)))
       .componentInstance as T;
-  return { tela, router, voltar, abrir, assentar, pergunta, tocar, de };
+  return { tela, router, voltar, abrir, assentar, pergunta, tocar, de, raiz };
 }
 
 describe('Voltar do celular', () => {
@@ -299,5 +302,45 @@ describe('Voltar do celular', () => {
     expect(tela.editor()).toBe(true);
     expect(router.url).toBe('/tela');
     criar.mockRestore();
+  });
+
+  it.each([
+    ['menu de ações', '#abre-menu'],
+    ['ajuda', '#abre-popover'],
+  ])('%s fechado pelo voltar devolve o foco ao botão', async (_nome, gatilho) => {
+    const { voltar, tocar } = await montar();
+    const botao = () => document.querySelector<HTMLElement>(gatilho)!;
+    await tocar(gatilho);
+    (document.activeElement as HTMLElement).blur();
+
+    await voltar();
+    expect(document.activeElement).toBe(botao());
+  });
+
+  it('o comando do menu só roda depois de devolvida a entrada dele', async () => {
+    const { tela, voltar, router, tocar } = await montar();
+    await tocar('#abre-menu');
+    await tocar('.p-menu-item-link');
+
+    expect(tela.comandos).toEqual([0]);
+    await voltar();
+    expect(router.url).toBe('/inicio');
+  });
+
+  it('depois de trocar de tela, o voltar antigo não pede para avançar', async () => {
+    const { router, voltar, assentar, tocar, raiz } = await montar();
+    const avancar = vi.spyOn(window.history, 'forward');
+    await tocar('#abre-menu');
+    await voltar();
+
+    await router.navigateByUrl('/inicio');
+    await router.navigateByUrl('/tela');
+    await assentar();
+    const nova = raiz.debugElement.query((e) => e.componentInstance instanceof Tela).componentInstance as Tela;
+    nova.um.set(true);
+    await assentar();
+
+    expect(avancar).not.toHaveBeenCalled();
+    avancar.mockRestore();
   });
 });

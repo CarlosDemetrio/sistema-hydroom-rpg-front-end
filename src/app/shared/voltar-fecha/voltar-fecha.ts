@@ -1,4 +1,5 @@
 import { Directive, DoCheck, ElementRef, OnDestroy, inject } from '@angular/core';
+import { MenuItem } from 'primeng/api';
 import { AutoComplete } from 'primeng/autocomplete';
 import { ColorPicker } from 'primeng/colorpicker';
 import { ConfirmDialog } from 'primeng/confirmdialog';
@@ -13,7 +14,7 @@ import { Sobreposicao, VoltarFechaService } from './voltar-fecha.service';
 /** Liga o "voltar" do celular a uma sobreposição do PrimeNG. */
 @Directive()
 abstract class VoltarFecha implements DoCheck, OnDestroy, Sobreposicao {
-  private readonly voltar = inject(VoltarFechaService);
+  protected readonly voltar = inject(VoltarFechaService);
   private registrada = false;
 
   abstract aberta(): boolean;
@@ -104,16 +105,49 @@ abstract class VoltarFechaLista extends VoltarFecha {
   }
 }
 
+/** Como o Esc do PrimeNG: o foco volta a quem abriu, em vez de cair no `body`. */
+function fecharDevolvendoFoco(alvo: { hide(): void }): void {
+  const dono = (alvo as { target?: HTMLElement | null }).target;
+  alvo.hide();
+  dono?.focus({ preventScroll: true });
+}
+
 // eslint-disable-next-line @angular-eslint/directive-selector
 @Directive({ selector: 'p-menu' })
 export class VoltarFechaMenu extends VoltarFechaLista {
   protected readonly alvo = inject(Menu, { self: true });
+
+  constructor() {
+    super();
+    const menu = this.alvo;
+    const clicar = menu.itemClick.bind(menu);
+    // O PrimeNG roda o comando antes de fechar: aqui o menu fecha, devolve a entrada e só então age
+    menu.itemClick = (evento: Parameters<Menu['itemClick']>[0], id: string) => {
+      const { originalEvent, item } = evento as unknown as { originalEvent: Event; item: MenuItem };
+      if (!menu.popup || !item.command || item.disabled || item.url || item.routerLink) {
+        clicar(evento, id);
+        return;
+      }
+      originalEvent.preventDefault();
+      menu.hide();
+      this.voltar.fechou(this);
+      this.voltar.depois(() => item.command?.({ originalEvent, item }));
+    };
+  }
+
+  override fechar(): void {
+    fecharDevolvendoFoco(this.alvo);
+  }
 }
 
 // eslint-disable-next-line @angular-eslint/directive-selector
 @Directive({ selector: 'p-popover' })
 export class VoltarFechaBalao extends VoltarFechaLista {
   protected readonly alvo = inject(Popover, { self: true });
+
+  override fechar(): void {
+    fecharDevolvendoFoco(this.alvo);
+  }
 }
 
 // eslint-disable-next-line @angular-eslint/directive-selector

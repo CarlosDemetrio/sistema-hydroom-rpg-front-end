@@ -32,6 +32,10 @@ export class VoltarFechaService {
   private semGesto = false;
   /** Quantas entradas havia antes do "voltar" que fechou a de cima. */
   private repor = 0;
+  /** Há entrada criada aqui e ainda não devolvida. */
+  private criou = false;
+  /** Comandos de menu à espera de a entrada dele ser devolvida. */
+  private readonly aFazer: (() => void)[] = [];
 
   constructor() {
     const aoVoltar = () => this.aoNavegarNoHistorico();
@@ -39,9 +43,15 @@ export class VoltarFechaService {
     window.addEventListener('popstate', aoVoltar);
     window.addEventListener('pointerdown', aoTocar, true);
     window.addEventListener('keydown', aoTocar, true);
+    // Leitor de tela pode só "clicar"; o clique do próprio código não conta
+    const aoClicar = (e: Event) => e.isTrusted && aoTocar();
+    window.addEventListener('click', aoClicar, true);
     const eventos = this.router.events?.subscribe((e) => {
-      if (e instanceof NavigationStart) this.fecharListas(e.url);
-      else if (
+      if (e instanceof NavigationStart) {
+        // Outra tela: a entrada que o último "voltar" consumiu ficou para trás
+        if (e.navigationTrigger !== 'popstate') this.repor = 0;
+        this.fecharListas(e.url);
+      } else if (
         e instanceof NavigationEnd || e instanceof NavigationCancel ||
         e instanceof NavigationError || e instanceof NavigationSkipped
       ) this.agendar();
@@ -50,6 +60,7 @@ export class VoltarFechaService {
       window.removeEventListener('popstate', aoVoltar);
       window.removeEventListener('pointerdown', aoTocar, true);
       window.removeEventListener('keydown', aoTocar, true);
+      window.removeEventListener('click', aoClicar, true);
       eventos?.unsubscribe();
       clearTimeout(this.agendado);
     });
@@ -68,6 +79,24 @@ export class VoltarFechaService {
     if (i < 0) return;
     this.pilha.splice(i, 1);
     this.agendar();
+  }
+
+  /**
+   * Roda com o histórico já acertado. Comando que navega ou grava no histórico com a entrada do
+   * menu ainda ali escreve por cima dela, e o que vem depois se perde.
+   */
+  depois(fazer: () => void): void {
+    // Sem entrada no histórico não há o que esperar
+    if (!(this.criou && profundidade()) && !this.devolvendo) {
+      fazer();
+      return;
+    }
+    this.aFazer.push(fazer);
+    this.agendar();
+  }
+
+  private fazerPendentes(): void {
+    this.aFazer.splice(0).forEach((fazer) => fazer());
   }
 
   private fecharListas(destino: string): void {
@@ -96,12 +125,16 @@ export class VoltarFechaService {
         this.repor = 0;
         this.devolvendo = true;
         window.history.forward();
+        return;
       }
+      this.fazerPendentes();
       return;
     }
     for (let n = marcadas + 1; n <= this.pilha.length; n++) {
       window.history.pushState({ ...window.history.state, [MARCA]: n }, '');
+      this.criou = true;
     }
+    this.fazerPendentes();
   }
 
   private aoNavegarNoHistorico(): void {
