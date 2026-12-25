@@ -18,7 +18,7 @@ const LISTAS = [
   'listAtributos', 'listTiposAptidao', 'listAptidoes', 'listBonus', 'listMembrosCorpo', 'listGeneros',
   'listIndoles', 'listPresencas', 'listClasses', 'listRacas', 'listNiveis', 'listPontosVantagem',
   'listCategoriasVantagem', 'listVantagens', 'listDadosProspeccao', 'listHabilidades',
-  'listRaridadesItem', 'listTiposItem',
+  'listRaridadesItem', 'listTiposItem', 'listMoedas',
 ] as const;
 
 const itens = (n: number) => of(Array.from({ length: n }, (_, id) => ({ id })));
@@ -44,7 +44,7 @@ describe('ConfigSidebarComponent', () => {
 
   const link = (nome: string) => screen.getByRole('link', { name: new RegExp(`^${nome}`) });
 
-  it('separa as 20 telas em cinco grupos, na ordem de preenchimento', async () => {
+  it('separa as 21 telas em cinco grupos, na ordem de preenchimento', async () => {
     await abrir();
 
     const grupos = screen.getAllByRole('group').map(g => [
@@ -56,7 +56,7 @@ describe('ConfigSidebarComponent', () => {
       ['Personagem', ['generos', 'indoles', 'presencas', 'classes', 'racas']],
       ['Progressão', ['niveis', 'pontos-vantagem', 'categorias-vantagem', 'vantagens']],
       ['Sessão', ['prospeccao', 'habilidades']],
-      ['Equipamentos', ['raridades-item', 'tipos-item', 'itens']],
+      ['Equipamentos', ['moedas', 'raridades-item', 'tipos-item', 'itens']],
     ]);
   });
 

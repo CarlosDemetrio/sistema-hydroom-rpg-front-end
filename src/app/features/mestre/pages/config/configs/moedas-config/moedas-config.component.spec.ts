@@ -1,0 +1,154 @@
+/** Template de verdade, sem a tabela base (os inputs dela não ligam no JIT). */
+import { TestBed } from '@angular/core/testing';
+import { render, screen } from '@testing-library/angular';
+import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { vi } from 'vitest';
+
+import { MoedasConfigComponent } from './moedas-config.component';
+import { MoedaConfigService } from '@core/services/business/config/moeda-config.service';
+import { ConfigApiService } from '@core/services/api/config-api.service';
+import { ToastService } from '@services/toast.service';
+import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
+import { MoedaConfig } from '@core/models/moeda-config.model';
+
+const moeda = (id: number, nome: string, relacao: number | null, valorBase: number | null): MoedaConfig => ({
+  id, jogoId: 10, nome, cor: '#c0c0c0', ordemExibicao: id, relacao, valorBase,
+  precoCatalogo: id === 2, dataCriacao: '', dataUltimaAtualizacao: '',
+});
+
+const quatro = [
+  moeda(1, 'Bronze', 1, 1),
+  moeda(2, 'Prata', 100, 100),
+  moeda(3, 'Ouro', 100, 10000),
+  moeda(4, 'Joia', 1000, 10000000),
+];
+
+async function montar(lista: MoedaConfig[] = quatro) {
+  const service = {
+    loadItems: vi.fn().mockReturnValue(of(lista)),
+    currentGameId: () => 10,
+    hasCurrentGame: () => true,
+    currentGame: () => ({ id: 10, nome: 'Campanha' }),
+    createItem: vi.fn().mockReturnValue(of({})),
+    updateItem: vi.fn().mockReturnValue(of({})),
+    deleteItem: vi.fn().mockReturnValue(of(void 0)),
+  };
+  const api = {
+    criarMoedasPadrao: vi.fn().mockReturnValue(of(quatro)),
+    reordenarMoedas: vi.fn().mockReturnValue(of(void 0)),
+  };
+  const r = await render(MoedasConfigComponent, {
+    configureTestBed: (tb) => {
+      tb.overrideComponent(MoedasConfigComponent, {
+        remove: { imports: [BaseConfigTableComponent] },
+        add: { schemas: [NO_ERRORS_SCHEMA] },
+      });
+    },
+    providers: [
+      provideRouter([]),
+      { provide: MoedaConfigService, useValue: service },
+      { provide: ConfigApiService, useValue: api },
+      { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } },
+    ],
+  });
+  const tela = r.fixture.componentInstance as any;
+  return { ...r, tela, service, api };
+}
+
+describe('MoedasConfigComponent', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('a lista diz quanto cada moeda vale na de baixo e o total na menor', async () => {
+    const { tela } = await montar();
+
+    expect(tela.linhas().map((l: any) => [l.resumo, l.totalTexto])).toEqual([
+      ['É a menor moeda', ''],
+      ['1 Prata = 100 Bronze', ''],
+      ['1 Ouro = 100 Prata', '10.000 Bronze'],
+      ['1 Joia = 1.000 Ouro', '10.000.000 Bronze'],
+    ]);
+  });
+
+  it('moeda sem valor fixo não entra na conta das outras', async () => {
+    const { tela } = await montar([quatro[0], moeda(2, 'Ficha', null, null), moeda(3, 'Ouro', 50, 50)]);
+
+    expect(tela.linhas().map((l: any) => l.resumo)).toEqual([
+      'É a menor moeda', 'Sem valor fixo', '1 Ouro = 50 Bronze',
+    ]);
+  });
+
+  it('moeda nova manda relacao, na ordem seguinte', async () => {
+    const { tela, service } = await montar();
+    tela.openDialog();
+    tela.form.patchValue({ nome: 'Platina', relacao: 10 });
+    tela.save();
+
+    expect(service.createItem).toHaveBeenCalledWith(
+      expect.objectContaining({ nome: 'Platina', relacao: 10, ordemExibicao: 5, precoCatalogo: false }),
+    );
+  });
+
+  it('sem valor fixo a relacao vai nula, também na edição', async () => {
+    const { tela, service } = await montar();
+    tela.openDialog(quatro[1]);
+    tela.form.patchValue({ temValor: false });
+    tela.save();
+
+    const [id, dto] = service.updateItem.mock.calls[0];
+    expect(id).toBe(2);
+    expect(dto).toHaveProperty('relacao', null);
+    expect(dto).not.toHaveProperty('temValor');
+  });
+
+  it('editar o nome mantém a relacao', async () => {
+    const { tela, service } = await montar();
+    tela.openDialog(quatro[3]);
+    tela.form.patchValue({ nome: 'Gema' });
+    tela.save();
+
+    expect(service.updateItem.mock.calls[0][1]).toEqual(expect.objectContaining({ relacao: 1000, ordemExibicao: 4 }));
+  });
+
+  it('a primeira moeda com valor vale 1, sem perguntar', async () => {
+    const { tela, service } = await montar([]);
+    tela.openDialog();
+    expect(tela.abaixo()).toBeNull();
+    tela.form.patchValue({ nome: 'Cobre' });
+    tela.save();
+
+    expect(service.createItem).toHaveBeenCalledWith(expect.objectContaining({ relacao: 1 }));
+  });
+
+  it('com moeda abaixo, o valor é obrigatório', async () => {
+    const { tela, service } = await montar();
+    tela.openDialog();
+    tela.form.patchValue({ nome: 'Platina' });
+    tela.save();
+
+    expect(service.createItem).not.toHaveBeenCalled();
+  });
+
+  it('o padrão só aparece com a lista vazia', async () => {
+    const { api } = await montar([]);
+    screen.getByRole('button', { name: 'Criar Bronze, Prata, Ouro e Joia' }).click();
+
+    expect(screen.getByRole('button', { name: 'Nova moeda' })).toBeTruthy();
+    expect(api.criarMoedasPadrao).toHaveBeenCalledWith(10);
+  });
+
+  it('com moedas o padrão não aparece', async () => {
+    await montar();
+
+    expect(screen.queryByRole('button', { name: 'Criar Bronze, Prata, Ouro e Joia' })).toBeNull();
+  });
+
+  it('reordenar grava a ordem e relê os valores', async () => {
+    const { tela, api, service } = await montar();
+    tela.reordenar([{ itemId: 2, novaOrdem: 1 }]);
+
+    expect(api.reordenarMoedas).toHaveBeenCalledWith(10, { itens: [{ id: 2, ordemExibicao: 1 }] });
+    expect(service.loadItems).toHaveBeenCalledTimes(2);
+  });
+});

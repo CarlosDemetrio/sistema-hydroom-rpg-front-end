@@ -1,0 +1,377 @@
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ConfirmationService } from 'primeng/api';
+import { ButtonModule } from 'primeng/button';
+import { ColorPickerModule } from 'primeng/colorpicker';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { DialogModule } from 'primeng/dialog';
+import { InputNumberModule } from 'primeng/inputnumber';
+import { InputTextModule } from 'primeng/inputtext';
+import { ToggleSwitchModule } from 'primeng/toggleswitch';
+
+import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
+import {
+  BaseConfigTableComponent,
+  ConfigTableColumn,
+} from '@shared/components/base-config/base-config-table.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { MoedaConfig } from '@core/models/moeda-config.model';
+import { MoedaConfigService } from '@core/services/business/config/moeda-config.service';
+import { ConfigApiService } from '@core/services/api/config-api.service';
+
+const COR_PADRAO = '#C0C0C0';
+const HEX = /^#[0-9A-Fa-f]{6}$/;
+const numero = (valor: number) => valor.toLocaleString('pt-BR');
+/** O PrimeNG fixa o teclado decimal; aqui só entra número inteiro */
+const TECLADO_NUMERICO = { pcInputText: { root: { inputmode: 'numeric' } } };
+
+/**
+ * Moedas do jogo, da menor para a maior.
+ * Endpoint: /api/v1/configuracoes/moedas
+ */
+@Component({
+  selector: 'app-moedas-config',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    VOLTAR_FECHA,
+    ReactiveFormsModule,
+    FormsModule,
+    ButtonModule,
+    ColorPickerModule,
+    ConfirmDialogModule,
+    DialogModule,
+    InputNumberModule,
+    InputTextModule,
+    ToggleSwitchModule,
+    BaseConfigTableComponent,
+  ],
+  providers: [ConfirmationService],
+  template: `
+    @if (!hasGame()) {
+      <p class="text-color-secondary">Selecione um jogo no cabeçalho para gerenciar as Moedas.</p>
+    } @else if (vazia()) {
+      <h1 class="text-3xl md:text-4xl font-semibold mt-0 mb-3">Moedas</h1>
+      <div class="flex flex-column gap-3" style="max-width: 38rem">
+        <p class="m-0">
+          Este jogo ainda não tem moedas. Elas são o dinheiro dos personagens: o que cada um carrega, o que ganha e
+          gasta, e a moeda do preço dos itens.
+        </p>
+        <div class="flex flex-column sm:flex-row gap-2">
+          <p-button label="Criar Bronze, Prata, Ouro e Joia" [loading]="salvando()" (onClick)="criarPadrao()" />
+          <p-button label="Nova moeda" severity="secondary" [outlined]="true" (onClick)="openDialog()" />
+        </div>
+      </div>
+    } @else {
+      <app-base-config-table
+        [titulo]="'Moedas'"
+        [subtitulo]="'O dinheiro do jogo e quanto cada moeda vale.'"
+        [labelNovo]="'Nova moeda'"
+        [items]="linhas()"
+        [columns]="columns"
+        [canReorder]="true"
+        (onCreate)="openDialog()"
+        (onEdit)="openDialog($event)"
+        (onDelete)="confirmDelete($event.id!)"
+        (onReorder)="reordenar($event)"
+        (onSearch)="busca.set($event)"
+      >
+        <p filtros class="text-sm text-color-secondary mt-0 mb-3">
+          A ordem é da menor para a maior e muda quanto cada uma vale.
+        </p>
+        <ng-template #customCell let-item let-col="col">
+          @switch (col.field) {
+            @case ('nome') {
+              <span class="inline-flex align-items-center gap-2">
+                <span class="inline-block flex-shrink-0 border-1 surface-border" style="width: 12px; height: 12px"
+                  [style.background-color]="item.cor"></span>
+                {{ item.nome }}
+              </span>
+            }
+            @case ('resumo') {
+              <span class="inline-flex flex-column">
+                <span>{{ item.resumo }}</span>
+                @if (item.totalTexto) {
+                  <small class="text-sm text-color-secondary">= {{ item.totalTexto }}</small>
+                }
+                @if (item.precoCatalogo) {
+                  <small class="text-sm text-color-secondary">Preço dos itens</small>
+                }
+              </span>
+            }
+          }
+        </ng-template>
+      </app-base-config-table>
+    }
+
+    <p-dialog
+      [visible]="dialogVisible()"
+      (visibleChange)="onDialogVisibleChange($event)"
+      [header]="editMode() ? 'Editar moeda' : 'Nova moeda'"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      [style]="{ width: '32rem', maxWidth: '95vw' }"
+    >
+      <form [formGroup]="form" (ngSubmit)="save()" class="flex flex-column gap-3">
+        <div class="flex flex-column gap-2">
+          <label for="moeda-nome" class="font-semibold">Nome *</label>
+          <input pInputText id="moeda-nome" formControlName="nome" autocomplete="off" class="w-full"
+            [invalid]="form.get('nome')?.invalid && form.get('nome')?.touched" />
+          @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
+            <small style="color: var(--app-perda)">Escreva o nome, com até 50 letras.</small>
+          }
+        </div>
+
+        <div class="flex flex-column gap-2">
+          <label for="moeda-cor" class="font-semibold">Cor *</label>
+          <div class="flex align-items-center gap-3">
+            <p-colorpicker [ngModel]="corPrevia()" (ngModelChange)="escolherCor($event)"
+              [ngModelOptions]="{ standalone: true }" appendTo="body" aria-label="Seletor de cor" />
+            <input pInputText id="moeda-cor" formControlName="cor" class="flex-1 min-w-0"
+              [invalid]="form.get('cor')?.invalid && form.get('cor')?.touched" />
+            <span class="flex-shrink-0 border-1 surface-border" style="width: 12px; height: 12px"
+              [style.background-color]="corPrevia()" aria-label="Prévia da cor"></span>
+          </div>
+          @if (form.get('cor')?.invalid && form.get('cor')?.touched) {
+            <small style="color: var(--app-perda)">Use o formato #RRGGBB.</small>
+          }
+        </div>
+
+        <div class="flex align-items-center gap-3" style="min-height: 44px">
+          <p-toggleswitch inputId="moeda-tem-valor" formControlName="temValor" />
+          <label for="moeda-tem-valor">Tem valor fixo</label>
+        </div>
+
+        @if (form.get('temValor')?.value) {
+          @if (abaixo(); as menor) {
+            <div class="flex flex-column gap-2">
+              <div class="flex flex-wrap align-items-center gap-2">
+                <label for="moeda-relacao">1 {{ form.get('nome')?.value || 'desta' }} =</label>
+                <p-inputnumber inputId="moeda-relacao" formControlName="relacao" [pt]="tecladoNumerico" locale="pt-BR"
+                  [maxFractionDigits]="0" [min]="1" [max]="1000000000000" [inputStyle]="{ width: '10rem' }" />
+                <span>{{ menor.nome }}</span>
+              </div>
+              @if (form.get('relacao')?.invalid && form.get('relacao')?.touched) {
+                <small style="color: var(--app-perda)">Diga quantas {{ menor.nome }} vale 1 desta.</small>
+              }
+            </div>
+          } @else {
+            <p class="m-0 text-sm text-color-secondary">É a menor moeda</p>
+          }
+        }
+
+        <div class="flex align-items-center gap-3" style="min-height: 44px">
+          <p-toggleswitch inputId="moeda-preco" formControlName="precoCatalogo" />
+          <label for="moeda-preco">Preço dos itens é nesta moeda</label>
+        </div>
+
+        <button type="submit" class="hidden" tabindex="-1" aria-hidden="true"></button>
+      </form>
+
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+        <p-button [label]="editMode() ? 'Salvar alterações' : 'Criar moeda'" [loading]="salvando()" (onClick)="save()" />
+      </ng-template>
+    </p-dialog>
+
+    <p-confirmDialog />
+  `,
+})
+export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, MoedaConfigService> {
+  protected override service = inject(MoedaConfigService);
+  private readonly configApi = inject(ConfigApiService);
+  private readonly confirmationService = inject(ConfirmationService);
+
+  protected readonly columns: ConfigTableColumn[] = [
+    { field: 'nome', header: 'Nome' },
+    // `resumo` é o campo que a tabela mostra no celular sem repetir o cabeçalho
+    { field: 'resumo', header: 'Vale' },
+  ];
+
+  protected readonly tecladoNumerico = TECLADO_NUMERICO;
+  protected readonly busca = signal('');
+  protected readonly salvando = signal(false);
+  private readonly corDigitada = signal(COR_PADRAO);
+  protected readonly corPrevia = computed(() => (HEX.test(this.corDigitada()) ? this.corDigitada() : COR_PADRAO));
+
+  protected readonly vazia = computed(() => this.listaCarregada() && this.items().length === 0);
+
+  /** Cada moeda com o que ela vale, escrito */
+  protected readonly linhas = computed(() => {
+    let anterior: MoedaConfig | undefined;
+    let menor: MoedaConfig | undefined;
+    const linhas = this.items().map((moeda) => {
+      let resumo = 'Sem valor fixo';
+      let totalTexto = '';
+      if (moeda.relacao != null) {
+        resumo = anterior
+          ? `1 ${moeda.nome} = ${numero(moeda.relacao)} ${anterior.nome}`
+          : 'É a menor moeda';
+        // Na segunda moeda o total repetiria a relação
+        if (menor && anterior !== menor && moeda.valorBase != null) {
+          totalTexto = `${numero(moeda.valorBase)} ${menor.nome}`;
+        }
+        anterior = moeda;
+        menor ??= moeda;
+      }
+      return { ...moeda, resumo, totalTexto };
+    });
+    const busca = this.busca().toLowerCase().trim();
+    return busca ? linhas.filter((m) => m.nome.toLowerCase().includes(busca)) : linhas;
+  });
+
+  /** A moeda com valor logo abaixo da que está no diálogo */
+  protected readonly abaixo = computed<MoedaConfig | null>(() => {
+    const id = this.currentEditId();
+    const lista = this.items();
+    const posicao = lista.findIndex((m) => m.id === id);
+    const antes = posicao < 0 ? lista : lista.slice(0, posicao);
+    return [...antes].reverse().find((m) => m.relacao != null) ?? null;
+  });
+
+  protected getEntityName(): string {
+    return 'Moeda';
+  }
+
+  protected getEntityNamePlural(): string {
+    return 'Moedas';
+  }
+
+  protected buildForm(): FormGroup {
+    const form = this.fb.group({
+      nome: ['', [Validators.required, Validators.maxLength(50)]],
+      cor: [COR_PADRAO, [Validators.required, Validators.pattern(HEX)]],
+      temValor: [true],
+      relacao: [null as number | null],
+      precoCatalogo: [false],
+    });
+    form.controls.cor.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((cor) => this.corDigitada.set(cor ?? COR_PADRAO));
+    return form;
+  }
+
+  override openDialog(item?: MoedaConfig): void {
+    const moeda = item && (this.items().find((m) => m.id === item.id) ?? item);
+    this.form = this.buildForm();
+    this.editMode.set(!!moeda);
+    this.currentEditId.set(moeda?.id ?? null);
+    if (moeda) {
+      this.form.patchValue({ ...moeda, temValor: moeda.relacao != null });
+    }
+    this.corDigitada.set(moeda?.cor ?? COR_PADRAO);
+    this.salvando.set(false);
+    this.dialogVisible.set(true);
+  }
+
+  protected onDialogVisibleChange(visible: boolean): void {
+    if (!visible) this.closeDialog();
+  }
+
+  protected escolherCor(valor: string): void {
+    if (!valor) return;
+    this.form.get('cor')?.setValue(`#${valor.replace('#', '').toUpperCase()}`);
+  }
+
+  override save(): void {
+    if (this.salvando()) return;
+    const { temValor, relacao, ...dados } = this.form.value;
+    const menor = this.abaixo();
+    if (temValor && menor && !(relacao >= 1)) {
+      this.form.get('relacao')?.setErrors({ required: true });
+      this.form.get('relacao')?.markAsTouched();
+      return;
+    }
+    if (this.form.get('nome')?.invalid || this.form.get('cor')?.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+
+    const id = this.currentEditId();
+    // `relacao` vai sempre: ausente, o servidor tira o valor fixo
+    const corpo = { ...dados, relacao: temValor ? (menor ? relacao : 1) : null };
+    const pedido$ = id
+      ? this.service.updateItem(id, { ...corpo, ordemExibicao: this.items().find((m) => m.id === id)?.ordemExibicao })
+      : this.service.createItem({ ...corpo, ordemExibicao: this.proximaOrdem() });
+
+    this.salvando.set(true);
+    pedido$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.salvando.set(false);
+        this.toastService.success(`Moeda ${id ? 'atualizada' : 'criada'} com sucesso`, 'Sucesso');
+        this.closeDialog();
+        this.loadData();
+      },
+      error: () => this.salvando.set(false),
+    });
+  }
+
+  private proximaOrdem(): number {
+    return Math.max(0, ...this.items().map((m) => m.ordemExibicao)) + 1;
+  }
+
+  protected criarPadrao(): void {
+    const jogoId = this.currentGameId();
+    if (!jogoId || this.salvando()) return;
+    this.salvando.set(true);
+    this.configApi.criarMoedasPadrao(jogoId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.salvando.set(false);
+          this.loadData();
+        },
+        // 409: alguém criou moedas antes; a lista mostra quais
+        error: () => {
+          this.salvando.set(false);
+          this.loadData();
+        },
+      });
+  }
+
+  protected reordenar(nova: { itemId: number; novaOrdem: number }[]): void {
+    const jogoId = this.currentGameId();
+    if (!jogoId || nova.length === 0) return;
+    const itens = nova.map((p) => ({ id: p.itemId, ordemExibicao: p.novaOrdem }));
+    this.configApi.reordenarMoedas(jogoId, { itens })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.toastService.success('Ordem salva com sucesso.', 'Reordenação');
+          this.reler(jogoId);
+        },
+        // O título "Reordenação" é o sinal para a tabela voltar à ordem anterior
+        error: () => {
+          this.toastService.error('Erro ao salvar a ordem.', 'Reordenação');
+          this.reler(jogoId);
+        },
+      });
+  }
+
+  /** A ordem muda os valores; a lista continua na tela enquanto eles voltam */
+  private reler(jogoId: number): void {
+    this.service.loadItems()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (itens) => {
+          if (this.currentGameId() === jogoId) this.items.set(itens);
+        },
+        error: () => undefined, // o interceptor já mostra a mensagem do servidor
+      });
+  }
+
+  override confirmDelete(id: number): void {
+    this.confirmationService.confirm({
+      header: 'Excluir moeda',
+      message: 'Tem certeza que deseja excluir esta moeda? Esta ação não pode ser desfeita.',
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: 'Sim, excluir',
+      rejectLabel: 'Cancelar',
+      acceptButtonProps: { severity: 'danger' },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
+      accept: () => this.delete(id),
+    });
+  }
+}

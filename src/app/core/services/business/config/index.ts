@@ -37,3 +37,6 @@ export * from './item-config.service';
 
 // Facade Service
 export * from './config-facade.service';
+
+// Moeda Service
+export * from './moeda-config.service';
