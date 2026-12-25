@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, computed, DestroyRef, effect, inject, untracked } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { ignorarRolagemParada } from '@shared/rolagem-parada';
 import { selecionarNumeroAoFocar } from '@shared/selecionar-numero';
 import { ToastModule } from 'primeng/toast';
 import { AuthService } from '@services/auth.service';
@@ -24,6 +25,7 @@ export class App {
     // O serviço aplica o tema salvo ao nascer; sem isto, telas sem o botão de tema
     // (configurações, login) abriam sempre no escuro.
     inject(ThemeService);
+    ignorarRolagemParada();
     inject(DestroyRef).onDestroy(selecionarNumeroAoFocar(inject(DOCUMENT)));
     this.ligarTempoReal();
   }
