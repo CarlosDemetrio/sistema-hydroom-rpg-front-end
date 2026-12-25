@@ -14,6 +14,7 @@ import { ConfirmationService } from 'primeng/api';
 
 import { ClassesConfigComponent } from './classes-config.component';
 import { ClasseEquipInicialComponent } from './classe-equipamento-inicial/classe-equip-inicial.component';
+import { DinheiroInicialComponent } from '../dinheiro-inicial/dinheiro-inicial.component';
 import { PontosNivelComponent } from './pontos-nivel/pontos-nivel.component';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
 import { ClasseConfigService } from '@core/services/business/config';
@@ -65,7 +66,7 @@ async function montar(apoio: { bonus?: unknown[] } = {}) {
   const result = await render(ClassesConfigComponent, {
     configureTestBed: (tb) => {
       tb.overrideComponent(ClassesConfigComponent, {
-        remove: { imports: [BaseConfigTableComponent, ClasseEquipInicialComponent, PontosNivelComponent] },
+        remove: { imports: [BaseConfigTableComponent, ClasseEquipInicialComponent, DinheiroInicialComponent, PontosNivelComponent] },
         add: { schemas: [NO_ERRORS_SCHEMA] },
       });
     },
@@ -150,7 +151,7 @@ describe('Tela de Classes', () => {
     expect(texto()).toContain('Aptidões (0): sem bônus em aptidões');
     expect(texto()).toContain('Pontos por nível (0): só os da tabela de níveis');
     expect(texto()).toContain('Vantagens iniciais (0): nenhuma de graça');
-    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(6);
+    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(7);
     expect(document.querySelector('app-classe-equip-inicial')).toBeNull();
   });
 
@@ -299,6 +300,20 @@ describe('Tela de Classes', () => {
       comp.pontosNivel = { temPendencia: () => true };
 
       expect(comp.pendencias()).toEqual([{ secao: 'pontos', nome: 'Pontos por nível' }]);
+    });
+
+    it('dinheiro inicial não salvo também avisa, e diz o botão certo', async () => {
+      const { comp, service, abrir, atualizar, fixture } = await montar();
+      await abrir('equipamentos');
+      const toast = fixture.componentRef.injector.get(ToastService) as unknown as { warning: ReturnType<typeof vi.fn> };
+      service.updateItem.mockReturnValue(of(classe));
+      comp.dinheiroInicial = { temPendencia: () => true };
+      expect(comp.pendencias()).toEqual([{ secao: 'dinheiro', nome: 'Dinheiro inicial' }]);
+
+      comp.save();
+      await atualizar();
+
+      expect(toast.warning.mock.calls[0][0]).toContain('falta salvar: Dinheiro inicial. Toque em "Salvar dinheiro inicial" na seção.');
     });
 
     it('sem pendência, fecha direto', async () => {

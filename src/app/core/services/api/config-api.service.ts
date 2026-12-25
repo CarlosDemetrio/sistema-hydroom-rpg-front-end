@@ -20,6 +20,7 @@ import {
   PageResponse,
 } from '@core/models/item-config.model';
 import { CategoriaItem } from '@core/models/tipo-item-config.model';
+import { CreateMoedaDto, DinheiroInicial, DinheiroInicialItem, MoedaConfig, UpdateMoedaDto } from '@core/models/moeda-config.model';
 import { ClasseEquipamentoInicial, CreateClasseEquipamentoInicialDto, DonoDoKit } from '@core/models/classe-equipamento-inicial.model';
 import { AtributoConfig, CreateAtributoDto, UpdateAtributoDto } from '@core/models/atributo-config.model';
 import { AptidaoConfig, CreateAptidaoDto, UpdateAptidaoDto } from '@core/models/aptidao-config.model';
@@ -680,6 +681,50 @@ export class ConfigApiService {
     return this.http.delete<void>(
       `${environment.apiUrl}/jogos/${jogoId}/configuracoes/vantagens/${vantagemId}/efeitos/${efeitoId}`
     );
+  }
+
+  // ===== Moedas =====
+  // Base: /api/v1/configuracoes/moedas
+
+  listMoedas(jogoId: number, context?: HttpContext): Observable<MoedaConfig[]> {
+    const params = new HttpParams().set('jogoId', jogoId.toString());
+    return this.http.get<MoedaConfig[]>(`${this.configUrl}/moedas`, { params, context });
+  }
+
+  createMoeda(dto: CreateMoedaDto): Observable<MoedaConfig> {
+    return this.http.post<MoedaConfig>(`${this.configUrl}/moedas`, dto);
+  }
+
+  /** Bronze, Prata, Ouro e Joia; o servidor recusa se o jogo já tem moeda */
+  criarMoedasPadrao(jogoId: number): Observable<MoedaConfig[]> {
+    return this.http.post<MoedaConfig[]>(`${this.configUrl}/moedas/padrao?jogoId=${jogoId}`, null);
+  }
+
+  updateMoeda(id: number, dto: UpdateMoedaDto): Observable<MoedaConfig> {
+    return this.http.put<MoedaConfig>(`${this.configUrl}/moedas/${id}`, dto);
+  }
+
+  reordenarMoedas(jogoId: number, request: ReordenarRequest): Observable<void> {
+    return this.http.put<void>(`${this.configUrl}/moedas/reordenar?jogoId=${jogoId}`, request);
+  }
+
+  deleteMoeda(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.configUrl}/moedas/${id}`);
+  }
+
+  // ===== Dinheiro inicial de classe e de raça =====
+
+  private urlDoDinheiro(dono: DonoDoKit, donoId: number): string {
+    return `${this.configUrl}/${dono === 'raca' ? 'racas' : 'classes'}/${donoId}/dinheiro-inicial`;
+  }
+
+  getDinheiroInicial(dono: DonoDoKit, donoId: number): Observable<DinheiroInicial[]> {
+    return this.http.get<DinheiroInicial[]>(this.urlDoDinheiro(dono, donoId));
+  }
+
+  /** A lista inteira: vazia limpa */
+  salvarDinheiroInicial(dono: DonoDoKit, donoId: number, itens: DinheiroInicialItem[]): Observable<DinheiroInicial[]> {
+    return this.http.put<DinheiroInicial[]>(this.urlDoDinheiro(dono, donoId), { itens });
   }
 
   // ===== Raridades de Item =====

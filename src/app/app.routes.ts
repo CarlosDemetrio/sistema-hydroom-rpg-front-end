@@ -98,6 +98,10 @@ export const CONFIG_ROUTES: Routes = [
     loadComponent: () => import('./features/mestre/pages/config/configs/bonus-config/bonus-config.component').then(m => m.BonusConfigComponent)
   },
   {
+    path: 'moedas',
+    loadComponent: () => import('./features/mestre/pages/config/configs/moedas-config/moedas-config.component').then(m => m.MoedasConfigComponent)
+  },
+  {
     path: 'raridades-item',
     loadComponent: () => import('./features/mestre/pages/config/configs/raridades-item-config/raridades-item-config.component').then(m => m.RaridadesItemConfigComponent)
   },

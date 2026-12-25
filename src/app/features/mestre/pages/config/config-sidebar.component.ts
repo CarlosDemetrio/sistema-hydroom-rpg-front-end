@@ -131,6 +131,7 @@ export class ConfigSidebarComponent {
     {
       nome: 'Equipamentos',
       itens: [
+        { rota: 'moedas', label: 'Moedas', descricao: 'O dinheiro do jogo', icon: 'pi pi-wallet', contar: id => tamanho(this.api.listMoedas(id, semAviso)) },
         { rota: 'raridades-item', label: 'Raridades', descricao: 'Comum, Raro, Épico etc.', icon: 'pi pi-star', contar: id => tamanho(this.api.listRaridadesItem(id, semAviso)) },
         { rota: 'tipos-item', label: 'Tipos de item', descricao: 'Espada, Armadura, Poção etc.', icon: 'pi pi-tag', contar: id => tamanho(this.api.listTiposItem(id, semAviso)) },
         // Lista paginada: basta o total.
