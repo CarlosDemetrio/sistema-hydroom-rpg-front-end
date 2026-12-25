@@ -6,6 +6,7 @@ import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { Carteira } from '@core/models/carteira.model';
 import { FichaHabilidade } from '@core/models/ficha-habilidade.model';
 import { FichaInventarioResponse } from '@core/models/ficha-item.model';
+import { ProspeccaoSaldo } from '@core/services/api/prospeccao.api.service';
 import {
   Ficha,
   FichaAptidaoResponse,
@@ -33,6 +34,7 @@ export interface Leituras {
   habilidades: FichaHabilidade[];
   inventario: FichaInventarioResponse;
   carteira: Carteira;
+  prospeccao: ProspeccaoSaldo[];
 }
 
 /** O mesmo sinal de menos na folha toda: o dos bônus */
@@ -175,6 +177,14 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
     desvantagens,
     habilidades: ligada('HABILIDADES') ? l.habilidades : [],
     comCusto: ligada('ESSENCIA'),
+    // Só o que o personagem tem em mãos
+    prospeccao: (ligada('PROSPECCAO') ? l.prospeccao : [])
+      .filter((d) => d.quantidade > 0)
+      .map((d) => ({
+        id: d.dadoProspeccaoConfigId,
+        nome: d.dadoNome.toLowerCase() === `d${d.numeroFaces}` ? d.dadoNome : `${d.dadoNome} (d${d.numeroFaces})`,
+        quantidade: numero(d.quantidade),
+      })),
     itens,
     peso:
       comPeso && itens.length

@@ -11,6 +11,7 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichaHabilidadeService } from '@core/services/api/ficha-habilidade.service';
 import { FichaItemService } from '@core/services/api/ficha-item.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ContextService } from '@core/services/context.service';
 import { Parte, PartesJogoService } from '@core/services/regras/partes-jogo.service';
@@ -214,6 +215,22 @@ import { montarFolha, Leituras } from './folha';
                 </tbody>
               </table>
             }
+          </section>
+        }
+
+        @if (f.prospeccao.length) {
+          <section data-bloco="prospeccao">
+            <h2>Dados de prospecção</h2>
+            <table class="curta">
+              <thead>
+                <tr><th scope="col">Dado</th><th scope="col" class="n">Quantidade</th></tr>
+              </thead>
+              <tbody>
+                @for (d of f.prospeccao; track d.id) {
+                  <tr><td>{{ d.nome }}</td><td class="n">{{ d.quantidade }}</td></tr>
+                }
+              </tbody>
+            </table>
           </section>
         }
 
@@ -467,6 +484,7 @@ export class FichaImprimirComponent implements OnInit {
   private readonly habilidadesApi = inject(FichaHabilidadeService);
   private readonly itensApi = inject(FichaItemService);
   private readonly carteiraApi = inject(CarteiraApiService);
+  private readonly prospeccaoApi = inject(ProspeccaoApiService);
   private readonly fichas = inject(FichaBusinessService);
   private readonly contexto = inject(ContextService);
   private readonly partes = inject(PartesJogoService);
@@ -532,6 +550,7 @@ export class FichaImprimirComponent implements OnInit {
               habilidades: ligada('HABILIDADES') ? this.habilidadesApi.listar(id) : of([]),
               inventario: this.itensApi.listarInventario(id),
               carteira: this.carteiraApi.obter(id),
+              prospeccao: ligada('PROSPECCAO') ? this.prospeccaoApi.listarSaldo(id) : of([]),
             }),
           ),
         );

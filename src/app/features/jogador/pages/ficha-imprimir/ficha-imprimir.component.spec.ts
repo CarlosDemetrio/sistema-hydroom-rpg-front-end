@@ -14,6 +14,7 @@ import { FichaItemService } from '@core/services/api/ficha-item.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ContextService } from '@core/services/context.service';
+import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 import { FichaImprimirComponent } from './ficha-imprimir.component';
@@ -74,6 +75,7 @@ const cheia = () => ({
     pesoTotal: 5.5, capacidadeCarga: 30,
   }),
   carteira: of({ moedas: [{ moedaId: 1, nome: 'Ouro', quantidade: 1200 }] }),
+  prospeccao: of([] as unknown[]),
 });
 
 type Leituras = ReturnType<typeof cheia>;
@@ -105,6 +107,7 @@ async function montar(troca: Partial<Record<keyof Leituras, unknown>> = {}, { po
       { provide: FichaHabilidadeService, useValue: { listar: () => l.habilidades } },
       { provide: FichaItemService, useValue: { listarInventario: () => l.inventario } },
       { provide: CarteiraApiService, useValue: { obter: () => l.carteira } },
+      { provide: ProspeccaoApiService, useValue: { listarSaldo: () => l.prospeccao } },
       { provide: FichaBusinessService, useValue: { canEdit: () => podeVer } },
       { provide: ContextService, useValue: { ehMestreAtivo: () => false, contextOptions: () => [{ jogoId: 10, label: 'Mesa de Sexta' }] } },
       { provide: PartesJogoService, useValue: { carregar: () => of(undefined), ligada: (p: string) => !desligadas.includes(p) } },
@@ -223,5 +226,29 @@ describe('FichaImprimirComponent', () => {
     expect(celulas('atributos').slice(1)).toEqual(['−2', '−1', '−3', '−1', '−7', '−1,5']);
     expect(celulas('aptidoes')).toEqual(['Escalar', '−4']);
     expect(t.texto()).toContain('Vida: −5');
+  });
+
+  const dados = of([
+    { dadoProspeccaoConfigId: 1, dadoNome: 'Sorte', numeroFaces: 6, quantidade: 2 },
+    { dadoProspeccaoConfigId: 2, dadoNome: 'd20', numeroFaces: 20, quantidade: 1 },
+    { dadoProspeccaoConfigId: 3, dadoNome: 'Gasto', numeroFaces: 8, quantidade: 0 },
+  ]);
+
+  it('os dados de prospecção que o personagem tem saem depois das habilidades', async () => {
+    const t = await montar({ prospeccao: dados });
+    expect(t.blocos().slice(5)).toEqual(['vantagens', 'prospeccao', 'itens']);
+    const linhas = [...t.container.querySelectorAll('[data-bloco="prospeccao"] tbody tr')]
+      .map((tr) => [...tr.querySelectorAll('td')].map((c) => c.textContent!.trim()));
+    expect(linhas).toEqual([['Sorte (d6)', '2'], ['d20', '1']]);
+  });
+
+  it('sem dado em mãos, ou com a prospecção desligada, o bloco não sai', async () => {
+    const zerados = await montar({ prospeccao: of([{ dadoProspeccaoConfigId: 3, dadoNome: 'Gasto', numeroFaces: 8, quantidade: 0 }]) });
+    expect(zerados.blocos()).not.toContain('prospeccao');
+    zerados.fixture.destroy();
+    TestBed.resetTestingModule();
+
+    const desligada = await montar({ prospeccao: dados }, { desligadas: ['PROSPECCAO'] });
+    expect(desligada.blocos()).not.toContain('prospeccao');
   });
 });
