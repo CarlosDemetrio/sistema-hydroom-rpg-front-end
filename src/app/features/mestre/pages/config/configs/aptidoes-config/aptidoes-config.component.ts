@@ -107,7 +107,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               id="nome"
               formControlName="nome"
               placeholder="Ex: Furtividade"
-              [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
+              [invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
             />
             @if (erro('nome', 'o nome'); as mensagem) {
               <small id="nome-erro" class="erro-campo" role="alert">{{ mensagem }}</small>

@@ -133,4 +133,14 @@ describe('FichaHeaderComponent', () => {
     await renderComponent();
     expect(screen.queryByRole('button', { name: 'Ações da ficha' })).toBeNull();
   });
+
+  it('com a essência desligada não sobra número, "null" nem a ação dela', async () => {
+    const resumo = criarResumo({ essenciaTotal: null, essenciaAtual: null });
+    for (const celular of [false, true]) {
+      const t = await renderComponent({ resumo, podeResetar: true }, celular);
+      expect(t.texto()).not.toMatch(/Essência|null/);
+      expect(t.rotulos()).toEqual(['Restaurar vida']);
+      TestBed.resetTestingModule();
+    }
+  });
 });

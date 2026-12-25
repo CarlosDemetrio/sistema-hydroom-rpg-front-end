@@ -1,3 +1,6 @@
+import { ConfirmationService } from 'primeng/api';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { confirmarSaida } from '@shared/confirmar-saida';
 import { Component, computed, inject, input, OnInit, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, Router } from '@angular/router';
@@ -10,7 +13,7 @@ import { MenuModule } from 'primeng/menu';
 import { Select, SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
 import { MenuItem } from 'primeng/api';
-import { ThemeService } from '@services/theme.service';
+import { AparenciaComponent } from '@shared/components/aparencia/aparencia.component';
 import { AuthService } from '@services/auth.service';
 import { AdminApiService } from '@core/services/api/admin-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
@@ -21,6 +24,7 @@ import { GuiaPrimeirosPassosComponent } from '@shared/ajuda/guia-primeiros-passo
 import { GuiaService } from '@shared/ajuda/guia.service';
 import { VoltarInstaladoComponent } from '@shared/components/instalar/voltar-instalado.component';
 import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-toggle.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * Cabeçalho: menu, seletor de jogo e papel (ContextService) e menu do usuário.
@@ -29,12 +33,16 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
   selector: 'app-header',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [ConfirmationService],
   imports: [
+    VOLTAR_FECHA,
+    ConfirmDialogModule,
     FormsModule,
     ToolbarModule,
     ButtonModule,
     AvatarModule,
     BadgeModule,
+    AparenciaComponent,
     MenuModule,
     SelectModule,
     TagModule,
@@ -43,6 +51,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
     VoltarInstaladoComponent
   ],
   template: `
+    <p-confirmDialog key="saida" />
     <p-toolbar class="topo">
       <div class="flex align-items-center gap-2 w-full">
         @if (mostrarMenu()) {
@@ -127,14 +136,14 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
             </p-select>
           </div>
 
-          <!-- No celular a troca de tema fica no menu do usuário -->
+          <!-- No celular, claro e escuro ficam em "Aparência", no menu do usuário -->
           <app-theme-toggle class="hidden md:block flex-shrink-0" />
 
           <button
             type="button"
             class="marca flex align-items-center justify-content-center gap-2 cursor-pointer border-none bg-transparent p-0 flex-shrink-0"
             [style]="alvoDeToque"
-            aria-label="Menu do usuário"
+            [attr.aria-label]="pendentes() ? 'Menu do usuário (' + pendentes() + ' aguardando)' : 'Menu do usuário'"
             aria-haspopup="menu"
             (click)="userMenu.toggle($event)"
           >
@@ -147,6 +156,12 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
                 size="large"
                 [style]="{ 'background-color': authService.currentUser()?.imagemUrl ? 'transparent' : 'var(--app-apoio)' }"
               ></p-avatar>
+              <!-- Contas esperando o administrador liberar, sem precisar abrir o menu -->
+              @if (pendentes()) {
+                <span class="absolute bottom-0 right-0" style="transform: translate(30%, 30%);">
+                  <p-badge [value]="pendentes()" severity="warn" />
+                </span>
+              }
               <!-- Administrador atuando dentro de um jogo -->
               @if (contextService.isAdminInAlternateContext()) {
                 <span
@@ -166,6 +181,21 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
         }
       </div>
     </p-toolbar>
+
+    <!-- A gaveta vem num pedaço à parte, adiantado quando o navegador fica livre -->
+    @defer (when aparenciaAberta(); prefetch on idle) {
+      @if (aparenciaAberta()) {
+        <app-aparencia (fechar)="aparenciaAberta.set(false)" />
+      }
+    } @loading {
+      <div role="status" class="fixed top-0 right-0 mt-7 mr-3 z-5 surface-card shadow-4 border-round p-3">
+        <i class="pi pi-spin pi-spinner mr-2" aria-hidden="true"></i>Abrindo Aparência
+      </div>
+    } @error {
+      <div role="status" class="fixed top-0 right-0 mt-7 mr-3 z-5 surface-card shadow-4 border-round p-3">
+        Não deu para abrir Aparência. Recarregue a página.
+      </div>
+    }
 
     @if (guiaAqui()) {
       <app-guia-primeiros-passos />
@@ -215,11 +245,11 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
   `]
 })
 export class HeaderComponent implements OnInit {
+  private readonly confirmacao = inject(ConfirmationService);
   readonly authService = inject(AuthService);
   readonly contextService = inject(ContextService);
   private readonly currentGameService = inject(CurrentGameService);
   private readonly jogoService = inject(JogoBusinessService);
-  private readonly themeService = inject(ThemeService);
   private readonly router = inject(Router);
   private readonly guia = inject(GuiaService);
   private readonly adminApi = inject(AdminApiService);
@@ -229,11 +259,15 @@ export class HeaderComponent implements OnInit {
 
   /** Guia aberto pelo menu, por cima da tela atual: fechar deixa a pessoa onde estava. */
   protected readonly guiaAqui = signal(false);
+  protected readonly aparenciaAberta = signal(false);
 
   protected readonly alvoDeToque = { minHeight: '44px', minWidth: '44px' };
 
   /** Chave do contexto ativo para o seletor. */
   protected readonly activeContextKey = computed(() => this.contextService.activeContext()?.key ?? null);
+
+  protected readonly pendentes = computed(() =>
+    this.authService.currentUser()?.tipoUsuario === 'ADMIN' ? this.adminApi.totalPendentes() : 0);
 
   protected readonly podeCriarJogo = computed(() => {
     const usuario = this.authService.currentUser();
@@ -247,10 +281,9 @@ export class HeaderComponent implements OnInit {
       command: () => this.navigateToProfile()
     },
     {
-      label: this.themeService.isDarkMode() ? 'Mudar para modo claro' : 'Mudar para modo escuro',
-      icon: this.themeService.isDarkMode() ? 'pi pi-sun' : 'pi pi-moon',
-      styleClass: 'md:hidden',
-      command: () => this.themeService.toggleTheme()
+      label: 'Aparência',
+      icon: 'pi pi-palette',
+      command: () => this.aparenciaAberta.set(true)
     },
     ...(this.authService.currentUser()?.tipoUsuario === 'ADMIN' ? [
       { separator: true },
@@ -340,8 +373,10 @@ export class HeaderComponent implements OnInit {
   }
 
   logout() {
-    this.authService.logout().subscribe(() => {
-      this.router.navigate(['/login']);
+    confirmarSaida(this.confirmacao, this.authService.mudancasPorEnviar(), () => {
+      this.authService.logout().subscribe(() => {
+        this.router.navigate(['/login']);
+      });
     });
   }
 }

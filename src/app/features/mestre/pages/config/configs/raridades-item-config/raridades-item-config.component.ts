@@ -131,7 +131,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               id="raridade-nome"
               formControlName="nome"
               placeholder="Ex: Comum, Raro, Épico..."
-              [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
+              [invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
             />
             @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
               <small class="text-red-400">
@@ -165,7 +165,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                 formControlName="cor"
                 placeholder="#9d9d9d"
                 style="font-family: monospace; flex: 1; min-width: 8rem;"
-                [class.ng-invalid]="form.get('cor')?.invalid && form.get('cor')?.touched"
+                [invalid]="form.get('cor')?.invalid && form.get('cor')?.touched"
                 aria-label="Valor hexadecimal da cor"
               />
 

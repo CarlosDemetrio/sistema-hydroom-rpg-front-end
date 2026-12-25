@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, inject, signal,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, effect, inject, signal, untracked,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -8,6 +8,8 @@ import { ButtonModule } from 'primeng/button';
 import { ButtonProps } from 'primeng/types/button';
 import { EMPTY, filter, fromEvent } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { vigiarParteDaRota } from '../../../../guards/parte.guard';
 import { HeaderComponent } from '@shared/layout/header.component';
 import { ConfigSidebarComponent } from './config-sidebar.component';
 import { GAVETA } from '@shared/gaveta/gaveta';
@@ -102,6 +104,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 export class ConfigLayoutComponent {
   private readonly currentGameService = inject(CurrentGameService);
   private readonly router = inject(Router);
+  private readonly partes = inject(PartesJogoService);
 
   protected readonly alvoDeToque = { minHeight: '44px', minWidth: '44px' };
 
@@ -116,6 +119,13 @@ export class ConfigLayoutComponent {
   protected readonly menuUsado = signal(false);
 
   constructor() {
+    vigiarParteDaRota();
+
+    effect(() => {
+      const jogoId = this.jogoId();
+      if (jogoId !== null) untracked(() => this.partes.reler(jogoId));
+    });
+
     (this.consultaTelaLarga ? fromEvent<MediaQueryListEvent>(this.consultaTelaLarga, 'change') : EMPTY)
       .pipe(takeUntilDestroyed())
       .subscribe(e => {

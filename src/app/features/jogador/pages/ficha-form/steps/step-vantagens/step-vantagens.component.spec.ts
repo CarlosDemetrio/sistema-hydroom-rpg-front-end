@@ -333,6 +333,21 @@ describe('StepVantagensComponent', () => {
     expect(dialogo).toContain('Nível 3 do personagem');
   });
 
+  it('aptidões desligadas: o pré-requisito delas não aparece', async () => {
+    const preRequisitos: VantagemPreRequisito[] = [
+      { id: 1, vantagemId: 1, tipo: 'APTIDAO', aptidaoNome: 'Atletismo', valorMinimo: 2 },
+      { id: 2, vantagemId: 1, tipo: 'ATRIBUTO', atributoNome: 'Força', valorMinimo: 5 },
+    ];
+    const t = await montar({ configs: [config(1, 'Combate Ofensivo', { preRequisitos })], disponiveis: [disponivel(1)] });
+    setInput(t.fixture.componentInstance, 'comAptidoes', false);
+
+    await t.clicar('Detalhes de Combate Ofensivo');
+
+    const dialogo = screen.getByRole('dialog').textContent ?? '';
+    expect(dialogo).toContain('Força 5');
+    expect(dialogo).not.toContain('Atletismo');
+  });
+
   it('Insólitus não aparece em "Posso comprar"', async () => {
     const t = await montar({
       configs: [config(1, 'Dom Divino', { tipoVantagem: 'INSOLITUS' })],

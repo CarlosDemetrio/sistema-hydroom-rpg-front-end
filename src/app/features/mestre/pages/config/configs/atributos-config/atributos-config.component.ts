@@ -148,7 +148,7 @@ function resumoDoAtributo(a: AtributoConfig): string {
               id="nome"
               formControlName="nome"
               placeholder="Ex: Força"
-              [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
+              [invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
             />
             @if (erro('nome', 'o nome'); as mensagem) {
               <small id="nome-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
@@ -171,7 +171,7 @@ function resumoDoAtributo(a: AtributoConfig): string {
               class="campo-sigla"
               autocapitalize="characters"
               (input)="maiusculas($event, 'abreviacao')"
-              [class.ng-invalid]="form.get('abreviacao')?.invalid && form.get('abreviacao')?.touched"
+              [invalid]="form.get('abreviacao')?.invalid && form.get('abreviacao')?.touched"
             />
             <small class="text-color-secondary">2 a 5 letras, única no jogo.</small>
             @if (erro('abreviacao', 'a sigla'); as mensagem) {

@@ -22,6 +22,7 @@ import {
   ESTILOS_FORMULARIO,
 } from '@shared/components/config-dialogo/formulario-config';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
@@ -142,18 +143,20 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
             }
           </div>
 
-          <div class="flex flex-column gap-2">
-            <div class="flex align-items-center gap-1">
-              <label for="pontosAptidao" class="font-semibold">
-                Pontos de aptidão <span class="obrigatorio">*</span>
-              </label>
-              <app-ajuda chave="config.nivel.pontosAptidao" />
+          @if (comAptidoes()) {
+            <div class="flex flex-column gap-2">
+              <div class="flex align-items-center gap-1">
+                <label for="pontosAptidao" class="font-semibold">
+                  Pontos de aptidão <span class="obrigatorio">*</span>
+                </label>
+                <app-ajuda chave="config.nivel.pontosAptidao" />
+              </div>
+              <p-input-number inputId="pontosAptidao" formControlName="pontosAptidao" [min]="0" />
+              @if (erro('pontosAptidao', 'os pontos de aptidão'); as mensagem) {
+                <small id="pontosAptidao-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
+              }
             </div>
-            <p-input-number inputId="pontosAptidao" formControlName="pontosAptidao" [min]="0" />
-            @if (erro('pontosAptidao', 'os pontos de aptidão'); as mensagem) {
-              <small id="pontosAptidao-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
-            }
-          </div>
+          }
 
           <div class="flex flex-column gap-2">
             <div class="flex align-items-center gap-1">
@@ -199,6 +202,8 @@ export class NiveisConfigComponent extends ConfigSimplesBase<
   NivelConfig,
   NivelConfigService
 > {
+  private readonly partes = inject(PartesJogoService);
+  protected readonly comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.currentGameId()));
   protected service = inject(NivelConfigService);
 
   protected loading = signal(false);
@@ -221,7 +226,7 @@ export class NiveisConfigComponent extends ConfigSimplesBase<
         xp: n.xpNecessaria.toLocaleString('pt-BR'),
         ganhos: [
           plural(n.pontosAtributo, 'atributo', 'atributos'),
-          plural(n.pontosAptidao, 'aptidão', 'aptidões'),
+          ...(this.comAptidoes() ? [plural(n.pontosAptidao, 'aptidão', 'aptidões')] : []),
           `teto ${n.limitadorAtributo}`,
         ].join(' · '),
       }));

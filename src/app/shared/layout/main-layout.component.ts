@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { vigiarParteDaRota } from '../../guards/parte.guard';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   NavigationCancel, NavigationCancellationCode, NavigationEnd, NavigationSkipped, Router, RouterOutlet,
@@ -70,6 +71,8 @@ export class MainLayoutComponent {
   protected telaCriadaPara = '';
 
   constructor() {
+    vigiarParteDaRota();
+
     // Do `lg` para cima o menu é fixo e a gaveta some por CSS: aberta, deixaria a máscara presa.
     const telaLarga = globalThis.matchMedia?.('(min-width: 992px)');
     (telaLarga ? fromEvent(telaLarga, 'change') : EMPTY)

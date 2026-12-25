@@ -27,3 +27,9 @@ describe('Botão nativo', () => {
     }
   });
 });
+
+describe('Select digitável', () => {
+  it('o campo de escrever herda a letra do app (o PrimeNG não define)', () => {
+    expect(css).toMatch(/input\.p-select-label\s*\{[^}]*font-family:\s*inherit/);
+  });
+});

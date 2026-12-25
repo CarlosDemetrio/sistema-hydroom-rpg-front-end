@@ -1,3 +1,4 @@
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { computed, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
@@ -23,8 +24,9 @@ import {
 interface FichaEquipamentosState {
   equipados: FichaItemResponse[];
   inventario: FichaItemResponse[];
-  pesoTotal: number;
-  capacidadeCarga: number;
+  /** `null` com peso e carga desligados */
+  pesoTotal: number | null;
+  capacidadeCarga: number | null;
   sobrecarregado: boolean;
   loading: boolean;
   erro: string | null;
@@ -89,7 +91,7 @@ export const FichaEquipamentosStore = signalStore(
     function ler(fichaId: number, silenciosa: boolean): void {
       const esta = ++leitura;
       patchState(store, silenciosa ? {} : { loading: true, erro: null });
-      service.listarInventario(fichaId).subscribe({
+      service.listarInventario(fichaId).pipe(emSilencio(silenciosa)).subscribe({
         next: (resp) => {
           if (esta !== leitura) return;
           const aberto = store.itemDetalhado();
@@ -99,8 +101,8 @@ export const FichaEquipamentosStore = signalStore(
           patchState(store, {
             equipados: resp.equipados,
             inventario: resp.inventario,
-            pesoTotal: Number(resp.pesoTotal),
-            capacidadeCarga: Number(resp.capacidadeCarga),
+            pesoTotal: resp.pesoTotal === null ? null : Number(resp.pesoTotal),
+            capacidadeCarga: resp.capacidadeCarga === null ? null : Number(resp.capacidadeCarga),
             sobrecarregado: resp.sobrecarregado,
             loading: false,
             erro: null,
@@ -175,6 +177,11 @@ export const FichaEquipamentosStore = signalStore(
     return {
       carregar(fichaId: number): void {
         ler(fichaId, false);
+      },
+
+      /** Outra pessoa mexeu: relê sem mostrar carregamento. */
+      reler(fichaId: number): void {
+        ler(fichaId, true);
       },
 
       equipar(fichaId: number, itemId: number, onSuccess?: () => void): void {

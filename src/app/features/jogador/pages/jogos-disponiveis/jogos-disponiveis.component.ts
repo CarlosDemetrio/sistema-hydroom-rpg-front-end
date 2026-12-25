@@ -1,3 +1,7 @@
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
+import { debounceTime } from 'rxjs';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { merge } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -16,6 +20,7 @@ import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { InputTextModule } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import { Subscription, forkJoin, of } from 'rxjs';
@@ -44,6 +49,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     ButtonModule,
     ConfirmDialogModule,
     InputTextModule,
+    MessageModule,
     NgTemplateOutlet,
     SkeletonModule,
     TagModule,
@@ -92,6 +98,10 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
       @if (!online()) {
         <p class="apoio mt-0" role="status"><i class="pi pi-wifi mr-2" aria-hidden="true"></i>Sem conexão</p>
+      }
+
+      @if (avisoDePerda(); as aviso) {
+        <p-message severity="warn" icon="pi pi-exclamation-triangle" role="alert" class="block mb-3">{{ aviso }}</p-message>
       }
 
       @if (carregando()) {
@@ -351,9 +361,29 @@ export class JogosDisponiveisComponent implements OnInit {
     return this.disponiveis().filter((j) => j.nome.toLocaleLowerCase('pt-BR').includes(termo));
   });
 
+  /** Só quando a participação é que mudou: jogo apenas desativado não é perda de acesso */
+  protected avisoDePerda = computed(() => {
+    const id = this.currentGameService.jogoPerdido();
+    if (id === null || this.carregando() || this.erro()) return null;
+    const meu = this.jogos().find((j) => j.id === id);
+    const status = this.statusDe(id);
+    if (meu && (meu.meuRole === 'MESTRE' || status === undefined || status === 'APROVADO')) return null;
+    const nome = meu?.nome ?? this.abertos().find((j) => j.id === id)?.nome ?? 'o jogo que estava aberto';
+    if (status === 'PENDENTE') return `Sua entrada em ${nome} está aguardando o Mestre.`;
+    const em = meu || this.abertos().some((j) => j.id === id) ? `de ${nome}` : 'do jogo que estava aberto';
+    const motivo = status === 'BANIDO' ? ' O Mestre não permite mais sua entrada.' : '';
+    return `Você não participa mais ${em}.${motivo}`;
+  });
+
   protected temPendente = computed(() => this.jogos().some((j) => this.statusDe(j.id) === 'PENDENTE'));
 
   constructor() {
+    // A explicação vale para esta visita
+    this.destroyRef.onDestroy(() => this.currentGameService.jogoPerdido?.set(null));
+    const tempo = inject(TempoRealService);
+    merge(tempo.doJogo('participantes'), tempo.doJogo('jogo'))
+      .pipe(debounceTime(100), takeUntilDestroyed())
+      .subscribe(() => this.carregar(true));
     // O cartão do pedido muda de bloco: leva a pessoa até ele assim que aparece
     afterRenderEffect(() => {
       const id = this.irPara();
@@ -373,7 +403,7 @@ export class JogosDisponiveisComponent implements OnInit {
   }
 
   /** Depois da primeira carga, relê sem esconder a tela; se falhar, fica o que estava. */
-  protected carregar(): void {
+  protected carregar(calada = false): void {
     this.carga?.unsubscribe();
     if (!this.carregado) this.carregando.set(true);
     this.erro.set(false);
@@ -383,7 +413,7 @@ export class JogosDisponiveisComponent implements OnInit {
       this.jogosApi.listJogos(),
       this.publicosApi.listar().pipe(catchError(() => of(null))),
     ])
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(emSilencio(calada), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ([jogos, abertos]) => {
           this.carregado = true;

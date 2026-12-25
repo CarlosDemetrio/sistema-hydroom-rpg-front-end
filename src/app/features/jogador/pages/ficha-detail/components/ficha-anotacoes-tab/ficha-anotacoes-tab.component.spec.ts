@@ -275,6 +275,15 @@ describe('FichaAnotacoesTabComponent', () => {
       expect(confirmar).not.toHaveBeenCalled();
     });
 
+    it('texto nao salvo sai em texto corrido, para copiar; sem mudanca nao sai nada', () => {
+      const { c } = montar();
+      c['abrirDialogCriar']();
+      expect(c.textoNaoSalvo()).toBeNull();
+      c['dialogTitulo'].set('Pista');
+      c['aoEscrever']('<p>A chave &amp; o mapa</p><ul><li>poço</li></ul>');
+      expect(c.textoNaoSalvo()).toBe('Pista\n\nA chave & o mapa\npoço');
+    });
+
     it('sair da ficha com texto nao salvo pergunta, e a resposta decide', async () => {
       const { c, confirmar } = montar();
       c['abrirDialogCriar']();

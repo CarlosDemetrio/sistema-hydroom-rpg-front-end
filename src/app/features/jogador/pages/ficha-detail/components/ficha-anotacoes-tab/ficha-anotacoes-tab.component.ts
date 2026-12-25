@@ -1,3 +1,4 @@
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { DatePipe } from '@angular/common';
@@ -524,12 +525,20 @@ export class FichaAnotacoesTabComponent {
 
   // ===== CARREGAMENTO =====
 
-  private carregarAnotacoes(): void {
+  /** Outra pessoa mexeu: relê sem mostrar carregamento. */
+  reler(): void {
+    this.carregarAnotacoes(true);
+    this.carregarPastas(true);
+  }
+
+  private carregarAnotacoes(silenciosa = false): void {
     const pedido = ++this.pedidoDaLista;
     const pasta = this.pastaSelecionadaId() || undefined;
-    this.loading.set(true);
-    this.erroCarga.set(false);
-    this.fichaBusinessService.listarAnotacoes(this.fichaId(), pasta).subscribe({
+    if (!silenciosa) {
+      this.loading.set(true);
+      this.erroCarga.set(false);
+    }
+    this.fichaBusinessService.listarAnotacoes(this.fichaId(), pasta).pipe(emSilencio(silenciosa)).subscribe({
       next: (anotacoes) => {
         if (pedido !== this.pedidoDaLista) return;
         this.anotacoes.set(anotacoes);
@@ -537,6 +546,8 @@ export class FichaAnotacoesTabComponent {
       },
       error: () => {
         if (pedido !== this.pedidoDaLista) return;
+        // Na releitura o que está na tela continua valendo
+        if (silenciosa && !this.loading()) return;
         this.anotacoes.set([]);
         this.erroCarga.set(true);
         this.loading.set(false);
@@ -544,9 +555,9 @@ export class FichaAnotacoesTabComponent {
     });
   }
 
-  private carregarPastas(): void {
+  private carregarPastas(silenciosa = false): void {
     const ficha = this.fichaId();
-    this.fichaBusinessService.listarPastas(ficha).subscribe({
+    this.fichaBusinessService.listarPastas(ficha).pipe(emSilencio(silenciosa)).subscribe({
       next: (pastas) => {
         if (ficha === this.fichaId()) this.pastas.set(pastas);
       },
@@ -714,6 +725,14 @@ export class FichaAnotacoesTabComponent {
         responder(true);
       }, 'Continuar escrevendo', () => responder(false));
     });
+  }
+
+  /** O que está no editor e ainda não foi salvo, em texto corrido, para a pessoa poder levar */
+  textoNaoSalvo(): string | null {
+    if (!this.temTextoNaoSalvo()) return null;
+    const html = this.dialogConteudo().replace(/<\/(p|li|h2|blockquote)>|<br\s*\/?>/g, '$&\n');
+    const corpo = new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';
+    return [this.dialogTitulo().trim(), corpo.trim()].filter(Boolean).join('\n\n') || null;
   }
 
   protected avisarAoSair(evento: Event): void {

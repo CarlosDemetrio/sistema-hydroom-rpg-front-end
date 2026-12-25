@@ -441,4 +441,9 @@ describe('FichaSessaoTabComponent', () => {
     http.expectOne(URL_ACOES);
     http.expectNone('/api/v1/fichas/8/sessao/acoes');
   });
+
+  it('essência desligada: sem cartão, sem barra dela e sem "null"', async () => {
+    const t = await montar({ inicial: estado({ essenciaAtual: null, essenciaTotal: null }) });
+    expect(t.texto()).not.toMatch(/Essência|essência|null/);
+  });
 });

@@ -2,11 +2,12 @@
  * HeaderComponent (layout) — um seletor de contexto só, em todos os tamanhos de tela.
  */
 
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { Component, signal } from '@angular/core';
 import { Router, Routes, provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { of } from 'rxjs';
+import { MessageService } from 'primeng/api';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { HeaderComponent } from './header.component';
@@ -123,13 +124,14 @@ describe('HeaderComponent', () => {
   });
   afterAll(() => vi.unstubAllGlobals());
 
-  async function abrir(user: UserInfo | null, opcoes: ContextOption[] = [], ativo: string | null = null, rotas: Routes = [], aguardando = 0) {
+  async function abrir(user: UserInfo | null, opcoes: ContextOption[] = [], ativo: string | null = null, rotas: Routes = [], aguardando = 0, deferBlockBehavior = DeferBlockBehavior.Playthrough) {
     const admin = { totalPendentes: signal(aguardando), atualizarPendentes: vi.fn() };
     const contexto = createMockContextService(opcoes, ativo);
     if (!ativo) contexto.activeContext = signal<ContextOption | null>(null).asReadonly();
     const jogos = createMockJogoBusinessService();
     const jogoAtual = createMockCurrentGameService();
     const resultado = await render(HeaderComponent, {
+      deferBlockBehavior,
       providers: [
         provideRouter(rotas),
         { provide: AuthService, useValue: createMockAuthService(user) },
@@ -137,6 +139,7 @@ describe('HeaderComponent', () => {
         { provide: JogoBusinessService, useValue: jogos },
         { provide: ContextService, useValue: contexto },
         { provide: AdminApiService, useValue: admin },
+        MessageService,
       ],
     });
     await resultado.fixture.whenStable();
@@ -163,10 +166,11 @@ describe('HeaderComponent', () => {
     'administrador com %s contas pendentes vê "%s" no menu', async (total, rotulo) => {
       const { fixture, admin } = await abrir(adminMock, [], null, [], total);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Menu do usuário' }));
+      fireEvent.click(screen.getByRole('button', { name: total ? `Menu do usuário (${total} aguardando)` : 'Menu do usuário' }));
       fixture.detectChanges();
       await fixture.whenStable();
 
+      expect(document.querySelector('.p-badge-warn')?.textContent?.trim()).toBe(total ? String(total) : undefined);
       expect(admin.atualizarPendentes).toHaveBeenCalled();
       expect(screen.getByText(rotulo)).toBeTruthy();
     });
@@ -176,6 +180,35 @@ describe('HeaderComponent', () => {
 
     expect(jogos.loadJogos).not.toHaveBeenCalled();
     expect(seletor()).toBeNull();
+  });
+
+  async function pedirAparencia(fixture: ComponentFixture<unknown>) {
+    fireEvent.click(screen.getByRole('button', { name: 'Menu do usuário' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fireEvent.click(screen.getByText('Aparência'));
+    fixture.detectChanges();
+  }
+
+  it('"Aparência" abre a gaveta, que vem num pedaço à parte', async () => {
+    const { fixture } = await abrir(mestreMock);
+    expect(await fixture.getDeferBlocks()).toHaveLength(1);
+
+    await pedirAparencia(fixture);
+
+    await vi.waitFor(() => expect(screen.getByText('Escama')).toBeTruthy());
+  });
+
+  it.each([
+    [DeferBlockState.Loading, 'Abrindo Aparência'],
+    [DeferBlockState.Error, 'Não deu para abrir Aparência. Recarregue a página.'],
+  ])('enquanto a gaveta não vem (%s), o toque tem resposta', async (estado, texto) => {
+    const { fixture } = await abrir(mestreMock, [], null, [], 0, DeferBlockBehavior.Manual);
+    await pedirAparencia(fixture);
+
+    await (await fixture.getDeferBlocks())[0].render(estado);
+
+    expect(screen.getByRole('status').textContent).toContain(texto);
   });
 
   it('mostra o nome do jogo e o papel uma vez só', async () => {

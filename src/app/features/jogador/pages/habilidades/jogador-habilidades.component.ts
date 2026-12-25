@@ -1,3 +1,7 @@
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { toObservable } from '@angular/core/rxjs-interop';
+import { EMPTY, switchMap } from 'rxjs';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -104,28 +108,38 @@ export class JogadorHabilidadesComponent {
   private carga?: Subscription;
 
   constructor() {
+    const tempo = inject(TempoRealService);
+    toObservable(this.currentGameId)
+      .pipe(switchMap((id) => (id ? tempo.doJogo('regras', id) : EMPTY)), takeUntilDestroyed())
+      .subscribe(() => this.recarregar(true));
     effect(() => {
       this.currentGameId();
       untracked(() => this.recarregar());
     });
   }
 
-  recarregar(): void {
+  recarregar(silenciosa = false): void {
     this.carga?.unsubscribe();
-    this.habilidades.set([]);
+    if (!silenciosa) this.habilidades.set([]);
     const jogoId = this.currentGameId();
     if (!jogoId) return;
-    this.loading.set(true);
-    this.erro.set(false);
+    if (!silenciosa) {
+      this.loading.set(true);
+      this.erro.set(false);
+    }
     this.carga = this.configApi
       .listHabilidades(jogoId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(emSilencio(silenciosa), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (data) => {
           this.habilidades.set(data);
           this.loading.set(false);
         },
-        error: () => {
+        error: (erro: { status?: number }) => {
+          // Perdeu o acesso: o que está na tela não é mais da pessoa
+          const semAcesso = erro.status === 403 || erro.status === 404;
+          if (semAcesso) this.habilidades.set([]);
+          if (silenciosa && !semAcesso && !this.loading()) return;
           this.loading.set(false);
           this.erro.set(true);
         },

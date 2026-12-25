@@ -1,0 +1,130 @@
+/** Canal de tempo real na casca da ficha: o que chega junto vira uma releitura só. */
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
+import { BehaviorSubject, of, throwError } from 'rxjs';
+import { vi } from 'vitest';
+
+import { FichaDetailComponent } from './ficha-detail.component';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
+import { ConfigLoaderService } from '@core/services/business/config-loader.service';
+import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { ContextService } from '@core/services/context.service';
+import { CurrentGameService } from '@core/services/current-game.service';
+import { ConfigStore } from '@core/stores/config.store';
+import { AuthService } from '@services/auth.service';
+import { ToastService } from '@services/toast.service';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+
+import { TempoRealService, FABRICA_EVENT_SOURCE } from '@core/services/tempo-real/tempo-real.service';
+
+interface Opcoes {
+  ficha?: Record<string, unknown>;
+  resumo?: Record<string, unknown>;
+  aba?: string;
+  /** Jogo aberto no topo */
+  jogoAtivo?: number;
+  /** Jogos em que a pessoa é Mestre */
+  mestreEm?: number[];
+  celular?: boolean;
+  erro?: number;
+}
+
+function montar(o: Opcoes = {}) {
+  const ficha = { id: 1, jogoId: 10, nome: 'Aldric', jogadorId: 1, nivel: 1, isNpc: false, status: 'ATIVA', ...o.ficha };
+  const resumo = {
+    pontosAtributoDisponiveis: 0, pontosAptidaoDisponiveis: 0, pontosVantagemDisponiveis: 0, ...o.resumo,
+  };
+  const jogoAtivo = o.jogoAtivo ?? 10;
+  const mestreEm = o.mestreEm ?? [];
+  const params = new BehaviorSubject(convertToParamMap({ id: '1' }));
+  const router = { navigate: vi.fn() };
+  const toast = { success: vi.fn(), error: vi.fn(), levelUp: vi.fn() };
+  const api = {
+    getAparencia: vi.fn(() => of({ altura: 172, foraDaRaca: [] })),
+    getFichaResumo: vi.fn(() => of(resumo)),
+    concederXp: vi.fn(() => of(ficha)),
+    resetarEstado: vi.fn(() => of({ ...resumo, vidaAtual: 50 })),
+    atualizarStatus: vi.fn(() => of(ficha)),
+  };
+  const loader = { carregar: vi.fn(() => of(undefined)), recarregar: vi.fn(() => of(undefined)) };
+  const usuario = signal<{ id: string; role: string } | null>({ id: '1', role: 'MESTRE' });
+
+  TestBed.overrideComponent(FichaDetailComponent, { set: { template: '' } });
+  TestBed.configureTestingModule({
+    imports: [FichaDetailComponent],
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      { provide: FichasApiService, useValue: api },
+      { provide: ConfigLoaderService, useValue: loader },
+      { provide: ConfigStore, useValue: { jogoId: () => null, niveis: () => [] } },
+      { provide: AuthService, useValue: { currentUser: usuario, isMestre: () => true } },
+      { provide: CurrentGameService, useValue: { currentGameId: () => jogoAtivo } },
+      {
+        provide: ContextService,
+        useValue: {
+          // sem usuário não há papel, como no serviço de verdade
+          ehMestreAtivo: () => !!usuario() && mestreEm.includes(jogoAtivo),
+          contextOptions: () => (usuario() ? mestreEm.map((id) => ({ key: `${id}-MESTRE`, type: 'MESTRE' })) : []),
+        },
+      },
+      { provide: ToastService, useValue: toast },
+      { provide: FABRICA_EVENT_SOURCE, useValue: () => { const c: any = { readyState: 0, close() {} }; canais.push(c); return c; } },
+      { provide: TelaCelular, useValue: { celular: signal(!!o.celular), deitado: signal(false), painelAoLado: signal(false) } },
+      { provide: Router, useValue: router },
+      {
+        provide: ActivatedRoute,
+        useValue: { paramMap: params, snapshot: { queryParamMap: convertToParamMap(o.aba ? { aba: o.aba } : {}) } },
+      },
+    ],
+  });
+
+  const negocio = TestBed.inject(FichaBusinessService);
+  const carga = vi.spyOn(negocio, 'loadFichaCompleta').mockReturnValue(
+    o.erro ? throwError(() => ({ status: o.erro })) : (of({ ficha, resumo }) as never),
+  );
+  const atributos = vi.spyOn(negocio, 'loadAtributos').mockReturnValue(of([{ base: 3, nivel: 1 }]) as never);
+  const aptidoes = vi.spyOn(negocio, 'loadAptidoes').mockReturnValue(of([]));
+  const excluir = vi.spyOn(negocio, 'deleteFicha').mockReturnValue(of(undefined) as never);
+  const duplicar = vi.spyOn(negocio, 'duplicarFicha').mockReturnValue(of({ fichaId: 99, nome: 'Cópia' }) as never);
+
+  const fixture = TestBed.createComponent(FichaDetailComponent);
+  fixture.detectChanges();
+  const tela = fixture.componentInstance as unknown as Record<string, any>;
+  return { fixture, tela, usuario, router, api, loader, toast, params, carga, atributos, aptidoes, excluir, duplicar };
+}
+
+
+const canais: any[] = [];
+describe('FichaDetailComponent: uma rajada, uma releitura', () => {
+  afterEach(() => { vi.useRealTimers(); TestBed.resetTestingModule(); canais.length = 0; });
+  function preparar() {
+    vi.useFakeTimers();
+    const t = montar();
+    const tempo = TestBed.inject(TempoRealService);
+    tempo.ligar();
+    canais.at(-1).onopen();
+    TestBed.tick();
+    t.carga.mockClear();
+    return { t, tempo };
+  }
+  it('uma reconexão relê a ficha uma vez e não força as regras', () => {
+    const { t } = preparar();
+    canais.at(-1).onerror();
+    vi.advanceTimersByTime(2000);
+    canais.at(-1).onopen();
+    vi.advanceTimersByTime(1000);
+    expect({ cargas: t.carga.mock.calls.length, regras: t.loader.recarregar.mock.calls.length }).toEqual({ cargas: 1, regras: 0 });
+  });
+  it('XP do Mestre (ficha + fichas) relê a ficha uma vez', () => {
+    const { t } = preparar();
+    const manda = (e: object) => canais.at(-1).onmessage({ data: JSON.stringify(e) });
+    manda({ tipo: 'ficha', fichaId: 1, jogoId: 10, parte: 'ficha' });
+    manda({ tipo: 'fichas', jogoId: 10 });
+    vi.advanceTimersByTime(1000);
+    expect(t.carga.mock.calls.length).toBe(1);
+  });
+});

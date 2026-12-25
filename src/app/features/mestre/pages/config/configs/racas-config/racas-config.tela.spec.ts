@@ -15,6 +15,7 @@ import { BaseConfigTableComponent } from '@shared/components/base-config/base-co
 import { RacaConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
+import { preencher } from '@shared/ajuda/ajuda.component';
 import { AJUDA } from '@shared/ajuda/ajuda.textos';
 import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
 
@@ -106,7 +107,7 @@ describe('Tela de Raças', () => {
     const { abrir, atualizar } = await montar();
     await abrir(secao);
 
-    expect(await tocarNaAjuda(chave, atualizar)).toContain(AJUDA[chave].texto);
+    expect(await tocarNaAjuda(chave, atualizar)).toContain(preencher(AJUDA[chave].texto, {}));
   });
 
   it('seções vêm recolhidas, dizem o efeito de vazias e voltam assim ao reabrir', async () => {
@@ -116,7 +117,7 @@ describe('Tela de Raças', () => {
 
     expect(texto()).toContain('Classes permitidas (0): todas');
     expect(texto()).toContain('Bônus em atributos (0): não altera atributos');
-    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(5);
+    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(6);
 
     const legenda = [...document.querySelectorAll<HTMLElement>('.p-fieldset-legend button')].find((b) =>
       b.textContent?.includes('Classes permitidas'),
@@ -263,5 +264,35 @@ describe('mínimo do nome, igual ao do servidor', () => {
     expect(nome.valid).toBe(true);
     nome.setValue('O');
     expect(nome.valid).toBe(false);
+  });
+
+  it('dois toques em "Criar Raça" antes da resposta mandam um pedido só', async () => {
+    const { comp, service, atualizar } = await montar();
+    service.createItem.mockReturnValue(new Subject());
+    comp.openDrawer();
+    await atualizar();
+    comp.form.patchValue({ nome: 'Novo' });
+
+    comp.save();
+    comp.save();
+
+    expect(service.createItem).toHaveBeenCalledTimes(1);
+    expect(comp.loading()).toBe(true);
+  });
+});
+
+describe('Aparência da raça (FE-33)', () => {
+  it('os limites concordam com o nome: peso é mínimo, altura é mínima', async () => {
+    const { abrir } = await montar();
+    await abrir('aparencia');
+
+    const rotulos = [...document.querySelectorAll('label[for^="raca-"]')]
+      .map((l) => l.textContent!.trim());
+
+    expect(rotulos.slice(0, 6)).toEqual([
+      'Altura mínima', 'Altura máxima',
+      'Idade mínima', 'Idade máxima',
+      'Peso mínimo', 'Peso máximo',
+    ]);
   });
 });

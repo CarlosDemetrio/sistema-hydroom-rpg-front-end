@@ -46,6 +46,7 @@ const CHAVES_DO_AJUDA_MD = [
   'config.presenca.tela',
   'config.prospeccao.faces',
   'config.prospeccao.tela',
+  'config.raca.aparencia',
   'config.raca.bonusAtributo',
   'config.raca.classesPermitidas',
   'config.raca.pontos',
@@ -76,6 +77,7 @@ const CHAVES_DO_AJUDA_MD = [
   'config.vantagem.quemPode',
   'config.vantagem.tela',
   'config.vantagem.tipoEfeito',
+  'criacao.aparencia',
   'criacao.aptidoes',
   'criacao.atributos',
   'criacao.npc',
@@ -142,6 +144,22 @@ describe('AJUDA', () => {
     expect(furados.map(([chave]) => chave)).toEqual([]);
     for (const [, item] of itens) {
       expect(preencher(item.texto, {})).not.toMatch(/[{}]|undefined|null|[⚠⏳]/);
+    }
+  });
+
+  it('com a parte desligada, o texto preenchido não cita o que sumiu', () => {
+    const casos = [
+      ['ficha.pontos', { pontos: '3 de atributo e 2 de vantagem' }],
+      ['subirNivel.tela', { maximos: 'vida', pontos: '3 de atributo, 2 de vantagem' }],
+      ['painel.dano', { essencia: ' ' }],
+      ['config.classe.pontos', { aptidao: ' ' }],
+      ['config.raca.pontos', { aptidao: ' ' }],
+      ['config.vantagem.tipoEfeito', { alvos: 'atributo, bônus, vida ou o dado' }],
+    ] as const;
+    for (const [chave, valores] of casos) {
+      const { texto, exemplo } = AJUDA[chave] as AjudaTexto;
+      const tudo = `${preencher(texto, valores)} ${preencher(exemplo ?? '', valores)}`;
+      expect(tudo, chave).not.toMatch(/[Aa]ptid|[Ee]ssência|membro|[{}]/);
     }
   });
 });

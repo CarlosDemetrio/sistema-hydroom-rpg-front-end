@@ -91,7 +91,12 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             }
           </div>
 
-          <div>{{ i.pesoEfetivo | number: '1.0-2' }} kg · {{ i.quantidade }}x</div>
+          <div>
+            @if (i.pesoEfetivo !== null) {
+              {{ i.pesoEfetivo | number: '1.0-2' }} kg ·
+            }
+            {{ i.quantidade }}x
+          </div>
 
           @if (i.duracaoPadrao !== null) {
             <div class="flex flex-column gap-1">

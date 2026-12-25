@@ -90,6 +90,11 @@ export const ConfigStore = signalStore(
       patchState(store, { ...(outroJogo ? initialState : {}), jogoId, loading: true, error: null });
     },
 
+    /** Perdeu o acesso ao jogo: nada dele fica na tela. */
+    descartarRegras() {
+      patchState(store, initialState);
+    },
+
     /** Grava de uma vez o que chegou; lista ausente (falhou) fica como estava. */
     aplicarRegras(regras: { [K in keyof RegrasDoJogo]?: RegrasDoJogo[K] }, error: string | null) {
       const recebidas = Object.fromEntries(Object.entries(regras).filter(([, lista]) => lista !== undefined));

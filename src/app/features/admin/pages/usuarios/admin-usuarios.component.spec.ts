@@ -465,7 +465,22 @@ describe('AdminUsuariosComponent', () => {
   // ============================================================
 
   describe('desabilitar ações para o próprio usuário logado', () => {
-    it('desabilita o botão "Alterar tipo" para o próprio usuário', async () => {
+    it.each(['JOGADOR', 'MESTRE'] as const)('(FE-60) aprovar pede o papel antes: %s', async (papel) => {
+    const { fixture, adminApiMock } = await renderComponente();
+    const tela = fixture.componentInstance;
+    const pendente = { ...usuarioNormalStub, status: 'PENDENTE' as const };
+
+    tela.aprovar(pendente);
+    expect(adminApiMock.alterarStatus).not.toHaveBeenCalled();
+    expect(tela.papelDaAprovacao).toBe('JOGADOR');
+    tela.papelDaAprovacao = papel;
+    tela.confirmarAprovacao();
+
+    expect(adminApiMock.alterarStatus).toHaveBeenCalledWith(pendente.id, 'ATIVO', papel);
+    expect(tela.aprovando()).toBeNull();
+  });
+
+  it('desabilita o botão "Alterar tipo" para o próprio usuário', async () => {
       // usuarioAdminStub.id = 1; logado como userId = '1'
       await renderComponente(undefined, '1');
 
@@ -634,6 +649,7 @@ describe('AdminUsuariosComponent', () => {
       const component = fixture.componentInstance;
 
       component.aprovar(pendente);
+      component.confirmarAprovacao();
 
       expect(listar).toHaveBeenCalledTimes(1);
       expect(component.loading()).toBe(false);
@@ -642,16 +658,35 @@ describe('AdminUsuariosComponent', () => {
       expect(component.totalPendentes()).toBe(0);
     });
 
-    it('aprovar manda ATIVO sem confirmar e relê a lista e o contador', async () => {
+    it('aprovar manda ATIVO com o papel e relê a lista e o contador', async () => {
       const { fixture, adminApiMock, confirmationMock } = await renderComponente(comPendente());
       adminApiMock.atualizarPendentes.mockClear();
 
       fixture.componentInstance.aprovar(pendente);
+      fixture.componentInstance.confirmarAprovacao();
 
       expect(confirmationMock.confirm).not.toHaveBeenCalled();
-      expect(adminApiMock.alterarStatus).toHaveBeenCalledExactlyOnceWith(9, 'ATIVO');
+      expect(adminApiMock.alterarStatus).toHaveBeenCalledExactlyOnceWith(9, 'ATIVO', 'JOGADOR');
       expect(adminApiMock.listarPendentes).toHaveBeenCalledTimes(2);
       expect(adminApiMock.atualizarPendentes).toHaveBeenCalled();
+    });
+
+    it.each([
+      ['JOGADOR', 'warn'],
+      ['MESTRE', 'success'],
+    ] as const)('aprovar como Mestre e voltar %s: aviso %s', async (role, severidade) => {
+      const { fixture } = await renderComponente({
+        ...comPendente(),
+        alterarStatus: vi.fn().mockReturnValue(of({ ...pendente, status: 'ATIVO', role })),
+      });
+      const mensagens = vi.spyOn(fixture.debugElement.injector.get(MessageService), 'add');
+      const tela = fixture.componentInstance;
+
+      tela.aprovar(pendente);
+      tela.papelDaAprovacao = 'MESTRE';
+      tela.confirmarAprovacao();
+
+      expect(mensagens).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ severity: severidade }));
     });
 
     it('recusar só manda BANIDO depois de confirmar', async () => {

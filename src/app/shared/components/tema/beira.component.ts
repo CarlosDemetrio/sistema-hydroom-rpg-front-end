@@ -1,29 +1,26 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
 
-import { DESENHOS } from './desenhos';
+import { desenhos } from './desenhos';
 
-/** Beira de escamas, sob a faixa do personagem. Sem texto por cima. */
+/** Beira desenhada do tema, sob a faixa. Sem texto por cima. */
 @Component({
   selector: 'app-beira',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { 'aria-hidden': 'true' },
-  template: `
-    <svg height="18" width="100%">
-      <pattern [attr.id]="id" width="26" height="18" patternUnits="userSpaceOnUse">
-        <path [attr.d]="desenho" />
-      </pattern>
-      <rect width="100%" height="18" [attr.fill]="'url(#' + id + ')'" />
-    </svg>
-  `,
+  host: { 'aria-hidden': 'true', '[style.height.px]': 'altura()' },
+  template: `<svg width="100%" [attr.height]="altura()" [innerHTML]="miolo()"></svg>`,
   styles: [`
-    :host { display: block; height: 18px; }
+    :host { display: block; overflow: hidden; }
     svg { display: block; }
-    path { fill: var(--app-faixa); stroke: var(--app-traco); stroke-width: 1.5px; }
   `],
 })
 export class BeiraComponent {
   private static proximo = 0;
-  protected readonly desenho = DESENHOS.beira;
-  protected readonly id = `beira-${BeiraComponent.proximo++}`;
+  private readonly sanitizer = inject(DomSanitizer);
+  private readonly id = `beira-${BeiraComponent.proximo++}`;
+
+  protected readonly altura = computed(() => desenhos().beira.altura);
+  // texto fixo do pacote, nunca vem de fora
+  protected readonly miolo = computed(() => this.sanitizer.bypassSecurityTrustHtml(desenhos().beira.svg(this.id)));
 }

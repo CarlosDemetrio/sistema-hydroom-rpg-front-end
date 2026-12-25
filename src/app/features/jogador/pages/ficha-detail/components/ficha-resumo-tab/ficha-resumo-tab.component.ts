@@ -16,6 +16,8 @@ import { SkeletonModule } from 'primeng/skeleton';
 
 import { Ficha, FichaAtributoResponse, FichaResumo } from '@models/ficha.model';
 import { NivelConfig } from '@core/models/config.models';
+import { AparenciaResposta } from '@core/models/aparencia.model';
+import { FichaQuemEComponent } from '../ficha-quem-e/ficha-quem-e.component';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { AjudaComponent } from '@shared/ajuda';
@@ -38,6 +40,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
   imports: [
     AjudaComponent,
     ButtonModule,
+    FichaQuemEComponent,
     MessageModule,
     ProgressBarModule,
     RouterLink,
@@ -116,7 +119,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
         </div>
       }
 
-      <div class="grade">
+      <div class="grade grade--numeros">
         <div class="quadro">
           <span class="secundario">Vida</span>
           <div class="flex flex-wrap align-items-center justify-content-between">
@@ -124,21 +127,29 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
             <app-ajuda chave="ficha.vida" [valores]="valoresAtributos()" />
           </div>
         </div>
-        <div class="quadro">
-          <span class="secundario">Essência</span>
-          <div class="flex flex-wrap align-items-center justify-content-between">
-            <span class="numero">{{ resumo().essenciaTotal }}</span>
-            <app-ajuda chave="ficha.essencia" [valores]="valoresAtributos()" />
+        @if (resumo().essenciaTotal !== null) {
+          <div class="quadro">
+            <span class="secundario">Essência</span>
+            <div class="flex flex-wrap align-items-center justify-content-between">
+              <span class="numero">{{ resumo().essenciaTotal }}</span>
+              <app-ajuda chave="ficha.essencia" [valores]="valoresAtributos()" />
+            </div>
           </div>
-        </div>
-        <div class="quadro">
-          <span class="secundario">Ameaça</span>
-          <div class="flex flex-wrap align-items-center justify-content-between">
-            <span class="numero">{{ resumo().ameacaTotal }}</span>
-            <app-ajuda chave="ficha.ameaca" />
+        }
+        @if (resumo().ameacaTotal !== null) {
+          <div class="quadro">
+            <span class="secundario">Ameaça</span>
+            <div class="flex flex-wrap align-items-center justify-content-between">
+              <span class="numero">{{ resumo().ameacaTotal }}</span>
+              <app-ajuda chave="ficha.ameaca" />
+            </div>
           </div>
-        </div>
+        }
       </div>
+
+      @if (aparencia(); as dados) {
+        <app-ficha-quem-e [aparencia]="dados" [podeEditar]="podeEditar()" (editar)="editarAparencia.emit()" />
+      }
 
       @if (npcDeOutro()) {
         <section>
@@ -197,6 +208,13 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
       gap: 0.5rem;
     }
 
+    /* quem está desligado não deixa coluna vazia */
+    .grade--numeros {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+    }
+
     .quadro {
       display: flex;
       flex-direction: column;
@@ -252,6 +270,9 @@ export class FichaResumoTabComponent {
   niveis = input<NivelConfig[]>([]);
 
   abrirDialogXp = output<void>();
+  readonly aparencia = input<AparenciaResposta | null>(null);
+  readonly podeEditar = input(false);
+  readonly editarAparencia = output<void>();
 
   /** Jogador vendo NPC liberado: só o resumo, sem pedir mais nada ao servidor. */
   protected npcDeOutro = computed(() => !!this.ficha()?.isNpc && !this.isMestre());

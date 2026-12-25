@@ -978,6 +978,7 @@ export class NpcsComponent implements OnInit {
 
   /** Sem o interceptor, a sessão expirada é tratada aqui, do mesmo jeito que lá */
   private expirarSessao(): void {
+    if (this.injector.get(AuthService).bloqueada?.()) return;
     this.injector.get(AuthService).expirarSessao(this.router.url);
     this.toastService.info('Sua sessão expirou. Faça login novamente.');
     this.router.navigate(['/login']);

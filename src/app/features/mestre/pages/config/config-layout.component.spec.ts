@@ -14,6 +14,8 @@ import { AuthService } from '@services/auth.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
 import { of } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { ToastService } from '@services/toast.service';
 
 @Component({ selector: 'app-config-sidebar', template: 'menu' })
 class MenuStub {}
@@ -52,7 +54,11 @@ describe('ConfigLayoutComponent', () => {
         provideRouter([
           {
             path: 'mestre/config', component: ConfigLayoutComponent,
-            children: [{ path: 'atributos', component: TelaStub }, { path: 'classes', component: TelaStub }],
+            children: [
+              { path: 'atributos', component: TelaStub }, { path: 'classes', component: TelaStub },
+              { path: 'aptidoes', data: { parte: 'APTIDOES' }, component: TelaStub },
+              { path: 'regras', component: TelaStub },
+            ],
           },
           { path: 'mestre/jogos/:id', component: TelaStub },
         ]),
@@ -65,6 +71,8 @@ describe('ConfigLayoutComponent', () => {
         { provide: AuthService, useValue: {
           isAuthenticated: signal(true), currentUser: signal({ nome: 'Ana Lima', role: 'MESTRE' }),
         } },
+        { provide: PartesJogoService, useValue: { ligada: (_: string, id: number) => id === 1, reler: vi.fn() } },
+        { provide: ToastService, useValue: { warning: vi.fn() } },
         { provide: JogoBusinessService, useValue: { loadJogos: () => of([]) } },
         { provide: CurrentGameService, useValue: {
           currentGameId: jogoId,
@@ -122,6 +130,20 @@ describe('ConfigLayoutComponent', () => {
     expect(switchContext).not.toHaveBeenCalled();
     expect(abertas).toEqual([1, 2]);
     expect(TestBed.inject(Router).url).toBe('/mestre/config/atributos');
+  });
+
+  it('outro jogo sem a parte da tela aberta: sai para as Regras', async () => {
+    const harness = await abrir();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/mestre/config/aptidoes');
+    harness.detectChanges();
+
+    await trocar(harness, '2-MESTRE');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+
+    expect(router.url).toBe('/mestre/config/regras');
+    expect(TestBed.inject(ToastService).warning).toHaveBeenCalledTimes(1);
   });
 
   it('jogo em que é Jogador: sai pela troca normal, que leva ao painel dele', async () => {

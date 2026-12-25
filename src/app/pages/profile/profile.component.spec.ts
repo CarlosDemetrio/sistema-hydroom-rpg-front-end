@@ -23,13 +23,14 @@ const mockUsuario = {
 describe('ProfileComponent', () => {
   let http: { get: ReturnType<typeof vi.fn>; put: ReturnType<typeof vi.fn> };
   let router: { navigate: ReturnType<typeof vi.fn> };
-  let authService: { logout: ReturnType<typeof vi.fn>; currentUser: ReturnType<typeof vi.fn> };
+  let authService: { mudancasPorEnviar: () => number; logout: ReturnType<typeof vi.fn>; currentUser: ReturnType<typeof vi.fn> };
   let toastService: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     http = { get: vi.fn(), put: vi.fn() };
     router = { navigate: vi.fn() };
     authService = {
+      mudancasPorEnviar: () => 0,
       logout: vi.fn().mockReturnValue(of(null)),
       currentUser: vi.fn().mockReturnValue(null),
     };
