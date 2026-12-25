@@ -59,6 +59,7 @@ interface Opcoes {
   niveis?: NivelConfig[];
   isMestre?: boolean;
   podeEditar?: boolean;
+  parte?: 'tudo' | 'numeros' | 'personagem';
   store?: { jogoId?: number | null; loading?: boolean; error?: string | null; niveis?: NivelConfig[] };
 }
 
@@ -127,6 +128,7 @@ async function montar(o: Opcoes = {}) {
   setSignalInput(c, 'isMestre', o.isMestre ?? false);
   if (o.niveis) setSignalInput(c, 'niveis', o.niveis);
   if (o.podeEditar) setSignalInput(c, 'podeEditar', true);
+  if (o.parte) setSignalInput(c, 'parte', o.parte);
   r.fixture.detectChanges();
   return { ...r, carregar, texto: () => (r.container.textContent ?? '').replace(/\s+/g, ' ') };
 }
@@ -302,5 +304,41 @@ describe('número da sorte na aba', () => {
 
   it('servidor antigo não mostra', async () => {
     expect(linha(await montar({ podeEditar: true }))).toBeNull();
+  });
+});
+
+describe('FichaResumoTabComponent: partes (FE-120)', () => {
+  const tudo = () => ({
+    isMestre: true,
+    podeEditar: true,
+    resumo: resumo({ numeroSorte: 7, pontosAtributoDisponiveis: -1 }),
+  });
+  const blocos = (el: Element) => ({
+    historico: !!el.querySelector('app-ficha-historico-xp'),
+    ajustes: !!el.querySelector('app-ficha-ajustes'),
+    titulos: !!el.querySelector('app-ficha-titulos'),
+    sorte: !!el.querySelector('app-ficha-numero-sorte'),
+  });
+
+  it('numeros: aviso, Vida, Essência, Ameaça e Bônus', async () => {
+    const { texto, container } = await montar({ ...tudo(), parte: 'numeros' });
+    expect(texto()).toContain('a mais');
+    expect(texto()).toContain('Vida');
+    expect(texto()).toContain('Bônus');
+    expect(texto()).not.toContain('Nível 1');
+    expect(texto()).not.toContain('Humano');
+    expect(texto()).not.toContain('Conceder XP');
+    expect(blocos(container)).toEqual({ historico: false, ajustes: false, titulos: false, sorte: false });
+  });
+
+  it('personagem: identificação, nível, XP, títulos, sorte e ajustes', async () => {
+    const { texto, container } = await montar({ ...tudo(), parte: 'personagem' });
+    expect(texto()).toContain('Humano · Guerreiro');
+    expect(texto()).toContain('Nível 1');
+    expect(texto()).toContain('Conceder XP');
+    expect(texto()).not.toContain('a mais');
+    expect(texto()).not.toContain('Ameaça');
+    expect(texto()).not.toContain('Bônus');
+    expect(blocos(container)).toEqual({ historico: true, ajustes: true, titulos: true, sorte: true });
   });
 });

@@ -53,14 +53,19 @@ import { menos } from '@shared/sinal-de-menos';
   ],
   template: `
     <div class="p-3 flex flex-column gap-3">
+      @if (parte() !== 'numeros') {
       @if (identificacao(); as linha) {
         <p class="m-0 identificacao">{{ linha }}</p>
       }
+      }
 
+      @if (parte() !== 'personagem') {
       @for (aviso of avisarExcesso() ? pontosAMais() : []; track aviso) {
         <p-message severity="warn">{{ aviso }}</p-message>
       }
+      }
 
+      @if (parte() !== 'numeros') {
       <section aria-label="Nível e experiência">
         <div class="flex align-items-center flex-wrap gap-1">
           <span class="font-semibold">Nível {{ resumo().nivel }} · {{ xp() }} XP</span>
@@ -133,7 +138,9 @@ import { menos } from '@shared/sinal-de-menos';
           (xpCorrigido)="xpCorrigido.emit()"
         />
       }
+      }
 
+      @if (parte() !== 'personagem') {
       <div class="grade grade--numeros">
         <div class="quadro">
           <span class="secundario">Vida</span>
@@ -161,7 +168,9 @@ import { menos } from '@shared/sinal-de-menos';
           </div>
         }
       </div>
+      }
 
+      @if (parte() !== 'numeros') {
       @if (ficha() && !npcDeOutro()) {
         <app-ficha-ajustes
           [fichaId]="ficha()!.id"
@@ -195,7 +204,9 @@ import { menos } from '@shared/sinal-de-menos';
       @if (aparencia(); as dados) {
         <app-ficha-quem-e [aparencia]="dados" [podeEditar]="podeEditar()" (editar)="editarAparencia.emit()" />
       }
+      }
 
+      @if (parte() !== 'personagem') {
       @if (npcDeOutro()) {
         <section>
           <h3 class="titulo">Atributos</h3>
@@ -234,6 +245,7 @@ import { menos } from '@shared/sinal-de-menos';
           </div>
         }
       </section>
+      }
     </div>
 
     <app-gaveta-da-conta [conta]="contaAberta()" [daFicha]="daFicha()" (fechar)="aberto.set(null)" />
@@ -327,6 +339,8 @@ export class FichaResumoTabComponent {
   private loader = inject(ConfigLoaderService);
 
   resumo = input.required<FichaResumo>();
+  /** Na aba Ficha em partes, cada uma mostra só o seu */
+  readonly parte = input<'tudo' | 'numeros' | 'personagem'>('tudo');
   /** Identificação do personagem; o jogo dela diz de onde vêm os níveis. */
   ficha = input<Ficha | null>(null);
   /** Os atributos ficam na aba de atributos; mantido enquanto o pai ainda o envia. */
