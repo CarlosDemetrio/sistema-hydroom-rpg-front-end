@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { provideRouter } from '@angular/router';
 import { Confirmation, ConfirmationService, MessageService } from 'primeng/api';
@@ -847,5 +848,20 @@ describe('StepVantagensComponent: desvantagens', () => {
     await abrir(t);
     expect(t.texto()).not.toContain('-2 de Força');
     expect(t.texto()).toContain('Não corre');
+  });
+});
+
+describe('título fora da criação', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('não se compra nem aparece como já tida, mesmo dada pela raça', async () => {
+    const t = await montar({
+      configs: [config(1, 'Combate Ofensivo'), config(2, 'o Teimoso', { tipoVantagem: 'TITULO' })],
+      compradas: [comprada(2, 'o Teimoso', { tipoVantagem: 'TITULO', custoPago: 0, origem: 'SISTEMA' })],
+      disponiveis: [disponivel(1)],
+    });
+    expect(t.texto()).toContain('Combate Ofensivo');
+    expect(t.texto()).not.toContain('o Teimoso');
+    expect((t.fixture.componentInstance as unknown as { itens(): unknown[] }).itens()).toHaveLength(1);
   });
 });

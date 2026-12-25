@@ -176,6 +176,9 @@ const MINIMO_PARA_BUSCA = 6;
           }
         }
       </span>
+      @if (ficha.titulo) {
+        <span class="block text-sm text-color-secondary" style="overflow-wrap: anywhere">{{ ficha.titulo }}</span>
+      }
       @if (!ficha.isNpc && ficha.status !== 'RASCUNHO') {
         <span class="block mt-2">Nível {{ ficha.nivel }}</span>
       }

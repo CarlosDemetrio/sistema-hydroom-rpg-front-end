@@ -234,6 +234,9 @@ type Aba = (typeof ABAS)[number];
                 >
                   <span class="flex flex-column flex-1 min-w-0">
                     <span class="font-semibold" style="overflow-wrap: anywhere">{{ ficha.nome }}</span>
+                    @if (ficha.titulo) {
+                      <small class="text-color-secondary" style="overflow-wrap: anywhere">{{ ficha.titulo }}</small>
+                    }
                     <small class="text-color-secondary">{{ resumoFicha(ficha) }}</small>
                   </span>
                   <i class="pi pi-chevron-right" aria-hidden="true"></i>

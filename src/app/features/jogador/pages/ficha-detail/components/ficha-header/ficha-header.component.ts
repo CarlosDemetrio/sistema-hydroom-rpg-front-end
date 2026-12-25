@@ -29,7 +29,7 @@ import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tel
         <app-emblema emblema chave="raca" [nome]="ficha().nome" />
       }
       <div titulo>
-        <h1>{{ ficha().nome }}</h1>
+        <h1>{{ ficha().nome }}@if (ficha().titulo; as titulo) {<span class="titulo-ficha">, {{ titulo }}</span>}</h1>
         @if (!tela.celular()) {
           <p class="resumo">{{ origem() }}</p>
         }
@@ -85,6 +85,11 @@ import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tel
     :host ::ng-deep .toque {
       min-width: 44px;
       min-height: 44px;
+    }
+
+    .titulo-ficha {
+      font-size: .65em;
+      font-weight: 400;
     }
 
     .nivel strong,

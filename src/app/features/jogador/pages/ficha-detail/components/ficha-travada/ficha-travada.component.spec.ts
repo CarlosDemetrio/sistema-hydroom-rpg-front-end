@@ -29,3 +29,12 @@ describe('FichaTravadaComponent', () => {
     expect(voltar).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('FichaTravadaComponent com título', () => {
+  it('o NPC travado mostra o título exibido', async () => {
+    const { fixture } = await render(FichaTravadaComponent, { detectChangesOnRender: false });
+    setInput(fixture.componentInstance, 'ficha', { id: 3, nome: 'Vilão', titulo: 'o Cruel' });
+    fixture.detectChanges();
+    expect(screen.getByRole('heading', { level: 1 }).textContent!.replace(/\s+/g, ' ').trim()).toBe('Vilão, o Cruel');
+  });
+});

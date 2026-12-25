@@ -90,6 +90,8 @@ export interface Ficha {
   jogadorTemAcessoStats?: boolean;
   /** Imagem de avatar ativa da ficha, para a miniatura. */
   avatarImagemId?: number | null;
+  /** Título que aparece junto do nome; vem também no NPC travado */
+  titulo?: string | null;
 }
 
 /**
@@ -121,6 +123,7 @@ export interface FichaResumo {
   pontosAtributoDisponiveis: number;
   /** Pontos de aptidão disponíveis para distribuir. Calculado pelo backend (Spec 012/T5). */
   pontosAptidaoDisponiveis: number;
+  titulo?: string | null;
   /** De onde vem cada número; só o GET do resumo manda */
   origens?: {
     atributos: OrigensDeUmNumero[];
@@ -197,7 +200,7 @@ export interface FichaVantagemResponse {
   /** null no nível máximo ou quando a fórmula de custo é inválida. */
   custoProximoNivel?: number | null;
   /** VANTAGEM custa pontos, INSOLITUS é dado pelo Mestre e DESVANTAGEM devolve pontos. */
-  tipoVantagem?: 'VANTAGEM' | 'INSOLITUS' | 'DESVANTAGEM';
+  tipoVantagem?: 'VANTAGEM' | 'INSOLITUS' | 'DESVANTAGEM' | 'TITULO';
   /** Quem deu: JOGADOR, MESTRE ou SISTEMA (raça ou classe) */
   origem?: string | null;
   /** Só desvantagem: total devolvido no nível atual */

@@ -1897,7 +1897,7 @@ export class FichaWizardComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((lista) => {
-        this.vantagensCompradas.set(lista);
+        this.vantagensCompradas.set(lista.filter((v) => v.tipoVantagem !== 'TITULO'));
         this.vantagensProntas.set(true);
       });
   }

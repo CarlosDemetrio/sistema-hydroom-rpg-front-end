@@ -49,7 +49,7 @@ export interface AddPreRequisitoDto {
  * Configuração de Vantagem.
  * Aligned with backend VantagemResponse record.
  */
-export type TipoVantagem = 'VANTAGEM' | 'INSOLITUS' | 'DESVANTAGEM';
+export type TipoVantagem = 'VANTAGEM' | 'INSOLITUS' | 'DESVANTAGEM' | 'TITULO';
 
 export interface VantagemConfig {
   id: number;

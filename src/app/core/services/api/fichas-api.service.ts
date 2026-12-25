@@ -31,6 +31,7 @@ import { Anotacao, CriarAnotacaoDto, AtualizarAnotacaoDto } from '@core/models/a
 import { AnotacaoPasta, CriarPastaDto, AtualizarPastaDto } from '@core/models/anotacao-pasta.model';
 import { FichaImagem, UploadImagemDto, AtualizarImagemDto } from '@core/models/ficha-imagem.model';
 import { Aparencia, AparenciaResposta } from '@core/models/aparencia.model';
+import { CriarTituloDto, FichaTitulo, TipoTitulo } from '@core/models/ficha-titulo.model';
 import { environment } from '@env/environment';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
@@ -239,6 +240,26 @@ export class FichasApiService {
     return this.http.delete<void>(
       `${this.baseUrl}/fichas/${fichaId}/vantagens/${fichaVantagemId}`
     );
+  }
+
+  // ==================== TÍTULOS ====================
+
+  getTitulos(fichaId: number): Observable<FichaTitulo[]> {
+    return this.http.get<FichaTitulo[]>(`${this.baseUrl}/fichas/${fichaId}/titulos`);
+  }
+
+  /** Título criado na hora, sem efeito (Mestre). Os do jogo vão por comprarVantagem. */
+  criarTitulo(fichaId: number, dto: CriarTituloDto): Observable<FichaTitulo> {
+    return this.http.post<FichaTitulo>(`${this.baseUrl}/fichas/${fichaId}/titulos`, dto);
+  }
+
+  removerTitulo(fichaId: number, id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/fichas/${fichaId}/titulos/${id}`);
+  }
+
+  /** Sem escolha, nenhum aparece junto do nome. */
+  exibirTitulo(fichaId: number, escolha: { tipo: TipoTitulo; id: number } | null): Observable<void> {
+    return this.http.put<void>(`${this.baseUrl}/fichas/${fichaId}/titulos/exibido`, escolha ?? {});
   }
 
   // ==================== ATRIBUTOS DIRETOS ====================

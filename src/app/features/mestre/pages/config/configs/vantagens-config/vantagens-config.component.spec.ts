@@ -1710,3 +1710,36 @@ describe('desvantagem no cadastro', () => {
     expect(comp.formulaCusto()).toBe('');
   });
 });
+
+describe('título no cadastro', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function abrir() {
+    const { fixture } = await renderVantagens();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = fixture.componentInstance as any;
+    comp.openDrawer();
+    fixture.detectChanges();
+    return comp;
+  }
+
+  it('oferece o tipo Título e dispensa a fórmula', async () => {
+    const comp = await abrir();
+    expect(comp.tipos.map((t: { value: string }) => t.value)).toContain('TITULO');
+    comp.definirFormula('');
+    comp.tipo.set('TITULO');
+    expect(comp.motivoSalvar()).toBe('');
+  });
+
+  it('envia custo "0" e nível máximo 1', async () => {
+    const comp = await abrir();
+    const criar = vi.spyOn(comp.service, 'createItem').mockReturnValue(of({ id: 99 }));
+    comp.form.patchValue({ nome: 'o Justo', categoriaVantagemId: 1, nivelMaximo: 5 });
+    comp.tipo.set('TITULO');
+    TestBed.tick();
+    comp.save();
+    expect(criar).toHaveBeenCalledWith(
+      expect.objectContaining({ tipoVantagem: 'TITULO', formulaCusto: '0', nivelMaximo: 1 }),
+    );
+  });
+});

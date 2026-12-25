@@ -206,7 +206,8 @@ const SECOES_DO_DIARIO = [
           }
 
           @if (somenteResumo()) {
-            <app-ficha-resumo-tab [resumo]="resumo()!" [ficha]="ficha()" [isMestre]="false" />
+            <app-ficha-resumo-tab [resumo]="resumo()!" [ficha]="ficha()" [isMestre]="false" [recarregar]="estadoMudou()"
+              (tituloMudou)="aoMudarTitulo($event)" />
           } @else {
             <p-tabs class="abas" [class.abas--embaixo]="abasEmbaixo()" [lazy]="true"
               [value]="abaAtiva()" (valueChange)="onTabChange($event)">
@@ -268,6 +269,7 @@ const SECOES_DO_DIARIO = [
                         (abrirDialogXp)="dialogXpVisivel.set(true)"
                         [recarregar]="estadoMudou()"
                         (ajustesAlterados)="aoMudarNumeros()"
+                        (tituloMudou)="aoMudarTitulo($event)"
                       />
                       @if (loadingAtributos()) {
                         <div class="p-3"><p-skeleton height="10rem" /></div>
@@ -1126,6 +1128,11 @@ export class FichaDetailComponent implements OnInit {
     if (!id) return;
     this.relerResumo();
     this.carregarListas(id, true);
+  }
+
+  /** O topo muda na hora, sem reler a ficha */
+  protected aoMudarTitulo(titulo: string | null): void {
+    this.ficha.update((f) => (f && (f.titulo ?? null) !== titulo ? { ...f, titulo } : f));
   }
 
   protected aoMudarEstado(): void {
