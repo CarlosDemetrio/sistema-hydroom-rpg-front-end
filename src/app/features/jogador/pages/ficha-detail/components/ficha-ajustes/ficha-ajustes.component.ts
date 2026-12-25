@@ -20,6 +20,7 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { comSinal } from '@shared/components/parcelas/parcelas.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 interface Opcao {
   id: number;
@@ -57,6 +58,7 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     FormsModule, ButtonModule, CardModule, ConfirmDialogModule, DialogModule, InputNumberModule,
     InputTextModule, MessageModule, SelectModule, SelectButtonModule, SkeletonModule,
   ],

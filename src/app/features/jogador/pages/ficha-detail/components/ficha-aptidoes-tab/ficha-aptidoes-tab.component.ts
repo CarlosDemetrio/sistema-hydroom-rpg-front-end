@@ -11,6 +11,7 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { AjudaComponent } from '@shared/ajuda';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { GAVETA } from '@shared/gaveta/gaveta';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 const semAcento = (texto: string) =>
   texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
@@ -20,6 +21,7 @@ const semAcento = (texto: string) =>
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     AccordionModule, AjudaComponent, ButtonDirective, ButtonModule, FormsModule, GAVETA, InputNumberModule, InputTextModule,
   ],
   template: `
