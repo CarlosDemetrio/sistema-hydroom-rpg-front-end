@@ -134,7 +134,7 @@ describe('JogosDisponiveisComponent', () => {
     expect(screen.getByText('Aguardando o Mestre')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Pedir para entrar' })).toBeNull();
     expect(tela.toast.success).toHaveBeenCalledWith(
-      'Pedido enviado ao Mestre Rita. O jogo agora está em Meus jogos, no alto da tela.',
+      'Pedido enviado ao Mestre Rita.', undefined, undefined, 'rodape',
     );
   });
 
