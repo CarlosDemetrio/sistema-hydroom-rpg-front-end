@@ -25,9 +25,12 @@ export class LoginComponent implements OnInit, OnDestroy {
   /** O que estava sendo escrito quando a conta caiu */
   protected readonly texto = this.preservado.texto.asReadonly();
 
+  private readonly parametros = inject(ActivatedRoute, { optional: true })?.snapshot.queryParamMap;
   /** O servidor devolve aqui o login que não deu certo, sem dizer o motivo */
-  private readonly motivo =
-    inject(ActivatedRoute, { optional: true })?.snapshot.queryParamMap.get('error') ?? null;
+  private readonly motivo = this.parametros?.get('error') ?? null;
+  /** Acha o erro no log do servidor. Vem do endereço, que qualquer um escreve: só letras e números */
+  protected readonly codigo =
+    this.parametros?.get('codigo')?.match(/^[A-Za-z0-9]{4,16}$/)?.[0] ?? null;
   protected readonly naoEntrou = this.motivo !== null;
   /** Vem no endereço (login recusado) ou do 401 no meio do uso */
   protected readonly bloqueada = computed(
