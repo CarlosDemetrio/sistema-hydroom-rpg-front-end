@@ -8,6 +8,7 @@ import { vi } from 'vitest';
 
 import { FichaResumoTabComponent } from './ficha-resumo-tab.component';
 import { AjudaComponent } from '@shared/ajuda';
+import { ContaComDadoComponent } from '@shared/components/parcelas/conta-com-dado.component';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 import { FichaAjustesComponent } from '../ficha-ajustes/ficha-ajustes.component';
@@ -20,6 +21,7 @@ import { Ficha, FichaResumo } from '@core/models/ficha.model';
 import { NivelConfig } from '@core/models/config.models';
 
 Input({ isSignal: true, alias: 'conta' } as Input)(GavetaDaContaComponent.prototype, 'conta');
+for (const nome of ['conta', 'dado', 'de']) Input({ isSignal: true, alias: nome } as Input)(ContaComDadoComponent.prototype, nome);
 for (const nome of ['parcelas', 'total']) Input({ isSignal: true, alias: nome } as Input)(ParcelasComponent.prototype, nome);
 
 @Component({ selector: 'app-ajuda', template: '<span [attr.data-ajuda]="chave">{{ valores?.[\'atributoVida\'] }}</span>' })

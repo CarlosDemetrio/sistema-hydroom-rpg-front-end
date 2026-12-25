@@ -12,6 +12,7 @@ import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { JogoDetailComponent } from './jogo-detail.component';
+import { BonusNaLinhaService } from '../../bonus-na-linha/bonus-na-linha.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { JogoManagementFacadeService } from '@features/mestre/services/jogo-management-facade.service';
@@ -169,6 +170,7 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes, a
     set: {
       providers: [
         comTela ? ConfirmationService : { provide: ConfirmationService, useValue: confirmationServiceMock },
+        BonusNaLinhaService,
       ],
     },
   });
@@ -207,6 +209,13 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes, a
 
 describe('JogoDetailComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
+
+  it('a ficha que sai da lista relida fecha a linha dela', () => {
+    const { component, fixture } = configurarTestBed();
+    const manter = vi.spyOn(fixture.debugElement.injector.get(BonusNaLinhaService), 'manter');
+    component.carregar(true);
+    expect(manter).toHaveBeenCalledWith(new Set());
+  });
 
   describe('ao vivo', () => {
     it('relê a lista quando uma ficha do jogo muda (título dado na ficha)', () => {

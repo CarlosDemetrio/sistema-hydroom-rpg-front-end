@@ -35,6 +35,10 @@ import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { BonusAbertoComponent } from '../../bonus-na-linha/bonus-aberto.component';
+import { BonusBotaoComponent } from '../../bonus-na-linha/bonus-botao.component';
+import { BonusNaLinhaService } from '../../bonus-na-linha/bonus-na-linha.service';
 import { AtributoConfig } from '@core/models/atributo-config.model';
 import { Ficha, miniaturaDoAvatar } from '@core/models/ficha.model';
 import { NpcDificuldadeConfig } from '@core/models/npc-dificuldade-config.model';
@@ -91,6 +95,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
     VOLTAR_FECHA,
     ReactiveFormsModule,
     ButtonModule,
+    BonusAbertoComponent,
+    BonusBotaoComponent,
+    GavetaDaContaComponent,
     ConfirmDialogModule,
     DialogModule,
     FieldsetModule,
@@ -112,7 +119,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
     FiltroTagsComponent,
     CabecalhoGrupoComponent,
   ],
-  providers: [ConfirmationService],
+  providers: [ConfirmationService, BonusNaLinhaService],
   styles: `
     /* Toque: px, porque a fonte raiz é de 14 px */
     :host ::ng-deep .p-fieldset-toggle-button {
@@ -205,6 +212,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
             <span class="text-sm text-color-secondary">{{ resumoNpc(npc) }}</span>
               <div class="flex flex-wrap gap-2">
                 <p-button label="Ver ficha" icon="pi pi-eye" [outlined]="true" (onClick)="verFicha(npc.id)" />
+                <app-bonus-botao [ficha]="npc" [jogoId]="currentGameId()!" />
                 @if (npc.status === 'RASCUNHO') {
                   <p-button label="Continuar" icon="pi pi-pencil" (onClick)="continuar(npc.id)" />
                 }
@@ -218,6 +226,12 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   (onClick)="confirmarExclusao(npc)"
                 />
               </div>
+              @if (bonus.abertas().has(npc.id)) {
+                <div [id]="'painel-bonus-' + npc.id">
+                  <app-bonus-aberto [ficha]="npc" [jogoId]="currentGameId()!" [resumo]="bonus.resumos()[npc.id]?.resumo"
+                    [falhou]="!!bonus.resumos()[npc.id]?.falhou" />
+                </div>
+              }
             </div>
             }
           }
@@ -232,6 +246,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
           [first]="primeiro()"
           (onPage)="primeiro.set($event.first)"
           dataKey="id"
+          [expandedRowKeys]="expandidas()"
         >
           <ng-template #header>
             <tr>
@@ -275,6 +290,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   @if (npc.status === 'RASCUNHO') {
                     <p-button label="Continuar" icon="pi pi-pencil" [text]="true" (onClick)="continuar(npc.id)" />
                   }
+                  <app-bonus-botao [ficha]="npc" [jogoId]="currentGameId()!" />
                   <p-button label="Ver ficha" icon="pi pi-eye" [text]="true" (onClick)="verFicha(npc.id)" />
                   <p-button
                     icon="pi pi-trash"
@@ -288,11 +304,23 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
             </tr>
             }
           </ng-template>
+          <ng-template #expandedrow let-npc>
+            <tr>
+              <td colspan="4" [id]="'painel-bonus-' + npc.id">
+                <app-bonus-aberto [ficha]="npc" [jogoId]="currentGameId()!" [resumo]="bonus.resumos()[npc.id]?.resumo"
+                  [falhou]="!!bonus.resumos()[npc.id]?.falhou" />
+              </td>
+            </tr>
+          </ng-template>
         </p-table>
       }
     </div>
 
     <p-confirmDialog />
+
+    @if (bonus.jaAbriu()) {
+      <app-gaveta-da-conta [conta]="bonus.conta()" [dado]="bonus.dado()" [de]="bonus.de()" (fechar)="bonus.fecharConta()" />
+    }
 
     <p-dialog
       [visible]="drawerVisible()"
@@ -611,6 +639,10 @@ export class NpcsComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
+  protected bonus = inject(BonusNaLinhaService);
+  protected expandidas = computed<Record<string, boolean>>(() =>
+    Object.fromEntries([...this.bonus.abertas()].map((id) => [id, true])),
+  );
 
   npcs = signal<Ficha[]>([]);
   isLoading = signal(false);
@@ -1145,6 +1177,7 @@ export class NpcsComponent implements OnInit {
       .subscribe({
         next: () => {
           this.npcs.update((lista) => lista.filter((n) => n.id !== npc.id));
+          this.bonus.manter(new Set(this.npcs().map((n) => n.id)));
           this.toastService.success(`NPC "${npc.nome}" excluído.`);
         },
         // A mensagem do servidor (409) já aparece pelo interceptor
