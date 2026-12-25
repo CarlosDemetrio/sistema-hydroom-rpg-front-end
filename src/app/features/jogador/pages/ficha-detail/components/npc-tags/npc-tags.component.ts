@@ -52,12 +52,15 @@ export class NpcTagsComponent implements OnInit {
   private valor = toSignal(this.controle.valueChanges, { initialValue: [] as string[] });
   protected sugestoes = signal<string[]>([]);
   protected salvando = signal(false);
-  protected mudouAlgo = computed(() => JSON.stringify(this.valor()) !== JSON.stringify(this.tags() ?? []));
+  /** Por conteúdo: reler a ficha traz um array novo e apagaria o que ainda não foi salvo */
+  private salvas = computed(() => JSON.stringify(this.tags() ?? []));
+
+  protected mudouAlgo = computed(() => JSON.stringify(this.valor()) !== this.salvas());
 
   constructor() {
     effect(() => {
-      const salvas = this.tags() ?? [];
-      untracked(() => this.controle.setValue(salvas));
+      const salvas = this.salvas();
+      untracked(() => this.controle.setValue(JSON.parse(salvas)));
     });
   }
 

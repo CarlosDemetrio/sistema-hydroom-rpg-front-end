@@ -53,4 +53,16 @@ describe('NpcTagsComponent', () => {
     expect(t.api.atualizarTags).toHaveBeenCalledWith(7, ['Porto', 'Cais']);
     expect(t.mudou).toHaveBeenCalledWith(['Porto', 'Cais']);
   });
+
+  it('releitura da ficha com as mesmas tags não apaga o que ainda não foi salvo', async () => {
+    const t = await montar();
+    (t.c as any).controle.setValue(['Porto', 'Cais']);
+    setInput(t.c, 'tags', ['Porto']);
+    await t.atualizar();
+    expect((t.c as any).controle.value).toEqual(['Porto', 'Cais']);
+
+    setInput(t.c, 'tags', ['Torre']);
+    await t.atualizar();
+    expect((t.c as any).controle.value).toEqual(['Torre']);
+  });
 });
