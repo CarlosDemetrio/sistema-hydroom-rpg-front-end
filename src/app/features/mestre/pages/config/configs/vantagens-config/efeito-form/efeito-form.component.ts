@@ -16,6 +16,7 @@ import { SelectModule } from 'primeng/select';
 import { SliderModule } from 'primeng/slider';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
+import { ToggleSwitchModule } from 'primeng/toggleswitch';
 
 import { AtributoConfig } from '@core/models/atributo-config.model';
 import { AptidaoConfig } from '@core/models/aptidao-config.model';
@@ -108,6 +109,18 @@ interface EfeitoFormState {
   campoAlvoFormula: CampoAlvoOption | null;
   /** Texto da fórmula customizada */
   formulaCustomizada: string;
+  dadoNome: string;
+  /** "3, 4, 6, 8"; vazio usa os dados do jogo */
+  dadoFaces: string;
+  dadoReinicia: boolean;
+}
+
+/** Como no back: de 1 a 20 inteiros de 2 a 100. Vazio dá lista vazia; fora disso, nulo. */
+export function lerFaces(texto: string): number[] | null {
+  if (!texto.trim()) return [];
+  const partes = texto.split(',').map((p) => p.trim());
+  const valida = partes.length <= 20 && partes.every((p) => /^\d{1,3}$/.test(p) && +p >= 2 && +p <= 100);
+  return valida ? partes.map(Number) : null;
 }
 
 @Component({
@@ -124,6 +137,7 @@ interface EfeitoFormState {
     SliderModule,
     TagModule,
     TextareaModule,
+    ToggleSwitchModule,
     AjudaComponent,
     DadoUpPreviewComponent,
   ],
@@ -338,9 +352,32 @@ interface EfeitoFormState {
             <span class="font-semibold">Evolução do dado</span>
             <app-ajuda chave="config.vantagem.dadoUp" />
           </div>
+          <div class="flex flex-column gap-2">
+            <label for="efeito-dado-nome" class="font-semibold">Nome do dado (opcional)</label>
+            <input id="efeito-dado-nome" pInputText class="w-full" maxlength="60" autocomplete="off"
+              placeholder="Ex: Dano ofensivo" [(ngModel)]="form.dadoNome" />
+          </div>
+          <div class="flex flex-column gap-2">
+            <label for="efeito-dado-faces" class="font-semibold">Faces por nível</label>
+            <input id="efeito-dado-faces" pInputText class="w-full" inputmode="decimal" autocomplete="off"
+              maxlength="100" placeholder="Ex: 3, 4, 6, 8" [(ngModel)]="form.dadoFaces"
+              [invalid]="facesDoDado() === null" />
+            @if (facesDoDado() === null) {
+              <small [style.color]="'var(--app-perda)'" role="alert">{{ AVISO_FACES }}</small>
+            } @else {
+              <small class="text-color-secondary">Uma por nível, separadas por vírgula. Vazio usa os dados do jogo.</small>
+            }
+          </div>
+          <div class="flex align-items-center gap-3" style="min-height: 44px">
+            <p-toggleswitch inputId="efeito-dado-reinicia" [(ngModel)]="form.dadoReinicia" />
+            <label for="efeito-dado-reinicia">Ao acabar, guarda o último e recomeça</label>
+          </div>
+
           <app-dado-up-preview
             [dadosOrdenados]="dadosDisponiveis()"
             [nivelMaximo]="nivelMaximoVantagem()"
+            [faces]="facesDoDado() ?? []"
+            [reinicia]="form.dadoReinicia"
           />
         }
 
@@ -520,7 +557,21 @@ export class EfeitoFormComponent {
     descricaoEfeito:    '',
     campoAlvoFormula:   null,
     formulaCustomizada: '',
+    dadoNome:           '',
+    dadoFaces:          '',
+    dadoReinicia:       false,
   };
+
+  protected readonly AVISO_FACES = 'Use até 20 números de 2 a 100, separados por vírgula.';
+  private facesLidas: { texto: string; faces: number[] | null } = { texto: '', faces: [] };
+
+  /** Mesma referência enquanto o texto não muda, para o preview não recalcular à toa */
+  facesDoDado(): number[] | null {
+    if (this.facesLidas.texto !== this.form.dadoFaces) {
+      this.facesLidas = { texto: this.form.dadoFaces, faces: lerFaces(this.form.dadoFaces) };
+    }
+    return this.facesLidas.faces;
+  }
 
   /** Indica se o usuário tentou submeter e a fórmula está vazia (para exibir validação) */
   tentouSubmeter = signal(false);
@@ -615,6 +666,7 @@ export class EfeitoFormComponent {
     if (tipo === 'BONUS_APTIDAO'     && !this.form.aptidaoAlvoId)  return false;
     if (tipo === 'BONUS_DERIVADO'    && !this.form.bonusAlvoId)    return false;
     if (tipo === 'BONUS_VIDA_MEMBRO' && !this.form.membroAlvoId)   return false;
+    if (tipo === 'DADO_UP' && this.facesDoDado() === null)         return false;
     const ehNumerico = !['DADO_UP', 'FORMULA_CUSTOMIZADA'].includes(tipo);
     if (ehNumerico && !this.form.valorFixo && !this.form.valorPorNivel) return false;
     if (tipo === 'FORMULA_CUSTOMIZADA') {
@@ -632,6 +684,7 @@ export class EfeitoFormComponent {
     if (tipo === 'BONUS_APTIDAO' && !this.form.aptidaoAlvoId) return 'Escolha a aptidão que recebe o bônus.';
     if (tipo === 'BONUS_DERIVADO' && !this.form.bonusAlvoId) return 'Escolha o bônus calculado.';
     if (tipo === 'BONUS_VIDA_MEMBRO' && !this.form.membroAlvoId) return 'Escolha o membro do corpo.';
+    if (tipo === 'DADO_UP') return this.AVISO_FACES;
     if (tipo === 'FORMULA_CUSTOMIZADA') {
       return this.form.campoAlvoFormula ? 'Escreva a fórmula.' : 'Escolha o campo que a fórmula altera.';
     }
@@ -690,6 +743,11 @@ export class EfeitoFormComponent {
       ...(tipo === 'FORMULA_CUSTOMIZADA' && this.form.formulaCustomizada.trim()
         && { formula: this.form.formulaCustomizada.trim() }),
       ...(this.form.descricaoEfeito?.trim() && { descricaoEfeito: this.form.descricaoEfeito.trim() }),
+      ...(tipo === 'DADO_UP' && {
+        ...(this.form.dadoNome.trim() && { dadoNome: this.form.dadoNome.trim() }),
+        ...(this.facesDoDado()!.length && { dadoFaces: this.facesDoDado()!.join(',') }),
+        ...(this.form.dadoReinicia && { dadoReinicia: true }),
+      }),
     };
 
     this.efeitoSalvo.emit(dto);

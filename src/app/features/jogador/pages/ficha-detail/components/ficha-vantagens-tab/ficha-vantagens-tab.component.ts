@@ -29,7 +29,7 @@ import { MessageModule } from 'primeng/message';
 import { RadioButtonModule } from 'primeng/radiobutton';
 import { SkeletonModule } from 'primeng/skeleton';
 
-import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
+import { DadoVantagem, FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
 import { VantagemConfig } from '@core/models/vantagem-config.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
@@ -229,6 +229,14 @@ const ORIGENS: Record<string, string> = {
                     <button type="button" class="linha py-2 gap-3" (click)="selecionada.set(linha.id)">
                       <span class="flex-1 min-w-0 flex flex-column gap-2 quebra">
                         <span class="text-xl font-semibold">{{ linha.nome }}</span>
+                        @for (d of linha.minha.dados; track d.nome) {
+                          <span class="flex flex-column" data-testid="dado">
+                            <span><strong class="text-2xl">{{ d.dado }}</strong> · {{ d.nome }}</span>
+                            @if (d.proximoDado) {
+                              <span class="text-sm text-color-secondary">{{ proximoDoDado(linha, d) }}</span>
+                            }
+                          </span>
+                        }
                         @if (apoio(linha); as dados) {
                           <span class="text-sm text-color-secondary">{{ dados }}</span>
                         }
@@ -487,6 +495,12 @@ export class FichaVantagensTabComponent {
       };
     });
   });
+
+  protected proximoDoDado(linha: Linha, d: DadoVantagem): string {
+    const outra = d.proximaVantagem && d.proximaVantagem !== linha.minha.nomeVantagem;
+    const quando = outra ? `com ${d.proximaVantagem} nível ${d.proximoNivel}` : `no nível ${d.proximoNivel}`;
+    return `${quando} vira ${d.proximoDado}`;
+  }
 
   /** Por categoria, com Insólitus no fim */
   protected readonly grupos = computed(() => {

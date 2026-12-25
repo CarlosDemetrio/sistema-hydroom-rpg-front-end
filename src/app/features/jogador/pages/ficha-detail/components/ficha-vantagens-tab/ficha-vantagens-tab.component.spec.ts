@@ -348,4 +348,42 @@ describe('FichaVantagensTabComponent', () => {
     const grade = screen.getByText('Treinamento').closest('section')!.parentElement!;
     expect(grade.classList).toContain('lg:-mx-2');
   });
+
+  describe('dado da vantagem', () => {
+    const dado = (extra: Record<string, unknown> = {}) => ({
+      nome: 'Dano ofensivo', dado: '1D4', proximoDado: '1D6', proximoNivel: 3,
+      proximaVantagem: 'Combate Ofensivo', ...extra,
+    });
+    const texto = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
+
+    it('mostra o dado, o nome e quando sobe', async () => {
+      await montar({ compradas: [minha(1, 'Combate Ofensivo', { dados: [dado()] })] });
+      expect(texto()).toContain('1D4 · Dano ofensivo');
+      expect(texto()).toContain('no nível 3 vira 1D6');
+    });
+
+    it('quando quem sobe o dado é outra vantagem, diz qual', async () => {
+      await montar({
+        compradas: [minha(1, 'Combate Ofensivo', {
+          dados: [dado({ proximoDado: '1D5', proximoNivel: 2, proximaVantagem: 'Domínio de Força' })],
+        })],
+      });
+      expect(texto()).toContain('com Domínio de Força nível 2 vira 1D5');
+    });
+
+    it('no último dado não promete outro', async () => {
+      await montar({
+        compradas: [minha(1, 'Combate Ofensivo', {
+          dados: [dado({ proximoDado: null, proximoNivel: null, proximaVantagem: null })],
+        })],
+      });
+      expect(texto()).toContain('1D4 · Dano ofensivo');
+      expect(texto()).not.toContain('vira');
+    });
+
+    it('vantagem sem dado não ganha a linha', async () => {
+      await montar({ compradas: [minha(1, 'Combate Ofensivo', { dados: [] })] });
+      expect(screen.queryByTestId('dado')).toBeNull();
+    });
+  });
 });

@@ -1000,4 +1000,49 @@ describe('EfeitoFormComponent', () => {
       expect(salvo).toHaveBeenCalledWith({ tipoEfeito: 'DADO_UP' });
     });
   });
+
+  describe('DADO_UP com dado próprio', () => {
+    async function preencher(faces: string) {
+      const { fixture } = await renderEfeitoForm();
+      const comp = fixture.componentInstance;
+      selecionarTipo(comp, 'DADO_UP');
+      comp.form.dadoFaces = faces;
+      const salvo = vi.fn();
+      comp.efeitoSalvo.subscribe(salvo);
+      comp.salvar();
+      return { comp, salvo };
+    }
+
+    it('recusa "3, 4, 1" e diz por quê', async () => {
+      const { comp, salvo } = await preencher('3, 4, 1');
+      expect(salvo).not.toHaveBeenCalled();
+      expect(comp.oQueFalta()).toContain('de 2 a 100');
+    });
+
+    it('recusa vírgula sobrando e mais de 20 faces', async () => {
+      expect((await preencher('3, 4,')).salvo).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+      expect((await preencher(Array(21).fill(4).join(','))).salvo).not.toHaveBeenCalled();
+    });
+
+    it('manda os três campos', async () => {
+      const { fixture } = await renderEfeitoForm();
+      const comp = fixture.componentInstance;
+      selecionarTipo(comp, 'DADO_UP');
+      comp.form.dadoNome = ' Dano ofensivo ';
+      comp.form.dadoFaces = '3, 4, 6, 8';
+      comp.form.dadoReinicia = true;
+      const salvo = vi.fn();
+      comp.efeitoSalvo.subscribe(salvo);
+      comp.salvar();
+      expect(salvo).toHaveBeenCalledWith({
+        tipoEfeito: 'DADO_UP', dadoNome: 'Dano ofensivo', dadoFaces: '3,4,6,8', dadoReinicia: true,
+      });
+    });
+
+    it('vazio deixa os dados do jogo', async () => {
+      const { salvo } = await preencher('');
+      expect(salvo).toHaveBeenCalledWith({ tipoEfeito: 'DADO_UP' });
+    });
+  });
 });

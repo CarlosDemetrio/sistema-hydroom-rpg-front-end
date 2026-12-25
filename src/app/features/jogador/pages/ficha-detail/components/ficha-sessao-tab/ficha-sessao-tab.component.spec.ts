@@ -472,4 +472,25 @@ describe('FichaSessaoTabComponent', () => {
     const t = await montar({ inicial: estado({ essenciaAtual: null, essenciaTotal: null }) });
     expect(t.texto()).not.toMatch(/Essência|essência|null/);
   });
+
+  it('Meus dados mostra um por linha, logo depois da essência', async () => {
+    const { texto, container } = await montar({
+      inicial: estado({
+        dados: [
+          { nome: 'Dano ofensivo', dado: '1D4', proximoDado: null, proximoNivel: null, proximaVantagem: null },
+          { nome: 'Força máxima', dado: '1D5', proximoDado: null, proximoNivel: null, proximaVantagem: null },
+        ],
+      }),
+    });
+    expect(texto()).toContain('Meus dados');
+    expect(texto()).toContain('Dano ofensivo1D4');
+    expect(texto()).toContain('Força máxima1D5');
+    const secoes = [...container.querySelectorAll('section.cartao')].map((s) => s.getAttribute('aria-labelledby'));
+    expect(secoes.indexOf('sessao-dados')).toBe(secoes.indexOf('sessao-essencia') + 1);
+  });
+
+  it('sem dados não há o cartão', async () => {
+    const { texto } = await montar({ inicial: estado({ dados: [] }) });
+    expect(texto()).not.toContain('Meus dados');
+  });
 });

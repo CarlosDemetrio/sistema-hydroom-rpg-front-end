@@ -162,6 +162,17 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
               </section>
             }
 
+            @if (e.dados?.length) {
+              <section class="cartao" aria-labelledby="sessao-dados">
+                <h3 id="sessao-dados" class="titulo">Meus dados</h3>
+                <dl class="dados">
+                  @for (d of e.dados; track d.nome) {
+                    <div><dt>{{ d.nome }}</dt><dd>{{ d.dado }}</dd></div>
+                  }
+                </dl>
+              </section>
+            }
+
             @if (e.carga; as carga) {
               <app-aviso-carga [carga]="carga" [comLinha]="true" />
             }
@@ -477,6 +488,10 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .impetos { margin: 0; display: flex; flex-direction: column; gap: 0.25rem; }
     .impetos div { display: flex; justify-content: space-between; gap: 0.5rem; }
     .impetos dd { margin: 0; font-weight: 700; }
+    .dados { margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+    .dados div { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .dados dt { min-width: 0; overflow-wrap: anywhere; }
+    .dados dd { margin: 0; font-size: 1.5rem; font-weight: 700; text-align: right; }
 
     .linha { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 0.5rem; width: 100%; min-height: 44px; }
     .linha .desfazer { margin-left: auto; }

@@ -269,4 +269,29 @@ describe('DadoUpPreviewComponent', () => {
     });
   });
 
+
+  describe('sequência do próprio efeito', () => {
+    async function montarCom(faces: number[], reinicia: boolean, nivel: number) {
+      const { fixture } = await renderDadoUpPreview({ nivelMaximo: 20 });
+      const comp = fixture.componentInstance;
+      setSignalInput(comp, 'faces', faces);
+      setSignalInput(comp, 'reinicia', reinicia);
+      comp.onNivelChange(nivel);
+      fixture.detectChanges();
+      return comp;
+    }
+
+    it('sem reinício para no último', async () => {
+      expect((await montarCom([3, 4], false, 5)).texto()).toBe('1D4');
+    });
+
+    it('com reinício guarda o último e recomeça', async () => {
+      const faces = [3, 4, 5, 6, 7, 8, 9, 10];
+      expect((await montarCom(faces, true, 8)).texto()).toBe('1D10');
+      TestBed.resetTestingModule();
+      expect((await montarCom(faces, true, 9)).texto()).toBe('1D10 + 1D3');
+      TestBed.resetTestingModule();
+      expect((await montarCom(faces, true, 17)).texto()).toBe('2D10 + 1D3');
+    });
+  });
 });

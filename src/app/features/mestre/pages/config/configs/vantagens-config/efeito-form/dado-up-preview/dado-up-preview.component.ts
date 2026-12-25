@@ -35,12 +35,11 @@ import { DadoProspeccaoConfig } from '@core/models/config.models';
     <div class="flex flex-column gap-3">
 
       <p class="m-0 text-sm text-color-secondary">
-        Cada nível desta vantagem avança o dado de prospecção uma posição na
-        sequência abaixo. O personagem usa o dado correspondente ao nível atual
-        da vantagem.
+        Cada nível desta vantagem avança uma posição na sequência abaixo.
+        O personagem usa o dado do nível atual da vantagem.
       </p>
 
-      @if (dadosOrdenados().length === 0) {
+      @if (sequencia().length === 0) {
         <div class="flex align-items-start gap-2 p-3 border-round surface-100">
           <i class="pi pi-exclamation-circle text-orange-400 mt-1"></i>
           <p class="m-0 text-sm text-color-secondary">
@@ -51,7 +50,7 @@ import { DadoProspeccaoConfig } from '@core/models/config.models';
 
         <!-- Sequência visual de dados -->
         <div class="flex gap-2 overflow-x-auto pb-1">
-          @for (dado of dadosOrdenados(); track dado.id; let i = $index) {
+          @for (dado of sequencia(); track dado.id; let i = $index) {
             <div
               class="dado-item flex flex-column align-items-center gap-1 p-2 border-round border-1 cursor-default flex-shrink-0"
               [class.dado-ativo]="isDadoAtivo(i)"
@@ -72,8 +71,8 @@ import { DadoProspeccaoConfig } from '@core/models/config.models';
         <div class="flex flex-column gap-2">
           <div class="flex justify-content-between align-items-center">
             <span class="text-sm font-semibold">Simular nível {{ nivelPreview() }}</span>
-            @if (dadoAtual()) {
-              <p-tag [value]="dadoAtual()!.nome" severity="success" />
+            @if (texto()) {
+              <p-tag [value]="texto()" severity="secondary" />
             }
           </div>
           <p-slider
@@ -117,6 +116,29 @@ import { DadoProspeccaoConfig } from '@core/models/config.models';
 export class DadoUpPreviewComponent {
   dadosOrdenados = input.required<DadoProspeccaoConfig[]>();
   nivelMaximo    = input<number>(10);
+  /** Sequência própria do efeito; vazia usa os dados do jogo */
+  faces          = input<number[]>([]);
+  reinicia       = input(false);
+
+  protected readonly sequencia = computed<{ id: number; nome: string; numeroFaces: number }[]>(() =>
+    this.faces().length
+      ? this.faces().map((f, i) => ({ id: i, nome: `d${f}`, numeroFaces: f }))
+      : this.dadosOrdenados());
+
+  private indice(): number {
+    const tamanho = this.sequencia().length;
+    const n = this.nivelPreview() - 1;
+    return this.reinicia() ? n % tamanho : Math.min(n, tamanho - 1);
+  }
+
+  /** O que o personagem rola no nível simulado, pela mesma regra do servidor */
+  readonly texto = computed(() => {
+    const seq = this.sequencia();
+    if (!seq.length) return '';
+    const voltas = this.reinicia() ? Math.floor((this.nivelPreview() - 1) / seq.length) : 0;
+    const resto = `1D${seq[this.indice()].numeroFaces}`;
+    return voltas ? `${voltas}D${seq[seq.length - 1].numeroFaces} + ${resto}` : resto;
+  });
 
   nivelPreview      = signal<number>(1);
   nivelPreviewModel = 1;
@@ -125,30 +147,22 @@ export class DadoUpPreviewComponent {
    * Dado resultante para o nível de preview atual.
    * Retorna o dado na posição (nivelPreview - 1), com clamp no último elemento.
    */
-  dadoAtual = computed<DadoProspeccaoConfig | null>(() => {
-    const dados = this.dadosOrdenados();
-    if (dados.length === 0) return null;
-    const idx = Math.min(this.nivelPreview() - 1, dados.length - 1);
-    return dados[idx];
-  });
+  dadoAtual = computed(() => (this.sequencia().length ? this.sequencia()[this.indice()] : null));
 
   /**
    * Retorna true se o dado na posição i é o correspondente ao nível de preview.
    */
   isDadoAtivo(i: number): boolean {
-    const dados = this.dadosOrdenados();
-    if (dados.length === 0) return false;
-    const idx = Math.min(this.nivelPreview() - 1, dados.length - 1);
-    return i === idx;
+    return this.sequencia().length > 0 && i === this.indice();
   }
 
   /**
    * Retorna true se o dado está na última posição E o nível de preview
-   * excede o total de dados disponíveis (indicando teto da progressão).
+   * excede o total de dados (teto da progressão, quando não recomeça).
    */
   isDadoCap(i: number): boolean {
-    const dados = this.dadosOrdenados();
-    return i === dados.length - 1 && this.nivelPreview() > dados.length;
+    const total = this.sequencia().length;
+    return !this.reinicia() && i === total - 1 && this.nivelPreview() > total;
   }
 
   onNivelChange(nivel: number): void {
