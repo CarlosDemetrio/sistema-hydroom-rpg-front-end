@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { Subscription, distinctUntilChanged, finalize, map } from 'rxjs';
 import { AccordionModule } from 'primeng/accordion';
 import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
@@ -197,11 +197,11 @@ const ABERTOS_ATE = 10;
                       </li>
                     }
                   </ul>
-                  @for (aviso of p.avisos ?? []; track $index) {
-                    <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ aviso }}</p-message>
-                  }
+                  <ng-container [ngTemplateOutlet]="avisos" />
                   @if (decidivel() && tela.celular()) { <ng-container [ngTemplateOutlet]="confirmacao" /> }
                 </section>
+              } @else if (p.avisos?.length) {
+                <div class="flex flex-column gap-3"><ng-container [ngTemplateOutlet]="avisos" /></div>
               }
 
               <section class="flex flex-column gap-2" aria-labelledby="titulo-ia">
@@ -223,6 +223,12 @@ const ABERTOS_ATE = 10;
         </div>
       }
     </div>
+
+    <ng-template #avisos>
+      @for (aviso of proposta()?.avisos ?? []; track $index) {
+        <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ aviso }}</p-message>
+      }
+    </ng-template>
 
     <ng-template #confirmacao>
       <label class="flex align-items-center gap-3 cursor-pointer" style="min-height: 44px" for="confirma-exclusoes">
@@ -251,7 +257,10 @@ export class PropostaIaComponent {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly tela = inject(TelaCelular);
 
-  private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
+  private id = 0;
+  /** Sobe a cada proposta aberta: a resposta de um envio da anterior não cai na tela da nova. */
+  private vez = 0;
+  private leitura?: Subscription;
   protected readonly formatoData = FORMATO_DATA;
   protected readonly umTipo = umTipo;
 
@@ -299,6 +308,24 @@ export class PropostaIaComponent {
   }));
 
   constructor() {
+    // Entre duas propostas o Angular reaproveita o componente
+    inject(ActivatedRoute).paramMap.pipe(
+      map((parametros) => Number(parametros.get('id'))),
+      distinctUntilChanged(),
+      takeUntilDestroyed(),
+    ).subscribe((id) => this.abrir(id));
+  }
+
+  private abrir(id: number): void {
+    this.leitura?.unsubscribe();
+    this.id = id;
+    this.vez++;
+    this.proposta.set(null);
+    this.confirmou.set(false);
+    this.enviando.set(null);
+    this.recusa.set('');
+    this.erro.set('');
+    this.semAcesso.set(false);
     this.carregar();
   }
 
@@ -311,9 +338,10 @@ export class PropostaIaComponent {
   }
 
   protected carregar(): void {
-    this.carregando.set(true);
     this.falhouCarga.set(false);
-    this.api.buscar(this.id).pipe(
+    this.leitura?.unsubscribe();
+    this.carregando.set(true);
+    this.leitura = this.api.buscar(this.id).pipe(
       finalize(() => this.carregando.set(false)),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
@@ -344,20 +372,25 @@ export class PropostaIaComponent {
     this.enviando.set(acao);
     this.erro.set('');
     // Sem takeUntilDestroyed: sair da tela não desfaz o que o servidor já recebeu, e as regras precisam ser relidas
-    (acao === 'aplicar' ? this.api.aplicar(this.id, this.confirmou()) : this.api.recusar(this.id)).subscribe({
-      next: (p) => this.terminou(p),
-      error: (e: HttpErrorResponse) => this.naoDeu(e),
+    const { id, vez } = this;
+    (acao === 'aplicar' ? this.api.aplicar(id, this.confirmou()) : this.api.recusar(id)).subscribe({
+      next: (p) => this.terminou(p, vez),
+      error: (e: HttpErrorResponse) => this.naoDeu(e, id, vez),
     });
   }
 
-  private terminou(p: PropostaIa): void {
+  private terminou(p: PropostaIa, vez: number): void {
+    // As regras mudaram no servidor mesmo que a tela já seja de outra proposta
+    if (p.status === 'APLICADA') this.atualizarRegras(p.jogoId);
+    if (vez !== this.vez) return;
     this.enviando.set(null);
     this.proposta.set(p);
     window.scrollTo?.({ top: 0 });
-    if (p.status === 'APLICADA') this.atualizarRegras(p.jogoId);
   }
 
-  private naoDeu(e: HttpErrorResponse): void {
+  private naoDeu(e: HttpErrorResponse, id: number, vez: number): void {
+    // A recusa de uma proposta que já saiu da tela não interessa a esta
+    if (vez !== this.vez && e.status >= 400 && e.status < 500) return;
     if (e.status === 409) {
       this.enviando.set(null);
       this.recusa.set(e.error?.message ?? `O jogo mudou depois da prévia. ${this.pedirOutra()}`);
@@ -368,18 +401,20 @@ export class PropostaIaComponent {
     } else if (e.status >= 400 && e.status < 500) {
       this.falhou(e.error?.message ?? 'Não deu para concluir. Tente de novo.');
     } else {
-      this.conferirNoServidor();
+      this.conferirNoServidor(id, vez);
     }
   }
 
   /** Sem resposta, a proposta pode ter sido aplicada: só o servidor sabe. */
-  private conferirNoServidor(): void {
-    this.api.buscar(this.id).subscribe({
+  private conferirNoServidor(id: number, vez: number): void {
+    this.api.buscar(id).subscribe({
       next: (p) => {
-        if (p.status !== 'PENDENTE') this.terminou(p);
-        else this.falhou('O servidor não respondeu, e a proposta ainda está aguardando. Tente de novo em alguns segundos.');
+        if (p.status !== 'PENDENTE') this.terminou(p, vez);
+        else if (vez === this.vez) this.falhou('O servidor não respondeu, e a proposta ainda está aguardando. Tente de novo em alguns segundos.');
       },
-      error: () => this.falhou('Sem resposta do servidor. Recarregue a tela para ver a situação antes de tentar de novo.'),
+      error: () => {
+        if (vez === this.vez) this.falhou('Sem resposta do servidor. Recarregue a tela para ver a situação antes de tentar de novo.');
+      },
     });
   }
 

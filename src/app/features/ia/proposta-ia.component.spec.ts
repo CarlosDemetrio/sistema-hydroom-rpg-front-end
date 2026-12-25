@@ -3,7 +3,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Accordion, AccordionPanel } from 'primeng/accordion';
 import { of } from 'rxjs';
@@ -49,7 +50,7 @@ describe('Proposta da IA', () => {
     const { fixture } = await render(PropostaIaComponent, {
       providers: [
         provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '12' }) } } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: '12' })) } },
         { provide: CurrentGameService, useValue: { currentGameId: signal(1) } },
         { provide: PartesJogoService, useValue: partes },
         { provide: RegrasJogoService, useValue: regras },
@@ -151,5 +152,107 @@ describe('Proposta da IA', () => {
   it('avisa quem está com o jogo aberto', async () => {
     await abrir({ ...base, pessoasConectadas: 3 });
     expect(document.body.textContent).toContain('3 pessoas estão com o jogo aberto agora');
+  });
+
+  it('aviso do servidor aparece mesmo sem nada a excluir', async () => {
+    await abrir({ ...base, avisos: ['Confira os NPCs depois.'] });
+
+    expect(screen.getByText('Confira os NPCs depois.')).toBeTruthy();
+  });
+
+  // O Angular reaproveita o componente entre duas propostas: só o roteador de verdade mostra isso
+  describe('de uma proposta para outra', () => {
+    const desfazer: PropostaIa = { ...comExclusao, id: 5, desfazDe: 4 };
+    const anterior: PropostaIa = { ...base, id: 4, jogoNome: 'Outra campanha', exclusoes: comExclusao.exclusoes };
+
+    async function naCinco() {
+      const partes = { guardada: () => true, reler: vi.fn() };
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(), provideHttpClientTesting(),
+          provideRouter([{ path: 'ia/propostas/:id', component: PropostaIaComponent }]),
+          { provide: CurrentGameService, useValue: { currentGameId: signal(1) } },
+          { provide: PartesJogoService, useValue: partes },
+          { provide: RegrasJogoService, useValue: { conferir: vi.fn(() => of(undefined)) } },
+        ],
+      });
+      const tela = await RouterTestingHarness.create('/ia/propostas/5');
+      const http = TestBed.inject(HttpTestingController);
+      const assentar = async () => { tela.detectChanges(); await tela.fixture.whenStable(); tela.detectChanges(); };
+      const ler = (id: number) => http.expectOne((r) => r.method === 'GET' && r.url.endsWith(`/ia/propostas/${id}`));
+      const enviar = (id: number) => http.expectOne((r) => r.method === 'POST' && r.url.endsWith(`/ia/propostas/${id}/aplicar`));
+      const irPara = async (id: number) => { await TestBed.inject(Router).navigateByUrl(`/ia/propostas/${id}`); await assentar(); };
+      const marcarEAplicar = async () => {
+        fireEvent.click(screen.getByLabelText('Entendo que 2 registros serão excluídos'));
+        await assentar();
+        fireEvent.click(botao('Aplicar')!);
+        await assentar();
+      };
+      return { http, assentar, ler, enviar, irPara, marcarEAplicar, partes };
+    }
+
+    it('o link troca a proposta da tela, desmarca a caixa e Aplicar vai para a nova', async () => {
+      const { ler, enviar, assentar, marcarEAplicar } = await naCinco();
+      ler(5).flush(desfazer);
+      await assentar();
+      fireEvent.click(screen.getByLabelText('Entendo que 2 registros serão excluídos'));
+      await assentar();
+
+      fireEvent.click(screen.getByRole('link', { name: 'outra proposta' }));
+      await assentar();
+      ler(4).flush(anterior);
+      await assentar();
+
+      expect(screen.getByText('Outra campanha')).toBeTruthy();
+      expect(botao('Aplicar')!.disabled).toBe(true);
+      await marcarEAplicar();
+      enviar(4);
+    });
+
+    it('a leitura da anterior, atrasada, não cai na nova', async () => {
+      const { ler, irPara } = await naCinco();
+      const primeira = ler(5);
+
+      await irPara(4);
+
+      expect(primeira.cancelled).toBe(true);
+      ler(4);
+    });
+
+    it('a resposta do envio anterior não cai na nova, e as regras são relidas do mesmo jeito', async () => {
+      const { ler, enviar, assentar, irPara, marcarEAplicar, partes } = await naCinco();
+      ler(5).flush(desfazer);
+      await assentar();
+      await marcarEAplicar();
+      const envio = enviar(5);
+      await irPara(4);
+      ler(4).flush(anterior);
+      await assentar();
+
+      envio.flush({ ...desfazer, status: 'APLICADA', jogoNome: 'Campanha aplicada' });
+      await assentar();
+
+      expect(screen.getByText('Outra campanha')).toBeTruthy();
+      expect(screen.queryByText('Campanha aplicada')).toBeNull();
+      expect(botao('Aplicar')).toBeTruthy();
+      expect(partes.reler).toHaveBeenCalledWith(1);
+    });
+
+    it('a recusa do envio anterior não tira os botões da nova', async () => {
+      const { ler, enviar, assentar, irPara, marcarEAplicar } = await naCinco();
+      ler(5).flush(desfazer);
+      await assentar();
+      await marcarEAplicar();
+      const envio = enviar(5);
+      await irPara(4);
+      ler(4).flush(anterior);
+      await assentar();
+
+      envio.flush({ message: 'O jogo mudou.' }, { status: 409, statusText: 'Conflict' });
+      await assentar();
+
+      expect(screen.queryByText('O jogo mudou.')).toBeNull();
+      expect(botao('Aplicar')).toBeTruthy();
+    });
   });
 });
