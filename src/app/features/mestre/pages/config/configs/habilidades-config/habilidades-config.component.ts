@@ -24,6 +24,12 @@ import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simp
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
+const SEM_CUSTO: ConfigTableColumn[] = [
+  { field: 'nome', header: 'Nome' },
+  { field: 'efeito', header: 'Dano ou efeito' },
+];
+const COM_CUSTO: ConfigTableColumn[] = [...SEM_CUSTO, { field: 'custo', header: 'Essência' }];
+
 /**
  * Catálogo de habilidades do jogo (tela do Mestre).
  *
@@ -59,7 +65,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       <app-base-config-table
         [titulo]="'Habilidades'"
         ajuda="config.habilidade.tela"
-        [subtitulo]="'Ataques, técnicas e manobras do jogo, para consultar na mesa.'"
+        [subtitulo]="'Ataques, técnicas e manobras do jogo. Cada personagem põe as suas na ficha.'"
         [labelNovo]="'Nova Habilidade'"
         [items]="linhas()"
         [columns]="columns"
@@ -163,10 +169,10 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
     this.siglaDeExemplo.set(null);
   }
 
-  readonly columns: ConfigTableColumn[] = [
-    { field: 'nome', header: 'Nome' },
-    { field: 'efeito', header: 'Dano ou efeito' },
-  ];
+  /** Sempre a mesma lista para a mesma situação: a tabela é OnPush */
+  get columns(): ConfigTableColumn[] {
+    return this.comEssencia() ? COM_CUSTO : SEM_CUSTO;
+  }
 
   protected filteredItems = computed(() => {
     const q = this.searchQuery().toLowerCase().trim();
@@ -180,14 +186,12 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
   });
 
   protected linhas = computed(() =>
-    this.filteredItems().map((h) => ({ ...h, efeito: this.resumoDe(h) })),
+    this.filteredItems().map((h) => ({
+      ...h,
+      efeito: this.truncar(h.danoEfeito ?? '', 60) || null,
+      custo: h.custoEssencia ?? null,
+    })),
   );
-
-  /** Dano ou efeito e, havendo, o custo: o que se compara na lista */
-  private resumoDe(h: HabilidadeConfig): string | null {
-    const custo = this.comEssencia() && h.custoEssencia != null ? `${h.custoEssencia} de essência` : '';
-    return [this.truncar(h.danoEfeito ?? '', 60), custo].filter(Boolean).join(' · ') || null;
-  }
 
   protected getEntityName(): string { return 'Habilidade'; }
   protected getEntityNamePlural(): string { return 'Habilidades'; }

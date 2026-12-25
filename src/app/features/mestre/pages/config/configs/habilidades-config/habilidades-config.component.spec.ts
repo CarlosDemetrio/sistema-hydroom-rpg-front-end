@@ -407,7 +407,7 @@ describe('HabilidadesConfigComponent', () => {
     it('aparece no item da lista', async () => {
       const { fixture } = await renderHabilidades([{ ...golpeBrutalMock, custoEssencia: 3 }]);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      expect((fixture.componentInstance as any).linhas()[0].efeito).toBe('2D6+FOR de dano físico · 3 de essência');
+      expect((fixture.componentInstance as any).linhas()[0].custo).toBe(3);
     });
   });
 
@@ -547,7 +547,7 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      expect(comp.columns.map((c: { field: string }) => c.field)).toEqual(['nome', 'efeito']);
+      expect(comp.columns.map((c: { field: string }) => c.field)).toEqual(['nome', 'efeito', 'custo']);
       expect(comp.linhas()[0].efeito).toBe('2D6+FOR de dano físico');
     });
   });
