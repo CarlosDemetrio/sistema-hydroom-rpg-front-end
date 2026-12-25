@@ -54,6 +54,8 @@ interface Cenario {
   papeis?: { atributoVidaId: number | null; atributoEssenciaId: number | null };
   /** Regra do jogo "Subir de nível recupera vida e essência" */
   recupera?: boolean;
+  /** `pontosSomamNoAtual` do resumo; sem informar, acompanha a regra. 'ausente' é o servidor antigo */
+  somam?: boolean | 'ausente';
   /** Vida e essência que a ficha tem agora, dos máximos 16 e 4 */
   atual?: [number, number];
   semEssencia?: boolean;
@@ -81,6 +83,7 @@ async function montar(cenario: Cenario = {}) {
     pontosVantagemDisponiveis: vantagem,
     vidaBruta: cenario.vidaBruta,
     vidaTotal: 16,
+    ...(cenario.somam === 'ausente' ? {} : { pontosSomamNoAtual: cenario.somam ?? cenario.recupera ?? false }),
     vidaAtual: cenario.atual?.[0] ?? 16,
     essenciaTotal: 4,
     essenciaAtual: cenario.atual?.[1] ?? 4,
@@ -470,27 +473,50 @@ describe('Subir de nível: passos, efeito e recuperação', () => {
     expect(efeito()).toContain('Ímpeto de Atributo 1 −0,3 → 0');
   });
 
-  it('com a regra ligada, diz que encheu e o atual acompanha o máximo, sem o aviso', async () => {
+  it('cheio, diz só que encheu, sem a linha "Agora" nem o aviso, também ao distribuir', async () => {
     const { clicar } = await montar({ recupera: true });
     expect(screen.getByText('Vida e essência cheias')).toBeTruthy();
+    expect(screen.queryByText(/^Agora:/)).toBeNull();
     await clicar('Aumentar Atributo 1');
-    expect(screen.getByText('Agora: vida 17 de 17 · essência 5 de 5')).toBeTruthy();
+    expect(screen.getByText('Vida e essência cheias')).toBeTruthy();
+    expect(screen.queryByText(/^Agora:/)).toBeNull();
     expect(screen.queryByText(NAO_SOBEM)).toBeNull();
-    await clicar('Diminuir Atributo 1');
-    expect(screen.getByText('Agora: vida 16 de 16 · essência 4 de 4')).toBeTruthy();
   });
 
-  it('levou dano depois de subir: não diz cheias, e o ganho soma ao que tem', async () => {
+  it('levou dano depois de subir: não diz cheias, e o "Agora" soma o ganho', async () => {
     const { clicar } = await montar({ recupera: true, atual: [10, 4] });
     expect(screen.queryByText(/cheias?$/)).toBeNull();
     await clicar('Aumentar Atributo 1');
     expect(screen.getByText('Agora: vida 11 de 17 · essência 5 de 5')).toBeTruthy();
+    await clicar('Diminuir Atributo 1');
+    expect(screen.getByText('Agora: vida 10 de 16 · essência 4 de 4')).toBeTruthy();
   });
 
   it('com a regra ligada e sem essência, só vida', async () => {
     await montar({ recupera: true, semEssencia: true });
     expect(screen.getByText('Vida cheia')).toBeTruthy();
-    expect(screen.getByText('Agora: vida 16 de 16')).toBeTruthy();
+  });
+
+  it.each([
+    ['o servidor diz que não somam', false as const],
+    ['o servidor antigo não diz', 'ausente' as const],
+  ])('regra ligada, mas %s: não promete, e avisa que o atual não sobe', async (_caso, somam) => {
+    const { clicar } = await montar({ recupera: true, somam });
+    expect(screen.queryByText(/cheias?$/)).toBeNull();
+    await clicar('Aumentar Atributo 1');
+    expect(screen.queryByText(/^Agora:/)).toBeNull();
+    expect(screen.getByText(NAO_SOBEM)).toBeTruthy();
+  });
+
+  it.each([
+    ['atributo', [-2, 0, 0] as [number, number, number]],
+    ['aptidão', [0, -1, 0] as [number, number, number]],
+  ])('com pontos de %s a retirar, não prevê o atual', async (_tipo, pontos) => {
+    await montar({ recupera: true, pontos, atual: [10, 4] });
+    expect(screen.getByTestId('efeito')).toBeTruthy();
+    expect(screen.queryByText(/^Agora:/)).toBeNull();
+    expect(screen.queryByText(/cheias?$/)).toBeNull();
+    expect(screen.queryByText(NAO_SOBEM)).toBeNull();
   });
 
   it('nada para distribuir: ainda diz que encheu', async () => {

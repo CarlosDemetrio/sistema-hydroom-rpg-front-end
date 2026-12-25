@@ -254,13 +254,14 @@ export class LevelUpDialogComponent implements OnInit {
     maximos: this.partes.ligada('ESSENCIA', this.jogoId()) ? 'vida e de essência' : 'vida',
     pontos: this.partes.ligada('APTIDOES', this.jogoId())
       ? '3 de atributo, 3 de aptidão, 2 de vantagem' : '3 de atributo, 2 de vantagem',
-    atual: this.recupera()
+    atual: this.somam()
       ? 'o que ele ganhar agora entra também no que você tem'
       : 'os pontos atuais continuam como estavam',
   }));
   protected readonly celular = inject(TelaCelular).celular;
   private readonly auth = inject(AuthService);
-  private readonly recupera = signal(false);
+  /** Só o servidor sabe: regra ligada depois da subida, dívida de pontos e morte não somam */
+  private readonly somam = computed(() => this.resumo()?.pontosSomamNoAtual === true);
   private configApi = inject(ConfigApiService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
@@ -411,14 +412,17 @@ export class LevelUpDialogComponent implements OnInit {
   });
 
   /**
-   * Com a regra ligada, o que o máximo ganha com os pontos entra no que a pessoa tem agora.
-   * É a prévia da conta do servidor, que vale depois de salvar.
+   * Quando os pontos somam, o que o máximo ganha entra no que a pessoa tem agora. É a prévia da
+   * conta do servidor. Com pontos a retirar a conta dele é outra: não se prevê.
    */
   private readonly atuais = computed(() => {
     const resumo = this.resumo();
     const gravado = this.snapshot();
     const depois = this.previa();
-    if (!this.recupera() || !resumo || !gravado || !depois) return null;
+    const aoAbrir = this.inicio()?.resumo;
+    const retirando =
+      !!aoAbrir && (aoAbrir.pontosAtributoDisponiveis < 0 || aoAbrir.pontosAptidaoDisponiveis < 0);
+    if (!this.somam() || retirando || !resumo || !gravado || !depois) return null;
     const prever = (tem: number, maximoGravado: number, maximo: number) => {
       const antes = Math.max(0, maximoGravado);
       const novo = Math.max(0, maximo);
@@ -442,17 +446,18 @@ export class LevelUpDialogComponent implements OnInit {
 
   protected readonly agora = computed(() => {
     const atuais = this.atuais();
-    if (!atuais) return '';
+    // "Cheias" já diz o que a linha diria
+    if (!atuais || this.cheias()) return '';
     const { vida, essencia } = atuais;
     const texto = `Agora: vida ${menos(vida.tem)} de ${vida.maximo}`;
     return essencia ? `${texto} · essência ${menos(essencia.tem)} de ${essencia.maximo}` : texto;
   });
 
-  /** Sem a regra, o máximo sobe e o atual fica: só quando algum máximo mudou */
+  /** Sem somar, o máximo sobe e o atual fica: só quando algum máximo mudou */
   protected readonly naoSobem = computed(() => {
     const antes = this.inicio()?.snapshot;
     const depois = this.previa();
-    if (this.recupera() || !antes || !depois) return '';
+    if (this.somam() || !antes || !depois) return '';
     const comEssencia = this.comEssencia();
     const mudou =
       antes.vida.vidaTotal !== depois.vida.vidaTotal ||
@@ -516,7 +521,6 @@ export class LevelUpDialogComponent implements OnInit {
           }).pipe(
             tap((config) => {
               this.ficha.set(ficha);
-              this.recupera.set(config.papeis.subirNivelRecupera === true);
               this.regras.set({
                 atributoVidaId: config.papeis.atributoVidaId ?? null,
                 atributoEssenciaId: config.papeis.atributoEssenciaId ?? null,
