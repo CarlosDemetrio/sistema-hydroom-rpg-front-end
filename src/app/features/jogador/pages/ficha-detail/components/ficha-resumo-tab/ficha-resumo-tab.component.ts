@@ -175,6 +175,8 @@ import { menos } from '@shared/sinal-de-menos';
           [alvos]="alvos()"
           [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
           [recarregar]="recarregar()"
+          [gloria]="resumo().gloria ?? null"
+          [etapa]="resumo().renascimento ?? null"
           (ajustesAlterados)="ajustesAlterados.emit()"
         />
       }

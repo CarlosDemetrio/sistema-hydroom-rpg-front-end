@@ -530,7 +530,7 @@ export const AJUDA = {
   },
   'ficha.gloria': {
     titulo: 'Glória',
-    texto: 'Bônus por feitos do personagem. O Mestre anota o valor e o motivo.',
+    texto: 'Bônus por feitos do personagem, à escolha do Mestre. Cada ciclo dá até um máximo; o que você não ganhar fica para trás ao renascer, e o que ganhou continua.',
     exemplo: '+2 por um feito marcante.',
   },
   'ficha.aptidoes': {

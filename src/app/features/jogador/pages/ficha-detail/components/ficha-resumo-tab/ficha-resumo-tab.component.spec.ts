@@ -66,6 +66,8 @@ class AjustesStub {
   @Input() alvos?: unknown;
   @Input() encerrada?: boolean;
   @Input() recarregar?: number;
+  @Input() gloria?: unknown;
+  @Input() etapa?: unknown;
 }
 
 @Component({ selector: 'app-ficha-titulos', template: '' })

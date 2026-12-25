@@ -128,6 +128,9 @@ export interface FichaResumo {
   /** Pontos de aptidão disponíveis para distribuir. Calculado pelo backend (Spec 012/T5). */
   pontosAptidaoDisponiveis: number;
   titulo?: string | null;
+  /** Nulos com a parte do renascimento desligada e no NPC visto por jogador; servidor antigo não manda */
+  renascimento?: EtapaDaFicha | null;
+  gloria?: GloriaDaFicha | null;
   /** De onde vem cada número; só o GET do resumo manda */
   origens?: {
     atributos: OrigensDeUmNumero[];
@@ -135,6 +138,21 @@ export interface FichaResumo {
     bonus?: OrigensDeUmNumero[];
     vida?: OrigensDeUmNumero;
   } | null;
+}
+
+export interface EtapaDaFicha {
+  renascimentos: number;
+  ascensoes: number;
+  limiteRenascimentos: number;
+  limiteAscensoes: number;
+}
+
+/** `total` é tudo que já soma; `paraAscender` é 0 quando a ascensão não exige */
+export interface GloriaDaFicha {
+  noCiclo: number;
+  maximo: number;
+  paraAscender: number;
+  total: number;
 }
 
 export interface OrigensDeUmNumero {
@@ -505,6 +523,8 @@ export interface FichaAjusteDto {
   valor: number;
   nome: string;
   categoria: CategoriaAjuste;
+  /** Passa do máximo de Glória do ciclo */
+  passarPorCima?: boolean;
 }
 
 export interface FichaAjuste extends FichaAjusteDto {
@@ -512,6 +532,9 @@ export interface FichaAjuste extends FichaAjusteDto {
   alvoNome: string;
   criadoPor: string;
   criadoEm: string;
+  /** Em que ciclo a Glória foi ganha; nulos na antiga */
+  cicloRenascimentos?: number | null;
+  cicloAscensoes?: number | null;
 }
 
 /** NPC que o Jogador vê sem estatísticas: o servidor só manda nome e avatar */
