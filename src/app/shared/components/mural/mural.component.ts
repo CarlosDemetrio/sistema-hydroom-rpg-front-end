@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, Input, afterEveryRender, computed, effect, inject, signal,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Input, afterEveryRender, computed, effect, inject, signal,
   untracked,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
@@ -29,6 +29,9 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { ESTILOS_TEXTO } from '../../../features/jogador/pages/ficha-detail/components/anotacao-card/anotacao-texto';
+
+/** Durante este tempo de envio não se sai; depois a pessoa decide (a gravação não é cortada). */
+const ESPERA_DO_ENVIO_MS = 20_000;
 
 /** Avisos do Mestre para a mesa: a lista para todos; escrever, só onde `podeEscrever`. */
 @Component({
@@ -240,6 +243,7 @@ export class MuralComponent {
   protected readonly semTexto = computed(() => !textoPuro(this.conteudo()));
   private original = '';
   private desistirDaSaida: (() => void) | null = null;
+  private enviadoEm = 0;
 
   protected readonly acaoNovo: AcaoBarra = {
     id: 'novo-aviso',
@@ -249,6 +253,9 @@ export class MuralComponent {
   };
 
   constructor() {
+    // Resposta que chega depois de sair não pode marcar como lido
+    inject(DestroyRef).onDestroy(() => this.pedido?.unsubscribe());
+
     effect(() => {
       if (this.jogo() === null) return;
       untracked(() => {
@@ -404,6 +411,7 @@ export class MuralComponent {
       : this.api.editar(this.jogo()!, id, texto);
 
     this.salvando.set(true);
+    this.enviadoEm = Date.now();
     pedido.subscribe({
       next: () => {
         this.salvando.set(false);
@@ -435,6 +443,9 @@ export class MuralComponent {
       this.desistirDaSaida();
       return false;
     }
+    // Enviando, "Descartar" enganaria: o aviso seria publicado do mesmo jeito
+    const enviando = this.salvando();
+    if (enviando && Date.now() - this.enviadoEm < ESPERA_DO_ENVIO_MS) return false;
     if (!this.temTextoNaoSalvo()) return true;
     return new Promise((resolver) => {
       const responder = (sair: boolean) => {
@@ -442,10 +453,19 @@ export class MuralComponent {
         resolver(sair);
       };
       this.desistirDaSaida = () => responder(false);
-      this.confirmar('Descartar aviso', 'Descartar o que você escreveu?', 'Descartar', () => {
-        this.aberto.set(false);
-        responder(true);
-      }, 'Continuar escrevendo', () => responder(false));
+      this.confirmar(
+        enviando ? 'Envio demorando' : 'Descartar aviso',
+        enviando
+          ? 'O aviso ainda pode ser publicado. Se sair e o envio falhar, o texto se perde.'
+          : 'Descartar o que você escreveu?',
+        enviando ? 'Sair' : 'Descartar',
+        () => {
+          this.aberto.set(false);
+          responder(true);
+        },
+        enviando ? 'Esperar' : 'Continuar escrevendo',
+        () => responder(false),
+      );
     });
   }
 

@@ -65,9 +65,9 @@ const LISTA = [
   aviso({ id: 3, titulo: 'Velho', publicadoEm: '2026-12-22T10:00:00.073' }),
 ];
 
-async function montar(o: { escrever?: boolean; lista?: Aviso[]; falha?: boolean; ativo?: boolean } = {}) {
+async function montar(o: { escrever?: boolean; lista?: Aviso[]; falha?: boolean; ativo?: boolean; resposta?: Subject<Aviso[]> } = {}) {
   const api = {
-    listar: vi.fn(() => (o.falha ? throwError(() => ({ status: 500 })) : of(o.lista ?? LISTA))),
+    listar: vi.fn(() => o.resposta ?? (o.falha ? throwError(() => ({ status: 500 })) : of(o.lista ?? LISTA))),
     marcarLido: vi.fn(() => of(undefined)),
     publicar: vi.fn((_j: number, d: object) => of(aviso({ id: 9, ...(d as Partial<Aviso>) }))),
     editar: vi.fn((_j: number, id: number, d: object) => of(aviso({ id, ...(d as Partial<Aviso>) }))),
@@ -222,6 +222,63 @@ describe('Mural do grupo', () => {
     tela.atualizar();
     expect(tela.comp['aberto']()).toBe(true);
     expect(tela.comp['titulo']()).toBe('Sábado');
+  });
+
+  it('destruído antes de a lista chegar não marca como lido', async () => {
+    const resposta = new Subject<Aviso[]>();
+    const tela = await montar({ resposta });
+
+    tela.fixture.destroy();
+    resposta.next(LISTA);
+
+    expect(tela.api.marcarLido).not.toHaveBeenCalled();
+    expect(tela.novos.zerar).not.toHaveBeenCalled();
+  });
+
+  async function enviando() {
+    const tela = await montar({ escrever: true });
+    const resposta = new Subject<Aviso>();
+    tela.api.publicar.mockReturnValue(resposta);
+    const confirmacao = tela.fixture.debugElement.injector.get(ConfirmationService);
+    const perguntar = vi.spyOn(confirmacao, 'confirm').mockReturnValue(confirmacao);
+    const agora = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    tela.tocar('Novo aviso');
+    tela.comp['titulo'].set('Sábado');
+    tela.comp['conteudo'].set('<p>19h</p>');
+    tela.tocar('Publicar aviso');
+    const pergunta = () => perguntar.mock.calls.at(-1)![0] as Confirmation;
+    return { ...tela, resposta, perguntar, pergunta, agora };
+  }
+
+  it('sair durante o envio fica na tela, sem oferecer descartar; se falhar, volta a perguntar', async () => {
+    const tela = await enviando();
+
+    expect(tela.comp['podeSair']()).toBe(false);
+    expect(tela.perguntar).not.toHaveBeenCalled();
+    expect(tela.comp['titulo']()).toBe('Sábado');
+
+    tela.resposta.error({ status: 500 });
+    const sai = tela.comp['podeSair']();
+    expect(tela.pergunta().message).toBe('Descartar o que você escreveu?');
+    tela.pergunta().accept!();
+    expect(await sai).toBe(true);
+    tela.agora.mockRestore();
+  });
+
+  it('envio demorado não prende: pergunta avisando que o aviso ainda pode ser publicado', async () => {
+    const tela = await enviando();
+    tela.agora.mockReturnValue(21_000);
+
+    const fica = tela.comp['podeSair']();
+    expect(tela.pergunta().message).toContain('ainda pode ser publicado');
+    tela.pergunta().reject!();
+    expect(await fica).toBe(false);
+    expect(tela.comp['titulo']()).toBe('Sábado');
+
+    const sai = tela.comp['podeSair']();
+    tela.pergunta().accept!();
+    expect(await sai).toBe(true);
+    tela.agora.mockRestore();
   });
 
   it('fechar ou sair com alteração pergunta antes; sem alteração, não', async () => {
