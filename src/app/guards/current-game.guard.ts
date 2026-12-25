@@ -51,8 +51,11 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
     if (jogoDoEndereco !== null && authService.currentUser()?.tipoUsuario !== 'ADMIN') {
       return router.createUrlTree(['/unauthorized']);
     }
-    if (jogoDaFicha && contextService.contextOptions().some(o => (data['roles'] as string[]).includes(o.type))) {
-      return true;
+    if (jogoDaFicha) {
+      const opcoes = contextService.contextOptions();
+      if (opcoes.some(o => (data['roles'] as string[]).includes(o.type))) return true;
+      // Sem nenhum jogo aprovado não há ficha para abrir (o ADMIN tem a opção dele, sem jogo)
+      if (!opcoes.length) return listaDeJogos();
     }
     return runInInjectionContext(injector, () => roleGuard(route, state)) as GuardResult;
   };
@@ -64,7 +67,9 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
   const desejado = jogoDoEndereco ?? currentGameService.currentGameId();
   const participacoes = authService.currentUser()?.jogos ?? [];
   const aprovado = participacoes.some(j => j.jogoId === desejado && j.statusParticipacao === 'APROVADO');
-  const usuarioEmDia = desejado === null || aprovado
+  // Na ficha sem jogo nenhum aprovado, a aprovação pode ter acabado de sair
+  const semAprovacao = jogoDaFicha && !participacoes.some(j => j.statusParticipacao === 'APROVADO');
+  const usuarioEmDia = !semAprovacao && (desejado === null || aprovado)
     ? of(null)
     : authService.getUserInfo().pipe(catchError(() => of(null)));
 
