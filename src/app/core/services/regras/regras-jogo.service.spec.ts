@@ -222,6 +222,27 @@ describe('RegrasJogoService: menos esperas', () => {
     expect(req.cancelled).toBe(true);
   });
 
+  it('leitura do aviso que falhou é tentada de novo pela tela, no ar ou já respondida', () => {
+    regras.carregar(7).subscribe();
+    chamada().flush(pacote(1));
+    const falhar = () => chamada().flush(null, { status: 500, statusText: 'Erro' });
+
+    eventos.next({ tipo: 'regras', jogoId: 7, v: 2 });
+    falhar();
+    regras.aposMudanca(7).subscribe();
+    chamada().flush(pacote(2));
+    expect(store.niveis()).toEqual([{ id: 2 }]);
+
+    eventos.next({ tipo: 'regras', jogoId: 7, v: 3 });
+    let terminou = false;
+    regras.aposMudanca(7).subscribe(() => (terminou = true));
+    falhar();
+    expect(terminou).toBe(false);
+    chamada().flush(pacote(3));
+    expect(terminou).toBe(true);
+    expect(store.niveis()).toEqual([{ id: 3 }]);
+  });
+
   it('depois do evento, a tela aproveita o mesmo pedido', () => {
     regras.carregar(7).subscribe();
     chamada().flush(pacote(1));

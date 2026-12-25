@@ -41,6 +41,8 @@ export class RegrasJogoService {
   /** O pedido mais novo de cada pessoa e jogo: só a resposta dele vale. */
   private readonly pedidos = new Map<string, Observable<void>>();
   private dono?: number;
+  /** Jogos cuja última leitura não chegou (rede ou servidor). */
+  private readonly falhas = new Set<string>();
   /** Busca feita antes de saber se a tela vai usar: não toca no store nem no guardado. */
   private adiantado: {
     chave: string;
@@ -99,7 +101,11 @@ export class RegrasJogoService {
   aposMudanca(jogoId: number): Observable<void> {
     return defer(() => {
       if (this.store.jogoId() !== jogoId) return this.conferir(jogoId);
-      return this.pedidos.get(this.chave(jogoId)) ?? of(undefined);
+      const chave = this.chave(jogoId);
+      // Falhou a leitura do aviso: a tela tenta mais uma vez
+      return (this.pedidos.get(chave) ?? of(undefined)).pipe(
+        switchMap(() => (this.falhas.has(chave) ? this.conferir(jogoId) : of(undefined))),
+      );
     });
   }
 
@@ -113,6 +119,7 @@ export class RegrasJogoService {
       const chave = this.chave(jogoId);
       const guardado = this.ler(jogoId);
       const conhecida = this.versaoConhecida(jogoId);
+      this.falhas.delete(chave);
       if (this.store.jogoId() !== jogoId) this.store.iniciarRegras(jogoId);
       if (!guardado) this.store.setLoading(true);
 
@@ -131,7 +138,10 @@ export class RegrasJogoService {
             }
           }),
           catchError((erro: HttpErrorResponse) => {
-            if (vale()) this.falhou(jogoId, erro, guardado);
+            if (vale()) {
+              if (erro.status === 0 || erro.status >= 500) this.falhas.add(chave);
+              this.falhou(jogoId, erro, guardado);
+            }
             return of(undefined);
           }),
           // Quem esperava o antigo espera o mais novo
@@ -181,6 +191,7 @@ export class RegrasJogoService {
       this.store.descartarRegras();
       this.memoria.clear();
       this.pedidos.clear();
+      this.falhas.clear();
       this.descartarAdiantado();
       this.dono = undefined;
     }
