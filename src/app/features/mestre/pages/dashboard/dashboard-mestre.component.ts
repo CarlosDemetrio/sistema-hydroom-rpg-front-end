@@ -627,10 +627,16 @@ export class DashboardMestreComponent {
     };
   });
 
-  protected aoDarDinheiro({ entregues, falharam }: { entregues: number[]; falharam: number[] }): void {
+  protected aoDarDinheiro({ entregues, falharam, tirou }: {
+    entregues: number[];
+    falharam: number[];
+    tirou: boolean;
+  }): void {
     entregues.forEach((id) => this.marcar(id, false));
     falharam.forEach((id) => this.marcar(id, true));
-    if (falharam.length === 0) this.toast.success(`Dinheiro enviado a ${this.contar(entregues.length)}.`);
+    if (falharam.length > 0) return;
+    const feito = tirou ? 'Dinheiro tirado de' : 'Dinheiro enviado a';
+    this.toast.success(`${feito} ${this.contar(entregues.length)}.`);
   }
 
   /** Muda a cada troca de jogo: resposta do jogo anterior é descartada */

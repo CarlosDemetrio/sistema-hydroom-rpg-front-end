@@ -31,6 +31,7 @@ class Inicio {}
     <p-dialog header="Um" [visible]="um()" (visibleChange)="um.set($event)">texto</p-dialog>
     <p-dialog header="Dois" [visible]="dois()" (visibleChange)="dois.set($event)">texto</p-dialog>
     <p-drawer [visible]="gaveta()" (visibleChange)="gaveta.set($event)">menu</p-drawer>
+    <p-drawer styleClass="enviando" [closable]="false" [visible]="enviando()" (visibleChange)="enviando.set($event)">envio</p-drawer>
     <p-dialog [visible]="editor()" [closable]="false">
       <ng-template #header><button aria-label="Fechar" (click)="pedir()">x</button></ng-template>
       editor
@@ -54,6 +55,7 @@ class Tela {
   um = signal(false);
   dois = signal(false);
   gaveta = signal(false);
+  enviando = signal(false);
   editor = signal(false);
   comLista = signal(false);
   /** Entradas de sobreposição no histórico na hora em que o comando rodou */
@@ -166,6 +168,17 @@ describe('Voltar do celular', () => {
 
     await voltar();
     expect(tela.gaveta()).toBe(false);
+    expect(router.url).toBe('/tela');
+  });
+
+  it('gaveta sem X (enviando) não fecha no voltar e mantém o fundo', async () => {
+    const { tela, router, voltar, abrir } = await montar();
+    await abrir(() => tela.enviando.set(true));
+
+    await voltar();
+    await voltar();
+    expect(tela.enviando()).toBe(true);
+    expect(document.querySelector('.p-drawer-mask, .p-overlay-mask')).not.toBeNull();
     expect(router.url).toBe('/tela');
   });
 

@@ -9,10 +9,10 @@ import {
   PaginaDoExtrato,
   TrocaDeMoedas,
 } from '@core/models/carteira.model';
-import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '../../../../environments/environment';
 
-/** As telas do dinheiro mostram o próprio erro: sem aviso genérico. */
+/** As telas do dinheiro mostram o próprio erro: sem aviso genérico, mas o 401 leva ao login. */
 @Injectable({ providedIn: 'root' })
 export class CarteiraApiService {
   private readonly http = inject(HttpClient);
@@ -22,7 +22,7 @@ export class CarteiraApiService {
   }
 
   private calado() {
-    return { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) };
+    return { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true) };
   }
 
   obter(fichaId: number): Observable<Carteira> {

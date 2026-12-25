@@ -142,4 +142,81 @@ describe('CarteiraComponent', () => {
     await t.tocar(/Trocar 200 Bronze/);
     expect(t.api.trocar).toHaveBeenCalledWith(7, expect.objectContaining({ deMoedaId: 1, paraMoedaId: 2, quantidade: 200 }));
   });
+
+  it('tocar em + ou − durante o envio não troca o pedido nem o id', async () => {
+    const t = await montar();
+    const resposta = new Subject<Carteira>();
+    t.api.movimentar.mockReturnValueOnce(resposta);
+    await t.tocar('Ganhar Ouro');
+    await t.tocar(/Ganhar 1 Ouro/);
+    // o fundo pode ter sumido: os botões de trás recebem o toque
+    fireEvent.click(document.querySelector('[aria-label="Ganhar Ouro"] button, button[aria-label="Ganhar Ouro"]')!);
+    fireEvent.click(document.querySelector('button[aria-label="Gastar Ouro"]')!);
+    await t.ver();
+    resposta.error({ status: 0 });
+    await t.ver();
+    await t.tocar('Tentar novamente');
+
+    const [primeira, segunda] = t.api.movimentar.mock.calls as unknown as [number, unknown][];
+    expect(segunda[1]).toEqual(primeira[1]);
+  });
+
+  it('"2,5" não vira 25: não envia e diz o motivo', async () => {
+    const t = await montar();
+    await t.tocar('Ganhar Ouro');
+    await t.digitar('2,5');
+    const confirmar = document.body.textContent!;
+    expect(confirmar).toContain('Diga um número inteiro, a partir de 1.');
+    expect(confirmar).not.toContain('Ganhar 25');
+    fireEvent.submit(document.querySelector('form')!);
+    expect(t.api.movimentar).not.toHaveBeenCalled();
+
+    await t.digitar('1.000');
+    expect(botao(/Ganhar 1\.000 Ouro/).disabled).toBe(false);
+  });
+
+  it('abrir "Trocar" relê os valores das moedas', async () => {
+    const t = await montar();
+    await t.tocar('Trocar');
+    expect(t.api.obter).toHaveBeenCalledTimes(2);
+  });
+
+  it('moeda excluída com o diálogo aberto: diz isso, mantém o nome e não envia mais', async () => {
+    const t = await montar();
+    await t.tocar('Ganhar Ouro');
+    t.api.movimentar.mockReturnValue(
+      throwError(() => ({ status: 404, error: { message: 'Moeda com ID 3 não encontrado' } })),
+    );
+    t.api.obter.mockReturnValue(of({ podeEditar: true, moedas: carteira().moedas.slice(0, 2) }));
+    await t.tocar(/Ganhar 1 Ouro/);
+
+    expect(document.body.textContent).toContain('Essa moeda não existe mais.');
+    expect(document.body.textContent).not.toContain('ID 3');
+    expect(document.body.textContent).toContain('Ganhar Ouro');
+    expect(botao(/Ganhar 1 Ouro/).disabled).toBe(true);
+  });
+
+  it('extrato: sem botões de primeira e última, e falha de página antiga não cobre a atual', async () => {
+    const t = await montar();
+    const linha = {
+      movimentoId: 'a', tipo: 'GANHO' as const, moedaNome: 'Ouro', delta: 1, saldoDepois: 1,
+      motivo: 'pagina-dois', autor: 'x', criadoEm: '2026-12-25T01:00:00',
+    };
+    const primeira = new Subject<never>();
+    const pagina = { content: [linha], totalElements: 27 };
+    t.api.extrato.mockReturnValue(of(pagina) as never);
+    await t.tocar('Extrato');
+    const nomes = [...document.querySelectorAll('.p-paginator button')].map((b) => b.className);
+    expect(nomes.some((c) => c.includes('p-paginator-first') || c.includes('p-paginator-last'))).toBe(false);
+
+    const c = t.tela.fixture.componentInstance as unknown as { lerExtrato(): void; pagina: { set(p: number): void } };
+    t.api.extrato.mockReturnValueOnce(primeira as never);
+    c.lerExtrato();
+    c.pagina.set(1);
+    c.lerExtrato();
+    primeira.error({ status: 0 });
+    await t.ver();
+    expect(document.body.textContent).toContain('pagina-dois');
+    expect(document.body.textContent).not.toContain('Não foi possível carregar o extrato.');
+  });
 });

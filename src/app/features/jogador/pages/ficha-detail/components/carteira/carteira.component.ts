@@ -18,6 +18,7 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { Carteira, LinhaDoExtrato, MoedaDaCarteira } from '@core/models/carteira.model';
 import { CarteiraApiService } from '@core/services/api/carteira-api.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { novoId } from '../ficha-sessao-tab/fila-sessao.service';
 import { Falha, emNumero, enviar, lerQuantidade } from './envio';
 import { JanelaDaCarteiraComponent } from './janela-da-carteira.component';
@@ -27,6 +28,8 @@ interface Acao {
   tipo: 'GANHAR' | 'GASTAR' | 'TROCAR';
   id: string;
   moedaId: number;
+  /** Fica no título mesmo se a moeda for excluída */
+  nome: string;
 }
 
 const POR_PAGINA = 10;
@@ -37,6 +40,7 @@ const POR_PAGINA = 10;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     DatePipe,
     FormsModule,
     ButtonModule,
@@ -186,7 +190,7 @@ const POR_PAGINA = 10;
             }
           </ul>
           @if (total() > porPagina) {
-            <p-paginator [rows]="porPagina" [first]="pagina() * porPagina" [totalRecords]="total()"
+            <p-paginator [showFirstLastIcon]="false" [pageLinkSize]="3" [rows]="porPagina" [first]="pagina() * porPagina" [totalRecords]="total()"
               (onPageChange)="mudarPagina($event)" />
           }
         }
@@ -242,8 +246,9 @@ export class CarteiraComponent implements OnInit {
   protected readonly impedimento = computed(() => {
     const acao = this.acao();
     const moeda = this.moeda();
-    if (!acao || !moeda) return '';
-    if (!this.quantidade()) return 'Diga a quantidade, a partir de 1.';
+    if (!acao) return '';
+    if (!moeda) return 'Essa moeda não existe mais.';
+    if (!this.quantidade()) return 'Diga um número inteiro, a partir de 1.';
     if (acao.tipo !== 'GANHAR' && this.quantidade() > moeda.quantidade) {
       const tem = this.ehDono() ? 'Você tem' : 'Há';
       return `${tem} ${emNumero(moeda.quantidade)} de ${moeda.nome}.`;
@@ -264,14 +269,15 @@ export class CarteiraComponent implements OnInit {
   protected readonly titulo = computed(() => {
     const tipo = this.acao()?.tipo;
     if (tipo === 'TROCAR') return 'Trocar moedas';
-    return `${tipo === 'GASTAR' ? 'Gastar' : 'Ganhar'} ${this.moeda()?.nome ?? ''}`;
+    return `${tipo === 'GASTAR' ? 'Gastar' : 'Ganhar'} ${this.acao()?.nome ?? ''}`;
   });
 
   protected readonly rotulo = computed(() => {
     if (this.falha()?.incerta) return 'Tentar novamente';
     const tipo = this.acao()?.tipo;
     const verbo = tipo === 'GANHAR' ? 'Ganhar' : tipo === 'GASTAR' ? 'Gastar' : 'Trocar';
-    return `${verbo} ${emNumero(this.quantidade())} ${this.moeda()?.nome ?? ''}`;
+    const nome = this.moeda()?.nome ?? this.acao()?.nome ?? '';
+    return this.quantidade() ? `${verbo} ${emNumero(this.quantidade())} ${nome}` : `${verbo} ${nome}`;
   });
 
   protected readonly extratoAberto = signal(false);
@@ -302,16 +308,21 @@ export class CarteiraComponent implements OnInit {
   }
 
   protected abrir(tipo: Acao['tipo'], moeda: MoedaDaCarteira): void {
+    // Um envio no ar é dono do id: nada o troca
+    if (this.enviando()) return;
     this.texto.set('1');
     this.motivo.set('');
     this.falha.set(null);
-    this.acao.set({ tipo, id: novoId(), moedaId: moeda.moedaId });
+    this.acao.set({ tipo, id: novoId(), moedaId: moeda.moedaId, nome: moeda.nome });
   }
 
   protected abrirTroca(): void {
+    if (this.enviando()) return;
     const [primeira, segunda] = [...this.comValor()].sort((a, b) => b.valorBase! - a.valorBase!);
     this.abrir('TROCAR', primeira);
     this.para.set(segunda.moedaId);
+    // O Mestre pode ter mudado o valor de uma moeda desde a última leitura
+    this.reler();
   }
 
   protected trocarDe(moedaId: number): void {
@@ -356,7 +367,8 @@ export class CarteiraComponent implements OnInit {
     const resultado = await enviar(chamada);
     this.enviando.set(false);
     if (resultado.falha) {
-      this.falha.set(resultado.falha);
+      // Moeda excluída: a releitura a tira, e o diálogo passa a dizer isso
+      this.falha.set(resultado.falha.moedaSumiu ? null : resultado.falha);
       // O saldo da tela pode estar velho
       if (!resultado.falha.incerta) this.reler();
       return;
@@ -387,7 +399,9 @@ export class CarteiraComponent implements OnInit {
         this.linhas.set(resposta.content);
         this.total.set(resposta.totalElements);
       },
-      error: () => this.extratoFalhou.set(true),
+      error: () => {
+        if (pagina === this.pagina()) this.extratoFalhou.set(true);
+      },
     });
   }
 }

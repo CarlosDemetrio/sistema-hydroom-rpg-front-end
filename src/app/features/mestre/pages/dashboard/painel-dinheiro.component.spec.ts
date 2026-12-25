@@ -73,4 +73,21 @@ describe('PainelDinheiroComponent', () => {
     expect(pedido.itens).toEqual([{ moedaId: 3, valor: -1 }]);
     expect(document.body.textContent).toContain('Aria: Você tem 0 de Ouro e precisa de 1.');
   });
+
+  it('quantidade com vírgula não envia e diz o motivo', async () => {
+    const t = await montar();
+    fireEvent.input(document.querySelector('#painel-quantidade')!, { target: { value: '2,5' } });
+    await t.tela.fixture.whenStable();
+    t.tela.fixture.detectChanges();
+    expect(document.body.textContent).toContain('Diga um número inteiro, a partir de 1.');
+    fireEvent.submit(document.querySelector('form')!);
+    expect(t.api.movimentar).not.toHaveBeenCalled();
+  });
+
+  it('sessão vencida para no primeiro: a tela guardada para o login é uma só', async () => {
+    const t = await montar();
+    t.api.movimentar.mockReturnValue(throwError(() => ({ status: 401 })));
+    await t.tocar('Dar 1 Ouro');
+    expect(t.api.movimentar).toHaveBeenCalledTimes(1);
+  });
 });

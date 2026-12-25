@@ -69,7 +69,8 @@ export class VoltarFechaGaveta extends VoltarFecha {
   }
 
   fechar(): void {
-    this.gaveta.close(new Event('voltar'));
+    // Sem o X a gaveta está ocupada (enviando): fica, com o fundo
+    if (this.gaveta.closable) this.gaveta.close(new Event('voltar'));
   }
 }
 

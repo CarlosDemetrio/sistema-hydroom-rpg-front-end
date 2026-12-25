@@ -7,6 +7,7 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 
 import { Moeda, MovimentoDaCarteira } from '@core/models/carteira.model';
 import { CarteiraApiService } from '@core/services/api/carteira-api.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { Falha, emNumero, enviar, lerQuantidade } from '../../../jogador/pages/ficha-detail/components/carteira/envio';
 import { JanelaDaCarteiraComponent } from '../../../jogador/pages/ficha-detail/components/carteira/janela-da-carteira.component';
 import { novoId } from '../../../jogador/pages/ficha-detail/components/ficha-sessao-tab/fila-sessao.service';
@@ -21,7 +22,15 @@ interface Alvo {
   selector: 'app-painel-dinheiro',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ButtonModule, InputTextModule, SelectModule, SelectButtonModule, JanelaDaCarteiraComponent],
+  imports: [
+    VOLTAR_FECHA,
+    FormsModule,
+    ButtonModule,
+    InputTextModule,
+    SelectModule,
+    SelectButtonModule,
+    JanelaDaCarteiraComponent,
+  ],
   template: `
     <app-janela-da-carteira titulo="Dinheiro" [travada]="!!enviando()" (fechar)="fechar.emit()">
       <form class="flex flex-column gap-3" (submit)="$event.preventDefault(); confirmar()">
@@ -37,6 +46,11 @@ interface Alvo {
           <label for="painel-quantidade" class="font-semibold">Quantidade para cada um</label>
           <input pInputText id="painel-quantidade" class="w-full text-center text-2xl" inputmode="numeric"
             autocomplete="off" [readonly]="travado()" [value]="texto()" (input)="texto.set($any($event.target).value)" />
+          @if (!quantidade()) {
+            <small role="alert" style="color: var(--app-perda, var(--p-red-500))">
+              Diga um número inteiro, a partir de 1.
+            </small>
+          }
         </div>
         <div class="flex flex-column gap-2">
           <label for="painel-motivo" class="font-semibold">Motivo (opcional)</label>
@@ -78,7 +92,7 @@ export class PainelDinheiroComponent implements OnInit {
   moedas = input.required<Moeda[]>();
   alvos = input.required<Alvo[]>();
   fechar = output<void>();
-  resultado = output<{ entregues: number[]; falharam: number[] }>();
+  resultado = output<{ entregues: number[]; falharam: number[]; tirou: boolean }>();
 
   private readonly api = inject(CarteiraApiService);
 
@@ -102,7 +116,8 @@ export class PainelDinheiroComponent implements OnInit {
   protected readonly rotulo = computed(() => {
     if (this.falhas().length > 0) return 'Tentar novamente';
     const moeda = this.moedas().find((m) => m.id === this.moedaId());
-    return `${this.modo()} ${emNumero(this.quantidade())} ${moeda?.nome ?? ''}`;
+    const quanto = this.quantidade() ? `${emNumero(this.quantidade())} ` : '';
+    return `${this.modo()} ${quanto}${moeda?.nome ?? ''}`;
   });
 
   ngOnInit(): void {
@@ -132,6 +147,8 @@ export class PainelDinheiroComponent implements OnInit {
         itens: [{ moedaId: this.moedaId()!, valor }],
       };
       const resposta = await enviar(this.api.movimentar(alvo.id, pedido));
+      // O interceptor já levou ao login: seguir só trocaria a tela guardada
+      if (resposta.falha?.sessaoVencida) return;
       if (resposta.falha) falhas.push({ alvo, falha: resposta.falha });
       else entregues.push(alvo.id);
     }
@@ -139,7 +156,7 @@ export class PainelDinheiroComponent implements OnInit {
     this.enviando.set(0);
     this.entregues.update((n) => n + entregues.length);
     this.falhas.set(falhas);
-    this.resultado.emit({ entregues, falharam: falhas.map((f) => f.alvo.id) });
+    this.resultado.emit({ entregues, falharam: falhas.map((f) => f.alvo.id), tirou: valor < 0 });
     if (falhas.length === 0) this.fechar.emit();
   }
 }

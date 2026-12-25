@@ -1,5 +1,6 @@
 /** Painel da sessão: renderiza o template de verdade. */
-import { Component, Input, signal } from '@angular/core';
+import { Component, Input, Output, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
@@ -31,6 +32,7 @@ ligarCarteira();
 for (const nome of ['moedas', 'alvos']) {
   Input({ isSignal: true, alias: nome } as Input)(PainelDinheiroComponent.prototype, nome);
 }
+for (const nome of ['fechar', 'resultado']) Output(nome)(PainelDinheiroComponent.prototype, nome);
 
 @Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
 class BarraStub {
@@ -150,7 +152,10 @@ async function montar(opcoes: Opcoes = {}) {
       { provide: FichasApiService, useValue: fichasApi },
       { provide: JogosApiService, useValue: jogosApi },
       { provide: ProspeccaoApiService, useValue: prospeccaoApi },
-      { provide: CarteiraApiService, useValue: { moedas: vi.fn(() => of(opcoes.moedas ?? [])) } },
+      { provide: CarteiraApiService, useValue: {
+        moedas: vi.fn(() => of(opcoes.moedas ?? [])),
+        movimentar: vi.fn(() => of({ moedas: [], podeEditar: true })),
+      } },
       {
         provide: PainelLeituraService,
         useValue: {
@@ -663,5 +668,14 @@ describe('Painel do Mestre: dinheiro', () => {
     await t.tocar(/^Dinheiro/);
     expect(document.body.textContent).toContain('Quantidade para cada um');
     expect(screen.getByRole('button', { name: 'Dar 1 Ouro' })).toBeTruthy();
+  });
+
+  it('tirar avisa que tirou', async () => {
+    const t = await montar({ moedas: [{ id: 3, nome: 'Ouro', cor: '#fc0', ordemExibicao: 1 }] });
+    await t.tocar(/Dinheiro/);
+    await t.tocar('Tirar');
+    await t.tocar('Tirar 1 Ouro');
+    const toast = TestBed.inject(MessageService).add as ReturnType<typeof vi.fn>;
+    expect(JSON.stringify(toast.mock.calls)).toContain('Dinheiro tirado de ');
   });
 });
