@@ -756,6 +756,10 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
       .grande { font-size: 1.5rem; }
       :host ::ng-deep .barra-vida, :host ::ng-deep .barra-essencia { height: 0.5rem; }
     }
+    /* Deitado, Vida passa à frente das Condições: − e + aparecem sem rolar */
+    @media (orientation: landscape) and (max-height: 480px) {
+      [aria-labelledby='sessao-vida'] { order: -1; }
+    }
   `],
 })
 export class FichaSessaoTabComponent {
