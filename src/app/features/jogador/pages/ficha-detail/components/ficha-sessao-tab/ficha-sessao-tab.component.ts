@@ -3,6 +3,7 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { filter, map, merge, switchMap } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
+  Injector,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -36,6 +37,8 @@ import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { contaDoNumero } from '@shared/components/parcelas/parcelas';
+import { regraDoBonus } from '../regra-do-bonus';
+import { RegrasJogoService } from '@core/services/regras/regras-jogo.service';
 import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -787,6 +790,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 export class FichaSessaoTabComponent {
   protected readonly menos = menos;
   private readonly configuracao = inject(FichaBusinessService);
+  private readonly injector = inject(Injector);
   /** A configuração abre no jogo do topo, que pode não ser o da ficha */
   protected irParaOJogoDaFicha(): void {
     const jogo = this.jogoId();
@@ -956,7 +960,10 @@ export class FichaSessaoTabComponent {
   protected readonly bonusAberto = signal<string | null>(null);
   protected readonly bonusNaGaveta = computed(() => {
     const bonus = this.origensDosBonus().get(this.bonusAberto() ?? '');
-    return bonus ? contaDoNumero(bonus) : null;
+    return bonus
+      ? contaDoNumero(bonus, () =>
+          regraDoBonus(this.injector.get(RegrasJogoService), this.fila()?.ficha()?.jogoId, bonus.configId, this.resumo()))
+      : null;
   });
   /** Só a conta que fecha com o total que está na tela */
   protected readonly contaDaVida = computed(() => {
