@@ -1,11 +1,12 @@
 import { AcessoNegadoService } from '@core/services/acesso-negado.service';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
-import { HttpClient, HttpContext, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Location } from '@angular/common';
+import { of, throwError } from 'rxjs';
 import { TEMPO_PARA_CORRIGIR, errorInterceptor } from './error.interceptor';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
@@ -25,6 +26,7 @@ describe('errorInterceptor', () => {
   let expirarSessao: ReturnType<typeof vi.fn>;
   let marcarPendente: ReturnType<typeof vi.fn>;
   let bloquear: ReturnType<typeof vi.fn>;
+  let getUserInfo: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     toastService = {
@@ -37,6 +39,7 @@ describe('errorInterceptor', () => {
     router = { navigate: vi.fn(), currentNavigation: vi.fn(() => null) };
     expirarSessao = vi.fn();
     marcarPendente = vi.fn();
+    getUserInfo = vi.fn(() => of({ id: 1 }));
     let bloqueada = false;
     bloquear = vi.fn(() => { bloqueada = true; });
 
@@ -46,7 +49,7 @@ describe('errorInterceptor', () => {
         provideHttpClientTesting(),
         { provide: ToastService, useValue: toastService },
         { provide: Router, useValue: router },
-        { provide: AuthService, useValue: { expirarSessao, marcarPendente, bloquear, bloqueada: () => bloqueada } },
+        { provide: AuthService, useValue: { expirarSessao, marcarPendente, bloquear, getUserInfo, bloqueada: () => bloqueada } },
         { provide: Location, useValue: { path: () => '/mestre/npcs?x=1' } }
       ]
     });
@@ -390,6 +393,35 @@ describe('errorInterceptor', () => {
       expect(toastService.error).not.toHaveBeenCalled();
       expect(toastService.info).not.toHaveBeenCalled();
       expect(router.navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resposta 2xx que não é JSON', () => {
+    const ilegivel = () => {
+      http.get('/x').subscribe({ error: () => undefined });
+      httpMock.expectOne('/x').error(new ProgressEvent('error'), { status: 200, statusText: 'OK' });
+    };
+
+    it('não mostra texto técnico: pede para recarregar', () => {
+      ilegivel();
+      expect(getUserInfo).toHaveBeenCalledTimes(1);
+      expect(toastService.error).toHaveBeenCalledWith('Não deu para ler a resposta. Recarregue a tela.');
+      expect(toastService.error).toHaveBeenCalledTimes(1);
+    });
+
+    it('com a sessão caída, segue o caminho do 401 e dá um aviso só', () => {
+      getUserInfo.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
+      ilegivel();
+      expect(expirarSessao).toHaveBeenCalledWith('/mestre/npcs?x=1');
+      expect(router.navigate).toHaveBeenCalledWith(['/login']);
+      expect(toastService.info).toHaveBeenCalledWith('Sua sessão expirou. Faça login novamente.');
+      expect(toastService.error).not.toHaveBeenCalled();
+    });
+
+    it('objeto no corpo do erro não vira texto de aviso', () => {
+      http.get('/y').subscribe({ error: () => undefined });
+      httpMock.expectOne('/y').flush({ error: { a: 1 } }, { status: 500, statusText: 'Falhou' });
+      expect(toastService.error).toHaveBeenCalledWith('Erro 500: Falhou');
     });
   });
 });
