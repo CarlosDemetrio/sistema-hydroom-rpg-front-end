@@ -795,6 +795,18 @@ describe('StepVantagensComponent: desvantagens', () => {
     expect(screen.queryByRole('button', { name: 'Assumir Manco' })).toBeNull();
   });
 
+  it('a assumida não sobe de nível por aqui: o grupo só assume e retira', async () => {
+    const t = await montar({
+      configs: [des(5, 'Manco')],
+      disponiveis: [disponivel(5, { nivelAtual: 1, custoProximoNivel: 0 })],
+      compradas: [minha(5, 'Manco', 'JOGADOR')],
+    });
+    await abrir(t);
+
+    expect(screen.queryByRole('button', { name: 'Subir Manco de nível' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retirar Manco' })).toBeTruthy();
+  });
+
   it('fora do rascunho não oferece retirar', async () => {
     const t = await montar({
       status: 'ATIVA',

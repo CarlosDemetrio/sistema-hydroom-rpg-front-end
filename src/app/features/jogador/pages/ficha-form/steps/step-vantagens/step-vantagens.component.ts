@@ -354,7 +354,7 @@ const ORIGENS: Record<string, string> = {
           <span class="font-semibold">Dada pelo Mestre</span>
         } @else if (item.minha?.origem === 'SISTEMA') {
           <span class="font-semibold">Da classe ou raça</span>
-        } @else if (!noMaximo(item) && motivos(item); as lista) {
+        } @else if (!item.minha && motivos(item); as lista) {
           <p-message severity="secondary" icon="pi pi-lock">
             <ul class="list-none m-0 p-0 text-sm">
               @for (motivo of lista; track motivo) {
@@ -365,10 +365,10 @@ const ORIGENS: Record<string, string> = {
         }
 
         <div class="flex flex-wrap gap-2 mt-auto pt-1">
-          @if (podeAgir(item)) {
+          @if (!item.minha && podeAgir(item)) {
             <p-button
-              [label]="item.minha ? 'Subir de nível' : 'Assumir'"
-              [ariaLabel]="item.minha ? 'Subir ' + item.nome + ' de nível' : 'Assumir ' + item.nome"
+              label="Assumir"
+              [ariaLabel]="'Assumir ' + item.nome"
               [outlined]="true"
               [loading]="emAndamento() === item.id"
               [disabled]="emAndamento() !== null"
@@ -846,10 +846,6 @@ export class StepVantagensComponent implements OnInit {
     return item.config.tipoVantagem === 'DESVANTAGEM';
   }
 
-  protected noMaximo(item: Item): boolean {
-    return !!item.minha && item.minha.nivelAtual >= item.minha.nivelMaximo;
-  }
-
   protected efeitos(item: Item) {
     return efeitosEmTexto(item.config.efeitos);
   }
@@ -941,8 +937,6 @@ export class StepVantagensComponent implements OnInit {
 
   protected podeAgir(item: Item): boolean {
     if (this.desatualizado() || item.config.tipoVantagem === 'INSOLITUS') return false;
-    // A desvantagem que veio do Mestre, da raça ou da classe não é da pessoa mexer aqui
-    if (this.ehDesvantagem(item) && item.minha && item.minha.origem !== 'JOGADOR') return false;
     return item.situacao?.podeComprar === true;
   }
 
@@ -994,13 +988,11 @@ export class StepVantagensComponent implements OnInit {
     this.fecharDetalhes();
     this.confirmationService.confirm({
       key: 'vantagens',
-      header: item.minha ? 'Subir de nível' : desvantagem ? 'Assumir desvantagem' : 'Comprar vantagem',
+      header: desvantagem ? 'Assumir desvantagem' : item.minha ? 'Subir de nível' : 'Comprar vantagem',
       message: desvantagem
-        ? `${item.minha ? `Subir ${item.nome} para o nível ${item.minha.nivelAtual + 1}?` : `Assumir ${item.nome}?`}${
-            devolve ? ` Devolve ${pontosTexto(devolve)}${item.minha ? ' a mais' : ''}.` : ''
-          }`
+        ? `Assumir ${item.nome}?${devolve ? ` Devolve ${pontosTexto(devolve)}.` : ''}`
         : `${acao} ${sobra} Só o Mestre pode desfazer.`,
-      acceptLabel: item.minha ? 'Subir' : desvantagem ? 'Assumir' : 'Comprar',
+      acceptLabel: desvantagem ? 'Assumir' : item.minha ? 'Subir' : 'Comprar',
       rejectLabel: 'Agora não',
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.comprar(item),
@@ -1021,7 +1013,7 @@ export class StepVantagensComponent implements OnInit {
     pedido.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         if (this.ehDesvantagem(item)) {
-          this.toastService.success(item.minha ? `${item.nome} subiu de nível.` : `${item.nome} assumida.`);
+          this.toastService.success(`${item.nome} assumida.`);
           // O saldo é o que o servidor disser: a tela não soma a devolução
           this.recarregar(null);
           return;
