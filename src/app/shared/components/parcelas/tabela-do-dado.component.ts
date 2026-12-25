@@ -27,10 +27,10 @@ import { DadoDaFicha } from './dado-da-ficha';
           </div>
         } @else {
           <p-inputnumber inputId="dado-da-ascensao" inputmode="numeric" [min]="1" [max]="a.faces"
-            [ngModel]="escolha()" (onInput)="digitar($event.value)" />
+            [ngModel]="escolha()" (ngModelChange)="digitar($event)" />
         }
         <p class="mt-2 mb-0 text-sm text-color-secondary" role="status">
-          {{ escolha() === null ? 'Os totais ainda não têm o ' + a.nome + ' da ascensão.' : 'Já com os ' + escolha() + ' do ' + a.nome + '.' }}
+          {{ escolha() === null ? 'Os totais ainda não têm o ' + a.nome + ' da ascensão.' : (escolha() === 1 ? 'Já com o ' : 'Já com os ') + escolha() + ' do ' + a.nome + '.' }}
         </p>
       </div>
     }

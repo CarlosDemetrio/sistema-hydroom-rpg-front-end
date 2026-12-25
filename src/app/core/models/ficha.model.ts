@@ -97,13 +97,6 @@ export interface Ficha {
   titulo?: string | null;
 }
 
-/**
- * Resumo calculado de uma ficha (GET /api/v1/fichas/{id}/resumo)
- *
- * Todos os campos são retornados pelo backend (Spec 009-T5 garantiu essenciaAtual/vidaAtual).
- * vidaAtual e essenciaAtual refletem o estado atual de combate; quando a ficha está com
- * vida/essência cheia, o backend retorna o mesmo valor que vidaTotal/essenciaTotal.
- */
 export interface DadoDeRenascimento {
   id: number;
   nome: string;
@@ -119,6 +112,13 @@ export interface Renascimento {
   dadoAscensao: DadoDeRenascimento | null;
 }
 
+/**
+ * Resumo calculado de uma ficha (GET /api/v1/fichas/{id}/resumo)
+ *
+ * Todos os campos são retornados pelo backend (Spec 009-T5 garantiu essenciaAtual/vidaAtual).
+ * vidaAtual e essenciaAtual refletem o estado atual de combate; quando a ficha está com
+ * vida/essência cheia, o backend retorna o mesmo valor que vidaTotal/essenciaTotal.
+ */
 export interface FichaResumo {
   /** Nulo com a parte desligada e no NPC visto por jogador; servidor antigo não manda */
   renascimento?: Renascimento | null;

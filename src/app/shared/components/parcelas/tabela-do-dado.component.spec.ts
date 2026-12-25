@@ -102,3 +102,79 @@ describe('TabelaDoDadoComponent com o que a ficha acrescenta', () => {
     expect(screen.queryByText(/número da sorte/)).toBeNull();
   });
 });
+
+/** Mexe no campo de verdade: o PrimeNG corrige o valor sem avisar pelo onInput */
+describe('TabelaDoDadoComponent: campo e tabela sempre iguais (ascensão acima de d12)', () => {
+  const abrir = async () => {
+    const tela = await montarCom(dado(20));
+    await tela.fixture.whenStable();
+    const campo = screen.getByRole('spinbutton') as HTMLInputElement;
+    const passo = async () => { tela.fixture.detectChanges(); await tela.fixture.whenStable(); tela.fixture.detectChanges(); };
+    const digitar = async (texto: string) => {
+      for (const c of texto) {
+        campo.setSelectionRange(campo.value.length, campo.value.length);
+        fireEvent.keyPress(campo, { key: c, code: 'Digit' + c, charCode: c.charCodeAt(0), keyCode: c.charCodeAt(0) });
+        await passo();
+      }
+    };
+    campo.focus();
+    return { campo, passo, digitar };
+  };
+  const confere = (campo: HTMLInputElement) => {
+    const n = Number(campo.value);
+    expect(casa(1)).toBe(n ? `Dado 1, mais ${n} do d20, total ${7 + n}` : 'Dado 1, total 7');
+  };
+
+  it('digitar 15', async () => {
+    const t = await abrir();
+    await t.digitar('15');
+    expect(t.campo.value).toBe('15');
+    confere(t.campo);
+    expect(aviso()).toBe('Já com os 15 do d20.');
+  });
+
+  it('digitar 25 e sair do campo', async () => {
+    const t = await abrir();
+    await t.digitar('25');
+    fireEvent.blur(t.campo);
+    await t.passo();
+    confere(t.campo);
+  });
+
+  it('colar 25 e sair do campo', async () => {
+    const t = await abrir();
+    fireEvent.paste(t.campo, { clipboardData: { getData: () => '25' } });
+    await t.passo();
+    fireEvent.blur(t.campo);
+    await t.passo();
+    expect(t.campo.value).toBe('20');
+    confere(t.campo);
+  });
+
+  it('tecla End', async () => {
+    const t = await abrir();
+    await t.digitar('5');
+    fireEvent.keyDown(t.campo, { key: 'End', code: 'End' });
+    await t.passo();
+    expect(t.campo.value).toBe('20');
+    confere(t.campo);
+  });
+
+  it('apagar volta ao total sem dado', async () => {
+    const t = await abrir();
+    await t.digitar('5');
+    t.campo.setSelectionRange(1, 1);
+    fireEvent.keyDown(t.campo, { key: 'Backspace', code: 'Backspace' });
+    await t.passo();
+    expect(t.campo.value).toBe('');
+    confere(t.campo);
+  });
+});
+
+describe('TabelaDoDadoComponent: aviso do 1', () => {
+  it('no singular', async () => {
+    await montarCom(dado(4));
+    tocar('1');
+    expect(aviso()).toBe('Já com o 1 do d4.');
+  });
+});
