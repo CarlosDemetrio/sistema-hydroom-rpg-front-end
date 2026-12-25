@@ -123,8 +123,8 @@ export class FichasApiService {
    * GET /api/v1/fichas/{id}/resumo
    * Resumo calculado da ficha: atributos, bônus, vida, essência, ameaça.
    */
-  getFichaResumo(id: number): Observable<FichaResumo> {
-    return this.http.get<FichaResumo>(`${this.baseUrl}/fichas/${id}/resumo`);
+  getFichaResumo(id: number, context?: HttpContext): Observable<FichaResumo> {
+    return this.http.get<FichaResumo>(`${this.baseUrl}/fichas/${id}/resumo`, { context });
   }
 
   /**

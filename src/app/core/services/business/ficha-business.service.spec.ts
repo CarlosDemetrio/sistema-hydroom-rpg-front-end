@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpContext } from '@angular/common/http';
 import { signal } from '@angular/core';
-import { of, NEVER } from 'rxjs';
+import { of, NEVER, Subject, throwError } from 'rxjs';
+import { SEM_AVISO_DE_RECUSA } from '@core/tokens/skip-error.token';
 import { vi } from 'vitest';
 import { FichaBusinessService } from './ficha-business.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
@@ -243,13 +244,61 @@ describe('FichaBusinessService', () => {
       expect(resultado).toEqual({ ficha: travado, resumo: null });
     });
 
-    it('NPC já listado como liberado e travado depois: a ficha vai primeiro', () => {
-      configurarTestBed(null, [{ ...travado, jogadorTemAcessoStats: true }]);
-      fichasApiMock['getFicha'].mockReturnValue(of(travado));
+    const liberado = { ...travado, jogadorTemAcessoStats: true };
+    const recusa = { status: 403 };
+
+    it('NPC liberado já listado: os dois pedidos saem antes de qualquer resposta', () => {
+      configurarTestBed(null, [liberado]);
+      fichasApiMock['getFicha'].mockReturnValue(NEVER);
+      fichasApiMock['getFichaResumo'].mockReturnValue(NEVER);
 
       service.loadFichaCompleta(1).subscribe();
 
-      expect(fichasApiMock['getFichaResumo']).not.toHaveBeenCalled();
+      expect(fichasApiMock['getFicha']).toHaveBeenCalledWith(1);
+      expect(fichasApiMock['getFichaResumo']).toHaveBeenCalledWith(1, expect.anything());
+    });
+
+    it('retirado entre a lista e o clique: a recusa do resumo não vira erro', () => {
+      configurarTestBed(null, [liberado]);
+      const ficha$ = new Subject<Ficha>();
+      fichasApiMock['getFicha'].mockReturnValue(ficha$);
+      fichasApiMock['getFichaResumo'].mockReturnValue(throwError(() => recusa));
+
+      let resultado: FichaCompletaData | undefined;
+      const erro = vi.fn();
+      service.loadFichaCompleta(1).subscribe({ next: (d) => (resultado = d), error: erro });
+      ficha$.next(travado);
+      ficha$.complete();
+
+      expect(erro).not.toHaveBeenCalled();
+      expect(resultado).toEqual({ ficha: travado, resumo: null });
+      // e o aviso de permissão não sai
+      expect(fichasApiMock['getFichaResumo'].mock.calls[0][1].get(SEM_AVISO_DE_RECUSA)).toBe(true);
+    });
+
+    it('retirado no meio com o resumo já respondido: os números não vão para a tela', () => {
+      configurarTestBed(null, [liberado]);
+      fichasApiMock['getFicha'].mockReturnValue(of(travado));
+      fichasApiMock['getFichaResumo'].mockReturnValue(of(fichaResumoStub));
+
+      let resultado: FichaCompletaData | undefined;
+      service.loadFichaCompleta(1).subscribe((d) => (resultado = d));
+
+      expect(resultado).toEqual({ ficha: travado, resumo: null });
+    });
+
+    it.each([
+      ['recusa do resumo com a ficha liberada', recusa, liberado],
+      ['outra falha do resumo com a ficha travada', { status: 500 }, travado],
+    ])('%s: o erro segue', (_, falha, ficha) => {
+      configurarTestBed(null, [liberado]);
+      fichasApiMock['getFicha'].mockReturnValue(of(ficha));
+      fichasApiMock['getFichaResumo'].mockReturnValue(throwError(() => falha));
+
+      const erro = vi.fn();
+      service.loadFichaCompleta(1).subscribe({ error: erro });
+
+      expect(erro).toHaveBeenCalledWith(falha);
     });
 
     it.each([
@@ -264,7 +313,7 @@ describe('FichaBusinessService', () => {
 
       service.loadFichaCompleta(1, aberta as boolean).subscribe();
 
-      expect(fichasApiMock['getFichaResumo']).toHaveBeenCalledWith(1);
+      expect(fichasApiMock['getFichaResumo'].mock.calls[0][0]).toBe(1);
     });
   });
 

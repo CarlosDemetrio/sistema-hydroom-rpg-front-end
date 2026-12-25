@@ -992,7 +992,7 @@ export class FichaDetailComponent implements OnInit {
     this.router.navigate(['/jogador/jogos']);
   }
 
-  /** Ficha já aberta por inteiro não pode ser de NPC travado: ficha e resumo saem juntos */
+  /** Ficha já aberta por inteiro pede ficha e resumo juntos, mesmo sem estar em nenhuma lista */
   private lerFicha(id: number) {
     return this.jaAbertaPorInteiro(id)
       ? this.fichaBusinessService.loadFichaCompleta(id, true)
