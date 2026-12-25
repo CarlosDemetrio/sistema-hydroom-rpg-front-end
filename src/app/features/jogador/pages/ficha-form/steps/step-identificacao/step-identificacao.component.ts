@@ -249,6 +249,9 @@ const juntar = (nomes: string[]) =>
               {{ isMestre() ? 'Ajuste as classes da raça.' : 'Fale com o Mestre.' }}
             </p-message>
           }
+          @if (classeEscolhida(); as c) {
+            <app-detalhe-cadastro class="mt-2" [nome]="c.nome" [descricao]="c.descricao" />
+          }
           <app-efeitos-escolha [classe]="classeEscolhida()" [nivelFicha]="nivelFicha()" />
         </div>
 
