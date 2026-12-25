@@ -992,6 +992,13 @@ export class FichaDetailComponent implements OnInit {
     this.router.navigate(['/jogador/jogos']);
   }
 
+  /** Ficha já aberta por inteiro não pode ser de NPC travado: ficha e resumo saem juntos */
+  private lerFicha(id: number) {
+    return this.jaAbertaPorInteiro(id)
+      ? this.fichaBusinessService.loadFichaCompleta(id, true)
+      : this.fichaBusinessService.loadFichaCompleta(id);
+  }
+
   private carregarFicha(id: number, abaPedida: string | null): void {
     this.loading.set(true);
     this.erro.set(null);
@@ -1002,10 +1009,7 @@ export class FichaDetailComponent implements OnInit {
     this.configLoader.descartarAdiantado();
     const esperado = this.jogoEsperado(id);
     if (esperado) this.configLoader.adiantar(esperado);
-    const completa$ = this.jaAbertaPorInteiro(id)
-      ? this.fichaBusinessService.loadFichaCompleta(id, true)
-      : this.fichaBusinessService.loadFichaCompleta(id);
-    completa$.subscribe({
+    this.lerFicha(id).subscribe({
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;
         this.ficha.set(ficha);
@@ -1044,7 +1048,7 @@ export class FichaDetailComponent implements OnInit {
   protected atualizarTudo(): void {
     const id = this.fichaId();
     if (!id) return;
-    this.fichaBusinessService.loadFichaCompleta(id).subscribe({
+    this.lerFicha(id).subscribe({
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;
         this.ficha.set(ficha);
@@ -1069,7 +1073,7 @@ export class FichaDetailComponent implements OnInit {
       this.configLoader.recarregar(atual.jogoId).subscribe(() => this.relerDeFora(false));
       return;
     }
-    this.fichaBusinessService.loadFichaCompleta(id).pipe(emSilencio()).subscribe({
+    this.lerFicha(id).pipe(emSilencio()).subscribe({
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;
         this.ficha.set(ficha);

@@ -151,6 +151,16 @@ describe('FichaDetailComponent', () => {
     expect(t.loader.carregar).not.toHaveBeenCalled();
   });
 
+  it('ficha já aberta por inteiro segue pedindo ficha e resumo juntos ao reler', () => {
+    const t = montar();
+
+    t.tela['atualizarTudo']();
+    expect(t.carga).toHaveBeenLastCalledWith(1, true);
+    t.tela['relerDeFora'](false);
+    expect(t.carga).toHaveBeenLastCalledWith(1, true);
+    localStorage.clear();
+  });
+
   it('NPC liberado não é travado', () => {
     const t = montar({ ficha: { isNpc: true, jogadorTemAcessoStats: null } });
     expect(t.tela['travada']()).toBe(false);
