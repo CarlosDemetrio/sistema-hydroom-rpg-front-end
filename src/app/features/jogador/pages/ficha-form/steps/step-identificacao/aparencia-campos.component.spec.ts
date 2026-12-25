@@ -10,6 +10,7 @@ import {
   setInput,
 } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { AparenciaCamposComponent } from './aparencia-campos.component';
+import { digitar } from '@shared/altura/digitar.testing';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarInputs(AparenciaCamposComponent, ['valor', 'raca', 'isMestre', 'mostrarErros', 'isNpc', 'errosServidor', 'voltarPara']);
@@ -51,6 +52,25 @@ describe('AparenciaCamposComponent', () => {
 
     await t.atualizar({ valor: { ...APARENCIA_VAZIA, altura: 172 } });
     expect(t.el.querySelector<HTMLInputElement>('#aparencia-altura')!.value).toBe('1,72 m');
+  });
+
+  // '2' e separadores continuam como sempre: 2 m, 1,72 m
+  it.each([
+    ['172', 'blur', 172, '1,72 m'],
+    ['172', 'Enter', 172, '1,72 m'],
+    ['105', 'blur', 105, '1,05 m'],
+    ['1,72', 'blur', 172, '1,72 m'],
+    ['1.72', 'blur', 172, '1,72 m'],
+    ['2', 'blur', 200, '2,00 m'],
+    ['17', 'blur', 1700, '17,00 m'],
+  ] as const)('(FE-70) altura digitada "%s" e %s: %i cm, "%s"', async (teclas, sair, cm, escrito) => {
+    const t = await montar();
+    const campo = t.el.querySelector<HTMLInputElement>('#aparencia-altura')!;
+
+    digitar(campo, teclas, sair);
+
+    expect(t.ultimo().altura).toBe(cm);
+    expect(campo.value).toBe(escrito);
   });
 
   it('a idade abre o teclado de números inteiros', async () => {

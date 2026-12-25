@@ -29,6 +29,7 @@ import { Aparencia, CampoAparencia } from '@core/models/aparencia.model';
 import { Raca } from '@core/models/config.models';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { AlturaEmCmDirective } from '@shared/altura/altura-em-cm.directive';
 
 type Cor = 'olhos' | 'cabelo' | 'pele';
 
@@ -56,6 +57,7 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AlturaEmCmDirective,
     VOLTAR_FECHA,
     NgTemplateOutlet,
     ButtonModule,
@@ -106,6 +108,7 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
         <label for="aparencia-altura" class="block font-semibold mb-2">Altura{{ marca() }}</label>
         <p-inputnumber
           inputId="aparencia-altura"
+          appAlturaEmCm
           locale="pt-BR"
           suffix=" m"
           [minFractionDigits]="2"
