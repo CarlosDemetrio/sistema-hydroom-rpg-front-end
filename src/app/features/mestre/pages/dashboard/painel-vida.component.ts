@@ -120,7 +120,9 @@ const recusou = ({ status }: Falha) => !!status && status < 500 && ![408, 409, 4
       <ng-template let-mensagem #message>
         <div class="flex flex-1 flex-wrap align-items-center gap-2 min-w-0">
           <span class="flex-1 font-semibold" style="min-width: 8rem; overflow-wrap: anywhere">{{ mensagem.summary }}</span>
-          @if (mensagem.data.passo() === 'feito') {
+          <!-- Sem dados não há o que desfazer -->
+          @if (!mensagem.data) {
+          } @else if (mensagem.data.passo() === 'feito') {
             <span role="status">Desfeito.</span>
           } @else {
             @if (mensagem.data.motivo()) {
@@ -236,7 +238,8 @@ export class PainelVidaComponent implements OnChanges {
         const entrou = !!(r && (r.vida || r.essencia || r.membro || r.vidaGuardada || r.essenciaGuardada));
         if (r?.motivo) this.erro.set(r.motivo);
         else this.ficha.set(null);
-        if (entrou || !r?.motivo) this.avisar(ficha, acao);
+        if (r && !entrou && !r.motivo && acao.valor! > 0) this.avisarCheio(ficha, acao);
+        else if (entrou || !r?.motivo) this.avisar(ficha, acao);
       },
       error: (falha: Falha) => {
         if (abertura !== this.abertura) return;
@@ -250,6 +253,11 @@ export class PainelVidaComponent implements OnChanges {
         }
       },
     });
+  }
+
+  private avisarCheio(ficha: { nome: string }, acao: AcaoSessao): void {
+    const o = acao.tipo === 'ESSENCIA' ? 'essência cheia' : 'vida cheia';
+    this.mensagens.add({ key: CHAVE, severity: 'info', summary: `${ficha.nome} já está com a ${o}`, life: 10_000 });
   }
 
   private avisar(ficha: { id: number; nome: string }, acao: AcaoSessao): void {

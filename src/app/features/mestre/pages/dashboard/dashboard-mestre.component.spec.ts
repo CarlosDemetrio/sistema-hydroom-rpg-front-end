@@ -573,7 +573,7 @@ describe('DashboardMestreComponent', () => {
 
     expect(t.fichasApi.concederXp).toHaveBeenCalledExactlyOnceWith(1, 100);
     await t.tocar(/Fora de jogo \(1\)/);
-    expect(t.linha('Bruno').textContent).toContain('Morta');
+    expect(t.linha('Bruno').textContent).toContain('Fora de combate: morte');
   });
 
   const ogro = () => ficha(9, 'Ogro', { isNpc: true, jogadorId: null });
@@ -689,7 +689,7 @@ describe('DashboardMestreComponent', () => {
 
     const dinheiro = t.fixture.componentInstance['acaoDinheiro']()!;
     expect(dinheiro.rotulo).toBe('Dinheiro (0)');
-    expect(dinheiro.desabilitada).toBe('NPC não recebe dinheiro por aqui');
+    expect(dinheiro.desabilitada).toBe('NPC não entra');
   });
 
   it('NPCs ficam recolhidos e só são lidos ao abrir', async () => {
@@ -1055,5 +1055,43 @@ describe('Painel do Mestre: espaço e estados da linha', () => {
     await t.tocar(/NPCs/);
     const tamanhos = [...t.container.querySelectorAll('ul.lista')].map((ul) => ul.children.length);
     expect(tamanhos).toEqual([4, 3, 2]);
+  });
+
+  it('vida 0 diz "Caído" ao lado do nível', async () => {
+    const t = await montar();
+    expect(t.linha('Aria').textContent).not.toContain('Caído');
+    t.servidor.set(1, resumo(1, { vidaAtual: 0 }));
+    await t.tocar('Atualizar');
+    t.fixture.componentInstance['lerLinha'](1);
+    await t.assentar();
+    expect(t.linha('Aria').textContent).toContain('Caído');
+  });
+
+  it('quem morreu: gênero só quando a ficha tem, e nenhuma barra cheia', async () => {
+    const morto = (id: number, nome: string, generoNome: string | null) =>
+      ficha(id, nome, { isNpc: true, status: 'MORTA', generoNome });
+    const t = await montar({
+      npcs: [morto(100, 'Velha', 'Feminino'), morto(101, 'Sal', 'Masculino'), morto(102, 'Sombra', null)],
+    });
+    await t.tocar(/Fora de jogo/);
+
+    expect(t.linha('Velha').textContent).toContain('Morta');
+    expect(t.linha('Sal').textContent).toContain('Morto');
+    expect(t.linha('Sombra').textContent).toContain('Fora de combate: morte');
+    expect(t.linha('Sal').querySelector('p-progressbar')).toBeNull();
+  });
+
+  it('só NPC escolhido: Dinheiro diz por quê e o XP não fala em histórico do jogador', async () => {
+    const t = await montar({
+      npcs: goblins(1),
+      moedas: [{ id: 3, nome: 'Ouro', cor: '#fc0', ordemExibicao: 1 }],
+    });
+    await t.tocar(/NPCs/);
+    await t.marcar('Selecionar Goblin 1');
+    expect(document.body.textContent).toContain('NPC não entra');
+
+    await t.tocar('Dar XP a 1');
+    expect(document.body.textContent).not.toContain('histórico do jogador');
+    expect(document.body.textContent).toContain('Aparece no histórico de XP.');
   });
 });

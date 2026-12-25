@@ -142,4 +142,16 @@ describe('PainelVidaComponent', () => {
     expect(t.enviadas()[1].id).not.toBe(t.enviadas()[0].id);
     TestBed.inject(MessageService).clear();
   });
+
+  it('cura que não muda nada diz que a vida está cheia e não oferece Desfazer', async () => {
+    const t = await montar();
+    t.api.agir.mockReturnValueOnce(resposta(null, 0));
+    await t.digitar('5');
+    await t.tocar('Cura');
+
+    expect(texto()).toContain('Aria já está com a vida cheia');
+    expect(texto()).not.toContain('5 de cura');
+    expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull();
+    TestBed.inject(MessageService).clear();
+  });
 });

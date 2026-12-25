@@ -228,7 +228,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
         gap: 28px;
       }
 
-      .medidor {
+      .medidor:has(.barra) {
         flex: 1 1 0;
       }
     }
@@ -261,6 +261,9 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
             @if (acaoDinheiro(); as dinheiro) {
               <p-button [label]="dinheiro.rotulo" icon="pi pi-wallet" severity="secondary" [outlined]="true"
                 [disabled]="!!dinheiro.desabilitada" (onClick)="dinheiro.executar()" />
+              @if (dinheiro.desabilitada) {
+                <span class="text-sm text-color-secondary">{{ dinheiro.desabilitada }}</span>
+              }
             }
             <p-button
               [label]="acaoXp().rotulo"
@@ -465,12 +468,15 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               @if (jogadores().get(ficha.jogadorId); as jogador) {
                 · {{ jogador }}
               }
+              @if (caido(ficha)) {
+                · <span class="font-semibold" style="color: var(--app-perda)">Caído</span>
+              }
             </span>
           </a>
           @if (ficha.status === 'RASCUNHO') {
             <p-tag value="Rascunho" severity="warn" />
           } @else if (ficha.status === 'MORTA') {
-            <p-tag value="Morta" severity="danger" />
+            <p-tag [value]="rotuloDaMorte(ficha)" severity="danger" />
           } @else if (ficha.status === 'ABANDONADA') {
             <p-tag value="Abandonada" severity="secondary" />
           }
@@ -482,26 +488,30 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               <div class="medidores">
                 <div class="medidor">
                   <span class="rotulo block text-sm mb-1"><i class="pi pi-heart mr-1" aria-hidden="true"></i>Vida {{ resumo.vidaAtual }}/{{ resumo.vidaTotal }}</span>
-                  <p-progressbar
-                    class="barra"
-                    [value]="porcentagem(resumo.vidaAtual, resumo.vidaTotal)"
-                    [showValue]="false"
-                    color="var(--app-vida, var(--p-red-500))"
-                    [style]="{ height: '7px' }"
-                    [attr.aria-label]="'Vida de ' + ficha.nome"
-                  />
+                  @if (ficha.status !== 'MORTA') {
+                    <p-progressbar
+                      class="barra"
+                      [value]="porcentagem(resumo.vidaAtual, resumo.vidaTotal)"
+                      [showValue]="false"
+                      color="var(--app-vida, var(--p-red-500))"
+                      [style]="{ height: '7px' }"
+                      [attr.aria-label]="'Vida de ' + ficha.nome"
+                    />
+                  }
                 </div>
                 @if (resumo.essenciaTotal !== null) {
                   <div class="medidor">
                     <span class="rotulo block text-sm mb-1"><i class="pi pi-bolt mr-1" aria-hidden="true"></i>Essência {{ resumo.essenciaAtual }}/{{ resumo.essenciaTotal }}</span>
-                    <p-progressbar
-                      class="barra"
-                      [value]="porcentagem(resumo.essenciaAtual!, resumo.essenciaTotal)"
-                      [showValue]="false"
-                      color="var(--app-essencia, var(--p-primary-color))"
-                      [style]="{ height: '7px' }"
-                      [attr.aria-label]="'Essência de ' + ficha.nome"
-                    />
+                    @if (ficha.status !== 'MORTA') {
+                      <p-progressbar
+                        class="barra"
+                        [value]="porcentagem(resumo.essenciaAtual!, resumo.essenciaTotal)"
+                        [showValue]="false"
+                        color="var(--app-essencia, var(--p-primary-color))"
+                        [style]="{ height: '7px' }"
+                        [attr.aria-label]="'Essência de ' + ficha.nome"
+                      />
+                    }
                   </div>
                 }
               </div>
@@ -630,7 +640,8 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
             aria-describedby="painel-xp-motivo-ajuda" [disabled]="!!enviando() || houveFalha()"
             [ngModel]="motivoXp()" [ngModelOptions]="{ standalone: true }"
             (ngModelChange)="motivoXp.set($event)"></textarea>
-          <small id="painel-xp-motivo-ajuda" class="text-color-secondary">Aparece no histórico do jogador.</small>
+          <small id="painel-xp-motivo-ajuda" class="text-color-secondary">{{
+              soParaNpcs() ? 'Aparece no histórico de XP.' : 'Aparece no histórico do jogador.' }}</small>
         </div>
 
         <div>
@@ -770,6 +781,10 @@ export class DashboardMestreComponent {
   private readonly dialogoXp = viewChild<Dialog>('dialogoXp');
   protected readonly dialogoAberto = signal(false);
   protected readonly destinatarios = signal<number[]>([]);
+  protected readonly soParaNpcs = computed(() => {
+    const npcs = new Set(this.fichas().filter((f) => f.isNpc).map((f) => f.id));
+    return this.destinatarios().length > 0 && this.destinatarios().every((id) => npcs.has(id));
+  });
   protected readonly falhas = signal<number[]>([]);
   /** O lote terminou com alguém de fora: o diálogo passa a ser o do resultado */
   protected readonly houveFalha = signal(false);
@@ -812,7 +827,7 @@ export class DashboardMestreComponent {
       rotulo: marcados.size > 0 ? `Dinheiro (${alvos.length})` : 'Dinheiro',
       icone: 'pi pi-wallet',
       desabilitada: alvos.length > 0 ? undefined
-        : soNpcs ? 'NPC não recebe dinheiro por aqui' : 'Nenhum personagem em jogo',
+        : soNpcs ? 'NPC não entra' : 'Nenhum personagem em jogo',
       executar: () => this.alvosDoDinheiro.set(alvos.map(({ id, nome }) => ({ id, nome }))),
     };
   });
@@ -1207,6 +1222,18 @@ export class DashboardMestreComponent {
   protected tentarLinha(fichaId: number): void {
     this.esperando = false;
     this.lerLinha(fichaId);
+  }
+
+  protected caido(ficha: Ficha): boolean {
+    const resumo = this.linhas()[ficha.id]?.resumo;
+    return ficha.status !== 'MORTA' && !!resumo && resumo.vidaTotal > 0 && resumo.vidaAtual === 0;
+  }
+
+  /** O gênero é texto do Mestre: só concorda quando é um destes dois */
+  protected rotuloDaMorte(ficha: Ficha): string {
+    const genero = ficha.generoNome?.trim().toLowerCase();
+    if (genero === 'feminino') return 'Morta';
+    return genero === 'masculino' ? 'Morto' : 'Fora de combate: morte';
   }
 
   protected porcentagem(atual: number, total: number): number {
