@@ -463,6 +463,11 @@ export const AJUDA = {
     texto: 'É um personagem do Mestre, sem jogador. Não trava por pontos nem por teto.',
     exemplo: 'um chefe pode ter 80 pontos no nível 1.',
   },
+  'ficha.titulos': {
+    titulo: 'Títulos',
+    texto: 'Apelidos que o Mestre dá ao personagem pelo que ele fez. Você escolhe qual aparece junto do nome.',
+    exemplo: 'Aldric, o Matador de Dragões.',
+  },
   'ficha.nivel': {
     titulo: 'Nível e XP',
     texto: 'O Mestre dá XP, e o nível sobe quando você alcança o valor da tabela do jogo.',

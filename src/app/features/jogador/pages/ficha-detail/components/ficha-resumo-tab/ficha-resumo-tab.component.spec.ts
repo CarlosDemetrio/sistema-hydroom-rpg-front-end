@@ -9,6 +9,7 @@ import { vi } from 'vitest';
 import { FichaResumoTabComponent } from './ficha-resumo-tab.component';
 import { AjudaComponent } from '@shared/ajuda';
 import { FichaAjustesComponent } from '../ficha-ajustes/ficha-ajustes.component';
+import { FichaTitulosComponent } from '../ficha-titulos/ficha-titulos.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -61,12 +62,21 @@ class AjustesStub {
   @Input() recarregar?: number;
 }
 
+@Component({ selector: 'app-ficha-titulos', template: '' })
+class TitulosStub {
+  @Input() fichaId?: number;
+  @Input() jogoId?: number;
+  @Input() isMestre?: boolean;
+  @Input() podeEditar?: boolean;
+  @Input() recarregar?: number;
+}
+
 async function montar(o: Opcoes = {}) {
   const s = { jogoId: 10, loading: false, error: null, niveis: tabelaPadrao, ...o.store };
   const carregar = vi.fn().mockReturnValue(of(undefined));
   TestBed.overrideComponent(FichaResumoTabComponent, {
-    remove: { imports: [AjudaComponent, FichaAjustesComponent] },
-    add: { imports: [AjudaStub, AjustesStub] },
+    remove: { imports: [AjudaComponent, FichaAjustesComponent, FichaTitulosComponent] },
+    add: { imports: [AjudaStub, AjustesStub, TitulosStub] },
   });
   const r = await render(FichaResumoTabComponent, {
     detectChangesOnRender: false,

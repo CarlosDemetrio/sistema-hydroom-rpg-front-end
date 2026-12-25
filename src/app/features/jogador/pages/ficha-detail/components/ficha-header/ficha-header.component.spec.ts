@@ -144,3 +144,17 @@ describe('FichaHeaderComponent', () => {
     }
   });
 });
+
+describe('título junto do nome', () => {
+  it('escreve "Nome, título" no h1, com quebra de linha', async () => {
+    await renderComponent({ ficha: { ...fichaMock, titulo: 'o Matador de Dragões' } });
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(h1.textContent!.replace(/\s+/g, ' ').trim()).toBe('Aldric, o Matador de Dragões');
+    expect(h1.querySelector('.titulo-ficha')).not.toBeNull();
+  });
+
+  it('sem título o h1 é só o nome', async () => {
+    await renderComponent();
+    expect(screen.getByRole('heading', { level: 1 }).textContent!.trim()).toBe('Aldric');
+  });
+});

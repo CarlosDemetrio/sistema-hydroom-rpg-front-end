@@ -636,6 +636,8 @@ export class StepVantagensComponent implements OnInit {
     const situacoes = new Map(this.disponiveis().map((d) => [d.vantagemConfigId, d]));
     const minhas = new Map(this.compradas().map((v) => [v.vantagemConfigId, v]));
     return this.configs()
+      // Título é só do Mestre, e não entra na criação
+      .filter((c) => c.tipoVantagem !== 'TITULO')
       .map((c) => ({
         id: c.id,
         nome: c.nome,

@@ -330,6 +330,9 @@ interface Grupo {
           }
           <a class="nome flex-1 min-w-0 no-underline text-color" [routerLink]="['/mestre/fichas', ficha.id]">
             <span class="text-xl font-semibold">{{ ficha.nome }}</span>
+            @if (ficha.titulo) {
+              <span class="block text-sm text-color-secondary" style="overflow-wrap: anywhere">{{ ficha.titulo }}</span>
+            }
             <span class="text-sm text-color-secondary">
               Nv {{ linhas()[ficha.id]?.resumo?.nivel ?? ficha.nivel }}
               @if (jogadores().get(ficha.jogadorId); as jogador) {

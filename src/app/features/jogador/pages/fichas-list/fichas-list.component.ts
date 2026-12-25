@@ -177,6 +177,9 @@ const MINIMO_PARA_BUSCA = 6;
           }
         }
       </span>
+      @if (ficha.titulo) {
+        <span class="block text-sm text-color-secondary" style="overflow-wrap: anywhere">{{ ficha.titulo }}</span>
+      }
       @if (!ficha.isNpc && ficha.status !== 'RASCUNHO') {
         <span class="block mt-2">Nível {{ ficha.nivel }}</span>
       }
@@ -254,7 +257,8 @@ export class FichasListComponent {
     const tempo = inject(TempoRealService);
     toObservable(this.currentGameService.currentGameId)
       .pipe(
-        switchMap((id) => (id ? merge(tempo.doJogo('fichas', id), tempo.doJogo('participantes', id)) : EMPTY)),
+        // fichasDoJogo: o título de um NPC chega como mudança na ficha
+        switchMap((id) => (id ? merge(tempo.fichasDoJogo(id), tempo.doJogo('participantes', id)) : EMPTY)),
         debounceTime(100),
         takeUntilDestroyed(),
       )
