@@ -956,4 +956,105 @@ describe('FilaSessaoService', () => {
       expect(TestBed.inject(VersaoNovaService).erro()).toBe('recusada');
     });
   });
+
+  describe('(FE-72) cura guardada pela penalidade', () => {
+    /** Vida cheia no total reduzido pela penalidade */
+    const cheia = () => estado({ vidaAtual: 12, vidaTotal: 12 });
+
+    function curou(resultado: Partial<ResultadoAcaoSessao>, toque: 'vida' | 'essencia' = 'vida', inicial = cheia()) {
+      const fila = aberta(inicial);
+      fila.aplicar({ [toque]: 3 });
+      passar();
+      envio().ok(cheia(), [resultado]);
+      return fila;
+    }
+
+    it('a cura que não aparece continua no desfazer e o desfazer não mexe no número', () => {
+      const fila = curou({ vida: 0, vidaGuardada: 2 });
+
+      expect(fila.proximoDesfazer()).toMatchObject({ vida: 0, vidaGuardada: 2 });
+      fila.desfazer();
+      expect(fila.estado()!.vidaAtual).toBe(12);
+      passar();
+      expect(envio().corpo).toMatchObject([{ tipo: 'DESFAZER' }]);
+    });
+
+    it('vale também para a essência', () => {
+      const fila = curou({ essencia: 0, essenciaGuardada: 2 }, 'essencia');
+
+      expect(fila.proximoDesfazer()).toMatchObject({ essencia: 0, essenciaGuardada: 2 });
+      fila.desfazer();
+      expect(fila.estado()!.essenciaAtual).toBe(4);
+    });
+
+    it('cura que apareceu em parte: o desfazer simulado baixa só a parte que apareceu', () => {
+      const fila = curou({ vida: 1, vidaGuardada: 3 });
+
+      fila.desfazer();
+
+      expect(fila.estado()!.vidaAtual).toBe(11);
+    });
+
+    it('depois de outra perda não há mais nada guardado: o desfazer tira o valor inteiro', () => {
+      const fila = curou({ vida: 0, vidaGuardada: 2 });
+      fila.ler();
+      ler(estado({ vidaAtual: 10, vidaTotal: 12 }));
+
+      fila.desfazer();
+
+      expect(fila.estado()!.vidaAtual).toBe(8);
+    });
+
+    it('desfazer um dano sob penalidade continua devolvendo o que ele tirou da tela', () => {
+      const fila = aberta(cheia());
+      fila.aplicar({ vida: -1 });
+      passar();
+      envio().ok(estado({ vidaAtual: 11, vidaTotal: 12 }), [{ vida: -1, vidaGuardada: -7 }]);
+
+      fila.desfazer();
+
+      expect(fila.estado()!.vidaAtual).toBe(12);
+    });
+
+    it('desfazer tocado antes da resposta recebe o valor guardado quando ela chega', () => {
+      const fila = aberta(cheia());
+      fila.aplicar({ vida: 2 });
+      passar();
+      const primeiro = envio();
+      fila.desfazer();
+      primeiro.ok(cheia(), [{ vida: 0, vidaGuardada: 2 }]);
+
+      expect(fila.pendentes()).toBe(1);
+      expect(fila.estado()!.vidaAtual).toBe(12);
+    });
+
+    it('recusa que ainda guardou alguma coisa é parcial', () => {
+      const fila = curou({ vida: 0, vidaGuardada: 1, motivo: 'Entrou só uma parte' });
+      expect(fila.recusas()).toMatchObject([{ parcial: true }]);
+    });
+
+    it('recusa que só guardou essência também é parcial', () => {
+      const fila = curou({ essencia: 0, essenciaGuardada: 1, motivo: 'Entrou só uma parte' }, 'essencia');
+      expect(fila.recusas()).toMatchObject([{ parcial: true }]);
+    });
+
+    it('servidor antigo, sem os campos: a cura sem efeito sai do desfazer como antes', () => {
+      const fila = curou({ vida: 0 });
+      expect(fila.proximoDesfazer()).toBeNull();
+    });
+
+    it('fila guardada por uma versão anterior continua abrindo e desfaz como antes', () => {
+      guardado.setItem('sessao:3:7', JSON.stringify({
+        desfazer: [{ acao: { id: 'a-1', tipo: 'VIDA', valor: -5 }, efeito: { vida: -5, essencia: 0, membro: 0 } }],
+        visto: estado({ vidaAtual: 13 }), lidoEm: 1, salvoEm: 1,
+        regras: { usaDanoPorMembro: true, danoMembroAfetaVidaTotal: true }, ficha: null,
+      }));
+
+      const fila = abrir();
+
+      expect(fila.proximoDesfazer()).toMatchObject({ vida: -5 });
+      fila.desfazer();
+      expect(fila.estado()!.vidaAtual).toBe(18);
+    });
+  });
 });

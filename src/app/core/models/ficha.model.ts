@@ -363,6 +363,12 @@ export interface ResultadoAcaoSessao {
   membroId: number | null;
   membro: number;
   motivo: string | null;
+  /**
+   * Quanto o valor guardado mudou, só quando difere de `vida`: com penalidade temporária o
+   * guardado passa do total mostrado. Servidor antigo não manda.
+   */
+  vidaGuardada?: number;
+  essenciaGuardada?: number;
   /** O `restauracaoId` que valia quando esta ação foi aplicada */
   restauracaoId?: number | null;
   itemId?: number | null;

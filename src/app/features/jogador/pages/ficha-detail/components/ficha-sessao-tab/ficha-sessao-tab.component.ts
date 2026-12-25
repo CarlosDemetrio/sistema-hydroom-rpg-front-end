@@ -73,6 +73,21 @@ function descrever(e: Efeito): { curto: string; longo: string } {
   return { curto: comSinal(n), longo: `${comSinal(n)} de ${e.vida ? 'vida' : 'essência'}` };
 }
 
+/**
+ * Cura guardada acima do total: o botão diz quanto volta, que não é quanto o número muda.
+ * No dano vale o que apareceu.
+ */
+const oQueVolta = (mostrado: number, guardado = 0) =>
+  guardado && (mostrado === 0 || (mostrado > 0 && guardado > mostrado)) ? guardado : mostrado;
+
+/** Só enquanto o número segue cheio: depois de outra perda o desfazer tira o valor inteiro */
+function porqueDaPenalidade(atual: number, total: number, mostrado: number, guardado = 0): string {
+  if (atual < total || mostrado < 0 || guardado <= mostrado) return '';
+  return mostrado
+    ? `O número baixa só ${mostrado}: a penalidade está segurando o resto.`
+    : 'O número não muda: a penalidade está segurando essa cura.';
+}
+
 export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrever(pedido(a)).longo);
 
 @Component({
@@ -464,6 +479,9 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
             <i class="pi pi-undo" aria-hidden="true"></i>
             <span>{{ curto ? d.curto : 'Desfazer ' + d.longo }}</span>
           </button>
+          @if (d.porque) {
+            <span class="w-full text-sm text-color-secondary">{{ d.porque }}</span>
+          }
         }
       }
     </ng-template>
@@ -648,14 +666,21 @@ export class FichaSessaoTabComponent {
 
   protected readonly desfaz = computed(() => {
     const efeito = this.fila()?.proximoDesfazer();
-    if (!efeito || this.parado()) return null;
+    const estado = this.estado();
+    if (!efeito || !estado || this.parado()) return null;
     // Sem dano por membro, o desfazer só devolve o que a tela mostra
     const visivel = {
       ...efeito,
+      vida: oQueVolta(efeito.vida, efeito.vidaGuardada),
       membro: this.usaMembros() ? efeito.membro : 0,
-      essencia: this.temEssencia() ? efeito.essencia : 0,
+      essencia: this.temEssencia() ? oQueVolta(efeito.essencia, efeito.essenciaGuardada) : 0,
     };
-    return visivel.vida || visivel.essencia || visivel.membro || visivel.item ? descrever(visivel) : null;
+    if (!(visivel.vida || visivel.essencia || visivel.membro || visivel.item)) return null;
+    const porque = porqueDaPenalidade(estado.vidaAtual, estado.vidaTotal, efeito.vida, efeito.vidaGuardada)
+      || (this.temEssencia()
+        ? porqueDaPenalidade(estado.essenciaAtual!, estado.essenciaTotal!, efeito.essencia, efeito.essenciaGuardada)
+        : '');
+    return { ...descrever(visivel), porque };
   });
 
   protected readonly valoresAjuda = computed(() => ({

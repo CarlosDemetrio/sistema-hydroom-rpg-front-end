@@ -677,4 +677,37 @@ describe('FichaSessaoTabComponent', () => {
       expect(t.texto()).toContain('Espada Longa');
     });
   });
+
+  describe('(FE-72) desfazer a cura guardada pela penalidade', () => {
+    const cheia = () => estado({ vidaAtual: 12, vidaTotal: 12 });
+
+    async function curar(resultado: object, inicial = cheia()) {
+      const t = await montar({ inicial });
+      t.clicar('Recuperar 5 de vida');
+      t.passar();
+      t.enviado(cheia(), [resultado]);
+      return t;
+    }
+
+    it('o botão diz o que volta e, sem mudar o número, explica em uma frase', async () => {
+      const t = await curar({ vida: 0, vidaGuardada: 2 });
+
+      expect(screen.getByRole('button', { name: 'Desfazer +2 de vida' })).toBeTruthy();
+      expect(t.texto()).toContain('O número não muda: a penalidade está segurando essa cura.');
+    });
+
+    it('quando aparece só uma parte, diz quanto o número baixa', async () => {
+      const t = await curar({ vida: 1, vidaGuardada: 3 });
+
+      expect(screen.getByRole('button', { name: 'Desfazer +3 de vida' })).toBeTruthy();
+      expect(t.texto()).toContain('O número baixa só 1: a penalidade está segurando o resto.');
+    });
+
+    it('sem os campos, o botão fica como era e não há frase', async () => {
+      const t = await curar({ vida: 5 });
+
+      expect(screen.getByRole('button', { name: 'Desfazer +5 de vida' })).toBeTruthy();
+      expect(t.texto()).not.toContain('penalidade');
+    });
+  });
 });

@@ -13,7 +13,9 @@ import { Router } from '@angular/router';
 import { Observable, map, timeout } from 'rxjs';
 
 import { membroPerdido, vidaAtualAposGravar } from '@core/calculo/calculo-ficha';
-import { AcaoSessao, AcoesSessaoResposta, Ficha, FichaEstadoCombate, MembroEstado } from '@core/models/ficha.model';
+import {
+  AcaoSessao, AcoesSessaoResposta, Ficha, FichaEstadoCombate, MembroEstado, ResultadoAcaoSessao,
+} from '@core/models/ficha.model';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
@@ -56,6 +58,9 @@ export interface Efeito {
   vida: number;
   essencia: number;
   membro: number;
+  /** Ver `ResultadoAcaoSessao`; só vêm quando diferem do que apareceu */
+  vidaGuardada?: number;
+  essenciaGuardada?: number;
   /** Quantidade do item `itemId`; `nome` é o dele */
   item?: number;
   itemId?: number;
@@ -139,7 +144,22 @@ export function pedido(a: Acao): Efeito {
   };
 }
 
-const semEfeito = (e: Efeito) => !e.vida && !e.essencia && !e.membro && !e.item;
+const semEfeito = (e: Efeito) =>
+  !e.vida && !e.essencia && !e.vidaGuardada && !e.essenciaGuardada && !e.membro && !e.item;
+
+const guardados = ({ vidaGuardada, essenciaGuardada }: ResultadoAcaoSessao) => ({
+  ...(vidaGuardada !== undefined && { vidaGuardada }),
+  ...(essenciaGuardada !== undefined && { essenciaGuardada }),
+});
+
+/**
+ * Número mostrado depois de desfazer o que mudou `guardado` no valor do servidor. Só há valor
+ * acima do total se o número ainda está cheio: aí ele é o que a ação guardou sem mostrar.
+ */
+function mostradoSemA(atual: number, total: number, mostrado: number, guardado: number): number {
+  const sobra = atual >= total ? Math.max(0, guardado - mostrado) : 0;
+  return limitar(Math.min(atual, total) + sobra - guardado, total);
+}
 
 function membroCom(m: MembroEstado, dano: number): MembroEstado {
   return { ...m, danoRecebido: dano, vidaRestante: Math.max(0, m.vida - dano), perdido: membroPerdido(m.vida, dano) };
@@ -167,6 +187,19 @@ function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao)
     const antes = Math.min(essencia, total);
     essencia = v ? limitar(antes + v, total) : essencia;
     return v ? essencia - antes : 0;
+  };
+  const desfazerVida = ({ vida: mostrado, vidaGuardada }: Efeito) => {
+    if (vidaGuardada === undefined) return mudarVida(-mostrado);
+    const antes = Math.min(vida, visto.vidaTotal);
+    vida = mostradoSemA(vida, visto.vidaTotal, mostrado, vidaGuardada);
+    return vida - antes;
+  };
+  const desfazerEssencia = ({ essencia: mostrado, essenciaGuardada }: Efeito) => {
+    const total = visto.essenciaTotal;
+    if (essenciaGuardada === undefined || essencia === null || total === null) return mudarEssencia(-mostrado);
+    const antes = Math.min(essencia, total);
+    essencia = mostradoSemA(essencia, total, mostrado, essenciaGuardada);
+    return essencia - antes;
   };
   /** Devolve quanto o dano do membro mudou, no sinal de `valor` */
   const mudarMembro = (id: number | undefined, valor: number) => {
@@ -205,8 +238,8 @@ function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao)
     } else if (a.tipo === 'DESFAZER') {
       const real = a.efeito ?? efeitos.get(a.alvo!);
       if (real) {
-        efeito.vida = mudarVida(-real.vida);
-        efeito.essencia = mudarEssencia(-real.essencia);
+        efeito.vida = desfazerVida(real);
+        efeito.essencia = desfazerEssencia(real);
         if (regras.usaDanoPorMembro) efeito.membro = mudarMembro(a.membroId, -real.membro);
         if (real.item) mudarItem(real.itemId, -real.item);
       }
@@ -516,6 +549,7 @@ export class FilaFicha {
       if (!r) return [d];
       const efeito: Efeito = {
         vida: r.vida, essencia: r.essencia, membro: r.membro, nome: d.acao.nome,
+        ...guardados(r),
         ...(r.item && { item: r.item, itemId: d.acao.itemId }),
       };
       return semEfeito(efeito) ? [] : [{ ...d, efeito, restauracaoId: r.restauracaoId }];
@@ -523,7 +557,9 @@ export class FilaFicha {
     this.esquecerRestauradas(resposta.estado);
     const recusas = acoes.flatMap((acao) => {
       const r = porId.get(acao.id);
-      return r?.motivo ? [{ acao, motivo: r.motivo, parcial: !!(r.vida || r.essencia || r.membro || r.item) }] : [];
+      if (!r?.motivo) return [];
+      const entrou = r.vida || r.essencia || r.vidaGuardada || r.essenciaGuardada || r.membro || r.item;
+      return [{ acao, motivo: r.motivo, parcial: !!entrou }];
     });
     if (recusas.length) this.recusas.update((antes) => [...antes, ...recusas]);
 
@@ -533,6 +569,7 @@ export class FilaFicha {
       if (r) {
         this.guardar({ ...a, efeito: {
           vida: r.vida, essencia: r.essencia, membro: r.membro,
+          ...guardados(r),
           ...(r.item && { item: r.item, itemId: a.itemId }),
         } });
       }
