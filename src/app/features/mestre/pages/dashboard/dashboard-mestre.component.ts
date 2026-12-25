@@ -47,6 +47,7 @@ import { Moeda } from '@core/models/carteira.model';
 import { CarteiraApiService } from '@core/services/api/carteira-api.service';
 import { PainelDinheiroComponent } from './painel-dinheiro.component';
 import { PainelCondicoesComponent } from './painel-condicoes.component';
+import { PainelVidaComponent } from './painel-vida.component';
 import { FichaCondicao, ateQuando } from '@core/models/condicao.model';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
@@ -86,6 +87,7 @@ interface Grupo {
     VOLTAR_FECHA,
     PainelDinheiroComponent,
     PainelCondicoesComponent,
+    PainelVidaComponent,
     NgTemplateOutlet,
     FormsModule,
     RouterLink,
@@ -455,16 +457,25 @@ interface Grupo {
         </div>
 
         @if (podeReceber) {
-          <p-button
-            class="flex-order-1 lg:flex-order-2"
-            label="XP"
-            icon="pi pi-plus"
-            severity="secondary"
-            [outlined]="true"
-            [ariaLabel]="'Dar XP a ' + ficha.nome"
-            [style]="{ 'min-height': '44px' }"
-            (onClick)="abrirXp([ficha.id])"
-          />
+          <div class="w-full lg:w-auto flex justify-content-end gap-2 flex-order-3">
+            <p-button
+              label="XP"
+              icon="pi pi-plus"
+              severity="secondary"
+              [text]="true"
+              [ariaLabel]="'Dar XP a ' + ficha.nome"
+              [style]="{ 'min-height': '44px' }"
+              (onClick)="abrirXp([ficha.id])"
+            />
+            <p-button
+              label="Dano ou cura"
+              icon="pi pi-heart"
+              [outlined]="true"
+              [ariaLabel]="'Dano ou cura em ' + ficha.nome"
+              [style]="{ 'min-height': '44px' }"
+              (onClick)="abrirVida(ficha)"
+            />
+          </div>
         }
       </li>
     </ng-template>
@@ -564,6 +575,10 @@ interface Grupo {
     @if (condicoesLigadas() && jogoId()) {
       <app-painel-condicoes [jogoId]="jogoId()!" [fichas]="fichas()" (mudou)="lerCondicoes()" (danoGravado)="lerLinha($event)"
         (aplicou)="aoAplicarCondicao($event)" />
+    }
+
+    @if (jogoId()) {
+      <app-painel-vida [jogoId]="jogoId()!" (mudou)="lerLinha($event)" />
     }
 
     @if (tela.celular() && jogoId() && pronto()) {
@@ -689,6 +704,12 @@ export class DashboardMestreComponent {
     if (falharam.length > 0) return;
     const feito = tirou ? 'Dinheiro tirado de' : 'Dinheiro enviado a';
     this.toast.success(`${feito} ${this.contar(entregues.length)}.`);
+  }
+
+  @ViewChild(PainelVidaComponent) private painelVida?: PainelVidaComponent;
+
+  protected abrirVida(ficha: Ficha): void {
+    this.painelVida?.abrir(ficha);
   }
 
   // Condições temporárias: com a parte desligada somem as etiquetas e as ações
