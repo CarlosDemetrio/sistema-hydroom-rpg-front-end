@@ -4,6 +4,7 @@ import {
   computed,
   effect,
   input,
+  linkedSignal,
   output,
   signal,
   untracked,
@@ -260,6 +261,9 @@ export class AparenciaCamposComponent {
   /** O p-inputnumber fixa o teclado decimal; a idade é inteira */
   protected readonly tecladoInteiro = { pcInputText: { root: { inputmode: 'numeric' } } };
 
+  /** Uma mudança se soma à anterior mesmo antes de o pai devolver o valor */
+  private readonly atual = linkedSignal(() => this.valor());
+
   private readonly violacoes = computed(() => violacoes(this.raca(), this.valor()));
   protected readonly temViolacao = computed(() => this.violacoes().length > 0);
   protected readonly fora = computed(
@@ -334,18 +338,23 @@ export class AparenciaCamposComponent {
   }
 
   protected mudar<K extends keyof Aparencia>(campo: K, novo: Aparencia[K]): void {
-    const atual = this.valor();
+    const atual = this.atual();
     if (atual[campo] === novo) return;
     // Como no servidor: quem não é Mestre muda o que a raça limita e a exceção cai
     const cai = campo !== 'origem' && !this.isMestre();
-    this.mudou.emit({
+    this.emitir({
       ...atual,
       [campo]: novo,
       foraDaRacaLiberado: cai ? false : atual.foraDaRacaLiberado,
     });
   }
 
+  private emitir(novo: Aparencia): void {
+    this.atual.set(novo);
+    this.mudou.emit(novo);
+  }
+
   protected liberar(sim: boolean): void {
-    this.mudou.emit({ ...this.valor(), foraDaRacaLiberado: sim });
+    this.emitir({ ...this.atual(), foraDaRacaLiberado: sim });
   }
 }

@@ -87,7 +87,7 @@ describe('AparenciaCamposComponent', () => {
     jogador.c.mudarAltura(2);
     expect(jogador.ultimo().foraDaRacaLiberado).toBe(false);
 
-    await jogador.atualizar({ isMestre: true });
+    await jogador.atualizar({ isMestre: true, valor: { ...liberada } });
     jogador.c.mudarAltura(2.1);
     expect(jogador.ultimo().foraDaRacaLiberado).toBe(true);
   });
@@ -130,6 +130,15 @@ describe('AparenciaCamposComponent', () => {
     const t = await montar({ errosServidor: { altura: 'Altura não pode ser apagada' } });
 
     expect(t.texto()).toContain('Altura não pode ser apagada');
+  });
+
+  it('duas mudanças antes de o pai devolver o valor não se apagam', async () => {
+    const t = await montar();
+
+    t.c.mudarTexto('olhos', 'violeta', 100);
+    t.c.mudarTexto('origem', 'Norte', 200);
+
+    expect(t.ultimo()).toMatchObject({ olhos: 'violeta', origem: 'Norte' });
   });
 
   it('obrigatórios levam asterisco, menos no NPC, e avisam quando pedido', async () => {
