@@ -385,7 +385,7 @@ export class FichaResumoTabComponent {
     return [
       ficha?.racaNome ?? resumo.racaNome,
       ficha?.classeNome ?? resumo.classeNome,
-      ficha?.indoleNome,
+      ficha?.indoleNome ? `Índole ${ficha.indoleNome}` : null,
       ficha?.presencaNome ? `Presença ${ficha.presencaNome}` : null,
     ]
       .filter(Boolean)

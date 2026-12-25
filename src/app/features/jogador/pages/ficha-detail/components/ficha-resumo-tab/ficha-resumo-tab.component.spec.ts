@@ -165,7 +165,7 @@ describe('FichaResumoTabComponent', () => {
 
   it('mostra identificação, ameaça e bônus, sem repetir os atributos', async () => {
     const { texto, container } = await montar();
-    expect(texto()).toContain('Humano · Guerreiro · Bom · Presença Boa');
+    expect(texto()).toContain('Humano · Guerreiro · Índole Bom · Presença Boa');
     expect(texto()).toMatch(/Ameaça.*2/);
     expect(texto()).toContain('+6');
     expect(texto()).toContain('−1');
