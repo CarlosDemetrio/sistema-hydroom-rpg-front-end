@@ -11,7 +11,7 @@ import {
   ItemEfeitoProprioDto,
 } from '@core/models/ficha-item.model';
 import { AcaoSessao, AcoesSessaoResposta } from '@core/models/ficha.model';
-import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { LOGIN_NO_401, SEM_AVISO_DE_REDE, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '../../../../environments/environment';
 
 /**
@@ -93,6 +93,7 @@ export class FichaItemService {
     return this.http.post<FichaItemResponse>(
       `${this.base(fichaId)}/${itemId}/durabilidade`,
       request,
+      { context: new HttpContext().set(SEM_AVISO_DE_REDE, true) },
     );
   }
 

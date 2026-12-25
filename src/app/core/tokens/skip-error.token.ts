@@ -23,3 +23,6 @@ export const SEM_AVISO_DE_RECUSA = new HttpContextToken<boolean>(() => false);
 
 /** Com o aviso calado, o 401 ainda leva ao login e guarda a tela */
 export const LOGIN_NO_401 = new HttpContextToken<boolean>(() => false);
+
+/** Quem pede confere antes o que o servidor gravou e avisa ele mesmo: sem o aviso de "sem servidor". */
+export const SEM_AVISO_DE_REDE = new HttpContextToken<boolean>(() => false);

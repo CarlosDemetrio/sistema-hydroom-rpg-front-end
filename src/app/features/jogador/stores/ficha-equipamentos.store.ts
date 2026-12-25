@@ -1,5 +1,5 @@
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
-import { computed, inject } from '@angular/core';
+import { Injector, computed, inject } from '@angular/core';
 import { Observable, timeout } from 'rxjs';
 import {
   signalStore,
@@ -10,6 +10,7 @@ import {
 } from '@ngrx/signals';
 import { FichaItemService } from '@core/services/api/ficha-item.service';
 import {
+  FichaInventarioResponse,
   FichaItemResponse,
   FichaItemViewModel,
   AdicionarFichaItemRequest,
@@ -19,6 +20,8 @@ import {
 import { Carga } from '@core/models/carga.model';
 import { AcaoSessao } from '@core/models/ficha.model';
 import { HttpErrorResponse } from '@angular/common/http';
+import { ToastService } from '@services/toast.service';
+import { servidorFora } from '../../../interceptors/servidor-fora';
 import { novoId } from '../pages/ficha-detail/components/ficha-sessao-tab/fila-sessao.service';
 
 /** O último usar ou repor: o que aconteceu, para desfazer ou mandar de novo */
@@ -113,17 +116,22 @@ export const FichaEquipamentosStore = signalStore(
     ),
   })),
 
-  withMethods((store, service = inject(FichaItemService)) => {
+  withMethods((store, service = inject(FichaItemService), injector = inject(Injector)) => {
     // Só a leitura mais nova vale
     let leitura = 0;
     // Enviados sem resposta: o servidor pode ter gravado, então repetir usa o mesmo id
     const semResposta = new Map<string, AcaoSessao>();
 
-    function ler(fichaId: number, silenciosa: boolean): void {
+    function ler(
+      fichaId: number,
+      silenciosa: boolean,
+      aoLer?: (resp: FichaInventarioResponse | null) => void,
+    ): void {
       const esta = ++leitura;
       patchState(store, silenciosa ? {} : { loading: true, erro: null });
       service.listarInventario(fichaId).pipe(emSilencio(silenciosa)).subscribe({
         next: (resp) => {
+          aoLer?.(resp);
           if (esta !== leitura) return;
           const aberto = store.itemDetalhado();
           const itemDetalhado = aberto
@@ -146,6 +154,7 @@ export const FichaEquipamentosStore = signalStore(
           });
         },
         error: () => {
+          aoLer?.(null);
           // Na releitura a lista que já está na tela continua valendo
           if (esta !== leitura || (silenciosa && !store.loading())) return;
           patchState(store, { loading: false, erro: 'Não foi possível carregar a mochila.' });
@@ -160,6 +169,7 @@ export const FichaEquipamentosStore = signalStore(
       pedido: () => Observable<T>,
       aplicar: (resposta: T) => void,
       onSuccess?: () => void,
+      aoFalhar?: (erro: unknown) => void,
     ): void {
       if (store.ocupados().includes(itemId)) return;
       patchState(store, { ocupados: [...store.ocupados(), itemId], uso: null });
@@ -173,10 +183,32 @@ export const FichaEquipamentosStore = signalStore(
           ler(fichaId, true);
         },
         // O aviso do erro é do interceptor. Relê: o Mestre pode ter removido o item
-        error: () => {
+        error: (erro: unknown) => {
           liberar();
-          ler(fichaId, true);
+          if (aoFalhar) aoFalhar(erro);
+          else ler(fichaId, true);
         },
+      });
+    }
+
+    /**
+     * Desgaste sem resposta pode ter sido gravado: o aviso só sai depois de reler, para não
+     * dizer "Sem conexão" com o valor novo na tela e a pessoa gastar de novo.
+     */
+    function conferirDesgaste(fichaId: number, itemId: number, antes: number | null | undefined, erro: unknown): void {
+      const status = erro instanceof HttpErrorResponse ? erro.status : -1;
+      // Os outros erros o interceptor já avisou
+      if (status !== 0 && !servidorFora(status)) return ler(fichaId, true);
+      ler(fichaId, true, (resp) => {
+        const agora = resp && [...resp.equipados, ...resp.inventario].find((i) => i.id === itemId)?.duracaoAtual;
+        const toast = injector.get(ToastService);
+        if (agora != null && agora !== antes) {
+          toast.warning(`A resposta não chegou, mas a durabilidade mudou: agora é ${agora}. Não repita.`);
+        } else if (status === 0) {
+          toast.error('', 'Sem conexão', 4000);
+        } else {
+          toast.error('O servidor não respondeu. Confira antes de repetir.');
+        }
       });
     }
 
@@ -317,6 +349,7 @@ export const FichaEquipamentosStore = signalStore(
         request: AlterarDurabilidadeRequest,
         onSuccess?: () => void,
       ): void {
+        const antes = [...store.equipados(), ...store.inventario()].find((x) => x.id === itemId)?.duracaoAtual;
         gravar(
           fichaId,
           itemId,
@@ -331,6 +364,7 @@ export const FichaEquipamentosStore = signalStore(
             });
           },
           onSuccess,
+          (erro) => conferirDesgaste(fichaId, itemId, antes, erro),
         );
       },
 

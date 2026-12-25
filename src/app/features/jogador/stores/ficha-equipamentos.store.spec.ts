@@ -22,6 +22,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { NEVER, Subject, of, throwError } from 'rxjs';
 import { FichaEquipamentosStore, toViewModel } from './ficha-equipamentos.store';
 import { FichaItemService } from '@core/services/api/ficha-item.service';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ToastService } from '@services/toast.service';
 import {
   FichaInventarioResponse,
   FichaItemResponse,
@@ -77,6 +79,8 @@ describe('FichaEquipamentosStore', () => {
     alterarDurabilidade: ReturnType<typeof vi.fn>;
   };
 
+  const toast = { error: vi.fn(), warning: vi.fn() };
+
   beforeEach(() => {
     mockService = {
       listarInventario: vi.fn(),
@@ -94,6 +98,7 @@ describe('FichaEquipamentosStore', () => {
       providers: [
         FichaEquipamentosStore,
         { provide: FichaItemService, useValue: mockService },
+        { provide: ToastService, useValue: toast },
       ],
     });
     store = TestBed.inject(FichaEquipamentosStore);
@@ -349,6 +354,38 @@ describe('FichaEquipamentosStore', () => {
       const onSuccess = vi.fn();
       store.alterarDurabilidade(10, 1, { decremento: 1, restaurar: false }, onSuccess);
       expect(onSuccess).not.toHaveBeenCalled();
+    });
+
+    describe('(FE-73) durabilidade com a resposta perdida', () => {
+      const perder = (duracaoRelida: number, status = 0) => {
+        toast.error.mockClear();
+        toast.warning.mockClear();
+        mockService.listarInventario.mockReturnValueOnce(of(inventarioMock));
+        store.carregar(10);
+        mockService.alterarDurabilidade.mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
+        mockService.listarInventario.mockReturnValueOnce(of({
+          ...inventarioMock,
+          equipados: inventarioMock.equipados.map((i) => ({ ...i, duracaoAtual: duracaoRelida })),
+          inventario: inventarioMock.inventario.map((i) => ({ ...i, duracaoAtual: duracaoRelida })),
+        }));
+        store.alterarDurabilidade(10, store.equipados()[0].id, { decremento: 1, restaurar: false });
+      };
+
+      it('a releitura mostra que mudou: diz que mudou, e não "Sem conexão"', () => {
+        perder(inventarioMock.equipados[0].duracaoAtual! - 1);
+
+        expect(toast.error).not.toHaveBeenCalled();
+        expect(toast.warning).toHaveBeenCalledWith(
+          `A resposta não chegou, mas a durabilidade mudou: agora é ${inventarioMock.equipados[0].duracaoAtual! - 1}. Não repita.`);
+      });
+
+      it('nada mudou: o aviso de sempre', () => {
+        perder(inventarioMock.equipados[0].duracaoAtual!);
+        expect(toast.error).toHaveBeenCalledWith('', 'Sem conexão', 4000);
+
+        perder(inventarioMock.equipados[0].duracaoAtual!, 502);
+        expect(toast.error).toHaveBeenCalledWith('O servidor não respondeu. Confira antes de repetir.');
+      });
     });
 
     it('a releitura atualiza o item aberto no detalhe', () => {

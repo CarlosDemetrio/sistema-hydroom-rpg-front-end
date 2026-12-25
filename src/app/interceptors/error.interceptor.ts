@@ -8,7 +8,7 @@ import { AcessoNegadoService } from '@core/services/acesso-negado.service';
 import { AuthService, ehContaBanida, ehContaPendente } from '@services/auth.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
-import { LOGIN_NO_401, SEM_AVISO_DE_RECUSA, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { LOGIN_NO_401, SEM_AVISO_DE_RECUSA, SEM_AVISO_DE_REDE, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { servidorFora } from './servidor-fora';
 
 /** Junta as mensagens dos campos (`errors`) da resposta 400, sem repetir. */
@@ -79,9 +79,11 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         return throwError(() => error);
       }
 
-      const avisarSemServidor = (avisar: () => void) => req.method === 'GET'
-        ? void setTimeout(() => { if (!telaJaDiz()) avisar(); }, ESPERA_DA_TELA_MS)
-        : avisar();
+      const avisarSemServidor = (avisar: () => void) => {
+        if (req.context.get(SEM_AVISO_DE_REDE)) return;
+        if (req.method === 'GET') setTimeout(() => { if (!telaJaDiz()) avisar(); }, ESPERA_DA_TELA_MS);
+        else avisar();
+      };
 
       switch (error.status) {
         case 401:
