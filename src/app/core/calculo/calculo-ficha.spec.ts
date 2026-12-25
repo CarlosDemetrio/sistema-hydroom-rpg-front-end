@@ -150,9 +150,9 @@ describe('custoProximoNivel', () => {
     expect(custoProximoNivel({ ...vantagem, nivelAtual: 0, custoPago: 0 })).toBe(3);
   });
 
-  it('no modo POR_NIVEL parte da soma dos níveis', () => {
+  it('no modo POR_NIVEL é o preço do nível novo, pago o que for', () => {
     expect(
-      custoProximoNivel({ ...vantagem, modo: 'POR_NIVEL', nivelAtual: 2, custoPago: 9 }),
+      custoProximoNivel({ ...vantagem, modo: 'POR_NIVEL', nivelAtual: 2, custoPago: 0 }),
     ).toBe(9);
   });
 

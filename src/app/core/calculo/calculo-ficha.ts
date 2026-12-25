@@ -375,8 +375,9 @@ export function cabeNoTeto(
 }
 
 /**
- * Como no back: o custo do próximo nível menos o custoPago da ficha, que é 0 em
- * vantagem dada de graça. nivelAtual 0 é quem ainda não a tem.
+ * Como no back: o preço do próximo nível. POR_NIVEL: só o dele, f(n+1). TOTAL: a
+ * diferença para o custoPago da ficha (0 em vantagem dada de graça), nunca abaixo de 0.
+ * nivelAtual 0 é quem ainda não a tem.
  * Não olha o nível máximo; null se a fórmula falhar.
  */
 export function custoProximoNivel(p: {
@@ -386,7 +387,8 @@ export function custoProximoNivel(p: {
   custoPago: number;
   modo: ModoCusto;
 }): number | null {
-  const proximo = custoVantagem({ ...p, nivel: p.nivelAtual + 1 });
-  if (proximo === null) return null;
-  return p.nivelAtual > 0 ? proximo - p.custoPago : proximo;
+  // O modo TOTAL de custoVantagem é a fórmula num nível só
+  const proximo = custoVantagem({ ...p, nivel: p.nivelAtual + 1, modo: 'TOTAL' });
+  if (proximo === null || p.modo === 'POR_NIVEL' || p.nivelAtual === 0) return proximo;
+  return Math.max(0, proximo - p.custoPago);
 }
