@@ -102,7 +102,25 @@ export interface Ficha {
  * vidaAtual e essenciaAtual refletem o estado atual de combate; quando a ficha está com
  * vida/essência cheia, o backend retorna o mesmo valor que vidaTotal/essenciaTotal.
  */
+export interface DadoDeRenascimento {
+  id: number;
+  nome: string;
+  faces: number;
+}
+
+export interface Renascimento {
+  renascimentos: number;
+  ascensoes: number;
+  limiteRenascimentos: number;
+  limiteAscensoes: number;
+  dadoProspeccao: DadoDeRenascimento | null;
+  dadoAscensao: DadoDeRenascimento | null;
+}
+
 export interface FichaResumo {
+  /** Nulo com a parte desligada e no NPC visto por jogador; servidor antigo não manda */
+  renascimento?: Renascimento | null;
+  numeroSorte?: number | null;
   id: number;
   nome: string;
   nivel: number;
