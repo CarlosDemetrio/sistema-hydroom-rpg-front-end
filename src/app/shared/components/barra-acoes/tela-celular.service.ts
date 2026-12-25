@@ -16,4 +16,6 @@ export class TelaCelular {
   readonly deitado = consulta('(pointer: coarse) and (max-height: 500px)');
   /** Largura em que a ficha põe o painel ao lado do conteúdo (o mesmo corte do CSS) */
   readonly painelAoLado = consulta('(min-width: 992px)');
+  /** Cabem a lista e o detalhe lado a lado */
+  readonly larga = consulta('(min-width: 1440px)');
 }

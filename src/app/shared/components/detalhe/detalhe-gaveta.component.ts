@@ -1,0 +1,291 @@
+import {
+  ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, effect, inject, input,
+  linkedSignal, output, signal, untracked, viewChild,
+} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { ButtonModule } from 'primeng/button';
+import { DadosRegras } from '@core/services/regras/regras-jogo.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { VantagemConfig } from '@core/models/vantagem-config.model';
+import { GAVETA } from '@shared/gaveta/gaveta';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { TelaCelular } from '../barra-acoes/tela-celular.service';
+import { DetalheConteudoComponent } from './detalhe-conteudo.component';
+import { detalheVantagem } from './detalhe-vantagem';
+import { ContextoDetalhe, Detalhe, Ligacao, TipoDetalhe } from './detalhe.model';
+import { FonteDetalheService } from './fonte-detalhe.service';
+
+type Montador = (registro: any, contexto: ContextoDetalhe) => Detalhe;
+
+/** Tipo sem montador não vira ligação */
+const MONTADORES: Partial<Record<TipoDetalhe, Montador>> = {
+  vantagem: (r: VantagemConfig, c) => detalheVantagem(r, c),
+};
+
+/** Onde o pacote de regras guarda cada tipo, para abrir as ligações */
+function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: number; nome: string } | undefined {
+  const lista = {
+    vantagem: dados?.vantagens,
+    raca: dados?.racas,
+    classe: dados?.classes,
+    item: undefined,
+    habilidade: undefined,
+  }[tipo] as { id: number; nome: string }[] | undefined;
+  return lista?.find((r) => r.id === id);
+}
+
+/**
+ * Detalhe só de leitura de um cadastro. Abaixo de 1440 px é uma gaveta; a partir daí,
+ * uma coluna ao lado da lista, sem máscara e sem entrada no "voltar".
+ */
+@Component({
+  selector: 'app-detalhe-gaveta',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [VOLTAR_FECHA, GAVETA, ButtonModule, NgTemplateOutlet, DetalheConteudoComponent],
+  styles: `
+    :host { display: contents; }
+    .painel {
+      flex: 0 0 448px;
+      width: 448px;
+      position: sticky;
+      top: var(--topo-altura, 0px);
+      height: calc(100dvh - var(--topo-altura, 0px));
+    }
+    h2 { overflow-wrap: anywhere; }
+  `,
+  template: `
+    @if (!tela.larga()) {
+      <p-drawer
+        [position]="tela.celular() ? 'bottom' : 'right'"
+        [style]="tela.celular() ? { height: 'auto', maxHeight: '85dvh' } : { width: '448px' }"
+        ariaCloseLabel="Fechar"
+        appendTo="body"
+        [blockScroll]="true"
+        [visible]="aberta()"
+        (visibleChange)="$event || fechou.emit()"
+      >
+        <ng-template #header><ng-container *ngTemplateOutlet="titulo" /></ng-template>
+        <ng-container *ngTemplateOutlet="corpo" />
+        <ng-template #footer><ng-container *ngTemplateOutlet="rodape" /></ng-template>
+      </p-drawer>
+    } @else if (aberta()) {
+      <aside class="painel flex flex-column ml-3 pl-3 border-left-1 surface-border" aria-label="Detalhe">
+        <div class="flex align-items-start gap-2 py-3">
+          <ng-container *ngTemplateOutlet="titulo" />
+          <p-button
+            icon="pi pi-times"
+            severity="secondary"
+            [text]="true"
+            [rounded]="true"
+            ariaLabel="Fechar"
+            (onClick)="fechou.emit()"
+          />
+        </div>
+        <div class="rolagem-detalhe flex-1 overflow-y-auto pb-3"><ng-container *ngTemplateOutlet="corpo" /></div>
+        <div class="py-3 border-top-1 surface-border"><ng-container *ngTemplateOutlet="rodape" /></div>
+      </aside>
+    }
+
+    <ng-template #titulo>
+      <div class="flex-1 min-w-0 flex flex-column align-items-start gap-1">
+        @if (nomeAnterior(); as anterior) {
+          <p-button [label]="'Voltar para ' + anterior" icon="pi pi-angle-left" [text]="true" (onClick)="voltar()" />
+        }
+        @if (detalhe(); as d) {
+          <h2 #cabeca tabindex="-1" class="text-2xl font-semibold m-0">{{ d.nome }}</h2>
+          @if (d.apoio.length) {
+            <p class="flex align-items-center gap-2 text-sm text-color-secondary m-0">
+              @if (d.cor) {
+                <span class="border-round" aria-hidden="true" style="width: 12px; height: 12px" [style.background]="d.cor"></span>
+              }
+              {{ d.apoio.join(' · ') }}
+            </p>
+          }
+        }
+      </div>
+    </ng-template>
+
+    <ng-template #corpo>
+      <div #miolo>
+        <app-detalhe-conteudo [detalhe]="detalhe()" [comLigacoes]="true" (abrir)="abrir($event)" />
+        @if (falhou()) {
+          <div class="flex flex-column align-items-start gap-2 mt-3" role="alert">
+            <span>Não foi possível carregar as ligações.</span>
+            <p-button label="Tentar de novo" icon="pi pi-refresh" severity="secondary" [outlined]="true" (onClick)="tentarDeNovo()" />
+          </div>
+        }
+      </div>
+    </ng-template>
+
+    <ng-template #rodape>
+      @if (!pilha().length && aberta()) {
+        <div class="flex align-items-center gap-2 w-full">
+          <p-button icon="pi pi-angle-left" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Anterior"
+            [disabled]="indice() === 0" (onClick)="passo(-1)" />
+          <span class="text-sm text-color-secondary">{{ (indice() ?? 0) + 1 }} de {{ linhas().length }}</span>
+          <p-button icon="pi pi-angle-right" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Próximo"
+            [disabled]="indice() === linhas().length - 1" (onClick)="passo(1)" />
+          @if (podeEditar()) {
+            <p-button label="Editar" icon="pi pi-pencil" class="ml-auto" severity="secondary" [outlined]="true" (onClick)="pedirEdicao()" />
+          }
+        </div>
+      }
+    </ng-template>
+  `,
+})
+export class DetalheGavetaComponent {
+  jogoId = input<number | null | undefined>(null);
+  tipo = input<TipoDetalhe>('vantagem');
+  /** A lista como estava na tela ao abrir: dá a ordem de "anterior" e "próximo" */
+  linhas = input<any[]>([]);
+  /** Os registros de agora, sem enfeite: é deles que o detalhe é montado */
+  itens = input<any[]>([]);
+  indice = input<number | null>(null);
+  podeEditar = input(false);
+
+  indiceMudou = output<number>();
+  editar = output<any>();
+  fechou = output<void>();
+
+  protected readonly tela = inject(TelaCelular);
+  private readonly fonte = inject(FonteDetalheService);
+  private readonly partes = inject(PartesJogoService);
+
+  private readonly idDaLinha = computed<number | null>(() => {
+    const indice = this.indice();
+    return indice === null ? null : (this.linhas()[indice]?.id ?? null);
+  });
+  private readonly raiz = computed(() => this.itens().find((i) => i.id === this.idDaLinha()));
+  protected readonly aberta = computed(() => !!this.raiz());
+
+  /** Ligações seguidas a partir do registro da lista */
+  protected readonly pilha = linkedSignal<number | null, Ligacao[]>({
+    source: this.idDaLinha,
+    computation: () => [],
+  });
+
+  private readonly dados = signal<DadosRegras | null>(null);
+  protected readonly falhou = signal(false);
+  private readonly tentativa = signal(0);
+
+  private readonly contexto = computed<ContextoDetalhe>(() => {
+    const jogoId = this.jogoId();
+    return {
+      dados: this.dados(),
+      porNivel: this.partes.modoCusto(jogoId) === 'POR_NIVEL',
+      ligada: (parte) => this.partes.ligada(parte, jogoId),
+      podeEditar: this.podeEditar(),
+    };
+  });
+
+  private readonly registro = computed(() => {
+    const ligacao = this.pilha().at(-1);
+    return ligacao ? registroDe(this.dados(), ligacao) : this.raiz();
+  });
+
+  protected readonly detalhe = computed<Detalhe | null>(() => {
+    const registro = this.registro();
+    const montar = MONTADORES[this.pilha().at(-1)?.tipo ?? this.tipo()];
+    if (!registro || !montar) return null;
+    const detalhe = montar(registro, this.contexto());
+    return {
+      ...detalhe,
+      secoes: detalhe.secoes.map((s) => ({
+        ...s,
+        linhas: s.linhas?.map((l) =>
+          l.ligacao && !this.abre(l.ligacao) ? { texto: l.texto } : l,
+        ),
+      })),
+    };
+  });
+
+  protected readonly nomeAnterior = computed(() => {
+    const pilha = this.pilha();
+    if (!pilha.length) return '';
+    const antes = pilha.at(-2);
+    return (antes ? registroDe(this.dados(), antes) : this.raiz())?.nome ?? '';
+  });
+
+  private readonly cabeca = viewChild<ElementRef<HTMLElement>>('cabeca');
+  private readonly miolo = viewChild<ElementRef<HTMLElement>>('miolo');
+  private mostrado = '';
+
+  constructor() {
+    // Cada abertura relê: o guardado fica velho logo depois de uma edição
+    effect((limpar) => {
+      const jogoId = this.jogoId();
+      const aberta = this.aberta();
+      this.tentativa();
+      if (!jogoId || !aberta) return;
+      const leitura = untracked(() => {
+        this.falhou.set(false);
+        return this.fonte.regras(jogoId).subscribe({
+          next: (dados) => this.dados.set(dados),
+          complete: () => this.falhou.set(!this.dados()),
+        });
+      });
+      limpar(() => leitura.unsubscribe());
+    });
+
+    // Registro apagado em outro aparelho fecha
+    effect(() => {
+      const apagado =
+        (this.indice() !== null && !this.raiz()) ||
+        (this.pilha().length > 0 && !this.registro());
+      if (apagado) untracked(() => this.fechou.emit());
+    });
+
+    // Conteúdo trocado: volta ao topo e o título anuncia a troca
+    afterRenderEffect(() => {
+      const chave = this.aberta()
+        ? [this.idDaLinha(), ...this.pilha().map((l) => `${l.tipo}:${l.id}`)].join('/')
+        : '';
+      const cabeca = this.cabeca()?.nativeElement;
+      if (chave === this.mostrado || (chave && !cabeca)) return;
+      this.mostrado = chave;
+      if (!chave) return;
+      const rolagem = this.miolo()?.nativeElement.closest('.p-drawer-content, .rolagem-detalhe');
+      if (rolagem) rolagem.scrollTop = 0;
+      cabeca!.focus({ preventScroll: true });
+    });
+  }
+
+  private abre(ligacao: Ligacao): boolean {
+    return !!MONTADORES[ligacao.tipo] && !!registroDe(this.dados(), ligacao);
+  }
+
+  /** Quem já está no caminho é uma volta: vantagem → raça → vantagem não cresce */
+  protected abrir(ligacao: Ligacao): void {
+    const mesma = (l: Ligacao) => l.tipo === ligacao.tipo && l.id === ligacao.id;
+    if (mesma({ tipo: this.tipo(), id: this.idDaLinha()! })) {
+      this.pilha.set([]);
+      return;
+    }
+    const posicao = this.pilha().findIndex(mesma);
+    this.pilha.update((p) => (posicao < 0 ? [...p, ligacao] : p.slice(0, posicao + 1)));
+  }
+
+  protected voltar(): void {
+    this.pilha.update((p) => p.slice(0, -1));
+  }
+
+  protected passo(passo: -1 | 1): void {
+    this.indiceMudou.emit(this.indice()! + passo);
+  }
+
+  protected tentarDeNovo(): void {
+    this.tentativa.update((n) => n + 1);
+  }
+
+  /** A gaveta fecha antes, para o diálogo não abrir por cima; o painel ao lado fica */
+  protected pedirEdicao(): void {
+    const registro = this.raiz();
+    if (this.tela.larga()) {
+      this.editar.emit(registro);
+      return;
+    }
+    this.fechou.emit();
+    setTimeout(() => this.editar.emit(registro));
+  }
+}

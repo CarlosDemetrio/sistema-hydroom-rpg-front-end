@@ -28,7 +28,7 @@ import { AcaoBarra, BarraAcoesComponent } from '../barra-acoes/barra-acoes.compo
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { EmptyStateComponent } from '../empty-state.component';
-import { registrarInputs, registrarOutputs } from '../distribuidor-pontos/signal-inputs.testing';
+import { registrarInputs, registrarOutputs, setInput } from '../distribuidor-pontos/signal-inputs.testing';
 
 registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
 registrarOutputs(EmptyStateComponent, ['action']);
@@ -994,5 +994,58 @@ describe('BaseConfigTableComponent — rótulo no celular', () => {
       e.textContent!.replace(/\s+/g, ' ').trim(),
     );
     expect(itens).toEqual(['CAB', 'Parte vital', 'Vida 25%', 'Bônus derivado 1 a 3']);
+  });
+});
+
+describe('BaseConfigTableComponent: detalhe pelo nome', () => {
+  const itens = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, nome: `Item ${i + 1}` }));
+
+  function montar(comDetalhe: boolean) {
+    TestBed.configureTestingModule({
+      imports: [BaseConfigTableComponent],
+      providers: [
+        ConfigLoadState,
+        MessageService,
+        { provide: CurrentGameService, useValue: { hasCurrentGame: () => false } },
+      ],
+    });
+    const fixture = TestBed.createComponent(BaseConfigTableComponent);
+    setInput(fixture.componentInstance, 'titulo', 'Vantagens');
+    setInput(fixture.componentInstance, 'items', itens);
+    setInput(fixture.componentInstance, 'columns', [{ field: 'nome', header: 'Nome' }]);
+    setInput(fixture.componentInstance, 'comDetalhe', comDetalhe);
+    fixture.detectChanges();
+    const emitidos: { linhas: { id: number }[]; indice: number }[] = [];
+    fixture.componentInstance.onDetalhe.subscribe((e) => emitidos.push(e));
+    const botoes = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.abrir-detalhe')];
+    return { fixture, emitidos, botoes };
+  }
+
+  it('sem comDetalhe o nome não é botão', () => {
+    expect(montar(false).botoes()).toHaveLength(0);
+  });
+
+  it('tocar no nome emite a ordem mostrada e a posição, também na segunda página', () => {
+    const { fixture, emitidos, botoes } = montar(true);
+    botoes()[1].click();
+    expect(emitidos[0].indice).toBe(1);
+    expect(emitidos[0].linhas.map((l) => l.id)).toEqual(itens.map((i) => i.id));
+
+    setInput(fixture.componentInstance, 'items', itens.slice(2));
+    fixture.detectChanges();
+    botoes()[0].click();
+    expect(emitidos[1].linhas).toHaveLength(10);
+    expect(emitidos[1].indice).toBe(0);
+  });
+
+  it('a linha aberta fica marcada e "Ações" não abre o detalhe', () => {
+    const { fixture, emitidos } = montar(true);
+    setInput(fixture.componentInstance, 'abertoId', 2);
+    fixture.detectChanges();
+    const tela = fixture.nativeElement as HTMLElement;
+    expect(tela.querySelector('tr[aria-current="true"]')?.textContent).toContain('Item 2');
+    tela.querySelector<HTMLButtonElement>('button[aria-label="Ações de Item 1"]')!.click();
+    expect(emitidos).toHaveLength(0);
   });
 });

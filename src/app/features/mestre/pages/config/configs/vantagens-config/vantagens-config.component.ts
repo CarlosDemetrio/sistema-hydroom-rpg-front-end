@@ -23,7 +23,9 @@ import {
   ConfigTableColumn,
 } from '@shared/components/base-config/base-config-table.component';
 import { FormulaEditorComponent } from '../../../../../../shared/components/formula-editor/formula-editor.component';
-import { compilarFormula, executar } from '../../../../../../shared/components/formula-editor/formula-parser';
+import { valoresDaFormula } from '@shared/components/detalhe/custo';
+import { textoDoPreRequisito } from '@shared/components/detalhe/pre-requisito';
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { AjudaComponent } from '../../../../../../shared/ajuda/ajuda.component';
 import { VantagemConfig, CategoriaVantagem } from '@core/models';
 import {
@@ -65,6 +67,7 @@ import { menos } from '@shared/sinal-de-menos';
   standalone: true,
   imports: [
     VOLTAR_FECHA,
+    DetalheGavetaComponent,
     FormsModule,
     ReactiveFormsModule,
     RouterLink,
@@ -122,7 +125,12 @@ import { menos } from '@shared/sinal-de-menos';
         </p-message>
       }
 
+      <div class="flex align-items-start">
       <app-base-config-table
+        class="flex-1 min-w-0"
+        [comDetalhe]="true"
+        [abertoId]="detalheId()"
+        (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Vantagens'"
         [subtitulo]="'Poderes e talentos que o personagem compra com pontos de vantagem.'"
         ajuda="config.vantagem.tela"
@@ -184,6 +192,19 @@ import { menos } from '@shared/sinal-de-menos';
           }
         </ng-template>
       </app-base-config-table>
+
+      <app-detalhe-gaveta
+        tipo="vantagem"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDrawer($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
 
     <!-- DIALOG -->
@@ -766,11 +787,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   /** "2, 4, 6"; se a conta não fechar aqui (custo base, fórmula antiga), mostra a fórmula */
   private custoPorNivel(formula: string | null, ate: number): string {
     if (!formula?.trim()) return '';
-    const compilada = compilarFormula(formula, ['nivel', 'nivel_vantagem']);
-    const custos = Array.from({ length: ate }, (_, i) =>
-      executar(compilada, { nivel: i + 1, nivel_vantagem: i + 1 }, true),
-    );
-    return custos.every((c) => c.ok) ? custos.map((c) => c.resultado).join(', ') : formula;
+    return valoresDaFormula(formula, ate)?.join(', ') ?? formula;
   }
 
   protected porNivel = computed(() => this.partes.modoCusto(this.currentGameId()) === 'POR_NIVEL');
@@ -1187,18 +1204,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
 
   /** Retorna label legível para exibição no chip. */
   labelPreRequisito(pr: VantagemPreRequisito): string {
-    switch (pr.tipo) {
-      case 'VANTAGEM':
-        return `Vantagem: ${pr.requisitoNome ?? '(excluído)'} (nível ${pr.nivelMinimo ?? 1})`;
-      case 'ATRIBUTO':
-        return `${pr.atributoAbreviacao ?? pr.atributoNome ?? '(excluído)'} \u2265 ${pr.valorMinimo ?? '?'}`;
-      case 'NIVEL':
-        return `Nível \u2265 ${pr.valorMinimo ?? '?'}`;
-      case 'APTIDAO':
-        return `Aptidão: ${pr.aptidaoNome ?? '(excluído)'} \u2265 ${pr.valorMinimo ?? '?'}`;
-      default:
-        return 'Pré-requisito';
-    }
+    return textoDoPreRequisito(pr);
   }
 
   onTipoPreRequisitoChange(): void {

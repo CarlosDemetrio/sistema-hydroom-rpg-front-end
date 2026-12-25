@@ -4,6 +4,9 @@ import { Router } from '@angular/router';
 import { AsyncSubject, Observable, Subscription, catchError, defer, finalize, map, of, shareReplay, switchMap } from 'rxjs';
 
 import { ModoCusto, RegrasCalculo } from '@core/calculo/calculo-ficha';
+import { ClassePontosConfig } from '@core/models/classe-pontos-config.model';
+import { ClasseVantagemPreDefinida } from '@core/models/classe-vantagem-predefinida.model';
+import { RacaPontosConfig, RacaVantagemPreDefinida } from '@core/models/config.models';
 import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
@@ -11,7 +14,14 @@ import { AuthService, ehContaPendente } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { environment } from '@env/environment';
 
-export type DadosRegras = RegrasDoJogo & { habilidades: unknown[]; modoCustoVantagem?: ModoCusto };
+export type DadosRegras = RegrasDoJogo & {
+  habilidades: unknown[];
+  modoCustoVantagem?: ModoCusto;
+  racaVantagens?: RacaVantagemPreDefinida[];
+  classeVantagens?: ClasseVantagemPreDefinida[];
+  racaPontos?: RacaPontosConfig[];
+  classePontos?: ClassePontosConfig[];
+};
 
 interface PacoteRegras extends DadosRegras {
   versao: number;
@@ -220,7 +230,9 @@ export class RegrasJogoService {
     // Resposta de um jogo que já não é o da tela
     if (this.store.jogoId() !== jogoId) this.store.iniciarRegras(jogoId);
     // O store só tem as listas de configuração
-    const fora = ['habilidades', 'modoCustoVantagem'];
+    const fora = [
+      'habilidades', 'modoCustoVantagem', 'racaVantagens', 'classeVantagens', 'racaPontos', 'classePontos',
+    ];
     const listas = Object.fromEntries(Object.entries(dados).filter(([nome]) => !fora.includes(nome)));
     this.store.aplicarRegras(listas as Partial<DadosRegras>, null);
   }

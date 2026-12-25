@@ -51,6 +51,12 @@ export abstract class BaseConfigComponent<
   /** A lista do jogo atual já chegou: lista vazia é vazia mesmo */
   protected listaCarregada = signal(false);
   dialogVisible = signal(false);
+  /** Detalhe só de leitura: as linhas como estavam na tela ao tocar e a posição aberta */
+  detalheAberto = signal<{ linhas: any[]; indice: number } | null>(null);
+  detalheId = computed<number | null>(() => {
+    const aberto = this.detalheAberto();
+    return aberto?.linhas[aberto.indice]?.id ?? null;
+  });
   editMode = signal(false);
   currentEditId = signal<number | null>(null);
 
@@ -151,6 +157,7 @@ export abstract class BaseConfigComponent<
         this.cargaAtual?.unsubscribe();
         this.closeDialog();
         this.fecharGaveta();
+        this.fecharDetalhe();
         this.items.set([]);
         this.listaCarregada.set(false);
         this.apoioAtual?.unsubscribe();
@@ -169,6 +176,18 @@ export abstract class BaseConfigComponent<
   private fecharGaveta(): void {
     const tela = this as unknown as { drawerVisible?: WritableSignal<boolean> };
     tela.drawerVisible?.set(false);
+  }
+
+  abrirDetalhe(detalhe: { linhas: any[]; indice: number }): void {
+    this.detalheAberto.set(detalhe);
+  }
+
+  irNoDetalhe(indice: number): void {
+    this.detalheAberto.update((aberto) => aberto && { ...aberto, indice });
+  }
+
+  fecharDetalhe(): void {
+    this.detalheAberto.set(null);
   }
 
   /**
