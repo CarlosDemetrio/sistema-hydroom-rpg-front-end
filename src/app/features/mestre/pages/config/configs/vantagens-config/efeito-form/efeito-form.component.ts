@@ -26,6 +26,8 @@ import { AjudaComponent } from '../../../../../../../shared/ajuda/ajuda.componen
 import { DadoUpPreviewComponent } from './dado-up-preview/dado-up-preview.component';
 import { PartesJogoService, type Parte } from '@core/services/regras/partes-jogo.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { FormulaEditorComponent } from '../../../../../../../shared/components/formula-editor/formula-editor.component';
+import { compilarFormula } from '../../../../../../../shared/components/formula-editor/formula-parser';
 
 /** Opção unificada para o dropdown de campo alvo da fórmula customizada. */
 export interface CampoAlvoOption {
@@ -93,7 +95,7 @@ const TIPOS_EFEITO: TipoEfeitoOption[] = [
   {
     value: 'FORMULA_CUSTOMIZADA',
     label: 'Fórmula Customizada',
-    descricao: 'Efeito calculado por expressão matemática customizada. Selecione o campo alvo e defina a fórmula.',
+    descricao: 'Soma o resultado de uma conta num atributo ou bônus. Escolha o campo alvo e escreva a fórmula.',
   },
 ];
 
@@ -142,6 +144,7 @@ export function lerFaces(texto: string): number[] | null {
     ToggleSwitchModule,
     AjudaComponent,
     DadoUpPreviewComponent,
+    FormulaEditorComponent,
   ],
   template: `
     <div class="flex flex-column gap-3">
@@ -396,10 +399,13 @@ export function lerFaces(texto: string): number[] | null {
 
           <!-- Campo alvo -->
           <div class="flex flex-column gap-2">
-            <label class="font-semibold">
-              Campo alvo <span class="text-red-500">*</span>
-            </label>
+            <label for="efeito-campo" class="font-semibold">Campo alvo <span class="text-red-500">*</span></label>
             <p-select
+              inputId="efeito-campo"
+              appendTo="body"
+              styleClass="w-full"
+              class="w-full"
+              [showClear]="true"
               [options]="camposAlvoFormula()"
               optionLabel="nome"
               [(ngModel)]="form.campoAlvoFormula"
@@ -413,7 +419,6 @@ export function lerFaces(texto: string): number[] | null {
                   <p-tag
                     [value]="opt.tipo === 'atributo' ? 'ATR' : 'BÔN'"
                     severity="secondary"
-                    styleClass="text-xs"
                   />
                   <span>{{ opt.nome }}</span>
                   @if (opt.sigla) {
@@ -426,7 +431,6 @@ export function lerFaces(texto: string): number[] | null {
                   <p-tag
                     [value]="opt.tipo === 'atributo' ? 'ATR' : 'BÔN'"
                     severity="secondary"
-                    styleClass="text-xs"
                   />
                   <span>{{ opt.nome }}</span>
                   @if (opt.sigla) {
@@ -440,35 +444,31 @@ export function lerFaces(texto: string): number[] | null {
             </small>
           </div>
 
-          <!-- Fórmula customizada -->
+          <!-- Fórmula customizada: a mesma peça do custo -->
           <div class="flex flex-column gap-2">
-            <label class="font-semibold">
-              Fórmula <span class="text-red-500">*</span>
-            </label>
-            <input
-              pInputText
-              [(ngModel)]="form.formulaCustomizada"
-              placeholder="Ex: total * 2 + FOR"
-              style="font-family: var(--font-mono, monospace); font-size: 0.95rem;"
-              [invalid]="formulaInvalida()"
-              aria-label="Fórmula customizada"
+            <app-formula-editor
+              label="Fórmula *"
+              [formula]="form.formulaCustomizada"
+              (formulaChange)="form.formulaCustomizada = $event"
+              [variaveisFixas]="variaveisFixas"
+              [variaveisDinamicas]="variaveisDinamicas()"
+              [tabelaNiveis]="tabelaNiveis()"
+              placeholder="Ex: nivel_vantagem * 2"
+              fraseResultado="o efeito soma"
             />
-            @if (formulaInvalida()) {
-              <small class="text-red-500">A fórmula não pode estar vazia.</small>
-            }
             <small class="text-color-secondary">
-              Variáveis disponíveis: <code>total</code>, <code>nivel</code>, <code>base</code>
-              @if (siglasDisponiveis().length) {
-                , {{ siglasDisponiveis().join(', ') }}
-              }
+              "Nível" é o do personagem. Resultado quebrado é arredondado.
             </small>
           </div>
         }
 
         <!-- Descrição do efeito (opcional) -->
         <div class="flex flex-column gap-2">
-          <label class="font-semibold">Descrição do efeito (opcional)</label>
+          <label for="efeito-descricao" class="font-semibold">
+            Descrição do efeito (opcional)
+          </label>
           <textarea
+            id="efeito-descricao"
             pTextarea
             [(ngModel)]="form.descricaoEfeito"
             [rows]="2"
@@ -634,19 +634,18 @@ export class EfeitoFormComponent {
     return [...atributos, ...bonus];
   });
 
-  /**
-   * Siglas disponíveis para uso nas fórmulas (atributos com abreviação).
-   * Exibidas no hint do campo fórmula.
-   */
-  siglasDisponiveis = computed<string[]>(() =>
+  /** As que o servidor aceita no efeito: total e base não existem */
+  readonly variaveisFixas = ['nivel_vantagem', 'nivel'];
+  variaveisDinamicas = computed(() =>
     this.atributosDisponiveis()
-      .map(a => a.abreviacao)
-      .filter(s => !!s)
+      .filter(a => !!a.abreviacao)
+      .map(a => ({ sigla: a.abreviacao, label: a.nome }))
   );
+  tabelaNiveis = computed(() => ({ variavel: 'nivel_vantagem', ate: this.nivelMaximoVantagem() }));
 
-  /** True quando o usuário tentou submeter e a fórmula está vazia. */
-  formulaInvalida(): boolean {
-    return this.tentouSubmeter() && this.mostrarFormula() && !this.form.formulaCustomizada.trim();
+  private formulaRecusada(): boolean {
+    const siglas = [...this.variaveisFixas, ...this.variaveisDinamicas().map(v => v.sigla)];
+    return !!compilarFormula(this.form.formulaCustomizada, siglas).erro;
   }
 
   // ============================================================
@@ -682,6 +681,7 @@ export class EfeitoFormComponent {
     if (tipo === 'FORMULA_CUSTOMIZADA') {
       if (!this.form.campoAlvoFormula) return false;
       if (!this.form.formulaCustomizada.trim()) return false;
+      if (this.formulaRecusada()) return false;
     }
     return true;
   }
@@ -696,7 +696,8 @@ export class EfeitoFormComponent {
     if (tipo === 'BONUS_VIDA_MEMBRO' && !this.form.membroAlvoId) return 'Escolha o membro do corpo.';
     if (tipo === 'DADO_UP') return this.AVISO_FACES;
     if (tipo === 'FORMULA_CUSTOMIZADA') {
-      return this.form.campoAlvoFormula ? 'Escreva a fórmula.' : 'Escolha o campo que a fórmula altera.';
+      if (!this.form.campoAlvoFormula) return 'Escolha o campo que a fórmula altera.';
+      return this.form.formulaCustomizada.trim() ? 'Corrija a fórmula.' : 'Escreva a fórmula.';
     }
     return 'Informe o valor fixo ou o valor por nível.';
   }
