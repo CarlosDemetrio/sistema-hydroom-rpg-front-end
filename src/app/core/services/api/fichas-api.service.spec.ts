@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { HttpContext } from '@angular/common/http';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
@@ -547,5 +548,19 @@ describe('FichasApiService', () => {
     const req = httpMock.expectOne({ method: 'PUT', url: `${BASE_URL}/fichas/42/kit-inicial` });
     expect(req.request.body).toEqual({ pular: true });
     req.flush({});
+  });
+
+  it('condições: rede presa desiste em 15 s, para o diálogo poder fechar', () => {
+    vi.useFakeTimers();
+    const erros: string[] = [];
+    const anotar = { error: (e: Error) => erros.push(e.name) };
+    service.aplicarCondicao(1, { condicaoId: 2 }).subscribe(anotar);
+    service.retirarCondicao(1, 3).subscribe(anotar);
+    service.aplicarCondicaoEmLote(10, { condicaoId: 2, fichaIds: [1] }).subscribe(anotar);
+    service.avancarRodada(10, { acaoId: 'abcdefgh', fichaIds: [1] }).subscribe(anotar);
+    vi.advanceTimersByTime(15_000);
+    expect(erros).toEqual(Array(4).fill('TimeoutError'));
+    TestBed.inject(HttpTestingController).match(() => true);
+    vi.useRealTimers();
   });
 });

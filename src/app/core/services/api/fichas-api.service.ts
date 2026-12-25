@@ -1,7 +1,7 @@
 import { KitInicial, SalvarKitDto } from '@core/models/kit-inicial.model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, timeout } from 'rxjs';
 import {
   Ficha,
   FichaResumo,
@@ -567,11 +567,13 @@ export class FichasApiService {
   // Sem o aviso global: a tela mostra o motivo onde a pessoa tocou e nada se repete sozinho
 
   aplicarCondicao(fichaId: number, dto: AplicarCondicaoDto): Observable<FichaCondicao> {
-    return this.http.post<FichaCondicao>(`${this.baseUrl}/fichas/${fichaId}/condicoes`, dto, semAvisoGlobal());
+    return this.http.post<FichaCondicao>(`${this.baseUrl}/fichas/${fichaId}/condicoes`, dto, semAvisoGlobal())
+      .pipe(timeout(LIMITE_DA_CONDICAO));
   }
 
   retirarCondicao(fichaId: number, id: number): Observable<void> {
-    return this.http.delete<void>(`${this.baseUrl}/fichas/${fichaId}/condicoes/${id}`, semAvisoGlobal());
+    return this.http.delete<void>(`${this.baseUrl}/fichas/${fichaId}/condicoes/${id}`, semAvisoGlobal())
+      .pipe(timeout(LIMITE_DA_CONDICAO));
   }
 
   aplicarCondicaoEmLote(
@@ -579,14 +581,19 @@ export class FichasApiService {
     dto: AplicarCondicaoDto & { fichaIds: number[] },
   ): Observable<ResultadoCondicaoEmLote[]> {
     return this.http.post<ResultadoCondicaoEmLote[]>(
-      `${this.baseUrl}/jogos/${jogoId}/condicoes/aplicar`, dto, semAvisoGlobal());
+      `${this.baseUrl}/jogos/${jogoId}/condicoes/aplicar`, dto, semAvisoGlobal())
+      .pipe(timeout(LIMITE_DA_CONDICAO));
   }
 
   /** O mesmo `acaoId` avança uma vez só: reenviar é seguro */
   avancarRodada(jogoId: number, dto: { acaoId: string; fichaIds: number[] }): Observable<AvancoRodada[]> {
     return this.http.post<AvancoRodada[]>(
-      `${this.baseUrl}/jogos/${jogoId}/condicoes/avancar-rodada`, dto, semAvisoGlobal());
+      `${this.baseUrl}/jogos/${jogoId}/condicoes/avancar-rodada`, dto, semAvisoGlobal())
+      .pipe(timeout(LIMITE_DA_CONDICAO));
   }
 }
+
+/** Rede presa não pode deixar o diálogo sem fechar; o mesmo prazo da fila da Sessão */
+const LIMITE_DA_CONDICAO = 15_000;
 
 const semAvisoGlobal = () => ({ context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) });
