@@ -16,7 +16,7 @@ describe('AvisoAcordandoComponent', () => {
     const fixture = TestBed.createComponent(AvisoAcordandoComponent);
     fixture.detectChanges();
     const aviso = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[role="status"] > div')!;
-    expect(aviso.textContent).toContain('Acordando o servidor');
+    expect(aviso.textContent).toContain('O servidor está demorando para responder.');
     expect(aviso.style.pointerEvents).toBe('none');
     return aviso;
   }

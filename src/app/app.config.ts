@@ -175,13 +175,13 @@ export const configurarApp = (tema: TemaDeAbertura = TEMA_PADRAO): ApplicationCo
       withInterceptors([
         loadingInterceptor,  // Loading automático
         errorInterceptor,    // Error handling automático
-        acordarInterceptor,  // Repete enquanto o servidor acorda (depois do erro: só avisa o final)
+        acordarInterceptor,  // Repete enquanto o servidor não responde (depois do erro: só avisa o final)
         authInterceptor,     // Auth (já existente)
         reordenacaoInterceptor, // Só observa: ordem recusada pelo servidor
         clienteIdInterceptor // Identifica a aba nos eventos de tempo real
       ])
     ),
-    // Acorda o servidor já na abertura, sem segurar a tela pela resposta
+    // Lê o servidor já na abertura, sem segurar a tela pela resposta
     provideAppInitializer(() => inject(ServidorService).iniciar()),
     // O navegador oferece a instalação logo na abertura, uma vez só
     provideAppInitializer(() => inject(InstalarService).iniciar()),

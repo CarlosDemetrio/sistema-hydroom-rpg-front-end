@@ -12,7 +12,7 @@ import { ToastService } from '@services/toast.service';
 const SAUDE = '/api/public/health';
 const semPartida = { status: 503, statusText: 'x', headers: { 'retry-after': '5' } };
 
-describe('servidor acordando', () => {
+describe('servidor demorando para responder', () => {
   let http: HttpClient;
   let mock: HttpTestingController;
   let servidor: ServidorService;
@@ -98,21 +98,70 @@ describe('servidor acordando', () => {
     mock.expectNone(url);
   });
 
-  it('desiste depois de 2 minutos e só então avisa o erro', () => {
+  /** Responde com a falha a cada tentativa e devolve o segundo em que cada uma saiu */
+  function ateDesistir(url: string, falhou: ReturnType<typeof vi.fn>, falha: object) {
+    const saidas: number[] = [];
+    for (let s = 0; s <= 200 && !falhou.mock.calls.length; s++) {
+      for (const pedido of mock.match(url)) {
+        saidas.push(s);
+        pedido.flush(null, falha as never);
+      }
+      if (!falhou.mock.calls.length) vi.advanceTimersByTime(1000);
+    }
+    return saidas;
+  }
+
+  it.each([503, 504, 0])('leitura comum com %i repete por 15 s e então mostra o erro', (status) => {
     const falhou = vi.fn();
     http.get('/api/v1/jogos').subscribe({ error: falhou });
 
-    let tentativas = 0;
-    while (!falhou.mock.calls.length && tentativas < 30) {
-      mock.expectOne('/api/v1/jogos').flush(null, { status: 503, statusText: 'x' });
-      tentativas++;
-      vi.advanceTimersByTime(20_000);
-    }
-
+    expect(ateDesistir('/api/v1/jogos', falhou, { status, statusText: 'x' })).toEqual([0, 2, 5, 10, 15]);
     expect(falhou).toHaveBeenCalled();
-    expect(tentativas).toBeGreaterThan(5);
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(servidor.acordando()).toBe(false);
+  });
+
+  it('leitura que demora a falhar não começa tentativa depois dos 15 s', () => {
+    const falhou = vi.fn();
+    http.get('/api/v1/jogos').subscribe({ error: falhou });
+
+    vi.advanceTimersByTime(14_000);
+    mock.expectOne('/api/v1/jogos').flush(null, { status: 504, statusText: 'x' });
+    vi.advanceTimersByTime(130_000);
+
+    mock.expectNone('/api/v1/jogos');
+    expect(falhou).toHaveBeenCalled();
+  });
+
+  it.each(['/api/v1/usuarios/me', SAUDE])('a entrada (%s) continua esperando 2 minutos', (url) => {
+    const falhou = vi.fn();
+    http.get(url).subscribe({ error: falhou });
+
+    const saidas = ateDesistir(url, falhou, { status: 503, statusText: 'x' });
+
+    expect(saidas.at(-1)).toBeGreaterThanOrEqual(117);
+    expect(falhou).toHaveBeenCalled();
+    expect(servidor.acordando()).toBe(false);
+  });
+
+  it.each([
+    ['POST', '/api/v1/jogos'],
+    ['PUT', '/api/v1/usuarios/me'],
+  ])('%s %s com 503 e Retry-After desiste em 15 s', (metodo, url) => {
+    const falhou = vi.fn();
+    http.request(metodo, url).subscribe({ error: falhou });
+
+    expect(ateDesistir(url, falhou, semPartida)).toEqual([0, 5, 10, 15]);
+    expect(falhou).toHaveBeenCalled();
+  });
+
+  it('Retry-After maior que o prazo não é esperado', () => {
+    const falhou = vi.fn();
+    http.post('/api/v1/jogos', {}).subscribe({ error: falhou });
+
+    mock.expectOne('/api/v1/jogos').flush(null, { status: 503, statusText: 'x', headers: { 'retry-after': '60' } });
+
+    expect(falhou).toHaveBeenCalled();
   });
 
   it('/usuarios/me sem resposta em 2 s mostra o aviso', () => {
@@ -127,7 +176,7 @@ describe('servidor acordando', () => {
     expect(servidor.acordando()).toBe(false);
   });
 
-  it('acordar faz uma leitura só enquanto não há resposta, sem intervalo', () => {
+  it('a leitura de saúde é uma só enquanto não há resposta, sem intervalo', () => {
     servidor.acordar();
     servidor.acordar();
 
@@ -139,7 +188,7 @@ describe('servidor acordando', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it('falha ao acordar não mostra toast', () => {
+  it('falha na leitura de saúde não mostra toast', () => {
     servidor.acordar();
     mock.expectOne(SAUDE).flush(null, { status: 502, statusText: 'x' });
 
@@ -147,7 +196,7 @@ describe('servidor acordando', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it('acorda de novo ao voltar ao app depois de 15 min, e não antes', () => {
+  it('lê de novo ao voltar ao app depois de 15 min, e não antes', () => {
     const visibilidade = vi.spyOn(document, 'visibilityState', 'get');
     const mudar = (estado: DocumentVisibilityState) => {
       visibilidade.mockReturnValue(estado);
