@@ -1,17 +1,15 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
-import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
-import { EMPTY, Observable, catchError, filter, map, merge, switchMap } from 'rxjs';
-import { ConfigApiService } from '@core/services/api/config-api.service';
-import { CurrentGameService } from '@core/services/current-game.service';
+import { filter } from 'rxjs';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { PARTES } from '@core/services/regras/partes.catalogo';
-import { GRUPOS_CONFIG, TELAS_CONFIG, acharTelas, type ItemConfig } from './config-telas';
+import { ContagensConfig } from './config-contagens.service';
+import { GRUPOS_CONFIG, acharTelas, type ItemConfig } from './config-telas';
 
 /** Lembrado no aparelho: os grupos que o Mestre fechou. */
 const CHAVE_FECHADOS = 'config:gruposFechados';
@@ -152,13 +150,10 @@ function lerFechados(): string[] {
   `]
 })
 export class ConfigSidebarComponent {
-  private readonly api = inject(ConfigApiService);
-  private readonly currentGameService = inject(CurrentGameService);
   private readonly router = inject(Router);
   private readonly partes = inject(PartesJogoService);
 
-  /** Quantidade por tela; sem valor enquanto não chegou ou se a busca falhou. */
-  protected readonly contagens = signal<Partial<Record<string, number>>>({});
+  protected readonly contagens = inject(ContagensConfig).porTela;
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
@@ -212,33 +207,5 @@ export class ConfigSidebarComponent {
 
     // A tela atual fica à vista ao abrir o menu
     afterNextRender(() => this.host.querySelector('.item-ativo')?.scrollIntoView?.({ block: 'nearest' }));
-
-    toObservable(this.currentGameService.currentGameId).pipe(
-      switchMap(jogoId => {
-        this.contagens.set({});
-        return jogoId === null ? EMPTY : merge(...TELAS_CONFIG.map(item => this.contar(item, jogoId)));
-      }),
-      takeUntilDestroyed(),
-    ).subscribe();
-
-    // As telas avisam "salvo" ou "excluído" por toast de sucesso: é a hora de recontar a aberta.
-    inject(MessageService).messageObserver.pipe(
-      filter(m => [m].flat().some(aviso => aviso.severity === 'success')),
-      switchMap(() => {
-        const item = TELAS_CONFIG.find(i => i.rota === this.rotaAberta());
-        const jogoId = this.currentGameService.currentGameId();
-        return item && jogoId !== null ? this.contar(item, jogoId) : EMPTY;
-      }),
-      takeUntilDestroyed(),
-    ).subscribe();
-  }
-
-  /** Falha em uma contagem só deixa aquele item sem número. */
-  private contar(item: ItemConfig, jogoId: number): Observable<unknown> {
-    if (!item.contar) return EMPTY;
-    return item.contar(this.api, jogoId).pipe(
-      map(total => this.contagens.update(c => ({ ...c, [item.rota]: total }))),
-      catchError(() => EMPTY),
-    );
   }
 }

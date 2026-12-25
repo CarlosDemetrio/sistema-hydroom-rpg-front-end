@@ -7,6 +7,7 @@ import { MessageService } from 'primeng/api';
 import { Subject, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfigSidebarComponent } from './config-sidebar.component';
+import { ContagensConfig } from './config-contagens.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { CurrentGameService } from '@core/services/current-game.service';
@@ -242,6 +243,35 @@ describe('ConfigSidebarComponent', () => {
     expect(achado.textContent).toContain('Desligada');
     expect(achado.getAttribute('href')).toBe('/mestre/config/regras');
     localStorage.clear();
+  });
+
+  it('o menu que nasce de novo na mesma entrada não refaz as contagens', async () => {
+    @Component({
+      imports: [ConfigSidebarComponent],
+      providers: [ContagensConfig],
+      template: '@if (mostra()) { <app-config-sidebar /> }',
+    })
+    class Entrada { readonly mostra = signal(true); }
+    const vazia = () => vi.fn((..._args: unknown[]) => itens(3));
+    const api = Object.fromEntries(LISTAS.map(l => [l, vazia()]));
+    api['listItens' as never] = vi.fn(() => of({ content: [], totalElements: 0 })) as never;
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]), MessageService,
+        { provide: ConfigApiService, useValue: api },
+        { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Entrada);
+    fixture.detectChanges();
+
+    for (const mostra of [false, true]) {
+      fixture.componentInstance.mostra.set(mostra);
+      fixture.detectChanges();
+    }
+
+    expect(api['listAtributos']).toHaveBeenCalledTimes(1);
+    expect(link('Atributos').querySelector('.total')?.textContent).toContain('3');
   });
 
   it('não busca nada sem jogo, e não cita siglas que o jogo não tem', async () => {

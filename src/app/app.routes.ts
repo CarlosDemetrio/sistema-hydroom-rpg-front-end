@@ -24,8 +24,8 @@ const sairDoMural = (tela: MuralPaginaComponent) => tela.podeSair();
 export const CONFIG_ROUTES: Routes = [
   {
     path: '',
-    redirectTo: 'regras',
-    pathMatch: 'full'
+    pathMatch: 'full',
+    loadComponent: () => import('./features/mestre/pages/config/config-inicio.component').then(m => m.ConfigInicioComponent)
   },
   {
     path: 'regras',
