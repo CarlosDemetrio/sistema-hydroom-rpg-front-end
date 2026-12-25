@@ -4,7 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { PrimeNG } from 'primeng/config';
 import { DrawerModule } from 'primeng/drawer';
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
-import { appConfig } from './app.config';
+import { appConfig, configurarApp } from './app.config';
+import { temaPorId } from './theme/temas';
 import { ServidorService } from '@core/services/servidor.service';
 import { RECARREGAR, SERVIDOR_RESPONDE } from '@core/services/versao-nova.service';
 import { Router } from '@angular/router';
@@ -64,6 +65,20 @@ describe('appConfig', () => {
     await router.navigateByUrl('/nova').catch(() => {});
 
     await vi.waitFor(() => expect(recarregar).toHaveBeenCalledExactlyOnceWith('/nova'));
+  });
+
+  it('o PrimeNG já nasce com o tema baixado na abertura, sem passar pela Escama', async () => {
+    const { preset } = await temaPorId('runa').carregar();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        configurarApp({ id: 'runa', preset }).providers,
+        { provide: ServidorService, useValue: { iniciar } },
+        { provide: InstalarService, useValue: { iniciar: ouvirInstalacao } },
+      ],
+    });
+
+    expect((TestBed.inject(PrimeNG).theme() as { preset: unknown }).preset).toBe(preset);
   });
 
   it('usa pt-BR como locale padrão', () => {

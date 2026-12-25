@@ -403,7 +403,7 @@ interface EfeitoFormState {
               [(ngModel)]="form.formulaCustomizada"
               placeholder="Ex: total * 2 + FOR"
               style="font-family: var(--font-mono, monospace); font-size: 0.95rem;"
-              [class.ng-invalid]="formulaInvalida()"
+              [invalid]="formulaInvalida()"
               aria-label="Fórmula customizada"
             />
             @if (formulaInvalida()) {

@@ -119,7 +119,7 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
                   Nome <span class="text-red-500">*</span>
                 </label>
                 <input pInputText id="nome" formControlName="nome" placeholder="Ex: Guerreiro"
-                  [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched" />
+                  [invalid]="form.get('nome')?.invalid && form.get('nome')?.touched" />
                 @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
                   <small class="text-red-500">
                     @if (form.get('nome')?.errors?.['required']) { Campo obrigatório }
@@ -367,7 +367,7 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
               [disabled]="loading()" (onClick)="save(true)" />
           }
           <p-button [label]="editMode() ? 'Salvar alterações' : 'Criar Classe'" icon="pi pi-check"
-            styleClass="w-full" (onClick)="save()" />
+            styleClass="w-full" [loading]="loading()" (onClick)="save()" />
         </div>
       </ng-template>
     </p-dialog>
@@ -659,6 +659,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   }
 
   override save(criarOutro = false): void {
+    if (this.loading()) return;
     if (this.form.invalid) {
       super.save();
       return;

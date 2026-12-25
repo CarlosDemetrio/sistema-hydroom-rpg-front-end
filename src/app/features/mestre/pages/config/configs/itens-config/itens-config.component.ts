@@ -393,7 +393,7 @@ interface SelectOption {
                         id="item-nome"
                         formControlName="nome"
                         placeholder="Nome do item..."
-                        [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
+                        [invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
                       />
                       @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
                         <small class="text-red-400">
