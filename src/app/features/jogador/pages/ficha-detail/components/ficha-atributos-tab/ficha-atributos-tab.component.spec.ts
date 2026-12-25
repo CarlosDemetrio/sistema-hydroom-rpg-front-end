@@ -116,7 +116,7 @@ describe('FichaAtributosTabComponent: penalidade', () => {
     const { container } = await montar({ atributos: [{ ...atributo(1, 'AGI'), total: -2 }] });
     const total = container.querySelector('.total') as HTMLElement;
 
-    expect(total.textContent?.trim()).toBe('-2');
+    expect(total.textContent?.trim()).toBe('−2');
     expect(total.style.color).toBe('var(--app-perda)');
   });
 });

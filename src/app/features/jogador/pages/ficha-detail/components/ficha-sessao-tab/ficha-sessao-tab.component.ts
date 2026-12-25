@@ -43,6 +43,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { ItensSemCatalogo } from './itens-sem-catalogo.service';
 import { FichaCondicao, ateQuando, comSinal as sinal } from '@core/models/condicao.model';
 import { Observable } from 'rxjs';
+import { menos } from '@shared/sinal-de-menos';
 
 const CICLO_MS = 30_000;
 
@@ -212,22 +213,31 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
               <p-progressbar [value]="vidaPercent()" [showValue]="false" styleClass="barra-vida"
                 [attr.aria-label]="'Vida: ' + e.vidaAtual + ' de ' + e.vidaTotal" />
 
-              @if (e.vidaTotal <= 0) {
-                <p class="aviso">
-                  @if (causaDaVidaZerada(); as causa) {
-                    A vida máxima está em 0 por causa de {{ causa }}. Ela volta quando a condição sair.
-                  } @else {
-                    A vida deste jogo está em 0. {{ isMestre() ? 'Ajuste as regras do jogo.' : 'Avise o Mestre.' }}
-                  }
-                </p>
-              } @else if (e.vidaAtual === 0) {
-                <p-tag severity="danger" icon="pi pi-times-circle" value="Sem vida" class="align-self-start" />
-              }
-              @if (perdidos().length) {
-                <p class="perdidos"><i class="pi pi-times-circle" aria-hidden="true"></i> Perdido: {{ perdidos() }}</p>
+              <!-- Deitado não sobra altura: o aviso vai para depois dos botões -->
+              <ng-template #avisoVida>
+                @if (e.vidaTotal <= 0) {
+                  <p class="aviso">
+                    @if (causaDaVidaZerada(); as causa) {
+                      A vida máxima está em 0 por causa de {{ causa }}. Ela volta quando a condição sair.
+                    } @else {
+                      A vida deste jogo está em 0. {{ isMestre() ? 'Ajuste as regras do jogo.' : 'Avise o Mestre.' }}
+                    }
+                  </p>
+                } @else if (e.vidaAtual === 0) {
+                  <p-tag severity="danger" icon="pi pi-times-circle" value="Sem vida" class="align-self-start" />
+                }
+                @if (perdidos().length) {
+                  <p class="perdidos"><i class="pi pi-times-circle" aria-hidden="true"></i> Perdido: {{ perdidos() }}</p>
+                }
+              </ng-template>
+              @if (!deitado()) {
+                <ng-container *ngTemplateOutlet="avisoVida" />
               }
               @if (!somenteLeitura()) {
                 <ng-container *ngTemplateOutlet="passos; context: { recurso: 'vida', nome: 'vida' }" />
+              }
+              @if (deitado()) {
+                <ng-container *ngTemplateOutlet="avisoVida" />
               }
             </section>
 
@@ -384,7 +394,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                 <dl class="impetos">
                   @for (a of atributos(); track a.id) {
                     <div><dt>Ímpeto de {{ a.atributoNome }} ({{ a.atributoAbreviacao }})</dt>
-                      <dd>{{ a.impeto.toLocaleString('pt-BR') }}</dd></div>
+                      <dd>{{ menos(a.impeto.toLocaleString('pt-BR')) }}</dd></div>
                   }
                 </dl>
                 @if (erroAtributos()) {
@@ -763,6 +773,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
   `],
 })
 export class FichaSessaoTabComponent {
+  protected readonly menos = menos;
   private readonly configuracao = inject(FichaBusinessService);
   /** A configuração abre no jogo do topo, que pode não ser o da ficha */
   protected irParaOJogoDaFicha(): void {
@@ -789,6 +800,7 @@ export class FichaSessaoTabComponent {
 
   protected readonly fila = signal<FilaFicha | null>(null);
   protected readonly celular = this.tela.celular;
+  protected readonly deitado = this.tela.deitado;
 
   protected readonly estado = computed(() => this.fila()?.estado() ?? null);
   protected readonly situacao = computed(() => this.fila()?.situacao() ?? 'parada');

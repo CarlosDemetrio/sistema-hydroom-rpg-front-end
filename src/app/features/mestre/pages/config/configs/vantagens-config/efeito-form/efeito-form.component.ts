@@ -28,6 +28,7 @@ import { PartesJogoService, type Parte } from '@core/services/regras/partes-jogo
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { FormulaEditorComponent } from '../../../../../../../shared/components/formula-editor/formula-editor.component';
 import { compilarFormula } from '../../../../../../../shared/components/formula-editor/formula-parser';
+import { menos } from '@shared/sinal-de-menos';
 
 /** Opção unificada para o dropdown de campo alvo da fórmula customizada. */
 export interface CampoAlvoOption {
@@ -341,7 +342,7 @@ export function lerFaces(texto: string): number[] | null {
               <div class="flex align-items-center justify-content-between">
                 <span class="font-semibold text-sm">Previsão no nível {{ nivelPreview() }}</span>
                 <p-tag
-                  [value]="(calcularPreview() > 0 ? '+' : '') + calcularPreview()"
+                  [value]="(calcularPreview() > 0 ? '+' : '') + menos(calcularPreview())"
                   [severity]="calcularPreview() < 0 ? 'danger' : 'success'"
                 />
               </div>
@@ -415,26 +416,28 @@ export function lerFaces(texto: string): number[] | null {
               filterPlaceholder="Buscar campo..."
             >
               <ng-template #item let-opt>
-                <div class="flex align-items-center gap-2">
+                <div class="flex align-items-center gap-2 min-w-0 white-space-normal" style="overflow-wrap: anywhere">
                   <p-tag
                     [value]="opt.tipo === 'atributo' ? 'ATR' : 'BÔN'"
                     severity="secondary"
+                    class="flex-shrink-0"
                   />
-                  <span>{{ opt.nome }}</span>
+                  <span class="min-w-0">{{ opt.nome }}</span>
                   @if (opt.sigla) {
-                    <span class="text-color-secondary text-sm font-mono">{{ opt.sigla }}</span>
+                    <span class="text-color-secondary text-sm font-mono flex-shrink-0">{{ opt.sigla }}</span>
                   }
                 </div>
               </ng-template>
               <ng-template #selectedItem let-opt>
-                <div class="flex align-items-center gap-2">
+                <div class="flex align-items-center gap-2 min-w-0 white-space-normal" style="overflow-wrap: anywhere">
                   <p-tag
                     [value]="opt.tipo === 'atributo' ? 'ATR' : 'BÔN'"
                     severity="secondary"
+                    class="flex-shrink-0"
                   />
-                  <span>{{ opt.nome }}</span>
+                  <span class="min-w-0">{{ opt.nome }}</span>
                   @if (opt.sigla) {
-                    <span class="text-color-secondary text-sm font-mono">{{ opt.sigla }}</span>
+                    <span class="text-color-secondary text-sm font-mono flex-shrink-0">{{ opt.sigla }}</span>
                   }
                 </div>
               </ng-template>
@@ -506,6 +509,7 @@ export function lerFaces(texto: string): number[] | null {
   `,
 })
 export class EfeitoFormComponent {
+  protected readonly menos = menos;
   // ============================================================
   // Inputs
   // ============================================================

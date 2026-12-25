@@ -25,7 +25,7 @@ import { ConfigLoaderService } from '@core/services/business/config-loader.servi
 import { ConfigStore } from '@core/stores/config.store';
 import { AjudaComponent } from '@shared/ajuda';
 
-const numero = (n: number) => n.toLocaleString('pt-BR');
+const numero = (n: number) => menos(n.toLocaleString('pt-BR'));
 const comSinal = (n: number) => (n >= 0 ? `+${numero(n)}` : numero(n));
 
 interface Progresso {
@@ -35,6 +35,7 @@ interface Progresso {
   percentual: number;
 }
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
+import { menos } from '@shared/sinal-de-menos';
 
 @Component({
   selector: 'app-ficha-resumo-tab',
@@ -156,7 +157,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
           <div class="quadro">
             <span class="secundario">Ameaça</span>
             <div class="flex flex-wrap align-items-center justify-content-between">
-              <span class="numero">{{ resumo().ameacaTotal }}</span>
+              <span class="numero">{{ menos(resumo().ameacaTotal!) }}</span>
               <app-ajuda chave="ficha.ameaca" />
             </div>
           </div>
@@ -197,7 +198,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
             @for (item of atributosDoResumo(); track item.nome) {
               <div class="quadro">
                 <span class="secundario">{{ item.nome }}</span>
-                <span class="numero" [style.color]="+item.valor < 0 ? 'var(--app-perda)' : null">{{ item.valor }}</span>
+                <span class="numero" [style.color]="item.valor.startsWith('−') ? 'var(--app-perda)' : null">{{ item.valor }}</span>
               </div>
             }
           </div>
@@ -216,7 +217,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
             @for (item of bonus(); track item.nome) {
               <div class="quadro">
                 <span class="secundario">{{ item.nome }}</span>
-                <span class="numero" [style.color]="item.valor.startsWith('-') ? 'var(--app-perda)' : null">{{ item.valor }}</span>
+                <span class="numero" [style.color]="item.valor.startsWith('−') ? 'var(--app-perda)' : null">{{ item.valor }}</span>
               </div>
             }
           </div>
@@ -287,6 +288,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
   `,
 })
 export class FichaResumoTabComponent {
+  protected readonly menos = menos;
   private readonly configuracao = inject(FichaBusinessService);
   /** A configuração abre no jogo do topo, que pode não ser o da ficha */
   protected irParaOJogoDaFicha(): void {

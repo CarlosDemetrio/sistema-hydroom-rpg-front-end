@@ -6,6 +6,7 @@ import { catchError, forkJoin, map, Observable, of } from 'rxjs';
 import { ClassePersonagem, Raca } from '@core/models/config.models';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { menos } from '@shared/sinal-de-menos';
 
 interface PontosNivel {
   nivel: number;
@@ -27,7 +28,7 @@ interface Extras {
   falhou: boolean;
 }
 
-const comSinal = (n: number) => `${n > 0 ? '+' : ''}${n.toLocaleString('pt-BR')}`;
+const comSinal = (n: number) => `${n > 0 ? '+' : ''}${menos(n.toLocaleString('pt-BR'))}`;
 const efeito = (valor: number, resto: string) => ({
   texto: `${comSinal(valor)} ${resto}`,
   penalidade: valor < 0,

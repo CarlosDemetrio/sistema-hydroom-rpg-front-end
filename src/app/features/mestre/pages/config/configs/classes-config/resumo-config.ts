@@ -1,8 +1,10 @@
+import { menos } from '@shared/sinal-de-menos';
+
 /** Textos curtos da lista e das seções de Classes e Raças */
 
 export function comSinal(valor: number): string {
   const numero = valor.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
-  return valor > 0 ? `+${numero}` : numero;
+  return valor > 0 ? `+${numero}` : menos(numero);
 }
 
 /** Até duas partes por extenso; o resto vira contagem */

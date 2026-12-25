@@ -20,6 +20,7 @@ import { VantagemConfig } from '@core/models/vantagem-config.model';
 import { Parte } from '@core/services/regras/partes-jogo.service';
 import { descricaoAlemDaConta, efeitosEmTexto } from '@shared/components/desvantagem/desvantagem';
 import { comSinal } from '@shared/components/parcelas/parcelas.component';
+import { menos } from '@shared/sinal-de-menos';
 
 export interface Leituras {
   ficha: Ficha;
@@ -37,8 +38,6 @@ export interface Leituras {
   prospeccao: ProspeccaoSaldo[];
 }
 
-/** O mesmo sinal de menos na folha toda: o dos bônus */
-const menos = (valor: number | string) => String(valor).replace('-', '−');
 const numero = (n: number) => menos(n.toLocaleString('pt-BR'));
 
 const NOME_DA_ORIGEM: Partial<Record<OrigemValor['origem'], string>> = {

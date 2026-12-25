@@ -168,7 +168,7 @@ describe('FichaResumoTabComponent', () => {
     expect(texto()).toContain('Humano · Guerreiro · Bom · Presença Boa');
     expect(texto()).toMatch(/Ameaça.*2/);
     expect(texto()).toContain('+6');
-    expect(texto()).toContain('-1');
+    expect(texto()).toContain('−1');
     expect(texto()).not.toContain('FOR');
     expect(container.querySelector('table')).toBeNull();
     const chaves = [...container.querySelectorAll('[data-ajuda]')].map((e) => e.getAttribute('data-ajuda'));
@@ -239,7 +239,7 @@ describe('FichaResumoTabComponent', () => {
 
   it('bônus total negativo fica em vermelho', async () => {
     await montar();
-    expect(screen.getByText('-1').style.color).toBe('var(--app-perda)');
+    expect(screen.getByText('−1').style.color).toBe('var(--app-perda)');
     expect(screen.getByText('+6').style.color).toBe('');
   });
 });

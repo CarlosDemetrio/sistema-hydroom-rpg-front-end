@@ -9,6 +9,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { parcelasDe } from '@shared/components/parcelas/parcelas';
 import { comSinal, ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { menos } from '@shared/sinal-de-menos';
 
 @Component({
   selector: 'app-ficha-atributos-tab',
@@ -51,14 +52,14 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                 @if (origens()) {
                   <button type="button" class="total tocavel" [style.color]="a.total < 0 ? 'var(--app-perda)' : null"
                     [attr.aria-label]="a.atributoNome + ': total ' + a.total + '. Ver de onde vem'"
-                    (click)="aberto.set(a.atributoConfigId)">{{ a.total }}</button>
+                    (click)="aberto.set(a.atributoConfigId)">{{ menos(a.total) }}</button>
                 } @else {
-                  <span class="total" [style.color]="a.total < 0 ? 'var(--app-perda)' : null" [attr.aria-label]="'total ' + a.total">{{ a.total }}</span>
+                  <span class="total" [style.color]="a.total < 0 ? 'var(--app-perda)' : null" [attr.aria-label]="'total ' + a.total">{{ menos(a.total) }}</span>
                 }
               </div>
               <div class="flex align-items-center flex-wrap gap-1 secundario">
                 <span>
-                  base {{ a.base }} · nível {{ a.nivel }} · outros {{ a.outros }}
+                  base {{ a.base }} · nível {{ a.nivel }} · outros {{ menos(a.outros) }}
                   @if (a.ajuste) {
                     · ajuste {{ sinal(a.ajuste) }}
                   }
@@ -135,6 +136,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   `,
 })
 export class FichaAtributosTabComponent {
+  protected readonly menos = menos;
   atributos = input.required<FichaAtributoResponse[]>();
   limitadorAtributo = input<number>(0);
   pontosAtributoTotal = input<number>(0);
@@ -167,11 +169,11 @@ export class FichaAtributosTabComponent {
         condicao,
         ajuste: a.total - a.base - a.nivel - a.outros - condicao,
         // O back pode mandar o ímpeto nulo.
-        impetoTexto:
+        impetoTexto: menos(
           a.impeto?.toLocaleString('pt-BR', {
             minimumFractionDigits: 1,
             maximumFractionDigits: 1,
-          }) ?? '—',
+          }) ?? '—'),
       };
     }),
   );

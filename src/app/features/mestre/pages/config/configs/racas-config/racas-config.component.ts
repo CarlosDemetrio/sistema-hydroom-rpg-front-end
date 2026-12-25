@@ -42,6 +42,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
 import { DinheiroInicialComponent } from '../dinheiro-inicial/dinheiro-inicial.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { AlturaEmCmDirective } from '@shared/altura/altura-em-cm.directive';
+import { menos } from '@shared/sinal-de-menos';
 
 const SEM_APARENCIA: RacaAparencia = {
   alturaMin: null,
@@ -224,7 +225,7 @@ const CORES_DA_RACA = [
                           <span class="font-semibold">{{ bonus.atributoNome }}</span>
                           <span class="valor-numerico--sm" [class.text-green-500]="bonus.bonus > 0"
                             [class.text-red-500]="bonus.bonus < 0">
-                            {{ bonus.bonus > 0 ? '+' : '' }}{{ bonus.bonus }}
+                            {{ bonus.bonus > 0 ? '+' : '' }}{{ menos(bonus.bonus) }}
                           </span>
                           @if (bonus.bonus < 0) {
                             <span class="text-xs text-red-500">(penalidade)</span>
@@ -501,6 +502,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
   Raca,
   RacaConfigService
 > {
+  protected readonly menos = menos;
   protected service = inject(RacaConfigService);
   private confirmationService = inject(ConfirmationService);
   private configApi = inject(ConfigApiService);
