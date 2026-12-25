@@ -27,7 +27,7 @@ import { BarraAcoesComponent, AcaoBarra } from '@shared/components/barra-acoes/b
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { ImagemCardComponent } from '../imagem-card/imagem-card.component';
-import { PREPARAR_IMAGEM } from './preparar-imagem';
+import { ImagemPreparada, PREPARAR_IMAGEM } from './preparar-imagem';
 
 const LIMITE = 20;
 /** Antes da redução só se recusa o que é grande demais para abrir no celular. */
@@ -401,7 +401,7 @@ export class FichaGaleriaTabComponent implements OnInit {
 
   protected async salvarImagem(): Promise<void> {
     if (this.uploading()) return;
-    const arquivo = this.arquivoSelecionado();
+    let arquivo = this.arquivoSelecionado();
     if (!arquivo) {
       if (!this.avisoArquivo()) this.avisoArquivo.set('Escolha uma foto para enviar.');
       return;
@@ -412,9 +412,21 @@ export class FichaGaleriaTabComponent implements OnInit {
     const fichaId = this.fichaId();
     const tipoImagem = this.novoTipo();
     const titulo = this.novoTitulo().trim() || undefined;
-    const pronta = await this.preparar(arquivo).catch(() => ({ arquivo }));
-    // Cancelou durante o preparo: nada saiu ainda, e nada sai
-    if (abertura !== this.abertura) return;
+    let pronta: ImagemPreparada;
+    // Outra foto escolhida durante a redução: vale a última
+    do {
+      const escolhida: File = arquivo;
+      pronta = await this.preparar(escolhida).catch(() => ({ arquivo: escolhida }));
+      // Cancelou durante o preparo: nada saiu ainda, e nada sai
+      if (abertura !== this.abertura) return;
+      if (this.arquivoSelecionado() === escolhida) break;
+      arquivo = this.arquivoSelecionado();
+    } while (arquivo);
+    // A última não serve: o aviso já está na tela
+    if (!arquivo) {
+      this.uploading.set(false);
+      return;
+    }
     if (passaDe(pronta.arquivo, MAXIMO_NO_ENVIO_MB)) {
       this.uploading.set(false);
       this.soltarPrevia();
