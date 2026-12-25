@@ -1966,3 +1966,47 @@ describe('passo 1 curto (FE-122)', () => {
     expect(foco).toHaveBeenCalled();
   });
 });
+
+describe('passo atual no topo (FE-123)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  const naFaixa = (o: Opcoes) => {
+    TestBed.overrideComponent(FichaWizardComponent, {
+      set: { imports: [NgTemplateOutlet], schemas: [NO_ERRORS_SCHEMA] },
+    });
+    montar(o);
+    const fixture = TestBed.createComponent(FichaWizardComponent);
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).querySelector('app-faixa')!.textContent!;
+  };
+
+  it('no celular o passo está na faixa e o nome do jogo não', () => {
+    const faixa = naFaixa({ id: '7', celular: true });
+
+    expect(faixa).toContain('Passo 2 de 5: Atributos');
+    expect(faixa).not.toContain('Klayrah');
+  });
+
+  it('no computador a faixa segue com o nome do jogo', () => {
+    const faixa = naFaixa({ id: '7' });
+
+    expect(faixa).toContain('Klayrah');
+    expect(faixa).not.toContain('Passo ');
+  });
+
+  it('no celular, ficha que não abriu mostra só o título', () => {
+    const faixa = naFaixa({ id: '7', celular: true, api: { getFicha: () => throwError(() => ({ status: 500 })) } });
+
+    expect(faixa).not.toContain('Passo ');
+    expect(faixa).not.toContain('Klayrah');
+  });
+
+  it('menu de passos travado durante a gravação', () => {
+    const { c } = montar({ id: '7', celular: true, api: { atualizarAtributos: () => new Subject() } });
+    c.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base: 4 } : a)));
+
+    c.avancar();
+
+    expect(c.menuDePassos().every((i) => i.disabled)).toBe(true);
+  });
+});

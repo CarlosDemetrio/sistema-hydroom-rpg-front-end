@@ -328,9 +328,36 @@ const TOQUE_DUPLO_MS = 400;
     <app-faixa>
       <div titulo>
         <h1>{{ titulo() }}</h1>
-        <p class="resumo">
-          {{ currentGame()?.nome }}
-        </p>
+        @if (!tela.celular()) {
+          <p class="resumo">
+            {{ currentGame()?.nome }}
+          </p>
+        } @else if (!erroFicha() && !carregandoFicha()) {
+          <!-- O nome do jogo já está no seletor logo acima: aqui fica o passo -->
+          <div class="flex align-items-center gap-3 -mb-2">
+            <button
+              pButton
+              type="button"
+              severity="secondary"
+              [text]="true"
+              aria-haspopup="menu"
+              class="-ml-2"
+              style="min-height: 44px"
+              (click)="menu.toggle($event)"
+            >
+              <span pButtonLabel>Passo {{ posicao() }}{{ totalConhecido() ? ' de ' + passos().length : '' }}: {{ nomeDoPasso() }}</span>
+              <i pButtonIcon class="pi pi-chevron-down" aria-hidden="true"></i>
+            </button>
+            <p-progressbar
+              class="flex-1"
+              [value]="(posicao() * 100) / passos().length"
+              [showValue]="false"
+              [style]="{ height: '6px' }"
+              aria-hidden="true"
+            />
+            <p-menu #menu [popup]="true" appendTo="body" [model]="menuDePassos()" />
+          </div>
+        }
       </div>
       @if (!tela.celular()) {
         <p-button
@@ -346,7 +373,7 @@ const TOQUE_DUPLO_MS = 400;
       }
     </app-faixa>
 
-    <div class="casca p-3 md:p-5">
+    <div class="casca p-3 md:p-5" [class.pt-1]="tela.celular()">
       @if (erroFicha()) {
         <div class="flex flex-column align-items-center" role="alert">
           <app-empty-state
@@ -367,29 +394,7 @@ const TOQUE_DUPLO_MS = 400;
       } @else if (carregandoFicha()) {
         <ng-container [ngTemplateOutlet]="esqueleto" />
       } @else {
-        @if (tela.celular()) {
-          <div class="flex align-items-center gap-3 mb-2">
-            <button
-              pButton
-              type="button"
-              [text]="true"
-              aria-haspopup="menu"
-              style="min-height: 44px"
-              (click)="menu.toggle($event)"
-            >
-              <span pButtonLabel>Passo {{ posicao() }}{{ totalConhecido() ? ' de ' + passos().length : '' }}: {{ nomeDoPasso() }}</span>
-              <i pButtonIcon class="pi pi-chevron-down" aria-hidden="true"></i>
-            </button>
-            <p-progressbar
-              class="flex-1"
-              [value]="(posicao() * 100) / passos().length"
-              [showValue]="false"
-              [style]="{ height: '6px' }"
-              aria-hidden="true"
-            />
-            <p-menu #menu [popup]="true" appendTo="body" [model]="menuDePassos()" />
-          </div>
-        } @else {
+        @if (!tela.celular()) {
           <p-stepper #stepper [value]="passo()" [linear]="false" (valueChange)="tocarNoPasso($event, stepper)">
             <p-step-list>
               @for (p of passos(); track p.id) {
