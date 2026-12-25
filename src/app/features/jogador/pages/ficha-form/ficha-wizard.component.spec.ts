@@ -1238,6 +1238,19 @@ describe('Casca da criação de personagem', () => {
     });
   });
 
+  describe('miúdos da aparência (FE-63)', () => {
+    const racas = [item(1, 'Humano', { classesPermitidas: [], bonusAtributos: [], idadeMax: 25 })];
+
+    it('a revisão separa o que falta do que está fora da raça', () => {
+      const fora = { ...aparenciaCompleta, idade: 30, olhos: null };
+      const { c } = montar({ id: '7', regras: { racas }, api: { getAparencia: vi.fn(() => of(fora)) } });
+
+      expect((c as unknown as { textoPendencias(): string }).textoPendencias()).toBe(
+        'Falta em Quem é: olhos. Fora do que a raça permite: idade.',
+      );
+    });
+  });
+
   describe('aparência no guardado da aba (campo a campo)', () => {
     const remontar = (o: Opcoes) => {
       TestBed.resetTestingModule();

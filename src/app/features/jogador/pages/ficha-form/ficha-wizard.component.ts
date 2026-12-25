@@ -865,9 +865,19 @@ export class FichaWizardComponent implements OnInit {
     return pendenciasDaAparencia(raca, f.aparencia ?? APARENCIA_VAZIA);
   });
 
+  /** O preenchido fora da raça não é "falta": cada caso tem a sua frase */
   protected readonly textoPendencias = computed(() => {
-    const campos = this.pendenciasAparencia().map((c) => ROTULOS_APARENCIA[c]);
-    return campos.length ? `Falta em Quem é: ${campos.join(', ')}.` : '';
+    const aparencia = this.formPasso1().aparencia ?? APARENCIA_VAZIA;
+    const preenchido = (c: CampoAparencia) => !!String(aparencia[c] ?? '').trim();
+    const frase = (inicio: string, campos: CampoAparencia[]) =>
+      campos.length ? `${inicio}: ${campos.map((c) => ROTULOS_APARENCIA[c]).join(', ')}.` : '';
+    const pendentes = this.pendenciasAparencia();
+    return [
+      frase('Falta em Quem é', pendentes.filter((c) => !preenchido(c))),
+      frase('Fora do que a raça permite', pendentes.filter(preenchido)),
+    ]
+      .filter(Boolean)
+      .join(' ');
   });
 
   private readonly maiorVisto = signal(1);
