@@ -443,6 +443,7 @@ p {
   .p-multiselect,
   .p-tabs .p-tab,
   .p-menu-item-link,
+  .p-togglebutton,
   .p-paginator button {
     min-height: 44px;
   }
@@ -483,7 +484,8 @@ p {
   .p-select,
   .p-multiselect,
   .p-tab,
-  .p-menu-item-link {
+  .p-menu-item-link,
+  .p-togglebutton {
     min-height: 44px;
   }
 
