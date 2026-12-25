@@ -52,13 +52,14 @@ function lerFechados(): string[] {
         @for (item of achadas(); track item.rota) {
           @if (ligada(item)) {
             <a [routerLink]="'/mestre/config/' + item.rota" routerLinkActive="item-ativo" ariaCurrentWhenActive="page"
+              (click)="busca.set('')"
               class="item-menu flex align-items-center gap-3 px-3 border-round text-color no-underline">
               <i [class]="item.icon + ' flex-shrink-0'" aria-hidden="true"></i>
               <span class="flex-1 min-w-0">{{ item.label }}</span>
               <span class="total text-sm text-color-secondary">{{ contagens()[item.rota] }}</span>
             </a>
           } @else {
-            <a routerLink="/mestre/config/regras"
+            <a routerLink="/mestre/config/regras" (click)="busca.set('')"
               class="item-menu flex align-items-center gap-3 px-3 border-round text-color-secondary no-underline">
               <i [class]="item.icon + ' flex-shrink-0'" aria-hidden="true"></i>
               <span class="flex-1 min-w-0">{{ item.label }}</span>
@@ -83,10 +84,10 @@ function lerFechados(): string[] {
                 @let total = contagens()[item.rota];
                 @let falta = item.obrigatorio && total === 0;
                 <a [routerLink]="'/mestre/config/' + item.rota" routerLinkActive="item-ativo" ariaCurrentWhenActive="page"
-                  class="item-menu flex align-items-center gap-3 px-3 border-round text-color no-underline">
+                  class="item-menu flex align-items-center gap-3 px-3 py-1 border-round text-color no-underline">
                   <i [class]="item.icon + ' flex-shrink-0'" aria-hidden="true"></i>
                   <span class="flex-1 min-w-0">
-                    <span class="block white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ item.label }}</span>
+                    <span class="rotulo block">{{ item.label }}</span>
                     @if (falta) {
                       <span class="descricao block text-sm text-color-secondary">Falta para criar fichas</span>
                     }
@@ -130,6 +131,11 @@ function lerFechados(): string[] {
       .titulo-grupo {
         min-height: 32px;
       }
+    }
+
+    /* Nome longo quebra em duas linhas; o de uma continua em 32 px */
+    .rotulo {
+      line-height: 1.25;
     }
 
     .item-menu:hover,

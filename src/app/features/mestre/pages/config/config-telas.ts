@@ -49,7 +49,7 @@ export const GRUPOS_CONFIG: { nome: string; itens: ItemConfig[] }[] = [
       { rota: 'vantagens', palavras: ['insólitus', 'título', 'desvantagem'], label: 'Vantagens', descricao: 'Vantagens e insólitus', icon: 'pi pi-star-fill', contar: (api, id) => tamanho(api.listVantagens(id, undefined, semAviso)) },
       { rota: 'categorias-vantagem', label: 'Categorias de vantagem', descricao: 'Combate, Magia, Social etc.', icon: 'pi pi-tag', contar: (api, id) => tamanho(api.listCategoriasVantagem(id, semAviso)) },
       { rota: 'pontos-vantagem', label: 'Pontos de vantagem', descricao: 'Pontos ganhos por nível', icon: 'pi pi-star', contar: (api, id) => tamanho(api.listPontosVantagem(id, semAviso)) },
-      { rota: 'niveis', palavras: ['XP', 'experiência'], label: 'Níveis', descricao: 'Progressão de XP', icon: 'pi pi-arrow-up', obrigatorio: true, contar: (api, id) => tamanho(api.listNiveis(id, semAviso)) },
+      { rota: 'niveis', palavras: ['XP', 'experiência', 'nível'], label: 'Níveis', descricao: 'Progressão de XP', icon: 'pi pi-arrow-up', obrigatorio: true, contar: (api, id) => tamanho(api.listNiveis(id, semAviso)) },
     ],
   },
   {
@@ -77,11 +77,22 @@ export const GRUPOS_CONFIG: { nome: string; itens: ItemConfig[] }[] = [
 
 export const TELAS_CONFIG: ItemConfig[] = GRUPOS_CONFIG.flatMap(g => g.itens);
 
-/** Telas cujo nome, descrição ou palavra contém o texto, sem acento nem caixa. Vazio: todas. */
+/**
+ * Telas cujo nome, descrição ou palavra contém o texto, sem acento nem caixa. Vazio: todas.
+ * A ordem é a do que o Enter deve abrir: nome que começa, nome que contém, palavra, descrição;
+ * em cada faixa, a ordem do menu.
+ */
 export function acharTelas(texto: string): ItemConfig[] {
   const procurado = comparavel(texto);
-  return TELAS_CONFIG.filter(t =>
-    [t.label, t.descricao, ...(t.palavras ?? [])].some(campo => comparavel(campo).includes(procurado)));
+  if (!procurado) return TELAS_CONFIG;
+  const contem = (campo: string) => comparavel(campo).includes(procurado);
+  const faixa = (t: ItemConfig): number => {
+    if (comparavel(t.label).startsWith(procurado)) return 0;
+    if (contem(t.label)) return 1;
+    if (t.palavras?.some(contem)) return 2;
+    return contem(t.descricao) ? 3 : 4;
+  };
+  return TELAS_CONFIG.filter(t => faixa(t) < 4).sort((a, b) => faixa(a) - faixa(b));
 }
 
 function tamanho(lista: Observable<unknown[]>): Observable<number> {

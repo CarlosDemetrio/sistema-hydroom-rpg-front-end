@@ -210,6 +210,17 @@ describe('ConfigSidebarComponent', () => {
     expect(screen.getAllByRole('group')).toHaveLength(5);
   });
 
+  it('tocar no resultado da tela já aberta limpa a busca', async () => {
+    const { fixture } = await abrir();
+    await TestBed.inject(Router).navigateByUrl('/mestre/config/moedas');
+    buscar(fixture, 'dinheiro');
+
+    fireEvent.click(link('Moedas'));
+    fixture.detectChanges();
+
+    expect((screen.getByRole('textbox', { name: 'Buscar configuração' }) as HTMLInputElement).value).toBe('');
+  });
+
   it('Esc limpa a busca', async () => {
     const { fixture } = await abrir();
     buscar(fixture, 'peso');

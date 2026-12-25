@@ -17,6 +17,12 @@ describe('config-telas', () => {
       expect(rotas(texto)).toContain(rota);
     });
 
+  // O nome vem antes da palavra, e a palavra antes da descrição: é o que o Enter abre
+  it.each([['vantagens', 'vantagens'], ['itens', 'itens'], ['habilidades', 'habilidades'], ['nivel', 'niveis'], ['nível', 'niveis']])(
+    'o primeiro resultado de "%s" é %s', (texto, rota) => {
+      expect(rotas(texto)[0]).toBe(rota);
+    });
+
   it.each(['peso', 'dinheiro'])('"%s" acha uma tela só', (texto) => {
     expect(rotas(texto)).toHaveLength(1);
   });

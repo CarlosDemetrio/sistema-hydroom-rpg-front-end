@@ -21,7 +21,7 @@ import { voltarAoJogo } from './voltar-ao-jogo';
     @if (!telaLarga()) {
       <p-button appVoltarDaTela label="Voltar ao jogo" icon="pi pi-arrow-left" severity="secondary"
         [text]="true" [style]="{ minHeight: '44px' }" (onClick)="voltar()" />
-      <h1 class="text-2xl font-semibold m-0 px-2 pt-2">Configurações</h1>
+      <h1 class="text-3xl md:text-4xl font-semibold m-0 px-2 pt-2">Configurações</h1>
       <p class="font-semibold m-0 px-2 pb-2">{{ nomeDoJogo() }}</p>
       <app-config-sidebar />
     }

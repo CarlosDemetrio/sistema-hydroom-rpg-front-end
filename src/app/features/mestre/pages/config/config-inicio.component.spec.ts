@@ -42,7 +42,7 @@ describe('ConfigInicioComponent', () => {
   it('no celular mostra a volta, o jogo e a lista das telas', async () => {
     const { navegar, irPara } = await abrir(false);
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Configurações' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Configurações' }).classList).toContain('text-3xl');
     expect(screen.getByText('Mesa de Sexta')).toBeTruthy();
     expect(screen.getByText('lista das telas')).toBeTruthy();
     expect(navegar).not.toHaveBeenCalled();
