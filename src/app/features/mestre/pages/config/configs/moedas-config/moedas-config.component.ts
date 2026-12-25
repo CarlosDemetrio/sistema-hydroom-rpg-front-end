@@ -6,7 +6,6 @@ import { ButtonModule } from 'primeng/button';
 import { ColorPickerModule } from 'primeng/colorpicker';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
-import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 
@@ -15,6 +14,7 @@ import {
   BaseConfigTableComponent,
   ConfigTableColumn,
 } from '@shared/components/base-config/base-config-table.component';
+import { CampoQuantiaComponent } from '@shared/components/campo-quantia/campo-quantia.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { MoedaConfig } from '@core/models/moeda-config.model';
 import { MoedaConfigService } from '@core/services/business/config/moeda-config.service';
@@ -23,8 +23,6 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 const COR_PADRAO = '#C0C0C0';
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const numero = (valor: number) => valor.toLocaleString('pt-BR');
-/** O PrimeNG fixa o teclado decimal; aqui só entra número inteiro */
-const TECLADO_NUMERICO = { pcInputText: { root: { inputmode: 'numeric' } } };
 
 /**
  * Moedas do jogo, da menor para a maior.
@@ -42,7 +40,7 @@ const TECLADO_NUMERICO = { pcInputText: { root: { inputmode: 'numeric' } } };
     ColorPickerModule,
     ConfirmDialogModule,
     DialogModule,
-    InputNumberModule,
+    CampoQuantiaComponent,
     InputTextModule,
     ToggleSwitchModule,
     BaseConfigTableComponent,
@@ -155,11 +153,10 @@ const TECLADO_NUMERICO = { pcInputText: { root: { inputmode: 'numeric' } } };
             <div class="flex flex-column gap-2">
               <div class="flex flex-wrap align-items-center gap-2">
                 <label for="moeda-relacao">1 {{ form.get('nome')?.value || 'desta' }} =</label>
-                <p-inputnumber inputId="moeda-relacao" formControlName="relacao" [pt]="tecladoNumerico" locale="pt-BR"
-                  [maxFractionDigits]="0" [min]="1" [max]="1000000000000" [inputStyle]="{ width: '10rem' }" />
+                <app-campo-quantia inputId="moeda-relacao" formControlName="relacao" style="max-width: 14rem" />
                 <span>{{ menor.nome }}</span>
               </div>
-              @if (form.get('relacao')?.invalid && form.get('relacao')?.touched) {
+              @if (form.get('relacao')?.hasError('required') && form.get('relacao')?.touched) {
                 <small style="color: var(--app-perda)">Diga quantas {{ menor.nome }} vale 1 desta.</small>
               }
             </div>
@@ -196,7 +193,6 @@ export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, Moed
     { field: 'resumo', header: 'Vale' },
   ];
 
-  protected readonly tecladoNumerico = TECLADO_NUMERICO;
   protected readonly busca = signal('');
   protected readonly salvando = signal(false);
   private readonly corDigitada = signal(COR_PADRAO);
@@ -285,6 +281,8 @@ export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, Moed
     if (this.salvando()) return;
     const { temValor, relacao, ...dados } = this.form.value;
     const menor = this.abaixo();
+    // Texto recusado no campo: a explicação já está embaixo dele
+    if (temValor && this.form.get('relacao')?.hasError('quantia')) return;
     if (temValor && menor && !(relacao >= 1)) {
       this.form.get('relacao')?.setErrors({ required: true });
       this.form.get('relacao')?.markAsTouched();
