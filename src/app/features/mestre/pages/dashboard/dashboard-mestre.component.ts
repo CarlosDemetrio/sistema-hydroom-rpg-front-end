@@ -611,8 +611,8 @@ export class DashboardMestreComponent {
   protected readonly moedas = signal<Moeda[]>([]);
   protected readonly alvosDoDinheiro = signal<{ id: number; nome: string }[] | null>(null);
 
-  protected readonly acaoDinheiro = computed<AcaoBarra | undefined>(() => {
-    if (this.moedas().length === 0) return undefined;
+  protected readonly acaoDinheiro = computed<AcaoBarra | null>(() => {
+    if (this.moedas().length === 0) return null;
     const marcados = this.selecionados();
     const alvos = this.emJogo().filter((f) => marcados.size === 0 || marcados.has(f.id));
     return {
