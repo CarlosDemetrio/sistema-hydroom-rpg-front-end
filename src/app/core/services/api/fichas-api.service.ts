@@ -17,6 +17,8 @@ import {
   FichaPreviewDto,
   FichaStatus,
   VantagemDisponivel,
+  FichaAjuste,
+  FichaAjusteDto,
 } from '@core/models/ficha.model';
 import {
   CreateFichaDto,
@@ -275,6 +277,24 @@ export class FichasApiService {
    */
   atualizarAptidoes(fichaId: number, dto: AtualizarAptidaoDto[]): Observable<FichaAptidaoResponse[]> {
     return this.http.put<FichaAptidaoResponse[]>(`${this.baseUrl}/fichas/${fichaId}/aptidoes`, dto);
+  }
+
+  // ==================== AJUSTES DO MESTRE ====================
+
+  listarAjustes(fichaId: number): Observable<FichaAjuste[]> {
+    return this.http.get<FichaAjuste[]>(`${this.baseUrl}/fichas/${fichaId}/ajustes`);
+  }
+
+  criarAjuste(fichaId: number, dto: FichaAjusteDto, context?: HttpContext): Observable<FichaAjuste> {
+    return this.http.post<FichaAjuste>(`${this.baseUrl}/fichas/${fichaId}/ajustes`, dto, { context });
+  }
+
+  atualizarAjuste(fichaId: number, id: number, dto: FichaAjusteDto, context?: HttpContext): Observable<FichaAjuste> {
+    return this.http.put<FichaAjuste>(`${this.baseUrl}/fichas/${fichaId}/ajustes/${id}`, dto, { context });
+  }
+
+  removerAjuste(fichaId: number, id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/fichas/${fichaId}/ajustes/${id}`);
   }
 
   // ==================== VIDA E PROSPECÇÃO ====================

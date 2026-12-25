@@ -24,6 +24,7 @@ export interface SnapshotFicha {
     nivel: number;
     outros: number;
     total: number;
+    ajuste?: number | null;
     impeto: number;
   }[];
   aptidoes: {
@@ -34,6 +35,7 @@ export interface SnapshotFicha {
     sorte: number;
     classe: number;
     total: number;
+    ajuste?: number | null;
   }[];
   bonus: {
     fichaBonusId: number;
@@ -47,11 +49,13 @@ export interface SnapshotFicha {
     gloria: number;
     outros: number;
     total: number;
+    ajuste?: number | null;
   }[];
   vida: {
     vt: number;
     outros: number;
     vidaTotal: number;
+    ajuste?: number | null;
     vidaAtual?: number;
     membros: {
       fichaVidaMembroId: number;
@@ -63,8 +67,8 @@ export interface SnapshotFicha {
     }[];
   };
   /** Essência e ameaça vêm `null` quando o Mestre as desligou */
-  essencia: { vantagens: number; outros: number; total: number; essenciaAtual?: number } | null;
-  ameaca: { itens: number; titulos: number; renascimentos: number; outros: number; total: number } | null;
+  essencia: { vantagens: number; outros: number; total: number; ajuste?: number | null; essenciaAtual?: number } | null;
+  ameaca: { itens: number; titulos: number; renascimentos: number; outros: number; total: number; ajuste?: number | null } | null;
 }
 
 /** O que das regras do jogo os cálculos precisam. As chaves são os ids das configurações. */
@@ -101,8 +105,8 @@ export function baseDoBonus(
   return Math.round(valorDaFormula(formula, valores));
 }
 
-export function atributoTotal(p: { base: number; nivel: number; outros: number }): number {
-  return p.base + p.nivel + p.outros;
+export function atributoTotal(p: { base: number; nivel: number; outros: number; ajuste?: number | null }): number {
+  return p.base + p.nivel + p.outros + (p.ajuste ?? 0);
 }
 
 export function aptidaoTotal(p: {
@@ -110,8 +114,9 @@ export function aptidaoTotal(p: {
   sorte: number;
   classe: number;
   outros: number;
+  ajuste?: number | null;
 }): number {
-  return p.base + p.sorte + p.classe + p.outros;
+  return p.base + p.sorte + p.classe + p.outros + (p.ajuste ?? 0);
 }
 
 export function bonusTotal(p: {
@@ -121,8 +126,9 @@ export function bonusTotal(p: {
   itens: number;
   gloria: number;
   outros: number;
+  ajuste?: number | null;
 }): number {
-  return p.base + p.vantagens + p.classe + p.itens + p.gloria + p.outros;
+  return p.base + p.vantagens + p.classe + p.itens + p.gloria + p.outros + (p.ajuste ?? 0);
 }
 
 export function vidaTotal(p: {
@@ -132,13 +138,14 @@ export function vidaTotal(p: {
   itens: number;
   renascimentos: number;
   outros: number;
+  ajuste?: number | null;
 }): number {
-  return p.vig + p.nivel + p.vt + p.itens + p.renascimentos + p.outros;
+  return Math.max(0, p.vig + p.nivel + p.vt + p.itens + p.renascimentos + p.outros + (p.ajuste ?? 0));
 }
 
 /** A porcentagem entra como inteiro: 100 * 0.29 em ponto flutuante daria 28. */
 export function vidaDoMembro(vidaTotal: number, porcentagem: number, bonus: number): number {
-  return Math.floor((vidaTotal * Math.round(porcentagem * 100)) / 100) + bonus;
+  return Math.max(0, Math.floor((vidaTotal * Math.round(porcentagem * 100)) / 100) + bonus);
 }
 
 const baseDaEssencia = (vig: number, sab: number) => Math.floor((vig + sab) / 2);
@@ -151,14 +158,17 @@ export function essenciaTotal(p: {
   vantagens: number;
   itens: number;
   outros: number;
+  ajuste?: number | null;
 }): number {
-  return (
+  return Math.max(
+    0,
     baseDaEssencia(p.vig, p.sab) +
-    p.nivel +
-    p.renascimentos +
-    p.vantagens +
-    p.itens +
-    p.outros
+      p.nivel +
+      p.renascimentos +
+      p.vantagens +
+      p.itens +
+      p.outros +
+      (p.ajuste ?? 0),
   );
 }
 
@@ -168,8 +178,9 @@ export function ameacaTotal(p: {
   titulos: number;
   renascimentos: number;
   outros: number;
+  ajuste?: number | null;
 }): number {
-  return p.nivel + p.itens + p.titulos + p.renascimentos + p.outros;
+  return Math.max(0, p.nivel + p.itens + p.titulos + p.renascimentos + p.outros + (p.ajuste ?? 0));
 }
 
 /**
@@ -260,8 +271,10 @@ export function aplicarDistribuicao(
     lista.find((a) => a.atributoConfigId === configId)?.total ?? 0;
   const { atributoVidaId: vidaId, atributoEssenciaId: essenciaId } = regras;
 
-  const vidaTotalNova =
-    base.vida.vidaTotal + total(atributos, vidaId) - total(base.atributos, vidaId);
+  const vidaTotalNova = Math.max(
+    0,
+    base.vida.vidaTotal + total(atributos, vidaId) - total(base.atributos, vidaId),
+  );
   const membros = base.vida.membros.map((m) => {
     const porcentagem = regras.porcentagensMembros[m.membroConfigId];
     let vida = m.vida;
@@ -286,10 +299,12 @@ export function aplicarDistribuicao(
   }
   let essencia = base.essencia;
   if (base.essencia) {
-    const essenciaNova =
+    const essenciaNova = Math.max(
+      0,
       base.essencia.total +
-      baseDaEssencia(total(atributos, vidaId), total(atributos, essenciaId)) -
-      baseDaEssencia(total(base.atributos, vidaId), total(base.atributos, essenciaId));
+        baseDaEssencia(total(atributos, vidaId), total(atributos, essenciaId)) -
+        baseDaEssencia(total(base.atributos, vidaId), total(base.atributos, essenciaId)),
+    );
     essencia = { ...base.essencia, total: essenciaNova };
     if (base.essencia.essenciaAtual !== undefined) {
       essencia.essenciaAtual = ajustarAtual(

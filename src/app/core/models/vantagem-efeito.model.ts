@@ -42,6 +42,10 @@ export interface VantagemEfeito {
   valorPorNivel?: number | null;
   formula?: string | null;
   descricaoEfeito?: string | null;
+  dadoNome?: string | null;
+  /** "3,4,5"; vazio usa os dados do jogo */
+  dadoFaces?: string | null;
+  dadoReinicia?: boolean | null;
   dataCriacao: string;
 }
 
@@ -59,4 +63,7 @@ export interface CriarVantagemEfeitoDto {
   valorPorNivel?: number;
   formula?: string;
   descricaoEfeito?: string;
+  dadoNome?: string;
+  dadoFaces?: string;
+  dadoReinicia?: boolean;
 }

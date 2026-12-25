@@ -1,6 +1,13 @@
 import {
   aplicarDistribuicao,
+  ameacaTotal,
+  aptidaoTotal,
   arred2,
+  atributoTotal,
+  bonusTotal,
+  essenciaTotal,
+  vidaDoMembro,
+  vidaTotal,
   cabeNoTeto,
   custoProximoNivel,
   custoVantagem,
@@ -249,5 +256,32 @@ describe('aplicarDistribuicao', () => {
     const depois = aplicarDistribuicao({ ...snapshot(), essencia: null, ameaca: null }, nada, regras);
     expect(depois.essencia).toBeNull();
     expect(depois.ameaca).toBeNull();
+  });
+});
+
+describe('ajuste do Mestre', () => {
+  it('entra no total de cada número', () => {
+    expect(atributoTotal({ base: 2, nivel: 1, outros: 0, ajuste: -5 })).toBe(-2);
+    expect(aptidaoTotal({ base: 2, sorte: 0, classe: 0, outros: 0, ajuste: 3 })).toBe(5);
+    expect(bonusTotal({ base: 2, vantagens: 0, classe: 0, itens: 0, gloria: 0, outros: 0, ajuste: 1 })).toBe(3);
+    expect(vidaTotal({ vig: 10, nivel: 1, vt: 0, itens: 0, renascimentos: 0, outros: 0, ajuste: 2 })).toBe(13);
+    expect(essenciaTotal({ vig: 4, sab: 4, nivel: 0, renascimentos: 0, vantagens: 0, itens: 0, outros: 0, ajuste: 2 })).toBe(6);
+    expect(ameacaTotal({ nivel: 2, itens: 0, titulos: 0, renascimentos: 0, outros: 0, ajuste: -1 })).toBe(1);
+  });
+
+  it('vida, essência, ameaça e membro não passam de zero para baixo', () => {
+    expect(vidaTotal({ vig: 1, nivel: 0, vt: 0, itens: 0, renascimentos: 0, outros: 0, ajuste: -9 })).toBe(0);
+    expect(essenciaTotal({ vig: 2, sab: 2, nivel: 0, renascimentos: 0, vantagens: 0, itens: 0, outros: 0, ajuste: -9 })).toBe(0);
+    expect(ameacaTotal({ nivel: 1, itens: 0, titulos: 0, renascimentos: 0, outros: 0, ajuste: -9 })).toBe(0);
+    expect(vidaDoMembro(10, 0.5, -9)).toBe(0);
+  });
+
+  it('na distribuição, o total de vida e essência para em zero', () => {
+    const base = snapshot();
+    base.vida.vidaTotal = 3;
+    base.essencia!.total = 2;
+    const depois = aplicarDistribuicao(base, { atributos: { 101: { base: 0 } }, aptidoes: {} }, regras);
+    expect(depois.vida.vidaTotal).toBe(0);
+    expect(depois.essencia!.total).toBe(0);
   });
 });

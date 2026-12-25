@@ -23,6 +23,9 @@ const PREFIXO: Partial<Record<OrigemValor['origem'], string>> = {
   RACA: 'Raça',
   CLASSE: 'Classe',
   ITEM: 'Equipamento',
+  GLORIA: 'Glória',
+  AJUSTE: 'Ajuste do Mestre',
+  CONDICAO: 'Condição',
 };
 
 function rotuloDe({ origem, nome, insolitus }: OrigemValor): string {
@@ -30,7 +33,7 @@ function rotuloDe({ origem, nome, insolitus }: OrigemValor): string {
   if (origem === 'NIVEL') return 'Nível';
   if (origem === 'FORMULA') return 'Atributos';
   const prefixo = origem === 'VANTAGEM' ? (insolitus ? 'Insólitus' : 'Vantagem') : PREFIXO[origem];
-  // Ajuste, condição e o que vier depois: o nome já diz
+  // Origem que o servidor criar depois: o nome já diz
   if (!prefixo) return nome || 'Outros';
   return nome ? `${prefixo}: ${nome}` : prefixo;
 }

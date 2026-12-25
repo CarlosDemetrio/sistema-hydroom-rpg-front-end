@@ -120,7 +120,11 @@ export interface FichaResumo {
   /** Pontos de aptidão disponíveis para distribuir. Calculado pelo backend (Spec 012/T5). */
   pontosAptidaoDisponiveis: number;
   /** De onde vem cada número; só o GET do resumo manda */
-  origens?: { atributos: OrigensDeUmNumero[] } | null;
+  origens?: {
+    atributos: OrigensDeUmNumero[];
+    aptidoes?: OrigensDeUmNumero[];
+    bonus?: OrigensDeUmNumero[];
+  } | null;
 }
 
 export interface OrigensDeUmNumero {
@@ -192,6 +196,17 @@ export interface FichaVantagemResponse {
   custoProximoNivel?: number | null;
   /** Tipo da vantagem: VANTAGEM (normal) ou INSOLITUS (concedida gratuitamente pelo Mestre). */
   tipoVantagem?: 'VANTAGEM' | 'INSOLITUS';
+  /** Vazia quando a vantagem não dá dado */
+  dados?: DadoVantagem[];
+}
+
+/** Um dado que evolui com vantagens; `proximo*` é nulo quando não há o que subir. */
+export interface DadoVantagem {
+  nome: string;
+  dado: string;
+  proximoDado: string | null;
+  proximoNivel: number | null;
+  proximaVantagem: string | null;
 }
 
 /**
@@ -218,7 +233,7 @@ export interface FichaCompletaData {
  */
 export interface AtualizarAptidaoDto {
   aptidaoConfigId: number;
-  base: number;
+  base?: number;
   sorte?: number;
   classe?: number;
 }
@@ -309,6 +324,8 @@ export interface FichaEstadoCombate {
   restauracaoId?: number | null;
   /** Nulo com peso e carga desligados */
   carga?: Carga | null;
+  /** Um por nome de dado */
+  dados?: DadoVantagem[];
 }
 
 /** Um toque da aba Sessão. Em `valor`, negativo tira e positivo devolve. */
@@ -427,4 +444,25 @@ export interface FichaPreview {
   /** `null` com a parte desligada no jogo */
   essencia: { vantagens: number; outros: number; total: number; origens?: OrigemValor[] } | null;
   ameaca: { itens: number; titulos: number; renascimentos: number; outros: number; total: number } | null;
+}
+
+// ==================== AJUSTES DO MESTRE ====================
+
+export type AlvoAjuste = 'ATRIBUTO' | 'APTIDAO' | 'BONUS' | 'VIDA' | 'ESSENCIA' | 'AMEACA';
+export type CategoriaAjuste = 'GLORIA' | 'OUTROS';
+
+export interface FichaAjusteDto {
+  alvo: AlvoAjuste;
+  /** Só em atributo, aptidão e bônus */
+  alvoConfigId: number | null;
+  valor: number;
+  nome: string;
+  categoria: CategoriaAjuste;
+}
+
+export interface FichaAjuste extends FichaAjusteDto {
+  id: number;
+  alvoNome: string;
+  criadoPor: string;
+  criadoEm: string;
 }
