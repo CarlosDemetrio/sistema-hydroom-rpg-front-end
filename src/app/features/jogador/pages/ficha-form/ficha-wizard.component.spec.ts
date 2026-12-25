@@ -1598,4 +1598,16 @@ describe('Passo Equipamentos (kit inicial)', () => {
 
     expect(c.falha()!.corrigir).toEqual(['equipamentos']);
   });
+
+  it('em Equipamentos o resumo lateral só aparece quando o jogo não tem bônus', () => {
+    const bonus = { fichaBonusId: 1, bonusConfigId: 1, nome: 'Defesa', sigla: 'DEF', base: 0, vantagens: 0, classe: 0, itens: 0, gloria: 0, outros: 0, total: 0 };
+    const sem = comKit().c;
+    sem.irPara(5);
+    expect(sem['comResumo']()).toBe(true);
+
+    TestBed.resetTestingModule();
+    const com = comKit(undefined, { api: { previewFicha: vi.fn(() => of({ ...retrato, bonus: [bonus] })) } }).c;
+    com.irPara(5);
+    expect(com['comResumo']()).toBe(false);
+  });
 });

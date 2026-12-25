@@ -521,7 +521,9 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
             @if (chave() === 'equipamentos') {
               <app-step-equipamentos
                 [kit]="kitNaTela()!"
-                [vitais]="tela.celular() ? vitais() : []"
+                [vitais]="vitais()"
+                [calculo]="calculo()"
+                [formulas]="formulasBonus()"
                 (escolher)="escolherNoKit($event)"
                 (equipar)="equiparNoKit($event)"
                 (pular)="pularKit($event)"
@@ -1004,9 +1006,12 @@ export class FichaWizardComponent implements OnInit {
     };
   });
 
-  protected readonly comResumo = computed(() =>
-    ['quem', 'aptidoes', 'equipamentos'].includes(this.chave()),
-  );
+  /** Em Equipamentos o lado é do painel de bônus; sem bônus no jogo, fica o resumo */
+  protected readonly comResumo = computed(() => {
+    const chave = this.chave();
+    if (chave === 'equipamentos') return !this.calculo()?.bonus.length;
+    return chave === 'quem' || chave === 'aptidoes';
+  });
 
   readonly detalheResumo = computed(() => {
     const f = this.formRevisao();

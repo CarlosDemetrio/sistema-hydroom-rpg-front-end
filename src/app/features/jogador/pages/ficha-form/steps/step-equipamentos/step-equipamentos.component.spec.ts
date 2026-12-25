@@ -7,17 +7,33 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { registrarInputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { itemDoKit, kitDeGuerreiro } from '../../kit-inicial.testing';
 import { StepEquipamentosComponent } from './step-equipamentos.component';
+import { FichaPreview } from '@core/models/ficha.model';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarInputs(ParcelasComponent, ['parcelas', 'total']);
 
-async function montar(kit: KitInicial) {
-  const r = await render(StepEquipamentosComponent, { detectChangesOnRender: false });
+const calculo = (defesa: number): FichaPreview =>
+  ({
+    fichaId: 1, nivel: 1, xp: 0, atributos: [],
+    bonus: [{
+      fichaBonusId: 1, bonusConfigId: 1, nome: 'Defesa', sigla: 'DEF', base: 0, vantagens: 0, classe: 0,
+      itens: defesa, gloria: 0, outros: 0, total: defesa,
+    }],
+  }) as unknown as FichaPreview;
+
+async function montar(kit: KitInicial, inputs: Record<string, unknown> = {}, celular = false) {
+  const r = await render(StepEquipamentosComponent, {
+    detectChangesOnRender: false,
+    providers: [{ provide: TelaCelular, useValue: { celular: () => celular, deitado: () => false } }],
+  });
   const comp = r.fixture.componentInstance;
   const emitido = { escolher: vi.fn(), equipar: vi.fn(), pular: vi.fn() };
   comp.escolher.subscribe(emitido.escolher);
   comp.equipar.subscribe(emitido.equipar);
   comp.pular.subscribe(emitido.pular);
-  setInput(comp, 'kit', kit);
+  for (const [nome, valor] of Object.entries({ kit, ...inputs })) setInput(comp, nome, valor);
   r.fixture.detectChanges();
   await r.fixture.whenStable();
   return { ...r, emitido };
@@ -78,5 +94,36 @@ describe('StepEquipamentosComponent', () => {
     expect(screen.getByText('Este NPC começa sem equipamento.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Voltar a escolher' }));
     expect(r.emitido.pular).toHaveBeenLastCalledWith(false);
+  });
+
+  it.each([false, true])('o bônus muda na hora ao equipar (celular: %s)', async (celular) => {
+    const r = await montar(kitDeGuerreiro(), { calculo: calculo(0) }, celular);
+
+    setInput(r.fixture.componentInstance, 'calculo', calculo(2));
+    r.fixture.detectChanges();
+    await r.fixture.whenStable();
+
+    expect(r.fixture.nativeElement.textContent.replace(/\s+/g, ' ')).toContain('0 → 2');
+  });
+
+  it('sem bônus no jogo não há painel', async () => {
+    const r = await montar(kitDeGuerreiro(), { calculo: { ...calculo(0), bonus: [] } });
+
+    expect(r.fixture.nativeElement.textContent).not.toContain('Seus bônus');
+  });
+
+  it('texto longo é cortado e "Ler tudo" abre e fecha', async () => {
+    const descricao = 'Uma lâmina antiga, passada de mão em mão por gerações de guardas do passo norte, ainda afiada.';
+    const r = await montar(kitDeGuerreiro({ fixos: [itemDoKit(1, 'Lâmina', { descricao })] }));
+    const texto = () => screen.getByText(descricao);
+    expect(texto().classList).toContain('cortado');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ler tudo sobre Lâmina' }));
+    r.fixture.detectChanges();
+    expect(texto().classList).not.toContain('cortado');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ler menos sobre Lâmina' }));
+    r.fixture.detectChanges();
+    expect(texto().classList).toContain('cortado');
   });
 });

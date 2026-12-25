@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
@@ -9,6 +9,13 @@ import { RadioButtonModule } from 'primeng/radiobutton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { GrupoDoKit, ItemDoKit, KitInicial, OrigemKit } from '@core/models/kit-inicial.model';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { FichaPreview } from '@core/models/ficha.model';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
+import { GAVETA } from '@shared/gaveta/gaveta';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { bonusDoPasso, contaDoBonus } from '../painel-bonus/bonus-do-passo';
+import { PainelBonusComponent } from '../painel-bonus/painel-bonus.component';
 import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
 
 export interface EscolhaNoKit {
@@ -27,6 +34,10 @@ const TEXTO_CURTO = 90;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
+    ...GAVETA,
+    PainelBonusComponent,
+    ParcelasComponent,
     NgTemplateOutlet,
     FormsModule,
     ButtonModule,
@@ -55,6 +66,36 @@ const TEXTO_CURTO = 90;
       min-height: 44px;
     }
 
+    :host {
+      display: block;
+    }
+
+    .corpo {
+      display: grid;
+      gap: 14px;
+      align-items: start;
+    }
+
+    .corpo > * {
+      min-width: 0;
+    }
+
+    @media (min-width: 1200px) {
+      .corpo.com-painel {
+        grid-template-columns: minmax(0, 1fr) 448px;
+      }
+    }
+
+    /* Os números ficam à vista enquanto a lista rola, como no passo de atributos */
+    .topo {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      padding: 8px 0;
+      background: var(--p-content-background);
+      border-bottom: 1px solid var(--p-content-border-color);
+    }
+
     /* Alinha com o nome: a largura do botão de opção mais o vão */
     .recuo {
       padding-left: calc(var(--p-radiobutton-width, 20px) + 1rem);
@@ -76,14 +117,26 @@ const TEXTO_CURTO = 90;
         (onClick)="pular.emit(false)"
       />
     } @else {
-      @if (vitais().length) {
-        <p class="mt-0 mb-3 text-color-secondary" role="status">
-          @for (vital of vitais(); track vital.nome; let ultimo = $last) {
-            {{ vital.nome }} <strong class="text-color">{{ vital.depois }}</strong>{{ ultimo ? '' : ' · ' }}
+      @if (vitais().length || (tela.celular() && bonus().length)) {
+        <div class="mb-3" [class.topo]="tela.celular()">
+          <p class="m-0 text-color-secondary" role="status">
+            @for (vital of vitais(); track vital.nome; let ultimo = $last) {
+              {{ vital.nome }} <strong class="text-color">{{ vital.depois }}</strong>{{ ultimo ? '' : ' · ' }}
+            }
+          </p>
+          @if (tela.celular() && bonus().length) {
+            <app-painel-bonus
+              [faixa]="true"
+              [linhas]="bonus()"
+              [mudaram]="mudaram()"
+              (abrir)="contaAberta.set($event)"
+            />
           }
-        </p>
+        </div>
       }
 
+      <div class="corpo" [class.com-painel]="!tela.celular() && bonus().length">
+      <div>
       @for (origem of origens(); track origem.origem) {
         <section class="mb-4">
           <h3 class="text-xl font-semibold mt-0 mb-2">
@@ -139,7 +192,32 @@ const TEXTO_CURTO = 90;
           (onClick)="confirmarPulo()"
         />
       }
+      </div>
+
+      @if (!tela.celular() && bonus().length) {
+        <app-painel-bonus
+          [linhas]="bonus()"
+          [colunas]="colunas()"
+          [destaque]="destaque()"
+          (abrir)="contaAberta.set($event)"
+        />
+      }
+      </div>
     }
+
+    <p-drawer
+      [position]="tela.celular() ? 'bottom' : 'right'"
+      [header]="conta()?.nome ?? ''"
+      ariaCloseLabel="Fechar"
+      appendTo="body"
+      [style]="tela.celular() ? { height: 'auto', maxHeight: '85dvh' } : { width: '448px' }"
+      [visible]="!!conta()"
+      (visibleChange)="$event || contaAberta.set(null)"
+    >
+      @if (conta(); as c) {
+        <app-parcelas [parcelas]="c.parcelas" [total]="c.total" />
+      }
+    </p-drawer>
 
     <ng-template #resumo let-item>
       <span class="block font-semibold" style="overflow-wrap: anywhere">{{ titulo(item) }}</span>
@@ -202,12 +280,26 @@ const TEXTO_CURTO = 90;
 export class StepEquipamentosComponent {
   readonly kit = input.required<KitInicial>();
   readonly vitais = input<Vital[]>([]);
+  /** A ficha calculada: dela saem os bônus */
+  readonly calculo = input<FichaPreview | null>(null);
+  readonly formulas = input<Record<number, string | null>>({});
 
   readonly escolher = output<EscolhaNoKit>();
   readonly equipar = output<{ item: ItemDoKit; equipado: boolean }>();
   readonly pular = output<boolean>();
 
+  protected readonly tela = inject(TelaCelular);
   private readonly confirmacao = inject(ConfirmationService);
+  private readonly doPasso = bonusDoPasso(this.calculo);
+  protected readonly bonus = this.doPasso.linhas;
+  protected readonly colunas = this.doPasso.colunas;
+  protected readonly mudaram = this.doPasso.mudaram;
+  protected readonly destaque = this.doPasso.destaque;
+  protected readonly contaAberta = signal<number | null>(null);
+  protected readonly conta = computed(() => {
+    const id = this.contaAberta();
+    return id === null ? null : contaDoBonus(this.calculo(), this.formulas(), id);
+  });
   private readonly abertos = signal<ReadonlySet<string>>(new Set());
 
   /** Os fixos, um bloco por classe ou raça */
