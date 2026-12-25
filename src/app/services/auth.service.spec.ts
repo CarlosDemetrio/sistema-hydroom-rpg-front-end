@@ -143,9 +143,9 @@ describe('AuthService', () => {
     });
     afterEach(() => localStorage.clear());
 
-    it('relê o usuário na hora e, sendo outro, a página recomeça', () => {
+    it('o aviso já traz outro id: a página recomeça sem perguntar ao servidor', () => {
       outraAbaGravou('2');
-      httpMock.expectOne('/api/v1/usuarios/me').flush(conta(2));
+      httpMock.expectNone('/api/v1/usuarios/me');
 
       expect(recarregar).toHaveBeenCalledOnce();
     });
@@ -155,6 +155,83 @@ describe('AuthService', () => {
       service.setCurrentUser(conta(2));
 
       expect(recarregar).toHaveBeenCalledOnce();
+    });
+
+    describe('conta pendente, que vem sem id', () => {
+      const pendente = (email: string) => ({ nome: 'P', email, status: 'PENDENTE' as const });
+      const lerDoServidor = (email: string) => {
+        service.getUserInfo().subscribe();
+        httpMock.expectOne('/api/v1/usuarios/me').flush(pendente(email));
+      };
+
+      it('lida do servidor, de outra pessoa: avisa as outras abas com um dono que não é ninguém', () => {
+        lerDoServidor('outra@teste.com');
+
+        expect(localStorage.getItem('usuarioId')).toBe('0');
+      });
+
+      it('lida do servidor em página recém-aberta: avisa do mesmo jeito', () => {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+        httpMock = TestBed.inject(HttpTestingController);
+        service = TestBed.inject(AuthService);
+
+        lerDoServidor('outra@teste.com');
+
+        expect(localStorage.getItem('usuarioId')).toBe('0');
+      });
+
+      it('a própria pessoa que fica pendente não mexe no dono guardado', () => {
+        service.marcarPendente('/mestre/npcs');
+        lerDoServidor('c@teste.com');
+
+        expect(localStorage.getItem('usuarioId')).toBe('1');
+        expect(recarregar).not.toHaveBeenCalled();
+      });
+
+      it('o aviso da conta pendente chega: relê e recomeça', () => {
+        outraAbaGravou('0');
+        httpMock.expectOne('/api/v1/usuarios/me').flush(pendente('outra@teste.com'));
+
+        expect(recarregar).toHaveBeenCalledOnce();
+      });
+
+      it('sair da conta pendente não apaga a fila da conta anterior', () => {
+        localStorage.setItem('sessao:1:9:acao:a', '{}');
+        lerDoServidor('outra@teste.com');
+
+        service.logout().subscribe();
+        httpMock.expectOne('/api/v1/auth/logout').flush(null);
+
+        expect(localStorage.getItem('sessao:1:9:acao:a')).toBe('{}');
+      });
+
+      it('outra pessoa entrou: a página recomeça', () => {
+        service.setCurrentUser(pendente('outra@teste.com'));
+
+        expect(recarregar).toHaveBeenCalledOnce();
+      });
+
+      it('a mesma pessoa, pelo e-mail, não recarrega', () => {
+        service.marcarPendente('/mestre/npcs');
+        service.setCurrentUser(pendente('c@teste.com'));
+        service.setCurrentUser(conta(1));
+
+        expect(recarregar).not.toHaveBeenCalled();
+      });
+
+      it('nesta aba, quando outra pessoa aprovada entra na outra: relê e recomeça', () => {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+        recarregar = vi.spyOn(TestBed.inject(RecargaDeConta), 'recarregar').mockImplementation(() => undefined);
+        httpMock = TestBed.inject(HttpTestingController);
+        TestBed.inject(AuthService).setCurrentUser(pendente('outra@teste.com'));
+
+        outraAbaGravou('2');
+        httpMock.expectOne('/api/v1/usuarios/me').flush({ ...conta(2), email: 'dois@teste.com' });
+
+        expect(recarregar).toHaveBeenCalledOnce();
+      });
     });
 
     it('reler a mesma conta não recarrega', () => {
