@@ -212,6 +212,24 @@ describe('FichaHistoricoXpComponent', () => {
     expect(t.texto()).not.toContain('nível 3 → 3');
   });
 
+  it('XP mudado por fora derruba a prévia: é preciso simular de novo', async () => {
+    const t = await montar({ isMestre: true });
+    t.abrir();
+    t.clicar('Lançar correção');
+    t.preencher(-10, 'engano');
+    t.clicar('Ver o que muda');
+    t.http.expectOne(URL_CORRECAO).flush(previa);
+    t.atualizar();
+
+    setSignalInput(t.c, 'recarregar', 1);
+    t.atualizar();
+    t.http.expectOne(URL_XP).flush({ ...HISTORICO, xp: 2000 });
+    t.atualizar();
+
+    expect(screen.queryByRole('button', { name: 'Confirmar correção' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ver o que muda' })).toBeTruthy();
+  });
+
   it('o erro do servidor fica no diálogo', async () => {
     const t = await montar({ isMestre: true });
     t.abrir();

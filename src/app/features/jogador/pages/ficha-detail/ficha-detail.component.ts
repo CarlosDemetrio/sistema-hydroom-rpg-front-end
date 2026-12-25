@@ -501,7 +501,7 @@ const SECOES_DO_DIARIO = [
           />
           <label for="motivoXp" class="font-semibold mt-2">Motivo</label>
           <textarea id="motivoXp" pTextarea class="w-full" rows="3" maxlength="500"
-            aria-describedby="motivoXpAjuda" [ngModel]="motivoXp()" (ngModelChange)="motivoXp.set($event)"></textarea>
+            aria-describedby="motivoXpAjuda" [disabled]="salvandoXp()" [ngModel]="motivoXp()" (ngModelChange)="motivoXp.set($event)"></textarea>
           <small id="motivoXpAjuda" class="text-color-secondary">Aparece no histórico do jogador.</small>
         </div>
         <ng-template #footer>

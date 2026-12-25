@@ -248,7 +248,11 @@ export class FichaHistoricoXpComponent {
     this.falhou.set(false);
     this.api.historicoXp(this.fichaId()).pipe(emSilencio(calada), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (historico) => {
-        if (pedido === this.pedido) this.historico.set(historico);
+        if (pedido !== this.pedido) return;
+        // XP mudado por fora: o que foi simulado deixou de valer
+        const antes = this.historico();
+        if (antes && antes.xp !== historico.xp) this.previa.set(null);
+        this.historico.set(historico);
       },
       error: () => {
         // Numa releitura, o que está na tela continua valendo
