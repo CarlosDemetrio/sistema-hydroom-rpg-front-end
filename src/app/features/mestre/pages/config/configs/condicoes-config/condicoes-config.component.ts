@@ -28,6 +28,7 @@ import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simp
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { soSinalDeMenos } from '@shared/sinal-de-menos';
 
 const COR_INICIAL = '#8D6E63';
 
@@ -304,7 +305,7 @@ export class CondicoesConfigComponent extends ConfigSimplesBase<CondicaoConfig, 
 
   /** O "−" sozinho é o começo de um negativo: gravar vazio limparia o campo e o número entraria positivo */
   protected digitarValor(indice: number, valor: unknown): void {
-    if (valor === '-') return;
+    if (soSinalDeMenos(valor)) return;
     this.mudarEfeito(indice, { valor: this.comoNumero(valor as number) });
   }
 

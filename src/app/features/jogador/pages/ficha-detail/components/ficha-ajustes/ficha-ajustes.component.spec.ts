@@ -1,4 +1,6 @@
 /** Os inputs são atribuídos direto no sinal porque o Vitest (JIT) não liga input() pelo template. */
+import { digitarPorCima } from '@shared/digitar-numero.testing';
+
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ɵSIGNAL as SIGNAL } from '@angular/core';
@@ -225,5 +227,32 @@ describe('FichaAjustesComponent', () => {
     expect(campo.value.replace(/\D/g, '')).toBe('5000');
     expect(comp.form().valor).toBe(5000);
     expect((screen.getByRole('button', { name: 'Salvar ajuste' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('"-100" selecionado, digitar "-50" dá −50', async () => {
+    const { comp, clicar, atualizar: assentar } = await montar({ mestre: true });
+    await clicar('Dar ajuste');
+    comp.mudar({ valor: -100 });
+    await assentar();
+    const campo = document.querySelector<HTMLInputElement>('#ajuste-valor')!;
+    await digitarPorCima(campo, '-50', assentar);
+
+    expect(campo.value).toBe('-50');
+    expect(comp.form().valor).toBe(-50);
+  });
+
+  it('só o "-" e sair do campo: fica vazio e não salva o valor antigo', async () => {
+    const { comp, clicar, atualizar } = await montar({ mestre: true });
+    await clicar('Dar ajuste');
+    comp.mudar({ valor: -100 });
+    await atualizar();
+    const campo = document.querySelector<HTMLInputElement>('#ajuste-valor')!;
+    await digitarPorCima(campo, '-', atualizar);
+
+    campo.blur();
+    await atualizar();
+
+    expect(campo.value).toBe('');
+    expect(comp.form().valor).toBeNull();
   });
 });

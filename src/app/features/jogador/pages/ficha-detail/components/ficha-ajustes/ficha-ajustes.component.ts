@@ -23,6 +23,7 @@ import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { comSinal } from '@shared/components/parcelas/parcelas.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { soSinalDeMenos } from '@shared/sinal-de-menos';
 
 interface Opcao {
   id: number;
@@ -159,7 +160,8 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
             <p-inputnumber inputId="ajuste-valor" class="w-full" styleClass="w-full" inputStyleClass="w-full text-center"
               [showButtons]="true" buttonLayout="horizontal" incrementButtonIcon="pi pi-plus"
               decrementButtonIcon="pi pi-minus"
-              [ngModel]="form().valor" (onInput)="mudar({ valor: numero($event.value) })" />
+              [ngModel]="form().valor"
+              (ngModelChange)="digitarValor($event)" (onInput)="digitarValor($event.value)" />
             <small class="text-color-secondary">Negativo tira, positivo soma.</small>
           </div>
           <div class="flex flex-column gap-2">
@@ -317,6 +319,10 @@ export class FichaAjustesComponent {
       ...parte,
     }));
     this.erro.set('');
+  }
+
+  protected digitarValor(valor: unknown): void {
+    if (!soSinalDeMenos(valor)) this.mudar({ valor: this.numero(valor) });
   }
 
   protected numero(valor: unknown): number | null {
