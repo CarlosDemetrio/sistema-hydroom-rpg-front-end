@@ -1,6 +1,6 @@
 /** Template de verdade, sem a tabela base (os inputs dela não ligam no JIT). */
 import { TestBed } from '@angular/core/testing';
-import { render, screen } from '@testing-library/angular';
+import { fireEvent, render, screen } from '@testing-library/angular';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -214,5 +214,21 @@ describe('MoedasConfigComponent', () => {
 
     expect(api.reordenarMoedas).toHaveBeenCalledWith(10, { itens: [{ id: 2, ordemExibicao: 1 }] });
     expect(service.loadItems).toHaveBeenCalledTimes(2);
+  });
+
+  it('quantia com vírgula na relação não é juntada nem gravada', async () => {
+    const { tela, fixture, service } = await montar();
+    tela.openDialog(quatro[1]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const campo = document.querySelector<HTMLInputElement>('#moeda-relacao')!;
+    fireEvent.input(campo, { target: { value: '1,5' } });
+    fixture.detectChanges();
+    tela.save();
+    fixture.detectChanges();
+
+    expect(campo.value).toBe('1,5');
+    expect(document.body.textContent).toContain('Use número inteiro, sem vírgula');
+    expect(service.updateItem).not.toHaveBeenCalled();
   });
 });

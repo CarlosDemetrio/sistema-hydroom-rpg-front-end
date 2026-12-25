@@ -34,7 +34,7 @@ const comSinal = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
     @if (semNiveis()) {
       <p-message severity="warn" styleClass="w-full mb-3">
-        <span>Este jogo ainda não tem níveis configurados, por isso não há pontos de nível para distribuir.</span>
+        <span>Este jogo ainda não tem níveis configurados, por isso não há pontos de nível para distribuir.</span>&ngsp;
         @if (isMestre()) {
           <a routerLink="/mestre/config/niveis" class="inline-flex align-items-center font-semibold" style="min-height: 44px">
             Configurar níveis

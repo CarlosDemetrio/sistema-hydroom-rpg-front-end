@@ -149,7 +149,11 @@ const botao = (nome: string | RegExp) => screen.getByRole('button', { name: nome
 describe('LevelUpDialogComponent', () => {
   it('carrega sozinho e mostra nome, nível e saldo', async () => {
     await montar();
-    expect(screen.getByText('Aria chegou ao nível 2')).toBeTruthy();
+    const titulo = screen.getByRole('heading', { level: 2 });
+    expect(titulo.textContent?.replace(/\s+/g, ' ').trim()).toBe('Aria chegou ao nível 2');
+    // Duas linhas no máximo: o nome encurta, o nível fica inteiro
+    expect(screen.getByText('Aria').className).toContain('text-overflow-ellipsis');
+    expect(screen.getByText('chegou ao nível 2').className).toContain('white-space-nowrap');
     expect(screen.getByText('Atributos (3)')).toBeTruthy();
     expect(screen.getByText('era 9')).toBeTruthy();
   });

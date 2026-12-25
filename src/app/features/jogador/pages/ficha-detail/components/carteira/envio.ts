@@ -1,6 +1,7 @@
 import { Observable, firstValueFrom, timeout } from 'rxjs';
 
 import { Carteira } from '@core/models/carteira.model';
+import { lerQuantia } from '@shared/components/campo-quantia/ler-quantia';
 
 /** Sem resposta neste prazo, a tela deixa tentar de novo (com o mesmo id) */
 const PRAZO_MS = 20_000;
@@ -33,12 +34,7 @@ export async function enviar(chamada: Observable<Carteira>): Promise<Resultado> 
   }
 }
 
-/** Inteiro, com ou sem ponto de milhar. O resto ("2,5", "-3", grande demais) vira 0: nada é adivinhado */
-export function lerQuantidade(texto: string): number {
-  const limpo = texto.trim();
-  if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(limpo)) return 0;
-  const digitos = limpo.replaceAll('.', '');
-  return digitos.length > 12 ? 0 : Number(digitos);
-}
+/** Quantidade a partir de 1, com até 12 dígitos; 0 = não dá para usar o que foi digitado */
+export const lerQuantidade = (texto: string) => lerQuantia(texto, 999_999_999_999) ?? 0;
 
 export const emNumero = (valor: number) => valor.toLocaleString('pt-BR');

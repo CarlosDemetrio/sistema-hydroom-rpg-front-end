@@ -57,6 +57,7 @@ import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { BonusConfig } from '@core/models/config.models';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { CampoQuantiaComponent } from '@shared/components/campo-quantia/campo-quantia.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
@@ -84,6 +85,7 @@ interface SelectOption {
     ReactiveFormsModule,
     BarraAcoesComponent,
     ButtonModule,
+    CampoQuantiaComponent,
     CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
@@ -510,13 +512,7 @@ interface SelectOption {
                   <div class="col-12 md:col-6">
                     <div class="flex flex-column gap-2">
                       <label for="item-valor" class="font-semibold">{{ nomeMoeda() ? 'Valor (' + nomeMoeda() + ')' : 'Valor' }}</label>
-                      <p-input-number
-                        [fluid]="true"
-                        inputId="item-valor"
-                        [maxFractionDigits]="0"
-                        formControlName="valor"
-                        [min]="0"
-                      />
+                      <app-campo-quantia inputId="item-valor" formControlName="valor" />
                     </div>
                   </div>
                 </div>
