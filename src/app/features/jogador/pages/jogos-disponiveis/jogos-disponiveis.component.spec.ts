@@ -278,6 +278,17 @@ describe('JogosDisponiveisComponent', () => {
     expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy();
   });
 
+  it('(FE-73) "Atualizar" sem resposta: a lista fica e a tela oferece tentar de novo', async () => {
+    const tela = await montar({ meus: [meuJogo], status: 'APROVADO' });
+    tela.api.listJogos.mockReturnValueOnce(throwError(() => ({ status: 504 })));
+    tela.tocar('Atualizar');
+
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy();
+    expect(screen.getByText('Não foi possível atualizar os jogos.')).toBeTruthy();
+    tela.tocar('Tentar novamente');
+    expect(screen.queryByText('Não foi possível atualizar os jogos.')).toBeNull();
+  });
+
   async function cancelar(tela: Awaited<ReturnType<typeof montar>>) {
     tela.tocar('Cancelar pedido');
     await tela.fixture.whenStable();

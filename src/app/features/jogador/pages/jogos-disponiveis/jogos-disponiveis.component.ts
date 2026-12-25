@@ -117,6 +117,12 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           <p-button label="Tentar novamente" icon="pi pi-refresh" [style]="toque" (onClick)="carregar()" />
         </div>
       } @else {
+        @if (naoAtualizou()) {
+          <div role="alert" class="flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <span>Não foi possível atualizar os jogos.</span>
+            <p-button label="Tentar novamente" [style]="toque" [outlined]="true" (onClick)="carregar()" />
+          </div>
+        }
         <div class="grid">
           <section class="col-12 lg:col-6" aria-labelledby="meus-jogos">
             <h2 id="meus-jogos" class="text-sm font-semibold uppercase apoio m-0">Meus jogos</h2>
@@ -336,6 +342,8 @@ export class JogosDisponiveisComponent implements OnInit {
   protected carregando = signal(true);
   protected atualizando = signal(false);
   protected erro = signal(false);
+  /** O toque em "Atualizar" falhou: a lista continua, com o caminho para tentar de novo */
+  protected naoAtualizou = signal(false);
   protected erroAbertos = signal(false);
   protected busca = signal('');
   protected online = signal(navigator.onLine);
@@ -409,6 +417,7 @@ export class JogosDisponiveisComponent implements OnInit {
     this.carga?.unsubscribe();
     if (!this.carregado) this.carregando.set(true);
     this.erro.set(false);
+    this.naoAtualizou.set(false);
     this.atualizando.set(true);
 
     this.carga = forkJoin([
@@ -430,6 +439,7 @@ export class JogosDisponiveisComponent implements OnInit {
           this.carregando.set(false);
           this.atualizando.set(false);
           this.erro.set(!this.carregado);
+          this.naoAtualizou.set(this.carregado && !calada);
           this.irPara.set(null);
         },
       });
