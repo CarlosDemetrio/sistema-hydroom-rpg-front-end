@@ -409,6 +409,21 @@ export const AJUDA = {
     texto: 'O XP soma ao que o personagem já tem e o nível sobe sozinho. Os pontos novos ficam esperando o jogador distribuir.',
     exemplo: '2500 + 500 = 3000 XP.',
   },
+  'config.condicao.tela': {
+    titulo: 'Condições',
+    texto: 'São estados passageiros, como caído ou envenenado, que mudam os números do personagem. Aplique na Sessão de cada um ou no painel, para vários de uma vez.',
+    exemplo: '"Envenenado": Vigor −5 e 1 de dano por rodada, durante 3 rodadas.',
+  },
+  'painel.rodada': {
+    titulo: 'Avançar rodada',
+    texto: 'Cada condição contada em rodadas perde uma, e a que chega a zero sai. O dano por rodada só é avisado: você confirma antes de tirar a vida.',
+    exemplo: 'faltavam 2 rodadas, passa a faltar 1.',
+  },
+  'sessao.condicoes': {
+    titulo: 'Condições',
+    texto: 'É o que o personagem está sofrendo ou recebendo agora. Os números da ficha já contam esses efeitos, e eles voltam quando a condição sai.',
+    exemplo: 'Vigor 15 com "Vigor −5" fica 10.',
+  },
   'painel.dano': {
     titulo: 'Dano e cura',
     texto: 'Altera a vida{essencia| ou a essência} atual, sem abrir a ficha.',

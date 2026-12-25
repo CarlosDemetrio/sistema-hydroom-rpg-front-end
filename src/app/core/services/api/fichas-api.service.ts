@@ -36,6 +36,7 @@ import { FichaImagem, UploadImagemDto, AtualizarImagemDto } from '@core/models/f
 import { Aparencia, AparenciaResposta } from '@core/models/aparencia.model';
 import { CriarTituloDto, FichaTitulo, TipoTitulo } from '@core/models/ficha-titulo.model';
 import { environment } from '@env/environment';
+import { AplicarCondicaoDto, AvancoRodada, FichaCondicao, ResultadoCondicaoEmLote } from '@core/models/condicao.model';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
 export interface FichaFilters {
@@ -561,4 +562,31 @@ export class FichasApiService {
   salvarKitInicial(fichaId: number, dto: SalvarKitDto): Observable<KitInicial> {
     return this.http.put<KitInicial>(`${this.baseUrl}/fichas/${fichaId}/kit-inicial`, dto);
   }
+
+  // ===== Condições temporárias =====
+  // Sem o aviso global: a tela mostra o motivo onde a pessoa tocou e nada se repete sozinho
+
+  aplicarCondicao(fichaId: number, dto: AplicarCondicaoDto): Observable<FichaCondicao> {
+    return this.http.post<FichaCondicao>(`${this.baseUrl}/fichas/${fichaId}/condicoes`, dto, semAvisoGlobal());
+  }
+
+  retirarCondicao(fichaId: number, id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/fichas/${fichaId}/condicoes/${id}`, semAvisoGlobal());
+  }
+
+  aplicarCondicaoEmLote(
+    jogoId: number,
+    dto: AplicarCondicaoDto & { fichaIds: number[] },
+  ): Observable<ResultadoCondicaoEmLote[]> {
+    return this.http.post<ResultadoCondicaoEmLote[]>(
+      `${this.baseUrl}/jogos/${jogoId}/condicoes/aplicar`, dto, semAvisoGlobal());
+  }
+
+  /** O mesmo `acaoId` avança uma vez só: reenviar é seguro */
+  avancarRodada(jogoId: number, dto: { acaoId: string; fichaIds: number[] }): Observable<AvancoRodada[]> {
+    return this.http.post<AvancoRodada[]>(
+      `${this.baseUrl}/jogos/${jogoId}/condicoes/avancar-rodada`, dto, semAvisoGlobal());
+  }
 }
+
+const semAvisoGlobal = () => ({ context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) });

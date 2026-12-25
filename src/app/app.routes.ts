@@ -120,6 +120,12 @@ export const CONFIG_ROUTES: Routes = [
     canActivate: [parteGuard],
     data: { parte: 'HABILIDADES' },
     loadComponent: () => import('./features/mestre/pages/config/configs/habilidades-config/habilidades-config.component').then(m => m.HabilidadesConfigComponent)
+  },
+  {
+    path: 'condicoes',
+    canActivate: [parteGuard],
+    data: { parte: 'CONDICOES' },
+    loadComponent: () => import('./features/mestre/pages/config/configs/condicoes-config/condicoes-config.component').then(m => m.CondicoesConfigComponent)
   }
 ];
 

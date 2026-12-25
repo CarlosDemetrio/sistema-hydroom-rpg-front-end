@@ -126,6 +126,7 @@ export class ConfigSidebarComponent {
       itens: [
         { rota: 'prospeccao', parte: 'PROSPECCAO', label: 'Prospecção', descricao: 'Sistema de dados', icon: 'pi pi-box', contar: id => tamanho(this.api.listDadosProspeccao(id, semAviso)) },
         { rota: 'habilidades', parte: 'HABILIDADES', label: 'Habilidades', descricao: 'Ataques, técnicas e manobras', icon: 'pi pi-bolt', contar: id => tamanho(this.api.listHabilidades(id, semAviso)) },
+        { rota: 'condicoes', parte: 'CONDICOES', label: 'Condições', descricao: 'Caído, envenenado etc.', icon: 'pi pi-exclamation-circle', contar: id => tamanho(this.api.listCondicoes(id, semAviso)) },
       ],
     },
     {
