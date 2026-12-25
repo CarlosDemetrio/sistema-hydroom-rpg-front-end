@@ -192,7 +192,7 @@ export class FaixasCargaComponent {
     const ligada = (parte: 'APTIDOES' | 'ESSENCIA' | 'AMEACA') => this.partes.ligada(parte, this.jogoId);
     const de = (alvo: AlvoEfeito, lista: { id?: number; nome: string }[]) =>
       lista.map((c) => ({ chave: `${alvo}:${c.id}`, nome: c.nome }));
-    return [
+    const oferecidas = [
       ...de('ATRIBUTO', this.config.atributos()),
       ...(ligada('APTIDOES') ? de('APTIDAO', this.config.aptidoes()) : []),
       ...de('BONUS', this.config.bonus()),
@@ -200,6 +200,13 @@ export class FaixasCargaComponent {
       ...(ligada('ESSENCIA') ? [{ chave: 'ESSENCIA:', nome: 'Essência' }] : []),
       ...(ligada('AMEACA') ? [{ chave: 'AMEACA:', nome: 'Ameaça' }] : []),
     ];
+    // O que a faixa em edição já usa não pode sumir do campo
+    const indice = this.edicao()?.indice;
+    const emUso = indice == null ? [] : (this.faixas()?.[indice]?.penalidades ?? []);
+    const faltam = emUso
+      .filter((p) => !oferecidas.some((o) => o.chave === chaveDe(p)))
+      .map((p) => ({ chave: chaveDe(p), nome: p.alvoNome ?? '' }));
+    return [...oferecidas, ...faltam];
   });
 
   constructor() {

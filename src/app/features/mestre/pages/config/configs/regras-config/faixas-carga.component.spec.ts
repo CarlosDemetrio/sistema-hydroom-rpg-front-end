@@ -170,6 +170,15 @@ describe('FaixasCargaComponent', () => {
     expect(t.texto()).toContain('O padrão pede um atributo com a sigla AGI.');
   });
 
+  it('editando, o que a faixa já usa continua no campo mesmo com a parte desligada', async () => {
+    const essencia = { alvo: 'ESSENCIA', alvoConfigId: null, alvoNome: 'Essência', valor: 1 };
+    const t = await montar([{ aPartirDe: 100, penalidades: [essencia] }], undefined, ['ESSENCIA']);
+
+    t.c.abrir(0);
+
+    expect(t.c.opcoes().map((o) => o.chave)).toContain('ESSENCIA:');
+  });
+
   it('não oferece o que pertence a parte desligada', async () => {
     const t = await montar(PADRAO, undefined, ['ESSENCIA', 'APTIDOES']);
 
