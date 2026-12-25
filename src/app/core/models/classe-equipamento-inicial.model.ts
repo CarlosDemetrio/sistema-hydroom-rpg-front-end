@@ -2,12 +2,17 @@
  * Equipamento Inicial de Classe.
  * Alinhado com backend ClasseEquipamentoInicialResponse record.
  *
- * Endpoint: GET/POST/PUT/DELETE /api/v1/configuracoes/classes/{classeId}/equipamentos-iniciais
+ * Endpoint: GET/POST/PUT/DELETE /api/v1/configuracoes/{classes|racas}/{id}/equipamentos-iniciais
  */
+export type DonoDoKit = 'classe' | 'raca';
+
 export interface ClasseEquipamentoInicial {
   id: number;
-  classeId: number;
-  classeNome: string;
+  /** O servidor manda o par do dono da linha: classe ou raça */
+  classeId?: number;
+  classeNome?: string;
+  racaId?: number;
+  racaNome?: string;
   itemConfigId: number;
   itemConfigNome: string;
   itemRaridade: string;
@@ -24,10 +29,4 @@ export interface CreateClasseEquipamentoInicialDto {
   obrigatorio: boolean;
   grupoEscolha?: number | null;
   quantidade: number;
-}
-
-export interface UpdateClasseEquipamentoInicialDto {
-  quantidade?: number;
-  obrigatorio?: boolean;
-  grupoEscolha?: number | null;
 }
