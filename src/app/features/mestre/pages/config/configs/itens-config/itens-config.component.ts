@@ -30,7 +30,7 @@ import { ConfigLoadState } from '@shared/components/base-config/config-load-stat
 import { TABELA_EM_CARTOES } from '@shared/styles/tabela-em-cartoes.styles';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { AuthService } from '@services/auth.service';
-import { Agrupamento, ehGrupo, trilhaDaLinha } from '@shared/tags/agrupar';
+import { Agrupamento, ehGrupo, registrosNaTela, trilhaDaLinha } from '@shared/tags/agrupar';
 import { CabecalhoGrupoComponent } from '@shared/tags/cabecalho-grupo.component';
 import { CampoTagsComponent } from '@shared/tags/campo-tags.component';
 import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
@@ -83,12 +83,15 @@ interface SelectOption {
  *
  * Endpoint: /api/v1/configuracoes/itens
  */
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
+
 @Component({
   selector: 'app-itens-config',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    DetalheGavetaComponent,
     AjudaComponent,
     FormsModule,
     ReactiveFormsModule,
@@ -139,6 +142,8 @@ interface SelectOption {
   `,
   ],
   template: `
+      <div class="flex align-items-start">
+      <div class="min-w-0" style="flex: 1000 1 0%">
 
 
       @if (!hasGame()) {
@@ -256,7 +261,9 @@ interface SelectOption {
           [rowTrackBy]="trilhaDaLinha"
           [loading]="loadingTable() || carga.carregando()"
           [paginator]="!agrupado() && itensFiltrados().length > 10"
-          [rows]="10"
+          [rows]="linhasPorPagina()"
+          [first]="primeiraLinha()"
+          (onPage)="primeiraLinha.set($event.first); linhasPorPagina.set($event.rows)"
           [rowsPerPageOptions]="[10, 25, 50]"
           styleClass="p-datatable-sm"
         >
@@ -275,13 +282,13 @@ interface SelectOption {
           </ng-template>
           <ng-template #body let-item>
             @if (ehGrupo(item)) {
-              <tr>
+              <tr [class.p-datatable-row-selected]="item.id === detalheId()" [attr.aria-current]="item.id === detalheId() ? 'true' : null">
                 <td colspan="7">
                   <app-cabecalho-grupo [grupo]="item" (alternar)="agrupamento.alternar($event)" />
                 </td>
               </tr>
             } @else {
-            <tr>
+            <tr [class.p-datatable-row-selected]="item.id === detalheId()" [attr.aria-current]="item.id === detalheId() ? 'true' : null">
               <td data-label="Raridade">
                 <div class="flex align-items-center gap-2">
                   <div
@@ -293,7 +300,15 @@ interface SelectOption {
               </td>
               <td class="font-semibold" data-label="Nome">
                 <div class="flex-1 min-w-0" style="overflow-wrap: anywhere">
-                  <span class="block">{{ item.nome }}</span>
+                  <button
+                    type="button"
+                    class="block w-full bg-transparent border-none p-0 text-left cursor-pointer"
+                    style="font: inherit; color: inherit; min-height: 48px"
+                    [attr.aria-label]="'Detalhes de ' + item.nome"
+                    (click)="abrirDetalheDoItem(item)"
+                  >
+                    {{ item.nome }}&nbsp;<i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
+                  </button>
                   @if (item.tags?.length) {
                     <span class="block text-sm font-normal text-color-secondary">{{ textoDasTags(item.tags) }}</span>
                   }
@@ -371,6 +386,21 @@ interface SelectOption {
         </p-table>
       }
 
+
+      </div>
+      <app-detalhe-gaveta
+        tipo="item"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        [moeda]="nomeMoeda()"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="editItem($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
     @if (tela.celular() && hasGame() && !carga.erro()) {
       <app-barra-acoes [principal]="acaoNovo" [mais]="maisAcoes()" />
@@ -1269,6 +1299,21 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.imagemDoItem.set(null);
     this.nomeDoItem.set('');
     this.dialogVisible.set(true);
+  }
+
+  protected readonly linhasPorPagina = signal(10);
+  protected readonly primeiraLinha = signal(0);
+
+  /** "Próximo" no detalhe atravessa páginas: a lista vai junto */
+  override irNoDetalhe(indice: number): void {
+    super.irNoDetalhe(indice);
+    const posicao = this.itensFiltrados().findIndex((item) => item.id === this.detalheId());
+    if (posicao >= 0) this.primeiraLinha.set(posicao - (posicao % this.linhasPorPagina()));
+  }
+
+  protected abrirDetalheDoItem(item: ItemConfigResumo): void {
+    const linhas = this.agrupado() ? registrosNaTela<ItemConfigResumo>(this.linhas()) : [...this.itensFiltrados()];
+    this.abrirDetalhe({ linhas, indice: linhas.findIndex((linha) => linha.id === item.id) });
   }
 
   protected editItem(item: ItemConfigResumo): void {

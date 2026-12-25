@@ -33,7 +33,7 @@ class BarraStub {
 
 /** Só o sinal de celular e o dublê da barra: o JIT não liga input() do filho */
 const noCelular = (componente: Type<unknown>) => ({
-  providers: [{ provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } }],
+  providers: [{ provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false), larga: signal(false) } }],
   configureTestBed: (tb: TestBed) =>
     tb.overrideComponent(componente, {
       remove: { imports: [BarraAcoesComponent] },
@@ -577,5 +577,19 @@ describe('ItensConfigComponent — agrupar por tag', () => {
     await atualizar();
     expect(grupo.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(grupo);
+  });
+
+  it('agrupada, tocar no nome abre o detalhe do item tocado', async () => {
+    const lista = [{ ...resumo, tags: ['Arma'] }, { ...resumo, id: 8, nome: 'Escudo', tags: ['Arma', 'Ferro'] }];
+    const { comp, atualizar } = await abrir(vi.fn().mockReturnValue(of(lista)));
+    const abrirDetalhe = vi.spyOn(comp, 'abrirDetalhe').mockImplementation(() => undefined);
+    comp.agrupamento.ligar(true);
+    await atualizar();
+    const botoes = document.querySelectorAll<HTMLButtonElement>('button[aria-label="Detalhes de Escudo"]');
+    expect(botoes).toHaveLength(2);
+    botoes[1].click();
+    const [{ linhas, indice }] = abrirDetalhe.mock.calls[0] as [{ linhas: { id: number }[]; indice: number }];
+    expect(linhas.map((l) => l.id)).toEqual([7, 8]);
+    expect(indice).toBe(1);
   });
 });

@@ -1,0 +1,115 @@
+import { TestBed, ComponentFixture } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { of } from 'rxjs';
+import { vi } from 'vitest';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { TelaCelular } from '../barra-acoes/tela-celular.service';
+import { DetalheCadastroComponent } from '../detalhe-cadastro/detalhe-cadastro.component';
+import { registrarInputs, registrarOutputs, setInput } from '../distribuidor-pontos/signal-inputs.testing';
+import { DetalheConteudoComponent } from './detalhe-conteudo.component';
+import { DetalheGavetaComponent } from './detalhe-gaveta.component';
+import { FonteDetalheService } from './fonte-detalhe.service';
+
+registrarInputs(DetalheCadastroComponent, ['nome', 'imagem', 'descricao']);
+registrarInputs(DetalheConteudoComponent, ['detalhe', 'comLigacoes']);
+registrarOutputs(DetalheConteudoComponent, ['abrir']);
+
+const vantagem = (id: number, nome: string, requisito?: [number, string]) => ({
+  id, nome, categoriaNome: 'Sentidos', nivelMaximo: 1, formulaCusto: '2', efeitos: [],
+  preRequisitos: requisito
+    ? [{ id, tipo: 'VANTAGEM', requisitoId: requisito[0], requisitoNome: requisito[1], nivelMinimo: 1 }]
+    : [],
+});
+const itens = [vantagem(1, 'Visão', [2, 'Fúria']), vantagem(2, 'Fúria', [1, 'Visão']), vantagem(3, 'Calma')];
+
+describe('DetalheGavetaComponent', () => {
+  let fixture: ComponentFixture<DetalheGavetaComponent>;
+  const larga = signal(true);
+
+  function abrir(indice: number, podeEditar = true) {
+    fixture = TestBed.createComponent(DetalheGavetaComponent);
+    setInput(fixture.componentInstance, 'jogoId', 1);
+    setInput(fixture.componentInstance, 'linhas', itens);
+    setInput(fixture.componentInstance, 'itens', itens);
+    setInput(fixture.componentInstance, 'indice', indice);
+    setInput(fixture.componentInstance, 'podeEditar', podeEditar);
+    atualizar();
+  }
+  const atualizar = () => { TestBed.tick(); fixture.detectChanges(); };
+  const tela = () => fixture.nativeElement as HTMLElement;
+  const titulo = () => tela().querySelector('h2')?.textContent?.trim();
+  const botao = (nome: string) =>
+    [...tela().querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-label') === nome || b.textContent?.trim().startsWith(nome),
+    );
+  const tocar = (nome: string) => { botao(nome)!.click(); atualizar(); };
+
+  beforeEach(() => {
+    larga.set(true);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: TelaCelular, useValue: { celular: signal(false), larga } },
+        { provide: PartesJogoService, useValue: { modoCusto: () => 'TOTAL', ligada: () => true } },
+        { provide: FonteDetalheService, useValue: { regras: () => of({ vantagens: itens }) } },
+      ],
+    });
+  });
+
+  it('anterior e próximo param nas pontas', () => {
+    abrir(0);
+    expect(botao('Anterior')!.disabled).toBe(true);
+    expect(botao('Próximo')!.disabled).toBe(false);
+    const mudou = vi.fn();
+    fixture.componentInstance.indiceMudou.subscribe(mudou);
+    tocar('Próximo');
+    expect(mudou).toHaveBeenCalledWith(1);
+    setInput(fixture.componentInstance, 'indice', 2);
+    atualizar();
+    expect(botao('Próximo')!.disabled).toBe(true);
+    expect(tela().textContent).toContain('3 de 3');
+  });
+
+  it('ligação empilha, volta e não cresce quando repetida', () => {
+    abrir(0);
+    tocar('Vantagem: Fúria');
+    expect(titulo()).toBe('Fúria');
+    expect(botao('Próximo')).toBeUndefined();
+    expect(botao('Voltar para Visão')).toBeDefined();
+    tocar('Vantagem: Visão');
+    expect(titulo()).toBe('Visão');
+    expect(botao('Voltar para')).toBeUndefined();
+    tocar('Vantagem: Fúria');
+    tocar('Voltar para Visão');
+    expect(titulo()).toBe('Visão');
+  });
+
+  it('na gaveta, Editar fecha antes de emitir', () => {
+    vi.useFakeTimers();
+    larga.set(false);
+    abrir(2);
+    const ordem: string[] = [];
+    fixture.componentInstance.fechou.subscribe(() => ordem.push('fechou'));
+    fixture.componentInstance.editar.subscribe((v) => ordem.push(`editar ${v.nome}`));
+    const editar = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Editar')!;
+    editar.click();
+    expect(ordem).toEqual(['fechou']);
+    vi.runAllTimers();
+    expect(ordem).toEqual(['fechou', 'editar Calma']);
+    vi.useRealTimers();
+    fixture.destroy();
+  });
+
+  it('quem não pode editar não vê Editar', () => {
+    abrir(0, false);
+    expect(botao('Editar')).toBeUndefined();
+  });
+
+  it('registro apagado fecha', () => {
+    abrir(2);
+    const fechou = vi.fn();
+    fixture.componentInstance.fechou.subscribe(fechou);
+    setInput(fixture.componentInstance, 'itens', itens.slice(0, 2));
+    atualizar();
+    expect(fechou).toHaveBeenCalled();
+  });
+});

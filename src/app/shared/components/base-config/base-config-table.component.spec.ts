@@ -29,7 +29,7 @@ import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { EmptyStateComponent } from '../empty-state.component';
 import { registrarTags } from '@shared/tags/tags.testing';
-import { registrarInputs, registrarOutputs } from '../distribuidor-pontos/signal-inputs.testing';
+import { registrarInputs, registrarOutputs, setInput } from '../distribuidor-pontos/signal-inputs.testing';
 
 registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
 registrarOutputs(EmptyStateComponent, ['action']);
@@ -1034,5 +1034,94 @@ describe('BaseConfigTableComponent: agrupado', () => {
     setSignalInput(t.fixture.componentInstance, 'grupos', [cabecalho()]);
     await atualizar();
     expect(document.activeElement).toBe(botao);
+  });
+});
+
+describe('BaseConfigTableComponent: detalhe pelo nome', () => {
+  const itens = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, nome: `Item ${i + 1}` }));
+
+  function montar(comDetalhe: boolean) {
+    TestBed.configureTestingModule({
+      imports: [BaseConfigTableComponent],
+      providers: [
+        ConfigLoadState,
+        MessageService,
+        { provide: CurrentGameService, useValue: { hasCurrentGame: () => false } },
+      ],
+    });
+    const fixture = TestBed.createComponent(BaseConfigTableComponent);
+    setInput(fixture.componentInstance, 'titulo', 'Vantagens');
+    setInput(fixture.componentInstance, 'items', itens);
+    setInput(fixture.componentInstance, 'columns', [{ field: 'nome', header: 'Nome' }]);
+    setInput(fixture.componentInstance, 'comDetalhe', comDetalhe);
+    fixture.detectChanges();
+    const emitidos: { linhas: { id: number }[]; indice: number }[] = [];
+    fixture.componentInstance.onDetalhe.subscribe((e) => emitidos.push(e));
+    const botoes = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.abrir-detalhe')];
+    return { fixture, emitidos, botoes };
+  }
+
+  it('sem comDetalhe o nome não é botão', () => {
+    expect(montar(false).botoes()).toHaveLength(0);
+  });
+
+  it('tocar no nome emite a ordem mostrada e a posição, também na segunda página', () => {
+    const { fixture, emitidos, botoes } = montar(true);
+    botoes()[1].click();
+    expect(emitidos[0].indice).toBe(1);
+    expect(emitidos[0].linhas.map((l) => l.id)).toEqual(itens.map((i) => i.id));
+
+    setInput(fixture.componentInstance, 'items', itens.slice(2));
+    fixture.detectChanges();
+    botoes()[0].click();
+    expect(emitidos[1].linhas).toHaveLength(10);
+    expect(emitidos[1].indice).toBe(0);
+  });
+
+  it('a página acompanha a linha aberta no detalhe', () => {
+    const { fixture } = montar(true);
+    setInput(fixture.componentInstance, 'abertoId', 12);
+    fixture.detectChanges();
+    TestBed.tick();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('tr[aria-current="true"]')?.textContent).toContain('Item 12');
+  });
+
+  it('a linha aberta fica marcada e "Ações" não abre o detalhe', () => {
+    const { fixture, emitidos } = montar(true);
+    setInput(fixture.componentInstance, 'abertoId', 2);
+    fixture.detectChanges();
+    const tela = fixture.nativeElement as HTMLElement;
+    expect(tela.querySelector('tr[aria-current="true"]')?.textContent).toContain('Item 2');
+    tela.querySelector<HTMLButtonElement>('button[aria-label="Ações de Item 1"]')!.click();
+    expect(emitidos).toHaveLength(0);
+  });
+});
+
+describe('BaseConfigTableComponent: detalhe na lista agrupada', () => {
+  it('tocar no nome abre o registro tocado, na ordem da tela e sem repetir, e marca a linha', async () => {
+    const a = { id: 1, ordemExibicao: 1, nome: 'Alfa' };
+    const b = { id: 2, ordemExibicao: 2, nome: 'Beta' };
+    const t = await renderTabela({ items: [a, b] });
+    const emitidos: { linhas: { id: number }[]; indice: number }[] = [];
+    t.comp.onDetalhe.subscribe((e) => emitidos.push(e));
+    const grupo = (chave: string) => ({ grupoTag: chave, chave, chaveDaLinha: `grupo:${chave}`, quantidade: 1, aberto: true });
+    setSignalInput(t.comp, 'comDetalhe', true);
+    setSignalInput(t.comp, 'grupos', [
+      grupo('fogo'), { ...b, chaveDaLinha: 'fogo/2' },
+      grupo('gelo'), { ...a, chaveDaLinha: 'gelo/1' }, { ...b, chaveDaLinha: 'gelo/2' },
+    ]);
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+    const el = t.fixture.nativeElement as HTMLElement;
+
+    el.querySelectorAll<HTMLButtonElement>('.abrir-detalhe')[1].click();
+    expect(emitidos[0].linhas.map((l) => l.id)).toEqual([2, 1]);
+    expect(emitidos[0].indice).toBe(1);
+
+    setSignalInput(t.comp, 'abertoId', 2);
+    t.fixture.detectChanges();
+    expect(el.querySelectorAll('tr[aria-current="true"]')).toHaveLength(2);
   });
 });

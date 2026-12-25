@@ -30,6 +30,18 @@ export const ehGrupo = (linha: unknown): linha is CabecalhoDeGrupo =>
 export const trilhaDaLinha = (_: number, linha: any): unknown => linha?.chaveDaLinha ?? linha;
 
 /**
+ * O que a lista agrupada mostra, para o detalhe: sem cabeçalhos, sem o que está em grupo fechado e
+ * cada registro uma vez, onde aparece primeiro.
+ */
+export function registrosNaTela<T extends { id?: number }>(linhas: readonly (T | CabecalhoDeGrupo)[]): T[] {
+  const vistos = new Map<number | undefined, T>();
+  for (const linha of linhas) {
+    if (!ehGrupo(linha) && !vistos.has(linha.id)) vistos.set(linha.id, linha);
+  }
+  return [...vistos.values()];
+}
+
+/**
  * Um grupo por tag, em ordem alfabética sem caixa nem acento, e "Sem tag" por último.
  * Quem tem duas tags entra nos dois; dentro do grupo fica a ordem recebida.
  */

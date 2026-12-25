@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Agrupamento, agruparPorTag, ehGrupo, trilhaDaLinha } from './agrupar';
+import { Agrupamento, agruparPorTag, ehGrupo, registrosNaTela, trilhaDaLinha } from './agrupar';
 
 const porto = { nome: 'A', tags: ['porto', 'Águia'] };
 const cais = { nome: 'B', tags: ['Porto'] };
@@ -65,5 +65,16 @@ describe('agrupar por tag', () => {
     expect(new Set(antes).size).toBe(antes.length);
     a.alternar('porto');
     expect(antes).toEqual(expect.arrayContaining(chaves()));
+  });
+});
+
+describe('registros na tela, agrupada', () => {
+  it('deixa de fora os cabeçalhos e conta uma vez quem está em dois grupos, na ordem mostrada', () => {
+    const linhas = new Agrupamento('x', () => '1').linhas([
+      { id: 1, nome: 'A', tags: ['porto', 'Águia'] },
+      { id: 2, nome: 'B', tags: ['porto'] },
+      { id: 3, nome: 'C', tags: [] },
+    ]);
+    expect(registrosNaTela(linhas).map((r) => (r as { id: number }).id)).toEqual([1, 2, 3]);
   });
 });

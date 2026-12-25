@@ -22,6 +22,8 @@ import { DadoProspeccaoConfig } from '@core/models/config.models';
  * - Quando o nível excede a quantidade de dados na sequência, o último
  *   dado recebe a classe "dado-cap" (indica teto da progressão)
  */
+import { textoDoDado } from '@shared/components/detalhe/dado-up';
+
 @Component({
   selector: 'app-dado-up-preview',
   standalone: true,
@@ -131,14 +133,8 @@ export class DadoUpPreviewComponent {
     return this.reinicia() ? n % tamanho : Math.min(n, tamanho - 1);
   }
 
-  /** O que o personagem rola no nível simulado, pela mesma regra do servidor */
-  readonly texto = computed(() => {
-    const seq = this.sequencia();
-    if (!seq.length) return '';
-    const voltas = this.reinicia() ? Math.floor((this.nivelPreview() - 1) / seq.length) : 0;
-    const resto = `1D${seq[this.indice()].numeroFaces}`;
-    return voltas ? `${voltas}D${seq[seq.length - 1].numeroFaces} + ${resto}` : resto;
-  });
+  /** O que o personagem rola no nível simulado */
+  readonly texto = computed(() => textoDoDado(this.sequencia(), this.nivelPreview(), this.reinicia()));
 
   nivelPreview      = signal<number>(1);
   nivelPreviewModel = 1;
