@@ -2044,7 +2044,8 @@ export class FichaWizardComponent implements OnInit {
   /** Kit novo do servidor: avisa o que saiu e mantém a pessoa no mesmo passo */
   private receberKit(kit: KitInicial): void {
     const atual = this.chave();
-    const antes = this.temKit();
+    // O kit do servidor, sem a previsão: é por ele que o "mais alto alcançado" foi contado
+    const antes = this.status() === 'RASCUNHO' && !!this.kit()?.temKit;
     const saiu = textoDoQueSaiu(this.kit(), kit);
     this.kit.set(kit);
     this.previsto.set(null);

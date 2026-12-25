@@ -445,6 +445,11 @@ export class StepIdentificacaoComponent {
       const dados = this.dadosIniciais();
       if (!dados) return;
       untracked(() => {
+        // Raça ou classe vindas de fora (troca desfeita): o aviso da troca não vale mais
+        if (dados.racaId !== this.racaIdLocal() || dados.classeId !== this.classeIdLocal()) {
+          this.avisoTroca.set(null);
+          this.classeRecusada.set(null);
+        }
         this.nomeLocal.set(dados.nome);
         this.generoIdLocal.set(dados.generoId);
         this.racaIdLocal.set(dados.racaId);

@@ -1814,6 +1814,18 @@ describe('defeitos do caminho do jogador (FE-111)', () => {
     expect(c.textoDaSaida()).toBe('');
   });
 
+  it('rascunho já avançado que ganha o passo Equipamentos continua com a Revisão liberada', () => {
+    const { c } = montar({ id: '7', query: { passo: '1' } });
+    expect(c.passos().at(-1)!.liberado).toBe(true);
+    // a previsão da troca já contou o passo antes de o kit do servidor chegar
+    c['previsto'].set(true);
+
+    c['receberKit'](comAnel());
+
+    expect(c.passos()).toHaveLength(6);
+    expect(c.passos().at(-1)!.liberado).toBe(true);
+  });
+
   it('com raça e classe escolhidas o total já conta Equipamentos no passo 1', () => {
     const { c } = montar();
     expect(c.totalConhecido()).toBe(false);
