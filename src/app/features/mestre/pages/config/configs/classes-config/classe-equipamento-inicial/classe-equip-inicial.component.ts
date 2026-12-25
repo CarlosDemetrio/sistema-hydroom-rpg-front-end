@@ -29,7 +29,7 @@ import { TooltipModule } from 'primeng/tooltip';
 
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
-import { ClasseEquipamentoInicial, CreateClasseEquipamentoInicialDto } from '@core/models/classe-equipamento-inicial.model';
+import { ClasseEquipamentoInicial, CreateClasseEquipamentoInicialDto, DonoDoKit } from '@core/models/classe-equipamento-inicial.model';
 import { ItemConfigResumo } from '@core/models/item-config.model';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
@@ -41,10 +41,10 @@ interface ItemOption {
 }
 
 /**
- * ClasseEquipInicialComponent — Aba de Equipamentos Iniciais na tela de ClassePersonagem.
+ * ClasseEquipInicialComponent — Equipamentos iniciais nas telas de Classe e de Raça.
  *
- * Componente dumb que recebe o classeId via input() e gerencia os equipamentos
- * iniciais da classe: itens obrigatórios e grupos de escolha.
+ * Recebe o dono do kit e o id dele via input() e gerencia os equipamentos
+ * iniciais: itens obrigatórios e grupos de escolha.
  */
 @Component({
   selector: 'app-classe-equip-inicial',
@@ -114,13 +114,13 @@ interface ItemOption {
           <div class="flex flex-column gap-2">
             @for (equip of obrigatorios(); track equip.id) {
               <div class="flex justify-content-between align-items-center gap-2 p-3 surface-100 border-round">
-                <div class="flex flex-wrap align-items-center gap-2">
+                <div class="flex flex-wrap align-items-center gap-2 min-w-0">
                   <div
                     class="border-round flex-shrink-0"
                     [style.background-color]="equip.itemRaridadeCor"
                     style="width: 0.8rem; height: 0.8rem; border: 1px solid var(--surface-border)"
                   ></div>
-                  <span class="font-semibold">{{ equip.itemConfigNome }}</span>
+                  <span class="font-semibold min-w-0" style="overflow-wrap: anywhere">{{ equip.itemConfigNome }}</span>
                   <span class="text-sm text-color-secondary">× {{ equip.quantidade }}</span>
                   <p-tag [value]="equip.itemRaridade" severity="secondary" />
                 </div>
@@ -139,7 +139,7 @@ interface ItemOption {
         } @else {
           <div class="text-center p-3 text-color-secondary text-sm surface-50 border-round">
             <i class="pi pi-box mb-1 block"></i>
-            Nenhum item obrigatório. Todo personagem desta classe começaria com o que for colocado aqui.
+            Nenhum item obrigatório. Todo personagem {{ dono() === 'raca' ? 'desta raça' : 'desta classe' }} começaria com o que for colocado aqui.
           </div>
         }
       </div>
@@ -202,13 +202,13 @@ interface ItemOption {
             <div class="flex flex-column gap-2">
               @for (equip of grupo.itens; track equip.id) {
                 <div class="flex justify-content-between align-items-center p-2 surface-200 border-round">
-                  <div class="flex align-items-center gap-2">
+                  <div class="flex align-items-center gap-2 min-w-0">
                     <div
                       class="border-round flex-shrink-0"
                       [style.background-color]="equip.itemRaridadeCor"
                       style="width: 0.8rem; height: 0.8rem; border: 1px solid var(--surface-border)"
                     ></div>
-                    <span class="font-semibold text-sm">{{ equip.itemConfigNome }}</span>
+                    <span class="font-semibold text-sm min-w-0" style="overflow-wrap: anywhere">{{ equip.itemConfigNome }}</span>
                     <span class="text-xs text-color-secondary">× {{ equip.quantidade }}</span>
                   </div>
                   <p-button
@@ -254,7 +254,7 @@ interface ItemOption {
         } @else if (itensCatalogo().length === 0) {
           <p-message severity="warn">
             <span>
-              Este jogo ainda não tem itens para entregar à classe.
+              Este jogo ainda não tem itens para entregar {{ dono() === 'raca' ? 'à raça' : 'à classe' }}.
               <a routerLink="/mestre/config/itens" class="font-semibold">Cadastrar itens</a>
             </span>
           </p-message>
@@ -273,16 +273,17 @@ interface ItemOption {
             [filter]="true"
             filterBy="label"
             appendTo="body"
+            [panelStyle]="{ maxWidth: 'calc(100vw - 1rem)' }"
             emptyMessage="Nenhum item cadastrado"
           >
             <ng-template #item let-opt>
-              <div class="flex align-items-center gap-2">
+              <div class="flex align-items-center gap-2 w-full white-space-normal">
                 <div
                   class="border-round flex-shrink-0"
                   [style.background-color]="opt.cor"
                   style="width: 0.8rem; height: 0.8rem; border: 1px solid var(--surface-border)"
                 ></div>
-                <span>{{ opt.label }}</span>
+                <span class="min-w-0" style="overflow-wrap: anywhere">{{ opt.label }}</span>
                 <span class="text-xs text-color-secondary ml-auto">{{ opt.raridade }}</span>
               </div>
             </ng-template>
@@ -366,11 +367,12 @@ interface ItemOption {
   `,
 })
 export class ClasseEquipInicialComponent {
-  readonly classeId = input.required<number>();
-  /** Jogo da classe: é dele o catálogo de itens */
+  readonly dono = input<DonoDoKit>('classe');
+  readonly donoId = input.required<number>();
+  /** Jogo do dono: é dele o catálogo de itens */
   readonly jogoId = input<number | null>(null);
 
-  /** Quantos itens iniciais a classe tem, a cada mudança */
+  /** Quantos itens iniciais o dono tem, a cada mudança */
   readonly totalMudou = output<number>();
 
   private readonly configApi = inject(ConfigApiService);
@@ -439,7 +441,7 @@ export class ClasseEquipInicialComponent {
 
   constructor() {
     effect(() => {
-      const id = this.classeId();
+      const id = this.donoId();
       if (id) {
         untracked(() => this.loadEquipamentos(id));
       }
@@ -453,7 +455,7 @@ export class ClasseEquipInicialComponent {
   }
 
   protected recarregarEquipamentos(): void {
-    this.loadEquipamentos(this.classeId());
+    this.loadEquipamentos(this.donoId());
   }
 
   protected recarregarCatalogo(): void {
@@ -461,10 +463,10 @@ export class ClasseEquipInicialComponent {
     if (jogoId) this.loadCatalogo(jogoId);
   }
 
-  private loadEquipamentos(classeId: number): void {
+  private loadEquipamentos(donoId: number): void {
     this.loading.set(true);
     this.erro.set(false);
-    this.configApi.listClasseEquipamentosIniciais(classeId)
+    this.configApi.listEquipamentosIniciais(this.dono(), donoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (data) => {
@@ -517,9 +519,9 @@ export class ClasseEquipInicialComponent {
   }
 
   protected adicionarEquipamento(): void {
-    const classeId = this.classeId();
+    const donoId = this.donoId();
     const itemId = this.novoItemId();
-    if (!classeId || !itemId) return;
+    if (!donoId || !itemId) return;
 
     const dto: CreateClasseEquipamentoInicialDto = {
       itemConfigId: itemId,
@@ -528,7 +530,7 @@ export class ClasseEquipInicialComponent {
       quantidade: this.novaQuantidade(),
     };
 
-    this.configApi.addClasseEquipamentoInicial(classeId, dto)
+    this.configApi.addEquipamentoInicial(this.dono(), donoId, dto)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (novo) => {
@@ -541,7 +543,8 @@ export class ClasseEquipInicialComponent {
   }
 
   protected confirmRemove(equip: ClasseEquipamentoInicial): void {
-    const classeId = this.classeId();
+    const donoId = this.donoId();
+    const dono = this.dono();
     this.confirmationService.confirm({
       message: `Remover "${equip.itemConfigNome}" dos equipamentos iniciais?`,
       header: 'Confirmar Remoção',
@@ -551,7 +554,7 @@ export class ClasseEquipInicialComponent {
       acceptButtonProps: { severity: 'danger' },
       rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: () => {
-        this.configApi.removeClasseEquipamentoInicial(classeId, equip.id)
+        this.configApi.removeEquipamentoInicial(dono, donoId, equip.id)
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
             next: () => {
@@ -565,7 +568,8 @@ export class ClasseEquipInicialComponent {
   }
 
   protected confirmRemoveGrupo(numeroGrupo: number): void {
-    const classeId = this.classeId();
+    const donoId = this.donoId();
+    const dono = this.dono();
     const grupo = this.grupos().find((g) => g.numero === numeroGrupo);
     if (!grupo) return;
 
@@ -581,7 +585,7 @@ export class ClasseEquipInicialComponent {
         // Uma recusa não pode esconder as remoções que deram certo: recarrega sempre
         forkJoin(
           grupo.itens.map((e) =>
-            this.configApi.removeClasseEquipamentoInicial(classeId, e.id).pipe(
+            this.configApi.removeEquipamentoInicial(dono, donoId, e.id).pipe(
               map(() => true),
               catchError(() => of(false)),
             ),
@@ -592,7 +596,7 @@ export class ClasseEquipInicialComponent {
             if (resultados.every(Boolean)) {
               this.toastService.success(`Grupo ${numeroGrupo} removido`, 'Sucesso');
             }
-            this.loadEquipamentos(classeId);
+            this.loadEquipamentos(donoId);
           });
       },
     });

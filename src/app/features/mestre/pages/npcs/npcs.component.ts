@@ -162,7 +162,10 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   <p-tag value="Rascunho" severity="warn" />
                 }
               </div>
-              <span class="text-sm text-color-secondary">{{ resumoNpc(npc) }}</span>
+              @if (npc.titulo) {
+              <span class="text-sm" style="overflow-wrap: anywhere">{{ npc.titulo }}</span>
+            }
+            <span class="text-sm text-color-secondary">{{ resumoNpc(npc) }}</span>
               <div class="flex flex-wrap gap-2">
                 <p-button label="Ver ficha" icon="pi pi-eye" [outlined]="true" (onClick)="verFicha(npc.id)" />
                 @if (npc.status === 'RASCUNHO') {
@@ -202,7 +205,12 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
               <td class="font-semibold">
                 <div class="flex align-items-center gap-2">
                   <app-emblema [nome]="npc.nome" [foto]="foto(npc)" />
-                  <span>{{ npc.nome }}</span>
+                  <span class="flex flex-column" style="overflow-wrap: anywhere">
+                    <span>{{ npc.nome }}</span>
+                    @if (npc.titulo) {
+                      <span class="text-sm font-normal text-color-secondary">{{ npc.titulo }}</span>
+                    }
+                  </span>
                 </div>
               </td>
               <td>{{ resumoNpc(npc) }}</td>

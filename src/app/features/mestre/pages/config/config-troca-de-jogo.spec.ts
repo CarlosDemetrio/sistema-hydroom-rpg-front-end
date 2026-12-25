@@ -51,7 +51,7 @@ describe.each(TELAS)('trocar de jogo em %s', (_nome, tela, lista, apoio) => {
     const api: Record<string, ReturnType<typeof vazia>> = Object.fromEntries([
       'listClasses', 'listRacas', 'listBonus', 'listAptidoes', 'listVantagens', 'listAtributos',
       'listClassePontosConfig', 'listClasseVantagensPreDefinidas', 'listRacaPontosConfig',
-      'listRacaVantagensPreDefinidas', 'listClasseEquipamentosIniciais',
+      'listRacaVantagensPreDefinidas', 'listEquipamentosIniciais',
     ].map(nome => [nome, vazia()]));
     api[lista].mockImplementation(id => of([linha(id)]));
 

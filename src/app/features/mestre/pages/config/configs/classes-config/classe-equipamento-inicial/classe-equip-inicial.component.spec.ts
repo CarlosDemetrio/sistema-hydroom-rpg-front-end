@@ -81,9 +81,9 @@ const pageItens: PageResponse<ItemConfigResumo> = {
 
 function criarConfigApiMock(equipamentos: ClasseEquipamentoInicial[] = [equipObrigatorioMock, equipGrupo1Mock]) {
   return {
-    listClasseEquipamentosIniciais: vi.fn().mockReturnValue(of(equipamentos)),
-    addClasseEquipamentoInicial:    vi.fn().mockReturnValue(of(equipObrigatorioMock)),
-    removeClasseEquipamentoInicial: vi.fn().mockReturnValue(of(void 0)),
+    listEquipamentosIniciais: vi.fn().mockReturnValue(of(equipamentos)),
+    addEquipamentoInicial:    vi.fn().mockReturnValue(of(equipObrigatorioMock)),
+    removeEquipamentoInicial: vi.fn().mockReturnValue(of(void 0)),
     listItens:                      vi.fn().mockReturnValue(of(pageItens)),
   };
 }
@@ -122,6 +122,7 @@ const TEMPLATE_STUB = `
 async function renderEquipInicial(
   equipamentos: ClasseEquipamentoInicial[] = [equipObrigatorioMock, equipGrupo1Mock],
   classeId = 10,
+  dono: 'classe' | 'raca' = 'classe',
 ) {
   const configApiMock  = criarConfigApiMock(equipamentos);
   const toastMock      = criarToastServiceMock();
@@ -138,7 +139,8 @@ async function renderEquipInicial(
     detectChangesOnRender: false,
   });
 
-  setSignalInput(result.fixture.componentInstance, 'classeId', classeId);
+  setSignalInput(result.fixture.componentInstance, 'dono', dono);
+  setSignalInput(result.fixture.componentInstance, 'donoId', classeId);
   result.fixture.detectChanges();
   await result.fixture.whenStable();
 
@@ -161,10 +163,10 @@ describe('ClasseEquipInicialComponent', () => {
   // ----------------------------------------------------------
 
   describe('carregamento', () => {
-    it('deve chamar listClasseEquipamentosIniciais com o classeId correto', async () => {
+    it('deve chamar listEquipamentosIniciais com o classeId correto', async () => {
       const { configApiMock } = await renderEquipInicial();
 
-      expect(configApiMock.listClasseEquipamentosIniciais).toHaveBeenCalledWith(10);
+      expect(configApiMock.listEquipamentosIniciais).toHaveBeenCalledWith('classe', 10);
     });
 
     it('deve exibir o item obrigatório carregado', async () => {
@@ -320,7 +322,7 @@ describe('ClasseEquipInicialComponent', () => {
   // ----------------------------------------------------------
 
   describe('adicionarEquipamento', () => {
-    it('deve chamar addClasseEquipamentoInicial com dados corretos', async () => {
+    it('deve chamar addEquipamentoInicial com dados corretos', async () => {
       const { fixture, configApiMock } = await renderEquipInicial();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
@@ -330,7 +332,8 @@ describe('ClasseEquipInicialComponent', () => {
       comp.novoObrigatorio.set(true);
       comp.adicionarEquipamento();
 
-      expect(configApiMock.addClasseEquipamentoInicial).toHaveBeenCalledWith(
+      expect(configApiMock.addEquipamentoInicial).toHaveBeenCalledWith(
+        'classe',
         10,
         expect.objectContaining({
           itemConfigId: 1,
@@ -352,7 +355,8 @@ describe('ClasseEquipInicialComponent', () => {
       comp.novoGrupoEscolha.set(3);
       comp.adicionarEquipamento();
 
-      expect(configApiMock.addClasseEquipamentoInicial).toHaveBeenCalledWith(
+      expect(configApiMock.addEquipamentoInicial).toHaveBeenCalledWith(
+        'classe',
         10,
         expect.objectContaining({
           obrigatorio: false,
@@ -367,7 +371,7 @@ describe('ClasseEquipInicialComponent', () => {
   // ----------------------------------------------------------
 
   describe('confirmRemove', () => {
-    it('deve chamar removeClasseEquipamentoInicial ao confirmar remoção', async () => {
+    it('deve chamar removeEquipamentoInicial ao confirmar remoção', async () => {
       const { fixture, configApiMock, confirmationService } = await renderEquipInicial();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
@@ -379,7 +383,7 @@ describe('ClasseEquipInicialComponent', () => {
 
       comp.confirmRemove(equipObrigatorioMock);
 
-      expect(configApiMock.removeClasseEquipamentoInicial).toHaveBeenCalledWith(10, 1);
+      expect(configApiMock.removeEquipamentoInicial).toHaveBeenCalledWith('classe', 10, 1);
     });
   });
 
@@ -446,14 +450,14 @@ describe('ClasseEquipInicialComponent', () => {
         accept?.();
         return confirmationService;
       });
-      configApiMock.removeClasseEquipamentoInicial.mockImplementation((_classe: number, id: number) =>
+      configApiMock.removeEquipamentoInicial.mockImplementation((_dono: string, _donoId: number, id: number) =>
         id === 2 ? throwError(() => ({ status: 409 })) : of(void 0),
       );
-      configApiMock.listClasseEquipamentosIniciais.mockReturnValue(of([equipGrupo1Mock]));
+      configApiMock.listEquipamentosIniciais.mockReturnValue(of([equipGrupo1Mock]));
 
       comp.confirmRemoveGrupo(1);
 
-      expect(configApiMock.removeClasseEquipamentoInicial).toHaveBeenCalledTimes(2);
+      expect(configApiMock.removeEquipamentoInicial).toHaveBeenCalledTimes(2);
       expect(comp.equipamentos()).toEqual([equipGrupo1Mock]);
       expect(toastMock.success).not.toHaveBeenCalled();
     });
@@ -462,7 +466,7 @@ describe('ClasseEquipInicialComponent', () => {
       const { fixture, configApiMock } = await renderEquipInicial([]);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
-      configApiMock.listClasseEquipamentosIniciais.mockReturnValueOnce(
+      configApiMock.listEquipamentosIniciais.mockReturnValueOnce(
         throwError(() => ({ status: 500 })),
       );
 
@@ -471,6 +475,33 @@ describe('ClasseEquipInicialComponent', () => {
 
       comp.recarregarEquipamentos();
       expect(comp.erro()).toBe(false);
+    });
+  });
+
+  describe('kit da raça', () => {
+    it('lista, adiciona fixo e em grupo, e remove pela raça', async () => {
+      const { fixture, configApiMock, confirmationService } = await renderEquipInicial([equipObrigatorioMock], 7, 'raca');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+      expect(configApiMock.listEquipamentosIniciais).toHaveBeenCalledWith('raca', 7);
+
+      comp.openAddDialog(true);
+      comp.novoItemId.set(1);
+      comp.adicionarEquipamento();
+      expect(configApiMock.addEquipamentoInicial).toHaveBeenLastCalledWith('raca', 7,
+        { itemConfigId: 1, obrigatorio: true, grupoEscolha: null, quantidade: 1 });
+
+      comp.openAddDialog(false, 2);
+      comp.novoItemId.set(1);
+      comp.adicionarEquipamento();
+      expect(configApiMock.addEquipamentoInicial).toHaveBeenLastCalledWith('raca', 7,
+        { itemConfigId: 1, obrigatorio: false, grupoEscolha: 2, quantidade: 1 });
+
+      const confirmar = vi.spyOn(confirmationService, 'confirm').mockImplementation(() => confirmationService);
+      comp.confirmRemove(equipObrigatorioMock);
+      expect(configApiMock.removeEquipamentoInicial).not.toHaveBeenCalled();
+      confirmar.mock.calls[0][0].accept!();
+      expect(configApiMock.removeEquipamentoInicial).toHaveBeenCalledWith('raca', 7, 1);
     });
   });
 });

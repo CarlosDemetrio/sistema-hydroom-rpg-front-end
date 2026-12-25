@@ -39,6 +39,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { Acao, Efeito, FilaFicha, FilaSessaoService, Recusa, pedido } from './fila-sessao.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { ItensSemCatalogo } from './itens-sem-catalogo.service';
 
 const CICLO_MS = 30_000;
 
@@ -181,7 +182,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
               </section>
             }
 
-            @if (e.itens?.length) {
+            @if (itens().length) {
               <section class="cartao" aria-labelledby="sessao-consumiveis">
                 <h3 id="sessao-consumiveis" class="titulo">Consumíveis</h3>
                 <ul class="lista">
@@ -202,10 +203,10 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                     </li>
                   }
                 </ul>
-                @if (verTodos() || consumiveis().length < e.itens!.length) {
+                @if (verTodos() || consumiveis().length < itens().length) {
                   <button pButton type="button" class="alvo align-self-start" severity="secondary" [text]="true"
                     [attr.aria-expanded]="verTodos()" (click)="verTodos.set(!verTodos())">
-                    {{ verTodos() ? 'Ver menos' : 'Ver todos (' + e.itens!.length + ')' }}
+                    {{ verTodos() ? 'Ver menos' : 'Ver todos (' + itens().length + ')' }}
                   </button>
                 }
               </section>
@@ -413,8 +414,11 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 
     <ng-template #cabecalho let-recurso="recurso" let-titulo="titulo" let-atual="atual" let-total="total" let-outro="outro">
       <div class="flex align-items-center justify-content-between gap-2">
-        <div class="flex align-items-center gap-1">
+        <div class="flex align-items-center gap-1 nome-recurso">
           <h3 class="titulo" [id]="'sessao-' + recurso">{{ titulo }}</h3>
+          @if (atualizando()) {
+            <small class="atualizando">Atualizando…</small>
+          }
           @if (recurso === 'vida') {
             <app-ajuda chave="sessao.vida" [valores]="valoresAjuda()" />
           } @else {
@@ -479,6 +483,17 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     }
 
     .titulo { margin: 0; font-size: 1.125rem; font-weight: 600; }
+    /* Fora do fluxo: nada muda de lugar quando o sinal some */
+    .nome-recurso { position: relative; }
+    .atualizando {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      white-space: nowrap;
+      font-size: 0.75rem;
+      line-height: 1;
+      color: var(--app-text-secondary);
+    }
     .grande { font-size: 2rem; line-height: 1.2; margin-left: auto; white-space: nowrap; }
 
     .alvo { min-height: 44px; min-width: 44px; justify-content: center; touch-action: manipulation; }
@@ -592,6 +607,14 @@ export class FichaSessaoTabComponent {
   protected readonly naoSalvas = computed(() => (this.fila()?.naoSalvas() ?? []).map(descreverAcao).join(', '));
   protected readonly recusas = computed(() => (this.fila()?.recusas() ?? []).map((r: Recusa) =>
     r.parcial ? r.motivo : `Não entrou: ${descreverAcao(r.acao)}. ${r.motivo}`));
+  /** Desde quando se espera a leitura: abertura da aba ou volta ao app */
+  private readonly desde = signal(Date.now());
+  /** Os números são os últimos vistos e o servidor ainda não respondeu. Sem rede ou com envio recusado pelo servidor, vale o outro aviso. */
+  protected readonly atualizando = computed(() => {
+    const fila = this.fila();
+    return !!fila?.estado() && !['sem-conexao', 'falhou'].includes(fila.situacao()) && !fila.leituraFalhou()
+      && (fila.lidoEm() ?? 0) < this.desde();
+  });
   /** O servidor manda nulo com a essência desligada */
   protected readonly temEssencia = computed(() => this.estado()?.essenciaTotal != null);
   protected readonly usaMembros = computed(() => this.fila()?.regras().usaDanoPorMembro ?? true);
@@ -607,9 +630,19 @@ export class FichaSessaoTabComponent {
       : '');
 
   protected readonly verTodos = signal(false);
+  /**
+   * Item sem catálogo não é consumível daqui; o que ainda não foi conferido espera.
+   * Sem nenhuma classificação da ficha, mostra todos.
+   */
+  private readonly semCatalogo = inject(ItensSemCatalogo);
+  protected readonly itens = computed(() => {
+    const conhecidos = this.semCatalogo.da(this.fichaId());
+    const itens = this.estado()?.itens ?? [];
+    return Object.keys(conhecidos).length ? itens.filter((i) => conhecidos[i.id] === false) : itens;
+  });
   /** Fechado, os quatro primeiros que ainda têm */
   protected readonly consumiveis = computed(() => {
-    const itens = this.estado()?.itens ?? [];
+    const itens = this.itens();
     return this.verTodos() ? itens : itens.filter((i) => i.quantidade > 0).slice(0, 4);
   });
 
@@ -703,22 +736,35 @@ export class FichaSessaoTabComponent {
       untracked(() => this.abrir(id));
     });
 
+    // Cada leitura do estado com item novo confere a mochila; falhando, a próxima tenta de novo
+    effect(() => {
+      const ids = this.estado()?.itens?.map((i) => i.id) ?? [];
+      untracked(() => this.semCatalogo.conferir(this.fichaId(), ids));
+    });
+
     // Lê ao abrir, a cada 30 s com a tela visível e ao voltar para o app
     effect((aoSair) => {
       if (!this.fila() || !this.ativa()) return;
-      untracked(() => this.ciclo());
+      const reabrir = () => {
+        this.desde.set(Date.now());
+        this.ciclo();
+      };
+      untracked(reabrir);
       const lerSeVisivel = () => {
         if (document.visibilityState !== 'hidden') this.ciclo();
+      };
+      const aoVoltar = () => {
+        if (document.visibilityState !== 'hidden') reabrir();
       };
       // Com o canal ligado quem manda ler é o evento; o relógio é a reserva
       const relogio = setInterval(() => {
         if (!this.tempo.conectado()) lerSeVisivel();
       }, CICLO_MS);
-      document.addEventListener('visibilitychange', lerSeVisivel);
+      document.addEventListener('visibilitychange', aoVoltar);
       window.addEventListener('online', lerSeVisivel);
       aoSair(() => {
         clearInterval(relogio);
-        document.removeEventListener('visibilitychange', lerSeVisivel);
+        document.removeEventListener('visibilitychange', aoVoltar);
         window.removeEventListener('online', lerSeVisivel);
       });
     });

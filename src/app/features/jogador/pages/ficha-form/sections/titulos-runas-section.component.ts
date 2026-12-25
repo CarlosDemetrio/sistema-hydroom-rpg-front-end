@@ -5,6 +5,7 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { Textarea } from 'primeng/textarea';
 import { SelectModule } from 'primeng/select';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * Titulos/Runas Section Component (DUMB)
@@ -23,6 +24,7 @@ import { SelectModule } from 'primeng/select';
   selector: 'app-titulos-runas-section',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     ReactiveFormsModule,
     CardModule,
     ButtonModule,

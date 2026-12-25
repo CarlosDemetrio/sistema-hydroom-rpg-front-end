@@ -43,6 +43,8 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
 import { FichasStore } from '@core/stores/fichas.store';
+import { TextoPreservadoService } from '@core/services/texto-preservado.service';
+import { TextoNaoSalvoComponent } from '@shared/components/texto-nao-salvo/texto-nao-salvo.component';
 import { AcessoNegadoService } from '@core/services/acesso-negado.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -107,6 +109,7 @@ const SECOES_DO_DIARIO = [
     SkeletonModule,
     TabsModule,
     AjudaComponent,
+    TextoNaoSalvoComponent,
     BarraAcoesComponent,
     EmptyStateComponent,
     // Sub-components
@@ -142,12 +145,7 @@ const SECOES_DO_DIARIO = [
             [description]="textoDeQuemSaiu()"
             actionLabel="Meus jogos" (action)="irParaMeusJogos()" />
           @if (textoPerdido(); as texto) {
-            <section class="flex flex-column gap-2 mx-auto" style="max-width: 38rem" aria-labelledby="texto-perdido">
-              <h2 id="texto-perdido" class="text-xl font-semibold m-0">Este texto não foi salvo</h2>
-              <p class="m-0" style="white-space: pre-wrap; overflow-wrap: anywhere">{{ texto }}</p>
-              <p-button label="Copiar" icon="pi pi-copy" severity="secondary" [outlined]="true"
-                [style]="{ minHeight: '44px' }" [fluid]="true" (onClick)="copiarTextoPerdido()" />
-            </section>
+            <app-texto-nao-salvo [texto]="texto" />
           }
         } @else if (falha === 'sem-acesso') {
           <app-empty-state icon="pi pi-lock" message="Ficha indisponível"
@@ -207,7 +205,8 @@ const SECOES_DO_DIARIO = [
           }
 
           @if (somenteResumo()) {
-            <app-ficha-resumo-tab [resumo]="resumo()!" [ficha]="ficha()" [isMestre]="false" />
+            <app-ficha-resumo-tab [resumo]="resumo()!" [ficha]="ficha()" [isMestre]="false" [recarregar]="estadoMudou()"
+              (tituloMudou)="aoMudarTitulo($event)" />
           } @else {
             <p-tabs class="abas" [class.abas--embaixo]="abasEmbaixo()" [lazy]="true"
               [value]="abaAtiva()" (valueChange)="onTabChange($event)">
@@ -269,6 +268,7 @@ const SECOES_DO_DIARIO = [
                         (abrirDialogXp)="dialogXpVisivel.set(true)"
                         [recarregar]="estadoMudou()"
                         (ajustesAlterados)="aoMudarNumeros()"
+                        (tituloMudou)="aoMudarTitulo($event)"
                       />
                       @if (loadingAtributos()) {
                         <div class="p-3"><p-skeleton height="10rem" /></div>
@@ -660,6 +660,7 @@ export class FichaDetailComponent implements OnInit {
   protected loadingAptidoes = signal(false);
   protected erro = signal<'sem-acesso' | 'falha' | 'saiu' | null>(null);
   protected aguardandoMestre = signal(false);
+  private textoPreservado = inject(TextoPreservadoService);
   /** O que estava no editor do Diário quando o acesso caiu */
   protected textoPerdido = signal<string | null>(null);
   /** A fila da ficha de quem saiu: o que ficou sem salvar não some junto com a tela */
@@ -898,8 +899,20 @@ export class FichaDetailComponent implements OnInit {
     });
   }
 
+  /** O texto de quem perdeu o acesso só existe nesta tela: o layout não a recria */
+  seguraTela(): boolean {
+    return this.textoPerdido() !== null;
+  }
+
   /** Guarda da rota: o voltar do aparelho não pode levar a anotação em andamento */
   podeSair(): boolean | Promise<boolean> {
+    // Conta bloqueada ou sessão vencida: perguntar "Descartar?" seguraria a ficha na tela
+    // sem ninguém logado. Sai já, e o texto vai para a tela de entrada.
+    if (!this.authService.currentUser() && !this.authService.saiu?.()) {
+      const texto = this.diario()?.textoNaoSalvo() ?? this.textoPerdido();
+      if (texto) this.textoPreservado.texto.set(texto);
+      return true;
+    }
     return this.diario()?.podeSair() ?? true;
   }
 
@@ -908,6 +921,7 @@ export class FichaDetailComponent implements OnInit {
     this.resumo.set(null);
     this.atributos.set([]);
     this.aptidoes.set([]);
+    this.aparencia.set(null);
     this.visitadas.set(new Set());
     this.geracao.update((g) => g + 1);
     this.levelUpDialogVisivel.set(false);
@@ -996,14 +1010,6 @@ export class FichaDetailComponent implements OnInit {
       },
       error: () => {},
     });
-  }
-
-  protected copiarTextoPerdido(): void {
-    const falhou = () => this.toastService.error('Não foi possível copiar. Selecione o texto e copie.');
-    // Sem HTTPS o navegador não oferece a área de transferência
-    if (!navigator.clipboard) return falhou();
-    navigator.clipboard.writeText(this.textoPerdido() ?? '')
-      .then(() => this.toastService.success('Texto copiado.'), falhou);
   }
 
   protected irParaMeusJogos(): void {
@@ -1135,6 +1141,11 @@ export class FichaDetailComponent implements OnInit {
     if (!id) return;
     this.relerResumo();
     this.carregarListas(id, true);
+  }
+
+  /** O topo muda na hora, sem reler a ficha */
+  protected aoMudarTitulo(titulo: string | null): void {
+    this.ficha.update((f) => (f && (f.titulo ?? null) !== titulo ? { ...f, titulo } : f));
   }
 
   protected aoMudarEstado(): void {

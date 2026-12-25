@@ -16,11 +16,12 @@ import { FaixaComponent } from '../../../../../../shared/components/tema/faixa.c
 import { EmblemaComponent } from '../../../../../../shared/components/tema/emblema.component';
 
 import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 @Component({
   selector: 'app-ficha-header',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VoltarDaTelaDirective, FaixaComponent, EmblemaComponent, ButtonModule, MenuModule, TagModule],
+  imports: [VOLTAR_FECHA, VoltarDaTelaDirective, FaixaComponent, EmblemaComponent, ButtonModule, MenuModule, TagModule],
   template: `
     <app-faixa [class.level-up-animating]="animandoLevelUp()">
       <p-button antes appVoltarDaTela icon="pi pi-arrow-left" severity="secondary" [text]="true" [rounded]="true"
@@ -29,7 +30,7 @@ import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tel
         <app-emblema emblema chave="raca" [nome]="ficha().nome" />
       }
       <div titulo>
-        <h1>{{ ficha().nome }}</h1>
+        <h1>{{ ficha().nome }}@if (ficha().titulo; as titulo) {<span class="titulo-ficha">, {{ titulo }}</span>}</h1>
         @if (!tela.celular()) {
           <p class="resumo">{{ origem() }}</p>
         }
@@ -85,6 +86,11 @@ import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tel
     :host ::ng-deep .toque {
       min-width: 44px;
       min-height: 44px;
+    }
+
+    .titulo-ficha {
+      font-size: .65em;
+      font-weight: 400;
     }
 
     .nivel strong,

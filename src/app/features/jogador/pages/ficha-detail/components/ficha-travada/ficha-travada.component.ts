@@ -20,13 +20,14 @@ import { FaixaComponent } from '@shared/components/tema/faixa.component';
         [style]="{ minWidth: '44px', minHeight: '44px' }" ariaLabel="Voltar" (onClick)="voltar.emit()" />
       <app-emblema emblema [nome]="ficha().nome" [foto]="foto()" />
       <div titulo>
-        <h1>{{ ficha().nome }}</h1>
+        <h1>{{ ficha().nome }}@if (ficha().titulo; as titulo) {<span class="titulo-ficha">, {{ titulo }}</span>}</h1>
         <p-tag value="NPC" severity="secondary" />
       </div>
     </app-faixa>
     <app-empty-state icon="pi pi-lock" message="O Mestre ainda não liberou esta ficha"
       actionLabel="Voltar para as fichas" (action)="voltar.emit()" />
   `,
+  styles: `.titulo-ficha { font-size: .65em; font-weight: 400; }`,
 })
 export class FichaTravadaComponent {
   ficha = input.required<Ficha>();

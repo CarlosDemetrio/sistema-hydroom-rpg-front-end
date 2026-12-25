@@ -38,6 +38,7 @@ import { AjudaChave, AjudaValores } from '../../ajuda/ajuda.textos';
 import { AcaoBarra, BarraAcoesComponent } from '../barra-acoes/barra-acoes.component';
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Ordem aplicada na tela e ainda não refletida em `items()` */
 interface OrdemNaTela {
@@ -103,6 +104,7 @@ export interface ConfigTableColumn {
   selector: 'app-base-config-table',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     AjudaComponent,
     BarraAcoesComponent,
     EmptyStateComponent,

@@ -1,21 +1,29 @@
-import { Component, computed, effect, inject, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectorRef, Component, computed, effect, inject, OnDestroy, OnInit, signal,
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
 import { MessageModule } from 'primeng/message';
 import { AuthService } from '@services/auth.service';
 import { ServidorService } from '@core/services/servidor.service';
+import { TextoPreservadoService } from '@core/services/texto-preservado.service';
+import { TextoNaoSalvoComponent } from '@shared/components/texto-nao-salvo/texto-nao-salvo.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CardModule, ButtonModule, MessageModule],
+  imports: [CardModule, ButtonModule, MessageModule, TextoNaoSalvoComponent],
   templateUrl: './login.component.html'
 })
-export class LoginComponent implements OnInit {
+export class LoginComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
   private router = inject(Router);
   private servidor = inject(ServidorService);
+  private preservado = inject(TextoPreservadoService);
+  private desenho = inject(ChangeDetectorRef);
+  /** O que estava sendo escrito quando a conta caiu */
+  protected readonly texto = this.preservado.texto.asReadonly();
 
   /** O servidor devolve aqui o login que não deu certo, sem dizer o motivo */
   private readonly motivo =
@@ -41,12 +49,31 @@ export class LoginComponent implements OnInit {
     });
   }
 
+  /**
+   * Ir ao Google congela a página em vez de fechá-la, e o "voltar" a devolve inteira para quem
+   * estiver no aparelho. O desenho é refeito na hora: é ele que fica congelado.
+   */
+  private readonly esquecer = (evento: PageTransitionEvent) => {
+    // O pageshow da primeira carga não devolve nada antigo
+    if (evento.type === 'pageshow' && !evento.persisted) return;
+    this.preservado.texto.set(null);
+    this.desenho.detectChanges();
+  };
+
   ngOnInit() {
+    window.addEventListener('pagehide', this.esquecer);
+    window.addEventListener('pageshow', this.esquecer);
     this.servidor.acordar();
     // Se já estiver autenticado, redireciona para o dashboard
     if (this.authService.isAuthenticated()) {
       this.router.navigate(['/dashboard']);
     }
+  }
+
+  ngOnDestroy() {
+    window.removeEventListener('pagehide', this.esquecer);
+    window.removeEventListener('pageshow', this.esquecer);
+    this.preservado.texto.set(null);
   }
 
   loginWithGoogle() {

@@ -5,6 +5,7 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { SelectModule } from 'primeng/select';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * Pericias Section Component (DUMB)
@@ -24,6 +25,7 @@ import { SelectModule } from 'primeng/select';
   selector: 'app-pericias-section',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     ReactiveFormsModule,
     CardModule,
     ButtonModule,

@@ -103,6 +103,7 @@ const CHAVES_DO_AJUDA_MD = [
   'ficha.pontos',
   'ficha.sorte',
   'ficha.status',
+  'ficha.titulos',
   'ficha.vida',
   'ficha.visibilidade',
   'formula.ajuda',

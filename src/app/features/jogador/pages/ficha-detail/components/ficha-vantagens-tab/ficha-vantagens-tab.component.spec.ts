@@ -534,3 +534,16 @@ describe('FichaVantagensTabComponent: desvantagens', () => {
     expect(texto().includes('O que dá')).toBe(aparece);
   });
 });
+
+describe('título fora das vantagens', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('o título dado à ficha não aparece entre as vantagens', async () => {
+    await montar({
+      compradas: [minha(1, 'Combate Ofensivo'), minha(2, 'o Teimoso', { tipoVantagem: 'TITULO', custoPago: 0 })],
+      configs: [config(1, 'Combate Ofensivo'), config(2, 'o Teimoso', { tipoVantagem: 'TITULO' })],
+    });
+    expect(document.body.textContent).toContain('Combate Ofensivo');
+    expect(document.body.textContent).not.toContain('o Teimoso');
+  });
+});

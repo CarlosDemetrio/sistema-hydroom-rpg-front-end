@@ -35,6 +35,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { EmblemaComponent } from '@shared/components/tema/emblema.component';
 import { FaixaComponent } from '@shared/components/tema/faixa.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Com mais fichas que isto, aparece a busca. */
 const MINIMO_PARA_BUSCA = 6;
@@ -43,7 +44,7 @@ const MINIMO_PARA_BUSCA = 6;
   selector: 'app-fichas-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BarraAcoesComponent, ButtonModule, CardModule, EmblemaComponent, EmptyStateComponent, FaixaComponent, InputTextModule, MenuModule, NgTemplateOutlet, SkeletonModule, TagModule],
+  imports: [VOLTAR_FECHA, BarraAcoesComponent, ButtonModule, CardModule, EmblemaComponent, EmptyStateComponent, FaixaComponent, InputTextModule, MenuModule, NgTemplateOutlet, SkeletonModule, TagModule],
   // Só PrimeFlex: a aparência é a do PrimeNG
   template: `
     <div class="p-3 md:p-5" style="max-width: 1280px">
@@ -176,6 +177,9 @@ const MINIMO_PARA_BUSCA = 6;
           }
         }
       </span>
+      @if (ficha.titulo) {
+        <span class="block text-sm text-color-secondary" style="overflow-wrap: anywhere">{{ ficha.titulo }}</span>
+      }
       @if (!ficha.isNpc && ficha.status !== 'RASCUNHO') {
         <span class="block mt-2">Nível {{ ficha.nivel }}</span>
       }
@@ -253,7 +257,8 @@ export class FichasListComponent {
     const tempo = inject(TempoRealService);
     toObservable(this.currentGameService.currentGameId)
       .pipe(
-        switchMap((id) => (id ? merge(tempo.doJogo('fichas', id), tempo.doJogo('participantes', id)) : EMPTY)),
+        // fichasDoJogo: o título de um NPC chega como mudança na ficha
+        switchMap((id) => (id ? merge(tempo.fichasDoJogo(id), tempo.doJogo('participantes', id)) : EMPTY)),
         debounceTime(100),
         takeUntilDestroyed(),
       )

@@ -57,6 +57,7 @@ interface TipoPreRequisitoOpcao {
   label: string;
   value: TipoPreRequisito;
 }
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 @Component({
   selector: 'app-vantagens-config',
@@ -177,6 +178,8 @@ interface TipoPreRequisitoOpcao {
             <p-tag severity="info" [value]="item.quemPode" />
           } @else if (col.field === 'nome' && item.tipoVantagem === 'DESVANTAGEM') {
             {{ item.nome }} <p-tag severity="danger" value="Desvantagem" />
+          } @else if (col.field === 'nome' && item.tipoVantagem === 'TITULO') {
+            {{ item.nome }} <p-tag severity="secondary" value="Título" />
           }
         </ng-template>
       </app-base-config-table>
@@ -248,22 +251,40 @@ interface TipoPreRequisitoOpcao {
                   <span id="tipo-vantagem" class="font-semibold">Tipo</span>
                   <app-ajuda [chave]="chaveDoTipo()" />
                 </div>
-                <p-selectbutton
-                  class="tipo-vantagem"
-                  [options]="tipos"
-                  optionLabel="label"
-                  optionValue="value"
-                  [ngModel]="tipo()"
-                  (ngModelChange)="tipo.set($event)"
-                  [ngModelOptions]="{ standalone: true }"
-                  [allowEmpty]="false"
-                  [fluid]="true"
-                  ariaLabelledBy="tipo-vantagem"
-                />
+                @if (tela.celular()) {
+                  <!-- quatro botões não cabem na largura do celular -->
+                  <p-select
+                    class="w-full"
+                    styleClass="w-full"
+                    [options]="tipos"
+                    optionLabel="label"
+                    optionValue="value"
+                    [ngModel]="tipo()"
+                    (ngModelChange)="tipo.set($event)"
+                    [ngModelOptions]="{ standalone: true }"
+                    appendTo="body"
+                    ariaLabelledBy="tipo-vantagem"
+                  />
+                } @else {
+                  <p-selectbutton
+                    class="tipo-vantagem"
+                    [options]="tipos"
+                    optionLabel="label"
+                    optionValue="value"
+                    [ngModel]="tipo()"
+                    (ngModelChange)="tipo.set($event)"
+                    [ngModelOptions]="{ standalone: true }"
+                    [allowEmpty]="false"
+                    [fluid]="true"
+                    ariaLabelledBy="tipo-vantagem"
+                  />
+                }
                 @if (tipo() === 'INSOLITUS') {
                   <small class="text-color-secondary">Só o Mestre concede, sem custo de pontos.</small>
                 } @else if (tipo() === 'DESVANTAGEM') {
                   <small class="text-color-secondary">Não custa pontos. O Mestre dá, ou o jogador escolhe.</small>
+                } @else if (tipo() === 'TITULO') {
+                  <small class="text-color-secondary">Só o Mestre dá. Aparece junto do nome, sem custo e com um nível só.</small>
                 }
               </div>
 
@@ -290,25 +311,27 @@ interface TipoPreRequisitoOpcao {
                 </div>
               }
 
-              <div class="col-12 md:col-6 flex flex-column gap-1 p-0 md:pr-2 mb-3">
-                <div class="flex align-items-center gap-1">
-                  <label for="nivelMaximo" class="font-semibold">Nível máximo <span class="text-red-500">*</span></label>
-                  <app-ajuda chave="config.vantagem.nivelMaximo" />
+              @if (tipo() !== 'TITULO') {
+                <div class="col-12 md:col-6 flex flex-column gap-1 p-0 md:pr-2 mb-3">
+                  <div class="flex align-items-center gap-1">
+                    <label for="nivelMaximo" class="font-semibold">Nível máximo <span class="text-red-500">*</span></label>
+                    <app-ajuda chave="config.vantagem.nivelMaximo" />
+                  </div>
+                  <p-inputnumber
+                    inputId="nivelMaximo"
+                    formControlName="nivelMaximo"
+                    [invalid]="!!form.get('nivelMaximo')?.invalid && !!form.get('nivelMaximo')?.touched"
+                    [showButtons]="true"
+                    buttonLayout="horizontal"
+                    incrementButtonIcon="pi pi-plus"
+                    decrementButtonIcon="pi pi-minus"
+                    [min]="1"
+                    [max]="99"
+                    styleClass="w-full"
+                    inputStyleClass="w-full text-center"
+                  />
                 </div>
-                <p-inputnumber
-                  inputId="nivelMaximo"
-                  formControlName="nivelMaximo"
-                  [invalid]="!!form.get('nivelMaximo')?.invalid && !!form.get('nivelMaximo')?.touched"
-                  [showButtons]="true"
-                  buttonLayout="horizontal"
-                  incrementButtonIcon="pi pi-plus"
-                  decrementButtonIcon="pi pi-minus"
-                  [min]="1"
-                  [max]="99"
-                  styleClass="w-full"
-                  inputStyleClass="w-full text-center"
-                />
-              </div>
+              }
 
               @if (tipo() === 'VANTAGEM') {
                 <div class="col-12 p-0 mb-2 relative">
@@ -628,11 +651,13 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   protected filtroClasse             = signal<number | null>(null);
   protected selectedVantagem         = signal<VantagemConfig | null>(null);
   protected categoriasVantagem       = signal<CategoriaVantagem[]>([]);
+  protected readonly tela            = inject(TelaCelular);
   protected tipo                     = signal<TipoVantagem>('VANTAGEM');
   protected readonly tipos: { label: string; value: TipoVantagem }[] = [
     { label: 'Vantagem', value: 'VANTAGEM' },
     { label: 'Insólitus', value: 'INSOLITUS' },
     { label: 'Desvantagem', value: 'DESVANTAGEM' },
+    { label: 'Título', value: 'TITULO' },
   ];
 
   // Efeitos
@@ -692,11 +717,12 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       )
       .map((v) => {
         const insolitus = v.tipoVantagem === 'INSOLITUS';
-        const semCusto = insolitus || v.tipoVantagem === 'DESVANTAGEM';
+        const titulo = v.tipoVantagem === 'TITULO';
+        const semCusto = insolitus || titulo || v.tipoVantagem === 'DESVANTAGEM';
         const prs = v.preRequisitos ?? [];
         return {
           ...v,
-          tipoVantagemLabel: insolitus ? 'Insólitus' : semCusto ? 'Desvantagem' : '—',
+          tipoVantagemLabel: insolitus ? 'Insólitus' : titulo ? 'Título' : semCusto ? 'Desvantagem' : '—',
           semFormula: !semCusto && !v.formulaCusto?.trim(),
           resumo: this.resumoDe(v),
           quemPode: rotuloQuemPode(
@@ -715,6 +741,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   private resumoDe(v: VantagemConfig): string {
     const categoria = v.categoriaNome ?? (v.categoriaVantagemId ? '(excluído)' : 'Sem categoria');
     if (v.tipoVantagem === 'INSOLITUS') return `${categoria} · Insólitus, só o Mestre concede`;
+    if (v.tipoVantagem === 'TITULO') return `${categoria} · Título, só o Mestre dá`;
     const partes = [categoria, `até nível ${v.nivelMaximo}`];
     if (v.tipoVantagem === 'DESVANTAGEM') {
       if (v.pontosDevolvidos) partes.push(`devolve ${v.pontosDevolvidos} por nível`);
@@ -736,7 +763,9 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   }
 
   protected chaveDoTipo = computed(() =>
-    this.tipo() === 'DESVANTAGEM' ? ('config.vantagem.desvantagem' as const) : ('config.vantagem.insolitus' as const),
+    this.tipo() === 'TITULO'
+      ? ('ficha.titulos' as const)
+      : this.tipo() === 'DESVANTAGEM' ? ('config.vantagem.desvantagem' as const) : ('config.vantagem.insolitus' as const),
   );
 
   /** "nivel" é sinônimo aceito pelo back; só aparece para quem já o usa. Custo base espera o BE-6. */
@@ -1010,6 +1039,8 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     const bruto = this.form.getRawValue();
     const data = {
       ...bruto,
+      // título é um nível só; o campo fica escondido
+      nivelMaximo: this.tipo() === 'TITULO' ? 1 : bruto.nivelMaximo,
       // o back valida 2 a 5 letras: sigla vazia tem de ir como ausente
       sigla: bruto.sigla?.trim() || null,
       // o back exige fórmula até para quem não tem custo

@@ -52,7 +52,7 @@ async function montar(apoio: { bonus?: unknown[] } = {}) {
     listVantagens: vi.fn().mockReturnValue(of([])),
     listClassePontosConfig: vi.fn().mockReturnValue(of([])),
     listClasseVantagensPreDefinidas: vi.fn().mockReturnValue(of([])),
-    listClasseEquipamentosIniciais: vi.fn().mockReturnValue(of([])),
+    listEquipamentosIniciais: vi.fn().mockReturnValue(of([])),
     removeClasseBonus: vi.fn().mockReturnValue(of(void 0)),
     removeClasseAptidaoBonus: vi.fn().mockReturnValue(of(void 0)),
     addClassePontosConfig: vi.fn().mockReturnValue(of({})),

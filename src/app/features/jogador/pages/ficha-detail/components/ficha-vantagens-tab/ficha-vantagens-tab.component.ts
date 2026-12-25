@@ -572,7 +572,11 @@ export class FichaVantagensTabComponent {
   protected readonly linhas = computed<Linha[]>(() => {
     const configs = new Map(this.configs().map((c) => [c.id, c]));
     const situacoes = new Map(this.disponiveis().map((d) => [d.vantagemConfigId, d]));
-    return this.compradas().map((minha) => {
+    // Título tem o bloco dele na aba Ficha
+    const vantagens = this.compradas().filter(
+      (v) => (configs.get(v.vantagemConfigId)?.tipoVantagem ?? v.tipoVantagem) !== 'TITULO',
+    );
+    return vantagens.map((minha) => {
       const config = configs.get(minha.vantagemConfigId) ?? null;
       const situacao = situacoes.get(minha.vantagemConfigId) ?? null;
       const de = situacao?.exclusivaDe;

@@ -1,4 +1,4 @@
-import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { NpcDificuldadeConfig } from '@core/models/npc-dificuldade-config.model';
 import { ClassePontosConfig, ClassePontosConfigRequest } from '@core/models/classe-pontos-config.model';
 import { ClasseVantagemPreDefinida, ClasseVantagemPreDefinidaRequest } from '@core/models/classe-vantagem-predefinida.model';
@@ -20,7 +20,7 @@ import {
   PageResponse,
 } from '@core/models/item-config.model';
 import { CategoriaItem } from '@core/models/tipo-item-config.model';
-import { ClasseEquipamentoInicial, CreateClasseEquipamentoInicialDto, UpdateClasseEquipamentoInicialDto } from '@core/models/classe-equipamento-inicial.model';
+import { ClasseEquipamentoInicial, CreateClasseEquipamentoInicialDto, DonoDoKit } from '@core/models/classe-equipamento-inicial.model';
 import { AtributoConfig, CreateAtributoDto, UpdateAtributoDto } from '@core/models/atributo-config.model';
 import { AptidaoConfig, CreateAptidaoDto, UpdateAptidaoDto } from '@core/models/aptidao-config.model';
 import { TipoAptidao } from '@core/models/tipo-aptidao.model';
@@ -777,7 +777,7 @@ export class ConfigApiService {
   addItemEfeito(itemId: number, dto: ItemEfeitoRequest): Observable<ItemEfeitoResponse> {
     // O motivo da recusa aparece embaixo do formulário
     return this.http.post<ItemEfeitoResponse>(`${this.configUrl}/itens/${itemId}/efeitos`, dto,
-      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) });
+      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true) });
   }
 
   updateItemEfeito(itemId: number, efeitoId: number, dto: ItemEfeitoRequest): Observable<ItemEfeitoResponse> {
@@ -803,22 +803,22 @@ export class ConfigApiService {
   }
 
   // ===== Equipamentos Iniciais de Classe =====
-  // Base: /api/v1/configuracoes/classes/{classeId}/equipamentos-iniciais
+  // Base: /api/v1/configuracoes/{classes|racas}/{id}/equipamentos-iniciais
 
-  listClasseEquipamentosIniciais(classeId: number): Observable<ClasseEquipamentoInicial[]> {
-    return this.http.get<ClasseEquipamentoInicial[]>(`${this.configUrl}/classes/${classeId}/equipamentos-iniciais`);
+  private urlDoKit(dono: DonoDoKit, donoId: number): string {
+    return `${this.configUrl}/${dono === 'raca' ? 'racas' : 'classes'}/${donoId}/equipamentos-iniciais`;
   }
 
-  addClasseEquipamentoInicial(classeId: number, dto: CreateClasseEquipamentoInicialDto): Observable<ClasseEquipamentoInicial> {
-    return this.http.post<ClasseEquipamentoInicial>(`${this.configUrl}/classes/${classeId}/equipamentos-iniciais`, dto);
+  listEquipamentosIniciais(dono: DonoDoKit, donoId: number): Observable<ClasseEquipamentoInicial[]> {
+    return this.http.get<ClasseEquipamentoInicial[]>(this.urlDoKit(dono, donoId));
   }
 
-  updateClasseEquipamentoInicial(classeId: number, id: number, dto: UpdateClasseEquipamentoInicialDto): Observable<ClasseEquipamentoInicial> {
-    return this.http.put<ClasseEquipamentoInicial>(`${this.configUrl}/classes/${classeId}/equipamentos-iniciais/${id}`, dto);
+  addEquipamentoInicial(dono: DonoDoKit, donoId: number, dto: CreateClasseEquipamentoInicialDto): Observable<ClasseEquipamentoInicial> {
+    return this.http.post<ClasseEquipamentoInicial>(this.urlDoKit(dono, donoId), dto);
   }
 
-  removeClasseEquipamentoInicial(classeId: number, id: number): Observable<void> {
-    return this.http.delete<void>(`${this.configUrl}/classes/${classeId}/equipamentos-iniciais/${id}`);
+  removeEquipamentoInicial(dono: DonoDoKit, donoId: number, id: number): Observable<void> {
+    return this.http.delete<void>(`${this.urlDoKit(dono, donoId)}/${id}`);
   }
 
   // ===== Níveis de Dificuldade de NPC =====

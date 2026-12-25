@@ -1,7 +1,9 @@
 /** Template de verdade: o spec principal usa um stub e não enxerga a tela. */
 import { Input } from '@angular/core';
-import { render, screen } from '@testing-library/angular';
+import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
+import { Select } from 'primeng/select';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
@@ -10,18 +12,18 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
 
 // Em JIT o input() não recebe binding do teste sem este registro
-for (const nome of ['classeId', 'jogoId']) {
+for (const nome of ['dono', 'donoId', 'jogoId']) {
   Input({ isSignal: true, alias: nome } as Input)(ClasseEquipInicialComponent.prototype, nome);
 }
 
-async function abrir(listItens = vi.fn().mockReturnValue(of({ content: [], totalPages: 1 }))) {
+async function abrir(listItens = vi.fn().mockReturnValue(of({ content: [], totalPages: 1 })), dono = 'classe') {
   return render(ClasseEquipInicialComponent, {
-    componentInputs: { classeId: 1, jogoId: 10 },
+    componentInputs: { dono, donoId: 1, jogoId: 10 },
     providers: [
       provideRouter([]),
       {
         provide: ConfigApiService,
-        useValue: { listClasseEquipamentosIniciais: vi.fn().mockReturnValue(of([])), listItens },
+        useValue: { listEquipamentosIniciais: vi.fn().mockReturnValue(of([])), listItens },
       },
       { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
     ],
@@ -41,5 +43,26 @@ describe('Equipamentos iniciais — tela', () => {
     await abrir(vi.fn().mockReturnValue(throwError(() => new Error('x'))));
 
     expect(screen.queryByRole('link', { name: 'Cadastrar itens' })).toBeNull();
+  });
+
+  it.each([
+    ['classe', 'Todo personagem desta classe', 'itens para entregar à classe'],
+    ['raca', 'Todo personagem desta raça', 'itens para entregar à raça'],
+  ])('os textos falam da %s', async (dono, fixos, semItens) => {
+    await abrir(undefined, dono);
+    expect(document.body.textContent).toContain(fixos);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Item obrigatório' }));
+    await waitFor(() => expect(document.body.textContent).toContain(semItens));
+  });
+
+  it('a lista de itens não passa da largura da tela', async () => {
+    const { fixture } = await abrir();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Item obrigatório' }));
+    await waitFor(() => expect(fixture.debugElement.query(By.directive(Select))).not.toBeNull());
+
+    const select = fixture.debugElement.query(By.directive(Select)).componentInstance as Select;
+    expect(select.panelStyle).toEqual({ maxWidth: 'calc(100vw - 1rem)' });
   });
 });

@@ -18,6 +18,7 @@ import { Ficha, FichaAtributoResponse, FichaResumo } from '@models/ficha.model';
 import { NivelConfig } from '@core/models/config.models';
 import { AparenciaResposta } from '@core/models/aparencia.model';
 import { AlvosAjuste, FichaAjustesComponent, alvosDoResumo } from '../ficha-ajustes/ficha-ajustes.component';
+import { FichaTitulosComponent } from '../ficha-titulos/ficha-titulos.component';
 import { FichaQuemEComponent } from '../ficha-quem-e/ficha-quem-e.component';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -43,6 +44,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
     ButtonModule,
     FichaAjustesComponent,
     FichaQuemEComponent,
+    FichaTitulosComponent,
     MessageModule,
     ProgressBarModule,
     RouterLink,
@@ -157,6 +159,18 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
           [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
           [recarregar]="recarregar()"
           (ajustesAlterados)="ajustesAlterados.emit()"
+        />
+      }
+
+      @if (ficha(); as f) {
+        <app-ficha-titulos
+          [fichaId]="f.id"
+          [jogoId]="f.jogoId"
+          [isMestre]="isMestre()"
+          [podeEditar]="podeEditar() && !npcDeOutro()"
+          [recarregar]="recarregar()"
+          (exibidoMudou)="tituloMudou.emit($event)"
+          (titulosMudaram)="ajustesAlterados.emit()"
         />
       }
 
@@ -285,6 +299,8 @@ export class FichaResumoTabComponent {
   abrirDialogXp = output<void>();
   /** Muda quando outra pessoa mexe na ficha */
   readonly recarregar = input(0);
+  /** Título que passou a aparecer junto do nome */
+  readonly tituloMudou = output<string | null>();
   readonly ajustesAlterados = output<void>();
   readonly aparencia = input<AparenciaResposta | null>(null);
   readonly podeEditar = input(false);

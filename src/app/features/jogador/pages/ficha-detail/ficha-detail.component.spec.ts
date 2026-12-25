@@ -17,6 +17,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ContextService } from '@core/services/context.service';
+import { TextoPreservadoService } from '@core/services/texto-preservado.service';
 import { AcessoNegadoService } from '@core/services/acesso-negado.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { CurrentGameService } from '@core/services/current-game.service';
@@ -166,6 +167,18 @@ describe('FichaDetailComponent', () => {
     expect(t.tela['travada']()).toBe(false);
   });
 
+  it.each([['Pista no poço'], [null]])(
+    '(FE-67) conta bloqueada ou sessão vencida com o editor aberto (%s): sai sem perguntar e leva o texto', (texto) => {
+      const t = montar({ aba: 'diario' });
+      const perguntar = vi.fn(() => false);
+      t.tela['diario'] = () => ({ textoNaoSalvo: () => texto, podeSair: perguntar });
+      t.usuario.set(null);
+
+      expect(t.tela['podeSair']()).toBe(true);
+      expect(perguntar).not.toHaveBeenCalled();
+      expect(TestBed.inject(TextoPreservadoService).texto()).toBe(texto);
+    });
+
   describe('quem perdeu o acesso (FE-57)', () => {
     const saiu = () => throwError(() => ({ status: 403, error: { message: 'Você não participa mais deste jogo.' } }));
     const negar = (avisar = vi.fn()) => {
@@ -180,6 +193,7 @@ describe('FichaDetailComponent', () => {
       expect(t.tela['erro']()).toBe('saiu');
       expect(t.tela['ficha']()).toBeNull();
       expect(t.tela['resumo']()).toBeNull();
+      expect(t.tela['aparencia']()).toBeNull();
       expect(t.tela['aguardandoMestre']()).toBe(false);
       expect(avisar).not.toHaveBeenCalled();
       expect(t.participantes.meuStatus).toHaveBeenCalledWith(10);
@@ -188,18 +202,12 @@ describe('FichaDetailComponent', () => {
     });
 
     it('texto do Diário em edição fica na tela de quem saiu, para copiar', async () => {
-      const escrever = vi.fn(() => Promise.resolve());
-      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: escrever } });
       const t = montar({ aba: 'diario' });
       t.tela['diario'] = () => ({ textoNaoSalvo: () => 'Pista\n\nA chave está no poço' });
       t.api.sondarFicha.mockReturnValue(saiu());
       negar();
       expect(t.tela['textoPerdido']()).toBe('Pista\n\nA chave está no poço');
-      t.tela['copiarTextoPerdido']();
-      await Promise.resolve();
-      expect(escrever).toHaveBeenCalledWith('Pista\n\nA chave está no poço');
-      expect(t.toast.success).toHaveBeenCalledWith('Texto copiado.');
-      vi.unstubAllGlobals();
+      expect(t.tela['seguraTela']()).toBe(true);
     });
 
     it('releitura do canal recusada antes da sonda responder: pendente não vira "saiu do jogo"', () => {
