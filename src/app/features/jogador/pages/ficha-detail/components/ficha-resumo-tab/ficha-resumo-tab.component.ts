@@ -1,4 +1,5 @@
 import {
+  Injector,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -27,6 +28,8 @@ import { ConfigStore } from '@core/stores/config.store';
 import { AjudaComponent } from '@shared/ajuda';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { contaDoNumero } from '@shared/components/parcelas/parcelas';
+import { regraDoBonus } from '../regra-do-bonus';
+import { RegrasJogoService } from '@core/services/regras/regras-jogo.service';
 
 const numero = (n: number) => menos(n.toLocaleString('pt-BR'));
 const comSinal = (n: number) => (n >= 0 ? `+${numero(n)}` : numero(n));
@@ -316,6 +319,7 @@ import { menos } from '@shared/sinal-de-menos';
 export class FichaResumoTabComponent {
   protected readonly menos = menos;
   private readonly configuracao = inject(FichaBusinessService);
+  private readonly injector = inject(Injector);
   /** A configuração abre no jogo do topo, que pode não ser o da ficha */
   protected irParaOJogoDaFicha(): void {
     const jogo = this.ficha()?.jogoId;
@@ -433,7 +437,9 @@ export class FichaResumoTabComponent {
   protected readonly aberto = signal<string | null>(null);
   protected readonly contaAberta = computed(() => {
     const bonus = this.contas().get(this.aberto() ?? '');
-    return bonus ? contaDoNumero(bonus) : null;
+    return bonus
+      ? contaDoNumero(bonus, () => regraDoBonus(this.injector.get(RegrasJogoService), this.ficha()?.jogoId, bonus.configId, this.resumo()))
+      : null;
   });
   protected readonly contaDaVida = computed(() => {
     const vida = this.resumo().origens?.vida;

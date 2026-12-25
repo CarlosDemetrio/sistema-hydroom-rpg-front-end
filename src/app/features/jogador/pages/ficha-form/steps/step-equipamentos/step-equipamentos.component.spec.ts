@@ -44,7 +44,7 @@ describe('StepEquipamentosComponent', () => {
     await montar(kitDeGuerreiro());
 
     expect(screen.getByText('Vem com a classe Guerreiro')).toBeTruthy();
-    expect(screen.getByText('Escolha 1')).toBeTruthy();
+    expect(screen.getByText('Escolha 1 · Arma do Guerreiro')).toBeTruthy();
     expect(screen.getByText('+2 Defesa')).toBeTruthy();
     expect(screen.getAllByText(/1,36 kg/).length).toBe(3);
   });
@@ -63,6 +63,15 @@ describe('StepEquipamentosComponent', () => {
 
     expect((screen.getByRole('switch') as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText('Força 3')).toBeTruthy();
+  });
+
+  it('item que pede nível diz quando dá para equipar, sem cara de erro (FE-145)', async () => {
+    const fixos = [itemDoKit(1, 'Anel', { podeEquipar: false, motivos: ['Precisa do nível 5'] })];
+    await montar(kitDeGuerreiro({ fixos }));
+
+    const aviso = screen.getByText('Fica na mochila. Dá para equipar no nível 5.');
+    expect(aviso.getAttribute('style') ?? '').not.toContain('perda');
+    expect(screen.queryByText('Precisa do nível 5')).toBeNull();
   });
 
   it('consumível não tem chave', async () => {

@@ -360,6 +360,13 @@ describe('StepIdentificacaoComponent: erros ao tentar avançar', () => {
   const erros = (el: HTMLElement) =>
     [...el.querySelectorAll('[data-erro]')].map((e) => e.textContent?.trim());
 
+  it('sem raça, a Classe diz só "Escolha a raça primeiro." (FE-145)', async () => {
+    const t = await montar({ mostrarErros: true });
+
+    expect(t.texto()).toContain('Escolha a raça primeiro.');
+    expect(t.texto()).not.toContain('Escolha a classe.');
+  });
+
   it('sem tentativa de avançar não acusa campo vazio', async () => {
     const { fixture } = await montar();
 
@@ -388,7 +395,6 @@ describe('StepIdentificacaoComponent: erros ao tentar avançar', () => {
     expect(erros(r.fixture.nativeElement)).toEqual([
       'Escreva o nome do personagem.',
       'Escolha a raça.',
-      'Escolha a classe.',
       'Escolha o gênero.',
       'Escolha a índole.',
       'Escolha a presença.',

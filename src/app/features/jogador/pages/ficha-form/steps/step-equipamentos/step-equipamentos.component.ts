@@ -18,6 +18,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { bonusDoPasso, contaDoBonus } from '../painel-bonus/bonus-do-passo';
 import { PainelBonusComponent } from '../painel-bonus/painel-bonus.component';
 import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
+import { CATEGORIA_LABELS, CategoriaItem } from '@core/models/tipo-item-config.model';
 
 export interface EscolhaNoKit {
   origem: OrigemKit;
@@ -161,8 +162,9 @@ const TEXTO_CURTO = 90;
       }
 
       @for (grupo of kit().grupos; track grupo.origem + grupo.grupo) {
-        <section class="mb-4" role="radiogroup" [attr.aria-label]="'Escolha 1 de ' + grupo.origemNome">
-          <h3 class="text-xl font-semibold mt-0 mb-1">Escolha 1</h3>
+        <section class="mb-4" role="radiogroup" [attr.aria-label]="tituloDoGrupo(grupo)"
+          [attr.data-grupo-pendente]="grupo.escolhidoId === null ? '' : null">
+          <h3 class="text-xl font-semibold mt-0 mb-1">{{ tituloDoGrupo(grupo) }}</h3>
           <p class="text-sm text-color-secondary mt-0 mb-2">Grupo {{ grupo.grupo }} de {{ grupo.origemNome }}</p>
           <ul class="list-none p-0 m-0">
             @for (item of grupo.opcoes; track item.equipamentoId) {
@@ -270,7 +272,11 @@ const TEXTO_CURTO = 90;
           </div>
           @if (!item.podeEquipar) {
             @for (motivo of item.motivos; track $index) {
-              <p class="text-sm m-0" style="color: var(--app-perda)">{{ motivo }}</p>
+              @if (nivelDoMotivo(motivo); as nivel) {
+                <p class="text-sm text-color-secondary m-0">Fica na mochila. Dá para equipar no nível {{ nivel }}.</p>
+              } @else {
+                <p class="text-sm m-0" style="color: var(--app-perda)">{{ motivo }}</p>
+              }
             }
           }
         } @else {
@@ -296,6 +302,16 @@ export class StepEquipamentosComponent {
 
   protected readonly tela = inject(TelaCelular);
   private readonly confirmacao = inject(ConfirmationService);
+
+  protected tituloDoGrupo(grupo: KitInicial['grupos'][number]): string {
+    const categorias = new Set(grupo.opcoes.map((o) => o.categoria));
+    const tipo = categorias.size === 1 ? CATEGORIA_LABELS[grupo.opcoes[0].categoria as CategoriaItem] : undefined;
+    return `Escolha 1 · ${tipo ?? 'Item'} do ${grupo.origemNome}`;
+  }
+
+  protected nivelDoMotivo(motivo: string): string | undefined {
+    return /^Precisa do nível (\d+)/.exec(motivo)?.[1];
+  }
   private readonly doPasso = bonusDoPasso(this.calculo);
   protected readonly bonus = this.doPasso.linhas;
   protected readonly colunas = this.doPasso.colunas;

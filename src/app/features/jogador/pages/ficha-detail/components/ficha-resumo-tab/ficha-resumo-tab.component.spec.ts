@@ -6,6 +6,7 @@ import { fireEvent, render, screen } from '@testing-library/angular';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 
+import { RegrasJogoService } from '@core/services/regras/regras-jogo.service';
 import { FichaResumoTabComponent } from './ficha-resumo-tab.component';
 import { AjudaComponent } from '@shared/ajuda';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
@@ -97,6 +98,7 @@ async function montar(o: Opcoes = {}) {
     providers: [
       provideRouter([]),
       { provide: ConfigLoaderService, useValue: { carregar } },
+      { provide: RegrasJogoService, useValue: { regrasDeCalculo: () => ({ formulasBonus: { 3: '(VIG + SAB) / 5' } }) } },
       { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
       {
         provide: ConfigStore,
@@ -267,6 +269,16 @@ describe('de onde vêm os bônus e a vida (FE-111)', () => {
     expect(document.body.textContent).toContain('(FOR + AGI) / 2 = (6 + 4) / 2');
     expect(document.body.textContent).toContain('Equipamento: Anel');
     expect(screen.queryByRole('button', { name: /^Defesa/ })).toBeNull();
+  });
+
+  it('bônus zerado abre a fórmula do jogo com os valores (FE-145)', async () => {
+    const zerado = { atributos: [], bonus: [{ id: 3, configId: 3, nome: 'Defesa', total: 0, origens: [] }] };
+    const r = await montar({ resumo: resumo({ origens: zerado, bonusTotais: { Defesa: 0 }, atributosTotais: { VIG: 1, SAB: 0 } }) });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Defesa/ }));
+    r.fixture.detectChanges();
+
+    expect(document.body.textContent).toContain('(VIG + SAB) / 5 = (1 + 0) / 5');
   });
 
   it('índole tem rótulo na linha de identificação', async () => {

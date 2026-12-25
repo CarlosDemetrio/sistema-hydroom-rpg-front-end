@@ -232,7 +232,7 @@ const juntar = (nomes: string[]) =>
             [ngModel]="classeIdLocal()"
             (ngModelChange)="onClasseChange($event)"
           />
-          @if (mostrarErros() && classeIdLocal() === null) {
+          @if (mostrarErros() && classeIdLocal() === null && racaIdLocal()) {
             <p-message severity="error" variant="simple" size="small" data-erro>Escolha a classe.</p-message>
           }
           @if (avisoTroca(); as aviso) {
