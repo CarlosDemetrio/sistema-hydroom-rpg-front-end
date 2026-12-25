@@ -148,7 +148,7 @@ const chaveDe = (t: FichaTitulo) => `${t.tipo}-${t.id}`;
           <p-button label="Dar título" [loading]="salvando()" [disabled]="!!falta() || salvando()" (onClick)="dar()" />
         </ng-template>
       </p-dialog>
-      <p-confirmdialog key="titulos" [style]="{ width: 'min(28rem, 92vw)' }"
+      <p-confirmdialog key="titulos" [style]="{ width: 'min(28rem, 92vw)', overflowWrap: 'anywhere' }"
         [position]="tela.celular() ? 'bottom' : 'center'" />
     }
   `,

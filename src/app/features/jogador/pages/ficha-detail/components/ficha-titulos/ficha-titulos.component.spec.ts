@@ -248,6 +248,14 @@ describe('FichaTitulosComponent', () => {
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Nenhum' }).checked).toBe(false);
   });
 
+  it('a confirmação de retirar quebra um nome longo sem espaço', async () => {
+    const t = await montar({ mestre: true, lista: [titulo({ nome: 'o'.repeat(100) })] });
+    vi.restoreAllMocks();
+    await t.clicar(/^Retirar o/);
+    const dialogo = document.body.querySelector<HTMLElement>('.p-confirmdialog')!;
+    expect(dialogo.style.overflowWrap).toBe('anywhere');
+  });
+
   it('nome longo quebra linha', async () => {
     const t = await montar({ lista: [titulo({ nome: 'o'.repeat(100) })] });
     expect(t.view.container.querySelector('.quebra')).not.toBeNull();
