@@ -36,6 +36,7 @@ import { RacaConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { comSinal, Pendencia, legendaDaSecao, nomes, resumir } from '../classes-config/resumo-config';
+import { ClasseEquipInicialComponent } from '../classes-config/classe-equipamento-inicial/classe-equip-inicial.component';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pontos-nivel/pontos-nivel.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -83,6 +84,7 @@ const CORES_DA_RACA = [
   standalone: true,
   imports: [
     VOLTAR_FECHA,
+    ClasseEquipInicialComponent,
     FormsModule,
     ReactiveFormsModule,
     ButtonModule,
@@ -385,6 +387,13 @@ const CORES_DA_RACA = [
                 </div>
               </div>
             </p-fieldset>
+            <p-fieldset [toggleable]="true" [legend]="legendaEquipamentos()" [collapsed]="!aberta('equipamentos')"
+              (collapsedChange)="alternarSecao('equipamentos', !$event)">
+              @if (aberta('equipamentos') && selectedRaca(); as raca) {
+                <app-classe-equip-inicial dono="raca" [donoId]="raca.id" [jogoId]="raca.jogoId"
+                  (totalMudou)="totalEquipamentos.set($event)" />
+              }
+            </p-fieldset>
             <p-fieldset [toggleable]="true" [legend]="legendaAparencia()" [collapsed]="!aberta('aparencia')"
               (collapsedChange)="alternarSecao('aparencia', !$event)">
               <div class="flex flex-column gap-3 aparencia-raca">
@@ -510,6 +519,9 @@ export class RacasConfigComponent extends BaseConfigComponent<
   protected selectedVantagemId = signal<number | null>(null);
   protected vantagemFormNivel = signal(1);
 
+  // Sub-recurso — Equipamentos iniciais; null = ainda não se sabe
+  protected totalEquipamentos = signal<number | null>(null);
+
   // Sub-recurso — Aparência: o que está no formulário (o salvo é o da raça aberta)
   protected aparencia = signal<RacaAparencia>(SEM_APARENCIA);
   protected errosAparencia = signal<Record<string, string>>({});
@@ -631,6 +643,13 @@ export class RacasConfigComponent extends BaseConfigComponent<
       : legendaDaSecao('Vantagens iniciais', this.vantagensPreDefinidas().length, 'nenhuma de graça'),
   );
 
+  protected legendaEquipamentos = computed(() => {
+    const total = this.totalEquipamentos();
+    return total === null
+      ? 'Equipamentos iniciais'
+      : legendaDaSecao('Equipamentos iniciais', total, 'a raça não entrega itens');
+  });
+
   protected atributosDisponiveis = computed(() => {
     const ja = new Set((this.selectedRaca()?.bonusAtributos ?? []).map((b) => b.atributoId));
     return this.todosAtributos().filter((a) => !ja.has(a.id));
@@ -713,6 +732,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
     if (item?.id) {
       this.loadPontosConfig(item.id);
       this.loadVantagensPreDefinidas(item.id);
+      this.loadTotalEquipamentos(item.id);
     }
   }
 
@@ -742,6 +762,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
     this.loading.set(false);
     this.pontosConfig.set([]);
     this.vantagensPreDefinidas.set([]);
+    this.totalEquipamentos.set(null);
     this.erroPontos.set(false);
     this.erroVantagens.set(false);
     this.loadingPontosConfig.set(false);
@@ -856,6 +877,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
           this.currentEditId.set(raca.id);
           this.loadPontosConfig(raca.id);
           this.loadVantagensPreDefinidas(raca.id);
+          this.loadTotalEquipamentos(raca.id);
         }
         this.loadData();
         this.loading.set(false);
@@ -1078,6 +1100,18 @@ export class RacasConfigComponent extends BaseConfigComponent<
   }
 
   // ─── Vantagens Pré-definidas ─────────────────────────────────────────────────
+
+  private loadTotalEquipamentos(racaId: number): void {
+    const aindaAqui = this.guardaDoEnvio();
+    this.configApi.listEquipamentosIniciais('raca', racaId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (lista) => {
+          if (aindaAqui()) this.totalEquipamentos.set(lista.length);
+        },
+        error: () => undefined, // a seção mostra o erro ao ser aberta
+      });
+  }
 
   protected loadVantagensPreDefinidas(racaId: number): void {
     const aindaAqui = this.guardaDoEnvio();

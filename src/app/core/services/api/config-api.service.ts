@@ -20,7 +20,7 @@ import {
   PageResponse,
 } from '@core/models/item-config.model';
 import { CategoriaItem } from '@core/models/tipo-item-config.model';
-import { ClasseEquipamentoInicial, CreateClasseEquipamentoInicialDto, UpdateClasseEquipamentoInicialDto } from '@core/models/classe-equipamento-inicial.model';
+import { ClasseEquipamentoInicial, CreateClasseEquipamentoInicialDto, DonoDoKit } from '@core/models/classe-equipamento-inicial.model';
 import { AtributoConfig, CreateAtributoDto, UpdateAtributoDto } from '@core/models/atributo-config.model';
 import { AptidaoConfig, CreateAptidaoDto, UpdateAptidaoDto } from '@core/models/aptidao-config.model';
 import { TipoAptidao } from '@core/models/tipo-aptidao.model';
@@ -803,22 +803,22 @@ export class ConfigApiService {
   }
 
   // ===== Equipamentos Iniciais de Classe =====
-  // Base: /api/v1/configuracoes/classes/{classeId}/equipamentos-iniciais
+  // Base: /api/v1/configuracoes/{classes|racas}/{id}/equipamentos-iniciais
 
-  listClasseEquipamentosIniciais(classeId: number): Observable<ClasseEquipamentoInicial[]> {
-    return this.http.get<ClasseEquipamentoInicial[]>(`${this.configUrl}/classes/${classeId}/equipamentos-iniciais`);
+  private urlDoKit(dono: DonoDoKit, donoId: number): string {
+    return `${this.configUrl}/${dono === 'raca' ? 'racas' : 'classes'}/${donoId}/equipamentos-iniciais`;
   }
 
-  addClasseEquipamentoInicial(classeId: number, dto: CreateClasseEquipamentoInicialDto): Observable<ClasseEquipamentoInicial> {
-    return this.http.post<ClasseEquipamentoInicial>(`${this.configUrl}/classes/${classeId}/equipamentos-iniciais`, dto);
+  listEquipamentosIniciais(dono: DonoDoKit, donoId: number): Observable<ClasseEquipamentoInicial[]> {
+    return this.http.get<ClasseEquipamentoInicial[]>(this.urlDoKit(dono, donoId));
   }
 
-  updateClasseEquipamentoInicial(classeId: number, id: number, dto: UpdateClasseEquipamentoInicialDto): Observable<ClasseEquipamentoInicial> {
-    return this.http.put<ClasseEquipamentoInicial>(`${this.configUrl}/classes/${classeId}/equipamentos-iniciais/${id}`, dto);
+  addEquipamentoInicial(dono: DonoDoKit, donoId: number, dto: CreateClasseEquipamentoInicialDto): Observable<ClasseEquipamentoInicial> {
+    return this.http.post<ClasseEquipamentoInicial>(this.urlDoKit(dono, donoId), dto);
   }
 
-  removeClasseEquipamentoInicial(classeId: number, id: number): Observable<void> {
-    return this.http.delete<void>(`${this.configUrl}/classes/${classeId}/equipamentos-iniciais/${id}`);
+  removeEquipamentoInicial(dono: DonoDoKit, donoId: number, id: number): Observable<void> {
+    return this.http.delete<void>(`${this.urlDoKit(dono, donoId)}/${id}`);
   }
 
   // ===== Níveis de Dificuldade de NPC =====

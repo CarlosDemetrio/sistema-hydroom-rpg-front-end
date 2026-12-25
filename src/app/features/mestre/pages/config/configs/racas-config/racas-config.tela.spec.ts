@@ -12,6 +12,7 @@ import { ConfirmationService } from 'primeng/api';
 import { RacasConfigComponent } from './racas-config.component';
 import { PontosNivelComponent } from '../classes-config/pontos-nivel/pontos-nivel.component';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
+import { ClasseEquipInicialComponent } from '../classes-config/classe-equipamento-inicial/classe-equip-inicial.component';
 import { RacaConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
@@ -48,6 +49,7 @@ async function montar() {
     listVantagens: vi.fn().mockReturnValue(of([])),
     listRacaPontosConfig: vi.fn().mockReturnValue(of([])),
     listRacaVantagensPreDefinidas: vi.fn().mockReturnValue(of([])),
+    listEquipamentosIniciais: vi.fn().mockReturnValue(of([])),
     removeRacaBonusAtributo: vi.fn().mockReturnValue(of(void 0)),
     removeRacaClassePermitida: vi.fn().mockReturnValue(of(void 0)),
     getRaca: vi.fn().mockReturnValue(of(raca)),
@@ -57,7 +59,7 @@ async function montar() {
   const result = await render(RacasConfigComponent, {
     configureTestBed: (tb) => {
       tb.overrideComponent(RacasConfigComponent, {
-        remove: { imports: [BaseConfigTableComponent, PontosNivelComponent] },
+        remove: { imports: [BaseConfigTableComponent, ClasseEquipInicialComponent, PontosNivelComponent] },
         add: { schemas: [NO_ERRORS_SCHEMA] },
       });
     },
@@ -117,7 +119,7 @@ describe('Tela de Raças', () => {
 
     expect(texto()).toContain('Classes permitidas (0): todas');
     expect(texto()).toContain('Bônus em atributos (0): não altera atributos');
-    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(6);
+    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(7);
 
     const legenda = [...document.querySelectorAll<HTMLElement>('.p-fieldset-legend button')].find((b) =>
       b.textContent?.includes('Classes permitidas'),
@@ -294,5 +296,64 @@ describe('Aparência da raça (FE-33)', () => {
       'Idade mínima', 'Idade máxima',
       'Peso mínimo', 'Peso máximo',
     ]);
+  });
+
+  describe('equipamentos iniciais', () => {
+    const legendas = () => [...document.querySelectorAll('.p-fieldset-legend')].map((l) => l.textContent!.trim());
+    const filho = () =>
+      document.querySelector('app-classe-equip-inicial') as unknown as { donoId: number; jogoId: number } | null;
+
+    it('só aparece com a raça já criada e conta o que ela entrega', async () => {
+      const { comp, api, abrir, atualizar } = await montar();
+      comp.openDrawer();
+      await atualizar();
+      expect(texto()).not.toContain('Equipamentos iniciais');
+      expect(api.listEquipamentosIniciais).not.toHaveBeenCalled();
+
+      await abrir('dados');
+      expect(api.listEquipamentosIniciais).toHaveBeenCalledWith('raca', 1);
+      expect(legendas()).toContain('Equipamentos iniciais (0): a raça não entrega itens');
+      expect(legendas().indexOf('Equipamentos iniciais (0): a raça não entrega itens'))
+        .toBe(legendas().findIndex((l) => l.startsWith('Vantagens iniciais')) + 1);
+      expect(filho()).toBeNull();
+    });
+
+    it('aberta, entrega a raça ao componente do kit e a legenda acompanha', async () => {
+      const { comp, abrir, atualizar } = await montar();
+      await abrir('equipamentos');
+
+      expect((filho() as unknown as Element).getAttribute('dono')).toBe('raca');
+      expect(filho()).toMatchObject({ donoId: 1, jogoId: 10 });
+      comp.totalEquipamentos.set(2);
+      await atualizar();
+      expect(legendas().some((l) => l.startsWith('Equipamentos iniciais (2)'))).toBe(true);
+    });
+
+    it('trocar de raça zera a contagem, e a resposta atrasada não vale', async () => {
+      const { comp, api, atualizar } = await montar();
+      const primeira = new Subject<unknown[]>();
+      const segunda = new Subject<unknown[]>();
+      api.listEquipamentosIniciais.mockReturnValueOnce(primeira).mockReturnValueOnce(segunda);
+
+      comp.openDrawer(comp.items()[0]);
+      comp.openDrawer({ ...raca, id: 2, nome: 'Anão' });
+      primeira.next([{}, {}, {}]);
+      await atualizar();
+
+      expect(comp.totalEquipamentos()).toBeNull();
+      expect(legendas()).toContain('Equipamentos iniciais');
+      segunda.next([{}]);
+      expect(comp.totalEquipamentos()).toBe(1);
+    });
+
+    it('raça recém-criada já pede a contagem', async () => {
+      const { comp, api, atualizar } = await montar();
+      comp.openDrawer();
+      comp.form.patchValue({ nome: 'Anão' });
+      comp.save();
+      await atualizar();
+
+      expect(api.listEquipamentosIniciais).toHaveBeenCalledWith('raca', 2);
+    });
   });
 });

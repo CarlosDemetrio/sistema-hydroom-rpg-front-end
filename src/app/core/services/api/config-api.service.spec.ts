@@ -664,4 +664,21 @@ describe('ConfigApiService', () => {
       });
     }
   });
+
+  describe('equipamentos iniciais', () => {
+    it.each([
+      ['classe', 'classes'],
+      ['raca', 'racas'],
+    ] as const)('o kit de %s usa a rota de %s', (dono, rota) => {
+      const base = `${CONFIG_URL}/${rota}/7/equipamentos-iniciais`;
+      const dto = { itemConfigId: 1, obrigatorio: true, grupoEscolha: null, quantidade: 1 };
+
+      service.listEquipamentosIniciais(dono, 7).subscribe();
+      expect(httpMock.expectOne(base).request.method).toBe('GET');
+      service.addEquipamentoInicial(dono, 7, dto).subscribe();
+      expect(httpMock.expectOne(base).request.body).toEqual(dto);
+      service.removeEquipamentoInicial(dono, 7, 3).subscribe();
+      expect(httpMock.expectOne(`${base}/3`).request.method).toBe('DELETE');
+    });
+  });
 });
