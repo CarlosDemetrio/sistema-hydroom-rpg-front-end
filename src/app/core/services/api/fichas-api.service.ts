@@ -120,6 +120,14 @@ export class FichasApiService {
   }
 
   /**
+   * PUT /api/v1/fichas/{id}/tags
+   * Troca as tags de um NPC (apenas MESTRE). Lista vazia limpa.
+   */
+  atualizarTags(fichaId: number, tags: string[], context?: HttpContext): Observable<Ficha> {
+    return this.http.put<Ficha>(`${this.baseUrl}/fichas/${fichaId}/tags`, { tags }, { context });
+  }
+
+  /**
    * GET /api/v1/fichas/{id}
    * Busca ficha por ID.
    */

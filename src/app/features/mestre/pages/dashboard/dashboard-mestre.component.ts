@@ -15,6 +15,7 @@ import {
   ViewChild,
   viewChild,
 } from '@angular/core';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
@@ -84,6 +85,7 @@ interface Grupo {
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
   imports: [
+    FotoUsuarioComponent,
     VOLTAR_FECHA,
     PainelDinheiroComponent,
     PainelCondicoesComponent,
@@ -237,7 +239,10 @@ interface Grupo {
               <ul class="list-none p-0 m-0">
                 @for (pedido of entradas(); track pedido.id) {
                   <li class="flex flex-wrap align-items-center gap-2 py-2 border-bottom-1 surface-border">
-                    <span class="flex-1 font-semibold" style="min-width: 10rem; overflow-wrap: anywhere">{{ pedido.nomeUsuario }} quer entrar</span>
+                    <div class="flex-1 flex align-items-center gap-2" style="min-width: 10rem">
+                      <app-foto-usuario class="flex-shrink-0" [nome]="pedido.nomeUsuario" [foto]="pedido.fotoUrl" />
+                      <span class="flex-1 min-w-0 font-semibold" style="overflow-wrap: anywhere">{{ pedido.nomeUsuario }} quer entrar</span>
+                    </div>
                     <p-button
                       label="Aprovar"
                       severity="secondary"

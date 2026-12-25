@@ -28,25 +28,17 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { ImagemCardComponent } from '../imagem-card/imagem-card.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
-import { ImagemPreparada, PREPARAR_IMAGEM } from './preparar-imagem';
+import {
+  avisoDeTamanho,
+  MAXIMO_NA_ESCOLHA_MB,
+  MAXIMO_NO_ENVIO_MB,
+  mensagemDeEnvio,
+  passaDe,
+} from '@shared/imagem/envio-de-imagem';
+import { ImagemPreparada, PREPARAR_IMAGEM } from '@shared/imagem/preparar-imagem';
 
 const LIMITE = 20;
-/** Antes da redução só se recusa o que é grande demais para abrir no celular. */
-const MAXIMO_NA_ESCOLHA_MB = 40;
-/** O servidor aceita até este tamanho: confere depois da redução. */
-const MAXIMO_NO_ENVIO_MB = 10;
-const passaDe = (arquivo: File, mb: number) => arquivo.size > mb * 1024 * 1024;
-const avisoDeTamanho = (mb: number) => `A imagem passa de ${mb} MB. Escolha outra.`;
 const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra.`;
-
-/** O que dizer no diálogo: a mensagem do servidor, quando ele manda uma. */
-function mensagemDeEnvio(erro: HttpErrorResponse): string {
-  const doServidor: unknown = erro.error?.message;
-  if (typeof doServidor === 'string' && doServidor) return doServidor.replace(/\.?$/, '.');
-  if (erro.status === 0) return 'Sem conexão com o servidor.';
-  if (erro.status === 413) return 'A imagem é grande demais. O limite é 10 MB.';
-  return 'Não foi possível enviar.';
-}
 
 /** FichaGaleriaTabComponent — SMART: avatar, grade, envio e imagem em tela cheia. */
 @Component({

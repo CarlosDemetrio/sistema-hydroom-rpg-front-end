@@ -25,6 +25,12 @@ import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/b
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { prepararAjuda } from '@shared/ajuda/ajuda.testing';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
+import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+
+// JIT: sem isto o pai não passa valores aos input() das peças
+registrarInputs(FotoUsuarioComponent, ['nome', 'foto', 'tamanho']);
+
 
 // JIT não enxerga input(): sem isto o vazio não recebe o texto do pai
 for (const nome of ['icon', 'message', 'description', 'actionLabel']) {
@@ -700,6 +706,17 @@ describe('DashboardMestreComponent', () => {
 
     expect(t.fichasApi.getFichaResumo).toHaveBeenCalledWith(2);
     expect(t.linha('Ogro').textContent).toContain('14/18');
+  });
+
+  it('quem pede para entrar aparece com a foto', async () => {
+    const t = await montar();
+    t.jogosApi.listParticipantes.mockReturnValue(of([
+      { id: 5, usuarioId: 99, nomeUsuario: 'Ana', role: 'JOGADOR', status: 'PENDENTE', fotoUrl: '/api/v1/usuarios/99/foto/arquivo?v=1' },
+    ]) as never);
+    await t.tocar('Atualizar');
+
+    const linha = screen.getByText('Ana quer entrar').closest('li')!;
+    expect(linha.querySelector('app-foto-usuario img')?.getAttribute('src')).toBe('/api/v1/usuarios/99/foto/arquivo?v=1');
   });
 
   it('aprovar tira a linha, e a leitura que saiu antes não a traz de volta', async () => {

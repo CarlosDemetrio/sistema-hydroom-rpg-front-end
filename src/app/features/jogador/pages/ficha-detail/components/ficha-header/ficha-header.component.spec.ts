@@ -177,6 +177,14 @@ describe('título junto do nome', () => {
     await renderComponent();
     expect(screen.getByRole('heading', { level: 1 }).textContent!.trim()).toBe('Aldric');
   });
+
+  it('"Tags do NPC" vai junto com "Visibilidade do NPC"; quem não a vê, não vê as tags', async () => {
+    const sem = await renderComponent();
+    expect((sem.component as any)['itens']().find((i) => i.label === 'Tags do NPC')?.visible).toBeFalsy();
+    TestBed.resetTestingModule();
+    const com = await renderComponent({ mostrarBotaoVisibilidade: true });
+    expect((com.component as any)['itens']().find((i) => i.label === 'Tags do NPC')?.visible).toBe(true);
+  });
 });
 
 describe('índole e presença com rótulo (FE-111)', () => {

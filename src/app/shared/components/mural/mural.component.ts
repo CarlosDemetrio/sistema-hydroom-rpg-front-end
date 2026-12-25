@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Input, afterEveryRender, computed, effect, inject, signal,
   untracked,
 } from '@angular/core';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -39,6 +40,7 @@ const ESPERA_DO_ENVIO_MS = 20_000;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FotoUsuarioComponent,
     VOLTAR_FECHA, DatePipe, FormsModule, ButtonModule, CardModule, CheckboxModule, ConfirmDialogModule, DialogModule,
     MenuModule, SkeletonModule, TagModule, BarraAcoesComponent, EditorTextoComponent, EmptyStateComponent, MarkdownPipe,
   ],
@@ -93,7 +95,10 @@ const ESPERA_DO_ENVIO_MS = 20_000;
                       @if (aviso.fixado) {
                         <span><i class="pi pi-thumbtack" aria-hidden="true"></i> Fixado ·</span>
                       }
-                      <span>{{ aviso.autorNome }}, {{ aviso.publicadoEm | date: 'dd/MM' }}</span>
+                      <span class="flex align-items-center gap-2">
+                        <app-foto-usuario [nome]="aviso.autorNome" />
+                        {{ aviso.autorNome }}, {{ aviso.publicadoEm | date: 'dd/MM' }}
+                      </span>
                     </div>
                   </div>
                   @if (podeEscrever) {
