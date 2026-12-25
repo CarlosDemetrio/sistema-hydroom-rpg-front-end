@@ -3,6 +3,7 @@
  *
  * NOTA JIT: o Vitest não enxerga input()/output()/model(); os decoradores abaixo os ligam.
  */
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef } from '@angular/core';
 import '@shared/ajuda/ajuda.testing';
 import { ɵSIGNAL as SIGNAL_SYM, Input, Output, signal } from '@angular/core';
@@ -10,7 +11,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { fireEvent } from '@testing-library/angular';
 import { ConfirmationService, MessageService } from 'primeng/api';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FichaItemResponse, FichaInventarioResponse } from '@core/models/ficha-item.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -22,22 +23,26 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 import { FichaEquipamentosTabComponent } from './ficha-equipamentos-tab.component';
-import { FichaItemAcaoComponent, FichaItemCardComponent } from './ficha-item-card/ficha-item-card.component';
+import { FichaItemAcaoComponent, FichaItemCardComponent, FichaItemMotivosComponent } from './ficha-item-card/ficha-item-card.component';
 import { FichaItemDetalheDrawerComponent } from './ficha-item-detalhe-drawer/ficha-item-detalhe-drawer.component';
+import { FichaItemEfeitoDialogComponent } from './ficha-item-efeito-dialog/ficha-item-efeito-dialog.component';
+import { By } from '@angular/platform-browser';
 
 const ligar = (classe: { prototype: object }, entradas: string[], saidas: string[] = []) => {
   for (const nome of entradas) Input({ isSignal: true, alias: nome } as Input)(classe.prototype, nome);
   for (const nome of saidas) Output(nome)(classe.prototype, nome);
 };
-ligar(FichaItemCardComponent, ['item', 'podeEditar', 'ocupado'], ['equipar', 'desequipar', 'verDetalhes']);
+ligar(FichaItemCardComponent, ['item', 'podeEditar', 'ocupado', 'rascunho'], ['equipar', 'desequipar', 'usar', 'verDetalhes']);
 ligar(
   FichaItemDetalheDrawerComponent,
-  ['visivel', 'item', 'podeEditar', 'isMestre', 'ocupado'],
-  ['equipar', 'desequipar', 'remover', 'alterarDurabilidade'],
+  ['visivel', 'item', 'podeEditar', 'isMestre', 'ocupado', 'rascunho', 'encerrada'],
+  ['equipar', 'desequipar', 'remover', 'alterarDurabilidade', 'usar', 'repor', 'darEfeito', 'editarEfeito', 'retirarEfeito'],
 );
 // A saída do model() é o próprio signal
 Output('visivelChange')(FichaItemDetalheDrawerComponent.prototype, 'visivel');
-ligar(FichaItemAcaoComponent, ['item', 'podeEditar', 'ocupado'], ['equipar', 'desequipar']);
+ligar(FichaItemAcaoComponent, ['item', 'podeEditar', 'ocupado', 'rascunho', 'idMotivos'], ['equipar', 'desequipar', 'usar']);
+ligar(FichaItemMotivosComponent, ['item', 'idMotivos', 'rascunho']);
+ligar(FichaItemEfeitoDialogComponent, ['fichaId', 'alvos'], ['salvo']);
 ligar(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel'], ['action']);
 ligar(AvisoCargaComponent, ['carga', 'comLinha']);
 ligar(BarraAcoesComponent, ['principal', 'secundaria', 'mais', 'rotulo']);
@@ -72,7 +77,21 @@ const inventario = (extra: Partial<FichaInventarioResponse> = {}): FichaInventar
 });
 
 const celular = signal(false);
-let api: Record<'listarInventario' | 'equipar' | 'desequipar' | 'remover' | 'alterarDurabilidade', ReturnType<typeof vi.fn>>;
+let api: Record<
+  'listarInventario' | 'equipar' | 'desequipar' | 'remover' | 'alterarDurabilidade' | 'agir'
+  | 'criarEfeito' | 'atualizarEfeito' | 'removerEfeito', ReturnType<typeof vi.fn>>;
+
+const ALVOS = {
+  atributos: [], aptidoes: [], bonus: [{ id: 4, nome: 'B.B.A' }], essencia: true, ameaca: true,
+};
+/** Resposta de sessao/acoes para o que foi enviado */
+const respondeu = (delta: number, motivo: string | null = null) =>
+  vi.fn((_ficha: number, acao: { id: string }) =>
+    of({ estado: {}, resultados: [{ id: acao.id, vida: 0, essencia: 0, membroId: null, membro: 0, motivo, itemId: 1, item: delta }] }));
+const flecha = (extra: Partial<FichaItemResponse> = {}) =>
+  item({ nome: 'Flecha', quantidade: 10, consumivel: true, ...extra });
+const comFlecha = (extra: Partial<FichaItemResponse> = {}) =>
+  api.listarInventario.mockReturnValue(of(inventario({ inventario: [flecha(extra)] })));
 let toast: { success: ReturnType<typeof vi.fn> };
 
 function definir(componente: unknown, nome: string, valor: unknown): void {
@@ -80,10 +99,10 @@ function definir(componente: unknown, nome: string, valor: unknown): void {
   no.applyValueToInputSignal(no, valor);
 }
 
-async function montar({ podeEditar = true, isMestre = false, ativa = true } = {}) {
+async function montar({ podeEditar = true, isMestre = false, ativa = true, rascunho = false } = {}) {
   const fixture = TestBed.createComponent(FichaEquipamentosTabComponent);
   const alterado = vi.fn();
-  for (const [nome, valor] of Object.entries({ fichaId: 10, jogoId: 1, podeEditar, isMestre, ativa })) {
+  for (const [nome, valor] of Object.entries({ fichaId: 10, jogoId: 1, podeEditar, isMestre, ativa, rascunho, alvos: ALVOS })) {
     definir(fixture.componentInstance, nome, valor);
   }
   fixture.componentInstance.inventarioAlterado.subscribe(alterado);
@@ -115,6 +134,10 @@ describe('FichaEquipamentosTabComponent', () => {
       desequipar: vi.fn(),
       remover: vi.fn(() => of(undefined)),
       alterarDurabilidade: vi.fn(),
+      agir: respondeu(-1),
+      criarEfeito: vi.fn(() => of({})),
+      atualizarEfeito: vi.fn(() => of({})),
+      removerEfeito: vi.fn(() => of(undefined)),
     };
     toast = { success: vi.fn() };
     TestBed.configureTestingModule({
@@ -267,5 +290,173 @@ describe('FichaEquipamentosTabComponent', () => {
     await t.atualizar();
     expect(toast.success).not.toHaveBeenCalled();
     expect(t.alterado).not.toHaveBeenCalled();
+  });
+});
+
+describe('FichaEquipamentosTabComponent: usar, efeito próprio e requisito', () => {
+  beforeEach(() => {
+    window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as any;
+    celular.set(true);
+    api = {
+      listarInventario: vi.fn(() => of(inventario({ inventario: [flecha()] }))),
+      equipar: vi.fn(), desequipar: vi.fn(), remover: vi.fn(() => of(undefined)), alterarDurabilidade: vi.fn(),
+      agir: respondeu(-1),
+      criarEfeito: vi.fn(() => of({})), atualizarEfeito: vi.fn(() => of({})), removerEfeito: vi.fn(() => of(undefined)),
+    };
+    toast = { success: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        MessageService,
+        { provide: FichaItemService, useValue: api },
+        { provide: ConfigApiService, useValue: {} },
+        { provide: ConfigStore, useValue: { atributos: () => [] } },
+        { provide: ToastService, useValue: toast },
+        { provide: TelaCelular, useValue: { celular, deitado: signal(false) } },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+  });
+
+  const acao = (chamada = 0) => api.agir.mock.calls[chamada][1];
+
+  it('"Usar" manda a ação de item, diz o que sobrou e desfaz pelo alvo', async () => {
+    const t = await montar();
+    expect(botao('Equipar Flecha')).toBeUndefined();
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+
+    expect(api.agir).toHaveBeenCalledTimes(1);
+    expect(acao()).toEqual({ id: expect.any(String), tipo: 'ITEM', itemId: 1, valor: -1 });
+    expect(textoDe(t.raiz)).toContain('Usou 1 Flecha. Restam 9.');
+    expect(t.alterado).toHaveBeenCalled();
+
+    api.agir = api.agir.mockImplementation(respondeu(1));
+    fireEvent.click(botao('Desfazer'));
+    await t.atualizar();
+    expect(acao(1)).toEqual({ id: expect.any(String), tipo: 'DESFAZER', alvo: acao(0).id });
+    expect(acao(1).id).not.toBe(acao(0).id);
+    expect(botao('Desfazer')).toBeUndefined();
+  });
+
+  it('dois toques com o envio aberto são uma chamada só', async () => {
+    api.agir.mockImplementation(() => new Subject());
+    const t = await montar();
+    fireEvent.click(botao('Usar Flecha'));
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    expect(api.agir).toHaveBeenCalledTimes(1);
+    expect((botao('Usar Flecha') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('falhou: "Tentar de novo" repete o mesmo id', async () => {
+    api.agir.mockImplementationOnce(() => throwError(() => new Error('sem rede')));
+    const t = await montar();
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    fireEvent.click(botao('Tentar de novo'));
+    await t.atualizar();
+    expect(api.agir).toHaveBeenCalledTimes(2);
+    expect(acao(1)).toEqual(acao(0));
+    expect(textoDe(t.raiz)).toContain('Usou 1 Flecha.');
+  });
+
+  it('o motivo da recusa vira a mensagem', async () => {
+    api.agir = respondeu(0, 'Acabou: não há mais Flecha.');
+    const t = await montar();
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    expect(textoDe(t.raiz)).toContain('Acabou: não há mais Flecha.');
+    expect(botao('Desfazer')).toBeUndefined();
+  });
+
+  it('quantidade 0 mostra "Acabou" e não envia', async () => {
+    comFlecha({ quantidade: 0 });
+    const t = await montar();
+    expect(textoDe(t.raiz)).toContain('Acabou');
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    expect(api.agir).not.toHaveBeenCalled();
+  });
+
+  it('rascunho não usa', async () => {
+    await montar({ rascunho: true });
+    expect(botao('Usar Flecha')).toBeUndefined();
+  });
+
+  it('requisito: "Equipar" desligado com o motivo escrito e ligado ao botão', async () => {
+    api.listarInventario.mockReturnValue(of(inventario({
+      inventario: [item({ podeEquipar: false, motivos: ['Força 3 ou mais'] })],
+    })));
+    const t = await montar();
+    const equipar = botao('Equipar Corda') as HTMLButtonElement;
+    expect(equipar.disabled).toBe(true);
+    const id = equipar.getAttribute('aria-describedby')!;
+    expect(textoDe(document.getElementById(id)!)).toContain('Força 3 ou mais');
+    expect(textoDe(t.raiz)).toContain('Força 3 ou mais');
+  });
+
+  it('equipado que deixou de cumprir avisa e ainda deixa tirar', async () => {
+    api.listarInventario.mockReturnValue(of(inventario({
+      inventario: [], equipados: [item({ equipado: true, podeEquipar: false, motivos: ['Nível 5'] })],
+    })));
+    const t = await montar();
+    expect(textoDe(t.raiz)).toContain('Não cumpre mais: Nível 5');
+    expect((botao('Tirar Corda') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('jogador não vê "Dar efeito"', async () => {
+    const t = await montar();
+    fireEvent.click(botao('Ver detalhes de Flecha'));
+    await t.atualizar();
+    expect(botao('Dar efeito')).toBeUndefined();
+  });
+
+  async function abrirEfeito() {
+    const t = await montar({ isMestre: true });
+    fireEvent.click(botao('Ver detalhes de Flecha'));
+    await t.atualizar();
+    fireEvent.click(botao('Dar efeito'));
+    await t.atualizar();
+    const dialogo = t.fixture.debugElement.query(By.directive(FichaItemEfeitoDialogComponent))
+      .componentInstance as any;
+    dialogo.mudar({ alvo: 'BONUS' });
+    dialogo.mudar({ alvoConfigId: 4, valor: 1, nome: ' Espada afiada ' });
+    await t.atualizar();
+    return { ...t, dialogo };
+  }
+
+  it('o Mestre dá "+1 B.B.A" e a ficha é relida', async () => {
+    const t = await abrirEfeito();
+    fireEvent.click(botao('Salvar efeito'));
+    await t.atualizar();
+    expect(api.criarEfeito).toHaveBeenCalledWith(10, 1, { alvo: 'BONUS', alvoConfigId: 4, valor: 1, nome: 'Espada afiada' });
+    expect(t.alterado).toHaveBeenCalled();
+    expect(api.listarInventario).toHaveBeenCalledTimes(2);
+  });
+
+  it('o erro fica no diálogo, com o que foi digitado', async () => {
+    api.criarEfeito.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 422, error: { message: 'Escolha um alvo que exista neste jogo.' } })));
+    const t = await abrirEfeito();
+    fireEvent.click(botao('Salvar efeito'));
+    await t.atualizar();
+    expect(textoDe(document.body)).toContain('Escolha um alvo que exista neste jogo.');
+    expect(t.dialogo.form().nome).toBe(' Espada afiada ');
+  });
+
+  it('remover item com efeito próprio avisa que os efeitos vão junto', async () => {
+    comFlecha({ efeitosProprios: [{ id: 1, alvo: 'BONUS', alvoConfigId: 4, alvoNome: 'B.B.A', valor: 1, nome: 'Afiada' }] });
+    const t = await montar();
+    const confirmar = vi.spyOn(t.fixture.componentRef.injector.get(ConfirmationService), 'confirm');
+    fireEvent.click(botao('Ver detalhes de Flecha'));
+    await t.atualizar();
+    expect(textoDe(document.body)).toContain('Só neste personagem');
+    expect(textoDe(document.body)).toContain('Só vale equipado.');
+    fireEvent.click(botao('Remover'));
+    expect(confirmar.mock.calls[0][0].message).toContain('Os efeitos dados a ele vão junto.');
   });
 });

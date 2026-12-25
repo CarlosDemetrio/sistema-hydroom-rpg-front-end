@@ -1,4 +1,5 @@
 import { Carga } from './carga.model';
+import { AlvoAjuste } from './ficha.model';
 
 /**
  * Modelos de FichaItem.
@@ -33,6 +34,30 @@ export interface FichaItemResponse {
   raridadeNome: string | null;
   raridadeCor: string | null;
   dataCriacao: string;
+  categoria?: string | null;
+  /** Item que se gasta jogando: ganha "Usar" no lugar de "Equipar" */
+  consumivel?: boolean;
+  /** O que o catálogo diz que o item faz, já em texto */
+  efeitos?: string[];
+  /** Só deste personagem */
+  efeitosProprios?: ItemEfeitoProprio[];
+  /** Vem só com o item equipado e inteiro */
+  dados?: { nome: string | null; dado: string }[];
+  podeEquipar?: boolean;
+  motivos?: string[];
+}
+
+export interface ItemEfeitoProprio extends ItemEfeitoProprioDto {
+  id: number;
+  alvoNome: string;
+}
+
+/** Corpo de POST e PUT .../itens/{itemId}/efeitos */
+export interface ItemEfeitoProprioDto {
+  alvo: AlvoAjuste;
+  alvoConfigId: number | null;
+  valor: number;
+  nome: string;
 }
 
 /**

@@ -17,6 +17,25 @@ import {
   AlterarDurabilidadeRequest,
 } from '@core/models/ficha-item.model';
 import { Carga } from '@core/models/carga.model';
+import { AcaoSessao } from '@core/models/ficha.model';
+import { HttpErrorResponse } from '@angular/common/http';
+import { novoId } from '../pages/ficha-detail/components/ficha-sessao-tab/fila-sessao.service';
+
+/** O último usar ou repor: o que aconteceu, para desfazer ou mandar de novo */
+export interface UsoItem {
+  itemId: number;
+  nome: string;
+  /** A ação enviada; "Tentar de novo" manda a mesma, com o mesmo id */
+  acao: AcaoSessao;
+  situacao: 'feito' | 'recusado' | 'falhou';
+  texto: string;
+}
+
+function textoDoUso(acao: AcaoSessao, nome: string, delta: number, restam: number): string {
+  const sobrou = `${restam === 1 ? 'Resta' : 'Restam'} ${restam}.`;
+  if (acao.tipo === 'DESFAZER') return `Desfeito. ${sobrou}`;
+  return `${delta < 0 ? 'Usou' : 'Repôs'} ${Math.abs(delta)} ${nome}. ${sobrou}`;
+}
 
 // ---------------------------------------------------------------------------
 // State
@@ -40,6 +59,7 @@ interface FichaEquipamentosState {
   salvando: boolean;
   /** Itens com um pedido em andamento */
   ocupados: number[];
+  uso: UsoItem | null;
 }
 
 const initialState: FichaEquipamentosState = {
@@ -57,6 +77,7 @@ const initialState: FichaEquipamentosState = {
   abertura: 0,
   salvando: false,
   ocupados: [],
+  uso: null,
 };
 
 // ---------------------------------------------------------------------------
@@ -131,7 +152,7 @@ export const FichaEquipamentosStore = signalStore(
       onSuccess?: () => void,
     ): void {
       if (store.ocupados().includes(itemId)) return;
-      patchState(store, { ocupados: [...store.ocupados(), itemId] });
+      patchState(store, { ocupados: [...store.ocupados(), itemId], uso: null });
       const liberar = () =>
         patchState(store, { ocupados: store.ocupados().filter((id) => id !== itemId) });
       pedido().subscribe({
@@ -145,6 +166,47 @@ export const FichaEquipamentosStore = signalStore(
         error: () => {
           liberar();
           ler(fichaId, true);
+        },
+      });
+    }
+
+    function enviarUso(
+      fichaId: number,
+      itemId: number,
+      nome: string,
+      acao: AcaoSessao,
+      onSuccess: () => void,
+    ): void {
+      if (store.ocupados().includes(itemId)) return;
+      patchState(store, { ocupados: [...store.ocupados(), itemId], uso: null });
+      const antes = [...store.equipados(), ...store.inventario()].find((i) => i.id === itemId)?.quantidade ?? 0;
+      const terminar = (situacao: UsoItem['situacao'], texto: string) =>
+        patchState(store, {
+          ocupados: store.ocupados().filter((id) => id !== itemId),
+          uso: { itemId, nome, acao, situacao, texto },
+        });
+      service.agir(fichaId, acao).subscribe({
+        next: (resposta) => {
+          const resultado = resposta.resultados[0];
+          if (resultado?.motivo) {
+            terminar('recusado', resultado.motivo);
+          } else {
+            const delta = resultado?.item ?? 0;
+            const restam = resposta.estado.itens?.find((i) => i.id === itemId)?.quantidade ?? antes + delta;
+            const trocar = (i: FichaItemResponse) => (i.id === itemId ? { ...i, quantidade: restam } : i);
+            patchState(store, {
+              equipados: store.equipados().map(trocar),
+              inventario: store.inventario().map(trocar),
+            });
+            terminar('feito', textoDoUso(acao, nome, delta, restam));
+            onSuccess();
+          }
+          ler(fichaId, true);
+        },
+        error: (erro: unknown) => {
+          const recusa = erro instanceof HttpErrorResponse && erro.status >= 400 && erro.status < 500
+            ? (erro.error?.message as string | undefined) : undefined;
+          terminar('falhou', recusa ?? `Não foi possível confirmar (${nome}). Confira a conexão.`);
         },
       });
     }
@@ -266,6 +328,25 @@ export const FichaEquipamentosStore = signalStore(
         onSuccess: () => void,
       ): void {
         incluir(fichaId, () => service.adicionarCustomizado(fichaId, request), onSuccess);
+      },
+
+      /** `valor` negativo usa, positivo repõe. Um id novo por toque. */
+      usar(fichaId: number, itemId: number, valor: number, onSuccess: () => void): void {
+        const item = [...store.equipados(), ...store.inventario()].find((i) => i.id === itemId);
+        if (!item || !valor || (valor < 0 && item.quantidade <= 0)) return;
+        enviarUso(fichaId, itemId, item.nome, { id: novoId(), tipo: 'ITEM', itemId, valor }, onSuccess);
+      },
+
+      repetirUso(fichaId: number, onSuccess: () => void): void {
+        const uso = store.uso();
+        if (uso) enviarUso(fichaId, uso.itemId, uso.nome, uso.acao, onSuccess);
+      },
+
+      desfazerUso(fichaId: number, onSuccess: () => void): void {
+        const uso = store.uso();
+        if (!uso) return;
+        const desfazer: AcaoSessao = { id: novoId(), tipo: 'DESFAZER', alvo: uso.acao.id };
+        enviarUso(fichaId, uso.itemId, uso.nome, desfazer, onSuccess);
       },
 
       abrirDetalhe(item: FichaItemResponse): void {

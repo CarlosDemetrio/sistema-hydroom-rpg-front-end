@@ -15,7 +15,9 @@ import { SelectModule } from 'primeng/select';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 
-import { AlvoAjuste, CategoriaAjuste, FichaAjuste, FichaAjusteDto } from '@core/models/ficha.model';
+import {
+  AlvoAjuste, CategoriaAjuste, FichaAjuste, FichaAjusteDto, FichaResumo, OrigensDeUmNumero,
+} from '@core/models/ficha.model';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -45,6 +47,19 @@ interface Formulario {
 }
 
 const EM_BRANCO: Formulario = { alvo: null, alvoConfigId: null, valor: null, nome: '', categoria: 'OUTROS' };
+
+/** Os alvos saem do resumo: só o que o jogo tem, sem parte desligada */
+export function alvosDoResumo({ origens, essenciaTotal, ameacaTotal }: FichaResumo): AlvosAjuste {
+  const opcoes = (lista: OrigensDeUmNumero[] | undefined) =>
+    (lista ?? []).flatMap((n) => (n.configId === null ? [] : [{ id: n.configId, nome: n.nome }]));
+  return {
+    atributos: opcoes(origens?.atributos),
+    aptidoes: opcoes(origens?.aptidoes),
+    bonus: opcoes(origens?.bonus),
+    essencia: essenciaTotal !== null,
+    ameaca: ameacaTotal !== null,
+  };
+}
 
 const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonus'>> = {
   ATRIBUTO: 'atributos',

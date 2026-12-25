@@ -143,6 +143,13 @@ describe('FichaItemAdicionarDialogComponent', () => {
     expect(botao('Adicionar à mochila')).toBeTruthy();
   });
 
+  it('receber é sempre permitido: não há caixa para forçar os requisitos', async () => {
+    const { atualizar } = await montar(true);
+    fireEvent.click(opcao('Espada longa'));
+    await atualizar();
+    expect(textoDe(document.body)).not.toContain('requisitos');
+  });
+
   it('para o jogador, raridade restrita diz "Só o Mestre" e não abre', async () => {
     await montar();
     const restrito = opcao('Lâmina antiga');

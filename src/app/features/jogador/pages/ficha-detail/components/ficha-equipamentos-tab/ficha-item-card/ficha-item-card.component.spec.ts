@@ -8,14 +8,17 @@ import { Input, NO_ERRORS_SCHEMA, Output } from '@angular/core';
 import { render, screen, fireEvent } from '@testing-library/angular';
 import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { describe, it, expect, vi } from 'vitest';
-import { FichaItemAcaoComponent, FichaItemCardComponent } from './ficha-item-card.component';
+import { FichaItemAcaoComponent, FichaItemCardComponent, FichaItemMotivosComponent } from './ficha-item-card.component';
 import { FichaItemViewModel } from '@core/models/ficha-item.model';
 
 // JIT: o botão de ação é filho da linha e só recebe os input() assim
-for (const nome of ['item', 'podeEditar', 'ocupado']) {
+for (const nome of ['item', 'idMotivos', 'rascunho']) {
+  Input({ isSignal: true, alias: nome } as Input)(FichaItemMotivosComponent.prototype, nome);
+}
+for (const nome of ['item', 'podeEditar', 'ocupado', 'rascunho', 'idMotivos']) {
   Input({ isSignal: true, alias: nome } as Input)(FichaItemAcaoComponent.prototype, nome);
 }
-for (const nome of ['equipar', 'desequipar']) Output(nome)(FichaItemAcaoComponent.prototype, nome);
+for (const nome of ['equipar', 'desequipar', 'usar']) Output(nome)(FichaItemAcaoComponent.prototype, nome);
 
 // ---------------------------------------------------------------------------
 // Helper JIT — Armadilha 1: atribuir valor a input.required() signal

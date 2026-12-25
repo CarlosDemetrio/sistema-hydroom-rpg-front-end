@@ -207,6 +207,8 @@ export interface DadoVantagem {
   proximoDado: string | null;
   proximoNivel: number | null;
   proximaVantagem: string | null;
+  /** Nome do item que dá o dado; ausente ou nulo no de vantagem */
+  origem?: string | null;
 }
 
 /**
@@ -324,17 +326,21 @@ export interface FichaEstadoCombate {
   restauracaoId?: number | null;
   /** Nulo com peso e carga desligados */
   carga?: Carga | null;
-  /** Um por nome de dado */
+  /** Um por nome de dado; os de item vêm com `origem` */
   dados?: DadoVantagem[];
+  /** Consumíveis da mochila; vazio em rascunho */
+  itens?: { id: number; nome: string; quantidade: number }[];
 }
 
 /** Um toque da aba Sessão. Em `valor`, negativo tira e positivo devolve. */
 export interface AcaoSessao {
   /** Gerado no aparelho: repetir o mesmo id não aplica de novo */
   id: string;
-  tipo: 'VIDA' | 'ESSENCIA' | 'MEMBRO' | 'DESFAZER' | 'RESTAURAR';
+  tipo: 'VIDA' | 'ESSENCIA' | 'MEMBRO' | 'ITEM' | 'DESFAZER' | 'RESTAURAR';
   valor?: number;
   membroId?: number;
+  /** ITEM: `valor` negativo usa, positivo repõe */
+  itemId?: number;
   /** DESFAZER: id da ação a desfazer */
   alvo?: string;
 }
@@ -349,6 +355,9 @@ export interface ResultadoAcaoSessao {
   motivo: string | null;
   /** O `restauracaoId` que valia quando esta ação foi aplicada */
   restauracaoId?: number | null;
+  itemId?: number | null;
+  /** Quanto a quantidade do item mudou de fato */
+  item?: number;
 }
 
 /** Resposta de POST /api/v1/fichas/{id}/sessao/acoes */

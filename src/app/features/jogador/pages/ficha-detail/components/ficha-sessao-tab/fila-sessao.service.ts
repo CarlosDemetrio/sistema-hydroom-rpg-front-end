@@ -38,6 +38,8 @@ export interface Toque {
   essencia?: number;
   /** dano positivo fere; negativo cura */
   membro?: { id: number; dano: number };
+  /** quantidade negativa usa, positiva repõe */
+  item?: { id: number; quantidade: number };
 }
 
 /** A ação como fica no aparelho; `nome` é só para o texto e não vai no envio */
@@ -54,6 +56,9 @@ export interface Efeito {
   vida: number;
   essencia: number;
   membro: number;
+  /** Quantidade do item `itemId`; `nome` é o dele */
+  item?: number;
+  itemId?: number;
   nome?: string;
 }
 
@@ -116,7 +121,7 @@ function exigir<T>(valida: (corpo: T) => boolean) {
 
 let contador = 0;
 /** A ordem alfabética dos ids é a ordem dos toques */
-function novoId(): string {
+export function novoId(): string {
   contador = (contador + 1) % 1000;
   return `${Date.now().toString(36)}-${String(contador).padStart(3, '0')}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -129,11 +134,12 @@ export function pedido(a: Acao): Efeito {
     vida: a.tipo === 'VIDA' ? valor : 0,
     essencia: a.tipo === 'ESSENCIA' ? valor : 0,
     membro: a.tipo === 'MEMBRO' ? valor : 0,
+    ...(a.tipo === 'ITEM' && { item: valor, itemId: a.itemId }),
     nome: a.nome,
   };
 }
 
-const semEfeito = (e: Efeito) => !e.vida && !e.essencia && !e.membro;
+const semEfeito = (e: Efeito) => !e.vida && !e.essencia && !e.membro && !e.item;
 
 function membroCom(m: MembroEstado, dano: number): MembroEstado {
   return { ...m, danoRecebido: dano, vidaRestante: Math.max(0, m.vida - dano), perdido: membroPerdido(m.vida, dano) };
@@ -144,7 +150,7 @@ function membroCom(m: MembroEstado, dano: number): MembroEstado {
  * em 0..total. Nunca vai no envio; a resposta do servidor a substitui.
  */
 function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao) {
-  let { vidaAtual: vida, essenciaAtual: essencia, membros } = visto;
+  let { vidaAtual: vida, essenciaAtual: essencia, membros, itens } = visto;
   const efeitos = new Map<string, Efeito>();
 
   const mudarVida = (v: number) => {
@@ -174,6 +180,17 @@ function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao)
     return mudou;
   };
 
+  const mudarItem = (id: number | undefined, valor: number) => {
+    let mudou = 0;
+    itens = itens?.map((i) => {
+      if (i.id !== id) return i;
+      const quantidade = Math.max(0, i.quantidade + valor);
+      mudou = quantidade - i.quantidade;
+      return { ...i, quantidade };
+    });
+    return mudou;
+  };
+
   for (const a of acoes) {
     const efeito: Efeito = { vida: 0, essencia: 0, membro: 0, nome: a.nome };
     if (a.tipo === 'VIDA') efeito.vida = mudarVida(a.valor!);
@@ -182,24 +199,28 @@ function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao)
       if (regras.usaDanoPorMembro) efeito.membro = mudarMembro(a.membroId, a.valor!);
       const naVida = regras.usaDanoPorMembro ? efeito.membro : a.valor!;
       if (regras.danoMembroAfetaVidaTotal) efeito.vida = mudarVida(naVida);
+    } else if (a.tipo === 'ITEM') {
+      efeito.itemId = a.itemId;
+      efeito.item = mudarItem(a.itemId, a.valor!);
     } else if (a.tipo === 'DESFAZER') {
       const real = a.efeito ?? efeitos.get(a.alvo!);
       if (real) {
         efeito.vida = mudarVida(-real.vida);
         efeito.essencia = mudarEssencia(-real.essencia);
         if (regras.usaDanoPorMembro) efeito.membro = mudarMembro(a.membroId, -real.membro);
+        if (real.item) mudarItem(real.itemId, -real.item);
       }
     }
     efeitos.set(a.id, efeito);
   }
-  return { estado: { ...visto, vidaAtual: vida, essenciaAtual: essencia, membros }, efeitos };
+  return { estado: { ...visto, vidaAtual: vida, essenciaAtual: essencia, membros, itens }, efeitos };
 }
 
 /** Só o que o contrato aceita */
-function paraEnvio({ id, tipo, valor, membroId, alvo }: Acao): AcaoSessao {
+function paraEnvio({ id, tipo, valor, membroId, itemId, alvo }: Acao): AcaoSessao {
   if (tipo === 'DESFAZER') return { id, tipo, alvo };
   if (tipo === 'RESTAURAR') return { id, tipo };
-  return { id, tipo, valor, ...(tipo === 'MEMBRO' && { membroId }) };
+  return { id, tipo, valor, ...(tipo === 'MEMBRO' && { membroId }), ...(tipo === 'ITEM' && { itemId }) };
 }
 
 export class FilaFicha {
@@ -289,7 +310,13 @@ export class FilaFicha {
 
     let acao: Acao | null = null;
     const membro = toque.membro && antes.membros.find((m) => m.membroCorpoConfigId === toque.membro!.id);
-    if (toque.membro && membro && toque.membro.dano) {
+    const item = toque.item && antes.itens?.find((i) => i.id === toque.item!.id);
+    if (toque.item) {
+      // Sem o que usar, nada vai para a fila
+      if (item && toque.item.quantidade && (item.quantidade > 0 || toque.item.quantidade > 0)) {
+        acao = { id: novoId(), tipo: 'ITEM', itemId: item.id, valor: toque.item.quantidade, nome: item.nome };
+      }
+    } else if (toque.membro && membro && toque.membro.dano) {
       acao = { id: novoId(), tipo: 'MEMBRO', membroId: membro.membroCorpoConfigId, valor: noMaximo(-toque.membro.dano), nome: membro.nome };
     } else if (toque.vida) acao = { id: novoId(), tipo: 'VIDA', valor: noMaximo(toque.vida) };
     else if (toque.essencia) acao = { id: novoId(), tipo: 'ESSENCIA', valor: noMaximo(toque.essencia) };
@@ -307,8 +334,8 @@ export class FilaFicha {
     const topo = this._desfazer().at(-1);
     if (!topo || this._situacao() === 'recusada') return;
     this._desfazer.update((p) => p.slice(0, -1));
-    const { id, valor, membroId, nome } = topo.acao;
-    this.enfileirar({ id: novoId(), tipo: 'DESFAZER', alvo: id, valor, membroId, nome, efeito: topo.efeito });
+    const { id, valor, membroId, itemId, nome } = topo.acao;
+    this.enfileirar({ id: novoId(), tipo: 'DESFAZER', alvo: id, valor, membroId, itemId, nome, efeito: topo.efeito });
   }
 
   definirRegras(regras: RegrasSessao): void {
@@ -487,20 +514,28 @@ export class FilaFicha {
       const r = porId.get(d.acao.id);
       if (restaurou && (r || !aindaPendentes.has(d.acao.id))) return [];
       if (!r) return [d];
-      const efeito: Efeito = { vida: r.vida, essencia: r.essencia, membro: r.membro, nome: d.acao.nome };
+      const efeito: Efeito = {
+        vida: r.vida, essencia: r.essencia, membro: r.membro, nome: d.acao.nome,
+        ...(r.item && { item: r.item, itemId: d.acao.itemId }),
+      };
       return semEfeito(efeito) ? [] : [{ ...d, efeito, restauracaoId: r.restauracaoId }];
     }));
     this.esquecerRestauradas(resposta.estado);
     const recusas = acoes.flatMap((acao) => {
       const r = porId.get(acao.id);
-      return r?.motivo ? [{ acao, motivo: r.motivo, parcial: !!(r.vida || r.essencia || r.membro) }] : [];
+      return r?.motivo ? [{ acao, motivo: r.motivo, parcial: !!(r.vida || r.essencia || r.membro || r.item) }] : [];
     });
     if (recusas.length) this.recusas.update((antes) => [...antes, ...recusas]);
 
     // Desfazer que ainda não saiu, de um alvo que acabou de ser confirmado: já se sabe o que volta
     this._pendentes().forEach((a) => {
       const r = a.tipo === 'DESFAZER' && porId.get(a.alvo!);
-      if (r) this.guardar({ ...a, efeito: { vida: r.vida, essencia: r.essencia, membro: r.membro } });
+      if (r) {
+        this.guardar({ ...a, efeito: {
+          vida: r.vida, essencia: r.essencia, membro: r.membro,
+          ...(r.item && { item: r.item, itemId: a.itemId }),
+        } });
+      }
     });
 
     // O estado vai para o aparelho antes de as ações saírem: outra aba nunca vê o valor velho sem elas
