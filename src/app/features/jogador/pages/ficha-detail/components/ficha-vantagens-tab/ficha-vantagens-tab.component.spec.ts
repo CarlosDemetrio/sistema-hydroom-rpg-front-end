@@ -535,6 +535,16 @@ describe('FichaVantagensTabComponent: desvantagens', () => {
   });
 });
 
+describe('FichaVantagensTabComponent: modo de custo', () => {
+  it('a ajuda do custo acompanha o modo do jogo', async () => {
+    localStorage.setItem('regras:7', JSON.stringify({ desligadas: [], afetaVida: true, porNivel: true }));
+    const t = await montar();
+    const comp = t.fixture.componentInstance as unknown as { chaveDoCusto: () => string };
+    expect(comp.chaveDoCusto()).toBe('vantagens.custoPorNivel');
+    localStorage.clear();
+  });
+});
+
 describe('título fora das vantagens', () => {
   afterEach(() => TestBed.resetTestingModule());
 

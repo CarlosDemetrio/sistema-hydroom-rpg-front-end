@@ -3,7 +3,7 @@ import { Injectable, effect, inject, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { AsyncSubject, Observable, Subscription, catchError, defer, finalize, map, of, shareReplay, switchMap } from 'rxjs';
 
-import { RegrasCalculo } from '@core/calculo/calculo-ficha';
+import { ModoCusto, RegrasCalculo } from '@core/calculo/calculo-ficha';
 import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
@@ -11,7 +11,7 @@ import { AuthService, ehContaPendente } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { environment } from '@env/environment';
 
-export type DadosRegras = RegrasDoJogo & { habilidades: unknown[] };
+export type DadosRegras = RegrasDoJogo & { habilidades: unknown[]; modoCustoVantagem?: ModoCusto };
 
 interface PacoteRegras extends DadosRegras {
   versao: number;
@@ -220,8 +220,9 @@ export class RegrasJogoService {
   private entregar(jogoId: number, dados: DadosRegras): void {
     // Resposta de um jogo que já não é o da tela
     if (this.store.jogoId() !== jogoId) this.store.iniciarRegras(jogoId);
-    // O store não tem habilidades
-    const listas = Object.fromEntries(Object.entries(dados).filter(([nome]) => nome !== 'habilidades'));
+    // O store só tem as listas de configuração
+    const fora = ['habilidades', 'modoCustoVantagem'];
+    const listas = Object.fromEntries(Object.entries(dados).filter(([nome]) => !fora.includes(nome)));
     this.store.aplicarRegras(listas as Partial<DadosRegras>, null);
   }
 

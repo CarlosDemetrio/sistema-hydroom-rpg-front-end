@@ -35,6 +35,7 @@ import { DadoVantagem, FichaVantagemResponse, VantagemDisponivel } from '@core/m
 import { VantagemConfig } from '@core/models/vantagem-config.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
@@ -355,7 +356,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                     (onClick)="pedirSubida(linha)"
                   />
                   @if (!linha.desvantagem) {
-                    <app-ajuda chave="vantagens.custo" />
+                    <app-ajuda [chave]="chaveDoCusto()" />
                   }
                 </div>
                 @for (motivo of motivoSemSubir(linha); track motivo) {
@@ -533,6 +534,13 @@ export class FichaVantagensTabComponent {
 
   fichaId = input.required<number>();
   jogoId = input.required<number>();
+
+  private readonly regrasDoJogo = inject(PartesJogoService);
+  protected readonly chaveDoCusto = computed(() =>
+    this.regrasDoJogo.modoCusto(this.jogoId()) === 'POR_NIVEL'
+      ? ('vantagens.custoPorNivel' as const)
+      : ('vantagens.custo' as const),
+  );
   isMestre = input(false);
   /** Quem pode editar a ficha compra e sobe de nível */
   podeAumentarNivel = input(false);
