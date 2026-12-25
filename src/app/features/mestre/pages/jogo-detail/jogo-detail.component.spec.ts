@@ -1,5 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { Dialog } from 'primeng/dialog';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
+import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
@@ -122,7 +128,7 @@ function criarCurrentGameServiceMock() {
 // Helpers de configuração do TestBed
 // ============================================================
 
-function configurarTestBed(participantes: Participante[] = todosParticipantes, aba: string | null = null, meuRole: 'MESTRE' | 'JOGADOR' = 'MESTRE') {
+function configurarTestBed(participantes: Participante[] = todosParticipantes, aba: string | null = null, meuRole: 'MESTRE' | 'JOGADOR' = 'MESTRE', comTela = false) {
   const participanteServiceMock = criarParticipanteServiceMock(participantes);
   const jogosStoreMock = criarJogosStoreMock(participantes);
   const jogoFacadeMock = criarJogoFacadeMock(meuRole);
@@ -156,12 +162,19 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes, a
   TestBed.overrideComponent(JogoDetailComponent, {
     set: {
       providers: [
-        { provide: ConfirmationService, useValue: confirmationServiceMock },
+        comTela ? ConfirmationService : { provide: ConfirmationService, useValue: confirmationServiceMock },
       ],
     },
   });
 
-  TestBed.overrideTemplate(JogoDetailComponent, '<div></div>');
+  if (!comTela) TestBed.overrideTemplate(JogoDetailComponent, '<div></div>');
+  else {
+    // Os filhos próprios têm input obrigatório, que o JIT não liga; a janela é do PrimeNG
+    TestBed.overrideComponent(JogoDetailComponent, {
+      remove: { imports: [AjudaComponent, EmptyStateComponent, LoadingSpinnerComponent, PageHeaderComponent] },
+      add: { schemas: [NO_ERRORS_SCHEMA] },
+    });
+  }
 
   const fixture = TestBed.createComponent(JogoDetailComponent);
   const component = fixture.componentInstance;
@@ -537,6 +550,47 @@ describe('JogoDetailComponent', () => {
       component.duplicar();
 
       expect(jogoFacadeMock.duplicarJogo).toHaveBeenCalledWith(1, { novoNome: 'Mesa de sábado' });
+    });
+
+    describe('Esc na janela', () => {
+      // As abas medem a si mesmas; o jsdom não tem o observador
+      beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
+      afterEach(() => vi.unstubAllGlobals());
+
+      async function abrirNaTela() {
+        const ctx = configurarTestBed(todosParticipantes, null, 'MESTRE', true);
+        ctx.component.acoesDoJogo().find(a => a.label === 'Duplicar jogo')!.command!({});
+        ctx.fixture.detectChanges();
+        await ctx.fixture.whenStable();
+        // O p-confirmDialog tem um p-dialog por dentro: escolhe pelo título
+        const janela = ctx.fixture.debugElement.queryAll(By.directive(Dialog))
+          .map(d => d.componentInstance as Dialog).find(d => d.header === 'Duplicar jogo')!;
+        const esc = () => {
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+          ctx.fixture.detectChanges();
+        };
+        return { ...ctx, janela, esc };
+      }
+
+      it('parada, fecha', async () => {
+        const { component, esc } = await abrirNaTela();
+
+        esc();
+
+        expect(component.copiaAberta()).toBe(false);
+      });
+
+      it('com a cópia a caminho, continua aberta', async () => {
+        const { component, fixture, jogoFacadeMock, janela, esc } = await abrirNaTela();
+        jogoFacadeMock.duplicarJogo.mockReturnValue(new Subject());
+        component.duplicar();
+        fixture.detectChanges();
+
+        esc();
+
+        expect(component.copiaAberta()).toBe(true);
+        expect(janela.visible).toBe(true);
+      });
     });
 
     it('um POST só com toque duplo', () => {
