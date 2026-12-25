@@ -97,3 +97,15 @@ describe('FichaAtributosTabComponent', () => {
     expect(texto()).not.toContain('a mais');
   });
 });
+
+describe('FichaAtributosTabComponent: penalidade', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('total negativo aparece com o sinal e na cor de perda', async () => {
+    const { container } = await montar({ atributos: [{ ...atributo(1, 'AGI'), total: -2 }] });
+    const total = container.querySelector('.total') as HTMLElement;
+
+    expect(total.textContent?.trim()).toBe('-2');
+    expect(total.style.color).toBe('var(--app-perda)');
+  });
+});
