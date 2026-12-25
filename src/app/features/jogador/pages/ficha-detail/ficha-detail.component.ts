@@ -30,6 +30,7 @@ import {
   FichaAtributoResponse,
   FichaResumo,
   NpcVisibilidadeUpdate,
+  npcTravado,
 } from '@models/ficha.model';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { AvisoMudouForaComponent } from '@shared/components/aviso-mudou-fora/aviso-mudou-fora.component';
@@ -63,6 +64,7 @@ import { FichaResumoTabComponent } from './components/ficha-resumo-tab/ficha-res
 import { FichaSessaoTabComponent, descreverAcao } from './components/ficha-sessao-tab/ficha-sessao-tab.component';
 import { FilaFicha, FilaSessaoService } from './components/ficha-sessao-tab/fila-sessao.service';
 import { FichaVantagensTabComponent } from './components/ficha-vantagens-tab/ficha-vantagens-tab.component';
+import { FichaTravadaComponent } from './components/ficha-travada/ficha-travada.component';
 import { NpcVisibilidadeComponent } from './components/npc-visibilidade/npc-visibilidade.component';
 import { ProspeccaoComponent } from './components/prospeccao/prospeccao.component';
 import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-dialog.component';
@@ -117,6 +119,7 @@ const SECOES_DO_DIARIO = [
     FichaSessaoTabComponent,
     FichaVantagensTabComponent,
     NpcVisibilidadeComponent,
+    FichaTravadaComponent,
     ProspeccaoComponent,
     LevelUpDialogComponent,
   ],
@@ -154,6 +157,8 @@ const SECOES_DO_DIARIO = [
             description="Confira sua conexão." actionLabel="Tentar novamente" (action)="recarregar()" />
         }
       </div>
+    } @else if (travada()) {
+      <app-ficha-travada [ficha]="ficha()!" (voltar)="voltar()" />
     } @else if (ficha() && resumo()) {
       <div class="px-3">
         <app-aviso-mudou-fora [visivel]="deFora.pendente()" (atualizar)="deFora.atualizar()" />
@@ -697,6 +702,11 @@ export class FichaDetailComponent implements OnInit {
     // sessão caída não é troca de papel: a tela (e o texto aberto) fica como estava até o login
     computation: (novo, anterior) => (this.authService.currentUser() ? novo : (anterior?.value ?? novo)),
   });
+  /** NPC sem estatísticas liberadas: nada além de nome e imagem, e nada mais se pede */
+  protected travada = computed(() => {
+    const f = this.ficha();
+    return !!f && npcTravado(f);
+  });
   protected abasEmbaixo = computed(() => this.tela.celular() && !this.tela.deitado());
 
   protected nivelAtual = computed(() => {
@@ -903,6 +913,11 @@ export class FichaDetailComponent implements OnInit {
     const naLista = this.fichasStore.fichas().find((f) => f.id === id);
     if (this.contextService.ehMestreAtivo()) return naLista?.jogoId ?? this.currentGameService.currentGameId();
     if (naLista) return naLista.isNpc ? null : naLista.jogoId;
+    return this.jaAbertaPorInteiro(id);
+  }
+
+  /** Jogo anotado de quando a ficha foi aberta por inteiro neste aparelho */
+  private jaAbertaPorInteiro(id: number): number | null {
     try {
       return Number(localStorage.getItem(this.chaveDaFichaCompleta(id))) || null;
     } catch {
@@ -987,7 +1002,10 @@ export class FichaDetailComponent implements OnInit {
     this.configLoader.descartarAdiantado();
     const esperado = this.jogoEsperado(id);
     if (esperado) this.configLoader.adiantar(esperado);
-    this.fichaBusinessService.loadFichaCompleta(id).subscribe({
+    const completa$ = this.jaAbertaPorInteiro(id)
+      ? this.fichaBusinessService.loadFichaCompleta(id, true)
+      : this.fichaBusinessService.loadFichaCompleta(id);
+    completa$.subscribe({
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;
         this.ficha.set(ficha);
@@ -1062,7 +1080,7 @@ export class FichaDetailComponent implements OnInit {
         this.carregarAparencia(id, true);
         if (this.visitadas().has('ficha')) this.carregarListas(id, true);
         this.abaSessao()?.atualizarFicha(ficha);
-        this.abaVantagens()?.relerDeFora(ficha, resumo);
+        this.abaVantagens()?.relerDeFora(ficha, resumo!);
         this.abaItens()?.reler();
         this.abaGaleria()?.reler();
         this.diario()?.reler();
@@ -1079,7 +1097,7 @@ export class FichaDetailComponent implements OnInit {
 
   protected relerResumo(calado = false): void {
     const id = this.fichaId();
-    if (!id) return;
+    if (!id || this.travada()) return;
     const n = ++this.pedidoResumo;
     this.fichasApiService.getFichaResumo(id).pipe(emSilencio(calado)).subscribe({
       next: (resumo) => {

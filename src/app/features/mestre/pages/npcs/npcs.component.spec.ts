@@ -20,6 +20,10 @@ import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { AuthService } from '@services/auth.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
+import { EmblemaComponent } from '@shared/components/tema/emblema.component';
+import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+
+registrarInputs(EmblemaComponent, ['chave', 'nome', 'foto', 'tamanho']);
 
 @Component({
   selector: 'app-page-header',
@@ -290,6 +294,16 @@ describe('NpcsComponent', () => {
       await renderNpcsComponent({ npcs: [npcMock, npcMock2] });
       expect(screen.getByText('Goblin Chefe')).toBeTruthy();
       expect(screen.getByText('Dragão Ancião')).toBeTruthy();
+    });
+
+    it('mostra a miniatura do avatar ao lado do nome, e a inicial de quem não tem', async () => {
+      const { fixture } = await renderNpcsComponent({ npcs: [{ ...npcMock, avatarImagemId: 5 }, npcMock2] });
+      fixture.detectChanges();
+      const emblemas = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('app-emblema'));
+      expect(emblemas[0].querySelector('image')!.getAttribute('href')).toBe(
+        '/api/v1/fichas/1/imagens/5/arquivo?tamanho=miniatura',
+      );
+      expect(emblemas[1].querySelector('text')!.textContent!.trim()).toBe('D');
     });
 
     it('exibe raça do NPC quando disponível', async () => {

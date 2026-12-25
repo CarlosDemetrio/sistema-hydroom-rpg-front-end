@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpContext } from '@angular/common/http';
 import { signal } from '@angular/core';
-import { of } from 'rxjs';
+import { of, NEVER } from 'rxjs';
 import { vi } from 'vitest';
 import { FichaBusinessService } from './ficha-business.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
@@ -202,7 +202,7 @@ describe('FichaBusinessService', () => {
       expect(fichasApiMock['getFichaResumo']).toHaveBeenCalledWith(1);
       expect(resultado).toBeDefined();
       expect(resultado!.ficha.id).toBe(1);
-      expect(resultado!.resumo.vidaTotal).toBe(80);
+      expect(resultado!.resumo!.vidaTotal).toBe(80);
     });
 
     it('deve atualizar a store com a ficha após carregar', () => {
@@ -226,6 +226,45 @@ describe('FichaBusinessService', () => {
 
       // forkJoin emite uma única vez com os dois resultados juntos
       expect(emissoes).toBe(1);
+    });
+  });
+
+  describe('loadFichaCompleta com NPC travado', () => {
+    const travado = { ...fichaJogadorStub, isNpc: true, jogadorId: null, jogadorTemAcessoStats: false };
+
+    it('não pede o resumo', () => {
+      configurarTestBed();
+      fichasApiMock['getFicha'].mockReturnValue(of(travado));
+
+      let resultado: FichaCompletaData | undefined;
+      service.loadFichaCompleta(1).subscribe(data => (resultado = data));
+
+      expect(fichasApiMock['getFichaResumo']).not.toHaveBeenCalled();
+      expect(resultado).toEqual({ ficha: travado, resumo: null });
+    });
+
+    it('NPC já listado como liberado e travado depois: a ficha vai primeiro', () => {
+      configurarTestBed(null, [{ ...travado, jogadorTemAcessoStats: true }]);
+      fichasApiMock['getFicha'].mockReturnValue(of(travado));
+
+      service.loadFichaCompleta(1).subscribe();
+
+      expect(fichasApiMock['getFichaResumo']).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['ficha que já está na lista e não é NPC', [fichaJogadorStub], false, false],
+      ['NPC na lista de quem é Mestre do jogo', [travado], true, false],
+      ['ficha que já foi aberta por inteiro', [], false, true],
+    ])('%s: ficha e resumo saem juntos', (_, lista, mestre, aberta) => {
+      configurarTestBed(null, lista as Ficha[], null, mestre as boolean, fichaJogadorStub.jogoId,
+        mestre ? [{ key: `${fichaJogadorStub.jogoId}-MESTRE`, type: 'MESTRE' }] : []);
+      fichasApiMock['getFicha'].mockReturnValue(NEVER);
+      fichasApiMock['getFichaResumo'].mockReturnValue(of(fichaResumoStub));
+
+      service.loadFichaCompleta(1, aberta as boolean).subscribe();
+
+      expect(fichasApiMock['getFichaResumo']).toHaveBeenCalledWith(1);
     });
   });
 

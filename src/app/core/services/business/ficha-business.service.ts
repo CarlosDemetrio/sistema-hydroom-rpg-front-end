@@ -1,7 +1,7 @@
 import { Injectable, inject, computed } from '@angular/core';
 import { HttpContext } from '@angular/common/http';
-import { Observable, forkJoin } from 'rxjs';
-import { tap } from 'rxjs/operators';
+import { Observable, forkJoin, of } from 'rxjs';
+import { map, switchMap, tap } from 'rxjs/operators';
 import { FichasStore } from '@core/stores/fichas.store';
 import { FichasApiService, FichaFilters } from '@core/services/api/fichas-api.service';
 import {
@@ -12,6 +12,7 @@ import {
   FichaCompletaData,
   ComprarVantagemDto,
   DuplicarFichaResponse,
+  npcTravado,
 } from '@core/models/ficha.model';
 import { CreateFichaDto, UpdateFichaDto, DuplicarFichaDto, NpcCreateDto } from '@core/models/dtos/ficha.dto';
 import { Anotacao, CriarAnotacaoDto, AtualizarAnotacaoDto } from '@core/models/anotacao.model';
@@ -143,14 +144,22 @@ export class FichaBusinessService {
   // ============================================
 
   /**
-   * Carrega ficha e resumo calculado em paralelo.
-   * Usar na FichaDetailPage para ter todos os dados de uma vez.
+   * Carrega ficha e resumo calculado. NPC travado vem sem resumo (o servidor recusa com 403),
+   * então, quando pode ser um, a ficha vai primeiro; senão os dois saem juntos.
    */
-  loadFichaCompleta(fichaId: number): Observable<FichaCompletaData> {
-    return forkJoin({
-      ficha: this.fichasApi.getFicha(fichaId),
-      resumo: this.fichasApi.getFichaResumo(fichaId),
-    }).pipe(
+  loadFichaCompleta(fichaId: number, jaAbertaPorInteiro = false): Observable<FichaCompletaData> {
+    const conhecida = this.fichasStore.fichas().find((f) => f.id === fichaId);
+    const juntos = conhecida ? !conhecida.isNpc || this.ehMestreNoJogo(conhecida.jogoId) : jaAbertaPorInteiro;
+    const ficha$ = this.fichasApi.getFicha(fichaId);
+    const resumo$ = () => this.fichasApi.getFichaResumo(fichaId);
+    const dados$: Observable<FichaCompletaData> = juntos
+      ? forkJoin({ ficha: ficha$, resumo: resumo$() })
+      : ficha$.pipe(
+          switchMap((ficha) =>
+            npcTravado(ficha) ? of({ ficha, resumo: null }) : resumo$().pipe(map((resumo) => ({ ficha, resumo }))),
+          ),
+        );
+    return dados$.pipe(
       tap(({ ficha }) => {
         this.fichasStore.updateFichaInState(fichaId, ficha);
         this.fichasStore.setCurrentFicha(ficha);

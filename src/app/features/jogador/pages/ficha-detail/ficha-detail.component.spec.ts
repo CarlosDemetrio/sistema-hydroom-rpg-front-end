@@ -137,6 +137,25 @@ describe('FichaDetailComponent', () => {
     expect(t.tela['somenteResumo']()).toBe(false);
   });
 
+  it('NPC travado: fica só na tela de nome e imagem, sem pedir mais nada', () => {
+    const t = montar({ ficha: { isNpc: true, jogadorTemAcessoStats: false } });
+
+    expect(t.tela['travada']()).toBe(true);
+    expect(t.tela['erro']()).toBeNull();
+    t.tela['relerResumo']();
+    t.tela['aoMudarEstado']();
+
+    expect(t.api.getFichaResumo).not.toHaveBeenCalled();
+    expect(t.api.getAparencia).not.toHaveBeenCalled();
+    expect(t.atributos).not.toHaveBeenCalled();
+    expect(t.loader.carregar).not.toHaveBeenCalled();
+  });
+
+  it('NPC liberado não é travado', () => {
+    const t = montar({ ficha: { isNpc: true, jogadorTemAcessoStats: null } });
+    expect(t.tela['travada']()).toBe(false);
+  });
+
   describe('quem perdeu o acesso (FE-57)', () => {
     const saiu = () => throwError(() => ({ status: 403, error: { message: 'Você não participa mais deste jogo.' } }));
     const negar = (avisar = vi.fn()) => {
