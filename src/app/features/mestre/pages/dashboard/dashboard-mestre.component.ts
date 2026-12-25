@@ -12,6 +12,7 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -19,7 +20,8 @@ import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
+import { TextareaModule } from 'primeng/textarea';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
@@ -86,6 +88,7 @@ interface Grupo {
     CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
+    TextareaModule,
     InputNumberModule,
     ProgressBarModule,
     SkeletonModule,
@@ -435,8 +438,9 @@ interface Grupo {
     </ng-template>
 
     <p-dialog
+      #dialogoXp
       [visible]="dialogoAberto()"
-      (visibleChange)="fecharXp()"
+      (visibleChange)="aoMudarVisivelXp($event)"
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
@@ -469,6 +473,15 @@ interface Grupo {
           @if (faltaValor()) {
             <small role="alert" style="color: var(--app-perda, var(--p-red-500))">Diga quanto de XP, a partir de 1.</small>
           }
+        </div>
+
+        <div class="flex flex-column gap-2">
+          <label for="painel-xp-motivo" class="font-semibold">Motivo</label>
+          <textarea id="painel-xp-motivo" pTextarea class="w-full" rows="2" maxlength="500"
+            aria-describedby="painel-xp-motivo-ajuda" [disabled]="!!enviando() || houveFalha()"
+            [ngModel]="motivoXp()" [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="motivoXp.set($event)"></textarea>
+          <small id="painel-xp-motivo-ajuda" class="text-color-secondary">Aparece no histórico do jogador.</small>
         </div>
 
         <div>
@@ -580,6 +593,8 @@ export class DashboardMestreComponent {
 
   // XP
   readonly valorXp = signal<number | null>(null);
+  protected readonly motivoXp = signal('');
+  private readonly dialogoXp = viewChild<Dialog>('dialogoXp');
   protected readonly dialogoAberto = signal(false);
   protected readonly destinatarios = signal<number[]>([]);
   protected readonly falhas = signal<number[]>([]);
@@ -988,6 +1003,7 @@ export class DashboardMestreComponent {
     this.entregues.set(0);
     this.faltaValor.set(false);
     this.valorXp.set(this.ultimoXp());
+    this.motivoXp.set('');
     this.dialogoAberto.set(true);
     void this.conferirAnteriores(alvos);
   }
@@ -1016,7 +1032,24 @@ export class DashboardMestreComponent {
   }
 
   protected fecharXp(): void {
-    if (!this.enviando()) this.dialogoAberto.set(false);
+    if (this.enviando()) return;
+    // Depois de uma rodada o motivo já foi enviado
+    if (!this.motivoXp().trim() || this.houveFalha()) return this.dialogoAberto.set(false);
+    this.confirmacao.confirm({
+      header: 'Descartar o motivo?',
+      message: 'O que você escreveu ainda não foi salvo.',
+      acceptButtonProps: { label: 'Descartar' },
+      rejectButtonProps: { label: 'Continuar escrevendo', severity: 'secondary', outlined: true },
+      accept: () => this.dialogoAberto.set(false),
+    });
+  }
+
+  protected aoMudarVisivelXp(visivel: boolean): void {
+    if (visivel || !this.dialogoAberto()) return;
+    this.fecharXp();
+    // o p-dialog já se escondeu sozinho: mostra de novo enquanto pergunta
+    const dialogo = this.dialogoXp();
+    if (this.dialogoAberto() && dialogo) dialogo.visible = true;
   }
 
   /** Um por vez. Falha não para a fila: quem faltou fica marcado para repetir. */
@@ -1072,7 +1105,8 @@ export class DashboardMestreComponent {
     let depois: FichaResumo | null = anterior && chegou(antes) ? antes : null;
     if (!depois) {
       try {
-        depois = await firstValueFrom(this.fichasApi.concederXp(fichaId, valor));
+        const motivo = this.motivoXp().trim();
+        depois = await firstValueFrom(this.fichasApi.concederXp(fichaId, valor, ...(motivo ? [motivo] as const : [])));
       } catch {
         // A resposta pode ter se perdido depois de gravar
         const atual = await this.reler(fichaId);

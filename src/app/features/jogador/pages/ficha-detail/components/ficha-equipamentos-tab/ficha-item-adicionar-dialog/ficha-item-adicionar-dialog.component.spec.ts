@@ -178,6 +178,13 @@ describe('FichaItemAdicionarDialogComponent', () => {
     expect(spy).toHaveBeenCalledWith({ nome: 'Amuleto', raridadeId: 2, peso: 0, quantidade: 1, notas: undefined });
   });
 
+  it('o peso do item próprio abre vazio, não com 0; vazio vai como 0', async () => {
+    const t = await montar(true);
+    const c = t.fixture.componentInstance as any;
+    c.abrirProprio();
+    expect(c.proprioPeso()).toBeNull();
+  });
+
   it('jogo sem raridades explica o que falta e leva até lá', async () => {
     api.listRaridadesItem.mockReturnValue(of([]));
     const { atualizar } = await montar(true);

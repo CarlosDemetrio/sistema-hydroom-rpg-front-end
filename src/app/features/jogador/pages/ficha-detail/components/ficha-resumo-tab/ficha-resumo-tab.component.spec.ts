@@ -10,6 +10,7 @@ import { FichaResumoTabComponent } from './ficha-resumo-tab.component';
 import { AjudaComponent } from '@shared/ajuda';
 import { FichaAjustesComponent } from '../ficha-ajustes/ficha-ajustes.component';
 import { FichaTitulosComponent } from '../ficha-titulos/ficha-titulos.component';
+import { FichaHistoricoXpComponent } from '../ficha-historico-xp/ficha-historico-xp.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -71,12 +72,20 @@ class TitulosStub {
   @Input() recarregar?: number;
 }
 
+@Component({ selector: 'app-ficha-historico-xp', template: '' })
+class HistoricoStub {
+  @Input() fichaId?: number;
+  @Input() isMestre?: boolean;
+  @Input() encerrada?: boolean;
+  @Input() recarregar?: number;
+}
+
 async function montar(o: Opcoes = {}) {
   const s = { jogoId: 10, loading: false, error: null, niveis: tabelaPadrao, ...o.store };
   const carregar = vi.fn().mockReturnValue(of(undefined));
   TestBed.overrideComponent(FichaResumoTabComponent, {
-    remove: { imports: [AjudaComponent, FichaAjustesComponent, FichaTitulosComponent] },
-    add: { imports: [AjudaStub, AjustesStub, TitulosStub] },
+    remove: { imports: [AjudaComponent, FichaAjustesComponent, FichaTitulosComponent, FichaHistoricoXpComponent] },
+    add: { imports: [AjudaStub, AjustesStub, TitulosStub, HistoricoStub] },
   });
   const r = await render(FichaResumoTabComponent, {
     detectChangesOnRender: false,

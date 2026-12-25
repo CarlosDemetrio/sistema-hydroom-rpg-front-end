@@ -515,3 +515,43 @@ export const miniaturaDoAvatar = (ficha: Ficha): string | null =>
   ficha.avatarImagemId
     ? `/api/v1/fichas/${ficha.id}/imagens/${ficha.avatarImagemId}/arquivo?tamanho=miniatura`
     : null;
+
+export interface XpLancamento {
+  id: number;
+  /** EDICAO: XP mudado na edição da ficha, sem motivo */
+  tipo: 'CONCESSAO' | 'CORRECAO' | 'EDICAO';
+  xp: number;
+  totalDepois: number;
+  nivelAntes: number;
+  nivelDepois: number;
+  motivo: string | null;
+  autorNome: string;
+  criadoEm: string;
+  corrigeId: number | null;
+  corrigido: boolean;
+}
+
+/** Lançamentos do mais novo ao mais velho */
+export interface HistoricoXp {
+  xp: number;
+  nivel: number;
+  /** XP que a ficha já tinha antes de existir o histórico */
+  xpSemRegistro: number;
+  lancamentos: XpLancamento[];
+}
+
+export interface CorrecaoXpDto {
+  xp: number;
+  motivo: string;
+  corrigeId?: number;
+  /** true só calcula o que mudaria */
+  simular: boolean;
+}
+
+export interface CorrecaoXpResposta {
+  xp: number;
+  nivelAntes: number;
+  nivelDepois: number;
+  avisos: string[];
+  lancamento: XpLancamento | null;
+}

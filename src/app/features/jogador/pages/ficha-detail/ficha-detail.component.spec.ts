@@ -179,6 +179,58 @@ describe('FichaDetailComponent', () => {
       expect(TestBed.inject(TextoPreservadoService).texto()).toBe(texto);
     });
 
+  describe('conceder XP com motivo (FE-35)', () => {
+    const abrirDialogo = (motivo: string) => {
+      const t = montar({ mestreEm: [10] });
+      t.tela['dialogXpVisivel'].set(true);
+      t.tela['quantidadeXp'].set(500);
+      t.tela['motivoXp'].set(motivo);
+      const perguntar = vi.spyOn(t.fixture.debugElement.injector.get(ConfirmationService), 'confirm');
+      return { ...t, perguntar };
+    };
+
+    it('manda o motivo, e um segundo toque durante o envio não concede de novo', () => {
+      const t = abrirDialogo(' Matou o chefe ');
+      t.api.concederXp.mockReturnValue(new Subject() as never);
+      t.tela['concederXp']();
+      t.tela['concederXp']();
+
+      expect(t.api.concederXp).toHaveBeenCalledExactlyOnceWith(1, 500, 'Matou o chefe');
+    });
+
+    it('fechar com motivo escrito pergunta; enviando, não oferece descartar', () => {
+      const t = abrirDialogo('Matou o chefe');
+      t.tela['fecharDialogXp']();
+      expect(t.perguntar.mock.lastCall![0].acceptButtonProps.label).toBe('Descartar');
+
+      t.api.concederXp.mockReturnValue(new Subject() as never);
+      t.tela['concederXp']();
+      t.tela['fecharDialogXp']();
+      expect(t.perguntar.mock.lastCall![0].header).toBe('Ainda salvando');
+      expect(t.perguntar.mock.lastCall![0].acceptButtonProps.label).toBe('Sair');
+    });
+
+    it('o campo de XP abre vazio, não com 0, e volta vazio depois de conceder', () => {
+      const t = montar({ mestreEm: [10] });
+      expect(t.tela['quantidadeXp']()).toBeNull();
+
+      t.tela['concederXp']();
+      expect(t.api.concederXp).not.toHaveBeenCalled();
+
+      t.tela['quantidadeXp'].set(500);
+      t.tela['concederXp']();
+      expect(t.tela['quantidadeXp']()).toBeNull();
+    });
+
+    it('sem motivo escrito, fecha sem perguntar', () => {
+      const t = abrirDialogo('');
+      t.tela['fecharDialogXp']();
+
+      expect(t.perguntar).not.toHaveBeenCalled();
+      expect(t.tela['dialogXpVisivel']()).toBe(false);
+    });
+  });
+
   describe('quem perdeu o acesso (FE-57)', () => {
     const saiu = () => throwError(() => ({ status: 403, error: { message: 'Você não participa mais deste jogo.' } }));
     const negar = (avisar = vi.fn()) => {

@@ -657,6 +657,35 @@ describe('DashboardMestreComponent', () => {
   });
 });
 
+describe('Painel do Mestre: motivo do XP', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const escrever = async (t: Awaited<ReturnType<typeof montar>>, motivo: string) => {
+    await t.tocar(/^Dar XP ao grupo$/);
+    fireEvent.input(screen.getByRole('textbox', { name: 'Motivo' }), { target: { value: motivo } });
+    await t.assentar();
+  };
+
+  it('o mesmo motivo vai nas três chamadas do grupo', async () => {
+    const t = await montar({ fichas: [ficha(1, 'Aria'), ficha(2, 'Bruno'), ficha(3, 'Caio')] });
+    await escrever(t, ' Fim do arco ');
+    await t.darXp(100);
+
+    expect(t.fichasApi.concederXp.mock.calls).toEqual(
+      [[1, 100, 'Fim do arco'], [2, 100, 'Fim do arco'], [3, 100, 'Fim do arco']],
+    );
+  });
+
+  it('fechar com o motivo escrito pergunta antes de descartar', async () => {
+    const t = await montar();
+    await escrever(t, 'Fim do arco');
+    await t.tocar(/^Cancelar$/);
+
+    expect(screen.getByRole('button', { name: 'Descartar' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Motivo' })).toBeTruthy();
+  });
+});
+
 describe('Painel do Mestre: dinheiro', () => {
   it('jogo sem moeda não tem a ação', async () => {
     await montar();

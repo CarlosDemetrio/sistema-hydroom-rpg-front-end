@@ -107,6 +107,7 @@ const CHAVES_DO_AJUDA_MD = [
   'ficha.titulos',
   'ficha.vida',
   'ficha.visibilidade',
+  'ficha.xpHistorico',
   'formula.ajuda',
   'jogador.jogos',
   'jogo.avisos',

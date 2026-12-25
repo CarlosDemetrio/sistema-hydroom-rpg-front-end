@@ -17,7 +17,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
+import { TextareaModule } from 'primeng/textarea';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
@@ -107,6 +108,7 @@ const SECOES_DO_DIARIO = [
     ButtonModule,
     ConfirmDialogModule,
     DialogModule,
+    TextareaModule,
     InputNumberModule,
     InputTextModule,
     MessageModule,
@@ -279,6 +281,7 @@ const SECOES_DO_DIARIO = [
                         (abrirDialogXp)="dialogXpVisivel.set(true)"
                         [recarregar]="estadoMudou()"
                         (ajustesAlterados)="aoMudarNumeros()"
+                        (xpCorrigido)="aoCorrigirXp()"
                         (tituloMudou)="aoMudarTitulo($event)"
                       />
                       @if (loadingAtributos()) {
@@ -476,9 +479,10 @@ const SECOES_DO_DIARIO = [
 
     @if (isMestre()) {
       <p-dialog
+        #dialogoXp
         header="Conceder XP"
         [visible]="dialogXpVisivel()"
-        (visibleChange)="dialogXpVisivel.set($event)"
+        (visibleChange)="aoMudarVisivelXp($event)"
         [modal]="true"
         [draggable]="false"
         [resizable]="false"
@@ -495,13 +499,17 @@ const SECOES_DO_DIARIO = [
             placeholder="Ex: 500"
             [fluid]="true"
           />
+          <label for="motivoXp" class="font-semibold mt-2">Motivo</label>
+          <textarea id="motivoXp" pTextarea class="w-full" rows="3" maxlength="500"
+            aria-describedby="motivoXpAjuda" [disabled]="salvandoXp()" [ngModel]="motivoXp()" (ngModelChange)="motivoXp.set($event)"></textarea>
+          <small id="motivoXpAjuda" class="text-color-secondary">Aparece no histórico do jogador.</small>
         </div>
         <ng-template #footer>
-          <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="dialogXpVisivel.set(false)" />
+          <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fecharDialogXp()" />
           <p-button
             label="Conceder XP"
             [loading]="salvandoXp()"
-            [disabled]="!quantidadeXp() || quantidadeXp() < 1"
+            [disabled]="!quantidadeXp() || quantidadeXp()! < 1"
             (onClick)="concederXp()"
           />
         </ng-template>
@@ -736,7 +744,9 @@ export class FichaDetailComponent implements OnInit {
   protected fichaHeaderAnimando = signal(false);
   protected dialogXpVisivel = signal(false);
   protected levelUpDialogVisivel = signal(false);
-  protected quantidadeXp = signal<number>(0);
+  protected quantidadeXp = signal<number | null>(null);
+  protected motivoXp = signal('');
+  private readonly dialogoXp = viewChild<Dialog>('dialogoXp');
   protected salvandoXp = signal(false);
 
   /** Papel no jogo DA FICHA, que pode não ser o jogo aberto no topo */
@@ -973,6 +983,7 @@ export class FichaDetailComponent implements OnInit {
     this.geracao.update((g) => g + 1);
     this.levelUpDialogVisivel.set(false);
     this.dialogXpVisivel.set(false);
+    this.motivoXp.set('');
     this.drawerVisibilidadeAberto.set(false);
     this.showDuplicarDialog.set(false);
     this.duplicando.set(false);
@@ -1275,13 +1286,15 @@ export class FichaDetailComponent implements OnInit {
     const fichaId = this.fichaId();
     const ficha = this.ficha();
     const qtd = this.quantidadeXp();
-    if (!fichaId || !ficha || qtd < 1) return;
+    if (!fichaId || !ficha || !qtd || qtd < 1 || this.salvandoXp()) return;
     const nivelAntes = ficha.nivel;
+    const motivo = this.motivoXp().trim();
     this.salvandoXp.set(true);
-    this.fichasApiService.concederXp(fichaId, qtd).subscribe({
+    this.fichasApiService.concederXp(fichaId, qtd, ...(motivo ? [motivo] as const : [])).subscribe({
       next: (atualizada) => {
         this.dialogXpVisivel.set(false);
-        this.quantidadeXp.set(0);
+        this.quantidadeXp.set(null);
+        this.motivoXp.set('');
         this.salvandoXp.set(false);
         this.toastService.success('XP concedido.');
         if (atualizada.nivel > nivelAntes) this.onLevelUp(atualizada.nivel, atualizada.nome);
@@ -1289,6 +1302,38 @@ export class FichaDetailComponent implements OnInit {
       },
       error: () => this.salvandoXp.set(false),
     });
+  }
+
+  /** O motivo escrito não some calado */
+  protected fecharDialogXp(): void {
+    if (!this.motivoXp().trim()) return this.dialogXpVisivel.set(false);
+    // Enviando, "Descartar" enganaria: o XP chega do mesmo jeito
+    const enviando = this.salvandoXp();
+    this.confirmationService.confirm({
+      header: enviando ? 'Ainda salvando' : 'Descartar o motivo?',
+      message: enviando
+        ? 'O XP ainda pode ser concedido. Se sair e o envio falhar, o texto se perde.'
+        : 'O que você escreveu ainda não foi salvo.',
+      acceptButtonProps: { label: enviando ? 'Sair' : 'Descartar' },
+      rejectButtonProps: { label: enviando ? 'Esperar' : 'Continuar escrevendo', severity: 'secondary', outlined: true },
+      accept: () => {
+        this.dialogXpVisivel.set(false);
+        this.motivoXp.set('');
+      },
+    });
+  }
+
+  protected aoMudarVisivelXp(visivel: boolean): void {
+    if (visivel || !this.dialogXpVisivel()) return;
+    this.fecharDialogXp();
+    // o p-dialog já se escondeu sozinho: mostra de novo enquanto pergunta
+    const dialogo = this.dialogoXp();
+    if (this.dialogXpVisivel() && dialogo) dialogo.visible = true;
+  }
+
+  /** XP corrigido pode baixar o nível: relê tudo sem recriar as abas */
+  protected aoCorrigirXp(): void {
+    this.relerDeFora(false);
   }
 
   private onLevelUp(nivelNovo: number, nome: string): void {
