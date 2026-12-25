@@ -8,12 +8,22 @@ import { DadosRegras } from '@core/services/regras/regras-jogo.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { VantagemConfig } from '@core/models/vantagem-config.model';
 import { ClassePersonagem, Raca } from '@core/models/config.models';
+import { AptidaoConfig } from '@core/models/aptidao-config.model';
+import { DadoProspeccaoConfig } from '@core/models/config.models';
 import { HabilidadeConfig } from '@core/models/habilidade-config.model';
 import { ItemConfigResponse, ItemConfigResumo } from '@core/models/item-config.model';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { DetalheConteudoComponent } from './detalhe-conteudo.component';
+import { detalheAtributo } from './detalhe-atributo';
+import { detalheTipoAptidao } from './detalhe-tipo-aptidao';
+import { detalheBonus } from './detalhe-bonus';
+import { detalheNivel } from './detalhe-nivel';
+import { detalhePontosVantagem } from './detalhe-pontos-vantagem';
+import { detalheCategoria } from './detalhe-categoria';
+import { detalheMembro } from './detalhe-membro';
+import { detalheSimples } from './detalhe-simples';
 import { detalheClasse } from './detalhe-classe';
 import { detalheHabilidade } from './detalhe-habilidade';
 import { detalheItem } from './detalhe-item';
@@ -31,6 +41,18 @@ const MONTADORES: Partial<Record<TipoDetalhe, Montador>> = {
   classe: (r: ClassePersonagem, c) => detalheClasse(r, c),
   item: (r: ItemConfigResumo, c) => detalheItem(r, c),
   habilidade: (r: HabilidadeConfig, c) => detalheHabilidade(r, c),
+  atributo: (r, c) => detalheAtributo(r, c),
+  tipoAptidao: (r, c) => detalheTipoAptidao(r, c),
+  bonus: (r, c) => detalheBonus(r, c),
+  nivel: (r, c) => detalheNivel(r, c),
+  categoria: (r, c) => detalheCategoria(r, c),
+  pontosVantagem: (r) => detalhePontosVantagem(r),
+  membro: (r) => detalheMembro(r),
+  aptidao: (r: AptidaoConfig) => detalheSimples(r, [r.tipoAptidaoNome ?? '(excluído)']),
+  prospeccao: (r: DadoProspeccaoConfig) => detalheSimples(r, [`D${r.numeroFaces}`]),
+  genero: (r) => detalheSimples(r),
+  indole: (r) => detalheSimples(r),
+  presenca: (r) => detalheSimples(r),
 };
 
 /** O que o registro não traz e é pedido à parte */
@@ -38,13 +60,15 @@ interface Extra { itemCompleto?: ItemConfigResponse | null; comecaCom?: string[]
 
 /** Onde o pacote de regras guarda cada tipo, para abrir as ligações */
 function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: number; nome: string } | undefined {
-  const lista = {
+  // Só estes são alvo de ligação
+  const listas: Partial<Record<TipoDetalhe, { id: number; nome: string }[] | undefined>> = {
     vantagem: dados?.vantagens,
     raca: dados?.racas,
     classe: dados?.classes,
-    item: undefined,
-    habilidade: undefined,
-  }[tipo] as { id: number; nome: string }[] | undefined;
+    aptidao: dados?.aptidoes,
+    tipoAptidao: dados?.tiposAptidao,
+  };
+  const lista = listas[tipo];
   return lista?.find((r) => r.id === id);
 }
 
@@ -111,7 +135,7 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
         }
         @if (detalhe(); as d) {
           <h2 #cabeca tabindex="-1" class="text-2xl font-semibold m-0">{{ d.nome }}</h2>
-          @if (d.apoio.length) {
+          @if (d.apoio.length || d.cor) {
             <p class="flex align-items-center gap-2 text-sm text-color-secondary m-0">
               @if (d.cor) {
                 <span class="border-round" aria-hidden="true" style="width: 12px; height: 12px" [style.background]="d.cor"></span>
