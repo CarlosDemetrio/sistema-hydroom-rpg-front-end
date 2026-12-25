@@ -5,6 +5,8 @@ import { Observable, of, throwError } from 'rxjs';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { catchError, tap } from 'rxjs/operators';
 import { environment } from '@env/environment';
+import { esquecerUltimaTela } from '@core/services/ultima-tela';
+import { CONTA_TROCADA } from '@core/services/dono-da-aba';
 
 export interface JogoMembro {
   jogoId: number;
@@ -43,25 +45,42 @@ function chavesDoAparelho(): string[] {
   }
 }
 
+/** O que é só desta aba: jogo, papel, modo administrador e a volta das configurações. */
+function apagarDaAba(): void {
+  ['currentGameId', 'papelPreferido', 'modoAdmin'].forEach((c) => sessionStorage.removeItem(c));
+  esquecerUltimaTela();
+}
+
 /** Regras guardadas, fichas anotadas e o jogo escolhido. A fila de cada conta fica: a chave dela leva o id. */
 function apagarDoAparelho(): void {
   try {
     chavesDoAparelho().filter((c) => !c.startsWith('sessao:')).forEach((c) => localStorage.removeItem(c));
     localStorage.removeItem('currentGameId');
+    apagarDaAba();
   } catch {
     // bloqueado
   }
 }
 
-/** Antes de qualquer leitura: o que é de outra pessoa não aparece para quem entrou. */
-function conferirDono(id: number): void {
+/**
+ * Antes de qualquer leitura: o que é de outra pessoa não aparece para quem entrou.
+ * A aba guarda o próprio dono: outra aba pode já ter gravado a conta nova no aparelho.
+ * Devolve `true` quando esta aba era de outra conta.
+ */
+function conferirDono(id: number): boolean {
+  let trocou = false;
   try {
+    const daAba = sessionStorage.getItem(CHAVE_DONO);
+    trocou = daAba !== null && daAba !== String(id);
+    if (trocou) apagarDaAba();
+    sessionStorage.setItem(CHAVE_DONO, String(id));
     const dono = localStorage.getItem(CHAVE_DONO);
     if (dono !== null && dono !== String(id)) apagarDoAparelho();
     localStorage.setItem(CHAVE_DONO, String(id));
   } catch {
     // bloqueado
   }
+  return trocou;
 }
 
 /** 403 que o servidor dá a tudo enquanto o administrador não libera a conta. */
@@ -127,9 +146,10 @@ export class AuthService {
   public saiu = this._saiu.asReadonly();
 
   private http = inject(HttpClient);
+  private readonly contaTrocada = inject(CONTA_TROCADA);
 
   setCurrentUser(user: UserInfo | null) {
-    if (user?.id !== undefined) conferirDono(user.id);
+    if (user?.id !== undefined && conferirDono(user.id)) this.contaTrocada.update((n) => n + 1);
     this.currentUserSignal.set(user);
     if (user) this._saiu.set(false);
     if (user) this._bloqueada.set(false);

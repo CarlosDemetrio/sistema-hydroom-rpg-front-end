@@ -4,6 +4,7 @@ import { switchMap } from 'rxjs/operators';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { CurrentGameService } from './current-game.service';
+import { CONTA_TROCADA } from './dono-da-aba';
 import { JogoContextoApiService } from './api/jogo-contexto-api.service';
 
 export type ContextType = 'ADMIN' | 'MESTRE' | 'JOGADOR';
@@ -46,7 +47,12 @@ export class ContextService {
   /** Papel a usar quando a pessoa é Mestre e Jogador no mesmo jogo. */
   private _papelPreferido = signal<string | null>(sessionStorage.getItem(CHAVE_PAPEL));
 
+  private readonly contaTrocada = inject(CONTA_TROCADA);
+
   constructor() {
+    effect(() => {
+      if (this.contaTrocada() > 0) this._papelPreferido.set(null);
+    });
     effect(() => {
       if (this.auth.saiu()) {
         this._papelPreferido.set(null);

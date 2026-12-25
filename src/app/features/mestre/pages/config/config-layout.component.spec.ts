@@ -16,6 +16,7 @@ import { of } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
+import { guardarUltimaTela } from '@core/services/ultima-tela';
 
 @Component({ selector: 'app-config-sidebar', template: 'menu' })
 class MenuStub {}
@@ -40,6 +41,7 @@ describe('ConfigLayoutComponent', () => {
     jogoId.set(1);
     selecionar.mockClear();
     switchContext.mockClear();
+    sessionStorage.clear();
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -61,6 +63,9 @@ describe('ConfigLayoutComponent', () => {
             ],
           },
           { path: 'mestre/jogos/:id', component: TelaStub },
+          { path: 'mestre/fichas/:id', component: TelaStub },
+          { path: 'mestre/npcs', component: TelaStub },
+          { path: 'mestre/dashboard', component: TelaStub },
         ]),
         { provide: ContextService, useValue: {
           contextOptions: signal(opcoes), selecionar, switchContext,
@@ -87,13 +92,58 @@ describe('ConfigLayoutComponent', () => {
     return harness;
   }
 
-  it('tem saída: "Voltar ao jogo" leva ao detalhe do jogo atual', async () => {
-    const harness = await abrir();
-
+  const voltar = async (harness: RouterTestingHarness) => {
     fireEvent.click(screen.getByRole('button', { name: 'Voltar ao jogo' }));
     await harness.fixture.whenStable();
+    return TestBed.inject(Router).url;
+  };
 
-    expect(TestBed.inject(Router).url).toBe('/mestre/jogos/1');
+  it.each(['/mestre/fichas/3?aba=ficha', '/mestre/npcs', '/mestre/dashboard'])(
+    '"Voltar ao jogo" volta para a última tela do jogo nesta aba: %s', async (url) => {
+      guardarUltimaTela(1, url);
+
+      expect(await voltar(await abrir())).toBe(url);
+    });
+
+  it('sem tela anterior, "Voltar ao jogo" leva ao Painel', async () => {
+    expect(await voltar(await abrir())).toBe('/mestre/dashboard');
+  });
+
+  it('jogo trocado dentro das configurações: Painel, mesmo voltando ao primeiro', async () => {
+    guardarUltimaTela(1, '/mestre/npcs');
+    const harness = await abrir();
+
+    await trocar(harness, '2-MESTRE');
+    await trocar(harness, '1-MESTRE');
+
+    expect(await voltar(harness)).toBe('/mestre/dashboard');
+  });
+
+  it('o menu diz de que jogo são as configurações', async () => {
+    const harness = await abrir();
+
+    expect(harness.fixture.debugElement.query(By.css('aside')).nativeElement.textContent).toContain('Campanha 1');
+  });
+
+  it('no celular, o jogo e "Voltar ao jogo" ficam na tela, sem abrir o menu', async () => {
+    await abrir(undefined, false);
+
+    expect(screen.getByTestId('jogo-das-configuracoes').textContent).toContain('Campanha 1');
+    expect(screen.getByRole('button', { name: 'Voltar ao jogo' })).toBeTruthy();
+  });
+
+  it('o título da aba leva a tela e o jogo, e sai junto com as configurações', async () => {
+    document.title = 'Ficha Controlador RPG';
+    const harness = await abrir();
+    expect(document.title).toBe('Atributos · Campanha 1');
+
+    await TestBed.inject(Router).navigateByUrl('/mestre/config/classes');
+    harness.detectChanges();
+    expect(document.title).toBe('Classes · Campanha 1');
+
+    await TestBed.inject(Router).navigateByUrl('/mestre/dashboard');
+    harness.detectChanges();
+    expect(document.title).toBe('Ficha Controlador RPG');
   });
 
   it('usa o topo do app: tema, perfil e um seletor de jogo só', async () => {

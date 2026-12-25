@@ -73,6 +73,22 @@ describe('ConfigSidebarComponent', () => {
     localStorage.clear();
   });
 
+  it('diz no fim quais partes estão desligadas e leva às regras', async () => {
+    localStorage.setItem('regras:7', JSON.stringify({ desligadas: ['PESO_CARGA', 'HABILIDADES'], afetaVida: true }));
+    await abrir();
+
+    const aviso = screen.getByRole('link', { name: 'Desligadas: Habilidades, Peso e carga' });
+    expect(aviso.getAttribute('href')).toBe('/mestre/config/regras');
+    expect(screen.getAllByRole('link').at(-1)).toBe(aviso);
+    localStorage.clear();
+  });
+
+  it('com tudo ligado não há aviso de partes desligadas', async () => {
+    await abrir();
+
+    expect(screen.queryByText(/^Desligadas:/)).toBeNull();
+  });
+
   it('conta os itens do jogo atual, inclusive o catálogo paginado', async () => {
     const { api } = await abrir({ listAtributos: 7, listItens: 42 });
 

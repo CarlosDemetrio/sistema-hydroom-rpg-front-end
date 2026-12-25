@@ -1,7 +1,9 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, effect, inject, signal, untracked,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, signal,
+  untracked,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { Title } from '@angular/platform-browser';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, NavigationSkipped, Router, RouterOutlet } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
@@ -11,7 +13,8 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { vigiarParteDaRota } from '../../../../guards/parte.guard';
 import { HeaderComponent } from '@shared/layout/header.component';
-import { ConfigSidebarComponent } from './config-sidebar.component';
+import { ConfigSidebarComponent, GRUPOS_CONFIG } from './config-sidebar.component';
+import { esquecerUltimaTela, lerUltimaTela } from '@core/services/ultima-tela';
 import { GAVETA } from '@shared/gaveta/gaveta';
 
 /**
@@ -54,6 +57,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           [closeButtonProps]="botaoFechar"
         >
           <ng-container [ngTemplateOutlet]="voltar" />
+          <p class="font-semibold m-0 px-3 pb-2">{{ nomeDoJogo() }}</p>
           <!-- Nasce no primeiro toque: quem não abre o menu não baixa as contagens -->
           @if (menuUsado()) {
             <app-config-sidebar />
@@ -65,17 +69,31 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         @if (telaLarga()) {
           <aside class="menu-lateral flex-shrink-0 surface-card border-right-1 surface-border">
             <ng-container [ngTemplateOutlet]="voltar" />
-            <h2 class="text-2xl font-semibold m-0 px-3 py-2">Configurações do jogo</h2>
+            <h2 class="text-2xl font-semibold m-0 px-3 pt-2">Configurações do jogo</h2>
+            <p class="font-semibold m-0 px-3 pt-1 pb-2">{{ nomeDoJogo() }}</p>
             <app-config-sidebar />
           </aside>
         }
 
-        <main class="flex-1 min-w-0 p-3">
-          <!-- As telas buscam os dados ao nascer: trocar o jogo recria a tela aberta -->
-          @for (jogoId of [jogoId()]; track jogoId) {
-            <router-outlet />
+        <div class="flex-1 min-w-0 flex flex-column">
+          <!-- Fora do main: a faixa de cada tela sobe sobre o respiro dele -->
+          @if (!telaLarga()) {
+            <div class="flex align-items-center gap-2 px-3 surface-card border-bottom-1 surface-border"
+              data-testid="jogo-das-configuracoes">
+              <span class="flex-1 min-w-0">
+                <span class="block text-sm text-color-secondary">Configurações</span>
+                <span class="block font-semibold white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ nomeDoJogo() }}</span>
+              </span>
+              <ng-container [ngTemplateOutlet]="voltar" />
+            </div>
           }
-        </main>
+          <main class="flex-1 min-w-0 p-3">
+            <!-- As telas buscam os dados ao nascer: trocar o jogo recria a tela aberta -->
+            @for (jogoId of [jogoId()]; track jogoId) {
+              <router-outlet />
+            }
+          </main>
+        </div>
       </div>
     </div>
   `,
@@ -109,6 +127,8 @@ export class ConfigLayoutComponent {
   protected readonly alvoDeToque = { minHeight: '44px', minWidth: '44px' };
 
   protected readonly jogoId = this.currentGameService.currentGameId;
+  protected readonly nomeDoJogo = computed(() => this.currentGameService.currentGame()?.nome ?? '');
+  private readonly endereco = signal(this.router.url);
 
   private readonly consultaTelaLarga = globalThis.matchMedia?.('(min-width: 992px)');
   protected readonly telaLarga = signal(this.consultaTelaLarga?.matches ?? true);
@@ -121,10 +141,16 @@ export class ConfigLayoutComponent {
   constructor() {
     vigiarParteDaRota();
 
+    let anterior = this.jogoId();
     effect(() => {
       const jogoId = this.jogoId();
+      // Trocou de jogo aqui dentro: a tela de onde se veio não serve mais
+      if (jogoId !== anterior) esquecerUltimaTela();
+      anterior = jogoId;
       if (jogoId !== null) untracked(() => this.partes.reler(jogoId));
     });
+
+    this.titularAba();
 
     (this.consultaTelaLarga ? fromEvent<MediaQueryListEvent>(this.consultaTelaLarga, 'change') : EMPTY)
       .pipe(takeUntilDestroyed())
@@ -136,7 +162,10 @@ export class ConfigLayoutComponent {
     this.router.events.pipe(
       filter(e => e instanceof NavigationEnd || e instanceof NavigationSkipped),
       takeUntilDestroyed(),
-    ).subscribe(() => this.menuAberto.set(false));
+    ).subscribe(() => {
+      this.menuAberto.set(false);
+      this.endereco.set(this.router.url);
+    });
 
     this.acompanharTopo();
   }
@@ -148,7 +177,24 @@ export class ConfigLayoutComponent {
 
   protected voltarAoJogo(): void {
     const id = this.jogoId();
-    this.router.navigate(id === null ? ['/mestre/jogos'] : ['/mestre/jogos', id]);
+    if (id === null) {
+      this.router.navigate(['/mestre/jogos']);
+      return;
+    }
+    const tela = lerUltimaTela();
+    this.router.navigateByUrl(tela?.jogoId === id ? tela.url : '/mestre/dashboard');
+  }
+
+  /** Aba do navegador: tela e jogo, para achar entre várias abertas. */
+  private titularAba(): void {
+    const titulo = inject(Title);
+    const original = titulo.getTitle();
+    effect(() => {
+      const rota = this.endereco().split(/[?#]/)[0].split('/').pop();
+      const tela = GRUPOS_CONFIG.flatMap(g => g.itens).find(i => i.rota === rota)?.label ?? 'Configurações';
+      titulo.setTitle([tela, this.nomeDoJogo()].filter(Boolean).join(' · '));
+    });
+    inject(DestroyRef).onDestroy(() => titulo.setTitle(original));
   }
 
   /** O menu lateral começa abaixo do topo, e o campo focado não para atrás dele. */

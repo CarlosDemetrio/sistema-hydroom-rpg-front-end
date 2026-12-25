@@ -243,7 +243,7 @@ export const routes: Routes = [
           },
           {
             path: 'fichas/:id',
-            data: { semJogo: true },
+            data: { jogoDaFicha: true },
             loadComponent: () => import('./features/jogador/pages/ficha-detail/ficha-detail.component').then(m => m.FichaDetailComponent),
             canDeactivate: [sairDaFicha]
           },
@@ -284,6 +284,7 @@ export const routes: Routes = [
           },
           {
             path: 'fichas/:id',
+            data: { jogoDaFicha: true },
             loadComponent: () => import('./features/jogador/pages/ficha-detail/ficha-detail.component').then(m => m.FichaDetailComponent),
             canDeactivate: [sairDaFicha]
           },
