@@ -20,6 +20,7 @@ import { comSinal } from '@shared/components/parcelas/parcelas.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { GAVETA } from '@shared/gaveta/gaveta';
+import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
@@ -43,6 +44,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     TagModule,
     MessageModule,
     AjudaComponent,
+    DetalheCadastroComponent,
   ],
   styles: `
     button[pButton] {
@@ -83,6 +85,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           @if (i.estaQuebrado) {
             <p-tag severity="danger" value="Quebrado" class="align-self-start" />
           }
+          <app-detalhe-cadastro [nome]="i.nome" [imagem]="i.imagem" [descricao]="i.descricao" />
           <div class="text-sm text-color-secondary">
             @if (i.raridadeNome) {
               <span class="raridade" aria-hidden="true" [style.background-color]="i.raridadeCorEfetiva"></span

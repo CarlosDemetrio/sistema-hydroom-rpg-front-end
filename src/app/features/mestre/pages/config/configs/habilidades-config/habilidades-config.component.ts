@@ -22,6 +22,11 @@ import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { comparavel } from '@core/calculo/aparencia';
+import { Agrupamento } from '@shared/tags/agrupar';
+import { CampoTagsComponent } from '@shared/tags/campo-tags.component';
+import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
+import { achaPorTag, tagsUsadas, temTodas, textoDasTags } from '@shared/tags/tags';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 const SEM_CUSTO: ConfigTableColumn[] = [
@@ -29,6 +34,9 @@ const SEM_CUSTO: ConfigTableColumn[] = [
   { field: 'efeito', header: 'Dano ou efeito' },
 ];
 const COM_CUSTO: ConfigTableColumn[] = [...SEM_CUSTO, { field: 'custo', header: 'Essência' }];
+const COLUNA_TAGS: ConfigTableColumn = { field: 'tagsTexto', header: 'Tags' };
+const SEM_CUSTO_COM_TAGS = [...SEM_CUSTO, COLUNA_TAGS];
+const COM_CUSTO_COM_TAGS = [...COM_CUSTO, COLUNA_TAGS];
 
 /**
  * Catálogo de habilidades do jogo (tela do Mestre).
@@ -52,6 +60,8 @@ const COM_CUSTO: ConfigTableColumn[] = [...SEM_CUSTO, { field: 'custo', header: 
     BaseConfigTableComponent,
     CampoOrdemComponent,
     RodapeDialogoComponent,
+    CampoTagsComponent,
+    FiltroTagsComponent,
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
@@ -70,12 +80,19 @@ const COM_CUSTO: ConfigTableColumn[] = [...SEM_CUSTO, { field: 'custo', header: 
         [items]="linhas()"
         [columns]="columns"
         [canReorder]="false"
+        [filtrado]="tagsAtivas().length > 0"
+        [grupos]="grupos()"
+        (alternarGrupo)="agrupamento.alternar($event)"
         [rowsPerPage]="10"
         (onCreate)="openDrawer()"
         (onEdit)="openDrawer($event)"
         (onDelete)="confirmDelete($event.id!)"
         (onSearch)="searchQuery.set($event)"
-      />
+      >
+        <app-filtro-tags filtros [opcoes]="tagsDoJogo()" [selecionadas]="tagsAtivas()"
+          (mudou)="tagsEscolhidas.set($event)" [agrupado]="agrupado()" [total]="linhas().length"
+          (agrupar)="agrupamento.ligar($event)" />
+      </app-base-config-table>
 
     <p-dialog
       [visible]="drawerVisible()"
@@ -118,6 +135,9 @@ const COM_CUSTO: ConfigTableColumn[] = [...SEM_CUSTO, { field: 'custo', header: 
             <textarea pTextarea id="descricao" formControlName="descricao" [rows]="3" [autoResize]="true"
               maxlength="1000" placeholder="Opcional"></textarea>
           </div>
+
+          <app-campo-tags inputId="tags" formControlName="tags" [sugestoes]="tagsDoJogo()"
+            ajudaTexto="Os jogadores também veem. Não escreva segredos." />
 
           <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" [editando]="editMode()" />
           <!-- Enter salva: os botões ficam no rodapé, fora do formulário -->
@@ -165,20 +185,32 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
       .pipe(tap((atributos) => this.siglaDeExemplo.set(atributos[0]?.abreviacao ?? null)));
   }
 
+  protected readonly tagsEscolhidas = signal<string[]>([]);
+  protected readonly tagsDoJogo = computed(() => tagsUsadas(this.items()));
+  /** A tag tirada da última habilidade sai das opções, e não pode seguir filtrando */
+  protected readonly tagsAtivas = computed(() => {
+    const doJogo = new Set(this.tagsDoJogo().map(comparavel));
+    return this.tagsEscolhidas().filter((t) => doJogo.has(comparavel(t)));
+  });
+
   protected override limparDadosDeApoio(): void {
+    this.tagsEscolhidas.set([]);
     this.siglaDeExemplo.set(null);
   }
 
   /** Sempre a mesma lista para a mesma situação: a tabela é OnPush */
   get columns(): ConfigTableColumn[] {
+    if (this.tagsDoJogo().length) return this.comEssencia() ? COM_CUSTO_COM_TAGS : SEM_CUSTO_COM_TAGS;
     return this.comEssencia() ? COM_CUSTO : SEM_CUSTO;
   }
 
   protected filteredItems = computed(() => {
     const q = this.searchQuery().toLowerCase().trim();
-    if (!q) return this.items();
-    return this.items().filter(
+    const comAsTags = this.items().filter((h) => temTodas(h, this.tagsAtivas()));
+    if (!q) return comAsTags;
+    return comAsTags.filter(
       (h) =>
+        achaPorTag(h, q) ||
         h.nome?.toLowerCase().includes(q) ||
         (h.danoEfeito ?? '').toLowerCase().includes(q) ||
         (h.descricao ?? '').toLowerCase().includes(q),
@@ -190,8 +222,14 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
       ...h,
       efeito: this.truncar(h.danoEfeito ?? '', 60) || null,
       custo: h.custoEssencia ?? null,
+      tagsTexto: textoDasTags(h.tags) || null,
     })),
   );
+
+  readonly agrupamento = new Agrupamento('habilidades');
+  protected readonly agrupado = computed(() => this.agrupamento.ligado() && this.tagsDoJogo().length > 0);
+  /** Nulo desagrupado: a tabela segue com a lista e a paginação de sempre */
+  protected readonly grupos = computed(() => (this.agrupado() ? this.agrupamento.linhas(this.linhas()) : null));
 
   protected getEntityName(): string { return 'Habilidade'; }
   protected getEntityNamePlural(): string { return 'Habilidades'; }
@@ -202,6 +240,7 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
       danoEfeito: ['', [Validators.maxLength(500)]],
       descricao: ['', [Validators.maxLength(1000)]],
       custoEssencia: [null],
+      tags: [[]],
       ordemExibicao: [null, [Validators.min(0)]],
     });
   }
@@ -219,6 +258,7 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
         danoEfeito: item.danoEfeito ?? '',
         descricao: item.descricao ?? '',
         custoEssencia: item.custoEssencia ?? null,
+        tags: item.tags ?? [],
       });
     }
   }
@@ -236,7 +276,7 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
 
   protected override montarDados(): Record<string, unknown> {
     const dados = super.montarDados();
-    const { nome, danoEfeito, descricao, custoEssencia } = this.form.value;
+    const { nome, danoEfeito, descricao, custoEssencia, tags } = this.form.value;
     return {
       ...dados,
       nome: nome.trim(),
@@ -245,6 +285,8 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
       descricao: descricao?.trim() ?? '',
       // Vai sempre: o servidor apaga o custo quando o campo não vem
       custoEssencia: custoEssencia ?? null,
+      // Vai sempre: [] limpa
+      tags: tags ?? [],
     };
   }
 

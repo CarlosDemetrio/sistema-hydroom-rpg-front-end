@@ -84,6 +84,8 @@ export interface Ficha {
    * Presente apenas em fichas com isNpc=true.
    */
   visivelGlobalmente?: boolean;
+  /** Tags do NPC. Só o Mestre recebe: nula para o Jogador */
+  tags?: string[] | null;
   /**
    * Para o Jogador autenticado: indica se ele tem acesso granular aos stats do NPC.
    * Presente apenas quando o Jogador lista fichas e o NPC não é visível globalmente.

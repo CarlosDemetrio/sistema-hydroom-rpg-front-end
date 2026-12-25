@@ -689,4 +689,29 @@ describe('ConfigApiService', () => {
     expect(req.request.context.get(LOGIN_NO_401)).toBe(true);
     req.flush({});
   });
+
+  describe('imagem de raça e de item', () => {
+    const arquivo = new File(['a'], 'foto.jpg', { type: 'image/jpeg' });
+    const miniatura = new File(['m'], 'mini.jpg', { type: 'image/jpeg' });
+
+    it.each(['racas', 'itens'] as const)('%s: envia arquivo e miniatura sem definir Content-Type', (cadastro) => {
+      service.enviarImagem(cadastro, 5, { arquivo, miniatura }).subscribe();
+
+      const req = httpMock.expectOne(`${CONFIG_URL}/${cadastro}/5/imagem`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.headers.has('Content-Type')).toBe(false);
+      const corpo = req.request.body as FormData;
+      expect((corpo.get('arquivo') as File).name).toBe('foto.jpg');
+      expect((corpo.get('miniatura') as File).name).toBe('mini.jpg');
+      req.flush({ url: '/u', urlMiniatura: '/m' });
+    });
+
+    it('tira com DELETE na mesma rota', () => {
+      service.tirarImagem('itens', 5).subscribe();
+
+      const req = httpMock.expectOne(`${CONFIG_URL}/itens/5/imagem`);
+      expect(req.request.method).toBe('DELETE');
+      req.flush(null);
+    });
+  });
 });

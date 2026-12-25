@@ -34,6 +34,8 @@ interface Opcoes {
   jogoAtivo?: number;
   /** Jogos em que a pessoa é Mestre */
   mestreEm?: number[];
+  /** É Mestre no jogo, mas está no papel de Jogador */
+  modoJogador?: boolean;
   celular?: boolean;
   erro?: number;
   /** A ficha e o resumo ainda não responderam */
@@ -79,7 +81,7 @@ function montar(o: Opcoes = {}) {
         provide: ContextService,
         useValue: {
           // sem usuário não há papel, como no serviço de verdade
-          ehMestreAtivo: () => !!usuario() && mestreEm.includes(jogoAtivo),
+          ehMestreAtivo: () => !!usuario() && !o.modoJogador && mestreEm.includes(jogoAtivo),
           contextOptions: () => (usuario() ? mestreEm.map((id) => ({ key: `${id}-MESTRE`, type: 'MESTRE' })) : []),
         },
       },
@@ -634,5 +636,38 @@ describe('FichaDetailComponent', () => {
       TestBed.resetTestingModule();
       expect(montar({ erro: 500 }).tela['erro']()).toBe('falha');
     });
+  });
+});
+
+describe('FichaDetailComponent: tags do NPC', () => {
+  it('salvar as tags atualiza a ficha em memória', () => {
+    const t = montar({ mestreEm: [10], ficha: { isNpc: true, tags: [] } });
+    t.tela['aoMudarTags'](['Cidade X']);
+    expect(t.tela['ficha']().tags).toEqual(['Cidade X']);
+    expect(t.toast.success).toHaveBeenCalledWith('Tags salvas.');
+  });
+
+  it('tags que chegam com o diálogo fechado entram na ficha e avisam', () => {
+    const t = montar({ mestreEm: [10], ficha: { isNpc: true, tags: [] } });
+    t.tela['tagsChegaram'](1, ['Cidade X']);
+    expect(t.tela['ficha']().tags).toEqual(['Cidade X']);
+    expect(t.toast.success).toHaveBeenCalledWith('Tags salvas.');
+  });
+
+  it('tags de outra ficha avisam, sem mexer na atual', () => {
+    const t = montar({ mestreEm: [10], ficha: { isNpc: true, tags: [] } });
+    t.tela['tagsChegaram'](2, ['Cidade X']);
+    expect(t.tela['ficha']().tags).toEqual([]);
+    expect(t.toast.success).toHaveBeenCalledWith('Tags salvas.');
+  });
+
+  it('Mestre no modo Jogador não tem o painel nem o item de tags', () => {
+    const t = montar({ mestreEm: [10], modoJogador: true, ficha: { isNpc: true } });
+    expect(t.tela['mostrarPainelNpc']()).toBe(false);
+  });
+
+  it('Jogador não tem o painel do NPC', () => {
+    const t = montar({ ficha: { isNpc: true } });
+    expect(t.tela['mostrarPainelNpc']()).toBe(false);
   });
 });
