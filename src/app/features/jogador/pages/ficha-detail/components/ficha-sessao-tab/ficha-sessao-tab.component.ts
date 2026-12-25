@@ -106,8 +106,8 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    GavetaDaContaComponent,
     VOLTAR_FECHA,
+    GavetaDaContaComponent,
     NgTemplateOutlet,
     FormsModule,
     RouterLink,
