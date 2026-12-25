@@ -18,6 +18,12 @@ describe('parcelasDe', () => {
     expect(lista?.[0].rotulo).toBe('Insólitus: Olho da Alma');
   });
 
+  it('condição e origem desconhecida aparecem pelo nome', () => {
+    const lista = parcelasDe({ origens: [o('CONDICAO', 'Excesso de peso', -2), o('AJUSTE', 'Veneno', -1)], total: -3 });
+
+    expect(lista?.map((p) => p.rotulo)).toEqual(['Excesso de peso', 'Veneno']);
+  });
+
   it('a fórmula mostra o valor calculado na tela e a conta', () => {
     const lista = parcelasDe({
       origens: [o('FORMULA', 'Bloqueio', 2, { formula: 'VIG / 3', atributos: { VIG: 6 } })],

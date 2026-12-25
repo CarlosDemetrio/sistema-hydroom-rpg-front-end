@@ -94,6 +94,7 @@ import {
   StepRevisaoComponent,
 } from './steps/step-revisao/step-revisao.component';
 import { StepVantagensComponent } from './steps/step-vantagens/step-vantagens.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 type ChavePasso = 'quem' | 'atributos' | 'aptidoes' | 'vantagens' | 'equipamentos' | 'revisao';
 const NOMES: Record<ChavePasso, string> = {
@@ -217,6 +218,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(window:beforeunload)': 'aoFechar($event)' },
   imports: [
+    VOLTAR_FECHA,
     VoltarDaTelaDirective,
     NgTemplateOutlet,
     ButtonDirective,

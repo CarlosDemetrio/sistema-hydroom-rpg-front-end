@@ -5,13 +5,14 @@ import { DialogModule } from 'primeng/dialog';
 
 import { GuiaService } from './guia.service';
 import { GUIA } from './guia.textos';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Diálogo "primeiros passos": um host só, aberto pelo GuiaService */
 @Component({
   selector: 'app-guia-primeiros-passos',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, DialogModule],
+  imports: [VOLTAR_FECHA, ButtonModule, DialogModule],
   template: `
     <p-dialog
       [header]="guia().titulo"

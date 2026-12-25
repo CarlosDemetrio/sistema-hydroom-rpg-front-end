@@ -18,6 +18,7 @@ import { FichaItemViewModel, AlterarDurabilidadeRequest } from '@core/models/fic
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { GAVETA } from '@shared/gaveta/gaveta';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * Detalhe de um item (dumb): de baixo no celular, à direita no computador.
@@ -28,6 +29,7 @@ import { GAVETA } from '@shared/gaveta/gaveta';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     DecimalPipe,
     FormsModule,
     ButtonDirective,

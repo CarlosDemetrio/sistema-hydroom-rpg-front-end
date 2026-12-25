@@ -1,3 +1,4 @@
+import { Navigation, Router } from '@angular/router';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { Component, EventEmitter, Input, Output, forwardRef, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
@@ -296,6 +297,27 @@ describe('FichaAnotacoesTabComponent', () => {
       const sai = c.podeSair();
       (confirmar.mock.calls[1][0] as Confirmation).accept!();
       expect(await sai).toBe(true);
+    });
+
+    it('segundo voltar com a pergunta aberta so a fecha e continua na tela', async () => {
+      const { c, confirmar } = montar();
+      const fechar = vi.spyOn(c['confirmationService'], 'close');
+      const atual = vi.spyOn(TestBed.inject(Router), 'currentNavigation');
+      atual.mockReturnValue({ trigger: 'popstate' } as Navigation);
+      c['abrirDialogCriar']();
+      c['dialogTitulo'].set('rascunho');
+
+      const primeiro = c.podeSair();
+      expect(c.podeSair()).toBe(false);
+
+      expect(await primeiro).toBe(false);
+      expect(fechar).toHaveBeenCalledTimes(1);
+      expect(confirmar).toHaveBeenCalledTimes(1);
+      expect(c['dialogVisivel']()).toBe(true);
+
+      // Fechada, o voltar seguinte pergunta de novo
+      void c.podeSair();
+      expect(confirmar).toHaveBeenCalledTimes(2);
     });
 
     it('recarregar ou fechar a aba do navegador so pergunta com texto nao salvo', () => {

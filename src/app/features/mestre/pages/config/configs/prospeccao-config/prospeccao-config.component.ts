@@ -20,6 +20,7 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Dados de mesa mais usados: um toque preenche as faces */
 const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
@@ -28,6 +29,7 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
   selector: 'app-prospeccao-config',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     ReactiveFormsModule,
     AjudaComponent,
     ButtonModule,

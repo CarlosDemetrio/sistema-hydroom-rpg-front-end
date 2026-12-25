@@ -64,6 +64,7 @@ import { FichaVantagensTabComponent } from './components/ficha-vantagens-tab/fic
 import { NpcVisibilidadeComponent } from './components/npc-visibilidade/npc-visibilidade.component';
 import { ProspeccaoComponent } from './components/prospeccao/prospeccao.component';
 import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-dialog.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 type Aba = 'sessao' | 'ficha' | 'vantagens' | 'mochila' | 'diario';
@@ -88,6 +89,7 @@ const SECOES_DO_DIARIO = [
   providers: [ConfirmationService],
   host: { '(document:keydown.escape)': 'aoApertarEscape()' },
   imports: [
+    VOLTAR_FECHA,
     AvisoMudouForaComponent,
     FormsModule,
     ButtonModule,
@@ -268,6 +270,7 @@ const SECOES_DO_DIARIO = [
                       } @else {
                         <app-ficha-atributos-tab
                           [atributos]="atributos()"
+                          [origens]="resumo()!.origens?.atributos"
                           [limitadorAtributo]="nivelAtual()?.limitadorAtributo ?? 0"
                           [pontosAtributoTotal]="pontosAtributo().total"
                           [pontosAtributoUsados]="pontosAtributo().usados"
@@ -1218,7 +1221,8 @@ export class FichaDetailComponent implements OnInit {
         this.resetando.set(false);
         if (id !== this.fichaId()) return;
         this.pedidoResumo++;
-        this.resumo.set(resumo);
+        // Restaurar não muda os atributos, e esta resposta vem sem as origens
+        this.resumo.update((antes) => ({ ...resumo, origens: resumo.origens ?? antes?.origens }));
         this.geracao.update((g) => g + 1);
         this.toastService.success('Vida e essência restauradas.');
       },

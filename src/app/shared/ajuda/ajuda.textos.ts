@@ -359,6 +359,11 @@ export const AJUDA = {
     texto: 'O limite de peso é o total do atributo vezes o multiplicador.',
     exemplo: '15 vezes 3 dá 45 kg.',
   },
+  'config.regras.carga.penalidade': {
+    titulo: 'Excesso de peso',
+    texto: 'Quem passa do limite de carga perde os números da faixa mais alta que alcançou; as faixas não somam. Carregar exatamente o limite não tira nada.',
+    exemplo: 'com limite de 32 kg, a faixa de 150% vale acima de 48 kg.',
+  },
   'config.regras.modoCusto': {
     titulo: 'Custo de vantagem',
     texto: '"Total": a fórmula dá o custo de chegar ao nível. "Por nível": cada nível é pago à parte e somado.',
@@ -557,6 +562,11 @@ export const AJUDA = {
     titulo: 'Insólitus',
     texto: 'São traços especiais que o Mestre concede sem custo. Só ele tira.',
     exemplo: '1 traço, 0 pontos.',
+  },
+  'carga.penalidade': {
+    titulo: 'Excesso de peso',
+    texto: 'Passar do limite de carga pode baixar números da ficha, conforme o Mestre definiu. Eles voltam sozinhos quando o peso diminui.',
+    exemplo: 'com limite de 32 kg, 42 kg passam 10 do limite.',
   },
   'mochila.carga': {
     titulo: 'Carga',

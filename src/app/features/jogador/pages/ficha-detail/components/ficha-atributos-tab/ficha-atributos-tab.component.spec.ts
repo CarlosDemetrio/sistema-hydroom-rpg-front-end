@@ -1,8 +1,10 @@
 import { Component, Input, ɵSIGNAL as SIGNAL } from '@angular/core';
+import { fireEvent, screen } from '@testing-library/angular';
 import { render } from '@testing-library/angular';
 import { TestBed } from '@angular/core/testing';
 
 import { FichaAtributosTabComponent } from './ficha-atributos-tab.component';
+import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 import { AjudaComponent } from '@shared/ajuda';
 import { FichaAtributoResponse } from '@core/models/ficha.model';
 
@@ -21,6 +23,10 @@ const atributo = (id: number, sigla: string): FichaAtributoResponse => ({
   id, atributoConfigId: id, atributoNome: 'Atributo ' + sigla, atributoAbreviacao: sigla,
   base: 3, nivel: 1, outros: 0, total: 4, impeto: 2,
 });
+
+for (const nome of ['parcelas', 'total']) {
+  Input({ isSignal: true, alias: nome } as Input)(ParcelasComponent.prototype, nome);
+}
 
 async function montar(inputs: Record<string, unknown>) {
   TestBed.overrideComponent(FichaAtributosTabComponent, {
@@ -54,6 +60,29 @@ describe('FichaAtributosTabComponent', () => {
     });
     expect(container.querySelectorAll('li')).toHaveLength(2);
     expect(texto()).toContain('ímpeto —');
+  });
+
+  it('tocar no total mostra de onde veio, com o excesso de peso', async () => {
+    const t = await montar({
+      atributos: [atributo(1, 'AGI')],
+      origens: [{ id: 1, configId: 1, nome: 'Atributo AGI', total: 4, origens: [
+        { origem: 'PONTOS', nome: 'Pontos', valor: 6, insolitus: false, formula: null, atributos: null },
+        { origem: 'CONDICAO', nome: 'Excesso de peso', valor: -2, insolitus: false, formula: null, atributos: null },
+      ] }],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Atributo AGI: total 4. Ver de onde vem' }));
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+    t.fixture.detectChanges();
+
+    const gaveta = document.body.textContent!.replace(/\s+/g, ' ');
+    expect(gaveta).toContain('Excesso de peso −2');
+  });
+
+  it('sem as origens do servidor, o total não é botão', async () => {
+    await montar({ atributos: [atributo(1, 'AGI')] });
+    expect(screen.queryByRole('button', { name: /Ver de onde vem/ })).toBeNull();
   });
 
   it('sem atributos explica o que falta', async () => {

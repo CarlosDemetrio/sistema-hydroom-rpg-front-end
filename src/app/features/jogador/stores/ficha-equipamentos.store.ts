@@ -16,6 +16,7 @@ import {
   AdicionarFichaItemCustomizadoRequest,
   AlterarDurabilidadeRequest,
 } from '@core/models/ficha-item.model';
+import { Carga } from '@core/models/carga.model';
 
 // ---------------------------------------------------------------------------
 // State
@@ -28,6 +29,7 @@ interface FichaEquipamentosState {
   pesoTotal: number | null;
   capacidadeCarga: number | null;
   sobrecarregado: boolean;
+  carga: Carga | null;
   loading: boolean;
   erro: string | null;
   itemDetalhado: FichaItemResponse | null;
@@ -46,6 +48,7 @@ const initialState: FichaEquipamentosState = {
   pesoTotal: 0,
   capacidadeCarga: 0,
   sobrecarregado: false,
+  carga: null,
   loading: false,
   erro: null,
   itemDetalhado: null,
@@ -104,6 +107,7 @@ export const FichaEquipamentosStore = signalStore(
             pesoTotal: resp.pesoTotal === null ? null : Number(resp.pesoTotal),
             capacidadeCarga: resp.capacidadeCarga === null ? null : Number(resp.capacidadeCarga),
             sobrecarregado: resp.sobrecarregado,
+            carga: resp.carga ?? null,
             loading: false,
             erro: null,
             itemDetalhado,

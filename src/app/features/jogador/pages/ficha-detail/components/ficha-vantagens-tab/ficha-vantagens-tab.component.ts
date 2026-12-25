@@ -42,6 +42,7 @@ import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-p
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 interface Linha {
   id: number;
@@ -71,6 +72,7 @@ const ORIGENS: Record<string, string> = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     FormsModule,
     RouterLink,
     ButtonModule,

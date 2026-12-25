@@ -26,12 +26,13 @@ interface UsuarioDetalhado {
 }
 
 import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 @Component({
   selector: 'app-profile',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
-  imports: [VoltarDaTelaDirective, ConfirmDialogModule, ButtonModule, AvatarModule, DividerModule, TagModule, InputTextModule, FormsModule],
+  imports: [VOLTAR_FECHA, VoltarDaTelaDirective, ConfirmDialogModule, ButtonModule, AvatarModule, DividerModule, TagModule, InputTextModule, FormsModule],
   template: `
     <p-confirmDialog key="saida" />
     <div class="flex justify-content-center p-3">

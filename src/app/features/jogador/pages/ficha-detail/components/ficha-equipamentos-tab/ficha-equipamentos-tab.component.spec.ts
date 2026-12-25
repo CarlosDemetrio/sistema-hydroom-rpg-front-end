@@ -20,6 +20,7 @@ import { ToastService } from '@services/toast.service';
 import { BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 import { FichaEquipamentosTabComponent } from './ficha-equipamentos-tab.component';
 import { FichaItemAcaoComponent, FichaItemCardComponent } from './ficha-item-card/ficha-item-card.component';
 import { FichaItemDetalheDrawerComponent } from './ficha-item-detalhe-drawer/ficha-item-detalhe-drawer.component';
@@ -38,6 +39,7 @@ ligar(
 Output('visivelChange')(FichaItemDetalheDrawerComponent.prototype, 'visivel');
 ligar(FichaItemAcaoComponent, ['item', 'podeEditar', 'ocupado'], ['equipar', 'desequipar']);
 ligar(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel'], ['action']);
+ligar(AvisoCargaComponent, ['carga', 'comLinha']);
 ligar(BarraAcoesComponent, ['principal', 'secundaria', 'mais', 'rotulo']);
 
 const item = (extra: Partial<FichaItemResponse> = {}): FichaItemResponse => ({
@@ -160,6 +162,20 @@ describe('FichaEquipamentosTabComponent', () => {
     api.listarInventario.mockReturnValue(of(inventario({ pesoTotal: 25 })));
     const t = await montar();
     expect(textoDe(t.raiz)).toContain('Perto do limite');
+    expect(textoDe(t.raiz)).not.toContain('mais que o limite');
+  });
+
+  it('com penalidade, o aviso diz o que caiu e quanto aliviar, uma vez só', async () => {
+    api.listarInventario.mockReturnValue(of(inventario({
+      pesoTotal: 42, capacidadeCarga: 32, sobrecarregado: true,
+      carga: {
+        peso: 42, limite: 32, temFaixas: true, aliviar: 10,
+        faixa: { aPartirDe: 100, penalidades: [{ alvo: 'ATRIBUTO', alvoConfigId: 3, alvoNome: 'Agilidade', valor: 2 }] },
+      },
+    })));
+    const t = await montar();
+
+    expect(textoDe(t.raiz)).toContain('Peso 42 de 32 kg. Agilidade −2. Alivie 10 kg para voltar ao normal.');
     expect(textoDe(t.raiz)).not.toContain('mais que o limite');
   });
 
