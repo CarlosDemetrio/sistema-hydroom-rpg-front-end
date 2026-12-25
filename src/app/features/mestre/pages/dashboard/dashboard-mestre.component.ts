@@ -232,6 +232,20 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
         width: 10rem;
       }
 
+      /* Nome em duas linhas sem a linha passar de 74 px */
+      .identidade .nome .text-xl {
+        line-height: 1.1 !important;
+      }
+
+      .rotulo {
+        line-height: 1.25;
+      }
+
+      /* Respiro entre a barra da Vida e o texto da Essência */
+      .medidores {
+        row-gap: 4px;
+      }
+
       /* Com "Bônus" na linha, a barra só cabe embaixo do número */
       .medidor {
         display: flex;
