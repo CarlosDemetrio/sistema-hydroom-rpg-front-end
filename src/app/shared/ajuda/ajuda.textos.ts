@@ -538,6 +538,11 @@ export const AJUDA = {
     texto: 'É um bônus de talento ou favor anotado na aptidão.',
     exemplo: '+1 em Furtividade.',
   },
+  'ficha.numeroSorte': {
+    titulo: 'Número da sorte',
+    texto: 'Quando ele sai no d20, acontece um milagre. O Mestre conta qual.',
+    exemplo: 'Com o 8 escolhido, tirar 8 no d20.',
+  },
   'ficha.vida': {
     titulo: 'De onde vem a vida',
     texto: 'Soma {atributoVida|o atributo de vida}, o nível, vantagens, itens, renascimentos e outros.',

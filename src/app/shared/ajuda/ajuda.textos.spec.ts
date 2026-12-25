@@ -103,6 +103,7 @@ const CHAVES_DO_AJUDA_MD = [
   'ficha.habilidades',
   'ficha.impeto',
   'ficha.nivel',
+  'ficha.numeroSorte',
   'ficha.pontos',
   'ficha.sorte',
   'ficha.status',
