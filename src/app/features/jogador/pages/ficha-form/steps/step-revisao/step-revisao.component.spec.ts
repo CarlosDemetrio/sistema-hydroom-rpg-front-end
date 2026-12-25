@@ -228,11 +228,11 @@ describe('StepRevisaoComponent: equipamentos', () => {
   it('com grupo sem escolha avisa e leva de volta', async () => {
     const r = await criarFixture({ kit: kitDeGuerreiro(), numeracao: { identificacao: 1, atributos: 2, aptidoes: 3, vantagens: 4, equipamentos: 5 } });
     const emitido = vi.fn();
-    r.fixture.componentInstance.editarPasso.subscribe(emitido);
+    r.fixture.componentInstance.escolher.subscribe(emitido);
 
     expect(screen.getByText('Falta escolher: grupo 1 de Guerreiro.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Voltar e escolher' }));
-    expect(emitido).toHaveBeenCalledWith(5);
+    expect(emitido).toHaveBeenCalledOnce();
   });
 
   it('pulado ou sem kit não mostra o bloco', async () => {

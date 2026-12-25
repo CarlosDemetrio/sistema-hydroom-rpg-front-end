@@ -105,7 +105,7 @@ const sobra = (n: number, tipo: string) =>
             label="Voltar e escolher"
             severity="secondary"
             [outlined]="true"
-            (onClick)="editarPasso.emit(numeracao().equipamentos!)"
+            (onClick)="escolher.emit()"
           />
         </div>
       </p-message>
@@ -301,6 +301,7 @@ export class StepRevisaoComponent {
 
   readonly preencher = output<void>();
   readonly editarPasso = output<number>();
+  readonly escolher = output<void>();
   readonly confirmar = output<void>();
 
   protected readonly verTodos = signal(false);

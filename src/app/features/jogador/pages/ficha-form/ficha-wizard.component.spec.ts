@@ -15,6 +15,7 @@ import { signal } from '@angular/core';
 import { PartesJogoService, type Parte } from '@core/services/regras/partes-jogo.service';
 
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { ConfirmationService } from 'primeng/api';
 import { FichaWizardComponent } from './ficha-wizard.component';
 import { itemDoKit, kitDeGuerreiro, SEM_KIT } from './kit-inicial.testing';
 import { normalizarAparencia } from '@core/calculo/aparencia';
@@ -127,6 +128,7 @@ interface Opcoes {
 
 function montar(o: Opcoes = {}) {
   const navegar = vi.fn();
+  const confirmacao = { confirm: vi.fn() };
   const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   const ficha = { ...fichaBase, ...o.ficha };
   const desligadas = signal<Parte[]>(o.desligadas ?? []);
@@ -179,6 +181,7 @@ function montar(o: Opcoes = {}) {
       },
       { provide: ContextService, useValue: { ehMestreAtivo: () => !!o.mestre } },
       { provide: ToastService, useValue: toast },
+      { provide: ConfirmationService, useValue: confirmacao },
       ...(o.canal
         ? [
             provideHttpClient(),
@@ -203,7 +206,7 @@ function montar(o: Opcoes = {}) {
   const c = TestBed.runInInjectionContext(() => new FichaWizardComponent());
   c.ngOnInit();
   TestBed.tick();
-  return { c, api, navegar, toast, historico, partes, desligadas };
+  return { c, api, navegar, toast, confirmacao, historico, partes, desligadas };
 }
 
 const preenchido = {
@@ -1867,5 +1870,53 @@ describe('troca de raça ou classe diz os pontos que mudam (FE-145)', () => {
     const { c } = trocar(0);
 
     expect(c.pontosDaTroca()?.retirar).toEqual([{ texto: 'Retire 1 ponto de atributo.', nome: 'Atributos', passo: 2 }]);
+  });
+});
+
+describe('uso no celular (FE-145 B)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  it('"Trocar mesmo assim?" é a confirmação do padrão, e as duas respostas valem', () => {
+    const anel = itemDoKit(3, 'Anel', { origem: 'RACA', origemNome: 'Humano', fichaItemId: 3, equipado: true });
+    const { c, confirmacao } = montar({ id: '7', query: { passo: '1' } });
+    c['receberKit']({ ...SEM_KIT, temKit: true, fixos: [anel] });
+
+    c.aoMudarPasso1({ ...c.formPasso1(), racaId: 2 });
+
+    expect(confirmacao.confirm).toHaveBeenCalledOnce();
+    const pergunta = confirmacao.confirm.mock.calls[0][0];
+    expect(pergunta.header).toBe('Trocar mesmo assim?');
+    expect(pergunta.message).toContain('Sai: Anel.');
+    pergunta.reject();
+    expect(c.formPasso1().racaId).toBe(1);
+  });
+
+  it('"Voltar e escolher" vai ao passo e foca o grupo que falta', () => {
+    vi.useFakeTimers();
+    const { c } = montar({ id: '7', api: { getKitInicial: vi.fn(() => of(kitDeGuerreiro())) } });
+    const grupo = document.body.appendChild(document.createElement('section'));
+    grupo.setAttribute('data-grupo-pendente', '');
+    const opcao = grupo.appendChild(document.createElement('input'));
+    grupo.scrollIntoView = vi.fn();
+
+    c.irParaEscolha();
+    vi.advanceTimersByTime(400);
+
+    expect(c.chave()).toBe('equipamentos');
+    expect(grupo.scrollIntoView).toHaveBeenCalled();
+    expect(document.activeElement).toBe(opcao);
+    grupo.remove();
+    vi.useRealTimers();
+  });
+
+  it('no passo antes da Revisão, o menu já a libera', () => {
+    const { c } = montar();
+    c.formPasso1.set({ ...preenchido, aparencia: aparenciaCompleta });
+    c.avancar();
+    c.avancar();
+    c.avancar();
+    expect(c.chave()).toBe('vantagens');
+
+    expect(c.passos().at(-1)!.liberado).toBe(true);
   });
 });

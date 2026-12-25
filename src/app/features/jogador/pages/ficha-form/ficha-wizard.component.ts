@@ -100,6 +100,8 @@ import {
 } from './steps/step-revisao/step-revisao.component';
 import { StepVantagensComponent } from './steps/step-vantagens/step-vantagens.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { ConfirmationService } from 'primeng/api';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
 
 type ChavePasso = 'quem' | 'atributos' | 'aptidoes' | 'vantagens' | 'equipamentos' | 'revisao';
 const NOMES: Record<ChavePasso, string> = {
@@ -233,11 +235,13 @@ const TOQUE_DUPLO_MS = 400;
 
 @Component({
   selector: 'app-ficha-wizard',
+  providers: [ConfirmationService],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(window:beforeunload)': 'aoFechar($event)' },
   imports: [
     VOLTAR_FECHA,
+    ConfirmDialogModule,
     VoltarDaTelaDirective,
     NgTemplateOutlet,
     ButtonDirective,
@@ -589,6 +593,7 @@ const TOQUE_DUPLO_MS = 400;
                   [pendencias]="textoPendencias()"
                   [excessos]="excessos()"
                   (preencher)="irParaAparencia()"
+                  (escolher)="irParaEscolha()"
                   (editarPasso)="irPara($event)"
                   (confirmar)="concluir()"
                 />
@@ -736,21 +741,7 @@ const TOQUE_DUPLO_MS = 400;
       </ng-template>
     </p-dialog>
 
-    <p-dialog
-      header="Trocar mesmo assim?"
-      [visible]="!!trocaComPerda()"
-      (visibleChange)="responderTroca(false)"
-      [modal]="true"
-      [draggable]="false"
-      [resizable]="false"
-      [style]="{ width: '28rem' }"
-    >
-      <p class="m-0">{{ textoDaSaida() }} Você tinha escolhido ou equipado isso.</p>
-      <ng-template #footer>
-        <p-button label="Trocar" severity="danger" [outlined]="true" [style]="{ minHeight: '44px' }" (onClick)="responderTroca(true)" />
-        <p-button label="Manter como estava" severity="secondary" [outlined]="true" [style]="{ minHeight: '44px' }" (onClick)="responderTroca(false)" />
-      </ng-template>
-    </p-dialog>
+    <p-confirmdialog key="troca" />
 
     <ng-template #esqueleto>
       <div class="flex flex-column gap-3" aria-busy="true" aria-label="Carregando">
@@ -1027,11 +1018,14 @@ export class FichaWizardComponent implements OnInit {
   readonly passos = computed(() => {
     const ficha =
       this.fichaId() !== null && (this.passo1Completo() || this.status() !== 'RASCUNHO');
-    return this.chaves()
+    const lista = this.chaves()
       .map((chave, i) => ({ id: i + 1, nome: NOMES[chave] }))
-      .filter((p) => this.existe(p.id))
+      .filter((p) => this.existe(p.id));
+    return lista
       .map((p, i) => {
-        const liberado = p.id === 1 || (ficha && p.id <= this.maiorVisto());
+        // Quem chegou ao passo antes da Revisão já vai a ela pelo "Próximo": o menu também leva
+        const alcancado = i === lista.length - 1 ? lista[i - 1].id : p.id;
+        const liberado = p.id === 1 || (ficha && alcancado <= this.maiorVisto());
         return { ...p, numero: i + 1, liberado, feito: liberado && p.id < this.maiorVisto() };
       });
   });
@@ -2470,13 +2464,30 @@ export class FichaWizardComponent implements OnInit {
     if (!mudou || this.status() !== 'RASCUNHO') return;
     const perde = this.saida(novo);
     if (perde.perdeEscolha && perde.texto !== this.saida(antes).texto) {
-      this.trocaComPerda.update((guardado) => guardado ?? antes);
+      if (!this.trocaComPerda()) {
+        this.trocaComPerda.set(antes);
+        this.perguntarTroca(perde.texto);
+      }
     } else if (perde.texto && perde.texto !== this.saida(antes).texto) {
       // O aviso fixo fica no alto do passo, fora da tela de quem está no campo Classe
       this.toastService.warning(perde.texto, 'Na troca');
     }
     this.preverKit(novo);
     this.preverPontos(novo);
+  }
+
+  private perguntarTroca(sai: string): void {
+    this.injector.get(ConfirmationService).confirm({
+      key: 'troca',
+      header: 'Trocar mesmo assim?',
+      message: `${sai} Você tinha escolhido ou equipado isso.`,
+      acceptLabel: 'Trocar',
+      rejectLabel: 'Manter como estava',
+      acceptButtonProps: { severity: 'danger', outlined: true },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
+      accept: () => this.responderTroca(true),
+      reject: () => this.responderTroca(false),
+    });
   }
 
   responderTroca(trocar: boolean): void {
@@ -2559,6 +2570,17 @@ export class FichaWizardComponent implements OnInit {
         },
         error: () => undefined,
       });
+  }
+
+  /** Abre Equipamentos já no grupo que falta escolher */
+  irParaEscolha(): void {
+    this.irPara(this.numeracao().equipamentos!);
+    // Espera o passo pintar antes de rolar e focar
+    setTimeout(() => {
+      const grupo = document.querySelector('[data-grupo-pendente]');
+      grupo?.scrollIntoView({ block: 'center' });
+      grupo?.querySelector('input')?.focus({ preventScroll: true });
+    }, 350);
   }
 
   /** Abre "Quem é" no primeiro campo que falta, com os avisos ligados */
