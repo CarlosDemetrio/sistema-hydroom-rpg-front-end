@@ -19,6 +19,7 @@ import { vi } from 'vitest';
 import { EfeitoFormComponent, CampoAlvoOption } from './efeito-form.component';
 import { AjudaComponent } from '../../../../../../../shared/ajuda/ajuda.component';
 import { DadoUpPreviewComponent } from './dado-up-preview/dado-up-preview.component';
+import { FormulaEditorComponent } from '../../../../../../../shared/components/formula-editor/formula-editor.component';
 import { AtributoConfig } from '@core/models/atributo-config.model';
 import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { BonusConfig, DadoProspeccaoConfig, MembroCorpoConfig } from '@core/models/config.models';
@@ -40,6 +41,10 @@ class DadoUpPreviewStubComponent {}
 // idem: o "?" tem input obrigatório
 @Component({ selector: 'app-ajuda', standalone: true, template: '' })
 class AjudaStubComponent {}
+
+// o editor tem model()/input() por signal, que o JIT não liga
+@Component({ selector: 'app-formula-editor', standalone: true, template: '' })
+class FormulaEditorStubComponent {}
 
 // ============================================================
 // Helper JIT: atribuir valor a input() / input.required() signal
@@ -134,8 +139,8 @@ async function renderEfeitoForm(opcoes: {
     configureTestBed: (tb) => {
       // Substitui DadoUpPreviewComponent por stub para evitar NG0950 (input.required() em JIT)
       tb.overrideComponent(EfeitoFormComponent, {
-        remove: { imports: [DadoUpPreviewComponent, AjudaComponent] },
-        add:    { imports: [DadoUpPreviewStubComponent, AjudaStubComponent] },
+        remove: { imports: [DadoUpPreviewComponent, AjudaComponent, FormulaEditorComponent] },
+        add:    { imports: [DadoUpPreviewStubComponent, AjudaStubComponent, FormulaEditorStubComponent] },
       });
     },
   });
@@ -747,16 +752,6 @@ describe('EfeitoFormComponent', () => {
       expect(campos[0].tipo).toBe('bonus');
     });
 
-    // ---- siglasDisponiveis ----
-
-    it('deve expor siglas dos atributos para o hint da fórmula', async () => {
-      const atributo2: AtributoConfig = { ...atributoMock, id: 99, nome: 'Agilidade', abreviacao: 'AGI' };
-      const { fixture } = await renderEfeitoForm({ atributos: [atributoMock, atributo2] });
-      const comp = fixture.componentInstance;
-
-      expect(comp.siglasDisponiveis()).toEqual(['FOR', 'AGI']);
-    });
-
     // ---- mostrarFormula ----
 
     it('deve ativar mostrarFormula somente para FORMULA_CUSTOMIZADA', async () => {
@@ -803,45 +798,6 @@ describe('EfeitoFormComponent', () => {
       expect(comp.tentouSubmeter()).toBe(false);
     });
 
-    // ---- formulaInvalida ----
-
-    it('formulaInvalida deve ser false antes de tentar submeter', async () => {
-      const { fixture } = await renderEfeitoForm();
-      const comp = fixture.componentInstance;
-
-      selecionarTipo(comp, 'FORMULA_CUSTOMIZADA');
-      comp.form.formulaCustomizada = '';
-      fixture.detectChanges();
-
-      expect(comp.formulaInvalida()).toBe(false);
-    });
-
-    it('formulaInvalida deve ser true após tentativa de submit com fórmula vazia', async () => {
-      const { fixture } = await renderEfeitoForm();
-      const comp = fixture.componentInstance;
-
-      selecionarTipo(comp, 'FORMULA_CUSTOMIZADA');
-      comp.form.campoAlvoFormula   = { id: 1, nome: 'Força', tipo: 'atributo', sigla: 'FOR' };
-      comp.form.formulaCustomizada = '';
-      fixture.detectChanges();
-
-      comp.salvar();
-      fixture.detectChanges();
-
-      expect(comp.formulaInvalida()).toBe(true);
-    });
-
-    it('formulaInvalida deve ser false quando tipo não é FORMULA_CUSTOMIZADA', async () => {
-      const { fixture } = await renderEfeitoForm();
-      const comp = fixture.componentInstance;
-
-      selecionarTipo(comp, 'BONUS_VIDA');
-      comp.tentouSubmeter.set(true);
-      fixture.detectChanges();
-
-      expect(comp.formulaInvalida()).toBe(false);
-    });
-
     // ---- emissão de DTO com campo atributo ----
 
     it('deve emitir DTO com atributoAlvoId ao salvar FORMULA_CUSTOMIZADA com alvo atributo', async () => {
@@ -885,7 +841,7 @@ describe('EfeitoFormComponent', () => {
 
       selecionarTipo(comp, 'FORMULA_CUSTOMIZADA');
       comp.form.campoAlvoFormula   = { id: 3, nome: 'BBA', tipo: 'bonus', sigla: 'BBA' };
-      comp.form.formulaCustomizada = 'base + nivel';
+      comp.form.formulaCustomizada = 'nivel_vantagem + nivel';
       fixture.detectChanges();
 
       comp.salvar();
@@ -895,7 +851,7 @@ describe('EfeitoFormComponent', () => {
       expect(dto.tipoEfeito).toBe('FORMULA_CUSTOMIZADA');
       expect(dto.bonusAlvoId).toBe(3);
       expect(dto.atributoAlvoId).toBeUndefined();
-      expect(dto.formula).toBe('base + nivel');
+      expect(dto.formula).toBe('nivel_vantagem + nivel');
     });
 
     // ---- não emite quando inválido ----
@@ -945,13 +901,51 @@ describe('EfeitoFormComponent', () => {
 
       selecionarTipo(comp, 'FORMULA_CUSTOMIZADA');
       comp.form.campoAlvoFormula   = { id: 1, nome: 'Força', tipo: 'atributo', sigla: 'FOR' };
-      comp.form.formulaCustomizada = '  total + 1  ';
+      comp.form.formulaCustomizada = '  nivel + 1  ';
       fixture.detectChanges();
 
       comp.salvar();
 
       const dto = efeitoSalvoSpy.mock.calls[0][0];
-      expect(dto.formula).toBe('total + 1');
+      expect(dto.formula).toBe('nivel + 1');
+    });
+  });
+
+  describe('FE-77: efeito por fórmula', () => {
+    async function formula(alvo: boolean, texto: string, descricao = '') {
+      const { fixture } = await renderEfeitoForm();
+      const comp = fixture.componentInstance;
+      const salvo = vi.fn();
+      comp.efeitoSalvo.subscribe(salvo);
+      selecionarTipo(comp, 'FORMULA_CUSTOMIZADA');
+      if (alvo) comp.form.campoAlvoFormula = comp.camposAlvoFormula()[0];
+      comp.form.formulaCustomizada = texto;
+      comp.form.descricaoEfeito = descricao;
+      comp.salvar();
+      return { comp, salvo };
+    }
+
+    it('oferece nivel_vantagem, nivel e as siglas, sem total nem base', async () => {
+      const { comp } = await formula(false, '');
+      expect(comp.variaveisFixas).toEqual(['nivel_vantagem', 'nivel']);
+      expect(comp.variaveisDinamicas()).toEqual([{ sigla: 'FOR', label: 'Força' }]);
+    });
+
+    it('com alvo, envia o id e a fórmula', async () => {
+      const { salvo } = await formula(true, 'nivel_vantagem * 2');
+      expect(salvo).toHaveBeenCalledWith({
+        tipoEfeito: 'FORMULA_CUSTOMIZADA', atributoAlvoId: 1, formula: 'nivel_vantagem * 2',
+      });
+    });
+
+    it.each([
+      ['diz que falta a fórmula', true, '', 'Escreva a fórmula'],
+      ['diz que falta o alvo', false, 'nivel * 2', 'Escolha o campo'],
+      ['recusa variável que o servidor não tem', true, 'total * 2', 'Corrija a fórmula'],
+    ])('%s', async (_, alvo, texto, aviso) => {
+      const { comp, salvo } = await formula(alvo, texto);
+      expect(salvo).not.toHaveBeenCalled();
+      expect(comp.oQueFalta()).toContain(aviso);
     });
   });
 
