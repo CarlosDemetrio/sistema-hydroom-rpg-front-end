@@ -2,6 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn, HttpRequest } from '@angular/comm
 import { inject } from '@angular/core';
 import { defer, finalize, map, retry, takeUntil, throwError, timer } from 'rxjs';
 import { ServidorService } from '@core/services/servidor.service';
+import { SEM_PRAZO } from '@core/tokens/skip-error.token';
 import { servidorFora } from './servidor-fora';
 
 /**
@@ -64,7 +65,7 @@ export const acordarInterceptor: HttpInterceptorFn = (req, next) => {
     );
     // Leitura que não responde também acaba: sem isto, o servidor mudo deixava a tela esperando
     // para sempre. Gravação (e envio de imagem) nunca se corta: pode já ter gravado.
-    const comPrazo$ = req.method !== 'GET' ? pedido$ : pedido$.pipe(
+    const comPrazo$ = req.method !== 'GET' || req.context.get(SEM_PRAZO) ? pedido$ : pedido$.pipe(
       takeUntil(timer(prazo + MINIMO_MS).pipe(map(() => {
         throw new HttpErrorResponse({ status: 504, statusText: 'Gateway Timeout', url: req.url });
       }))),

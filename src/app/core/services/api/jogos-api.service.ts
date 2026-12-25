@@ -11,7 +11,7 @@ import {
 } from '@core/models/jogo.model';
 import { Participante, StatusParticipante } from '@core/models/participante.model';
 import { CreateJogoDto, UpdateJogoDto, DuplicarJogoDto } from '@core/models/dtos/jogo.dto';
-import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { SEM_PRAZO, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
 
 /**
@@ -126,7 +126,9 @@ export class JogosApiService {
    * Exporta todas as configurações do jogo em formato portável (Mestre apenas).
    */
   exportarConfig(id: number): Observable<unknown> {
-    return this.http.get<unknown>(`${this.baseUrl}/${id}/config/export`);
+    return this.http.get<unknown>(`${this.baseUrl}/${id}/config/export`, {
+      context: new HttpContext().set(SEM_PRAZO, true),
+    });
   }
 
   /**

@@ -8,6 +8,7 @@ import { errorInterceptor } from './error.interceptor';
 import { ServidorService } from '@core/services/servidor.service';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
+import { JogosApiService } from '@core/services/api/jogos-api.service';
 
 const SAUDE = '/api/public/health';
 const semPartida = { status: 503, statusText: 'x', headers: { 'retry-after': '5' } };
@@ -322,6 +323,23 @@ describe('servidor demorando para responder', () => {
 
     expect(falhou).not.toHaveBeenCalled();
     mock.expectOne('/api/v1/fichas/1/imagens').flush({});
+  });
+
+  it('(FE-73) a exportação que leva 40 s chega; a leitura comum continua cortada', () => {
+    const exportado = vi.fn();
+    const falhou = vi.fn();
+    TestBed.inject(JogosApiService).exportarConfig(1).subscribe({ next: exportado });
+    http.get('/api/v1/jogos').subscribe({ error: falhou });
+    const exportacao = mock.expectOne((r) => r.url.endsWith('/jogos/1/config/export'));
+    const comum = mock.expectOne('/api/v1/jogos');
+
+    vi.advanceTimersByTime(40_000);
+
+    expect(comum.cancelled).toBe(true);
+    expect(falhou).toHaveBeenCalled();
+    expect(exportacao.cancelled).toBe(false);
+    exportacao.flush({ atributos: [] });
+    expect(exportado).toHaveBeenCalledWith({ atributos: [] });
   });
 
   describe('(FE-73) aviso e tela com erro próprio', () => {
