@@ -969,6 +969,8 @@ export class FichaDetailComponent implements OnInit {
     this.aparencia.set(null);
     this.aguardandoMestre.set(false);
     this.textoPerdido.set(null);
+    // O que foi adiantado para a ficha anterior não serve a esta
+    this.configLoader.descartarAdiantado();
     const esperado = this.jogoEsperado(id);
     if (esperado) this.configLoader.adiantar(esperado);
     this.fichaBusinessService.loadFichaCompleta(id).subscribe({

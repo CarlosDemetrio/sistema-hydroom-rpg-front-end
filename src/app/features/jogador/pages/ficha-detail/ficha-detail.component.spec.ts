@@ -282,6 +282,14 @@ describe('FichaDetailComponent', () => {
       expect(t.loader.carregar).not.toHaveBeenCalled();
     });
 
+    it('trocar de ficha descarta o adiantado da anterior, mesmo sem ter o que adiantar', () => {
+      const t = montar({ pendente: true });
+      t.loader.descartarAdiantado.mockClear();
+      t.params.next(convertToParamMap({ id: '2' }));
+      expect(t.loader.adiantar).not.toHaveBeenCalled();
+      expect(t.loader.descartarAdiantado).toHaveBeenCalled();
+    });
+
     it('ficha que falha descarta o adiantado', () => {
       const t = montar({ mestreEm: [10], erro: 500 });
       expect(t.loader.descartarAdiantado).toHaveBeenCalled();
