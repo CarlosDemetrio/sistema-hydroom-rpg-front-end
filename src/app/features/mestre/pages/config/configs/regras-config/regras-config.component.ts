@@ -21,6 +21,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FaixaComponent } from '@shared/components/tema/faixa.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { EscadaComponent } from './escada.component';
 import { FaixasCargaComponent } from './faixas-carga.component';
 
 const AFETA = 'AFETA';
@@ -29,7 +30,7 @@ const AFETA = 'AFETA';
 const DESLIGADA: Record<Parte, string> = {
   ESSENCIA: 'desligada', DANO_MEMBRO: 'desligado', AMEACA: 'desligada', CONDICOES: 'desligadas',
   PROSPECCAO: 'desligados', APTIDOES: 'desligadas', HABILIDADES: 'desligadas',
-  PESO_CARGA: 'desligados', DURABILIDADE: 'desligado', ROLAR_DADOS: 'desligado',
+  PESO_CARGA: 'desligados', DURABILIDADE: 'desligado', ROLAR_DADOS: 'desligado', RENASCIMENTO: 'desligados',
 };
 
 /** Qual atributo entra em cada conta da ficha */
@@ -77,6 +78,7 @@ const comQuatro = (modo: ModoCusto) =>
     EmptyStateComponent,
     FaixaComponent,
     FaixasCargaComponent,
+    EscadaComponent,
     RadioButtonModule,
     AjudaComponent,
     SelectModule,
@@ -119,6 +121,11 @@ const comQuatro = (modo: ModoCusto) =>
                 @if (item.chave === 'PESO_CARGA' && valores().PESO_CARGA && !gravando().has('PESO_CARGA')) {
                   <li class="pl-4 border-bottom-1 surface-border">
                     <app-faixas-carga />
+                  </li>
+                }
+                @if (item.chave === 'RENASCIMENTO' && valores().RENASCIMENTO && !gravando().has('RENASCIMENTO')) {
+                  <li class="pl-4 border-bottom-1 surface-border">
+                    <app-escada />
                   </li>
                 }
                 @if (item.chave === 'DANO_MEMBRO' && valores().DANO_MEMBRO) {

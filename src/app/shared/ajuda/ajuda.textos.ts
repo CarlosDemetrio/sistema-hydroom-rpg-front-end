@@ -379,6 +379,11 @@ export const AJUDA = {
     texto: 'Quem passa do limite de carga perde os números da faixa mais alta que alcançou; as faixas não somam. Carregar exatamente o limite não tira nada.',
     exemplo: 'com limite de 32 kg, a faixa de 150% vale acima de 48 kg.',
   },
+  'config.regras.escada': {
+    titulo: 'Renascimento e ascensão',
+    texto: 'Cada renascimento troca o dado de prospecção por um maior. Depois do último vêm as ascensões, que só avançam com a Glória do ciclo.',
+    exemplo: '2º renascimento: até 6 prospecções de d6 por sessão.',
+  },
   'config.regras.modoCusto': {
     titulo: 'Custo de vantagem',
     texto: '"Total": a fórmula dá o custo de chegar ao nível. "Por nível": cada nível é pago à parte e somado.',

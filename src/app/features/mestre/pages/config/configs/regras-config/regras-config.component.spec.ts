@@ -9,6 +9,7 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { type EfeitoParte, PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
 import { prepararAjuda } from '@shared/ajuda/ajuda.testing';
+import { EscadaComponent } from './escada.component';
 import { FaixasCargaComponent } from './faixas-carga.component';
 import { RegrasConfigComponent } from './regras-config.component';
 
@@ -19,6 +20,9 @@ const TUDO = {
 
 @Component({ selector: 'app-faixas-carga', standalone: true, template: '<div data-testid="faixas"></div>' })
 class FaixasDuble {}
+
+@Component({ selector: 'app-escada', standalone: true, template: '<div data-testid="escada"></div>' })
+class EscadaDuble {}
 
 describe('RegrasConfigComponent', () => {
   async function abrir(personagens = 0, salvar = vi.fn((_id: number, m: object) => of({ ...TUDO, ...m })), extras = {}) {
@@ -260,6 +264,23 @@ describe('RegrasConfigComponent', () => {
       expect(t.texto()).toContain('A essência dos personagens fica sem a parte do atributo.');
       expect(t.texto()).toContain('Os personagens ficam sem limite de carga: podem levar qualquer peso sem penalidade.');
     });
+  });
+
+  it.each([[true, 1], [false, 0]])(
+    'renascimento ligado = %s mostra %i escada embaixo', async (ligado, quantas) => {
+      TestBed.overrideComponent(RegrasConfigComponent, {
+        remove: { imports: [EscadaComponent] },
+        add: { imports: [EscadaDuble] },
+      });
+      await abrir(0, undefined, { RENASCIMENTO: ligado });
+
+      expect(screen.queryAllByTestId('escada')).toHaveLength(quantas);
+    });
+
+  it('servidor sem a parte do renascimento não mostra nada dela', async () => {
+    await abrir();
+
+    expect(document.body.textContent).not.toContain('Renascimento');
   });
 
   it('desligar sem personagem confirma na tela que gravou', async () => {
