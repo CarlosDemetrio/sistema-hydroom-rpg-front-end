@@ -27,6 +27,8 @@ export interface RegrasDoJogo {
   atributoVidaId?: number | null;
   atributoEssenciaId?: number | null;
   atributoCargaId?: number | null;
+  /** Subir de nível enche vida e essência; servidor antigo não manda */
+  subirNivelRecupera?: boolean;
 }
 
 export interface EfeitoParte {
@@ -39,6 +41,7 @@ interface Guardado {
   desligadas: Parte[];
   afetaVida: boolean;
   porNivel?: boolean;
+  recupera?: boolean;
 }
 
 const PREFIXO = 'regras:';
@@ -90,6 +93,11 @@ export class PartesJogoService {
   /** Como as vantagens cobram: sem resposta, o custo total */
   modoCusto(jogoId?: number | null): ModoCusto {
     return this.doJogo(jogoId).porNivel ? 'POR_NIVEL' : 'TOTAL';
+  }
+
+  /** Sem resposta, ou no servidor antigo, vale o de antes: não recupera */
+  subirRecupera(jogoId?: number | null): boolean {
+    return this.doJogo(jogoId).recupera === true;
   }
 
   carregar(jogoId: number): Observable<void> {
@@ -182,6 +190,7 @@ export class PartesJogoService {
       desligadas,
       afetaVida: r.danoMembroAfetaVidaTotal !== false,
       porNivel: r.modoCustoVantagem === 'POR_NIVEL',
+      recupera: r.subirNivelRecupera === true,
     };
     this.lidas.update((antes) => ({ ...antes, [jogoId]: guardado }));
     try {
