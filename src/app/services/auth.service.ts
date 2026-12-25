@@ -37,16 +37,16 @@ const CHAVE_DONO = 'usuarioId';
 
 function chavesDoAparelho(): string[] {
   try {
-    return Object.keys(localStorage).filter((c) => c.startsWith('regras:') || c.startsWith('sessao:'));
+    return Object.keys(localStorage).filter((c) => ['regras:', 'sessao:', 'ficha-completa:'].some((p) => c.startsWith(p)));
   } catch {
     return [];
   }
 }
 
-/** Regras guardadas e o jogo escolhido. A fila de cada conta fica: a chave dela leva o id. */
+/** Regras guardadas, fichas anotadas e o jogo escolhido. A fila de cada conta fica: a chave dela leva o id. */
 function apagarDoAparelho(): void {
   try {
-    chavesDoAparelho().filter((c) => c.startsWith('regras:')).forEach((c) => localStorage.removeItem(c));
+    chavesDoAparelho().filter((c) => !c.startsWith('sessao:')).forEach((c) => localStorage.removeItem(c));
     localStorage.removeItem('currentGameId');
   } catch {
     // bloqueado
