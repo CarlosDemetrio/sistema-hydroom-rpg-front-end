@@ -20,10 +20,12 @@ import { SelectModule } from 'primeng/select';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 
 import {
+  CAMPOS_OBRIGATORIOS,
   comparavel,
   escrever,
   faixaEmTexto,
   ROTULOS_APARENCIA,
+  sugerirAparencia,
   violacoes,
 } from '@core/calculo/aparencia';
 import { Aparencia, CampoAparencia } from '@core/models/aparencia.model';
@@ -153,10 +155,21 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
       }
     </ng-template>
 
-    <div class="flex align-items-center gap-1">
+    <div class="flex align-items-center flex-wrap column-gap-1">
       <h3 class="text-lg font-bold my-2">Aparência e origem</h3>
       <app-ajuda chave="criacao.aparencia" />
+      @if (podePreencher()) {
+        <p-button
+          class="ml-auto"
+          label="Preencher pela raça"
+          severity="secondary"
+          [outlined]="true"
+          [style]="{ 'min-height': '44px' }"
+          (onClick)="preencher()"
+        />
+      }
     </div>
+    <p class="text-sm text-color-secondary m-0" [class.mb-2]="preenchido()" role="status">{{ preenchido() }}</p>
 
     @if (avisoDaTroca(); as aviso) {
       <p-message severity="warn" styleClass="w-full mb-2">{{ aviso }}</p-message>
@@ -352,6 +365,28 @@ export class AparenciaCamposComponent {
   });
 
   protected readonly marca = computed(() => (this.isNpc() ? '' : ' *'));
+
+  /** Há obrigatório vazio que a raça sabe preencher */
+  protected readonly podePreencher = computed(
+    () => !!this.camposPreenchiveis(sugerirAparencia(this.raca(), this.valor(), () => 0)).length,
+  );
+  /** Anúncio do que o botão fez; some quando a raça troca */
+  protected readonly preenchido = linkedSignal({ source: () => this.raca()?.id, computation: () => '' });
+
+  private camposPreenchiveis(novo: Aparencia) {
+    return CAMPOS_OBRIGATORIOS.filter((c) => novo[c] !== this.valor()[c]);
+  }
+
+  protected preencher(): void {
+    const novo = sugerirAparencia(this.raca(), this.atual());
+    const campos = this.camposPreenchiveis(novo).map((c) => ROTULOS_APARENCIA[c]);
+    if (!campos.length) return;
+    const texto =
+      campos.length > 1 ? `${campos.slice(0, -1).join(', ')} e ${campos.at(-1)}` : campos[0];
+    // Antes de emitir: depois, o valor já vem preenchido e não há o que comparar
+    this.preenchido.set(`Preenchido: ${texto}.`);
+    this.emitir(novo);
+  }
 
   /** Preenchido, fora da raça ou recusado: o bloco opcional não pode ficar escondido */
   private readonly pedeAbrir = computed(() => {

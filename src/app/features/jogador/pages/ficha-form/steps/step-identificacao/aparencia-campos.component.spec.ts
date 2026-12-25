@@ -243,4 +243,43 @@ describe('AparenciaCamposComponent', () => {
       expect(aberto(t.el)).toBe(true);
     });
   });
+
+  describe('"Preencher pela raça" (FE-122)', () => {
+    const botao = (el: HTMLElement) =>
+      [...el.querySelectorAll('button')].find((b) => b.textContent!.includes('Preencher pela raça'));
+    const completa = raca(4, 'Ferro', {
+      alturaMin: 150,
+      alturaMax: 150,
+      idadeMin: 30,
+      idadeMax: 30,
+      coresOlhos: ['cinza'],
+    });
+
+    it('um toque, uma emissão só, e diz o que preencheu', async () => {
+      const t = await montar({ raca: completa, isNpc: true });
+
+      botao(t.el)!.click();
+      t.fixture.detectChanges();
+
+      expect(t.emitido).toHaveBeenCalledTimes(1);
+      expect(t.ultimo()).toEqual({ ...APARENCIA_VAZIA, altura: 150, idade: 30, olhos: 'cinza' });
+      expect(t.el.querySelector('[role=status]')!.textContent).toContain(
+        'Preenchido: altura, idade e olhos.',
+      );
+    });
+
+    it('some quando não há o que preencher e sem raça', async () => {
+      const t = await montar({
+        raca: completa,
+        valor: { ...APARENCIA_VAZIA, altura: 1, idade: 1, olhos: 'verdes' },
+      });
+      expect(botao(t.el)).toBeUndefined();
+
+      await t.atualizar({ raca: null, valor: APARENCIA_VAZIA });
+      expect(botao(t.el)).toBeUndefined();
+
+      await t.atualizar({ raca: livre });
+      expect(botao(t.el)).toBeUndefined();
+    });
+  });
 });

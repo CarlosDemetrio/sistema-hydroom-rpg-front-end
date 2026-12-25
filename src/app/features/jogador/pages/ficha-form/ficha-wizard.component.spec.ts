@@ -1920,3 +1920,39 @@ describe('uso no celular (FE-145 B)', () => {
     expect(c.passos().at(-1)!.liberado).toBe(true);
   });
 });
+
+describe('passo 1 curto (FE-122)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  it('rascunho recuperado com peso preenchido volta com o peso', () => {
+    const primeiro = montar();
+    primeiro.c.formPasso1.update((f) => ({
+      ...f,
+      aparencia: { ...normalizarAparencia(semAparencia), peso: 70 },
+    }));
+    TestBed.tick();
+
+    TestBed.resetTestingModule();
+
+    expect(montar().c.formPasso1().aparencia!.peso).toBe(70);
+  });
+
+  it('Próximo com a altura faltando leva a ela', () => {
+    vi.useFakeTimers();
+    const { c } = montar({
+      id: '7',
+      query: { passo: '1' },
+      api: { getAparencia: vi.fn(() => of({ ...aparenciaCompleta, altura: null })) },
+    });
+    const foco = vi.fn();
+    const procurar = vi.fn(() => ({ focus: foco }));
+    Object.assign(c, { elemento: { nativeElement: { querySelector: procurar } } });
+
+    c.avancar();
+    vi.advanceTimersByTime(350);
+    vi.useRealTimers();
+
+    expect(procurar).toHaveBeenCalledWith('#aparencia-altura');
+    expect(foco).toHaveBeenCalled();
+  });
+});
