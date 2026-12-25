@@ -19,6 +19,7 @@ import { NivelConfig } from '@core/models/config.models';
 import { AparenciaResposta } from '@core/models/aparencia.model';
 import { AlvosAjuste, FichaAjustesComponent, alvosDoResumo } from '../ficha-ajustes/ficha-ajustes.component';
 import { FichaTitulosComponent } from '../ficha-titulos/ficha-titulos.component';
+import { FichaHistoricoXpComponent } from '../ficha-historico-xp/ficha-historico-xp.component';
 import { FichaQuemEComponent } from '../ficha-quem-e/ficha-quem-e.component';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -43,6 +44,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
     AjudaComponent,
     ButtonModule,
     FichaAjustesComponent,
+    FichaHistoricoXpComponent,
     FichaQuemEComponent,
     FichaTitulosComponent,
     MessageModule,
@@ -121,6 +123,16 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
             (onClick)="abrirDialogXp.emit()"
           />
         </div>
+      }
+
+      @if (ficha() && !npcDeOutro()) {
+        <app-ficha-historico-xp
+          [fichaId]="ficha()!.id"
+          [isMestre]="isMestre()"
+          [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
+          [recarregar]="recarregar()"
+          (xpCorrigido)="xpCorrigido.emit()"
+        />
       }
 
       <div class="grade grade--numeros">
@@ -302,6 +314,7 @@ export class FichaResumoTabComponent {
   /** Título que passou a aparecer junto do nome */
   readonly tituloMudou = output<string | null>();
   readonly ajustesAlterados = output<void>();
+  readonly xpCorrigido = output<void>();
   readonly aparencia = input<AparenciaResposta | null>(null);
   readonly podeEditar = input(false);
   readonly editarAparencia = output<void>();

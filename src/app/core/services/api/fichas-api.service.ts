@@ -20,6 +20,9 @@ import {
   VantagemDisponivel,
   FichaAjuste,
   FichaAjusteDto,
+  HistoricoXp,
+  CorrecaoXpDto,
+  CorrecaoXpResposta,
 } from '@core/models/ficha.model';
 import {
   CreateFichaDto,
@@ -217,8 +220,20 @@ export class FichasApiService {
    * Concede XP a uma ficha (Mestre only).
    * A quantidade informada é somada ao XP atual pelo backend.
    */
-  concederXp(fichaId: number, quantidade: number): Observable<FichaResumo> {
-    return this.http.put<FichaResumo>(`${this.baseUrl}/fichas/${fichaId}/xp`, { xp: quantidade });
+  concederXp(fichaId: number, quantidade: number, motivo?: string): Observable<FichaResumo> {
+    const texto = motivo?.trim();
+    return this.http.put<FichaResumo>(`${this.baseUrl}/fichas/${fichaId}/xp`,
+      { xp: quantidade, ...(texto && { motivo: texto }) });
+  }
+
+  /** Mestre ou dono da ficha; NPC só Mestre. */
+  historicoXp(fichaId: number): Observable<HistoricoXp> {
+    return this.http.get<HistoricoXp>(`${this.baseUrl}/fichas/${fichaId}/xp`);
+  }
+
+  /** Lança uma correção (Mestre). Com `simular`, nada é gravado. */
+  corrigirXp(fichaId: number, correcao: CorrecaoXpDto): Observable<CorrecaoXpResposta> {
+    return this.http.post<CorrecaoXpResposta>(`${this.baseUrl}/fichas/${fichaId}/xp/correcoes`, correcao);
   }
 
   /**

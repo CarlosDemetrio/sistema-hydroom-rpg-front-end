@@ -483,6 +483,11 @@ export const AJUDA = {
     texto: 'O Mestre dá XP, e o nível sobe quando você alcança o valor da tabela do jogo.',
     exemplo: 'você tem {xp|3500} XP; o próximo nível pede {xpProximo|6000}.',
   },
+  'ficha.xpHistorico': {
+    titulo: 'Histórico de XP',
+    texto: 'Mostra quando, quanto e por que o XP mudou. O Mestre conserta um erro com uma correção, e o lançamento antigo continua na lista.',
+    exemplo: 'deu 1000 em vez de 100: a correção é -900.',
+  },
   'ficha.atributos': {
     titulo: 'De onde vem o total',
     texto: 'Soma os pontos da criação (base), os de nível e "outros" (raça, vantagens e itens).',

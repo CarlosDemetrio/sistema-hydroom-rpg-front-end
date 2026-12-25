@@ -404,6 +404,34 @@ describe('FichasApiService', () => {
       expect(req.request.body).toEqual({ xp: 300 });
       req.flush(fichaResumoStub);
     });
+
+    it('manda o motivo junto, e sem motivo não manda a chave', () => {
+      service.concederXp(1, 300, 'Matou o chefe').subscribe();
+      const com = httpMock.expectOne(`${BASE_URL}/fichas/1/xp`);
+      expect(com.request.body).toEqual({ xp: 300, motivo: 'Matou o chefe' });
+      com.flush(fichaResumoStub);
+
+      service.concederXp(1, 300, '   ').subscribe();
+      const sem = httpMock.expectOne(`${BASE_URL}/fichas/1/xp`);
+      expect(sem.request.body).toStrictEqual({ xp: 300 });
+      sem.flush(fichaResumoStub);
+    });
+  });
+
+  describe('histórico de XP', () => {
+    it('lê o histórico e envia a correção', () => {
+      service.historicoXp(7).subscribe();
+      const leitura = httpMock.expectOne(`${BASE_URL}/fichas/7/xp`);
+      expect(leitura.request.method).toBe('GET');
+      leitura.flush({ xp: 0, nivel: 1, xpSemRegistro: 0, lancamentos: [] });
+
+      const correcao = { xp: -5, motivo: 'engano', corrigeId: 1, simular: true };
+      service.corrigirXp(7, correcao).subscribe();
+      const envio = httpMock.expectOne(`${BASE_URL}/fichas/7/xp/correcoes`);
+      expect(envio.request.method).toBe('POST');
+      expect(envio.request.body).toEqual(correcao);
+      envio.flush({ xp: 0, nivelAntes: 1, nivelDepois: 1, avisos: [], lancamento: null });
+    });
   });
 
   describe('atualizarStatus', () => {
