@@ -530,4 +530,64 @@ describe('FichaSessaoTabComponent', () => {
     const { texto } = await montar({ inicial: estado({ dados: [] }) });
     expect(texto()).not.toContain('Meus dados');
   });
+
+  describe('consumíveis', () => {
+    const FLECHAS = [{ id: 2, nome: 'Flecha', quantidade: 20 }];
+    const comItens = (itens = FLECHAS) => estado({ itens });
+    const item = (delta: number) => ({ item: delta, itemId: 2 });
+
+    it('sem itens não há cartão', async () => {
+      const t = await montar({ inicial: comItens([]) });
+      expect(t.texto()).not.toContain('Consumíveis');
+    });
+
+    it('usar sobe sozinho, baixa na hora e desfaz', async () => {
+      const t = await montar({ inicial: comItens() });
+      t.clicar('Usar Flecha');
+      expect(t.texto()).toContain('19');
+      t.passar();
+      expect(t.enviado(comItens([{ id: 2, nome: 'Flecha', quantidade: 19 }]), [item(-1)]))
+        .toEqual([{ tipo: 'ITEM', itemId: 2, valor: -1 }]);
+      t.clicar('Desfazer usar 1 Flecha');
+      expect(t.texto()).toContain('20');
+      t.passar();
+      expect(t.enviado(comItens(), [item(1)])).toEqual([{ tipo: 'DESFAZER', alvo: expect.any(String) }]);
+    });
+
+    it('sem sinal fica pendente e sobe com o mesmo id', async () => {
+      const t = await montar({ inicial: comItens() });
+      t.clicar('Usar Flecha');
+      t.passar();
+      const primeiro = http.expectOne(URL_ACOES);
+      const [antes] = primeiro.request.body.acoes;
+      primeiro.error(new ProgressEvent('error'), { status: 0 });
+      t.atualizar();
+      expect(t.texto()).toContain('Sem conexão. 1 mudança guardada neste aparelho.');
+      expect(t.texto()).toContain('19');
+      t.passar(2000);
+      const segundo = http.expectOne(URL_ACOES);
+      expect(segundo.request.body.acoes).toEqual([antes]);
+      segundo.flush({ estado: comItens([{ id: 2, nome: 'Flecha', quantidade: 19 }]), resultados: [
+        { id: antes.id, vida: 0, essencia: 0, membroId: null, membro: 0, motivo: null, itemId: 2, item: -1 },
+      ] });
+    });
+
+    it('zerado só aparece em "Ver todos"; quatro primeiros à vista', async () => {
+      const itens = ['Flecha', 'Virote', 'Poção', 'Ração', 'Tocha'].map((nome, i) => ({ id: i + 1, nome, quantidade: 3 }));
+      const t = await montar({ inicial: comItens([{ id: 9, nome: 'Vazio', quantidade: 0 }, ...itens]) });
+      expect(t.texto()).not.toContain('Vazio');
+      expect(t.texto()).not.toContain('Tocha');
+      t.clicar('Ver todos (6)');
+      expect(t.texto()).toContain('Tocha');
+      expect(t.texto()).toContain('Acabou');
+      expect((screen.getByRole('button', { name: 'Usar Vazio' }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('dado de item mostra o item', async () => {
+      const t = await montar({ inicial: estado({ dados: [
+        { nome: 'Fogo', dado: '2D6', proximoDado: null, proximoNivel: null, proximaVantagem: null, origem: 'Espada Longa' },
+      ] }) });
+      expect(t.texto()).toContain('Espada Longa');
+    });
+  });
 });

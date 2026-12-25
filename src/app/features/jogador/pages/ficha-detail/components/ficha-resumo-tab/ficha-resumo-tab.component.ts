@@ -14,10 +14,10 @@ import { MessageModule } from 'primeng/message';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
 
-import { Ficha, FichaAtributoResponse, FichaResumo, OrigensDeUmNumero } from '@models/ficha.model';
+import { Ficha, FichaAtributoResponse, FichaResumo } from '@models/ficha.model';
 import { NivelConfig } from '@core/models/config.models';
 import { AparenciaResposta } from '@core/models/aparencia.model';
-import { AlvosAjuste, FichaAjustesComponent } from '../ficha-ajustes/ficha-ajustes.component';
+import { AlvosAjuste, FichaAjustesComponent, alvosDoResumo } from '../ficha-ajustes/ficha-ajustes.component';
 import { FichaQuemEComponent } from '../ficha-quem-e/ficha-quem-e.component';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -329,18 +329,7 @@ export class FichaResumoTabComponent {
     return this.store.error() ? 'erro' : 'vazio';
   });
 
-  protected alvos = computed<AlvosAjuste>(() => {
-    const { origens, essenciaTotal, ameacaTotal } = this.resumo();
-    const opcoes = (lista: OrigensDeUmNumero[] | undefined) =>
-      (lista ?? []).flatMap((n) => (n.configId === null ? [] : [{ id: n.configId, nome: n.nome }]));
-    return {
-      atributos: opcoes(origens?.atributos),
-      aptidoes: opcoes(origens?.aptidoes),
-      bonus: opcoes(origens?.bonus),
-      essencia: essenciaTotal !== null,
-      ameaca: ameacaTotal !== null,
-    };
-  });
+  protected alvos = computed<AlvosAjuste>(() => alvosDoResumo(this.resumo()));
 
   protected xp = computed(() => numero(this.resumo().xp));
   protected faltam = computed(() => numero(this.progresso()?.faltam ?? 0));

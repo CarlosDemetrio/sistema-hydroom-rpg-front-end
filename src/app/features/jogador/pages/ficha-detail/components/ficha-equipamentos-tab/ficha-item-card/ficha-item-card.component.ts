@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
+import { MessageModule } from 'primeng/message';
 import { TagModule } from 'primeng/tag';
 import { FichaItemViewModel } from '@core/models/ficha-item.model';
 
-/** "Equipar" ou "Tirar" de um item; serve à linha do celular e à tabela do computador. */
+/** "Equipar" ou "Tirar" de um item ("Usar" no consumível); serve à linha do celular e à tabela do computador. */
 @Component({
   selector: 'app-ficha-item-acao',
   standalone: true,
@@ -36,14 +37,28 @@ import { FichaItemViewModel } from '@core/models/ficha-item.model';
         <i pButtonIcon [class]="ocupado() ? 'pi pi-spin pi-spinner' : 'pi pi-arrow-down'" aria-hidden="true"></i>
         <span pButtonLabel>Tirar</span>
       </button>
+    } @else if (item().consumivel && !item().isCustomizado && !rascunho()) {
+      <button
+        pButton
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        [disabled]="!podeEditar() || ocupado() || item().quantidade <= 0"
+        [attr.aria-label]="'Usar ' + item().nome"
+        (click)="usar.emit(item().id)"
+      >
+        <i pButtonIcon [class]="ocupado() ? 'pi pi-spin pi-spinner' : 'pi pi-minus-circle'" aria-hidden="true"></i>
+        <span pButtonLabel>Usar</span>
+      </button>
     } @else {
       <button
         pButton
         type="button"
         severity="secondary"
         [outlined]="true"
-        [disabled]="!podeEditar() || ocupado() || item().estaQuebrado"
+        [disabled]="!podeEditar() || ocupado() || item().estaQuebrado || item().podeEquipar === false"
         [attr.aria-label]="'Equipar ' + item().nome"
+        [attr.aria-describedby]="item().podeEquipar === false ? idMotivos() : null"
         (click)="equipar.emit(item().id)"
       >
         <i pButtonIcon [class]="ocupado() ? 'pi pi-spin pi-spinner' : 'pi pi-arrow-up'" aria-hidden="true"></i>
@@ -59,9 +74,37 @@ export class FichaItemAcaoComponent {
   item = input.required<FichaItemViewModel>();
   podeEditar = input.required<boolean>();
   ocupado = input(false);
+  rascunho = input(false);
+  /** Onde os motivos do requisito estão escritos */
+  idMotivos = input('');
 
   equipar = output<number>();
   desequipar = output<number>();
+  usar = output<number>();
+}
+
+/** Requisito que falta, escrito: desliga "Equipar" ou avisa o item que já está em uso. */
+@Component({
+  selector: 'app-ficha-item-motivos',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MessageModule],
+  template: `
+    @if (item().equipado && item().motivos?.length) {
+      <p-message severity="warn" icon="pi pi-exclamation-triangle" class="block my-2">
+        Não cumpre mais: {{ item().motivos!.join('; ') }}
+      </p-message>
+    } @else if (item().podeEquipar === false && !item().equipado && (!item().consumivel || item().isCustomizado || rascunho())) {
+      <p [id]="idMotivos()" class="m-0 py-2 text-sm text-color-secondary">
+        Para equipar: {{ item().motivos?.join('; ') }}
+      </p>
+    }
+  `,
+})
+export class FichaItemMotivosComponent {
+  item = input.required<FichaItemViewModel>();
+  idMotivos = input('');
+  rascunho = input(false);
 }
 
 /**
@@ -72,7 +115,7 @@ export class FichaItemAcaoComponent {
   selector: 'app-ficha-item-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, TagModule, FichaItemAcaoComponent],
+  imports: [DecimalPipe, TagModule, FichaItemAcaoComponent, FichaItemMotivosComponent],
   styles: `
     .linha {
       min-height: 64px;
@@ -106,7 +149,8 @@ export class FichaItemAcaoComponent {
     }
   `,
   template: `
-    <div class="linha flex align-items-center gap-3 py-2 border-bottom-1 surface-border">
+    <div class="border-bottom-1 surface-border">
+    <div class="linha flex align-items-center gap-3 py-2">
       <button
         type="button"
         class="abrir flex-1 min-w-0 text-color"
@@ -130,15 +174,23 @@ export class FichaItemAcaoComponent {
         @if (item().estaQuebrado) {
           <p-tag severity="danger" value="Quebrado" />
         }
+        @if (item().quantidade <= 0) {
+          <p-tag severity="secondary" value="Acabou" />
+        }
       </button>
 
       <app-ficha-item-acao
         [item]="item()"
         [podeEditar]="podeEditar()"
         [ocupado]="ocupado()"
+        [rascunho]="rascunho()"
+        [idMotivos]="'motivos-item-' + item().id"
         (equipar)="equipar.emit($event)"
         (desequipar)="desequipar.emit($event)"
+        (usar)="usar.emit($event)"
       />
+    </div>
+    <app-ficha-item-motivos [item]="item()" [rascunho]="rascunho()" [idMotivos]="'motivos-item-' + item().id" />
     </div>
   `,
 })
@@ -146,8 +198,10 @@ export class FichaItemCardComponent {
   item = input.required<FichaItemViewModel>();
   podeEditar = input.required<boolean>();
   ocupado = input(false);
+  rascunho = input(false);
 
   equipar = output<number>();
   desequipar = output<number>();
+  usar = output<number>();
   verDetalhes = output<FichaItemViewModel>();
 }

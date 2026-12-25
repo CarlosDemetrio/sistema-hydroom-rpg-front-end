@@ -1,13 +1,15 @@
 import {
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
   inject,
   input,
   OnInit,
   output,
 } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -21,7 +23,11 @@ import {
   AdicionarFichaItemRequest,
   AdicionarFichaItemCustomizadoRequest,
   AlterarDurabilidadeRequest,
+  ItemEfeitoProprio,
 } from '@core/models/ficha-item.model';
+import { FichaItemService } from '@core/services/api/ficha-item.service';
+import { AlvosAjuste } from '../ficha-ajustes/ficha-ajustes.component';
+import { FichaItemEfeitoDialogComponent } from './ficha-item-efeito-dialog/ficha-item-efeito-dialog.component';
 import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
@@ -30,10 +36,16 @@ import { avisoDaCarga } from '@shared/components/carga/carga';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
-import { FichaItemAcaoComponent, FichaItemCardComponent } from './ficha-item-card/ficha-item-card.component';
+import {
+  FichaItemAcaoComponent,
+  FichaItemCardComponent,
+  FichaItemMotivosComponent,
+} from './ficha-item-card/ficha-item-card.component';
 import { FichaItemDetalheDrawerComponent } from './ficha-item-detalhe-drawer/ficha-item-detalhe-drawer.component';
 import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog/ficha-item-adicionar-dialog.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+
+const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essencia: false, ameaca: false };
 
 /**
  * Aba Mochila (container): carga, itens equipados, itens na mochila, detalhe e adição.
@@ -46,6 +58,9 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   imports: [
     VOLTAR_FECHA,
     DecimalPipe,
+    NgTemplateOutlet,
+    FichaItemMotivosComponent,
+    FichaItemEfeitoDialogComponent,
     ButtonDirective,
     ButtonIcon,
     ButtonLabel,
@@ -67,6 +82,11 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   styles: `
     button[pButton] {
       min-height: 44px;
+    }
+
+    /* Folga da barra e das abas fixas do celular ao rolar até o aviso */
+    .aviso-uso {
+      scroll-margin-bottom: 10rem;
     }
 
     .raridade {
@@ -179,10 +199,15 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                     [item]="item"
                     [podeEditar]="podeEditar()"
                     [ocupado]="store.ocupados().includes(item.id)"
+                    [rascunho]="rascunho()"
                     (desequipar)="onDesequipar($event)"
                     (equipar)="onEquipar($event)"
+                    (usar)="onUsar($event)"
                     (verDetalhes)="store.abrirDetalhe($event)"
                   />
+                  @if (store.uso()?.itemId === item.id) {
+                    <ng-container *ngTemplateOutlet="avisoUso" />
+                  }
                 </li>
               }
             </ul>
@@ -214,7 +239,12 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                       @if (item.estaQuebrado) {
                         <p-tag severity="danger" value="Quebrado" />
                       }
+                      @if (item.quantidade <= 0) {
+                        <p-tag severity="secondary" value="Acabou" />
+                      }
                     </span>
+                    <app-ficha-item-motivos
+                      [item]="item" [rascunho]="rascunho()" [idMotivos]="'motivos-item-' + item.id" />
                     @if (item.isCustomizado) {
                       <span class="text-sm text-color-secondary">Customizado</span>
                     }
@@ -234,11 +264,19 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                       [item]="item"
                       [podeEditar]="podeEditar()"
                       [ocupado]="store.ocupados().includes(item.id)"
+                      [rascunho]="rascunho()"
+                      [idMotivos]="'motivos-item-' + item.id"
                       (desequipar)="onDesequipar($event)"
                       (equipar)="onEquipar($event)"
+                      (usar)="onUsar($event)"
                     />
                   </td>
                 </tr>
+                @if (store.uso()?.itemId === item.id) {
+                  <tr>
+                    <td [attr.colspan]="comPeso() ? 5 : 4"><ng-container *ngTemplateOutlet="avisoUso" /></td>
+                  </tr>
+                }
               </ng-template>
             </p-table>
           }
@@ -257,11 +295,43 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       [podeEditar]="podeEditar()"
       [isMestre]="isMestre()"
       [ocupado]="store.ocupados().includes(store.itemDetalhado()?.id ?? -1)"
+      [rascunho]="rascunho()"
+      [encerrada]="encerrada()"
+      (usar)="onUsar($event)"
+      (repor)="onRepor($event)"
+      (darEfeito)="efeito.abrir($event, null)"
+      (editarEfeito)="efeito.abrir($event.itemId, $event.efeito)"
+      (retirarEfeito)="confirmarRetirada($event)"
       (equipar)="onEquipar($event)"
       (desequipar)="onDesequipar($event)"
       (remover)="confirmarRemocao($event)"
       (alterarDurabilidade)="onAlterarDurabilidade($event)"
     />
+
+    <app-ficha-item-efeito-dialog #efeito [fichaId]="fichaId()" [alvos]="alvos()" (salvo)="aoMudarEfeito()" />
+
+    <ng-template #avisoUso>
+      @if (store.uso(); as uso) {
+        <p-message
+          class="aviso-uso block my-2"
+          [severity]="uso.situacao === 'feito' ? 'success' : uso.situacao === 'falhou' ? 'error' : 'warn'"
+        >
+          <div class="flex flex-wrap align-items-center gap-2">
+            <span>{{ uso.texto }}</span>
+            @if (uso.situacao === 'falhou') {
+              <button pButton type="button" severity="secondary" [outlined]="true" (click)="onRepetirUso()">
+                <span pButtonLabel>Tentar de novo</span>
+              </button>
+            } @else if (uso.situacao === 'feito' && uso.acao.tipo === 'ITEM') {
+              <button pButton type="button" severity="secondary" [outlined]="true" (click)="onDesfazerUso()">
+                <i pButtonIcon class="pi pi-undo" aria-hidden="true"></i>
+                <span pButtonLabel>Desfazer</span>
+              </button>
+            }
+          </div>
+        </p-message>
+      }
+    </ng-template>
 
     @if (store.dialogAdicionarAberto()) {
       <app-ficha-item-adicionar-dialog
@@ -285,6 +355,12 @@ export class FichaEquipamentosTabComponent implements OnInit {
   ehDono = input(true);
   /** Falso quando a aba está escondida: o conteúdo continua no DOM e não pode deixar a barra */
   ativa = input(true);
+  /** Rascunho não usa nem repõe */
+  rascunho = input(false);
+  /** Morta ou abandonada não recebe efeito */
+  encerrada = input(false);
+  /** O que um efeito próprio pode mudar */
+  alvos = input<AlvosAjuste>(SEM_ALVOS);
 
   /** Peso, capacidade ou bônus de item mudaram: quem mostra o resumo da ficha deve relê-lo */
   inventarioAlterado = output<void>();
@@ -294,6 +370,15 @@ export class FichaEquipamentosTabComponent implements OnInit {
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
   private configStore = inject(ConfigStore);
+  private itemService = inject(FichaItemService);
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    // O item pode estar fora da tela (usar pelo detalhe): o que aconteceu vem à vista
+    afterRenderEffect(() => {
+      if (this.store.uso()) host.querySelector('.aviso-uso')?.scrollIntoView?.({ block: 'nearest' });
+    });
+  }
 
   protected readonly acaoAdicionar: AcaoBarra = {
     id: 'adicionar-item',
@@ -350,11 +435,53 @@ export class FichaEquipamentosTabComponent implements OnInit {
     this.store.desequipar(this.fichaId(), itemId, () => this.inventarioAlterado.emit());
   }
 
+  protected onUsar(itemId: number): void {
+    this.store.usar(this.fichaId(), itemId, -1, () => this.inventarioAlterado.emit());
+  }
+
+  protected onRepor(event: { itemId: number; quantidade: number }): void {
+    this.store.usar(this.fichaId(), event.itemId, event.quantidade, () => this.inventarioAlterado.emit());
+  }
+
+  protected onRepetirUso(): void {
+    this.store.repetirUso(this.fichaId(), () => this.inventarioAlterado.emit());
+  }
+
+  protected onDesfazerUso(): void {
+    this.store.desfazerUso(this.fichaId(), () => this.inventarioAlterado.emit());
+  }
+
+  /** Os totais da ficha mudam junto com o efeito */
+  protected aoMudarEfeito(): void {
+    this.store.reler(this.fichaId());
+    this.inventarioAlterado.emit();
+  }
+
+  protected confirmarRetirada({ itemId, efeito }: { itemId: number; efeito: ItemEfeitoProprio }): void {
+    const volta = efeito.valor < 0
+      ? `${efeito.alvoNome} recupera ${-efeito.valor}.`
+      : `${efeito.alvoNome} perde ${efeito.valor}.`;
+    this.confirmationService.confirm({
+      header: 'Retirar efeito',
+      message: `Retirar "${efeito.nome}"? ${volta}`,
+      acceptButtonProps: { label: 'Retirar efeito', severity: 'danger' },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
+      accept: () =>
+        this.itemService.removerEfeito(this.fichaId(), itemId, efeito.id).subscribe({
+          next: () => this.aoMudarEfeito(),
+          // o interceptor avisa
+          error: () => this.store.reler(this.fichaId()),
+        }),
+    });
+  }
+
   protected confirmarRemocao(itemId: number): void {
     const nome = this.store.itemDetalhado()?.nome ?? 'Item';
+    const comEfeito = this.store.itemDetalhado()?.efeitosProprios?.length
+      ? ' Os efeitos dados a ele vão junto.' : '';
     this.confirmationService.confirm({
       header: 'Remover item',
-      message: `Remover "${nome}" da mochila? Não dá para desfazer.`,
+      message: `Remover "${nome}" da mochila?${comEfeito} Não dá para desfazer.`,
       icon: 'pi pi-exclamation-triangle',
       acceptButtonProps: { label: 'Remover', severity: 'danger' },
       rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },

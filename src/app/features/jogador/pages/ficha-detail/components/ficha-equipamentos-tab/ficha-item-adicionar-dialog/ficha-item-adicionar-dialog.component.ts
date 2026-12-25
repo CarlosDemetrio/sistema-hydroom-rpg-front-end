@@ -14,7 +14,6 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
-import { CheckboxModule } from 'primeng/checkbox';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
@@ -53,7 +52,6 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     ButtonDirective,
     ButtonIcon,
     ButtonLabel,
-    CheckboxModule,
     DialogModule,
     InputNumberModule,
     InputTextModule,
@@ -175,17 +173,6 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               (ngModelChange)="notas.set($event)"
             />
           </div>
-          @if (isMestre()) {
-            <div class="flex align-items-center gap-2" style="min-height: 44px">
-              <p-checkbox
-                inputId="forcarAdicao"
-                [binary]="true"
-                [ngModel]="forcarAdicao()"
-                (ngModelChange)="forcarAdicao.set($event)"
-              />
-              <label for="forcarAdicao" class="cursor-pointer py-2">Adicionar mesmo sem cumprir os requisitos</label>
-            </div>
-          }
         } @else if (proprio()) {
           <button pButton type="button" class="align-self-start" [text]="true" (click)="proprio.set(false)">
             <i pButtonIcon class="pi pi-arrow-left" aria-hidden="true"></i>
@@ -404,7 +391,6 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   protected itemSelecionado = signal<ItemConfigResumo | null>(null);
   protected quantidade = signal(1);
   protected notas = signal('');
-  protected forcarAdicao = signal(false);
 
   protected proprio = signal(false);
   protected proprioNome = signal('');
@@ -469,7 +455,6 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     this.itemSelecionado.set(item);
     this.quantidade.set(1);
     this.notas.set('');
-    this.forcarAdicao.set(false);
   }
 
   protected abrirProprio(): void {
@@ -487,7 +472,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
       itemConfigId: item.id,
       quantidade: this.quantidade(),
       notas: this.notas() || undefined,
-      forcarAdicao: this.forcarAdicao(),
+      forcarAdicao: false,
     });
   }
 

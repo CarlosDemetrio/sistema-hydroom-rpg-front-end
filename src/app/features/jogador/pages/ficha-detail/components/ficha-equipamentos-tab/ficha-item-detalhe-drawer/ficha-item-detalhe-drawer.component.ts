@@ -14,7 +14,9 @@ import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { TagModule } from 'primeng/tag';
-import { FichaItemViewModel, AlterarDurabilidadeRequest } from '@core/models/ficha-item.model';
+import { MessageModule } from 'primeng/message';
+import { FichaItemViewModel, AlterarDurabilidadeRequest, ItemEfeitoProprio } from '@core/models/ficha-item.model';
+import { comSinal } from '@shared/components/parcelas/parcelas.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { GAVETA } from '@shared/gaveta/gaveta';
@@ -39,6 +41,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     InputNumberModule,
     ProgressBarModule,
     TagModule,
+    MessageModule,
     AjudaComponent,
   ],
   styles: `
@@ -120,6 +123,108 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             </div>
           }
 
+          @if (i.efeitos?.length || i.efeitosProprios?.length || i.dados?.length || podeDarEfeito()) {
+            <section class="flex flex-column gap-2" aria-label="Efeitos do item">
+              @if (i.dados?.length) {
+                <ul class="list-none p-0 m-0">
+                  @for (d of i.dados; track $index) {
+                    <li class="flex align-items-center justify-content-between gap-3">
+                      <span>{{ d.nome || 'Dado' }}</span>
+                      <span class="text-2xl font-bold">{{ d.dado }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+              @if (i.efeitos?.length) {
+                <h3 class="text-xl font-semibold m-0">O que faz</h3>
+                <ul class="list-none p-0 m-0">
+                  @for (texto of i.efeitos; track $index) {
+                    <li>{{ texto }}</li>
+                  }
+                </ul>
+              }
+              @if (i.efeitosProprios?.length) {
+                <h3 class="text-xl font-semibold m-0">Só neste personagem</h3>
+                <ul class="list-none p-0 m-0">
+                  @for (e of i.efeitosProprios; track e.id) {
+                    <li class="py-2 border-bottom-1 surface-border">
+                      <div class="flex align-items-center justify-content-between gap-3">
+                        <span class="min-w-0">
+                          <span class="block font-semibold">{{ e.nome }}</span>
+                          <span class="block text-sm text-color-secondary">{{ e.alvoNome }}</span>
+                        </span>
+                        <span class="text-2xl font-bold white-space-nowrap">{{ sinal(e.valor) }}</span>
+                      </div>
+                      @if (podeDarEfeito()) {
+                        <div class="flex justify-content-end gap-2">
+                          <button pButton type="button" severity="secondary" [text]="true"
+                            [attr.aria-label]="'Editar ' + e.nome"
+                            (click)="editarEfeito.emit({ itemId: i.id, efeito: e })">
+                            <span pButtonLabel>Editar</span>
+                          </button>
+                          <button pButton type="button" severity="secondary" [text]="true"
+                            [attr.aria-label]="'Retirar ' + e.nome"
+                            (click)="retirarEfeito.emit({ itemId: i.id, efeito: e })">
+                            <span pButtonLabel>Retirar</span>
+                          </button>
+                        </div>
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+              @if (!i.equipado && (i.efeitos?.length || i.efeitosProprios?.length)) {
+                <span class="text-sm text-color-secondary">Só vale equipado.</span>
+              }
+              @if (podeDarEfeito()) {
+                <button pButton type="button" severity="secondary" [outlined]="true" (click)="darEfeito.emit(i.id)">
+                  <i pButtonIcon class="pi pi-plus" aria-hidden="true"></i>
+                  <span pButtonLabel>Dar efeito</span>
+                </button>
+              }
+            </section>
+          }
+
+          @if (podeEditar() && !rascunho()) {
+            <div class="flex flex-column gap-2">
+              <label for="repor" class="font-semibold">Repor quantidade</label>
+              <div class="flex flex-wrap gap-2 align-items-center">
+                <p-inputnumber
+                  inputId="repor"
+                  styleClass="mochila-desgaste"
+                  [ngModel]="reposicao()"
+                  (ngModelChange)="reposicao.set($event)"
+                  (onInput)="reposicao.set(numero($event.value))"
+                  [min]="1"
+                  [max]="999"
+                  [useGrouping]="false"
+                  [showButtons]="true"
+                  buttonLayout="horizontal"
+                  incrementButtonIcon="pi pi-plus"
+                  decrementButtonIcon="pi pi-minus"
+                  inputmode="numeric"
+                  [inputStyle]="{ width: '4rem', 'text-align': 'center' }"
+                />
+                <button pButton type="button" severity="secondary" [outlined]="true"
+                  [disabled]="ocupado() || !reposicao()" (click)="onRepor(i.id)">
+                  <span pButtonLabel>Repor</span>
+                </button>
+              </div>
+            </div>
+          }
+
+          @if (i.motivos?.length) {
+            <div [id]="'motivos-detalhe-' + i.id">
+              @if (i.equipado) {
+                <p-message severity="warn" icon="pi pi-exclamation-triangle">
+                  Não cumpre mais: {{ i.motivos!.join('; ') }}
+                </p-message>
+              } @else {
+                <span class="text-sm text-color-secondary">Para equipar: {{ i.motivos!.join('; ') }}</span>
+              }
+            </div>
+          }
+
           @if (i.adicionadoPor) {
             <div class="text-sm text-color-secondary">Adicionado por {{ i.adicionadoPor }}</div>
           }
@@ -182,6 +287,14 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                 <span pButtonLabel>Remover</span>
               </button>
             }
+            @if (podeEditar() && !rascunho() && !i.equipado && i.quantidade > 0) {
+              <button pButton type="button" class="ml-auto" [disabled]="ocupado()"
+                [severity]="i.consumivel && !i.isCustomizado ? 'primary' : 'secondary'"
+                [outlined]="!i.consumivel || i.isCustomizado" (click)="onUsar(i.id)">
+                <i pButtonIcon class="pi pi-minus-circle" aria-hidden="true"></i>
+                <span pButtonLabel>Usar</span>
+              </button>
+            }
             @if (podeEditar()) {
               @if (i.equipado) {
                 <button pButton type="button" class="ml-auto" [disabled]="ocupado()" (click)="onDesequipar(i.id)">
@@ -189,7 +302,11 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                   <span pButtonLabel>Tirar</span>
                 </button>
               } @else {
-                <button pButton type="button" class="ml-auto" [disabled]="ocupado() || i.estaQuebrado" (click)="onEquipar(i.id)">
+                <button pButton type="button" [class.ml-auto]="rascunho() || i.quantidade <= 0"
+                  [severity]="i.consumivel && !i.isCustomizado && !rascunho() ? 'secondary' : 'primary'"
+                  [outlined]="!!i.consumivel && !i.isCustomizado && !rascunho()"
+                  [attr.aria-describedby]="i.podeEquipar === false ? 'motivos-detalhe-' + i.id : null"
+                  [disabled]="ocupado() || i.estaQuebrado || i.podeEquipar === false" (click)="onEquipar(i.id)">
                   <i pButtonIcon class="pi pi-arrow-up" aria-hidden="true"></i>
                   <span pButtonLabel>Equipar</span>
                 </button>
@@ -207,7 +324,14 @@ export class FichaItemDetalheDrawerComponent {
   podeEditar = input.required<boolean>();
   isMestre = input.required<boolean>();
   ocupado = input(false);
+  rascunho = input(false);
+  encerrada = input(false);
 
+  usar = output<number>();
+  repor = output<{ itemId: number; quantidade: number }>();
+  darEfeito = output<number>();
+  editarEfeito = output<{ itemId: number; efeito: ItemEfeitoProprio }>();
+  retirarEfeito = output<{ itemId: number; efeito: ItemEfeitoProprio }>();
   equipar = output<number>();
   desequipar = output<number>();
   remover = output<number>();
@@ -216,6 +340,30 @@ export class FichaItemDetalheDrawerComponent {
   protected readonly tela = inject(TelaCelular);
   /** Volta a 1 quando o item é outro; a releitura do mesmo item não apaga o digitado */
   protected decrementoValue = linkedSignal({ source: computed(() => this.item()?.id), computation: () => 1 });
+
+  protected readonly sinal = comSinal;
+  protected readonly podeDarEfeito = computed(() => this.isMestre() && !this.encerrada());
+  protected readonly reposicao = linkedSignal<number | undefined, number | null>({
+    source: computed(() => this.item()?.id), computation: () => 1,
+  });
+
+  protected numero(valor: unknown): number | null {
+    const n = Number(valor);
+    return Number.isInteger(n) && n > 0 ? Math.min(n, 999) : null;
+  }
+
+  protected onRepor(itemId: number): void {
+    const quantidade = this.reposicao();
+    if (!quantidade) return;
+    this.repor.emit({ itemId, quantidade });
+    this.visivel.set(false);
+  }
+
+  /** O resultado aparece na lista: a gaveta sai da frente */
+  protected onUsar(itemId: number): void {
+    this.usar.emit(itemId);
+    this.visivel.set(false);
+  }
 
   protected onEquipar(itemId: number): void {
     this.equipar.emit(itemId);

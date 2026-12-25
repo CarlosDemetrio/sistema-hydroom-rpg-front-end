@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
   FichaInventarioResponse,
@@ -7,7 +7,11 @@ import {
   AdicionarFichaItemRequest,
   AdicionarFichaItemCustomizadoRequest,
   AlterarDurabilidadeRequest,
+  ItemEfeitoProprio,
+  ItemEfeitoProprioDto,
 } from '@core/models/ficha-item.model';
+import { AcaoSessao, AcoesSessaoResposta } from '@core/models/ficha.model';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '../../../../environments/environment';
 
 /**
@@ -98,5 +102,34 @@ export class FichaItemService {
    */
   remover(fichaId: number, itemId: number): Observable<void> {
     return this.http.delete<void>(`${this.base(fichaId)}/${itemId}`);
+  }
+
+  /** Usar, repor e desfazer da mochila; quem chama mostra o erro no lugar */
+  agir(fichaId: number, acao: AcaoSessao): Observable<AcoesSessaoResposta> {
+    return this.http.post<AcoesSessaoResposta>(
+      `${environment.apiUrl}/fichas/${fichaId}/sessao/acoes`,
+      { acoes: [acao] },
+      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) },
+    );
+  }
+
+  criarEfeito(fichaId: number, itemId: number, dto: ItemEfeitoProprioDto): Observable<ItemEfeitoProprio> {
+    return this.http.post<ItemEfeitoProprio>(`${this.base(fichaId)}/${itemId}/efeitos`, dto, this.semAviso());
+  }
+
+  atualizarEfeito(
+    fichaId: number, itemId: number, efeitoId: number, dto: ItemEfeitoProprioDto,
+  ): Observable<ItemEfeitoProprio> {
+    return this.http.put<ItemEfeitoProprio>(
+      `${this.base(fichaId)}/${itemId}/efeitos/${efeitoId}`, dto, this.semAviso());
+  }
+
+  removerEfeito(fichaId: number, itemId: number, efeitoId: number): Observable<void> {
+    return this.http.delete<void>(`${this.base(fichaId)}/${itemId}/efeitos/${efeitoId}`);
+  }
+
+  /** O erro aparece no próprio formulário */
+  private semAviso() {
+    return { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) };
   }
 }

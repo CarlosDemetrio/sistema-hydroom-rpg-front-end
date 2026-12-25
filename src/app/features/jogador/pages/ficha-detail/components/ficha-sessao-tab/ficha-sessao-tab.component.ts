@@ -61,6 +61,9 @@ const comSinal = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 
 /** "−5 de vida", "dano de 9 em Braço direito" */
 function descrever(e: Efeito): { curto: string; longo: string } {
+  if (e.item) {
+    return { curto: comSinal(e.item), longo: `${e.item < 0 ? 'usar' : 'repor'} ${Math.abs(e.item)} ${e.nome}` };
+  }
   if (e.membro && e.nome) {
     const n = Math.abs(e.membro);
     return { curto: comSinal(e.membro), longo: `${e.membro < 0 ? 'dano' : 'cura'} de ${n} em ${e.nome}` };
@@ -168,10 +171,43 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
               <section class="cartao" aria-labelledby="sessao-dados">
                 <h3 id="sessao-dados" class="titulo">Meus dados</h3>
                 <dl class="dados">
-                  @for (d of e.dados; track d.nome) {
-                    <div><dt>{{ d.nome }}</dt><dd>{{ d.dado }}</dd></div>
+                  @for (d of e.dados; track $index) {
+                    <div>
+                      <dt>{{ d.nome || d.origem }}@if (d.origem && d.nome) {<span class="block text-sm text-color-secondary">{{ d.origem }}</span>}</dt>
+                      <dd>{{ d.dado }}</dd>
+                    </div>
                   }
                 </dl>
+              </section>
+            }
+
+            @if (e.itens?.length) {
+              <section class="cartao" aria-labelledby="sessao-consumiveis">
+                <h3 id="sessao-consumiveis" class="titulo">Consumíveis</h3>
+                <ul class="lista">
+                  @for (i of consumiveis(); track i.id) {
+                    <li class="consumivel">
+                      <span class="nome">{{ i.nome }}</span>
+                      @if (i.quantidade === 0) {
+                        <p-tag severity="secondary" value="Acabou" />
+                      }
+                      <strong class="quantos">{{ i.quantidade }}</strong>
+                      @if (!somenteLeitura()) {
+                        <button pButton type="button" class="alvo" severity="secondary" [outlined]="true"
+                          [attr.aria-label]="'Usar ' + i.nome" [disabled]="parado() || i.quantidade === 0"
+                          (click)="usar(i.id)">
+                          Usar
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
+                @if (verTodos() || consumiveis().length < e.itens!.length) {
+                  <button pButton type="button" class="alvo align-self-start" severity="secondary" [text]="true"
+                    [attr.aria-expanded]="verTodos()" (click)="verTodos.set(!verTodos())">
+                    {{ verTodos() ? 'Ver menos' : 'Ver todos (' + e.itens!.length + ')' }}
+                  </button>
+                }
               </section>
             }
 
@@ -490,6 +526,9 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .impetos { margin: 0; display: flex; flex-direction: column; gap: 0.25rem; }
     .impetos div { display: flex; justify-content: space-between; gap: 0.5rem; }
     .impetos dd { margin: 0; font-weight: 700; }
+    .consumivel { display: flex; align-items: center; gap: 0.5rem; }
+    .consumivel .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .consumivel .quantos { font-size: 1.5rem; min-width: 3ch; text-align: right; }
     .dados { margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
     .dados div { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
     .dados dt { min-width: 0; overflow-wrap: anywhere; }
@@ -567,6 +606,13 @@ export class FichaSessaoTabComponent {
       ? (this.estado()?.membros ?? []).filter((m) => m.perdido).map((m) => m.nome).join(', ')
       : '');
 
+  protected readonly verTodos = signal(false);
+  /** Fechado, os quatro primeiros que ainda têm */
+  protected readonly consumiveis = computed(() => {
+    const itens = this.estado()?.itens ?? [];
+    return this.verTodos() ? itens : itens.filter((i) => i.quantidade > 0).slice(0, 4);
+  });
+
   protected readonly desfaz = computed(() => {
     const efeito = this.fila()?.proximoDesfazer();
     if (!efeito || this.parado()) return null;
@@ -576,7 +622,7 @@ export class FichaSessaoTabComponent {
       membro: this.usaMembros() ? efeito.membro : 0,
       essencia: this.temEssencia() ? efeito.essencia : 0,
     };
-    return visivel.vida || visivel.essencia || visivel.membro ? descrever(visivel) : null;
+    return visivel.vida || visivel.essencia || visivel.membro || visivel.item ? descrever(visivel) : null;
   });
 
   protected readonly valoresAjuda = computed(() => ({
@@ -721,6 +767,7 @@ export class FichaSessaoTabComponent {
     this.dialogo.set(null);
     this.membroAberto.set(null);
     this.impetosAbertos.set(false);
+    this.verTodos.set(false);
     this.atributos.set([]);
     this.aviso.set('');
 
@@ -815,6 +862,11 @@ export class FichaSessaoTabComponent {
   protected tocar(recurso: Recurso, delta: number): void {
     this.aviso.set('');
     this.fila()?.aplicar({ [recurso]: delta });
+  }
+
+  protected usar(id: number): void {
+    this.aviso.set('');
+    this.fila()?.aplicar({ item: { id, quantidade: -1 } });
   }
 
   protected desfazer(): void {

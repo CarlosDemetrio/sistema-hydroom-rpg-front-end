@@ -57,6 +57,7 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FichaAnotacoesTabComponent } from './components/ficha-anotacoes-tab/ficha-anotacoes-tab.component';
 import { FichaAptidoesTabComponent } from './components/ficha-aptidoes-tab/ficha-aptidoes-tab.component';
 import { FichaAtributosTabComponent } from './components/ficha-atributos-tab/ficha-atributos-tab.component';
+import { alvosDoResumo } from './components/ficha-ajustes/ficha-ajustes.component';
 import { FichaEquipamentosTabComponent } from './components/ficha-equipamentos-tab/ficha-equipamentos-tab.component';
 import { FichaGaleriaTabComponent } from './components/ficha-galeria-tab/ficha-galeria-tab.component';
 import { FichaHeaderComponent } from './components/ficha-header/ficha-header.component';
@@ -337,6 +338,9 @@ const SECOES_DO_DIARIO = [
                             [isMestre]="isMestre()"
                             [ehDono]="ficha()!.jogadorId === userIdNumber()"
                             [ativa]="abaAtiva() === 'mochila'"
+                            [rascunho]="ficha()!.status === 'RASCUNHO'"
+                            [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
+                            [alvos]="alvosAjuste()!"
                             (inventarioAlterado)="relerResumo()"
                           />
                         } @placeholder {
@@ -630,6 +634,11 @@ export class FichaDetailComponent implements OnInit {
 
   protected readonly abas = ABAS;
   private readonly partes = inject(PartesJogoService);
+  /** O que um efeito próprio de item pode mudar */
+  protected readonly alvosAjuste = computed(() => {
+    const resumo = this.resumo();
+    return resumo ? alvosDoResumo(resumo) : undefined;
+  });
   protected readonly comProspeccao = computed(() => this.partes.ligada('PROSPECCAO', this.ficha()?.jogoId));
   protected readonly comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.ficha()?.jogoId));
   protected readonly valoresPontos = computed(() => ({
@@ -1130,6 +1139,8 @@ export class FichaDetailComponent implements OnInit {
 
   protected aoMudarEstado(): void {
     this.estadoMudou.update((n) => n + 1);
+    // Item usado na Sessão muda a mochila que já está montada
+    this.abaItens()?.reler();
     this.relerResumo();
   }
 

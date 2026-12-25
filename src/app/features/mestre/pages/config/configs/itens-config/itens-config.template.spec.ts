@@ -234,6 +234,21 @@ describe('ItensConfigComponent — tela', () => {
     expect(comp.novoEfeitoValorFixo()).toBeLessThan(0);
   });
 
+  it('efeito antigo com problema aparece avisado; fórmula lista as siglas do jogo', async () => {
+    const { comp, atualizar } = await abrir();
+    comp.editItem(item);
+    await atualizar();
+    comp.efeitos.set([{ id: 1, tipoEfeito: 'EFEITO_DADO', problema: 'Falta informar as faces do dado.' }]);
+    comp.atributos.set([{ id: 1, nome: 'Força', abreviacao: 'FOR' }]);
+    comp.activeTab.set('efeitos');
+    comp.novoEfeitoTipo.set('FORMULA_CUSTOMIZADA');
+    await atualizar();
+
+    expect(document.body.textContent).toContain('Falta informar as faces do dado.');
+    expect(document.body.textContent).toContain('Use nivel e as siglas: FOR');
+    expect(document.body.textContent).toContain('Onde soma');
+  });
+
   const barras = (f: { debugElement: any }) => f.debugElement.queryAll(By.directive(BarraStub));
 
   it('no celular, o único "Novo Item" é o da barra, e ele abre o diálogo', async () => {
