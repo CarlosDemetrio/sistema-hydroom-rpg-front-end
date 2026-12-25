@@ -152,7 +152,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             @if (contextService.isAdminInAlternateContext()) {
               <span class="hidden lg:inline text-xs font-semibold" title="Administrador em contexto alternativo">ADM</span>
             }
-            <span class="relative">
+            <span class="relative inline-flex">
               <app-foto-usuario
                 tamanho="large"
                 [nome]="authService.currentUser()?.nome"
@@ -160,7 +160,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               />
               <!-- Contas esperando o administrador liberar, sem precisar abrir o menu -->
               @if (pendentes()) {
-                <span class="absolute bottom-0 right-0" style="transform: translate(55%, 55%);">
+                <span class="absolute bottom-0 right-0" style="transform: translate(20%, 20%);">
                   <p-badge [value]="pendentes()" severity="warn" />
                 </span>
               }
