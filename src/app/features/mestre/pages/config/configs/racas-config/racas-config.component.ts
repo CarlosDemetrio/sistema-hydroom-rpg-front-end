@@ -16,6 +16,8 @@ import { SelectModule } from 'primeng/select';
 import { FieldsetModule } from 'primeng/fieldset';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
+import { AutoCompleteModule } from 'primeng/autocomplete';
+import { RacaAparencia } from '@core/models/aparencia.model';
 
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
 import {
@@ -36,6 +38,44 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { comSinal, Pendencia, legendaDaSecao, nomes, resumir } from '../classes-config/resumo-config';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pontos-nivel/pontos-nivel.component';
+
+const SEM_APARENCIA: RacaAparencia = {
+  alturaMin: null,
+  alturaMax: null,
+  idadeMin: null,
+  idadeMax: null,
+  pesoMin: null,
+  pesoMax: null,
+  coresOlhos: [],
+  coresCabelo: [],
+  coresPele: [],
+};
+
+const aparenciaDe = (raca: Raca | null | undefined): RacaAparencia => ({
+  alturaMin: raca?.alturaMin ?? null,
+  alturaMax: raca?.alturaMax ?? null,
+  idadeMin: raca?.idadeMin ?? null,
+  idadeMax: raca?.idadeMax ?? null,
+  pesoMin: raca?.pesoMin ?? null,
+  pesoMax: raca?.pesoMax ?? null,
+  coresOlhos: raca?.coresOlhos ?? [],
+  coresCabelo: raca?.coresCabelo ?? [],
+  coresPele: raca?.coresPele ?? [],
+});
+
+type LimiteRaca = 'alturaMin' | 'alturaMax' | 'idadeMin' | 'idadeMax' | 'pesoMin' | 'pesoMax';
+
+const FAIXAS: { rotulo: string; limites: [string, string]; campos: [LimiteRaca, LimiteRaca]; sufixo: string; casas: number; fixas: number; max: number }[] = [
+  { rotulo: 'Altura', limites: ['mínima', 'máxima'], campos: ['alturaMin', 'alturaMax'], sufixo: ' m', casas: 2, fixas: 2, max: 20 },
+  { rotulo: 'Idade', limites: ['mínima', 'máxima'], campos: ['idadeMin', 'idadeMax'], sufixo: ' anos', casas: 0, fixas: 0, max: 100000 },
+  { rotulo: 'Peso', limites: ['mínimo', 'máximo'], campos: ['pesoMin', 'pesoMax'], sufixo: ' kg', casas: 2, fixas: 0, max: 999.99 },
+];
+
+const CORES_DA_RACA = [
+  { campo: 'coresOlhos', rotulo: 'Cores dos olhos' },
+  { campo: 'coresCabelo', rotulo: 'Cores do cabelo' },
+  { campo: 'coresPele', rotulo: 'Cores da pele' },
+] as const;
 
 @Component({
   selector: 'app-racas-config',
@@ -58,6 +98,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
     TextareaModule,
     BaseConfigTableComponent,
     PontosNivelComponent,
+    AutoCompleteModule,
   ],
   providers: [ConfirmationService],
   // Alvo de toque: os botões - e + saem com 40px
@@ -82,6 +123,12 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
       flex: 1 1 0;
       width: 0;
       min-width: 0;
+    }
+
+    :host ::ng-deep .aparencia-raca .p-inputtext,
+    :host ::ng-deep .aparencia-raca .p-autocomplete-input-multiple {
+      min-height: 44px;
+      font-size: 16px;
     }
 
     /* Campo em que se digita não leva setas; a altura é a do toque */
@@ -336,6 +383,53 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pon
                 </div>
               </div>
             </p-fieldset>
+            <p-fieldset [toggleable]="true" [legend]="legendaAparencia()" [collapsed]="!aberta('aparencia')"
+              (collapsedChange)="alternarSecao('aparencia', !$event)">
+              <div class="flex flex-column gap-3 aparencia-raca">
+                <div class="flex align-items-center gap-1">
+                  <div class="text-xl font-semibold">Aparência</div>
+                  <app-ajuda chave="config.raca.aparencia" />
+                </div>
+                <small class="text-color-secondary">Vazio = o jogador escreve o que quiser.</small>
+
+                <div class="grid m-0">
+                  @for (faixa of faixas; track faixa.rotulo) {
+                    @for (campo of faixa.campos; track campo; let i = $index) {
+                      <div class="col-6 flex flex-column gap-1">
+                        <label [for]="'raca-' + campo" class="text-sm font-semibold">
+                          {{ faixa.rotulo }} {{ faixa.limites[i] }}
+                        </label>
+                        <p-inputnumber [inputId]="'raca-' + campo" locale="pt-BR" [suffix]="faixa.sufixo"
+                          [useGrouping]="false"
+                          [minFractionDigits]="faixa.fixas" [maxFractionDigits]="faixa.casas"
+                          [min]="0" [max]="faixa.max" [fluid]="true"
+                          [ngModel]="limite(campo)" (ngModelChange)="mudarLimite(campo, $event)" />
+                        @if (errosAparencia()[campo]) {
+                          <small class="text-red-500">{{ errosAparencia()[campo] }}</small>
+                        }
+                      </div>
+                    }
+                  }
+                  @for (cor of coresDaRaca; track cor.campo) {
+                    <div class="col-12 flex flex-column gap-1">
+                      <label [for]="'raca-' + cor.campo" class="text-sm font-semibold">{{ cor.rotulo }}</label>
+                      <p-autocomplete [inputId]="'raca-' + cor.campo" [multiple]="true" [typeahead]="false"
+                        [addOnBlur]="true" [addOnTab]="true" separator="," [fluid]="true"
+                        placeholder="Escreva a cor e tecle Enter"
+                        [ngModel]="aparencia()[cor.campo]" (ngModelChange)="mudarCores(cor.campo, $event)" />
+                      @if (errosAparencia()[cor.campo]) {
+                        <small class="text-red-500">{{ errosAparencia()[cor.campo] }}</small>
+                      }
+                    </div>
+                  }
+                </div>
+
+                <div class="flex justify-content-end">
+                  <p-button label="Salvar aparência" icon="pi pi-check" [style]="{ minHeight: '44px' }"
+                    [loading]="salvandoAparencia()" [disabled]="!aparenciaMudou()" (onClick)="salvarAparencia()" />
+                </div>
+              </div>
+            </p-fieldset>
         } @else {
           <small class="text-color-secondary">Depois de criar a raça, as outras seções são liberadas.</small>
         }
@@ -414,6 +508,69 @@ export class RacasConfigComponent extends BaseConfigComponent<
   protected selectedVantagemId = signal<number | null>(null);
   protected vantagemFormNivel = signal(1);
 
+  // Sub-recurso — Aparência: o que está no formulário (o salvo é o da raça aberta)
+  protected aparencia = signal<RacaAparencia>(SEM_APARENCIA);
+  protected errosAparencia = signal<Record<string, string>>({});
+  protected salvandoAparencia = signal(false);
+  protected readonly faixas = FAIXAS;
+  protected readonly coresDaRaca = CORES_DA_RACA;
+
+  protected aparenciaMudou = computed(
+    () => JSON.stringify(this.aparencia()) !== JSON.stringify(aparenciaDe(this.selectedRaca())),
+  );
+
+  protected legendaAparencia = computed(() => {
+    const a = aparenciaDe(this.selectedRaca());
+    const total =
+      FAIXAS.filter((f) => f.campos.some((c) => a[c] !== null)).length +
+      CORES_DA_RACA.filter((c) => a[c.campo].length).length;
+    return legendaDaSecao('Aparência', total, 'livre');
+  });
+
+  /** A altura é guardada em centímetros e digitada em metros */
+  protected limite(campo: LimiteRaca): number | null {
+    const valor = this.aparencia()[campo];
+    return valor !== null && campo.startsWith('altura') ? valor / 100 : valor;
+  }
+
+  protected mudarLimite(campo: LimiteRaca, valor: number | null): void {
+    const gravado = valor !== null && campo.startsWith('altura') ? Math.round(valor * 100) : valor;
+    this.aparencia.update((a) => ({ ...a, [campo]: gravado }));
+  }
+
+  protected mudarCores(campo: (typeof CORES_DA_RACA)[number]['campo'], cores: string[] | null): void {
+    this.aparencia.update((a) => ({ ...a, [campo]: cores ?? [] }));
+  }
+
+  protected salvarAparencia(): void {
+    const racaId = this.selectedRaca()?.id;
+    if (!racaId) return;
+    const aindaAqui = this.guardaDoEnvio();
+    const nome = this.selectedRaca()!.nome;
+    const enviada = this.aparencia();
+    this.salvandoAparencia.set(true);
+    this.errosAparencia.set({});
+    this.configApi.salvarAparenciaRaca(racaId, enviada)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (raca) => {
+          this.items.update((itens) => itens.map((i) => (i.id === raca.id ? raca : i)));
+          this.avisarSecao('Aparência salva', nome, aindaAqui);
+          // Outro diálogo aberto: o que está nele não é desta resposta
+          if (!aindaAqui()) return;
+          this.salvandoAparencia.set(false);
+          this.selectedRaca.set(raca);
+          // Digitado enquanto gravava continua na tela
+          if (this.aparencia() === enviada) this.aparencia.set(aparenciaDe(raca));
+        },
+        error: (erro: { error?: { errors?: Record<string, string> } }) => {
+          if (!aindaAqui()) return;
+          this.salvandoAparencia.set(false);
+          this.errosAparencia.set(erro?.error?.errors ?? {});
+        },
+      });
+  }
+
   readonly columns: ConfigTableColumn[] = [
     { field: 'ordemExibicao',  header: 'Ordem',   width: '5rem' },
     { field: 'nome',           header: 'Nome' },
@@ -482,6 +639,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
       this.pontosNivel?.temPendencia() && { secao: 'pontos', nome: 'Pontos por nível' },
       (this.selectedVantagemId() !== null || mudou(this.vantagemFormNivel(), 1)) &&
         { secao: 'vantagens', nome: 'Vantagens iniciais' },
+      this.aparenciaMudou() && { secao: 'aparencia', nome: 'Aparência' },
     ].filter((p): p is Pendencia => !!p);
   }
 
@@ -580,6 +738,9 @@ export class RacasConfigComponent extends BaseConfigComponent<
     this.selectedVantagemId.set(null);
     this.bonusValor.set(1);
     this.vantagemFormNivel.set(1);
+    this.aparencia.set(aparenciaDe(this.selectedRaca()));
+    this.errosAparencia.set({});
+    this.salvandoAparencia.set(false);
   }
 
   protected onDrawerVisibleChange(visible: boolean, dialogo: Dialog): void {
@@ -665,7 +826,8 @@ export class RacasConfigComponent extends BaseConfigComponent<
         if (pendentes.length) {
           this.abrirPendentes(pendentes);
           this.toastService.warning(
-            `Os dados foram salvos, mas falta adicionar: ${nomes(pendentes)}. Toque em "Adicionar" na seção.`,
+            `Os dados foram salvos, mas falta adicionar: ${nomes(pendentes)}. ` +
+              `Toque em "${pendentes.every((p) => p.secao === 'aparencia') ? 'Salvar aparência' : 'Adicionar'}" na seção.`,
             'Atenção',
           );
         } else {
@@ -675,6 +837,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
           this.prepararProximo(raca, data.ordemExibicao);
         } else if (!this.editMode()) {
           this.selectedRaca.set(raca);
+          this.aparencia.set(aparenciaDe(raca));
           this.alternarSecao('bonus', true);
           this.editMode.set(true);
           this.currentEditId.set(raca.id);

@@ -14,8 +14,11 @@ import {
 import { EfeitosEscolhaComponent } from '../efeitos-escolha/efeitos-escolha.component';
 import { FormPasso1 } from '../../ficha-wizard.types';
 import { StepIdentificacaoComponent } from './step-identificacao.component';
+import { AparenciaCamposComponent } from './aparencia-campos.component';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarInputs(AparenciaCamposComponent, ['valor', 'raca', 'isMestre', 'mostrarErros', 'isNpc', 'errosServidor']);
+registrarOutputs(AparenciaCamposComponent, ['mudou']);
 registrarInputs(EfeitosEscolhaComponent, ['raca', 'classe', 'nivelFicha']);
 registrarInputs(StepIdentificacaoComponent, [
   'jogoId',
@@ -32,6 +35,8 @@ registrarInputs(StepIdentificacaoComponent, [
   'npcTravado',
   'nivelFicha',
   'mostrarErros',
+  'mostrarErrosAparencia',
+  'errosAparencia',
 ]);
 registrarOutputs(StepIdentificacaoComponent, ['formChanged', 'racaSelecionada', 'recarregar']);
 

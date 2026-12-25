@@ -30,6 +30,7 @@ function montar() {
         useValue: {
           getFicha: () =>
             of({ id: 7, nome: 'Aria', racaId: 1, classeId: 1, generoId: 1, indoleId: 1, presencaId: 1, nivel: 1, status: 'RASCUNHO' }),
+          getAparencia: () => of({ altura: 170, idade: 20, olhos: 'verdes', cabelo: 'preto' }),
           getFichaResumo: resumo,
           getAtributos: vazio,
           getAptidoes: vazio,

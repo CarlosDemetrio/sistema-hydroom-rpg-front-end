@@ -35,7 +35,7 @@ import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { AvisoMudouForaComponent } from '@shared/components/aviso-mudou-fora/aviso-mudou-fora.component';
 import { aoMudarFora } from '@core/services/tempo-real/quando-livre';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { EMPTY, filter, merge, switchMap, map } from 'rxjs';
+import { EMPTY, filter, identity, merge, switchMap, map } from 'rxjs';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
@@ -45,6 +45,7 @@ import { ParticipanteBusinessService } from '@core/services/business/participant
 import { ConfigStore } from '@core/stores/config.store';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
+import { AparenciaResposta } from '@core/models/aparencia.model';
 import { DuplicarFichaDto } from '@models/dtos/ficha.dto';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
@@ -252,6 +253,9 @@ const SECOES_DO_DIARIO = [
                         [ficha]="ficha()"
                         [isMestre]="isMestre()"
                         [avisarExcesso]="!mostrarAvisoDePontos()"
+                        [aparencia]="aparencia()"
+                        [podeEditar]="podeEditar()"
+                        (editarAparencia)="editarAparencia()"
                         (abrirDialogXp)="dialogXpVisivel.set(true)"
                       />
                       @if (loadingAtributos()) {
@@ -746,6 +750,24 @@ export class FichaDetailComponent implements OnInit {
     return { id: 'distribuir', rotulo, icone: 'pi pi-arrow-circle-up', executar: () => this.levelUpDialogVisivel.set(true) };
   });
 
+  protected readonly aparencia = signal<AparenciaResposta | null>(null);
+
+  /** Sem resposta, o bloco não aparece: o resto da ficha não depende dele */
+  private carregarAparencia(id: number, calado = false): void {
+    this.fichasApiService.getAparencia(id).pipe(calado ? emSilencio() : identity).subscribe({
+      next: (aparencia) => {
+        if (id === this.fichaId()) this.aparencia.set(aparencia);
+      },
+      // o interceptor avisa
+      error: () => {},
+    });
+  }
+
+  protected editarAparencia(): void {
+    const id = this.fichaId();
+    if (id) this.router.navigate([this.area(), 'fichas', id, 'edit'], { queryParams: { passo: 1 } });
+  }
+
   private readonly filas = inject(FilaSessaoService);
   private readonly participantes = inject(ParticipanteBusinessService);
   /** Avisos de 403 à espera de saber se a pessoa saiu do jogo */
@@ -911,6 +933,7 @@ export class FichaDetailComponent implements OnInit {
   private carregarFicha(id: number, abaPedida: string | null): void {
     this.loading.set(true);
     this.erro.set(null);
+    this.aparencia.set(null);
     this.aguardandoMestre.set(false);
     this.textoPerdido.set(null);
     this.fichaBusinessService.loadFichaCompleta(id).subscribe({
@@ -920,6 +943,7 @@ export class FichaDetailComponent implements OnInit {
         this.resumo.set(resumo);
         this.loading.set(false);
         if (this.somenteResumo()) return;
+        this.carregarAparencia(id);
         this.configLoader.carregar(ficha.jogoId).subscribe();
         // As regras são as do jogo da ficha, não as do jogo do topo
         this.partes.reler(ficha.jogoId);
@@ -951,6 +975,7 @@ export class FichaDetailComponent implements OnInit {
         this.resumo.set(resumo);
         this.visitadas.set(new Set([this.abaAtiva()]));
         this.geracao.update((g) => g + 1);
+        this.carregarAparencia(id);
         if (this.abaAtiva() === 'ficha') this.carregarListas(id);
       },
       // o interceptor avisa
@@ -975,6 +1000,7 @@ export class FichaDetailComponent implements OnInit {
         this.resumo.set(resumo);
         this.estadoMudou.update((n) => n + 1);
         if (this.somenteResumo()) return;
+        this.carregarAparencia(id, true);
         if (this.visitadas().has('ficha')) this.carregarListas(id, true);
         this.abaSessao()?.atualizarFicha(ficha);
         this.abaVantagens()?.relerDeFora(ficha, resumo);
