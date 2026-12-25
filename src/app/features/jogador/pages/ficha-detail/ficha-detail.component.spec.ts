@@ -164,6 +164,17 @@ describe('FichaDetailComponent', () => {
     });
   });
 
+  describe('resposta atrasada e "Voltar ao jogo" (FE-110)', () => {
+    it('ficha que responde depois de a pessoa sair não troca o seletor', () => {
+      const t = montar({ pendente: true, jogadorEm: [10, 20], ficha: { jogoId: 20 } });
+
+      t.fixture.destroy();
+      t.responder();
+
+      expect(t.selecionar).not.toHaveBeenCalled();
+    });
+  });
+
   it('jogador olhando NPC não pede a aparência', () => {
     const t = montar({ ficha: { isNpc: true } });
     expect(t.api.getAparencia).not.toHaveBeenCalled();

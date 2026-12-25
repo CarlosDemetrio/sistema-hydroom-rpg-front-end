@@ -1091,7 +1091,8 @@ export class FichaDetailComponent implements OnInit {
     this.configLoader.descartarAdiantado();
     const esperado = this.jogoEsperado(id);
     if (esperado) this.configLoader.adiantar(esperado);
-    this.lerFicha(id).subscribe({
+    // Sem tela, a resposta não pode trocar o seletor de quem já foi para outra
+    this.lerFicha(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;
         // Antes de mostrar: o resto da tela já vale para o jogo e o papel da ficha
