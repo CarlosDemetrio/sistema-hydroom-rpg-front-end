@@ -1,3 +1,6 @@
+import type { CondicaoAplicavel, FichaCondicao } from './condicao.model';
+import { Carga } from './carga.model';
+
 /**
  * Status de uma ficha. Alinhado com backend FichaStatus enum.
  * - RASCUNHO: wizard nao concluido, campos obrigatorios podem estar incompletos
@@ -5,9 +8,6 @@
  * - MORTA: personagem morto em jogo (nao pode ser deletada)
  * - ABANDONADA: personagem abandonado pelo jogador (nao pode ser deletada)
  */
-import type { CondicaoAplicavel, FichaCondicao } from './condicao.model';
-import { Carga } from './carga.model';
-
 export type FichaStatus = 'RASCUNHO' | 'ATIVA' | 'MORTA' | 'ABANDONADA';
 
 // ==================== VISIBILIDADE NPC ====================
