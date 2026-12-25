@@ -118,7 +118,7 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
                   Nome <span class="text-red-500">*</span>
                 </label>
                 <input pInputText id="nome" formControlName="nome" placeholder="Ex: Guerreiro"
-                  [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched" />
+                  [invalid]="form.get('nome')?.invalid && form.get('nome')?.touched" />
                 @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
                   <small class="text-red-500">
                     @if (form.get('nome')?.errors?.['required']) { Campo obrigatório }

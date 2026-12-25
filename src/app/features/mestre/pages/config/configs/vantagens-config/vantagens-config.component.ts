@@ -181,7 +181,7 @@ interface TipoPreRequisitoOpcao {
                   maxlength="100"
                   class="w-full"
                   placeholder="Ex: Treinamento Ofensivo"
-                  [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
+                  [invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
                 />
                 @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
                   <small class="text-red-500">

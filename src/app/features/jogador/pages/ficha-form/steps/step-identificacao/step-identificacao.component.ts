@@ -160,6 +160,7 @@ const juntar = (nomes: string[]) =>
             autocomplete="off"
             maxlength="100"
             placeholder="Como o personagem se chama"
+            [invalid]="(mostrarErros() && !nomeLocal().trim()) || nomeLocal().trim().length === 1"
             [ngModel]="nomeLocal()"
             (ngModelChange)="onNomeChange($event)"
           />
@@ -188,6 +189,7 @@ const juntar = (nomes: string[]) =>
             [filter]="racas().length > 8"
             [showClear]="true"
             [options]="racas()"
+            [invalid]="mostrarErros() && racaIdLocal() === null"
             [ngModel]="racaIdLocal()"
             (ngModelChange)="onRacaChange($event)"
           />
@@ -214,6 +216,7 @@ const juntar = (nomes: string[]) =>
             [showClear]="true"
             [disabled]="!racaIdLocal()"
             [options]="permitidas()"
+            [invalid]="mostrarErros() && classeIdLocal() === null"
             [ngModel]="classeIdLocal()"
             (ngModelChange)="onClasseChange($event)"
           />
@@ -250,6 +253,7 @@ const juntar = (nomes: string[]) =>
             [filter]="generos().length > 8"
             [showClear]="true"
             [options]="generos()"
+            [invalid]="mostrarErros() && generoIdLocal() === null"
             [ngModel]="generoIdLocal()"
             (ngModelChange)="onGeneroChange($event)"
           />
@@ -274,6 +278,7 @@ const juntar = (nomes: string[]) =>
             [filter]="indoles().length > 8"
             [showClear]="true"
             [options]="indoles()"
+            [invalid]="mostrarErros() && indoleIdLocal() === null"
             [ngModel]="indoleIdLocal()"
             (ngModelChange)="onIndoleChange($event)"
           />
@@ -298,6 +303,7 @@ const juntar = (nomes: string[]) =>
             [filter]="presencas().length > 8"
             [showClear]="true"
             [options]="presencas()"
+            [invalid]="mostrarErros() && presencaIdLocal() === null"
             [ngModel]="presencaIdLocal()"
             (ngModelChange)="onPresencaChange($event)"
           />

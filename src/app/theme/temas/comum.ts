@@ -63,9 +63,14 @@ const RODA = { colorOne: '{primary.color}', colorTwo: '{primary.color}', colorTh
 
 const perigoCheio = (cor: string) => ({ background: cor, borderColor: cor, hoverBackground: cor, hoverBorderColor: cor });
 
-const campo = ({ borda, bordaAoPassar, icone }: Esquema) => ({
-  borderColor: borda, hoverBorderColor: bordaAoPassar, ...(icone ? { iconColor: icone } : {}),
+const campo = ({ borda, bordaAoPassar, icone, perigo }: Esquema) => ({
+  borderColor: borda, hoverBorderColor: bordaAoPassar, invalidBorderColor: perigo,
+  ...(icone ? { iconColor: icone } : {}),
 });
+
+/** Texto de aviso sem caixa preenchida: fica direto no fundo da tela e precisa de 4,5:1 ali. */
+const solto = (color: string) => ({ simple: { color }, outlined: { color, borderColor: color } });
+const aviso = (color: string) => ({ color, ...solto(color) });
 
 /** Chave, caixa e opção marcadas na cor de marca, com o sinal em branco. */
 const marcado = (cor: string) => ({
@@ -121,8 +126,14 @@ export function criarPreset({ primitive, primary, claro, escuro, css }: CoresDoT
         dark: { itemLabel: { activeColor: '{primary.400}' }, itemNumber: { activeColor: acao } },
       } },
       message: { colorScheme: {
-        light: { info: { background: claro.surface[100], borderColor: claro.surface[200], color: claro.surface[800] }, warn: { color: '{yellow.800}' }, error: { color: '{red.700}' } },
-        dark: { info: { background: escuro.surface[800], borderColor: escuro.surface[700], color: escuro.surface[50] }, error: { color: '{red.300}' } },
+        light: {
+          info: { background: claro.surface[100], borderColor: claro.surface[200], color: claro.surface[800], ...solto(claro.surface[700]) },
+          success: solto('{green.800}'), warn: aviso('{yellow.800}'), error: aviso('{red.700}'), secondary: solto(claro.surface[600]),
+        },
+        dark: {
+          info: { background: escuro.surface[800], borderColor: escuro.surface[700], color: escuro.surface[50], ...solto(escuro.surface[200]) },
+          success: solto('{green.400}'), warn: solto('{yellow.400}'), error: aviso('{red.300}'), secondary: solto(escuro.surface[300]),
+        },
       } },
       button: { colorScheme: {
         light: {

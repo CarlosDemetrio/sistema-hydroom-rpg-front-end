@@ -84,4 +84,34 @@ describe.each(TEMAS.map((t) => [t.nome, t] as const))('Tema %s', (_nome, tema) =
     const texto = modo === 'light' ? esquema.surface[700] : '#FFFFFF';
     expect(contraste(texto, apoio)).toBeGreaterThanOrEqual(4.5);
   });
+
+  /** `{red.700}`, `{surface.500}` ou a cor direta. */
+  const cor = (ref: string, modo: 'light' | 'dark'): string => {
+    const [, grupo, tom] = /^\{(\w+)\.(\d+)\}$/.exec(ref) ?? [];
+    if (!grupo) return hex(ref, modo);
+    return grupo === 'primary' || grupo === 'surface' ? hex(ref, modo) : preset.primitive[grupo][tom];
+  };
+  const fundosDa = (modo: 'light' | 'dark') => [
+    modo === 'light' ? '#FFFFFF' : preset.semantic.colorScheme.dark.surface[900], app('--app-fundo', modo),
+  ];
+
+  it.each(['light', 'dark'] as const)('%s: o texto de aviso solto passa de 4,5:1 no cartão e no fundo', (modo) => {
+    for (const sentido of ['info', 'success', 'warn', 'error', 'secondary']) {
+      const aviso = preset.components.message.colorScheme[modo][sentido];
+      for (const fundo of fundosDa(modo)) {
+        for (const variante of ['simple', 'outlined']) {
+          expect(contraste(cor(aviso[variante].color, modo), fundo), `${sentido} ${variante} em ${fundo}`)
+            .toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  it.each(['light', 'dark'] as const)('%s: o campo com erro muda a borda para a cor de perigo, a 3:1', (modo) => {
+    const campo = preset.semantic.colorScheme[modo].formField;
+    expect(campo.invalidBorderColor).not.toBe(campo.borderColor);
+    for (const fundo of fundosDa(modo)) {
+      expect(contraste(cor(campo.invalidBorderColor, modo), fundo)).toBeGreaterThanOrEqual(3);
+    }
+  });
 });

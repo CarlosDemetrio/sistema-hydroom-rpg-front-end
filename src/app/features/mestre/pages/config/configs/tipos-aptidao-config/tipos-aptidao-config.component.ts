@@ -86,7 +86,7 @@ import {
             <label for="nome" class="font-semibold">Nome <span class="obrigatorio">*</span></label>
             <input
               #primeiroCampo pInputText id="nome" formControlName="nome" placeholder="Ex: Física"
-              [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
+              [invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
             />
             @if (erro('nome', 'o nome'); as mensagem) {
               <small id="nome-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
