@@ -74,7 +74,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         @if (telaLarga()) {
           <aside class="menu-lateral flex-shrink-0 surface-card border-right-1 surface-border">
             <ng-container [ngTemplateOutlet]="voltar" />
-            <h2 class="text-xl font-semibold m-0 px-3 pt-1">Configurações</h2>
+            <h2 class="text-2xl font-semibold m-0 px-3 pt-2">Configurações</h2>
             <p class="font-semibold m-0 px-3 white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ nomeDoJogo() }}</p>
             <app-config-sidebar class="flex-1" />
           </aside>
