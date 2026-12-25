@@ -276,6 +276,40 @@ describe('HeaderComponent', () => {
     expect(screen.getByText('Escolha o jogo')).toBeTruthy();
   });
 
+  describe('selo ADM: a foto fica limpa', () => {
+    const ctxAdminOpt: ContextOption = { ...ctxMestreOpt, key: 'ADMIN', type: 'ADMIN', jogoId: undefined, label: 'Administração', tagLabel: 'Admin' };
+    const botao = () => screen.getByRole('button', { name: /^Menu do usuário/ });
+    const abrirMenu = async (fixture: ComponentFixture<unknown>) => {
+      fireEvent.click(botao());
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+
+    it('admin dentro de um jogo: "ADM" ao lado do nome no computador e, no celular, só no menu', async () => {
+      const { fixture } = await abrir(adminMock, [ctxMestreOpt, ctxAdminOpt], ctxMestreOpt.key, [], 3);
+
+      expect(botao().querySelector('app-foto-usuario')!.parentElement!.textContent).not.toContain('ADM');
+      const aoLado = [...botao().querySelectorAll('span')].find(e => e.textContent?.trim() === 'ADM')!;
+      expect([...aoLado.classList]).toEqual(expect.arrayContaining(['hidden', 'lg:inline']));
+      // O selo de contas pendentes continua junto da foto
+      expect(botao().querySelector('.p-badge-warn')?.textContent?.trim()).toBe('3');
+
+      await abrirMenu(fixture);
+      const noMenu = document.querySelector('.menu-usuario .selo-adm')!;
+      expect(noMenu.textContent?.trim()).toBe('ADM');
+      expect([...noMenu.classList]).toContain('lg:hidden');
+    });
+
+    it('fora de um jogo, nenhum "ADM"', async () => {
+      const { fixture } = await abrir(adminMock, [ctxAdminOpt], ctxAdminOpt.key);
+
+      await abrirMenu(fixture);
+
+      expect(botao().textContent).not.toContain('ADM');
+      expect(document.querySelector('.menu-usuario .selo-adm')).toBeNull();
+    });
+  });
+
   describe('"Primeiros passos"', () => {
     @Component({ template: '' })
     class TelaVazia {}

@@ -148,6 +148,10 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             (click)="userMenu.toggle($event)"
           >
             <span class="hidden lg:inline font-semibold">{{ authService.currentUser()?.nome }}</span>
+            <!-- Administrador atuando dentro de um jogo. No celular, vai no menu da conta. -->
+            @if (contextService.isAdminInAlternateContext()) {
+              <span class="hidden lg:inline text-xs font-semibold" title="Administrador em contexto alternativo">ADM</span>
+            }
             <span class="relative">
               <app-foto-usuario
                 tamanho="large"
@@ -156,22 +160,21 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               />
               <!-- Contas esperando o administrador liberar, sem precisar abrir o menu -->
               @if (pendentes()) {
-                <span class="absolute bottom-0 right-0" style="transform: translate(30%, 30%);">
+                <span class="absolute bottom-0 right-0" style="transform: translate(55%, 55%);">
                   <p-badge [value]="pendentes()" severity="warn" />
                 </span>
-              }
-              <!-- Administrador atuando dentro de um jogo -->
-              @if (contextService.isAdminInAlternateContext()) {
-                <span
-                  class="absolute top-0 right-0"
-                  style="transform: translate(30%, -30%);"
-                  title="Administrador em contexto alternativo"
-                ><p-badge value="ADM" severity="secondary" /></span>
               }
             </span>
           </button>
 
-          <p-menu #userMenu [model]="userMenuItems()" [popup]="true" appendTo="body" styleClass="menu-usuario"></p-menu>
+          <p-menu #userMenu [model]="userMenuItems()" [popup]="true" appendTo="body" styleClass="menu-usuario">
+            <ng-template #start>
+              @if (contextService.isAdminInAlternateContext()) {
+                <span class="selo-adm lg:hidden block px-3 pt-2 text-xs font-semibold text-color-secondary"
+                      title="Administrador em contexto alternativo">ADM</span>
+              }
+            </ng-template>
+          </p-menu>
         } @else {
           <span class="flex-1"></span>
           <app-theme-toggle />
