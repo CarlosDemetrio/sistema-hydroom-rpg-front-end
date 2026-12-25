@@ -9,6 +9,7 @@ import { Select } from 'primeng/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigLayoutComponent } from './config-layout.component';
 import { ConfigSidebarComponent } from './config-sidebar.component';
+import { SidebarComponent } from '@shared/layout/sidebar.component';
 import { ContextService } from '@core/services/context.service';
 import { AuthService } from '@services/auth.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
@@ -20,6 +21,8 @@ import { guardarUltimaTela } from '@core/services/ultima-tela';
 
 @Component({ selector: 'app-config-sidebar', template: 'menu' })
 class MenuStub {}
+@Component({ selector: 'app-sidebar', template: 'menu do jogo' })
+class MenuDoJogoStub {}
 
 const abertas: number[] = [];
 const jogoId = signal(1);
@@ -48,8 +51,8 @@ describe('ConfigLayoutComponent', () => {
   async function abrir(opcoes = [opcao(1, 'MESTRE'), opcao(2, 'MESTRE'), opcao(3, 'JOGADOR')], larga = true, consulta: object = { matches: larga, addEventListener: vi.fn(), removeEventListener: vi.fn() }) {
     vi.stubGlobal('matchMedia', () => consulta);
     TestBed.overrideComponent(ConfigLayoutComponent, {
-      remove: { imports: [ConfigSidebarComponent] },
-      add: { imports: [MenuStub] },
+      remove: { imports: [ConfigSidebarComponent, SidebarComponent] },
+      add: { imports: [MenuStub, MenuDoJogoStub] },
     });
     TestBed.configureTestingModule({
       providers: [
@@ -57,6 +60,7 @@ describe('ConfigLayoutComponent', () => {
           {
             path: 'mestre/config', component: ConfigLayoutComponent,
             children: [
+              { path: '', pathMatch: 'full', component: TelaStub },
               { path: 'atributos', component: TelaStub }, { path: 'classes', component: TelaStub },
               { path: 'aptidoes', data: { parte: 'APTIDOES' }, component: TelaStub },
               { path: 'regras', component: TelaStub },
@@ -125,11 +129,17 @@ describe('ConfigLayoutComponent', () => {
     expect(harness.fixture.debugElement.query(By.css('aside')).nativeElement.textContent).toContain('Campanha 1');
   });
 
-  it('no celular, o jogo e "Voltar ao jogo" ficam na tela, sem abrir o menu', async () => {
-    await abrir(undefined, false);
+  it('no celular, a tela diz que é configuração, de que jogo, e leva à página inicial', async () => {
+    const harness = await abrir(undefined, false);
 
-    expect(screen.getByTestId('jogo-das-configuracoes').textContent).toContain('Campanha 1');
-    expect(screen.getByRole('button', { name: 'Voltar ao jogo' })).toBeTruthy();
+    const volta = screen.getByTestId('jogo-das-configuracoes');
+    expect(volta.textContent).toContain('Configurações · Campanha 1');
+    expect(volta.getAttribute('href')).toBe('/mestre/config');
+    expect(screen.queryByRole('button', { name: 'Voltar ao jogo' })).toBeNull();
+
+    await TestBed.inject(Router).navigateByUrl('/mestre/config');
+    harness.detectChanges();
+    expect(screen.queryByTestId('jogo-das-configuracoes')).toBeNull();
   });
 
   it('o título da aba leva a tela e o jogo, e sai junto com as configurações', async () => {
@@ -156,11 +166,11 @@ describe('ConfigLayoutComponent', () => {
     expect(raiz.queryAll(By.css('header'))).toHaveLength(0);
   });
 
-  it('o menu lateral tem o título e começa por "Voltar ao jogo"', async () => {
+  it('o menu lateral tem 16rem, o título e começa por "Voltar ao jogo"', async () => {
     const harness = await abrir();
     const menu = harness.fixture.debugElement.query(By.css('aside')).nativeElement as HTMLElement;
 
-    expect(menu.querySelector('h2')?.textContent).toContain('Configurações do jogo');
+    expect(menu.querySelector('h2')?.textContent).toContain('Configurações');
     expect(menu.querySelector('button')?.textContent).toContain('Voltar ao jogo');
   });
 
@@ -216,23 +226,30 @@ describe('ConfigLayoutComponent', () => {
     expect(harness.fixture.debugElement.query(By.directive(Drawer))).toBeNull();
       });
 
-  it('no celular, o menu só nasce ao abrir e fecha ao navegar', async () => {
+  it('no celular, ☰ abre o menu do jogo, que nasce ao abrir e fecha ao navegar', async () => {
     const harness = await abrir(undefined, false);
     const raiz = harness.fixture.debugElement;
-    expect(raiz.query(By.directive(MenuStub))).toBeNull();
+    expect(raiz.query(By.directive(MenuDoJogoStub))).toBeNull();
 
     abrirMenu(harness);
     harness.detectChanges();
     const gaveta = raiz.query(By.directive(Drawer)).componentInstance as Drawer;
     expect(gaveta.visible).toBe(true);
-    expect(raiz.query(By.directive(MenuStub))).toBeTruthy();
-    expect(gaveta.header).toBe('Configurações do jogo');
-    const conteudo = gaveta.container!.querySelector('.p-drawer-content')!;
-    expect(conteudo.querySelector('button')?.textContent).toContain('Voltar ao jogo');
+    expect(gaveta.header).toBe('Menu');
+    expect(raiz.query(By.directive(MenuDoJogoStub))).toBeTruthy();
+    expect(raiz.query(By.directive(MenuStub))).toBeNull();
 
     await TestBed.inject(Router).navigateByUrl('/mestre/config/classes');
     harness.detectChanges();
     expect(gaveta.visible).toBe(false);
+  });
+
+  it('no computador, a volta e a busca ficam fora da rolagem', async () => {
+    const harness = await abrir();
+    const menu = harness.fixture.debugElement.query(By.css('aside')).nativeElement as HTMLElement;
+
+    expect(menu.classList.contains('menu-lateral')).toBe(true);
+    expect(menu.querySelector('app-config-sidebar.flex-1')).toBeTruthy();
   });
 
   it('girar o tablet com a gaveta aberta a fecha: ela não reabre ao voltar', async () => {

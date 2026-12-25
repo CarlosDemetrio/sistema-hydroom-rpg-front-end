@@ -5,7 +5,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { Title } from '@angular/platform-browser';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, NavigationSkipped, Router, RouterOutlet } from '@angular/router';
+import { NavigationEnd, NavigationSkipped, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { ButtonProps } from 'primeng/types/button';
 import { EMPTY, filter, fromEvent } from 'rxjs';
@@ -13,13 +13,17 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { vigiarParteDaRota } from '../../../../guards/parte.guard';
 import { HeaderComponent } from '@shared/layout/header.component';
-import { ConfigSidebarComponent, GRUPOS_CONFIG } from './config-sidebar.component';
-import { esquecerUltimaTela, lerUltimaTela } from '@core/services/ultima-tela';
+import { ConfigSidebarComponent } from './config-sidebar.component';
+import { TELAS_CONFIG } from './config-telas';
+import { esquecerUltimaTela } from '@core/services/ultima-tela';
+import { SidebarComponent } from '@shared/layout/sidebar.component';
+import { ContagensConfig } from './config-contagens.service';
+import { voltarAoJogo } from './voltar-ao-jogo';
 import { GAVETA } from '@shared/gaveta/gaveta';
 
 /**
- * Layout das configurações do jogo: o topo do app e o menu das telas, que começa pela volta ao jogo.
- * O menu fica ao lado em telas largas (a partir do `lg` do PrimeFlex) e em gaveta nas menores.
+ * Layout das configurações do jogo. Em telas largas (a partir do `lg` do PrimeFlex) o menu das telas
+ * fica ao lado, começando pela volta ao jogo. Nas menores ele é a página inicial, e o ☰ é o do jogo.
  */
 import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -27,7 +31,9 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   selector: 'app-config-layout',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VOLTAR_FECHA, VoltarDaTelaDirective, NgTemplateOutlet, RouterOutlet, ButtonModule, GAVETA, HeaderComponent, ConfigSidebarComponent],
+  imports: [VOLTAR_FECHA, VoltarDaTelaDirective, NgTemplateOutlet, RouterLink, RouterOutlet, ButtonModule, GAVETA, HeaderComponent,
+    SidebarComponent, ConfigSidebarComponent],
+  providers: [ContagensConfig],
   template: `
     <div class="flex flex-column surface-ground" style="min-height: 100dvh">
       <app-header (menuToggle)="abrirMenu()" />
@@ -47,20 +53,19 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         </div>
       </ng-template>
 
+      <!-- No celular, o menu do topo é o do jogo, como nas outras telas -->
       @if (!telaLarga()) {
         <p-drawer
           [visible]="menuAberto()"
           (visibleChange)="menuAberto.set($event)"
           position="left"
-          header="Configurações do jogo"
-          [style]="{ width: '20rem', maxWidth: '85vw' }"
+          header="Menu"
+          [style]="{ width: '18rem', maxWidth: '85vw' }"
           [closeButtonProps]="botaoFechar"
         >
-          <ng-container [ngTemplateOutlet]="voltar" />
-          <p class="font-semibold m-0 px-3 pb-2">{{ nomeDoJogo() }}</p>
-          <!-- Nasce no primeiro toque: quem não abre o menu não baixa as contagens -->
+          <!-- Nasce no primeiro toque: quem não abre o menu não repete as buscas dele -->
           @if (menuUsado()) {
-            <app-config-sidebar />
+            <app-sidebar />
           }
         </p-drawer>
       }
@@ -69,23 +74,21 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         @if (telaLarga()) {
           <aside class="menu-lateral flex-shrink-0 surface-card border-right-1 surface-border">
             <ng-container [ngTemplateOutlet]="voltar" />
-            <h2 class="text-2xl font-semibold m-0 px-3 pt-2">Configurações do jogo</h2>
-            <p class="font-semibold m-0 px-3 pt-1 pb-2">{{ nomeDoJogo() }}</p>
-            <app-config-sidebar />
+            <h2 class="text-2xl font-semibold m-0 px-3 pt-2">Configurações</h2>
+            <p class="font-semibold m-0 px-3 white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ nomeDoJogo() }}</p>
+            <app-config-sidebar class="flex-1" />
           </aside>
         }
 
         <div class="flex-1 min-w-0 flex flex-column">
           <!-- Fora do main: a faixa de cada tela sobe sobre o respiro dele -->
-          @if (!telaLarga()) {
-            <div class="flex align-items-center gap-2 px-3 surface-card border-bottom-1 surface-border"
+          @if (!telaLarga() && !telaInicial()) {
+            <a appVoltarDaTela routerLink="/mestre/config"
+              class="voltar-configuracoes flex align-items-center gap-2 px-3 surface-card border-bottom-1 surface-border text-color no-underline"
               data-testid="jogo-das-configuracoes">
-              <span class="flex-1 min-w-0">
-                <span class="block text-sm text-color-secondary">Configurações</span>
-                <span class="block font-semibold white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ nomeDoJogo() }}</span>
-              </span>
-              <ng-container [ngTemplateOutlet]="voltar" />
-            </div>
+              <i class="pi pi-chevron-left" aria-hidden="true"></i>
+              <span class="min-w-0 white-space-nowrap overflow-hidden text-overflow-ellipsis">Configurações · {{ nomeDoJogo() }}</span>
+            </a>
           }
           <main class="flex-1 min-w-0 p-3">
             <!-- As telas buscam os dados ao nascer: trocar o jogo recria a tela aberta -->
@@ -110,12 +113,17 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       z-index: 100;
     }
 
+    .voltar-configuracoes {
+      min-height: 44px;
+    }
+
     .menu-lateral {
-      width: 18rem;
+      display: flex;
+      flex-direction: column;
+      width: 16rem;
       position: sticky;
       top: var(--topo-altura, 0px);
       height: calc(100dvh - var(--topo-altura, 0px));
-      overflow-y: auto;
     }
   `],
 })
@@ -129,6 +137,7 @@ export class ConfigLayoutComponent {
   protected readonly jogoId = this.currentGameService.currentGameId;
   protected readonly nomeDoJogo = computed(() => this.currentGameService.currentGame()?.nome ?? '');
   private readonly endereco = signal(this.router.url);
+  protected readonly telaInicial = computed(() => this.endereco().split(/[?#]/)[0] === '/mestre/config');
 
   private readonly consultaTelaLarga = globalThis.matchMedia?.('(min-width: 992px)');
   protected readonly telaLarga = signal(this.consultaTelaLarga?.matches ?? true);
@@ -176,13 +185,7 @@ export class ConfigLayoutComponent {
   }
 
   protected voltarAoJogo(): void {
-    const id = this.jogoId();
-    if (id === null) {
-      this.router.navigate(['/mestre/jogos']);
-      return;
-    }
-    const tela = lerUltimaTela();
-    this.router.navigateByUrl(tela?.jogoId === id ? tela.url : '/mestre/dashboard');
+    voltarAoJogo(this.router, this.jogoId());
   }
 
   /** Aba do navegador: tela e jogo, para achar entre várias abertas. */
@@ -191,7 +194,7 @@ export class ConfigLayoutComponent {
     const original = titulo.getTitle();
     effect(() => {
       const rota = this.endereco().split(/[?#]/)[0].split('/').pop();
-      const tela = GRUPOS_CONFIG.flatMap(g => g.itens).find(i => i.rota === rota)?.label ?? 'Configurações';
+      const tela = TELAS_CONFIG.find(i => i.rota === rota)?.label ?? 'Configurações';
       titulo.setTitle([tela, this.nomeDoJogo()].filter(Boolean).join(' · '));
     });
     inject(DestroyRef).onDestroy(() => titulo.setTitle(original));
