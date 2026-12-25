@@ -109,10 +109,10 @@ import { montarFolha, Leituras } from './folha';
                     <td class="n">{{ a.nivel }}</td>
                     <td class="n">{{ a.outros }}</td>
                     @if (f.comAjuste) {
-                      <td class="n">{{ a.ajuste > 0 ? '+' + a.ajuste : a.ajuste }}</td>
+                      <td class="n">{{ a.ajuste }}</td>
                     }
                     @if (f.comCondicao) {
-                      <td class="n">{{ a.condicao > 0 ? '+' + a.condicao : a.condicao }}</td>
+                      <td class="n">{{ a.condicao }}</td>
                     }
                     <td class="n total">{{ a.total }}</td>
                     <td class="n">{{ a.impetoTexto }}</td>

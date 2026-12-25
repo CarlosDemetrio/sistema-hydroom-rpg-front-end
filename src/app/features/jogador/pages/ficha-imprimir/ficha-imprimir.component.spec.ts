@@ -210,5 +210,18 @@ describe('FichaImprimirComponent', () => {
     t.fixture.destroy();
     expect(titulo.getTitle()).toBe('Ficha Controlador RPG');
   });
-});
 
+  it('número negativo usa o mesmo sinal de menos na folha toda', async () => {
+    const t = await montar({
+      atributos: of([{ atributoConfigId: 1, atributoNome: 'Força', atributoAbreviacao: 'FOR', base: -2, nivel: -1, outros: -3, total: -7, impeto: -1.5 }]),
+      aptidoes: of([{ aptidaoConfigId: 7, aptidaoNome: 'Escalar', total: -4 }]),
+      resumo: of({ ...resumo, vidaTotal: -5 }),
+    });
+    const celulas = (bloco: string) =>
+      [...t.container.querySelectorAll(`[data-bloco="${bloco}"] tbody td`)].map((c) => c.textContent!.trim());
+
+    expect(celulas('atributos').slice(1)).toEqual(['−2', '−1', '−3', '−1', '−7', '−1,5']);
+    expect(celulas('aptidoes')).toEqual(['Escalar', '−4']);
+    expect(t.texto()).toContain('Vida: −5');
+  });
+});
