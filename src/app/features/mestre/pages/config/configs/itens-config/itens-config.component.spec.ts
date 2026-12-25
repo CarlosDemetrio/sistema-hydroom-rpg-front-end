@@ -901,3 +901,49 @@ describe('ItensConfigComponent — formulário recusado', () => {
     expect(r.toastServiceMock.warning).toHaveBeenCalledWith('Confira os campos marcados', 'Atenção');
   });
 });
+
+describe('ItensConfigComponent — partes desligadas no jogo', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+  });
+
+  async function montar(desligadas: string[]) {
+    localStorage.setItem('regras:10', JSON.stringify({ desligadas, afetaVida: true }));
+    const r = await renderItens();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = r.fixture.componentInstance as any;
+    comp.aptidoes.set([{ id: 5, nome: 'Escalar' }]);
+    const tipos = () => comp.tipoEfeitoOptions().map((o: { value: string }) => o.value);
+    const grupos = () => comp.ondeSomaOptions().map((g: { label: string }) => g.label);
+    return { comp, tipos, grupos };
+  }
+
+  it('com tudo ligado, oferece aptidão e essência', async () => {
+    const { tipos, grupos } = await montar([]);
+    expect(tipos()).toEqual(expect.arrayContaining(['BONUS_APTIDAO', 'BONUS_ESSENCIA']));
+    expect(grupos()).toEqual(expect.arrayContaining(['Aptidões', 'Essência']));
+  });
+
+  it('desligadas, não oferece esses alvos', async () => {
+    const { tipos, grupos } = await montar(['APTIDOES', 'ESSENCIA']);
+    expect(tipos()).not.toContain('BONUS_APTIDAO');
+    expect(tipos()).not.toContain('BONUS_ESSENCIA');
+    expect(tipos()).toContain('BONUS_ATRIBUTO');
+    expect(grupos()).not.toContain('Aptidões');
+    expect(grupos()).not.toContain('Essência');
+    expect(grupos()).toContain('Vida');
+  });
+
+  it.each([
+    [{ tipoEfeito: 'BONUS_APTIDAO', aptidaoAlvoId: 5, valorFixo: 2 }, '+2 · sem efeito: aptidões desligadas'],
+    [{ tipoEfeito: 'BONUS_ESSENCIA', valorFixo: 3 }, '+3 · sem efeito: essência desligada'],
+    [{ tipoEfeito: 'FORMULA_CUSTOMIZADA', formula: 'nivel', alvoFormula: 'ESSENCIA' }, 'Essência: nivel · sem efeito: essência desligada'],
+    [{ tipoEfeito: 'FORMULA_CUSTOMIZADA', formula: 'nivel', aptidaoAlvoId: 5 }, 'Escalar: nivel · sem efeito: aptidões desligadas'],
+    [{ tipoEfeito: 'BONUS_VIDA', valorFixo: 1 }, '+1'],
+  ])('efeito já gravado diz por que não vale (%#)', async (efeito, texto) => {
+    const { comp } = await montar(['APTIDOES', 'ESSENCIA']);
+    expect(comp.descreverEfeito(efeito)).toBe(texto);
+  });
+});
+

@@ -639,7 +639,7 @@ interface SelectOption {
                   <label class="font-semibold text-sm">Tipo de Efeito <span class="text-red-400">*</span></label>
                   <p-select
                     appendTo="body"
-                    [options]="tipoEfeitoOptions"
+                    [options]="tipoEfeitoOptions()"
                     [(ngModel)]="novoEfeitoTipo"
                     optionLabel="label"
                     optionValue="value"
@@ -1006,10 +1006,10 @@ export class ItensConfigComponent extends BaseConfigComponent<
       lista.map((c) => ({ label: c.nome, value: `${campo}:${c.id}` }));
     return [
       { label: 'Atributos', items: itens('atributoAlvoId', this.atributos()) },
-      { label: 'Aptidões', items: itens('aptidaoAlvoId', this.aptidoes()) },
+      { label: 'Aptidões', items: this.ligada('APTIDOES') ? itens('aptidaoAlvoId', this.aptidoes()) : [] },
       { label: 'Bônus', items: itens('bonusAlvoId', this.bonusConfigs()) },
       { label: 'Vida', items: [{ label: 'Vida', value: 'alvoFormula:VIDA' }] },
-      { label: 'Essência', items: [{ label: 'Essência', value: 'alvoFormula:ESSENCIA' }] },
+      { label: 'Essência', items: this.ligada('ESSENCIA') ? [{ label: 'Essência', value: 'alvoFormula:ESSENCIA' }] : [] },
     ].filter((g) => g.items.length > 0);
   });
 
@@ -1030,8 +1030,10 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected novoRequisitoValorMinimo = signal<number | null>(null);
 
   // ---- Options para selects ----
-  protected readonly tipoEfeitoOptions: SelectOption[] = (Object.keys(TIPO_EFEITO_LABELS) as TipoItemEfeito[])
-    .map((k) => ({ label: TIPO_EFEITO_LABELS[k], value: k }));
+  protected readonly tipoEfeitoOptions = computed<SelectOption[]>(() =>
+    (Object.keys(TIPO_EFEITO_LABELS) as TipoItemEfeito[])
+      .filter((k) => !(k === 'BONUS_APTIDAO' && !this.ligada('APTIDOES')) && !(k === 'BONUS_ESSENCIA' && !this.ligada('ESSENCIA')))
+      .map((k) => ({ label: TIPO_EFEITO_LABELS[k], value: k })));
 
   protected readonly tipoRequisitoOptions: SelectOption[] = (Object.keys(TIPO_REQUISITO_LABELS) as TipoRequisito[])
     .map((k) => ({ label: TIPO_REQUISITO_LABELS[k], value: k }));
@@ -1489,7 +1491,22 @@ export class ItensConfigComponent extends BaseConfigComponent<
     return TIPO_REQUISITO_LABELS[tipo] ?? tipo;
   }
 
+  private ligada(parte: 'APTIDOES' | 'ESSENCIA'): boolean {
+    return this.partes.ligada(parte, this.currentGameId());
+  }
+
   protected descreverEfeito(efeito: ItemEfeitoResponse): string {
+    return [this.oQueFaz(efeito), this.avisoSemEfeito(efeito)].filter(Boolean).join(' · ');
+  }
+
+  /** Efeito gravado continua na lista; a nota diz por que não vale agora */
+  private avisoSemEfeito(e: ItemEfeitoResponse): string {
+    if ((e.tipoEfeito === 'BONUS_APTIDAO' || e.aptidaoAlvoId) && !this.ligada('APTIDOES')) return 'sem efeito: aptidões desligadas';
+    if ((e.tipoEfeito === 'BONUS_ESSENCIA' || e.alvoFormula === 'ESSENCIA') && !this.ligada('ESSENCIA')) return 'sem efeito: essência desligada';
+    return '';
+  }
+
+  private oQueFaz(efeito: ItemEfeitoResponse): string {
     if (efeito.tipoEfeito === 'EFEITO_DADO' && efeito.dadoFaces) {
       return `Dado: ${efeito.dadoQuantidade ?? 1}D${efeito.dadoFaces} ${efeito.dadoNome ?? ''}`.trim();
     }
