@@ -407,6 +407,8 @@ export class FichaResumoTabComponent {
   );
 
   protected pontosAMais = computed(() => {
+    // NPC não tem teto: o saldo negativo do servidor não é excesso
+    if (this.ficha()?.isNpc) return [];
     const resumo = this.resumo();
     return [
       { saldo: resumo.pontosAtributoDisponiveis, de: 'atributo' },

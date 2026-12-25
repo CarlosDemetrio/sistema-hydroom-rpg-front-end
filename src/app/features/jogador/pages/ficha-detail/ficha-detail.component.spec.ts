@@ -635,4 +635,13 @@ describe('FichaDetailComponent', () => {
       expect(montar({ erro: 500 }).tela['erro']()).toBe('falha');
     });
   });
+
+  describe('NPC não tem teto de pontos (FE-111)', () => {
+    it('saldo negativo de atributo e de aptidão não vira "Retire"', () => {
+      const t = montar({ ficha: { isNpc: true, status: 'ATIVA' }, mestreEm: [10],
+        resumo: { pontosAtributoDisponiveis: -3, pontosAptidaoDisponiveis: -1, pontosVantagemDisponiveis: 6 } });
+
+      expect(t.tela['textoDosPontos']()).toBe('Você tem 6 pontos de vantagem para usar.');
+    });
+  });
 });

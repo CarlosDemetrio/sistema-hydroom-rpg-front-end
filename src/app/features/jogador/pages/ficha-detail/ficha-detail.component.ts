@@ -799,7 +799,8 @@ export class FichaDetailComponent implements OnInit {
       { quantos: r?.pontosAtributoDisponiveis ?? 0, de: 'atributo' },
       { quantos: r?.pontosAptidaoDisponiveis ?? 0, de: 'aptidão' },
       { quantos: r?.pontosVantagemDisponiveis ?? 0, de: 'vantagem' },
-    ].filter((p) => p.quantos !== 0);
+    // NPC não tem teto: o saldo de atributo não diz nada, e o de aptidão negativo também não
+    ].filter((p) => p.quantos !== 0 && !(this.ficha()?.isNpc && (p.de === 'atributo' || (p.de === 'aptidão' && p.quantos < 0))));
   });
   protected mostrarAvisoDePontos = computed(
     () => this.pontos().length > 0 && this.podeEditar() && this.ficha()?.status === 'ATIVA',
