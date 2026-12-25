@@ -7,7 +7,7 @@ import { NavigationStart, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ToolbarModule } from 'primeng/toolbar';
 import { ButtonModule } from 'primeng/button';
-import { AvatarModule } from 'primeng/avatar';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
 import { BadgeModule } from 'primeng/badge';
 import { MenuModule } from 'primeng/menu';
 import { Select, SelectModule } from 'primeng/select';
@@ -40,7 +40,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     FormsModule,
     ToolbarModule,
     ButtonModule,
-    AvatarModule,
+    FotoUsuarioComponent,
     BadgeModule,
     AparenciaComponent,
     MenuModule,
@@ -149,13 +149,11 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           >
             <span class="hidden lg:inline font-semibold">{{ authService.currentUser()?.nome }}</span>
             <span class="relative">
-              <p-avatar
-                [label]="getInitials()"
-                [image]="authService.currentUser()?.imagemUrl || undefined"
-                shape="circle"
-                size="large"
-                [style]="{ 'background-color': authService.currentUser()?.imagemUrl ? 'transparent' : 'var(--app-apoio)' }"
-              ></p-avatar>
+              <app-foto-usuario
+                tamanho="large"
+                [nome]="authService.currentUser()?.nome"
+                [foto]="authService.currentUser()?.imagemUrl"
+              />
               <!-- Contas esperando o administrador liberar, sem precisar abrir o menu -->
               @if (pendentes()) {
                 <span class="absolute bottom-0 right-0" style="transform: translate(30%, 30%);">
@@ -344,11 +342,6 @@ export class HeaderComponent implements OnInit {
   protected irDoSeletor(seletor: Select, rota: string) {
     seletor.hide();
     this.router.navigate([rota]);
-  }
-
-  getInitials(): string {
-    const name = this.authService.currentUser()?.nome || '';
-    return name.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
   }
 
   onMenuToggle() {
