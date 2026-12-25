@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
+import { ConfigApiService } from '@core/services/api/config-api.service';
 import { RegrasJogoService } from '@core/services/regras/regras-jogo.service';
 import { FonteDetalheService } from './fonte-detalhe.service';
 
@@ -9,7 +10,10 @@ describe('FonteDetalheService', () => {
     const dados = vi.fn();
     respostas.forEach((r) => dados.mockReturnValueOnce(r));
     const conferir = vi.fn(() => of(undefined));
-    TestBed.configureTestingModule({ providers: [{ provide: RegrasJogoService, useValue: { dados, conferir } }] });
+    TestBed.configureTestingModule({ providers: [
+        { provide: RegrasJogoService, useValue: { dados, conferir } },
+        { provide: ConfigApiService, useValue: {} },
+      ] });
     const emitidos: unknown[] = [];
     TestBed.inject(FonteDetalheService).regras(3).subscribe((d) => emitidos.push(d));
     return { emitidos, conferir };

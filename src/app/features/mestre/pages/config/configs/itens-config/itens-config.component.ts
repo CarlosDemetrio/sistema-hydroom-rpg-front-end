@@ -80,12 +80,15 @@ interface SelectOption {
  *
  * Endpoint: /api/v1/configuracoes/itens
  */
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
+
 @Component({
   selector: 'app-itens-config',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    DetalheGavetaComponent,
     AjudaComponent,
     FormsModule,
     ReactiveFormsModule,
@@ -135,6 +138,8 @@ interface SelectOption {
   `,
   ],
   template: `
+      <div class="flex align-items-start">
+      <div class="flex-1 min-w-0">
 
 
       @if (!hasGame()) {
@@ -268,7 +273,7 @@ interface SelectOption {
             </tr>
           </ng-template>
           <ng-template #body let-item>
-            <tr>
+            <tr [class.p-datatable-row-selected]="item.id === detalheId()" [attr.aria-current]="item.id === detalheId() ? 'true' : null">
               <td data-label="Raridade">
                 <div class="flex align-items-center gap-2">
                   <div
@@ -280,7 +285,15 @@ interface SelectOption {
               </td>
               <td class="font-semibold" data-label="Nome">
                 <div class="flex-1 min-w-0" style="overflow-wrap: anywhere">
-                  <span class="block">{{ item.nome }}</span>
+                  <button
+                    type="button"
+                    class="block w-full bg-transparent border-none p-0 text-left cursor-pointer"
+                    style="font: inherit; color: inherit; min-height: 48px"
+                    [attr.aria-label]="'Detalhes de ' + item.nome"
+                    (click)="abrirDetalheDoItem(item)"
+                  >
+                    {{ item.nome }} <i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
+                  </button>
                   @if (item.tags?.length) {
                     <span class="block text-sm font-normal text-color-secondary">{{ textoDasTags(item.tags) }}</span>
                   }
@@ -357,6 +370,21 @@ interface SelectOption {
         </p-table>
       }
 
+
+      </div>
+      <app-detalhe-gaveta
+        tipo="item"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        [moeda]="nomeMoeda()"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="editItem($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
     @if (tela.celular() && hasGame() && !carga.erro()) {
       <app-barra-acoes [principal]="acaoNovo" [mais]="maisAcoes()" />
@@ -1246,6 +1274,11 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.imagemDoItem.set(null);
     this.nomeDoItem.set('');
     this.dialogVisible.set(true);
+  }
+
+  protected abrirDetalheDoItem(item: ItemConfigResumo): void {
+    const linhas = [...this.itensFiltrados()];
+    this.abrirDetalhe({ linhas, indice: linhas.indexOf(item) });
   }
 
   protected editItem(item: ItemConfigResumo): void {

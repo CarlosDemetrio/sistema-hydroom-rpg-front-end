@@ -7,10 +7,17 @@ import { ButtonModule } from 'primeng/button';
 import { DadosRegras } from '@core/services/regras/regras-jogo.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { VantagemConfig } from '@core/models/vantagem-config.model';
+import { ClassePersonagem, Raca } from '@core/models/config.models';
+import { HabilidadeConfig } from '@core/models/habilidade-config.model';
+import { ItemConfigResponse, ItemConfigResumo } from '@core/models/item-config.model';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { DetalheConteudoComponent } from './detalhe-conteudo.component';
+import { detalheClasse } from './detalhe-classe';
+import { detalheHabilidade } from './detalhe-habilidade';
+import { detalheItem } from './detalhe-item';
+import { detalheRaca } from './detalhe-raca';
 import { detalheVantagem } from './detalhe-vantagem';
 import { ContextoDetalhe, Detalhe, Ligacao, TipoDetalhe } from './detalhe.model';
 import { FonteDetalheService } from './fonte-detalhe.service';
@@ -20,7 +27,14 @@ type Montador = (registro: any, contexto: ContextoDetalhe) => Detalhe;
 /** Tipo sem montador não vira ligação */
 const MONTADORES: Partial<Record<TipoDetalhe, Montador>> = {
   vantagem: (r: VantagemConfig, c) => detalheVantagem(r, c),
+  raca: (r: Raca, c) => detalheRaca(r, c),
+  classe: (r: ClassePersonagem, c) => detalheClasse(r, c),
+  item: (r: ItemConfigResumo, c) => detalheItem(r, c),
+  habilidade: (r: HabilidadeConfig, c) => detalheHabilidade(r, c),
 };
+
+/** O que o registro não traz e é pedido à parte */
+interface Extra { itemCompleto?: ItemConfigResponse | null; comecaCom?: string[]; }
 
 /** Onde o pacote de regras guarda cada tipo, para abrir as ligações */
 function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: number; nome: string } | undefined {
@@ -109,6 +123,12 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
     <ng-template #corpo>
       <div #miolo>
         <app-detalhe-conteudo [detalhe]="detalhe()" [comLigacoes]="true" (abrir)="abrir($event)" />
+        @if (extra().itemCompleto === null) {
+          <div class="flex flex-column align-items-start gap-2 mt-3" role="alert">
+            <span>Não foi possível carregar o que o item faz e os requisitos.</span>
+            <p-button label="Tentar de novo" icon="pi pi-refresh" severity="secondary" [outlined]="true" (onClick)="tentarDeNovo()" />
+          </div>
+        }
         @if (falhou()) {
           <div class="flex flex-column align-items-start gap-2 mt-3" role="alert">
             <span>Não foi possível carregar as ligações.</span>
@@ -143,6 +163,7 @@ export class DetalheGavetaComponent {
   itens = input<any[]>([]);
   indice = input<number | null>(null);
   podeEditar = input(false);
+  moeda = input('');
 
   indiceMudou = output<number>();
   editar = output<any>();
@@ -176,8 +197,13 @@ export class DetalheGavetaComponent {
       porNivel: this.partes.modoCusto(jogoId) === 'POR_NIVEL',
       ligada: (parte) => this.partes.ligada(parte, jogoId),
       podeEditar: this.podeEditar(),
+      moeda: this.moeda(),
+      ...this.extra(),
     };
   });
+
+  private readonly tipoAtual = computed(() => this.pilha().at(-1)?.tipo ?? this.tipo());
+  protected readonly extra = signal<Extra>({});
 
   private readonly registro = computed(() => {
     const ligacao = this.pilha().at(-1);
@@ -186,7 +212,7 @@ export class DetalheGavetaComponent {
 
   protected readonly detalhe = computed<Detalhe | null>(() => {
     const registro = this.registro();
-    const montar = MONTADORES[this.pilha().at(-1)?.tipo ?? this.tipo()];
+    const montar = MONTADORES[this.tipoAtual()];
     if (!registro || !montar) return null;
     const detalhe = montar(registro, this.contexto());
     return {
@@ -226,6 +252,31 @@ export class DetalheGavetaComponent {
         });
       });
       limpar(() => leitura.unsubscribe());
+    });
+
+    // Item inteiro e "Começa com" vêm à parte, de novo a cada registro novo
+    effect((limpar) => {
+      const jogoId = this.jogoId();
+      const tipo = this.tipoAtual();
+      const id = (this.registro() as { id: number } | undefined)?.id;
+      this.tentativa();
+      this.extra.set({});
+      if (!jogoId || id === undefined) return;
+      const pedido = untracked(() => {
+        if (tipo === 'item') {
+          return this.fonte.item(jogoId, id).subscribe({
+            next: (itemCompleto) => this.extra.set({ itemCompleto }),
+            error: () => this.extra.set({ itemCompleto: null }),
+          });
+        }
+        if (tipo !== 'raca' && tipo !== 'classe') return null;
+        // Falhou: a seção some, sem aviso
+        return this.fonte.comecaCom(tipo, id).subscribe({
+          next: (comecaCom) => this.extra.set({ comecaCom }),
+          error: () => this.extra.set({}),
+        });
+      });
+      limpar(() => pedido?.unsubscribe());
     });
 
     // Registro apagado em outro aparelho fecha

@@ -35,12 +35,14 @@ import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos
 import { DinheiroInicialComponent } from '../dinheiro-inicial/dinheiro-inicial.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 
 @Component({
   selector: 'app-classes-config',
   standalone: true,
   imports: [
     VOLTAR_FECHA,
+    DetalheGavetaComponent,
     DinheiroInicialComponent,
     FormsModule,
     ReactiveFormsModule,
@@ -89,7 +91,12 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
           Selecione um jogo no cabeçalho para gerenciar Classes.
         </p-message>
       }
+      <div class="flex align-items-start">
       <app-base-config-table
+        class="flex-1 min-w-0"
+        [comDetalhe]="true"
+        [abertoId]="detalheId()"
+        (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Classes'"
         [ajuda]="'config.classe.tela'"
         [subtitulo]="'Configure as classes de personagem (Guerreiro, Mago, Ladino, etc.)'"
@@ -105,6 +112,19 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
         (onReorder)="handleReorder($event)"
         (onSearch)="searchQuery.set($event)"
       />
+
+      <app-detalhe-gaveta
+        tipo="classe"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDrawer($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
 
     <!-- DIALOG -->

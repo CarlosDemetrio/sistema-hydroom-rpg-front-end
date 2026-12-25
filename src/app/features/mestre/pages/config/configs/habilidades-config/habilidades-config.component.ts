@@ -42,12 +42,15 @@ const COM_CUSTO_COM_TAGS = [...COM_CUSTO, COLUNA_TAGS];
  * Grava direto pela API, sem o interceptor de erro, para mostrar o conflito
  * de nome dentro do formulário.
  */
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
+
 @Component({
   selector: 'app-habilidades-config',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    DetalheGavetaComponent,
     ReactiveFormsModule,
     ConfirmDialogModule,
     DialogModule,
@@ -70,7 +73,12 @@ const COM_CUSTO_COM_TAGS = [...COM_CUSTO, COLUNA_TAGS];
         </p-message>
       }
 
+      <div class="flex align-items-start">
       <app-base-config-table
+        class="flex-1 min-w-0"
+        [comDetalhe]="true"
+        [abertoId]="detalheId()"
+        (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Habilidades'"
         ajuda="config.habilidade.tela"
         [subtitulo]="'Ataques, técnicas e manobras do jogo. Cada personagem põe as suas na ficha.'"
@@ -88,6 +96,19 @@ const COM_CUSTO_COM_TAGS = [...COM_CUSTO, COLUNA_TAGS];
         <app-filtro-tags filtros [opcoes]="tagsDoJogo()" [selecionadas]="tagsEscolhidas()"
           (mudou)="tagsEscolhidas.set($event)" />
       </app-base-config-table>
+
+      <app-detalhe-gaveta
+        tipo="habilidade"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDrawer($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
     <p-dialog
       [visible]="drawerVisible()"

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { SkeletonModule } from 'primeng/skeleton';
 import { DetalheCadastroComponent } from '../detalhe-cadastro/detalhe-cadastro.component';
 import { Detalhe, Ligacao } from './detalhe.model';
 
@@ -7,7 +8,7 @@ import { Detalhe, Ligacao } from './detalhe.model';
   selector: 'app-detalhe-conteudo',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DetalheCadastroComponent],
+  imports: [DetalheCadastroComponent, SkeletonModule],
   styles: `
     :host { display: block; overflow-wrap: anywhere; }
     .ligacao {
@@ -40,6 +41,9 @@ import { Detalhe, Ligacao } from './detalhe.model';
               } @else {
                 <p class="m-0">{{ linha.texto }}</p>
               }
+            }
+            @if (secao.carregando) {
+              <p-skeleton height="1.5rem" />
             }
             @if (secao.tabela; as tabela) {
               <table class="border-collapse">

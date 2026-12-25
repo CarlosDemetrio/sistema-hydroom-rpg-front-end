@@ -83,12 +83,14 @@ const CORES_DA_RACA = [
   { campo: 'coresCabelo', rotulo: 'Cores do cabelo' },
   { campo: 'coresPele', rotulo: 'Cores da pele' },
 ] as const;
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 
 @Component({
   selector: 'app-racas-config',
   standalone: true,
   imports: [
     VOLTAR_FECHA,
+    DetalheGavetaComponent,
     AlturaEmCmDirective,
     DinheiroInicialComponent,
     ClasseEquipInicialComponent,
@@ -155,7 +157,12 @@ const CORES_DA_RACA = [
           Selecione um jogo no cabeçalho para gerenciar Raças.
         </p-message>
       }
+      <div class="flex align-items-start">
       <app-base-config-table
+        class="flex-1 min-w-0"
+        [comDetalhe]="true"
+        [abertoId]="detalheId()"
+        (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Raças'"
         [ajuda]="'config.raca.tela'"
         [subtitulo]="'Configure as raças de personagem (Humano, Elfo, Anão, etc.)'"
@@ -171,6 +178,19 @@ const CORES_DA_RACA = [
         (onReorder)="handleReorder($event)"
         (onSearch)="searchQuery.set($event)"
       />
+
+      <app-detalhe-gaveta
+        tipo="raca"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDrawer($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
 
     <!-- DIALOG -->
