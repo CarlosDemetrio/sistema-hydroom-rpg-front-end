@@ -38,10 +38,11 @@ async function acao(fixture: { detectChanges(): void; whenStable(): Promise<unkn
   fixture.nativeElement.querySelector<HTMLButtonElement>(`button[aria-label="Ações de ${item}"]`)!.click();
   fixture.detectChanges();
   await fixture.whenStable();
-  return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-    (el) => el.getAttribute('aria-label') === rotulo,
-  );
+  return itemDoMenu(rotulo);
 }
+/** Item do menu já aberto: clicar de novo em "Ações" o fecharia */
+const itemDoMenu = (rotulo: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.getAttribute('aria-label') === rotulo);
 const clicarNoMenu = (item: HTMLElement) => item.querySelector<HTMLElement>('.p-menu-item-content')!.click();
 
 // Em JIT o input() do filho não recebe binding: o stub confere o que o pai passa
@@ -552,7 +553,7 @@ describe('BaseConfigTableComponent — correções', () => {
     const { fixture, onReorderSpy } = await renderTabela({ canReorder: true });
 
     expect((await acao(fixture, 'Força', 'Subir'))!.getAttribute('aria-disabled')).toBe('true');
-    clicarNoMenu((await acao(fixture, 'Força', 'Descer'))!);
+    clicarNoMenu(itemDoMenu('Descer')!);
 
     expect(onReorderSpy).toHaveBeenCalledWith([
       { itemId: 2, novaOrdem: 1 },
