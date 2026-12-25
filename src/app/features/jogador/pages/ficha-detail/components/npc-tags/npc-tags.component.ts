@@ -47,17 +47,21 @@ export class NpcTagsComponent implements OnInit {
   tags = input<string[] | null | undefined>([]);
   inputId = input('npc-tags');
   mudou = output<string[]>();
+  /** A resposta que chega com o diálogo fechado: o output não emite mais, então vai por aqui */
+  entregarDepois = input<(fichaId: number, tags: string[]) => void>();
 
   protected controle = new FormControl<string[]>([], { nonNullable: true });
   private valor = toSignal(this.controle.valueChanges, { initialValue: [] as string[] });
   protected sugestoes = signal<string[]>([]);
   protected salvando = signal(false);
   /** Por conteúdo: reler a ficha traz um array novo e apagaria o que ainda não foi salvo */
+  private destruido = false;
   private salvas = computed(() => JSON.stringify(this.tags() ?? []));
 
   protected mudouAlgo = computed(() => JSON.stringify(this.valor()) !== this.salvas());
 
   constructor() {
+    this.destroyRef.onDestroy(() => (this.destruido = true));
     effect(() => {
       const salvas = this.salvas();
       untracked(() => this.controle.setValue(JSON.parse(salvas)));
@@ -77,17 +81,26 @@ export class NpcTagsComponent implements OnInit {
 
   protected salvar(): void {
     const id = this.fichaId();
+    const entregarDepois = this.entregarDepois();
+    const enviadas = this.controle.value;
     this.salvando.set(true);
-    this.api
-      .atualizarTags(id, this.controle.value)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (ficha) => {
-          this.salvando.set(false);
-          if (this.fichaId() === id) this.mudou.emit(ficha.tags ?? []);
-        },
-        // O aviso global já diz o que houve, e o texto fica no campo
-        error: () => this.salvando.set(false),
-      });
+    // Desligado durante o envio: a resposta apagaria o que fosse acrescentado no meio
+    this.controle.disable({ emitEvent: false });
+    // Sem takeUntilDestroyed: fechar o diálogo não cancela o pedido
+    this.api.atualizarTags(id, enviadas).subscribe({
+      next: (ficha) => {
+        this.terminarEnvio();
+        const tags = ficha.tags ?? [];
+        if (this.destruido || this.fichaId() !== id) entregarDepois?.(id, tags);
+        else this.mudou.emit(tags);
+      },
+      // O aviso global já diz o que houve, e o texto fica no campo
+      error: () => this.terminarEnvio(),
+    });
+  }
+
+  private terminarEnvio(): void {
+    this.salvando.set(false);
+    this.controle.enable({ emitEvent: false });
   }
 }

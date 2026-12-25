@@ -25,6 +25,12 @@ import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 // Registra os inputs do "?" para os templates de verdade em JIT
 import '@shared/ajuda/ajuda.testing';
+import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
+import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+
+// A tela de Raças leva o campo de imagem de verdade, e o JIT não liga input() sozinho
+registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem', 'entregarDepois']);
+registrarOutputs(CampoImagemComponent, ['mudou']);
 
 @Component({ selector: 'app-config-sidebar', template: '' })
 class MenuStub {}
@@ -96,12 +102,15 @@ describe.each(TELAS)('trocar de jogo em %s', (_nome, tela, lista, apoio) => {
     anterior.openDrawer(linha(1));
     await assentar();
     expect(document.querySelector('.p-dialog')).toBeTruthy();
+    // Só Raças tem imagem: a janela aberta leva o campo, e a troca de jogo o solta junto
+    expect(!!document.querySelector('app-campo-imagem')).toBe(tela === RacasConfigComponent);
 
     jogoId.set(2);
     await assentar();
 
     expect(instancia()).not.toBe(anterior);
     expect(document.querySelector('.p-dialog')).toBeNull();
+    expect(document.querySelector('app-campo-imagem')).toBeNull();
     expect(nomes()).toEqual(['Do jogo 2']);
     expect(api[apoio].mock.lastCall?.[0]).toBe(2);
   });

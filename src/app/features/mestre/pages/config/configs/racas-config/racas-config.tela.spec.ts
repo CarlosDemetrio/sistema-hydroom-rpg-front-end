@@ -510,6 +510,6 @@ describe('RacasConfigComponent: imagem', () => {
     await t.atualizar();
     resposta.error(new HttpErrorResponse({ status: 0 }));
 
-    expect(injetor.get(ToastService).error).toHaveBeenCalledWith('Sem conexão com o servidor.');
+    expect(injetor.get(ToastService).error).toHaveBeenCalledWith(`${raca.nome}: Sem conexão com o servidor.`);
   });
 });

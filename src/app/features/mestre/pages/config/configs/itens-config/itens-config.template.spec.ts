@@ -432,7 +432,7 @@ describe('ItensConfigComponent — imagem', () => {
       });
       resposta.error(new HttpErrorResponse({ status: 0 }));
 
-      expect(injetor.get(ToastService).error).toHaveBeenCalledWith('Sem conexão com o servidor.');
+      expect(injetor.get(ToastService).error).toHaveBeenCalledWith(`${item.nome}: Sem conexão com o servidor.`);
     },
   );
 
@@ -485,6 +485,17 @@ describe('ItensConfigComponent — tags', () => {
     expect(document.querySelector('app-campo-tags')?.textContent).toContain('Os jogadores também veem. Não escreva segredos.');
     t.comp.save();
     expect(t.updateItem.mock.calls[0][1].tags).toEqual(['Cidade X', 'Arma']);
+  });
+
+  it('item novo sem tags manda []', async () => {
+    const t = await comLista();
+    const createItem = t.fixture.debugElement.injector.get(ItemConfigService).createItem as ReturnType<typeof vi.fn>;
+    t.comp.openDialog();
+    await t.atualizar();
+    expect(t.comp.form.value.tags).toEqual([]);
+    t.comp.form.patchValue({ nome: 'Lança', raridadeId: 1, tipoId: 1 });
+    t.comp.save();
+    expect(createItem.mock.calls[0][0].tags).toEqual([]);
   });
 
   it('apagar todas manda []', async () => {

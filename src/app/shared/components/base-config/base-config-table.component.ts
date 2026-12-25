@@ -106,8 +106,8 @@ export interface ConfigTableColumn {
   selector: 'app-base-config-table',
   standalone: true,
   imports: [
-    CabecalhoGrupoComponent,
     VOLTAR_FECHA,
+    CabecalhoGrupoComponent,
     AjudaComponent,
     BarraAcoesComponent,
     EmptyStateComponent,

@@ -2,13 +2,14 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { FormsModule } from '@angular/forms';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { ToggleButtonModule } from 'primeng/togglebutton';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Filtro por tag (com mais de uma, o registro precisa ter todas) e o botão de agrupar. */
 @Component({
   selector: 'app-filtro-tags',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MultiSelectModule, ToggleButtonModule],
+  imports: [VOLTAR_FECHA, FormsModule, MultiSelectModule, ToggleButtonModule],
   styles: `
     :host { display: block; min-width: 0; max-width: 100%; }
     :host:empty { display: none; }

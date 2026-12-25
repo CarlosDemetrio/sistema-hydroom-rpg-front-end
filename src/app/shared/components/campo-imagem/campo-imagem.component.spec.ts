@@ -207,7 +207,7 @@ describe('CampoImagemComponent', () => {
     it('falhou: avisa por toast', async () => {
       const { resposta, entregar } = await fecharNoMeio();
       resposta.error(new HttpErrorResponse({ status: 0 }));
-      expect(toast.error).toHaveBeenCalledWith('Sem conexão com o servidor.');
+      expect(toast.error).toHaveBeenCalledWith('Elfo: Sem conexão com o servidor.');
       expect(entregar).not.toHaveBeenCalled();
     });
 

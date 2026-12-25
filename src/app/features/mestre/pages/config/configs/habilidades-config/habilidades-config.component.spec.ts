@@ -662,6 +662,14 @@ describe('HabilidadesConfigComponent: tags', () => {
     expect(nomes(comp)).toEqual(['Golpe Brutal']);
   });
 
+  it('tag que deixou de existir não prende o filtro', async () => {
+    const { comp } = await montar([comTags, soFogo]);
+    comp.tagsEscolhidas.set(['Área']);
+    comp.items.set([{ ...comTags, tags: ['Fogo'] }, soFogo]);
+    expect(nomes(comp).length).toBe(2);
+    expect(comp.tagsAtivas()).toEqual([]);
+  });
+
   it('a coluna Tags só existe quando alguma tem tag, e é sempre a mesma lista', async () => {
     const sem = await montar([golpeBrutalMock]);
     expect(sem.comp.columns.map((c: { header: string }) => c.header)).not.toContain('Tags');

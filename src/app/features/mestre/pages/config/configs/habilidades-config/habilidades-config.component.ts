@@ -22,6 +22,7 @@ import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { comparavel } from '@core/calculo/aparencia';
 import { Agrupamento } from '@shared/tags/agrupar';
 import { CampoTagsComponent } from '@shared/tags/campo-tags.component';
 import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
@@ -79,7 +80,7 @@ const COM_CUSTO_COM_TAGS = [...COM_CUSTO, COLUNA_TAGS];
         [items]="linhas()"
         [columns]="columns"
         [canReorder]="false"
-        [filtrado]="tagsEscolhidas().length > 0"
+        [filtrado]="tagsAtivas().length > 0"
         [grupos]="grupos()"
         (alternarGrupo)="agrupamento.alternar($event)"
         [rowsPerPage]="10"
@@ -88,7 +89,7 @@ const COM_CUSTO_COM_TAGS = [...COM_CUSTO, COLUNA_TAGS];
         (onDelete)="confirmDelete($event.id!)"
         (onSearch)="searchQuery.set($event)"
       >
-        <app-filtro-tags filtros [opcoes]="tagsDoJogo()" [selecionadas]="tagsEscolhidas()"
+        <app-filtro-tags filtros [opcoes]="tagsDoJogo()" [selecionadas]="tagsAtivas()"
           (mudou)="tagsEscolhidas.set($event)" [agrupado]="agrupado()" [total]="linhas().length"
           (agrupar)="agrupamento.ligar($event)" />
       </app-base-config-table>
@@ -186,6 +187,11 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
 
   protected readonly tagsEscolhidas = signal<string[]>([]);
   protected readonly tagsDoJogo = computed(() => tagsUsadas(this.items()));
+  /** A tag tirada da última habilidade sai das opções, e não pode seguir filtrando */
+  protected readonly tagsAtivas = computed(() => {
+    const doJogo = new Set(this.tagsDoJogo().map(comparavel));
+    return this.tagsEscolhidas().filter((t) => doJogo.has(comparavel(t)));
+  });
 
   protected override limparDadosDeApoio(): void {
     this.tagsEscolhidas.set([]);
@@ -200,7 +206,7 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
 
   protected filteredItems = computed(() => {
     const q = this.searchQuery().toLowerCase().trim();
-    const comAsTags = this.items().filter((h) => temTodas(h, this.tagsEscolhidas()));
+    const comAsTags = this.items().filter((h) => temTodas(h, this.tagsAtivas()));
     if (!q) return comAsTags;
     return comAsTags.filter(
       (h) =>

@@ -162,6 +162,9 @@ export class CampoImagemComponent {
     const id = this.idDoCadastro();
     const cadastro = this.cadastro();
     const entregarDepois = this.entregarDepois();
+    // Com o campo fechado, o aviso precisa dizer de quem é a imagem
+    const nome = this.nome();
+    const comNome = (mensagem: string) => (nome ? `${nome}: ${mensagem}` : mensagem);
     this.enviando.set(true);
     this.falha.set('');
     const pronta = await this.preparar(escolhida).catch(() => ({ arquivo: escolhida }));
@@ -169,7 +172,7 @@ export class CampoImagemComponent {
     if (this.idDoCadastro() !== id) return;
     if (passaDe(pronta.arquivo, MAXIMO_NO_ENVIO_MB)) {
       if (this.destruido) {
-        this.toast.error(avisoDeTamanho(MAXIMO_NO_ENVIO_MB));
+        this.toast.error(comNome(avisoDeTamanho(MAXIMO_NO_ENVIO_MB)));
         return;
       }
       this.limpar();
@@ -192,7 +195,7 @@ export class CampoImagemComponent {
         error: (erro: HttpErrorResponse) => {
           if (this.saiuDe(id)) {
             // 401 já leva à tela de entrar
-            if (erro.status !== 401) this.toast.error(mensagemDeEnvio(erro));
+            if (erro.status !== 401) this.toast.error(comNome(mensagemDeEnvio(erro)));
             return;
           }
           this.enviando.set(false);

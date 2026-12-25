@@ -1260,7 +1260,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.activeTab.set('dados');
     this.efeitos.set([]);
     this.requisitos.set([]);
-    this.form.reset({ nivelMinimo: 1, peso: 0, ordemExibicao: this.proximaOrdem() });
+    this.form.reset({ nivelMinimo: 1, peso: 0, ordemExibicao: this.proximaOrdem(), tags: [] });
     this.raridadeSelecionadaId.set(null);
     this.imagemDoItem.set(null);
     this.nomeDoItem.set('');

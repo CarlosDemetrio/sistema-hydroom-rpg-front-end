@@ -424,7 +424,7 @@ const SECOES_DO_DIARIO = [
         @if (mostrarPainelNpc()) {
           <aside class="painel-npc p-3">
             <app-npc-tags class="mb-4" inputId="npc-tags-painel" [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
-              [tags]="ficha()!.tags" (mudou)="aoMudarTags($event)" />
+              [tags]="ficha()!.tags" (mudou)="aoMudarTags($event)" [entregarDepois]="tagsChegaram" />
             @for (v of [versaoVisibilidade()]; track v) {
               <app-npc-visibilidade
                 [fichaId]="fichaId()!"
@@ -454,7 +454,7 @@ const SECOES_DO_DIARIO = [
       >
         @if (dialogTagsAberto()) {
           <app-npc-tags inputId="npc-tags-dialogo" [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
-            [tags]="ficha()!.tags" (mudou)="aoMudarTags($event)" />
+            [tags]="ficha()!.tags" (mudou)="aoMudarTags($event)" [entregarDepois]="tagsChegaram" />
         }
       </p-dialog>
 
@@ -1301,6 +1301,11 @@ export class FichaDetailComponent implements OnInit {
     this.ficha.update((f) => (f ? { ...f, tags } : f));
     this.toastService.success('Tags salvas.');
   }
+
+  protected readonly tagsChegaram = (fichaId: number, tags: string[]): void => {
+    if (this.ficha()?.id === fichaId) this.aoMudarTags(tags);
+    else this.toastService.success('Tags salvas.');
+  };
 
   protected onVisibilidadeAtualizada(update: NpcVisibilidadeUpdate): void {
     this.ficha.update((f) => (f ? { ...f, visivelGlobalmente: update.visivelGlobalmente } : f));

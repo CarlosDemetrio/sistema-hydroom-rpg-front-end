@@ -12,6 +12,7 @@ import { ControlValueAccessor, FormsModule, NG_VALUE_ACCESSOR } from '@angular/f
 import { AutoCompleteModule } from 'primeng/autocomplete';
 import { ButtonModule } from 'primeng/button';
 import { comparavel } from '@core/calculo/aparencia';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { limparTags } from './tags';
 
 const SUGESTOES_NA_TELA = 8;
@@ -21,7 +22,7 @@ const SUGESTOES_NA_TELA = 8;
   selector: 'app-campo-tags',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AutoCompleteModule, ButtonModule, FormsModule],
+  imports: [VOLTAR_FECHA, AutoCompleteModule, ButtonModule, FormsModule],
   providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => CampoTagsComponent), multi: true }],
   styles: `
     :host { display: block; min-width: 0; }
