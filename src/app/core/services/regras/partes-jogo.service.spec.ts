@@ -44,6 +44,26 @@ describe('PartesJogoService', () => {
 
   afterEach(() => http.verify());
 
+  it('pedidos ao mesmo tempo viram um só; depois de respondido, pede de novo', () => {
+    const partes = servico();
+    let respostas = 0;
+    partes.carregar(1).subscribe(() => respostas++);
+    partes.carregar(1).subscribe(() => respostas++);
+    http.expectOne(URL).flush({});
+    expect(respostas).toBe(2);
+    ler(partes, {});
+  });
+
+  it('depois de uma recusa não aproveita o pedido que já estava no ar', () => {
+    const partes = servico();
+    ler(partes, {});
+    partes.carregar(1).subscribe();
+    partes.relerLidas();
+    const pedidos = http.match(URL);
+    expect(pedidos).toHaveLength(2);
+    pedidos.forEach((p) => p.flush({}));
+  });
+
   it('sem resposta, e com chave ausente, a parte está ligada', () => {
     const partes = servico();
     expect(partes.ligada('ESSENCIA')).toBe(true);
