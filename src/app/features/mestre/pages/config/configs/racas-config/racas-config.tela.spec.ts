@@ -7,6 +7,8 @@ import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { vi } from 'vitest';
+import { Select } from 'primeng/select';
+import { By } from '@angular/platform-browser';
 import { ConfirmationService } from 'primeng/api';
 
 import { RacasConfigComponent } from './racas-config.component';
@@ -91,6 +93,24 @@ const texto = () => document.body.textContent ?? '';
 describe('Tela de Raças', () => {
   beforeAll(prepararAjuda);
   afterEach(() => vi.restoreAllMocks());
+
+  it('o seletor de vantagem inicial marca o que é título', async () => {
+    const t = await montar();
+    await t.abrir('vantagens');
+    t.comp.todasVantagens.set([
+      { id: 7, nome: 'o Teimoso', tipoVantagem: 'TITULO' },
+      { id: 8, nome: 'Ataque', tipoVantagem: 'VANTAGEM' },
+    ]);
+    await t.atualizar();
+    const seletor = t.fixture.debugElement
+      .queryAll(By.directive(Select))
+      .find((d) => d.nativeElement.querySelector('#vantagem-id'))!;
+    (seletor.componentInstance as Select).show();
+    await t.atualizar();
+
+    const opcoes = [...document.querySelectorAll('.p-select-overlay li')].map((o) => o.textContent!.replace(/\s+/g, ' ').trim());
+    expect(opcoes).toEqual(['o TeimosoTítulo', 'Ataque']);
+  });
 
   it('o "?" da tela vai para o título da lista', async () => {
     const { container } = await montar();

@@ -13,6 +13,7 @@ import { ConfirmationService, MessageService } from 'primeng/api';
 import { ToastService } from '@services/toast.service';
 import { Participante } from '@core/models/participante.model';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 
 // ============================================================
 // Stubs
@@ -182,6 +183,30 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes, a
 
 describe('JogoDetailComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
+
+  describe('ao vivo', () => {
+    it('relê a lista quando uma ficha do jogo muda (título dado na ficha)', () => {
+      vi.useFakeTimers();
+      try {
+        const aviso = new Subject<void>();
+        const fichasDoJogo = vi.fn().mockReturnValue(aviso);
+        TestBed.overrideProvider(TempoRealService, {
+          useValue: { doJogo: () => new Subject<void>(), fichasDoJogo },
+        });
+        const { fixture, jogoFacadeMock } = configurarTestBed();
+        fixture.detectChanges();
+        jogoFacadeMock.loadJogos.mockClear();
+
+        aviso.next();
+        vi.advanceTimersByTime(150);
+
+        expect(fichasDoJogo).toHaveBeenCalledWith(1);
+        expect(jogoFacadeMock.loadJogos).toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 
   // ----------------------------------------------------------
   // removerParticipante — deve chamar removerParticipante() (não banir)

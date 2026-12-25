@@ -335,7 +335,14 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
                     <p-select inputId="vantagem-id" [options]="todasVantagens()" [(ngModel)]="selectedVantagemId"
                       optionLabel="nome" optionValue="id" placeholder="Selecione uma vantagem..."
                       [filter]="true" filterBy="nome" appendTo="body" class="w-full"
-                      emptyMessage="Nenhuma vantagem cadastrada" />
+                      emptyMessage="Nenhuma vantagem cadastrada">
+                      <ng-template #item let-vantagem>
+                        <span class="flex-1 min-w-0 mr-2">{{ vantagem.nome }}</span>
+                        @if (vantagem.tipoVantagem === 'TITULO') {
+                          <p-tag severity="secondary" value="Título" />
+                        }
+                      </ng-template>
+                    </p-select>
                   </div>
                   <div class="col-12 md:col-3 flex align-items-end">
                     <p-button icon="pi pi-plus" label="Adicionar" styleClass="w-full" class="w-full"

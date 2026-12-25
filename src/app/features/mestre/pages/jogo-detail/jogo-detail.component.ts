@@ -364,7 +364,7 @@ export class JogoDetailComponent implements OnInit {
     toObservable(this.jogoId)
       .pipe(
         switchMap((id) =>
-          id ? merge(tempo.doJogo('participantes', id), tempo.doJogo('fichas', id), tempo.doJogo('jogo', id)) : EMPTY,
+          id ? merge(tempo.doJogo('participantes', id), tempo.fichasDoJogo(id), tempo.doJogo('jogo', id)) : EMPTY,
         ),
         debounceTime(100),
         takeUntilDestroyed(),
