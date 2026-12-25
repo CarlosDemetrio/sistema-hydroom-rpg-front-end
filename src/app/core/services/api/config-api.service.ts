@@ -4,9 +4,11 @@ import { ClassePontosConfig, ClassePontosConfigRequest } from '@core/models/clas
 import { ClasseVantagemPreDefinida, ClasseVantagemPreDefinidaRequest } from '@core/models/classe-vantagem-predefinida.model';
 import { CondicaoConfig } from '@core/models/condicao.model';
 import { HabilidadeConfig, CreateHabilidadeConfigDto, UpdateHabilidadeConfigDto } from '@core/models/habilidade-config.model';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, Injector, inject } from '@angular/core';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, defer } from 'rxjs';
+import { DadosRegras, RegrasJogoService } from '@core/services/regras/regras-jogo.service';
+import { ConfigStore } from '@core/stores/config.store';
 import { RaridadeItemConfig, CreateRaridadeItemDto, UpdateRaridadeItemDto } from '@core/models/raridade-item-config.model';
 import { TipoItemConfig, CreateTipoItemDto, UpdateTipoItemDto } from '@core/models/tipo-item-config.model';
 import {
@@ -70,6 +72,41 @@ export class ConfigApiService {
   /** Rotas `${this.jogosUrl}/...` não têm `/v1`, mas em produção a API fica em outro host */
   private jogosUrl = `${environment.apiUrl.replace(/\/v1$/, '')}/jogos`;
 
+  private readonly store = inject(ConfigStore);
+  private readonly injector = inject(Injector);
+
+  /**
+   * Lista sem filtro do jogo que está no ConfigStore sai do pacote conferido; o resto, da rota.
+   * O serviço de regras só é criado quando há jogo carregado.
+   */
+  private doPacote<T>(
+    jogoId: number | null,
+    nome: keyof DadosRegras,
+    rota: () => Observable<T>,
+    escolher?: (dados: DadosRegras) => unknown,
+  ): Observable<T> {
+    return defer(() => {
+      const atual = this.store.jogoId();
+      if (atual === null || atual !== (jogoId ?? atual)) return rota();
+      return this.injector.get(RegrasJogoService).lista(atual, nome, rota, escolher);
+    });
+  }
+
+  /** Sub-registro de uma classe ou raça; dono que não está no pacote vai à rota. */
+  private doDono<T>(
+    donos: 'classes' | 'racas',
+    donoId: number,
+    nome: keyof DadosRegras,
+    rota: () => Observable<T>,
+    // Cada chamada sabe o formato da sua lista
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    doDono: (lista: any) => unknown,
+  ): Observable<T> {
+    return this.doPacote(null, nome, rota, (dados) =>
+      dados[donos]?.some((d) => d.id === donoId) && dados[nome] ? doDono(dados[nome]) : null,
+    );
+  }
+
   // ===== Atributos =====
   // Base: /api/v1/configuracoes/atributos
 
@@ -78,7 +115,8 @@ export class ConfigApiService {
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<AtributoConfig[]>(`${this.configUrl}/atributos`, { params, context });
+    const rota = () => this.http.get<AtributoConfig[]>(`${this.configUrl}/atributos`, { params, context });
+    return nome ? rota() : this.doPacote(jogoId, 'atributos', rota);
   }
 
   getAtributo(id: number): Observable<AtributoConfig> {
@@ -109,7 +147,8 @@ export class ConfigApiService {
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<AptidaoConfig[]>(`${this.configUrl}/aptidoes`, { params, context });
+    const rota = () => this.http.get<AptidaoConfig[]>(`${this.configUrl}/aptidoes`, { params, context });
+    return nome ? rota() : this.doPacote(jogoId, 'aptidoes', rota);
   }
 
   getAptidao(id: number): Observable<AptidaoConfig> {
@@ -137,7 +176,7 @@ export class ConfigApiService {
 
   listTiposAptidao(jogoId: number, context?: HttpContext): Observable<TipoAptidao[]> {
     const params = new HttpParams().set('jogoId', jogoId.toString());
-    return this.http.get<TipoAptidao[]>(`${this.configUrl}/tipos-aptidao`, { params, context });
+    return this.doPacote(jogoId, 'tiposAptidao', () => this.http.get<TipoAptidao[]>(`${this.configUrl}/tipos-aptidao`, { params, context }));
   }
 
   getTipoAptidao(id: number): Observable<TipoAptidao> {
@@ -165,7 +204,7 @@ export class ConfigApiService {
 
   listNiveis(jogoId: number, context?: HttpContext): Observable<NivelConfig[]> {
     const params = new HttpParams().set('jogoId', jogoId.toString());
-    return this.http.get<NivelConfig[]>(`${this.configUrl}/niveis`, { params, context });
+    return this.doPacote(jogoId, 'niveis', () => this.http.get<NivelConfig[]>(`${this.configUrl}/niveis`, { params, context }));
   }
 
   getNivel(id: number): Observable<NivelConfig> {
@@ -199,7 +238,8 @@ export class ConfigApiService {
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<ClassePersonagem[]>(`${this.configUrl}/classes`, { params, context });
+    const rota = () => this.http.get<ClassePersonagem[]>(`${this.configUrl}/classes`, { params, context });
+    return nome ? rota() : this.doPacote(jogoId, 'classes', rota);
   }
 
   getClasse(id: number): Observable<ClassePersonagem> {
@@ -249,7 +289,8 @@ export class ConfigApiService {
 
   // Sub-recursos de ClassePontosConfig
   listClassePontosConfig(classeId: number, context?: HttpContext): Observable<ClassePontosConfig[]> {
-    return this.http.get<ClassePontosConfig[]>(`${this.configUrl}/classes/${classeId}/pontos-config`, { context });
+    return this.doDono('classes', classeId, 'classePontos', () => this.http.get<ClassePontosConfig[]>(`${this.configUrl}/classes/${classeId}/pontos-config`, { context }),
+      (lista) => lista.filter((x: { classePersonagemId: number }) => x.classePersonagemId === classeId));
   }
 
   addClassePontosConfig(classeId: number, dto: ClassePontosConfigRequest): Observable<ClassePontosConfig> {
@@ -266,7 +307,8 @@ export class ConfigApiService {
 
   // Sub-recursos de ClasseVantagemPreDefinida
   listClasseVantagensPreDefinidas(classeId: number, context?: HttpContext): Observable<ClasseVantagemPreDefinida[]> {
-    return this.http.get<ClasseVantagemPreDefinida[]>(`${this.configUrl}/classes/${classeId}/vantagens-predefinidas`, { context });
+    return this.doDono('classes', classeId, 'classeVantagens', () => this.http.get<ClasseVantagemPreDefinida[]>(`${this.configUrl}/classes/${classeId}/vantagens-predefinidas`, { context }),
+      (lista) => lista.filter((x: { classePersonagemId: number }) => x.classePersonagemId === classeId));
   }
 
   addClasseVantagemPreDefinida(classeId: number, dto: ClasseVantagemPreDefinidaRequest): Observable<ClasseVantagemPreDefinida> {
@@ -285,7 +327,8 @@ export class ConfigApiService {
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<VantagemConfig[]>(`${this.configUrl}/vantagens`, { params, context });
+    const rota = () => this.http.get<VantagemConfig[]>(`${this.configUrl}/vantagens`, { params, context });
+    return nome ? rota() : this.doPacote(jogoId, 'vantagens', rota);
   }
 
   getVantagem(id: number): Observable<VantagemConfig> {
@@ -326,7 +369,7 @@ export class ConfigApiService {
   // Base: /api/jogos/{jogoId}/config/categorias-vantagem
 
   listCategoriasVantagem(jogoId: number, context?: HttpContext): Observable<CategoriaVantagem[]> {
-    return this.http.get<CategoriaVantagem[]>(`${this.jogosUrl}/${jogoId}/config/categorias-vantagem`, { context });
+    return this.doPacote(jogoId, 'categoriasVantagem', () => this.http.get<CategoriaVantagem[]>(`${this.jogosUrl}/${jogoId}/config/categorias-vantagem`, { context }));
   }
 
   getCategoriaVantagem(jogoId: number, id: number): Observable<CategoriaVantagem> {
@@ -350,7 +393,7 @@ export class ConfigApiService {
   // Base: /api/jogos/{jogoId}/config/pontos-vantagem
 
   listPontosVantagem(jogoId: number, context?: HttpContext): Observable<PontosVantagemConfig[]> {
-    return this.http.get<PontosVantagemConfig[]>(`${this.jogosUrl}/${jogoId}/config/pontos-vantagem`, { context });
+    return this.doPacote(jogoId, 'pontosVantagem', () => this.http.get<PontosVantagemConfig[]>(`${this.jogosUrl}/${jogoId}/config/pontos-vantagem`, { context }));
   }
 
   getPontosVantagem(jogoId: number, id: number): Observable<PontosVantagemConfig> {
@@ -377,7 +420,8 @@ export class ConfigApiService {
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<Raca[]>(`${this.configUrl}/racas`, { params, context });
+    const rota = () => this.http.get<Raca[]>(`${this.configUrl}/racas`, { params, context });
+    return nome ? rota() : this.doPacote(jogoId, 'racas', rota);
   }
 
   getRaca(id: number): Observable<Raca> {
@@ -432,7 +476,8 @@ export class ConfigApiService {
 
   // Sub-recursos de Raça — Pontos por Nível
   listRacaPontosConfig(racaId: number, context?: HttpContext): Observable<RacaPontosConfig[]> {
-    return this.http.get<RacaPontosConfig[]>(`${this.configUrl}/racas/${racaId}/pontos-config`, { context });
+    return this.doDono('racas', racaId, 'racaPontos', () => this.http.get<RacaPontosConfig[]>(`${this.configUrl}/racas/${racaId}/pontos-config`, { context }),
+      (lista) => lista.filter((x: { racaId: number }) => x.racaId === racaId));
   }
 
   createRacaPontosConfig(racaId: number, dto: RacaPontosConfigRequest): Observable<RacaPontosConfig> {
@@ -449,7 +494,8 @@ export class ConfigApiService {
 
   // Sub-recursos de Raça — Vantagens Pré-Definidas
   listRacaVantagensPreDefinidas(racaId: number, context?: HttpContext): Observable<RacaVantagemPreDefinida[]> {
-    return this.http.get<RacaVantagemPreDefinida[]>(`${this.configUrl}/racas/${racaId}/vantagens-predefinidas`, { context });
+    return this.doDono('racas', racaId, 'racaVantagens', () => this.http.get<RacaVantagemPreDefinida[]>(`${this.configUrl}/racas/${racaId}/vantagens-predefinidas`, { context }),
+      (lista) => lista.filter((x: { racaId: number }) => x.racaId === racaId));
   }
 
   createRacaVantagemPreDefinida(racaId: number, dto: RacaVantagemPreDefinidaRequest): Observable<RacaVantagemPreDefinida> {
@@ -465,7 +511,7 @@ export class ConfigApiService {
 
   listDadosProspeccao(jogoId: number, context?: HttpContext): Observable<DadoProspeccaoConfig[]> {
     const params = new HttpParams().set('jogoId', jogoId.toString());
-    return this.http.get<DadoProspeccaoConfig[]>(`${this.configUrl}/dados-prospeccao`, { params, context });
+    return this.doPacote(jogoId, 'dadosProspeccao', () => this.http.get<DadoProspeccaoConfig[]>(`${this.configUrl}/dados-prospeccao`, { params, context }));
   }
 
   getDadoProspeccao(id: number): Observable<DadoProspeccaoConfig> {
@@ -496,7 +542,8 @@ export class ConfigApiService {
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<PresencaConfig[]>(`${this.configUrl}/presencas`, { params, context });
+    const rota = () => this.http.get<PresencaConfig[]>(`${this.configUrl}/presencas`, { params, context });
+    return nome ? rota() : this.doPacote(jogoId, 'presencas', rota);
   }
 
   getPresenca(id: number): Observable<PresencaConfig> {
@@ -527,7 +574,8 @@ export class ConfigApiService {
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<GeneroConfig[]>(`${this.configUrl}/generos`, { params, context });
+    const rota = () => this.http.get<GeneroConfig[]>(`${this.configUrl}/generos`, { params, context });
+    return nome ? rota() : this.doPacote(jogoId, 'generos', rota);
   }
 
   getGenero(id: number): Observable<GeneroConfig> {
@@ -558,7 +606,8 @@ export class ConfigApiService {
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<IndoleConfig[]>(`${this.configUrl}/indoles`, { params, context });
+    const rota = () => this.http.get<IndoleConfig[]>(`${this.configUrl}/indoles`, { params, context });
+    return nome ? rota() : this.doPacote(jogoId, 'indoles', rota);
   }
 
   getIndole(id: number): Observable<IndoleConfig> {
@@ -589,7 +638,8 @@ export class ConfigApiService {
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<MembroCorpoConfig[]>(`${this.configUrl}/membros-corpo`, { params, context });
+    const rota = () => this.http.get<MembroCorpoConfig[]>(`${this.configUrl}/membros-corpo`, { params, context });
+    return nome ? rota() : this.doPacote(jogoId, 'membrosCorpo', rota);
   }
 
   getMembroCorpo(id: number): Observable<MembroCorpoConfig> {
@@ -620,7 +670,8 @@ export class ConfigApiService {
     if (nome) {
       params = params.set('nome', nome);
     }
-    return this.http.get<BonusConfig[]>(`${this.configUrl}/bonus`, { params, context });
+    const rota = () => this.http.get<BonusConfig[]>(`${this.configUrl}/bonus`, { params, context });
+    return nome ? rota() : this.doPacote(jogoId, 'bonus', rota);
   }
 
   getBonus(id: number): Observable<BonusConfig> {
@@ -689,7 +740,7 @@ export class ConfigApiService {
 
   listMoedas(jogoId: number, context?: HttpContext): Observable<MoedaConfig[]> {
     const params = new HttpParams().set('jogoId', jogoId.toString());
-    return this.http.get<MoedaConfig[]>(`${this.configUrl}/moedas`, { params, context });
+    return this.doPacote(jogoId, 'moedas', () => this.http.get<MoedaConfig[]>(`${this.configUrl}/moedas`, { params, context }));
   }
 
   createMoeda(dto: CreateMoedaDto): Observable<MoedaConfig> {
@@ -722,7 +773,11 @@ export class ConfigApiService {
   }
 
   getDinheiroInicial(dono: DonoDoKit, donoId: number): Observable<DinheiroInicial[]> {
-    return this.http.get<DinheiroInicial[]>(this.urlDoDinheiro(dono, donoId));
+    const nome = dono === 'raca' ? 'racaDinheiro' : 'classeDinheiro';
+    return this.doDono(dono === 'raca' ? 'racas' : 'classes', donoId, nome,
+      () => this.http.get<DinheiroInicial[]>(this.urlDoDinheiro(dono, donoId)),
+      // Dono sem dinheiro não aparece no mapa
+      (mapa) => mapa[donoId] ?? []);
   }
 
   /** A lista inteira: vazia limpa */
@@ -735,7 +790,7 @@ export class ConfigApiService {
 
   listRaridadesItem(jogoId: number, context?: HttpContext): Observable<RaridadeItemConfig[]> {
     const params = new HttpParams().set('jogoId', jogoId.toString());
-    return this.http.get<RaridadeItemConfig[]>(`${this.configUrl}/raridades-item`, { params, context });
+    return this.doPacote(jogoId, 'raridadesItem', () => this.http.get<RaridadeItemConfig[]>(`${this.configUrl}/raridades-item`, { params, context }));
   }
 
   getRaridadeItem(id: number): Observable<RaridadeItemConfig> {
@@ -759,7 +814,7 @@ export class ConfigApiService {
 
   listTiposItem(jogoId: number, context?: HttpContext): Observable<TipoItemConfig[]> {
     const params = new HttpParams().set('jogoId', jogoId.toString());
-    return this.http.get<TipoItemConfig[]>(`${this.configUrl}/tipos-item`, { params, context });
+    return this.doPacote(jogoId, 'tiposItem', () => this.http.get<TipoItemConfig[]>(`${this.configUrl}/tipos-item`, { params, context }));
   }
 
   getTipoItem(id: number): Observable<TipoItemConfig> {
@@ -858,7 +913,11 @@ export class ConfigApiService {
   }
 
   listEquipamentosIniciais(dono: DonoDoKit, donoId: number): Observable<ClasseEquipamentoInicial[]> {
-    return this.http.get<ClasseEquipamentoInicial[]>(this.urlDoKit(dono, donoId));
+    const campo = dono === 'raca' ? 'racaId' : 'classeId';
+    return this.doDono(dono === 'raca' ? 'racas' : 'classes', donoId,
+      dono === 'raca' ? 'racaEquipamentos' : 'classeEquipamentos',
+      () => this.http.get<ClasseEquipamentoInicial[]>(this.urlDoKit(dono, donoId)),
+      (lista) => lista.filter((x: Record<string, unknown>) => x[campo] === donoId));
   }
 
   addEquipamentoInicial(dono: DonoDoKit, donoId: number, dto: CreateClasseEquipamentoInicialDto): Observable<ClasseEquipamentoInicial> {
@@ -874,7 +933,7 @@ export class ConfigApiService {
 
   listNpcDificuldades(jogoId: number, context?: HttpContext): Observable<NpcDificuldadeConfig[]> {
     const params = new HttpParams().set('jogoId', jogoId.toString());
-    return this.http.get<NpcDificuldadeConfig[]>(`${this.configUrl}/npc-dificuldades`, { params, context });
+    return this.doPacote(jogoId, 'npcDificuldades', () => this.http.get<NpcDificuldadeConfig[]>(`${this.configUrl}/npc-dificuldades`, { params, context }));
   }
 
   createNpcDificuldade(dto: CreateNpcDificuldadeDto, context?: HttpContext): Observable<NpcDificuldadeConfig> {
@@ -894,7 +953,7 @@ export class ConfigApiService {
   // Diferença: MESTRE e JOGADOR têm permissões simétricas (POST, PUT, DELETE)
 
   listHabilidades(jogoId: number, context?: HttpContext): Observable<HabilidadeConfig[]> {
-    return this.http.get<HabilidadeConfig[]>(`${this.jogosUrl}/${jogoId}/config/habilidades`, { context });
+    return this.doPacote(jogoId, 'habilidades', () => this.http.get<HabilidadeConfig[]>(`${this.jogosUrl}/${jogoId}/config/habilidades`, { context }));
   }
 
   getHabilidade(jogoId: number, id: number): Observable<HabilidadeConfig> {
@@ -918,7 +977,7 @@ export class ConfigApiService {
 
   listCondicoes(jogoId: number, context?: HttpContext): Observable<CondicaoConfig[]> {
     const params = new HttpParams().set('jogoId', jogoId);
-    return this.http.get<CondicaoConfig[]>(`${this.configUrl}/condicoes`, { params, context });
+    return this.doPacote(jogoId, 'condicoes', () => this.http.get<CondicaoConfig[]>(`${this.configUrl}/condicoes`, { params, context }));
   }
 
   createCondicao(dto: Partial<CondicaoConfig>): Observable<CondicaoConfig> {
