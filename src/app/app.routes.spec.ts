@@ -72,7 +72,7 @@ describe('rotas — abrir direto pelo endereço (F5 ou link)', () => {
   it.each([
     // QA-01: o authGuard precisa terminar antes do roleGuard e do adminGuard
     ['Mestre na configuração', mestre, '/mestre/config/classes', '/mestre/config/classes'],
-    ['Mestre na raiz da configuração', mestre, '/mestre/config', '/mestre/config/atributos'],
+    ['Mestre na raiz da configuração', mestre, '/mestre/config', '/mestre/config/regras'],
     ['Admin nos usuários', admin, '/admin/usuarios', '/admin/usuarios'],
     ['Admin na raiz do admin', admin, '/admin', '/admin/usuarios'],
     ['Mestre no admin', mestre, '/admin/usuarios', '/unauthorized'],

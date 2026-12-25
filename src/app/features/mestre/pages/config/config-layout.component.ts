@@ -13,7 +13,8 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { vigiarParteDaRota } from '../../../../guards/parte.guard';
 import { HeaderComponent } from '@shared/layout/header.component';
-import { ConfigSidebarComponent, GRUPOS_CONFIG } from './config-sidebar.component';
+import { ConfigSidebarComponent } from './config-sidebar.component';
+import { TELAS_CONFIG } from './config-telas';
 import { esquecerUltimaTela, lerUltimaTela } from '@core/services/ultima-tela';
 import { GAVETA } from '@shared/gaveta/gaveta';
 
@@ -69,9 +70,9 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         @if (telaLarga()) {
           <aside class="menu-lateral flex-shrink-0 surface-card border-right-1 surface-border">
             <ng-container [ngTemplateOutlet]="voltar" />
-            <h2 class="text-2xl font-semibold m-0 px-3 pt-2">Configurações do jogo</h2>
-            <p class="font-semibold m-0 px-3 pt-1 pb-2">{{ nomeDoJogo() }}</p>
-            <app-config-sidebar />
+            <h2 class="text-xl font-semibold m-0 px-3 pt-1">Configurações</h2>
+            <p class="font-semibold m-0 px-3 white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ nomeDoJogo() }}</p>
+            <app-config-sidebar class="flex-1" />
           </aside>
         }
 
@@ -111,11 +112,12 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     }
 
     .menu-lateral {
-      width: 18rem;
+      display: flex;
+      flex-direction: column;
+      width: 16rem;
       position: sticky;
       top: var(--topo-altura, 0px);
       height: calc(100dvh - var(--topo-altura, 0px));
-      overflow-y: auto;
     }
   `],
 })
@@ -191,7 +193,7 @@ export class ConfigLayoutComponent {
     const original = titulo.getTitle();
     effect(() => {
       const rota = this.endereco().split(/[?#]/)[0].split('/').pop();
-      const tela = GRUPOS_CONFIG.flatMap(g => g.itens).find(i => i.rota === rota)?.label ?? 'Configurações';
+      const tela = TELAS_CONFIG.find(i => i.rota === rota)?.label ?? 'Configurações';
       titulo.setTitle([tela, this.nomeDoJogo()].filter(Boolean).join(' · '));
     });
     inject(DestroyRef).onDestroy(() => titulo.setTitle(original));

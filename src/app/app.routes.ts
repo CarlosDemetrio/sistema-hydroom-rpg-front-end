@@ -24,7 +24,7 @@ const sairDoMural = (tela: MuralPaginaComponent) => tela.podeSair();
 export const CONFIG_ROUTES: Routes = [
   {
     path: '',
-    redirectTo: 'atributos',
+    redirectTo: 'regras',
     pathMatch: 'full'
   },
   {

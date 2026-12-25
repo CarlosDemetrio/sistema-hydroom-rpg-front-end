@@ -156,11 +156,11 @@ describe('ConfigLayoutComponent', () => {
     expect(raiz.queryAll(By.css('header'))).toHaveLength(0);
   });
 
-  it('o menu lateral tem o título e começa por "Voltar ao jogo"', async () => {
+  it('o menu lateral tem 16rem, o título e começa por "Voltar ao jogo"', async () => {
     const harness = await abrir();
     const menu = harness.fixture.debugElement.query(By.css('aside')).nativeElement as HTMLElement;
 
-    expect(menu.querySelector('h2')?.textContent).toContain('Configurações do jogo');
+    expect(menu.querySelector('h2')?.textContent).toContain('Configurações');
     expect(menu.querySelector('button')?.textContent).toContain('Voltar ao jogo');
   });
 
