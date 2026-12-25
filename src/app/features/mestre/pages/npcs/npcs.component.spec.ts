@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 import { provideRouter } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
 
+import { registrarTags } from '@shared/tags/tags.testing';
 import { NpcsComponent } from './npcs.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -24,6 +25,7 @@ import { EmblemaComponent } from '@shared/components/tema/emblema.component';
 import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 
 registrarInputs(EmblemaComponent, ['chave', 'nome', 'foto', 'tamanho']);
+registrarTags();
 
 @Component({
   selector: 'app-page-header',
@@ -1166,5 +1168,88 @@ describe('NpcsComponent', () => {
       }));
       expect(comp.dificuldadeSelecionada()?.id).toBe(dificuldadeFisicaMock.id);
     });
+  });
+});
+
+describe('NpcsComponent: tags', () => {
+  const chefe = { ...npcMock, tags: ['Cidade X'], titulo: 'O Guarda' };
+  const dragao = { ...npcMock2, tags: ['Caverna'] };
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const montar = async (o: Parameters<typeof renderNpcsComponent>[0] = {}) => {
+    const r = await renderNpcsComponent({ npcs: [chefe, dragao], ...o });
+    const comp = r.fixture.componentInstance as any;
+    const atualizar = async () => {
+      r.fixture.detectChanges();
+      await r.fixture.whenStable();
+      r.fixture.detectChanges();
+    };
+    return { ...r, comp, atualizar, el: r.fixture.nativeElement as HTMLElement };
+  };
+  const nomes = (comp: any) => comp.npcsFiltrados().map((n: Ficha) => n.nome);
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('mostra as tags e busca "cidade x" acha o NPC com a tag "Cidade X"', async () => {
+    const t = await montar();
+    expect(t.el.textContent).toContain('Cidade X');
+    t.comp.busca.set('cidade x');
+    expect(nomes(t.comp)).toEqual(['Goblin Chefe']);
+  });
+
+  it('a busca acha nome, título, raça e classe sem acento nem caixa', async () => {
+    const t = await montar();
+    for (const [busca, nome] of [['dragao', 'Dragão Ancião'], ['o guarda', 'Goblin Chefe'], ['goblin', 'Goblin Chefe'], ['guerreiro', 'Dragão Ancião']]) {
+      t.comp.busca.set(busca);
+      expect(nomes(t.comp)).toEqual([nome]);
+    }
+  });
+
+  it('filtro e busca juntos; vazio de filtro não é lista vazia; "Limpar busca" limpa os dois', async () => {
+    const t = await montar();
+    t.comp.busca.set('goblin');
+    t.comp.tagsEscolhidas.set(['Caverna']);
+    await t.atualizar();
+    expect(nomes(t.comp)).toEqual([]);
+    expect(t.el.querySelector('[data-testid="npc-sem-resultado"]')).not.toBeNull();
+    expect(t.el.querySelector('[data-testid="npc-sem-npc"]')).toBeNull();
+    t.comp.limparBusca();
+    await t.atualizar();
+    expect(nomes(t.comp).length).toBe(2);
+    expect(t.comp.tagsEscolhidas()).toEqual([]);
+  });
+
+  it('a busca só aparece com mais de 8 NPCs ou com texto', async () => {
+    const t = await montar();
+    expect(t.el.querySelector('input[type="search"]')).toBeNull();
+    t.comp.npcs.set(Array.from({ length: 9 }, (_, i) => ({ ...chefe, id: i + 1 })));
+    await t.atualizar();
+    expect(t.el.querySelector('input[type="search"]')).not.toBeNull();
+  });
+
+  it('criar manda as tags, e um NPC novo começa sem as do anterior', async () => {
+    const t = await montar();
+    t.comp.abrirDrawer();
+    await t.atualizar();
+    expect(document.body.textContent).toContain('Só o Mestre vê.');
+    t.comp.form.controls.tags.setValue(['Cidade X']);
+    t.comp.salvar();
+    expect(t.fichaService.criarNpc.mock.calls[0][1].tags).toEqual(['Cidade X']);
+    t.comp.abrirDrawer();
+    expect(t.comp.form.controls.tags.value).toEqual([]);
+  });
+
+  it('erro 422 das tags aparece no campo', async () => {
+    const t = await montar({
+      fichaServiceOverride: {
+        criarNpc: vi.fn().mockReturnValue(
+          throwError(() => ({ status: 422, error: { message: 'Tags inválidas', errors: { tags: 'Use no máximo 20 tags.' } } })),
+        ),
+      },
+    });
+    t.comp.abrirDrawer();
+    t.comp.salvar();
+    await t.atualizar();
+    expect(t.comp.erroCampos()['tags']).toBe('Use no máximo 20 tags.');
+    expect(document.body.textContent).toContain('Use no máximo 20 tags.');
   });
 });

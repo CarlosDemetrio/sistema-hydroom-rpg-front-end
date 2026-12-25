@@ -636,3 +636,17 @@ describe('FichaDetailComponent', () => {
     });
   });
 });
+
+describe('FichaDetailComponent: tags do NPC', () => {
+  it('salvar as tags atualiza a ficha em memória', () => {
+    const t = montar({ mestreEm: [10], ficha: { isNpc: true, tags: [] } });
+    t.tela['aoMudarTags'](['Cidade X']);
+    expect(t.tela['ficha']().tags).toEqual(['Cidade X']);
+    expect(t.toast.success).toHaveBeenCalledWith('Tags salvas.');
+  });
+
+  it('Jogador não tem o painel do NPC', () => {
+    const t = montar({ ficha: { isNpc: true } });
+    expect(t.tela['mostrarPainelNpc']()).toBe(false);
+  });
+});

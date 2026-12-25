@@ -12,6 +12,7 @@ import { ItensConfigComponent } from './itens-config.component';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
+import { registrarTags } from '@shared/tags/tags.testing';
 import { AJUDA } from '@shared/ajuda/ajuda.textos';
 import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
@@ -21,6 +22,7 @@ import { registrarInputs, registrarOutputs } from '@shared/components/distribuid
 
 registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem', 'entregarDepois']);
 registrarOutputs(CampoImagemComponent, ['mudou']);
+registrarTags();
 
 @Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
 class BarraStub {
@@ -218,6 +220,8 @@ describe('ItensConfigComponent — tela', () => {
 
     const fora = ['id', 'jogoId', 'efeitos', 'requisitos'];
     const campos = Object.fromEntries(Object.entries(item).filter(([nome]) => !fora.includes(nome)));
+    // As tags vão sempre, mesmo vazias
+    campos['tags'] = [];
     expect(updateItem).toHaveBeenCalledWith(item.id, campos);
   });
 
@@ -303,7 +307,7 @@ describe('ItensConfigComponent — tela', () => {
 
   it('no celular, com filtro, "Limpar filtros" vai para "Mais" e fica no estado vazio', async () => {
     const { fixture } = await abrir(undefined, [], true);
-    fireEvent.input(screen.getByRole('textbox', { name: 'Buscar item por nome' }), { target: { value: 'zzz' } });
+    fireEvent.input(screen.getByRole('textbox', { name: 'Buscar item por nome ou tag' }), { target: { value: 'zzz' } });
     fixture.detectChanges();
 
     // O da linha de filtros desceu para a barra; o do estado vazio é o que resolve ali
@@ -439,5 +443,84 @@ describe('ItensConfigComponent — imagem', () => {
     comp.aoMudarImagem(7, imagem);
     comp.openDialog();
     expect(comp.imagemDoItem()).toBeNull();
+  });
+});
+
+describe('ItensConfigComponent — tags', () => {
+  const resumo = { ...item, raridadeNome: 'Comum', raridadeCor: '#999999', categoria: 'ARMA' };
+  const espada = { ...resumo, tags: ['Cidade X', 'Arma'] };
+  const escudo = { ...resumo, id: 8, nome: 'Escudo', tags: ['Arma'] };
+  const elmo = { ...resumo, id: 9, nome: 'Elmo', tags: [] };
+
+  beforeAll(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+  beforeAll(prepararAjuda);
+  afterAll(() => vi.unstubAllGlobals());
+
+  async function comLista(lista: unknown[] = [espada, escudo, elmo]) {
+    return abrir(vi.fn().mockReturnValue(of(lista)));
+  }
+
+  async function editar(tags: string[]) {
+    const t = await comLista();
+    Object.assign(t.fixture.debugElement.injector.get(ItemConfigService), {
+      getItem: vi.fn().mockReturnValue(of({ ...item, tags })),
+    });
+    t.comp.editItem(espada);
+    await t.atualizar();
+    return t;
+  }
+
+  it('abrir traz as tags e salvar sem mexer manda as mesmas', async () => {
+    const t = await editar(['Cidade X', 'Arma']);
+    expect(document.querySelector('app-campo-tags')?.textContent).toContain('Cidade X');
+    expect(document.querySelector('app-campo-tags')?.textContent).toContain('Os jogadores também veem. Não escreva segredos.');
+    t.comp.save();
+    expect(t.updateItem.mock.calls[0][1].tags).toEqual(['Cidade X', 'Arma']);
+  });
+
+  it('apagar todas manda []', async () => {
+    const t = await editar(['Cidade X']);
+    t.comp.form.controls.tags.setValue([]);
+    t.comp.save();
+    expect(t.updateItem.mock.calls[0][1].tags).toEqual([]);
+  });
+
+  it('mostra as tags abaixo do nome e acha pelo texto da tag', async () => {
+    const t = await comLista();
+    expect(document.body.textContent).toContain('Cidade X · Arma');
+    t.comp.filtroBusca = 'cidade';
+    t.comp.aplicarFiltros();
+    expect(t.comp.itensFiltrados().map((i: { nome: string }) => i.nome)).toEqual(['Espada']);
+  });
+
+  it('duas tags no filtro mostram só quem tem as duas, e "Limpar filtros" limpa', async () => {
+    const t = await comLista();
+    t.comp.mudarFiltroTags(['Arma']);
+    expect(t.comp.itensFiltrados().length).toBe(2);
+    t.comp.mudarFiltroTags(['Arma', 'Cidade X']);
+    expect(t.comp.itensFiltrados().map((i: { nome: string }) => i.nome)).toEqual(['Espada']);
+    expect(t.comp.filtroAtivo()).toBe(true);
+    t.comp.limparFiltros();
+    expect(t.comp.itensFiltrados().length).toBe(3);
+    expect(t.comp.filtroTags).toEqual([]);
+  });
+
+  it('o filtro só aparece quando o jogo tem alguma tag', async () => {
+    await comLista([elmo]);
+    expect(document.querySelector('app-filtro-tags p-multiselect')).toBeNull();
+  });
+
+  it('com tag no jogo o filtro aparece', async () => {
+    await comLista();
+    expect(document.querySelector('app-filtro-tags p-multiselect')).not.toBeNull();
   });
 });

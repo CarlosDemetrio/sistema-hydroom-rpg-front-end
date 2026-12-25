@@ -16,12 +16,15 @@ import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
+import { registrarTags } from '@shared/tags/tags.testing';
 import { HabilidadesConfigComponent } from './habilidades-config.component';
 import { HabilidadeConfigService } from '@core/services/business/config/habilidade-config.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
 import { HabilidadeConfig } from '@core/models/habilidade-config.model';
+
+registrarTags();
 
 // ============================================================
 // Dados de teste
@@ -612,5 +615,62 @@ describe('HabilidadesConfigComponent', () => {
       expect(container.querySelector('app-base-config-table')?.getAttribute('ajuda'))
         .toBe('config.habilidade.tela');
     });
+  });
+});
+
+describe('HabilidadesConfigComponent: tags', () => {
+  const comTags = { ...golpeBrutalMock, tags: ['Fogo', 'Área'] };
+  const soFogo = { ...chamaSagradaMock, tags: ['Fogo'] };
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const montar = async (lista: HabilidadeConfig[]) => {
+    const r = await renderHabilidades(lista);
+    return { ...r, comp: r.fixture.componentInstance as any };
+  };
+  const nomes = (comp: any) => comp.linhas().map((l: { nome: string }) => l.nome);
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('abrir traz as tags e salvar sem mexer manda as mesmas', async () => {
+    const { comp, configApiMock } = await montar([comTags]);
+    comp.openDrawer(comp.linhas()[0]);
+    expect(comp.form.value.tags).toEqual(['Fogo', 'Área']);
+    comp.save();
+    expect(configApiMock.updateHabilidade.mock.calls[0][2].tags).toEqual(['Fogo', 'Área']);
+  });
+
+  it('apagar todas manda [] e habilidade nova manda []', async () => {
+    const { comp, configApiMock } = await montar([comTags]);
+    comp.openDrawer(comp.linhas()[0]);
+    comp.form.controls.tags.setValue([]);
+    comp.save();
+    expect(configApiMock.updateHabilidade.mock.calls[0][2].tags).toEqual([]);
+
+    comp.openDrawer();
+    comp.form.patchValue({ nome: 'Investida' });
+    comp.save();
+    expect(configApiMock.createHabilidade.mock.calls[0][1].tags).toEqual([]);
+  });
+
+  it('busca acha por tag e duas tags no filtro pedem as duas', async () => {
+    const { comp } = await montar([comTags, soFogo]);
+    comp.searchQuery.set('area');
+    expect(nomes(comp)).toEqual(['Golpe Brutal']);
+    comp.searchQuery.set('');
+    comp.tagsEscolhidas.set(['Fogo']);
+    expect(nomes(comp).length).toBe(2);
+    comp.tagsEscolhidas.set(['Fogo', 'Área']);
+    expect(nomes(comp)).toEqual(['Golpe Brutal']);
+  });
+
+  it('a coluna Tags só existe quando alguma tem tag, e é sempre a mesma lista', async () => {
+    const sem = await montar([golpeBrutalMock]);
+    expect(sem.comp.columns.map((c: { header: string }) => c.header)).not.toContain('Tags');
+    expect(sem.comp.tagsDoJogo()).toEqual([]);
+    TestBed.resetTestingModule();
+
+    const com = await montar([comTags]);
+    expect(com.comp.columns.map((c: { header: string }) => c.header)).toContain('Tags');
+    expect(com.comp.columns).toBe(com.comp.columns);
+    expect(com.comp.linhas()[0].tagsTexto).toBe('Fogo · Área');
   });
 });

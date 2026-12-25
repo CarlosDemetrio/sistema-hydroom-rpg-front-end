@@ -108,6 +108,7 @@ export interface ItemRequisitoRequest {
  * Alinhado com backend ItemConfigResumoResponse record.
  */
 export interface ItemConfigResumo {
+  tags?: string[];
   id: number;
   jogoId: number;
   nome: string;
@@ -131,6 +132,7 @@ export interface ItemConfigResumo {
  * Alinhado com backend ItemConfigResponse record.
  */
 export interface ItemConfigResponse {
+  tags?: string[];
   id: number;
   jogoId: number;
   nome: string;
@@ -159,6 +161,7 @@ export interface ItemConfigResponse {
  * Alinhado com backend ItemConfigRequest record.
  */
 export interface CreateItemConfigDto {
+  tags?: string[];
   jogoId: number;
   nome: string;
   raridadeId: number;
@@ -177,6 +180,7 @@ export interface CreateItemConfigDto {
  * Alinhado com backend ItemConfigUpdateRequest record.
  */
 export interface UpdateItemConfigDto {
+  tags?: string[];
   nome?: string;
   raridadeId?: number | null;
   tipoId?: number | null;

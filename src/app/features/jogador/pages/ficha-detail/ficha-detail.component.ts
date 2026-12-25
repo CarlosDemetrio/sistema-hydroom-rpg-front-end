@@ -73,6 +73,7 @@ import { FichaSessaoTabComponent, descreverAcao } from './components/ficha-sessa
 import { FilaFicha, FilaSessaoService } from './components/ficha-sessao-tab/fila-sessao.service';
 import { FichaVantagensTabComponent } from './components/ficha-vantagens-tab/ficha-vantagens-tab.component';
 import { FichaTravadaComponent } from './components/ficha-travada/ficha-travada.component';
+import { NpcTagsComponent } from './components/npc-tags/npc-tags.component';
 import { NpcVisibilidadeComponent } from './components/npc-visibilidade/npc-visibilidade.component';
 import { ProspeccaoComponent } from './components/prospeccao/prospeccao.component';
 import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-dialog.component';
@@ -132,6 +133,7 @@ const SECOES_DO_DIARIO = [
     FichaSessaoTabComponent,
     FichaVantagensTabComponent,
     NpcVisibilidadeComponent,
+    NpcTagsComponent,
     FichaTravadaComponent,
     ProspeccaoComponent,
     LevelUpDialogComponent,
@@ -190,6 +192,7 @@ const SECOES_DO_DIARIO = [
         (deletarClick)="abrirConfirmacaoDeletar()"
         (duplicarClick)="showDuplicarDialog.set(true)"
         (visibilidadeClick)="drawerVisibilidadeAberto.set(true)"
+        (tagsClick)="dialogTagsAberto.set(true)"
         (resetarClick)="abrirConfirmacaoReset()"
         (concederXpClick)="dialogXpVisivel.set(true)"
         (marcarClick)="abrirConfirmacaoStatus($event)"
@@ -420,6 +423,8 @@ const SECOES_DO_DIARIO = [
 
         @if (mostrarPainelNpc()) {
           <aside class="painel-npc p-3">
+            <app-npc-tags class="mb-4" inputId="npc-tags-painel" [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
+              [tags]="ficha()!.tags" (mudou)="aoMudarTags($event)" />
             @for (v of [versaoVisibilidade()]; track v) {
               <app-npc-visibilidade
                 [fichaId]="fichaId()!"
@@ -438,6 +443,21 @@ const SECOES_DO_DIARIO = [
     }
 
     @if (mostrarPainelNpc()) {
+      <p-dialog
+        header="Tags do NPC"
+        [visible]="dialogTagsAberto()"
+        (visibleChange)="dialogTagsAberto.set($event)"
+        [modal]="true"
+        [draggable]="false"
+        [resizable]="false"
+        [style]="{ width: '30rem', maxWidth: '95vw' }"
+      >
+        @if (dialogTagsAberto()) {
+          <app-npc-tags inputId="npc-tags-dialogo" [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
+            [tags]="ficha()!.tags" (mudou)="aoMudarTags($event)" />
+        }
+      </p-dialog>
+
       <p-dialog
         [visible]="drawerVisibilidadeAberto()"
         (visibleChange)="drawerVisibilidadeAberto.set($event)"
@@ -737,6 +757,7 @@ export class FichaDetailComponent implements OnInit {
 
   // Diálogos
   protected drawerVisibilidadeAberto = signal(false);
+  protected dialogTagsAberto = signal(false);
   protected showDuplicarDialog = signal(false);
   protected novoNomeDuplicar = signal('');
   protected duplicando = signal(false);
@@ -985,6 +1006,7 @@ export class FichaDetailComponent implements OnInit {
     this.dialogXpVisivel.set(false);
     this.motivoXp.set('');
     this.drawerVisibilidadeAberto.set(false);
+    this.dialogTagsAberto.set(false);
     this.showDuplicarDialog.set(false);
     this.duplicando.set(false);
     this.novoNomeDuplicar.set('');
@@ -1273,6 +1295,11 @@ export class FichaDetailComponent implements OnInit {
   /** O PrimeNG só lê closeOnEscape ao abrir e fecha por conta própria: o Escape é tratado aqui */
   protected aoApertarEscape(): void {
     if (!this.painelDoDialogo()?.salvando()) this.drawerVisibilidadeAberto.set(false);
+  }
+
+  protected aoMudarTags(tags: string[]): void {
+    this.ficha.update((f) => (f ? { ...f, tags } : f));
+    this.toastService.success('Tags salvas.');
   }
 
   protected onVisibilidadeAtualizada(update: NpcVisibilidadeUpdate): void {
