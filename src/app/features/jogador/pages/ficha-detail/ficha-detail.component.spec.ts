@@ -34,6 +34,9 @@ interface Opcoes {
   jogoAtivo?: number;
   /** Jogos em que a pessoa é Mestre */
   mestreEm?: number[];
+  /** Jogos em que a pessoa é Jogador */
+  jogadorEm?: number[];
+  url?: string;
   celular?: boolean;
   erro?: number;
   /** A ficha e o resumo ainda não responderam */
@@ -48,7 +51,8 @@ function montar(o: Opcoes = {}) {
   const jogoAtivo = o.jogoAtivo ?? 10;
   const mestreEm = o.mestreEm ?? [];
   const params = new BehaviorSubject(convertToParamMap({ id: '1' }));
-  const router = { navigate: vi.fn() };
+  const router = { navigate: vi.fn(), url: o.url ?? '/jogador/fichas/1' };
+  const selecionar = vi.fn();
   const toast = { success: vi.fn(), error: vi.fn(), levelUp: vi.fn() };
   const api = {
     getAparencia: vi.fn(() => of({ altura: 172, foraDaRaca: [] })),
@@ -74,13 +78,20 @@ function montar(o: Opcoes = {}) {
       { provide: ConfigStore, useValue: { jogoId: () => null, niveis: () => [] } },
       { provide: AuthService, useValue: { currentUser: usuario, isMestre: () => true, getUserInfo: () => of(null) } },
       { provide: ParticipanteBusinessService, useValue: participantes },
-      { provide: CurrentGameService, useValue: { currentGameId: () => jogoAtivo } },
+      { provide: CurrentGameService, useValue: {
+        currentGameId: () => jogoAtivo,
+        availableGames: () => [...mestreEm, ...(o.jogadorEm ?? [])].map((id) => ({ id })),
+      } },
       {
         provide: ContextService,
         useValue: {
           // sem usuário não há papel, como no serviço de verdade
           ehMestreAtivo: () => !!usuario() && mestreEm.includes(jogoAtivo),
-          contextOptions: () => (usuario() ? mestreEm.map((id) => ({ key: `${id}-MESTRE`, type: 'MESTRE' })) : []),
+          contextOptions: () => (usuario() ? [
+            ...mestreEm.map((id) => ({ key: `${id}-MESTRE`, type: 'MESTRE', jogoId: id })),
+            ...(o.jogadorEm ?? []).map((id) => ({ key: `${id}-JOGADOR`, type: 'JOGADOR', jogoId: id })),
+          ] : []),
+          selecionar,
         },
       },
       { provide: ToastService, useValue: toast },
@@ -106,7 +117,7 @@ function montar(o: Opcoes = {}) {
   const fixture = TestBed.createComponent(FichaDetailComponent);
   fixture.detectChanges();
   const tela = fixture.componentInstance as unknown as Record<string, any>;
-  return { fixture, tela, responder: () => resposta.next({ ficha, resumo }), participantes, usuario, router, api: api as typeof api & { sondarFicha: ReturnType<typeof vi.fn> }, loader, toast, params, carga, atributos, aptidoes, excluir, duplicar };
+  return { fixture, tela, selecionar, responder: () => resposta.next({ ficha, resumo }), participantes, usuario, router, api: api as typeof api & { sondarFicha: ReturnType<typeof vi.fn> }, loader, toast, params, carga, atributos, aptidoes, excluir, duplicar };
 }
 
 describe('FichaDetailComponent', () => {
@@ -123,6 +134,33 @@ describe('FichaDetailComponent', () => {
 
     expect(t.router.navigate).toHaveBeenCalledWith(['/jogador', 'fichas', 1, 'edit'], {
       queryParams: { passo: 1 },
+    });
+  });
+
+  describe('ficha de outro jogo (FE-110)', () => {
+    it.each([
+      ['/jogador/fichas/1', { jogadorEm: [10, 20] }, '20-JOGADOR', { ficha: { jogoId: 20 } }],
+      ['/mestre/fichas/1', { mestreEm: [10, 20] }, '20-MESTRE', { ficha: { jogoId: 20 } }],
+    ])('em %s passa o seletor para o jogo da ficha, sem sair dela', (url, papeis, key, extra) => {
+      const t = montar({ url, ...papeis, ...extra });
+
+      expect(t.selecionar).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ key }));
+      expect(t.router.navigate).not.toHaveBeenCalledWith(expect.arrayContaining(['fichas']), expect.anything());
+      expect(t.tela['jogoDaTela']()).toBe(20);
+    });
+
+    it('com outro papel no jogo da ficha, usa o papel de lá e fica no mesmo endereço', () => {
+      const t = montar({ url: '/jogador/fichas/1', mestreEm: [20], jogadorEm: [10], ficha: { jogoId: 20 } });
+
+      expect(t.selecionar).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ key: '20-MESTRE' }));
+      expect(t.router.navigate).not.toHaveBeenCalledWith(expect.arrayContaining(['fichas']), expect.anything());
+    });
+
+    it('sem acesso ao jogo não troca nada', () => {
+      const t = montar({ erro: 403, jogadorEm: [10] });
+
+      expect(t.selecionar).not.toHaveBeenCalled();
+      expect(t.tela['erro']()).toBe('sem-acesso');
     });
   });
 

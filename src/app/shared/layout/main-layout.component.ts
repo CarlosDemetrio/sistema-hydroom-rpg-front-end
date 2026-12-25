@@ -7,6 +7,7 @@ import {
 import { ButtonProps } from 'primeng/types/button';
 import { EMPTY, filter, fromEvent } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { guardarUltimaTela } from '@core/services/ultima-tela';
 import { HeaderComponent } from '@shared/layout/header.component';
 import { SidebarComponent } from '@shared/layout/sidebar.component';
 import { GAVETA } from '@shared/gaveta/gaveta';
@@ -16,6 +17,8 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 /** Uma tela que está mostrando algo que só existe nela pede para não ser recriada */
 interface TelaAberta {
   seguraTela?(): boolean;
+  /** Jogo do que a tela mostra, quando ele vem dos dados e não do seletor */
+  jogoDaTela?(): number | null;
 }
 
 /**
@@ -95,12 +98,22 @@ export class MainLayoutComponent {
       takeUntilDestroyed(),
     ).subscribe(() => {
       this.menuAberto.set(false);
+      const jogoId = this.currentGameService.currentGameId();
+      if (jogoId !== null) guardarUltimaTela(jogoId, this.router.url);
       // Recriar apagaria o que ela ainda mostra: ao banir, o jogo do topo muda e o
       // fechamento do editor gera um evento destes
       if (this.tela?.seguraTela?.()) return;
       // As telas buscam os dados ao nascer. O roteador reaproveita a que já está aberta
       // quando só o jogo ou o :id muda: sem recriar, ela seguiria com o anterior.
-      if (this.telaCriadaPara !== this.contextoDaTela()) this.versaoDaTela.update(v => v + 1);
+      const contexto = this.contextoDaTela();
+      if (this.telaCriadaPara === contexto) return;
+      // O seletor acompanhou a ficha aberta: ela já é do jogo novo
+      if (jogoId !== null && this.tela?.jogoDaTela?.() === jogoId
+        && this.telaCriadaPara.split('/')[1] === contexto.split('/')[1]) {
+        this.telaCriadaPara = contexto;
+        return;
+      }
+      this.versaoDaTela.update(v => v + 1);
     });
   }
 

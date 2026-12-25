@@ -160,6 +160,27 @@ describe('currentGameGuard', () => {
     });
   });
 
+  describe('(FE-110) ficha de um jogo (`jogoDaFicha`)', () => {
+    const rota = { data: { roles: ['MESTRE'], jogoDaFicha: true }, params: { id: '8' } };
+    const dosDois: UserInfo = { nome: 'Ana', email: 'a@t.com', role: 'JOGADOR', jogos: [
+      { jogoId: 1, jogoNome: 'Jogo 1', roles: ['JOGADOR'], statusParticipacao: 'APROVADO' },
+      { jogoId: 2, jogoNome: 'Jogo 2', roles: ['MESTRE'], statusParticipacao: 'APROVADO' },
+    ] };
+
+    it('abre mesmo com o papel do jogo atual sendo outro: quem decide é o jogo da ficha', async () => {
+      expect(await executar(dosDois, [jogo(1), jogo(2)], 1, undefined, dosDois, rota)).toBe(true);
+    });
+
+    it('abre sem jogo atual: a ficha escolhe o dela', async () => {
+      expect(await executar(dosDois, [jogo(1), jogo(2)], undefined, undefined, dosDois, rota)).toBe(true);
+    });
+
+    it('quem não tem o papel em jogo nenhum segue barrado', async () => {
+      const u = usuario('JOGADOR', [1, 'APROVADO']);
+      expect(await executar(u, [jogo(1)], 1, undefined, u, rota)).toBe('/unauthorized');
+    });
+  });
+
   it('tela com `semJogo` abre sem jogo atual', async () => {
     const rota = { data: {}, firstChild: { data: { semJogo: true } } };
     const u = usuario('MESTRE');

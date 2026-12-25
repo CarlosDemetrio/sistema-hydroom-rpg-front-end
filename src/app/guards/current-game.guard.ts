@@ -34,7 +34,9 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
   const vindoDaHome = router.currentNavigation?.()?.extras.info === 'mesmos-jogos';
   /** Jogo do endereço, nas telas com `data.jogoDoEndereco`; `null` nas outras. */
   const jogoDoEndereco = data['jogoDoEndereco'] ? Number(params['id']) : null;
-  const dispensaJogo = jogoDoEndereco !== null || data['semJogo'];
+  /** A ficha diz o jogo e o papel: a tela acerta o seletor depois de lê-la. */
+  const jogoDaFicha = !!data['jogoDaFicha'];
+  const dispensaJogo = jogoDoEndereco !== null || jogoDaFicha || data['semJogo'];
 
   const listaDeJogos = () =>
     router.createUrlTree([contextService.ehJogadorAtivo() ? '/jogador/jogos' : '/mestre/jogos']);
@@ -48,6 +50,9 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
     }
     if (jogoDoEndereco !== null && authService.currentUser()?.tipoUsuario !== 'ADMIN') {
       return router.createUrlTree(['/unauthorized']);
+    }
+    if (jogoDaFicha && contextService.contextOptions().some(o => (data['roles'] as string[]).includes(o.type))) {
+      return true;
     }
     return runInInjectionContext(injector, () => roleGuard(route, state)) as GuardResult;
   };

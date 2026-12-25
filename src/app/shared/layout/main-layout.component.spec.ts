@@ -10,6 +10,7 @@ import { MainLayoutComponent } from './main-layout.component';
 import { HeaderComponent } from './header.component';
 import { SidebarComponent } from './sidebar.component';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { lerUltimaTela } from '@core/services/ultima-tela';
 
 @Component({ selector: 'app-header', template: '' })
 class CabecalhoStub {
@@ -22,6 +23,8 @@ class MenuStub {}
 class TelaStub {
   static nascidas = 0;
   segura = false;
+  jogo: number | null = null;
+  jogoDaTela(): number | null { return this.jogo; }
   constructor() { TelaStub.nascidas++; }
   seguraTela(): boolean { return this.segura; }
 }
@@ -97,6 +100,35 @@ describe('MainLayoutComponent', () => {
 
       expect(TelaStub.nascidas - antes).toBe(recriadas);
     });
+
+  it('(FE-110) o seletor passou para o jogo que a tela já mostra: ela não é recriada', async () => {
+    localStorage.clear();
+    const harness = await RouterTestingHarness.create('/a');
+    (harness.fixture.debugElement.query(By.directive(TelaStub)).componentInstance as TelaStub).jogo = 99;
+    const antes = TelaStub.nascidas;
+
+    TestBed.inject(CurrentGameService).selectGame(99);
+    await TestBed.inject(Router).navigateByUrl('/a');
+    harness.detectChanges();
+
+    expect(TelaStub.nascidas).toBe(antes);
+  });
+
+  it('(FE-110) guarda a última tela do Mestre fora das configurações, com o jogo dela', async () => {
+    sessionStorage.clear();
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: '', component: MainLayoutComponent, children: [
+      { path: 'mestre/npcs', component: TelaStub }, { path: 'mestre/jogos', component: TelaStub },
+    ] }]);
+    const harness = await RouterTestingHarness.create('/mestre/jogos');
+    TestBed.inject(CurrentGameService).selectGame(5);
+
+    await router.navigateByUrl('/mestre/npcs');
+    harness.detectChanges();
+    await router.navigateByUrl('/mestre/jogos');
+
+    expect(lerUltimaTela()).toEqual({ jogoId: 5, url: '/mestre/npcs' });
+  });
 
   describe('girar o tablet', () => {
     afterEach(() => vi.unstubAllGlobals());

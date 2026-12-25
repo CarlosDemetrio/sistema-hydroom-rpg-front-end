@@ -1094,6 +1094,8 @@ export class FichaDetailComponent implements OnInit {
     this.lerFicha(id).subscribe({
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;
+        // Antes de mostrar: o resto da tela já vale para o jogo e o papel da ficha
+        this.mudarParaOJogo(ficha.jogoId);
         this.ficha.set(ficha);
         this.resumo.set(resumo);
         this.loading.set(false);
@@ -1119,6 +1121,22 @@ export class FichaDetailComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  /** Para o layout: o seletor pode passar para este jogo sem recriar a tela */
+  jogoDaTela(): number | null {
+    return this.ficha()?.jogoId ?? null;
+  }
+
+  /** A ficha é de outro jogo: o seletor passa para ele, com o papel que a pessoa tem lá. */
+  private mudarParaOJogo(jogoId: number): void {
+    if (jogoId === this.currentGameService.currentGameId()) return;
+    const area = this.router.url.startsWith('/mestre/') ? 'MESTRE' : 'JOGADOR';
+    const doJogo = this.contextService.contextOptions().filter((o) => o.jogoId === jogoId);
+    const opcao = doJogo.find((o) => o.type === area) ?? doJogo[0];
+    if (opcao && this.currentGameService.availableGames().some((j) => j.id === jogoId)) {
+      this.contextService.selecionar(opcao);
+    }
   }
 
   protected recarregar(): void {
