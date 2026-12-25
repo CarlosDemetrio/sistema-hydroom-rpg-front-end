@@ -5,6 +5,7 @@
  * - MORTA: personagem morto em jogo (nao pode ser deletada)
  * - ABANDONADA: personagem abandonado pelo jogador (nao pode ser deletada)
  */
+import type { CondicaoAplicavel, FichaCondicao } from './condicao.model';
 import { Carga } from './carga.model';
 
 export type FichaStatus = 'RASCUNHO' | 'ATIVA' | 'MORTA' | 'ABANDONADA';
@@ -345,6 +346,10 @@ export interface FichaEstadoCombate {
   dados?: DadoVantagem[];
   /** Consumíveis da mochila; vazio em rascunho */
   itens?: { id: number; nome: string; quantidade: number }[];
+  /** As duas vêm vazias com a parte desligada */
+  condicoes?: FichaCondicao[];
+  /** O que quem pediu pode aplicar nesta ficha */
+  aplicaveis?: CondicaoAplicavel[];
 }
 
 /** Habilidade como vem no estado de combate */
