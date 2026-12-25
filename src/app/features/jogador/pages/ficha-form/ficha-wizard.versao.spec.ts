@@ -12,6 +12,7 @@ import { vi } from 'vitest';
 
 import { NavigationError } from '@angular/router';
 import { FichaWizardComponent } from './ficha-wizard.component';
+import { SEM_KIT } from './kit-inicial.testing';
 import { RECARREGAR, SERVIDOR_RESPONDE, VersaoNovaService } from '@core/services/versao-nova.service';
 import { sairDaCriacaoGuard } from './sair-da-criacao.guard';
 import { errorInterceptor } from '../../../../interceptors/error.interceptor';
@@ -92,6 +93,7 @@ function responderCarga(http: HttpTestingController) {
     for (const req of http.match(() => true)) {
       const url = req.request.url;
       if (url.endsWith('/fichas/42')) req.flush(ficha);
+      else if (url.endsWith('/kit-inicial')) req.flush(SEM_KIT);
       else if (url.endsWith('/aparencia')) req.flush({ altura: 170, idade: 20, olhos: 'verdes', cabelo: 'preto' });
       else if (url.endsWith('/atributos')) req.flush([atributo]);
       else if (url.endsWith('/resumo')) req.flush({ nivel: 1, pontosAtributoDisponiveis: 7 });

@@ -12,6 +12,7 @@ import { signal } from '@angular/core';
 import { PartesJogoService, type Parte } from '@core/services/regras/partes-jogo.service';
 
 import { FichaWizardComponent } from './ficha-wizard.component';
+import { itemDoKit, kitDeGuerreiro, SEM_KIT } from './kit-inicial.testing';
 import { normalizarAparencia } from '@core/calculo/aparencia';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
@@ -144,6 +145,8 @@ function montar(o: Opcoes = {}) {
     atualizarAtributos: vi.fn(() => of([])),
     atualizarAptidoes: vi.fn(() => of([])),
     completar: vi.fn(() => of(ficha)),
+    getKitInicial: vi.fn(() => of(SEM_KIT)),
+    salvarKitInicial: vi.fn(() => of(SEM_KIT)),
     ...o.api,
   };
   TestBed.configureTestingModule({
@@ -1421,5 +1424,178 @@ describe('Casca da criação de personagem', () => {
       expect(JSON.parse(sessionStorage.getItem('CRIACAO_RASCUNHO:10:false:7')!).aptidoes).toEqual({ 9: 5 });
       expect(toast.info).toHaveBeenCalledExactlyOnceWith('Recuperamos o que você tinha preenchido');
     });
+  });
+});
+
+describe('Passo Equipamentos (kit inicial)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  const comKit = (kit = kitDeGuerreiro(), o: Opcoes = {}) =>
+    montar({
+      id: '7',
+      ...o,
+      api: {
+        getKitInicial: vi.fn(() => of(kit)),
+        salvarKitInicial: vi.fn(() => of(kit)),
+        ...o.api,
+      },
+    });
+  const nomes = (c: FichaWizardComponent) => c.passos().map((p) => p.nome);
+
+  it('sem kit são 5 passos e de Vantagens vai para a Revisão', () => {
+    const { c } = montar({ id: '7' });
+    c.irPara(4);
+
+    expect(nomes(c)).toEqual(['Quem é', 'Atributos', 'Aptidões', 'Vantagens', 'Revisão']);
+    expect(c.principal().rotulo).toBe('Próximo: Revisão');
+    c.avancar();
+    expect(c.chave()).toBe('revisao');
+  });
+
+  it('com kit são 6; o endereço passo=5 abre Equipamentos e o voltar recua um', () => {
+    const { c, historico } = comKit(undefined, { query: { passo: '5' } });
+
+    expect(nomes(c)).toEqual(['Quem é', 'Atributos', 'Aptidões', 'Vantagens', 'Equipamentos', 'Revisão']);
+    expect(c.chave()).toBe('equipamentos');
+    expect(c.posicao()).toBe(5);
+
+    historico.back();
+    expect(c.chave()).toBe('vantagens');
+  });
+
+  it('o kit que aparece ao criar a ficha vira o sexto passo', () => {
+    const { c, api } = montar({ api: { getKitInicial: vi.fn(() => of(kitDeGuerreiro())) } });
+    expect(c.passos()).toHaveLength(5);
+    c.formPasso1.set({ ...preenchido });
+
+    c.avancar();
+
+    expect(api.getKitInicial).toHaveBeenCalledWith(7);
+    expect(c.passos()).toHaveLength(6);
+    expect(c.chave()).toBe('atributos');
+  });
+
+  it('se o kit falha ao carregar, tentar de novo o busca outra vez antes de andar', () => {
+    const getKitInicial = vi
+      .fn()
+      .mockReturnValueOnce(throwError(() => ({ status: 0 })))
+      .mockReturnValue(of(kitDeGuerreiro()));
+    const { c } = montar({ api: { getKitInicial } });
+    c.formPasso1.set({ ...preenchido });
+    c.avancar();
+    expect(c.chave()).toBe('quem');
+
+    c.falha()!.repetir();
+
+    expect(getKitInicial).toHaveBeenCalledTimes(2);
+    expect(c.chave()).toBe('atributos');
+  });
+
+  it('entrar no passo com item fixo não entregue pede a entrega sem mexer no resto', () => {
+    const kit = kitDeGuerreiro({ fixos: [itemDoKit(1, 'Couro Batido', { fichaItemId: null })] });
+    const { c, api } = comKit(kit);
+
+    c.irPara(5);
+
+    expect(api['salvarKitInicial']).toHaveBeenCalledWith(7, {});
+  });
+
+  it('dois toques rápidos viram duas gravações em fila, com o estado inteiro, e a última vence', () => {
+    const respostas: Subject<unknown>[] = [];
+    const salvarKitInicial = vi.fn(() => {
+      const r = new Subject<unknown>();
+      respostas.push(r);
+      return r;
+    });
+    const { c } = comKit(undefined, { api: { salvarKitInicial } });
+    c.irPara(5);
+
+    c.escolherNoKit({ origem: 'CLASSE', grupo: 1, equipamentoId: 2 });
+    c.escolherNoKit({ origem: 'CLASSE', grupo: 1, equipamentoId: 3 });
+
+    expect(salvarKitInicial).toHaveBeenCalledTimes(1);
+    expect(c.kitNaTela()!.grupos[0].escolhidoId).toBe(3);
+    expect(c.secundaria()!.desabilitada).toBeTruthy();
+    respostas[0].next(kitDeGuerreiro());
+    respostas[0].complete();
+
+    expect(salvarKitInicial).toHaveBeenLastCalledWith(7, {
+      escolhas: [{ origem: 'CLASSE', equipamentoId: 3 }],
+      equipados: [{ origem: 'CLASSE', equipamentoId: 1 }],
+    });
+  });
+
+  it('equipar manda o estado inteiro', () => {
+    const { c, api } = comKit();
+    c.irPara(5);
+
+    c.equiparNoKit({ item: c.kitNaTela()!.fixos[0], equipado: false });
+
+    expect(api['salvarKitInicial']).toHaveBeenLastCalledWith(7, { escolhas: [], equipados: [] });
+  });
+
+  it('gravação recusada volta a tela ao que está salvo e oferece tentar de novo', () => {
+    const salvarKitInicial = vi.fn(() => throwError(() => ({ status: 0 })));
+    const { c } = comKit(undefined, { api: { salvarKitInicial } });
+    c.irPara(5);
+
+    c.escolherNoKit({ origem: 'CLASSE', grupo: 1, equipamentoId: 2 });
+
+    expect(c.kitNaTela()!.grupos[0].escolhidoId).toBeNull();
+    expect(c.falha()!.mensagem).toContain('Sem conexão');
+    c.falha()!.repetir();
+    expect(salvarKitInicial).toHaveBeenCalledTimes(2);
+  });
+
+  it('grupo sem escolha trava o Concluir com o motivo', () => {
+    const { c, api } = comKit();
+    c.irPara(6);
+
+    expect(c.principal().desabilitada).toBe('Falta escolher: grupo 1 de Guerreiro.');
+    c.concluir();
+    expect(api['completar']).not.toHaveBeenCalled();
+  });
+
+  it('em NPC o que falta só avisa', () => {
+    const { c } = comKit(undefined, { mestre: true, ficha: { isNpc: true } });
+    c.irPara(6);
+
+    expect(c.principal().desabilitada).toBeUndefined();
+  });
+
+  it('trocar de classe diz o que saiu', () => {
+    const getKitInicial = vi
+      .fn()
+      .mockReturnValueOnce(of(kitDeGuerreiro()))
+      .mockReturnValue(of({ ...SEM_KIT, temKit: false }));
+    const { c } = montar({ id: '7', api: { getKitInicial } });
+    c.irPara(1);
+    c.formPasso1.update((f) => ({ ...f, classeId: 2 }));
+
+    c.avancar();
+
+    expect(c.avisoDoKit()).toBe('Saiu o que era de Guerreiro: Couro Batido.');
+    c.avancar();
+    expect(c.avisoDoKit()).toBe('');
+  });
+
+  it('ficha que já não é rascunho não tem o passo', () => {
+    const { c } = comKit(undefined, { ficha: { status: 'ATIVA' } });
+
+    expect(c.passos()).toHaveLength(5);
+  });
+
+  it.each([400, 422])('recusa %i ao concluir com pendência do kit leva a Equipamentos', (status) => {
+    const completar = vi.fn(() =>
+      throwError(() => ({ status, error: { errors: { 'kit.CLASSE.1': 'Escolha um item' } } })),
+    );
+    const kit = kitDeGuerreiro();
+    kit.grupos[0].escolhidoId = 2;
+    const { c } = comKit(kit, { api: { completar } });
+    c.irPara(6);
+
+    c.concluir();
+
+    expect(c.falha()!.corrigir).toEqual(['equipamentos']);
   });
 });

@@ -80,6 +80,7 @@ const CHAVES_DO_AJUDA_MD = [
   'criacao.aparencia',
   'criacao.aptidoes',
   'criacao.atributos',
+  'criacao.equipamentos',
   'criacao.npc',
   'criacao.quemE',
   'criacao.revisao',

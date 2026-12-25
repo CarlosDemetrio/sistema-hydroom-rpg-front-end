@@ -1,0 +1,268 @@
+import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ConfirmationService } from 'primeng/api';
+import { ButtonModule } from 'primeng/button';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { MessageModule } from 'primeng/message';
+import { RadioButtonModule } from 'primeng/radiobutton';
+import { ToggleSwitchModule } from 'primeng/toggleswitch';
+import { GrupoDoKit, ItemDoKit, KitInicial, OrigemKit } from '@core/models/kit-inicial.model';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
+
+export interface EscolhaNoKit {
+  origem: OrigemKit;
+  grupo: number;
+  equipamentoId: number;
+}
+
+const PESO = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+/** Acima disso o texto é cortado em duas linhas */
+const TEXTO_CURTO = 90;
+
+/** Passo "Equipamentos" da criação (dumb): o que a classe e a raça dão e o que se escolhe */
+@Component({
+  selector: 'app-step-equipamentos',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    NgTemplateOutlet,
+    FormsModule,
+    ButtonModule,
+    ConfirmDialogModule,
+    MessageModule,
+    RadioButtonModule,
+    ToggleSwitchModule,
+    AjudaComponent,
+  ],
+  providers: [ConfirmationService],
+  styles: `
+    .cortado {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .raridade {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+    }
+
+    .linha {
+      min-height: 44px;
+    }
+
+    /* Alinha com o nome: a largura do botão de opção mais o vão */
+    .recuo {
+      padding-left: calc(var(--p-radiobutton-width, 20px) + 1rem);
+    }
+  `,
+  template: `
+    <div class="flex align-items-center gap-1">
+      <h2 class="text-2xl font-semibold my-2">Equipamentos</h2>
+      <app-ajuda chave="criacao.equipamentos" />
+    </div>
+
+    @if (kit().pulado) {
+      <p>Este NPC começa sem equipamento.</p>
+      <p-button
+        label="Voltar a escolher"
+        severity="secondary"
+        [outlined]="true"
+        [style]="{ minHeight: '44px' }"
+        (onClick)="pular.emit(false)"
+      />
+    } @else {
+      @if (vitais().length) {
+        <p class="mt-0 mb-3 text-color-secondary" role="status">
+          @for (vital of vitais(); track vital.nome; let ultimo = $last) {
+            {{ vital.nome }} <strong class="text-color">{{ vital.depois }}</strong>{{ ultimo ? '' : ' · ' }}
+          }
+        </p>
+      }
+
+      @for (origem of origens(); track origem.origem) {
+        <section class="mb-4">
+          <h3 class="text-xl font-semibold mt-0 mb-2">
+            Vem com a {{ origem.origem === 'RACA' ? 'raça' : 'classe' }} {{ origem.nome }}
+          </h3>
+          <ul class="list-none p-0 m-0">
+            @for (item of origem.itens; track item.equipamentoId) {
+              <li class="py-2 border-bottom-1 surface-border">
+                <div class="linha flex flex-column justify-content-center">
+                  <ng-container [ngTemplateOutlet]="resumo" [ngTemplateOutletContext]="{ $implicit: item }" />
+                </div>
+                <ng-container [ngTemplateOutlet]="detalhes" [ngTemplateOutletContext]="{ $implicit: item }" />
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      @for (grupo of kit().grupos; track grupo.origem + grupo.grupo) {
+        <section class="mb-4" role="radiogroup" [attr.aria-label]="'Escolha 1 de ' + grupo.origemNome">
+          <h3 class="text-xl font-semibold mt-0 mb-1">Escolha 1</h3>
+          <p class="text-sm text-color-secondary mt-0 mb-2">Grupo {{ grupo.grupo }} de {{ grupo.origemNome }}</p>
+          <ul class="list-none p-0 m-0">
+            @for (item of grupo.opcoes; track item.equipamentoId) {
+              <li class="py-2 border-bottom-1 surface-border">
+                <label class="linha flex align-items-center gap-3 cursor-pointer" [for]="id(item)">
+                  <p-radiobutton
+                    [name]="'kit-' + grupo.origem + grupo.grupo"
+                    [inputId]="id(item)"
+                    [value]="item.equipamentoId"
+                    [ngModel]="grupo.escolhidoId"
+                    (onClick)="escolherOpcao(grupo, item)"
+                  />
+                  <span class="flex-1 min-w-0">
+                    <ng-container [ngTemplateOutlet]="resumo" [ngTemplateOutletContext]="{ $implicit: item }" />
+                  </span>
+                </label>
+                <div class="recuo">
+                  <ng-container [ngTemplateOutlet]="detalhes" [ngTemplateOutletContext]="{ $implicit: item }" />
+                </div>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      @if (kit().podePular) {
+        <p-button
+          label="Pular equipamentos"
+          severity="secondary"
+          [outlined]="true"
+          [style]="{ minHeight: '44px' }"
+          (onClick)="confirmarPulo()"
+        />
+      }
+    }
+
+    <ng-template #resumo let-item>
+      <span class="block font-semibold" style="overflow-wrap: anywhere">{{ titulo(item) }}</span>
+      <span class="flex flex-wrap align-items-center column-gap-3 text-sm text-color-secondary">
+        @if (item.raridadeNome) {
+          <span class="flex align-items-center gap-2">
+            <i class="raridade" [style.background]="item.raridadeCor" aria-hidden="true"></i>
+            {{ item.raridadeNome }}
+          </span>
+        }
+        @if (item.peso !== null) {
+          <span>{{ peso(item.peso) }} kg</span>
+        }
+      </span>
+      @for (efeito of item.efeitos; track $index) {
+        <strong class="block">{{ efeito }}</strong>
+      }
+    </ng-template>
+
+    <ng-template #detalhes let-item>
+      @if (texto(item); as t) {
+        <p class="text-sm text-color-secondary m-0" [class.cortado]="longo(t) && !aberto(item)">{{ t }}</p>
+        @if (longo(t)) {
+          <p-button
+            [label]="aberto(item) ? 'Ler menos' : 'Ler tudo'"
+            [ariaLabel]="(aberto(item) ? 'Ler menos sobre ' : 'Ler tudo sobre ') + item.nome"
+            [text]="true"
+            [style]="{ minHeight: '44px' }"
+            (onClick)="alternar(item)"
+          />
+        }
+      }
+      @if (item.fichaItemId !== null) {
+        @if (item.equipavel) {
+          <div class="linha flex align-items-center gap-3">
+            <p-toggleswitch
+              [inputId]="id(item) + '-equipado'"
+              [ngModel]="item.equipado"
+              [disabled]="!item.podeEquipar"
+              (ngModelChange)="equipar.emit({ item, equipado: $event })"
+            />
+            <label class="linha flex align-items-center" [for]="id(item) + '-equipado'">
+              Começa equipado
+            </label>
+          </div>
+          @if (!item.podeEquipar) {
+            @for (motivo of item.motivos; track $index) {
+              <p class="text-sm m-0" style="color: var(--app-perda)">{{ motivo }}</p>
+            }
+          }
+        } @else {
+          <p class="text-sm text-color-secondary m-0">Fica na mochila</p>
+        }
+      }
+    </ng-template>
+
+    <p-confirmdialog key="kit" />
+  `,
+})
+export class StepEquipamentosComponent {
+  readonly kit = input.required<KitInicial>();
+  readonly vitais = input<Vital[]>([]);
+
+  readonly escolher = output<EscolhaNoKit>();
+  readonly equipar = output<{ item: ItemDoKit; equipado: boolean }>();
+  readonly pular = output<boolean>();
+
+  private readonly confirmacao = inject(ConfirmationService);
+  private readonly abertos = signal<ReadonlySet<string>>(new Set());
+
+  /** Os fixos, um bloco por classe ou raça */
+  protected origens() {
+    const fixos = this.kit().fixos;
+    return [...new Set(fixos.map((i) => i.origem))].map((origem) => {
+      const itens = fixos.filter((i) => i.origem === origem);
+      return { origem, nome: itens[0].origemNome, itens };
+    });
+  }
+
+  protected id(item: ItemDoKit): string {
+    return `kit-${item.origem}-${item.equipamentoId}`;
+  }
+
+  protected titulo(item: ItemDoKit): string {
+    return item.quantidade > 1 ? `${item.nome} ×${item.quantidade}` : item.nome;
+  }
+
+  protected peso(peso: number): string {
+    return PESO.format(peso);
+  }
+
+  protected texto(item: ItemDoKit): string {
+    return [item.descricao, item.propriedades].filter(Boolean).join(' · ');
+  }
+
+  protected longo(texto: string): boolean {
+    return texto.length > TEXTO_CURTO;
+  }
+
+  protected aberto(item: ItemDoKit): boolean {
+    return this.abertos().has(this.id(item));
+  }
+
+  protected alternar(item: ItemDoKit): void {
+    const novo = new Set(this.abertos());
+    if (!novo.delete(this.id(item))) novo.add(this.id(item));
+    this.abertos.set(novo);
+  }
+
+  protected escolherOpcao(grupo: GrupoDoKit, item: ItemDoKit): void {
+    if (grupo.escolhidoId === item.equipamentoId) return;
+    this.escolher.emit({ origem: grupo.origem, grupo: grupo.grupo, equipamentoId: item.equipamentoId });
+  }
+
+  protected confirmarPulo(): void {
+    this.confirmacao.confirm({
+      key: 'kit',
+      header: 'Pular equipamentos',
+      message: 'O NPC começa sem nenhum item do kit.',
+      acceptLabel: 'Pular',
+      rejectLabel: 'Agora não',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
+      accept: () => this.pular.emit(true),
+    });
+  }
+}
