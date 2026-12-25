@@ -36,7 +36,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                 label="Ir"
                 [ariaLabel]="'Ir: ' + passo.titulo"
                 [outlined]="true"
-                styleClass="min-h-3rem"
+                [style]="{ 'min-height': '44px' }"
                 (onClick)="ir(passo.rota)"
               />
             }
@@ -52,7 +52,8 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           <p-button
             label="Fechar"
             ariaLabel="Fechar o guia"
-            styleClass="w-full min-h-3rem"
+            styleClass="w-full"
+            [style]="{ 'min-height': '44px' }"
             (onClick)="servico.fechar()"
           />
         </div>

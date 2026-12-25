@@ -44,6 +44,14 @@ describe('GuiaPrimeirosPassosComponent', () => {
     expect(screen.getAllByRole('button', { name: /^Ir: / }).length).toBe(3);
   });
 
+  it('os botões têm 44px de toque', async () => {
+    await montar('jogador');
+
+    for (const nome of ['Fechar o guia', 'Ir: Entre em um jogo']) {
+      expect(screen.getByRole('button', { name: nome }).style.minHeight).toBe('44px');
+    }
+  });
+
   it('"Fechar" fecha', async () => {
     const { guia } = await montar('jogador');
 

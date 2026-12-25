@@ -93,7 +93,7 @@ describe('AjudaComponent', () => {
     expect(fixture.nativeElement.querySelector('p-drawer')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('p-popover')).toBeNull();
     expect(conteudo()!.getAttribute('role')).toBe('dialog');
-    expect(screen.getByRole('button', { name: 'Entendi' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Entendi' }).style.minHeight).toBe('44px');
   });
 
   it.each([false, true])('Esc fecha, devolve o foco e não vaza (celular=%s)', async (celular) => {

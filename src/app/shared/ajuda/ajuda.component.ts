@@ -163,7 +163,7 @@ let fecharAberta: (() => void) | null = null;
           </div>
         </ng-template>
         <ng-template #footer>
-          <p-button label="Entendi" styleClass="w-full min-h-3rem" class="block" (onClick)="fechar()" />
+          <p-button label="Entendi" styleClass="w-full" [style]="{ 'min-height': '44px' }" class="block" (onClick)="fechar()" />
         </ng-template>
       </p-drawer>
     }
