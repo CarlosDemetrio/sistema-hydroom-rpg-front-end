@@ -158,7 +158,7 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
     dados,
     condicoes,
     vida: menos(resumo.vidaTotal),
-    essencia: ligada('ESSENCIA') ? menos(resumo.essenciaTotal) : null,
+    essencia: ligada('ESSENCIA') && resumo.essenciaTotal !== null ? menos(resumo.essenciaTotal) : null,
     membros: ligada('DANO_MEMBRO') ? estado.membros.map((m) => ({ ...m, vida: menos(m.vida) })) : [],
     atributos: atributos.map((x) => ({
       ...x,
