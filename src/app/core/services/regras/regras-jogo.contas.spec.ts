@@ -80,7 +80,7 @@ describe('RegrasJogoService: pedidos no ar e troca de conta', () => {
     regras.carregar(7).subscribe();
     chamada().flush(pacote(1, { papel: 'MESTRE' }));
     auth.currentUser.set({ id: 9, jogos: [{ jogoId: 7, roles: ['JOGADOR'] }] });
-    localStorage.setItem('regras:9:7', JSON.stringify({ esquema: 2, versao: 5, papel: 'JOGADOR', dados: pacote(5) }));
+    localStorage.setItem('regras:9:7', JSON.stringify({ esquema: 3, versao: 5, papel: 'JOGADOR', dados: pacote(5) }));
     regras.carregar(7).subscribe();
     const visto = store.niveis().map((n) => n.id);
     chamada().flush(null, { status: 204, statusText: 'No Content' });

@@ -176,4 +176,18 @@ describe('PartesJogoService', () => {
     expect(partes.ligada('ESSENCIA')).toBe(true);
     expect(localStorage.getItem('regras:1')).toBeNull();
   });
+
+  it('o dado dos testes: d20 sem resposta, o do jogo quando vem, nulo com a parte desligada', () => {
+    const partes = servico();
+    expect(partes.dadoDosTestes(1)).toBe(20);
+    ler(partes, { dadoTeste: 12 });
+    expect(partes.dadoDosTestes(1)).toBe(12);
+    ler(partes, { partes: { DADO_TESTE: false }, dadoTeste: 12 });
+    expect(partes.dadoDosTestes(1)).toBeNull();
+    ler(partes, { dadoTeste: null });
+    expect(partes.dadoDosTestes(1)).toBe(20);
+    ler(partes, { dadoTeste: 8 });
+    // Outra visita: vale o que ficou no aparelho
+    expect(servico().dadoDosTestes(1)).toBe(8);
+  });
 });

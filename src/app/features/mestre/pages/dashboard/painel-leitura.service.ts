@@ -2,7 +2,10 @@ import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http
 import { inject, Injectable } from '@angular/core';
 import { catchError, Observable, throwError } from 'rxjs';
 
-import { Ficha, FichaEstadoCombate, FichaResumo, ProspeccaoUsoResponse } from '@core/models/ficha.model';
+import {
+  Ficha, FichaEstadoCombate, FichaResumo, FichaVantagemResponse, ProspeccaoUsoResponse,
+} from '@core/models/ficha.model';
+import { VantagemConfig } from '@core/models/vantagem-config.model';
 import { Participante } from '@core/models/participante.model';
 import { CondicaoConfig, CondicoesDaFicha } from '@core/models/condicao.model';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
@@ -49,6 +52,15 @@ export class PainelLeituraService {
 
   listCondicoes(jogoId: number): Observable<CondicaoConfig[]> {
     return this.ler(`/configuracoes/condicoes?jogoId=${jogoId}`);
+  }
+
+  listVantagens(fichaId: number): Observable<FichaVantagemResponse[]> {
+    return this.ler(`/fichas/${fichaId}/vantagens`);
+  }
+
+  /** Só para a descrição: a lista da ficha não a traz */
+  listConfigVantagens(jogoId: number): Observable<VantagemConfig[]> {
+    return this.ler(`/configuracoes/vantagens?jogoId=${jogoId}`);
   }
 
   private ler<T>(caminho: string): Observable<T> {

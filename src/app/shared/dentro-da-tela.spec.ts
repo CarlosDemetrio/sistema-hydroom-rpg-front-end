@@ -48,6 +48,34 @@ describe('Menu, lista e balão dentro da tela', () => {
     expect(abrirEm(300)).toBe(300);
   });
 
+  /** Ao abrir, a caixa do PrimeNG ainda tem altura 0: ela cresce com a animação */
+  const abrirNaAltura = (topo: number) => {
+    const tela = TestBed.createComponent(Tela);
+    document.body.append(tela.nativeElement);
+    tela.detectChanges();
+    const menu = tela.debugElement.query((e) => e.componentInstance instanceof Menu).componentInstance as Menu;
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800);
+    const caixa = document.createElement('div');
+    const lista = document.createElement('div');
+    Object.defineProperty(lista, 'offsetHeight', { value: 150 });
+    caixa.append(lista);
+    menu.target = tela.nativeElement.querySelector('button');
+    menu.target.getBoundingClientRect = () => ({ left: 100, top: topo, bottom: topo + 40 }) as DOMRect;
+    menu.onOverlayBeforeEnter({ element: caixa } as never);
+    const posicao = parseFloat(caixa.style.top);
+    tela.destroy();
+    caixa.remove();
+    return posicao;
+  };
+
+  it('o menu que não cabe embaixo abre para cima do botão', () => {
+    expect(abrirNaAltura(700)).toBe(550);
+  });
+
+  it('o menu que cabe embaixo continua embaixo', () => {
+    expect(abrirNaAltura(300)).not.toBe(150);
+  });
+
   it('receber o foco ao abrir não rola a página, senão o botão sai do lugar', () => {
     const tela = TestBed.createComponent(Tela);
     document.body.append(tela.nativeElement);

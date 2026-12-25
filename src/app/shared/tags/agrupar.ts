@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { computed, linkedSignal, Signal, signal, WritableSignal } from '@angular/core';
 import { comparavel } from '@core/calculo/aparencia';
 import { ComTags } from './tags';
 
@@ -14,12 +14,32 @@ export interface Grupo<T> {
 export interface CabecalhoDeGrupo {
   grupoTag: string;
   chave: string;
+  chaveDaLinha: string;
   quantidade: number;
   aberto: boolean;
 }
 
 export const ehGrupo = (linha: unknown): linha is CabecalhoDeGrupo =>
   typeof linha === 'object' && linha !== null && 'grupoTag' in linha;
+
+/**
+ * `rowTrackBy` das tabelas: agrupada, a linha é refeita a cada toque e tem de seguir a mesma na tela,
+ * senão o foco do teclado cai. Desagrupada, vale o próprio registro, como no padrão do PrimeNG.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const trilhaDaLinha = (_: number, linha: any): unknown => linha?.chaveDaLinha ?? linha;
+
+/**
+ * O que a lista agrupada mostra, para o detalhe: sem cabeçalhos, sem o que está em grupo fechado e
+ * cada registro uma vez, onde aparece primeiro.
+ */
+export function registrosNaTela<T extends { id?: number }>(linhas: readonly (T | CabecalhoDeGrupo)[]): T[] {
+  const vistos = new Map<number | undefined, T>();
+  for (const linha of linhas) {
+    if (!ehGrupo(linha) && !vistos.has(linha.id)) vistos.set(linha.id, linha);
+  }
+  return [...vistos.values()];
+}
 
 /**
  * Um grupo por tag, em ordem alfabética sem caixa nem acento, e "Sem tag" por último.
@@ -40,20 +60,37 @@ export function agruparPorTag<T extends ComTags>(registros: readonly T[]): Grupo
   return semTag.length ? [...emOrdem, { chave: '', nome: SEM_TAG, itens: semTag }] : emOrdem;
 }
 
-/** Ligado fica lembrado no aparelho, por lista; grupo fechado, só enquanto a tela está aberta. */
-export class Agrupamento {
-  readonly ligado;
-  private readonly fechados = signal<ReadonlySet<string>>(new Set());
-  private readonly guardado: string;
+/** O armazenamento pode estar bloqueado, e uma preferência não derruba a tela */
+function lerEscolha(chave: string): boolean {
+  try {
+    return localStorage.getItem(chave) === '1';
+  } catch {
+    return false;
+  }
+}
 
-  constructor(lista: string) {
-    this.guardado = `agrupar-por-tag:${lista}`;
-    this.ligado = signal(localStorage.getItem(this.guardado) === '1');
+/**
+ * Ligado fica lembrado no aparelho, por lista, conta e jogo; grupo fechado, só enquanto a tela
+ * está aberta.
+ */
+export class Agrupamento {
+  readonly ligado: WritableSignal<boolean>;
+  private readonly fechados = signal<ReadonlySet<string>>(new Set());
+  private readonly guardado: Signal<string>;
+
+  /** @param dono conta e jogo, lidos na hora: os dois chegam depois da tela */
+  constructor(lista: string, dono: () => string) {
+    this.guardado = computed(() => `agrupar-por-tag:${lista}:${dono()}`);
+    this.ligado = linkedSignal(() => lerEscolha(this.guardado()));
   }
 
   ligar(ligado: boolean): void {
     this.ligado.set(ligado);
-    localStorage.setItem(this.guardado, ligado ? '1' : '0');
+    try {
+      localStorage.setItem(this.guardado(), ligado ? '1' : '0');
+    } catch {
+      // Sem onde guardar, a escolha vale só nesta tela
+    }
   }
 
   alternar(chave: string): void {
@@ -65,12 +102,15 @@ export class Agrupamento {
   }
 
   /** A lista pronta para desenhar: cabeçalho e, se o grupo está aberto, os registros dele. */
-  linhas<T extends ComTags>(registros: readonly T[]): (T | CabecalhoDeGrupo)[] {
+  linhas<T extends ComTags & { id?: number }>(registros: readonly T[]): (T | CabecalhoDeGrupo)[] {
     const fechados = this.fechados();
     return agruparPorTag(registros).flatMap((g) => {
       const aberto = !fechados.has(g.chave);
-      const cabecalho = { grupoTag: g.nome, chave: g.chave, quantidade: g.itens.length, aberto };
-      return aberto ? [cabecalho, ...g.itens] : [cabecalho];
+      const chaveDaLinha = `grupo:${g.chave}`;
+      const cabecalho = { grupoTag: g.nome, chave: g.chave, chaveDaLinha, quantidade: g.itens.length, aberto };
+      if (!aberto) return [cabecalho];
+      // O registro se repete entre os grupos: a chave leva o grupo
+      return [cabecalho, ...g.itens.map((r) => ({ ...r, chaveDaLinha: `${g.chave}/${r.id}` }))];
     });
   }
 }

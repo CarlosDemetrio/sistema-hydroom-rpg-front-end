@@ -104,6 +104,9 @@ describe('rotas — abrir direto pelo endereço (F5 ou link)', () => {
     ['sem sessão nos termos', null, '/termos', '/termos'],
     ['sem sessão na raiz', null, '/', '/login'],
     ['com sessão na raiz', jogador, '/', '/dashboard'],
+    // FE-110: link de ficha no papel errado vai para a área certa, sem laço
+    ['Mestre com o link de ficha do jogador', mestre, '/jogador/fichas/9', '/mestre/fichas/9'],
+    ['Jogador com o link de ficha do mestre', jogador, '/mestre/fichas/9', '/jogador/fichas/9'],
     // J76
     ['endereço antigo de nova ficha', jogador, '/jogador/fichas/nova', '/jogador/fichas/criar'],
   ] as [string, UserInfo | null, string, string][])('%s', async (_caso, usuario, url, esperado) => {

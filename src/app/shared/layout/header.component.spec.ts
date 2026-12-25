@@ -436,4 +436,27 @@ describe('HeaderComponent', () => {
       expect(guiaNaTela()).toBeNull();
     });
   });
+
+  describe('(FE-125) etiqueta do papel no celular', () => {
+    const mesa = (jogoId: number, type: 'MESTRE' | 'JOGADOR'): ContextOption => ({
+      ...ctxMestreOpt, key: `${jogoId}-${type}`, jogoId, type, label: 'Mesa de Domingo',
+      tagLabel: type === 'MESTRE' ? 'Mestre' : 'Jogador',
+    });
+    const admin: ContextOption = { key: 'admin', type: 'ADMIN', label: 'Administrador', tagLabel: 'ADMIN', tagSeverity: 'danger', tagIcon: 'pi pi-shield' };
+
+    it.each([
+      ['um papel', [mesa(1, 'MESTRE')], false],
+      ['dois papéis no mesmo jogo', [mesa(1, 'MESTRE'), mesa(1, 'JOGADOR')], true],
+      ['dois jogos com papéis diferentes', [mesa(1, 'MESTRE'), mesa(2, 'JOGADOR')], false],
+      ['administrador', [admin, mesa(1, 'MESTRE')], false],
+    ])('%s', async (_, opcoes, aparece) => {
+      const { fixture } = await abrir(mestreMock, opcoes, opcoes[0].key);
+      fixture.detectChanges();
+      const etiqueta = seletor().querySelector<HTMLElement>('.papel-escolhido')!;
+      // No computador a etiqueta está sempre; no celular fica só para o leitor de tela
+      expect(etiqueta.classList.contains('p-tag')).toBe(true);
+      expect(etiqueta.textContent).toContain(opcoes[0].tagLabel);
+      expect(etiqueta.classList.contains('so-no-computador')).toBe(!aparece);
+    });
+  });
 });
