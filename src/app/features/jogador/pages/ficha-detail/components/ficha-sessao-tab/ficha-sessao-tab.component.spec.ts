@@ -155,6 +155,23 @@ describe('FichaSessaoTabComponent', () => {
     expect(t.texto()).not.toContain('Atualizando…');
   });
 
+  it('(FE-67) envio que o servidor não aceita: diz "Não salvou." sem "Atualizando…" junto', async () => {
+    const t = await montar();
+    t.clicar('Perder 1 de vida');
+    t.passar();
+    http.expectOne(URL_ACOES).flush({}, { status: 500, statusText: 'Erro' });
+    t.atualizar();
+    visibilidade('hidden');
+    t.passar(100);
+    visibilidade('visible');
+    // Voltar ao app reenvia e lê: o servidor segue recusando os dois
+    for (const pedido of http.match(URL_ACOES)) pedido.flush({}, { status: 500, statusText: 'Erro' });
+    t.passar(0);
+
+    expect(t.texto()).toContain('Não salvou.');
+    expect(t.texto()).not.toContain('Atualizando…');
+  });
+
   it('com o jogo conhecido pede as regras junto com a ficha, uma vez só', async () => {
     await montar({ jogoId: 1 });
     http.expectNone(URL_REGRAS);

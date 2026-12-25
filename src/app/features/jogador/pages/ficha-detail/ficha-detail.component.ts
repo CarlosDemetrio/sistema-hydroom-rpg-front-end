@@ -891,6 +891,7 @@ export class FichaDetailComponent implements OnInit {
     this.resumo.set(null);
     this.atributos.set([]);
     this.aptidoes.set([]);
+    this.aparencia.set(null);
     this.visitadas.set(new Set());
     this.geracao.update((g) => g + 1);
     this.levelUpDialogVisivel.set(false);
