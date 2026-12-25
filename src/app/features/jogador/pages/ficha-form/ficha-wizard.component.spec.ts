@@ -399,7 +399,7 @@ describe('Casca da criação de personagem', () => {
 
     it('ficha nova: cria, manda a descrição em seguida e vai para os atributos', () => {
       const { c, api } = montar();
-      c.formPasso1.set({ ...preenchido, descricao: 'Ruiva' });
+      c.formPasso1.set({ ...preenchido, descricao: 'Ruiva', aparencia: aparenciaCompleta });
 
       c.avancar();
 
@@ -876,7 +876,7 @@ describe('Casca da criação de personagem', () => {
 
     it('depois de criar, o endereço leva o número da ficha', () => {
       const { c, historico, api } = montar();
-      c.formPasso1.set({ ...preenchido });
+      c.formPasso1.set({ ...preenchido, aparencia: aparenciaCompleta });
 
       c.avancar();
       expect(historico.path()).toContain('fichaId=7&passo=2');
@@ -1100,7 +1100,7 @@ describe('Casca da criação de personagem', () => {
 
     it('ficha nova: libera até o mais alto alcançado, inclusive ele', () => {
       const { c } = montar();
-      c.formPasso1.set({ ...preenchido });
+      c.formPasso1.set({ ...preenchido, aparencia: aparenciaCompleta });
       c.avancar();
       c.avancar();
       c.irPara(2);
@@ -1588,7 +1588,7 @@ describe('Passo Equipamentos (kit inicial)', () => {
   it('o kit que aparece ao criar a ficha vira o sexto passo', () => {
     const { c, api } = montar({ api: { getKitInicial: vi.fn(() => of(kitDeGuerreiro())) } });
     expect(c.passos()).toHaveLength(5);
-    c.formPasso1.set({ ...preenchido });
+    c.formPasso1.set({ ...preenchido, aparencia: aparenciaCompleta });
 
     c.avancar();
 
@@ -1603,7 +1603,7 @@ describe('Passo Equipamentos (kit inicial)', () => {
       .mockReturnValueOnce(throwError(() => ({ status: 0 })))
       .mockReturnValue(of(kitDeGuerreiro()));
     const { c } = montar({ api: { getKitInicial } });
-    c.formPasso1.set({ ...preenchido });
+    c.formPasso1.set({ ...preenchido, aparencia: aparenciaCompleta });
     c.avancar();
     expect(c.chave()).toBe('quem');
 

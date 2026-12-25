@@ -1590,6 +1590,11 @@ export class FichaWizardComponent implements OnInit {
       this.concluir();
       return;
     }
+    // Falta algo obrigatório da aparência: grava o que há e leva até o campo, sem avançar
+    if (this.chave() === 'quem' && this.pendenciasAparencia().length) {
+      this.salvarEntao(() => this.irParaAparencia());
+      return;
+    }
     this.irPara(this.vizinho(1));
   }
 
