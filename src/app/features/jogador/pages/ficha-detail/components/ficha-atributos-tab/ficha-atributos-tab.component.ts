@@ -48,11 +48,11 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               <div class="flex align-items-center justify-content-between gap-3">
                 <span class="nome font-semibold">{{ a.atributoNome }} ({{ a.atributoAbreviacao }})</span>
                 @if (origens()) {
-                  <button type="button" class="total tocavel"
+                  <button type="button" class="total tocavel" [style.color]="a.total < 0 ? 'var(--app-perda)' : null"
                     [attr.aria-label]="a.atributoNome + ': total ' + a.total + '. Ver de onde vem'"
                     (click)="aberto.set(a.atributoConfigId)">{{ a.total }}</button>
                 } @else {
-                  <span class="total" [attr.aria-label]="'total ' + a.total">{{ a.total }}</span>
+                  <span class="total" [style.color]="a.total < 0 ? 'var(--app-perda)' : null" [attr.aria-label]="'total ' + a.total">{{ a.total }}</span>
                 }
               </div>
               <div class="flex align-items-center flex-wrap gap-1 secundario">

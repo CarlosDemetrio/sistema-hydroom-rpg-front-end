@@ -5,7 +5,6 @@ import { RouterLink } from '@angular/router';
 import { Observable, catchError, concatMap, finalize, forkJoin, from, map, of, tap, throwError, toArray } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { Dialog, DialogModule } from 'primeng/dialog';
 import { FieldsetModule } from 'primeng/fieldset';
@@ -31,6 +30,7 @@ import {
   VantagemPreRequisito,
   AddPreRequisitoDto,
   TipoPreRequisito,
+  TipoVantagem,
 } from '@core/models/vantagem-config.model';
 import { AtributoConfig } from '@core/models/atributo-config.model';
 import { AptidaoConfig } from '@core/models/aptidao-config.model';
@@ -49,6 +49,8 @@ import { EfeitoFormComponent, rotuloTipoEfeito } from './efeito-form/efeito-form
 import { OpcaoQuemPode, QuemPodeComponent } from './quem-pode.component';
 import { mudancasQuemPode, rotuloQuemPode } from './quem-pode';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { SelectButtonModule } from 'primeng/selectbutton';
+import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 interface TipoPreRequisitoOpcao {
@@ -65,7 +67,6 @@ interface TipoPreRequisitoOpcao {
     ReactiveFormsModule,
     RouterLink,
     ButtonModule,
-    CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
     FieldsetModule,
@@ -73,6 +74,8 @@ interface TipoPreRequisitoOpcao {
     InputTextModule,
     MessageModule,
     SelectModule,
+    SelectButtonModule,
+    ToggleSwitchModule,
     SkeletonModule,
     TagModule,
     TextareaModule,
@@ -83,6 +86,12 @@ interface TipoPreRequisitoOpcao {
     QuemPodeComponent,
   ],
   providers: [ConfirmationService],
+  styles: `
+    :host ::ng-deep .botoes-44 .p-inputnumber-button {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  `,
   template: `
 
       @if (!hasGame()) {
@@ -155,6 +164,8 @@ interface TipoPreRequisitoOpcao {
             <p-tag severity="warn" value="Sem fórmula" />
           } @else if (col.field === 'quemPode' && item.quemPode) {
             <p-tag severity="info" [value]="item.quemPode" />
+          } @else if (col.field === 'nome' && item.tipoVantagem === 'DESVANTAGEM') {
+            {{ item.nome }} <p-tag severity="danger" value="Desvantagem" />
           }
         </ng-template>
       </app-base-config-table>
@@ -220,21 +231,51 @@ interface TipoPreRequisitoOpcao {
                 }
               </div>
 
-              <div class="col-12 flex flex-column p-0 mb-3">
-                <div class="flex align-items-center gap-2">
-                  <p-checkbox
-                    inputId="isInsolitus"
-                    [ngModel]="isInsolitus()"
-                    (ngModelChange)="isInsolitus.set($event)"
-                    [ngModelOptions]="{ standalone: true }"
-                    [binary]="true"
-                    data-testid="checkbox-insolitus"
-                  />
-                  <label for="isInsolitus" class="font-semibold cursor-pointer py-3">É Insólitus</label>
-                  <app-ajuda chave="config.vantagem.insolitus" />
+              <div class="col-12 flex flex-column gap-2 p-0 mb-3">
+                <div class="flex align-items-center gap-1">
+                  <span id="tipo-vantagem" class="font-semibold">Tipo</span>
+                  <app-ajuda [chave]="chaveDoTipo()" />
                 </div>
-                <small class="text-color-secondary">Só o Mestre concede, sem custo de pontos.</small>
+                <p-selectbutton
+                  [options]="tipos"
+                  optionLabel="label"
+                  optionValue="value"
+                  [ngModel]="tipo()"
+                  (ngModelChange)="tipo.set($event)"
+                  [ngModelOptions]="{ standalone: true }"
+                  [allowEmpty]="false"
+                  [fluid]="true"
+                  ariaLabelledBy="tipo-vantagem"
+                />
+                @if (tipo() === 'INSOLITUS') {
+                  <small class="text-color-secondary">Só o Mestre concede, sem custo de pontos.</small>
+                } @else if (tipo() === 'DESVANTAGEM') {
+                  <small class="text-color-secondary">Não custa pontos. O Mestre dá, ou o jogador escolhe.</small>
+                }
               </div>
+
+              @if (tipo() === 'DESVANTAGEM') {
+                <div class="col-12 flex align-items-center justify-content-between gap-3 p-0 mb-3" style="min-height: 44px">
+                  <label for="permiteEscolhaJogador" class="font-semibold">O jogador pode escolher na criação</label>
+                  <p-toggleswitch inputId="permiteEscolhaJogador" formControlName="permiteEscolhaJogador" />
+                </div>
+                <div class="col-12 md:col-6 flex flex-column gap-1 p-0 md:pr-2 mb-3">
+                  <label for="pontosDevolvidos" class="font-semibold">Pontos de vantagem que devolve, por nível</label>
+                  <p-inputnumber
+                    inputId="pontosDevolvidos"
+                    formControlName="pontosDevolvidos"
+                    [showButtons]="true"
+                    buttonLayout="horizontal"
+                    incrementButtonIcon="pi pi-plus"
+                    decrementButtonIcon="pi pi-minus"
+                    inputmode="numeric"
+                    [min]="0"
+                    [max]="100"
+                    styleClass="w-full botoes-44"
+                    inputStyleClass="w-full text-center"
+                  />
+                </div>
+              }
 
               <div class="col-12 md:col-6 flex flex-column gap-1 p-0 md:pr-2 mb-3">
                 <div class="flex align-items-center gap-1">
@@ -255,7 +296,7 @@ interface TipoPreRequisitoOpcao {
                 />
               </div>
 
-              @if (!isInsolitus()) {
+              @if (tipo() === 'VANTAGEM') {
                 <div class="col-12 p-0 mb-2 relative">
                   <app-ajuda class="absolute top-0 right-0 z-1" chave="config.vantagem.formulaCusto" />
                   <app-formula-editor
@@ -573,7 +614,12 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   protected filtroClasse             = signal<number | null>(null);
   protected selectedVantagem         = signal<VantagemConfig | null>(null);
   protected categoriasVantagem       = signal<CategoriaVantagem[]>([]);
-  protected isInsolitus              = signal(false);
+  protected tipo                     = signal<TipoVantagem>('VANTAGEM');
+  protected readonly tipos: { label: string; value: TipoVantagem }[] = [
+    { label: 'Vantagem', value: 'VANTAGEM' },
+    { label: 'Insólitus', value: 'INSOLITUS' },
+    { label: 'Desvantagem', value: 'DESVANTAGEM' },
+  ];
 
   // Efeitos
   protected efeitos                  = signal<VantagemEfeito[]>([]);
@@ -632,11 +678,12 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       )
       .map((v) => {
         const insolitus = v.tipoVantagem === 'INSOLITUS';
+        const semCusto = insolitus || v.tipoVantagem === 'DESVANTAGEM';
         const prs = v.preRequisitos ?? [];
         return {
           ...v,
-          tipoVantagemLabel: insolitus ? 'Insólitus' : '—',
-          semFormula: !insolitus && !v.formulaCusto?.trim(),
+          tipoVantagemLabel: insolitus ? 'Insólitus' : semCusto ? 'Desvantagem' : '—',
+          semFormula: !semCusto && !v.formulaCusto?.trim(),
           resumo: this.resumoDe(v),
           quemPode: rotuloQuemPode(
             prs.filter((p) => p.tipo === 'RACA').map((p) => p.racaNome ?? '(excluído)'),
@@ -655,6 +702,10 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     const categoria = v.categoriaNome ?? (v.categoriaVantagemId ? '(excluído)' : 'Sem categoria');
     if (v.tipoVantagem === 'INSOLITUS') return `${categoria} · Insólitus, só o Mestre concede`;
     const partes = [categoria, `até nível ${v.nivelMaximo}`];
+    if (v.tipoVantagem === 'DESVANTAGEM') {
+      if (v.pontosDevolvidos) partes.push(`devolve ${v.pontosDevolvidos} por nível`);
+      return partes.join(' · ');
+    }
     const custo = this.custoPorNivel(v.formulaCusto, Math.min(v.nivelMaximo, 3));
     if (custo) partes.push(`custo ${custo}${v.nivelMaximo > 3 ? '…' : ''}`);
     return partes.join(' · ');
@@ -671,6 +722,10 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   }
 
   /** "nivel" é sinônimo aceito pelo back; só aparece para quem já o usa. Custo base espera o BE-6. */
+  protected chaveDoTipo = computed(() =>
+    this.tipo() === 'DESVANTAGEM' ? ('config.vantagem.desvantagem' as const) : ('config.vantagem.insolitus' as const),
+  );
+
   protected variaveisCusto = computed(() => {
     const formula = this.formulaCusto();
     return [
@@ -750,21 +805,23 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       descricao:           ['',   [Validators.maxLength(1000)]],
       ordemExibicao:       [null, [Validators.min(1)]],
       tipoVantagem:        ['VANTAGEM'],
+      permiteEscolhaJogador: [false],
+      pontosDevolvidos:    [0],
     });
   }
 
-  private setupInsolitusEffect(): void {
+  private setupTipoEffect(): void {
     runInInjectionContext(this.injector, () => {
       effect(() => {
-        const insolitus = this.isInsolitus();
-        this.form.patchValue({ tipoVantagem: insolitus ? 'INSOLITUS' : 'VANTAGEM' });
+        const tipo = this.tipo();
+        this.form.patchValue({ tipoVantagem: tipo });
         const formulaCusto = this.form.get('formulaCusto');
-        if (insolitus) {
+        if (tipo !== 'VANTAGEM') {
           // a fórmula digitada fica guardada: desmarcar devolve
           formulaCusto?.disable();
         } else {
           formulaCusto?.enable();
-          // o que vale é o que o editor mostra, nunca o "0" gravado para Insólitus
+          // o que vale é o que o editor mostra, nunca o "0" gravado para quem não tem custo
           formulaCusto?.setValue(untracked(() => this.formulaCusto()));
         }
       });
@@ -773,7 +830,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
 
   override ngOnInit(): void {
     super.ngOnInit();
-    this.setupInsolitusEffect();
+    this.setupTipoEffect();
     this.form.get('sigla')!.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((sigla: string | null) => {
@@ -832,7 +889,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
 
   /** O que impede salvar, por escrito (no celular não há dica ao passar o mouse) */
   protected motivoSalvar(): string {
-    if (this.isInsolitus()) return '';
+    if (this.tipo() !== 'VANTAGEM') return '';
     const formula = this.formulaCusto();
     if (!formula.trim()) return 'Escreva a fórmula de custo para salvar.';
     if (formula.length > 100) return 'A fórmula de custo passa de 100 caracteres.';
@@ -855,8 +912,14 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     this.sessao++;
     this.openDialog(item);
     this.selectedVantagem.set(item ?? null);
-    this.isInsolitus.set(item?.tipoVantagem === 'INSOLITUS');
-    this.formulaCusto.set(item && item.tipoVantagem !== 'INSOLITUS' ? (item.formulaCusto ?? '') : '');
+    const tipo = item?.tipoVantagem ?? 'VANTAGEM';
+    this.tipo.set(tipo);
+    this.form.patchValue({
+      tipoVantagem: tipo,
+      permiteEscolhaJogador: item?.permiteEscolhaJogador ?? false,
+      pontosDevolvidos: item?.pontosDevolvidos ?? 0,
+    });
+    this.formulaCusto.set(tipo === 'VANTAGEM' ? (item?.formulaCusto ?? '') : '');
     this.formulaValida.set(true);
     this.nivelMaximo.set(item?.nivelMaximo ?? 1);
     this.marcarQuemPode(item ?? null);
@@ -935,8 +998,10 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       ...bruto,
       // o back valida 2 a 5 letras: sigla vazia tem de ir como ausente
       sigla: bruto.sigla?.trim() || null,
-      // o back exige fórmula até para Insólitus, que não tem custo
-      formulaCusto: this.isInsolitus() ? '0' : bruto.formulaCusto.trim(),
+      // o back exige fórmula até para quem não tem custo
+      formulaCusto: this.tipo() === 'VANTAGEM' ? bruto.formulaCusto.trim() : '0',
+      tipoVantagem: this.tipo(),
+      pontosDevolvidos: bruto.pontosDevolvidos ?? 0,
     };
     const criando = !this.editMode();
     const operation$ = criando

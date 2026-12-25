@@ -36,6 +36,7 @@ import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
+import { efeitosEmTexto, pontosTexto } from '@shared/components/desvantagem/desvantagem';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 type Aba = 'comprar' | 'aindaNao' | 'minhas';
@@ -289,8 +290,104 @@ const ORIGENS: Record<string, string> = {
             <ng-container *ngTemplateOutlet="linhas; context: { $implicit: deOutroPerfil() }" />
           }
         }
+
+        @if (desvantagens().length) {
+          <p-accordion [multiple]="true" [value]="desvantagensAbertas()" (valueChange)="aoAbrirDesvantagens($event)">
+            <p-accordion-panel value="desvantagens">
+              <p-accordion-header>
+                <span class="flex-1">Desvantagens</span>&ngsp;
+                <span class="mr-2">{{ desvantagens().length }}</span>
+              </p-accordion-header>
+              <p-accordion-content>
+                <div class="flex align-items-center gap-1 text-sm text-color-secondary">
+                  <span>Assumir uma devolve pontos.</span>
+                  <app-ajuda chave="criacao.desvantagens" />
+                </div>
+                <div class="grid">
+                  @for (item of desvantagens(); track item.id) {
+                    <div class="col-12 md:col-6 border-bottom-1 surface-border py-3">
+                      <ng-container *ngTemplateOutlet="desvantagem; context: { $implicit: item }" />
+                    </div>
+                  }
+                </div>
+              </p-accordion-content>
+            </p-accordion-panel>
+          </p-accordion>
+        }
       }
     </div>
+
+    <ng-template #desvantagem let-item>
+      <article class="h-full flex flex-column gap-2 quebra">
+        <span class="text-xl font-semibold">{{ item.nome }}</span>
+        @if (item.minha; as minha) {
+          <span class="text-sm text-color-secondary">
+            Nível {{ minha.nivelAtual }} de {{ minha.nivelMaximo }}
+            @if (minha.pontosDevolvidos) {
+              · Devolveu {{ emPontos(minha.pontosDevolvidos) }}
+            }
+          </span>
+        } @else if (item.config.pontosDevolvidos) {
+          <span class="text-sm text-color-secondary">
+            Devolve {{ emPontos(item.config.pontosDevolvidos) }}{{ item.config.nivelMaximo > 1 ? ' por nível' : '' }}
+          </span>
+        }
+        @for (efeito of efeitos(item); track $index) {
+          <span class="font-semibold" [style.color]="efeito.penalidade ? 'var(--app-perda)' : null">{{ efeito.texto }}</span>
+        }
+        @if (textos().get(item.id); as t) {
+          @if (t.descricao) {
+            <p class="m-0">{{ t.descricao }}</p>
+          }
+          @if (t.efeito) {
+            <p class="m-0 text-sm">{{ t.efeito }}</p>
+          }
+        }
+
+        @if (item.situacao?.irregular) {
+          <p-message severity="warn">
+            Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la.
+          </p-message>
+        }
+
+        @if (item.minha?.origem === 'MESTRE') {
+          <span class="font-semibold">Dada pelo Mestre</span>
+        } @else if (item.minha?.origem === 'SISTEMA') {
+          <span class="font-semibold">Da classe ou raça</span>
+        } @else if (motivos(item); as lista) {
+          <p-message severity="secondary" icon="pi pi-lock">
+            <ul class="list-none m-0 p-0 text-sm">
+              @for (motivo of lista; track motivo) {
+                <li>{{ motivo }}</li>
+              }
+            </ul>
+          </p-message>
+        }
+
+        <div class="flex flex-wrap gap-2 mt-auto pt-1">
+          @if (podeAgir(item)) {
+            <p-button
+              [label]="item.minha ? 'Subir de nível' : 'Assumir'"
+              [ariaLabel]="item.minha ? 'Subir ' + item.nome + ' de nível' : 'Assumir ' + item.nome"
+              [outlined]="true"
+              [loading]="emAndamento() === item.id"
+              [disabled]="emAndamento() !== null"
+              (onClick)="pedirConfirmacao(item)"
+            />
+          }
+          @if (podeRetirar(item)) {
+            <p-button
+              label="Retirar"
+              severity="secondary"
+              [text]="true"
+              [ariaLabel]="'Retirar ' + item.nome"
+              [disabled]="emAndamento() !== null"
+              (onClick)="pedirRetirada(item)"
+            />
+          }
+        </div>
+      </article>
+    </ng-template>
 
     <ng-template #linhas let-lista>
       <div class="grid">
@@ -512,6 +609,8 @@ export class StepVantagensComponent implements OnInit {
   /** Custo da compra em andamento, descontado já no toque */
   private readonly pendente = signal(0);
   private readonly npc = signal(false);
+  private readonly rascunho = signal(false);
+  private readonly desvantagensNoToque = signal<string[]>([]);
   /** A recarga depois da compra falhou: os custos na tela podem ser os antigos */
   protected readonly desatualizado = signal(false);
 
@@ -546,13 +645,31 @@ export class StepVantagensComponent implements OnInit {
       .filter((i) => i.situacao !== null || i.minha !== null || this.soDoMestre(i));
   });
 
+  /** As vantagens e Insólitus: as desvantagens têm o grupo delas */
+  private readonly semDesvantagens = computed(() => this.itens().filter((i) => !this.ehDesvantagem(i)));
+
+  /** O jogador só vê as que pode escolher e as que já tem */
+  protected readonly desvantagens = computed(() =>
+    this.filtrados(
+      this.itens().filter(
+        (i) =>
+          this.ehDesvantagem(i) &&
+          (!!i.minha || (!i.situacao?.foraDoPerfil && (this.isMestre() || !!i.config.permiteEscolhaJogador))),
+      ),
+    ),
+  );
+
+  protected readonly desvantagensAbertas = computed(() =>
+    this.filtrando() ? ['desvantagens'] : this.desvantagensNoToque(),
+  );
+
   private readonly porAba = computed<Record<Aba, Item[]>>(() => {
-    const novas = this.itens().filter((i) => !i.minha && !i.situacao?.foraDoPerfil);
+    const novas = this.semDesvantagens().filter((i) => !i.minha && !i.situacao?.foraDoPerfil);
     const compravel = (i: Item) => !this.soDoMestre(i) && i.situacao?.podeComprar === true;
     return {
       comprar: novas.filter(compravel),
       aindaNao: novas.filter((i) => !compravel(i)),
-      minhas: this.itens().filter((i) => i.minha),
+      minhas: this.semDesvantagens().filter((i) => i.minha),
     };
   });
 
@@ -570,7 +687,7 @@ export class StepVantagensComponent implements OnInit {
   protected readonly filtrando = computed(() => this.busca().trim() !== '' || this.categoria() !== TODAS);
 
   protected readonly deOutroPerfil = computed(() =>
-    this.filtrados(this.itens().filter((i) => !i.minha && i.situacao?.foraDoPerfil)),
+    this.filtrados(this.semDesvantagens().filter((i) => !i.minha && i.situacao?.foraDoPerfil)),
   );
 
   private readonly daAba = computed(() => this.filtrados(this.porAba()[this.aba()]));
@@ -671,6 +788,7 @@ export class StepVantagensComponent implements OnInit {
             ...atributos.map((a) => ({ sigla: a.abreviacao, nome: a.nome })),
           ]);
           this.npc.set(ficha.isNpc);
+          this.rascunho.set(ficha.status === 'RASCUNHO');
           if (resumo) this.saldoConfirmado.set(resumo.pontosVantagemDisponiveis);
           this.configs.set(configs);
           this.compradas.set(compradas);
@@ -722,6 +840,55 @@ export class StepVantagensComponent implements OnInit {
     });
   }
 
+  protected readonly emPontos = pontosTexto;
+
+  private ehDesvantagem(item: Item): boolean {
+    return item.config.tipoVantagem === 'DESVANTAGEM';
+  }
+
+  protected efeitos(item: Item) {
+    return efeitosEmTexto(item.config.efeitos);
+  }
+
+  /** O jogador só desfaz o que ele mesmo escolheu, e enquanto é rascunho */
+  protected podeRetirar(item: Item): boolean {
+    return item.minha?.origem === 'JOGADOR' && this.rascunho() && !this.desatualizado();
+  }
+
+  protected aoAbrirDesvantagens(valor: unknown): void {
+    this.desvantagensNoToque.set(([] as unknown[]).concat(valor ?? []).map(String));
+  }
+
+  protected pedirRetirada(item: Item): void {
+    const devolvidos = item.minha?.pontosDevolvidos ?? 0;
+    this.confirmationService.confirm({
+      key: 'vantagens',
+      header: 'Retirar desvantagem',
+      message: `Retirar ${item.nome}?${devolvidos ? ` Você perde ${pontosTexto(devolvidos)} que ela devolveu.` : ''}`,
+      acceptLabel: 'Retirar',
+      rejectLabel: 'Agora não',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
+      accept: () => this.retirar(item),
+    });
+  }
+
+  private retirar(item: Item): void {
+    if (this.emAndamento() !== null || !item.minha) return;
+    this.emAndamento.set(item.id);
+    this.comprando.emit(true);
+    this.fichasApi
+      .revogarVantagem(this.fichaId(), item.minha.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.toastService.success(`${item.nome} foi retirada.`);
+          this.recarregar(null);
+        },
+        // A recusa vem com a mensagem do servidor, pelo interceptor
+        error: () => this.recarregar(null),
+      });
+  }
+
   protected soDoMestre(item: Item): boolean {
     return item.config.tipoVantagem === 'INSOLITUS' && !item.minha;
   }
@@ -770,6 +937,8 @@ export class StepVantagensComponent implements OnInit {
 
   protected podeAgir(item: Item): boolean {
     if (this.desatualizado() || item.config.tipoVantagem === 'INSOLITUS') return false;
+    // A desvantagem que veio do Mestre, da raça ou da classe não é da pessoa mexer aqui
+    if (this.ehDesvantagem(item) && item.minha && item.minha.origem !== 'JOGADOR') return false;
     return item.situacao?.podeComprar === true;
   }
 
@@ -815,13 +984,19 @@ export class StepVantagensComponent implements OnInit {
       ? `Subir ${item.nome} para o nível ${item.minha.nivelAtual + 1} ${preco}?`
       : `Comprar ${item.nome} ${preco}?`;
     const sobra = depois < 0 ? 'NPC não tem limite de pontos.' : `${depois === 1 ? 'Resta' : 'Restam'} ${depois} depois.`;
+    const desvantagem = this.ehDesvantagem(item);
+    const devolve = item.config.pontosDevolvidos ?? 0;
 
     this.fecharDetalhes();
     this.confirmationService.confirm({
       key: 'vantagens',
-      header: item.minha ? 'Subir de nível' : 'Comprar vantagem',
-      message: `${acao} ${sobra} Só o Mestre pode desfazer.`,
-      acceptLabel: item.minha ? 'Subir' : 'Comprar',
+      header: item.minha ? 'Subir de nível' : desvantagem ? 'Assumir desvantagem' : 'Comprar vantagem',
+      message: desvantagem
+        ? `${item.minha ? `Subir ${item.nome} para o nível ${item.minha.nivelAtual + 1}?` : `Assumir ${item.nome}?`}${
+            devolve ? ` Devolve ${pontosTexto(devolve)}${item.minha ? ' a mais' : ''}.` : ''
+          }`
+        : `${acao} ${sobra} Só o Mestre pode desfazer.`,
+      acceptLabel: item.minha ? 'Subir' : desvantagem ? 'Assumir' : 'Comprar',
       rejectLabel: 'Agora não',
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.comprar(item),
@@ -841,6 +1016,12 @@ export class StepVantagensComponent implements OnInit {
 
     pedido.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
+        if (this.ehDesvantagem(item)) {
+          this.toastService.success(item.minha ? `${item.nome} subiu de nível.` : `${item.nome} assumida.`);
+          // O saldo é o que o servidor disser: a tela não soma a devolução
+          this.recarregar(null);
+          return;
+        }
         this.toastService.success(
           item.minha ? `${item.nome} subiu de nível.` : `${item.nome} agora é sua.`,
           'Feito',

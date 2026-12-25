@@ -189,7 +189,10 @@ const sobra = (n: number, tipo: string) =>
           </ng-template>
           <div class="flex flex-wrap gap-2">
             @for (vantagem of vantagensCompradas(); track vantagem.id) {
-              <p-tag severity="secondary" [value]="vantagem.nomeVantagem + ' nv ' + vantagem.nivelAtual" />
+              <p-tag
+                [severity]="vantagem.tipoVantagem === 'DESVANTAGEM' ? 'danger' : 'secondary'"
+                [value]="(vantagem.tipoVantagem === 'DESVANTAGEM' ? 'Desvantagem: ' : '') + vantagem.nomeVantagem + ' nv ' + vantagem.nivelAtual"
+              />
             } @empty {
               <span class="text-color-secondary">Nenhuma vantagem.</span>
             }

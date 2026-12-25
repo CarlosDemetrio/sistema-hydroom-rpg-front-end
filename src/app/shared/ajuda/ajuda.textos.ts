@@ -274,6 +274,11 @@ export const AJUDA = {
     texto: 'Limita a vantagem a raças, classes ou às duas juntas. Sem marcar, todos podem.',
     exemplo: '1 raça e 1 classe marcadas: precisa ser as 2.',
   },
+  'config.vantagem.desvantagem': {
+    titulo: 'Desvantagem',
+    texto: 'É uma fraqueza: não custa pontos, pode devolver alguns e os efeitos costumam ser negativos.',
+    exemplo: '"Manco", -1 em Agilidade, devolve 2 pontos.',
+  },
   'config.vantagem.insolitus': {
     titulo: 'Insólitus',
     texto: 'É um traço especial que só o Mestre concede, sem custo de pontos. O Mestre também pode tirar.',
@@ -427,6 +432,11 @@ export const AJUDA = {
     titulo: 'Aptidões',
     texto: 'São as perícias para testes específicos. Têm pontos próprios, separados dos atributos.',
     exemplo: '3 pontos: 2 em Furtividade e 1 em Atletismo.',
+  },
+  'criacao.desvantagens': {
+    titulo: 'Desvantagens',
+    texto: 'São fraquezas do personagem. Assumir uma devolve pontos de vantagem; enquanto a ficha é rascunho, dá para retirar.',
+    exemplo: 'com "Manco" você perde 1 em Agilidade e ganha 2 pontos.',
   },
   'criacao.vantagens': {
     titulo: 'Vantagens',

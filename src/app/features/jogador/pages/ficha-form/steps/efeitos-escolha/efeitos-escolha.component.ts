@@ -46,7 +46,7 @@ const plural = (n: number) => (n === 1 ? 'ponto' : 'pontos');
         @if (efeitos().length) {
           <span class="text-color-secondary mr-1">{{ n }} dá:</span>
           @for (efeito of efeitos(); track $index) {
-            <p-tag [severity]="efeito.penalidade ? 'warn' : 'secondary'" [value]="efeito.texto" />
+            <p-tag [severity]="efeito.penalidade ? 'danger' : 'secondary'" [value]="(efeito.penalidade ? 'Penalidade: ' : '') + efeito.texto" />
           }
         } @else if (extras() && !extras()!.falhou) {
           <span class="text-color-secondary">{{ n }} não altera valores.</span>
