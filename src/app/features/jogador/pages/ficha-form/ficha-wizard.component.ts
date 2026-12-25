@@ -178,6 +178,13 @@ const ESCOLHAS_DO_CATALOGO: (keyof FormPasso1)[] = [
   'presencaId',
 ];
 
+/** Um saldo estourado e o passo (número) em que se retira */
+interface Excesso {
+  nome: string;
+  passo: number;
+  texto: string;
+}
+
 const SEM_NOME = 'Sem um nome, este personagem não é guardado.';
 const NAO_CRIADO = 'Este personagem ainda não foi guardado.';
 const NAO_SALVOU = 'O que você fez por último não foi salvo.';
@@ -416,9 +423,23 @@ const TOQUE_DUPLO_MS = 400;
                 {{ avisoDoKit() }}
               </p-message>
             }
-            @if (chave() === 'quem' && textoDaSaida(); as sai) {
+            @if (chave() === 'quem' && (textoDaSaida() || pontosDaTroca())) {
               <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="w-full mb-3" role="status">
-                {{ sai }}
+                <div class="flex flex-column align-items-start gap-2">
+                  @if (textoDaSaida(); as sai) {
+                    <span>{{ sai }}</span>
+                  }
+                  @if (pontosDaTroca(); as troca) {
+                    @for (linha of troca.linhas; track linha) {
+                      <span>{{ linha }}</span>
+                    }
+                    @for (r of troca.retirar; track r.nome) {
+                      <span>{{ r.texto }}</span>
+                      <p-button [label]="'Ir para ' + r.nome" severity="secondary" [outlined]="true"
+                        [style]="{ minHeight: '44px' }" (onClick)="irPara(r.passo)" />
+                    }
+                  }
+                </div>
               </p-message>
             }
 
@@ -566,6 +587,7 @@ const TOQUE_DUPLO_MS = 400;
                   [kit]="kitNaTela()"
                   [aparencia]="formPasso1().aparencia ?? null"
                   [pendencias]="textoPendencias()"
+                  [excessos]="excessos()"
                   (preencher)="irParaAparencia()"
                   (editarPasso)="irPara($event)"
                   (confirmar)="concluir()"
@@ -791,6 +813,8 @@ export class FichaWizardComponent implements OnInit {
   readonly totalConhecido = computed(
     () => this.status() !== 'RASCUNHO' || this.kit() !== null || this.previsto() !== null);
   private readonly injector = inject(Injector);
+  /** Limites de pontos que a troca de raça ou classe muda, antes de gravar */
+  readonly pontosDaTroca = signal<{ linhas: string[]; retirar: Excesso[] } | null>(null);
   /** O formulário de antes da troca que tiraria algo escolhido */
   readonly trocaComPerda = signal<FormPasso1 | null>(null);
   private readonly chaves = computed(() => (this.temKit() ? COM_KIT_PASSOS : SEM_KIT_PASSOS));
@@ -1137,6 +1161,23 @@ export class FichaWizardComponent implements OnInit {
 
   readonly ocupado = computed(() => this.estadoSalvamento() === 'salvando' || this.criando());
 
+  /** Pontos gastos acima do limite: a Revisão diz antes do toque e não deixa concluir */
+  readonly excessos = computed<Excesso[]>(() => {
+    if (this.semLimite()) return [];
+    const sobras: [string, ChavePasso, number][] = [
+      ['Atributos', 'atributos', this.atributos.restantes()],
+      ['Aptidões', 'aptidoes', this.comAptidoes() ? this.aptidoes.restantes() : 0],
+      ['Vantagens', 'vantagens', this.pontosVantagem()],
+    ];
+    return sobras
+      .filter(([, , sobra]) => sobra < 0)
+      .map(([nome, passo, sobra]) => ({
+        nome,
+        passo: this.chaves().indexOf(passo) + 1,
+        texto: `${nome}: ${-sobra} ${sobra === -1 ? 'ponto' : 'pontos'} a mais. Retire ${-sobra}.`,
+      }));
+  });
+
   /** Por que não dá para seguir. Campo faltando não entra aqui: mostra erro ao tocar. */
   /** Só enquanto se espera o botão fica desligado */
   private readonly espera = computed<string | undefined>(() => {
@@ -1147,6 +1188,7 @@ export class FichaWizardComponent implements OnInit {
     if (passo === 'atributos' && this.atributos.estado() === 'carregando') return 'Carregando os atributos.';
     if (passo === 'aptidoes' && this.aptidoes.estado() === 'carregando') return 'Carregando as aptidões.';
     if (passo === 'revisao' && !this.revisaoPronta()) return 'A revisão ainda não carregou.';
+    if (passo === 'revisao' && this.excessos().length) return this.excessos()[0].texto;
     // O NPC conclui mesmo sem escolher
     if (passo === 'revisao' && !this.ehNpc()) return textoDoQueFalta(this.kitNaTela()) || undefined;
     return undefined;
@@ -1162,21 +1204,11 @@ export class FichaWizardComponent implements OnInit {
         .map((l) => l.nome);
       return faltam.length ? `Falta cadastrar: ${juntar(faltam)}.` : undefined;
     }
-    if (passo === 'revisao' && !this.semLimite()) return this.pontosAMais();
     return undefined;
   });
 
   private readonly tocouSemPoder = signal(false);
   readonly faltando = computed(() => (this.tocouSemPoder() ? this.falta() : undefined));
-
-  private pontosAMais(): string | undefined {
-    const falta = (nome: string, restantes: number) =>
-      restantes < 0 ? `${nome}: ${-restantes} pontos a mais. Retire ${-restantes}.` : undefined;
-    return (
-      falta('Atributos', this.atributos.restantes()) ??
-      (this.comAptidoes() ? falta('Aptidões', this.aptidoes.restantes()) : undefined)
-    );
-  }
 
   private trocouDePassoEm = 0;
 
@@ -2444,6 +2476,7 @@ export class FichaWizardComponent implements OnInit {
       this.toastService.warning(perde.texto, 'Na troca');
     }
     this.preverKit(novo);
+    this.preverPontos(novo);
   }
 
   responderTroca(trocar: boolean): void {
@@ -2453,9 +2486,61 @@ export class FichaWizardComponent implements OnInit {
     if (trocar) return;
     this.formPasso1.set({ ...antes });
     this.preverKit(antes);
+    this.preverPontos(antes);
   }
 
   /** Só para o contador: com falha na consulta vale o que o servidor disser ao gravar */
+  private preverPontos({ racaId, classeId }: FormPasso1): void {
+    this.pontosDaTroca.set(null);
+    const id = this.fichaId();
+    if (id === null || this.semLimite() || racaId === null || classeId === null) return;
+    if (!this.perfilSalvo || this.perfilSalvo === `${racaId}/${classeId}`) return;
+    const [raca, classe] = this.perfilSalvo.split('/').map(Number);
+    const api = this.injector.get(ConfigApiService);
+    const pontos = (r: number, c: number) => forkJoin([api.listRacaPontosConfig(r), api.listClassePontosConfig(c)]);
+    forkJoin({
+      resumo: this.fichasApi.getFichaResumo(id),
+      atributos: this.fichasApi.getAtributos(id),
+      vantagens: this.fichasApi.listVantagens(id),
+      antes: pontos(raca, classe),
+      depois: pontos(racaId, classeId),
+    })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ resumo, atributos, vantagens, antes, depois }) => {
+          const f = this.formPasso1();
+          if (f.racaId !== racaId || f.classeId !== classeId) return;
+          const nivel = resumo.nivel ?? this.nivelFicha();
+          const soma = (listas: typeof antes, campo: 'pontosAtributo' | 'pontosVantagem') =>
+            listas.flat().filter((p) => p.nivel <= nivel).reduce((s, p) => s + (p[campo] ?? 0), 0);
+          const linhas: string[] = [];
+          const retirar: Excesso[] = [];
+          const comparar = (
+            tipo: string, nome: string, passo: ChavePasso, sobra: number, gasto: number,
+            campo: 'pontosAtributo' | 'pontosVantagem',
+          ) => {
+            const muda = soma(depois, campo) - soma(antes, campo);
+            if (!muda) return;
+            linhas.push(`Pontos de ${tipo}: ${sobra + gasto} → ${sobra + gasto + muda}`);
+            const n = -(sobra + muda);
+            if (n > 0) {
+              const texto = `Retire ${n} ${n === 1 ? 'ponto' : 'pontos'} de ${tipo}.`;
+              retirar.push({ texto, nome, passo: this.chaves().indexOf(passo) + 1 });
+            }
+          };
+          comparar('atributo', 'Atributos', 'atributos', resumo.pontosAtributoDisponiveis ?? 0,
+            atributos.reduce((s, a) => s + a.base + (a.nivel ?? 0), 0), 'pontosAtributo');
+          comparar('vantagem', 'Vantagens', 'vantagens', resumo.pontosVantagemDisponiveis ?? 0,
+            vantagens.reduce((s, v) => s + v.custoPago, 0), 'pontosVantagem');
+          if (!linhas.length) return;
+          this.pontosDaTroca.set({ linhas, retirar });
+          this.toastService.warning(linhas.join('. '), 'Na troca');
+        },
+        // Sem a prévia, a recusa ao gravar continua valendo
+        error: () => undefined,
+      });
+  }
+
   private preverKit({ racaId, classeId }: FormPasso1): void {
     this.previsto.set(null);
     if (racaId === null || classeId === null || this.perfilSalvo === `${racaId}/${classeId}`) return;

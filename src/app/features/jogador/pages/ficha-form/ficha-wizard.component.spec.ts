@@ -14,6 +14,7 @@ import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { signal } from '@angular/core';
 import { PartesJogoService, type Parte } from '@core/services/regras/partes-jogo.service';
 
+import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichaWizardComponent } from './ficha-wizard.component';
 import { itemDoKit, kitDeGuerreiro, SEM_KIT } from './kit-inicial.testing';
 import { normalizarAparencia } from '@core/calculo/aparencia';
@@ -810,20 +811,16 @@ describe('Casca da criação de personagem', () => {
       expect(updateFicha).toHaveBeenCalledOnce();
     });
 
-    it('pontos a mais: Concluir segue ligado, diz quanto retirar e não conclui', () => {
+    it('pontos a mais: a Revisão já avisa e Concluir fica desligado até resolver (FE-145)', () => {
       const getFichaResumo = () =>
-        of({ nivel: 1, pontosAtributoDisponiveis: -8, pontosAptidaoDisponiveis: 1, pontosVantagemDisponiveis: 4 });
+        of({ nivel: 1, pontosAtributoDisponiveis: -1, pontosAptidaoDisponiveis: 1, pontosVantagemDisponiveis: 4 });
       const { c, api } = montar({ id: '7', api: { getFichaResumo } });
-      expect(c.principal().desabilitada).toBeUndefined();
 
       c.irPara(5);
-      expect(c.principal().desabilitada).toBeUndefined();
-      // Toque de gente, um tempo depois de o passo abrir
-      vi.setSystemTime(Date.now() + 1000);
-      c.principal().executar();
-      vi.useRealTimers();
 
-      expect(c.faltando()).toBe('Atributos: 8 pontos a mais. Retire 8.');
+      expect(c.excessos()).toEqual([{ texto: 'Atributos: 1 ponto a mais. Retire 1.', nome: 'Atributos', passo: 2 }]);
+      expect(c.principal().desabilitada).toBe('Atributos: 1 ponto a mais. Retire 1.');
+      c.concluir();
       expect(api.completar).not.toHaveBeenCalled();
     });
   });
@@ -1834,5 +1831,41 @@ describe('defeitos do caminho do jogador (FE-111)', () => {
 
     expect(c.totalConhecido()).toBe(true);
     expect(c.passos().length).toBe(6);
+  });
+});
+
+describe('troca de raça ou classe diz os pontos que mudam (FE-145)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  const pontos = (pontosAtributo: number, pontosVantagem = 0) => [{ nivel: 1, pontosAtributo, pontosVantagem }];
+  const configs = {
+    listRacaPontosConfig: (id: number) => of(id === 1 ? pontos(0, 1) : pontos(0)),
+    listClassePontosConfig: (id: number) => of(id === 1 ? pontos(1) : pontos(0)),
+    listEquipamentosIniciais: () => of([]),
+    getDinheiroInicial: () => of([]),
+  };
+  const trocar = (disponiveis: number) => {
+    TestBed.overrideProvider(ConfigApiService, { useValue: configs });
+    const getFichaResumo = () =>
+      of({ nivel: 1, pontosAtributoDisponiveis: disponiveis, pontosAptidaoDisponiveis: 1, pontosVantagemDisponiveis: 7 });
+    const t = montar({ id: '7', query: { passo: '1' }, api: { getFichaResumo } });
+    t.c.aoMudarPasso1({ ...t.c.formPasso1(), racaId: 2, classeId: 2 });
+    return t;
+  };
+
+  it('mostra só o que mudou, de quanto para quanto', () => {
+    const { c } = trocar(1);
+
+    expect(c.pontosDaTroca()?.linhas).toEqual([
+      'Pontos de atributo: 4 → 3',
+      'Pontos de vantagem: 7 → 6',
+    ]);
+    expect(c.pontosDaTroca()?.retirar).toEqual([]);
+  });
+
+  it('gastou mais do que o novo limite: diz quantos retirar e em que passo', () => {
+    const { c } = trocar(0);
+
+    expect(c.pontosDaTroca()?.retirar).toEqual([{ texto: 'Retire 1 ponto de atributo.', nome: 'Atributos', passo: 2 }]);
   });
 });

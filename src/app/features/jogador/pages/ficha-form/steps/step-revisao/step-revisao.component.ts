@@ -87,6 +87,16 @@ const sobra = (n: number, tipo: string) =>
       </p-message>
     }
 
+    @for (e of excessos(); track e.nome) {
+      <p-message severity="warn" styleClass="w-full mt-2">
+        <div class="flex flex-wrap align-items-center gap-2">
+          <span>{{ e.texto }}</span>
+          <p-button [label]="'Ir para ' + e.nome" severity="secondary" [outlined]="true"
+            [style]="{ minHeight: '44px' }" (onClick)="editarPasso.emit(e.passo)" />
+        </div>
+      </p-message>
+    }
+
     @if (faltaNoKit()) {
       <p-message severity="warn" styleClass="w-full mt-2">
         <div class="flex flex-wrap align-items-center gap-2">
@@ -287,6 +297,7 @@ export class StepRevisaoComponent {
   readonly aparencia = input<Aparencia | null>(null);
   /** "Falta em Quem é: …", vazio quando nada impede concluir */
   readonly pendencias = input('');
+  readonly excessos = input<{ nome: string; passo: number; texto: string }[]>([]);
 
   readonly preencher = output<void>();
   readonly editarPasso = output<number>();
