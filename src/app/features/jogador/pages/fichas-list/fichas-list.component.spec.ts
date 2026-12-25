@@ -1,4 +1,5 @@
 import { Subject, filter, map } from 'rxjs';
+import { MuralNovosService } from '@core/services/business/mural-novos.service';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 /** FichasListComponent: renderiza o template de verdade. */
 import { Component, Input, signal } from '@angular/core';
@@ -67,6 +68,7 @@ interface Opcoes {
   falhaInicial?: boolean;
   celular?: boolean;
   tempo?: unknown;
+  novos?: number;
 }
 
 async function montar(opcoes: Opcoes = {}) {
@@ -81,6 +83,7 @@ async function montar(opcoes: Opcoes = {}) {
     fichaService.loadFichas.mockReturnValueOnce(throwError(() => ({ status: 500 })));
   }
   const router = { navigate: vi.fn() };
+  const contarNovos = vi.fn();
   const currentGameId = signal<number | null>(temJogo ? 10 : null);
 
   const resultado = await render(FichasListComponent, {
@@ -94,6 +97,7 @@ async function montar(opcoes: Opcoes = {}) {
       ...(opcoes.tempo ? [{ provide: TempoRealService, useValue: opcoes.tempo }] : []),
       { provide: TelaCelular, useValue: { celular: signal(!!opcoes.celular), deitado: signal(false) } },
       { provide: FichaBusinessService, useValue: fichaService },
+      { provide: MuralNovosService, useValue: { novos: () => opcoes.novos ?? 0, carregar: contarNovos } },
       {
         provide: CurrentGameService,
         useValue: {
@@ -111,13 +115,30 @@ async function montar(opcoes: Opcoes = {}) {
     fireEvent.click(screen.getByRole('button', { name: nome }));
     atualizar();
   };
-  return { ...resultado, fichaService, router, currentGameId, atualizar, tocar };
+  return { ...resultado, fichaService, router, currentGameId, atualizar, tocar, contarNovos };
 }
 
 describe('FichasListComponent', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     document.body.innerHTML = '';
+  });
+
+  it.each([
+    [1, '1 aviso novo no mural'],
+    [2, '2 avisos novos no mural'],
+  ])('com %s aviso(s) novo(s), uma linha leva ao mural', async (novos, texto) => {
+    const tela = await montar({ novos });
+
+    expect(tela.contarNovos).toHaveBeenCalledWith(10);
+    tela.tocar(texto);
+    expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/mural']);
+  });
+
+  it('sem avisos novos, sem linha', async () => {
+    await montar();
+
+    expect(screen.queryByText(/no mural/)).toBeNull();
   });
 
   it('tocar na linha abre a ficha', async () => {

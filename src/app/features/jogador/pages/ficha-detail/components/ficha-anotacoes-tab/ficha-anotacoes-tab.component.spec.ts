@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService } from 'primeng/api';
 import { EditorModule } from 'primeng/editor';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { FichaAnotacoesTabComponent } from './ficha-anotacoes-tab.component';
+import { EditorTextoComponent } from '@shared/components/editor-texto/editor-texto.component';
 import { AnotacaoCardComponent } from '../anotacao-card/anotacao-card.component';
 import { BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -125,9 +126,10 @@ describe('FichaAnotacoesTabComponent', () => {
         { provide: TelaCelular, useValue: { celular, deitado: signal(false) } },
       ],
     });
+    TestBed.overrideComponent(EditorTextoComponent, { remove: { imports: [EditorModule] }, add: { imports: [EditorDuble] } });
     TestBed.overrideComponent(FichaAnotacoesTabComponent, {
-      remove: { imports: [AnotacaoCardComponent, BarraAcoesComponent, EditorModule, EmptyStateComponent] },
-      add: { imports: [CartaoDuble, BarraDuble, EditorDuble, VazioDuble] },
+      remove: { imports: [AnotacaoCardComponent, BarraAcoesComponent, EmptyStateComponent] },
+      add: { imports: [CartaoDuble, BarraDuble, VazioDuble] },
     });
     const fixture = TestBed.createComponent(FichaAnotacoesTabComponent);
     const c = fixture.componentInstance;
@@ -352,6 +354,50 @@ describe('FichaAnotacoesTabComponent', () => {
       // Fechada, o voltar seguinte pergunta de novo
       void c.podeSair();
       expect(confirmar).toHaveBeenCalledTimes(2);
+    });
+
+    function enviando() {
+      const resposta = new Subject<Anotacao>();
+      service['criarAnotacao'].mockReturnValue(resposta);
+      const tela = montar();
+      const agora = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+      tela.c['abrirDialogCriar']();
+      tela.c['dialogTitulo'].set('Pista');
+      tela.c['dialogConteudo'].set('<p>a</p>');
+      tela.c['confirmarDialog']();
+      const pergunta = () => tela.confirmar.mock.calls.at(-1)![0] as Confirmation;
+      return { ...tela, resposta, agora, pergunta };
+    }
+
+    it('sair durante o envio fica na tela, sem oferecer descartar; se falhar, volta a perguntar', async () => {
+      const { c, confirmar, resposta, agora, pergunta } = enviando();
+
+      expect(c.podeSair()).toBe(false);
+      expect(confirmar).not.toHaveBeenCalled();
+      expect(c['dialogTitulo']()).toBe('Pista');
+
+      resposta.error(new Error('500'));
+      const sai = c.podeSair();
+      expect(pergunta().message).toBe('Descartar o que você escreveu?');
+      pergunta().accept!();
+      expect(await sai).toBe(true);
+      agora.mockRestore();
+    });
+
+    it('envio demorado nao prende: pergunta avisando que a anotacao ainda pode ser salva', async () => {
+      const { c, agora, pergunta } = enviando();
+      agora.mockReturnValue(21_000);
+
+      const fica = c.podeSair();
+      expect(pergunta().message).toContain('ainda pode ser salva');
+      pergunta().reject!();
+      expect(await fica).toBe(false);
+      expect(c['dialogTitulo']()).toBe('Pista');
+
+      const sai = c.podeSair();
+      pergunta().accept!();
+      expect(await sai).toBe(true);
+      agora.mockRestore();
     });
 
     it('recarregar ou fechar a aba do navegador so pergunta com texto nao salvo', () => {

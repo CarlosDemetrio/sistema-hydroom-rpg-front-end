@@ -155,6 +155,22 @@ describe('TempoRealService', () => {
     expect(partes).toEqual(['tudo']);
   });
 
+  it('mural é "jogo/mural": não faz reler os dados do jogo', () => {
+    let mural = 0;
+    let jogo = 0;
+    tempo.mural(1).subscribe(() => mural++);
+    tempo.doJogo('jogo', 1).subscribe(() => jogo++);
+    tempo.ligar();
+    atual().abrir();
+    atual().manda({ tipo: 'jogo', jogoId: 1, parte: 'mural' });
+    atual().manda({ tipo: 'jogo', jogoId: 2, parte: 'mural' });
+    vi.advanceTimersByTime(300);
+    expect([mural, jogo]).toEqual([1, 0]);
+    atual().manda({ tipo: 'jogo', jogoId: 1 });
+    vi.advanceTimersByTime(300);
+    expect([mural, jogo]).toEqual([1, 1]);
+  });
+
   it('desligado não reabre', () => {
     tempo.ligar();
     atual().abrir();

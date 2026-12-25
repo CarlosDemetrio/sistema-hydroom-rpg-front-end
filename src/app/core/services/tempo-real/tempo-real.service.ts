@@ -21,7 +21,8 @@ export interface Evento {
   tipo: 'ficha' | 'pulso' | TipoDoJogo;
   jogoId?: number;
   fichaId?: number;
-  parte?: ParteFicha;
+  /** Da ficha; no tipo `jogo`, só `mural`. */
+  parte?: ParteFicha | 'mural';
   v?: number;
   origem?: string;
 }
@@ -115,14 +116,20 @@ export class TempoRealService {
   ficha(fichaId: number): Observable<ParteFicha | 'tudo'> {
     return this.eventos.pipe(
       filter((e) => e === 'tudo' || (e.tipo === 'ficha' && e.fichaId === fichaId)),
-      map((e) => (e === 'tudo' ? 'tudo' : (e.parte ?? 'ficha'))),
+      map((e) => (e === 'tudo' ? 'tudo' : ((e.parte as ParteFicha | undefined) ?? 'ficha'))),
       agrupar<ParteFicha | 'tudo'>(),
     );
   }
 
   /** Sem `jogoId`, de qualquer jogo. */
   doJogo(tipo: TipoDoJogo, jogoId?: number): Observable<void> {
-    return this.avisos((e) => e.tipo === tipo && (jogoId === undefined || e.jogoId === jogoId));
+    // Aviso no mural não muda nada do jogo: quem quer saber dele usa mural()
+    return this.avisos((e) => e.tipo === tipo && e.parte !== 'mural' && (jogoId === undefined || e.jogoId === jogoId));
+  }
+
+  /** O mural do jogo mudou. */
+  mural(jogoId: number): Observable<void> {
+    return this.avisos((e) => e.tipo === 'jogo' && e.parte === 'mural' && e.jogoId === jogoId);
   }
 
   /** Qualquer ficha do jogo mudou (painel do Mestre). */

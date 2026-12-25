@@ -1,6 +1,7 @@
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { debounceTime, merge } from 'rxjs';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { MuralNovosService, avisosNovos } from '@core/services/business/mural-novos.service';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { EMPTY, switchMap } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
@@ -56,6 +57,15 @@ const MINIMO_PARA_BUSCA = 6;
           </div>
         }
       </app-faixa>
+
+      @if (avisosDoMural(); as total) {
+        <button type="button" class="novos-no-mural w-full flex align-items-center gap-3 px-3 mb-3 border-none border-round cursor-pointer text-left text-base text-color"
+          (click)="verMural()">
+          <i class="pi pi-megaphone" aria-hidden="true"></i>
+          <span class="flex-1">{{ rotuloDoMural(total) }} no mural</span>
+          <i class="pi pi-chevron-right" aria-hidden="true"></i>
+        </button>
+      }
 
       @if (!hasGame()) {
         <app-empty-state
@@ -201,6 +211,7 @@ const MINIMO_PARA_BUSCA = 6;
 
     <p-menu #menu [model]="opcoes()" [popup]="true" appendTo="body" />
   `,
+  styles: ['.novos-no-mural { min-height: 48px; background: var(--p-highlight-background); font-family: inherit; }'],
 })
 export class FichasListComponent {
   private fichaService = inject(FichaBusinessService);
@@ -209,6 +220,12 @@ export class FichasListComponent {
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
   protected readonly tela = inject(TelaCelular);
+  private readonly mural = inject(MuralNovosService);
+  protected readonly rotuloDoMural = avisosNovos;
+  protected readonly avisosDoMural = computed(() => {
+    const jogoId = this.currentGameService.currentGameId();
+    return jogoId === null ? 0 : this.mural.novos(jogoId);
+  });
 
   protected readonly minimoParaBusca = MINIMO_PARA_BUSCA;
 
@@ -272,11 +289,16 @@ export class FichasListComponent {
     });
   }
 
+  protected verMural(): void {
+    this.router.navigate(['/jogador/mural']);
+  }
+
   recarregar(silenciosa = false): void {
     const gameId = this.currentGameService.currentGameId();
     // A resposta atrasada do jogo anterior não pode substituir a lista do novo
     this.carga?.unsubscribe();
     if (!gameId) return;
+    this.mural.carregar(gameId);
     if (!silenciosa) {
       this.carregando.set(true);
       this.erro.set(false);
