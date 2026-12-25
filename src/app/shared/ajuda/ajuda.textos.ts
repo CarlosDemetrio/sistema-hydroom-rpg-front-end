@@ -359,6 +359,11 @@ export const AJUDA = {
     texto: 'Define como o seu jogo calcula vida, essência, carga e custo de vantagem. Já vem preenchida; só mude se quiser.',
     exemplo: 'trocar o atributo da vida muda a vida e a essência de todas as fichas.',
   },
+  'config.regras.entradaComAprovacao': {
+    titulo: 'Aprovar quem entra',
+    texto: 'Ligado, cada pessoa pede para entrar e você aprova. Desligado, qualquer conta liberada pelo administrador entra direto.',
+    exemplo: 'desligado, quem tocar em "Entrar no jogo" já aparece nos participantes.',
+  },
   'config.regras.atributoVida': {
     titulo: 'Atributo da vida',
     texto: 'O total dele entra na vida de cada personagem. Também entra na essência, na média com o atributo da essência.',

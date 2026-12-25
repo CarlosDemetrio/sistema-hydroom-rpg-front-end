@@ -15,6 +15,7 @@ import { ConfirmationService, MessageService } from 'primeng/api';
 import { ToastService } from '@services/toast.service';
 import { Participante } from '@core/models/participante.model';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
 import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
@@ -140,9 +141,12 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes, a
   const routerMock = { navigate: vi.fn() };
   const parametros = new BehaviorSubject(convertToParamMap({ id: '1' }));
 
+  const partesMock = { ler: vi.fn().mockReturnValue(of({})) };
+
   TestBed.configureTestingModule({
     imports: [JogoDetailComponent],
     providers: [
+      { provide: PartesJogoService, useValue: partesMock },
       { provide: ParticipanteBusinessService, useValue: participanteServiceMock },
       { provide: JogosStore, useValue: jogosStoreMock },
         { provide: JogoManagementFacadeService, useValue: jogoFacadeMock },
@@ -179,6 +183,7 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes, a
   component.jogoId.set(1);
 
   return {
+    partesMock,
     component,
     fixture,
     participanteServiceMock,
@@ -227,6 +232,28 @@ describe('JogoDetailComponent', () => {
   // ----------------------------------------------------------
 
   describe('removerParticipante()', () => {
+    const mensagem = (mock: { confirm: ReturnType<typeof vi.fn> }) => mock.confirm.mock.calls[0][0].message as string;
+
+    it('com a entrada direta, avisa que a pessoa pode voltar e aponta o Banir', () => {
+      const { component, partesMock, confirmationServiceMock } = configurarTestBed();
+      partesMock.ler.mockReturnValue(of({ entradaComAprovacao: false }));
+
+      component.removerParticipante(10);
+
+      expect(mensagem(confirmationServiceMock)).toContain('Esta pessoa pode entrar de novo. Para impedir, use Banir.');
+    });
+
+    it.each([['com aprovação', of({ entradaComAprovacao: true })], ['sem conseguir ler as regras', throwError(() => new Error('rede'))]])(
+      '%s, a pergunta é a de sempre', (_caso, leitura) => {
+        const { component, partesMock, confirmationServiceMock } = configurarTestBed();
+        partesMock.ler.mockReturnValue(leitura);
+
+        component.removerParticipante(10);
+
+        expect(mensagem(confirmationServiceMock)).toContain('Pode pedir para entrar de novo.');
+        expect(mensagem(confirmationServiceMock)).not.toContain('use Banir');
+      });
+
     it('deve chamar participanteService.removerParticipante() (não banirParticipante)', () => {
       const { component, participanteServiceMock, confirmationServiceMock } = configurarTestBed();
 
