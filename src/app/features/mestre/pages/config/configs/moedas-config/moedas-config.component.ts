@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -387,6 +388,33 @@ export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, Moed
     return '';
   }
 
+  /** A tela não sabe se a moeda está em uso: quem diz é o servidor, e a recusa sai em diálogo */
+  override delete(id: number): void {
+    this.service.deleteItem(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.toastService.success('Moeda excluída com sucesso', 'Sucesso');
+          this.loadData();
+        },
+        error: (erro: HttpErrorResponse) => this.mostrarRecusa(erro),
+      });
+  }
+
+  private mostrarRecusa(erro: HttpErrorResponse): void {
+    // Sessão vencida já leva ao login
+    if (erro.status === 401) return;
+    this.confirmationService.confirm({
+      header: 'A moeda não foi excluída',
+      message: erro.error?.message ?? 'Sem resposta do servidor. Confira a lista antes de tentar de novo.',
+      icon: 'pi pi-exclamation-circle',
+      acceptVisible: false,
+      rejectVisible: true,
+      rejectLabel: 'Fechar',
+      rejectButtonProps: { severity: 'secondary', outlined: true },
+    });
+  }
+
   override confirmDelete(id: number): void {
     this.confirmationService.confirm({
       header: 'Excluir moeda',
@@ -395,6 +423,8 @@ export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, Moed
         .join(' '),
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Sim, excluir',
+      // O p-confirmDialog guarda as opções do diálogo anterior: a recusa esconde o "Sim"
+      acceptVisible: true,
       rejectLabel: 'Cancelar',
       acceptButtonProps: { severity: 'danger' },
       rejectButtonProps: { severity: 'secondary', outlined: true },

@@ -709,7 +709,9 @@ export class ConfigApiService {
   }
 
   deleteMoeda(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.configUrl}/moedas/${id}`);
+    // Quem exclui mostra a recusa no diálogo: sem o aviso por cima
+    const context = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true);
+    return this.http.delete<void>(`${this.configUrl}/moedas/${id}`, { context });
   }
 
   // ===== Dinheiro inicial de classe e de raça =====
