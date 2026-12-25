@@ -15,6 +15,7 @@ import { Popover, PopoverModule } from 'primeng/popover';
 
 import { AJUDA, AjudaChave, AjudaTexto, AjudaValores } from './ajuda.textos';
 import { GAVETA } from '../gaveta/gaveta';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 const MARCADOR = /\{(\w+)(?:\|([^}]*))?\}/g;
 
@@ -43,7 +44,7 @@ let fecharAberta: (() => void) | null = null;
   selector: 'app-ajuda',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, GAVETA, PopoverModule],
+  imports: [VOLTAR_FECHA, ButtonModule, GAVETA, PopoverModule],
   styles: `
     /* 44 px de toque sem aumentar a linha onde o "?" está */
     :host {

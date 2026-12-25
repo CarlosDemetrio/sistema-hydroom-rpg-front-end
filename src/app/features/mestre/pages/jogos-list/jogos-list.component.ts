@@ -32,12 +32,13 @@ const MINIMO_PARA_BUSCA = 8;
  * SMART COMPONENT - usa JogoManagementFacadeService
  */
 import { FaixaComponent } from '../../../../shared/components/tema/faixa.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 @Component({
   selector: 'app-jogos-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FaixaComponent, 
+  imports: [VOLTAR_FECHA, FaixaComponent, 
     FormsModule,
     ButtonModule,
     ConfirmDialogModule,

@@ -29,6 +29,7 @@ import { ProspeccaoApiService, ProspeccaoSaldo } from '@core/services/api/prospe
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 const ESTADOS: Record<ProspeccaoUsoStatus, { rotulo: string; cor: 'warn' | 'success' | 'secondary' }> = {
   PENDENTE: { rotulo: 'Aguardando o Mestre', cor: 'warn' },
@@ -47,6 +48,7 @@ const ESTADOS: Record<ProspeccaoUsoStatus, { rotulo: string; cor: 'warn' | 'succ
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     FormsModule,
     RouterLink,
     AjudaComponent,

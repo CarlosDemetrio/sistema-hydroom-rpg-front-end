@@ -159,6 +159,11 @@ export const AJUDA = {
     texto: 'São pontos de atributo ou de vantagem além dos da tabela de níveis.{aptidao| Aptidão não entra.}',
     exemplo: '+1 de vantagem no nível 1 transforma 6 em 7.',
   },
+  'config.raca.aparencia': {
+    titulo: 'Aparência',
+    texto: 'Faixas de altura, idade e peso e cores que a raça aceita. O jogador vê isso ao criar o personagem.',
+    exemplo: 'altura de 1,00 a 1,40 m e olhos só violeta ou dourados.',
+  },
   'config.raca.pontos': {
     titulo: 'Pontos extras por nível',
     texto: 'São pontos de atributo ou de vantagem além dos da tabela de níveis.{aptidao| Aptidão não entra.}',
@@ -407,6 +412,11 @@ export const AJUDA = {
     titulo: 'Quem é',
     texto: 'Escolha nome, raça, classe e o jeito do personagem. Raça e classe mudam os valores, e abaixo de cada uma aparece o que ela dá.',
     exemplo: 'uma raça com +1 em Força leva 3 para 4.',
+  },
+  'criacao.aparencia': {
+    titulo: 'Aparência e origem',
+    texto: 'Como o personagem é e de onde veio. A raça pode limitar altura, idade, peso e cores. Altura, idade, olhos e cabelo são pedidos para concluir.',
+    exemplo: '1,72 m, 25 anos, olhos verdes e cabelo preto.',
   },
   'criacao.atributos': {
     titulo: 'Atributos',

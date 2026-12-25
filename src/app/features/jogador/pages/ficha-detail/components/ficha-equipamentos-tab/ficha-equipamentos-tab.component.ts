@@ -33,6 +33,7 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FichaItemAcaoComponent, FichaItemCardComponent } from './ficha-item-card/ficha-item-card.component';
 import { FichaItemDetalheDrawerComponent } from './ficha-item-detalhe-drawer/ficha-item-detalhe-drawer.component';
 import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog/ficha-item-adicionar-dialog.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * Aba Mochila (container): carga, itens equipados, itens na mochila, detalhe e adição.
@@ -43,6 +44,7 @@ import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [FichaEquipamentosStore, ConfirmationService],
   imports: [
+    VOLTAR_FECHA,
     DecimalPipe,
     ButtonDirective,
     ButtonIcon,

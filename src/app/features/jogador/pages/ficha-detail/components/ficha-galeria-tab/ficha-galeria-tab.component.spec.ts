@@ -250,6 +250,50 @@ describe('FichaGaleriaTabComponent', () => {
     });
   });
 
+  describe('outra foto escolhida durante a redução da primeira', () => {
+    const emEspera = () => {
+      const esperas: ((v: { arquivo: File }) => void)[] = [];
+      preparar.mockImplementation(() => new Promise((ok) => esperas.push(ok)));
+      return esperas;
+    };
+
+    it('vale a última: só ela é enviada', async () => {
+      const esperas = emEspera();
+      const { c } = montar();
+      c['abrirAdicionar']();
+      const [primeira, segunda] = [arquivo(1000), arquivo(2000)];
+      c['onArquivoSelecionado']({ files: [primeira] });
+      c['salvarImagem']();
+      c['onArquivoSelecionado']({ files: [segunda] });
+      esperas[0]({ arquivo: primeira });
+      await assentar();
+
+      expect(service['adicionarImagem']).not.toHaveBeenCalled();
+      expect(preparar).toHaveBeenLastCalledWith(segunda);
+      esperas[1]({ arquivo: segunda });
+      await assentar();
+
+      expect(service['adicionarImagem']).toHaveBeenCalledTimes(1);
+      expect(service['adicionarImagem'].mock.calls[0][1].arquivo).toBe(segunda);
+    });
+
+    it('se a última não serve, nada sai e o aviso fica', async () => {
+      const esperas = emEspera();
+      const { c, fixture } = montar();
+      c['abrirAdicionar']();
+      c['onArquivoSelecionado']({ files: [arquivo(1000)] });
+      c['salvarImagem']();
+      c['onArquivoSelecionado']({ files: [arquivo(40 * MB + 1)] });
+      esperas[0]({ arquivo: arquivo(1000) });
+      await assentar();
+      fixture.detectChanges();
+
+      expect(service['adicionarImagem']).not.toHaveBeenCalled();
+      expect(c['uploading']()).toBe(false);
+      expect(el(fixture).textContent).toContain('A imagem passa de 40 MB. Escolha outra.');
+    });
+  });
+
   it('se o preparo falhar, envia o original', async () => {
     preparar.mockRejectedValue(new Error('sem canvas'));
     const { c } = montar();

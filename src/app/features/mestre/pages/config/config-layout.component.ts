@@ -19,11 +19,12 @@ import { GAVETA } from '@shared/gaveta/gaveta';
  * O menu fica ao lado em telas largas (a partir do `lg` do PrimeFlex) e em gaveta nas menores.
  */
 import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 @Component({
   selector: 'app-config-layout',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VoltarDaTelaDirective, NgTemplateOutlet, RouterOutlet, ButtonModule, GAVETA, HeaderComponent, ConfigSidebarComponent],
+  imports: [VOLTAR_FECHA, VoltarDaTelaDirective, NgTemplateOutlet, RouterOutlet, ButtonModule, GAVETA, HeaderComponent, ConfigSidebarComponent],
   template: `
     <div class="flex flex-column surface-ground" style="min-height: 100dvh">
       <app-header (menuToggle)="abrirMenu()" />

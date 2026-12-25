@@ -21,6 +21,7 @@ import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
 } from '@shared/components/config-dialogo/formulario-config';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Formata porcentagem como "75%" */
 function formatPorcentagem(v: number | null): string {
@@ -32,6 +33,7 @@ function formatPorcentagem(v: number | null): string {
   selector: 'app-membros-corpo-config',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     AjudaComponent,
     ReactiveFormsModule,
     ConfirmDialogModule,

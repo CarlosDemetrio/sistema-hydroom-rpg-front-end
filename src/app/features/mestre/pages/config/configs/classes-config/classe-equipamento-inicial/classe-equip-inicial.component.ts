@@ -31,6 +31,7 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
 import { ClasseEquipamentoInicial, CreateClasseEquipamentoInicialDto } from '@core/models/classe-equipamento-inicial.model';
 import { ItemConfigResumo } from '@core/models/item-config.model';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 interface ItemOption {
   label: string;
@@ -50,6 +51,7 @@ interface ItemOption {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     FormsModule,
     RouterLink,
     ButtonModule,

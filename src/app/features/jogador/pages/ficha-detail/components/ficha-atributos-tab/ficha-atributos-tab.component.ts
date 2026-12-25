@@ -7,12 +7,13 @@ import { AjudaComponent } from '@shared/ajuda';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { parcelasDe } from '@shared/components/parcelas/parcelas';
 import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 @Component({
   selector: 'app-ficha-atributos-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AjudaComponent, DrawerModule, ParcelasComponent, ProgressBarModule],
+  imports: [VOLTAR_FECHA, AjudaComponent, DrawerModule, ParcelasComponent, ProgressBarModule],
   template: `
     <div class="p-3 flex flex-column gap-2">
       <div class="flex align-items-center gap-1">

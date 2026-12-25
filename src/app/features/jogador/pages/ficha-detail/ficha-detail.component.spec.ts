@@ -48,6 +48,7 @@ function montar(o: Opcoes = {}) {
   const router = { navigate: vi.fn() };
   const toast = { success: vi.fn(), error: vi.fn(), levelUp: vi.fn() };
   const api = {
+    getAparencia: vi.fn(() => of({ altura: 172, foraDaRaca: [] })),
     getFichaResumo: vi.fn(() => of(resumo)),
     concederXp: vi.fn(() => of(ficha)),
     resetarEstado: vi.fn(() => of({ ...resumo, vidaAtual: 50 })),
@@ -107,6 +108,22 @@ describe('FichaDetailComponent', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     document.documentElement.style.removeProperty('--barra-abas-altura');
+  });
+
+  it('lê a aparência e "Editar aparência" abre o passo 1', () => {
+    const t = montar();
+    expect(t.api.getAparencia).toHaveBeenCalledWith(1);
+
+    t.tela['editarAparencia']();
+
+    expect(t.router.navigate).toHaveBeenCalledWith(['/jogador', 'fichas', 1, 'edit'], {
+      queryParams: { passo: 1 },
+    });
+  });
+
+  it('jogador olhando NPC não pede a aparência', () => {
+    const t = montar({ ficha: { isNpc: true } });
+    expect(t.api.getAparencia).not.toHaveBeenCalled();
   });
 
   it('sessão que cai não troca a ficha de NPC do Mestre para o resumo do jogador', () => {
@@ -243,6 +260,15 @@ describe('FichaDetailComponent', () => {
   });
 
   describe('releituras', () => {
+    it('outra pessoa mexeu: a aparência é relida junto', () => {
+      const t = montar();
+      t.api.getAparencia.mockReturnValue(of({ altura: 188, foraDaRaca: [] }));
+
+      t.tela['relerDeFora'](false);
+
+      expect(t.tela['aparencia']()).toMatchObject({ altura: 188 });
+    });
+
     it('abrir a aba Ficha relê atributos a cada visita e soma os pontos', () => {
       const t = montar({ resumo: { pontosAtributoDisponiveis: 2 } });
       t.tela['onTabChange']('ficha');

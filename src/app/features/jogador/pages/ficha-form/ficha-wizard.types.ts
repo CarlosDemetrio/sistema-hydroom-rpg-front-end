@@ -1,3 +1,5 @@
+import { Aparencia } from '@core/models/aparencia.model';
+
 /**
  * Tipos usados pelo FichaWizardComponent e seus steps.
  */
@@ -13,6 +15,8 @@ export interface FormPasso1 {
   presencaId: number | null;
   isNpc: boolean;
   descricao: string | null;
+  /** Gravada à parte, em /fichas/{id}/aparencia */
+  aparencia?: Aparencia;
 }
 
 export interface FormPasso2 {

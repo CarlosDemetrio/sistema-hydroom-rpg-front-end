@@ -36,6 +36,7 @@ import {
   ESTILOS_FORMULARIO,
   emMaiusculas,
 } from '@shared/components/config-dialogo/formulario-config';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** O mínimo não pode passar do máximo; vazio de um lado não limita. */
 function faixaValida(grupo: AbstractControl): ValidationErrors | null {
@@ -68,6 +69,7 @@ function resumoDoAtributo(a: AtributoConfig): string {
   selector: 'app-atributos-config',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     AjudaComponent,
     ReactiveFormsModule,
     ConfirmDialogModule,

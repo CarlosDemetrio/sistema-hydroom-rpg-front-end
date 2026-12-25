@@ -27,9 +27,12 @@ import {
   PresencaConfig,
   Raca,
 } from '@core/models/config.models';
+import { APARENCIA_VAZIA } from '@core/calculo/aparencia';
+import { Aparencia, CampoAparencia } from '@core/models/aparencia.model';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EfeitosEscolhaComponent } from '../efeitos-escolha/efeitos-escolha.component';
 import { FormPasso1 } from '../../ficha-wizard.types';
+import { AparenciaCamposComponent } from './aparencia-campos.component';
 
 type Referencia = 'raca' | 'classe' | 'genero' | 'indole' | 'presenca';
 
@@ -72,6 +75,7 @@ const juntar = (nomes: string[]) =>
     TextareaModule,
     ToggleSwitchModule,
     AjudaComponent,
+    AparenciaCamposComponent,
     EfeitosEscolhaComponent,
   ],
   styles: `
@@ -317,6 +321,18 @@ const juntar = (nomes: string[]) =>
         </div>
 
         <div class="col-12">
+          <app-aparencia-campos
+            [valor]="aparenciaLocal()"
+            [raca]="racaEscolhida()"
+            [isMestre]="isMestre()"
+            [isNpc]="isNpcLocal()"
+            [mostrarErros]="mostrarErrosAparencia()"
+            [errosServidor]="errosAparencia()"
+            (mudou)="onAparenciaChange($event)"
+          />
+        </div>
+
+        <div class="col-12">
           <p-fieldset
             legend="Descrição e história (opcional)"
             [toggleable]="true"
@@ -362,6 +378,9 @@ export class StepIdentificacaoComponent {
   nivelFicha = input(1);
   /** O assistente liga quando a pessoa tenta avançar com campo faltando */
   mostrarErros = input(false);
+  /** Só quando se tenta concluir: a aparência não tranca os outros passos */
+  mostrarErrosAparencia = input(false);
+  errosAparencia = input<Partial<Record<CampoAparencia, string>>>({});
 
   formChanged = output<FormPasso1>();
   racaSelecionada = output<number | null>();
@@ -375,6 +394,7 @@ export class StepIdentificacaoComponent {
   presencaIdLocal = signal<number | null>(null);
   isNpcLocal = signal(false);
   descricaoLocal = signal<string | null>(null);
+  aparenciaLocal = signal<Aparencia>(APARENCIA_VAZIA);
 
   protected readonly avisos = AVISO_EXCLUIDO;
   protected readonly excluidos = signal<ReadonlySet<Referencia>>(new Set());
@@ -429,6 +449,7 @@ export class StepIdentificacaoComponent {
         this.presencaIdLocal.set(dados.presencaId);
         this.isNpcLocal.set(dados.isNpc);
         this.descricaoLocal.set(dados.descricao);
+        this.aparenciaLocal.set(dados.aparencia ?? APARENCIA_VAZIA);
         if (dados.descricao) this.descricaoFechada.set(false);
       });
     });
@@ -449,6 +470,10 @@ export class StepIdentificacaoComponent {
   }
 
   onRacaChange(id: number | null): void {
+    // A exceção do Mestre vale para a raça em que foi dada
+    if (id !== this.racaIdLocal()) {
+      this.aparenciaLocal.update((a) => ({ ...a, foraDaRacaLiberado: false }));
+    }
     this.escolher('raca', this.racaIdLocal, id);
     this.avisoTroca.set(null);
     this.classeRecusada.set(null);
@@ -492,6 +517,11 @@ export class StepIdentificacaoComponent {
   onDescricaoChange(valor: string): void {
     // Texto vazio apaga no servidor; nulo manteria o antigo
     this.descricaoLocal.set(valor ?? '');
+    this.emitirFormChanged();
+  }
+
+  onAparenciaChange(aparencia: Aparencia): void {
+    this.aparenciaLocal.set(aparencia);
     this.emitirFormChanged();
   }
 
@@ -601,6 +631,7 @@ export class StepIdentificacaoComponent {
       presencaId: this.presencaIdLocal(),
       isNpc: this.isNpcLocal(),
       descricao: this.descricaoLocal(),
+      aparencia: this.aparenciaLocal(),
     });
   }
 }

@@ -27,6 +27,7 @@ import {
 import { Anotacao, CriarAnotacaoDto, AtualizarAnotacaoDto } from '@core/models/anotacao.model';
 import { AnotacaoPasta, CriarPastaDto, AtualizarPastaDto } from '@core/models/anotacao-pasta.model';
 import { FichaImagem, UploadImagemDto, AtualizarImagemDto } from '@core/models/ficha-imagem.model';
+import { Aparencia, AparenciaResposta } from '@core/models/aparencia.model';
 import { environment } from '@env/environment';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
@@ -482,5 +483,15 @@ export class FichasApiService {
     return this.http.delete<void>(
       `${this.baseUrl}/fichas/${fichaId}/imagens/${imagemId}`
     );
+  }
+
+  /** GET /api/v1/fichas/{id}/aparencia */
+  getAparencia(fichaId: number): Observable<AparenciaResposta> {
+    return this.http.get<AparenciaResposta>(`${this.baseUrl}/fichas/${fichaId}/aparencia`);
+  }
+
+  /** PUT /api/v1/fichas/{id}/aparencia: o estado inteiro (nulo limpa) */
+  salvarAparencia(fichaId: number, dto: Aparencia): Observable<AparenciaResposta> {
+    return this.http.put<AparenciaResposta>(`${this.baseUrl}/fichas/${fichaId}/aparencia`, dto);
   }
 }

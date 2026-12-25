@@ -93,6 +93,28 @@ describe('StepRevisaoComponent', () => {
     expect(t.texto()).toContain('Veio do norte');
   });
 
+  it('mostra a aparência e a origem, omitindo o vazio', async () => {
+    const t = await criarFixture({
+      aparencia: {
+        altura: 172, idade: 25, peso: null, olhos: 'verdes', cabelo: null, pele: null,
+        origem: 'Montanhas', foraDaRacaLiberado: false,
+      },
+    });
+
+    expect(t.texto()).toContain('1,72 m · 25 anos · olhos verdes');
+    expect(t.texto()).toContain('Origem: Montanhas');
+  });
+
+  it('diz o que falta em Quem é e leva até lá', async () => {
+    const t = await criarFixture({ pendencias: 'Falta em Quem é: altura, olhos.' });
+    const preencher = vi.fn();
+    t.fixture.componentInstance.preencher.subscribe(preencher);
+
+    expect(t.texto()).toContain('Falta em Quem é: altura, olhos.');
+    clicar('Voltar e preencher');
+    expect(preencher).toHaveBeenCalled();
+  });
+
   it('cada "Editar" emite a numeração de hoje', async () => {
     const t = await criarFixture();
 
