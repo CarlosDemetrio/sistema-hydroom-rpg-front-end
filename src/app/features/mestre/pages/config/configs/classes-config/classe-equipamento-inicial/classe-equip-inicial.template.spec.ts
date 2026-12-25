@@ -1,7 +1,9 @@
 /** Template de verdade: o spec principal usa um stub e não enxerga a tela. */
 import { Input } from '@angular/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
+import { Select } from 'primeng/select';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
@@ -52,5 +54,15 @@ describe('Equipamentos iniciais — tela', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Item obrigatório' }));
     await waitFor(() => expect(document.body.textContent).toContain(semItens));
+  });
+
+  it('a lista de itens não passa da largura da tela', async () => {
+    const { fixture } = await abrir();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Item obrigatório' }));
+    await waitFor(() => expect(fixture.debugElement.query(By.directive(Select))).not.toBeNull());
+
+    const select = fixture.debugElement.query(By.directive(Select)).componentInstance as Select;
+    expect(select.panelStyle).toEqual({ maxWidth: 'calc(100vw - 1rem)' });
   });
 });

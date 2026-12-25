@@ -273,16 +273,17 @@ interface ItemOption {
             [filter]="true"
             filterBy="label"
             appendTo="body"
+            [panelStyle]="{ maxWidth: 'calc(100vw - 1rem)' }"
             emptyMessage="Nenhum item cadastrado"
           >
             <ng-template #item let-opt>
-              <div class="flex align-items-center gap-2">
+              <div class="flex align-items-center gap-2 w-full white-space-normal">
                 <div
                   class="border-round flex-shrink-0"
                   [style.background-color]="opt.cor"
                   style="width: 0.8rem; height: 0.8rem; border: 1px solid var(--surface-border)"
                 ></div>
-                <span>{{ opt.label }}</span>
+                <span class="min-w-0" style="overflow-wrap: anywhere">{{ opt.label }}</span>
                 <span class="text-xs text-color-secondary ml-auto">{{ opt.raridade }}</span>
               </div>
             </ng-template>
