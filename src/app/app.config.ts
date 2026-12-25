@@ -20,6 +20,7 @@ import { ServidorService } from '@core/services/servidor.service';
 import { loadingInterceptor } from './interceptors/loading.interceptor';
 import { errorInterceptor } from './interceptors/error.interceptor';
 import { reordenacaoInterceptor } from './shared/components/base-config/reordenacao.interceptor';
+import { regrasMudaramInterceptor } from '@core/services/regras/regras-mudaram.interceptor';
 import { MessageService } from 'primeng/api';
 
 // Sem estes dados, qualquer pipe que peça pt-BR lança erro e derruba a tela.
@@ -178,6 +179,7 @@ export const configurarApp = (tema: TemaDeAbertura = TEMA_PADRAO): ApplicationCo
         acordarInterceptor,  // Repete enquanto o servidor não responde (depois do erro: só avisa o final)
         authInterceptor,     // Auth (já existente)
         reordenacaoInterceptor, // Só observa: ordem recusada pelo servidor
+        regrasMudaramInterceptor, // Gravou configuração: o guardado precisa ser conferido
         clienteIdInterceptor // Identifica a aba nos eventos de tempo real
       ])
     ),

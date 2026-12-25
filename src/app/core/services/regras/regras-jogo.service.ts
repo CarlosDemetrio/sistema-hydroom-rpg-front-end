@@ -1,7 +1,7 @@
-import { HttpClient, HttpContext, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse, HttpParams, HttpResponse } from '@angular/common/http';
 import { Injectable, effect, inject, untracked } from '@angular/core';
 import { Router } from '@angular/router';
-import { AsyncSubject, Observable, Subscription, catchError, defer, finalize, map, of, shareReplay, switchMap } from 'rxjs';
+import { AsyncSubject, EMPTY, Observable, Subscription, catchError, defer, finalize, map, of, shareReplay, switchMap, tap } from 'rxjs';
 
 import { ModoCusto, RegrasCalculo } from '@core/calculo/calculo-ficha';
 import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
@@ -11,7 +11,21 @@ import { AuthService, ehContaPendente } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { environment } from '@env/environment';
 
-export type DadosRegras = RegrasDoJogo & { habilidades: unknown[]; modoCustoVantagem?: ModoCusto };
+/** Do pacote, mas fora do ConfigStore. Ausentes no servidor antigo. */
+const FORA_DO_STORE = [
+  'habilidades', 'modoCustoVantagem', 'itens', 'raridadesItem', 'tiposItem', 'moedas', 'condicoes', 'npcDificuldades',
+  'classeEquipamentos', 'racaEquipamentos', 'classeDinheiro', 'racaDinheiro', 'regras', 'faixasCarga',
+] as const;
+
+export type DadosRegras = RegrasDoJogo & {
+  habilidades: unknown[];
+  modoCustoVantagem?: ModoCusto;
+  /** Sub-registros de classe e raça, lidos pela lista por dono. */
+  classePontos?: unknown;
+  classeVantagens?: unknown;
+  racaPontos?: unknown;
+  racaVantagens?: unknown;
+} & { [nome in Exclude<(typeof FORA_DO_STORE)[number], 'habilidades' | 'modoCustoVantagem'>]?: unknown };
 
 interface PacoteRegras extends DadosRegras {
   versao: number;
@@ -22,11 +36,22 @@ interface Guardado {
   esquema: number;
   versao: number;
   papel: string;
+  /** Só o servidor novo manda. */
+  selo?: string;
   dados: DadosRegras;
 }
 
+interface Resposta {
+  pacote: PacoteRegras | null;
+  selo?: string;
+  naoGuardar: boolean;
+}
+
 /** Mudou o formato do pacote: suba, e o guardado antigo é descartado. */
-const ESQUEMA = 2;
+const ESQUEMA = 3;
+
+/** `regras:{pessoa}:{jogo}`; `regras:{jogo}` é das partes ligadas, de outro serviço. */
+const CHAVE_DE_PACOTE = /^regras:\d+:\d+$/;
 
 /** Regras do jogo num pacote só, guardadas no aparelho; alimenta o ConfigStore. */
 @Injectable({ providedIn: 'root' })
@@ -43,11 +68,22 @@ export class RegrasJogoService {
   private dono?: number;
   /** Jogos cuja última leitura não chegou (rede ou servidor). */
   private readonly falhas = new Set<string>();
+  /** Jogos cuja última conferência terminou em qualquer erro. */
+  private readonly erradas = new Set<string>();
+  /** Conferências pedidas por `lista`: o erro que a pessoa vê é o da rota. */
+  private readonly caladas = new Set<string>();
+  /** Gravações feitas neste aparelho; o que foi pedido antes da última não serve mais. */
+  private gravacoes = 0;
+  /** Quantas gravações havia quando saiu o pedido no ar e o último que deu certo. */
+  private readonly pedidoApos = new Map<string, number>();
+  private readonly conferidoApos = new Map<string, number>();
+  /** A última resposta veio sem `X-Selo`: as listas vão pela rota de sempre. */
+  private servidorAntigo = false;
   /** Busca feita antes de saber se a tela vai usar: não toca no store nem no guardado. */
   private adiantado: {
     chave: string;
-    conhecida: number | null;
-    resposta: Observable<PacoteRegras | null>;
+    selo?: string;
+    resposta: Observable<Resposta>;
     busca: Subscription;
   } | null = null;
 
@@ -57,7 +93,18 @@ export class RegrasJogoService {
       this.auth.saiu?.();
       untracked(() => this.conferirDono());
     });
-    inject(TempoRealService).versoesDasRegras().subscribe((evento) => {
+    const tempo = inject(TempoRealService);
+    // Conceder ou revogar um Insólitus muda o pacote de um jogador sem mudar a versão
+    tempo.segredosMudaram?.().subscribe((evento) => {
+      const jogoId = this.store.jogoId();
+      this.descartarAdiantado();
+      if (jogoId === null || evento.jogoId !== jogoId || !this.auth.currentUser()) return;
+      const chave = this.chave(jogoId);
+      // Com pedido no ar, a resposta pode ter sido montada antes da mudança.
+      // Sem ele e sem selo (servidor antigo), seria o pacote inteiro a cada aviso.
+      if (this.pedidos.has(chave) || this.ler(jogoId)?.selo) this.conferir(jogoId, this.caladas.has(chave)).subscribe();
+    });
+    tempo.versoesDasRegras().subscribe((evento) => {
       const jogoId = this.store.jogoId();
       // O que foi adiantado pode ter saído antes da mudança
       this.descartarAdiantado();
@@ -67,16 +114,67 @@ export class RegrasJogoService {
     });
   }
 
-  /** Usa o guardado na hora e confere depois; sem guardado, espera a primeira carga. */
+  /** Usa o guardado na hora e confere depois; sem guardado, ou depois de salvar, espera. */
   carregar(jogoId: number): Observable<void> {
     return defer(() => {
       this.conferirDono();
+      const chave = this.chave(jogoId);
       const guardado = this.ler(jogoId);
-      const noAr = this.pedidos.get(this.chave(jogoId));
+      // Papel mudou com as regras do outro já na tela: saem antes de pedir de novo
+      if (!guardado && this.doAparelho(jogoId) && this.store.jogoId() === jogoId) this.store.descartarRegras();
+      const noAr = this.pedidos.get(chave);
+      if (noAr) this.caladas.delete(chave);
       if (!guardado) return noAr ?? this.conferir(jogoId);
+      if (this.sujo(chave)) {
+        const pedido = noAr && this.pedidoApos.get(chave) === this.gravacoes ? noAr : this.conferir(jogoId);
+        // Conferência falhou: melhor o guardado do que a tela vazia. 403 e 404 já o apagaram.
+        return pedido.pipe(
+          tap(() => {
+            if (this.erradas.has(chave) && this.ler(jogoId) && this.store.jogoId() === jogoId) {
+              this.entregar(jogoId, guardado.dados);
+            }
+          }),
+        );
+      }
       if (this.store.jogoId() !== jogoId) this.entregar(jogoId, guardado.dados);
       if (!noAr) this.conferir(jogoId).subscribe();
       return of(undefined);
+    });
+  }
+
+  /** Depois de qualquer gravação de configuração. */
+  sujar(): void {
+    this.gravacoes++;
+    this.descartarAdiantado();
+  }
+
+  /**
+   * Uma lista do pacote, sempre conferida antes, emitida uma vez. Vai pela `rota` se o jogo não
+   * é o do ConfigStore, se a conferência falhou, se o servidor é o antigo ou se não veio a lista.
+   */
+  lista<T>(
+    jogoId: number,
+    nome: keyof DadosRegras,
+    rota: () => Observable<T>,
+    escolher: (dados: DadosRegras) => unknown = (dados) => dados[nome],
+  ): Observable<T> {
+    return defer(() => {
+      this.conferirDono();
+      if (this.store.jogoId() !== jogoId || !this.auth.currentUser() || this.servidorAntigo) return rota();
+      const chave = this.chave(jogoId);
+      const noAr = this.pedidos.get(chave);
+      const serve = noAr && this.pedidoApos.get(chave) === this.gravacoes;
+      return (serve ? noAr : this.conferir(jogoId, true)).pipe(
+        switchMap(() => {
+          // Trocou de conta no meio: nada para entregar
+          if (chave !== this.chave(jogoId)) return EMPTY;
+          if (this.erradas.has(chave)) return rota();
+          const guardado = this.ler(jogoId);
+          const valor = guardado?.selo ? escolher(guardado.dados) : null;
+          // Cópia: quem recebe pode ordenar ou mexer
+          return valor == null ? rota() : of(structuredClone(valor) as T);
+        }),
+      );
     });
   }
 
@@ -86,10 +184,10 @@ export class RegrasJogoService {
     this.descartarAdiantado();
     const chave = this.chave(jogoId);
     if (this.pedidos.has(chave)) return;
-    const conhecida = this.versaoConhecida(jogoId);
-    const resposta = new AsyncSubject<PacoteRegras | null>();
-    const busca = this.buscar(jogoId, conhecida).subscribe(resposta);
-    this.adiantado = { chave, conhecida, resposta, busca };
+    const selo = this.seloConhecido(jogoId);
+    const resposta = new AsyncSubject<Resposta>();
+    const busca = this.buscar(jogoId, selo).subscribe(resposta);
+    this.adiantado = { chave, selo, resposta, busca };
   }
 
   descartarAdiantado(): void {
@@ -113,32 +211,39 @@ export class RegrasJogoService {
    * Pergunta ao servidor se o que está aqui ainda vale. Sempre pede de novo: a busca que
    * já estava no ar pode ter saído antes da mudança. Nunca termina em erro.
    */
-  conferir(jogoId: number): Observable<void> {
+  conferir(jogoId: number, calada = false): Observable<void> {
     return defer(() => {
       this.conferirDono();
       const chave = this.chave(jogoId);
       const guardado = this.ler(jogoId);
-      const conhecida = this.versaoConhecida(jogoId);
+      const selo = this.seloConhecido(jogoId);
+      const gravacoes = this.gravacoes;
       this.falhas.delete(chave);
+      this.erradas.delete(chave);
+      if (calada) this.caladas.add(chave);
+      else this.caladas.delete(chave);
+      this.pedidoApos.set(chave, gravacoes);
       if (this.store.jogoId() !== jogoId) this.store.iniciarRegras(jogoId);
       if (!guardado) this.store.setLoading(true);
 
       const vale = () => this.pedidos.get(chave) === meu && chave === this.chave(jogoId);
-      const meu: Observable<void> = this.usarAdiantado(chave, jogoId, conhecida)
+      const meu: Observable<void> = this.usarAdiantado(chave, jogoId, selo)
         .pipe(
-          map((pacote) => {
+          map((resposta) => {
             // Passado por um pedido mais novo, ou de outra conta
             if (!vale()) return;
-            if (pacote) {
-              const { versao, papel, ...dados } = pacote;
-              this.guardar(jogoId, { esquema: ESQUEMA, versao, papel, dados });
-              this.entregar(jogoId, dados);
-            } else if (guardado) {
-              this.entregar(jogoId, guardado.dados);
+            // Gravaram depois que este pedido saiu: não se aplica, confere de novo
+            if (gravacoes !== this.gravacoes) {
+              this.conferir(jogoId, this.caladas.has(chave)).subscribe();
+              return;
             }
+            this.servidorAntigo = !resposta.selo;
+            this.conferidoApos.set(chave, gravacoes);
+            this.aceitar(jogoId, resposta, guardado);
           }),
           catchError((erro: HttpErrorResponse) => {
             if (vale()) {
+              this.erradas.add(chave);
               if (erro.status === 0 || erro.status >= 500) this.falhas.add(chave);
               this.falhou(jogoId, erro, guardado);
             }
@@ -162,25 +267,51 @@ export class RegrasJogoService {
     });
   }
 
-  /** Sem guardado, ou com o papel trocado, pede o pacote inteiro. */
-  private versaoConhecida(jogoId: number): number | null {
-    const guardado = this.ler(jogoId);
-    return guardado && this.mesmoPapel(jogoId, guardado.papel) ? guardado.versao : null;
+  private aceitar(jogoId: number, { pacote, selo, naoGuardar }: Resposta, guardado: Guardado | null): void {
+    if (pacote) {
+      const { versao, papel, ...novos } = pacote;
+      // Igual ao que já estava: mantém as referências, a tela não se refaz
+      const igual = guardado?.versao === versao && JSON.stringify(guardado.dados) === JSON.stringify(novos);
+      const dados = igual ? guardado.dados : novos;
+      this.guardar(jogoId, { esquema: ESQUEMA, versao, papel, selo, dados }, naoGuardar);
+      this.entregar(jogoId, dados);
+    } else if (guardado) {
+      if (naoGuardar) this.guardar(jogoId, guardado, true);
+      this.entregar(jogoId, guardado.dados);
+    }
   }
 
-  private buscar(jogoId: number, conhecida: number | null): Observable<PacoteRegras | null> {
-    return this.http.get<PacoteRegras | null>(`${environment.apiUrl}/jogos/${jogoId}/pacote-regras`, {
-      params: conhecida === null ? new HttpParams() : new HttpParams().set('conhecida', conhecida),
-      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
-    });
+  private sujo(chave: string): boolean {
+    return (this.conferidoApos.get(chave) ?? 0) < this.gravacoes;
   }
 
-  private usarAdiantado(chave: string, jogoId: number, conhecida: number | null): Observable<PacoteRegras | null> {
+  /** Sem selo guardado (ou com o papel trocado), pede o pacote inteiro. */
+  private seloConhecido(jogoId: number): string | undefined {
+    return this.ler(jogoId)?.selo;
+  }
+
+  private buscar(jogoId: number, selo?: string): Observable<Resposta> {
+    return this.http
+      .get<PacoteRegras | null>(`${environment.apiUrl}/jogos/${jogoId}/pacote-regras`, {
+        params: selo ? new HttpParams().set('selo', selo) : new HttpParams(),
+        context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+        observe: 'response',
+      })
+      .pipe(
+        map((r: HttpResponse<PacoteRegras | null>) => ({
+          pacote: r.body,
+          selo: r.headers.get('X-Selo') ?? undefined,
+          naoGuardar: r.headers.get('X-Aparelho') === 'nao-guardar',
+        })),
+      );
+  }
+
+  private usarAdiantado(chave: string, jogoId: number, selo?: string): Observable<Resposta> {
     const adiantado = this.adiantado;
-    if (adiantado?.chave !== chave || adiantado.conhecida !== conhecida) return this.buscar(jogoId, conhecida);
+    if (adiantado?.chave !== chave || adiantado.selo !== selo) return this.buscar(jogoId, selo);
     this.adiantado = null;
     // Falha do adiantado não vale como resposta
-    return adiantado.resposta.pipe(catchError(() => this.buscar(jogoId, conhecida)));
+    return adiantado.resposta.pipe(catchError(() => this.buscar(jogoId, selo)));
   }
 
   /** Saiu ou trocou de conta: nada da anterior fica na memória nem no ConfigStore. */
@@ -192,6 +323,10 @@ export class RegrasJogoService {
       this.memoria.clear();
       this.pedidos.clear();
       this.falhas.clear();
+      this.erradas.clear();
+      this.caladas.clear();
+      this.pedidoApos.clear();
+      this.conferidoApos.clear();
       this.descartarAdiantado();
       this.dono = undefined;
     }
@@ -220,7 +355,7 @@ export class RegrasJogoService {
     // Resposta de um jogo que já não é o da tela
     if (this.store.jogoId() !== jogoId) this.store.iniciarRegras(jogoId);
     // O store só tem as listas de configuração
-    const fora = ['habilidades', 'modoCustoVantagem'];
+    const fora: readonly string[] = FORA_DO_STORE;
     const listas = Object.fromEntries(Object.entries(dados).filter(([nome]) => !fora.includes(nome)));
     this.store.aplicarRegras(listas as Partial<DadosRegras>, null);
   }
@@ -245,7 +380,7 @@ export class RegrasJogoService {
     }
     const mensagem = 'Não foi possível carregar as regras do jogo.';
     if (this.store.jogoId() === jogoId) this.store.setError(mensagem);
-    this.toast.error(mensagem);
+    if (!this.caladas.has(this.chave(jogoId))) this.toast.error(mensagem);
   }
 
   private mesmoPapel(jogoId: number, papel: string): boolean {
@@ -259,28 +394,50 @@ export class RegrasJogoService {
     return `regras:${this.auth.currentUser()?.id ?? 0}:${jogoId}`;
   }
 
+  /** O guardado, só se for do papel que a pessoa tem agora: o de outro papel não existe. */
   private ler(jogoId: number): Guardado | null {
-    const chave = this.chave(jogoId);
-    try {
-      const texto = localStorage.getItem(chave);
-      if (texto) {
-        const guardado = JSON.parse(texto) as Guardado;
-        return guardado.esquema === ESQUEMA ? guardado : null;
-      }
-    } catch {
-      // Bloqueado ou ilegível: vale a memória
-    }
-    return this.memoria.get(chave) ?? null;
+    const guardado = this.doAparelho(jogoId);
+    return guardado && this.mesmoPapel(jogoId, guardado.papel) ? guardado : null;
   }
 
-  private guardar(jogoId: number, guardado: Guardado): void {
+  /** Memória primeiro: converter o texto inteiro a cada leitura custa. */
+  private doAparelho(jogoId: number): Guardado | null {
     const chave = this.chave(jogoId);
-    this.memoria.delete(chave);
+    const naMemoria = this.memoria.get(chave);
+    if (naMemoria) return naMemoria;
     try {
-      localStorage.setItem(chave, JSON.stringify(guardado));
-    } catch {
-      // Cota cheia: fica só na memória, sem a versão antiga por cima
+      const texto = localStorage.getItem(chave);
+      if (!texto) return null;
+      const guardado = JSON.parse(texto) as Guardado;
+      if (guardado.esquema !== ESQUEMA) return null;
       this.memoria.set(chave, guardado);
+      return guardado;
+    } catch {
+      // Bloqueado ou ilegível
+      return null;
+    }
+  }
+
+  private guardar(jogoId: number, guardado: Guardado, soNaMemoria: boolean): void {
+    const chave = this.chave(jogoId);
+    this.memoria.set(chave, guardado);
+    try {
+      if (soNaMemoria) {
+        localStorage.removeItem(chave);
+        return;
+      }
+      const texto = JSON.stringify(guardado);
+      try {
+        localStorage.setItem(chave, texto);
+      } catch {
+        // Cota cheia: solta os pacotes dos outros jogos e tenta de novo
+        Object.keys(localStorage)
+          .filter((c) => c !== chave && CHAVE_DE_PACOTE.test(c))
+          .forEach((c) => localStorage.removeItem(c));
+        localStorage.setItem(chave, texto);
+      }
+    } catch {
+      // Fica só na memória, sem a versão antiga por cima no aparelho
       try {
         localStorage.removeItem(chave);
       } catch {
