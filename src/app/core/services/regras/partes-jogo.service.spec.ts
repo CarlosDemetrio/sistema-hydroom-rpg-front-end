@@ -49,6 +49,14 @@ describe('PartesJogoService', () => {
 
   afterEach(() => http.verify());
 
+  it('guarda o modo de custo das vantagens; sem o campo, é o total', () => {
+    const partes = servico();
+    expect(partes.modoCusto(1)).toBe('TOTAL');
+    ler(partes, { modoCustoVantagem: 'POR_NIVEL' });
+    expect(partes.modoCusto(1)).toBe('POR_NIVEL');
+    expect(servico().modoCusto(1)).toBe('POR_NIVEL');
+  });
+
   it('pedidos ao mesmo tempo viram um só; depois de respondido, pede de novo', () => {
     const partes = servico();
     let respostas = 0;

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { type EfeitoParte, PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
+import { prepararAjuda } from '@shared/ajuda/ajuda.testing';
 import { FaixasCargaComponent } from './faixas-carga.component';
 import { RegrasConfigComponent } from './regras-config.component';
 
@@ -43,6 +44,31 @@ describe('RegrasConfigComponent', () => {
     const componente = fixture.componentInstance as unknown as Record<'trocar', (item: object, ligar: boolean) => void>;
     return { partes, toast, chave, assentar, componente };
   }
+
+  it('custo das vantagens: escolher grava só o modo, com o exemplo de cada um', async () => {
+    prepararAjuda();
+    const salvar = vi.fn((_id: number, m: object) => of({ ...TUDO, ...m }));
+    const partes = { ler: vi.fn(() => of({ ...TUDO, modoCustoVantagem: 'TOTAL' })), salvar, efeito: vi.fn() };
+    const { fixture } = await render(RegrasConfigComponent, {
+      providers: [
+        { provide: PartesJogoService, useValue: partes },
+        { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
+        { provide: ToastService, useValue: { error: vi.fn() } },
+      ],
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const total = screen.getByRole('radio', { name: /O número é o custo total/ }) as HTMLInputElement;
+    expect(total.checked).toBe(true);
+    expect(document.body.textContent).toContain('Fórmula 4, três níveis: 4 pontos.');
+    expect(document.body.textContent).toContain('Fórmula 4, três níveis: 12 pontos.');
+
+    fireEvent.click(screen.getByRole('radio', { name: /Cada nível é pago à parte/ }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(salvar).toHaveBeenCalledExactlyOnceWith(7, { modoCustoVantagem: 'POR_NIVEL' });
+  });
 
   it('mostra só o que o servidor devolve e o catálogo conhece', async () => {
     await abrir();

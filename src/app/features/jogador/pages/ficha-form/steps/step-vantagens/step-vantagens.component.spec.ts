@@ -187,6 +187,14 @@ describe('StepVantagensComponent', () => {
     expect(screen.queryByRole('button', { name: 'Comprar Ataque Poderoso' })).toBeNull();
   });
 
+  it('a ajuda do custo acompanha o modo do jogo', async () => {
+    localStorage.clear();
+    localStorage.setItem('regras:10', JSON.stringify({ desligadas: [], afetaVida: true, porNivel: true }));
+    const t = await montar();
+    expect(t.comp['chaveDoCusto']()).toBe('vantagens.custoPorNivel');
+    localStorage.clear();
+  });
+
   it('mostra o custo calculado pelo servidor, nunca a fórmula', async () => {
     const t = await montar();
 

@@ -2,13 +2,16 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormsModule } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { RadioButtonModule } from 'primeng/radiobutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 
+import { ModoCusto, custoVantagem } from '@core/calculo/calculo-ficha';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService, RegrasDoJogo } from '@core/services/regras/partes-jogo.service';
 import { ItemCatalogo, PARTES, Parte } from '@core/services/regras/partes.catalogo';
 import { ToastService } from '@services/toast.service';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FaixaComponent } from '@shared/components/tema/faixa.component';
@@ -16,7 +19,11 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { FaixasCargaComponent } from './faixas-carga.component';
 
 const AFETA = 'AFETA';
-type Chave = Parte | typeof AFETA;
+type Chave = Parte | typeof AFETA | 'CUSTO';
+
+/** A mesma fórmula fixa nos dois modos, para comparar */
+const comQuatro = (modo: ModoCusto) =>
+  `Fórmula 4, três níveis: ${custoVantagem({ formula: '4', custoBase: 0, nivel: 3, modo })} pontos.`;
 
 /** "Regras do jogo": o Mestre liga e desliga as partes. Grava no toque; nada é apagado. */
 @Component({
@@ -33,6 +40,8 @@ type Chave = Parte | typeof AFETA;
     EmptyStateComponent,
     FaixaComponent,
     FaixasCargaComponent,
+    RadioButtonModule,
+    AjudaComponent,
   ],
   template: `
     <app-faixa class="block -mx-3 -mt-3 mb-3">
@@ -87,6 +96,27 @@ type Chave = Parte | typeof AFETA;
             </ul>
           </section>
         }
+        @if (modoCusto(); as modo) {
+          <section class="mb-4">
+            <div class="flex align-items-center gap-1 mb-2">
+              <h2 id="custo-titulo" class="text-2xl font-semibold m-0">Custo das vantagens</h2>
+              <app-ajuda chave="config.regras.modoCusto" />
+            </div>
+            <p class="text-sm text-color-secondary mt-0 mb-2">Vale para o que for comprado daqui em diante.</p>
+            <ul class="list-none p-0 m-0" role="radiogroup" aria-labelledby="custo-titulo">
+              @for (o of opcoesDeCusto; track o.modo) {
+                <li class="flex align-items-center gap-3 border-bottom-1 surface-border">
+                  <p-radiobutton name="modoCusto" [inputId]="'custo-' + o.modo" [value]="o.modo" [ngModel]="modo"
+                    (ngModelChange)="trocarModo($event)" [disabled]="gravando().has('CUSTO') || !!perguntando()" />
+                  <label [for]="'custo-' + o.modo" class="linha flex-1 min-w-0 py-2 cursor-pointer">
+                    <span class="text-base font-semibold">{{ o.nome }}</span>
+                    <span class="text-sm text-color-secondary">{{ o.exemplo }}</span>
+                  </label>
+                </li>
+              }
+            </ul>
+          </section>
+        }
       }
     </div>
 
@@ -113,6 +143,12 @@ export class RegrasConfigComponent {
   protected readonly erro = signal(false);
   protected readonly valores = signal<Partial<Record<Chave, boolean>>>({});
   protected readonly gravando = signal<ReadonlySet<Chave>>(new Set());
+  /** Nulo com servidor sem o modo: a seção não aparece */
+  protected readonly modoCusto = signal<ModoCusto | null>(null);
+  protected readonly opcoesDeCusto = [
+    { modo: 'TOTAL' as const, nome: 'O número é o custo total', exemplo: comQuatro('TOTAL') },
+    { modo: 'POR_NIVEL' as const, nome: 'Cada nível é pago à parte', exemplo: comQuatro('POR_NIVEL') },
+  ];
   /** Chave cujo desligar ainda espera o efeito ou a resposta */
   protected readonly perguntando = signal<Chave | null>(null);
 
@@ -132,6 +168,7 @@ export class RegrasConfigComponent {
     this.partes.ler(this.jogoId).subscribe({
       next: (r) => {
         this.valores.set({ ...r.partes, AFETA: r.danoMembroAfetaVidaTotal !== false });
+        this.modoCusto.set(r.modoCustoVantagem ?? null);
         this.carregando.set(false);
       },
       error: () => {
@@ -184,6 +221,21 @@ export class RegrasConfigComponent {
 
   protected trocarAfeta(ligar: boolean): void {
     if (this.comecar(AFETA, ligar)) this.gravar(AFETA, ligar, { danoMembroAfetaVidaTotal: ligar });
+  }
+
+  protected trocarModo(modo: ModoCusto): void {
+    const antes = this.modoCusto();
+    if (modo === antes || this.perguntando() || this.gravando().has('CUSTO')) return;
+    this.modoCusto.set(modo);
+    this.gravando.update((g) => new Set(g).add('CUSTO'));
+    this.partes.salvar(this.jogoId, { modoCustoVantagem: modo }).subscribe({
+      next: () => this.terminar('CUSTO'),
+      error: (e: { error?: { message?: string } }) => {
+        this.modoCusto.set(antes);
+        this.terminar('CUSTO');
+        this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
+      },
+    });
   }
 
   private comecar(chave: Chave, ligar: boolean): boolean {

@@ -8,6 +8,7 @@ import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http
 import { Injectable, Injector, effect, inject, signal, untracked } from '@angular/core';
 import { Observable, catchError, defer, finalize, map, of, shareReplay, tap, throwError, timeout } from 'rxjs';
 
+import type { ModoCusto } from '@core/calculo/calculo-ficha';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
@@ -21,6 +22,7 @@ export interface RegrasDoJogo {
   usaDanoPorMembro?: boolean;
   danoMembroAfetaVidaTotal?: boolean;
   partes?: Partial<Record<Parte, boolean>>;
+  modoCustoVantagem?: ModoCusto;
 }
 
 export interface EfeitoParte {
@@ -32,6 +34,7 @@ export interface EfeitoParte {
 interface Guardado {
   desligadas: Parte[];
   afetaVida: boolean;
+  porNivel?: boolean;
 }
 
 const PREFIXO = 'regras:';
@@ -78,6 +81,11 @@ export class PartesJogoService {
 
   danoMembroAfetaVidaTotal(jogoId?: number | null): boolean {
     return this.doJogo(jogoId).afetaVida;
+  }
+
+  /** Como as vantagens cobram: sem resposta, o custo total */
+  modoCusto(jogoId?: number | null): ModoCusto {
+    return this.doJogo(jogoId).porNivel ? 'POR_NIVEL' : 'TOTAL';
   }
 
   carregar(jogoId: number): Observable<void> {
@@ -134,7 +142,7 @@ export class PartesJogoService {
 
   salvar(
     jogoId: number,
-    mudanca: { partes?: Partial<Record<Parte, boolean>>; danoMembroAfetaVidaTotal?: boolean },
+    mudanca: Pick<RegrasDoJogo, 'partes' | 'danoMembroAfetaVidaTotal' | 'modoCustoVantagem'>,
   ): Observable<RegrasDoJogo> {
     return this.http.put<RegrasDoJogo>(this.url(jogoId), mudanca, silencioso())
       .pipe(tap((r) => {
@@ -165,7 +173,11 @@ export class PartesJogoService {
   private gravar(jogoId: number, r: RegrasDoJogo): void {
     const desligadas = (Object.keys(r.partes ?? {}) as Parte[]).filter((p) => r.partes![p] === false);
     if (r.usaDanoPorMembro === false && !desligadas.includes('DANO_MEMBRO')) desligadas.push('DANO_MEMBRO');
-    const guardado: Guardado = { desligadas, afetaVida: r.danoMembroAfetaVidaTotal !== false };
+    const guardado: Guardado = {
+      desligadas,
+      afetaVida: r.danoMembroAfetaVidaTotal !== false,
+      porNivel: r.modoCustoVantagem === 'POR_NIVEL',
+    };
     this.lidas.update((antes) => ({ ...antes, [jogoId]: guardado }));
     try {
       localStorage.setItem(PREFIXO + jogoId, JSON.stringify(guardado));

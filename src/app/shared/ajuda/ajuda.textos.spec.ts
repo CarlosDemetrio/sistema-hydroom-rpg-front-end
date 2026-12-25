@@ -74,6 +74,7 @@ const CHAVES_DO_AJUDA_MD = [
   'config.vantagem.desvantagem',
   'config.vantagem.efeitos',
   'config.vantagem.formulaCusto',
+  'config.vantagem.formulaCusto.porNivel',
   'config.vantagem.formulaCustomizada',
   'config.vantagem.insolitus',
   'config.vantagem.nivelMaximo',

@@ -32,6 +32,7 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { VantagemConfig, VantagemPreRequisito } from '@core/models/vantagem-config.model';
 import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
 import { AuthService } from '@services/auth.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -505,7 +506,7 @@ const ORIGENS: Record<string, string> = {
           <div class="flex align-items-center flex-wrap gap-2">
             @if (item.situacao?.custoProximoNivel !== null && item.situacao) {
               <span class="font-bold text-lg">{{ rotuloCusto(item) }}</span>
-              <app-ajuda chave="vantagens.custo" />
+              <app-ajuda [chave]="chaveDoCusto()" />
             }
             <span class="text-color-secondary">
               @if (item.minha) {
@@ -580,6 +581,13 @@ export class StepVantagensComponent implements OnInit {
   jogoId = input.required<number>();
   pontosDisponiveis = input.required<number>();
   comAptidoes = input(true);
+
+  private readonly regrasDoJogo = inject(PartesJogoService);
+  protected readonly chaveDoCusto = computed(() =>
+    this.regrasDoJogo.modoCusto(this.jogoId()) === 'POR_NIVEL'
+      ? ('vantagens.custoPorNivel' as const)
+      : ('vantagens.custo' as const),
+  );
 
   pontosAtualizados = output<number>();
   /** O assistente só avança depois que a compra em andamento termina */
