@@ -1,6 +1,6 @@
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { computed, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, timeout } from 'rxjs';
 import {
   signalStore,
   withState,
@@ -196,10 +196,12 @@ export const FichaEquipamentosStore = signalStore(
           uso: { itemId, nome, acao, situacao, texto, restam },
         });
       const chave = acao.tipo === 'ITEM' ? intencao(itemId, acao.valor!) : null;
-      service.agir(fichaId, acao).subscribe({
+      // Pendurado vira "sem resposta": libera o botão e guarda o id
+      service.agir(fichaId, acao).pipe(timeout(15_000)).subscribe({
         next: (resposta) => {
           const resultado = resposta.resultados[0];
-          if (chave) semResposta.delete(chave);
+          // Qualquer resposta do item encerra o que ficou pendente: o próximo toque é outro
+          for (const k of semResposta.keys()) if (k.startsWith(`${itemId}:`)) semResposta.delete(k);
           if (resultado?.motivo) {
             terminar('recusado', resultado.motivo);
           } else {

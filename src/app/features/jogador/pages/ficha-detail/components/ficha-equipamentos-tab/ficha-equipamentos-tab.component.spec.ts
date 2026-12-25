@@ -443,6 +443,54 @@ describe('FichaEquipamentosTabComponent: usar, efeito próprio e requisito', () 
     expect(botao('Desfazer')).toBeUndefined();
   });
 
+  async function repor(t: Awaited<ReturnType<typeof montar>>, quantidade: number) {
+    fireEvent.click(botao('Ver detalhes de Flecha'));
+    await t.atualizar();
+    t.fixture.debugElement.query(By.directive(FichaItemDetalheDrawerComponent))
+      .componentInstance.repor.emit({ itemId: 1, quantidade });
+    await t.atualizar();
+  }
+
+  it('usar perdido, repor, usar manda id novo', async () => {
+    api.agir.mockImplementationOnce(semResposta);
+    const t = await montar();
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    await repor(t, 5);
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    expect(acao(2).id).not.toBe(acao(0).id);
+  });
+
+  it('repor perdido, usar, repor manda id novo', async () => {
+    api.agir.mockImplementationOnce(semResposta);
+    const t = await montar();
+    await repor(t, 5);
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    await repor(t, 5);
+    expect(acao(2)).toMatchObject({ valor: 5 });
+    expect(acao(2).id).not.toBe(acao(0).id);
+  });
+
+  it('pedido pendurado: em 15 s libera o botão e o toque seguinte manda o mesmo id', async () => {
+    api.agir.mockImplementationOnce(() => new Subject());
+    const t = await montar();
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(botao('Usar Flecha'));
+      vi.advanceTimersByTime(15_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    await t.atualizar();
+    expect((botao('Usar Flecha') as HTMLButtonElement).disabled).toBe(false);
+    expect(textoDe(t.raiz)).toContain('Não foi possível confirmar');
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    expect(acao(1)).toEqual(acao(0));
+  });
+
   it('o motivo da recusa vira a mensagem', async () => {
     api.agir = respondeu(0, 'Acabou: não há mais Flecha.');
     const t = await montar();

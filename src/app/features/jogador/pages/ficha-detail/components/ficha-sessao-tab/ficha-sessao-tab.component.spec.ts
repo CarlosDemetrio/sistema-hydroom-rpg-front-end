@@ -573,6 +573,16 @@ describe('FichaSessaoTabComponent', () => {
       expect(localStorage.getItem('itens-sem-catalogo:7')).toContain('"4":false');
     });
 
+    it('sem nenhuma classificação da ficha mostra todos, mesmo com a mochila falhando', async () => {
+      const t = await montar({ inicial: comItens([]) });
+      t.component['fila']()!.ler();
+      t.ler(comItens());
+      expect(t.texto()).toContain('Flecha');
+      http.expectOne(URL_ITENS).error(new ProgressEvent('error'), { status: 0 });
+      t.atualizar();
+      expect(t.texto()).toContain('Flecha');
+    });
+
     it('usar sobe sozinho, baixa na hora e desfaz', async () => {
       const t = await montar({ inicial: comItens() });
       t.clicar('Usar Flecha');

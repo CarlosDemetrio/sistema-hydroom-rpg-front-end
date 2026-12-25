@@ -608,11 +608,15 @@ export class FichaSessaoTabComponent {
       : '');
 
   protected readonly verTodos = signal(false);
-  /** Item sem catálogo não é consumível daqui; o que ainda não foi conferido espera */
+  /**
+   * Item sem catálogo não é consumível daqui; o que ainda não foi conferido espera.
+   * Sem nenhuma classificação da ficha, mostra todos.
+   */
   private readonly semCatalogo = inject(ItensSemCatalogo);
   protected readonly itens = computed(() => {
     const conhecidos = this.semCatalogo.da(this.fichaId());
-    return (this.estado()?.itens ?? []).filter((i) => conhecidos[i.id] === false);
+    const itens = this.estado()?.itens ?? [];
+    return Object.keys(conhecidos).length ? itens.filter((i) => conhecidos[i.id] === false) : itens;
   });
   /** Fechado, os quatro primeiros que ainda têm */
   protected readonly consumiveis = computed(() => {
