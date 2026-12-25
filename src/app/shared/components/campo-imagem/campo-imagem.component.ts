@@ -116,8 +116,8 @@ export class CampoImagemComponent {
   nome = input('');
   imagem = input<ImagemCadastro | null | undefined>(null);
   mudou = output<ImagemCadastro | null>();
-  /** Envio que termina com o campo já fechado: o output não emite mais, então vai por aqui */
-  entregarDepois = input<(id: number, imagem: ImagemCadastro) => void>();
+  /** O que termina com o campo já fechado: o output não emite mais, então vai por aqui */
+  entregarDepois = input<(id: number, imagem: ImagemCadastro | null) => void>();
 
   protected foto = signal<File | null>(null);
   protected previa = signal('');
@@ -160,19 +160,24 @@ export class CampoImagemComponent {
     const escolhida = this.foto();
     if (!escolhida || this.enviando()) return;
     const id = this.idDoCadastro();
+    const cadastro = this.cadastro();
+    const entregarDepois = this.entregarDepois();
     this.enviando.set(true);
     this.falha.set('');
     const pronta = await this.preparar(escolhida).catch(() => ({ arquivo: escolhida }));
-    // Saiu do cadastro durante o preparo: nada saiu ainda, e nada sai
-    if (this.saiuDe(id)) return;
+    // Passou a outro cadastro durante o preparo: nada sai. Só fechar o diálogo não cancela
+    if (this.idDoCadastro() !== id) return;
     if (passaDe(pronta.arquivo, MAXIMO_NO_ENVIO_MB)) {
+      if (this.destruido) {
+        this.toast.error(avisoDeTamanho(MAXIMO_NO_ENVIO_MB));
+        return;
+      }
       this.limpar();
       this.aviso.set(avisoDeTamanho(MAXIMO_NO_ENVIO_MB));
       return;
     }
-    const entregarDepois = this.entregarDepois();
     this.api
-      .enviarImagem(this.cadastro(), id, pronta)
+      .enviarImagem(cadastro, id, pronta)
       // Sem o aviso global: o campo mostra o erro
       .pipe(emSilencio())
       .subscribe({
@@ -199,6 +204,7 @@ export class CampoImagemComponent {
   protected pedirTirar(): void {
     const id = this.idDoCadastro();
     const cadastro = this.cadastro();
+    const entregarDepois = this.entregarDepois();
     this.confirmationService.confirm({
       header: 'Tirar imagem',
       message: `Tirar a imagem de ${this.nome()}?`,
@@ -210,7 +216,10 @@ export class CampoImagemComponent {
         this.tirando.set(true);
         this.api.tirarImagem(cadastro, id).subscribe({
           next: () => {
-            if (this.saiuDe(id)) return;
+            if (this.saiuDe(id)) {
+              entregarDepois?.(id, null);
+              return;
+            }
             this.limpar();
             this.mudou.emit(null);
           },

@@ -1229,7 +1229,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
     if (this.currentEditId() === itemId) this.imagemDoItem.set(imagem);
   }
 
-  protected readonly imagemChegou = (itemId: number, imagem: ImagemCadastro) =>
+  protected readonly imagemChegou = (itemId: number, imagem: ImagemCadastro | null) =>
     this.aoMudarImagem(itemId, imagem);
 
   // ---- openDialog ----

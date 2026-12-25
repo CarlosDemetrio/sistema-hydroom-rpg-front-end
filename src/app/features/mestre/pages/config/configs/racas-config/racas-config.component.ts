@@ -866,7 +866,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
     return this.items().find((i) => i.id === raca.id)?.nome ?? raca.nome;
   }
 
-  protected readonly imagemChegou = (racaId: number, imagem: ImagemCadastro) =>
+  protected readonly imagemChegou = (racaId: number, imagem: ImagemCadastro | null) =>
     this.aoMudarImagem(racaId, imagem);
 
   override openDialog(item?: Raca): void {

@@ -217,4 +217,31 @@ describe('CampoImagemComponent', () => {
       expect(toast.error).not.toHaveBeenCalled();
     });
   });
+
+  it('fechar durante o preparo não perde a foto: ela é enviada e entregue', async () => {
+    let soltar!: () => void;
+    preparar.mockImplementation((arquivo: File) => new Promise((r) => (soltar = () => r({ arquivo }))));
+    const { c, fixture, escolher } = montar();
+    const entregar = vi.fn();
+    setInput(c, 'entregarDepois', entregar);
+    await escolher();
+    fixture.destroy();
+    soltar();
+    await new Promise((r) => setTimeout(r));
+    expect(api.enviarImagem).toHaveBeenCalledWith('racas', 5, { arquivo: foto });
+    expect(entregar).toHaveBeenCalledWith(5, nova);
+  });
+
+  it('fechar com o "Tirar imagem" no ar ainda avisa quem hospeda', async () => {
+    const resposta = new Subject<void>();
+    api.tirarImagem.mockReturnValue(resposta);
+    const { c, fixture } = montar({ url: '/img/1', urlMiniatura: '/img/1/mini' });
+    const entregar = vi.fn();
+    setInput(c, 'entregarDepois', entregar);
+    (c as any).pedirTirar();
+    (confirmar.mock.calls[0][0] as Confirmation).accept!();
+    fixture.destroy();
+    resposta.next();
+    expect(entregar).toHaveBeenCalledWith(5, null);
+  });
 });
