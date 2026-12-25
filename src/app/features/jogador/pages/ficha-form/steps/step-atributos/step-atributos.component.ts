@@ -31,6 +31,7 @@ import { alimenta, faltaUmPara, juntar } from './bonus-ao-vivo';
 import { bonusDoPasso, contaDoBonus } from '../painel-bonus/bonus-do-passo';
 import { PainelBonusComponent } from '../painel-bonus/painel-bonus.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { menos } from '@shared/sinal-de-menos';
 
 interface LinhaAtributo {
   total: number;
@@ -413,7 +414,7 @@ export class StepAtributosComponent {
   });
 
   protected numero(n: number): string {
-    return n < 0 ? `−${-n}` : `${n}`;
+    return menos(n);
   }
 
   protected abrirAtributo(id: number): void {

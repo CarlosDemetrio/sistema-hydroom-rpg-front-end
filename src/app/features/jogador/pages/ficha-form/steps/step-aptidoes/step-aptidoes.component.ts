@@ -10,8 +10,9 @@ import {
   MudancaPontos,
 } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { FichaAptidaoEditavel, TipoAptidaoComAptidoes } from '../../ficha-wizard.types';
+import { menos } from '@shared/sinal-de-menos';
 
-const comSinal = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+const comSinal = (n: number) => (n > 0 ? `+${n}` : menos(n));
 
 /**
  * Passo de aptidões (DUMB). Só a base é editável; nunca bloqueia o avanço.

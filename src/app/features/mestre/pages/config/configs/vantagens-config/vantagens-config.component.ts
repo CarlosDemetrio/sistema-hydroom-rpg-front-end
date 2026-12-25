@@ -58,6 +58,7 @@ interface TipoPreRequisitoOpcao {
   value: TipoPreRequisito;
 }
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { menos } from '@shared/sinal-de-menos';
 
 @Component({
   selector: 'app-vantagens-config',
@@ -1388,8 +1389,8 @@ export class VantagensConfigComponent extends BaseConfigComponent<
 
   protected detalheEfeito(efeito: VantagemEfeito): string {
     return [
-      efeito.valorFixo != null ? `fixo ${efeito.valorFixo}` : '',
-      efeito.valorPorNivel != null ? `${efeito.valorPorNivel} por nível` : '',
+      efeito.valorFixo != null ? `fixo ${menos(efeito.valorFixo)}` : '',
+      efeito.valorPorNivel != null ? `${menos(efeito.valorPorNivel)} por nível` : '',
       efeito.formula ?? '',
       efeito.descricaoEfeito ?? '',
       this.avisoSemEfeito(efeito.tipoEfeito),

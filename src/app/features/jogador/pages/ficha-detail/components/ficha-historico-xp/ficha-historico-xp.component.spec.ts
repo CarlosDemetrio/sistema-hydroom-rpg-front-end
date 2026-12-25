@@ -101,6 +101,13 @@ describe('FichaHistoricoXpComponent', () => {
 
   const previa = { xp: 1000, nivelAntes: 3, nivelDepois: 2, avisos: ['Força passa do limite do nível 2.'], lancamento: null };
 
+  it('XP tirado aparece com o sinal de menos, não com hífen', async () => {
+    const t = await montar({ isMestre: true });
+    t.abrir(HISTORICO);
+    expect(document.body.textContent).toContain('−100 XP');
+    expect(document.body.textContent).not.toContain('-100');
+  });
+
   it('fechado não busca; aberto mostra quando, quanto e por quê', async () => {
     const t = await montar();
     t.http.expectNone(URL_XP);

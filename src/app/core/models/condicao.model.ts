@@ -1,3 +1,5 @@
+import { menos } from '@shared/sinal-de-menos';
+
 /** Condições temporárias (BE-19A). */
 
 export type DuracaoCondicao = 'RODADAS' | 'ATE_DESCANSAR' | 'ATE_RETIRAR';
@@ -80,4 +82,4 @@ export function ateQuando(tipo: DuracaoCondicao, rodadas: number | null): string
 }
 
 /** "Vigor −5": o sinal vai sempre escrito */
-export const comSinal = (valor: number) => (valor < 0 ? `−${-valor}` : `+${valor}`);
+export const comSinal = (valor: number) => (valor < 0 ? menos(valor) : `+${valor}`);

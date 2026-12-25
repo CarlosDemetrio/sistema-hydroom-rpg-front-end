@@ -47,6 +47,7 @@ import { GAVETA } from '@shared/gaveta/gaveta';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { menos } from '@shared/sinal-de-menos';
 
 interface Linha {
   id: number;
@@ -181,7 +182,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
               <span>Pontos de vantagem</span>
               <app-ajuda chave="vantagens.saldo" />
             </div>
-            <div class="text-5xl md:text-6xl font-bold">{{ npc() ? 'sem limite' : saldo() }}</div>
+            <div class="text-5xl md:text-6xl font-bold">{{ npc() ? 'sem limite' : menos(saldo()) }}</div>
           </div>
           @if (!tela.celular()) {
             <div class="flex align-items-center gap-2 flex-wrap">
@@ -519,6 +520,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
   `,
 })
 export class FichaVantagensTabComponent {
+  protected readonly menos = menos;
   private readonly configuracao = inject(FichaBusinessService);
   /** A configuração abre no jogo do topo, que pode não ser o da ficha */
   protected irParaOJogoDaFicha(): void {

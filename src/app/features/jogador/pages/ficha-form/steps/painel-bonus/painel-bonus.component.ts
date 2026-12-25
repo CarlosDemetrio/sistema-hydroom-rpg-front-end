@@ -5,6 +5,7 @@ import { CardModule } from 'primeng/card';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { ColunaBonus, LinhaBonus } from './bonus-do-passo';
+import { menos } from '@shared/sinal-de-menos';
 
 /**
  * "Seus bônus" (dumb): tabela ao lado no computador, faixa com a lista na gaveta no celular.
@@ -175,7 +176,7 @@ export class PainelBonusComponent {
   }
 
   protected numero(n: number): string {
-    return n < 0 ? `−${-n}` : `${n}`;
+    return menos(n);
   }
 
   protected parcela(n: number): string {

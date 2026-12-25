@@ -21,6 +21,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { RaridadeItemConfig } from '@core/models/raridade-item-config.model';
 import { RaridadeItemConfigService } from '@core/services/business/config/raridade-item-config.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { menos } from '@shared/sinal-de-menos';
 
 /**
  * RaridadesItemConfigComponent — CRUD de Raridades de Item.
@@ -418,7 +419,7 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
   }
 
   protected faixa(min: number | null | undefined, max: number | null | undefined): string {
-    return min == null && max == null ? '—' : `${min ?? 0} – ${max ?? 0}`;
+    return min == null && max == null ? '—' : `${menos(min ?? 0)} – ${menos(max ?? 0)}`;
   }
 
   protected onDialogVisibleChange(visible: boolean): void {

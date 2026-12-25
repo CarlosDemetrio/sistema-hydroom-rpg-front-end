@@ -30,7 +30,7 @@ import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
-import { soSinalDeMenos } from '@shared/sinal-de-menos';
+import { menos, soSinalDeMenos } from '@shared/sinal-de-menos';
 
 /** Quando, quanto e por que o XP mudou. Fechado não pede nada; o Mestre corrige simulando antes. */
 @Component({
@@ -231,7 +231,7 @@ export class FichaHistoricoXpComponent {
   }
 
   protected numero(n: number): string {
-    return n.toLocaleString('pt-BR');
+    return menos(n.toLocaleString('pt-BR'));
   }
 
   protected comSinal(n: number): string {

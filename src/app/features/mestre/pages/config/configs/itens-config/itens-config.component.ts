@@ -60,6 +60,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { CampoQuantiaComponent } from '@shared/components/campo-quantia/campo-quantia.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { menos } from '@shared/sinal-de-menos';
 
 interface SelectOption {
   label: string;
@@ -1513,7 +1514,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
     const alvo = this.nomeDoAlvo(efeito);
     if (efeito.formula && alvo) return `${alvo}: ${efeito.formula}`;
     const partes: string[] = [];
-    if (efeito.valorFixo != null) partes.push(`${efeito.valorFixo > 0 ? '+' : ''}${efeito.valorFixo}`);
+    if (efeito.valorFixo != null) partes.push(`${efeito.valorFixo > 0 ? '+' : ''}${menos(efeito.valorFixo)}`);
     if (efeito.formula) partes.push(`fórmula: ${efeito.formula}`);
     return partes.join(', ') || 'Efeito configurado';
   }

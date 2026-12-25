@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 import { Parcela } from './parcelas';
+import { menos } from '@shared/sinal-de-menos';
 
-export const comSinal = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+export const comSinal = (n: number) => (n > 0 ? `+${n}` : menos(n));
 
 /** A soma de um total, parcela por parcela. */
 @Component({

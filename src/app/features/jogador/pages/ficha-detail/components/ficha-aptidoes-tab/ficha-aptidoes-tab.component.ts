@@ -15,7 +15,7 @@ import { AjudaComponent } from '@shared/ajuda';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
-import { soSinalDeMenos } from '@shared/sinal-de-menos';
+import { menos, soSinalDeMenos } from '@shared/sinal-de-menos';
 
 const semAcento = (texto: string) =>
   texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
@@ -69,16 +69,16 @@ const semAcento = (texto: string) =>
                         @if (origens()) {
                           <button type="button" class="total tocavel"
                             [attr.aria-label]="a.aptidaoNome + ': total ' + a.total + '. Ver de onde vem'"
-                            (click)="aberta.set(a.aptidaoConfigId)">{{ a.total }}</button>
+                            (click)="aberta.set(a.aptidaoConfigId)">{{ menos(a.total) }}</button>
                         } @else {
-                          <span class="total" [attr.aria-label]="'total ' + a.total">{{ a.total }}</span>
+                          <span class="total" [attr.aria-label]="'total ' + a.total">{{ menos(a.total) }}</span>
                         }
                       </div>
                       <div class="flex align-items-center justify-content-between gap-3">
                         <span class="secundario">
                           base {{ a.base }} · sorte {{ a.sorte }} · classe {{ a.classe }}
                           @if (a.outros) {
-                            · outros {{ a.outros }}
+                            · outros {{ menos(a.outros) }}
                           }
                           @if (a.ajuste) {
                             · ajuste {{ sinal(a.ajuste) }}
@@ -202,6 +202,7 @@ const semAcento = (texto: string) =>
   `,
 })
 export class FichaAptidoesTabComponent {
+  protected readonly menos = menos;
   private store = inject(ConfigStore);
 
   private api = inject(FichasApiService);

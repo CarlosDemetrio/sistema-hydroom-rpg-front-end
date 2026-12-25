@@ -81,7 +81,7 @@ describe('EfeitosEscolhaComponent', () => {
   it('mostra bônus negativo e as classes permitidas da raça', async () => {
     const texto = await montar({ raca });
 
-    expect(texto()).toContain('-1 Força');
+    expect(texto()).toContain('−1 Força');
     expect(texto()).toContain('+2 Agilidade');
     expect(texto()).toContain('Classes permitidas: Arqueiro');
   });
@@ -157,7 +157,7 @@ describe('EfeitosEscolhaComponent', () => {
       [...r.fixture.nativeElement.querySelectorAll('.p-tag')]
         .find((tag) => (tag as HTMLElement).textContent?.includes(rotulo)) as HTMLElement;
 
-    expect(severidade('Penalidade: -1 Força').className).toContain('p-tag-danger');
+    expect(severidade('Penalidade: −1 Força').className).toContain('p-tag-danger');
     expect(severidade('+2 Agilidade').className).toContain('p-tag-secondary');
   });
 

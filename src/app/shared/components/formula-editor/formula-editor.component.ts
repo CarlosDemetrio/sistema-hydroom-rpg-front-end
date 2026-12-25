@@ -25,6 +25,7 @@ import {
   executar,
   FormulaCompilada,
 } from './formula-parser';
+import { menos } from '@shared/sinal-de-menos';
 
 export interface VariavelDinamica {
   sigla: string;
@@ -276,7 +277,7 @@ export class FormulaEditorComponent {
     const inicio = partes.length
       ? `Com ${[partes.slice(0, -1).join(', '), partes.at(-1)].filter(Boolean).join(' e ')}, ${this.fraseResultado()}`
       : this.fraseResultado().charAt(0).toUpperCase() + this.fraseResultado().slice(1);
-    return `${inicio} ${formatador.format(resultado!)}.`;
+    return `${inicio} ${menos(formatador.format(resultado!))}.`;
   });
 
   protected linhasTabela = computed<{ nivel: number; valor: string }[]>(() => {
@@ -288,7 +289,7 @@ export class FormulaEditorComponent {
       const nivel = i + 1;
       const valores = { ...this.valores(), [tabela.variavel]: nivel };
       const r = executar(this.compilada(), valores, this.arredondarParaCima());
-      return { nivel, valor: r.ok ? formatador.format(r.resultado!) : '—' };
+      return { nivel, valor: r.ok ? menos(formatador.format(r.resultado!)) : '—' };
     });
   });
 

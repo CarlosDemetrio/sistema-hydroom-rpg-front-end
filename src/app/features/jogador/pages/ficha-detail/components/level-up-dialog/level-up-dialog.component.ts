@@ -34,6 +34,7 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { menos } from '@shared/sinal-de-menos';
 
 type Passo = 'atributos' | 'aptidoes' | 'vantagens';
 
@@ -159,7 +160,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
                     · limite por atributo {{ teto() }}
                   }
                 </div>
-                <div class="text-5xl md:text-6xl font-bold">{{ saldoAtributos() }}</div>
+                <div class="text-5xl md:text-6xl font-bold">{{ menos(saldoAtributos()) }}</div>
               </div>
             }
             <app-distribuidor-pontos
@@ -179,7 +180,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
               }
               <div class="saldo py-2 mb-2" role="status">
                 <div class="text-sm text-color-secondary">Pontos para distribuir</div>
-                <div class="text-5xl md:text-6xl font-bold">{{ saldoAptidoes() }}</div>
+                <div class="text-5xl md:text-6xl font-bold">{{ menos(saldoAptidoes()) }}</div>
               </div>
             }
             <app-distribuidor-pontos
@@ -225,6 +226,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
   `,
 })
 export class LevelUpDialogComponent implements OnInit {
+  protected readonly menos = menos;
   private fichasApi = inject(FichasApiService);
   private readonly partes = inject(PartesJogoService);
   protected readonly valoresAjuda = computed(() => ({
@@ -372,7 +374,7 @@ export class LevelUpDialogComponent implements OnInit {
     for (const atributo of depois.atributos) {
       const era = antes.atributos.find((a) => a.fichaAtributoId === atributo.fichaAtributoId);
       if (era && era.impeto !== atributo.impeto) {
-        partes.push(`Ímpeto de ${atributo.nome} ${era.impeto} → ${atributo.impeto}`);
+        partes.push(`Ímpeto de ${atributo.nome} ${menos(era.impeto)} → ${menos(atributo.impeto)}`);
       }
     }
     return partes.join(' · ');

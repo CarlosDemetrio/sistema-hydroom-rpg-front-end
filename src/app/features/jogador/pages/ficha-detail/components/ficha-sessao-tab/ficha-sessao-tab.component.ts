@@ -43,6 +43,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { ItensSemCatalogo } from './itens-sem-catalogo.service';
 import { FichaCondicao, ateQuando, comSinal as sinal } from '@core/models/condicao.model';
 import { Observable } from 'rxjs';
+import { menos } from '@shared/sinal-de-menos';
 
 const CICLO_MS = 30_000;
 
@@ -393,7 +394,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                 <dl class="impetos">
                   @for (a of atributos(); track a.id) {
                     <div><dt>Ímpeto de {{ a.atributoNome }} ({{ a.atributoAbreviacao }})</dt>
-                      <dd>{{ a.impeto.toLocaleString('pt-BR') }}</dd></div>
+                      <dd>{{ menos(a.impeto.toLocaleString('pt-BR')) }}</dd></div>
                   }
                 </dl>
                 @if (erroAtributos()) {
@@ -772,6 +773,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
   `],
 })
 export class FichaSessaoTabComponent {
+  protected readonly menos = menos;
   private readonly configuracao = inject(FichaBusinessService);
   /** A configuração abre no jogo do topo, que pode não ser o da ficha */
   protected irParaOJogoDaFicha(): void {

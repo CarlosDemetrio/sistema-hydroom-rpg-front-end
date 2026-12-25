@@ -973,7 +973,7 @@ describe('valores negativos na classe', () => {
   it('o resumo do valor leva o sinal', async () => {
     const { comp } = await classes();
 
-    expect(comp.comSinal(-2)).toBe('-2');
+    expect(comp.comSinal(-2)).toBe('−2');
     expect(comp.comSinal(1.5)).toBe('+1,5');
   });
 });

@@ -28,6 +28,7 @@ import { PartesJogoService, type Parte } from '@core/services/regras/partes-jogo
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { FormulaEditorComponent } from '../../../../../../../shared/components/formula-editor/formula-editor.component';
 import { compilarFormula } from '../../../../../../../shared/components/formula-editor/formula-parser';
+import { menos } from '@shared/sinal-de-menos';
 
 /** Opção unificada para o dropdown de campo alvo da fórmula customizada. */
 export interface CampoAlvoOption {
@@ -341,7 +342,7 @@ export function lerFaces(texto: string): number[] | null {
               <div class="flex align-items-center justify-content-between">
                 <span class="font-semibold text-sm">Previsão no nível {{ nivelPreview() }}</span>
                 <p-tag
-                  [value]="(calcularPreview() > 0 ? '+' : '') + calcularPreview()"
+                  [value]="(calcularPreview() > 0 ? '+' : '') + menos(calcularPreview())"
                   [severity]="calcularPreview() < 0 ? 'danger' : 'success'"
                 />
               </div>
@@ -508,6 +509,7 @@ export function lerFaces(texto: string): number[] | null {
   `,
 })
 export class EfeitoFormComponent {
+  protected readonly menos = menos;
   // ============================================================
   // Inputs
   // ============================================================
