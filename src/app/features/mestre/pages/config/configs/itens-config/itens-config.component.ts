@@ -879,6 +879,7 @@ interface SelectOption {
           <p-button
             [label]="editMode() ? 'Salvar Alterações' : 'Criar Item'"
             icon="pi pi-check"
+            [loading]="salvando()"
             (onClick)="save()"
           />
         } @else {
@@ -1232,9 +1233,12 @@ export class ItensConfigComponent extends BaseConfigComponent<
     if (!visible) this.closeDialog();
   }
 
+  protected readonly salvando = signal(false);
+
   // ---- Sobrescreve save ----
 
   override save(): void {
+    if (this.salvando()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       this.toastService.warning('Preencha todos os campos obrigatórios', 'Atenção');
@@ -1249,16 +1253,21 @@ export class ItensConfigComponent extends BaseConfigComponent<
       ? this.service.updateItem(this.currentEditId()!, data)
       : this.service.createItem({ ...data, jogoId });
 
+    this.salvando.set(true);
     this.loadingTable.set(true);
     operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         const action = this.editMode() ? 'atualizado' : 'criado';
         this.toastService.success(`Item ${action} com sucesso`, 'Sucesso');
+        this.salvando.set(false);
         this.loadingTable.set(false);
         this.closeDialog();
         this.loadData();
       },
-      error: () => this.loadingTable.set(false),
+      error: () => {
+        this.salvando.set(false);
+        this.loadingTable.set(false);
+      },
     });
   }
 

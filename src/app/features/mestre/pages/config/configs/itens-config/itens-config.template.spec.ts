@@ -318,4 +318,17 @@ describe('ItensConfigComponent — tela', () => {
 
     expect(barras(fixture)).toHaveLength(0);
   });
+
+  it('com envio em curso, o botão de salvar fica desligado', async () => {
+    const { comp, atualizar } = await abrir();
+    comp.openDialog();
+    await atualizar();
+    const botao = () => screen.getByText('Criar Item').closest('button') as HTMLButtonElement;
+    expect(botao().disabled).toBe(false);
+
+    comp.salvando.set(true);
+    await atualizar();
+    expect(botao().disabled).toBe(true);
+  });
 });
+

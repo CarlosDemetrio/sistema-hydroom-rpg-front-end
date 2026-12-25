@@ -8,7 +8,7 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
@@ -863,5 +863,27 @@ describe('ItensConfigComponent — fórmula e dado no efeito', () => {
       .toBe('Vida: FOR / 2');
     expect(comp.descreverEfeito({ tipoEfeito: 'EFEITO_DADO', dadoFaces: 6, dadoQuantidade: 2, dadoNome: 'Fogo' }))
       .toBe('Dado: 2D6 Fogo');
+  });
+});
+
+describe('ItensConfigComponent — toque duplo', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('com envio em curso, o segundo toque não manda outro', async () => {
+    const r = await renderItens();
+    const resposta = new Subject<never>();
+    r.itemServiceMock.createItem.mockReturnValue(resposta);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = r.fixture.componentInstance as any;
+    comp.openDialog();
+    comp.form.patchValue({ nome: 'Adaga', raridadeId: 1, tipoId: 1, peso: 1 });
+
+    comp.save();
+    comp.save();
+    expect(r.itemServiceMock.createItem).toHaveBeenCalledTimes(1);
+    expect(comp.salvando()).toBe(true);
+
+    resposta.error(new Error('recusa'));
+    expect(comp.salvando()).toBe(false);
   });
 });
