@@ -896,10 +896,9 @@ export class FichaWizardComponent implements OnInit {
 
   private readonly regrasCalculo = computed<RegrasCalculo>(() => {
     const atributos = this.regras.atributos();
-    const id = (sigla: string) => atributos.find((a) => a.abreviacao === sigla)?.id ?? null;
     return {
-      atributoVidaId: id('VIG'),
-      atributoEssenciaId: id('SAB'),
+      atributoVidaId: this.regras.atributoVidaId(),
+      atributoEssenciaId: this.regras.atributoEssenciaId(),
       formulasImpeto: Object.fromEntries(atributos.map((a) => [a.id, a.formulaImpeto])),
       formulasBonus: Object.fromEntries(this.regras.bonus().map((b) => [b.id, b.formulaBase])),
       porcentagensMembros: Object.fromEntries(

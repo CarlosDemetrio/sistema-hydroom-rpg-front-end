@@ -149,11 +149,14 @@ describe('RegrasJogoService', () => {
     chamada().flush(pacote(1, {
       atributos: [{ id: 10, abreviacao: 'VIG', formulaImpeto: 'total' }, { id: 11, abreviacao: 'SAB' }],
       bonus: [{ id: 20, formulaBase: 'FOR' }],
+      // O Mestre trocou os papéis: vale o que o servidor diz, não a sigla
+      atributoVidaId: 11,
+      atributoEssenciaId: 10,
       membrosCorpo: [{ id: 30, porcentagemVida: 0.29 }],
     }));
     expect(regras.regrasDeCalculo(7)).toEqual({
-      atributoVidaId: 10,
-      atributoEssenciaId: 11,
+      atributoVidaId: 11,
+      atributoEssenciaId: 10,
       formulasImpeto: { 10: 'total', 11: null },
       formulasBonus: { 20: 'FOR' },
       porcentagensMembros: { 30: 0.29 },

@@ -370,8 +370,11 @@ export class FichaResumoTabComponent {
 
   protected valoresAtributos = computed(() => {
     const atributos = this.regrasDaFicha() ? this.store.atributos() : [];
-    const nome = (sigla: string) => atributos.find((a) => a.abreviacao === sigla)?.nome;
-    return { atributoVida: nome('VIG'), atributoEssencia: nome('SAB') };
+    const nome = (id: number | null) => atributos.find((a) => a.id === id)?.nome;
+    return {
+      atributoVida: nome(this.store.atributoVidaId()),
+      atributoEssencia: nome(this.store.atributoEssenciaId()),
+    };
   });
 
   protected identificacao = computed(() => {

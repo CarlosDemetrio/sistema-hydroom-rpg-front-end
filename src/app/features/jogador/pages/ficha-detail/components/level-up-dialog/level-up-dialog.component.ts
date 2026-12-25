@@ -426,13 +426,13 @@ export class LevelUpDialogComponent implements OnInit {
             aptidoes: this.configApi.listAptidoes(ficha.jogoId),
             bonus: this.configApi.listBonus(ficha.jogoId),
             membros: this.configApi.listMembrosCorpo(ficha.jogoId),
+            papeis: this.partes.ler(ficha.jogoId),
           }).pipe(
             tap((config) => {
               this.ficha.set(ficha);
-              const idDe = (sigla: string) => config.atributos.find((a) => a.abreviacao === sigla)?.id ?? null;
               this.regras.set({
-                atributoVidaId: idDe('VIG'),
-                atributoEssenciaId: idDe('SAB'),
+                atributoVidaId: config.papeis.atributoVidaId ?? null,
+                atributoEssenciaId: config.papeis.atributoEssenciaId ?? null,
                 formulasImpeto: Object.fromEntries(config.atributos.map((a) => [a.id, a.formulaImpeto])),
                 formulasBonus: Object.fromEntries(config.bonus.map((b) => [b.id, b.formulaBase])),
                 porcentagensMembros: Object.fromEntries(config.membros.map((m) => [m.id, m.porcentagemVida])),
