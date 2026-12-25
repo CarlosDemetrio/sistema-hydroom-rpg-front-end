@@ -282,7 +282,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
           </ng-template>
           <ng-template #body let-item>
             @if (ehGrupo(item)) {
-              <tr [class.p-datatable-row-selected]="item.id === detalheId()" [attr.aria-current]="item.id === detalheId() ? 'true' : null">
+              <tr>
                 <td colspan="7">
                   <app-cabecalho-grupo [grupo]="item" (alternar)="agrupamento.alternar($event)" />
                 </td>
