@@ -120,6 +120,12 @@ export interface ConfigTableColumn {
     TableModule,
     TooltipModule,
   ],
+  // Ao lado do detalhe, a lista fica com o espaço até a largura dela
+  host: {
+    '[style.flex]': "comDetalhe() ? '1000 1 0%' : null",
+    '[style.min-width]': "comDetalhe() ? '0' : null",
+    '[style.max-width]': 'comDetalhe() ? larguraMaxima() : null',
+  },
   // Só função e disposição: a aparência é a do PrimeNG
   styles: `
     /* Só zera o botão nativo: o texto continua com a cara de antes */
@@ -303,12 +309,12 @@ export interface ConfigTableColumn {
                     @if (comDetalhe() && col === colunaTitulo()) {
                       <button
                         type="button"
-                        class="abrir-detalhe"
+                        class="abrir-detalhe inline-flex align-items-center gap-2"
                         [attr.aria-label]="'Detalhes de ' + nomeDe(item)"
                         (click)="abrirDetalhe(item)"
                       >
                         <ng-container *ngTemplateOutlet="valor; context: { item: item, col: col }" />
-                        <i class="pi pi-angle-right text-sm ml-2" aria-hidden="true"></i>
+                        <i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
                       </button>
                     } @else {
                       <ng-container *ngTemplateOutlet="valor; context: { item: item, col: col }" />
@@ -548,6 +554,15 @@ export class BaseConfigTableComponent {
     effect(() => {
       const itens = this.items();
       untracked(() => this.irAoItemCriado(itens));
+    });
+
+    // "Próximo" no detalhe atravessa páginas: a lista vai junto. Só reage à troca de linha aberta
+    effect(() => {
+      const id = this.abertoId();
+      untracked(() => {
+        const posicao = this.linhas().findIndex((item) => item.id === id);
+        if (posicao >= 0) this.primeiraLinha.set(posicao - (posicao % this.linhasPorPagina()));
+      });
     });
 
     // Só depois do desenho a linha existe: a página pode ter acabado de trocar

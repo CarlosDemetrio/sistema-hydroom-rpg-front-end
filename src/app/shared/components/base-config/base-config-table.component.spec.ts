@@ -1039,6 +1039,15 @@ describe('BaseConfigTableComponent: detalhe pelo nome', () => {
     expect(emitidos[1].indice).toBe(0);
   });
 
+  it('a página acompanha a linha aberta no detalhe', () => {
+    const { fixture } = montar(true);
+    setInput(fixture.componentInstance, 'abertoId', 12);
+    fixture.detectChanges();
+    TestBed.tick();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('tr[aria-current="true"]')?.textContent).toContain('Item 12');
+  });
+
   it('a linha aberta fica marcada e "Ações" não abre o detalhe', () => {
     const { fixture, emitidos } = montar(true);
     setInput(fixture.componentInstance, 'abertoId', 2);

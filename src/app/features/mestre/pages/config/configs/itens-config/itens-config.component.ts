@@ -139,7 +139,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
   ],
   template: `
       <div class="flex align-items-start">
-      <div class="flex-1 min-w-0">
+      <div class="min-w-0" style="flex: 1000 1 0%">
 
 
       @if (!hasGame()) {
@@ -255,7 +255,9 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
           [value]="itensFiltrados()"
           [loading]="loadingTable() || carga.carregando()"
           [paginator]="itensFiltrados().length > 10"
-          [rows]="10"
+          [rows]="linhasPorPagina()"
+          [first]="primeiraLinha()"
+          (onPage)="primeiraLinha.set($event.first); linhasPorPagina.set($event.rows)"
           [rowsPerPageOptions]="[10, 25, 50]"
           styleClass="p-datatable-sm"
         >
@@ -292,7 +294,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     [attr.aria-label]="'Detalhes de ' + item.nome"
                     (click)="abrirDetalheDoItem(item)"
                   >
-                    {{ item.nome }} <i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
+                    {{ item.nome }}&nbsp;<i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
                   </button>
                   @if (item.tags?.length) {
                     <span class="block text-sm font-normal text-color-secondary">{{ textoDasTags(item.tags) }}</span>
@@ -1274,6 +1276,16 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.imagemDoItem.set(null);
     this.nomeDoItem.set('');
     this.dialogVisible.set(true);
+  }
+
+  protected readonly linhasPorPagina = signal(10);
+  protected readonly primeiraLinha = signal(0);
+
+  /** "Próximo" no detalhe atravessa páginas: a lista vai junto */
+  override irNoDetalhe(indice: number): void {
+    super.irNoDetalhe(indice);
+    const posicao = this.itensFiltrados().findIndex((item) => item.id === this.detalheId());
+    if (posicao >= 0) this.primeiraLinha.set(posicao - (posicao % this.linhasPorPagina()));
   }
 
   protected abrirDetalheDoItem(item: ItemConfigResumo): void {

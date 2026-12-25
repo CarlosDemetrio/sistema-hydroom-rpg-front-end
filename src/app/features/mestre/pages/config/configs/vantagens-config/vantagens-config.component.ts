@@ -127,7 +127,6 @@ import { menos } from '@shared/sinal-de-menos';
 
       <div class="flex align-items-start">
       <app-base-config-table
-        class="flex-1 min-w-0"
         [comDetalhe]="true"
         [abertoId]="detalheId()"
         (onDetalhe)="abrirDetalhe($event)"

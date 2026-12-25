@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, effect, inject, input,
+  ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, afterRenderEffect, computed, effect, inject, input,
   linkedSignal, output, signal, untracked, viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -59,12 +59,15 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
   imports: [VOLTAR_FECHA, GAVETA, ButtonModule, NgTemplateOutlet, DetalheConteudoComponent],
   styles: `
     :host { display: contents; }
+    /* Cresce só com o que a lista não usa (ela tem prioridade no flex): sem buraco entre as duas */
     .painel {
-      flex: 0 0 448px;
-      width: 448px;
+      flex: 1 0 448px;
+      min-width: 0;
+      max-width: 720px;
       position: sticky;
       top: var(--topo-altura, 0px);
-      height: calc(100dvh - var(--topo-altura, 0px));
+      /* O 1rem é o respiro acima da lista: sem ele o rodapé passava do fim da tela */
+      height: calc(100dvh - var(--topo-altura, 0px) - 1rem);
     }
     h2 { overflow-wrap: anywhere; }
   `,
@@ -93,7 +96,7 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
             [text]="true"
             [rounded]="true"
             ariaLabel="Fechar"
-            (onClick)="fechou.emit()"
+            (onClick)="fecharPainel()"
           />
         </div>
         <div class="rolagem-detalhe flex-1 overflow-y-auto pb-3"><ng-container *ngTemplateOutlet="corpo" /></div>
@@ -170,6 +173,7 @@ export class DetalheGavetaComponent {
   fechou = output<void>();
 
   protected readonly tela = inject(TelaCelular);
+  private readonly document = inject(DOCUMENT);
   private readonly fonte = inject(FonteDetalheService);
   private readonly partes = inject(PartesJogoService);
 
@@ -315,6 +319,12 @@ export class DetalheGavetaComponent {
     }
     const posicao = this.pilha().findIndex(mesma);
     this.pilha.update((p) => (posicao < 0 ? [...p, ligacao] : p.slice(0, posicao + 1)));
+  }
+
+  /** A gaveta devolve o foco sozinha; o painel devolve ao nome da linha aberta */
+  protected fecharPainel(): void {
+    this.document.querySelector<HTMLElement>('[aria-current="true"] button')?.focus({ preventScroll: true });
+    this.fechou.emit();
   }
 
   protected voltar(): void {
