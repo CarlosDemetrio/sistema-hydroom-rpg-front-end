@@ -415,26 +415,28 @@ export function lerFaces(texto: string): number[] | null {
               filterPlaceholder="Buscar campo..."
             >
               <ng-template #item let-opt>
-                <div class="flex align-items-center gap-2">
+                <div class="flex align-items-center gap-2 min-w-0 white-space-normal" style="overflow-wrap: anywhere">
                   <p-tag
                     [value]="opt.tipo === 'atributo' ? 'ATR' : 'BÔN'"
                     severity="secondary"
+                    class="flex-shrink-0"
                   />
-                  <span>{{ opt.nome }}</span>
+                  <span class="min-w-0">{{ opt.nome }}</span>
                   @if (opt.sigla) {
-                    <span class="text-color-secondary text-sm font-mono">{{ opt.sigla }}</span>
+                    <span class="text-color-secondary text-sm font-mono flex-shrink-0">{{ opt.sigla }}</span>
                   }
                 </div>
               </ng-template>
               <ng-template #selectedItem let-opt>
-                <div class="flex align-items-center gap-2">
+                <div class="flex align-items-center gap-2 min-w-0 white-space-normal" style="overflow-wrap: anywhere">
                   <p-tag
                     [value]="opt.tipo === 'atributo' ? 'ATR' : 'BÔN'"
                     severity="secondary"
+                    class="flex-shrink-0"
                   />
-                  <span>{{ opt.nome }}</span>
+                  <span class="min-w-0">{{ opt.nome }}</span>
                   @if (opt.sigla) {
-                    <span class="text-color-secondary text-sm font-mono">{{ opt.sigla }}</span>
+                    <span class="text-color-secondary text-sm font-mono flex-shrink-0">{{ opt.sigla }}</span>
                   }
                 </div>
               </ng-template>

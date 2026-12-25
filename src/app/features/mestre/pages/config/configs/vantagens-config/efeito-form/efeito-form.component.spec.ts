@@ -1071,4 +1071,18 @@ describe('EfeitoFormComponent: borda de erro nos campos obrigatórios', () => {
     expect(comp.descricaoTipoAtual()).not.toContain('prospecção');
     expect(AJUDA['config.vantagem.dadoUp'].texto).toContain('faces do efeito');
   });
+
+  it('campo alvo de nome longo quebra a linha e não encolhe a sigla', async () => {
+    const { fixture } = await renderEfeitoForm({ bonus: [{ ...bonusMock, nome: 'Resistênciasobrenatural', sigla: 'RSCE' }] });
+    const comp = fixture.componentInstance;
+    selecionarTipo(comp, 'FORMULA_CUSTOMIZADA');
+    comp.form.campoAlvoFormula = comp.camposAlvoFormula().find((c) => c.tipo === 'bonus')!;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const nome = (fixture.nativeElement as HTMLElement).querySelector('span.font-mono')!.parentElement!;
+    expect(nome.textContent).toContain('Resistênciasobrenatural');
+    expect(nome.classList).toContain('min-w-0');
+    expect(nome.querySelector('span.font-mono')!.classList).toContain('flex-shrink-0');
+  });
 });

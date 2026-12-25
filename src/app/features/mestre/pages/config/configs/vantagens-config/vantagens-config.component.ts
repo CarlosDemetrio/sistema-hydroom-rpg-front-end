@@ -374,6 +374,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
           <!-- Efeitos -->
           <p-fieldset
             [legend]="'Efeitos (' + efeitos().length + ')'"
+            [pt]="semLarguraMinima"
             [toggleable]="true"
             [collapsed]="efeitosFechado()"
             (collapsedChange)="efeitosFechado.set($event)"
@@ -391,7 +392,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
               } @else {
                 @for (efeito of efeitos(); track efeito.id) {
                   <div class="flex justify-content-between align-items-center gap-2 p-3 surface-100 border-round">
-                    <div class="flex flex-column gap-1 flex-1">
+                    <div class="flex flex-column gap-1 flex-1 min-w-0" style="overflow-wrap: anywhere">
                       <span class="font-semibold">{{ tituloEfeito(efeito) }}</span>
                       <span class="text-sm text-color-secondary">{{ detalheEfeito(efeito) }}</span>
                       @if (soDescricao(efeito)) {
@@ -642,6 +643,12 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   protected loading                  = signal(false);
   protected searchQuery              = signal('');
   protected efeitosFechado           = signal(true);
+  /** O fieldset nasce com a largura mínima do conteúdo e passava da janela no celular */
+  protected readonly semLarguraMinima = {
+    root: { class: 'min-w-0' },
+    contentWrapper: { class: 'min-w-0' },
+    content: { class: 'min-w-0' },
+  };
   protected requisitosFechado        = signal(true);
   protected opcoesFechado            = signal(true);
   protected apoioCarregado           = signal(false);
