@@ -251,13 +251,6 @@ describe('ProfileComponent', () => {
   // Helpers
   // ---------------------------------------------------------------------------
 
-  it('getInitials() retorna as iniciais do nome', () => {
-    const fixture = TestBed.createComponent(ProfileComponent);
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.getInitials()).toBe('CD');
-  });
-
   it('getRoleLabel() retorna "Mestre" para role MESTRE', () => {
     const fixture = TestBed.createComponent(ProfileComponent);
     fixture.detectChanges();

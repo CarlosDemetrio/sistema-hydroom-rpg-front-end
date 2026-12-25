@@ -21,7 +21,7 @@ import { TagModule } from 'primeng/tag';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { RadioButtonModule } from 'primeng/radiobutton';
-import { AvatarModule } from 'primeng/avatar';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ToastModule } from 'primeng/toast';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -75,7 +75,7 @@ interface TipoUsuarioOption {
     ButtonModule,
     DialogModule,
     RadioButtonModule,
-    AvatarModule,
+    FotoUsuarioComponent,
     SkeletonModule,
     ToastModule,
     ConfirmDialogModule,
@@ -122,12 +122,7 @@ interface TipoUsuarioOption {
           @for (usuario of pendentes(); track usuario.id) {
             <div class="flex flex-column md:flex-row md:align-items-center gap-3 py-3 border-bottom-1 surface-border">
               <div class="flex align-items-center gap-3 flex-1 min-w-0">
-                <p-avatar
-                  class="flex-shrink-0"
-                  [image]="usuario.imagemUrl || undefined"
-                  [label]="usuario.imagemUrl ? undefined : getInitials(usuario.nome)"
-                  shape="circle"
-                />
+                <app-foto-usuario class="flex-shrink-0" [nome]="usuario.nome" [foto]="usuario.imagemUrl" />
                 <div class="flex flex-column min-w-0">
                   <span class="font-semibold" style="overflow-wrap: anywhere">{{ usuario.nome }}</span>
                   <span class="text-sm text-color-secondary" style="overflow-wrap: anywhere">{{ usuario.email }}</span>
@@ -182,12 +177,7 @@ interface TipoUsuarioOption {
         @for (usuario of usuarios(); track usuario.id) {
           <div class="flex flex-column md:flex-row md:align-items-center gap-2 py-3 border-bottom-1 surface-border">
             <div class="flex align-items-center gap-3 flex-1 min-w-0">
-              <p-avatar
-                class="flex-shrink-0"
-                [image]="usuario.imagemUrl || undefined"
-                [label]="usuario.imagemUrl ? undefined : getInitials(usuario.nome)"
-                shape="circle"
-              />
+              <app-foto-usuario class="flex-shrink-0" [nome]="usuario.nome" [foto]="usuario.imagemUrl" />
               <div class="flex flex-column min-w-0">
                 <span class="font-semibold" style="overflow-wrap: anywhere">
                   {{ usuario.nome }}{{ isCurrentUser(usuario.id) ? ' (você)' : '' }}
@@ -310,12 +300,7 @@ interface TipoUsuarioOption {
       @if (usuarioSelecionado()) {
         <div class="flex flex-column gap-4">
           <div class="flex align-items-center gap-3 p-3 surface-100 border-round">
-            <p-avatar
-              [image]="usuarioSelecionado()!.imagemUrl || undefined"
-              [label]="getInitials(usuarioSelecionado()!.nome)"
-              shape="circle"
-              size="large"
-            ></p-avatar>
+            <app-foto-usuario tamanho="large" [nome]="usuarioSelecionado()!.nome" [foto]="usuarioSelecionado()!.imagemUrl" />
             <div>
               <p class="m-0 font-semibold">{{ usuarioSelecionado()!.nome }}</p>
               <p class="m-0 text-sm text-color-secondary">{{ usuarioSelecionado()!.email }}</p>
@@ -497,15 +482,6 @@ export class AdminUsuariosComponent implements OnInit {
   isCurrentUser(id: number): boolean {
     const currentId = this.authService.currentUser()?.id;
     return currentId !== undefined && String(currentId) === String(id);
-  }
-
-  getInitials(nome: string): string {
-    return nome
-      .split(' ')
-      .map(n => n[0])
-      .join('')
-      .toUpperCase()
-      .substring(0, 2);
   }
 
   abrirDialogAlterarTipo(usuario: UsuarioAdmin): void {

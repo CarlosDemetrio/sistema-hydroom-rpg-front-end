@@ -510,41 +510,6 @@ describe('AdminUsuariosComponent', () => {
     });
   });
 
-  // ============================================================
-  // getInitials()
-  // ============================================================
-
-  describe('getInitials()', () => {
-    it('retorna iniciais corretas para nome simples', () => {
-      TestBed.configureTestingModule({
-        providers: [
-          { provide: AdminApiService, useValue: criarAdminApiMock() },
-          { provide: AuthService, useValue: criarAuthServiceMock() },
-          { provide: ConfirmationService, useValue: { confirm: vi.fn() } },
-          { provide: MessageService, useValue: { add: vi.fn() } },
-        ],
-      });
-
-      const component = TestBed.runInInjectionContext(() => new AdminUsuariosComponent());
-      expect(component.getInitials('Carlos Admin')).toBe('CA');
-      expect(component.getInitials('Ana')).toBe('A');
-    });
-
-    it('retorna no máximo 2 caracteres', () => {
-      TestBed.configureTestingModule({
-        providers: [
-          { provide: AdminApiService, useValue: criarAdminApiMock() },
-          { provide: AuthService, useValue: criarAuthServiceMock() },
-          { provide: ConfirmationService, useValue: { confirm: vi.fn() } },
-          { provide: MessageService, useValue: { add: vi.fn() } },
-        ],
-      });
-
-      const component = TestBed.runInInjectionContext(() => new AdminUsuariosComponent());
-      expect(component.getInitials('Carlos Alberto Rocha')).toHaveLength(2);
-    });
-  });
-
   describe('paginação e erro', () => {
     it('pede a página com o tamanho escolhido (FM-46)', async () => {
       const { fixture, adminApiMock } = await renderComponente();

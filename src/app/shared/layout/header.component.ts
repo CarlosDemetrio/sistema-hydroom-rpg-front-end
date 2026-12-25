@@ -7,7 +7,7 @@ import { NavigationStart, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ToolbarModule } from 'primeng/toolbar';
 import { ButtonModule } from 'primeng/button';
-import { AvatarModule } from 'primeng/avatar';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
 import { BadgeModule } from 'primeng/badge';
 import { MenuModule } from 'primeng/menu';
 import { Select, SelectModule } from 'primeng/select';
@@ -40,7 +40,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     FormsModule,
     ToolbarModule,
     ButtonModule,
-    AvatarModule,
+    FotoUsuarioComponent,
     BadgeModule,
     AparenciaComponent,
     MenuModule,
@@ -148,32 +148,33 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             (click)="userMenu.toggle($event)"
           >
             <span class="hidden lg:inline font-semibold">{{ authService.currentUser()?.nome }}</span>
+            <!-- Administrador atuando dentro de um jogo. No celular, vai no menu da conta. -->
+            @if (contextService.isAdminInAlternateContext()) {
+              <span class="hidden lg:inline text-xs font-semibold" title="Administrador em contexto alternativo">ADM</span>
+            }
             <span class="relative">
-              <p-avatar
-                [label]="getInitials()"
-                [image]="authService.currentUser()?.imagemUrl || undefined"
-                shape="circle"
-                size="large"
-                [style]="{ 'background-color': authService.currentUser()?.imagemUrl ? 'transparent' : 'var(--app-apoio)' }"
-              ></p-avatar>
+              <app-foto-usuario
+                tamanho="large"
+                [nome]="authService.currentUser()?.nome"
+                [foto]="authService.currentUser()?.imagemUrl"
+              />
               <!-- Contas esperando o administrador liberar, sem precisar abrir o menu -->
               @if (pendentes()) {
-                <span class="absolute bottom-0 right-0" style="transform: translate(30%, 30%);">
+                <span class="absolute bottom-0 right-0" style="transform: translate(55%, 55%);">
                   <p-badge [value]="pendentes()" severity="warn" />
                 </span>
-              }
-              <!-- Administrador atuando dentro de um jogo -->
-              @if (contextService.isAdminInAlternateContext()) {
-                <span
-                  class="absolute top-0 right-0"
-                  style="transform: translate(30%, -30%);"
-                  title="Administrador em contexto alternativo"
-                ><p-badge value="ADM" severity="secondary" /></span>
               }
             </span>
           </button>
 
-          <p-menu #userMenu [model]="userMenuItems()" [popup]="true" appendTo="body" styleClass="menu-usuario"></p-menu>
+          <p-menu #userMenu [model]="userMenuItems()" [popup]="true" appendTo="body" styleClass="menu-usuario">
+            <ng-template #start>
+              @if (contextService.isAdminInAlternateContext()) {
+                <span class="selo-adm lg:hidden block px-3 pt-2 text-xs font-semibold text-color-secondary"
+                      title="Administrador em contexto alternativo">ADM</span>
+              }
+            </ng-template>
+          </p-menu>
         } @else {
           <span class="flex-1"></span>
           <app-theme-toggle />
@@ -344,11 +345,6 @@ export class HeaderComponent implements OnInit {
   protected irDoSeletor(seletor: Select, rota: string) {
     seletor.hide();
     this.router.navigate([rota]);
-  }
-
-  getInitials(): string {
-    const name = this.authService.currentUser()?.nome || '';
-    return name.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
   }
 
   onMenuToggle() {
