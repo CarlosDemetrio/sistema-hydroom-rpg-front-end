@@ -10,6 +10,8 @@ import { ServidorService } from '@core/services/servidor.service';
  */
 const COMUM = { esperas: [2000, 3000, 5000], prazo: 15_000 };
 const LONGA = { esperas: [2000, 5000, 10_000, 20_000], prazo: 120_000 };
+/** Com menos que isto de prazo, não vale tentar de novo. */
+const MINIMO_MS = 1000;
 /** Sem resposta neste tempo, a entrada no app avisa que o servidor está demorando. */
 const DEMORA_MS = 2000;
 const ENTRADA = /\/(usuarios\/me|public\/health)$/;
@@ -44,10 +46,15 @@ export const acordarInterceptor: HttpInterceptorFn = (req, next) => {
         delay: (erro: HttpErrorResponse, tentativa) => {
           if (!podeRepetir(req, erro)) return throwError(() => erro);
           const pedido = Number(erro.headers.get('retry-after')) * 1000 || 0;
-          const espera = Math.max(pedido, esperas[Math.min(tentativa, esperas.length) - 1]);
-          const passou = Date.now() - inicio;
-          // Na longa o que conta é o que já passou; na comum, a tentativa tem de sair dentro do prazo
-          if (prazo === LONGA.prazo ? passou >= prazo : passou + espera > prazo) return throwError(() => erro);
+          let espera = Math.max(pedido, esperas[Math.min(tentativa, esperas.length) - 1]);
+          const resta = prazo - (Date.now() - inicio);
+          if (prazo === LONGA.prazo) {
+            if (resta <= 0) return throwError(() => erro);
+          } else {
+            // A última espera encolhe: o tempo das respostas empurrava a tentativa para depois do prazo
+            if (resta < MINIMO_MS || pedido > resta) return throwError(() => erro);
+            espera = Math.min(espera, resta);
+          }
           avisar();
           return timer(espera);
         },

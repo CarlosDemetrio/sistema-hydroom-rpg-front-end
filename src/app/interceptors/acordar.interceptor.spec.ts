@@ -121,11 +121,28 @@ describe('servidor demorando para responder', () => {
     expect(servidor.acordando()).toBe(false);
   });
 
-  it('leitura que demora a falhar não começa tentativa depois dos 15 s', () => {
+  it('o tempo de cada resposta não tira a última tentativa, a dos 15 s', () => {
     const falhou = vi.fn();
     http.get('/api/v1/jogos').subscribe({ error: falhou });
 
-    vi.advanceTimersByTime(14_000);
+    let tentativas = 0;
+    for (let ms = 0; ms <= 40_000 && !falhou.mock.calls.length; ms += 100) {
+      vi.advanceTimersByTime(100);
+      for (const pedido of mock.match('/api/v1/jogos')) {
+        tentativas++;
+        pedido.flush(null, { status: 503, statusText: 'x' });
+      }
+    }
+
+    expect(tentativas).toBe(5);
+    expect(falhou).toHaveBeenCalled();
+  });
+
+  it('leitura que falha quase nos 15 s não tenta de novo', () => {
+    const falhou = vi.fn();
+    http.get('/api/v1/jogos').subscribe({ error: falhou });
+
+    vi.advanceTimersByTime(14_500);
     mock.expectOne('/api/v1/jogos').flush(null, { status: 504, statusText: 'x' });
     vi.advanceTimersByTime(130_000);
 
