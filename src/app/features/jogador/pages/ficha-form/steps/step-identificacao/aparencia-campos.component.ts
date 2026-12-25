@@ -28,6 +28,7 @@ import {
 import { Aparencia, CampoAparencia } from '@core/models/aparencia.model';
 import { Raca } from '@core/models/config.models';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 type Cor = 'olhos' | 'cabelo' | 'pele';
 
@@ -55,6 +56,7 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     NgTemplateOutlet,
     ButtonModule,
     FormsModule,

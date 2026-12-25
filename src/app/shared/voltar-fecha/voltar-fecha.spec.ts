@@ -6,9 +6,16 @@ import { Component, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, RouterOutlet, withRouterConfig } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
+import { AutoComplete } from 'primeng/autocomplete';
+import { ColorPicker } from 'primeng/colorpicker';
 import { ConfirmDialog } from 'primeng/confirmdialog';
 import { Dialog } from 'primeng/dialog';
 import { Drawer } from 'primeng/drawer';
+import { Menu } from 'primeng/menu';
+import { MultiSelect } from 'primeng/multiselect';
+import { Popover } from 'primeng/popover';
+import { Select } from 'primeng/select';
+import { TableModule } from 'primeng/table';
 
 import { OPCOES_DO_ROTEADOR } from '../../roteador.config';
 import { VOLTAR_FECHA } from './voltar-fecha';
@@ -18,7 +25,7 @@ import { EstrategiaDeRota } from './estrategia-de-rota';
 class Inicio {}
 
 @Component({
-  imports: [Dialog, Drawer, ConfirmDialog, VOLTAR_FECHA],
+  imports: [AutoComplete, ColorPicker, Dialog, Drawer, ConfirmDialog, Menu, MultiSelect, Popover, Select, TableModule, VOLTAR_FECHA],
   providers: [ConfirmationService],
   template: `
     <p-dialog header="Um" [visible]="um()" (visibleChange)="um.set($event)">texto</p-dialog>
@@ -29,6 +36,18 @@ class Inicio {}
       editor
     </p-dialog>
     <p-confirmDialog />
+    <button id="abre-menu" (click)="menu.toggle($event)">menu</button>
+    <p-menu #menu [popup]="true" [model]="[{ label: 'Item' }]" />
+    <button id="abre-popover" (click)="ajuda.toggle($event)">?</button>
+    <p-popover #ajuda>ajuda</p-popover>
+    <p-select [options]="['a', 'b']" />
+    <p-multiselect [options]="['a', 'b']" />
+    <p-autocomplete [suggestions]="['a', 'b']" [typeahead]="false" [multiple]="true" [completeOnFocus]="true" />
+    <p-colorpicker />
+    <p-table [value]="[1, 2, 3]" [paginator]="true" [rows]="2" [rowsPerPageOptions]="[2, 5]" />
+    <p-dialog header="Com lista" [visible]="comLista()" (visibleChange)="comLista.set($event)">
+      <p-select class="dentro" [options]="['a', 'b']" />
+    </p-dialog>
   `,
 })
 class Tela {
@@ -36,6 +55,7 @@ class Tela {
   dois = signal(false);
   gaveta = signal(false);
   editor = signal(false);
+  comLista = signal(false);
   pedidos = 0;
   recusas = 0;
 
@@ -49,6 +69,12 @@ class Tela {
 
 @Component({ imports: [RouterOutlet], template: '<router-outlet />' })
 class Raiz {}
+
+beforeAll(() => {
+  // O jsdom não tem o que as listas do PrimeNG usam ao abrir
+  Element.prototype.scrollIntoView ??= () => undefined;
+  window.matchMedia ??= (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
+});
 
 const esperar = () => new Promise((r) => setTimeout(r, 60));
 
@@ -92,7 +118,16 @@ async function montar() {
   };
   const pergunta = () => raiz.debugElement.query((e) => e.componentInstance instanceof ConfirmDialog)
     .componentInstance as ConfirmDialog;
-  return { tela, router, voltar, abrir, assentar, pergunta };
+  const tocar = async (seletor: string) => {
+    const alvo = document.querySelector<HTMLElement>(seletor)!;
+    alvo.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    alvo.click();
+    await assentar();
+  };
+  const de = <T>(tipo: new (...args: never[]) => T, css?: string) =>
+    raiz.debugElement.query((e) => e.componentInstance instanceof tipo && (!css || e.nativeElement.classList.contains(css)))
+      .componentInstance as T;
+  return { tela, router, voltar, abrir, assentar, pergunta, tocar, de };
 }
 
 describe('Voltar do celular', () => {
@@ -167,5 +202,102 @@ describe('Voltar do celular', () => {
     expect(tela.recusas).toBe(1);
     expect(tela.editor()).toBe(true);
     expect(router.url).toBe('/tela');
+  });
+
+  it.each([
+    ['menu de ações', '#abre-menu', Menu],
+    ['ajuda', '#abre-popover', Popover],
+    ['lista de escolha', 'p-select', Select],
+    ['lista de várias escolhas', 'p-multiselect', MultiSelect],
+  ] as const)('%s aberta: o voltar fecha só ela', async (_nome, gatilho, tipo) => {
+    const { router, voltar, tocar, de } = await montar();
+    const lista = de<Menu | Popover | Select | MultiSelect>(tipo as never);
+    await tocar(gatilho);
+    expect(lista.overlayVisible).toBe(true);
+
+    await voltar();
+    expect(lista.overlayVisible).toBeFalsy();
+    expect(router.url).toBe('/tela');
+    await voltar();
+    expect(router.url).toBe('/inicio');
+  });
+
+  it.each([
+    ['campo de sugestões', AutoComplete],
+    ['seletor de cor', ColorPicker],
+  ] as const)('%s aberto: o voltar fecha só ele', async (_nome, tipo) => {
+    const { router, voltar, abrir, de } = await montar();
+    const campo = de<AutoComplete | ColorPicker>(tipo as never);
+    await abrir(() => {
+      campo.show();
+      campo.cd.markForCheck();
+    });
+    expect(campo.overlayVisible).toBe(true);
+
+    await voltar();
+    expect(campo.overlayVisible).toBeFalsy();
+    expect(router.url).toBe('/tela');
+  });
+
+  it('linhas por página da tabela: o voltar fecha só a lista', async () => {
+    const { router, voltar, tocar } = await montar();
+    const lista = () => document.querySelector('.p-paginator [role="combobox"]')!.getAttribute('aria-expanded');
+    await tocar('.p-paginator .p-select');
+    expect(lista()).toBe('true');
+
+    await voltar();
+    expect(lista()).toBe('false');
+    expect(router.url).toBe('/tela');
+  });
+
+  it('lista dentro do diálogo: o voltar fecha só a lista', async () => {
+    const { tela, voltar, abrir, tocar, de } = await montar();
+    await abrir(() => tela.comLista.set(true));
+    await tocar('.p-dialog .p-select');
+    const lista = de<Select>(Select, 'dentro');
+
+    await voltar();
+    expect([lista.overlayVisible, tela.comLista()]).toEqual([false, true]);
+    await voltar();
+    expect(tela.comLista()).toBe(false);
+  });
+
+  it('fechar a lista por outro caminho não deixa voltar vazio', async () => {
+    const { router, voltar, abrir, tocar, de } = await montar();
+    await tocar('#abre-menu');
+    await abrir(() => de<Menu>(Menu).hide());
+
+    await voltar();
+    expect(router.url).toBe('/inicio');
+  });
+
+  it('trocar de tela com a lista aberta fecha a lista', async () => {
+    const { router, assentar, tocar, de } = await montar();
+    await tocar('#abre-menu');
+    const menu = de<Menu>(Menu);
+    const fechar = vi.spyOn(menu, 'hide');
+
+    await router.navigateByUrl('/outra');
+    await assentar();
+    expect(fechar).toHaveBeenCalled();
+  });
+
+  // O navegador do celular pula a entrada criada sem toque: depois do voltar não se cria nenhuma
+  it('pergunta aberta pelo voltar não cria entrada nova no histórico', async () => {
+    const { tela, router, voltar, abrir, pergunta } = await montar();
+    await abrir(() => tela.editor.set(true));
+    const criar = vi.spyOn(window.history, 'pushState');
+
+    await voltar();
+    expect(pergunta().visible).toBe(true);
+    await voltar();
+    expect(pergunta().visible).toBeFalsy();
+    await voltar();
+    expect(pergunta().visible).toBe(true);
+
+    expect(criar).not.toHaveBeenCalled();
+    expect(tela.editor()).toBe(true);
+    expect(router.url).toBe('/tela');
+    criar.mockRestore();
   });
 });

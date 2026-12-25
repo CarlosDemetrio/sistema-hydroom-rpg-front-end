@@ -24,6 +24,7 @@ import { TipoEfeito, CriarVantagemEfeitoDto } from '@core/models/vantagem-efeito
 import { AjudaComponent } from '../../../../../../../shared/ajuda/ajuda.component';
 import { DadoUpPreviewComponent } from './dado-up-preview/dado-up-preview.component';
 import { PartesJogoService, type Parte } from '@core/services/regras/partes-jogo.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Opção unificada para o dropdown de campo alvo da fórmula customizada. */
 export interface CampoAlvoOption {
@@ -115,6 +116,7 @@ interface EfeitoFormState {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     FormsModule,
     RouterLink,
     ButtonModule,

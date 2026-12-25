@@ -7,6 +7,7 @@ import { MenuModule } from 'primeng/menu';
 import { Anotacao } from '@models/anotacao.model';
 import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
 import { ESTILOS_TEXTO, quemVe } from './anotacao-texto';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * AnotacaoCardComponent — DUMB
@@ -18,7 +19,7 @@ import { ESTILOS_TEXTO, quemVe } from './anotacao-texto';
   selector: 'app-anotacao-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, ButtonModule, CardModule, MenuModule, MarkdownPipe],
+  imports: [VOLTAR_FECHA, DatePipe, ButtonModule, CardModule, MenuModule, MarkdownPipe],
   template: `
     <p-card>
       <button type="button" class="anotacao-abrir" (click)="abrir.emit(anotacao())">

@@ -1,14 +1,15 @@
 /**
- * Diálogo novo sem VOLTAR_FECHA no componente volta a deixar o "voltar" do celular sair da tela.
+ * Diálogo, menu ou lista nova sem VOLTAR_FECHA no componente volta a deixar o "voltar" do celular sair da tela.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const raiz = resolve(__dirname, '../..');
-const SOBREPOSICAO = /<p-(dialog|drawer|confirmDialog|confirmdialog|confirm-dialog)[\s/>]/;
+const SOBREPOSICAO =
+  /<p-(dialog|drawer|confirmDialog|confirmdialog|confirm-dialog|menu|popover|select|multiselect|multiSelect|autocomplete|autoComplete|colorpicker|colorPicker|paginator)[\s/>]|\[paginator\]=/;
 
 describe('Voltar do celular: cobertura', () => {
-  it('toda tela com diálogo, gaveta ou confirmação importa VOLTAR_FECHA', () => {
+  it('toda tela com diálogo, gaveta, confirmação, menu ou lista importa VOLTAR_FECHA', () => {
     const faltando = (readdirSync(raiz, { recursive: true }) as string[])
       .filter((nome) => nome.endsWith('.ts') && !nome.endsWith('.spec.ts') && !nome.startsWith('shared/voltar-fecha'))
       .filter((nome) => {
