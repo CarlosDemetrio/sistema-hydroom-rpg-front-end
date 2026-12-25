@@ -6,6 +6,7 @@ import { MultiSelectModule } from 'primeng/multiselect';
 
 import { AjudaComponent } from '../../../../../../shared/ajuda/ajuda.component';
 import { fraseQuemPode } from './quem-pode';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 export interface OpcaoQuemPode {
   id: number;
@@ -17,7 +18,7 @@ export interface OpcaoQuemPode {
   selector: 'app-quem-pode',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, ButtonModule, MultiSelectModule, AjudaComponent],
+  imports: [VOLTAR_FECHA, FormsModule, RouterLink, ButtonModule, MultiSelectModule, AjudaComponent],
   template: `
     <div class="flex flex-column gap-3 border-1 surface-border border-round p-3">
       <div class="flex align-items-center gap-1">

@@ -33,6 +33,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EfeitosEscolhaComponent } from '../efeitos-escolha/efeitos-escolha.component';
 import { FormPasso1 } from '../../ficha-wizard.types';
 import { AparenciaCamposComponent } from './aparencia-campos.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 type Referencia = 'raca' | 'classe' | 'genero' | 'indole' | 'presenca';
 
@@ -64,6 +65,7 @@ const juntar = (nomes: string[]) =>
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     FormsModule,
     RouterLink,
     ButtonModule,

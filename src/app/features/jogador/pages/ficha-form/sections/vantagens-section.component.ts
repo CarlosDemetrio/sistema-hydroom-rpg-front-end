@@ -6,6 +6,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { Textarea } from 'primeng/textarea';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { SelectModule } from 'primeng/select';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * Vantagens Section Component (DUMB)
@@ -25,6 +26,7 @@ import { SelectModule } from 'primeng/select';
   selector: 'app-vantagens-section',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     ReactiveFormsModule,
     CardModule,
     ButtonModule,
