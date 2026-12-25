@@ -22,7 +22,13 @@ import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { FABRICA_EVENT_SOURCE, TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import '@shared/ajuda/ajuda.testing';
+import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 import { FichaSessaoTabComponent } from './ficha-sessao-tab.component';
+
+for (const nome of ['carga', 'comLinha']) {
+  Input({ isSignal: true, alias: nome } as Input)(AvisoCargaComponent.prototype, nome);
+}
 
 const URL_FICHA = '/api/v1/fichas/7';
 const URL_ESTADO = `${URL_FICHA}/estado-combate`;
@@ -203,6 +209,26 @@ describe('FichaSessaoTabComponent', () => {
     regraMudou();
     t.ler(estado());
     expect(t.texto()).toContain('4 / 4');
+  });
+
+  it('carga: dentro do limite só peso e limite; passando, o aviso muda na própria leitura', async () => {
+    const carga = { peso: 12, limite: 32, temFaixas: true, faixa: null, aliviar: null };
+    const t = await montar({ inicial: estado({ carga }) });
+    expect(t.texto()).toContain('Peso 12 de 32 kg');
+    expect(t.texto()).not.toContain('Alivie');
+
+    (t.component as unknown as { ciclo(): void }).ciclo();
+    t.ler(estado({ carga: {
+      ...carga, peso: 42, aliviar: 10,
+      faixa: { aPartirDe: 100, penalidades: [{ alvo: 'ATRIBUTO', alvoConfigId: 3, alvoNome: 'Agilidade', valor: 2 }] },
+    } }));
+
+    expect(t.texto()).toContain('Peso 42 de 32 kg. Agilidade −2. Alivie 10 kg para voltar ao normal.');
+  });
+
+  it('sem carga na resposta, nada sobre peso', async () => {
+    const t = await montar({ inicial: estado({ carga: null }) });
+    expect(t.texto()).not.toContain('Peso');
   });
 
   it('mostra vida e essência, sem "Salvar estado"', async () => {

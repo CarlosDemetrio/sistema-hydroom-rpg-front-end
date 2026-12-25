@@ -1,6 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * Confirm Dialog Component (DUMB)
@@ -25,7 +26,7 @@ import { DialogModule } from 'primeng/dialog';
 @Component({
   selector: 'app-confirm-dialog',
   standalone: true,
-  imports: [DialogModule, ButtonModule],
+  imports: [VOLTAR_FECHA, DialogModule, ButtonModule],
   template: `
     <p-dialog
       [visible]="visible()"

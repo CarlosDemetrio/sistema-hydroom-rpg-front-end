@@ -36,6 +36,7 @@ import {
   ESTILOS_FORMULARIO,
   emMaiusculas,
 } from '@shared/components/config-dialogo/formulario-config';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * BUG-008 FIX: o save() usa SKIP_ERROR_INTERCEPTOR + error handler manual.
@@ -53,6 +54,7 @@ import {
   selector: 'app-bonus-config',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     AjudaComponent,
     ReactiveFormsModule,
     ButtonModule,

@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { InstalarService } from '@core/services/instalar.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** iPhone e iPad não têm janela de instalação: mostra o caminho. */
 @Component({
   selector: 'app-passos-instalar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, DialogModule],
+  imports: [VOLTAR_FECHA, ButtonModule, DialogModule],
   template: `
     <p-dialog
       header="Instalar no celular"

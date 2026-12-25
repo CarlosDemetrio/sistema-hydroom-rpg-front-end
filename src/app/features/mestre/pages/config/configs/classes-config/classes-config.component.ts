@@ -33,12 +33,14 @@ import { comSinal, Pendencia, legendaDaSecao, nomes, resumir } from './resumo-co
 import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { ClasseEquipInicialComponent } from './classe-equipamento-inicial/classe-equip-inicial.component';
 import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos-nivel.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 @Component({
   selector: 'app-classes-config',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     DecimalPipe,
     FormsModule,
     ReactiveFormsModule,

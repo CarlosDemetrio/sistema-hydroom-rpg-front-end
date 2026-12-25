@@ -33,10 +33,12 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { Acao, Efeito, FilaFicha, FilaSessaoService, Recusa, pedido } from './fila-sessao.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 const CICLO_MS = 30_000;
 
@@ -74,11 +76,13 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     NgTemplateOutlet,
     FormsModule,
     RouterLink,
     AjudaComponent,
     AutoFocusModule,
+    AvisoCargaComponent,
     BarraAcoesComponent,
     ButtonModule,
     ConfirmDialogModule,
@@ -158,6 +162,10 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                   <ng-container *ngTemplateOutlet="passos; context: { recurso: 'essencia', nome: 'essência' }" />
                 }
               </section>
+            }
+
+            @if (e.carga; as carga) {
+              <app-aviso-carga [carga]="carga" [comLinha]="true" />
             }
 
             @if (!celular()) {

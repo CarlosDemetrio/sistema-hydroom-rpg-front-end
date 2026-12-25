@@ -1,5 +1,5 @@
 import { ApplicationConfig, LOCALE_ID, inject, provideAppInitializer } from '@angular/core';
-import { registerLocaleData } from '@angular/common';
+import { LocationStrategy, registerLocaleData } from '@angular/common';
 import localePt from '@angular/common/locales/pt';
 import { provideRouter, withNavigationErrorHandler, withRouterConfig } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
@@ -11,6 +11,7 @@ import { escuroGuardado, TEMA_ABERTURA, TemaDeAbertura } from './services/theme.
 import { routes } from './app.routes';
 import { clienteIdInterceptor } from '@core/services/tempo-real/cliente-id.interceptor';
 import { OPCOES_DO_ROTEADOR } from './roteador.config';
+import { EstrategiaDeRota } from '@shared/voltar-fecha/estrategia-de-rota';
 import { authInterceptor } from './interceptors/auth.interceptor';
 import { acordarInterceptor } from './interceptors/acordar.interceptor';
 import { InstalarService } from '@core/services/instalar.service';
@@ -167,6 +168,8 @@ export const configurarApp = (tema: TemaDeAbertura = TEMA_PADRAO): ApplicationCo
       // Versão nova publicada com o site aberto: o pedaço antigo não vem e a tela não abre
       withNavigationErrorHandler((falha) => void inject(VersaoNovaService).aoFalhar(falha)),
     ),
+    // Navegar com diálogo aberto não deixa a entrada dele sobrando no histórico
+    { provide: LocationStrategy, useClass: EstrategiaDeRota },
     provideAppInitializer(() => inject(VersaoNovaService).iniciar()),
     provideHttpClient(
       withInterceptors([
