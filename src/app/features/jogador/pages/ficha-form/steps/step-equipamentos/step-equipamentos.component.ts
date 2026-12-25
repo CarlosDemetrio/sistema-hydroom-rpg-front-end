@@ -8,6 +8,7 @@ import { MessageModule } from 'primeng/message';
 import { RadioButtonModule } from 'primeng/radiobutton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { GrupoDoKit, ItemDoKit, KitInicial, OrigemKit } from '@core/models/kit-inicial.model';
+import { textoDoDinheiro } from '../../kit-inicial';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { FichaPreview } from '@core/models/ficha.model';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -106,6 +107,10 @@ const TEXTO_CURTO = 90;
       <h2 class="text-2xl font-semibold my-2">Equipamentos</h2>
       <app-ajuda chave="criacao.equipamentos" />
     </div>
+
+    @if (dinheiro(); as texto) {
+      <p class="mt-0">{{ texto }}</p>
+    }
 
     @if (kit().pulado) {
       <p>Este NPC começa sem equipamento.</p>
@@ -279,6 +284,7 @@ const TEXTO_CURTO = 90;
 })
 export class StepEquipamentosComponent {
   readonly kit = input.required<KitInicial>();
+  protected readonly dinheiro = computed(() => textoDoDinheiro(this.kit()));
   readonly vitais = input<Vital[]>([]);
   /** A ficha calculada: dela saem os bônus */
   readonly calculo = input<FichaPreview | null>(null);

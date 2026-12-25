@@ -32,7 +32,17 @@ export interface GrupoDoKit {
   opcoes: ItemDoKit[];
 }
 
+export interface DinheiroDoKit {
+  moedaId: number;
+  nome: string;
+  cor: string;
+  quantidade: number;
+  origem: OrigemKit;
+  origemNome: string;
+}
+
 export interface KitInicial {
+  dinheiro?: DinheiroDoKit[];
   temKit: boolean;
   editavel: boolean;
   pulado: boolean;

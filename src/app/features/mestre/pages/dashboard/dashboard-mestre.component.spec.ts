@@ -9,6 +9,9 @@ import { vi } from 'vitest';
 
 import { DashboardMestreComponent } from './dashboard-mestre.component';
 import { PainelLeituraService } from './painel-leitura.service';
+import { PainelDinheiroComponent } from './painel-dinheiro.component';
+import { CarteiraApiService } from '@core/services/api/carteira-api.service';
+import { ligarCarteira } from '../../../jogador/pages/ficha-detail/components/carteira/carteira.testing';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { JogosApiService } from '@core/services/api/jogos-api.service';
 import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
@@ -22,6 +25,11 @@ import { prepararAjuda } from '@shared/ajuda/ajuda.testing';
 // JIT não enxerga input(): sem isto o vazio não recebe o texto do pai
 for (const nome of ['icon', 'message', 'description', 'actionLabel']) {
   Input({ isSignal: true, alias: nome } as Input)(EmptyStateComponent.prototype, nome);
+}
+
+ligarCarteira();
+for (const nome of ['moedas', 'alvos']) {
+  Input({ isSignal: true, alias: nome } as Input)(PainelDinheiroComponent.prototype, nome);
 }
 
 @Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
@@ -87,6 +95,7 @@ function observador() {
 }
 
 interface Opcoes {
+  moedas?: { id: number; nome: string; cor: string; ordemExibicao: number }[];
   fichas?: Ficha[];
   celular?: boolean;
   semJogo?: boolean;
@@ -141,6 +150,7 @@ async function montar(opcoes: Opcoes = {}) {
       { provide: FichasApiService, useValue: fichasApi },
       { provide: JogosApiService, useValue: jogosApi },
       { provide: ProspeccaoApiService, useValue: prospeccaoApi },
+      { provide: CarteiraApiService, useValue: { moedas: vi.fn(() => of(opcoes.moedas ?? [])) } },
       {
         provide: PainelLeituraService,
         useValue: {
@@ -639,5 +649,19 @@ describe('DashboardMestreComponent', () => {
     const t = await montar({ fichas: [], celular: true });
 
     expect(t.barra()!.principal.desabilitada).toBe('Nenhum personagem em jogo');
+  });
+});
+
+describe('Painel do Mestre: dinheiro', () => {
+  it('jogo sem moeda não tem a ação', async () => {
+    await montar();
+    expect(screen.queryByRole('button', { name: /^Dinheiro/ })).toBeNull();
+  });
+
+  it('com moedas, abre para o grupo em jogo', async () => {
+    const t = await montar({ moedas: [{ id: 3, nome: 'Ouro', cor: '#fc0', ordemExibicao: 1 }] });
+    await t.tocar(/^Dinheiro/);
+    expect(document.body.textContent).toContain('Quantidade para cada um');
+    expect(screen.getByRole('button', { name: 'Dar 1 Ouro' })).toBeTruthy();
   });
 });

@@ -8,6 +8,7 @@ import {
   input,
   OnInit,
   output,
+  viewChild,
 } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { ConfirmationService } from 'primeng/api';
@@ -44,6 +45,7 @@ import {
 import { FichaItemDetalheDrawerComponent } from './ficha-item-detalhe-drawer/ficha-item-detalhe-drawer.component';
 import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog/ficha-item-adicionar-dialog.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { CarteiraComponent } from '../carteira/carteira.component';
 
 const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essencia: false, ameaca: false };
 
@@ -57,6 +59,7 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
   providers: [FichaEquipamentosStore, ConfirmationService],
   imports: [
     VOLTAR_FECHA,
+    CarteiraComponent,
     DecimalPipe,
     NgTemplateOutlet,
     FichaItemMotivosComponent,
@@ -110,6 +113,8 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
   `,
   template: `
     <p-confirmdialog />
+
+    <app-carteira [fichaId]="fichaId()" [podeEditar]="podeAdicionar()" [ehDono]="ehDono()" />
 
     @if (store.loading()) {
       <div class="flex flex-column gap-3" aria-busy="true" aria-label="Carregando a mochila">
@@ -365,6 +370,7 @@ export class FichaEquipamentosTabComponent implements OnInit {
   /** Peso, capacidade ou bônus de item mudaram: quem mostra o resumo da ficha deve relê-lo */
   inventarioAlterado = output<void>();
 
+  private readonly carteira = viewChild(CarteiraComponent);
   protected store = inject(FichaEquipamentosStore);
   protected readonly tela = inject(TelaCelular);
   private toastService = inject(ToastService);
@@ -421,6 +427,7 @@ export class FichaEquipamentosTabComponent implements OnInit {
   /** Outra pessoa mexeu: relê sem mostrar carregamento. */
   reler(): void {
     this.store.reler(this.fichaId());
+    this.carteira()?.reler();
   }
 
   ngOnInit(): void {
