@@ -114,6 +114,25 @@ describe('MainLayoutComponent', () => {
     expect(TelaStub.nascidas).toBe(antes);
   });
 
+  it('(FE-95) em NPCs, trocar de jogo recria a tela uma vez', async () => {
+    localStorage.clear();
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: '', component: MainLayoutComponent, children: [
+      { path: 'mestre/npcs', component: TelaStub },
+    ] }]);
+    const harness = await RouterTestingHarness.create('/mestre/npcs');
+    const antes = TelaStub.nascidas;
+
+    // O que o cabeçalho faz: seleciona e navega para o mesmo endereço, duas vezes por garantia
+    TestBed.inject(CurrentGameService).selectGame(77);
+    await router.navigateByUrl('/mestre/npcs');
+    harness.detectChanges();
+    await router.navigateByUrl('/mestre/npcs');
+    harness.detectChanges();
+
+    expect(TelaStub.nascidas - antes).toBe(1);
+  });
+
   it('(FE-110) guarda a última tela do Mestre fora das configurações, com o jogo dela', async () => {
     sessionStorage.clear();
     const router = TestBed.inject(Router);

@@ -329,11 +329,21 @@ export class HeaderComponent implements OnInit {
     }
   }
 
-  /** Nas configurações, outro jogo como Mestre mantém a pessoa na tela em que está. */
+  /** Indo para outro jogo como Mestre, a pessoa fica na tela quando ela existe nos dois. */
   protected trocarContexto(key: string): void {
     const opcao = this.contextService.contextOptions().find(o => o.key === key);
-    if (opcao?.type === 'MESTRE' && this.router.url.startsWith('/mestre/config')) {
+    const caminho = this.router.url.split(/[?#]/)[0];
+    if (opcao?.type !== 'MESTRE') {
+      this.contextService.switchContext(key);
+    } else if (caminho.startsWith('/mestre/config')) {
       this.contextService.selecionar(opcao);
+    } else if (/^\/mestre\/jogos\/\d+(\/edit)?$/.test(caminho)) {
+      // O endereço diz o jogo: o guard seleciona
+      this.router.navigate(['/mestre/jogos', opcao.jogoId]);
+    } else if (/^\/mestre\/(dashboard|npcs|prospeccao-pendentes)$/.test(caminho)) {
+      this.contextService.selecionar(opcao);
+      // Mesmo endereço: o layout vê que o jogo mudou e recria a tela
+      this.router.navigateByUrl(this.router.url);
     } else {
       this.contextService.switchContext(key);
     }
