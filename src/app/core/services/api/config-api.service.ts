@@ -1,5 +1,5 @@
 import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
-import { NpcDificuldadeConfig } from '@core/models/npc-dificuldade-config.model';
+import { CreateNpcDificuldadeDto, NpcDificuldadeConfig, UpdateNpcDificuldadeDto } from '@core/models/npc-dificuldade-config.model';
 import { ClassePontosConfig, ClassePontosConfigRequest } from '@core/models/classe-pontos-config.model';
 import { ClasseVantagemPreDefinida, ClasseVantagemPreDefinidaRequest } from '@core/models/classe-vantagem-predefinida.model';
 import { CondicaoConfig } from '@core/models/condicao.model';
@@ -872,9 +872,21 @@ export class ConfigApiService {
   // ===== Níveis de Dificuldade de NPC =====
   // Base: /api/v1/configuracoes/npc-dificuldades?jogoId={jogoId}
 
-  listNpcDificuldades(jogoId: number): Observable<NpcDificuldadeConfig[]> {
+  listNpcDificuldades(jogoId: number, context?: HttpContext): Observable<NpcDificuldadeConfig[]> {
     const params = new HttpParams().set('jogoId', jogoId.toString());
-    return this.http.get<NpcDificuldadeConfig[]>(`${this.configUrl}/npc-dificuldades`, { params });
+    return this.http.get<NpcDificuldadeConfig[]>(`${this.configUrl}/npc-dificuldades`, { params, context });
+  }
+
+  createNpcDificuldade(dto: CreateNpcDificuldadeDto, context?: HttpContext): Observable<NpcDificuldadeConfig> {
+    return this.http.post<NpcDificuldadeConfig>(`${this.configUrl}/npc-dificuldades`, dto, { context });
+  }
+
+  updateNpcDificuldade(id: number, dto: UpdateNpcDificuldadeDto, context?: HttpContext): Observable<NpcDificuldadeConfig> {
+    return this.http.put<NpcDificuldadeConfig>(`${this.configUrl}/npc-dificuldades/${id}`, dto, { context });
+  }
+
+  deleteNpcDificuldade(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.configUrl}/npc-dificuldades/${id}`);
   }
 
   // ===== Habilidades =====

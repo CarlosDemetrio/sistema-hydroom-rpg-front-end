@@ -116,6 +116,7 @@ export class ConfigSidebarComponent {
       nome: 'Progressão',
       itens: [
         { rota: 'niveis', label: 'Níveis', descricao: 'Progressão de XP', icon: 'pi pi-arrow-up', obrigatorio: true, contar: id => tamanho(this.api.listNiveis(id, semAviso)) },
+        { rota: 'npc-dificuldades', label: 'Dificuldades de NPC', descricao: 'Modelos de atributos para NPC', icon: 'pi pi-gauge', contar: id => tamanho(this.api.listNpcDificuldades(id, semAviso)) },
         { rota: 'pontos-vantagem', label: 'Pontos de vantagem', descricao: 'Pontos ganhos por nível', icon: 'pi pi-star', contar: id => tamanho(this.api.listPontosVantagem(id, semAviso)) },
         { rota: 'categorias-vantagem', label: 'Categorias de vantagem', descricao: 'Combate, Magia, Social etc.', icon: 'pi pi-tag', contar: id => tamanho(this.api.listCategoriasVantagem(id, semAviso)) },
         { rota: 'vantagens', label: 'Vantagens', descricao: 'Vantagens e insólitus', icon: 'pi pi-star-fill', contar: id => tamanho(this.api.listVantagens(id, undefined, semAviso)) },

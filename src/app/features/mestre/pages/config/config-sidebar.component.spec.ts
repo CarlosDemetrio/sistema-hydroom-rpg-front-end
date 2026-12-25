@@ -18,7 +18,7 @@ const LISTAS = [
   'listAtributos', 'listTiposAptidao', 'listAptidoes', 'listBonus', 'listMembrosCorpo', 'listGeneros',
   'listIndoles', 'listPresencas', 'listClasses', 'listRacas', 'listNiveis', 'listPontosVantagem',
   'listCategoriasVantagem', 'listVantagens', 'listDadosProspeccao', 'listHabilidades',
-  'listCondicoes',
+  'listCondicoes', 'listNpcDificuldades',
   'listRaridadesItem', 'listTiposItem', 'listMoedas',
 ] as const;
 
@@ -45,7 +45,7 @@ describe('ConfigSidebarComponent', () => {
 
   const link = (nome: string) => screen.getByRole('link', { name: new RegExp(`^${nome}`) });
 
-  it('separa as 22 telas em cinco grupos, na ordem de preenchimento', async () => {
+  it('separa as 23 telas em cinco grupos, na ordem de preenchimento', async () => {
     await abrir();
 
     const grupos = screen.getAllByRole('group').map(g => [
@@ -55,7 +55,7 @@ describe('ConfigSidebarComponent', () => {
     expect(grupos).toEqual([
       ['Base', ['regras', 'atributos', 'tipos-aptidao', 'aptidoes', 'bonus', 'membros-corpo']],
       ['Personagem', ['generos', 'indoles', 'presencas', 'classes', 'racas']],
-      ['Progressão', ['niveis', 'pontos-vantagem', 'categorias-vantagem', 'vantagens']],
+      ['Progressão', ['niveis', 'npc-dificuldades', 'pontos-vantagem', 'categorias-vantagem', 'vantagens']],
       ['Sessão', ['prospeccao', 'habilidades', 'condicoes']],
       ['Equipamentos', ['moedas', 'raridades-item', 'tipos-item', 'itens']],
     ]);
