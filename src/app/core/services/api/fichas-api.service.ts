@@ -317,6 +317,13 @@ export class FichasApiService {
     return this.http.put<FichaAptidaoResponse[]>(`${this.baseUrl}/fichas/${fichaId}/aptidoes`, dto);
   }
 
+  /** Nulo tira o número. O erro fica com quem chamou */
+  definirNumeroSorte(fichaId: number, numero: number | null): Observable<FichaResumo> {
+    return this.http.put<FichaResumo>(`${this.baseUrl}/fichas/${fichaId}/numero-sorte`, { numero }, {
+      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+    });
+  }
+
   // ==================== AJUSTES DO MESTRE ====================
 
   listarAjustes(fichaId: number): Observable<FichaAjuste[]> {

@@ -14,6 +14,7 @@ import { ParcelasComponent } from '@shared/components/parcelas/parcelas.componen
 import { FichaAjustesComponent } from '../ficha-ajustes/ficha-ajustes.component';
 import { FichaTitulosComponent } from '../ficha-titulos/ficha-titulos.component';
 import { FichaHistoricoXpComponent } from '../ficha-historico-xp/ficha-historico-xp.component';
+import { FichaNumeroSorteComponent } from '../ficha-numero-sorte/ficha-numero-sorte.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -57,6 +58,7 @@ interface Opcoes {
   ficha?: Ficha | null;
   niveis?: NivelConfig[];
   isMestre?: boolean;
+  podeEditar?: boolean;
   store?: { jogoId?: number | null; loading?: boolean; error?: string | null; niveis?: NivelConfig[] };
 }
 
@@ -87,12 +89,20 @@ class HistoricoStub {
   @Input() recarregar?: number;
 }
 
+@Component({ selector: 'app-ficha-numero-sorte', template: '' })
+class SorteStub {
+  @Input() fichaId?: number;
+  @Input() jogoId?: number;
+  @Input() numero?: number | null;
+  @Input() encerrada?: boolean;
+}
+
 async function montar(o: Opcoes = {}) {
   const s = { jogoId: 10, loading: false, error: null, niveis: tabelaPadrao, ...o.store };
   const carregar = vi.fn().mockReturnValue(of(undefined));
   TestBed.overrideComponent(FichaResumoTabComponent, {
-    remove: { imports: [AjudaComponent, FichaAjustesComponent, FichaTitulosComponent, FichaHistoricoXpComponent] },
-    add: { imports: [AjudaStub, AjustesStub, TitulosStub, HistoricoStub] },
+    remove: { imports: [AjudaComponent, FichaAjustesComponent, FichaTitulosComponent, FichaHistoricoXpComponent, FichaNumeroSorteComponent] },
+    add: { imports: [AjudaStub, AjustesStub, TitulosStub, HistoricoStub, SorteStub] },
   });
   const r = await render(FichaResumoTabComponent, {
     detectChangesOnRender: false,
@@ -116,6 +126,7 @@ async function montar(o: Opcoes = {}) {
   setSignalInput(c, 'ficha', o.ficha === undefined ? ficha : o.ficha);
   setSignalInput(c, 'isMestre', o.isMestre ?? false);
   if (o.niveis) setSignalInput(c, 'niveis', o.niveis);
+  if (o.podeEditar) setSignalInput(c, 'podeEditar', true);
   r.fixture.detectChanges();
   return { ...r, carregar, texto: () => (r.container.textContent ?? '').replace(/\s+/g, ' ') };
 }
@@ -275,5 +286,21 @@ describe('de onde vêm os bônus e a vida (FE-111)', () => {
     await montar();
 
     expect(document.body.textContent).toContain('Índole Bom · Presença Boa');
+  });
+});
+
+describe('número da sorte na aba', () => {
+  const linha = (r: { container: Element }) => r.container.querySelector('app-ficha-numero-sorte');
+
+  it('só para quem edita a ficha e com o servidor mandando o campo', async () => {
+    expect(linha(await montar({ resumo: resumo({ numeroSorte: null }), podeEditar: true }))).not.toBeNull();
+  });
+
+  it('jogador de outra ficha não vê', async () => {
+    expect(linha(await montar({ resumo: resumo({ numeroSorte: 8 }) }))).toBeNull();
+  });
+
+  it('servidor antigo não mostra', async () => {
+    expect(linha(await montar({ podeEditar: true }))).toBeNull();
   });
 });
