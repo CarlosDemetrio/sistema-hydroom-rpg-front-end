@@ -8,7 +8,8 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
@@ -729,6 +730,7 @@ describe('ItensConfigComponent', () => {
       expect(c.podeAdicionarEfeito()).toBe(false);
 
       c.novoEfeitoFormula.set('FOR * 2');
+      c.novoEfeitoOndeSoma.set('alvoFormula:VIDA'); // a fórmula agora exige onde soma
       expect(c.podeAdicionarEfeito()).toBe(true);
     });
 
@@ -788,5 +790,77 @@ describe('ItensConfigComponent', () => {
       expect(c.efeitos()).toEqual([]);
       expect(c.raridades()).toEqual([]);
     });
+  });
+});
+
+describe('ItensConfigComponent — fórmula e dado no efeito', () => {
+  async function editando() {
+    const r = await renderItens();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = r.fixture.componentInstance as any;
+    comp.editItem(itemResumoMock);
+    await r.fixture.whenStable();
+    return { ...r, comp };
+  }
+  const tipo = (comp: any, t: string) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    comp.novoEfeitoTipo.set(t);
+    comp.onTipoEfeitoChange();
+  };
+
+  it('fórmula sem "Onde soma" não habilita; o payload leva só o alvo escolhido', async () => {
+    const { comp, configApiMock } = await editando();
+    tipo(comp, 'FORMULA_CUSTOMIZADA');
+    comp.novoEfeitoFormula.set('nivel');
+    expect(comp.podeAdicionarEfeito()).toBe(false);
+    comp.novoEfeitoOndeSoma.set('bonusAlvoId:3');
+    expect(comp.podeAdicionarEfeito()).toBe(true);
+    comp.adicionarEfeito();
+    expect(configApiMock.addItemEfeito.mock.calls[0][1]).toStrictEqual(
+      { tipoEfeito: 'FORMULA_CUSTOMIZADA', formula: 'nivel', descricaoEfeito: null, bonusAlvoId: 3 });
+  });
+
+  it('Vida manda "alvoFormula"', async () => {
+    const { comp, configApiMock } = await editando();
+    tipo(comp, 'FORMULA_CUSTOMIZADA');
+    comp.novoEfeitoFormula.set('nivel * 2');
+    comp.novoEfeitoOndeSoma.set('alvoFormula:VIDA');
+    comp.adicionarEfeito();
+    expect(configApiMock.addItemEfeito.mock.calls[0][1]).toStrictEqual(
+      { tipoEfeito: 'FORMULA_CUSTOMIZADA', formula: 'nivel * 2', descricaoEfeito: null, alvoFormula: 'VIDA' });
+  });
+
+  it('dado manda faces, quantidade (padrão 1) e nome, sem valor fixo', async () => {
+    const { comp, configApiMock } = await editando();
+    tipo(comp, 'EFEITO_DADO');
+    expect(comp.podeAdicionarEfeito()).toBe(false);
+    comp.novoDadoFaces.set(101);
+    expect(comp.podeAdicionarEfeito()).toBe(false);
+    comp.novoDadoFaces.set(6);
+    comp.novoDadoNome.set(' Fogo ');
+    expect(comp.previaDado()).toBe('1D6 Fogo');
+    comp.adicionarEfeito();
+    expect(configApiMock.addItemEfeito.mock.calls[0][1]).toStrictEqual(
+      { tipoEfeito: 'EFEITO_DADO', dadoFaces: 6, dadoQuantidade: 1, dadoNome: 'Fogo', descricaoEfeito: null });
+  });
+
+  it('422 mostra o motivo e mantém o digitado', async () => {
+    const { comp, configApiMock } = await editando();
+    configApiMock.addItemEfeito.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 422, error: { message: 'Sigla XYZ não existe.' } })));
+    tipo(comp, 'FORMULA_CUSTOMIZADA');
+    comp.novoEfeitoFormula.set('XYZ');
+    comp.novoEfeitoOndeSoma.set('alvoFormula:VIDA');
+    comp.adicionarEfeito();
+    expect(comp.erroEfeito()).toBe('Sigla XYZ não existe.');
+    expect(comp.novoEfeitoFormula()).toBe('XYZ');
+    expect(comp.novoEfeitoOndeSoma()).toBe('alvoFormula:VIDA');
+  });
+
+  it('a lista diz onde soma e que dado é', async () => {
+    const { comp } = await editando();
+    expect(comp.descreverEfeito({ tipoEfeito: 'FORMULA_CUSTOMIZADA', formula: 'FOR / 2', alvoFormula: 'VIDA' }))
+      .toBe('Vida: FOR / 2');
+    expect(comp.descreverEfeito({ tipoEfeito: 'EFEITO_DADO', dadoFaces: 6, dadoQuantidade: 2, dadoNome: 'Fogo' }))
+      .toBe('Dado: 2D6 Fogo');
   });
 });

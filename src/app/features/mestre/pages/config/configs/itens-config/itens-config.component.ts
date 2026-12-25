@@ -606,6 +606,11 @@ interface SelectOption {
                         <span class="text-sm text-color-secondary">
                           {{ descreverEfeito(efeito) }}
                         </span>
+                        @if (efeito.problema) {
+                          <p-message severity="warn" icon="pi pi-exclamation-triangle">
+                            {{ efeito.problema }} Remova e crie de novo.
+                          </p-message>
+                        }
                         @if (efeito.descricaoEfeito) {
                           <span class="text-xs text-color-secondary font-italic">{{ efeito.descricaoEfeito }}</span>
                         }
@@ -699,7 +704,7 @@ interface SelectOption {
                     </p-message>
                   }
 
-                  @if (novoEfeitoTipo() !== 'FORMULA_CUSTOMIZADA') {
+                  @if (novoEfeitoTipo() !== 'FORMULA_CUSTOMIZADA' && novoEfeitoTipo() !== 'EFEITO_DADO') {
                     <div class="flex flex-column gap-2">
                       <label class="font-semibold text-sm">
                         Valor Fixo <span class="text-red-400">*</span>
@@ -721,14 +726,45 @@ interface SelectOption {
                     </div>
                   }
 
+                  @if (novoEfeitoTipo() === 'EFEITO_DADO') {
+                    <div class="grid">
+                      <div class="col-6 flex flex-column gap-2">
+                        <label for="dado-quantidade" class="font-semibold text-sm">Quantos dados <span class="text-red-400">*</span></label>
+                        <p-input-number inputId="dado-quantidade" inputmode="numeric" [fluid]="true"
+                          [min]="1" [max]="20" [maxFractionDigits]="0" [(ngModel)]="novoDadoQuantidade"
+                          (onInput)="novoDadoQuantidade.set(inteiro($event.value))" />
+                      </div>
+                      <div class="col-6 flex flex-column gap-2">
+                        <label for="dado-faces" class="font-semibold text-sm">Faces <span class="text-red-400">*</span></label>
+                        <p-input-number inputId="dado-faces" inputmode="numeric" [fluid]="true"
+                          [min]="2" [max]="100" [maxFractionDigits]="0" placeholder="Ex: 6" [(ngModel)]="novoDadoFaces"
+                          (onInput)="novoDadoFaces.set(inteiro($event.value))" />
+                      </div>
+                    </div>
+                    <div class="flex flex-column gap-2">
+                      <label for="dado-nome" class="font-semibold text-sm">Nome do dado (opcional)</label>
+                      <input id="dado-nome" pInputText maxlength="60" [(ngModel)]="novoDadoNome" placeholder="Ex: Fogo" />
+                    </div>
+                    @if (previaDado(); as previa) {
+                      <span class="text-2xl font-bold">{{ previa }}</span>
+                    }
+                  }
+
                   @if (novoEfeitoTipo() === 'FORMULA_CUSTOMIZADA') {
+                    <div class="flex flex-column gap-2">
+                      <label for="onde-soma" class="font-semibold text-sm">Onde soma <span class="text-red-400">*</span></label>
+                      <p-select inputId="onde-soma" appendTo="body" [options]="ondeSomaOptions()" [group]="true"
+                        optionLabel="label" optionValue="value" optionGroupLabel="label" optionGroupChildren="items"
+                        placeholder="Escolha" [(ngModel)]="novoEfeitoOndeSoma" />
+                    </div>
                     <div class="flex flex-column gap-2">
                       <label class="font-semibold text-sm">Fórmula <span class="text-red-400">*</span></label>
                       <input
                         pInputText
                         [(ngModel)]="novoEfeitoFormula"
-                        placeholder="Ex: FOR * nivel"
+                        placeholder="Ex: FOR / 2 + nivel"
                       />
+                      <small class="text-color-secondary">{{ siglas() }}</small>
                     </div>
                   }
 
@@ -740,6 +776,10 @@ interface SelectOption {
                       placeholder="Ex: +2 de Força enquanto equipado"
                     />
                   </div>
+
+                  @if (erroEfeito()) {
+                    <p-message severity="error">{{ erroEfeito() }}</p-message>
+                  }
 
                   <p-button
                     icon="pi pi-plus"
@@ -953,6 +993,35 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected novoEfeitoValorFixo = signal<number | null>(null);
   protected novoEfeitoFormula = signal<string>('');
   protected novoEfeitoDescricao = signal<string>('');
+  /** "campo:valor" do pedido, ex.: "bonusAlvoId:3" ou "alvoFormula:VIDA" */
+  protected novoEfeitoOndeSoma = signal<string | null>(null);
+  protected novoDadoQuantidade = signal<number | null>(1);
+  protected novoDadoFaces = signal<number | null>(null);
+  protected novoDadoNome = signal<string>('');
+  protected readonly erroEfeito = signal('');
+
+  protected readonly ondeSomaOptions = computed(() => {
+    const itens = (campo: string, lista: { id: number; nome: string }[]) =>
+      lista.map((c) => ({ label: c.nome, value: `${campo}:${c.id}` }));
+    return [
+      { label: 'Atributos', items: itens('atributoAlvoId', this.atributos()) },
+      { label: 'Aptidões', items: itens('aptidaoAlvoId', this.aptidoes()) },
+      { label: 'Bônus', items: itens('bonusAlvoId', this.bonusConfigs()) },
+      { label: 'Vida', items: [{ label: 'Vida', value: 'alvoFormula:VIDA' }] },
+      { label: 'Essência', items: [{ label: 'Essência', value: 'alvoFormula:ESSENCIA' }] },
+    ].filter((g) => g.items.length > 0);
+  });
+
+  protected readonly siglas = computed(() => {
+    const siglas = this.atributos().map((a) => a.abreviacao).filter(Boolean);
+    return siglas.length ? `Use nivel e as siglas: ${siglas.join(', ')}.` : 'Use nivel.';
+  });
+
+  protected readonly previaDado = computed(() => {
+    const faces = this.novoDadoFaces();
+    const quantos = this.novoDadoQuantidade();
+    return faces && quantos ? `${quantos}D${faces} ${this.novoDadoNome().trim()}`.trim() : '';
+  });
 
   // ---- Formulário de novo requisito ----
   protected novoRequisitoTipo = signal<TipoRequisito | null>(null);
@@ -1030,7 +1099,14 @@ export class ItensConfigComponent extends BaseConfigComponent<
     if (tipo === 'BONUS_ATRIBUTO' && !this.novoEfeitoAtributoId()) return false;
     if (tipo === 'BONUS_APTIDAO' && !this.novoEfeitoAptidaoId()) return false;
     if (tipo === 'BONUS_DERIVADO' && !this.novoEfeitoBonusId()) return false;
-    if (tipo === 'FORMULA_CUSTOMIZADA') return !!this.novoEfeitoFormula().trim();
+    if (tipo === 'FORMULA_CUSTOMIZADA') {
+      return !!this.novoEfeitoOndeSoma() && !!this.novoEfeitoFormula().trim();
+    }
+    if (tipo === 'EFEITO_DADO') {
+      const faces = this.novoDadoFaces() ?? 0;
+      const quantos = this.novoDadoQuantidade() ?? 0;
+      return faces >= 2 && faces <= 100 && quantos >= 1 && quantos <= 20;
+    }
     if (this.novoEfeitoValorFixo() == null) return false;
     return true;
   });
@@ -1223,21 +1299,61 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.novoEfeitoBonusId.set(null);
     this.novoEfeitoValorFixo.set(null);
     this.novoEfeitoFormula.set('');
+    this.limparFormulaEDado();
+  }
+
+  protected inteiro(valor: unknown): number | null {
+    const n = parseInt(String(valor ?? ''), 10);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  private limparFormulaEDado(): void {
+    this.novoEfeitoOndeSoma.set(null);
+    this.novoDadoQuantidade.set(1);
+    this.novoDadoFaces.set(null);
+    this.novoDadoNome.set('');
+    this.erroEfeito.set('');
+  }
+
+  /** Fórmula e dado mandam só os campos deles */
+  private pedidoDoEfeito(): ItemEfeitoRequest {
+    const tipoEfeito = this.novoEfeitoTipo()!;
+    const descricaoEfeito = this.novoEfeitoDescricao() || null;
+    if (tipoEfeito === 'EFEITO_DADO') {
+      return {
+        tipoEfeito,
+        dadoFaces: this.novoDadoFaces(),
+        dadoQuantidade: this.novoDadoQuantidade(),
+        dadoNome: this.novoDadoNome().trim() || null,
+        descricaoEfeito,
+      };
+    }
+    if (tipoEfeito === 'FORMULA_CUSTOMIZADA') {
+      const [campo, valor] = this.novoEfeitoOndeSoma()!.split(':');
+      return {
+        tipoEfeito,
+        formula: this.novoEfeitoFormula(),
+        descricaoEfeito,
+        [campo]: campo === 'alvoFormula' ? valor : Number(valor),
+      };
+    }
+    return {
+      tipoEfeito,
+      atributoAlvoId: this.novoEfeitoAtributoId(),
+      aptidaoAlvoId: this.novoEfeitoAptidaoId(),
+      bonusAlvoId: this.novoEfeitoBonusId(),
+      valorFixo: this.novoEfeitoValorFixo(),
+      formula: null,
+      descricaoEfeito,
+    };
   }
 
   protected adicionarEfeito(): void {
     const itemId = this.currentEditId();
     if (!itemId) return;
 
-    const dto: ItemEfeitoRequest = {
-      tipoEfeito:      this.novoEfeitoTipo()!,
-      atributoAlvoId:  this.novoEfeitoAtributoId(),
-      aptidaoAlvoId:   this.novoEfeitoAptidaoId(),
-      bonusAlvoId:     this.novoEfeitoBonusId(),
-      valorFixo:       this.novoEfeitoValorFixo(),
-      formula:         this.novoEfeitoFormula() || null,
-      descricaoEfeito: this.novoEfeitoDescricao() || null,
-    };
+    const dto = this.pedidoDoEfeito();
+    this.erroEfeito.set('');
 
     this.configApi.addItemEfeito(itemId, dto)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -1247,6 +1363,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
           this.resetEfeitoForm();
           this.toastService.success('Efeito adicionado', 'Sucesso');
         },
+        error: (erro: { error?: { message?: string } }) =>
+          this.erroEfeito.set(erro.error?.message ?? 'Não foi possível salvar. Confira a conexão e tente de novo.'),
       });
   }
 
@@ -1275,6 +1393,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.novoEfeitoValorFixo.set(null);
     this.novoEfeitoFormula.set('');
     this.novoEfeitoDescricao.set('');
+    this.limparFormulaEDado();
   }
 
   // ===== Requisitos =====
@@ -1359,9 +1478,21 @@ export class ItensConfigComponent extends BaseConfigComponent<
   }
 
   protected descreverEfeito(efeito: ItemEfeitoResponse): string {
+    if (efeito.tipoEfeito === 'EFEITO_DADO' && efeito.dadoFaces) {
+      return `Dado: ${efeito.dadoQuantidade ?? 1}D${efeito.dadoFaces} ${efeito.dadoNome ?? ''}`.trim();
+    }
+    const alvo = this.nomeDoAlvo(efeito);
+    if (efeito.formula && alvo) return `${alvo}: ${efeito.formula}`;
     const partes: string[] = [];
     if (efeito.valorFixo != null) partes.push(`${efeito.valorFixo > 0 ? '+' : ''}${efeito.valorFixo}`);
     if (efeito.formula) partes.push(`fórmula: ${efeito.formula}`);
     return partes.join(', ') || 'Efeito configurado';
+  }
+
+  private nomeDoAlvo(e: ItemEfeitoResponse): string | undefined {
+    if (e.alvoFormula) return e.alvoFormula === 'VIDA' ? 'Vida' : 'Essência';
+    return this.atributos().find((a) => a.id === e.atributoAlvoId)?.nome
+      ?? this.aptidoes().find((a) => a.id === e.aptidaoAlvoId)?.nome
+      ?? this.bonusConfigs().find((b) => b.id === e.bonusAlvoId)?.nome;
   }
 }

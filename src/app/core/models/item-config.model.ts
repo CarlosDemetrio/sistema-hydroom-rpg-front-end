@@ -28,7 +28,7 @@ export const TIPO_EFEITO_LABELS: Record<TipoItemEfeito, string> = {
   BONUS_VIDA: 'Bônus de Vida',
   BONUS_ESSENCIA: 'Bônus de Essência',
   FORMULA_CUSTOMIZADA: 'Fórmula Customizada',
-  EFEITO_DADO: 'Efeito de Dado',
+  EFEITO_DADO: 'Dado próprio do item',
 };
 
 export const TIPO_REQUISITO_LABELS: Record<TipoRequisito, string> = {
@@ -54,6 +54,13 @@ export interface ItemEfeitoResponse {
   valorFixo?: number | null;
   formula?: string | null;
   descricaoEfeito?: string | null;
+  /** FORMULA_CUSTOMIZADA que soma em Vida ou Essência, sem cadastro de alvo */
+  alvoFormula?: 'VIDA' | 'ESSENCIA' | null;
+  dadoNome?: string | null;
+  dadoFaces?: number | null;
+  dadoQuantidade?: number | null;
+  /** Efeito antigo que ficou fora da conta, e por quê */
+  problema?: string | null;
 }
 
 /**
@@ -68,6 +75,11 @@ export interface ItemEfeitoRequest {
   valorFixo?: number | null;
   formula?: string | null;
   descricaoEfeito?: string | null;
+  /** FORMULA_CUSTOMIZADA que soma em Vida ou Essência, sem cadastro de alvo */
+  alvoFormula?: 'VIDA' | 'ESSENCIA' | null;
+  dadoNome?: string | null;
+  dadoFaces?: number | null;
+  dadoQuantidade?: number | null;
 }
 
 /**
