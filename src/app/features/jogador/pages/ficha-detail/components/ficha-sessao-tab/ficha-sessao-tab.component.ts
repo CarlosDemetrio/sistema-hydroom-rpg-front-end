@@ -526,22 +526,26 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                   <p-tag severity="danger" icon="pi pi-times-circle" value="Perdido" class="ml-2" />
                 }
               </p>
-              @if (afetaVida()) {
-                <p class="m-0">Vida total {{ e.vidaAtual }} / {{ e.vidaTotal }}</p>
+              @if (m.vida <= 0) {
+                <p class="m-0 aviso">{{ motivoDosMembrosZerados() }}</p>
+              } @else {
+                @if (afetaVida()) {
+                  <p class="m-0">Vida total {{ e.vidaAtual }} / {{ e.vidaTotal }}</p>
+                }
+                <div class="passos tres">
+                  <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(1)">Dano 1</button>
+                  <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(5)">Dano 5</button>
+                  <button pButton type="button" class="alvo" severity="secondary" [outlined]="true" (click)="abrirDoMembro(m)">Outro…</button>
+                  <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-1)">Curar 1</button>
+                  <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-5)">Curar 5</button>
+                  <button pButton type="button" class="alvo" severity="success" [outlined]="true" [disabled]="!m.danoRecebido" (click)="aplicarNoMembro(-m.danoRecebido)">
+                    Curar o membro
+                  </button>
+                </div>
+                <p class="m-0 aviso">
+                  {{ afetaVida() ? 'Dano aqui também sai da vida total.' : 'Neste jogo, dano no membro não sai da vida total.' }}
+                </p>
               }
-              <div class="passos tres">
-                <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(1)">Dano 1</button>
-                <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(5)">Dano 5</button>
-                <button pButton type="button" class="alvo" severity="secondary" [outlined]="true" (click)="abrirDoMembro(m)">Outro…</button>
-                <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-1)">Curar 1</button>
-                <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-5)">Curar 5</button>
-                <button pButton type="button" class="alvo" severity="success" [outlined]="true" [disabled]="!m.danoRecebido" (click)="aplicarNoMembro(-m.danoRecebido)">
-                  Curar o membro
-                </button>
-              </div>
-              <p class="m-0 aviso">
-                {{ afetaVida() ? 'Dano aqui também sai da vida total.' : 'Neste jogo, dano no membro não sai da vida total.' }}
-              </p>
               <div class="linha">
                 <span aria-live="polite">{{ textoEstado() }}</span>
                 <ng-container *ngTemplateOutlet="acoesDeEstado; context: { curto: false }" />
