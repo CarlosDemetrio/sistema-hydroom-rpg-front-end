@@ -7,7 +7,6 @@ import { ConfirmationService, MenuItem, TreeNode } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
-import { EditorModule } from 'primeng/editor';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
@@ -24,6 +23,8 @@ import { ToastService } from '@services/toast.service';
 import { BarraAcoesComponent, AcaoBarra } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { EditorTextoComponent } from '@shared/components/editor-texto/editor-texto.component';
+import { textoParaCopiar, textoPuro } from '@shared/components/editor-texto/texto-puro';
 import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
 import { AnotacaoCardComponent } from '../anotacao-card/anotacao-card.component';
 import { ESTILOS_TEXTO, quemVe } from '../anotacao-card/anotacao-texto';
@@ -43,11 +44,6 @@ function achatar(pastas: AnotacaoPasta[], nivel = 1): PastaPlana[] {
   return pastas.flatMap((pasta) => [{ pasta, nivel }, ...achatar(pasta.subPastas ?? [], nivel + 1)]);
 }
 
-/** Texto visível, sem a formatação: `<p><br></p>` é vazio. */
-function textoPuro(html: string): string {
-  return html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;|\u00a0/g, ' ').trim();
-}
-
 /** FichaAnotacoesTabComponent — SMART: lista, leitura, editor e pastas das anotações. */
 @Component({
   selector: 'app-ficha-anotacoes-tab',
@@ -62,7 +58,7 @@ function textoPuro(html: string): string {
     ButtonModule,
     ConfirmDialogModule,
     DialogModule,
-    EditorModule,
+    EditorTextoComponent,
     IconFieldModule,
     InputIconModule,
     InputTextModule,
@@ -263,47 +259,17 @@ function textoPuro(html: string): string {
       </ng-template>
 
       <div class="flex flex-column gap-3" (keydown.escape)="pedirFechar()">
-        <div class="flex flex-column gap-2">
-          <label for="anotacaoTitulo" class="font-semibold">Título *</label>
-          <input
-            pInputText
-            id="anotacaoTitulo"
-            class="w-full"
-            maxlength="200"
-            autocomplete="off"
-            [ngModel]="dialogTitulo()"
-            (ngModelChange)="dialogTitulo.set($event)"
+        @if (dialogVisivel()) {
+          <app-editor-texto
+            id="anotacao"
+            [titulo]="dialogTitulo()"
+            (tituloChange)="dialogTitulo.set($event)"
+            [conteudo]="dialogConteudo()"
+            (conteudoChange)="aoEscrever($event)"
+            [erroTitulo]="erroTitulo() ? 'Dê um título à anotação.' : null"
+            [erroConteudo]="erroConteudo()"
           />
-          @if (erroTitulo()) {
-            <small class="erro" role="alert">Dê um título à anotação.</small>
-          }
-        </div>
-
-        <div class="flex flex-column gap-2">
-          <span class="font-semibold" id="anotacaoTexto">Texto *</span>
-          <p-editor
-            aria-labelledby="anotacaoTexto"
-            placeholder="Escreva aqui…"
-            [ngModel]="dialogConteudo()"
-            (ngModelChange)="aoEscrever($event)"
-            [style]="{ height: tela.celular() ? '40dvh' : '18rem' }"
-          >
-            <ng-template #header>
-              <span class="ql-formats">
-                <button type="button" class="ql-bold" aria-label="Negrito"></button>
-                <button type="button" class="ql-italic" aria-label="Itálico"></button>
-                <button type="button" class="ql-strike" aria-label="Tachado"></button>
-                <button type="button" class="ql-header" value="2" aria-label="Título"></button>
-                <button type="button" class="ql-list" value="bullet" aria-label="Lista com marcadores"></button>
-                <button type="button" class="ql-list" value="ordered" aria-label="Lista numerada"></button>
-                <button type="button" class="ql-blockquote" aria-label="Citação"></button>
-              </span>
-            </ng-template>
-          </p-editor>
-          @if (erroConteudo()) {
-            <small class="erro" role="alert">Escreva alguma coisa antes de salvar.</small>
-          }
-        </div>
+        }
 
         @if (userRole() === 'MESTRE') {
           <div class="flex flex-column md:flex-row md:align-items-center gap-3">
@@ -399,14 +365,6 @@ function textoPuro(html: string): string {
       .erro { font-size: 0.875rem; color: var(--app-perda); }
       .linha-toque { min-height: 44px; }
       :host ::ng-deep .anotacao-dialog .p-dialog-title { overflow-wrap: anywhere; min-width: 0; }
-      :host ::ng-deep .anotacao-dialog .p-editor-toolbar.ql-toolbar { padding: 2px; }
-      :host ::ng-deep .anotacao-dialog .p-editor-toolbar .ql-formats { display: flex; margin: 0; }
-      :host ::ng-deep .anotacao-dialog .p-editor-toolbar .ql-formats button {
-        width: 44px;
-        height: 44px;
-        padding: 12px;
-      }
-      :host ::ng-deep .anotacao-dialog .ql-editor { font-size: 16px; }
     `,
   ],
 })
@@ -730,9 +688,7 @@ export class FichaAnotacoesTabComponent {
   /** O que está no editor e ainda não foi salvo, em texto corrido, para a pessoa poder levar */
   textoNaoSalvo(): string | null {
     if (!this.temTextoNaoSalvo()) return null;
-    const html = this.dialogConteudo().replace(/<\/(p|li|h2|blockquote)>|<br\s*\/?>/g, '$&\n');
-    const corpo = new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';
-    return [this.dialogTitulo().trim(), corpo.trim()].filter(Boolean).join('\n\n') || null;
+    return textoParaCopiar(this.dialogTitulo(), this.dialogConteudo());
   }
 
   protected avisarAoSair(evento: Event): void {

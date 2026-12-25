@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService } from 'primeng/api';
 import { EditorModule } from 'primeng/editor';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { FichaAnotacoesTabComponent } from './ficha-anotacoes-tab.component';
+import { EditorTextoComponent } from '@shared/components/editor-texto/editor-texto.component';
 import { AnotacaoCardComponent } from '../anotacao-card/anotacao-card.component';
 import { BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -125,9 +126,10 @@ describe('FichaAnotacoesTabComponent', () => {
         { provide: TelaCelular, useValue: { celular, deitado: signal(false) } },
       ],
     });
+    TestBed.overrideComponent(EditorTextoComponent, { remove: { imports: [EditorModule] }, add: { imports: [EditorDuble] } });
     TestBed.overrideComponent(FichaAnotacoesTabComponent, {
-      remove: { imports: [AnotacaoCardComponent, BarraAcoesComponent, EditorModule, EmptyStateComponent] },
-      add: { imports: [CartaoDuble, BarraDuble, EditorDuble, VazioDuble] },
+      remove: { imports: [AnotacaoCardComponent, BarraAcoesComponent, EmptyStateComponent] },
+      add: { imports: [CartaoDuble, BarraDuble, VazioDuble] },
     });
     const fixture = TestBed.createComponent(FichaAnotacoesTabComponent);
     const c = fixture.componentInstance;
