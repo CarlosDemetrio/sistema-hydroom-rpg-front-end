@@ -1001,17 +1001,17 @@ export class FichaWizardComponent implements OnInit {
   readonly principal = computed<AcaoBarra>(() => {
     const passo = this.passo();
     const ultimo = passo === 5;
-    const concluir =
-      this.status() !== 'RASCUNHO'
-        ? 'Salvar alterações'
-        : `Concluir ${this.ehNpc() ? 'NPC' : 'personagem'}`;
+    const rascunho = this.status() === 'RASCUNHO';
+    const concluir = rascunho ? `Concluir ${this.ehNpc() ? 'NPC' : 'personagem'}` : 'Salvar alterações';
     const proximo = `Próximo: ${NOMES[this.vizinho(1) - 1]}`;
-    // No celular o nome do passo já está no menu do topo e o texto longo quebrava a barra
-    const curto = !ultimo && this.tela.celular();
+    // No celular o texto longo quebrava a barra: fica só o verbo, e o nome inteiro para o leitor de tela
+    const curto = this.tela.celular();
+    const completo = ultimo ? concluir : proximo;
+    const verbo = !ultimo ? 'Próximo' : rascunho ? 'Concluir' : 'Salvar';
     return {
       id: 'principal',
-      rotulo: ultimo ? concluir : curto ? 'Próximo' : proximo,
-      descricao: curto ? proximo : undefined,
+      rotulo: curto ? verbo : completo,
+      descricao: curto ? completo : undefined,
       icone: ultimo ? 'pi pi-check' : 'pi pi-arrow-right',
       executar: () => this.avancar(),
       desabilitada: this.espera(),

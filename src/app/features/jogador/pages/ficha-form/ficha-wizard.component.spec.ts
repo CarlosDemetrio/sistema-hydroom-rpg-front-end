@@ -641,6 +641,14 @@ describe('Casca da criação de personagem', () => {
       expect(c.principal().rotulo).toBe('Concluir personagem');
     });
 
+    it('no celular o botão final é curto, para Voltar, ele e "Mais" caberem numa linha', () => {
+      const { c } = montar({ id: '7', celular: true });
+      c.irPara(5);
+
+      expect(c.principal().rotulo).toBe('Concluir');
+      expect(c.principal().descricao).toBe('Concluir personagem');
+    });
+
     it.each([
       [false, false, '/jogador/fichas'],
       [true, false, '/mestre/fichas'],
