@@ -204,8 +204,7 @@ const temLista = (alvo: AlvoCondicao): alvo is ListaDeAlvo =>
                     [ariaLabel]="'Quanto, efeito ' + (i + 1) + ', negativo tira'" placeholder="−2" [min]="-999" [max]="999"
                     [useGrouping]="false" [showButtons]="true" buttonLayout="horizontal" incrementButtonIcon="pi pi-plus"
                     decrementButtonIcon="pi pi-minus" inputStyleClass="w-4rem text-center"
-                    (ngModelChange)="mudarEfeito(i, { valor: $event })"
-                    (onInput)="mudarEfeito(i, { valor: comoNumero($event.value) })" />
+                    (ngModelChange)="digitarValor(i, $event)" (onInput)="digitarValor(i, $event.value)" />
                   <p-button icon="pi pi-trash" severity="secondary" [text]="true" type="button"
                     [ariaLabel]="'Tirar o efeito ' + (i + 1)" [style]="{ minWidth: '44px', minHeight: '44px' }"
                     (onClick)="tirarEfeito(i)" />
@@ -301,6 +300,12 @@ export class CondicoesConfigComponent extends ConfigSimplesBase<CondicaoConfig, 
   adicionarEfeito(): void {
     this.efeitos.update((lista) => [...lista, { alvo: 'ATRIBUTO', alvoConfigId: null, valor: null }]);
     this.form.markAsDirty();
+  }
+
+  /** O "−" sozinho é o começo de um negativo: gravar vazio limparia o campo e o número entraria positivo */
+  protected digitarValor(indice: number, valor: unknown): void {
+    if (valor === '-') return;
+    this.mudarEfeito(indice, { valor: this.comoNumero(valor as number) });
   }
 
   mudarEfeito(indice: number, mudanca: Partial<Linha>): void {

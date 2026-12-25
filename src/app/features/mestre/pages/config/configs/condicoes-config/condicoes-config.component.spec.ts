@@ -77,6 +77,31 @@ describe('CondicoesConfigComponent', () => {
     expect(t.componente.motivoDoEfeito()).toContain('efeito 1');
   });
 
+  it('trocar -5 por -3 digitando grava -3, não +3', async () => {
+    const condicao = {
+      id: 1, nome: 'Lento', cor: '#8d6e63', descricao: '', duracaoTipo: 'ATE_RETIRAR', duracaoRodadas: null,
+      acumula: false, jogadorPodeAplicar: false, danoPorRodada: null, ordemExibicao: 1,
+      efeitos: [{ alvo: 'BONUS', alvoConfigId: 7, valor: -5 }],
+    };
+    const t = await montar([condicao]);
+    const assentar = async () => { t.fixture.detectChanges(); await t.fixture.whenStable(); t.fixture.detectChanges(); };
+    t.componente.openDrawer(condicao as never);
+    await assentar();
+    const campo = document.querySelector<HTMLInputElement>('input[aria-label^="Quanto, efeito 1"]')!;
+    campo.focus();
+    campo.setSelectionRange(0, campo.value.length);
+    for (const key of ['-', '3']) {
+      const codigo = key.charCodeAt(0);
+      campo.dispatchEvent(new KeyboardEvent('keypress',
+        { key, keyCode: codigo, which: codigo, charCode: codigo, bubbles: true, cancelable: true } as KeyboardEventInit));
+      await assentar();
+    }
+    t.componente.save();
+    expect(t.api.updateCondicao).toHaveBeenCalledExactlyOnceWith(1, expect.objectContaining({
+      efeitos: [{ alvo: 'BONUS', alvoConfigId: 7, valor: -3 }],
+    }));
+  });
+
   it('sem nenhuma condição oferece criar as padrão', async () => {
     const t = await montar();
     fireEvent.click(screen.getByRole('button', { name: 'Criar as condições padrão' }));
