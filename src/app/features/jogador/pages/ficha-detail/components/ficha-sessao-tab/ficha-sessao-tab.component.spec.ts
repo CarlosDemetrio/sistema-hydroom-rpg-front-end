@@ -280,6 +280,39 @@ describe('FichaSessaoTabComponent', () => {
     expect(screen.queryByRole('button', { name: 'Adicionar condição' })).toBeNull();
   });
 
+  it('retirar com uma leitura no ar: lê de novo depois, e a condição sai da tela', async () => {
+    const t = await montar({ inicial: estado({ condicoes: [envenenado], aplicaveis: [] }) });
+    (t.component as unknown as { ciclo(): void }).ciclo();
+    const velha = http.expectOne(URL_ESTADO);
+    t.clicar('Retirar Envenenado');
+    http.expectOne(`${URL_CONDICOES}/38`).flush(null);
+    velha.flush(estado({ condicoes: [envenenado], aplicaveis: [] }));
+    t.ler(estado({ condicoes: [], aplicaveis: [] }));
+    expect(t.texto()).not.toContain('Envenenado');
+  });
+
+  it('Mestre retira condição de personagem morto', async () => {
+    await montar({ isMestre: true, status: 'MORTA', inicial: estado({ podeEditar: false, condicoes: [envenenado] }) });
+    expect(screen.getByRole('button', { name: 'Retirar Envenenado' })).toBeTruthy();
+  });
+
+  it('parte desligada fecha a gaveta de condições', async () => {
+    const t = await montar({ inicial: estado({ condicoes: [], aplicaveis: [{ condicaoId: 2, nome: 'Caído' }] }), celular: true });
+    t.clicar('Adicionar condição');
+    t.component['fila']()!.lerRegras(1);
+    http.expectOne(URL_REGRAS).flush({ partes: { CONDICOES: false } });
+    t.atualizar();
+    expect(t.component['escolhendoCondicao']()).toBe(false);
+  });
+
+  it('vida máxima zerada por condição diz a causa', async () => {
+    const t = await montar({ inicial: estado({
+      vidaTotal: 0, vidaAtual: 0, condicoes: [{ ...envenenado, efeitos: [{ alvoNome: 'Vida', valor: -40 }] }],
+    }) });
+    expect(t.texto()).toContain('A vida máxima está em 0 por causa de Envenenado. Ela volta quando a condição sair.');
+    expect(t.texto()).not.toContain('A vida deste jogo está em 0');
+  });
+
   async function montar(opcoes: Opcoes = {}) {
     const { inicial = estado(), isMestre = false, celular = false, status = 'ATIVA', regras, jogoId, semCatalogo = [] } = opcoes;
     const view = await render(FichaSessaoTabComponent, {

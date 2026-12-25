@@ -191,7 +191,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                           <span class="block text-sm text-color-secondary">{{ c.descricao }}</span>
                         }
                       </div>
-                      @if (c.podeRemover && !somenteLeitura()) {
+                      @if (c.podeRemover) {
                         <button pButton type="button" class="alvo" severity="secondary" [outlined]="true"
                           [attr.aria-label]="'Retirar ' + c.nome" [disabled]="enviandoCondicao()"
                           (click)="retirarCondicao(c.id)">
@@ -214,7 +214,11 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 
               @if (e.vidaTotal <= 0) {
                 <p class="aviso">
-                  A vida deste jogo está em 0. {{ isMestre() ? 'Ajuste as regras do jogo.' : 'Avise o Mestre.' }}
+                  @if (causaDaVidaZerada(); as causa) {
+                    A vida máxima está em 0 por causa de {{ causa }}. Ela volta quando a condição sair.
+                  } @else {
+                    A vida deste jogo está em 0. {{ isMestre() ? 'Ajuste as regras do jogo.' : 'Avise o Mestre.' }}
+                  }
                 </p>
               } @else if (e.vidaAtual === 0) {
                 <p-tag severity="danger" icon="pi pi-times-circle" value="Sem vida" class="align-self-start" />
@@ -841,6 +845,14 @@ export class FichaSessaoTabComponent {
     }));
   protected readonly aplicaveis = computed(() => (this.condicoesLigadas() ? (this.estado()?.aplicaveis ?? []) : []));
   protected readonly podeAdicionar = computed(() => !this.somenteLeitura() && this.aplicaveis().length > 0);
+  /** Condições que tiram de Vida ou de um atributo, que entra na conta dela */
+  protected readonly causaDaVidaZerada = computed(() => {
+    const atributos = new Set(this.configStore.atributos().map((a) => a.nome));
+    return (this.condicoesLigadas() ? (this.estado()?.condicoes ?? []) : [])
+      .filter((c) => c.efeitos.some((e) => e.valor < 0 && (e.alvoNome === 'Vida' || atributos.has(e.alvoNome))))
+      .map((c) => c.nome)
+      .join(', ');
+  });
   protected readonly escolhendoCondicao = signal(false);
   protected readonly enviandoCondicao = signal(false);
   protected readonly erroCondicao = signal('');
@@ -1022,6 +1034,10 @@ export class FichaSessaoTabComponent {
       if (!this.usaMembros()) untracked(() => this.membroAberto.set(null));
     });
 
+    // Parte desligada com a gaveta aberta: ela não fica ali, vazia
+    effect(() => {
+      if (!this.condicoesLigadas()) untracked(() => this.escolhendoCondicao.set(false));
+    });
     // Deixou de poder mudar (ficha morta, envio recusado): fecha o que estava aberto
     effect(() => {
       if (this.somenteLeitura() || this.parado()) {
@@ -1179,7 +1195,7 @@ export class FichaSessaoTabComponent {
         if (this.fila() !== fila) return;
         this.enviandoCondicao.set(false);
         this.escolhendoCondicao.set(false);
-        fila.ler();
+        fila.lerDeNovo();
         this.estadoAlterado.emit();
       },
       error: (e: { status?: number; error?: { message?: string } }) => {
@@ -1187,7 +1203,7 @@ export class FichaSessaoTabComponent {
         this.enviandoCondicao.set(false);
         this.erroCondicao.set(e.error?.message
           ?? 'Não deu para confirmar. Confira a conexão e as condições antes de tocar de novo.');
-        fila.ler();
+        fila.lerDeNovo();
       },
     });
   }
