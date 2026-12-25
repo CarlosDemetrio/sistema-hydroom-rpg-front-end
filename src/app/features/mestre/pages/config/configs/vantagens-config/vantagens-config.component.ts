@@ -57,6 +57,7 @@ interface TipoPreRequisitoOpcao {
   label: string;
   value: TipoPreRequisito;
 }
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 @Component({
   selector: 'app-vantagens-config',
@@ -250,18 +251,34 @@ interface TipoPreRequisitoOpcao {
                   <span id="tipo-vantagem" class="font-semibold">Tipo</span>
                   <app-ajuda [chave]="chaveDoTipo()" />
                 </div>
-                <p-selectbutton
-                  class="tipo-vantagem"
-                  [options]="tipos"
-                  optionLabel="label"
-                  optionValue="value"
-                  [ngModel]="tipo()"
-                  (ngModelChange)="tipo.set($event)"
-                  [ngModelOptions]="{ standalone: true }"
-                  [allowEmpty]="false"
-                  [fluid]="true"
-                  ariaLabelledBy="tipo-vantagem"
-                />
+                @if (tela.celular()) {
+                  <!-- quatro botões não cabem na largura do celular -->
+                  <p-select
+                    class="w-full"
+                    styleClass="w-full"
+                    [options]="tipos"
+                    optionLabel="label"
+                    optionValue="value"
+                    [ngModel]="tipo()"
+                    (ngModelChange)="tipo.set($event)"
+                    [ngModelOptions]="{ standalone: true }"
+                    appendTo="body"
+                    ariaLabelledBy="tipo-vantagem"
+                  />
+                } @else {
+                  <p-selectbutton
+                    class="tipo-vantagem"
+                    [options]="tipos"
+                    optionLabel="label"
+                    optionValue="value"
+                    [ngModel]="tipo()"
+                    (ngModelChange)="tipo.set($event)"
+                    [ngModelOptions]="{ standalone: true }"
+                    [allowEmpty]="false"
+                    [fluid]="true"
+                    ariaLabelledBy="tipo-vantagem"
+                  />
+                }
                 @if (tipo() === 'INSOLITUS') {
                   <small class="text-color-secondary">Só o Mestre concede, sem custo de pontos.</small>
                 } @else if (tipo() === 'DESVANTAGEM') {
@@ -634,6 +651,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   protected filtroClasse             = signal<number | null>(null);
   protected selectedVantagem         = signal<VantagemConfig | null>(null);
   protected categoriasVantagem       = signal<CategoriaVantagem[]>([]);
+  protected readonly tela            = inject(TelaCelular);
   protected tipo                     = signal<TipoVantagem>('VANTAGEM');
   protected readonly tipos: { label: string; value: TipoVantagem }[] = [
     { label: 'Vantagem', value: 'VANTAGEM' },
