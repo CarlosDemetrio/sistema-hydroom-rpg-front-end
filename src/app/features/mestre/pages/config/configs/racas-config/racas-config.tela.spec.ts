@@ -15,6 +15,7 @@ import { BaseConfigTableComponent } from '@shared/components/base-config/base-co
 import { RacaConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
+import { preencher } from '@shared/ajuda/ajuda.component';
 import { AJUDA } from '@shared/ajuda/ajuda.textos';
 import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
 
@@ -106,7 +107,7 @@ describe('Tela de Raças', () => {
     const { abrir, atualizar } = await montar();
     await abrir(secao);
 
-    expect(await tocarNaAjuda(chave, atualizar)).toContain(AJUDA[chave].texto);
+    expect(await tocarNaAjuda(chave, atualizar)).toContain(preencher(AJUDA[chave].texto, {}));
   });
 
   it('seções vêm recolhidas, dizem o efeito de vazias e voltam assim ao reabrir', async () => {

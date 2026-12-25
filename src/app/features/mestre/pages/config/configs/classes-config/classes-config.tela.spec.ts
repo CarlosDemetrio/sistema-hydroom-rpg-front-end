@@ -18,6 +18,7 @@ import { BaseConfigTableComponent } from '@shared/components/base-config/base-co
 import { ClasseConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
+import { preencher } from '@shared/ajuda/ajuda.component';
 import { AJUDA } from '@shared/ajuda/ajuda.textos';
 import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
 
@@ -117,7 +118,7 @@ describe('Tela de Classes', () => {
       await atualizar();
     }
 
-    expect(await tocarNaAjuda(chave, atualizar)).toContain(AJUDA[chave].texto);
+    expect(await tocarNaAjuda(chave, atualizar)).toContain(preencher(AJUDA[chave].texto, {}));
   });
 
   it('seções vêm recolhidas e dizem o efeito de estarem vazias', async () => {
