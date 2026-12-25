@@ -41,7 +41,7 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
-import { efeitosEmTexto } from '@shared/components/desvantagem/desvantagem';
+import { descricaoAlemDaConta, efeitosEmTexto } from '@shared/components/desvantagem/desvantagem';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
@@ -265,7 +265,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                         @if (apoio(linha); as dados) {
                           <span class="text-sm text-color-secondary">{{ dados }}</span>
                         }
-                        @if (linha.config?.descricaoEfeito || linha.config?.descricao; as texto) {
+                        @if (descricaoDoEfeito(linha) || linha.config?.descricao; as texto) {
                           <span class="resumo text-sm text-color-secondary">{{ texto }}</span>
                         }
                         @if (linha.situacao?.irregular) {
@@ -308,7 +308,9 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
             <div class="flex flex-wrap align-items-center column-gap-3">
               <span>Nível {{ linha.minha.nivelAtual }} de {{ linha.minha.nivelMaximo }}</span>
               @if (linha.desvantagem) {
-                <span>Devolveu {{ emPontos(linha.minha.pontosDevolvidos ?? 0) }}</span>
+                @if (linha.minha.pontosDevolvidos) {
+                  <span>Devolveu {{ emPontos(linha.minha.pontosDevolvidos) }}</span>
+                }
               } @else if (!linha.insolitus) {
                 <span>Pontos gastos: {{ linha.minha.custoPago }}</span>
               }
@@ -327,10 +329,10 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
             @if (linha.config?.descricao) {
               <p class="m-0 line-height-3">{{ linha.config!.descricao }}</p>
             }
-            @if (linha.config?.descricaoEfeito) {
+            @if (descricaoDoEfeito(linha); as efeito) {
               <div>
                 <h3 class="text-xl font-semibold m-0 mb-2">O que dá</h3>
-                <p class="m-0 line-height-3">{{ linha.config!.descricaoEfeito }}</p>
+                <p class="m-0 line-height-3">{{ efeito }}</p>
               </div>
             }
             @if (linha.situacao?.irregular) {
@@ -784,8 +786,15 @@ export class FichaVantagensTabComponent {
       });
   }
 
+  /** Na desvantagem a conta já está à vista: a descrição só entra se disser outra coisa */
+  protected descricaoDoEfeito(linha: Linha): string | null {
+    const texto = linha.config?.descricaoEfeito;
+    return linha.desvantagem ? descricaoAlemDaConta(texto, linha.config?.efeitos) : (texto ?? null);
+  }
+
   protected origem(linha: Linha): string | null {
     if (linha.insolitus) return 'Dado pelo Mestre';
+    if (linha.desvantagem && linha.minha.origem === 'JOGADOR') return 'Escolhida na criação';
     return ORIGENS[linha.minha.origem ?? ''] ?? null;
   }
 
@@ -825,11 +834,12 @@ export class FichaVantagensTabComponent {
     const depois = this.saldo() - custo;
     const preco = custo === 0 ? 'sem gastar pontos' : `por ${pontos(custo)}`;
     const sobra = this.npc() ? '' : ` ${depois === 1 ? 'Resta' : 'Restam'} ${depois} depois.`;
+    const devolve = linha.config?.pontosDevolvidos ?? 0;
     this.confirmationService.confirm({
       key: 'vantagensAba',
       header: linha.desvantagem ? 'Subir desvantagem' : 'Subir de nível',
       message: linha.desvantagem
-        ? `Subir ${linha.nome} para o nível ${linha.minha.nivelAtual + 1}?`
+        ? `Subir ${linha.nome} para o nível ${linha.minha.nivelAtual + 1}?${devolve ? ` Devolve mais ${pontos(devolve)}.` : ''}`
         : `Subir ${linha.nome} ${preco}?${sobra} Só o Mestre pode desfazer.`,
       acceptLabel: 'Subir',
       rejectLabel: 'Agora não',
@@ -857,10 +867,13 @@ export class FichaVantagensTabComponent {
 
   protected pedirRevogacao(linha: Linha): void {
     const verbo = linha.desvantagem ? 'Retirar' : 'Revogar';
+    // Só o Mestre passa daqui com saldo negativo: ao jogador o servidor recusa. NPC não tem saldo.
+    const fica =
+      linha.desvantagem && this.isMestre() && !this.npc() && (linha.minha.pontosDevolvidos ?? 0) > this.saldo();
     this.confirmationService.confirm({
       key: 'vantagensAba',
       header: linha.desvantagem ? 'Retirar desvantagem' : 'Revogar vantagem',
-      message: `${verbo} ${linha.nome} de ${this.fichaNome()}?`,
+      message: `${verbo} ${linha.nome} de ${this.fichaNome()}?${fica ? ' O saldo de pontos de vantagem ficará negativo.' : ''}`,
       acceptLabel: verbo,
       rejectLabel: 'Cancelar',
       acceptButtonStyleClass: 'p-button-danger',

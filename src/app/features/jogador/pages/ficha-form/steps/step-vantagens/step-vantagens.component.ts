@@ -36,7 +36,7 @@ import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
-import { efeitosEmTexto, pontosTexto } from '@shared/components/desvantagem/desvantagem';
+import { descricaoAlemDaConta, efeitosEmTexto, pontosTexto } from '@shared/components/desvantagem/desvantagem';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 type Aba = 'comprar' | 'aindaNao' | 'minhas';
@@ -300,7 +300,9 @@ const ORIGENS: Record<string, string> = {
               </p-accordion-header>
               <p-accordion-content>
                 <div class="flex align-items-center gap-1 text-sm text-color-secondary">
-                  <span>Assumir uma devolve pontos.</span>
+                  @if (algumaDevolve()) {
+                    <span>Assumir uma devolve pontos.</span>
+                  }
                   <app-ajuda chave="criacao.desvantagens" />
                 </div>
                 <div class="grid">
@@ -339,8 +341,8 @@ const ORIGENS: Record<string, string> = {
           @if (t.descricao) {
             <p class="m-0">{{ t.descricao }}</p>
           }
-          @if (t.efeito) {
-            <p class="m-0 text-sm">{{ t.efeito }}</p>
+          @if (descricaoDaConta(item, t.efeito); as outra) {
+            <p class="m-0 text-sm">{{ outra }}</p>
           }
         }
 
@@ -659,6 +661,11 @@ export class StepVantagensComponent implements OnInit {
     ),
   );
 
+  /** A frase só vale se há uma que dê para assumir agora e que devolva ponto */
+  protected readonly algumaDevolve = computed(() =>
+    this.desvantagens().some((i) => !i.minha && this.podeAgir(i) && (i.config.pontosDevolvidos ?? 0) > 0),
+  );
+
   protected readonly desvantagensAbertas = computed(() =>
     this.filtrando() ? ['desvantagens'] : this.desvantagensNoToque(),
   );
@@ -916,6 +923,10 @@ export class StepVantagensComponent implements OnInit {
 
   protected pontosGastos(custo: number): string {
     return custo ? `${pontos(custo)} ${custo === 1 ? 'gasto' : 'gastos'}` : 'sem custo';
+  }
+
+  protected descricaoDaConta(item: Item, texto: string): string | null {
+    return descricaoAlemDaConta(texto, item.config.efeitos);
   }
 
   protected origem(item: Item): string | null {

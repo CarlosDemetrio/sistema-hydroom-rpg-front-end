@@ -720,7 +720,7 @@ describe('StepVantagensComponent: desvantagens', () => {
   it('o jogador não vê a que não pode escolher; o Mestre vê', async () => {
     const cenario = {
       configs: [config(1, 'Combate Ofensivo'), des(5, 'Manco'), des(6, 'Maldito', { permiteEscolhaJogador: false })],
-      disponiveis: [disponivel(1), disponivel(5)],
+      disponiveis: [disponivel(1), disponivel(5), disponivel(6)],
     };
     const t = await montar(cenario);
     await abrir(t);
@@ -817,5 +817,35 @@ describe('StepVantagensComponent: desvantagens', () => {
     await abrir(t);
 
     expect(screen.queryByRole('button', { name: 'Retirar Manco' })).toBeNull();
+  });
+
+  it.each([
+    ['nenhuma devolve ponto', {}, { pontosDevolvidos: 0 }, {}],
+    ['fora do rascunho nenhuma pode ser assumida', { status: 'ATIVA' as const }, {}, { podeComprar: false, motivos: ['Só na criação'] }],
+  ])('não promete pontos quando %s', async (_caso, cenario, extra, situacao) => {
+    const t = await montar({
+      ...cenario,
+      configs: [des(5, 'Manco', extra)],
+      disponiveis: [disponivel(5, situacao)],
+    });
+    await abrir(t);
+    expect(t.texto()).toContain('Manco');
+    expect(t.texto()).not.toContain('Assumir uma devolve pontos.');
+  });
+
+  it('promete pontos quando há uma que ele pode assumir e devolve', async () => {
+    const t = await montar({ configs: [des(5, 'Manco')], disponiveis: [disponivel(5)] });
+    await abrir(t);
+    expect(t.texto()).toContain('Assumir uma devolve pontos.');
+  });
+
+  it('não repete o efeito que a descrição só reescreve', async () => {
+    const t = await montar({
+      configs: [des(5, 'Manco', { descricaoEfeito: '-2 de Força' }), des(6, 'Coxo', { descricaoEfeito: 'Não corre' })],
+      disponiveis: [disponivel(5), disponivel(6)],
+    });
+    await abrir(t);
+    expect(t.texto()).not.toContain('-2 de Força');
+    expect(t.texto()).toContain('Não corre');
   });
 });

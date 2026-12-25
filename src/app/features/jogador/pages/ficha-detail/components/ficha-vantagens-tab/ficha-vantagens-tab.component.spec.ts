@@ -486,4 +486,51 @@ describe('FichaVantagensTabComponent: desvantagens', () => {
     await t.atualizar();
     expect(screen.queryByRole('button', { name: 'Retirar' })).toBeNull();
   });
+
+  it('a que o jogador assumiu é "Escolhida na criação", não "Comprada"', async () => {
+    const t = await montar({ compradas: [tida(5, 'Manco', { origem: 'JOGADOR' })], configs: [des(5, 'Manco')], disponiveis: [situacao(5)] });
+    await t.clicar(/Manco/);
+    expect(texto()).toContain('Escolhida na criação');
+    expect(texto()).not.toContain('Comprada');
+  });
+
+  it('sem pontos devolvidos, o detalhe não diz "Devolveu 0"', async () => {
+    const t = await montar({ compradas: [tida(5, 'Manco', { pontosDevolvidos: 0 })], configs: [des(5, 'Manco')], disponiveis: [situacao(5)] });
+    await t.clicar(/Manco/);
+    expect(texto()).not.toContain('Devolveu');
+  });
+
+  it('subir diz quantos pontos devolve', async () => {
+    const t = await montar({
+      mestre: true,
+      compradas: [tida(5, 'Manco', { nivelMaximo: 2 })],
+      configs: [des(5, 'Manco', { nivelMaximo: 2 })],
+      disponiveis: [situacao(5, { custoProximoNivel: 0 })],
+    });
+    await t.clicar(/Manco/);
+    await t.clicar('Subir para o nível 2');
+    expect(t.confirmacoes.at(-1)?.message).toBe('Subir Manco para o nível 2? Devolve mais 2 pontos.');
+  });
+
+  it('retirar sem saldo para devolver avisa que o saldo fica negativo', async () => {
+    const t = await montar({ mestre: true, compradas: [tida(5, 'Manco', { pontosDevolvidos: 99 })], configs: [des(5, 'Manco')], disponiveis: [situacao(5)] });
+    await t.clicar(/Manco/);
+    await t.clicar('Retirar');
+    expect(t.confirmacoes.at(-1)?.message).toContain('O saldo de pontos de vantagem ficará negativo.');
+  });
+
+  it.each([
+    ['repete a conta', '-1 de Força', false],
+    ['diz outra coisa', 'Não levanta peso', true],
+  ])('descrição do efeito que %s', async (_caso, descricaoEfeito, aparece) => {
+    const t = await montar({
+      compradas: [tida(5, 'Manco')],
+      configs: [des(5, 'Manco', { descricao: null, descricaoEfeito })],
+      disponiveis: [situacao(5)],
+    });
+    expect(texto().includes(descricaoEfeito)).toBe(aparece);
+    await t.clicar(/Manco/);
+    expect(texto().includes(descricaoEfeito)).toBe(aparece);
+    expect(texto().includes('O que dá')).toBe(aparece);
+  });
 });

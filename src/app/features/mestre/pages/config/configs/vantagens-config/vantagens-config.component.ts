@@ -733,11 +733,11 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     return custos.every((c) => c.ok) ? custos.map((c) => c.resultado).join(', ') : formula;
   }
 
-  /** "nivel" é sinônimo aceito pelo back; só aparece para quem já o usa. Custo base espera o BE-6. */
   protected chaveDoTipo = computed(() =>
     this.tipo() === 'DESVANTAGEM' ? ('config.vantagem.desvantagem' as const) : ('config.vantagem.insolitus' as const),
   );
 
+  /** "nivel" é sinônimo aceito pelo back; só aparece para quem já o usa. Custo base espera o BE-6. */
   protected variaveisCusto = computed(() => {
     const formula = this.formulaCusto();
     return [
