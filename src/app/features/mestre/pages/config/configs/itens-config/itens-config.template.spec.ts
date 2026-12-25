@@ -19,6 +19,7 @@ import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/b
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
 import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { AuthService } from '@services/auth.service';
 
 registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem', 'entregarDepois']);
 registrarOutputs(CampoImagemComponent, ['mudou']);
@@ -32,7 +33,7 @@ class BarraStub {
 
 /** Só o sinal de celular e o dublê da barra: o JIT não liga input() do filho */
 const noCelular = (componente: Type<unknown>) => ({
-  providers: [{ provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } }],
+  providers: [{ provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false), larga: signal(false) } }],
   configureTestBed: (tb: TestBed) =>
     tb.overrideComponent(componente, {
       remove: { imports: [BarraAcoesComponent] },
@@ -84,6 +85,7 @@ async function abrir(
           listMoedas: vi.fn().mockReturnValue(of(moedas)),
         },
       },
+      { provide: AuthService, useValue: { currentUser: () => ({ id: '1' }) } },
       { provide: ToastService, useValue: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } },
     ],
   });
@@ -563,5 +565,31 @@ describe('ItensConfigComponent — agrupar por tag', () => {
     await atualizar();
     expect(document.querySelector('[aria-label="Editar Espada"]')).toBeNull();
     expect(comp.agrupamento.ligado()).toBe(true);
+  });
+
+  it('fechar um grupo pelo teclado deixa o foco no cabeçalho', async () => {
+    const { atualizar } = await abrir(vi.fn().mockReturnValue(of([{ ...resumo, tags: ['Arma'] }])));
+    document.querySelector<HTMLElement>('app-filtro-tags p-togglebutton')!.click();
+    await atualizar();
+    const grupo = document.querySelector<HTMLButtonElement>('app-cabecalho-grupo button')!;
+    grupo.focus();
+    grupo.click();
+    await atualizar();
+    expect(grupo.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(grupo);
+  });
+
+  it('agrupada, tocar no nome abre o detalhe do item tocado', async () => {
+    const lista = [{ ...resumo, tags: ['Arma'] }, { ...resumo, id: 8, nome: 'Escudo', tags: ['Arma', 'Ferro'] }];
+    const { comp, atualizar } = await abrir(vi.fn().mockReturnValue(of(lista)));
+    const abrirDetalhe = vi.spyOn(comp, 'abrirDetalhe').mockImplementation(() => undefined);
+    comp.agrupamento.ligar(true);
+    await atualizar();
+    const botoes = document.querySelectorAll<HTMLButtonElement>('button[aria-label="Detalhes de Escudo"]');
+    expect(botoes).toHaveLength(2);
+    botoes[1].click();
+    const [{ linhas, indice }] = abrirDetalhe.mock.calls[0] as [{ linhas: { id: number }[]; indice: number }];
+    expect(linhas.map((l) => l.id)).toEqual([7, 8]);
+    expect(indice).toBe(1);
   });
 });

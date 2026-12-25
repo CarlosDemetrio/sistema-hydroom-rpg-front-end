@@ -46,7 +46,7 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
 import { comparavel } from '@core/calculo/aparencia';
-import { Agrupamento, ehGrupo } from '@shared/tags/agrupar';
+import { Agrupamento, ehGrupo, trilhaDaLinha } from '@shared/tags/agrupar';
 import { CabecalhoGrupoComponent } from '@shared/tags/cabecalho-grupo.component';
 import { CampoTagsComponent } from '@shared/tags/campo-tags.component';
 import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
@@ -225,6 +225,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
       } @else {
         <p-table
           [value]="linhas()"
+          [rowTrackBy]="trilhaDaLinha"
           [rowHover]="true"
           [paginator]="!agrupado() && npcsFiltrados().length > 10"
           [rows]="10"
@@ -607,6 +608,7 @@ export class NpcsComponent implements OnInit {
   private fichasApi = inject(FichasApiService);
   private configApiService = inject(ConfigApiService);
   private currentGameService = inject(CurrentGameService);
+  private readonly authService = inject(AuthService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
 
@@ -654,7 +656,8 @@ export class NpcsComponent implements OnInit {
   });
 
   protected readonly ehGrupo = ehGrupo;
-  readonly agrupamento = new Agrupamento('npcs');
+  protected readonly trilhaDaLinha = trilhaDaLinha;
+  readonly agrupamento = new Agrupamento('npcs', () => `${this.authService.currentUser()?.id}:${this.currentGameId()}`);
   /** Lembrado ligado num jogo sem tag não agrupa: não haveria botão para desligar */
   agrupado = computed(() => this.agrupamento.ligado() && this.tagsDoJogo().length > 0);
   linhas = computed(() => (this.agrupado() ? this.agrupamento.linhas(this.npcsFiltrados()) : this.npcsFiltrados()));
