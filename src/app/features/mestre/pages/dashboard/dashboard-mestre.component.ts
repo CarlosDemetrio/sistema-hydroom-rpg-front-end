@@ -125,7 +125,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
 
     .nome {
       /* Sem lugar ao lado, a etiqueta do estado desce em vez de partir o nome */
-      min-width: 7rem;
+      min-width: 6rem;
       display: flex;
       flex-direction: column;
       justify-content: center;
