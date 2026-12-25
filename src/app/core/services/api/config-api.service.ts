@@ -2,6 +2,7 @@ import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.to
 import { NpcDificuldadeConfig } from '@core/models/npc-dificuldade-config.model';
 import { ClassePontosConfig, ClassePontosConfigRequest } from '@core/models/classe-pontos-config.model';
 import { ClasseVantagemPreDefinida, ClasseVantagemPreDefinidaRequest } from '@core/models/classe-vantagem-predefinida.model';
+import { CondicaoConfig } from '@core/models/condicao.model';
 import { HabilidadeConfig, CreateHabilidadeConfigDto, UpdateHabilidadeConfigDto } from '@core/models/habilidade-config.model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
@@ -898,5 +899,34 @@ export class ConfigApiService {
 
   deleteHabilidade(jogoId: number, id: number): Observable<void> {
     return this.http.delete<void>(`${this.jogosUrl}/${jogoId}/config/habilidades/${id}`);
+  }
+
+  // ===== Condições =====
+  // Base: /api/v1/configuracoes/condicoes
+
+  listCondicoes(jogoId: number, context?: HttpContext): Observable<CondicaoConfig[]> {
+    const params = new HttpParams().set('jogoId', jogoId);
+    return this.http.get<CondicaoConfig[]>(`${this.configUrl}/condicoes`, { params, context });
+  }
+
+  createCondicao(dto: Partial<CondicaoConfig>): Observable<CondicaoConfig> {
+    return this.http.post<CondicaoConfig>(`${this.configUrl}/condicoes`, dto);
+  }
+
+  updateCondicao(id: number, dto: Partial<CondicaoConfig>): Observable<CondicaoConfig> {
+    return this.http.put<CondicaoConfig>(`${this.configUrl}/condicoes/${id}`, dto);
+  }
+
+  deleteCondicao(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.configUrl}/condicoes/${id}`);
+  }
+
+  reordenarCondicoes(jogoId: number, request: ReordenarRequest): Observable<void> {
+    return this.http.put<void>(`${this.configUrl}/condicoes/reordenar?jogoId=${jogoId}`, request);
+  }
+
+  /** Cria só as condições padrão que faltam */
+  criarCondicoesPadrao(jogoId: number): Observable<CondicaoConfig[]> {
+    return this.http.post<CondicaoConfig[]>(`${environment.apiUrl}/jogos/${jogoId}/configuracoes/condicoes/padrao`, {});
   }
 }

@@ -1,7 +1,7 @@
 /** Partes que o Mestre liga e desliga. A ordem aqui é a da tela "Regras do jogo". */
 export type Parte =
   | 'PESO_CARGA' | 'DURABILIDADE' | 'DANO_MEMBRO' | 'ESSENCIA'
-  | 'AMEACA' | 'PROSPECCAO' | 'APTIDOES' | 'HABILIDADES';
+  | 'AMEACA' | 'PROSPECCAO' | 'APTIDOES' | 'HABILIDADES' | 'CONDICOES';
 
 export interface ItemCatalogo {
   chave: Parte;
@@ -16,6 +16,7 @@ export const PARTES: ItemCatalogo[] = [
   { chave: 'ESSENCIA', grupo: 'Na mesa', nome: 'Essência', frase: 'A energia que se gasta para agir.', recusa: 'A essência está desligada neste jogo.' },
   { chave: 'DANO_MEMBRO', grupo: 'Na mesa', nome: 'Dano por membro do corpo', frase: 'Braço, perna e cabeça levam dano separado.', recusa: 'O dano por membro está desligado neste jogo.' },
   { chave: 'AMEACA', grupo: 'Na mesa', nome: 'Ameaça', frase: 'O número que mede o perigo do personagem.', recusa: 'A ameaça está desligada neste jogo.' },
+  { chave: 'CONDICOES', grupo: 'Na mesa', nome: 'Condições', frase: 'Caído, envenenado e afins: mudam os números por um tempo, na ficha e no painel.', recusa: 'As condições estão desligadas neste jogo.' },
   { chave: 'PROSPECCAO', grupo: 'Na mesa', nome: 'Dados de prospecção', frase: 'Dados que o Mestre dá e o jogador gasta.', recusa: 'A prospecção está desligada neste jogo.' },
   { chave: 'APTIDOES', grupo: 'Personagem', nome: 'Aptidões', frase: 'Testes específicos, separados dos atributos.', recusa: 'As aptidões estão desligadas neste jogo.' },
   { chave: 'HABILIDADES', grupo: 'Personagem', nome: 'Habilidades', frase: 'Ataques, técnicas e manobras.', recusa: 'As habilidades estão desligadas neste jogo.' },

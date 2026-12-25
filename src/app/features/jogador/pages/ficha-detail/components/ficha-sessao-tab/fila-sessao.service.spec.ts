@@ -1092,4 +1092,37 @@ describe('FilaSessaoService', () => {
       expect(fila.estado()!.vidaAtual).toBe(18);
     });
   });
+
+  describe('lerDeNovo: leitura pedida depois de gravar por fora da fila', () => {
+    it('com uma leitura no ar, sai outra quando ela acaba, e só uma', () => {
+      const fila = aberta();
+      fila.ler();
+      const velha = http.expectOne(URL_ESTADO);
+      fila.lerDeNovo();
+      fila.lerDeNovo();
+      http.expectNone(URL_ESTADO);
+      velha.flush(estado());
+      ler(estado({ vidaAtual: 10 }));
+      expect(fila.estado()!.vidaAtual).toBe(10);
+      passar(60_000);
+      http.expectNone(URL_ESTADO);
+    });
+
+    it('com o envio no ar, lê depois dele sem apagar o toque que ainda não saiu', () => {
+      const fila = aberta();
+      fila.aplicar({ vida: -1 });
+      passar();
+      const primeiro = envio();
+      fila.aplicar({ vida: -2 });
+      fila.lerDeNovo();
+      primeiro.ok(estado({ vidaAtual: 17 }));
+      expect(fila.pendentes()).toBe(1);
+      passar();
+      const segundo = envio();
+      expect(segundo.corpo).toEqual([{ tipo: 'VIDA', valor: -2 }]);
+      segundo.ok(estado({ vidaAtual: 15 }));
+      passar(60_000);
+      http.expectNone(URL_ESTADO);
+    });
+  });
 });

@@ -12,6 +12,7 @@ import {
   inject,
   signal,
   untracked,
+  ViewChild,
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -45,6 +46,9 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { Moeda } from '@core/models/carteira.model';
 import { CarteiraApiService } from '@core/services/api/carteira-api.service';
 import { PainelDinheiroComponent } from './painel-dinheiro.component';
+import { PainelCondicoesComponent } from './painel-condicoes.component';
+import { FichaCondicao, ateQuando } from '@core/models/condicao.model';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 /** Leitura do servidor enquanto não há o canal de tempo real */
 const INTERVALO = 30_000;
@@ -81,6 +85,7 @@ interface Grupo {
   imports: [
     VOLTAR_FECHA,
     PainelDinheiroComponent,
+    PainelCondicoesComponent,
     NgTemplateOutlet,
     FormsModule,
     RouterLink,
@@ -120,6 +125,13 @@ interface Grupo {
       min-height: 44px;
     }
 
+    .quadrado {
+      width: 12px;
+      height: 12px;
+      flex: none;
+      border: 1px solid var(--p-text-color);
+    }
+
     .medidor {
       flex: 1 1 8rem;
       min-width: 0;
@@ -148,8 +160,8 @@ interface Grupo {
   `,
   template: `
     <div class="p-3 md:p-5" style="max-width: 1280px">
-      <header class="flex align-items-center gap-3 mb-3">
-        <h1 class="flex-1 min-w-0 text-3xl md:text-4xl font-semibold m-0" style="overflow-wrap: anywhere">
+      <header class="flex flex-wrap align-items-center justify-content-end gap-2 md:gap-3 mb-3">
+        <h1 class="min-w-0 text-3xl md:text-4xl font-semibold m-0" style="flex: 1 1 14rem; overflow-wrap: anywhere">
           Sessão @if (nomeDoJogo()) { · {{ nomeDoJogo() }} }
         </h1>
         @if (jogoId()) {
@@ -163,6 +175,14 @@ interface Grupo {
             (onClick)="atualizar()"
           />
           @if (!tela.celular() && pronto()) {
+            @if (acaoAplicar(); as aplicar) {
+              <p-button [label]="aplicar.rotulo" [icon]="aplicar.icone" severity="secondary" [outlined]="true"
+                (onClick)="aplicar.executar()" />
+            }
+            @if (acaoRodada(); as rodada) {
+              <p-button [label]="rodada.rotulo" [icon]="rodada.icone" severity="secondary" [outlined]="true"
+                (onClick)="rodada.executar()" />
+            }
             @if (acaoDinheiro(); as dinheiro) {
               <p-button [label]="dinheiro.rotulo" icon="pi pi-wallet" severity="secondary" [outlined]="true"
                 [disabled]="!!dinheiro.desabilitada" (onClick)="dinheiro.executar()" />
@@ -387,6 +407,18 @@ interface Grupo {
                   </div>
                 }
               </div>
+              @if (condicoesDe(ficha.id); as condicoes) {
+                <ul class="flex flex-wrap column-gap-3 row-gap-1 list-none p-0 mt-2 mb-0"
+                  [attr.aria-label]="'Condições de ' + ficha.nome">
+                  @for (c of condicoes; track c.id) {
+                    <li class="flex align-items-center gap-2">
+                      <span class="quadrado" [style.background-color]="c.cor" aria-hidden="true"></span>
+                      <span class="font-semibold" style="overflow-wrap: anywhere">{{ c.titulo }}</span>
+                      <span class="text-sm text-color-secondary">{{ c.quando }}</span>
+                    </li>
+                  }
+                </ul>
+              }
               @if (estado.membros?.length) {
                 <div class="flex flex-wrap gap-2 mt-2">
                   @for (membro of estado.membros; track membro.texto) {
@@ -529,8 +561,13 @@ interface Grupo {
         (resultado)="aoDarDinheiro($event)" />
     }
 
+    @if (condicoesLigadas() && jogoId()) {
+      <app-painel-condicoes [jogoId]="jogoId()!" [fichas]="fichas()" (mudou)="lerCondicoes()" (danoGravado)="lerLinha($event)"
+        (aplicou)="aoAplicarCondicao($event)" />
+    }
+
     @if (tela.celular() && jogoId() && pronto()) {
-      <app-barra-acoes [principal]="acaoXp()" [secundaria]="acaoDinheiro()" />
+      <app-barra-acoes [principal]="principalNaBarra()" [secundaria]="secundaria()" [mais]="maisAcoes()" />
     }
   `,
 })
@@ -654,6 +691,95 @@ export class DashboardMestreComponent {
     this.toast.success(`${feito} ${this.contar(entregues.length)}.`);
   }
 
+  // Condições temporárias: com a parte desligada somem as etiquetas e as ações
+  private readonly partes = inject(PartesJogoService);
+  @ViewChild(PainelCondicoesComponent) private painelCondicoes?: PainelCondicoesComponent;
+  protected readonly condicoesLigadas = computed(() => {
+    const jogoId = this.jogoId();
+    return !!jogoId && this.partes.ligada('CONDICOES', jogoId);
+  });
+  private readonly ativas = signal<Record<number, FichaCondicao[]>>({});
+  private readonly etiquetas = computed(() =>
+    Object.fromEntries(Object.entries(this.ativas()).map(([id, condicoes]) => [
+      id,
+      condicoes.map((c) => ({
+        ...c,
+        titulo: c.acumulos > 1 ? `${c.nome} ×${c.acumulos}` : c.nome,
+        quando: ateQuando(c.duracaoTipo, c.rodadasRestantes),
+      })),
+    ])));
+
+  protected condicoesDe(fichaId: number) {
+    const condicoes = this.condicoesLigadas() ? this.etiquetas()[fichaId] : undefined;
+    return condicoes?.length ? condicoes : null;
+  }
+
+  /** Quem a rodada muda: condição contada em rodadas ou com dano a avisar */
+  private readonly naRodada = computed(() =>
+    Object.entries(this.ativas())
+      .filter(([, condicoes]) => condicoes.some((c) => c.duracaoTipo === 'RODADAS' || !!c.danoPorRodada))
+      .map(([id]) => Number(id)));
+
+  protected readonly acaoRodada = computed<AcaoBarra | null>(() => {
+    const alvos = this.naRodada();
+    if (!this.condicoesLigadas() || alvos.length === 0) return null;
+    return {
+      id: 'rodada', rotulo: 'Avançar rodada', icone: 'pi pi-forward',
+      executar: () => this.painelCondicoes?.avancar(alvos),
+    };
+  });
+
+  protected readonly acaoAplicar = computed<AcaoBarra | null>(() => {
+    const marcados = [...this.selecionados()];
+    if (!this.condicoesLigadas() || marcados.length === 0) return null;
+    return {
+      id: 'condicao', rotulo: 'Aplicar condição', icone: 'pi pi-exclamation-circle',
+      executar: () => this.painelCondicoes?.abrirAplicar(marcados),
+    };
+  });
+
+  /** Com alguém escolhido, aplicar; sem, avançar a rodada; sem condições, fica o dinheiro */
+  protected readonly secundaria = computed(() =>
+    this.selecionados().size > 0
+      ? (this.acaoAplicar() ?? this.acaoDinheiro())
+      : (this.acaoRodada() ?? this.acaoDinheiro()));
+
+  protected readonly maisAcoes = computed(() => {
+    const naBarra = this.secundaria()?.id;
+    return [this.acaoRodada(), this.acaoDinheiro()].filter((a): a is AcaoBarra => !!a && a.id !== naBarra);
+  });
+
+  /** Com "Mais" ao lado, os três só cabem numa linha a 390 px com o texto curto */
+  protected readonly principalNaBarra = computed<AcaoBarra>(() => {
+    const xp = this.acaoXp();
+    const apertado = this.maisAcoes().length > 0 && this.secundaria()?.id !== 'dinheiro';
+    return apertado ? { ...xp, rotulo: 'Dar XP', descricao: xp.rotulo } : xp;
+  });
+
+  protected lerCondicoes(): void {
+    const jogoId = this.jogoId();
+    if (!jogoId || !this.condicoesLigadas()) return;
+    const epoca = this.epoca;
+    const numero = ++this.leituraDeCondicoes;
+    this.leitura.listCondicoesAtivas(jogoId).subscribe({
+      next: (lista) => {
+        if (epoca !== this.epoca || numero !== this.leituraDeCondicoes) return;
+        this.ativas.set(Object.fromEntries(lista.map((f) => [f.fichaId, f.condicoes])));
+      },
+      // Fica o que já estava na tela
+      error: (erro) => this.falhouLeitura(erro, epoca),
+    });
+  }
+  private leituraDeCondicoes = 0;
+
+  protected aoAplicarCondicao({ entregues, recusados }: { entregues: number[]; recusados: number[] }): void {
+    entregues.forEach((id) => {
+      this.marcar(id, false);
+      this.lerLinha(id);
+    });
+    recusados.forEach((id) => this.marcar(id, true));
+  }
+
   /** Muda a cada troca de jogo: resposta do jogo anterior é descartada */
   private epoca = 0;
   /** Última leitura pedida por ficha: resposta atrasada não passa por cima */
@@ -732,6 +858,8 @@ export class DashboardMestreComponent {
     this.enviando.set(null);
     this.moedas.set([]);
     this.alvosDoDinheiro.set(null);
+    this.ativas.set({});
+    if (jogoId) this.partes.reler(jogoId);
     this.erro.set(false);
     this.semConexao.set(false);
     this.ultimaLeitura.set('');
@@ -768,6 +896,7 @@ export class DashboardMestreComponent {
         },
       });
     }
+    this.lerCondicoes();
     this.leitura.listParticipantes(jogoId).subscribe({
       next: (lista) => {
         if (epoca !== this.epoca) return;

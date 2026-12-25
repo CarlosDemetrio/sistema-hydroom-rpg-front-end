@@ -2,9 +2,9 @@
  * Aba Sessão. Os inputs são atribuídos direto no sinal porque o Vitest (JIT) não
  * liga input() pelo template; pelo mesmo motivo a barra do celular vira um dublê.
  */
-import { provideHttpClient } from '@angular/common/http';
+import { HttpClient, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, Input, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
+import { Component, Input, inject, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
@@ -224,6 +224,95 @@ describe('FichaSessaoTabComponent', () => {
     http.expectNone(URL_REGRAS);
   });
 
+  const envenenado = {
+    id: 38, condicaoId: 1, nome: 'Envenenado', cor: '#2E7D32', descricao: 'O veneno corrói o vigor.',
+    duracaoTipo: 'RODADAS' as const, rodadasRestantes: 3, acumulos: 2, efeitos: [{ alvoNome: 'Vigor', valor: -5 }],
+    danoPorRodada: 1, podeRemover: true,
+  };
+  const URL_CONDICOES = `${URL_FICHA}/condicoes`;
+
+  it('condição: nome, quanto tira, até quando, e retirar relê o estado e avisa a ficha', async () => {
+    const t = await montar({ inicial: estado({ condicoes: [envenenado], aplicaveis: [] }) });
+    expect(t.texto()).toContain('Envenenado ×2');
+    expect(t.texto()).toContain('Faltam 3 rodadas');
+    expect(t.texto()).toContain('Vigor −5');
+    expect(t.texto()).toContain('1 de dano por rodada');
+    expect(screen.queryByRole('button', { name: 'Adicionar condição' })).toBeNull();
+    // Antes da vida
+    expect(t.texto().indexOf('Condições')).toBeLessThan(t.texto().indexOf('Vida'));
+
+    t.clicar('Retirar Envenenado');
+    const pedido = http.expectOne(`${URL_CONDICOES}/38`);
+    expect(pedido.request.method).toBe('DELETE');
+    pedido.flush(null);
+    t.atualizar();
+    t.ler(estado({ condicoes: [] }));
+
+    expect(t.texto()).not.toContain('Envenenado');
+    expect(alterado).toHaveBeenCalled();
+  });
+
+  it('erro ao aplicar aparece na tela e não repete sozinho', async () => {
+    const t = await montar({ inicial: estado({ condicoes: [], aplicaveis: [{ condicaoId: 2, nome: 'Caído' }] }), celular: true });
+    t.clicar('Adicionar condição');
+    t.clicar('Caído');
+    const pedido = http.expectOne(URL_CONDICOES);
+    expect(pedido.request.body).toEqual({ condicaoId: 2 });
+    pedido.flush({ message: 'Só o Mestre aplica esta condição.' }, { status: 403, statusText: 'Proibido' });
+    t.passar(60_000);
+
+    expect(document.body.textContent).toContain('Só o Mestre aplica esta condição.');
+    http.expectNone(URL_CONDICOES);
+  });
+
+  it('jogador sem nada para aplicar não vê o botão nem o cartão', async () => {
+    const t = await montar({ inicial: estado({ condicoes: [], aplicaveis: [] }) });
+    expect(screen.queryByRole('button', { name: 'Adicionar condição' })).toBeNull();
+    expect(t.texto()).not.toContain('Condições');
+  });
+
+  it('parte desligada: a condição guardada some da Sessão', async () => {
+    const t = await montar({
+      inicial: estado({ condicoes: [envenenado], aplicaveis: [{ condicaoId: 2, nome: 'Caído' }] }),
+      regras: { partes: { CONDICOES: false } },
+    });
+    expect(t.texto()).not.toContain('Envenenado');
+    expect(screen.queryByRole('button', { name: 'Adicionar condição' })).toBeNull();
+  });
+
+  it('retirar com uma leitura no ar: lê de novo depois, e a condição sai da tela', async () => {
+    const t = await montar({ inicial: estado({ condicoes: [envenenado], aplicaveis: [] }) });
+    (t.component as unknown as { ciclo(): void }).ciclo();
+    const velha = http.expectOne(URL_ESTADO);
+    t.clicar('Retirar Envenenado');
+    http.expectOne(`${URL_CONDICOES}/38`).flush(null);
+    velha.flush(estado({ condicoes: [envenenado], aplicaveis: [] }));
+    t.ler(estado({ condicoes: [], aplicaveis: [] }));
+    expect(t.texto()).not.toContain('Envenenado');
+  });
+
+  it('Mestre retira condição de personagem morto', async () => {
+    await montar({ isMestre: true, status: 'MORTA', inicial: estado({ podeEditar: false, condicoes: [envenenado] }) });
+    expect(screen.getByRole('button', { name: 'Retirar Envenenado' })).toBeTruthy();
+  });
+
+  it('parte desligada fecha a gaveta de condições', async () => {
+    const t = await montar({ inicial: estado({ condicoes: [], aplicaveis: [{ condicaoId: 2, nome: 'Caído' }] }), celular: true });
+    t.clicar('Adicionar condição');
+    t.component['fila']()!.lerRegras(1);
+    http.expectOne(URL_REGRAS).flush({ partes: { CONDICOES: false } });
+    t.atualizar();
+    expect(t.component['escolhendoCondicao']()).toBe(false);
+  });
+
+  it('vida máxima zerada por condição diz a causa', async () => {
+    const t = await montar({ inicial: estado({
+      vidaTotal: 0, vidaAtual: 0, condicoes: [{ ...envenenado, efeitos: [{ alvoNome: 'Vida', valor: -40 }] }],
+    }) });
+    expect(t.texto()).toContain('A vida máxima está em 0 por causa de Envenenado. Ela volta quando a condição sair.');
+    expect(t.texto()).not.toContain('A vida deste jogo está em 0');
+  });
+
   async function montar(opcoes: Opcoes = {}) {
     const { inicial = estado(), isMestre = false, celular = false, status = 'ATIVA', regras, jogoId, semCatalogo = [] } = opcoes;
     const view = await render(FichaSessaoTabComponent, {
@@ -242,7 +331,14 @@ describe('FichaSessaoTabComponent', () => {
         },
         { provide: AuthService, useValue: { currentUser: signal({ id: 3 }), expirarSessao: vi.fn() } },
         { provide: ToastService, useValue: toast },
-        { provide: FichasApiService, useValue: { getAtributos: atributos } },
+        { provide: FichasApiService, useFactory: () => {
+          const http = inject(HttpClient);
+          return {
+            getAtributos: atributos,
+            aplicarCondicao: (id: number, dto: object) => http.post(`/api/v1/fichas/${id}/condicoes`, dto),
+            retirarCondicao: (id: number, c: number) => http.delete(`/api/v1/fichas/${id}/condicoes/${c}`),
+          };
+        } },
         { provide: FichaBusinessService, useValue: { canEdit: () => true } },
         { provide: ConfigStore, useValue: { atributos: signal([{ abreviacao: 'VIG', nome: 'Vigor' }]) } },
         { provide: TelaCelular, useValue: { celular: signal(celular), deitado: signal(false) } },

@@ -326,6 +326,8 @@ export class FilaFicha {
   private lote: string[] = [];
   /** O guardado aceitou a última gravação; senão vale a memória */
   private persistiu = true;
+  /** `lerDeNovo` chegou com uma chamada em andamento, que começou antes da gravação */
+  private releitura = false;
   /** "Restaurar tudo" pedido: espera a chamada em andamento. Nunca vai para o aparelho. */
   private aoRestaurar: { aoFalhar?: () => void } | null = null;
 
@@ -431,6 +433,21 @@ export class FilaFicha {
     this.buscar();
   }
 
+  /**
+   * Para depois de gravar por fora da fila: a leitura que vale começa depois deste pedido.
+   * Com uma chamada em andamento, sai outra quando ela acaba.
+   */
+  lerDeNovo(): void {
+    if (this.ocupada) this.releitura = true;
+    else this.ler();
+  }
+
+  private relerSePedido(): void {
+    if (!this.releitura || this.ocupada) return;
+    this.releitura = false;
+    this.ler();
+  }
+
   /** Envia agora: volta da rede, app de volta à tela ou "Tentar agora" */
   tentarAgora(): void {
     this.recarregar();
@@ -484,6 +501,7 @@ export class FilaFicha {
       return;
     }
     this.ocupada = true;
+    this.releitura = false;
     const pedidaEm = Date.now();
     this.http.get<FichaEstadoCombate>(`${this.url}/estado-combate`, silencioso())
       .pipe(timeout(TEMPO_LIMITE), exigir<FichaEstadoCombate>(ehEstado)).subscribe({
@@ -504,6 +522,7 @@ export class FilaFicha {
         if (antes && JSON.stringify(antes) !== JSON.stringify(estado)) this.versao.update((v) => v + 1);
         if (this._situacao() !== 'recusada') this._situacao.set('parada');
         this.liberar();
+        this.relerSePedido();
       },
       error: (erro: unknown) => {
         const status = statusDe(erro);
@@ -517,6 +536,8 @@ export class FilaFicha {
         if (this._situacao() !== 'recusada') this._situacao.set(status === 0 ? 'sem-conexao' : 'parada');
         if (this.aoRestaurar) this.enviar();
         else if (this._pendentes().length && this._situacao() !== 'recusada') this.agendar(ESPERA_DO_TOQUE);
+        // Sessão vencida: ler de novo seria com outra conta
+        if (status !== 401) this.relerSePedido();
       },
     });
   }
@@ -537,6 +558,7 @@ export class FilaFicha {
     if (!acoes.length && !restauracao) return;
 
     this.ocupada = true;
+    this.releitura = false;
     this._situacao.set('salvando');
     this.lote = acoes.map((a) => a.id);
     const corpo = [
@@ -549,8 +571,14 @@ export class FilaFicha {
         exigir<AcoesSessaoResposta>((r) => ehEstado(r?.estado) && Array.isArray(r.resultados)),
       )
       .subscribe({
-        next: (resposta) => this.confirmar(resposta, acoes, !!restauracao),
-        error: (erro: unknown) => this.falhar(erro, restauracao),
+        next: (resposta) => {
+          this.confirmar(resposta, acoes, !!restauracao);
+          this.relerSePedido();
+        },
+        error: (erro: unknown) => {
+          this.falhar(erro, restauracao);
+          if (statusDe(erro) !== 401) this.relerSePedido();
+        },
       });
   }
 

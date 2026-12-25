@@ -41,6 +41,8 @@ import { GAVETA } from '@shared/gaveta/gaveta';
 import { Acao, Efeito, FilaFicha, FilaSessaoService, Recusa, pedido } from './fila-sessao.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { ItensSemCatalogo } from './itens-sem-catalogo.service';
+import { FichaCondicao, ateQuando, comSinal as sinal } from '@core/models/condicao.model';
+import { Observable } from 'rxjs';
 
 const CICLO_MS = 30_000;
 
@@ -150,6 +152,58 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 
         <div class="grid m-0 gap-3 lg:gap-0 lg:flex-nowrap">
           <div class="col-12 lg:col-6 p-0 lg:pr-2 flex flex-column gap-3">
+            @if (condicoes().length) {
+              <section class="cartao" aria-labelledby="sessao-condicoes">
+                <div class="flex flex-wrap align-items-center justify-content-between gap-2">
+                  <div class="flex align-items-center gap-1">
+                    <h3 id="sessao-condicoes" class="titulo">Condições</h3>
+                    <app-ajuda chave="sessao.condicoes" />
+                  </div>
+                  @if (podeAdicionar()) {
+                    <button pButton type="button" class="alvo" severity="secondary" [text]="true" (click)="abrirCondicoes()">
+                      Adicionar condição
+                    </button>
+                  }
+                </div>
+                @if (erroCondicao() && !escolhendoCondicao()) {
+                  <p class="perdidos" role="alert">{{ erroCondicao() }}</p>
+                }
+                <ul class="lista">
+                  @for (c of condicoes(); track c.id) {
+                    <li class="condicao">
+                      <div class="nome">
+                        <span class="flex align-items-center gap-2">
+                          <span class="quadrado" [style.background-color]="c.cor" aria-hidden="true"></span>
+                          <strong class="text-xl">{{ c.titulo }}</strong>
+                        </span>
+                        <span class="block">{{ c.quando }}</span>
+                        @if (c.efeitos.length) {
+                          <span class="efeitos">
+                            @for (ef of c.efeitos; track $index) {
+                              <span [class.perda]="ef.valor < 0" [class.ganho]="ef.valor > 0">{{ ef.texto }}</span>
+                            }
+                          </span>
+                        }
+                        @if (c.danoPorRodada) {
+                          <span class="block font-semibold perda">{{ c.danoPorRodada }} de dano por rodada</span>
+                        }
+                        @if (!c.efeitos.length && !c.danoPorRodada && c.descricao) {
+                          <span class="block text-sm text-color-secondary">{{ c.descricao }}</span>
+                        }
+                      </div>
+                      @if (c.podeRemover) {
+                        <button pButton type="button" class="alvo" severity="secondary" [outlined]="true"
+                          [attr.aria-label]="'Retirar ' + c.nome" [disabled]="enviandoCondicao()"
+                          (click)="retirarCondicao(c.id)">
+                          Retirar
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+
             <section class="cartao" aria-labelledby="sessao-vida">
               <ng-container *ngTemplateOutlet="cabecalho; context: {
                 recurso: 'vida', titulo: 'Vida', atual: e.vidaAtual, total: e.vidaTotal,
@@ -160,7 +214,11 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 
               @if (e.vidaTotal <= 0) {
                 <p class="aviso">
-                  A vida deste jogo está em 0. {{ isMestre() ? 'Ajuste as regras do jogo.' : 'Avise o Mestre.' }}
+                  @if (causaDaVidaZerada(); as causa) {
+                    A vida máxima está em 0 por causa de {{ causa }}. Ela volta quando a condição sair.
+                  } @else {
+                    A vida deste jogo está em 0. {{ isMestre() ? 'Ajuste as regras do jogo.' : 'Avise o Mestre.' }}
+                  }
                 </p>
               } @else if (e.vidaAtual === 0) {
                 <p-tag severity="danger" icon="pi pi-times-circle" value="Sem vida" class="align-self-start" />
@@ -294,6 +352,12 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                 <button pButton type="button" class="alvo align-self-start" severity="secondary" [outlined]="true"
                   [disabled]="!!motivoRestaurar()" (click)="pedirRestauracao()">
                   Restaurar tudo
+                </button>
+              }
+              @if (podeAdicionar() && !condicoes().length) {
+                <button pButton type="button" class="alvo align-self-start" severity="secondary" [outlined]="true"
+                  (click)="abrirCondicoes()">
+                  Adicionar condição
                 </button>
               }
             }
@@ -465,6 +529,26 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
         </ng-template>
       </p-drawer>
 
+      <p-drawer [position]="celular() ? 'bottom' : 'right'" appendTo="body" ariaCloseLabel="Fechar"
+        header="Adicionar condição" [style]="celular() ? { height: 'auto', maxHeight: '88dvh' } : { width: '28rem' }"
+        [modal]="true" [blockScroll]="true" [closable]="!enviandoCondicao()" [closeOnEscape]="!enviandoCondicao()"
+        [dismissible]="!enviandoCondicao()" [visible]="escolhendoCondicao()"
+        (visibleChange)="$event || escolhendoCondicao.set(false)">
+        <ng-template #content>
+          <div class="flex flex-column gap-2">
+            @if (erroCondicao()) {
+              <p class="perdidos" role="alert">{{ erroCondicao() }}</p>
+            }
+            @for (a of aplicaveis(); track a.condicaoId) {
+              <button pButton type="button" class="alvo" severity="secondary" [outlined]="true"
+                [disabled]="enviandoCondicao()" (click)="aplicarCondicao(a.condicaoId)">
+                {{ a.nome }}
+              </button>
+            }
+          </div>
+        </ng-template>
+      </p-drawer>
+
       <p-confirmdialog [style]="{ width: '24rem' }" />
     } @else if (fila()?.erroLeitura()) {
       <div class="sessao">
@@ -629,6 +713,20 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .habilidade .custo, .habilidade [id^='falta-'] { display: block; font-size: 0.875rem; }
     .habilidade .custo i { color: var(--app-essencia); }
     .habilidade .descricao { margin: 0.25rem 0 0; white-space: pre-line; color: var(--app-text-secondary); }
+    .condicao {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+      padding: 0.25rem 0;
+      border-bottom: 1px solid var(--p-content-border-color);
+    }
+    .condicao:last-child { border-bottom: 0; }
+    .condicao .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    /* O contorno mantém o quadrado visível em qualquer cor e tema */
+    .quadrado { width: 12px; height: 12px; flex: none; border: 1px solid var(--p-text-color); }
+    .efeitos { display: flex; flex-wrap: wrap; column-gap: 0.75rem; font-weight: 600; font-size: 1.125rem; }
+    .perda { color: var(--app-perda); }
+    .ganho { color: var(--app-sucesso); }
     .dados { margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
     .dados div { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
     .dados dt { min-width: 0; overflow-wrap: anywhere; }
@@ -730,6 +828,35 @@ export class FichaSessaoTabComponent {
   });
   protected readonly habilidadeAberta = signal<number | null>(null);
 
+  /** Como nas habilidades: o guardado pode ser de antes de a parte ser desligada */
+  private readonly condicoesLigadas = computed(() => {
+    const jogoId = this.fila()?.ficha()?.jogoId;
+    return !!jogoId && this.partes.ligada('CONDICOES', jogoId);
+  });
+  protected readonly condicoes = computed(() =>
+    (this.condicoesLigadas() ? (this.estado()?.condicoes ?? []) : []).map((c: FichaCondicao) => {
+      const quando = ateQuando(c.duracaoTipo, c.rodadasRestantes);
+      return {
+        ...c,
+        titulo: c.acumulos > 1 ? `${c.nome} ×${c.acumulos}` : c.nome,
+        quando: quando.charAt(0).toUpperCase() + quando.slice(1),
+        efeitos: c.efeitos.map((e) => ({ valor: e.valor, texto: `${e.alvoNome} ${sinal(e.valor)}` })),
+      };
+    }));
+  protected readonly aplicaveis = computed(() => (this.condicoesLigadas() ? (this.estado()?.aplicaveis ?? []) : []));
+  protected readonly podeAdicionar = computed(() => !this.somenteLeitura() && this.aplicaveis().length > 0);
+  /** Condições que tiram de Vida ou de um atributo, que entra na conta dela */
+  protected readonly causaDaVidaZerada = computed(() => {
+    const atributos = new Set(this.configStore.atributos().map((a) => a.nome));
+    return (this.condicoesLigadas() ? (this.estado()?.condicoes ?? []) : [])
+      .filter((c) => c.efeitos.some((e) => e.valor < 0 && (e.alvoNome === 'Vida' || atributos.has(e.alvoNome))))
+      .map((c) => c.nome)
+      .join(', ');
+  });
+  protected readonly escolhendoCondicao = signal(false);
+  protected readonly enviandoCondicao = signal(false);
+  protected readonly erroCondicao = signal('');
+
   protected readonly verTodos = signal(false);
   /**
    * Item sem catálogo não é consumível daqui; o que ainda não foi conferido espera.
@@ -816,6 +943,9 @@ export class FichaSessaoTabComponent {
     return undefined;
   });
   protected readonly mais = computed<AcaoBarra[]>(() => {
+    const condicao: AcaoBarra[] = this.podeAdicionar() && !this.condicoes().length
+      ? [{ id: 'condicao', rotulo: 'Adicionar condição', icone: 'pi pi-exclamation-circle', executar: () => this.abrirCondicoes() }]
+      : [];
     const acoes: AcaoBarra[] = !this.temEssencia() ? [] : [
       { id: 'gastar', rotulo: 'Gastar essência', icone: 'pi pi-minus', desabilitada: this.motivoParado(),
         executar: () => this.abrirDialogo('essencia', 'tirar') },
@@ -828,6 +958,7 @@ export class FichaSessaoTabComponent {
         desabilitada: this.motivoRestaurar(), executar: () => this.pedirRestauracao(),
       });
     }
+    acoes.push(...condicao);
     return acoes;
   });
 
@@ -903,6 +1034,10 @@ export class FichaSessaoTabComponent {
       if (!this.usaMembros()) untracked(() => this.membroAberto.set(null));
     });
 
+    // Parte desligada com a gaveta aberta: ela não fica ali, vazia
+    effect(() => {
+      if (!this.condicoesLigadas()) untracked(() => this.escolhendoCondicao.set(false));
+    });
     // Deixou de poder mudar (ficha morta, envio recusado): fecha o que estava aberto
     effect(() => {
       if (this.somenteLeitura() || this.parado()) {
@@ -923,6 +1058,9 @@ export class FichaSessaoTabComponent {
     this.impetosAbertos.set(false);
     this.verTodos.set(false);
     this.habilidadeAberta.set(null);
+    this.escolhendoCondicao.set(false);
+    this.enviandoCondicao.set(false);
+    this.erroCondicao.set('');
     this.atributos.set([]);
     this.aviso.set('');
 
@@ -1031,6 +1169,43 @@ export class FichaSessaoTabComponent {
 
   protected alternarHabilidade(id: number): void {
     this.habilidadeAberta.update((aberta) => (aberta === id ? null : id));
+  }
+
+  protected abrirCondicoes(): void {
+    this.erroCondicao.set('');
+    this.escolhendoCondicao.set(true);
+  }
+
+  /** Fora da fila de vida: sem rede mostra o erro e não repete sozinho */
+  protected aplicarCondicao(condicaoId: number): void {
+    this.mudarCondicao(this.fichasApi.aplicarCondicao(this.fichaId(), { condicaoId }));
+  }
+
+  protected retirarCondicao(id: number): void {
+    this.mudarCondicao(this.fichasApi.retirarCondicao(this.fichaId(), id));
+  }
+
+  private mudarCondicao(pedidoDaCondicao: Observable<unknown>): void {
+    const fila = this.fila();
+    if (!fila || this.enviandoCondicao()) return;
+    this.enviandoCondicao.set(true);
+    this.erroCondicao.set('');
+    pedidoDaCondicao.subscribe({
+      next: () => {
+        if (this.fila() !== fila) return;
+        this.enviandoCondicao.set(false);
+        this.escolhendoCondicao.set(false);
+        fila.lerDeNovo();
+        this.estadoAlterado.emit();
+      },
+      error: (e: { status?: number; error?: { message?: string } }) => {
+        if (this.fila() !== fila) return;
+        this.enviandoCondicao.set(false);
+        this.erroCondicao.set(e.error?.message
+          ?? 'Não deu para confirmar. Confira a conexão e as condições antes de tocar de novo.');
+        fila.lerDeNovo();
+      },
+    });
   }
 
   protected desfazer(): void {
