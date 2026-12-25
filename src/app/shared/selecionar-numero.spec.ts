@@ -39,6 +39,7 @@ describe('selecionar o número ao focar o campo', () => {
 
   it('um segundo clique do mouse não volta a selecionar: o cursor fica onde o navegador pôs', async () => {
     const campo = montar('<input inputmode="numeric" value="10">');
+    tocar(campo, 'mouse'); // o foco veio do próprio clique
     await focar(campo);
     tocar(campo, 'mouse');
     campo.setSelectionRange(1, 1);
@@ -60,6 +61,7 @@ describe('selecionar o número ao focar o campo', () => {
   // No toque o Chrome mantém a seleção no segundo toque: o cursor precisa ser posto aqui
   it('segundo toque com o dedo põe o cursor no ponto tocado', async () => {
     const campo = montar('<input inputmode="numeric" value="1234">');
+    tocar(campo); // o foco veio do próprio toque
     await focar(campo);
     const ponto = vi.fn(() => ({ offsetNode: campo, offset: 3 }));
     Object.assign(document, { caretPositionFromPoint: ponto });
@@ -105,5 +107,57 @@ describe('selecionar o número ao focar o campo', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
     await focar(campo);
     expect(selecao(campo)).toEqual([0, 2]);
+  });
+
+  describe('campo focado por código, ainda não tocado pela pessoa', () => {
+    const tocarEClicar = (campo: HTMLInputElement, pointerType: string) => {
+      tocar(campo, pointerType);
+      // O navegador desfaz a seleção antes do clique
+      campo.setSelectionRange(campo.value.length, campo.value.length);
+      campo.click();
+    };
+
+    it.each(['touch', 'mouse'])('%s: o primeiro toque mantém tudo selecionado e digitar substitui', async (tipo) => {
+      const campo = montar('<input inputmode="numeric" value="3000">');
+      await focar(campo);
+
+      tocarEClicar(campo, tipo);
+
+      expect(selecao(campo)).toEqual([0, 4]);
+      campo.setRangeText('5', campo.selectionStart!, campo.selectionEnd!, 'end');
+      expect(campo.value).toBe('5');
+    });
+
+    it('o toque seguinte põe o cursor', async () => {
+      const campo = montar('<input inputmode="numeric" value="1234">');
+      await focar(campo);
+      Object.assign(document, { caretPositionFromPoint: () => ({ offsetNode: campo, offset: 3 }) });
+
+      tocarEClicar(campo, 'touch');
+      tocarEClicar(campo, 'touch');
+
+      expect(selecao(campo)).toEqual([3, 3]);
+      Reflect.deleteProperty(document, 'caretPositionFromPoint');
+    });
+
+    it('o clique seguinte do mouse deixa o cursor onde o navegador pôs', async () => {
+      const campo = montar('<input inputmode="numeric" value="1234">');
+      await focar(campo);
+
+      tocarEClicar(campo, 'mouse');
+      tocarEClicar(campo, 'mouse');
+
+      expect(selecao(campo)).toEqual([4, 4]);
+    });
+
+    it('depois de digitar pelo teclado, o clique não volta a selecionar', async () => {
+      const campo = montar('<input inputmode="numeric" value="1234">');
+      await focar(campo);
+      campo.dispatchEvent(new KeyboardEvent('keydown', { key: '5', bubbles: true }));
+
+      tocarEClicar(campo, 'mouse');
+
+      expect(selecao(campo)).toEqual([4, 4]);
+    });
   });
 });
