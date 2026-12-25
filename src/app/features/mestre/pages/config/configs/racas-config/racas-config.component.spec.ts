@@ -192,6 +192,7 @@ function criarConfigApiMock(
     updateRacaPontosConfig:         vi.fn().mockReturnValue(of(pontosNivel1)),
     deleteRacaPontosConfig:         vi.fn().mockReturnValue(of(void 0)),
     // T7 — Vantagens Pré-definidas
+    listEquipamentosIniciais:       vi.fn().mockReturnValue(of([])),
     listRacaVantagensPreDefinidas:  vi.fn().mockReturnValue(of(vantagensPreDefList)),
     createRacaVantagemPreDefinida:  vi.fn().mockReturnValue(of(vantagemPreDefinida)),
     deleteRacaVantagemPreDefinida:  vi.fn().mockReturnValue(of(void 0)),

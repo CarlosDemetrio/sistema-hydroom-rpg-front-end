@@ -336,7 +336,7 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
             <p-fieldset [toggleable]="true" [legend]="legendaEquipamentos()" [collapsed]="!aberta('equipamentos')"
               (collapsedChange)="alternarSecao('equipamentos', !$event)">
               @if (aberta('equipamentos') && selectedClasse(); as classe) {
-                <app-classe-equip-inicial [classeId]="classe.id" [jogoId]="classe.jogoId"
+                <app-classe-equip-inicial [donoId]="classe.id" [jogoId]="classe.jogoId"
                   (totalMudou)="totalEquipamentos.set($event)" />
               }
             </p-fieldset>
@@ -814,7 +814,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
 
   private loadTotalEquipamentos(classeId: number): void {
     const aindaAqui = this.guardaDoEnvio();
-    this.configApi.listClasseEquipamentosIniciais(classeId)
+    this.configApi.listEquipamentosIniciais('classe', classeId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lista) => {

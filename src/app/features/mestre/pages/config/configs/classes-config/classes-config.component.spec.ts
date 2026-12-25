@@ -150,7 +150,7 @@ function criarConfigApiMock() {
     addClassePontosConfig:           vi.fn().mockReturnValue(of(pontosMock)),
     removeClassePontosConfig:        vi.fn().mockReturnValue(of(void 0)),
     listClasseVantagensPreDefinidas: vi.fn().mockReturnValue(of([vantagemPreDefinidaMock])),
-    listClasseEquipamentosIniciais: vi.fn().mockReturnValue(of([])),
+    listEquipamentosIniciais: vi.fn().mockReturnValue(of([])),
     addClasseVantagemPreDefinida:    vi.fn().mockReturnValue(of(vantagemPreDefinidaMock)),
     removeClasseVantagemPreDefinida: vi.fn().mockReturnValue(of(void 0)),
   };
