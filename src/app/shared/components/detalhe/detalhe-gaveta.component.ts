@@ -166,6 +166,8 @@ export class DetalheGavetaComponent {
   itens = input<any[]>([]);
   indice = input<number | null>(null);
   podeEditar = input(false);
+  /** O diálogo de edição da tela está aberto */
+  editando = input(false);
   moeda = input('');
 
   indiceMudou = output<number>();
@@ -256,6 +258,14 @@ export class DetalheGavetaComponent {
         });
       });
       limpar(() => leitura.unsubscribe());
+    });
+
+    // O painel fica aberto durante a edição: ao fechar o diálogo, relê
+    let editava = false;
+    effect(() => {
+      const editando = this.editando();
+      if (editava && !editando) untracked(() => this.tentarDeNovo());
+      editava = editando;
     });
 
     // Item inteiro e "Começa com" vêm à parte, de novo a cada registro novo

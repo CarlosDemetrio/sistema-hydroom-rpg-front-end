@@ -103,6 +103,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       </app-base-config-table>
 
       <app-detalhe-gaveta
+        [editando]="drawerVisible()"
         tipo="habilidade"
         [jogoId]="currentGameId()"
         [linhas]="detalheAberto()?.linhas ?? []"

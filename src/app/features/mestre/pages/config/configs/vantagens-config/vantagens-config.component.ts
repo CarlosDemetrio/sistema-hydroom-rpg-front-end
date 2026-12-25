@@ -193,6 +193,7 @@ import { menos } from '@shared/sinal-de-menos';
       </app-base-config-table>
 
       <app-detalhe-gaveta
+        [editando]="drawerVisible()"
         tipo="vantagem"
         [jogoId]="currentGameId()"
         [linhas]="detalheAberto()?.linhas ?? []"

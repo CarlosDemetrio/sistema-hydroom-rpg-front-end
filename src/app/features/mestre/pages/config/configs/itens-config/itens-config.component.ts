@@ -389,6 +389,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
 
       </div>
       <app-detalhe-gaveta
+        [editando]="dialogVisible()"
         tipo="item"
         [jogoId]="currentGameId()"
         [linhas]="detalheAberto()?.linhas ?? []"

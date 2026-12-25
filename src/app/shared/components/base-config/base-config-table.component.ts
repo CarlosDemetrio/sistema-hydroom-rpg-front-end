@@ -283,6 +283,7 @@ export interface ConfigTableColumn {
                         class="abrir-detalhe flex-1 min-w-0"
                         style="min-height: 48px"
                         [attr.aria-label]="'Detalhes de ' + nomeDe(item)"
+                        [attr.aria-describedby]="colunasDeApoio().length ? idDoApoio(item) : null"
                         (click)="abrirDetalhe(item)"
                       >
                         <ng-container *ngTemplateOutlet="resumoCelular; context: { item: item }" />
@@ -391,7 +392,7 @@ export interface ConfigTableColumn {
         }
         </span>
       }
-      <span class="apoio-linha flex flex-wrap column-gap-3 text-sm text-color-secondary" style="overflow-wrap: anywhere">
+      <span [id]="idDoApoio(item)" class="apoio-linha flex flex-wrap column-gap-3 text-sm text-color-secondary" style="overflow-wrap: anywhere">
         @for (col of colunasDeApoio(); track col.field) {
           <span class="apoio-item" [class.sem-valor]="semValor(item, col.field)">
             @if (isBooleanField(col.field, item)) {
@@ -645,6 +646,15 @@ export class BaseConfigTableComponent {
   );
 
   protected acoes = signal<MenuItem[]>([]);
+
+  private static proxima = 0;
+  private readonly prefixo = `apoio-${BaseConfigTableComponent.proxima++}-`;
+
+  /** Agrupada, o mesmo registro aparece mais de uma vez: a chave da linha leva o grupo */
+  protected idDoApoio(item: any): string {
+    // aria-describedby separa ids por espaço, e a tag do grupo pode ter espaço
+    return this.prefixo + String(item.chaveDaLinha ?? item.id).replace(/\s+/g, '-');
+  }
 
   protected nomeDe(item: any): string {
     if (item.nome) return item.nome;

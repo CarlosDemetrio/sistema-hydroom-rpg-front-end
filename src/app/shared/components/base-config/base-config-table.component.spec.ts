@@ -1125,3 +1125,26 @@ describe('BaseConfigTableComponent: detalhe na lista agrupada', () => {
     expect(el.querySelectorAll('tr[aria-current="true"]')).toHaveLength(2);
   });
 });
+
+describe('BaseConfigTableComponent: apoio lido junto do nome no celular', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('o botão aponta para o texto de apoio, com id único mesmo com o registro em dois grupos', async () => {
+    TestBed.overrideProvider(TelaCelular, { useValue: { celular: signal(true), deitado: signal(false), larga: signal(false) } });
+    TestBed.overrideComponent(BaseConfigTableComponent, { remove: { imports: [BarraAcoesComponent] } });
+    const item = { id: 1, ordemExibicao: 1, nome: 'Alfa', abreviacao: 'XYZ' };
+    const t = await renderTabela({ items: [item] });
+    setSignalInput(t.comp, 'comDetalhe', true);
+    const grupo = (chave: string) => ({ grupoTag: chave, chave, chaveDaLinha: `grupo:${chave}`, quantidade: 1, aberto: true });
+    setSignalInput(t.comp, 'grupos', [
+      grupo('fogo'), { ...item, chaveDaLinha: 'fogo/1' },
+      grupo('gelo'), { ...item, chaveDaLinha: 'gelo/1' },
+    ]);
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+    const el = t.fixture.nativeElement as HTMLElement;
+    const ids = [...el.querySelectorAll('.abrir-detalhe')].map((b) => b.getAttribute('aria-describedby'));
+    expect(new Set(ids).size).toBe(2);
+    for (const id of ids) expect(el.querySelector(`[id="${id}"]`)?.textContent).toContain('XYZ');
+  });
+});

@@ -104,6 +104,19 @@ describe('DetalheGavetaComponent', () => {
     expect(botao('Editar')).toBeUndefined();
   });
 
+  it('no painel, relê as regras quando o diálogo de edição fecha', () => {
+    const regras = vi.fn(() => of({ vantagens: itens }));
+    TestBed.overrideProvider(FonteDetalheService, { useValue: { regras } });
+    abrir(0);
+    expect(regras).toHaveBeenCalledTimes(1);
+    setInput(fixture.componentInstance, 'editando', true);
+    atualizar();
+    expect(regras).toHaveBeenCalledTimes(1);
+    setInput(fixture.componentInstance, 'editando', false);
+    atualizar();
+    expect(regras).toHaveBeenCalledTimes(2);
+  });
+
   it('registro apagado fecha', () => {
     abrir(2);
     const fechou = vi.fn();
