@@ -1,3 +1,4 @@
+import { LOGIN_NO_401 } from '@core/tokens/skip-error.token';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
@@ -680,5 +681,12 @@ describe('ConfigApiService', () => {
       service.removeEquipamentoInicial(dono, 7, 3).subscribe();
       expect(httpMock.expectOne(`${base}/3`).request.method).toBe('DELETE');
     });
+  });
+
+  it('efeito de item do catálogo: o erro fica no formulário, mas o 401 pede o login', () => {
+    service.addItemEfeito(5, {} as never).subscribe();
+    const req = httpMock.expectOne(`${CONFIG_URL}/itens/5/efeitos`);
+    expect(req.request.context.get(LOGIN_NO_401)).toBe(true);
+    req.flush({});
   });
 });

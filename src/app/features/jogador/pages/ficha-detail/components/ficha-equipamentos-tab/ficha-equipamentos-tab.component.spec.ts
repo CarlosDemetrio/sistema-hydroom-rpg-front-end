@@ -85,9 +85,9 @@ const ALVOS = {
   atributos: [], aptidoes: [], bonus: [{ id: 4, nome: 'B.B.A' }], essencia: true, ameaca: true,
 };
 /** Resposta de sessao/acoes para o que foi enviado */
-const respondeu = (delta: number, motivo: string | null = null) =>
+const respondeu = (delta: number, motivo: string | null = null, restam?: number) =>
   vi.fn((_ficha: number, acao: { id: string }) =>
-    of({ estado: {}, resultados: [{ id: acao.id, vida: 0, essencia: 0, membroId: null, membro: 0, motivo, itemId: 1, item: delta }] }));
+    of({ estado: restam === undefined ? {} : { itens: [{ id: 1, nome: 'Flecha', quantidade: restam }] }, resultados: [{ id: acao.id, vida: 0, essencia: 0, membroId: null, membro: 0, motivo, itemId: 1, item: delta }] }));
 const flecha = (extra: Partial<FichaItemResponse> = {}) =>
   item({ nome: 'Flecha', quantidade: 10, consumivel: true, ...extra });
 const comFlecha = (extra: Partial<FichaItemResponse> = {}) =>
@@ -323,8 +323,13 @@ describe('FichaEquipamentosTabComponent: usar, efeito próprio e requisito', () 
   });
 
   const acao = (chamada = 0) => api.agir.mock.calls[chamada][1];
+  /** A releitura depois do uso já vem com uma a menos */
+  const releComNove = () => api.listarInventario
+    .mockReturnValueOnce(of(inventario({ inventario: [flecha()] })))
+    .mockReturnValue(of(inventario({ inventario: [flecha({ quantidade: 9 })] })));
 
   it('"Usar" manda a ação de item, diz o que sobrou e desfaz pelo alvo', async () => {
+    releComNove();
     const t = await montar();
     expect(botao('Equipar Flecha')).toBeUndefined();
     fireEvent.click(botao('Usar Flecha'));
@@ -354,7 +359,9 @@ describe('FichaEquipamentosTabComponent: usar, efeito próprio e requisito', () 
   });
 
   it('falhou: "Tentar de novo" repete o mesmo id', async () => {
-    api.agir.mockImplementationOnce(() => throwError(() => new Error('sem rede')));
+    // O servidor gravou e a resposta se perdeu: o reenvio devolve a mesma contagem
+    api.agir = respondeu(-1, null, 9).mockImplementationOnce(() => throwError(() => new Error('sem rede')));
+    releComNove();
     const t = await montar();
     fireEvent.click(botao('Usar Flecha'));
     await t.atualizar();
@@ -363,6 +370,125 @@ describe('FichaEquipamentosTabComponent: usar, efeito próprio e requisito', () 
     expect(api.agir).toHaveBeenCalledTimes(2);
     expect(acao(1)).toEqual(acao(0));
     expect(textoDe(t.raiz)).toContain('Usou 1 Flecha.');
+  });
+
+  const semResposta = () => throwError(() => new HttpErrorResponse({ status: 0 }));
+
+  it('resposta perdida: "Usar" de novo manda o mesmo id e relê a mochila; depois disso, id novo', async () => {
+    api.agir.mockImplementationOnce(semResposta);
+    const t = await montar();
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    expect(api.listarInventario).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    expect(acao(1)).toEqual(acao(0));
+
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    expect(acao(2).id).not.toBe(acao(0).id);
+  });
+
+  it('usar outro item no meio não esquece o uso sem resposta', async () => {
+    api.listarInventario.mockReturnValue(of(inventario({ inventario: [flecha(), flecha({ id: 2, nome: 'Virote' })] })));
+    api.agir.mockImplementationOnce(semResposta);
+    const t = await montar();
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    fireEvent.click(botao('Usar Virote'));
+    await t.atualizar();
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    expect(acao(2)).toEqual(acao(0));
+  });
+
+  it('o uso sem resposta gastou a última: tocar em "Tentar de novo" ainda confirma', async () => {
+    api.listarInventario
+      .mockReturnValueOnce(of(inventario({ inventario: [flecha({ quantidade: 1 })] })))
+      .mockReturnValue(of(inventario({ inventario: [flecha({ quantidade: 0 })] })));
+    api.agir.mockImplementationOnce(semResposta);
+    const t = await montar();
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    fireEvent.click(botao('Tentar de novo'));
+    await t.atualizar();
+    expect(acao(1)).toEqual(acao(0));
+  });
+
+  it('o item saiu da mochila: a mensagem aparece no topo da lista', async () => {
+    api.listarInventario
+      .mockReturnValueOnce(of(inventario({ inventario: [flecha()] })))
+      .mockReturnValue(of(inventario({ inventario: [] })));
+    api.agir = respondeu(0, 'Esse item não está mais na mochila.');
+    const t = await montar();
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    expect(botao('Usar Flecha')).toBeUndefined();
+    expect(textoDe(t.raiz)).toContain('Esse item não está mais na mochila.');
+  });
+
+  it('a quantidade mudou por fora: o aviso velho e o "Desfazer" somem', async () => {
+    api.listarInventario
+      .mockReturnValueOnce(of(inventario({ inventario: [flecha()] })))
+      .mockReturnValueOnce(of(inventario({ inventario: [flecha({ quantidade: 9 })] })))
+      .mockReturnValue(of(inventario({ inventario: [flecha({ quantidade: 8 })] })));
+    const t = await montar();
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    expect(textoDe(t.raiz)).toContain('Restam 9.');
+    t.fixture.componentInstance.reler();
+    await t.atualizar();
+    expect(textoDe(t.raiz)).not.toContain('Restam 9.');
+    expect(botao('Desfazer')).toBeUndefined();
+  });
+
+  async function repor(t: Awaited<ReturnType<typeof montar>>, quantidade: number) {
+    fireEvent.click(botao('Ver detalhes de Flecha'));
+    await t.atualizar();
+    t.fixture.debugElement.query(By.directive(FichaItemDetalheDrawerComponent))
+      .componentInstance.repor.emit({ itemId: 1, quantidade });
+    await t.atualizar();
+  }
+
+  it('usar perdido, repor, usar manda id novo', async () => {
+    api.agir.mockImplementationOnce(semResposta);
+    const t = await montar();
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    await repor(t, 5);
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    expect(acao(2).id).not.toBe(acao(0).id);
+  });
+
+  it('repor perdido, usar, repor manda id novo', async () => {
+    api.agir.mockImplementationOnce(semResposta);
+    const t = await montar();
+    await repor(t, 5);
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    await repor(t, 5);
+    expect(acao(2)).toMatchObject({ valor: 5 });
+    expect(acao(2).id).not.toBe(acao(0).id);
+  });
+
+  it('pedido pendurado: em 15 s libera o botão e o toque seguinte manda o mesmo id', async () => {
+    api.agir.mockImplementationOnce(() => new Subject());
+    const t = await montar();
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(botao('Usar Flecha'));
+      vi.advanceTimersByTime(15_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    await t.atualizar();
+    expect((botao('Usar Flecha') as HTMLButtonElement).disabled).toBe(false);
+    expect(textoDe(t.raiz)).toContain('Não foi possível confirmar');
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    expect(acao(1)).toEqual(acao(0));
   });
 
   it('o motivo da recusa vira a mensagem', async () => {

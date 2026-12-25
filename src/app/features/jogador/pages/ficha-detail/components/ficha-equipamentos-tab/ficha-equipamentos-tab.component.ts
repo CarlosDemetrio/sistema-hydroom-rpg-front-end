@@ -173,6 +173,10 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
         }
       </section>
 
+      @if (avisoSemLinha()) {
+        <ng-container *ngTemplateOutlet="avisoUso" />
+      }
+
       @if (store.totalItens() === 0) {
         <app-empty-state
           message="A mochila está vazia."
@@ -376,6 +380,8 @@ export class FichaEquipamentosTabComponent implements OnInit {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     // O item pode estar fora da tela (usar pelo detalhe): o que aconteceu vem à vista
     afterRenderEffect(() => {
+      // Também quando a linha some e o aviso passa para o topo
+      this.avisoSemLinha();
       if (this.store.uso()) host.querySelector('.aviso-uso')?.scrollIntoView?.({ block: 'nearest' });
     });
   }
@@ -412,6 +418,12 @@ export class FichaEquipamentosTabComponent implements OnInit {
       { titulo: 'Na mochila', ajuda: false, itens: this.store.inventarioViewModel() },
     ].filter((g) => g.itens.length > 0),
   );
+
+  /** O item do aviso já não está na lista */
+  protected avisoSemLinha = computed(() => {
+    const id = this.store.uso()?.itemId;
+    return id !== undefined && ![...this.store.equipados(), ...this.store.inventario()].some((i) => i.id === id);
+  });
 
   protected itemDetalhado = computed(() => {
     const item = this.store.itemDetalhado();

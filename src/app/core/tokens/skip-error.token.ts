@@ -20,3 +20,6 @@ export const SKIP_ERROR_INTERCEPTOR = new HttpContextToken<boolean>(() => false)
 
 /** Quem pede já trata a recusa (403): só ela fica sem aviso, as outras falhas seguem avisando. */
 export const SEM_AVISO_DE_RECUSA = new HttpContextToken<boolean>(() => false);
+
+/** Com o aviso calado, o 401 ainda leva ao login e guarda a tela */
+export const LOGIN_NO_401 = new HttpContextToken<boolean>(() => false);

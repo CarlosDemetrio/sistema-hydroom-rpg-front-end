@@ -1,4 +1,4 @@
-import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { NpcDificuldadeConfig } from '@core/models/npc-dificuldade-config.model';
 import { ClassePontosConfig, ClassePontosConfigRequest } from '@core/models/classe-pontos-config.model';
 import { ClasseVantagemPreDefinida, ClasseVantagemPreDefinidaRequest } from '@core/models/classe-vantagem-predefinida.model';
@@ -777,7 +777,7 @@ export class ConfigApiService {
   addItemEfeito(itemId: number, dto: ItemEfeitoRequest): Observable<ItemEfeitoResponse> {
     // O motivo da recusa aparece embaixo do formulário
     return this.http.post<ItemEfeitoResponse>(`${this.configUrl}/itens/${itemId}/efeitos`, dto,
-      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) });
+      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true) });
   }
 
   updateItemEfeito(itemId: number, efeitoId: number, dto: ItemEfeitoRequest): Observable<ItemEfeitoResponse> {

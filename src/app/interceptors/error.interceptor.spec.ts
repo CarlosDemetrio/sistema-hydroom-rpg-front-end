@@ -9,7 +9,7 @@ import { Location } from '@angular/common';
 import { TEMPO_PARA_CORRIGIR, errorInterceptor } from './error.interceptor';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
-import { SEM_AVISO_DE_RECUSA, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { LOGIN_NO_401, SEM_AVISO_DE_RECUSA, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
 describe('errorInterceptor', () => {
   let http: HttpClient;
@@ -56,6 +56,18 @@ describe('errorInterceptor', () => {
   });
 
   afterEach(() => httpMock.verify());
+
+  it('chamada calada que pede o login: 401 leva ao login, os outros erros seguem calados', () => {
+    const context = () => new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true);
+    http.post('/a', {}, { context: context() }).subscribe({ error: () => undefined });
+    httpMock.expectOne('/a').flush({}, { status: 422, statusText: 'x' });
+    expect(router.navigate).not.toHaveBeenCalled();
+
+    http.post('/b', {}, { context: context() }).subscribe({ error: () => undefined });
+    httpMock.expectOne('/b').flush({}, { status: 401, statusText: 'x' });
+    expect(expirarSessao).toHaveBeenCalledWith('/mestre/npcs?x=1');
+    expect(router.navigate).toHaveBeenCalledWith(['/login']);
+  });
 
   it('envio silencioso (foto) recusado com 403: conta para o acesso, sem toast; 500 também calado', () => {
     const ouvidos: (() => void)[] = [];
