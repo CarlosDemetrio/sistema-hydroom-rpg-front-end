@@ -1,7 +1,7 @@
 import { debounceTime } from 'rxjs';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, switchMap, merge } from 'rxjs';
+import { catchError, EMPTY, forkJoin, merge, of, switchMap } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -306,7 +306,7 @@ interface Grupo {
               }
             </div>
 
-            @if (fichas().length === 0) {
+            @if (fichas().every((f) => f.isNpc)) {
               <app-empty-state
                 icon="pi pi-users"
                 message="Nenhum personagem ainda."
@@ -549,7 +549,7 @@ interface Grupo {
           <p class="m-0" aria-live="polite">Enviando {{ progresso.atual }} de {{ progresso.total }}…</p>
         } @else if (houveFalha()) {
           <p class="m-0" role="alert" [style.color]="falhas().length > 0 ? 'var(--app-perda, var(--p-red-500))' : null">
-            @if (entregues() > 0) { XP entregue a {{ contar(entregues()) }}. }
+            @if (entregues() > 0) { XP entregue a {{ contarFichas(entregues()) }}. }
             @if (falhas().length > 0) { Não foi para: {{ nomes(falhas()) }}. }
           </p>
         }
@@ -695,11 +695,13 @@ export class DashboardMestreComponent {
     if (this.moedas().length === 0) return null;
     const marcados = this.selecionados();
     const alvos = this.emJogo().filter((f) => marcados.size === 0 || marcados.has(f.id));
+    const soNpcs = marcados.size > 0 && this.fichas().every((f) => !marcados.has(f.id) || f.isNpc);
     return {
       id: 'dinheiro',
-      rotulo: marcados.size > 0 ? `Dinheiro (${marcados.size})` : 'Dinheiro',
+      rotulo: marcados.size > 0 ? `Dinheiro (${alvos.length})` : 'Dinheiro',
       icone: 'pi pi-wallet',
-      desabilitada: alvos.length > 0 ? undefined : 'Nenhum personagem em jogo',
+      desabilitada: alvos.length > 0 ? undefined
+        : soNpcs ? 'NPC não recebe dinheiro por aqui' : 'Nenhum personagem em jogo',
       executar: () => this.alvosDoDinheiro.set(alvos.map(({ id, nome }) => ({ id, nome }))),
     };
   });
@@ -944,10 +946,12 @@ export class DashboardMestreComponent {
       },
       error: (erro) => this.falhouLeitura(erro, epoca),
     });
-    this.leitura.listFichas(jogoId).subscribe({
-      next: (fichas) => {
+    // As duas juntas antes de ordenar e de limpar as marcas: sem os NPCs, um marcado se perderia
+    forkJoin([this.leitura.listFichas(jogoId), this.lerNpcs(jogoId, epoca)]).subscribe({
+      next: ([personagens, npcs]) => {
         if (epoca !== this.epoca) return;
-        this.fichas.set([...fichas].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
+        const fichas = [...personagens, ...npcs];
+        this.fichas.set(fichas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
         const ativos = new Set(fichas.filter((f) => f.status === 'ATIVA').map((f) => f.id));
         this.selecionados.update((s) => new Set([...s].filter((id) => ativos.has(id))));
         this.erro.set(false);
@@ -975,6 +979,17 @@ export class DashboardMestreComponent {
         this.atualizando.set(false);
       },
     });
+  }
+
+  /** A falha só deles não derruba o painel: ficam os da tela, a não ser que o acesso tenha caído */
+  private lerNpcs(jogoId: number, epoca: number): Observable<Ficha[]> {
+    return this.leitura.listNpcs(jogoId).pipe(
+      catchError((erro: { status?: number }) => {
+        this.falhouLeitura(erro, epoca);
+        const semAcesso = erro.status === 403 || erro.status === 404;
+        return of(semAcesso ? [] : this.fichas().filter((f) => f.isNpc));
+      }),
+    );
   }
 
   private esquecerResolvidos(tipo: 'p' | 'u', ciclo: number): void {
@@ -1249,7 +1264,7 @@ export class DashboardMestreComponent {
     this.houveFalha.set(falhas.length > 0);
     if (falhas.length === 0) {
       this.dialogoAberto.set(false);
-      this.toast.success(`XP entregue a ${this.contar(this.entregues())}.`);
+      this.toast.success(`XP entregue a ${this.contarFichas(this.entregues())}.`);
     }
   }
 
@@ -1301,6 +1316,10 @@ export class DashboardMestreComponent {
   protected nomes(ids: number[]): string {
     const porId = new Map(this.fichas().map((f) => [f.id, f.nome]));
     return ids.map((id) => porId.get(id)).join(', ');
+  }
+
+  protected contarFichas(total: number): string {
+    return total === 1 ? '1 ficha' : `${total} fichas`;
   }
 
   protected contar(total: number): string {

@@ -17,6 +17,7 @@ describe('PainelLeituraService', () => {
     const api = environment.apiUrl;
 
     servico.listFichas(10).subscribe();
+    servico.listNpcs(10).subscribe();
     servico.getFichaResumo(1).subscribe();
     servico.getEstadoCombate(1).subscribe();
     servico.listParticipantes(10).subscribe();
@@ -24,6 +25,7 @@ describe('PainelLeituraService', () => {
 
     for (const url of [
       `${api}/jogos/10/fichas`,
+      `${api}/jogos/10/npcs`,
       `${api}/fichas/1/resumo`,
       `${api}/fichas/1/estado-combate`,
       `${api}/jogos/10/participantes`,
