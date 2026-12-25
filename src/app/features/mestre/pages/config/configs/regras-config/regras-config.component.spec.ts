@@ -27,7 +27,7 @@ describe('RegrasConfigComponent', () => {
       salvar,
       efeito: vi.fn(() => of({ parte: 'ESSENCIA', personagens, mensagem: `${personagens} personagens usam.` })),
     };
-    const toast = { error: vi.fn() };
+    const toast = { error: vi.fn(), success: vi.fn() };
     const { fixture } = await render(RegrasConfigComponent, {
       providers: [
         { provide: PartesJogoService, useValue: partes },
@@ -261,4 +261,36 @@ describe('RegrasConfigComponent', () => {
       expect(t.texto()).toContain('Os personagens ficam sem limite de carga: podem levar qualquer peso sem penalidade.');
     });
   });
+
+  it('desligar sem personagem confirma na tela que gravou', async () => {
+    const { toast, chave, assentar } = await abrir(0);
+
+    fireEvent.click(chave('Essência'));
+    await assentar();
+
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Essência desligada.');
+  });
+
+  it.each([[true, true], [false, false]])(
+    'com o peso ligado = %s, "Atributo da carga" aparece = %s', async (ligado, aparece) => {
+      prepararAjuda();
+      const partes = {
+        ler: vi.fn(() => of({ ...TUDO, partes: { ...TUDO.partes, PESO_CARGA: ligado }, atributoVidaId: null })),
+        salvar: vi.fn(), efeito: vi.fn(),
+      };
+      const { fixture } = await render(RegrasConfigComponent, {
+        providers: [
+          { provide: PartesJogoService, useValue: partes },
+          { provide: ConfigApiService, useValue: { listAtributos: () => of([]) } },
+          { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
+          { provide: ToastService, useValue: { error: vi.fn() } },
+        ],
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(screen.getByText('Atributo da vida')).toBeTruthy();
+      expect(!!screen.queryByText('Atributo da carga')).toBe(aparece);
+    });
 });
