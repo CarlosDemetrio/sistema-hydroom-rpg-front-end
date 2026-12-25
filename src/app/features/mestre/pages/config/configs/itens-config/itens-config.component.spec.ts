@@ -8,7 +8,7 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
@@ -865,3 +865,85 @@ describe('ItensConfigComponent — fórmula e dado no efeito', () => {
       .toBe('Dado: 2D6 Fogo');
   });
 });
+
+describe('ItensConfigComponent — toque duplo', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('com envio em curso, o segundo toque não manda outro', async () => {
+    const r = await renderItens();
+    const resposta = new Subject<never>();
+    r.itemServiceMock.createItem.mockReturnValue(resposta);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = r.fixture.componentInstance as any;
+    comp.openDialog();
+    comp.form.patchValue({ nome: 'Adaga', raridadeId: 1, tipoId: 1, peso: 1 });
+
+    comp.save();
+    comp.save();
+    expect(r.itemServiceMock.createItem).toHaveBeenCalledTimes(1);
+    expect(comp.salvando()).toBe(true);
+
+    resposta.error(new Error('recusa'));
+    expect(comp.salvando()).toBe(false);
+  });
+});
+
+describe('ItensConfigComponent — formulário recusado', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('manda conferir os campos marcados, sem dizer que falta preencher', async () => {
+    const r = await renderItens();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = r.fixture.componentInstance as any;
+    comp.openDialog();
+    comp.form.patchValue({ nome: '' });
+    comp.save();
+    expect(r.toastServiceMock.warning).toHaveBeenCalledWith('Confira os campos marcados', 'Atenção');
+  });
+});
+
+describe('ItensConfigComponent — partes desligadas no jogo', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+  });
+
+  async function montar(desligadas: string[]) {
+    localStorage.setItem('regras:10', JSON.stringify({ desligadas, afetaVida: true }));
+    const r = await renderItens();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = r.fixture.componentInstance as any;
+    comp.aptidoes.set([{ id: 5, nome: 'Escalar' }]);
+    const tipos = () => comp.tipoEfeitoOptions().map((o: { value: string }) => o.value);
+    const grupos = () => comp.ondeSomaOptions().map((g: { label: string }) => g.label);
+    return { comp, tipos, grupos };
+  }
+
+  it('com tudo ligado, oferece aptidão e essência', async () => {
+    const { tipos, grupos } = await montar([]);
+    expect(tipos()).toEqual(expect.arrayContaining(['BONUS_APTIDAO', 'BONUS_ESSENCIA']));
+    expect(grupos()).toEqual(expect.arrayContaining(['Aptidões', 'Essência']));
+  });
+
+  it('desligadas, não oferece esses alvos', async () => {
+    const { tipos, grupos } = await montar(['APTIDOES', 'ESSENCIA']);
+    expect(tipos()).not.toContain('BONUS_APTIDAO');
+    expect(tipos()).not.toContain('BONUS_ESSENCIA');
+    expect(tipos()).toContain('BONUS_ATRIBUTO');
+    expect(grupos()).not.toContain('Aptidões');
+    expect(grupos()).not.toContain('Essência');
+    expect(grupos()).toContain('Vida');
+  });
+
+  it.each([
+    [{ tipoEfeito: 'BONUS_APTIDAO', aptidaoAlvoId: 5, valorFixo: 2 }, '+2 · sem efeito: aptidões desligadas'],
+    [{ tipoEfeito: 'BONUS_ESSENCIA', valorFixo: 3 }, '+3 · sem efeito: essência desligada'],
+    [{ tipoEfeito: 'FORMULA_CUSTOMIZADA', formula: 'nivel', alvoFormula: 'ESSENCIA' }, 'Essência: nivel · sem efeito: essência desligada'],
+    [{ tipoEfeito: 'FORMULA_CUSTOMIZADA', formula: 'nivel', aptidaoAlvoId: 5 }, 'Escalar: nivel · sem efeito: aptidões desligadas'],
+    [{ tipoEfeito: 'BONUS_VIDA', valorFixo: 1 }, '+1'],
+  ])('efeito já gravado diz por que não vale (%#)', async (efeito, texto) => {
+    const { comp } = await montar(['APTIDOES', 'ESSENCIA']);
+    expect(comp.descreverEfeito(efeito)).toBe(texto);
+  });
+});
+

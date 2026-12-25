@@ -6,6 +6,7 @@ import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { Carteira } from '@core/models/carteira.model';
 import { FichaHabilidade } from '@core/models/ficha-habilidade.model';
 import { FichaInventarioResponse } from '@core/models/ficha-item.model';
+import { ProspeccaoSaldo } from '@core/services/api/prospeccao.api.service';
 import {
   Ficha,
   FichaAptidaoResponse,
@@ -33,9 +34,12 @@ export interface Leituras {
   habilidades: FichaHabilidade[];
   inventario: FichaInventarioResponse;
   carteira: Carteira;
+  prospeccao: ProspeccaoSaldo[];
 }
 
-const numero = (n: number) => n.toLocaleString('pt-BR');
+/** O mesmo sinal de menos na folha toda: o dos bônus */
+const menos = (valor: number | string) => String(valor).replace('-', '−');
+const numero = (n: number) => menos(n.toLocaleString('pt-BR'));
 
 const NOME_DA_ORIGEM: Partial<Record<OrigemValor['origem'], string>> = {
   PONTOS: 'pontos',
@@ -108,8 +112,8 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
       ...at,
       condicao,
       ajuste: at.total - at.base - at.nivel - at.outros - condicao,
-      impetoTexto:
-        at.impeto?.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) ?? '—',
+      impetoTexto: menos(
+        at.impeto?.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) ?? '—'),
     };
   });
 
@@ -153,18 +157,34 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
     nome: ficha.titulo ? `${ficha.nome}, ${ficha.titulo}` : ficha.nome,
     dados,
     condicoes,
-    vida: resumo.vidaTotal,
-    essencia: ligada('ESSENCIA') ? resumo.essenciaTotal : null,
-    membros: ligada('DANO_MEMBRO') ? estado.membros : [],
-    atributos,
+    vida: menos(resumo.vidaTotal),
+    essencia: ligada('ESSENCIA') && resumo.essenciaTotal !== null ? menos(resumo.essenciaTotal) : null,
+    membros: ligada('DANO_MEMBRO') ? estado.membros.map((m) => ({ ...m, vida: menos(m.vida) })) : [],
+    atributos: atributos.map((x) => ({
+      ...x,
+      base: menos(x.base),
+      nivel: menos(x.nivel),
+      outros: menos(x.outros),
+      total: menos(x.total),
+      ajuste: comSinal(x.ajuste),
+      condicao: comSinal(x.condicao),
+    })),
     comAjuste: atributos.some((x) => x.ajuste !== 0),
     comCondicao: atributos.some((x) => x.condicao !== 0),
     bonus,
-    aptidoes: [...aptidoes].map(([tipo, lista]) => ({ tipo, lista })),
+    aptidoes: [...aptidoes].map(([tipo, lista]) => ({ tipo, lista: lista.map((a) => ({ ...a, total: menos(a.total) })) })),
     vantagens,
     desvantagens,
     habilidades: ligada('HABILIDADES') ? l.habilidades : [],
     comCusto: ligada('ESSENCIA'),
+    // Só o que o personagem tem em mãos
+    prospeccao: (ligada('PROSPECCAO') ? l.prospeccao : [])
+      .filter((d) => d.quantidade > 0)
+      .map((d) => ({
+        id: d.dadoProspeccaoConfigId,
+        nome: d.dadoNome.toLowerCase() === `d${d.numeroFaces}` ? d.dadoNome : `${d.dadoNome} (d${d.numeroFaces})`,
+        quantidade: numero(d.quantidade),
+      })),
     itens,
     peso:
       comPeso && itens.length

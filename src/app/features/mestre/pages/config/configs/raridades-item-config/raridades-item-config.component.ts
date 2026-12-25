@@ -302,6 +302,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         <p-button
           [label]="editMode() ? 'Salvar Alterações' : 'Criar Raridade'"
           icon="pi pi-check"
+          [loading]="salvando()"
           (onClick)="save()"
         />
       </ng-template>
@@ -435,12 +436,15 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
     this.form.get('cor')?.markAsTouched();
   }
 
+  protected readonly salvando = signal(false);
+
   // ---- Sobrescreve save para gerenciar loading local ----
 
   override save(): void {
+    if (this.salvando()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.toastService.warning('Preencha todos os campos obrigatórios', 'Atenção');
+      this.toastService.warning('Confira os campos marcados', 'Atenção');
       return;
     }
 
@@ -451,13 +455,16 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
       ? this.service.updateItem(this.currentEditId()!, data)
       : this.service.createItem(data);
 
+    this.salvando.set(true);
     operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
+        this.salvando.set(false);
         const action = this.editMode() ? 'atualizada' : 'criada';
         this.toastService.success(`Raridade ${action} com sucesso`, 'Sucesso');
         this.closeDialog();
         this.loadData();
       },
+      error: () => this.salvando.set(false),
     });
   }
 

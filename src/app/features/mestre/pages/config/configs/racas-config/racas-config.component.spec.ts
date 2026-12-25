@@ -748,13 +748,15 @@ describe('RacasConfigComponent', () => {
       ['aceita', of(void 0)],
       ['recusada', throwError(() => ({ status: 500 }))],
     ])('recarrega a lista depois da reordenação %s', async (_caso, resposta) => {
-      const { comp, configApiMock, racaServiceMock } = await tela();
+      const { comp, configApiMock, racaServiceMock, toastServiceMock } = await tela();
       configApiMock.reordenarRacas.mockReturnValue(resposta);
       racaServiceMock.loadItems.mockClear();
 
       comp.handleReorder([{ itemId: 1, novaOrdem: 1 }]);
 
       expect(racaServiceMock.loadItems).toHaveBeenCalledTimes(1);
+      // A recusa já é avisada pelo interceptor
+      expect(toastServiceMock.error).not.toHaveBeenCalled();
     });
   });
 

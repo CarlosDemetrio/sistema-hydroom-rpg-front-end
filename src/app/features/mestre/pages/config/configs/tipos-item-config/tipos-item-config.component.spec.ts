@@ -8,7 +8,7 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
@@ -475,5 +475,41 @@ describe('TiposItemConfigComponent', () => {
 
       expect(c.form.get('ordemExibicao').value).toBe(3);
     });
+  });
+});
+
+describe('TiposItemConfigComponent — toque duplo', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('com envio em curso, o segundo toque não manda outro', async () => {
+    const r = await renderTipos();
+    const resposta = new Subject<never>();
+    r.tipoItemServiceMock.createItem.mockReturnValue(resposta);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = r.fixture.componentInstance as any;
+    comp.openDialog();
+    comp.form.patchValue({ nome: 'Adaga', categoria: 'ARMA' });
+
+    comp.save();
+    comp.save();
+    expect(r.tipoItemServiceMock.createItem).toHaveBeenCalledTimes(1);
+    expect(comp.salvando()).toBe(true);
+
+    resposta.error(new Error('recusa'));
+    expect(comp.salvando()).toBe(false);
+  });
+});
+
+describe('TiposItemConfigComponent — formulário recusado', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('manda conferir os campos marcados, sem dizer que falta preencher', async () => {
+    const r = await renderTipos();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = r.fixture.componentInstance as any;
+    comp.openDialog();
+    comp.form.patchValue({ nome: '' });
+    comp.save();
+    expect(r.toastServiceMock.warning).toHaveBeenCalledWith('Confira os campos marcados', 'Atenção');
   });
 });

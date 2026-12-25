@@ -1038,11 +1038,8 @@ export class RacasConfigComponent extends BaseConfigComponent<
           this.toastService.success('Ordem salva com sucesso.', 'Reordenação');
           this.recarregarSemEsqueleto(jogoId);
         },
-        // O título "Reordenação" é o sinal para a tabela voltar à ordem anterior
-        error: () => {
-          this.toastService.error('Erro ao salvar a ordem.', 'Reordenação');
-          this.recarregarSemEsqueleto(jogoId);
-        },
+        // recusa: o interceptor avisa, e aqui só se relê o que ficou no servidor
+        error: () => this.recarregarSemEsqueleto(jogoId),
       });
   }
 

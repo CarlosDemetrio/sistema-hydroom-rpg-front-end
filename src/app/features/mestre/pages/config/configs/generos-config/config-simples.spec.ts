@@ -208,6 +208,14 @@ describe.each(TELAS)('$reordenar: tela simples', ({ tela, servico, reordenar, aj
     expect(comp.form.get('descricao').valid).toBe(false);
   });
 
+  it('formulário recusado manda conferir os campos marcados', async () => {
+    const { comp, toast } = await montar(tela, servico);
+    comp.openDrawer();
+    comp.form.patchValue({ descricao: 'a'.repeat(201) });
+    comp.save();
+    expect(toast.warning).toHaveBeenCalledWith('Confira os campos marcados', 'Atenção');
+  });
+
   it('recarrega depois de reordenar, com sucesso ou recusa', async () => {
     const { comp, service, api, toast } = await montar(tela, servico);
     const pedido = [{ itemId: 2, novaOrdem: 1 }];
@@ -218,7 +226,8 @@ describe.each(TELAS)('$reordenar: tela simples', ({ tela, servico, reordenar, aj
     (api as any)[reordenar].mockReturnValue(throwError(() => ({ status: 500 })));
     comp.handleReorder(pedido);
     expect(service.loadItems).toHaveBeenCalledTimes(3);
-    expect(toast.error).toHaveBeenCalledWith('Erro ao salvar a ordem.', 'Reordenação');
+    // Quem avisa é o interceptor, com o texto do servidor
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });
 

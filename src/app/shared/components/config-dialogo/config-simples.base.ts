@@ -166,7 +166,7 @@ export abstract class ConfigSimplesBase<
     if (this.saving() || this.motivoDoBloqueio()) return;
     if (this.form.invalid) {
       markFormGroupTouched(this.form);
-      this.toastService.warning('Preencha todos os campos obrigatórios', 'Atenção');
+      this.toastService.warning('Confira os campos marcados', 'Atenção');
       return;
     }
 
@@ -256,11 +256,8 @@ export abstract class ConfigSimplesBase<
           this.toastService.success('Ordem salva com sucesso.', 'Reordenação');
           this.loadData();
         },
-        // O título "Reordenação" é o sinal para a tabela voltar à ordem anterior
-        error: () => {
-          this.toastService.error('Erro ao salvar a ordem.', 'Reordenação');
-          this.loadData();
-        },
+        // recusa: o interceptor avisa, e aqui só se relê o que ficou no servidor
+        error: () => this.loadData(),
       });
   }
 }

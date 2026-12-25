@@ -1,9 +1,9 @@
 import { leituraCalada } from '@core/services/tempo-real/leitura-calada';
 import { Location } from '@angular/common';
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
 import { Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, throwError } from 'rxjs';
+import { catchError, tap, throwError } from 'rxjs';
 import { AcessoNegadoService } from '@core/services/acesso-negado.service';
 import { AuthService, ehContaBanida, ehContaPendente } from '@services/auth.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
@@ -42,6 +42,14 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const calada = leituraCalada();
 
   return next(req).pipe(
+    // Mudança de configuração que mexe nos números: o servidor diz quantas fichas refez
+    tap((evento) => {
+      if (!(evento instanceof HttpResponse)) return;
+      const fichas = Number(evento.headers.get('X-Fichas-Recalculadas'));
+      if (fichas > 0) {
+        toast.info(fichas === 1 ? '1 ficha foi recalculada' : `${fichas} fichas foram recalculadas`, 'Fichas atualizadas');
+      }
+    }),
     catchError((error: HttpErrorResponse) => {
       // Ação recusada: o Mestre pode ter desligado a parte agora
       if (error.status === 422) injector.get(PartesJogoService).relerLidas();
@@ -85,15 +93,29 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         else avisar();
       };
 
+      const sessaoCaiu = () => {
+        if (injector.get(AuthService).bloqueada()) return;
+        // Durante uma navegação, o destino é a tela pedida, e não a que ainda está aberta.
+        // Fora dela vale o endereço da barra: o passo da criação muda por Location, sem o Router.
+        // O AuthService só é buscado aqui: ele também usa o HttpClient.
+        injector.get(AuthService).expirarSessao(router.currentNavigation()?.extractedUrl.toString() ?? injector.get(Location).path());
+        toast.info('Sua sessão expirou. Faça login novamente.');
+        router.navigate(['/login']);
+      };
+
+      // Chegou "com sucesso" e não é o que o app espera (página de portal, de proxy, de entrada)
+      if (error.status >= 200 && error.status < 300) {
+        const avisar = () => toast.error('Não deu para ler a resposta. Recarregue a tela.');
+        injector.get(AuthService).getUserInfo().subscribe({
+          next: avisar,
+          error: (e: HttpErrorResponse) => (e.status === 401 ? sessaoCaiu() : avisar()),
+        });
+        return throwError(() => error);
+      }
+
       switch (error.status) {
         case 401:
-          if (injector.get(AuthService).bloqueada()) break;
-          // Durante uma navegação, o destino é a tela pedida, e não a que ainda está aberta.
-          // Fora dela vale o endereço da barra: o passo da criação muda por Location, sem o Router.
-          // O AuthService só é buscado aqui: ele também usa o HttpClient.
-          injector.get(AuthService).expirarSessao(router.currentNavigation()?.extractedUrl.toString() ?? injector.get(Location).path());
-          toast.info('Sua sessão expirou. Faça login novamente.');
-          router.navigate(['/login']);
+          sessaoCaiu();
           break;
         case 0:
           // Uma linha e pouco tempo: no celular o aviso fica por cima da tela, e dos botões dela
@@ -110,7 +132,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           const message = (error.status === 400 ? mensagensDosCampos(error) : null)
             ?? error.error?.message
             ?? semResposta
-            ?? error.error?.error
+            ?? (typeof error.error?.error === 'string' ? error.error.error : null)
             ?? `Erro ${error.status}: ${error.statusText || 'Erro inesperado'}`;
           if (recusado(req.method, error.status)) toast.error(message, 'Erro', TEMPO_PARA_CORRIGIR);
           else if (servidorFora(error.status)) avisarSemServidor(() => toast.error(message));

@@ -396,6 +396,7 @@ interface SelectOption<T> {
         <p-button
           [label]="editMode() ? 'Salvar Alterações' : 'Criar Tipo'"
           icon="pi pi-check"
+          [loading]="salvando()"
           (onClick)="save()"
         />
       </ng-template>
@@ -519,12 +520,15 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
     this.form.get('subcategoria')?.setValue(null);
   }
 
+  protected readonly salvando = signal(false);
+
   // ---- Sobrescreve save para gerenciar loading local ----
 
   override save(): void {
+    if (this.salvando()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.toastService.warning('Preencha todos os campos obrigatórios', 'Atenção');
+      this.toastService.warning('Confira os campos marcados', 'Atenção');
       return;
     }
 
@@ -536,16 +540,21 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
       ? this.service.updateItem(this.currentEditId()!, data)
       : this.service.createItem({ ...data, jogoId });
 
+    this.salvando.set(true);
     this.loading.set(true);
     operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         const action = this.editMode() ? 'atualizado' : 'criado';
         this.toastService.success(`Tipo de item ${action} com sucesso`, 'Sucesso');
+        this.salvando.set(false);
         this.loading.set(false);
         this.closeDialog();
         this.loadData();
       },
-      error: () => this.loading.set(false),
+      error: () => {
+        this.salvando.set(false);
+        this.loading.set(false);
+      },
     });
   }
 

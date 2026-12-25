@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { forkJoin, of, switchMap, throwError } from 'rxjs';
@@ -10,6 +11,7 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichaHabilidadeService } from '@core/services/api/ficha-habilidade.service';
 import { FichaItemService } from '@core/services/api/ficha-item.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ContextService } from '@core/services/context.service';
 import { Parte, PartesJogoService } from '@core/services/regras/partes-jogo.service';
@@ -108,10 +110,10 @@ import { montarFolha, Leituras } from './folha';
                     <td class="n">{{ a.nivel }}</td>
                     <td class="n">{{ a.outros }}</td>
                     @if (f.comAjuste) {
-                      <td class="n">{{ a.ajuste > 0 ? '+' + a.ajuste : a.ajuste }}</td>
+                      <td class="n">{{ a.ajuste }}</td>
                     }
                     @if (f.comCondicao) {
-                      <td class="n">{{ a.condicao > 0 ? '+' + a.condicao : a.condicao }}</td>
+                      <td class="n">{{ a.condicao }}</td>
                     }
                     <td class="n total">{{ a.total }}</td>
                     <td class="n">{{ a.impetoTexto }}</td>
@@ -213,6 +215,22 @@ import { montarFolha, Leituras } from './folha';
                 </tbody>
               </table>
             }
+          </section>
+        }
+
+        @if (f.prospeccao.length) {
+          <section data-bloco="prospeccao">
+            <h2>Dados de prospecção</h2>
+            <table class="curta">
+              <thead>
+                <tr><th scope="col">Dado</th><th scope="col" class="n">Quantidade</th></tr>
+              </thead>
+              <tbody>
+                @for (d of f.prospeccao; track d.id) {
+                  <tr><td>{{ d.nome }}</td><td class="n">{{ d.quantidade }}</td></tr>
+                }
+              </tbody>
+            </table>
           </section>
         }
 
@@ -466,6 +484,7 @@ export class FichaImprimirComponent implements OnInit {
   private readonly habilidadesApi = inject(FichaHabilidadeService);
   private readonly itensApi = inject(FichaItemService);
   private readonly carteiraApi = inject(CarteiraApiService);
+  private readonly prospeccaoApi = inject(ProspeccaoApiService);
   private readonly fichas = inject(FichaBusinessService);
   private readonly contexto = inject(ContextService);
   private readonly partes = inject(PartesJogoService);
@@ -482,6 +501,14 @@ export class FichaImprimirComponent implements OnInit {
     const jogo = this.contexto.contextOptions().find((o) => o.jogoId === jogoId)?.label;
     return montarFolha(l, jogo, (parte) => this.partes.ligada(parte, jogoId));
   });
+
+  constructor() {
+    // O navegador dá ao PDF o nome da página: aqui, o do personagem
+    const titulo = inject(Title);
+    const doApp = titulo.getTitle();
+    effect(() => titulo.setTitle(this.lidas()?.ficha.nome ?? doApp));
+    this.destroyRef.onDestroy(() => titulo.setTitle(doApp));
+  }
 
   ngOnInit(): void {
     this.carregar();
@@ -523,6 +550,7 @@ export class FichaImprimirComponent implements OnInit {
               habilidades: ligada('HABILIDADES') ? this.habilidadesApi.listar(id) : of([]),
               inventario: this.itensApi.listarInventario(id),
               carteira: this.carteiraApi.obter(id),
+              prospeccao: ligada('PROSPECCAO') ? this.prospeccaoApi.listarSaldo(id) : of([]),
             }),
           ),
         );
