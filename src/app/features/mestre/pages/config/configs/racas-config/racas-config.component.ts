@@ -35,10 +35,11 @@ import {
 import { RacaConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { comSinal, Pendencia, legendaDaSecao, nomes, resumir } from '../classes-config/resumo-config';
+import { comSinal, Pendencia, legendaDaSecao, nomes, botaoDaSecao, avisoAoFechar, resumir } from '../classes-config/resumo-config';
 import { ClasseEquipInicialComponent } from '../classes-config/classe-equipamento-inicial/classe-equip-inicial.component';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pontos-nivel/pontos-nivel.component';
+import { DinheiroInicialComponent } from '../dinheiro-inicial/dinheiro-inicial.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 const SEM_APARENCIA: RacaAparencia = {
@@ -84,6 +85,7 @@ const CORES_DA_RACA = [
   standalone: true,
   imports: [
     VOLTAR_FECHA,
+    DinheiroInicialComponent,
     ClasseEquipInicialComponent,
     FormsModule,
     ReactiveFormsModule,
@@ -394,6 +396,14 @@ const CORES_DA_RACA = [
                   (totalMudou)="totalEquipamentos.set($event)" />
               }
             </p-fieldset>
+            <p-fieldset [toggleable]="true" [legend]="legendaDinheiro()" [collapsed]="!aberta('dinheiro')"
+              (collapsedChange)="alternarSecao('dinheiro', !$event)">
+              <!-- Fica montado com a seção fechada: o que foi digitado não se perde -->
+              @if (selectedRaca(); as raca) {
+                <app-dinheiro-inicial dono="raca" [donoId]="raca.id" [jogoId]="raca.jogoId"
+                  (totalMudou)="totalMoedas.set($event)" />
+              }
+            </p-fieldset>
             <p-fieldset [toggleable]="true" [legend]="legendaAparencia()" [collapsed]="!aberta('aparencia')"
               (collapsedChange)="alternarSecao('aparencia', !$event)">
               <div class="flex flex-column gap-3 aparencia-raca">
@@ -492,6 +502,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
   protected drawerVisible = signal(false);
   /** Muda a cada abrir e fechar: identifica o diálogo de onde saiu um envio */
   private abertura = 0;
+  @ViewChild(DinheiroInicialComponent) private dinheiroInicial?: DinheiroInicialComponent;
   @ViewChild(PontosNivelComponent) private pontosNivel?: PontosNivelComponent;
   protected loading = signal(false);
   protected searchQuery = signal('');
@@ -521,6 +532,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
 
   // Sub-recurso — Equipamentos iniciais; null = ainda não se sabe
   protected totalEquipamentos = signal<number | null>(null);
+  protected totalMoedas = signal<number | null>(null);
 
   // Sub-recurso — Aparência: o que está no formulário (o salvo é o da raça aberta)
   protected aparencia = signal<RacaAparencia>(SEM_APARENCIA);
@@ -643,6 +655,13 @@ export class RacasConfigComponent extends BaseConfigComponent<
       : legendaDaSecao('Vantagens iniciais', this.vantagensPreDefinidas().length, 'nenhuma de graça'),
   );
 
+  protected legendaDinheiro = computed(() => {
+    const total = this.totalMoedas();
+    return total === null
+      ? 'Dinheiro inicial'
+      : legendaDaSecao('Dinheiro inicial', total, 'a raça não entrega dinheiro');
+  });
+
   protected legendaEquipamentos = computed(() => {
     const total = this.totalEquipamentos();
     return total === null
@@ -671,6 +690,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
       this.pontosNivel?.temPendencia() && { secao: 'pontos', nome: 'Pontos por nível' },
       (this.selectedVantagemId() !== null || mudou(this.vantagemFormNivel(), 1)) &&
         { secao: 'vantagens', nome: 'Vantagens iniciais' },
+      this.dinheiroInicial?.temPendencia() && { secao: 'dinheiro', nome: 'Dinheiro inicial' },
       this.aparenciaMudou() && { secao: 'aparencia', nome: 'Aparência' },
     ].filter((p): p is Pendencia => !!p);
   }
@@ -763,6 +783,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
     this.pontosConfig.set([]);
     this.vantagensPreDefinidas.set([]);
     this.totalEquipamentos.set(null);
+    this.totalMoedas.set(null);
     this.erroPontos.set(false);
     this.erroVantagens.set(false);
     this.loadingPontosConfig.set(false);
@@ -792,8 +813,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
     }
     this.abrirPendentes(pendentes);
     this.confirmationService.confirm({
-      header: 'Ficou sem adicionar',
-      message: `Você não adicionou o que preencheu em: ${nomes(pendentes)}. Fechar mesmo assim?`,
+      ...avisoAoFechar(pendentes),
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Fechar e descartar',
       rejectLabel: 'Voltar',
@@ -861,7 +881,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
           this.abrirPendentes(pendentes);
           this.toastService.warning(
             `Os dados foram salvos, mas falta adicionar: ${nomes(pendentes)}. ` +
-              `Toque em "${pendentes.every((p) => p.secao === 'aparencia') ? 'Salvar aparência' : 'Adicionar'}" na seção.`,
+              `Toque em "${botaoDaSecao(pendentes)}" na seção.`,
             'Atenção',
           );
         } else {

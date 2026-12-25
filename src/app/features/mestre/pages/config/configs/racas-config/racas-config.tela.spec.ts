@@ -10,6 +10,7 @@ import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
 import { RacasConfigComponent } from './racas-config.component';
+import { DinheiroInicialComponent } from '../dinheiro-inicial/dinheiro-inicial.component';
 import { PontosNivelComponent } from '../classes-config/pontos-nivel/pontos-nivel.component';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
 import { ClasseEquipInicialComponent } from '../classes-config/classe-equipamento-inicial/classe-equip-inicial.component';
@@ -59,7 +60,7 @@ async function montar() {
   const result = await render(RacasConfigComponent, {
     configureTestBed: (tb) => {
       tb.overrideComponent(RacasConfigComponent, {
-        remove: { imports: [BaseConfigTableComponent, ClasseEquipInicialComponent, PontosNivelComponent] },
+        remove: { imports: [BaseConfigTableComponent, ClasseEquipInicialComponent, DinheiroInicialComponent, PontosNivelComponent] },
         add: { schemas: [NO_ERRORS_SCHEMA] },
       });
     },
@@ -119,7 +120,7 @@ describe('Tela de Raças', () => {
 
     expect(texto()).toContain('Classes permitidas (0): todas');
     expect(texto()).toContain('Bônus em atributos (0): não altera atributos');
-    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(7);
+    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(8);
 
     const legenda = [...document.querySelectorAll<HTMLElement>('.p-fieldset-legend button')].find((b) =>
       b.textContent?.includes('Classes permitidas'),
@@ -224,6 +225,18 @@ describe('Tela de Raças', () => {
     expect(pergunta.mock.calls[0][0].message).toContain('Classes permitidas');
     expect(comp.drawerVisible()).toBe(true);
     expect(comp.selectedClasseId()).toBe(7);
+  });
+
+  it('dinheiro inicial não salvo avisa ao fechar', async () => {
+    const { comp, abrir, confirmacao } = await montar();
+    await abrir('equipamentos');
+    comp.dinheiroInicial = { temPendencia: () => true };
+    const pergunta = vi.spyOn(confirmacao, 'confirm').mockReturnValue(confirmacao);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+
+    expect(pergunta.mock.calls[0][0].message).toBe('Você não salvou: Dinheiro inicial. Fechar mesmo assim?');
+    expect(comp.drawerVisible()).toBe(true);
   });
 
   it('resposta de "Salvar e criar outro" depois de cancelar não reabre', async () => {

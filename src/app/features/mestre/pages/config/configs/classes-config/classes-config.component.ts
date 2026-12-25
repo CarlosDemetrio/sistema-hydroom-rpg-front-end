@@ -28,10 +28,11 @@ import { VantagemConfig } from '@core/models/vantagem-config.model';
 import { ClasseConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { comSinal, Pendencia, legendaDaSecao, nomes, resumir } from './resumo-config';
+import { comSinal, Pendencia, legendaDaSecao, nomes, botaoDaSecao, avisoAoFechar, resumir } from './resumo-config';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { ClasseEquipInicialComponent } from './classe-equipamento-inicial/classe-equip-inicial.component';
 import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos-nivel.component';
+import { DinheiroInicialComponent } from '../dinheiro-inicial/dinheiro-inicial.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
@@ -40,6 +41,7 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
   standalone: true,
   imports: [
     VOLTAR_FECHA,
+    DinheiroInicialComponent,
     FormsModule,
     ReactiveFormsModule,
     ButtonModule,
@@ -351,6 +353,14 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
                   (totalMudou)="totalEquipamentos.set($event)" />
               }
             </p-fieldset>
+            <p-fieldset [toggleable]="true" [legend]="legendaDinheiro()" [collapsed]="!aberta('dinheiro')"
+              (collapsedChange)="alternarSecao('dinheiro', !$event)">
+              <!-- Fica montado com a seção fechada: o que foi digitado não se perde -->
+              @if (selectedClasse(); as classe) {
+                <app-dinheiro-inicial [donoId]="classe.id" [jogoId]="classe.jogoId"
+                  (totalMudou)="totalMoedas.set($event)" />
+              }
+            </p-fieldset>
         } @else {
           <small class="text-color-secondary">Depois de criar a classe, as outras seções são liberadas.</small>
         }
@@ -402,6 +412,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   protected drawerVisible = signal(false);
   /** Muda a cada abrir e fechar: identifica o diálogo de onde saiu um envio */
   private abertura = 0;
+  @ViewChild(DinheiroInicialComponent) private dinheiroInicial?: DinheiroInicialComponent;
   @ViewChild(PontosNivelComponent) private pontosNivel?: PontosNivelComponent;
   protected loading = signal(false);
   protected searchQuery = signal('');
@@ -422,6 +433,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   protected pontosConfig = signal<ClassePontosConfig[]>([]);
   /** null = ainda não se sabe */
   protected totalEquipamentos = signal<number | null>(null);
+  protected totalMoedas = signal<number | null>(null);
   protected vantagensPreDefinidas = signal<ClasseVantagemPreDefinida[]>([]);
   protected novoNivelVantagem = signal<number>(1);
   protected selectedVantagemId = signal<number | null>(null);
@@ -477,6 +489,13 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       : legendaDaSecao('Vantagens iniciais', this.vantagensPreDefinidas().length, 'nenhuma de graça'),
   );
 
+  protected legendaDinheiro = computed(() => {
+    const total = this.totalMoedas();
+    return total === null
+      ? 'Dinheiro inicial'
+      : legendaDaSecao('Dinheiro inicial', total, 'a classe não entrega dinheiro');
+  });
+
   protected legendaEquipamentos = computed(() => {
     const total = this.totalEquipamentos();
     return total === null
@@ -510,6 +529,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       this.pontosNivel?.temPendencia() && { secao: 'pontos', nome: 'Pontos por nível' },
       (this.selectedVantagemId() !== null || mudou(this.novoNivelVantagem(), 1)) &&
         { secao: 'vantagens', nome: 'Vantagens iniciais' },
+      this.dinheiroInicial?.temPendencia() && { secao: 'dinheiro', nome: 'Dinheiro inicial' },
     ].filter((p): p is Pendencia => !!p);
   }
 
@@ -605,6 +625,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     this.loading.set(false);
     this.pontosConfig.set([]);
     this.totalEquipamentos.set(null);
+    this.totalMoedas.set(null);
     this.vantagensPreDefinidas.set([]);
     this.erroPontos.set(false);
     this.erroVantagens.set(false);
@@ -633,8 +654,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     }
     this.abrirPendentes(pendentes);
     this.confirmationService.confirm({
-      header: 'Ficou sem adicionar',
-      message: `Você não adicionou o que preencheu em: ${nomes(pendentes)}. Fechar mesmo assim?`,
+      ...avisoAoFechar(pendentes),
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Fechar e descartar',
       rejectLabel: 'Voltar',
@@ -701,7 +721,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
         if (pendentes.length) {
           this.abrirPendentes(pendentes);
           this.toastService.warning(
-            `Os dados foram salvos, mas falta adicionar: ${nomes(pendentes)}. Toque em "Adicionar" na seção.`,
+            `Os dados foram salvos, mas falta adicionar: ${nomes(pendentes)}. Toque em "${botaoDaSecao(pendentes)}" na seção.`,
             'Atenção',
           );
         } else {

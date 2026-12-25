@@ -24,3 +24,19 @@ export interface Pendencia {
 }
 
 export const nomes = (pendentes: Pendencia[]) => pendentes.map((p) => p.nome).join(', ');
+
+/** O botão que grava o que ficou pendente */
+export function botaoDaSecao(pendentes: Pendencia[]): string {
+  if (pendentes.every((p) => p.secao === 'aparencia')) return 'Salvar aparência';
+  if (pendentes.every((p) => p.secao === 'dinheiro')) return 'Salvar dinheiro inicial';
+  return 'Adicionar';
+}
+
+/** O aviso ao fechar com algo pendente: o dinheiro se salva, o resto se adiciona */
+export function avisoAoFechar(pendentes: Pendencia[]): { header: string; message: string } {
+  const soDinheiro = pendentes.every((p) => p.secao === 'dinheiro');
+  return {
+    header: soDinheiro ? 'Não foi salvo' : 'Ficou sem adicionar',
+    message: `Você não ${soDinheiro ? 'salvou' : 'adicionou o que preencheu em'}: ${nomes(pendentes)}. Fechar mesmo assim?`,
+  };
+}
