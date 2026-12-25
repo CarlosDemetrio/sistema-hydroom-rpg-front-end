@@ -11,7 +11,7 @@ import {
   ItemEfeitoProprioDto,
 } from '@core/models/ficha-item.model';
 import { AcaoSessao, AcoesSessaoResposta } from '@core/models/ficha.model';
-import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '../../../../environments/environment';
 
 /**
@@ -109,7 +109,7 @@ export class FichaItemService {
     return this.http.post<AcoesSessaoResposta>(
       `${environment.apiUrl}/fichas/${fichaId}/sessao/acoes`,
       { acoes: [acao] },
-      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) },
+      this.semAviso(),
     );
   }
 
@@ -128,8 +128,8 @@ export class FichaItemService {
     return this.http.delete<void>(`${this.base(fichaId)}/${itemId}/efeitos/${efeitoId}`);
   }
 
-  /** O erro aparece no próprio formulário */
+  /** Quem chamou mostra o erro no lugar; sessão vencida segue levando ao login */
   private semAviso() {
-    return { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) };
+    return { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true) };
   }
 }

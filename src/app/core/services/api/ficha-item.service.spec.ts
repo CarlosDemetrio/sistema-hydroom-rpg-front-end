@@ -18,6 +18,7 @@ import {
 } from '@angular/common/http/testing';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { FichaItemService } from './ficha-item.service';
+import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import {
   FichaInventarioResponse,
   FichaItemResponse,
@@ -173,6 +174,19 @@ describe('FichaItemService', () => {
       httpMock.expectOne('https://api.exemplo.test/api/v1/fichas/10/itens').flush(null);
     } finally {
       environment.apiUrl = original;
+    }
+  });
+
+  it('usar, dar e trocar efeito calam o aviso mas pedem o login no 401', () => {
+    const dto = { alvo: 'BONUS', alvoConfigId: 4, valor: 1, nome: 'Afiada' } as const;
+    service.agir(10, { id: 'a', tipo: 'ITEM', itemId: 1, valor: -1 }).subscribe();
+    service.criarEfeito(10, 1, dto).subscribe();
+    service.atualizarEfeito(10, 1, 3, dto).subscribe();
+    for (const url of ['sessao/acoes', 'itens/1/efeitos', 'itens/1/efeitos/3']) {
+      const req = httpMock.expectOne(`/api/v1/fichas/10/${url}`);
+      expect(req.request.context.get(SKIP_ERROR_INTERCEPTOR)).toBe(true);
+      expect(req.request.context.get(LOGIN_NO_401)).toBe(true);
+      req.flush({});
     }
   });
 });

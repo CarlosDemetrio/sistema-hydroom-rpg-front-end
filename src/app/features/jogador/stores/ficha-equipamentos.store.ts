@@ -29,7 +29,12 @@ export interface UsoItem {
   acao: AcaoSessao;
   situacao: 'feito' | 'recusado' | 'falhou';
   texto: string;
+  /** Quantidade que o aviso diz; mudando por fora, ele fica velho */
+  restam?: number;
 }
+
+/** A mesma intenção: usar ou repor a mesma quantia do mesmo item */
+const intencao = (itemId: number, valor: number) => `${itemId}:${valor}`;
 
 function textoDoUso(acao: AcaoSessao, nome: string, delta: number, restam: number): string {
   const sobrou = `${restam === 1 ? 'Resta' : 'Restam'} ${restam}.`;
@@ -111,6 +116,8 @@ export const FichaEquipamentosStore = signalStore(
   withMethods((store, service = inject(FichaItemService)) => {
     // Só a leitura mais nova vale
     let leitura = 0;
+    // Enviados sem resposta: o servidor pode ter gravado, então repetir usa o mesmo id
+    const semResposta = new Map<string, AcaoSessao>();
 
     function ler(fichaId: number, silenciosa: boolean): void {
       const esta = ++leitura;
@@ -122,7 +129,10 @@ export const FichaEquipamentosStore = signalStore(
           const itemDetalhado = aberto
             ? ([...resp.equipados, ...resp.inventario].find((i) => i.id === aberto.id) ?? null)
             : null;
+          const uso = store.uso();
+          const agora = uso && [...resp.equipados, ...resp.inventario].find((i) => i.id === uso.itemId)?.quantidade;
           patchState(store, {
+            ...(uso?.situacao === 'feito' && agora !== uso.restam ? { uso: null } : {}),
             equipados: resp.equipados,
             inventario: resp.inventario,
             pesoTotal: resp.pesoTotal === null ? null : Number(resp.pesoTotal),
@@ -180,14 +190,16 @@ export const FichaEquipamentosStore = signalStore(
       if (store.ocupados().includes(itemId)) return;
       patchState(store, { ocupados: [...store.ocupados(), itemId], uso: null });
       const antes = [...store.equipados(), ...store.inventario()].find((i) => i.id === itemId)?.quantidade ?? 0;
-      const terminar = (situacao: UsoItem['situacao'], texto: string) =>
+      const terminar = (situacao: UsoItem['situacao'], texto: string, restam?: number) =>
         patchState(store, {
           ocupados: store.ocupados().filter((id) => id !== itemId),
-          uso: { itemId, nome, acao, situacao, texto },
+          uso: { itemId, nome, acao, situacao, texto, restam },
         });
+      const chave = acao.tipo === 'ITEM' ? intencao(itemId, acao.valor!) : null;
       service.agir(fichaId, acao).subscribe({
         next: (resposta) => {
           const resultado = resposta.resultados[0];
+          if (chave) semResposta.delete(chave);
           if (resultado?.motivo) {
             terminar('recusado', resultado.motivo);
           } else {
@@ -198,7 +210,7 @@ export const FichaEquipamentosStore = signalStore(
               equipados: store.equipados().map(trocar),
               inventario: store.inventario().map(trocar),
             });
-            terminar('feito', textoDoUso(acao, nome, delta, restam));
+            terminar('feito', textoDoUso(acao, nome, delta, restam), restam);
             onSuccess();
           }
           ler(fichaId, true);
@@ -206,7 +218,9 @@ export const FichaEquipamentosStore = signalStore(
         error: (erro: unknown) => {
           const recusa = erro instanceof HttpErrorResponse && erro.status >= 400 && erro.status < 500
             ? (erro.error?.message as string | undefined) : undefined;
+          if (chave) semResposta.set(chave, acao);
           terminar('falhou', recusa ?? `Não foi possível confirmar (${nome}). Confira a conexão.`);
+          ler(fichaId, true);
         },
       });
     }
@@ -330,11 +344,12 @@ export const FichaEquipamentosStore = signalStore(
         incluir(fichaId, () => service.adicionarCustomizado(fichaId, request), onSuccess);
       },
 
-      /** `valor` negativo usa, positivo repõe. Um id novo por toque. */
+      /** `valor` negativo usa, positivo repõe. Id novo por toque, salvo o que ficou sem resposta. */
       usar(fichaId: number, itemId: number, valor: number, onSuccess: () => void): void {
         const item = [...store.equipados(), ...store.inventario()].find((i) => i.id === itemId);
-        if (!item || !valor || (valor < 0 && item.quantidade <= 0)) return;
-        enviarUso(fichaId, itemId, item.nome, { id: novoId(), tipo: 'ITEM', itemId, valor }, onSuccess);
+        const pendente = semResposta.get(intencao(itemId, valor));
+        if (!item || !valor || (!pendente && valor < 0 && item.quantidade <= 0)) return;
+        enviarUso(fichaId, itemId, item.nome, pendente ?? { id: novoId(), tipo: 'ITEM', itemId, valor }, onSuccess);
       },
 
       repetirUso(fichaId: number, onSuccess: () => void): void {

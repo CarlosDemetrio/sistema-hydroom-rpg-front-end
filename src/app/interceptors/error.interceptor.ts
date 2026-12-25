@@ -8,7 +8,7 @@ import { AcessoNegadoService } from '@core/services/acesso-negado.service';
 import { AuthService, ehContaBanida, ehContaPendente } from '@services/auth.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
-import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
 /** Junta as mensagens dos campos (`errors`) da resposta 400, sem repetir. */
 function mensagensDosCampos(error: HttpErrorResponse): string | null {
@@ -64,7 +64,8 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       }
 
       // Sessão vencida continua levando ao login
-      if (skip || (calada && error.status !== 401)) {
+      const pedeLogin = error.status === 401 && req.context.get(LOGIN_NO_401);
+      if ((skip && !pedeLogin) || (calada && error.status !== 401)) {
         return throwError(() => error);
       }
 

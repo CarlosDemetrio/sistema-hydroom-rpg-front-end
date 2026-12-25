@@ -39,6 +39,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { Acao, Efeito, FilaFicha, FilaSessaoService, Recusa, pedido } from './fila-sessao.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { ItensSemCatalogo } from './itens-sem-catalogo.service';
 
 const CICLO_MS = 30_000;
 
@@ -181,7 +182,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
               </section>
             }
 
-            @if (e.itens?.length) {
+            @if (itens().length) {
               <section class="cartao" aria-labelledby="sessao-consumiveis">
                 <h3 id="sessao-consumiveis" class="titulo">Consumíveis</h3>
                 <ul class="lista">
@@ -202,10 +203,10 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                     </li>
                   }
                 </ul>
-                @if (verTodos() || consumiveis().length < e.itens!.length) {
+                @if (verTodos() || consumiveis().length < itens().length) {
                   <button pButton type="button" class="alvo align-self-start" severity="secondary" [text]="true"
                     [attr.aria-expanded]="verTodos()" (click)="verTodos.set(!verTodos())">
-                    {{ verTodos() ? 'Ver menos' : 'Ver todos (' + e.itens!.length + ')' }}
+                    {{ verTodos() ? 'Ver menos' : 'Ver todos (' + itens().length + ')' }}
                   </button>
                 }
               </section>
@@ -607,9 +608,15 @@ export class FichaSessaoTabComponent {
       : '');
 
   protected readonly verTodos = signal(false);
+  /** Item sem catálogo não é consumível daqui; o que ainda não foi conferido espera */
+  private readonly semCatalogo = inject(ItensSemCatalogo);
+  protected readonly itens = computed(() => {
+    const conhecidos = this.semCatalogo.da(this.fichaId());
+    return (this.estado()?.itens ?? []).filter((i) => conhecidos[i.id] === false);
+  });
   /** Fechado, os quatro primeiros que ainda têm */
   protected readonly consumiveis = computed(() => {
-    const itens = this.estado()?.itens ?? [];
+    const itens = this.itens();
     return this.verTodos() ? itens : itens.filter((i) => i.quantidade > 0).slice(0, 4);
   });
 
@@ -701,6 +708,12 @@ export class FichaSessaoTabComponent {
     effect(() => {
       const id = this.fichaId();
       untracked(() => this.abrir(id));
+    });
+
+    // Cada leitura do estado com item novo confere a mochila; falhando, a próxima tenta de novo
+    effect(() => {
+      const ids = this.estado()?.itens?.map((i) => i.id) ?? [];
+      untracked(() => this.semCatalogo.conferir(this.fichaId(), ids));
     });
 
     // Lê ao abrir, a cada 30 s com a tela visível e ao voltar para o app

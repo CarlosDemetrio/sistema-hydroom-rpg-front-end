@@ -17,3 +17,6 @@ import { HttpContextToken } from '@angular/common/http';
  * Default: `false` (interceptor age normalmente).
  */
 export const SKIP_ERROR_INTERCEPTOR = new HttpContextToken<boolean>(() => false);
+
+/** Com o aviso calado, o 401 ainda leva ao login e guarda a tela */
+export const LOGIN_NO_401 = new HttpContextToken<boolean>(() => false);

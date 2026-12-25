@@ -34,6 +34,7 @@ const URL_FICHA = '/api/v1/fichas/7';
 const URL_ESTADO = `${URL_FICHA}/estado-combate`;
 const URL_ACOES = `${URL_FICHA}/sessao/acoes`;
 const URL_REGRAS = '/api/v1/jogos/1/regras';
+const URL_ITENS = `${URL_FICHA}/itens`;
 
 @Component({
   selector: 'app-barra-acoes',
@@ -99,6 +100,8 @@ interface Opcoes {
   status?: string;
   regras?: object;
   jogoId?: number;
+  /** Ids dos itens sem catálogo na mochila */
+  semCatalogo?: number[];
 }
 
 describe('FichaSessaoTabComponent', () => {
@@ -133,7 +136,7 @@ describe('FichaSessaoTabComponent', () => {
   });
 
   async function montar(opcoes: Opcoes = {}) {
-    const { inicial = estado(), isMestre = false, celular = false, status = 'ATIVA', regras, jogoId } = opcoes;
+    const { inicial = estado(), isMestre = false, celular = false, status = 'ATIVA', regras, jogoId, semCatalogo = [] } = opcoes;
     const view = await render(FichaSessaoTabComponent, {
       detectChangesOnRender: false,
       providers: [
@@ -181,6 +184,12 @@ describe('FichaSessaoTabComponent', () => {
     else pedidoDasRegras.flush({}, { status: 404, statusText: 'Not Found' });
     if (inicial) http.expectOne(URL_ESTADO).flush(inicial);
     atualizar();
+    const mochila = (ids: number[]) => {
+      const itens = ids.map((id) => ({ id, itemConfigId: semCatalogo.includes(id) ? null : 100 + id }));
+      http.expectOne(URL_ITENS).flush({ equipados: [], inventario: itens });
+      atualizar();
+    };
+    if (inicial?.itens?.length) mochila(inicial.itens.map((i) => i.id));
 
     const passar = (ms = 800) => { vi.advanceTimersByTime(ms); atualizar(); };
     const clicar = (nome: string | RegExp) => {
@@ -203,7 +212,7 @@ describe('FichaSessaoTabComponent', () => {
       atualizar();
       return acoes.map(({ id: _id, ...resto }) => resto);
     };
-    return { ...view, component, atualizar, passar, clicar, ler, texto, enviado };
+    return { ...view, component, atualizar, passar, clicar, ler, texto, enviado, mochila };
   }
 
   it('essência desligada ou religada: a regra nova relê o estado-combate sozinha', async () => {
@@ -539,6 +548,29 @@ describe('FichaSessaoTabComponent', () => {
     it('sem itens não há cartão', async () => {
       const t = await montar({ inicial: comItens([]) });
       expect(t.texto()).not.toContain('Consumíveis');
+    });
+
+    it('item sem catálogo não entra, nem na contagem', async () => {
+      const itens = [...FLECHAS, { id: 3, nome: 'Amuleto da avó', quantidade: 1 }];
+      const t = await montar({ inicial: comItens(itens), semCatalogo: [3] });
+      expect(t.texto()).toContain('Flecha');
+      expect(t.texto()).not.toContain('Amuleto');
+      expect(t.texto()).not.toContain('Ver todos');
+    });
+
+    it('só item sem catálogo: não há cartão', async () => {
+      const t = await montar({ inicial: comItens([{ id: 3, nome: 'Amuleto', quantidade: 1 }]), semCatalogo: [3] });
+      expect(t.texto()).not.toContain('Consumíveis');
+    });
+
+    it('item que chega depois é conferido antes de aparecer; o que já se sabe fica no aparelho', async () => {
+      const t = await montar({ inicial: comItens() });
+      t.component['fila']()!.ler();
+      t.ler(comItens([...FLECHAS, { id: 4, nome: 'Poção', quantidade: 1 }]));
+      expect(t.texto()).not.toContain('Poção');
+      t.mochila([2, 4]);
+      expect(t.texto()).toContain('Poção');
+      expect(localStorage.getItem('itens-sem-catalogo:7')).toContain('"4":false');
     });
 
     it('usar sobe sozinho, baixa na hora e desfaz', async () => {
