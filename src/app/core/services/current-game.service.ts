@@ -2,6 +2,7 @@ import { Injectable, inject, signal, computed, effect, untracked } from '@angula
 import { JogosStore } from '@core/stores/jogos.store';
 import { AuthService } from '@services/auth.service';
 import { esquecerUltimaTela } from './ultima-tela';
+import { CONTA_TROCADA } from './dono-da-aba';
 
 const CHAVE_JOGO = 'currentGameId';
 const CHAVE_MODO_ADMIN = 'modoAdmin';
@@ -25,6 +26,7 @@ const CHAVE_MODO_ADMIN = 'modoAdmin';
 export class CurrentGameService {
   private jogosStore = inject(JogosStore);
   private auth = inject(AuthService);
+  private readonly contaTrocada = inject(CONTA_TROCADA);
 
   /** Jogo escolhido, antes de conferir se ainda é válido. */
   private _currentGameId = signal<number | null>(this.loadFromStorage());
@@ -89,6 +91,16 @@ export class CurrentGameService {
         sessionStorage.setItem(CHAVE_JOGO, id.toString());
       } else {
         sessionStorage.removeItem(CHAVE_JOGO);
+      }
+    });
+
+    // A aba passou para outra conta: o que veio da anterior na memória não vale
+    effect(() => {
+      if (this.contaTrocada() > 0) {
+        untracked(() => {
+          this._currentGameId.set(this.loadFromStorage());
+          this.setModoAdmin(null);
+        });
       }
     });
 
