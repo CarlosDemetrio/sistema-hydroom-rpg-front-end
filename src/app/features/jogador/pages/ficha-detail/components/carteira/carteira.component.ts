@@ -66,7 +66,7 @@ const POR_PAGINA = 10;
         <p-button label="Tentar novamente" severity="secondary" [text]="true" (onClick)="reler()" />
       </div>
     } @else if (moedas().length > 0) {
-      <section class="mb-4" aria-label="Dinheiro">
+      <section class="mb-4" style="max-width: 720px" aria-label="Dinheiro">
         <div class="flex flex-wrap align-items-center gap-2">
           <h2 class="m-0 text-2xl font-semibold">Dinheiro</h2>
           <app-ajuda chave="ficha.carteira" />
@@ -179,7 +179,7 @@ const POR_PAGINA = 10;
                 <span class="block text-sm text-color-secondary" style="overflow-wrap: anywhere">
                   {{ l.criadoEm | date: 'dd/MM HH:mm' }} · {{ l.autor }}
                   @if (l.tipo === 'TROCA') { · Troca }
-                  @if (l.tipo === 'INICIAL') { · Dinheiro inicial }
+                  @if (l.tipo === 'INICIAL' && !l.motivo) { · Dinheiro inicial }
                   @if (l.motivo) { · {{ l.motivo }} }
                 </span>
               </li>
