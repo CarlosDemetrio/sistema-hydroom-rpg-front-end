@@ -15,11 +15,13 @@ import { EfeitosEscolhaComponent } from '../efeitos-escolha/efeitos-escolha.comp
 import { FormPasso1 } from '../../ficha-wizard.types';
 import { StepIdentificacaoComponent } from './step-identificacao.component';
 import { AparenciaCamposComponent } from './aparencia-campos.component';
+import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarInputs(AparenciaCamposComponent, ['valor', 'raca', 'isMestre', 'mostrarErros', 'isNpc', 'errosServidor']);
 registrarOutputs(AparenciaCamposComponent, ['mudou']);
 registrarInputs(EfeitosEscolhaComponent, ['raca', 'classe', 'nivelFicha']);
+registrarInputs(DetalheCadastroComponent, ['nome', 'imagem', 'descricao']);
 registrarInputs(StepIdentificacaoComponent, [
   'jogoId',
   'generos',
@@ -448,3 +450,52 @@ describe('StepIdentificacaoComponent ligado ao assistente', () => {
     expect(t.container.querySelector('p-toggleswitch')!.classList).toContain('flex-shrink-0');
   });
 
+
+describe('StepIdentificacaoComponent: imagem e descrição da raça', () => {
+  const comDetalhe = [
+    {
+      ...raca(1, 'Humano'),
+      descricao: 'Versáteis',
+      imagem: { url: '/img/1', urlMiniatura: '/img/1/mini' },
+    },
+    raca(2, 'Elfo'),
+  ];
+
+  it.each([false, true])('escolher mostra, limpar tira (mestre: %s)', async (isMestre) => {
+    const t = await montar({ racas: comDetalhe, isMestre });
+    const detalhe = () => t.fixture.nativeElement.querySelector('app-detalhe-cadastro') as HTMLElement | null;
+    expect(detalhe()).toBeNull();
+
+    t.comp.onRacaChange(1);
+    await t.atualizar({});
+    expect(detalhe()!.querySelector('img')!.getAttribute('src')).toBe('/img/1');
+    expect(detalhe()!.textContent).toContain('Versáteis');
+
+    t.comp.onRacaChange(null);
+    await t.atualizar({});
+    expect(detalhe()).toBeNull();
+  });
+
+  it('raça sem imagem nem descrição não deixa espaço', async () => {
+    const t = await montar({ racas: comDetalhe });
+    t.comp.onRacaChange(2);
+    await t.atualizar({});
+    const detalhe = t.fixture.nativeElement.querySelector('app-detalhe-cadastro') as HTMLElement;
+    expect(detalhe.style.display).toBe('none');
+    expect(detalhe.textContent!.trim()).toBe('');
+  });
+});
+
+describe('StepIdentificacaoComponent: descrição da classe', () => {
+  const comDescricao = classes.map((c) => (c.id === 1 ? { ...c, descricao: 'Luta de perto.' } : c));
+
+  it('classe com descrição mostra; sem descrição não ocupa espaço', async () => {
+    const t = await montar({ classesFiltradas: comDescricao, dadosIniciais: { ...vazio, racaId: 1, classeId: 1 } });
+    const detalhes = () => [...t.fixture.nativeElement.querySelectorAll('app-detalhe-cadastro')] as HTMLElement[];
+    expect(t.texto()).toContain('Luta de perto.');
+    t.comp.onClasseChange(3);
+    await t.atualizar({});
+    expect(t.texto()).not.toContain('Luta de perto.');
+    expect(detalhes().every((d) => d.style.display === 'none')).toBe(true);
+  });
+});

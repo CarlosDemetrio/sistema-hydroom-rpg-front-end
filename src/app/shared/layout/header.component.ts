@@ -17,7 +17,7 @@ import { AparenciaComponent } from '@shared/components/aparencia/aparencia.compo
 import { AuthService } from '@services/auth.service';
 import { AdminApiService } from '@core/services/api/admin-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
-import { ContextService } from '@core/services/context.service';
+import { ContextService, ContextOption } from '@core/services/context.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
 import { filter } from 'rxjs';
 import { GuiaPrimeirosPassosComponent } from '@shared/ajuda/guia-primeiros-passos.component';
@@ -102,7 +102,8 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               <ng-template #selectedItem let-opt>
                 <span class="flex align-items-center gap-2 min-w-0">
                   <span class="font-semibold white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ opt.label }}</span>
-                  <p-tag class="flex-shrink-0" [value]="opt.tagLabel" [severity]="opt.tagSeverity"></p-tag>
+                  <p-tag class="flex-shrink-0 papel-escolhido" [class.so-no-computador]="!doisPapeis(opt)"
+                    [value]="opt.tagLabel" [severity]="opt.tagSeverity"></p-tag>
                 </span>
               </ng-template>
               <ng-template #item let-opt>
@@ -152,7 +153,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             @if (contextService.isAdminInAlternateContext()) {
               <span class="hidden lg:inline text-xs font-semibold" title="Administrador em contexto alternativo">ADM</span>
             }
-            <span class="relative">
+            <span class="relative inline-flex">
               <app-foto-usuario
                 tamanho="large"
                 [nome]="authService.currentUser()?.nome"
@@ -160,7 +161,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               />
               <!-- Contas esperando o administrador liberar, sem precisar abrir o menu -->
               @if (pendentes()) {
-                <span class="absolute bottom-0 right-0" style="transform: translate(55%, 55%);">
+                <span class="absolute bottom-0 right-0" style="transform: translate(20%, 20%);">
                   <p-badge [value]="pendentes()" severity="warn" />
                 </span>
               }
@@ -203,6 +204,19 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     }
   `,
   styles: [`
+    /* No celular a etiqueta do papel sai da vista e fica para o leitor de tela */
+    @media (max-width: 767.98px) {
+      .so-no-computador {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
+
     /* Faixa verde do topo: tokens do toolbar e dos botões de texto, sem repintar o PrimeNG */
     .topo {
       --p-toolbar-background: var(--app-faixa);
@@ -265,6 +279,12 @@ export class HeaderComponent implements OnInit {
   protected readonly alvoDeToque = { minHeight: '44px', minWidth: '44px' };
 
   /** Chave do contexto ativo para o seletor. */
+  /** Só com dois papéis no mesmo jogo o papel distingue a escolha; no celular o nome precisa do espaço */
+  protected doisPapeis(opcao: ContextOption): boolean {
+    return opcao.jogoId !== undefined
+      && this.contextService.contextOptions().filter((o) => o.jogoId === opcao.jogoId).length > 1;
+  }
+
   protected readonly activeContextKey = computed(() => this.contextService.activeContext()?.key ?? null);
 
   protected readonly pendentes = computed(() =>

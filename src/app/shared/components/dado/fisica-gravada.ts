@@ -1,0 +1,298 @@
+// Física entregue à biblioteca pela opção oficial `deps.physics`.
+// Grava a jogada inteira antes de animar, recusa a que para torta, empilhada ou fora do quadro,
+// e depois só toca a gravação. "Pular" vai para o último quadro.
+import type { DiceBoxDeps } from '@diegesis/dice';
+import { LocalPhysicsHost, type BodyState, type SpawnPayload } from '@diegesis/physics';
+
+type Controlador = NonNullable<DiceBoxDeps['physics']>;
+type Opcoes = Parameters<Controlador['initialize']>[0];
+type Dados = Parameters<Controlador['applyStates']>[1];
+type Fabrica = Parameters<Controlador['buildSpawnPayloads']>[1];
+type Forma = SpawnPayload['shape'];
+type Vetor = [number, number, number];
+type Giro = BodyState['quaternion'];
+interface Medidas { raio: number; altura: number; normais: number[][] }
+interface Repouso { f: Medidas; inclinacao: number; ajuste: Giro; x: number; y: number }
+
+const rodar = (q: Giro, [x, y, z]: number[]): Vetor => {
+  const tx = 2 * (q.y * z - q.z * y), ty = 2 * (q.z * x - q.x * z), tz = 2 * (q.x * y - q.y * x);
+  return [x + q.w * tx + q.y * tz - q.z * ty, y + q.w * ty + q.z * tx - q.x * tz, z + q.w * tz + q.x * ty - q.y * tx];
+};
+const mul = (a: Giro, b: Giro): Giro => ({
+  w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+  x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+  y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+  z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+});
+const nlerp = (a: Giro, b: Giro, t: number): Giro => {
+  const s = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1 : 1;
+  const q = { x: a.x + (b.x * s - a.x) * t, y: a.y + (b.y * s - a.y) * t, z: a.z + (b.z * s - a.z) * t, w: a.w + (b.w * s - a.w) * t };
+  const m = Math.hypot(q.x, q.y, q.z, q.w);
+  return { x: q.x / m, y: q.y / m, z: q.z / m, w: q.w / m };
+};
+
+const guardadas = new WeakMap<Forma, Medidas>();
+/** Só chegam cilindro (o d2) e sólidos de faces planas */
+function forma(s: Forma): Medidas {
+  let f = guardadas.get(s);
+  if (f) return f;
+  if (s.kind === 'cylinder') {
+    f = { raio: s.radiusTop, altura: s.height / 2, normais: [[0, 1, 0], [0, -1, 0]] };
+  } else {
+    const { vertices: v, faces } = s as Extract<Forma, { kind: 'convex' }>;
+    const normais = faces.map(([a, b, c]) => {
+      const A = v[a], u = v[b].map((k, i) => k - A[i]), w = v[c].map((k, i) => k - A[i]);
+      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      const m = Math.hypot(...n);
+      const sinal = n[0] * A[0] + n[1] * A[1] + n[2] * A[2] < 0 ? -1 : 1;
+      return n.map((k) => (k / m) * sinal);
+    });
+    const A = v[faces[0][0]];
+    f = { raio: Math.hypot(...A), altura: Math.abs(normais[0][0] * A[0] + normais[0][1] * A[1] + normais[0][2] * A[2]), normais };
+  }
+  guardadas.set(s, f);
+  return f;
+}
+const assentar = (estado: BodyState, f: Medidas) => {
+  let n: Vetor = [0, 0, -1], z = 2;
+  for (const k of f.normais) {
+    const r = rodar(estado.quaternion, k);
+    if (r[2] < z) { z = r[2]; n = r; }
+  }
+  // menor giro que deita a face
+  const q = { x: -n[1], y: n[0], z: 0, w: 1 - n[2] }, m = Math.hypot(q.x, q.y, q.w) || 1;
+  return { inclinacao: Math.acos(Math.min(1, -z)), ajuste: { x: q.x / m, y: q.y / m, z: 0, w: q.w / m } };
+};
+
+export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
+  active = false;
+  readonly #h = new LocalPhysicsHost();
+  #w = 1;
+  #a = 1;
+  #lancados: SpawnPayload[] = [];
+  #filme: BodyState[][] = [];
+  #pos = 0;
+  #passo = 1;
+  duracao = 1.6;
+  pulado = false;
+  /** Milissegundos para procurar uma jogada que pare bem */
+  orcamento = 40;
+
+  async initialize(o: Opcoes, w: number, h: number): Promise<void> {
+    this.#h.setTimestep(1 / 120);
+    this.#h.init({ gravity: -9.8 * o.gravityMultiplier, friction: 0.32, deskRestitution: 0.42, barrierRestitution: 0.55, solverIterations: 14, sleepSpeedLimit: 4, sleepTimeLimit: 0.5, linearDamping: 0.1, angularDamping: 0.22 });
+    this.active = true;
+    this.updateBarriers(w, h);
+  }
+
+  updateBarriers(w: number, h: number): void {
+    this.#w = w;
+    this.#a = h;
+    this.#h.updateBarriers(w, h, 0.93);
+  }
+
+  async spawnBatch(l: SpawnPayload[]): Promise<void> {
+    if (l !== this.#lancados) { this.#lancados = l; this.#arrumar(); }
+    this.#h.spawnBatch(l);
+  }
+
+  // As paredes ficam um raio para dentro do quadro e os dados saem em fila de um lado, sem nascer um dentro do outro.
+  #arrumar(): void {
+    const l = this.#lancados, r = Math.max(...l.map((p) => forma(p.shape).raio)), W = this.#w - r * 1.02, H = this.#a - r * 1.02;
+    this.#h.updateBarriers(this.#w, this.#a, 0.96);
+    const lado = Math.random() < 0.5 ? -1 : 1;
+    const linhas = Math.max(1, Math.floor((2 * H) / (r * 2.1) + 1));
+    const ordem = l.map((_, i) => i).sort(() => Math.random() - 0.5);
+    l.forEach((p, i) => {
+      const o = ordem[i], col = Math.floor(o / linhas), lin = o % linhas;
+      const nesta = Math.min(linhas, l.length - col * linhas);
+      const vao = nesta > 1 ? Math.min(2.3 * r, (2 * H) / (nesta - 1)) : 0;
+      p.pos.x = lado * Math.max(-W, W - r * 0.2 - col * r * 2.15);
+      p.pos.y = (lin - (nesta - 1) / 2) * vao + (nesta === 1 ? (Math.random() - 0.5) * H : 0);
+      p.pos.z = r * (1.6 + Math.random() * 1.6);
+      const f = W * (5.2 + Math.random() * 3.4), a = (Math.random() - 0.5) * 1.1;
+      p.velocity.x = -lado * f * Math.cos(a);
+      p.velocity.y = f * Math.sin(a);
+      p.velocity.z = -80 - Math.random() * 250;
+      const g = 10 + Math.random() * 12;
+      if (p.shape.kind === 'cylinder') {
+        p.velocity.z = r * 22;
+        p.velocity.x *= 0.35;
+        p.velocity.y *= 0.35;
+        p.angle.x = 16 + Math.random() * 9;
+        p.angle.y = (Math.random() - 0.5) * 6;
+        p.angle.z = (Math.random() - 0.5) * 6;
+      } else {
+        p.angle.x = (Math.random() - 0.5) * g;
+        p.angle.y = -lado * g;
+        p.angle.z = (Math.random() - 0.5) * g;
+      }
+      const x = Math.random() - 0.5, y = Math.random() - 0.5, z = Math.random() - 0.5, m = Math.hypot(x, y, z) || 1;
+      p.axis.x = x / m;
+      p.axis.y = y / m;
+      p.axis.z = z / m;
+      p.axis.a = Math.random();
+    });
+  }
+
+  // Onde cada dado deve repousar: deitado, na mesa, dentro do quadro e sem invadir o vizinho.
+  #repouso(q: BodyState[]): { R: Repouso[]; nota: number } {
+    const R: Repouso[] = q.map((e) => {
+      const f = forma(this.#lancados[e.index].shape);
+      return { f, ...assentar(e, f), x: e.position.x, y: e.position.y };
+    });
+    for (let v = 0; v < 40; v++) {
+      let mexeu = false;
+      for (let i = 0; i < R.length; i++) {
+        for (let j = i + 1; j < R.length; j++) {
+          const a = R[i], b = R[j];
+          let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+          const m = (a.f.raio + b.f.raio) * 0.93;
+          if (d < m) {
+            if (d < 1) { dx = 1; dy = 0.3; d = 1.05; }
+            const k = (m - d) / 2 / d + 0.002;
+            a.x -= dx * k;
+            a.y -= dy * k;
+            b.x += dx * k;
+            b.y += dy * k;
+            mexeu = true;
+          }
+        }
+      }
+      for (const a of R) {
+        const W = this.#w - a.f.raio * 1.2, H = this.#a - a.f.raio * 1.2;
+        a.x = Math.max(-W, Math.min(W, a.x));
+        a.y = Math.max(-H, Math.min(H, a.y));
+      }
+      if (!mexeu) break;
+    }
+    let nota = 0;
+    R.forEach((a, i) => {
+      const p = q[i].position, d = Math.hypot(a.x - p.x, a.y - p.y) / a.f.raio;
+      nota += Math.max(0, d - 0.35) * 4 + Math.max(0, a.inclinacao - 0.45) * 6 + Math.max(0, p.z / a.f.altura - 1.6) * (a.f.altura < 10 ? 0.3 : 4);
+    });
+    return { R, nota };
+  }
+
+  #gravar(): BodyState[][] {
+    const F: BodyState[][] = [];
+    let quieto = 0;
+    for (let i = 0; i < 340; i++) {
+      const { states } = this.#h.step(1);
+      const a = F[F.length - 1];
+      F.push(states);
+      if (a) {
+        let mexe = 0;
+        for (let k = 0; k < states.length; k++) {
+          const A = a[k], B = states[k];
+          mexe = Math.max(mexe,
+            Math.hypot(A.position.x - B.position.x, A.position.y - B.position.y, A.position.z - B.position.z) * 0.4,
+            Math.hypot(A.quaternion.x - B.quaternion.x, A.quaternion.y - B.quaternion.y, A.quaternion.z - B.quaternion.z, A.quaternion.w - B.quaternion.w) * 40);
+        }
+        quieto = mexe < 0.12 ? quieto + 1 : 0;
+        if (quieto > 5) break;
+      }
+    }
+    return F;
+  }
+
+  async simulate(): ReturnType<Controlador['simulate']> {
+    const t0 = performance.now();
+    let melhor: { nota: number; F: BodyState[][]; R: Repouso[] } | undefined;
+    let n = 0;
+    do {
+      if (n) this.#sacudir();
+      const F = this.#gravar(), { R, nota } = this.#repouso(F[F.length - 1]);
+      n++;
+      if (!melhor || nota < melhor.nota) melhor = { nota, F, R };
+    } while (melhor.nota > 0.8 && n < 60 && performance.now() - t0 < this.orcamento);
+
+    const { F, R } = melhor;
+    const fim = F[F.length - 1], N = Math.min(F.length, 44);
+    while (F.length < 60) F.push(fim);
+    for (let i = F.length - N; i < F.length; i++) {
+      let t = (i - (F.length - N) + 1) / N;
+      t = t * t * (3 - 2 * t);
+      F[i] = F[i].map((e, k) => {
+        const r = R[k], p = fim[k].position;
+        return {
+          ...e,
+          position: { x: e.position.x + (r.x - p.x) * t, y: e.position.y + (r.y - p.y) * t, z: Math.max(r.f.altura, e.position.z + (r.f.altura - p.z) * t) },
+          quaternion: mul(nlerp({ x: 0, y: 0, z: 0, w: 1 }, r.ajuste, t), e.quaternion),
+        };
+      });
+    }
+    // Desloca a jogada inteira, sem mudar o movimento, para perto do centro.
+    const X = R.map((r) => r.x), Y = R.map((r) => r.y);
+    const dx = -((Math.min(...X) + Math.max(...X)) / 2) * 0.8, dy = -((Math.min(...Y) + Math.max(...Y)) / 2) * 0.8;
+    for (let i = 0; i < F.length; i++) F[i] = F[i].map((e) => ({ ...e, position: { x: e.position.x + dx, y: e.position.y + dy, z: e.position.z } }));
+
+    F[F.length - 1].forEach((e) => (e.sleepState = 2));
+    this.#filme = F;
+    this.#pos = 0;
+    this.#passo = Math.min(2.2, Math.max(0.75, F.length / 120 / this.duracao));
+    return { states: F[F.length - 1], allAsleep: true, collideEvents: [] };
+  }
+
+  #sacudir(): void {
+    this.#arrumar();
+    this.#h.clear();
+    this.#h.spawnBatch(this.#lancados);
+  }
+
+  async step(n: number): ReturnType<Controlador['step']> {
+    const F = this.#filme, u = F.length - 1;
+    this.#pos = this.pulado ? u : Math.min(u, this.#pos + n * this.#passo);
+    const i = Math.floor(this.#pos), t = this.#pos - i;
+    if (i >= u) return { states: F[u], allAsleep: true, collideEvents: [] };
+    const A = F[i], B = F[i + 1];
+    const states = A.map((a, k) => {
+      const b = B[k], p = a.position, q = b.position;
+      return {
+        index: a.index,
+        sleepState: 0,
+        position: { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, z: p.z + (q.z - p.z) * t },
+        quaternion: nlerp(a.quaternion, b.quaternion, t),
+      };
+    });
+    return { states, allAsleep: false, collideEvents: [] };
+  }
+
+  async remove(i: number[]): Promise<void> { this.#h.remove(i); }
+  async tossReroll(): Promise<void> {
+    // o sistema nunca rola um dado de novo na mesa
+  }
+  clear(): void { this.#h.clear(); }
+  destroy(): void { this.#h.destroy(); this.active = false; }
+
+  buildSpawnPayloads(d: Dados, f: Fabrica): SpawnPayload[] {
+    return d.map((m, index) => ({
+      index, shape: f.getShapeDescriptor(m.throw!.type) as Forma, mass: m.mass, shapeTag: m.shape,
+      pos: m.throw!.pos, velocity: m.throw!.velocity, angle: m.throw!.angle, axis: m.throw!.axis,
+    } as SpawnPayload));
+  }
+
+  buildSettledPayloads(): SpawnPayload[] { return []; }
+
+  applyStates(l: BodyState[], d: Dados): void {
+    for (const s of l) {
+      const m = d[s.index];
+      if (!m) continue;
+      m.position.copy(s.position);
+      m.quaternion.copy(s.quaternion);
+      m.body?.quaternion.copy(s.quaternion as never);
+      if (m.body) m.body.sleepState = s.sleepState;
+    }
+  }
+
+  markAllKinematic(d: Dados): void {
+    for (const m of d) if (m?.body) m.body.type = 3;
+  }
+
+  resetMeshesToInitial(_l: SpawnPayload[], d: Dados): void {
+    this.applyStates(this.#filme[0], d);
+    for (const m of d) {
+      if (m.body) { m.body.sleepState = 0; m.body.type = 1; }
+    }
+  }
+}

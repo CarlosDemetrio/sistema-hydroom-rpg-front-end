@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fraseDaEtapa } from './frase-etapa';
 
-const base = { limiteRenascimentos: 5, limiteAscensoes: 5 };
+const base = { limiteRenascimentos: 5, limiteAscensoes: 5, dadoProspeccao: null, dadoAscensao: null };
 
 describe('fraseDaEtapa', () => {
   it('quem nunca renasceu não tem frase', () => {

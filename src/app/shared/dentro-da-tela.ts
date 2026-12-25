@@ -19,6 +19,22 @@ function puxar(caixa: HTMLElement | null | undefined): number {
   return sobra;
 }
 
+/**
+ * Ao abrir, a caixa do menu ainda tem altura 0 (cresce com a animação): o PrimeNG mede isso e nunca
+ * vira. Aqui vale a altura da lista; sem lugar embaixo e com lugar em cima, abre para cima.
+ */
+function virar(menu: Menu): void {
+  const caixa = menu.container as HTMLElement | undefined;
+  const alvo = menu.target as HTMLElement | undefined;
+  const altura = (caixa?.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
+  if (!caixa || !alvo || !altura) return;
+  const { top, bottom } = alvo.getBoundingClientRect();
+  if (bottom + altura <= document.documentElement.clientHeight || altura > top) return;
+  caixa.style.top = `${top + window.scrollY - altura}px`;
+  caixa.style.transformOrigin = 'bottom';
+  caixa.style.marginTop = 'calc(var(--p-anchor-gutter, 2px) * -1)';
+}
+
 /** Roda `depois` logo após o método do PrimeNG que posiciona a caixa */
 function depoisDe<T>(prototipo: T, metodo: keyof T, depois: (quem: T) => void): void {
   const original = prototipo[metodo] as (...args: unknown[]) => void;
@@ -47,7 +63,10 @@ export function manterDentroDaTela(): void {
     focarSemRolar(this);
     abrir.apply(this, args);
   };
-  depoisDe(Menu.prototype, 'onOverlayBeforeEnter', (menu) => puxar(menu.container as HTMLElement));
+  depoisDe(Menu.prototype, 'onOverlayBeforeEnter', (menu) => {
+    puxar(menu.container as HTMLElement);
+    virar(menu);
+  });
   depoisDe(Overlay.prototype, 'alignOverlay', (lista) => puxar(lista.overlayEl as HTMLElement));
   depoisDe(DatePicker.prototype, 'alignOverlay', (data) => puxar(data.overlay as HTMLElement));
   depoisDe(Popover.prototype, 'align', (balao) => {

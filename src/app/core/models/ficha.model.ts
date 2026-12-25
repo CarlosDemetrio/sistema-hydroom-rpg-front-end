@@ -84,6 +84,8 @@ export interface Ficha {
    * Presente apenas em fichas com isNpc=true.
    */
   visivelGlobalmente?: boolean;
+  /** Tags do NPC. Só o Mestre recebe: nula para o Jogador */
+  tags?: string[] | null;
   /**
    * Para o Jogador autenticado: indica se ele tem acesso granular aos stats do NPC.
    * Presente apenas quando o Jogador lista fichas e o NPC não é visível globalmente.
@@ -93,6 +95,21 @@ export interface Ficha {
   avatarImagemId?: number | null;
   /** Título que aparece junto do nome; vem também no NPC travado */
   titulo?: string | null;
+}
+
+export interface DadoDeRenascimento {
+  id: number;
+  nome: string;
+  faces: number;
+}
+
+export interface Renascimento {
+  renascimentos: number;
+  ascensoes: number;
+  limiteRenascimentos: number;
+  limiteAscensoes: number;
+  dadoProspeccao: DadoDeRenascimento | null;
+  dadoAscensao: DadoDeRenascimento | null;
 }
 
 /**
@@ -129,7 +146,7 @@ export interface FichaResumo {
   pontosAptidaoDisponiveis: number;
   titulo?: string | null;
   /** Nulos com a parte do renascimento desligada e no NPC visto por jogador; servidor antigo não manda */
-  renascimento?: EtapaDaFicha | null;
+  renascimento?: Renascimento | null;
   gloria?: GloriaDaFicha | null;
   /** De onde vem cada número; só o GET do resumo manda */
   origens?: {
@@ -138,16 +155,6 @@ export interface FichaResumo {
     bonus?: OrigensDeUmNumero[];
     vida?: OrigensDeUmNumero;
   } | null;
-}
-
-export interface EtapaDaFicha {
-  renascimentos: number;
-  ascensoes: number;
-  limiteRenascimentos: number;
-  limiteAscensoes: number;
-  /** O das prospecções da etapa atual; nulo sem renascimento ou em etapa sem dado */
-  dadoProspeccao?: { id: number; nome: string; faces: number } | null;
-  dadoAscensao?: { id: number; nome: string; faces: number } | null;
 }
 
 /** `total` é tudo que já soma; `paraAscender` é 0 quando a ascensão não exige */

@@ -26,7 +26,7 @@ import { CONTATO } from './contato';
         <h2 class="text-xl font-semibold mt-4 mb-2">O que você cria no app</h2>
         <p>
           Os jogos e a sua participação neles, as fichas, as anotações, os avisos e as imagens que você
-          envia.
+          envia, inclusive a foto de perfil, se você trocar a do Google por outra.
         </p>
 
         <h2 class="text-xl font-semibold mt-4 mb-2">Cookies e o que fica no seu aparelho</h2>
@@ -50,7 +50,7 @@ import { CONTATO } from './contato';
 
         <h2 class="text-xl font-semibold mt-4 mb-2">Quem vê</h2>
         <ul class="pl-3 m-0">
-          <li>Quem participa do mesmo jogo que você vê o seu nome.</li>
+          <li>Quem participa do mesmo jogo que você vê o seu nome e a sua foto.</li>
           <li>
             Se você é Mestre, qualquer conta liberada vê o seu nome na lista de jogos para pedir
             entrada. Se você pede para entrar em um jogo, o Mestre vê o seu nome.

@@ -13,6 +13,8 @@ import { ToastService } from '@services/toast.service';
 import { RegrasJogoService } from './regras-jogo.service';
 
 const URL = '/api/v1/jogos/7/pacote-regras';
+const selo = (s: string) => ({ headers: { 'X-Selo': s } });
+const igual = (s: string) => ({ status: 204, statusText: 'No Content', headers: { 'X-Selo': s } });
 
 function pacote(versao: number, extra: object = {}) {
   const listas = Object.fromEntries(
@@ -59,7 +61,7 @@ describe('RegrasJogoService', () => {
 
   function primeiraCarga() {
     regras.carregar(7).subscribe();
-    chamada().flush(pacote(1));
+    chamada().flush(pacote(1), selo('s1'));
   }
 
   it('sem guardado, espera a resposta, alimenta o store e guarda por pessoa e jogo', () => {
@@ -67,22 +69,23 @@ describe('RegrasJogoService', () => {
     regras.carregar(7).subscribe(() => (terminou = true));
     expect(store.loading()).toBe(true);
     const req = chamada();
-    expect(req.request.params.has('conhecida')).toBe(false);
-    req.flush(pacote(1));
+    expect(req.request.params.keys()).toEqual([]);
+    req.flush(pacote(1), selo('s1'));
     expect(terminou).toBe(true);
     expect(store.niveis()).toEqual([{ id: 1 }]);
     expect(store.loading()).toBe(false);
     expect(JSON.parse(localStorage.getItem('regras:3:7')!).versao).toBe(1);
   });
 
-  it('com guardado responde na hora, confere a versão e o 204 mantém', () => {
+  it('com guardado responde na hora, confere o selo e o 204 mantém', () => {
     primeiraCarga();
     let terminou = false;
     regras.carregar(7).subscribe(() => (terminou = true));
     expect(terminou).toBe(true);
     const req = chamada();
-    expect(req.request.params.get('conhecida')).toBe('1');
-    req.flush(null, { status: 204, statusText: 'No Content' });
+    expect(req.request.params.get('selo')).toBe('s1');
+    expect(req.request.params.has('conhecida')).toBe(false);
+    req.flush(null, igual('s1'));
     expect(store.niveis()).toEqual([{ id: 1 }]);
   });
 
@@ -101,7 +104,7 @@ describe('RegrasJogoService', () => {
     auth.currentUser.set({ id: 3, jogos: [{ jogoId: 7, roles: ['MESTRE'] }] });
     regras.conferir(7).subscribe();
     const req = chamada();
-    expect(req.request.params.has('conhecida')).toBe(false);
+    expect(req.request.params.keys()).toEqual([]);
     req.flush(pacote(1, { papel: 'MESTRE' }));
   });
 
@@ -130,8 +133,8 @@ describe('RegrasJogoService', () => {
     expect(store.niveis()).toEqual([{ id: 1 }]);
     regras.conferir(7).subscribe();
     const req = chamada();
-    expect(req.request.params.get('conhecida')).toBe('1');
-    req.flush(null, { status: 204, statusText: 'No Content' });
+    expect(req.request.params.get('selo')).toBe('s1');
+    req.flush(null, igual('s1'));
   });
 
   it('quem pediu pode sair: a resposta vale para quem ainda espera', () => {

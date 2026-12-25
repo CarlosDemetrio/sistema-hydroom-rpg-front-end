@@ -18,7 +18,7 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 
 import {
-  AlvoAjuste, CategoriaAjuste, EtapaDaFicha, FichaAjuste, FichaAjusteDto, FichaResumo, GloriaDaFicha,
+  AlvoAjuste, CategoriaAjuste, Renascimento, FichaAjuste, FichaAjusteDto, FichaResumo, GloriaDaFicha,
   OrigensDeUmNumero,
 } from '@core/models/ficha.model';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
@@ -77,7 +77,7 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
 const RECUSA_DO_CICLO = / de Glória\.$/;
 
 /** Com ascensão, o ciclo é só ela; sem, são os renascimentos. A Glória antiga não é de nenhum. */
-const doCicloAtual = (a: FichaAjuste, etapa: EtapaDaFicha) => etapa.ascensoes > 0
+const doCicloAtual = (a: FichaAjuste, etapa: Renascimento) => etapa.ascensoes > 0
   ? a.cicloAscensoes === etapa.ascensoes
   : a.cicloAscensoes === 0 && a.cicloRenascimentos === etapa.renascimentos;
 

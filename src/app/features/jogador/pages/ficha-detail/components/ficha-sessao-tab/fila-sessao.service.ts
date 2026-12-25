@@ -885,8 +885,18 @@ export class FilaSessaoService {
   }
 
   abrir(fichaId: number): FilaFicha {
-    const usuarioAtual = () => Number(this.auth.currentUser()?.id ?? 0);
-    const usuarioId = usuarioAtual();
+    const usuarioId = Number(this.auth.currentUser()?.id ?? 0);
+    // Outra aba pode ter entrado com outra conta antes de esta saber: aí daqui nada é enviado
+    const usuarioAtual = () => {
+      const id = Number(this.auth.currentUser()?.id ?? 0);
+      let doAparelho: string | null = null;
+      try {
+        doAparelho = localStorage.getItem('usuarioId');
+      } catch {
+        // Armazenamento bloqueado: não há como outra aba ter avisado
+      }
+      return doAparelho !== null && doAparelho !== String(id) ? 0 : id;
+    };
     const chave = `${usuarioId}:${fichaId}`;
     let fila = this.filas.get(chave);
     if (!fila) {

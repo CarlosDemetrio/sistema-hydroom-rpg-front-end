@@ -14,6 +14,7 @@ export interface HabilidadeConfig {
   /** 0 a 999; nulo não gasta. Opcional em respostas guardadas de antes */
   custoEssencia?: number | null;
   ordemExibicao: number;
+  tags?: string[];
   dataCriacao: string;
   dataUltimaAtualizacao: string;
 }
@@ -25,6 +26,8 @@ export interface CreateHabilidadeConfigDto {
   /** Ausente ou nulo APAGA o custo no servidor: mandar sempre */
   custoEssencia?: number | null;
   ordemExibicao: number;
+  /** Ausente mantém; [] limpa */
+  tags?: string[];
 }
 
 export interface UpdateHabilidadeConfigDto {
@@ -34,4 +37,5 @@ export interface UpdateHabilidadeConfigDto {
   /** Ausente ou nulo APAGA o custo no servidor: mandar sempre */
   custoEssencia?: number | null;
   ordemExibicao?: number;
+  tags?: string[];
 }

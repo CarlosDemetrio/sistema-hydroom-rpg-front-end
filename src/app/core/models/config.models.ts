@@ -1,5 +1,6 @@
 import { ClassePontosConfig } from './classe-pontos-config.model';
 import { ClasseVantagemPreDefinida } from './classe-vantagem-predefinida.model';
+import { ImagemCadastro } from './imagem-cadastro.model';
 
 /**
  * Configuração de Pontos de Vantagem por nível.
@@ -115,6 +116,7 @@ export interface Raca {
   coresPele?: string[];
   dataCriacao: string;
   dataUltimaAtualizacao: string;
+  imagem?: ImagemCadastro | null;
 }
 
 /**
