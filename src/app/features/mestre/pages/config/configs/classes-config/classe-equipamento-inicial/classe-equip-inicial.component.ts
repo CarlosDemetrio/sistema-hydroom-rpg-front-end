@@ -114,13 +114,13 @@ interface ItemOption {
           <div class="flex flex-column gap-2">
             @for (equip of obrigatorios(); track equip.id) {
               <div class="flex justify-content-between align-items-center gap-2 p-3 surface-100 border-round">
-                <div class="flex flex-wrap align-items-center gap-2">
+                <div class="flex flex-wrap align-items-center gap-2 min-w-0">
                   <div
                     class="border-round flex-shrink-0"
                     [style.background-color]="equip.itemRaridadeCor"
                     style="width: 0.8rem; height: 0.8rem; border: 1px solid var(--surface-border)"
                   ></div>
-                  <span class="font-semibold">{{ equip.itemConfigNome }}</span>
+                  <span class="font-semibold min-w-0" style="overflow-wrap: anywhere">{{ equip.itemConfigNome }}</span>
                   <span class="text-sm text-color-secondary">× {{ equip.quantidade }}</span>
                   <p-tag [value]="equip.itemRaridade" severity="secondary" />
                 </div>
@@ -202,13 +202,13 @@ interface ItemOption {
             <div class="flex flex-column gap-2">
               @for (equip of grupo.itens; track equip.id) {
                 <div class="flex justify-content-between align-items-center p-2 surface-200 border-round">
-                  <div class="flex align-items-center gap-2">
+                  <div class="flex align-items-center gap-2 min-w-0">
                     <div
                       class="border-round flex-shrink-0"
                       [style.background-color]="equip.itemRaridadeCor"
                       style="width: 0.8rem; height: 0.8rem; border: 1px solid var(--surface-border)"
                     ></div>
-                    <span class="font-semibold text-sm">{{ equip.itemConfigNome }}</span>
+                    <span class="font-semibold text-sm min-w-0" style="overflow-wrap: anywhere">{{ equip.itemConfigNome }}</span>
                     <span class="text-xs text-color-secondary">× {{ equip.quantidade }}</span>
                   </div>
                   <p-button
