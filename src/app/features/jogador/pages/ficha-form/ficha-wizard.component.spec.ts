@@ -8,6 +8,9 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { signal } from '@angular/core';
 import { PartesJogoService, type Parte } from '@core/services/regras/partes-jogo.service';
 
@@ -114,6 +117,8 @@ interface Opcoes {
   conta?: number;
   /** Partes que o Mestre desligou */
   desligadas?: Parte[];
+  /** Partes de verdade, com o canal na mão do teste */
+  canal?: Subject<unknown>;
 }
 
 function montar(o: Opcoes = {}) {
@@ -168,7 +173,13 @@ function montar(o: Opcoes = {}) {
       },
       { provide: ContextService, useValue: { ehMestreAtivo: () => !!o.mestre } },
       { provide: ToastService, useValue: toast },
-      { provide: PartesJogoService, useValue: partes },
+      ...(o.canal
+        ? [
+            provideHttpClient(),
+            provideHttpClientTesting(),
+            { provide: TempoRealService, useValue: { versoesDasRegras: () => o.canal } },
+          ]
+        : [{ provide: PartesJogoService, useValue: partes }]),
       { provide: AuthService, useValue: { currentUser: () => ({ id: o.conta ?? 1 }) } },
       { provide: TelaCelular, useValue: { celular: () => !!o.celular, deitado: () => false } },
     ],
@@ -1421,5 +1432,43 @@ describe('Casca da criação de personagem', () => {
       expect(JSON.parse(sessionStorage.getItem('CRIACAO_RASCUNHO:10:false:7')!).aptidoes).toEqual({ 9: 5 });
       expect(toast.info).toHaveBeenCalledExactlyOnceWith('Recuperamos o que você tinha preenchido');
     });
+  });
+});
+
+describe('FichaWizardComponent: parte mudada com a criação aberta', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('aptidões desligadas no passo delas: avisa, vai adiante e, religadas, voltam com os pontos', () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    const canal = new Subject<unknown>();
+    const t = montar({ id: '7', query: { passo: '3' }, canal });
+    const http = TestBed.inject(HttpTestingController);
+    const responder = (corpo: object) =>
+      http.match('/api/v1/jogos/10/regras').forEach((r) => !r.cancelled && r.flush(corpo));
+    const regras = (corpo: object) => {
+      canal.next({ tipo: 'regras', jogoId: 10 });
+      responder(corpo);
+      TestBed.tick();
+    };
+    responder({ partes: {} });
+    TestBed.tick();
+    expect(t.c.passo()).toBe(3);
+    t.c.aptidoes.itens.update((itens) => itens.map((i) => ({ ...i, base: 4 })));
+
+    regras({ partes: { APTIDOES: false } });
+    expect(t.c.passo()).toBe(4);
+    expect(t.c.passos().map((p) => p.id)).not.toContain(3);
+    expect(t.toast.warning).toHaveBeenCalledWith('As aptidões estão desligadas neste jogo.');
+    expect(t.toast.error).not.toHaveBeenCalled();
+
+    responder({ partes: { APTIDOES: false } });
+    regras({ partes: {} });
+    expect(t.c.passos().map((p) => p.id)).toContain(3);
+    expect(t.c.aptidoes.itens().map((i) => i.base)).toEqual([4]);
   });
 });
