@@ -525,7 +525,7 @@ export const AJUDA = {
   },
   'ficha.gloria': {
     titulo: 'Glória',
-    texto: 'Bônus por feitos do personagem, anotado pelo Mestre.',
+    texto: 'Bônus por feitos do personagem. O Mestre anota o valor e o motivo.',
     exemplo: '+2 por um feito marcante.',
   },
   'ficha.aptidoes': {
