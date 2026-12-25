@@ -1743,3 +1743,57 @@ describe('título no cadastro', () => {
     );
   });
 });
+
+describe('o tipo nunca muda sozinho', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const registro = (id: number, tipoVantagem: VantagemConfig['tipoVantagem']): VantagemConfig => ({
+    ...vantagemTCOMock,
+    id,
+    nome: `Registro ${id}`,
+    sigla: null,
+    tipoVantagem,
+    nivelMaximo: 1,
+    formulaCusto: tipoVantagem === 'VANTAGEM' ? 'nivel * 2' : '0',
+  });
+  const titulo = registro(21, 'TITULO');
+  const insolitus = registro(22, 'INSOLITUS');
+  const desvantagem = registro(23, 'DESVANTAGEM');
+  const vantagem = registro(24, 'VANTAGEM');
+
+  it.each([
+    ['Insólitus e depois título', [insolitus, titulo]],
+    ['desvantagem, título e vantagem', [desvantagem, titulo, vantagem, titulo]],
+    ['título depois de título', [titulo, insolitus, titulo]],
+  ])('abrir e trocar entre registros: %s', async (_caso, ordem) => {
+    const { fixture } = await renderVantagens();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = fixture.componentInstance as any;
+    const salvar = vi.spyOn(comp.service, 'updateItem').mockReturnValue(of(titulo));
+
+    for (const item of ordem as VantagemConfig[]) {
+      comp.openDrawer(item);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(comp.tipo()).toBe(item.tipoVantagem);
+      expect(comp.form.get('tipoVantagem').value).toBe(item.tipoVantagem);
+      comp.save();
+      expect(salvar).toHaveBeenLastCalledWith(item.id, expect.objectContaining({ tipoVantagem: item.tipoVantagem }));
+      comp.closeDrawer();
+      fixture.detectChanges();
+    }
+  });
+
+  it('salvar no mesmo instante em que abre, sem esperar os efeitos, mantém Título', async () => {
+    const { fixture } = await renderVantagens();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = fixture.componentInstance as any;
+    const salvar = vi.spyOn(comp.service, 'updateItem').mockReturnValue(of(titulo));
+    comp.openDrawer(insolitus);
+    TestBed.tick();
+    comp.closeDrawer();
+    comp.openDrawer(titulo);
+    comp.save();
+    expect(salvar).toHaveBeenLastCalledWith(21, expect.objectContaining({ tipoVantagem: 'TITULO', formulaCusto: '0' }));
+  });
+});

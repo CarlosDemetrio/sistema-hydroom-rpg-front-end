@@ -1,3 +1,5 @@
+import { Subject, filter, map } from 'rxjs';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 /** FichasListComponent: renderiza o template de verdade. */
 import { Component, Input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -52,18 +54,26 @@ const base: Ficha = {
   dataUltimaAtualizacao: '2026-01-01T00:00:00',
 };
 
+/** O canal de eventos, com a mesma separação por tipo do serviço de verdade */
+function canal() {
+  const eventos = new Subject<string>();
+  const de = (...tipos: string[]) => eventos.pipe(filter((t) => tipos.includes(t)), map(() => undefined));
+  return { eventos, doJogo: (tipo: string) => de(tipo), fichasDoJogo: () => de('ficha', 'fichas') };
+}
+
 interface Opcoes {
   fichas?: Ficha[];
   temJogo?: boolean;
   falhaInicial?: boolean;
   celular?: boolean;
+  tempo?: unknown;
 }
 
 async function montar(opcoes: Opcoes = {}) {
   const { fichas = [base], temJogo = true } = opcoes;
   const lista = signal<Ficha[]>([]);
   const carregar = () => {
-    lista.set(fichas);
+    lista.set([...fichas]);
     return of(fichas);
   };
   const fichaService = { fichas: lista, loadFichas: vi.fn(carregar) };
@@ -81,6 +91,7 @@ async function montar(opcoes: Opcoes = {}) {
         add: { imports: [BarraStub] },
       }),
     providers: [
+      ...(opcoes.tempo ? [{ provide: TempoRealService, useValue: opcoes.tempo }] : []),
       { provide: TelaCelular, useValue: { celular: signal(!!opcoes.celular), deitado: signal(false) } },
       { provide: FichaBusinessService, useValue: fichaService },
       {
@@ -367,5 +378,27 @@ describe('FichasListComponent', () => {
     expect(cartao.querySelector('image')).toBeTruthy();
     expect(cartao.querySelector('.pi-lock')).toBeTruthy();
     expect(cartao.textContent!.replace(/\s+/g, '')).toBe('VilãoNPCOMestreaindanãoliberouestaficha');
+  });
+});
+
+describe('título de NPC ao vivo', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+  });
+
+  it('o evento da ficha (título dado ao NPC) traz o nome novo sem recarregar a página', async () => {
+    const npc: Ficha = { ...base, id: 9, nome: 'Vilão', isNpc: true, jogadorId: null };
+    const fichas = [npc];
+    const tempo = canal();
+    const tela = await montar({ fichas, tempo });
+    expect(tela.container.textContent).not.toContain('o Cruel');
+
+    fichas[0] = { ...npc, titulo: 'o Cruel' };
+    tempo.eventos.next('ficha');
+    await new Promise((r) => setTimeout(r, 200));
+    tela.atualizar();
+
+    expect(tela.container.textContent).toContain('o Cruel');
   });
 });

@@ -256,7 +256,8 @@ export class FichasListComponent {
     const tempo = inject(TempoRealService);
     toObservable(this.currentGameService.currentGameId)
       .pipe(
-        switchMap((id) => (id ? merge(tempo.doJogo('fichas', id), tempo.doJogo('participantes', id)) : EMPTY)),
+        // fichasDoJogo: o título de um NPC chega como mudança na ficha
+        switchMap((id) => (id ? merge(tempo.fichasDoJogo(id), tempo.doJogo('participantes', id)) : EMPTY)),
         debounceTime(100),
         takeUntilDestroyed(),
       )
