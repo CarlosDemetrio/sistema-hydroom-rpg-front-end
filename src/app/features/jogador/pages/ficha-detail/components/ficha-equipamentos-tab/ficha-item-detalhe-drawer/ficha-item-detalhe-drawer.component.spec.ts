@@ -64,3 +64,34 @@ describe('FichaItemDetalheDrawerComponent: imagem e descrição', () => {
     expect(detalhe.style.display).toBe('none');
   });
 });
+
+describe('FichaItemDetalheDrawerComponent: o nome do botão de gastar', () => {
+  beforeEach(() => {
+    window.matchMedia ??= (() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })) as any;
+  });
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+  });
+
+  it.each([
+    ['escudo', { consumivel: false, isCustomizado: false }, 'Gastar 1'],
+    ['poção do catálogo', { consumivel: true, isCustomizado: false }, 'Usar'],
+    ['item customizado', { consumivel: true, isCustomizado: true }, 'Gastar 1'],
+  ])('%s', async (_, extra, rotulo) => {
+    const fixture = TestBed.createComponent(FichaItemDetalheDrawerComponent);
+    definir(fixture.componentInstance, 'item', {
+      id: 1, nome: 'Item', quantidade: 2, peso: 1, pesoEfetivo: 1, duracaoPadrao: null, ...extra,
+    });
+    definir(fixture.componentInstance, 'isMestre', false);
+    definir(fixture.componentInstance, 'podeEditar', true);
+    fixture.componentInstance.visivel.set(true);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const rotulos = [...document.querySelectorAll('[pButtonLabel], .p-button-label')].map((e) => e.textContent!.trim());
+    expect(rotulos).toContain(rotulo);
+    expect(rotulos).not.toContain(rotulo === 'Usar' ? 'Gastar 1' : 'Usar');
+  });
+});
