@@ -216,7 +216,7 @@ describe('RegrasConfigComponent', () => {
       expect(seletor(/Atributo da vida/).textContent).toContain('Vigor');
       expect(seletor(/Atributo da essência/).textContent).toContain('Vigor');
       expect(seletor(/Atributo da carga/).textContent).toContain('Força');
-      expect(texto()).not.toContain('dos personagens fica zero');
+      expect(texto()).not.toContain('dos personagens fica');
     });
 
     it('avisa antes de recalcular e grava só o que foi trocado', async () => {
@@ -256,9 +256,9 @@ describe('RegrasConfigComponent', () => {
 
     it('papel sem atributo avisa o que fica zero', async () => {
       const t = await abrirPapeis({ atributoVidaId: null, atributoEssenciaId: null, atributoCargaId: null });
-      expect(t.texto()).toContain('A vida dos personagens fica zero');
-      expect(t.texto()).toContain('A essência dos personagens fica zero');
-      expect(t.texto()).toContain('A carga dos personagens fica zero');
+      expect(t.texto()).toContain('A vida dos personagens fica sem a parte do atributo.');
+      expect(t.texto()).toContain('A essência dos personagens fica sem a parte do atributo.');
+      expect(t.texto()).toContain('Os personagens ficam sem limite de carga: podem levar qualquer peso sem penalidade.');
     });
   });
 });

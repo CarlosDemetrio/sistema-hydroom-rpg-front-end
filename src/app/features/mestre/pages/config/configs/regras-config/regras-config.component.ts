@@ -29,19 +29,19 @@ const AFETA = 'AFETA';
 const PAPEIS = [
   {
     chave: 'atributoVidaId', nome: 'Atributo da vida', ajuda: 'config.regras.atributoVida', valor: 'atributoVida',
-    zero: 'A vida dos personagens fica zero.',
+    aviso: 'A vida dos personagens fica sem a parte do atributo.',
     pergunta: 'Trocar o atributo da vida?',
     efeito: 'A vida e a essência de todas as fichas deste jogo são recalculadas.',
   },
   {
     chave: 'atributoEssenciaId', nome: 'Atributo da essência', ajuda: 'config.regras.atributoEssencia', valor: 'atributoEssencia',
-    zero: 'A essência dos personagens fica zero.',
+    aviso: 'A essência dos personagens fica sem a parte do atributo.',
     pergunta: 'Trocar o atributo da essência?',
     efeito: 'A essência de todas as fichas deste jogo é recalculada.',
   },
   {
     chave: 'atributoCargaId', nome: 'Atributo da carga', ajuda: 'config.regras.carga', valor: 'atributoCarga',
-    zero: 'A carga dos personagens fica zero.',
+    aviso: 'Os personagens ficam sem limite de carga: podem levar qualquer peso sem penalidade.',
     pergunta: 'Trocar o atributo da carga?',
     efeito: 'O limite de peso de todas as fichas deste jogo é recalculado.',
   },
@@ -143,7 +143,7 @@ const comQuatro = (modo: ModoCusto) =>
                     [ngModel]="escolhidos[papel.chave]" (ngModelChange)="trocarPapel(papel, $event)"
                     [disabled]="gravando().has(papel.chave) || !!perguntando()" />
                   @if (escolhidos[papel.chave] === null) {
-                    <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ papel.zero }}</p-message>
+                    <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ papel.aviso }}</p-message>
                   }
                 </div>
               }

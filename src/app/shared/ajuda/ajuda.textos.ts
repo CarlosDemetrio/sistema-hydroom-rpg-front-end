@@ -127,7 +127,7 @@ export const AJUDA = {
   'config.atributo.unidadeImpeto': {
     titulo: 'Unidade do ímpeto',
     texto: 'Diz o que o número do ímpeto representa. Aparece ao lado do valor na ficha.',
-    exemplo: '45 com a unidade "kg" vira "45 kg".',
+    exemplo: '120 com a unidade "kg" vira "120 kg".',
   },
   'config.atributo.faixa': {
     titulo: 'Mínimo e máximo',
@@ -372,7 +372,7 @@ export const AJUDA = {
   'config.regras.carga': {
     titulo: 'Carga',
     texto: 'O limite de peso sai do total do atributo, pela fórmula de ímpeto dele. Sem fórmula, não há limite.',
-    exemplo: 'com a fórmula "total * 3", 15 dá 45 kg.',
+    exemplo: 'com a fórmula "total * 8", 15 dá 120 kg.',
   },
   'config.regras.carga.penalidade': {
     titulo: 'Excesso de peso',
@@ -626,7 +626,7 @@ export const AJUDA = {
   'mochila.carga': {
     titulo: 'Carga',
     texto: 'É o peso que você leva contra o seu limite. O limite sai de {atributoCarga|o atributo de carga}, pela fórmula que o Mestre deu a ele.',
-    exemplo: 'com a fórmula "total * 3", 15 dá 45 kg.',
+    exemplo: 'com a fórmula "total * 8", 15 dá 120 kg.',
   },
   'mochila.equipado': {
     titulo: 'Equipados',
