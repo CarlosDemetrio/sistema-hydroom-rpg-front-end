@@ -645,6 +645,6 @@ export class BaseConfigTableComponent {
 
   /** Na linha do celular não há cabeçalho: todo dado diz o nome, menos o que se explica sozinho */
   protected levaRotulo(field: string): boolean {
-    return !['sigla', 'abreviacao', 'codigo', 'resumo'].includes(field);
+    return !['sigla', 'abreviacao', 'codigo', 'resumo', 'quantidade'].includes(field);
   }
 }

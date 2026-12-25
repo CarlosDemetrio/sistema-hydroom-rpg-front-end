@@ -483,3 +483,10 @@ describe('CategoriaVantagemConfigComponent', () => {
     });
   });
 });
+
+describe('Categorias de vantagem — celular', () => {
+  it('a contagem não repete o rótulo ("Vantagens 3 vantagens")', () => {
+    const tabela = Object.create(BaseConfigTableComponent.prototype) as { levaRotulo(campo: string): boolean };
+    expect(tabela.levaRotulo('quantidade')).toBe(false);
+  });
+});
