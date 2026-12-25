@@ -428,6 +428,16 @@ describe('NpcsComponent', () => {
       expect(screen.getByLabelText('Nome do NPC')).toBeTruthy();
     });
 
+    it('o título ocupa a sobra do cabeçalho e o X fica na ponta', async () => {
+      await renderNpcsComponent({ npcs: [] });
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+
+      // Com closable=false o p-dialog deixa uma área de ações vazia como terceiro filho
+      const titulo = document.querySelector('.p-dialog-header > span');
+      expect(titulo?.textContent).toBe('Novo NPC');
+      expect(titulo?.classList).toContain('flex-1');
+    });
+
     it('exibe todos os campos do formulário', async () => {
       await renderNpcsComponent({ npcs: [] });
       fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
