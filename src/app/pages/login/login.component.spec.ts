@@ -108,6 +108,30 @@ describe('LoginComponent com o servidor dormindo', () => {
       expect(tela()).not.toContain('Pista no poço');
     });
 
+  it.each([
+    ['0CA61796', true], ['abc1', true], ['A1B2C3D4E5F6G7H8', true],
+    ['abc', false], ['A1B2C3D4E5F6G7H8I', false], ['0CA6 1796', false], ['<b>oi</b>', false],
+    ['ligue-0800', false], ['çãõé', false], ['', false],
+  ])('(FE-69) codigo=%s no endereço: mostra %s', (codigo, mostra) => {
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: { snapshot: { queryParamMap: convertToParamMap({ error: 'true', codigo }) } },
+    });
+    TestBed.overrideProvider(ToastService, { useValue: {} });
+    TestBed.overrideComponent(LoginComponent, {
+      set: { templateUrl: undefined, template: readFileSync(resolve(__dirname, 'login.component.html'), 'utf8') },
+    });
+    TestBed.configureTestingModule({
+      providers: [{ provide: ActivatedRoute, useValue: {} }, { provide: ToastService, useValue: {} }],
+    });
+    const fixture = TestBed.createComponent(LoginComponent);
+    fixture.detectChanges();
+    const tela = (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+
+    expect(tela).toContain('Não foi possível entrar.');
+    if (mostra) expect(tela).toContain(`Se continuar, passe este código ao administrador: ${codigo}`);
+    else expect(tela).not.toContain('passe este código');
+  });
+
   it('lê o servidor ao abrir e só vai ao Google depois da resposta', () => {
     const tela = abrir();
     expect(acordar).toHaveBeenCalledTimes(1);

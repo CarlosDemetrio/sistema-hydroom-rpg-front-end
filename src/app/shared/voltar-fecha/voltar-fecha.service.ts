@@ -86,8 +86,9 @@ export class VoltarFechaService {
    * menu ainda ali escreve por cima dela, e o que vem depois se perde.
    */
   depois(fazer: () => void): void {
-    // Sem entrada no histórico não há o que esperar
-    if (!(this.criou && profundidade()) && !this.devolvendo) {
+    // Sem entrada no histórico nem comando na fila não há o que esperar. Com fila, o "voltar" já
+    // chegou mas o roteador ainda não andou: rodar agora passaria na frente, e ele escreveria por cima
+    if (!(this.criou && profundidade()) && !this.devolvendo && !this.aFazer.length) {
       fazer();
       return;
     }

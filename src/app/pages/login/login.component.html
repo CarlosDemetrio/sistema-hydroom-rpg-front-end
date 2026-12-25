@@ -25,6 +25,9 @@
           @if (naoEntrou || bloqueada()) {
             <p-message severity="error" icon="pi pi-exclamation-circle" role="alert">
               {{ bloqueada() ? 'Sua conta foi bloqueada pelo administrador.' : 'Não foi possível entrar.' }}
+              @if (naoEntrou && codigo) {
+                <span class="block">Se continuar, passe este código ao administrador: <strong>{{ codigo }}</strong></span>
+              }
             </p-message>
           }
 

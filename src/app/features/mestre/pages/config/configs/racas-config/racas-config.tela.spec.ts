@@ -12,6 +12,7 @@ import { By } from '@angular/platform-browser';
 import { ConfirmationService } from 'primeng/api';
 
 import { RacasConfigComponent } from './racas-config.component';
+import { digitar } from '@shared/altura/digitar.testing';
 import { PontosNivelComponent } from '../classes-config/pontos-nivel/pontos-nivel.component';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
 import { ClasseEquipInicialComponent } from '../classes-config/classe-equipamento-inicial/classe-equip-inicial.component';
@@ -110,6 +111,19 @@ describe('Tela de Raças', () => {
 
     const opcoes = [...document.querySelectorAll('.p-select-overlay li')].map((o) => o.textContent!.replace(/\s+/g, ' ').trim());
     expect(opcoes).toEqual(['o TeimosoTítulo', 'Ataque']);
+  });
+
+  it('(FE-70) faixa de altura em centímetros vira metros; o peso não muda', async () => {
+    const { comp, abrir, atualizar } = await montar();
+    await abrir('aparencia');
+    const campo = (id: string) => document.querySelector<HTMLInputElement>(`#raca-${id}`)!;
+
+    digitar(campo('alturaMin'), '172');
+    digitar(campo('pesoMin'), '172');
+    await atualizar();
+
+    expect(comp.aparencia()).toMatchObject({ alturaMin: 172, pesoMin: 172 });
+    expect(campo('alturaMin').value).toBe('1,72 m');
   });
 
   it('o "?" da tela vai para o título da lista', async () => {

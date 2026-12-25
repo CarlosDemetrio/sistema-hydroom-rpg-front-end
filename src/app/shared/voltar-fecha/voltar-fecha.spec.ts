@@ -20,6 +20,7 @@ import { TableModule } from 'primeng/table';
 import { OPCOES_DO_ROTEADOR } from '../../roteador.config';
 import { VOLTAR_FECHA } from './voltar-fecha';
 import { EstrategiaDeRota } from './estrategia-de-rota';
+import { VoltarFechaService } from './voltar-fecha.service';
 
 @Component({ template: 'inicio' })
 class Inicio {}
@@ -338,6 +339,29 @@ describe('Voltar do celular', () => {
     expect(tela.comandos).toEqual([0]);
     await voltar();
     expect(router.url).toBe('/inicio');
+  });
+
+  it('(FE-69) toque duplo: o segundo comando, pedido antes de o roteador andar, espera o primeiro', async () => {
+    const { tela, router, assentar, tocar } = await montar();
+    const servico = TestBed.inject(VoltarFechaService);
+    const passo = () => router.navigate(['/tela'], { queryParams: { passo: 3 }, replaceUrl: true });
+    const ordem: string[] = [];
+    tela.itens[0].command = () => {
+      ordem.push('primeiro');
+      return void passo();
+    };
+    await tocar('#abre-menu');
+    // O segundo toque cai entre a chegada do popstate e a navegação que o roteador agenda
+    window.addEventListener('popstate', () => servico.depois(() => {
+      ordem.push('segundo');
+      void passo();
+    }), { once: true });
+
+    document.querySelector<HTMLElement>('.p-menu-item-link')!.click();
+    await assentar();
+
+    expect(ordem).toEqual(['primeiro', 'segundo']);
+    expect(window.location.search).toBe('?passo=3');
   });
 
   it('depois de trocar de tela, o voltar antigo não pede para avançar', async () => {

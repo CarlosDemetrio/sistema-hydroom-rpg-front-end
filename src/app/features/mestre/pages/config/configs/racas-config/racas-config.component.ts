@@ -40,6 +40,7 @@ import { ClasseEquipInicialComponent } from '../classes-config/classe-equipament
 import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pontos-nivel/pontos-nivel.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { AlturaEmCmDirective } from '@shared/altura/altura-em-cm.directive';
 
 const SEM_APARENCIA: RacaAparencia = {
   alturaMin: null,
@@ -83,6 +84,7 @@ const CORES_DA_RACA = [
   selector: 'app-racas-config',
   standalone: true,
   imports: [
+    AlturaEmCmDirective,
     VOLTAR_FECHA,
     ClasseEquipInicialComponent,
     FormsModule,
@@ -418,7 +420,7 @@ const CORES_DA_RACA = [
                           {{ faixa.rotulo }} {{ faixa.limites[i] }}
                         </label>
                         <p-inputnumber [inputId]="'raca-' + campo" locale="pt-BR" [suffix]="faixa.sufixo"
-                          [useGrouping]="false"
+                          [useGrouping]="false" [appAlturaEmCm]="campo.startsWith('altura')"
                           [minFractionDigits]="faixa.fixas" [maxFractionDigits]="faixa.casas"
                           [min]="0" [max]="faixa.max" [fluid]="true"
                           [ngModel]="limite(campo)" (ngModelChange)="mudarLimite(campo, $event)" />
