@@ -36,6 +36,7 @@ function montar() {
           getAptidoes: vazio,
           listVantagens: vazio,
           previewFicha: () => of(null),
+          getKitInicial: () => of({ temKit: false }),
         },
       },
       { provide: ConfigLoaderService, useValue: { carregar: () => of(undefined) } },

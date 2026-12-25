@@ -433,6 +433,11 @@ export const AJUDA = {
     texto: 'Compre poderes com os pontos de vantagem. O que sobrar fica guardado, e só o Mestre desfaz uma compra.',
     exemplo: 'com 6 pontos, uma de 4 deixa 2.',
   },
+  'criacao.equipamentos': {
+    titulo: 'Equipamentos',
+    texto: 'O que a classe e a raça dão para começar. Escolha um item de cada grupo e marque o que começa equipado.',
+    exemplo: 'Uma espada equipada já conta nos seus números; na mochila, só pesa.',
+  },
   'criacao.revisao': {
     titulo: 'Revisão',
     texto: 'Confira tudo antes de concluir. O personagem sai do rascunho e fica pronto para jogar.',

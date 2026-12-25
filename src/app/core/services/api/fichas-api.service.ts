@@ -1,3 +1,4 @@
+import { KitInicial, SalvarKitDto } from '@core/models/kit-inicial.model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -513,5 +514,15 @@ export class FichasApiService {
   /** PUT /api/v1/fichas/{id}/aparencia: o estado inteiro (nulo limpa) */
   salvarAparencia(fichaId: number, dto: Aparencia): Observable<AparenciaResposta> {
     return this.http.put<AparenciaResposta>(`${this.baseUrl}/fichas/${fichaId}/aparencia`, dto);
+  }
+
+  /** GET /api/v1/fichas/{id}/kit-inicial */
+  getKitInicial(fichaId: number): Observable<KitInicial> {
+    return this.http.get<KitInicial>(`${this.baseUrl}/fichas/${fichaId}/kit-inicial`);
+  }
+
+  /** PUT /api/v1/fichas/{id}/kit-inicial: o estado inteiro (ausente mantém) */
+  salvarKitInicial(fichaId: number, dto: SalvarKitDto): Observable<KitInicial> {
+    return this.http.put<KitInicial>(`${this.baseUrl}/fichas/${fichaId}/kit-inicial`, dto);
   }
 }

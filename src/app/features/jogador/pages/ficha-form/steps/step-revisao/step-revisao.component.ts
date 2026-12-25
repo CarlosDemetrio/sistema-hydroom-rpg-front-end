@@ -13,6 +13,8 @@ import { TagModule } from 'primeng/tag';
 import { resumoDaAparencia } from '@core/calculo/aparencia';
 import { Aparencia } from '@core/models/aparencia.model';
 import { FichaVantagemResponse } from '@core/models/ficha.model';
+import { KitInicial } from '@core/models/kit-inicial.model';
+import { itensDoPersonagem, textoDoQueFalta } from '../../kit-inicial';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
 import {
@@ -34,7 +36,10 @@ export interface FormPasso1Revisao {
   isNpc: boolean;
 }
 
-export type NumeracaoPassos = Record<'identificacao' | 'atributos' | 'aptidoes' | 'vantagens', number>;
+export type NumeracaoPassos = Record<'identificacao' | 'atributos' | 'aptidoes' | 'vantagens', number> & {
+  /** Só com kit inicial */
+  equipamentos?: number;
+};
 
 const sobra = (n: number, tipo: string) =>
   n === 1
@@ -77,6 +82,20 @@ const sobra = (n: number, tipo: string) =>
             severity="secondary"
             [outlined]="true"
             (onClick)="preencher.emit()"
+          />
+        </div>
+      </p-message>
+    }
+
+    @if (faltaNoKit()) {
+      <p-message severity="warn" styleClass="w-full mt-2">
+        <div class="flex flex-wrap align-items-center gap-2">
+          <span>{{ faltaNoKit() }}</span>
+          <p-button
+            label="Voltar e escolher"
+            severity="secondary"
+            [outlined]="true"
+            (onClick)="editarPasso.emit(numeracao().equipamentos!)"
           />
         </div>
       </p-message>
@@ -199,6 +218,41 @@ const sobra = (n: number, tipo: string) =>
           }
         </p-panel>
       </div>
+
+      @if (mostraKit()) {
+        <div class="col-12 md:col-6">
+          <p-panel header="Equipamentos">
+            <ng-template #icons>
+              <p-button
+                label="Editar"
+                icon="pi pi-pencil"
+                ariaLabel="Editar equipamentos"
+                [text]="true"
+                (onClick)="editarPasso.emit(numeracao().equipamentos!)"
+              />
+            </ng-template>
+            <ul class="list-none p-0 m-0 flex flex-column gap-2">
+              @for (item of itensEntregues(); track item.origem + item.equipamentoId) {
+                <li class="flex flex-wrap align-items-center gap-2">
+                  <span style="overflow-wrap: anywhere">
+                    {{ item.quantidade > 1 ? item.nome + ' ×' + item.quantidade : item.nome }}
+                  </span>
+                  @if (item.equipado && item.podeEquipar) {
+                    <p-tag severity="secondary" value="equipado" />
+                  }
+                  @if (item.equipado && !item.podeEquipar) {
+                    <span class="w-full text-sm" style="color: var(--app-perda)">
+                      vai para a mochila: {{ item.motivos.join(', ') }}
+                    </span>
+                  }
+                </li>
+              } @empty {
+                <li class="text-color-secondary">Nenhum item.</li>
+              }
+            </ul>
+          </p-panel>
+        </div>
+      }
     </div>
   `,
 })
@@ -223,6 +277,7 @@ export class StepRevisaoComponent {
     vantagens: 5,
   });
 
+  readonly kit = input<KitInicial | null>(null);
   readonly aparencia = input<Aparencia | null>(null);
   /** "Falta em Quem é: …", vazio quando nada impede concluir */
   readonly pendencias = input('');
@@ -232,6 +287,13 @@ export class StepRevisaoComponent {
   readonly confirmar = output<void>();
 
   protected readonly verTodos = signal(false);
+
+  protected readonly mostraKit = computed(() => !!this.kit()?.temKit && !this.kit()!.pulado);
+  protected readonly faltaNoKit = computed(() => textoDoQueFalta(this.kit()));
+  protected readonly itensEntregues = computed(() => {
+    const kit = this.kit();
+    return kit ? itensDoPersonagem(kit).filter((i) => i.fichaItemId !== null) : [];
+  });
 
   protected readonly cabecalho = computed(() => {
     const f = this.formPasso1();

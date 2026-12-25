@@ -13,6 +13,7 @@ import {
 import { StepRevisaoComponent, FormPasso1Revisao } from './step-revisao.component';
 import { FichaAtributoEditavel, TipoAptidaoComAptidoes } from '../../ficha-wizard.types';
 import { FichaVantagemResponse } from '@core/models/ficha.model';
+import { itemDoKit, kitDeGuerreiro } from '../../kit-inicial.testing';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 
@@ -198,5 +199,45 @@ describe('StepRevisaoComponent', () => {
     expect(t.texto()).not.toMatch(/[Aa]ptid/);
     expect(screen.queryByRole('button', { name: 'Editar aptidões' })).toBeNull();
     expect(t.texto()).toContain('Atributos (14)');
+  });
+});
+
+describe('StepRevisaoComponent: equipamentos', () => {
+  const comEscolha = () => {
+    const kit = kitDeGuerreiro();
+    kit.grupos[0].escolhidoId = 2;
+    kit.grupos[0].opcoes[0] = itemDoKit(2, 'Espada Longa', {
+      quantidade: 2,
+      equipado: true,
+      podeEquipar: false,
+      motivos: ['Força 3'],
+    });
+    return kit;
+  };
+
+  it('lista o entregue, quantos, o que está equipado e o que vai para a mochila', async () => {
+    await criarFixture({ kit: comEscolha() });
+
+    expect(screen.getByText('Couro Batido')).toBeTruthy();
+    expect(screen.getByText('Espada Longa ×2')).toBeTruthy();
+    expect(screen.getByText('equipado')).toBeTruthy();
+    expect(screen.getByText('vai para a mochila: Força 3')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Editar equipamentos' })).toBeTruthy();
+  });
+
+  it('com grupo sem escolha avisa e leva de volta', async () => {
+    const r = await criarFixture({ kit: kitDeGuerreiro(), numeracao: { identificacao: 1, atributos: 2, aptidoes: 3, vantagens: 4, equipamentos: 5 } });
+    const emitido = vi.fn();
+    r.fixture.componentInstance.editarPasso.subscribe(emitido);
+
+    expect(screen.getByText('Falta escolher: grupo 1 de Guerreiro.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar e escolher' }));
+    expect(emitido).toHaveBeenCalledWith(5);
+  });
+
+  it('pulado ou sem kit não mostra o bloco', async () => {
+    await criarFixture({ kit: kitDeGuerreiro({ pulado: true }) });
+
+    expect(screen.queryByText('Couro Batido')).toBeNull();
   });
 });

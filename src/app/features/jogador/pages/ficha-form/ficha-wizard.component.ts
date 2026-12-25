@@ -22,8 +22,8 @@ import {
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { forkJoin, Observable, of, Subject, throwError } from 'rxjs';
-import { catchError, debounceTime, map, switchMap } from 'rxjs/operators';
+import { EMPTY, forkJoin, Observable, of, Subject, throwError } from 'rxjs';
+import { catchError, concatMap, debounceTime, map, switchMap, tap } from 'rxjs/operators';
 import { ButtonDirective, ButtonIcon, ButtonLabel, ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { MenuItem } from 'primeng/api';
@@ -50,6 +50,12 @@ import {
 } from '@core/calculo/aparencia';
 import { Aparencia, CampoAparencia } from '@core/models/aparencia.model';
 import { CreateFichaDto, UpdateFichaDto } from '@core/models/dtos/ficha.dto';
+import { ItemDoKit, KitInicial, SalvarKitDto } from '@core/models/kit-inicial.model';
+import { dtoDoKit, kitComMudanca, textoDoQueFalta, textoDoQueSaiu } from './kit-inicial';
+import {
+  EscolhaNoKit,
+  StepEquipamentosComponent,
+} from './steps/step-equipamentos/step-equipamentos.component';
 import {
   FichaAptidaoResponse,
   FichaAtributoResponse,
@@ -92,9 +98,20 @@ import {
 import { StepVantagensComponent } from './steps/step-vantagens/step-vantagens.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
-const NOMES = ['Quem é', 'Atributos', 'Aptidões', 'Vantagens', 'Revisão'];
-/** O número de cada passo é fixo (endereço e rascunho); a posição na tela muda se um some */
-const NUMERACAO: NumeracaoPassos = { identificacao: 1, atributos: 2, aptidoes: 3, vantagens: 4 };
+type ChavePasso = 'quem' | 'atributos' | 'aptidoes' | 'vantagens' | 'equipamentos' | 'revisao';
+const NOMES: Record<ChavePasso, string> = {
+  quem: 'Quem é',
+  atributos: 'Atributos',
+  aptidoes: 'Aptidões',
+  vantagens: 'Vantagens',
+  equipamentos: 'Equipamentos',
+  revisao: 'Revisão',
+};
+/** Equipamentos só existe com kit inicial */
+const SEM_KIT_PASSOS: ChavePasso[] = ['quem', 'atributos', 'aptidoes', 'vantagens', 'revisao'];
+const COM_KIT_PASSOS: ChavePasso[] = [
+  'quem', 'atributos', 'aptidoes', 'vantagens', 'equipamentos', 'revisao',
+];
 const SEM_APTIDOES = PARTES.find((p) => p.chave === 'APTIDOES')!.recusa;
 
 interface Falha {
@@ -103,6 +120,8 @@ interface Falha {
   mensagem: string;
   /** Erros por campo do 400 ao concluir */
   campos: string[];
+  /** Passos onde se resolve o que o concluir recusou */
+  corrigir?: ('quem' | 'equipamentos')[];
   repetir: () => void;
 }
 
@@ -197,7 +216,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
 }
 
 /**
- * Casca da criação de personagem (smart): cinco passos, gravação do rascunho,
+ * Casca da criação de personagem (smart): cinco ou seis passos, gravação do rascunho,
  * retomada, saldo e resumo ao vivo. Cada passo é um componente sem serviço.
  */
 @Component({
@@ -226,6 +245,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
     ResumoAoVivoComponent,
     StepAptidoesComponent,
     StepAtributosComponent,
+    StepEquipamentosComponent,
     StepIdentificacaoComponent,
     StepRevisaoComponent,
     StepVantagensComponent,
@@ -304,7 +324,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
           severity="secondary"
           [text]="true"
           [style]="{ minHeight: '44px' }"
-          [disabled]="ocupado() || comprando()"
+          [disabled]="ocupado() || travado()"
           (onClick)="sair()"
         />
       }
@@ -363,7 +383,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                       type="button"
                       class="passo"
                       [class.ativo]="p.id === passo()"
-                      [disabled]="!p.liberado || ocupado() || comprando()"
+                      [disabled]="!p.liberado || ocupado() || travado()"
                       [attr.aria-current]="p.id === passo() ? 'step' : null"
                       [attr.aria-label]="p.numero + '. ' + p.nome + (p.feito ? ' (feito)' : '')"
                       (click)="activateCallback()"
@@ -386,8 +406,14 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
 
         <div class="grid m-0">
           <div class="col-12 px-0" [class.lg:col-8]="comResumo()" [class.lg:pr-3]="comResumo()">
+            @if (avisoDoKit()) {
+              <p-message severity="info" icon="pi pi-info-circle" styleClass="w-full mb-3" role="status">
+                {{ avisoDoKit() }}
+              </p-message>
+            }
+
             <div data-passo [attr.inert]="ocupado() ? '' : null">
-            @if (passo() === 1) {
+            @if (chave() === 'quem') {
               <app-step-identificacao
                 [jogoId]="jogoId()"
                 [generos]="generos()"
@@ -411,7 +437,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
               />
             }
 
-            @if (passo() === 2) {
+            @if (chave() === 'atributos') {
               @switch (atributos.estado()) {
                 @case ('ok') {
                   <app-step-atributos
@@ -435,7 +461,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                       message="Não foi possível carregar os atributos"
                       description="Confira a conexão e tente de novo."
                       actionLabel="Tentar novamente"
-                      (action)="carregarPasso(2)"
+                      (action)="carregarPasso(passo())"
                     />
                   </div>
                 }
@@ -445,7 +471,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
               }
             }
 
-            @if (passo() === 3) {
+            @if (chave() === 'aptidoes') {
               @switch (aptidoes.estado()) {
                 @case ('ok') {
                   <app-step-aptidoes
@@ -465,7 +491,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                       message="Não foi possível carregar as aptidões"
                       description="Confira a conexão e tente de novo."
                       actionLabel="Tentar novamente"
-                      (action)="carregarPasso(3)"
+                      (action)="carregarPasso(passo())"
                     />
                   </div>
                 }
@@ -475,7 +501,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
               }
             }
 
-            @if (passo() === 4) {
+            @if (chave() === 'vantagens') {
               @if (saldoPronto()) {
                 <app-step-vantagens
                   [fichaId]="fichaId()!"
@@ -492,7 +518,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                     message="Não foi possível carregar o seu saldo"
                     description="Confira a conexão e tente de novo."
                     actionLabel="Tentar novamente"
-                    (action)="carregarPasso(4)"
+                    (action)="carregarPasso(passo())"
                   />
                 </div>
               } @else {
@@ -500,7 +526,19 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
               }
             }
 
-            @if (passo() === 5) {
+            @if (chave() === 'equipamentos') {
+              <app-step-equipamentos
+                [kit]="kitNaTela()!"
+                [vitais]="vitais()"
+                [calculo]="calculo()"
+                [formulas]="formulasBonus()"
+                (escolher)="escolherNoKit($event)"
+                (equipar)="equiparNoKit($event)"
+                (pular)="pularKit($event)"
+              />
+            }
+
+            @if (chave() === 'revisao') {
               @if (revisaoPronta()) {
                 <app-step-revisao
                   [formPasso1]="formRevisao()"
@@ -514,7 +552,8 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                   [pontosVantagemNaoUsados]="semLimite() ? 0 : pontosVantagem()"
                   [criando]="criando()"
                   [vitais]="vitais()"
-                  [numeracao]="numeracao"
+                  [numeracao]="numeracao()"
+                  [kit]="kitNaTela()"
                   [aparencia]="formPasso1().aparencia ?? null"
                   [pendencias]="textoPendencias()"
                   (preencher)="irParaAparencia()"
@@ -528,7 +567,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                     message="Não foi possível montar a revisão"
                     description="Confira a conexão e tente de novo."
                     actionLabel="Tentar novamente"
-                    (action)="carregarPasso(5)"
+                    (action)="carregarPasso(passo())"
                   />
                 </div>
               } @else {
@@ -554,12 +593,14 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                         <li>{{ campo }}</li>
                       }
                     </ul>
+                  }
+                  @for (onde of f.corrigir; track onde) {
                     <p-button
-                      label="Corrigir em Quem é"
+                      [label]="onde === 'quem' ? 'Corrigir em Quem é' : 'Corrigir em Equipamentos'"
                       icon="pi pi-pencil"
                       severity="secondary"
                       [outlined]="true"
-                      (onClick)="irPara(1)"
+                      (onClick)="irParaChave(onde)"
                     />
                   }
                   @if (f.troca) {
@@ -688,7 +729,16 @@ export class FichaWizardComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly partes = inject(PartesJogoService);
 
-  protected readonly numeracao = NUMERACAO;
+  protected readonly numeracao = computed<NumeracaoPassos>(() => {
+    const numero = (chave: ChavePasso) => this.chaves().indexOf(chave) + 1;
+    return {
+      identificacao: numero('quem'),
+      atributos: numero('atributos'),
+      aptidoes: numero('aptidoes'),
+      vantagens: numero('vantagens'),
+      equipamentos: numero('equipamentos') || undefined,
+    };
+  });
 
   readonly currentGame = this.currentGameService.currentGame;
   readonly jogoId = computed(() => this.currentGameService.currentGameId() ?? 0);
@@ -699,6 +749,26 @@ export class FichaWizardComponent implements OnInit {
   readonly comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.jogoId()));
 
   readonly passo = signal(1);
+  private readonly kit = signal<KitInicial | null>(null);
+  /** O que a pessoa marcou e o servidor ainda não confirmou */
+  private readonly desejadoNoKit = signal<SalvarKitDto | null>(null);
+  readonly kitNaTela = computed(() => {
+    const kit = this.kit();
+    return kit && kitComMudanca(kit, this.desejadoNoKit());
+  });
+  private readonly temKit = computed(() => this.status() === 'RASCUNHO' && !!this.kit()?.temKit);
+  private readonly chaves = computed(() => (this.temKit() ? COM_KIT_PASSOS : SEM_KIT_PASSOS));
+  readonly chave = computed<ChavePasso>(() => this.chaves()[this.passo() - 1] ?? 'revisao');
+  private readonly pedidosDoKit = signal(0);
+  /** Gravação em curso: ninguém troca de passo no meio */
+  readonly travado = computed(() => this.comprando() || this.pedidosDoKit() > 0);
+  /** Uma falha descarta o que estava na fila atrás dela */
+  private geracaoDoKit = 0;
+  private readonly filaDoKit$ = new Subject<{ dto?: SalvarKitDto; geracao: number }>();
+  /** A raça ou a classe mudou e o kit na tela ainda é o antigo */
+  private kitVelho = false;
+  readonly avisoDoKit = signal('');
+  private avisoVisto = false;
   readonly fichaId = signal<number | null>(null);
   readonly status = signal<FichaStatus>('RASCUNHO');
   readonly nivelFicha = signal(1);
@@ -898,7 +968,8 @@ export class FichaWizardComponent implements OnInit {
   readonly passos = computed(() => {
     const ficha =
       this.fichaId() !== null && (this.passo1Completo() || this.status() !== 'RASCUNHO');
-    return NOMES.map((nome, i) => ({ id: i + 1, nome }))
+    return this.chaves()
+      .map((chave, i) => ({ id: i + 1, nome: NOMES[chave] }))
       .filter((p) => this.existe(p.id))
       .map((p, i) => {
         const liberado = p.id === 1 || (ficha && p.id <= this.maiorVisto());
@@ -907,7 +978,8 @@ export class FichaWizardComponent implements OnInit {
   });
 
   private existe(passo: number): boolean {
-    return passo !== NUMERACAO.aptidoes || this.comAptidoes();
+    const chave = this.chaves()[passo - 1];
+    return !!chave && (chave !== 'aptidoes' || this.comAptidoes());
   }
 
   /** O passo ao lado, saltando o que a parte desligada tirou */
@@ -918,11 +990,11 @@ export class FichaWizardComponent implements OnInit {
 
   readonly posicao = computed(() => this.passos().findIndex((p) => p.id === this.passo()) + 1);
 
-  protected readonly nomeDoPasso = computed(() => NOMES[this.passo() - 1]);
+  protected readonly nomeDoPasso = computed(() => NOMES[this.chave()]);
 
   /** No celular o menu troca as bolinhas, com as mesmas travas */
   readonly menuDePassos = computed<MenuItem[]>(() => {
-    const travado = this.ocupado() || this.comprando();
+    const travado = this.ocupado() || this.travado();
     return this.passos().map((p) => ({
       label: `${p.numero}. ${p.nome}`,
       icon: p.id === this.passo() ? 'pi pi-map-marker' : p.feito ? 'pi pi-check' : 'pi pi-circle',
@@ -956,7 +1028,12 @@ export class FichaWizardComponent implements OnInit {
     };
   });
 
-  protected readonly comResumo = computed(() => this.passo() === 1 || this.passo() === 3);
+  /** Em Equipamentos o lado é do painel de bônus; sem bônus no jogo, fica o resumo */
+  protected readonly comResumo = computed(() => {
+    const chave = this.chave();
+    if (chave === 'equipamentos') return !this.calculo()?.bonus.length;
+    return chave === 'quem' || chave === 'aptidoes';
+  });
 
   readonly detalheResumo = computed(() => {
     const f = this.formRevisao();
@@ -1029,25 +1106,28 @@ export class FichaWizardComponent implements OnInit {
   /** Só enquanto se espera o botão fica desligado */
   private readonly espera = computed<string | undefined>(() => {
     if (this.comprando()) return 'Aguarde a compra terminar.';
-    const passo = this.passo();
-    if (passo === 1 && this.carregandoRegras()) return 'Carregando as opções do jogo.';
-    if (passo === 2 && this.atributos.estado() === 'carregando') return 'Carregando os atributos.';
-    if (passo === 3 && this.aptidoes.estado() === 'carregando') return 'Carregando as aptidões.';
-    if (passo === 5 && !this.revisaoPronta()) return 'A revisão ainda não carregou.';
+    if (this.pedidosDoKit() > 0) return 'Salvando…';
+    const passo = this.chave();
+    if (passo === 'quem' && this.carregandoRegras()) return 'Carregando as opções do jogo.';
+    if (passo === 'atributos' && this.atributos.estado() === 'carregando') return 'Carregando os atributos.';
+    if (passo === 'aptidoes' && this.aptidoes.estado() === 'carregando') return 'Carregando as aptidões.';
+    if (passo === 'revisao' && !this.revisaoPronta()) return 'A revisão ainda não carregou.';
+    // O NPC conclui mesmo sem escolher
+    if (passo === 'revisao' && !this.ehNpc()) return textoDoQueFalta(this.kitNaTela()) || undefined;
     return undefined;
   });
 
   /** O que falta: o botão segue ligado e o toque mostra */
   private readonly falta = computed<string | undefined>(() => {
-    const passo = this.passo();
-    if (passo === 1) {
+    const passo = this.chave();
+    if (passo === 'quem') {
       if (this.erroRegras()) return 'As opções do jogo não carregaram.';
       const faltam = this.listasDoPasso1()
         .filter((l) => !l.lista.length)
         .map((l) => l.nome);
       return faltam.length ? `Falta cadastrar: ${juntar(faltam)}.` : undefined;
     }
-    if (passo === 5 && !this.semLimite()) return this.pontosAMais();
+    if (passo === 'revisao' && !this.semLimite()) return this.pontosAMais();
     return undefined;
   });
 
@@ -1064,11 +1144,10 @@ export class FichaWizardComponent implements OnInit {
   }
 
   readonly principal = computed<AcaoBarra>(() => {
-    const passo = this.passo();
-    const ultimo = passo === 5;
+    const ultimo = this.chave() === 'revisao';
     const rascunho = this.status() === 'RASCUNHO';
     const concluir = rascunho ? `Concluir ${this.ehNpc() ? 'NPC' : 'personagem'}` : 'Salvar alterações';
-    const proximo = `Próximo: ${NOMES[this.vizinho(1) - 1]}`;
+    const proximo = ultimo ? '' : `Próximo: ${NOMES[this.chaves()[this.vizinho(1) - 1]]}`;
     // No celular o texto longo quebrava a barra: fica só o verbo, e o nome inteiro para o leitor de tela
     const curto = this.tela.celular();
     const completo = ultimo ? concluir : proximo;
@@ -1092,25 +1171,26 @@ export class FichaWizardComponent implements OnInit {
           rotulo: 'Voltar',
           icone: 'pi pi-arrow-left',
           executar: () => this.voltar(),
-          desabilitada: this.comprando()
-            ? 'Aguarde a compra terminar.'
-            : this.ocupado()
-              ? 'Salvando…'
-              : undefined,
+          desabilitada: this.motivoDaTrava(),
         },
   );
 
+  private motivoDaTrava(): string | undefined {
+    if (this.comprando()) return 'Aguarde a compra terminar.';
+    return this.ocupado() || this.travado() ? 'Salvando…' : undefined;
+  }
+
   readonly mais = computed<AcaoBarra[]>(() => {
     const acoes: AcaoBarra[] = [];
-    if (this.passo() === 2 && this.atributos.estado() === 'ok') {
+    if (this.chave() === 'atributos' && this.atributos.estado() === 'ok') {
       acoes.push(...this.atalhos(this.atributos, this.semNiveis() ? null : this.limitadorAtributo()));
     }
-    if (this.passo() === 3 && this.aptidoes.estado() === 'ok') {
+    if (this.chave() === 'aptidoes' && this.aptidoes.estado() === 'ok') {
       acoes.push(...this.atalhos(this.aptidoes, null));
     }
     // Gravando, os pontos não mudam
     if (this.ocupado()) acoes.forEach((a) => (a.desabilitada = 'Salvando…'));
-    if (this.passo() < 5) {
+    if (this.chave() !== 'revisao') {
       acoes.push({
         id: 'resumo',
         rotulo: 'Ver resumo',
@@ -1124,11 +1204,7 @@ export class FichaWizardComponent implements OnInit {
         rotulo: 'Sair e continuar depois',
         icone: 'pi pi-sign-out',
         executar: () => this.sair(),
-        desabilitada: this.comprando()
-          ? 'Aguarde a compra terminar.'
-          : this.ocupado()
-            ? 'Salvando…'
-            : undefined,
+        desabilitada: this.motivoDaTrava(),
       },
     );
     return acoes;
@@ -1139,6 +1215,30 @@ export class FichaWizardComponent implements OnInit {
     effect(() => this.esvaziarOQueNaoExiste());
     // Recarga por versão nova: antes, grava o que está na tela
     this.destroyRef.onDestroy(inject(VersaoNovaService).antesDeSair(() => this.gravarAntesDaRecarga()));
+
+    this.filaDoKit$
+      .pipe(
+        concatMap((pedido) => this.executarNoKit(pedido)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((kit) => {
+        this.pedidosDoKit.update((n) => n - 1);
+        this.receberKit(kit);
+        if (!this.pedidosDoKit()) this.desejadoNoKit.set(null);
+        this.atualizarRetrato();
+      });
+
+    // O Mestre mexeu em classe ou raça: o kit pode ter mudado
+    let vistas: unknown[] = [];
+    effect(() => {
+      const listas = [this.regras.classes(), this.regras.racas()];
+      // A primeira carga das regras não é mudança: o kit veio junto com a ficha
+      const mudou = !!vistas.length && listas.some((l, i) => l !== vistas[i]);
+      vistas = listas[0].length ? listas : [];
+      untracked(() => {
+        if (mudou && this.kit() && this.status() === 'RASCUNHO') this.enfileirarNoKit();
+      });
+    });
 
     this.pedirRetrato$
       .pipe(
@@ -1167,14 +1267,14 @@ export class FichaWizardComponent implements OnInit {
     effect(() => {
       const atributoBase = this.atributoBase();
       untracked(() => {
-        if (this.passo() === 2 && this.atributos.mudou()) this.pedirConferencia$.next(atributoBase);
+        if (this.chave() === 'atributos' && this.atributos.mudou()) this.pedirConferencia$.next(atributoBase);
       });
     });
 
     // O passo de vantagens sumiu no meio de uma compra: ele não vai avisar o fim,
     // e o servidor pode já ter gravado
     effect(() => {
-      const montado = this.passo() === 4 && this.saldoPronto();
+      const montado = this.chave() === 'vantagens' && this.saldoPronto();
       if (montado) return;
       untracked(() => {
         if (!this.comprando()) return;
@@ -1196,7 +1296,7 @@ export class FichaWizardComponent implements OnInit {
       untracked(() => {
         if (this.aptidoes.estado() === 'ok' && !this.aptidoes.itens().length) this.aptidoes.esquecer();
         const id = this.fichaId();
-        if (id !== null && this.passo() === 5) this.carregarAptidoes(id);
+        if (id !== null && this.chave() === 'revisao') this.carregarAptidoes(id);
       });
     });
 
@@ -1385,10 +1485,12 @@ export class FichaWizardComponent implements OnInit {
     forkJoin({
       ficha: this.fichasApi.getFicha(this.fichaId()!),
       aparencia: this.fichasApi.getAparencia(this.fichaId()!),
+      kit: this.fichasApi.getKitInicial(this.fichaId()!),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ ficha, aparencia }) => {
+        next: ({ ficha, aparencia, kit }) => {
+          this.kit.set(kit);
           const gravada = normalizarAparencia(aparencia);
           this.aparenciaSalva = JSON.stringify(gravada);
           this.formPasso1.set({
@@ -1430,8 +1532,11 @@ export class FichaWizardComponent implements OnInit {
           if (guardado) this.avisarRecuperacao(conflito);
           this.carregandoFicha.set(false);
           // Retomada: só o "Quem é" tem campo obrigatório, então o gravado já libera o resto
-          if (ficha.status !== 'RASCUNHO' || this.passo1Completo()) this.maiorVisto.set(NOMES.length);
-          const pedido = Math.min(5, Math.max(1, this.passoPedido ?? guardado?.passo ?? 2));
+          if (ficha.status !== 'RASCUNHO' || this.passo1Completo()) this.maiorVisto.set(this.chaves().length);
+          const pedido = Math.min(
+            this.chaves().length,
+            Math.max(1, this.passoPedido ?? guardado?.passo ?? 2),
+          );
           if (this.passo1Completo() && pedido > 1) this.mostrar(pedido);
           else this.registrarPasso(1);
         },
@@ -1448,7 +1553,7 @@ export class FichaWizardComponent implements OnInit {
 
   avancar(): void {
     if (this.ocupado() || this.espera()) return;
-    const incompleto = this.passo() === 1 && !this.passo1Completo();
+    const incompleto = this.chave() === 'quem' && !this.passo1Completo();
     if (incompleto) this.mostrarErros.set(true);
     if (this.falta()) {
       this.tocouSemPoder.set(true);
@@ -1459,7 +1564,7 @@ export class FichaWizardComponent implements OnInit {
       this.rolarAte('[data-erro]');
       return;
     }
-    if (this.passo() === 5) {
+    if (this.chave() === 'revisao') {
       this.concluir();
       return;
     }
@@ -1468,18 +1573,31 @@ export class FichaWizardComponent implements OnInit {
 
   voltar(): void {
     const destino = this.vizinho(-1);
-    if (destino < 1 || this.ocupado() || this.comprando()) return;
+    if (destino < 1 || this.ocupado() || this.travado()) return;
+    const onde = this.chaves()[destino - 1];
     // Sem rede também volta: o que não gravou continua na tela
     this.salvarEntao(
-      () => this.mostrar(destino),
-      () => this.mostrar(destino),
+      () => this.mostrarChave(onde),
+      () => this.mostrarChave(onde),
     );
   }
 
   /** Grava o passo atual antes de trocar, seja qual for o caminho */
   irPara(destino: number): void {
-    if (this.ocupado() || this.comprando() || destino === this.passo()) return;
-    this.salvarEntao(() => this.mostrar(destino));
+    if (this.ocupado() || this.travado() || destino === this.passo()) return;
+    // Gravar pode criar o passo Equipamentos: o destino é o passo, não o número
+    const onde = this.chaves()[destino - 1];
+    this.salvarEntao(() => this.mostrarChave(onde));
+  }
+
+  irParaChave(chave: ChavePasso): void {
+    this.irPara(this.chaves().indexOf(chave) + 1);
+  }
+
+  private mostrarChave(chave: ChavePasso): void {
+    const indice = this.chaves().indexOf(chave);
+    // Sem kit, o que era Equipamentos segue para a revisão
+    this.mostrar(indice < 0 ? this.chaves().length : indice + 1);
   }
 
   tocarNoPasso(destino: number | undefined, stepper: { value: { set(v: number): void } }): void {
@@ -1489,7 +1607,7 @@ export class FichaWizardComponent implements OnInit {
   }
 
   sair(): void {
-    if (this.ocupado() || this.comprando()) return;
+    if (this.ocupado() || this.travado()) return;
     if (this.semNomeParaGuardar()) {
       this.perguntar(SEM_NOME);
       return;
@@ -1509,7 +1627,7 @@ export class FichaWizardComponent implements OnInit {
       return false;
     }
     // A compra não pode ser abandonada: o passo seria destruído no meio do pedido
-    if (this.comprando()) return false;
+    if (this.travado()) return false;
     // Sem ficha ainda, não grava sozinho: a troca de jogo já mudou o destino
     if (this.fichaId() === null) {
       return this.temAlgoEscrito() ? this.perguntarEEsperar(this.motivoDePerder()) : true;
@@ -1639,7 +1757,7 @@ export class FichaWizardComponent implements OnInit {
       this.location.historyGo(atual - pedido);
       return;
     }
-    if (this.ocupado() || this.comprando()) {
+    if (this.ocupado() || this.travado()) {
       this.location.historyGo(atual - pedido);
       return;
     }
@@ -1676,7 +1794,7 @@ export class FichaWizardComponent implements OnInit {
   }
 
   private mostrar(pedido: number): void {
-    let passo = pedido;
+    let passo = Math.min(pedido, this.chaves().length);
     if (!this.existe(passo)) {
       this.toastService.warning(SEM_APTIDOES);
       passo++;
@@ -1686,6 +1804,9 @@ export class FichaWizardComponent implements OnInit {
     this.maiorVisto.update((maior) => Math.max(maior, passo));
     this.falha.set(null);
     this.tocouSemPoder.set(false);
+    // O aviso do kit vale para o primeiro passo em que aparece
+    if (this.avisoVisto) this.avisoDoKit.set('');
+    this.avisoVisto = !!this.avisoDoKit();
     this.carregarPasso(passo);
     this.registrarPasso(passo);
     setTimeout(() => this.elemento?.nativeElement.scrollIntoView?.({ block: 'start' }));
@@ -1698,16 +1819,19 @@ export class FichaWizardComponent implements OnInit {
   /** Carregada, a lista não é pedida de novo, mesmo vazia. Nada aqui repete sozinho. */
   carregarPasso(passo: number): void {
     const id = this.fichaId();
-    if (id === null || passo === 1) return;
+    const chave = this.chaves()[passo - 1];
+    if (id === null || chave === 'quem') return;
     this.atualizarRetrato();
 
-    if (passo === 2 || passo === 5) this.carregarAtributos(id);
-    if (passo === 3 || (passo === 5 && this.comAptidoes())) this.carregarAptidoes(id);
-    if (passo === 4) {
+    const revisao = chave === 'revisao';
+    if (chave === 'atributos' || revisao) this.carregarAtributos(id);
+    if (chave === 'aptidoes' || (revisao && this.comAptidoes())) this.carregarAptidoes(id);
+    if (chave === 'vantagens') {
       this.saldoPronto.set(false);
       this.carregarSaldo(id);
     }
-    if (passo === 5) {
+    if (chave === 'equipamentos') this.enfileirarNoKit();
+    if (revisao) {
       this.carregarSaldo(id);
       this.carregarVantagens(id);
     }
@@ -1785,6 +1909,112 @@ export class FichaWizardComponent implements OnInit {
     if (id !== null) this.pedirRetrato$.next(id);
   }
 
+  // ----------------------------------------------------------
+  // Kit inicial
+  // ----------------------------------------------------------
+
+  escolherNoKit({ origem, grupo, equipamentoId }: EscolhaNoKit): void {
+    this.mudarKit((kit) => ({
+      ...kit,
+      grupos: kit.grupos.map((g) =>
+        g.origem === origem && g.grupo === grupo ? { ...g, escolhidoId: equipamentoId } : g,
+      ),
+    }));
+  }
+
+  equiparNoKit({ item, equipado }: { item: ItemDoKit; equipado: boolean }): void {
+    const marcar = (i: ItemDoKit) =>
+      i.origem === item.origem && i.equipamentoId === item.equipamentoId ? { ...i, equipado } : i;
+    this.mudarKit((kit) => ({
+      ...kit,
+      fixos: kit.fixos.map(marcar),
+      grupos: kit.grupos.map((g) => ({ ...g, opcoes: g.opcoes.map(marcar) })),
+    }));
+  }
+
+  pularKit(pular: boolean): void {
+    this.desejadoNoKit.set({ ...this.desejadoNoKit(), pular });
+    this.enfileirarNoKit({ pular });
+  }
+
+  private mudarKit(mudanca: (kit: KitInicial) => KitInicial): void {
+    const dto = dtoDoKit(mudanca(this.kitNaTela()!));
+    this.desejadoNoKit.set(dto);
+    this.enfileirarNoKit(dto);
+  }
+
+  /** Sem `dto`: relê o kit e pede a entrega do que ainda não veio */
+  private enfileirarNoKit(dto?: SalvarKitDto): void {
+    this.falha.set(null);
+    this.pedidosDoKit.update((n) => n + 1);
+    this.filaDoKit$.next({ dto, geracao: this.geracaoDoKit });
+  }
+
+  private executarNoKit({ dto, geracao }: { dto?: SalvarKitDto; geracao: number }) {
+    if (geracao !== this.geracaoDoKit) return EMPTY;
+    const id = this.fichaId()!;
+    const pedido = dto
+      ? this.fichasApi.salvarKitInicial(id, dto)
+      : this.fichasApi.getKitInicial(id).pipe(
+          concatMap((kit) =>
+            kit.editavel && !kit.pulado && kit.fixos.some((i) => i.fichaItemId === null)
+              ? this.fichasApi.salvarKitInicial(id, {})
+              : of(kit),
+          ),
+        );
+    return pedido.pipe(
+      catchError((erro: ErroHttp) => {
+        this.geracaoDoKit++;
+        this.pedidosDoKit.set(0);
+        this.desejadoNoKit.set(null);
+        this.mostrarFalha({
+          mensagem: mensagemDe(erro),
+          campos: [],
+          repetir: () => {
+            this.desejadoNoKit.set(dto ?? null);
+            this.enfileirarNoKit(dto);
+          },
+        });
+        return EMPTY;
+      }),
+    );
+  }
+
+  /** Kit novo do servidor: avisa o que saiu e mantém a pessoa no mesmo passo */
+  private receberKit(kit: KitInicial): void {
+    const atual = this.chave();
+    const antes = this.temKit();
+    const saiu = textoDoQueSaiu(this.kit(), kit);
+    this.kit.set(kit);
+    if (saiu) {
+      this.avisoDoKit.set(saiu);
+      this.avisoVisto = false;
+    }
+    if (antes === this.temKit()) return;
+    // A revisão anda uma casa quando o passo entra ou sai
+    const revisao = SEM_KIT_PASSOS.length;
+    this.maiorVisto.update((maior) =>
+      this.temKit() ? (maior >= revisao ? maior + 1 : maior) : Math.min(maior, revisao),
+    );
+    const indice = this.chaves().indexOf(atual);
+    const passo = indice < 0 ? this.chaves().length : indice + 1;
+    if (passo !== this.passo()) {
+      this.passo.set(passo);
+      this.carregarPasso(passo);
+      this.registrarPasso(passo);
+    }
+  }
+
+  private pedidoKit(): Observable<unknown> {
+    if (!this.kitVelho || this.status() !== 'RASCUNHO') return of(null);
+    return this.fichasApi.getKitInicial(this.fichaId()!).pipe(
+      tap((kit) => {
+        this.kitVelho = false;
+        this.receberKit(kit);
+      }),
+    );
+  }
+
   aoComprar(pontos: number): void {
     this.pontosVantagem.set(pontos);
     this.atualizarRetrato();
@@ -1830,6 +2060,7 @@ export class FichaWizardComponent implements OnInit {
           this.mostrarFalha({
             mensagem: mensagemDe(erro),
             campos: recusados,
+            corrigir: ['quem'],
             repetir: () => this.salvarEntao(depois, aoFalhar),
           });
           return;
@@ -1874,7 +2105,7 @@ export class FichaWizardComponent implements OnInit {
   private gravarAntesDaRecarga(): Promise<boolean> {
     // Quem escolheu sair sem gravar já respondeu
     if (this.liberado) return Promise.resolve(true);
-    if (this.ocupado() || this.comprando() || this.semNomeParaGuardar()) return Promise.resolve(false);
+    if (this.ocupado() || this.travado() || this.semNomeParaGuardar()) return Promise.resolve(false);
     return new Promise((resolver) =>
       this.salvarEntao(
         () => resolver(true),
@@ -1917,7 +2148,10 @@ export class FichaWizardComponent implements OnInit {
     const enviado = escolhasDoPasso1(f);
     const marca = JSON.stringify(enviado);
     const mudouFicha = id === null || marca !== this.passo1Salvo;
-    if (!mudouFicha && !this.mudouAparencia()) return null;
+    if (!mudouFicha && !this.mudouAparencia()) {
+      // Só o kit ficou para trás (a busca dele falhou)
+      return this.kitVelho && id !== null ? this.pedidoKit() : null;
+    }
     const { descricao, ...escolhas } = enviado;
 
     let ficha$: Observable<unknown> = of(null);
@@ -1949,10 +2183,12 @@ export class FichaWizardComponent implements OnInit {
         // Raça trocada: o servidor derrubou a exceção do Mestre
         if (this.trocouRaca(f.racaId)) this.esquecerExcecaoSalva();
         this.passo1Salvo = marca;
+        this.kitVelho = true;
         this.conferirPerfil(`${f.racaId}/${f.classeId}`);
       }),
       // Depois da ficha: a raça nova já vale, e uma falha aqui repete só isto
       switchMap(() => this.pedidoAparencia()),
+      switchMap(() => this.pedidoKit()),
     );
   }
 
@@ -2102,12 +2338,20 @@ export class FichaWizardComponent implements OnInit {
         error: (erro: ErroHttp) => {
           this.criando.set(false);
           const campos = Object.values(erro.error?.errors ?? {});
-          if (Object.keys(erro.error?.errors ?? {}).some((c) => c.startsWith('aparencia.'))) {
+          const chaves = Object.keys(erro.error?.errors ?? {});
+          if (chaves.some((c) => c.startsWith('aparencia.'))) {
             this.mostrarErrosAparencia.set(true);
           }
+          const doKit = chaves.some((c) => c.startsWith('kit.'));
+          // O servidor pede uma escolha que a tela não conhece
+          if (doKit) this.enfileirarNoKit();
           this.mostrarFalha({
             mensagem: campos.length ? 'Ainda falta:' : mensagemDe(erro),
             campos,
+            corrigir: [
+              ...(chaves.some((c) => !c.startsWith('kit.')) ? (['quem'] as const) : []),
+              ...(doKit ? (['equipamentos'] as const) : []),
+            ],
             repetir: () => this.concluir(),
           });
         },

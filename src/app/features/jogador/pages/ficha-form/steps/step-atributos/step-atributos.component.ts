@@ -3,13 +3,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  DestroyRef,
-  effect,
   inject,
   input,
   output,
   signal,
-  untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
@@ -31,22 +28,9 @@ import { EmblemaComponent } from '@shared/components/tema';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { FichaAtributoEditavel } from '../../ficha-wizard.types';
 import { alimenta, faltaUmPara, juntar } from './bonus-ao-vivo';
+import { bonusDoPasso, contaDoBonus } from '../painel-bonus/bonus-do-passo';
+import { PainelBonusComponent } from '../painel-bonus/painel-bonus.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
-
-type BonusPreview = FichaPreview['bonus'][number];
-
-interface LinhaBonus {
-  id: number;
-  nome: string;
-  atributos: number;
-  classe: number;
-  vantagens: number;
-  itens: number;
-  outros: number;
-  total: number;
-  /** Total de quando a pessoa entrou no passo */
-  antes: number;
-}
 
 interface LinhaAtributo {
   total: number;
@@ -58,14 +42,6 @@ interface LinhaAtributo {
   jaVeio: number;
   pontos: number;
 }
-
-const COLUNAS = [
-  { campo: 'atributos', titulo: 'Atributos' },
-  { campo: 'classe', titulo: 'Classe' },
-  { campo: 'vantagens', titulo: 'Vantagens' },
-  { campo: 'itens', titulo: 'Equipamentos' },
-  { campo: 'outros', titulo: 'Outros' },
-] as const;
 
 const TIPOS: [OrigemValor['origem'], string][] = [
   ['NIVEL', 'Nível'],
@@ -105,6 +81,7 @@ function resumoDoQueVeio(a: FichaAtributoEditavel, origens: OrigemValor[] | unde
     CardModule,
     MessageModule,
     ...GAVETA,
+    PainelBonusComponent,
     AjudaComponent,
     BarraSaldoComponent,
     DistribuidorPontosComponent,
@@ -161,33 +138,6 @@ function resumoDoQueVeio(a: FichaAtributoEditavel, origens: OrigemValor[] | unde
       height: 12px;
     }
 
-    table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-
-    th,
-    td {
-      padding: 4px;
-      text-align: right;
-      border-bottom: 1px solid var(--p-content-border-color);
-      font-variant-numeric: tabular-nums;
-    }
-
-    th:first-child,
-    td:first-child {
-      text-align: left;
-    }
-
-    th {
-      font-weight: 400;
-      color: var(--p-text-muted-color);
-      font-size: 14px;
-    }
-
-    .novo {
-      background: var(--p-highlight-background);
-    }
   `,
   template: `
     @if (semNiveis()) {
@@ -223,25 +173,14 @@ function resumoDoQueVeio(a: FichaAtributoEditavel, origens: OrigemValor[] | unde
       >
         <app-ajuda ajuda chave="criacao.atributos" [valores]="{ teto: teto() }" />
         @if (tela.celular() && bonus().length) {
-          <div class="flex align-items-center justify-content-between gap-2">
-            <div class="flex flex-wrap column-gap-3 min-w-0" role="status">
-              @for (linha of mudaram(); track linha.id) {
-                <span>
-                  {{ linha.nome }} {{ numero(linha.antes) }} →
-                  <strong [style.color]="corDaMudanca(linha)">{{ numero(linha.total) }}</strong>
-                </span>
-              }
-            </div>
-            <p-button
-              class="ml-auto flex-shrink-0"
-              [label]="bonus().length === 1 ? 'Ver o bônus' : 'Os ' + bonus().length + ' bônus'"
-              icon="pi pi-chevron-up"
-              iconPos="right"
-              [text]="true"
-              [style]="{ minHeight: '44px' }"
-              (onClick)="listaAberta.set(true)"
-            />
-          </div>
+          <app-painel-bonus
+            [faixa]="true"
+            [linhas]="bonus()"
+            [mudaram]="mudaram()"
+            [dica]="dica()"
+            [semConferencia]="semConferencia()"
+            (abrir)="abrirBonus($event)"
+          />
         }
       </app-barra-saldo>
       @if (aviso(); as texto) {
@@ -309,76 +248,17 @@ function resumoDoQueVeio(a: FichaAtributoEditavel, origens: OrigemValor[] | unde
         </div>
 
         @if (!tela.celular() && bonus().length) {
-          <p-card>
-            <h3 class="text-xl font-semibold mt-0 mb-2" style="font-family: var(--app-fonte-titulo)">Seus bônus</h3>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Bônus</th>
-                  @for (c of colunas(); track c.campo) {
-                    <th scope="col">{{ c.titulo }}</th>
-                  }
-                  <th scope="col">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (linha of bonus(); track linha.id) {
-                  <tr [class.novo]="destaque().has(linha.id)">
-                    <td>{{ linha.nome }}</td>
-                    @for (c of colunas(); track c.campo) {
-                      <td [style.color]="linha[c.campo] < 0 ? 'var(--app-perda)' : null">{{ parcela(linha[c.campo]) }}</td>
-                    }
-                    <td><ng-container [ngTemplateOutlet]="totalDoBonus" [ngTemplateOutletContext]="{ $implicit: linha }" /></td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-            @if (proximo(); as p) {
-              <p class="text-sm text-color-secondary mb-0">Falta 1 ponto em {{ p.atributo }} para {{ p.bonus }} subir.</p>
-            }
-            @if (semConferencia()) {
-              <p class="text-sm mb-0" role="status">Ainda não conferido pelo servidor.</p>
-            }
-          </p-card>
+          <app-painel-bonus
+            [linhas]="bonus()"
+            [colunas]="colunas()"
+            [destaque]="destaque()"
+            [dica]="dica()"
+            [semConferencia]="semConferencia()"
+            (abrir)="abrirBonus($event)"
+          />
         }
       </div>
     }
-
-    <ng-template #totalDoBonus let-linha>
-      <button
-        type="button"
-        class="numero text-xl"
-        [attr.aria-label]="'De onde vem ' + linha.nome + ': ' + linha.total"
-        (click)="abrirBonus(linha.id)"
-      >
-        @if (linha.total !== linha.antes) {
-          <span class="text-sm font-normal">{{ numero(linha.antes) }} → </span>
-        }
-        <span [style.color]="corDaMudanca(linha)">{{ numero(linha.total) }}</span>
-      </button>
-    </ng-template>
-
-    <p-drawer
-      position="bottom"
-      header="Seus bônus"
-      ariaCloseLabel="Fechar"
-      appendTo="body"
-      [style]="{ height: 'auto', maxHeight: '85dvh' }"
-      [(visible)]="listaAberta"
-    >
-      @for (linha of bonus(); track linha.id) {
-        <div class="flex align-items-center justify-content-between gap-3 border-bottom-1 surface-border">
-          <span>{{ linha.nome }}</span>
-          <ng-container [ngTemplateOutlet]="totalDoBonus" [ngTemplateOutletContext]="{ $implicit: linha }" />
-        </div>
-      }
-      @if (proximo(); as p) {
-        <p class="text-sm text-color-secondary">Falta 1 ponto em {{ p.atributo }} para {{ p.bonus }} subir.</p>
-      }
-      @if (semConferencia()) {
-        <p class="text-sm" role="status">Ainda não conferido pelo servidor.</p>
-      }
-    </p-drawer>
 
     <p-drawer
       [position]="tela.celular() ? 'bottom' : 'right'"
@@ -414,14 +294,7 @@ export class StepAtributosComponent {
   atributosChanged = output<FichaAtributoEditavel[]>();
 
   protected readonly tela = inject(TelaCelular);
-  protected readonly listaAberta = signal(false);
   protected readonly aberto = signal<{ tipo: 'atributo' | 'bonus'; id: number } | null>(null);
-  /** Bônus que mudaram com o último toque */
-  protected readonly destaque = signal<ReadonlySet<number>>(new Set());
-  private readonly aoEntrar = signal<ReadonlyMap<number, number> | null>(null);
-  private anteriores: ReadonlyMap<number, number> | null = null;
-  private apagarDestaque?: ReturnType<typeof setTimeout>;
-
   /** Sem níveis configurados não existe teto */
   protected readonly teto = computed(() => (this.semNiveis() ? null : this.limitadorAtributo()));
 
@@ -477,32 +350,11 @@ export class StepAtributosComponent {
     );
   });
 
-  protected readonly bonus = computed<LinhaBonus[]>(() =>
-    (this.calculo()?.bonus ?? []).map((b) => ({
-      id: b.bonusConfigId,
-      nome: b.nome,
-      atributos: b.base,
-      classe: b.classe,
-      vantagens: b.vantagens,
-      itens: b.itens,
-      outros: b.gloria + b.outros,
-      total: b.total,
-      antes: this.aoEntrar()?.get(b.bonusConfigId) ?? b.total,
-    })),
-  );
-
-  protected readonly colunas = computed(() =>
-    COLUNAS.filter((c) => this.bonus().some((linha) => linha[c.campo] !== 0)),
-  );
-
-  /** No celular só cabem dois: primeiro os do último toque */
-  protected readonly mudaram = computed(() => {
-    const recentes = this.destaque();
-    return this.bonus()
-      .filter((l) => l.total !== l.antes)
-      .sort((a, b) => Number(recentes.has(b.id)) - Number(recentes.has(a.id)))
-      .slice(0, 2);
-  });
+  private readonly doPasso = bonusDoPasso(this.calculo);
+  protected readonly bonus = this.doPasso.linhas;
+  protected readonly colunas = this.doPasso.colunas;
+  protected readonly mudaram = this.doPasso.mudaram;
+  protected readonly destaque = this.doPasso.destaque;
 
   protected readonly proximo = computed(() => {
     const calculo = this.calculo();
@@ -523,6 +375,11 @@ export class StepAtributosComponent {
     return falta;
   });
 
+  protected readonly dica = computed(() => {
+    const p = this.proximo();
+    return p ? `Falta 1 ponto em ${p.atributo} para ${p.bonus} subir.` : '';
+  });
+
   /** A conta do número tocado */
   protected readonly conta = computed(() => {
     const aberto = this.aberto();
@@ -538,8 +395,7 @@ export class StepAtributosComponent {
         parcelas: parcelasDe({ origens, total, pontos: a.base, nivel: a.nivel }),
       };
     }
-    const b = this.calculo()?.bonus.find((x) => x.bonusConfigId === aberto.id);
-    return b ? { nome: b.nome, total: b.total, parcelas: this.parcelasDoBonus(b) } : null;
+    return contaDoBonus(this.calculo(), this.formulas(), aberto.id);
   });
 
   protected readonly aviso = computed(() => {
@@ -556,26 +412,8 @@ export class StepAtributosComponent {
     return null;
   });
 
-  constructor() {
-    effect(() => {
-      const totais = new Map(this.bonus().map((b) => [b.id, b.total]));
-      if (!totais.size) return;
-      untracked(() => this.compararBonus(totais));
-    });
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.apagarDestaque));
-  }
-
   protected numero(n: number): string {
     return n < 0 ? `−${-n}` : `${n}`;
-  }
-
-  protected parcela(n: number): string {
-    return n === 0 ? '–' : this.numero(n);
-  }
-
-  protected corDaMudanca({ antes, total }: LinhaBonus): string | null {
-    if (total < 0 || total < antes) return 'var(--app-perda)';
-    return total > antes ? 'var(--app-sucesso, var(--p-green-600))' : null;
   }
 
   protected abrirAtributo(id: number): void {
@@ -583,7 +421,6 @@ export class StepAtributosComponent {
   }
 
   protected abrirBonus(id: number): void {
-    this.listaAberta.set(false);
     this.aberto.set({ tipo: 'bonus', id });
   }
 
@@ -592,24 +429,5 @@ export class StepAtributosComponent {
     this.atributosChanged.emit(
       this.atributos().map((a) => ({ ...a, base: valores.get(a.atributoConfigId) ?? a.base })),
     );
-  }
-
-  private parcelasDoBonus(b: BonusPreview) {
-    const valores = Object.fromEntries(
-      (this.calculo()?.atributos ?? [])
-        .filter((a) => alimenta(this.formulas()[b.bonusConfigId], a.abreviacao))
-        .map((a) => [a.abreviacao, a.total]),
-    );
-    return parcelasDe({ origens: b.origens, total: b.total, formula: { base: b.base, valores } });
-  }
-
-  private compararBonus(totais: ReadonlyMap<number, number>): void {
-    if (!this.aoEntrar()) this.aoEntrar.set(totais);
-    const mudou = [...totais].filter(([id, total]) => this.anteriores && this.anteriores.get(id) !== total);
-    this.anteriores = totais;
-    if (!mudou.length) return;
-    clearTimeout(this.apagarDestaque);
-    this.destaque.set(new Set(mudou.map(([id]) => id)));
-    this.apagarDestaque = setTimeout(() => this.destaque.set(new Set()), 2000);
   }
 }

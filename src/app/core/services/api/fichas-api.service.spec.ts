@@ -510,4 +510,14 @@ describe('FichasApiService', () => {
     expect((req.request.body as FormData).has('miniatura')).toBe(false);
     req.flush({});
   });
+
+  it('getKitInicial e salvarKitInicial usam a mesma rota', () => {
+    service.getKitInicial(42).subscribe();
+    httpMock.expectOne({ method: 'GET', url: `${BASE_URL}/fichas/42/kit-inicial` }).flush({});
+
+    service.salvarKitInicial(42, { pular: true }).subscribe();
+    const req = httpMock.expectOne({ method: 'PUT', url: `${BASE_URL}/fichas/42/kit-inicial` });
+    expect(req.request.body).toEqual({ pular: true });
+    req.flush({});
+  });
 });
