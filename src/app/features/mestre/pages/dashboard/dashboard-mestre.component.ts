@@ -97,8 +97,8 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService, BonusNaLinhaService],
   imports: [
-    FotoUsuarioComponent,
     VOLTAR_FECHA,
+    FotoUsuarioComponent,
     PainelDinheiroComponent,
     PainelCondicoesComponent,
     PainelVidaComponent,

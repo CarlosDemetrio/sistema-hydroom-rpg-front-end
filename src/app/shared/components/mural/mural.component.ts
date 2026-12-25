@@ -41,8 +41,8 @@ const ESPERA_DO_ENVIO_MS = 20_000;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    FotoUsuarioComponent,
-    VOLTAR_FECHA, DatePipe, FormsModule, ButtonModule, CardModule, CheckboxModule, ConfirmDialogModule, DialogModule,
+    VOLTAR_FECHA,
+    FotoUsuarioComponent, DatePipe, FormsModule, ButtonModule, CardModule, CheckboxModule, ConfirmDialogModule, DialogModule,
     MenuModule, SkeletonModule, TagModule, BarraAcoesComponent, EditorTextoComponent, EmptyStateComponent, MarkdownPipe,
   ],
   providers: [ConfirmationService],

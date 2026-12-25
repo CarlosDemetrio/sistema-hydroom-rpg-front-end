@@ -56,8 +56,8 @@ type Aba = (typeof ABAS)[number];
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    FotoUsuarioComponent,
     VOLTAR_FECHA,
+    FotoUsuarioComponent,
     DatePipe,
     FormsModule,
     ButtonModule,
