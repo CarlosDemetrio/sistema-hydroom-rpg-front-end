@@ -98,6 +98,11 @@ describe('rotas — abrir direto pelo endereço (F5 ou link)', () => {
     ['Jogador sem jogo no detalhe', jogadorSemJogo, '/jogador/fichas/9', '/jogador/jogos'],
     ['Jogador sem jogo na edição', jogadorSemJogo, '/jogador/fichas/9/edit', '/jogador/jogos'],
     ['Mestre sem jogo na edição da ficha', mestreSemJogo, '/mestre/fichas/9/edit', '/mestre/jogos'],
+    // FE-86: páginas públicas
+    ['sem sessão na privacidade', null, '/privacidade', '/privacidade'],
+    ['sem sessão nos termos', null, '/termos', '/termos'],
+    ['sem sessão na raiz', null, '/', '/login'],
+    ['com sessão na raiz', jogador, '/', '/dashboard'],
     // J76
     ['endereço antigo de nova ficha', jogador, '/jogador/fichas/nova', '/jogador/fichas/criar'],
   ] as [string, UserInfo | null, string, string][])('%s', async (_caso, usuario, url, esperado) => {
