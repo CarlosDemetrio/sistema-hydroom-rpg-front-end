@@ -205,12 +205,12 @@ export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, Moed
     const linhas = this.items().map((moeda) => {
       let resumo = 'Sem valor fixo';
       let totalTexto = '';
-      if (moeda.relacao != null) {
+      if (moeda.valorBase != null) {
         resumo = anterior
-          ? `1 ${moeda.nome} = ${numero(moeda.relacao)} ${anterior.nome}`
+          ? `1 ${moeda.nome} = ${numero(moeda.relacao!)} ${anterior.nome}`
           : 'É a menor moeda';
         // Na segunda moeda o total repetiria a relação
-        if (menor && anterior !== menor && moeda.valorBase != null) {
+        if (menor && anterior !== menor) {
           totalTexto = `${numero(moeda.valorBase)} ${menor.nome}`;
         }
         anterior = moeda;
@@ -228,7 +228,7 @@ export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, Moed
     const lista = this.items();
     const posicao = lista.findIndex((m) => m.id === id);
     const antes = posicao < 0 ? lista : lista.slice(0, posicao);
-    return [...antes].reverse().find((m) => m.relacao != null) ?? null;
+    return [...antes].reverse().find((m) => m.valorBase != null) ?? null;
   });
 
   protected getEntityName(): string {
@@ -259,7 +259,7 @@ export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, Moed
     this.editMode.set(!!moeda);
     this.currentEditId.set(moeda?.id ?? null);
     if (moeda) {
-      this.form.patchValue({ ...moeda, temValor: moeda.relacao != null });
+      this.form.patchValue({ ...moeda, temValor: moeda.valorBase != null });
     }
     this.corDigitada.set(moeda?.cor ?? COR_PADRAO);
     this.salvando.set(false);
@@ -291,7 +291,8 @@ export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, Moed
 
     const id = this.currentEditId();
     // `relacao` vai sempre: ausente, o servidor tira o valor fixo
-    const corpo = { ...dados, relacao: temValor ? (menor ? relacao : 1) : null };
+    // A menor não pergunta: devolve a relacao guardada, que volta a valer se ela subir
+    const corpo = { ...dados, relacao: temValor ? (menor ? relacao : (relacao ?? 1)) : null };
     const pedido$ = id
       ? this.service.updateItem(id, { ...corpo, ordemExibicao: this.items().find((m) => m.id === id)?.ordemExibicao })
       : this.service.createItem({ ...corpo, ordemExibicao: this.proximaOrdem() });

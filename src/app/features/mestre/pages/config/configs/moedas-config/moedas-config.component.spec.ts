@@ -111,6 +111,34 @@ describe('MoedasConfigComponent', () => {
     expect(service.updateItem.mock.calls[0][1]).toEqual(expect.objectContaining({ relacao: 1000, ordemExibicao: 4 }));
   });
 
+  describe('a menor moeda guarda a relacao que tinha antes de mudar de lugar', () => {
+    const guardada = [moeda(1, 'Prata', 100, 1), moeda(2, 'Bronze', 1, 1), moeda(3, 'Ouro', 100, 100)];
+
+    it('a lista diz que é a menor, sem usar a relacao', async () => {
+      const { tela } = await montar(guardada);
+
+      expect(tela.linhas()[0].resumo).toBe('É a menor moeda');
+    });
+
+    it('editar manda de volta a relacao que veio', async () => {
+      const { tela, service } = await montar(guardada);
+      tela.openDialog(guardada[0]);
+      expect(tela.abaixo()).toBeNull();
+      tela.form.patchValue({ nome: 'Pratinha' });
+      tela.save();
+
+      expect(service.updateItem.mock.calls[0][1]).toHaveProperty('relacao', 100);
+    });
+  });
+
+  it('quem tem valor se decide pelo valorBase', async () => {
+    const { tela } = await montar([quatro[0], moeda(2, 'Ficha', 7, null), moeda(3, 'Ouro', 50, 50)]);
+
+    expect(tela.linhas().map((l: any) => l.resumo)).toEqual([
+      'É a menor moeda', 'Sem valor fixo', '1 Ouro = 50 Bronze',
+    ]);
+  });
+
   it('a primeira moeda com valor vale 1, sem perguntar', async () => {
     const { tela, service } = await montar([]);
     tela.openDialog();
