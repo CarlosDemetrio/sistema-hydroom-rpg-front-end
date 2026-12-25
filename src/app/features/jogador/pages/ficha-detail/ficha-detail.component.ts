@@ -252,7 +252,8 @@ const SECOES_DO_DIARIO = [
                         @if (comProspeccao()) {
                           @defer (on immediate) {
                             <app-prospeccao [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
-                              [isMestre]="isMestre()" [recarregar]="estadoMudou()" />
+                              [isMestre]="isMestre()" [recarregar]="estadoMudou()" [nome]="ficha()!.nome"
+                              [renascimento]="resumo()!.renascimento ?? null" />
                           } @placeholder {
                             <p-skeleton height="4rem" />
                           }

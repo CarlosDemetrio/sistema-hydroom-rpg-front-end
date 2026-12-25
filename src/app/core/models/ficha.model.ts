@@ -311,6 +311,10 @@ export interface ProspeccaoUsoResponse {
   personagemNome: string;
   status: ProspeccaoUsoStatus;
   criadoEm: string;
+  /** Gasto para anular um erro crítico */
+  anulaErro?: boolean;
+  /** false: a sessão do dado acabou e reverter não o devolve */
+  devolve?: boolean;
 }
 
 /**
@@ -328,6 +332,7 @@ export interface ConcederProspeccaoRequest {
  */
 export interface UsarProspeccaoRequest {
   dadoProspeccaoConfigId: number;
+  anulaErro?: boolean;
 }
 
 // ==================== ESTADO DE COMBATE ====================

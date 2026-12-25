@@ -50,6 +50,7 @@ import { PainelCondicoesComponent } from './painel-condicoes.component';
 import { PainelVidaComponent } from './painel-vida.component';
 import { FichaCondicao, ateQuando } from '@core/models/condicao.model';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { SESSAO_ACABOU } from '@features/jogador/pages/ficha-detail/components/prospeccao/prospeccao.textos';
 
 /** Leitura do servidor enquanto não há o canal de tempo real */
 const INTERVALO = 30_000;
@@ -261,6 +262,9 @@ interface Grupo {
                 @for (uso of usos(); track uso.usoId) {
                   <li class="flex flex-wrap align-items-center gap-2 py-2 border-bottom-1 surface-border">
                     <span class="flex-1 font-semibold" style="min-width: 10rem; overflow-wrap: anywhere">{{ uso.personagemNome }} usou {{ uso.dadoNome }}</span>
+                    @if (uso.devolve === false) {
+                      <span class="w-full text-sm text-color-secondary">{{ sessaoAcabou }}</span>
+                    }
                     <p-button
                       label="Confirmar"
                       severity="secondary"
@@ -1144,6 +1148,8 @@ export class DashboardMestreComponent {
       accept: () => this.responder('p' + pedido.id, this.jogosApi.rejeitarParticipante(jogoId, pedido.id)),
     });
   }
+
+  protected readonly sessaoAcabou = SESSAO_ACABOU;
 
   protected resolverUso(uso: ProspeccaoUsoResponse, acao: 'confirmar' | 'reverter'): void {
     this.responder('u' + uso.usoId, this.prospeccaoApi[acao](uso.fichaId, uso.usoId));
