@@ -147,6 +147,15 @@ export const routes: Routes = [
     path: 'aguardando',
     loadComponent: () => import('./pages/aguardando/aguardando.component').then(m => m.AguardandoComponent)
   },
+  // Abrem sem login: são os endereços informados ao Google
+  {
+    path: 'privacidade',
+    loadComponent: () => import('./pages/legal/privacidade.component').then(m => m.PrivacidadeComponent)
+  },
+  {
+    path: 'termos',
+    loadComponent: () => import('./pages/legal/termos.component').then(m => m.TermosComponent)
+  },
   // Fora dos layouts: a folha impressa não tem menu nem topo para esconder
   {
     path: 'fichas/:id/imprimir',
