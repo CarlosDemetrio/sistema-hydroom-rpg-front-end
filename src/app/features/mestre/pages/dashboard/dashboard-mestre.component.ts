@@ -501,7 +501,9 @@ interface Grupo {
       <form class="flex flex-column gap-3" (submit)="$event.preventDefault(); enviarXp()">
         <div class="flex flex-column gap-2">
           <label for="painel-xp" class="font-semibold">XP para cada um *</label>
+          <div class="flex align-items-center gap-2">
           <p-inputnumber
+            class="flex-1"
             inputId="painel-xp"
             inputmode="numeric"
             [min]="1"
@@ -513,6 +515,13 @@ interface Grupo {
             (ngModelChange)="valorXp.set($event)"
             (onInput)="valorXp.set(numero($event.value))"
           />
+          @if (repetirXp(); as ultimo) {
+            @if (!houveFalha()) {
+              <button pButton type="button" [text]="true" style="min-height: 44px; white-space: nowrap"
+                [disabled]="!!enviando()" (click)="valorXp.set(ultimo)">Repetir {{ ultimo.toLocaleString('pt-BR') }}</button>
+            }
+          }
+          </div>
           @if (faltaValor()) {
             <small role="alert" style="color: var(--app-perda, var(--p-red-500))">Diga quanto de XP, a partir de 1.</small>
           }
@@ -645,6 +654,7 @@ export class DashboardMestreComponent {
 
   // XP
   readonly valorXp = signal<number | null>(null);
+  protected readonly repetirXp = signal<number | null>(null);
   protected readonly motivoXp = signal('');
   private readonly dialogoXp = viewChild<Dialog>('dialogoXp');
   protected readonly dialogoAberto = signal(false);
@@ -1152,7 +1162,8 @@ export class DashboardMestreComponent {
     this.houveFalha.set(false);
     this.entregues.set(0);
     this.faltaValor.set(false);
-    this.valorXp.set(this.ultimoXp());
+    this.valorXp.set(null);
+    this.repetirXp.set(this.ultimoXp());
     this.motivoXp.set('');
     this.dialogoAberto.set(true);
     void this.conferirAnteriores(alvos);
