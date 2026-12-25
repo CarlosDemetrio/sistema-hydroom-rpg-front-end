@@ -792,7 +792,10 @@ describe('Casca da criação de personagem', () => {
 
       c.irPara(5);
       expect(c.principal().desabilitada).toBeUndefined();
+      // Toque de gente, um tempo depois de o passo abrir
+      vi.setSystemTime(Date.now() + 1000);
       c.principal().executar();
+      vi.useRealTimers();
 
       expect(c.faltando()).toBe('Atributos: 8 pontos a mais. Retire 8.');
       expect(api.completar).not.toHaveBeenCalled();
@@ -1041,6 +1044,27 @@ describe('Casca da criação de personagem', () => {
       const { c } = montar({ id: '7', celular: true });
       expect(c.principal().rotulo).toBe('Próximo');
       expect(c.principal().descricao).toBe('Próximo: Aptidões');
+    });
+
+    it('(FE-73) dois toques em "Próximo" ou em "Voltar" andam um passo só', () => {
+      vi.useFakeTimers();
+      try {
+        const { c } = montar({ id: '7', celular: true });
+        vi.advanceTimersByTime(1000);
+        const inicio = c.passo();
+
+        c.principal().executar();
+        vi.advanceTimersByTime(120);
+        c.principal().executar();
+        expect(c.passo()).toBe(inicio + 1);
+
+        vi.advanceTimersByTime(1000);
+        c.secundaria()!.executar();
+        c.secundaria()?.executar();
+        expect(c.passo()).toBe(inicio);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('no computador o botão continua com o nome do passo', () => {

@@ -219,6 +219,8 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
  * Casca da criação de personagem (smart): cinco ou seis passos, gravação do rascunho,
  * retomada, saldo e resumo ao vivo. Cada passo é um componente sem serviço.
  */
+const TOQUE_DUPLO_MS = 400;
+
 @Component({
   selector: 'app-ficha-wizard',
   standalone: true,
@@ -1143,6 +1145,8 @@ export class FichaWizardComponent implements OnInit {
     );
   }
 
+  private trocouDePassoEm = 0;
+
   readonly principal = computed<AcaoBarra>(() => {
     const ultimo = this.chave() === 'revisao';
     const rascunho = this.status() === 'RASCUNHO';
@@ -1157,7 +1161,7 @@ export class FichaWizardComponent implements OnInit {
       rotulo: curto ? verbo : completo,
       descricao: curto ? completo : undefined,
       icone: ultimo ? 'pi pi-check' : 'pi pi-arrow-right',
-      executar: () => this.avancar(),
+      executar: () => this.tocar(() => this.avancar()),
       desabilitada: this.espera(),
       carregando: this.ocupado(),
     };
@@ -1170,10 +1174,15 @@ export class FichaWizardComponent implements OnInit {
           id: 'voltar',
           rotulo: 'Voltar',
           icone: 'pi pi-arrow-left',
-          executar: () => this.voltar(),
+          executar: () => this.tocar(() => this.voltar()),
           desabilitada: this.motivoDaTrava(),
         },
   );
+
+  /** O toque que chega logo depois da troca de passo era o segundo de um toque duplo */
+  private tocar(acao: () => void): void {
+    if (Date.now() - this.trocouDePassoEm >= TOQUE_DUPLO_MS) acao();
+  }
 
   private motivoDaTrava(): string | undefined {
     if (this.comprando()) return 'Aguarde a compra terminar.';
@@ -1800,6 +1809,7 @@ export class FichaWizardComponent implements OnInit {
       passo++;
     }
     this.partes.reler(this.jogoId());
+    if (passo !== this.passo()) this.trocouDePassoEm = Date.now();
     this.passo.set(passo);
     this.maiorVisto.update((maior) => Math.max(maior, passo));
     this.falha.set(null);
