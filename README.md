@@ -5,7 +5,7 @@ Interface web para gerenciamento de fichas de personagens de RPG de mesa, com su
 [![Angular](https://img.shields.io/badge/Angular-21-red)]()
 [![PrimeNG](https://img.shields.io/badge/PrimeNG-21-blue)]()
 [![Firebase](https://img.shields.io/badge/Firebase-Hosting-orange)]()
-[![License](https://img.shields.io/badge/license-MIT-blue)]()
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)](LICENSE)
 
 ---
 
@@ -169,3 +169,8 @@ hydroon.com.br  →  api.hydroon.com.br
 
 ---
 
+---
+
+## Licença
+
+Código sob a licença [MIT](LICENSE). As fontes em `public/fontes/` seguem a licença própria de cada uma, no arquivo `LICENCA-*.txt` ao lado delas.
