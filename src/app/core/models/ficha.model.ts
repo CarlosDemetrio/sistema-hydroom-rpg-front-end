@@ -117,6 +117,9 @@ export interface FichaResumo {
   /** Essência atual (não gasta). Igual a essenciaTotal quando a ficha está com essência cheia. */
   essenciaAtual: number | null;
   ameacaTotal: number | null;
+  /** Totais antes do corte em zero; servidor antigo não manda */
+  vidaBruta?: number;
+  essenciaBruta?: number | null;
   /** Pontos de vantagem disponíveis para gastar. Calculado pelo backend (Spec 012/T5). */
   pontosVantagemDisponiveis: number;
   /** Pontos de atributo disponíveis para distribuir. Calculado pelo backend (Spec 012/T5). */

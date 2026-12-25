@@ -570,6 +570,20 @@ describe('Casca da criação de personagem', () => {
       expect(api.atualizarAtributos).not.toHaveBeenCalled();
     });
 
+    it('com a vida cortada em zero, a prévia parte do bruto do resumo', () => {
+      const { c } = montar({
+        id: '7',
+        api: {
+          previewFicha: () => of({ ...retrato, vida: { ...retrato.vida, vidaTotal: 0 } }),
+          getFichaResumo: () => of({ nivel: 1, pontosAtributoDisponiveis: 7, vidaBruta: -20, essenciaBruta: 0 }),
+        },
+      });
+
+      c.atributos.itens.update((l) => l.map((a) => (a.atributoConfigId === 5 ? { ...a, base: 7 } : a)));
+
+      expect(c.vitais()[0]).toEqual({ nome: 'Vida', antes: 0, depois: 0 });
+    });
+
     it('essência e ameaça desligadas na prévia: só a linha da vida', () => {
       const { c } = montar({ id: '7', api: { previewFicha: () => of({ ...retrato, essencia: null, ameaca: null }) } });
 

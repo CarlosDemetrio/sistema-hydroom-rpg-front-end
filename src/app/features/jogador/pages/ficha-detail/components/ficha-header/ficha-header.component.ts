@@ -21,6 +21,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   selector: 'app-ficha-header',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.deitado]': 'tela.deitado()' },
   imports: [VOLTAR_FECHA, VoltarDaTelaDirective, FaixaComponent, EmblemaComponent, ButtonModule, MenuModule, TagModule],
   template: `
     <app-faixa [class.level-up-animating]="animandoLevelUp()">
@@ -96,6 +97,17 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         -webkit-line-clamp: 2;
         overflow: hidden;
       }
+    }
+
+    /* Celular deitado: sobra pouca altura, o topo cede lugar à vida */
+    :host(.deitado) ::ng-deep .faixa { padding-block: 2px; }
+    :host(.deitado) ::ng-deep app-beira { display: none; }
+    :host(.deitado) h1 {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 1;
+      overflow: hidden;
+      font-size: 21px;
     }
 
     .titulo-ficha {

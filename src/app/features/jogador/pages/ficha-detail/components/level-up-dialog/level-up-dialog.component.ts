@@ -19,7 +19,7 @@ import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
 import { StepperModule } from 'primeng/stepper';
 
-import { aplicarDistribuicao, MudancasDistribuicao, RegrasCalculo, saldoDePontos, SnapshotFicha } from '@core/calculo/calculo-ficha';
+import { aplicarDistribuicao, comBrutos, MudancasDistribuicao, RegrasCalculo, saldoDePontos, SnapshotFicha } from '@core/calculo/calculo-ficha';
 import { Ficha, FichaResumo } from '@core/models/ficha.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
@@ -477,7 +477,8 @@ export class LevelUpDialogComponent implements OnInit {
     }).pipe(
       tap(({ resumo, previa, aptidoes }) => {
         this.resumo.set(resumo);
-        this.snapshot.set({ ...previa, aptidoes, rascunho: this.ficha()?.status === 'RASCUNHO' } as SnapshotFicha);
+        const base = { ...previa, aptidoes, rascunho: this.ficha()?.status === 'RASCUNHO' } as SnapshotFicha;
+        this.snapshot.set(comBrutos(base, resumo));
         if (gravados.has('atributos')) this.novosAtributos.set(new Map());
         if (gravados.has('aptidoes')) this.novasAptidoes.set(new Map());
       }),

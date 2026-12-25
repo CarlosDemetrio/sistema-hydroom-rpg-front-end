@@ -45,6 +45,8 @@ interface Cenario {
   erroAoSalvar?: boolean;
   npc?: boolean;
   semTipos?: boolean;
+  /** Total cortado em zero pela penalidade, com o bruto no resumo */
+  vidaBruta?: number;
 }
 
 async function montar(cenario: Cenario = {}) {
@@ -65,6 +67,7 @@ async function montar(cenario: Cenario = {}) {
     pontosAtributoDisponiveis: atributo,
     pontosAptidaoDisponiveis: aptidao,
     pontosVantagemDisponiveis: vantagem,
+    vidaBruta: cenario.vidaBruta,
   };
   const erro = () => throwError(() => new Error('falhou'));
   const fichasApi = {
@@ -79,7 +82,7 @@ async function montar(cenario: Cenario = {}) {
         xp: 0,
         atributos,
         bonus: [],
-        vida: { vt: 0, outros: 0, vidaTotal: 16, membros: [] },
+        vida: { vt: 0, outros: 0, vidaTotal: cenario.vidaBruta === undefined ? 16 : 0, membros: [] },
         essencia: { vantagens: 0, outros: 0, total: 4 },
         ameaca: { itens: 0, titulos: 0, renascimentos: 0, outros: 0, total: 0 },
       }),
@@ -254,6 +257,12 @@ describe('LevelUpDialogComponent', () => {
     const { clicar } = await montar();
     await clicar('Aumentar Atributo 1');
     expect(screen.getByTestId('efeito').textContent).toContain('Vida 16 → 17');
+  });
+
+  it('com a vida cortada em zero, a prévia parte do bruto do resumo', async () => {
+    const { clicar } = await montar({ vidaBruta: -20 });
+    await clicar('Aumentar Atributo 1');
+    expect(screen.getByTestId('efeito').textContent).toContain('Vida 0 → 0');
   });
 
   it('Voltar e "Salvar e avançar" nos atributos grava as aptidões pendentes e não manda lista vazia', async () => {

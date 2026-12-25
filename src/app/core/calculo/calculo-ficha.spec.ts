@@ -1,5 +1,6 @@
 import {
   aplicarDistribuicao,
+  comBrutos,
   ameacaTotal,
   aptidaoTotal,
   arred2,
@@ -283,6 +284,19 @@ describe('ajuste do Mestre', () => {
     const depois = aplicarDistribuicao(base, { atributos: { 101: { base: 0 } }, aptidoes: {} }, regras);
     expect(depois.vida.vidaTotal).toBe(0);
     expect(depois.essencia!.total).toBe(0);
+  });
+
+  it('na distribuição, usa o bruto que o resumo mandou; sem ele, refaz pelas partes', () => {
+    const s = snapshot();
+    s.vida.vidaTotal = 0;
+    s.essencia!.total = 0;
+    const mudancas = { atributos: { 101: { base: 13 } }, aptidoes: {} };
+    const com = aplicarDistribuicao(comBrutos(s, { vidaBruta: -20, essenciaBruta: -20 }), mudancas, regras);
+    expect(com.vida.vidaTotal).toBe(0);
+    expect(com.essencia!.total).toBe(0);
+    const sem = aplicarDistribuicao(comBrutos(s, {}), mudancas, regras);
+    expect(sem.vida.vidaTotal).toBe(3);
+    expect(sem.essencia!.total).toBe(2);
   });
 
   it('na distribuição, a conta parte do total bruto e não do já cortado em zero', () => {

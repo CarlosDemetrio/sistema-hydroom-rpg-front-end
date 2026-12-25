@@ -78,10 +78,10 @@ function criarResumo(overrides: Partial<FichaResumo> = {}): FichaResumo {
   };
 }
 
-async function renderComponent(entradas: Record<string, unknown> = {}, celular = false) {
+async function renderComponent(entradas: Record<string, unknown> = {}, celular = false, deitado = false) {
   const result = await render(FichaHeaderComponent, {
     detectChangesOnRender: false,
-    providers: [{ provide: TelaCelular, useValue: { celular: signal(celular), deitado: signal(false) } }],
+    providers: [{ provide: TelaCelular, useValue: { celular: signal(celular), deitado: signal(deitado) } }],
   });
   const component = result.fixture.componentInstance;
   const todas = { ficha: fichaMock, resumo: criarResumo({ vidaAtual: 40 }), ...entradas };
@@ -114,6 +114,12 @@ describe('FichaHeaderComponent', () => {
   it('na aba Sessão o celular não repete vida e essência', async () => {
     const t = await renderComponent({ mostrarVida: false }, true);
     expect(t.container.querySelector('.linha-vida')).toBeNull();
+  });
+
+  it('só o celular deitado encolhe o topo', async () => {
+    expect((await renderComponent({}, true, true)).fixture.nativeElement.classList).toContain('deitado');
+    TestBed.resetTestingModule();
+    expect((await renderComponent({}, true)).fixture.nativeElement.classList).not.toContain('deitado');
   });
 
   it('ficha ativa não leva etiqueta; morta e NPC levam', async () => {
