@@ -15,7 +15,6 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription, forkJoin } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
-import { InputNumberModule } from 'primeng/inputnumber';
 import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
 
@@ -23,18 +22,16 @@ import { DonoDoKit } from '@core/models/classe-equipamento-inicial.model';
 import { DinheiroInicial, MoedaConfig } from '@core/models/moeda-config.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
+import { CampoQuantiaComponent } from '@shared/components/campo-quantia/campo-quantia.component';
 
 type Quantias = Partial<Record<number, number>>;
-
-/** O PrimeNG fixa o teclado decimal; aqui só entra número inteiro */
-const TECLADO_NUMERICO = { pcInputText: { root: { inputmode: 'numeric' } } };
 
 /** Dinheiro que o personagem recebe ao nascer, nas telas de Classe e de Raça */
 @Component({
   selector: 'app-dinheiro-inicial',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, ButtonModule, InputNumberModule, MessageModule, SkeletonModule],
+  imports: [FormsModule, RouterLink, ButtonModule, CampoQuantiaComponent, MessageModule, SkeletonModule],
   template: `
     <div class="flex flex-column gap-3 p-2">
       @if (erro()) {
@@ -63,10 +60,9 @@ const TECLADO_NUMERICO = { pcInputText: { root: { inputmode: 'numeric' } } };
                   [style.background-color]="moeda.cor"></span>
                 {{ moeda.nome }}
               </label>
-              <p-inputnumber [inputId]="'dinheiro-' + dono() + '-' + moeda.id" [fluid]="true" [pt]="tecladoNumerico"
-                locale="pt-BR" [maxFractionDigits]="0" [min]="0" [max]="1000000000000" placeholder="0"
+              <app-campo-quantia [inputId]="'dinheiro-' + dono() + '-' + moeda.id" placeholder="0"
                 [ngModel]="valores()[moeda.id] ?? null" (ngModelChange)="mudar(moeda.id, $event)"
-                (onInput)="mudar(moeda.id, $event.value)" />
+                (recusado)="recusar(moeda.id, $event)" />
             </div>
           }
         </div>
@@ -81,7 +77,6 @@ const TECLADO_NUMERICO = { pcInputText: { root: { inputmode: 'numeric' } } };
   `,
 })
 export class DinheiroInicialComponent {
-  protected readonly tecladoNumerico = TECLADO_NUMERICO;
   readonly dono = input<DonoDoKit>('classe');
   readonly donoId = input.required<number>();
   /** Jogo do dono: são dele as moedas */
@@ -101,9 +96,11 @@ export class DinheiroInicialComponent {
   protected readonly erro = signal(false);
   protected readonly salvando = signal(false);
   private carga?: Subscription;
+  /** Moedas com texto recusado no campo */
+  private readonly recusadas = signal<ReadonlySet<number>>(new Set());
 
   private readonly mudou = computed(() =>
-    this.moedas().some((m) => (this.valores()[m.id] ?? 0) !== (this.salvos()[m.id] ?? 0)),
+    this.recusadas().size > 0 || this.moedas().some((m) => (this.valores()[m.id] ?? 0) !== (this.salvos()[m.id] ?? 0)),
   );
 
   constructor() {
@@ -125,6 +122,7 @@ export class DinheiroInicialComponent {
     this.carregando.set(true);
     this.erro.set(false);
     this.salvando.set(false);
+    this.recusadas.set(new Set());
     this.carga = forkJoin({
       moedas: this.configApi.listMoedas(this.jogoId()),
       itens: this.configApi.getDinheiroInicial(this.dono(), this.donoId()),
@@ -151,12 +149,23 @@ export class DinheiroInicialComponent {
   }
 
   protected mudar(moedaId: number, valor: number | string | null | undefined): void {
-    const quantia = Number(valor) || 0;
+    // Apagado continua vazio: devolver 0 ao campo faria o próximo número sair "05"
+    const quantia = valor == null || valor === '' ? undefined : Number(valor) || 0;
     this.valores.update((atuais) => ({ ...atuais, [moedaId]: quantia }));
   }
 
+  protected recusar(moedaId: number, recusada: boolean): void {
+    this.recusadas.update((atuais) => {
+      const novas = new Set(atuais);
+      if (recusada) novas.add(moedaId);
+      else novas.delete(moedaId);
+      return novas;
+    });
+  }
+
   protected salvar(): void {
-    if (this.salvando()) return;
+    // O texto recusado já explica embaixo do campo
+    if (this.salvando() || this.recusadas().size > 0) return;
     const donoId = this.donoId();
     const itens = this.moedas()
       .map((m) => ({ moedaId: m.id, quantidade: this.valores()[m.id] ?? 0 }))

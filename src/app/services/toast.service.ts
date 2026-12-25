@@ -73,9 +73,11 @@ export class ToastService {
    * @param detail Mensagem detalhada
    * @param summary Título (opcional, padrão: 'Informação')
    * @param life Duração em ms (opcional, padrão: 5000)
+   * @param key 'rodape': no celular sai embaixo, sem cobrir o voltar e o título
    */
-  info(detail: string, summary: string = 'Informação', life: number = 5000): void {
+  info(detail: string, summary: string = 'Informação', life: number = 5000, key?: 'rodape'): void {
     this.messageService.add({
+      key,
       severity: 'info',
       summary,
       detail,

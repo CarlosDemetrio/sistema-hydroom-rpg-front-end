@@ -34,7 +34,7 @@ async function abrir({ lista = moedas as unknown[], falha = false, dono = 'class
     r.fixture.detectChanges();
     await r.fixture.whenStable();
   }
-  const campo = (nome: string) => screen.getByRole('spinbutton', { name: nome }) as HTMLInputElement;
+  const campo = (nome: string) => screen.getByRole('textbox', { name: nome }) as HTMLInputElement;
   const digitar = (nome: string, valor: string) => {
     fireEvent.input(campo(nome), { target: { value: valor } });
     fireEvent.blur(campo(nome));
@@ -78,5 +78,35 @@ describe('Dinheiro inicial', () => {
 
     expect(screen.queryByRole('link', { name: 'Cadastrar moedas' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeTruthy();
+  });
+
+  it.each(['1,5', '1.5', '1,500', '0.500'])('"%s" é recusado com texto e não vira outro número', async (texto) => {
+    const { api, campo, digitar } = await abrir();
+    digitar('Bronze', texto);
+
+    expect(campo('Bronze').value).toBe(texto);
+    expect(screen.getByRole('alert').textContent).toContain('Use número inteiro, sem vírgula');
+    screen.getByRole('button', { name: 'Salvar dinheiro inicial' }).click();
+    expect(api.salvarDinheiroInicial).not.toHaveBeenCalled();
+  });
+
+  it('campo apagado fica vazio: o próximo número não nasce com um 0 na frente', async () => {
+    const { campo, digitar, fixture } = await abrir();
+    digitar('Prata', '');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(campo('Prata').value).toBe('');
+  });
+
+  it('"1.500" vale mil e quinhentos', async () => {
+    const { api, digitar } = await abrir();
+    digitar('Bronze', '1.500');
+    screen.getByRole('button', { name: 'Salvar dinheiro inicial' }).click();
+
+    expect(api.salvarDinheiroInicial).toHaveBeenCalledWith('classe', 7, [
+      { moedaId: 1, quantidade: 1500 },
+      { moedaId: 2, quantidade: 10 },
+    ]);
   });
 });

@@ -98,6 +98,11 @@ describe('StepAptidoesComponent', () => {
     expect(screen.getByRole('link', { name: 'Configurar níveis' })).toBeTruthy();
   });
 
+  it('sem níveis: as duas frases saem separadas', async () => {
+    const t = await montar({ semNiveis: true });
+    expect(t.texto()).toContain('para distribuir. Fale com o Mestre.');
+  });
+
   it('jogo sem aptidões: explica e leva o Mestre a cadastrar', async () => {
     const t = await montar({ aptidoesAgrupadas: [], isMestre: true });
 

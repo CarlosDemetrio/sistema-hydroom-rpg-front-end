@@ -8,7 +8,7 @@ import { VOLTAR_DA_TELA } from './voltar-da-tela';
 
 /** Telas alcançadas pelo menu: não têm para onde voltar. */
 const DO_MENU = [
-  '/dashboard', '/jogador/fichas', '/jogador/jogos', '/jogador/habilidades',
+  '/dashboard', '/jogador/fichas', '/jogador/jogos',
   '/mestre/jogos', '/mestre/dashboard', '/mestre/npcs', '/mestre/prospeccao-pendentes',
 ];
 

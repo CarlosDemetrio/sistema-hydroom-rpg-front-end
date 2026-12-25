@@ -744,6 +744,14 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
       clip-path: inset(50%);
       white-space: nowrap;
     }
+
+    /* Celular deitado: aperta o cartão para − e + de Vida ficarem acima da barra */
+    @media (pointer: coarse) and (max-height: 500px) {
+      .sessao { padding-top: 0; }
+      .cartao { gap: 0.25rem; padding-top: 0.25rem; }
+      .grande { font-size: 1.5rem; }
+      :host ::ng-deep .barra-vida, :host ::ng-deep .barra-essencia { height: 0.5rem; }
+    }
   `],
 })
 export class FichaSessaoTabComponent {
@@ -1000,7 +1008,7 @@ export class FichaSessaoTabComponent {
       if (!fila || !mudanca) return;
       untracked(() => {
         const quem = this.isMestre() ? 'A vida mudou' : 'Sua vida mudou';
-        this.toast.info(`${quem}: ${mudanca.de} → ${mudanca.para}.`);
+        this.toast.info(`${quem}: ${mudanca.de} → ${mudanca.para}.`, undefined, undefined, 'rodape');
         fila.mudancaExterna.set(null);
       });
     });

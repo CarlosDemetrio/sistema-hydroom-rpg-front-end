@@ -145,12 +145,25 @@ describe('ItensConfigComponent — tela', () => {
     },
   );
 
-  it('valor, durabilidade e nível mínimo só aceitam inteiro', async () => {
+  it('valor com vírgula é recusado com texto, sem virar outro número', async () => {
+    const { comp, atualizar } = await abrir();
+    comp.openDialog();
+    await atualizar();
+    const campo = document.getElementById('item-valor') as HTMLInputElement;
+    fireEvent.input(campo, { target: { value: '2,5' } });
+    await atualizar();
+
+    expect(campo.value).toBe('2,5');
+    expect(document.body.textContent).toContain('Use número inteiro, sem vírgula');
+    expect(comp.form.invalid).toBe(true);
+  });
+
+  it('durabilidade e nível mínimo só aceitam inteiro', async () => {
     const { comp, atualizar } = await abrir();
     comp.openDialog();
     await atualizar();
 
-    for (const id of ['item-valor', 'item-duracaoPadrao', 'item-nivelMinimo']) {
+    for (const id of ['item-duracaoPadrao', 'item-nivelMinimo']) {
       const campo = document.getElementById(id) as HTMLInputElement;
       campo.focus();
       fireEvent.keyPress(campo, { key: ',', code: 'Comma', which: 44, charCode: 44 });

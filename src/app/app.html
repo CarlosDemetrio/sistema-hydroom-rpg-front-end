@@ -17,3 +17,13 @@
     --p-toast-error-background: color-mix(in srgb, var(--p-red-500) 16%, var(--app-surface-card));
   "
 ></p-toast>
+<!-- Aviso que chega sozinho no meio do jogo: no celular sai embaixo, acima das barras -->
+<p-toast
+  key="rodape"
+  class="toast-rodape"
+  position="top-right"
+  [baseZIndex]="9999"
+  [preventOpenDuplicates]="true"
+  [breakpoints]="{ '640px': { width: 'calc(100vw - 40px)' } }"
+  style="--p-toast-info-background: var(--app-apoio)"
+></p-toast>

@@ -101,6 +101,7 @@ describe('StepAtributosComponent', () => {
 
     expect(t.texto()).toContain('Este jogo ainda não tem níveis configurados, por isso não há pontos de nível para distribuir.');
     expect(t.texto()).toContain('Fale com o Mestre.');
+    expect(t.texto()).toContain('para distribuir. Fale');
     expect(t.texto()).not.toContain('/ 20');
     expect(t.texto()).not.toContain('em cada');
     expect(botao('Aumentar Atributo 1').disabled).toBe(false);
