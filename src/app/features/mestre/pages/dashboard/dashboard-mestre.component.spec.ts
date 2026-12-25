@@ -5,7 +5,7 @@ import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { MessageService } from 'primeng/api';
-import { of, Subject, throwError } from 'rxjs';
+import { EMPTY, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { DashboardMestreComponent } from './dashboard-mestre.component';
@@ -15,6 +15,7 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { PainelDinheiroComponent } from './painel-dinheiro.component';
 import { CarteiraApiService } from '@core/services/api/carteira-api.service';
 import { ligarCarteira } from '../../../jogador/pages/ficha-detail/components/carteira/carteira.testing';
+import { FichaItemService } from '@core/services/api/ficha-item.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { JogosApiService } from '@core/services/api/jogos-api.service';
 import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
@@ -156,6 +157,9 @@ async function montar(opcoes: Opcoes = {}) {
     reverter: vi.fn(() => of({})),
   };
   const jogoId = signal<number | null>(opcoes.semJogo ? null : 10);
+  const fichaItens = {
+    agir: vi.fn((_ficha: number, _acao: unknown) => of({ estado: { membros: [] }, resultados: [] })),
+  };
 
   const tela = await render(DashboardMestreComponent, {
     configureTestBed: (tb) =>
@@ -190,7 +194,9 @@ async function montar(opcoes: Opcoes = {}) {
           currentGame: signal({ id: 10, nome: 'Klayrah' }),
         },
       },
-      { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn() } },
+      // O p-toast do "Desfazer" assina os dois canais
+      { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn(), messageObserver: EMPTY, clearObserver: EMPTY } },
+      { provide: FichaItemService, useValue: fichaItens },
     ],
   });
 
@@ -215,7 +221,7 @@ async function montar(opcoes: Opcoes = {}) {
   };
   const linha = (nome: string) => screen.getByRole('listitem', { name: nome });
 
-  return { ...tela, fila, filas, fichasApi, jogosApi, prospeccaoApi, servidor, somar, assentar, barra, tocar, darXp, marcar, linha, jogoId };
+  return { ...tela, fichaItens, fila, filas, fichasApi, jogosApi, prospeccaoApi, servidor, somar, assentar, barra, tocar, darXp, marcar, linha, jogoId };
 }
 
 describe('DashboardMestreComponent', () => {
@@ -856,5 +862,22 @@ describe('Painel do Mestre: dinheiro', () => {
     await t.tocar('Tirar 1 Ouro');
     const toast = TestBed.inject(MessageService).add as ReturnType<typeof vi.fn>;
     expect(JSON.stringify(toast.mock.calls)).toContain('Dinheiro tirado de ');
+  });
+});
+
+describe('Painel do Mestre: dano e cura', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('dano pelo cartão envia a ação e relê só a linha do personagem', async () => {
+    const t = await montar();
+    t.fichasApi.getFichaResumo.mockClear();
+
+    await t.tocar('Dano ou cura em Aria');
+    fireEvent.input(document.querySelector('#painel-vida-quantia')!, { target: { value: '5' } });
+    await t.assentar();
+    await t.tocar('Dano');
+
+    expect(t.fichaItens.agir).toHaveBeenCalledExactlyOnceWith(1, expect.objectContaining({ tipo: 'VIDA', valor: -5 }));
+    expect(t.fichasApi.getFichaResumo.mock.calls).toEqual([[1]]);
   });
 });
