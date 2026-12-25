@@ -226,7 +226,8 @@ describe.each(TELAS)('$reordenar: tela simples', ({ tela, servico, reordenar, aj
     (api as any)[reordenar].mockReturnValue(throwError(() => ({ status: 500 })));
     comp.handleReorder(pedido);
     expect(service.loadItems).toHaveBeenCalledTimes(3);
-    expect(toast.error).toHaveBeenCalledWith('Erro ao salvar a ordem.', 'Reordenação');
+    // Quem avisa é o interceptor, com o texto do servidor
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });
 

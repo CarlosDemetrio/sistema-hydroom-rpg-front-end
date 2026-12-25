@@ -755,13 +755,15 @@ describe('ClassesConfigComponent', () => {
       ['aceita', of(void 0)],
       ['recusada', throwError(() => ({ status: 500 }))],
     ])('recarrega a lista depois da reordenação %s', async (_caso, resposta) => {
-      const { comp, configApiMock, classeServiceMock } = await tela();
+      const { comp, configApiMock, classeServiceMock, toastServiceMock } = await tela();
       configApiMock.reordenarClasses.mockReturnValue(resposta);
       classeServiceMock.loadItems.mockClear();
 
       comp.handleReorder([{ itemId: 1, novaOrdem: 1 }]);
 
       expect(classeServiceMock.loadItems).toHaveBeenCalledTimes(1);
+      // A recusa já é avisada pelo interceptor
+      expect(toastServiceMock.error).not.toHaveBeenCalled();
     });
   });
 

@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
@@ -36,6 +36,7 @@ async function montar(lista: MoedaConfig[] = quatro) {
     updateItem: vi.fn().mockReturnValue(of({})),
     deleteItem: vi.fn().mockReturnValue(of(void 0)),
   };
+  const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn() };
   const api = {
     criarMoedasPadrao: vi.fn().mockReturnValue(of(quatro)),
     reordenarMoedas: vi.fn().mockReturnValue(of(void 0)),
@@ -51,11 +52,11 @@ async function montar(lista: MoedaConfig[] = quatro) {
       provideRouter([]),
       { provide: MoedaConfigService, useValue: service },
       { provide: ConfigApiService, useValue: api },
-      { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } },
+      { provide: ToastService, useValue: toast },
     ],
   });
   const tela = r.fixture.componentInstance as any;
-  return { ...r, tela, service, api };
+  return { ...r, tela, service, api, toast };
 }
 
 describe('MoedasConfigComponent', () => {
@@ -214,6 +215,15 @@ describe('MoedasConfigComponent', () => {
 
     expect(api.reordenarMoedas).toHaveBeenCalledWith(10, { itens: [{ id: 2, ordemExibicao: 1 }] });
     expect(service.loadItems).toHaveBeenCalledTimes(2);
+  });
+
+  it('ordem recusada relê a lista sem um segundo aviso', async () => {
+    const { tela, api, service, toast } = await montar();
+    api.reordenarMoedas.mockReturnValue(throwError(() => ({ status: 500 })));
+    tela.reordenar([{ itemId: 2, novaOrdem: 1 }]);
+
+    expect(service.loadItems).toHaveBeenCalledTimes(2);
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('quantia com vírgula na relação não é juntada nem gravada', async () => {
