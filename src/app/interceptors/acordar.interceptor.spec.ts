@@ -74,7 +74,6 @@ describe('servidor demorando para responder', () => {
 
   it.each([
     ['POST', 502],
-    ['GET', 502],
     ['POST', 0],
     ['POST', 504],
   ])('%s com %i nunca se repete sozinho', (metodo, status) => {
@@ -119,6 +118,48 @@ describe('servidor demorando para responder', () => {
     expect(falhou).toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(servidor.acordando()).toBe(false);
+  });
+
+  /** O que o túnel e o proxy devolvem enquanto o servidor é publicado */
+  const DA_PORTA = [502, 520, 521, 522, 523, 524, 525, 526, 527, 530];
+
+  it.each(DA_PORTA)('GET comum com %i repete por 15 s', (status) => {
+    const falhou = vi.fn();
+    http.get('/api/v1/jogos').subscribe({ error: falhou });
+
+    expect(ateDesistir('/api/v1/jogos', falhou, { status, statusText: 'x' })).toEqual([0, 2, 5, 10, 15]);
+    expect(falhou).toHaveBeenCalled();
+  });
+
+  it.each([502, 530])('a entrada com %i espera os 2 minutos', (status) => {
+    const falhou = vi.fn();
+    http.get('/api/v1/usuarios/me').subscribe({ error: falhou });
+
+    const saidas = ateDesistir('/api/v1/usuarios/me', falhou, { status, statusText: 'x' });
+
+    expect(saidas.at(-1)).toBeGreaterThanOrEqual(117);
+  });
+
+  it.each(DA_PORTA.flatMap((status) => ['POST', 'PUT', 'PATCH', 'DELETE'].map((m) => [m, status])))(
+    '%s com %i nunca repete, nem com Retry-After: pode já ter gravado', (metodo, status) => {
+      const falhou = vi.fn();
+      http.request(metodo as string, '/api/v1/jogos').subscribe({ error: falhou });
+
+      mock.expectOne('/api/v1/jogos').flush(null, { status: status as number, statusText: 'x', headers: { 'retry-after': '5' } });
+      vi.advanceTimersByTime(130_000);
+
+      mock.expectNone('/api/v1/jogos');
+      expect(falhou).toHaveBeenCalled();
+    });
+
+  it('o envio da fila da Sessão com 502 continua sem repetir aqui', () => {
+    const url = '/api/v1/fichas/1/sessao/acoes';
+    http.post(url, {}).subscribe({ error: vi.fn() });
+
+    mock.expectOne(url).flush(null, { status: 502, statusText: 'x' });
+    vi.advanceTimersByTime(130_000);
+
+    mock.expectNone(url);
   });
 
   it('o tempo de cada resposta não tira a última tentativa, a dos 15 s', () => {
@@ -207,7 +248,7 @@ describe('servidor demorando para responder', () => {
 
   it('falha na leitura de saúde não mostra toast', () => {
     servidor.acordar();
-    mock.expectOne(SAUDE).flush(null, { status: 502, statusText: 'x' });
+    mock.expectOne(SAUDE).flush(null, { status: 500, statusText: 'x' });
 
     expect(servidor.estado()).toBe('falhou');
     expect(toast.error).not.toHaveBeenCalled();

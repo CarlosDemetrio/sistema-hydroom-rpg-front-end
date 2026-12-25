@@ -2,6 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn, HttpRequest } from '@angular/comm
 import { inject } from '@angular/core';
 import { defer, finalize, retry, throwError, timer } from 'rxjs';
 import { ServidorService } from '@core/services/servidor.service';
+import { servidorFora } from './servidor-fora';
 
 /**
  * Espera antes de cada nova tentativa (a última se repete) e até quando começar uma. O servidor
@@ -20,15 +21,16 @@ const FILA_DA_SESSAO = /\/sessao\/acoes$/;
 
 /**
  * Repetir sozinho só o que não grava em dobro: leitura sem resposta do servidor, ou 503 com
- * Retry-After, que o Worker manda quando o pedido nem chegou a ser entregue. 502 nunca.
+ * Retry-After, que o Worker manda quando o pedido nem chegou a ser entregue. Gravação com outro
+ * código do túnel ou do proxy nunca: pode já ter gravado.
  */
 function podeRepetir(req: HttpRequest<unknown>, erro: HttpErrorResponse): boolean {
-  if (FILA_DA_SESSAO.test(req.url) || erro.status === 502) return false;
+  if (FILA_DA_SESSAO.test(req.url)) return false;
   // Vale até para gravação: o Worker só manda este 503 quando não entregou o pedido ao servidor
   if (erro.status === 503 && erro.headers.has('retry-after')) return true;
   if (req.method !== 'GET') return false;
   // Aparelho sem rede não é servidor demorando: o erro aparece na hora
-  return erro.status === 503 || erro.status === 504 || (erro.status === 0 && navigator.onLine);
+  return servidorFora(erro.status) || (erro.status === 0 && navigator.onLine);
 }
 
 export const acordarInterceptor: HttpInterceptorFn = (req, next) => {

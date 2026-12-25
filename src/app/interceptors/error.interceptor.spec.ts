@@ -204,6 +204,34 @@ describe('errorInterceptor', () => {
     });
   });
 
+  describe('servidor fora (túnel ou proxy)', () => {
+    const CODIGOS = [502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530];
+    const pedir = (metodo: string, status: number, corpo: unknown = '<html>erro</html>') => {
+      http.request(metodo, '/api/v1/jogos').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/jogos').flush(corpo as string, { status, statusText: 'Bad Gateway' });
+    };
+
+    it.each(CODIGOS)('leitura com %i: "O servidor não respondeu. Tente de novo."', (status) => {
+      pedir('GET', status);
+      expect(toastService.error).toHaveBeenCalledWith('O servidor não respondeu. Tente de novo.');
+    });
+
+    it.each(CODIGOS)('gravação com %i: manda conferir antes de repetir', (status) => {
+      pedir('POST', status);
+      expect(toastService.error).toHaveBeenCalledWith('O servidor não respondeu. Confira antes de repetir.');
+    });
+
+    it('o "error" genérico de um JSON de proxy não aparece cru', () => {
+      pedir('GET', 503, { status: 503, error: 'Service Unavailable' });
+      expect(toastService.error).toHaveBeenCalledWith('O servidor não respondeu. Tente de novo.');
+    });
+
+    it('a mensagem do nosso servidor em JSON continua valendo', () => {
+      pedir('POST', 503, { message: 'Envio de imagem desligado.' });
+      expect(toastService.error).toHaveBeenCalledWith('Envio de imagem desligado.');
+    });
+  });
+
   describe('status 0 (rede/CORS)', () => {
     it('dispara toast.error com mensagem de conexão e não navega', () => {
       http.get('/api/v1/jogos').subscribe({ error: () => {} });

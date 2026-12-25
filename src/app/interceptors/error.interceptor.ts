@@ -9,6 +9,7 @@ import { AuthService, ehContaBanida, ehContaPendente } from '@services/auth.serv
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
 import { LOGIN_NO_401, SEM_AVISO_DE_RECUSA, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { servidorFora } from './servidor-fora';
 
 /** Junta as mensagens dos campos (`errors`) da resposta 400, sem repetir. */
 function mensagensDosCampos(error: HttpErrorResponse): string | null {
@@ -87,8 +88,13 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           toast.warning(error.error?.message ?? 'Recurso não encontrado.');
           break;
         default: {
+          // Do túnel ou do proxy não vem texto que sirva: só vale a mensagem do nosso servidor
+          const semResposta = servidorFora(error.status)
+            ? `O servidor não respondeu. ${req.method === 'GET' ? 'Tente de novo' : 'Confira antes de repetir'}.`
+            : null;
           const message = (error.status === 400 ? mensagensDosCampos(error) : null)
             ?? error.error?.message
+            ?? semResposta
             ?? error.error?.error
             ?? `Erro ${error.status}: ${error.statusText || 'Erro inesperado'}`;
           if (recusado(req.method, error.status)) toast.error(message, 'Erro', TEMPO_PARA_CORRIGIR);
