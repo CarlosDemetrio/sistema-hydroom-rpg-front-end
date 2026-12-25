@@ -55,7 +55,7 @@ export interface MeuJogo {
  * Resposta de duplicação de jogo (POST /api/v1/jogos/{id}/duplicar)
  */
 export interface DuplicarJogoResponse {
-  id: number;
+  jogoId: number;
   nome: string;
 }
 

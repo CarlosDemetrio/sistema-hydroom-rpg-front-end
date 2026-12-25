@@ -235,7 +235,7 @@ describe('JogosApiService', () => {
       const req = httpMock.expectOne(`${BASE_URL}/jogos/1/duplicar`);
       expect(req.request.method).toBe('POST');
       expect(req.request.body).toEqual(dto);
-      req.flush({ id: 2, nome: 'Cópia da Campanha' });
+      req.flush({ jogoId: 2, nome: 'Cópia da Campanha' });
     });
   });
 
