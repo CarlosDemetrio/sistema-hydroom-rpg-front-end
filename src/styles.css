@@ -521,6 +521,11 @@ html:has(app-step-vantagens .faixa) {
   scroll-padding-top: 52px;
 }
 
+/* E o passo de aptidões, que prende o saldo inteiro */
+html:has(app-step-aptidoes app-barra-saldo) {
+  scroll-padding-top: 108px;
+}
+
 /* Quem pede a altura da tela inteira desconta o recuo do body, senão cria rolagem */
 body .min-h-screen,
 app-root,
