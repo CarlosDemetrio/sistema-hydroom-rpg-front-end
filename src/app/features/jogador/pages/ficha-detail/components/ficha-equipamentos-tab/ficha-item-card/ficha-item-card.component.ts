@@ -37,7 +37,7 @@ import { FichaItemViewModel } from '@core/models/ficha-item.model';
         <i pButtonIcon [class]="ocupado() ? 'pi pi-spin pi-spinner' : 'pi pi-arrow-down'" aria-hidden="true"></i>
         <span pButtonLabel>Tirar</span>
       </button>
-    } @else if (item().consumivel && !rascunho()) {
+    } @else if (item().consumivel && !item().isCustomizado && !rascunho()) {
       <button
         pButton
         type="button"
@@ -94,7 +94,7 @@ export class FichaItemAcaoComponent {
       <p-message severity="warn" icon="pi pi-exclamation-triangle" class="block my-2">
         Não cumpre mais: {{ item().motivos!.join('; ') }}
       </p-message>
-    } @else if (item().podeEquipar === false && !item().equipado && (!item().consumivel || rascunho())) {
+    } @else if (item().podeEquipar === false && !item().equipado && (!item().consumivel || item().isCustomizado || rascunho())) {
       <p [id]="idMotivos()" class="m-0 py-2 text-sm text-color-secondary">
         Para equipar: {{ item().motivos?.join('; ') }}
       </p>

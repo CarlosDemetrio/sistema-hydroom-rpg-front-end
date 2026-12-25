@@ -383,6 +383,16 @@ describe('FichaEquipamentosTabComponent: usar, efeito próprio e requisito', () 
     expect(api.agir).not.toHaveBeenCalled();
   });
 
+  it('item sem catálogo segue com "Equipar" na lista; "Usar" fica no detalhe', async () => {
+    comFlecha({ itemConfigId: null });
+    const t = await montar();
+    expect(botao('Equipar Flecha')).toBeTruthy();
+    expect(botao('Usar Flecha')).toBeUndefined();
+    fireEvent.click(botao('Ver detalhes de Flecha'));
+    await t.atualizar();
+    expect(botao('Usar')).toBeTruthy();
+  });
+
   it('rascunho não usa', async () => {
     await montar({ rascunho: true });
     expect(botao('Usar Flecha')).toBeUndefined();
