@@ -397,6 +397,25 @@ describe('ItensConfigComponent', () => {
       );
     });
 
+    it('com peso e desgaste desligados, os campos somem e o gravado continua no salvar', async () => {
+      localStorage.setItem('regras:10', JSON.stringify({ desligadas: ['PESO_CARGA', 'DURABILIDADE'], afetaVida: true }));
+      const { fixture, itemServiceMock } = await renderItens();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      comp.editItem(itemResumoMock);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(document.querySelector('#item-peso')).toBeNull();
+      expect(document.querySelector('#item-duracaoPadrao')).toBeNull();
+      comp.save();
+
+      expect(itemServiceMock.updateItem).toHaveBeenCalledWith(1, expect.objectContaining({
+        peso: itemFullMock.peso, duracaoPadrao: itemFullMock.duracaoPadrao,
+      }));
+      localStorage.clear();
+    });
+
     it('deve exibir warning ao salvar formulário inválido', async () => {
       const { fixture, toastServiceMock } = await renderItens();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -1,5 +1,4 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import {
   ChangeDetectionStrategy,
   Component,

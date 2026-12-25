@@ -8,6 +8,8 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
+import { signal } from '@angular/core';
+import { PartesJogoService, type Parte } from '@core/services/regras/partes-jogo.service';
 
 import { FichaWizardComponent } from './ficha-wizard.component';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
@@ -96,12 +98,20 @@ interface Opcoes {
   regras?: Record<string, unknown>;
   api?: Record<string, unknown>;
   conta?: number;
+  /** Partes que o Mestre desligou */
+  desligadas?: Parte[];
 }
 
 function montar(o: Opcoes = {}) {
   const navegar = vi.fn();
   const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   const ficha = { ...fichaBase, ...o.ficha };
+  const desligadas = signal<Parte[]>(o.desligadas ?? []);
+  const partes = {
+    ligada: (p: Parte) => !desligadas().includes(p),
+    reler: vi.fn(),
+    carregar: vi.fn(() => of(undefined)),
+  };
   const api = {
     getFicha: vi.fn(() => of(ficha)),
     createFicha: vi.fn(() => of(ficha)),
@@ -142,6 +152,7 @@ function montar(o: Opcoes = {}) {
       },
       { provide: ContextService, useValue: { ehMestreAtivo: () => !!o.mestre } },
       { provide: ToastService, useValue: toast },
+      { provide: PartesJogoService, useValue: partes },
       { provide: AuthService, useValue: { currentUser: () => ({ id: o.conta ?? 1 }) } },
       { provide: TelaCelular, useValue: { celular: () => !!o.celular, deitado: () => false } },
     ],
@@ -159,7 +170,7 @@ function montar(o: Opcoes = {}) {
   const c = TestBed.runInInjectionContext(() => new FichaWizardComponent());
   c.ngOnInit();
   TestBed.tick();
-  return { c, api, navegar, toast, historico };
+  return { c, api, navegar, toast, historico, partes, desligadas };
 }
 
 const preenchido = {
@@ -527,6 +538,12 @@ describe('Casca da criação de personagem', () => {
 
       expect(c.vitais()[0]).toEqual({ nome: 'Vida', antes: 10, depois: 14 });
       expect(api.atualizarAtributos).not.toHaveBeenCalled();
+    });
+
+    it('essência e ameaça desligadas na prévia: só a linha da vida', () => {
+      const { c } = montar({ id: '7', api: { previewFicha: () => of({ ...retrato, essencia: null, ameaca: null }) } });
+
+      expect(c.vitais().map((v) => v.nome)).toEqual(['Vida']);
     });
 
     it('retrato novo descarta a conferência antiga do servidor', () => {
@@ -1026,6 +1043,157 @@ describe('Casca da criação de personagem', () => {
       c.comprando.set(true);
 
       expect(livres(c)).toEqual([false, false, false, false, false]);
+    });
+  });
+
+  describe('partes desligadas no jogo', () => {
+    const SEM = 'As aptidões estão desligadas neste jogo.';
+    const nomes = (c: FichaWizardComponent) => c.passos().map((p) => `${p.numero}. ${p.nome}`);
+    const marcarAptidao = (c: FichaWizardComponent) => {
+      c.aptidoes.itens.update((l) => l.map((a) => ({ ...a, base: 5 })));
+      TestBed.tick();
+    };
+
+    it('relê as partes ao abrir e a cada passo, sem esperar a resposta', () => {
+      const { c, partes } = montar({ id: '7' });
+      expect(partes.reler).toHaveBeenCalledWith(10);
+      partes.reler.mockClear();
+
+      c.irPara(3);
+
+      expect(partes.reler).toHaveBeenCalledWith(10);
+    });
+
+    it.each([false, true])('sem aptidões são quatro passos, e Próximo e Voltar pulam o que sumiu (NPC: %s)', (npc) => {
+      const { c } = montar({ id: '7', npc, ficha: { isNpc: npc }, desligadas: ['APTIDOES'] });
+
+      expect(nomes(c)).toEqual(['1. Quem é', '2. Atributos', '3. Vantagens', '4. Revisão']);
+      expect(c.principal().rotulo).toBe('Próximo: Vantagens');
+
+      c.avancar();
+      expect(c.passo()).toBe(4);
+      expect(c.posicao()).toBe(3);
+
+      c.voltar();
+      expect(c.passo()).toBe(2);
+    });
+
+    it('link antigo para o passo que sumiu abre no seguinte, com aviso', () => {
+      const { c, toast, api } = montar({ id: '7', query: { passo: '3' }, desligadas: ['APTIDOES'] });
+
+      expect(c.passo()).toBe(4);
+      expect(toast.warning).toHaveBeenCalledExactlyOnceWith(SEM);
+      expect(api.getAptidoes).not.toHaveBeenCalled();
+    });
+
+    it('o "voltar" do navegador atravessa o passo que sumiu', () => {
+      const { c, historico, desligadas } = montar({ id: '7' });
+      c.irPara(3);
+      c.irPara(4);
+      desligadas.set(['APTIDOES']);
+      TestBed.tick();
+
+      historico.back();
+
+      expect(c.passo()).toBe(2);
+    });
+
+    it('revisão e conclusão sem a parte: nada é pedido, cobrado nem gravado', () => {
+      const { c, api } = montar({ id: '7', desligadas: ['APTIDOES', 'ESSENCIA', 'AMEACA'] });
+
+      c.irPara(5);
+
+      expect(c.revisaoPronta()).toBe(true);
+      expect(api.getAptidoes).not.toHaveBeenCalled();
+      expect(c.vitais().map((v) => v.nome)).toEqual(['Vida']);
+      c.avancar();
+      expect(api.atualizarAptidoes).not.toHaveBeenCalled();
+      expect(api.completar).toHaveBeenCalledWith(7);
+    });
+
+    it('saldo de aptidão estourado não trava a conclusão com a parte desligada', () => {
+      const { c, api, desligadas } = montar({ id: '7' });
+      c.irPara(3);
+      marcarAptidao(c);
+      c.irPara(5);
+      desligadas.set(['APTIDOES']);
+      TestBed.tick();
+
+      c.avancar();
+
+      expect(c.faltando()).toBeUndefined();
+      expect(api.completar).toHaveBeenCalled();
+    });
+
+    it('Mestre desliga com o passo aberto: vai para o seguinte com aviso e não perde o marcado', () => {
+      const { c, toast, desligadas, api } = montar({ id: '7' });
+      c.irPara(3);
+      marcarAptidao(c);
+
+      desligadas.set(['APTIDOES']);
+      TestBed.tick();
+
+      expect(c.passo()).toBe(4);
+      expect(toast.warning).toHaveBeenCalledExactlyOnceWith(SEM);
+      expect(c.aptidoes.itens()[0].base).toBe(5);
+      expect(api.atualizarAptidoes).not.toHaveBeenCalled();
+      expect(JSON.parse(sessionStorage.getItem('CRIACAO_RASCUNHO:10:false:7')!).aptidoes).toEqual({ 9: 5 });
+
+      desligadas.set([]);
+      TestBed.tick();
+      c.irPara(3);
+      expect(c.aptidoes.itens()[0].base).toBe(5);
+    });
+
+    it('o servidor recusa gravar porque desligou agora: segue para o destino, sem erro', () => {
+      const atualizarAptidoes = vi.fn(() => throwError(() => ({ status: 422, error: { message: SEM } })));
+      const { c, partes, desligadas, toast } = montar({ id: '7', api: { atualizarAptidoes } });
+      partes.carregar.mockImplementation(() => {
+        desligadas.set(['APTIDOES']);
+        return of(undefined);
+      });
+      c.irPara(3);
+      marcarAptidao(c);
+
+      c.avancar();
+      TestBed.tick();
+
+      expect(c.passo()).toBe(4);
+      expect(c.falha()).toBeNull();
+      // Quem avisa a recusa é o interceptor: um segundo aviso aqui sairia repetido
+      expect(toast.warning).not.toHaveBeenCalled();
+    });
+
+    const guardarAptidao = () => {
+      const { c } = montar({ id: '7' });
+      c.irPara(3);
+      marcarAptidao(c);
+      TestBed.resetTestingModule();
+    };
+
+    it('recarregar com a parte desligada guarda os pontos para quando ela voltar', () => {
+      guardarAptidao();
+
+      const { c, desligadas } = montar({ id: '7', desligadas: ['APTIDOES'] });
+      expect(c.passo()).toBe(4);
+      desligadas.set([]);
+      TestBed.tick();
+      c.irPara(3);
+
+      expect(c.aptidoes.itens()[0].base).toBe(5);
+    });
+
+    it('o servidor já desligou e o aparelho ainda não sabe: a lista vazia não consome o guardado', () => {
+      guardarAptidao();
+
+      const { c, desligadas, toast } = montar({ id: '7', api: { getAptidoes: vi.fn(() => of([])) } });
+      expect(c.passo()).toBe(3);
+      desligadas.set(['APTIDOES']);
+      TestBed.tick();
+
+      expect(c.passo()).toBe(4);
+      expect(JSON.parse(sessionStorage.getItem('CRIACAO_RASCUNHO:10:false:7')!).aptidoes).toEqual({ 9: 5 });
+      expect(toast.info).toHaveBeenCalledExactlyOnceWith('Recuperamos o que você tinha preenchido');
     });
   });
 });

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { HttpContext } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
@@ -7,6 +7,8 @@ import { BadgeModule } from 'primeng/badge';
 import { EMPTY, Observable, catchError, filter, map, merge, switchMap } from 'rxjs';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import type { Parte } from '@core/services/regras/partes.catalogo';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
 /** São 19 buscas de apoio de uma vez: se falharem, não viram 19 avisos de erro na tela. */
@@ -19,7 +21,9 @@ interface ItemConfig {
   icon: string;
   /** Sem pelo menos um item, nenhuma ficha pode ser criada. */
   obrigatorio?: boolean;
-  contar: (jogoId: number) => Observable<number>;
+  /** Some do menu quando o Mestre desliga a parte. */
+  parte?: Parte;
+  contar?: (jogoId: number) => Observable<number>;
 }
 
 /** Menu das configurações, em grupos na ordem em que o Mestre preenche, com a contagem de cada tela. */
@@ -30,7 +34,7 @@ interface ItemConfig {
   imports: [RouterLink, RouterLinkActive, BadgeModule],
   template: `
     <nav class="p-2" aria-label="Menu de configurações">
-      @for (grupo of grupos; track grupo.nome) {
+      @for (grupo of visiveis(); track grupo.nome) {
         <div role="group" [attr.aria-label]="grupo.nome" class="mb-3">
           <div class="px-3 py-2 text-sm font-semibold text-color-secondary" aria-hidden="true">{{ grupo.nome }}</div>
           @for (item of grupo.itens; track item.rota) {
@@ -81,6 +85,7 @@ export class ConfigSidebarComponent {
   private readonly api = inject(ConfigApiService);
   private readonly currentGameService = inject(CurrentGameService);
   private readonly router = inject(Router);
+  private readonly partes = inject(PartesJogoService);
 
   /** Quantidade por tela; sem valor enquanto não chegou ou se a busca falhou. */
   protected readonly contagens = signal<Partial<Record<string, number>>>({});
@@ -89,11 +94,12 @@ export class ConfigSidebarComponent {
     {
       nome: 'Base',
       itens: [
+        { rota: 'regras', label: 'Regras do jogo', descricao: 'O que vale neste jogo', icon: 'pi pi-sliders-h' },
         { rota: 'atributos', label: 'Atributos', descricao: 'Força, Agilidade, Vigor etc.', icon: 'pi pi-chart-bar', obrigatorio: true, contar: id => tamanho(this.api.listAtributos(id, undefined, semAviso)) },
-        { rota: 'tipos-aptidao', label: 'Tipos de aptidão', descricao: 'Física, Mental etc.', icon: 'pi pi-tags', contar: id => tamanho(this.api.listTiposAptidao(id, semAviso)) },
-        { rota: 'aptidoes', label: 'Aptidões', descricao: 'Perícias e habilidades', icon: 'pi pi-star', obrigatorio: true, contar: id => tamanho(this.api.listAptidoes(id, undefined, semAviso)) },
+        { rota: 'tipos-aptidao', parte: 'APTIDOES', label: 'Tipos de aptidão', descricao: 'Física, Mental etc.', icon: 'pi pi-tags', contar: id => tamanho(this.api.listTiposAptidao(id, semAviso)) },
+        { rota: 'aptidoes', parte: 'APTIDOES', label: 'Aptidões', descricao: 'Perícias e habilidades', icon: 'pi pi-star', obrigatorio: true, contar: id => tamanho(this.api.listAptidoes(id, undefined, semAviso)) },
         { rota: 'bonus', label: 'Bônus', descricao: 'Valores calculados por fórmula', icon: 'pi pi-plus-circle', contar: id => tamanho(this.api.listBonus(id, undefined, semAviso)) },
-        { rota: 'membros-corpo', label: 'Membros do corpo', descricao: 'Cabeça, Braços, Pernas etc.', icon: 'pi pi-android', contar: id => tamanho(this.api.listMembrosCorpo(id, undefined, semAviso)) },
+        { rota: 'membros-corpo', parte: 'DANO_MEMBRO', label: 'Membros do corpo', descricao: 'Cabeça, Braços, Pernas etc.', icon: 'pi pi-android', contar: id => tamanho(this.api.listMembrosCorpo(id, undefined, semAviso)) },
       ],
     },
     {
@@ -118,8 +124,8 @@ export class ConfigSidebarComponent {
     {
       nome: 'Sessão',
       itens: [
-        { rota: 'prospeccao', label: 'Prospecção', descricao: 'Sistema de dados', icon: 'pi pi-box', contar: id => tamanho(this.api.listDadosProspeccao(id, semAviso)) },
-        { rota: 'habilidades', label: 'Habilidades', descricao: 'Ataques, técnicas e manobras', icon: 'pi pi-bolt', contar: id => tamanho(this.api.listHabilidades(id, semAviso)) },
+        { rota: 'prospeccao', parte: 'PROSPECCAO', label: 'Prospecção', descricao: 'Sistema de dados', icon: 'pi pi-box', contar: id => tamanho(this.api.listDadosProspeccao(id, semAviso)) },
+        { rota: 'habilidades', parte: 'HABILIDADES', label: 'Habilidades', descricao: 'Ataques, técnicas e manobras', icon: 'pi pi-bolt', contar: id => tamanho(this.api.listHabilidades(id, semAviso)) },
       ],
     },
     {
@@ -134,6 +140,10 @@ export class ConfigSidebarComponent {
   ];
 
   private readonly itens = this.grupos.flatMap(g => g.itens);
+
+  protected readonly visiveis = computed(() => this.grupos
+    .map(g => ({ ...g, itens: g.itens.filter(i => !i.parte || this.partes.ligada(i.parte)) }))
+    .filter(g => g.itens.length));
 
   constructor() {
     toObservable(this.currentGameService.currentGameId).pipe(
@@ -159,6 +169,7 @@ export class ConfigSidebarComponent {
 
   /** Falha em uma contagem só deixa aquele item sem número. */
   private contar(item: ItemConfig, jogoId: number): Observable<unknown> {
+    if (!item.contar) return EMPTY;
     return item.contar(jogoId).pipe(
       map(total => this.contagens.update(c => ({ ...c, [item.rota]: total }))),
       catchError(() => EMPTY),

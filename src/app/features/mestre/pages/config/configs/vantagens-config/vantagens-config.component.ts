@@ -48,6 +48,7 @@ import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { EfeitoFormComponent, rotuloTipoEfeito } from './efeito-form/efeito-form.component';
 import { OpcaoQuemPode, QuemPodeComponent } from './quem-pode.component';
 import { mudancasQuemPode, rotuloQuemPode } from './quem-pode';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 interface TipoPreRequisitoOpcao {
   label: string;
@@ -548,6 +549,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   protected service = inject(VantagemConfigService);
   private confirmationService = inject(ConfirmationService);
   private configApi = inject(ConfigApiService);
+  private partes = inject(PartesJogoService);
   private injector = inject(Injector);
   protected carga = inject(ConfigLoadState);
   protected adicionandoRequisito = signal(false);
@@ -594,12 +596,17 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   protected racas            = signal<Raca[]>([]);
   protected classes          = signal<ClassePersonagem[]>([]);
 
-  readonly tiposPreRequisito: TipoPreRequisitoOpcao[] = [
+  private readonly todosPreRequisitos: TipoPreRequisitoOpcao[] = [
     { label: 'Vantagem',  value: 'VANTAGEM'  },
     { label: 'Atributo',  value: 'ATRIBUTO'  },
     { label: 'Nível',     value: 'NIVEL'     },
     { label: 'Aptidão',   value: 'APTIDAO'   },
   ];
+  private readonly preRequisitosDoJogo = computed(() => this.todosPreRequisitos.filter(
+    (t) => t.value !== 'APTIDAO' || this.partes.ligada('APTIDOES', this.currentGameId())));
+  get tiposPreRequisito(): TipoPreRequisitoOpcao[] {
+    return this.preRequisitosDoJogo();
+  }
 
   readonly columns: ConfigTableColumn[] = [
     { field: 'nome',     header: 'Nome' },
@@ -1237,12 +1244,23 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     return pedeAlvo.includes(efeito.tipoEfeito) ? `${tipo}: (excluído)` : tipo;
   }
 
+  /** Efeito gravado continua na lista; a nota diz por que não vale agora */
+  private avisoSemEfeito(tipo: VantagemEfeito['tipoEfeito']): string {
+    const [parte, desligada] = ({
+      BONUS_APTIDAO: ['APTIDOES', 'aptidões desligadas'],
+      BONUS_ESSENCIA: ['ESSENCIA', 'essência desligada'],
+      BONUS_VIDA_MEMBRO: ['DANO_MEMBRO', 'dano por membro desligado'],
+    } as const)[tipo as 'BONUS_APTIDAO'] ?? [];
+    return parte && !this.partes.ligada(parte, this.currentGameId()) ? `sem efeito: ${desligada}` : '';
+  }
+
   protected detalheEfeito(efeito: VantagemEfeito): string {
     return [
       efeito.valorFixo != null ? `fixo ${efeito.valorFixo}` : '',
       efeito.valorPorNivel != null ? `${efeito.valorPorNivel} por nível` : '',
       efeito.formula ?? '',
       efeito.descricaoEfeito ?? '',
+      this.avisoSemEfeito(efeito.tipoEfeito),
     ].filter(Boolean).join(' · ');
   }
 

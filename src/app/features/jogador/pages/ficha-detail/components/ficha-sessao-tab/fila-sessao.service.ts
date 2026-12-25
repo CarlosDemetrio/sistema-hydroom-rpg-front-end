@@ -14,6 +14,7 @@ import { Observable, map, timeout } from 'rxjs';
 
 import { membroPerdido, vidaAtualAposGravar } from '@core/calculo/calculo-ficha';
 import { AcaoSessao, AcoesSessaoResposta, Ficha, FichaEstadoCombate, MembroEstado } from '@core/models/ficha.model';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
 import { AuthService, ehContaPendente } from '@services/auth.service';
@@ -154,8 +155,11 @@ function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao)
     return v ? vida - antes : 0;
   };
   const mudarEssencia = (v: number) => {
-    const antes = Math.min(essencia, visto.essenciaTotal);
-    essencia = v ? limitar(antes + v, visto.essenciaTotal) : essencia;
+    const total = visto.essenciaTotal;
+    // Desligada no jogo: o servidor não manda e não aplica
+    if (essencia === null || total === null) return 0;
+    const antes = Math.min(essencia, total);
+    essencia = v ? limitar(antes + v, total) : essencia;
     return v ? essencia - antes : 0;
   };
   /** Devolve quanto o dano do membro mudou, no sinal de `valor` */
@@ -263,6 +267,7 @@ export class FilaFicha {
     private readonly http: HttpClient,
     private readonly usuarioAtual: () => number,
     private readonly aoExpirar: () => void,
+    private readonly partes: PartesJogoService,
   ) {
     this.recarregar();
     if (this._pendentes().length) this.agendar(0);
@@ -314,17 +319,14 @@ export class FilaFicha {
     this.salvar();
   }
 
-  /** Sem o endpoint, as duas ligadas; com outro erro, vale a última lida */
+  /** Com erro na leitura, vale a última lida */
   lerRegras(jogoId: number): void {
-    const url = `${environment.apiUrl}/jogos/${jogoId}/regras`;
-    this.http.get<Partial<RegrasSessao> | null>(url, silencioso()).pipe(timeout(TEMPO_LIMITE)).subscribe({
-      next: (r) => this.definirRegras({
-        usaDanoPorMembro: r?.usaDanoPorMembro !== false,
-        danoMembroAfetaVidaTotal: r?.danoMembroAfetaVidaTotal !== false,
+    this.partes.carregar(jogoId).subscribe({
+      next: () => this.definirRegras({
+        usaDanoPorMembro: this.partes.ligada('DANO_MEMBRO', jogoId),
+        danoMembroAfetaVidaTotal: this.partes.danoMembroAfetaVidaTotal(jogoId),
       }),
-      error: (erro: unknown) => {
-        if (erro instanceof HttpErrorResponse && erro.status === 404) this.definirRegras(REGRAS_PADRAO);
-      },
+      error: () => undefined,
     });
   }
 
@@ -740,6 +742,7 @@ export class FilaSessaoService {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  private readonly partes = inject(PartesJogoService);
   private readonly filas = new Map<string, FilaFicha>();
 
   constructor() {
@@ -765,7 +768,7 @@ export class FilaSessaoService {
     const chave = `${usuarioId}:${fichaId}`;
     let fila = this.filas.get(chave);
     if (!fila) {
-      fila = new FilaFicha(fichaId, usuarioId, this.http, usuarioAtual, () => this.sessaoExpirada());
+      fila = new FilaFicha(fichaId, usuarioId, this.http, usuarioAtual, () => this.sessaoExpirada(), this.partes);
       this.filas.set(chave, fila);
     }
     return fila;

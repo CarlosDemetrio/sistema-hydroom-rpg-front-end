@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
   output,
   signal,
@@ -22,6 +23,7 @@ import { BonusConfig, DadoProspeccaoConfig, MembroCorpoConfig } from '@core/mode
 import { TipoEfeito, CriarVantagemEfeitoDto } from '@core/models/vantagem-efeito.model';
 import { AjudaComponent } from '../../../../../../../shared/ajuda/ajuda.component';
 import { DadoUpPreviewComponent } from './dado-up-preview/dado-up-preview.component';
+import { PartesJogoService, type Parte } from '@core/services/regras/partes-jogo.service';
 
 /** Opção unificada para o dropdown de campo alvo da fórmula customizada. */
 export interface CampoAlvoOption {
@@ -42,6 +44,13 @@ export interface TipoEfeitoOption {
 export function rotuloTipoEfeito(tipo: TipoEfeito): string {
   return TIPOS_EFEITO.find((t) => t.value === tipo)?.label ?? tipo;
 }
+
+/** Efeito que só existe com a parte ligada no jogo */
+const PARTE_DO_EFEITO: Partial<Record<TipoEfeito, Parte>> = {
+  BONUS_APTIDAO: 'APTIDOES',
+  BONUS_ESSENCIA: 'ESSENCIA',
+  BONUS_VIDA_MEMBRO: 'DANO_MEMBRO',
+};
 
 const TIPOS_EFEITO: TipoEfeitoOption[] = [
   {
@@ -125,7 +134,7 @@ interface EfeitoFormState {
       <div class="flex flex-column gap-2">
         <div class="flex align-items-center gap-1">
           <label for="efeito-tipo" class="font-semibold">Tipo de efeito <span class="text-red-500">*</span></label>
-          <app-ajuda chave="config.vantagem.tipoEfeito" />
+          <app-ajuda chave="config.vantagem.tipoEfeito" [valores]="valoresTipoEfeito()" />
         </div>
         <p-select
           inputId="efeito-tipo"
@@ -478,7 +487,22 @@ export class EfeitoFormComponent {
   // Estado reativo
   // ============================================================
 
-  readonly tiposEfeito: TipoEfeitoOption[] = TIPOS_EFEITO;
+  private readonly partes = inject(PartesJogoService);
+  protected readonly valoresTipoEfeito = computed(() => {
+    const alvos = [
+      'atributo',
+      ...(this.partes.ligada('APTIDOES') ? ['aptidão'] : []),
+      'bônus', 'vida',
+      ...(this.partes.ligada('ESSENCIA') ? ['essência'] : []),
+      ...(this.partes.ligada('DANO_MEMBRO') ? ['um membro'] : []),
+    ];
+    return { alvos: `${alvos.join(', ')} ou o dado` };
+  });
+  private readonly tiposDoJogo = computed(() =>
+    TIPOS_EFEITO.filter((t) => !PARTE_DO_EFEITO[t.value] || this.partes.ligada(PARTE_DO_EFEITO[t.value]!)));
+  get tiposEfeito(): TipoEfeitoOption[] {
+    return this.tiposDoJogo();
+  }
 
   tipoSelecionado      = signal<TipoEfeito | null>(null);
   tipoSelecionadoModel: TipoEfeito | null = null;

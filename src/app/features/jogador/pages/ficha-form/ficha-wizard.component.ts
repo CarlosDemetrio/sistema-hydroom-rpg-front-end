@@ -22,7 +22,7 @@ import {
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { forkJoin, Observable, of, Subject } from 'rxjs';
+import { forkJoin, Observable, of, Subject, throwError } from 'rxjs';
 import { catchError, debounceTime, map, switchMap } from 'rxjs/operators';
 import { ButtonDirective, ButtonIcon, ButtonLabel, ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
@@ -51,6 +51,8 @@ import {
 } from '@core/models/ficha.model';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { PARTES } from '@core/services/regras/partes.catalogo';
 import { ContextService } from '@core/services/context.service';
 import { VersaoNovaService } from '@core/services/versao-nova.service';
 import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
@@ -82,7 +84,9 @@ import {
 import { StepVantagensComponent } from './steps/step-vantagens/step-vantagens.component';
 
 const NOMES = ['Quem é', 'Atributos', 'Aptidões', 'Vantagens', 'Revisão'];
+/** O número de cada passo é fixo (endereço e rascunho); a posição na tela muda se um some */
 const NUMERACAO: NumeracaoPassos = { identificacao: 1, atributos: 2, aptidoes: 3, vantagens: 4 };
+const SEM_APTIDOES = PARTES.find((p) => p.chave === 'APTIDOES')!.recusa;
 
 interface Falha {
   /** Raça ou classe recusada: oferece desfazer em vez de repetir */
@@ -320,12 +324,12 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
               style="min-height: 44px"
               (click)="menu.toggle($event)"
             >
-              <span pButtonLabel>Passo {{ passo() }} de 5: {{ nomeDoPasso() }}</span>
+              <span pButtonLabel>Passo {{ posicao() }} de {{ passos().length }}: {{ nomeDoPasso() }}</span>
               <i pButtonIcon class="pi pi-chevron-down" aria-hidden="true"></i>
             </button>
             <p-progressbar
               class="flex-1"
-              [value]="passo() * 20"
+              [value]="(posicao() * 100) / passos().length"
               [showValue]="false"
               [style]="{ height: '6px' }"
               aria-hidden="true"
@@ -335,20 +339,20 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
         } @else {
           <p-stepper #stepper [value]="passo()" [linear]="false" (valueChange)="tocarNoPasso($event, stepper)">
             <p-step-list>
-              @for (p of passos(); track p.numero) {
-                <p-step [value]="p.numero" [disabled]="!p.liberado">
+              @for (p of passos(); track p.id) {
+                <p-step [value]="p.id" [disabled]="!p.liberado">
                   <ng-template #content let-activateCallback="activateCallback">
                     <button
                       type="button"
                       class="passo"
-                      [class.ativo]="p.numero === passo()"
+                      [class.ativo]="p.id === passo()"
                       [disabled]="!p.liberado || ocupado() || comprando()"
-                      [attr.aria-current]="p.numero === passo() ? 'step' : null"
+                      [attr.aria-current]="p.id === passo() ? 'step' : null"
                       [attr.aria-label]="p.numero + '. ' + p.nome + (p.feito ? ' (feito)' : '')"
                       (click)="activateCallback()"
                     >
                       <span class="bola" aria-hidden="true">
-                        @if (p.feito && p.numero !== passo()) {
+                        @if (p.feito && p.id !== passo()) {
                           <i class="pi pi-check"></i>
                         } @else {
                           {{ p.numero }}
@@ -457,6 +461,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                   [fichaId]="fichaId()!"
                   [jogoId]="jogoId()"
                   [pontosDisponiveis]="pontosVantagem()"
+                  [comAptidoes]="comAptidoes()"
                   (pontosAtualizados)="aoComprar($event)"
                   (comprando)="comprando.set($event)"
                 />
@@ -485,6 +490,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                   [vantagensCompradas]="vantagensCompradas()"
                   [pontosAtributoNaoUsados]="semLimite() ? 0 : atributos.restantes()"
                   [pontosAptidaoNaoUsados]="semLimite() ? 0 : aptidoes.restantes()"
+                  [comAptidoes]="comAptidoes()"
                   [pontosVantagemNaoUsados]="semLimite() ? 0 : pontosVantagem()"
                   [criando]="criando()"
                   [vitais]="vitais()"
@@ -492,7 +498,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                   (editarPasso)="irPara($event)"
                   (confirmar)="concluir()"
                 />
-              } @else if (atributos.estado() === 'erro' || aptidoes.estado() === 'erro') {
+              } @else if (atributos.estado() === 'erro' || (comAptidoes() && aptidoes.estado() === 'erro')) {
                 <div role="alert">
                   <app-empty-state
                     icon="pi pi-exclamation-circle"
@@ -657,12 +663,17 @@ export class FichaWizardComponent implements OnInit {
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   protected readonly tela = inject(TelaCelular);
   private readonly auth = inject(AuthService);
+  private readonly partes = inject(PartesJogoService);
 
   protected readonly numeracao = NUMERACAO;
 
   readonly currentGame = this.currentGameService.currentGame;
   readonly jogoId = computed(() => this.currentGameService.currentGameId() ?? 0);
   readonly ehMestre = computed(() => this.contexto.ehMestreAtivo());
+
+  private readonly comEssencia = computed(() => this.partes.ligada('ESSENCIA', this.jogoId()));
+  private readonly comAmeaca = computed(() => this.partes.ligada('AMEACA', this.jogoId()));
+  readonly comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.jogoId()));
 
   readonly passo = signal(1);
   readonly fichaId = signal<number | null>(null);
@@ -822,11 +833,25 @@ export class FichaWizardComponent implements OnInit {
   readonly passos = computed(() => {
     const ficha =
       this.fichaId() !== null && (this.passo1Completo() || this.status() !== 'RASCUNHO');
-    return NOMES.map((nome, i) => {
-      const liberado = i === 0 || (ficha && i < this.maiorVisto());
-      return { numero: i + 1, nome, liberado, feito: liberado && i + 1 < this.maiorVisto() };
-    });
+    return NOMES.map((nome, i) => ({ id: i + 1, nome }))
+      .filter((p) => this.existe(p.id))
+      .map((p, i) => {
+        const liberado = p.id === 1 || (ficha && p.id <= this.maiorVisto());
+        return { ...p, numero: i + 1, liberado, feito: liberado && p.id < this.maiorVisto() };
+      });
   });
+
+  private existe(passo: number): boolean {
+    return passo !== NUMERACAO.aptidoes || this.comAptidoes();
+  }
+
+  /** O passo ao lado, saltando o que a parte desligada tirou */
+  private vizinho(sentido: 1 | -1): number {
+    const passo = this.passo() + sentido;
+    return this.existe(passo) ? passo : passo + sentido;
+  }
+
+  readonly posicao = computed(() => this.passos().findIndex((p) => p.id === this.passo()) + 1);
 
   protected readonly nomeDoPasso = computed(() => NOMES[this.passo() - 1]);
 
@@ -835,9 +860,9 @@ export class FichaWizardComponent implements OnInit {
     const travado = this.ocupado() || this.comprando();
     return this.passos().map((p) => ({
       label: `${p.numero}. ${p.nome}`,
-      icon: p.numero === this.passo() ? 'pi pi-map-marker' : p.feito ? 'pi pi-check' : 'pi pi-circle',
-      disabled: travado || p.numero === this.passo() || !p.liberado,
-      command: () => this.irPara(p.numero),
+      icon: p.id === this.passo() ? 'pi pi-map-marker' : p.feito ? 'pi pi-check' : 'pi pi-circle',
+      disabled: travado || p.id === this.passo() || !p.liberado,
+      command: () => this.irPara(p.id),
     }));
   });
 
@@ -876,7 +901,7 @@ export class FichaWizardComponent implements OnInit {
   readonly revisaoPronta = computed(
     () =>
       this.atributos.estado() === 'ok' &&
-      this.aptidoes.estado() === 'ok' &&
+      (!this.comAptidoes() || this.aptidoes.estado() === 'ok') &&
       this.vantagensProntas(),
   );
 
@@ -923,8 +948,13 @@ export class FichaWizardComponent implements OnInit {
     if (!retrato || !agora) return [];
     return [
       { nome: 'Vida', antes: retrato.vida.vidaTotal, depois: agora.vida.vidaTotal },
-      { nome: 'Essência', antes: retrato.essencia.total, depois: agora.essencia.total },
-      { nome: 'Ameaça', antes: retrato.ameaca.total, depois: agora.ameaca.total },
+      // parte desligada no jogo vem nula e não ganha linha
+      ...(this.comEssencia() && retrato.essencia && agora.essencia
+        ? [{ nome: 'Essência', antes: retrato.essencia.total, depois: agora.essencia.total }]
+        : []),
+      ...(this.comAmeaca() && retrato.ameaca && agora.ameaca
+        ? [{ nome: 'Ameaça', antes: retrato.ameaca.total, depois: agora.ameaca.total }]
+        : []),
     ];
   });
 
@@ -964,7 +994,7 @@ export class FichaWizardComponent implements OnInit {
       restantes < 0 ? `${nome}: ${-restantes} pontos a mais. Retire ${-restantes}.` : undefined;
     return (
       falta('Atributos', this.atributos.restantes()) ??
-      falta('Aptidões', this.aptidoes.restantes())
+      (this.comAptidoes() ? falta('Aptidões', this.aptidoes.restantes()) : undefined)
     );
   }
 
@@ -975,7 +1005,7 @@ export class FichaWizardComponent implements OnInit {
       this.status() !== 'RASCUNHO'
         ? 'Salvar alterações'
         : `Concluir ${this.ehNpc() ? 'NPC' : 'personagem'}`;
-    const proximo = `Próximo: ${NOMES[passo]}`;
+    const proximo = `Próximo: ${NOMES[this.vizinho(1) - 1]}`;
     // No celular o nome do passo já está no menu do topo e o texto longo quebrava a barra
     const curto = !ultimo && this.tela.celular();
     return {
@@ -1089,12 +1119,31 @@ export class FichaWizardComponent implements OnInit {
       });
     });
 
+    // Mestre desligou com o passo aberto: segue para o seguinte, sem apagar o que foi marcado
+    effect(() => {
+      if (this.existe(this.passo()) || this.ocupado()) return;
+      untracked(() => this.mostrar(this.passo()));
+    });
+
+    // Religada: o que veio vazio enquanto estava desligada é pedido de novo
+    effect(() => {
+      if (!this.comAptidoes()) return;
+      untracked(() => {
+        if (this.aptidoes.estado() === 'ok' && !this.aptidoes.itens().length) this.aptidoes.esquecer();
+        const id = this.fichaId();
+        if (id !== null && this.passo() === 5) this.carregarAptidoes(id);
+      });
+    });
+
     // Regra mudada pelo Mestre no meio da criação: o cálculo do servidor é outro
     effect(() => {
       this.regras.atributos();
       this.regras.bonus();
       this.regras.membrosCorpo();
       this.regras.niveis();
+      this.comEssencia();
+      this.comAmeaca();
+      this.comAptidoes();
       untracked(() => {
         if (this.passo() > 1) this.atualizarRetrato();
       });
@@ -1113,6 +1162,8 @@ export class FichaWizardComponent implements OnInit {
       return;
     }
 
+    // Sem esperar: até a resposta vale o que o aparelho já sabe
+    this.partes.reler(this.jogoId());
     this.caminho = this.location.path().split('?')[0];
     this.passoPedido = Number(this.route.snapshot.queryParamMap.get('passo')) || null;
     const historico = this.location.subscribe((e) => this.aoNavegarNoHistorico(e.url ?? ''));
@@ -1239,7 +1290,8 @@ export class FichaWizardComponent implements OnInit {
     chave: (item: T) => number,
   ): void {
     const bases = this.aRecuperar?.[campo];
-    if (!bases) return;
+    // Lista vazia é parte desligada no servidor: o guardado espera ela voltar
+    if (!bases || !lista.itens().length) return;
     const { valor, conflito } = reporMudancas(
       porChave(lista.itens(), chave),
       bases,
@@ -1327,11 +1379,11 @@ export class FichaWizardComponent implements OnInit {
       this.concluir();
       return;
     }
-    this.irPara(this.passo() + 1);
+    this.irPara(this.vizinho(1));
   }
 
   voltar(): void {
-    const destino = this.passo() - 1;
+    const destino = this.vizinho(-1);
     if (destino < 1 || this.ocupado() || this.comprando()) return;
     // Sem rede também volta: o que não gravou continua na tela
     this.salvarEntao(
@@ -1449,7 +1501,7 @@ export class FichaWizardComponent implements OnInit {
     return (
       passo1 ||
       (this.atributos.estado() === 'ok' && this.atributos.mudou()) ||
-      (this.aptidoes.estado() === 'ok' && this.aptidoes.mudou())
+      (this.comAptidoes() && this.aptidoes.estado() === 'ok' && this.aptidoes.mudou())
     );
   }
 
@@ -1485,6 +1537,11 @@ export class FichaWizardComponent implements OnInit {
     const pedido = Number(new URLSearchParams(query).get('passo')) || 1;
     const atual = this.passo();
     if (pedido === atual) return;
+    // Entrada de um passo que sumiu: segue mais uma no mesmo sentido
+    if (!this.existe(pedido)) {
+      this.location.historyGo(pedido < atual ? -1 : 1);
+      return;
+    }
     if (this.confirmacao() !== null) {
       this.fecharPergunta();
       this.location.historyGo(atual - pedido);
@@ -1494,7 +1551,7 @@ export class FichaWizardComponent implements OnInit {
       this.location.historyGo(atual - pedido);
       return;
     }
-    const destino = this.passos()[pedido - 1]?.liberado ? pedido : 1;
+    const destino = this.passos().find((p) => p.id === pedido)?.liberado ? pedido : 1;
     this.salvarEntao(
       () => this.mostrar(destino),
       () => {
@@ -1526,7 +1583,13 @@ export class FichaWizardComponent implements OnInit {
     this.router.navigate(this.rotaVoltar());
   }
 
-  private mostrar(passo: number): void {
+  private mostrar(pedido: number): void {
+    let passo = pedido;
+    if (!this.existe(passo)) {
+      this.toastService.warning(SEM_APTIDOES);
+      passo++;
+    }
+    this.partes.reler(this.jogoId());
     this.passo.set(passo);
     this.maiorVisto.update((maior) => Math.max(maior, passo));
     this.falha.set(null);
@@ -1547,7 +1610,7 @@ export class FichaWizardComponent implements OnInit {
     this.atualizarRetrato();
 
     if (passo === 2 || passo === 5) this.carregarAtributos(id);
-    if (passo === 3 || passo === 5) this.carregarAptidoes(id);
+    if (passo === 3 || (passo === 5 && this.comAptidoes())) this.carregarAptidoes(id);
     if (passo === 4) {
       this.saldoPronto.set(false);
       this.carregarSaldo(id);
@@ -1790,14 +1853,26 @@ export class FichaWizardComponent implements OnInit {
   }
 
   private pedidoAptidoes(): Observable<unknown> | null {
-    if (this.aptidoes.estado() !== 'ok' || !this.aptidoes.mudou()) return null;
+    if (!this.comAptidoes() || this.aptidoes.estado() !== 'ok' || !this.aptidoes.mudou()) return null;
     const itens = this.aptidoes.itens();
     return this.fichasApi
       .atualizarAptidoes(
         this.fichaId()!,
         itens.map((a) => ({ aptidaoConfigId: a.aptidaoConfigId, base: a.base })),
       )
-      .pipe(map(() => this.gravado(this.aptidoes.salvos, itens)));
+      .pipe(
+        map(() => this.gravado(this.aptidoes.salvos, itens)),
+        // O Mestre pode ter acabado de desligar: aí não há o que gravar, e a pessoa segue
+        catchError((erro: ErroHttp) =>
+          erro.status !== 422
+            ? throwError(() => erro)
+            : this.partes.carregar(this.jogoId()).pipe(
+                catchError(() => of(undefined)),
+                // O aviso da recusa já saiu pelo interceptor
+                switchMap(() => (this.comAptidoes() ? throwError(() => erro) : of(null))),
+              ),
+        ),
+      );
   }
 
   private gravado<T>(salvos: { set(v: T[]): void }, itens: T[]): void {
