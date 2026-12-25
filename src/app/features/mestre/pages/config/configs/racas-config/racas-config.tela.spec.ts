@@ -280,3 +280,19 @@ describe('mínimo do nome, igual ao do servidor', () => {
     expect(comp.loading()).toBe(true);
   });
 });
+
+describe('Aparência da raça (FE-33)', () => {
+  it('os limites concordam com o nome: peso é mínimo, altura é mínima', async () => {
+    const { abrir } = await montar();
+    await abrir('aparencia');
+
+    const rotulos = [...document.querySelectorAll('label[for^="raca-"]')]
+      .map((l) => l.textContent!.trim());
+
+    expect(rotulos.slice(0, 6)).toEqual([
+      'Altura mínima', 'Altura máxima',
+      'Idade mínima', 'Idade máxima',
+      'Peso mínimo', 'Peso máximo',
+    ]);
+  });
+});

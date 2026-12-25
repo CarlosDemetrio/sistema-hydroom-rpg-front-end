@@ -65,10 +65,10 @@ const aparenciaDe = (raca: Raca | null | undefined): RacaAparencia => ({
 
 type LimiteRaca = 'alturaMin' | 'alturaMax' | 'idadeMin' | 'idadeMax' | 'pesoMin' | 'pesoMax';
 
-const FAIXAS: { rotulo: string; campos: [LimiteRaca, LimiteRaca]; sufixo: string; casas: number; fixas: number; max: number }[] = [
-  { rotulo: 'Altura', campos: ['alturaMin', 'alturaMax'], sufixo: ' m', casas: 2, fixas: 2, max: 20 },
-  { rotulo: 'Idade', campos: ['idadeMin', 'idadeMax'], sufixo: ' anos', casas: 0, fixas: 0, max: 100000 },
-  { rotulo: 'Peso', campos: ['pesoMin', 'pesoMax'], sufixo: ' kg', casas: 2, fixas: 0, max: 999.99 },
+const FAIXAS: { rotulo: string; limites: [string, string]; campos: [LimiteRaca, LimiteRaca]; sufixo: string; casas: number; fixas: number; max: number }[] = [
+  { rotulo: 'Altura', limites: ['mínima', 'máxima'], campos: ['alturaMin', 'alturaMax'], sufixo: ' m', casas: 2, fixas: 2, max: 20 },
+  { rotulo: 'Idade', limites: ['mínima', 'máxima'], campos: ['idadeMin', 'idadeMax'], sufixo: ' anos', casas: 0, fixas: 0, max: 100000 },
+  { rotulo: 'Peso', limites: ['mínimo', 'máximo'], campos: ['pesoMin', 'pesoMax'], sufixo: ' kg', casas: 2, fixas: 0, max: 999.99 },
 ];
 
 const CORES_DA_RACA = [
@@ -394,10 +394,10 @@ const CORES_DA_RACA = [
 
                 <div class="grid m-0">
                   @for (faixa of faixas; track faixa.rotulo) {
-                    @for (campo of faixa.campos; track campo; let minimo = $first) {
+                    @for (campo of faixa.campos; track campo; let i = $index) {
                       <div class="col-6 flex flex-column gap-1">
                         <label [for]="'raca-' + campo" class="text-sm font-semibold">
-                          {{ faixa.rotulo }} {{ minimo ? 'mínima' : 'máxima' }}
+                          {{ faixa.rotulo }} {{ faixa.limites[i] }}
                         </label>
                         <p-inputnumber [inputId]="'raca-' + campo" locale="pt-BR" [suffix]="faixa.sufixo"
                           [useGrouping]="false"
