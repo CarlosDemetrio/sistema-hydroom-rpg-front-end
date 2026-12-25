@@ -103,6 +103,61 @@ describe('IAs conectadas', () => {
     expect((screen.getByLabelText('Nome na sua lista') as HTMLInputElement).value).toBe('Claude');
   });
 
+  const esc = () => fireEvent.keyDown(document, { key: 'Escape' });
+
+  it('Esc com a chave na tela não fecha: ela não é mostrada de novo', async () => {
+    const tela = await abrir();
+    (await criar(tela)).flush({ conexao: claude, chave: CHAVE });
+    await estabilizar(tela.fixture);
+
+    esc();
+    await estabilizar(tela.fixture);
+
+    expect(document.querySelector('app-conectar-ia')).not.toBeNull();
+    expect(document.body.textContent).toContain(CHAVE);
+  });
+
+  it('Esc enquanto cria não fecha nem cancela: a chave que o servidor criou aparece', async () => {
+    const tela = await abrir();
+    const pedido = await criar(tela);
+    await estabilizar(tela.fixture);
+
+    esc();
+    await estabilizar(tela.fixture);
+
+    expect(pedido.cancelled).toBe(false);
+    pedido.flush({ conexao: claude, chave: CHAVE });
+    await estabilizar(tela.fixture);
+    expect(document.body.textContent).toContain(CHAVE);
+  });
+
+  it('o erro do servidor e o campo que falta são trazidos para a vista', async () => {
+    const vistos: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { vistos.push(this.textContent?.trim() ?? ''); };
+    try {
+      const tela = await abrir({ jogos: 2 });
+      fireEvent.click(screen.getByRole('button', { name: 'Conectar IA' }));
+      await estabilizar(tela.fixture);
+      const botao = await screen.findByRole('button', { name: 'Criar chave' });
+      vistos.length = 0;
+      fireEvent.click(botao);
+      await estabilizar(tela.fixture);
+      await waitFor(() => expect(vistos).toEqual(['Escolha o jogo.']));
+      tela.fixture.destroy();
+      TestBed.resetTestingModule();
+
+      const outra = await abrir();
+      const pedido = await criar(outra);
+      vistos.length = 0;
+      pedido.flush({ message: 'Você já tem 10 IAs conectadas.' }, { status: 409, statusText: 'Conflict' });
+      await estabilizar(outra.fixture);
+      await waitFor(() => expect(vistos).toEqual(['Você já tem 10 IAs conectadas.']));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('com mais de um jogo, pede a escolha antes de criar', async () => {
     const tela = await abrir({ jogos: 2 });
     fireEvent.click(screen.getByRole('button', { name: 'Conectar IA' }));

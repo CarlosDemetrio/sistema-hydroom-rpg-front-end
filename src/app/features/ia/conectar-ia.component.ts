@@ -30,6 +30,9 @@ export interface JogoDoMestre {
  * A chave vive só neste componente: a tela o destrói ao fechar, pelo `visibleChange`. No `onHide` o
  * diálogo já se soltou da máscara, que ficaria na página com a chave dentro. Nunca levar para serviço,
  * armazenamento do navegador, endereço ou aviso.
+ *
+ * Esc nunca fecha: o PrimeNG só lê `closeOnEscape` ao abrir, então uma condição aqui não valeria depois,
+ * e a chave se perderia na tela ou no meio da criação.
  */
 @Component({
   selector: 'app-conectar-ia',
@@ -48,7 +51,7 @@ export interface JogoDoMestre {
       [draggable]="false"
       [resizable]="false"
       [closable]="!criando()"
-      [closeOnEscape]="!chave()"
+      [closeOnEscape]="false"
       [style]="{ width: '60rem', maxWidth: '95vw' }"
     >
       @if (chave(); as segredo) {
@@ -90,14 +93,14 @@ export interface JogoDoMestre {
       } @else {
         <form id="form-conectar-ia" class="grid" (ngSubmit)="criar()">
           @if (erro()) {
-            <div class="col-12"><p-message severity="error" icon="pi pi-times-circle">{{ erro() }}</p-message></div>
+            <div id="ia-erro" class="col-12"><p-message severity="error" icon="pi pi-times-circle">{{ erro() }}</p-message></div>
           }
           <div class="col-12 md:col-6 flex flex-column gap-4">
             <div class="flex flex-column gap-2">
               <label for="ia-jogo" class="font-semibold">Jogo</label>
               <p-select inputId="ia-jogo" name="jogo" [options]="jogos" optionLabel="nome" optionValue="id"
                 placeholder="Escolha o jogo" [fluid]="true" [(ngModel)]="jogoId" />
-              @if (faltaJogo()) { <small class="erro" role="alert">Escolha o jogo.</small> }
+              @if (faltaJogo()) { <small id="ia-falta-jogo" class="erro" role="alert">Escolha o jogo.</small> }
             </div>
 
             <div class="flex flex-column gap-2" role="radiogroup" aria-labelledby="ia-nivel">
@@ -138,7 +141,7 @@ export interface JogoDoMestre {
             <div class="flex flex-column gap-2">
               <label for="ia-nome" class="font-semibold">Nome na sua lista</label>
               <input id="ia-nome" name="nome" pInputText class="w-full" maxlength="60" autocomplete="off" [(ngModel)]="nome" />
-              @if (faltaNome()) { <small class="erro" role="alert">Dê um nome à conexão.</small> }
+              @if (faltaNome()) { <small id="ia-falta-nome" class="erro" role="alert">Dê um nome à conexão.</small> }
             </div>
           </div>
         </form>
@@ -215,7 +218,10 @@ export class ConectarIaComponent implements OnInit {
     const nome = this.nome.trim();
     this.faltaJogo.set(this.jogoId === null);
     this.faltaNome.set(!nome);
-    if (this.jogoId === null || !nome) return;
+    if (this.jogoId === null || !nome) {
+      this.mostrar(this.jogoId === null ? 'ia-falta-jogo' : 'ia-falta-nome');
+      return;
+    }
 
     this.erro.set('');
     this.criando.set(true);
@@ -227,8 +233,16 @@ export class ConectarIaComponent implements OnInit {
         this.chave.set(chave);
         this.criada.emit(conexao);
       },
-      error: (e: HttpErrorResponse) => this.erro.set(e.error?.message
-        ?? 'Não deu para confirmar se a chave foi criada. Feche e confira a lista antes de tentar de novo.'),
+      error: (e: HttpErrorResponse) => {
+        this.erro.set(e.error?.message
+          ?? 'Não deu para confirmar se a chave foi criada. Feche e confira a lista antes de tentar de novo.');
+        this.mostrar('ia-erro');
+      },
     });
+  }
+
+  /** No celular o formulário rola, e o botão fica longe do aviso. */
+  private mostrar(id: string): void {
+    setTimeout(() => document.getElementById(id)?.scrollIntoView?.({ block: 'center' }));
   }
 }
