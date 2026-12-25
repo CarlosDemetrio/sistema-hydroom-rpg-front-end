@@ -49,7 +49,7 @@ import { DadoProspeccaoConfig } from '@core/models/config.models';
       } @else {
 
         <!-- Sequência visual de dados -->
-        <div class="flex gap-2 overflow-x-auto pb-1">
+        <div class="flex flex-wrap gap-2">
           @for (dado of sequencia(); track dado.id; let i = $index) {
             <div
               class="dado-item flex flex-column align-items-center gap-1 p-2 border-round border-1 cursor-default flex-shrink-0"

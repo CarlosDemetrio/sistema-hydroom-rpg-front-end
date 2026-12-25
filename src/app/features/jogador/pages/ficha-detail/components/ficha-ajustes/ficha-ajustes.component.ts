@@ -174,6 +174,7 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
     }
   `,
   styles: `
+    :host { display: block; max-width: 720px; }
     :host:empty { display: none; }
     .quebra { overflow-wrap: anywhere; }
     :host ::ng-deep .p-button { min-height: 44px; }
