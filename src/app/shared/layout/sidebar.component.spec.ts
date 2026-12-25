@@ -13,17 +13,20 @@ import { InstalarService } from '@core/services/instalar.service';
 import { AuthService } from '@services/auth.service';
 import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { MuralNovosService } from '@core/services/business/mural-novos.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 
 describe('SidebarComponent — menu único por papel', () => {
-  async function abrir(op: { mestre: boolean; jogoId?: number | null; admin?: boolean; falha?: boolean; modo?: 'sistema' | 'iphone' | null }) {
+  async function abrir(op: { mestre: boolean; novos?: number; jogoId?: number | null; admin?: boolean; falha?: boolean; modo?: 'sistema' | 'iphone' | null }) {
     const instalar = vi.fn();
     const mestre = signal(op.mestre);
     const jogoId = signal<number | null>(op.jogoId === undefined ? 7 : op.jogoId);
     const avisos = new Subject<Evento | 'tudo'>();
     const carregarPendentes = vi.fn(() => op.falha ? throwError(() => new Error('rede')) : of(3));
+    const contarNovos = vi.fn();
     const { fixture } = await render(SidebarComponent, {
       providers: [
+        { provide: MuralNovosService, useValue: { novos: () => op.novos ?? 0, carregar: contarNovos } },
         provideRouter([]),
         { provide: InstalarService, useValue: { modo: signal(op.modo ?? null), instalar } },
         provideHttpClient(),
@@ -35,7 +38,7 @@ describe('SidebarComponent — menu único por papel', () => {
         { provide: ParticipanteBusinessService, useValue: { carregarPendentes, totalPendentes: () => op.falha ? 0 : 3 } },
       ],
     });
-    return { fixture, mestre, jogoId, carregarPendentes, instalar, avisos };
+    return { fixture, mestre, jogoId, carregarPendentes, instalar, avisos, contarNovos };
   }
 
   // Só o menu: os links de crédito do "Sobre" ficam fora da navegação
@@ -51,6 +54,7 @@ describe('SidebarComponent — menu único por papel', () => {
       ['Painel', '/mestre/dashboard'],
       ['Jogo e participantes', '/mestre/jogos/7'],
       ['NPCs', '/mestre/npcs'],
+      ['Mural do grupo', '/mestre/mural'],
       ['Prospecções pendentes', '/mestre/prospeccao-pendentes'],
       ['Configurações', '/mestre/config'],
       ['Meus jogos', '/mestre/jogos'],
@@ -70,10 +74,29 @@ describe('SidebarComponent — menu único por papel', () => {
 
     expect(links()).toEqual([
       ['Minhas fichas', '/jogador/fichas'],
+      ['Mural do grupo', '/jogador/mural'],
       ['Jogos', '/jogador/jogos'],
       ['Habilidades', '/jogador/habilidades'],
     ]);
     expect(carregarPendentes).not.toHaveBeenCalled();
+  });
+
+  it('Jogador: o mural mostra os avisos novos; com zero, nada', async () => {
+    const { contarNovos } = await abrir({ mestre: false, novos: 2 });
+
+    expect(contarNovos).toHaveBeenCalledWith(7);
+    expect(screen.getByLabelText('2 avisos novos').textContent).toContain('2');
+  });
+
+  it('Jogador sem novos não tem número no mural; sem jogo, não tem o item', async () => {
+    await abrir({ mestre: false });
+    expect(screen.queryByLabelText(/avisos? novos?/)).toBeNull();
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+
+    const { contarNovos } = await abrir({ mestre: false, jogoId: null });
+    expect(screen.queryByRole('link', { name: /Mural/ })).toBeNull();
+    expect(contarNovos).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -154,7 +177,7 @@ describe('SidebarComponent — menu único por papel', () => {
   it('se a contagem falhar, o menu aparece do mesmo jeito', async () => {
     await abrir({ mestre: true, falha: true });
 
-    expect(links()).toHaveLength(6);
+    expect(links()).toHaveLength(7);
     expect(screen.queryByLabelText(/pendente/)).toBeNull();
   });
 

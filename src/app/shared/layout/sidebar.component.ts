@@ -9,6 +9,7 @@ import type { Parte } from '@core/services/regras/partes.catalogo';
 import { InstalarService } from '@core/services/instalar.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { AdminApiService } from '@core/services/api/admin-api.service';
+import { MuralNovosService, avisosNovos } from '@core/services/business/mural-novos.service';
 
 interface ItemMenu {
   label: string;
@@ -19,6 +20,8 @@ interface ItemMenu {
   /** Some do menu quando o Mestre desliga a parte. */
   parte?: Parte;
   pendentes?: number;
+  /** Como o leitor de tela diz o número. */
+  rotuloPendentes?: string;
 }
 
 /** Menu do sistema. Um só, definido pelo papel no jogo atual. */
@@ -43,7 +46,7 @@ interface ItemMenu {
             <p-badge
               [value]="item.pendentes"
               severity="warn"
-              [attr.aria-label]="item.pendentes === 1 ? '1 pedido pendente' : item.pendentes + ' pedidos pendentes'"
+              [attr.aria-label]="item.rotuloPendentes ?? (item.pendentes === 1 ? '1 pedido pendente' : item.pendentes + ' pedidos pendentes')"
             />
           }
         </a>
@@ -98,6 +101,7 @@ export class SidebarComponent {
   private readonly currentGameService = inject(CurrentGameService);
   private readonly participanteService = inject(ParticipanteBusinessService);
   private readonly partes = inject(PartesJogoService);
+  private readonly mural = inject(MuralNovosService);
 
   private readonly adminApi = inject(AdminApiService);
 
@@ -124,11 +128,13 @@ export class SidebarComponent {
     // A contagem chega depois; o menu não espera por ela nem some se ela falhar.
     effect(() => {
       const jogoId = this.currentGameService.currentGameId();
-      if (jogoId !== null && this.contexto.ehMestreAtivo()) {
-        untracked(() =>
-          this.participanteService.carregarPendentes(jogoId).subscribe({ error: () => undefined })
-        );
-      }
+      if (jogoId === null) return;
+      const mestre = this.contexto.ehMestreAtivo();
+      untracked(() => {
+        if (mestre) this.participanteService.carregarPendentes(jogoId).subscribe({ error: () => undefined });
+        // Só quem lê tem avisos novos
+        else this.mural.carregar(jogoId);
+      });
     });
   }
 
@@ -143,6 +149,7 @@ export class SidebarComponent {
         pendentes: this.participanteService.totalPendentes(jogoId),
       },
       { label: 'NPCs', icon: 'pi pi-id-card', rota: '/mestre/npcs' },
+      { label: 'Mural do grupo', icon: 'pi pi-megaphone', rota: '/mestre/mural' },
       // Fica no menu até o Painel ganhar o bloco de prospecções.
       { label: 'Prospecções pendentes', icon: 'pi pi-clock', rota: '/mestre/prospeccao-pendentes', parte: 'PROSPECCAO' },
       { label: 'Configurações', icon: 'pi pi-cog', rota: '/mestre/config' },
@@ -151,8 +158,17 @@ export class SidebarComponent {
   }
 
   private itensJogador(): ItemMenu[] {
+    const jogoId = this.currentGameService.currentGameId();
+    const novos = jogoId === null ? 0 : this.mural.novos(jogoId);
     return [
       { label: 'Minhas fichas', icon: 'pi pi-id-card', rota: '/jogador/fichas' },
+      ...(jogoId === null ? [] : [{
+        label: 'Mural do grupo',
+        icon: 'pi pi-megaphone',
+        rota: '/jogador/mural',
+        pendentes: novos,
+        rotuloPendentes: avisosNovos(novos),
+      }]),
       { label: 'Jogos', icon: 'pi pi-search', rota: '/jogador/jogos' },
       { label: 'Habilidades', icon: 'pi pi-bolt', rota: '/jogador/habilidades', parte: 'HABILIDADES' },
     ];

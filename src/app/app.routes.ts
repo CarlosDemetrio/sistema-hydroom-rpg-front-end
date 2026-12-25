@@ -3,6 +3,7 @@ import { authGuard } from './guards/auth.guard';
 import { adminGuard } from './guards/admin.guard';
 import { roleGuard } from './guards/role.guard';
 import { currentGameGuard } from './guards/current-game.guard';
+import type { MuralPaginaComponent } from './features/mural/mural-pagina.component';
 import { parteGuard } from './guards/parte.guard';
 import { LoginComponent } from './pages/login/login.component';
 import { DashboardComponent } from './pages/dashboard/dashboard.component';
@@ -17,6 +18,7 @@ import { sairDaCriacaoGuard } from './features/jogador/pages/ficha-form/sair-da-
 import type { FichaDetailComponent } from './features/jogador/pages/ficha-detail/ficha-detail.component';
 
 const sairDaFicha = (tela: FichaDetailComponent) => tela.podeSair();
+const sairDoMural = (tela: MuralPaginaComponent) => tela.podeSair();
 
 /** Rotas filhas do ConfigLayoutComponent — reutilizadas na entrada raiz independente */
 export const CONFIG_ROUTES: Routes = [
@@ -203,6 +205,12 @@ export const routes: Routes = [
             loadComponent: () => import('./features/mestre/pages/dashboard/dashboard-mestre.component').then(m => m.DashboardMestreComponent)
           },
           {
+            path: 'mural',
+            data: { podeEscrever: true },
+            canDeactivate: [sairDoMural],
+            loadComponent: () => import('./features/mural/mural-pagina.component').then(m => m.MuralPaginaComponent)
+          },
+          {
             path: 'npcs',
             loadComponent: () => import('./features/mestre/pages/npcs/npcs.component').then(m => m.NpcsComponent)
           },
@@ -267,6 +275,10 @@ export const routes: Routes = [
             path: 'fichas/:id/edit',
             canDeactivate: [sairDaCriacaoGuard],
             loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
+          },
+          {
+            path: 'mural',
+            loadComponent: () => import('./features/mural/mural-pagina.component').then(m => m.MuralPaginaComponent)
           },
           {
             path: 'habilidades',

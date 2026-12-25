@@ -10,6 +10,7 @@ import {
   linkedSignal,
   OnInit,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -33,6 +34,8 @@ import {
   npcTravado,
 } from '@models/ficha.model';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { MuralNovosService, avisosNovos } from '@core/services/business/mural-novos.service';
+import { MuralComponent } from '@shared/components/mural/mural.component';
 import { AvisoMudouForaComponent } from '@shared/components/aviso-mudou-fora/aviso-mudou-fora.component';
 import { aoMudarFora } from '@core/services/tempo-real/quando-livre';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
@@ -87,6 +90,7 @@ const ABAS: ReadonlyArray<{ id: Aba; rotulo: string; icone: string }> = [
 const SECOES_DO_DIARIO = [
   { id: 'anotacoes', rotulo: 'Anotações' },
   { id: 'imagens', rotulo: 'Imagens' },
+  { id: 'mural', rotulo: 'Mural' },
 ];
 
 @Component({
@@ -111,6 +115,7 @@ const SECOES_DO_DIARIO = [
     AjudaComponent,
     TextoNaoSalvoComponent,
     BarraAcoesComponent,
+    MuralComponent,
     EmptyStateComponent,
     // Sub-components
     FichaAnotacoesTabComponent,
@@ -215,6 +220,10 @@ const SECOES_DO_DIARIO = [
                   <p-tab [value]="aba.id">
                     <i [class]="aba.icone" aria-hidden="true"></i>
                     <span>{{ aba.rotulo }}</span>
+                    @if (aba.id === 'diario' && avisosDoMural()) {
+                      <span class="ponto-novo" aria-hidden="true"></span>
+                      <span class="p-hidden-accessible">, {{ rotuloDoMural(avisosDoMural()) }} no mural</span>
+                    }
                   </p-tab>
                 }
               </p-tablist>
@@ -356,7 +365,7 @@ const SECOES_DO_DIARIO = [
                     @if (visitadas().has('diario')) {
                       <div class="pt-3">
                         <p-selectbutton
-                          [options]="secoesDoDiario" optionLabel="rotulo" optionValue="id"
+                          [options]="secoesDoDiario()" optionLabel="rotulo" optionValue="id"
                           [allowEmpty]="false" [fluid]="true" ariaLabel="Parte do diário"
                           [ngModel]="secaoDoDiario()" (ngModelChange)="secaoDoDiario.set($event)"
                         />
@@ -364,6 +373,14 @@ const SECOES_DO_DIARIO = [
                       @if (secaoDoDiario() === 'anotacoes') {
                         @defer (on immediate) {
                           <app-ficha-anotacoes-tab [fichaId]="fichaId()!" [userRole]="userRole()" [userId]="userIdNumber()" />
+                        } @placeholder {
+                          <p-skeleton height="10rem" />
+                        }
+                      } @else if (secaoDoDiario() === 'mural') {
+                        @defer (on immediate) {
+                          <div class="pt-3">
+                            <app-mural [jogoId]="ficha()!.jogoId" [ativo]="abaAtiva() === 'diario'" />
+                          </div>
                         } @placeholder {
                           <p-skeleton height="10rem" />
                         }
@@ -589,6 +606,8 @@ const SECOES_DO_DIARIO = [
       border-top: 1px solid var(--p-content-border-color);
     }
 
+    .ponto-novo { width: 8px; height: 8px; border-radius: 50%; background: var(--p-primary-color); }
+
     :host ::ng-deep .abas p-tab {
       display: flex;
       align-items: center;
@@ -644,7 +663,17 @@ export class FichaDetailComponent implements OnInit {
   protected readonly valoresPontos = computed(() => ({
     pontos: this.comAptidoes() ? '3 de atributo, 3 de aptidão e 2 de vantagem' : '3 de atributo e 2 de vantagem',
   }));
-  protected readonly secoesDoDiario = SECOES_DO_DIARIO;
+  private readonly mural = inject(MuralNovosService);
+  protected readonly rotuloDoMural = avisosNovos;
+  /** Do jogo DA FICHA, que pode não ser o aberto no topo */
+  protected readonly avisosDoMural = computed(() => {
+    const jogoId = this.ficha()?.jogoId;
+    return jogoId ? this.mural.novos(jogoId) : 0;
+  });
+  protected readonly secoesDoDiario = computed(() => {
+    const novos = this.avisosDoMural();
+    return SECOES_DO_DIARIO.map((s) => (s.id === 'mural' && novos ? { ...s, rotulo: `Mural (${novos})` } : s));
+  });
 
   protected fichaId = signal<number | null>(null);
 
@@ -683,7 +712,7 @@ export class FichaDetailComponent implements OnInit {
   protected estadoMudou = signal(0);
   /** Muda quando o diálogo salva a visibilidade: o painel lateral se refaz */
   protected versaoVisibilidade = signal(0);
-  protected secaoDoDiario = signal<'anotacoes' | 'imagens'>('anotacoes');
+  protected secaoDoDiario = signal<'anotacoes' | 'imagens' | 'mural'>('anotacoes');
 
   // Diálogos
   protected drawerVisibilidadeAberto = signal(false);
@@ -872,6 +901,11 @@ export class FichaDetailComponent implements OnInit {
   constructor() {
     this.ouvirEstado();
     this.ouvirParticipacao();
+    const jogoDaFicha = computed(() => this.ficha()?.jogoId);
+    effect(() => {
+      const jogoId = jogoDaFicha();
+      if (jogoId) untracked(() => this.mural.carregar(jogoId));
+    });
     // A barra de abas avisa a altura: a barra de ações senta em cima e a página reserva o fim
     effect(() => {
       const fixa = this.abasEmbaixo() && !this.loading() && !this.erro() && !this.somenteResumo();

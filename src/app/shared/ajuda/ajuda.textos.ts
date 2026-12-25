@@ -339,6 +339,11 @@ export const AJUDA = {
     texto: 'Desligado, só você vê os detalhes. Ligado, os jogadores veem o resumo do NPC.',
     exemplo: 'revelar 1 vilão sem mostrar os outros 5.',
   },
+  'mural.tela': {
+    titulo: 'Mural do grupo',
+    texto: 'Avisos do Mestre para todos da mesa. Suas anotações continuam só suas e do Mestre, no Diário.',
+    exemplo: 'Próxima sessão sábado, 19h.',
+  },
   'ficha.visibilidade': {
     titulo: 'Quem vê este NPC',
     texto: 'Escolha quais jogadores podem ver os valores dele.',
