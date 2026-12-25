@@ -567,7 +567,7 @@ interface Grupo {
     }
 
     @if (tela.celular() && jogoId() && pronto()) {
-      <app-barra-acoes [principal]="acaoXp()" [secundaria]="secundaria()" [mais]="maisAcoes()" />
+      <app-barra-acoes [principal]="principalNaBarra()" [secundaria]="secundaria()" [mais]="maisAcoes()" />
     }
   `,
 })
@@ -747,6 +747,13 @@ export class DashboardMestreComponent {
   protected readonly maisAcoes = computed(() => {
     const naBarra = this.secundaria()?.id;
     return [this.acaoRodada(), this.acaoDinheiro()].filter((a): a is AcaoBarra => !!a && a.id !== naBarra);
+  });
+
+  /** Com "Mais" ao lado, os três só cabem numa linha a 390 px com o texto curto */
+  protected readonly principalNaBarra = computed<AcaoBarra>(() => {
+    const xp = this.acaoXp();
+    const apertado = this.maisAcoes().length > 0 && this.secundaria()?.id !== 'dinheiro';
+    return apertado ? { ...xp, rotulo: 'Dar XP', descricao: xp.rotulo } : xp;
   });
 
   protected lerCondicoes(): void {

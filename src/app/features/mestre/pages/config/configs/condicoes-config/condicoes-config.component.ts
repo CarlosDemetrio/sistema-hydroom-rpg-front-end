@@ -247,16 +247,16 @@ export class CondicoesConfigComponent extends ConfigSimplesBase<CondicaoConfig, 
 
   protected readonly columns: ConfigTableColumn[] = [
     { field: 'nome', header: 'Nome' },
-    { field: 'duracao', header: 'Dura' },
+    { field: 'duracao', header: 'Duração' },
     { field: 'muda', header: 'Muda' },
-    { field: 'jogadorPodeAplicar', header: 'Jogador aplica' },
+    { field: 'quemAplica', header: 'Quem aplica' },
   ];
 
   protected readonly linhas = computed(() => {
     const busca = this.searchQuery().toLowerCase().trim();
     return this.items()
       .filter((c) => !busca || c.nome.toLowerCase().includes(busca))
-      .map((c) => ({ ...c, duracao: this.duracaoEmTexto(c), muda: this.efeitosEmTexto(c) }));
+      .map((c) => ({ ...c, duracao: this.duracaoEmTexto(c), muda: this.efeitosEmTexto(c), quemAplica: c.jogadorPodeAplicar ? 'Também o jogador' : 'Só o Mestre' }));
   });
 
   protected override dadosDeApoio(jogoId: number) {

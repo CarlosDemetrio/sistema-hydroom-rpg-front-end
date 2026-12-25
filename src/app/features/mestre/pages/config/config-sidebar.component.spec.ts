@@ -18,6 +18,7 @@ const LISTAS = [
   'listAtributos', 'listTiposAptidao', 'listAptidoes', 'listBonus', 'listMembrosCorpo', 'listGeneros',
   'listIndoles', 'listPresencas', 'listClasses', 'listRacas', 'listNiveis', 'listPontosVantagem',
   'listCategoriasVantagem', 'listVantagens', 'listDadosProspeccao', 'listHabilidades',
+  'listCondicoes',
   'listRaridadesItem', 'listTiposItem', 'listMoedas',
 ] as const;
 
@@ -44,7 +45,7 @@ describe('ConfigSidebarComponent', () => {
 
   const link = (nome: string) => screen.getByRole('link', { name: new RegExp(`^${nome}`) });
 
-  it('separa as 21 telas em cinco grupos, na ordem de preenchimento', async () => {
+  it('separa as 22 telas em cinco grupos, na ordem de preenchimento', async () => {
     await abrir();
 
     const grupos = screen.getAllByRole('group').map(g => [
@@ -55,17 +56,17 @@ describe('ConfigSidebarComponent', () => {
       ['Base', ['regras', 'atributos', 'tipos-aptidao', 'aptidoes', 'bonus', 'membros-corpo']],
       ['Personagem', ['generos', 'indoles', 'presencas', 'classes', 'racas']],
       ['Progressão', ['niveis', 'pontos-vantagem', 'categorias-vantagem', 'vantagens']],
-      ['Sessão', ['prospeccao', 'habilidades']],
+      ['Sessão', ['prospeccao', 'habilidades', 'condicoes']],
       ['Equipamentos', ['moedas', 'raridades-item', 'tipos-item', 'itens']],
     ]);
   });
 
   it('não mostra as telas das partes desligadas', async () => {
-    localStorage.setItem('regras:7', JSON.stringify({ desligadas: ['APTIDOES', 'DANO_MEMBRO', 'PROSPECCAO', 'HABILIDADES'], afetaVida: true }));
+    localStorage.setItem('regras:7', JSON.stringify({ desligadas: ['APTIDOES', 'DANO_MEMBRO', 'PROSPECCAO', 'HABILIDADES', 'CONDICOES'], afetaVida: true }));
     await abrir();
 
     const rotas = screen.getAllByRole('link').map(a => a.getAttribute('href')?.replace('/mestre/config/', ''));
-    for (const fora of ['aptidoes', 'tipos-aptidao', 'membros-corpo', 'prospeccao', 'habilidades']) {
+    for (const fora of ['aptidoes', 'tipos-aptidao', 'membros-corpo', 'prospeccao', 'habilidades', 'condicoes']) {
       expect(rotas).not.toContain(fora);
     }
     expect(screen.queryByRole('group', { name: 'Sessão' })).toBeNull();
