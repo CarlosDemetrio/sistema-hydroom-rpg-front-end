@@ -528,7 +528,7 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
     if (this.salvando()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.toastService.warning('Preencha todos os campos obrigatórios', 'Atenção');
+      this.toastService.warning('Confira os campos marcados', 'Atenção');
       return;
     }
 

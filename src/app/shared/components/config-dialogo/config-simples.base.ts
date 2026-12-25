@@ -166,7 +166,7 @@ export abstract class ConfigSimplesBase<
     if (this.saving() || this.motivoDoBloqueio()) return;
     if (this.form.invalid) {
       markFormGroupTouched(this.form);
-      this.toastService.warning('Preencha todos os campos obrigatórios', 'Atenção');
+      this.toastService.warning('Confira os campos marcados', 'Atenção');
       return;
     }
 

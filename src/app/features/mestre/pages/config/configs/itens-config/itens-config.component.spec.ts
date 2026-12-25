@@ -887,3 +887,17 @@ describe('ItensConfigComponent — toque duplo', () => {
     expect(comp.salvando()).toBe(false);
   });
 });
+
+describe('ItensConfigComponent — formulário recusado', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('manda conferir os campos marcados, sem dizer que falta preencher', async () => {
+    const r = await renderItens();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = r.fixture.componentInstance as any;
+    comp.openDialog();
+    comp.form.patchValue({ nome: '' });
+    comp.save();
+    expect(r.toastServiceMock.warning).toHaveBeenCalledWith('Confira os campos marcados', 'Atenção');
+  });
+});
