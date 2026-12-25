@@ -1664,6 +1664,21 @@ describe('efeito gravado de parte desligada', () => {
   });
 });
 
+describe('FE-77: efeito só de descrição', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('sem alvo mostra o selo; com alvo ou de outro tipo, não', async () => {
+    const { fixture } = await renderVantagens();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = fixture.componentInstance as any;
+    const formula = { tipoEfeito: 'FORMULA_CUSTOMIZADA', formula: 'nivel * 2' };
+    expect(comp.soDescricao(formula)).toBe(true);
+    expect(comp.soDescricao({ ...formula, atributoAlvoNome: 'Força' })).toBe(false);
+    expect(comp.soDescricao({ ...formula, bonusAlvoNome: 'BBA' })).toBe(false);
+    expect(comp.soDescricao({ tipoEfeito: 'BONUS_VIDA' })).toBe(false);
+  });
+});
+
 describe('desvantagem no cadastro', () => {
   afterEach(() => TestBed.resetTestingModule());
 

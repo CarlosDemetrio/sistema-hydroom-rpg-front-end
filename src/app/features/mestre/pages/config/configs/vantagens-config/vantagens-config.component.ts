@@ -394,6 +394,9 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
                     <div class="flex flex-column gap-1 flex-1">
                       <span class="font-semibold">{{ tituloEfeito(efeito) }}</span>
                       <span class="text-sm text-color-secondary">{{ detalheEfeito(efeito) }}</span>
+                      @if (soDescricao(efeito)) {
+                        <p-tag class="align-self-start" severity="secondary" value="Só descrição, não altera a ficha" />
+                      }
                     </div>
                     <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger"
                       [ariaLabel]="'Remover efeito ' + tituloEfeito(efeito)"
@@ -1370,6 +1373,10 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       BONUS_VIDA_MEMBRO: ['DANO_MEMBRO', 'dano por membro desligado'],
     } as const)[tipo as 'BONUS_APTIDAO'] ?? [];
     return parte && !this.partes.ligada(parte, this.currentGameId()) ? `sem efeito: ${desligada}` : '';
+  }
+
+  protected soDescricao(efeito: VantagemEfeito): boolean {
+    return efeito.tipoEfeito === 'FORMULA_CUSTOMIZADA' && !efeito.atributoAlvoNome && !efeito.bonusAlvoNome;
   }
 
   protected detalheEfeito(efeito: VantagemEfeito): string {
