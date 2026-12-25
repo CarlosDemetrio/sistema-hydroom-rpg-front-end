@@ -97,6 +97,7 @@ interface Opcoes {
   inicial?: FichaEstadoCombate | null;
   isMestre?: boolean;
   celular?: boolean;
+  deitado?: boolean;
   status?: string;
   regras?: object;
   jogoId?: number;
@@ -319,8 +320,18 @@ describe('FichaSessaoTabComponent', () => {
     expect(t.texto()).not.toContain('A vida deste jogo está em 0');
   });
 
+  it.each([
+    [false, true],
+    [true, false],
+  ])('vida zerada, deitado=%s: a frase vem antes dos botões=%s', async (deitado, antes) => {
+    await montar({ celular: true, deitado, inicial: estado({ vidaTotal: 0, vidaAtual: 0 }) });
+    const frase = screen.getByText(/A vida deste jogo está em 0/);
+    const botao = screen.getByRole('button', { name: 'Perder 5 de vida' });
+    expect(!!(frase.compareDocumentPosition(botao) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(antes);
+  });
+
   async function montar(opcoes: Opcoes = {}) {
-    const { inicial = estado(), isMestre = false, celular = false, status = 'ATIVA', regras, jogoId, semCatalogo = [] } = opcoes;
+    const { inicial = estado(), isMestre = false, celular = false, deitado = false, status = 'ATIVA', regras, jogoId, semCatalogo = [] } = opcoes;
     const view = await render(FichaSessaoTabComponent, {
       detectChangesOnRender: false,
       providers: [
@@ -350,7 +361,7 @@ describe('FichaSessaoTabComponent', () => {
           atributos: signal([{ id: 1, abreviacao: 'VIG', nome: 'Vigor' }, { id: 2, abreviacao: 'CON', nome: 'Constituição' }]),
           atributoVidaId: signal(2),
         } },
-        { provide: TelaCelular, useValue: { celular: signal(celular), deitado: signal(false) } },
+        { provide: TelaCelular, useValue: { celular: signal(celular), deitado: signal(deitado) } },
       ],
       configureTestBed: (tb) => {
         tb.overrideComponent(FichaSessaoTabComponent, {
