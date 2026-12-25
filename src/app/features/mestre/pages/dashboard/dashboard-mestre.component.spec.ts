@@ -546,7 +546,7 @@ describe('DashboardMestreComponent', () => {
     expect(t.linha('Aria').textContent).toContain('Subiu para o nível 3');
     expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Dar XP$/ })).toBeNull();
-    expect(screen.getByRole('alert').textContent).toContain('XP entregue a 1 personagem.');
+    expect(screen.getByRole('alert').textContent).toContain('XP entregue a 1 ficha.');
     expect(t.fichasApi.concederXp).toHaveBeenCalledOnce();
   });
 
@@ -657,6 +657,39 @@ describe('DashboardMestreComponent', () => {
     await t.darXp(100);
 
     expect(t.fichasApi.concederXp.mock.calls.map(([id]) => id)).toEqual([1, 2]);
+  });
+
+  it('o aviso de XP não chama NPC de personagem', async () => {
+    const t = await montar({ fichas: [ficha(1, 'Aria')], npcs: [ogro()] });
+    await t.tocar(/NPCs \(1\)/);
+    await t.marcar('Selecionar Ogro');
+    await t.marcar('Selecionar Aria');
+    await t.tocar('Dar XP a 2');
+    await t.darXp(100);
+
+    const toast = TestBed.inject(MessageService).add as ReturnType<typeof vi.fn>;
+    expect(JSON.stringify(toast.mock.calls)).toContain('XP entregue a 2 fichas.');
+  });
+
+  const ouro = [{ id: 3, nome: 'Ouro', cor: '#fc0', ordemExibicao: 1 }];
+
+  it('"Dinheiro (N)" conta só quem vai receber: o NPC marcado fica de fora', async () => {
+    const t = await montar({ moedas: ouro, npcs: [ogro()] });
+    await t.tocar(/NPCs \(1\)/);
+    await t.marcar('Selecionar Ogro');
+    await t.marcar('Selecionar Aria');
+
+    expect(t.fixture.componentInstance['acaoDinheiro']()?.rotulo).toBe('Dinheiro (1)');
+  });
+
+  it('só com NPC marcado, o motivo diz que NPC não recebe dinheiro', async () => {
+    const t = await montar({ moedas: ouro, npcs: [ogro()], celular: true, semCondicoes: true });
+    await t.tocar(/NPCs \(1\)/);
+    await t.marcar('Selecionar Ogro');
+
+    const dinheiro = t.fixture.componentInstance['acaoDinheiro']()!;
+    expect(dinheiro.rotulo).toBe('Dinheiro (0)');
+    expect(dinheiro.desabilitada).toBe('NPC não recebe dinheiro por aqui');
   });
 
   it('NPCs ficam recolhidos e só são lidos ao abrir', async () => {

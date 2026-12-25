@@ -549,7 +549,7 @@ interface Grupo {
           <p class="m-0" aria-live="polite">Enviando {{ progresso.atual }} de {{ progresso.total }}…</p>
         } @else if (houveFalha()) {
           <p class="m-0" role="alert" [style.color]="falhas().length > 0 ? 'var(--app-perda, var(--p-red-500))' : null">
-            @if (entregues() > 0) { XP entregue a {{ contar(entregues()) }}. }
+            @if (entregues() > 0) { XP entregue a {{ contarFichas(entregues()) }}. }
             @if (falhas().length > 0) { Não foi para: {{ nomes(falhas()) }}. }
           </p>
         }
@@ -695,11 +695,13 @@ export class DashboardMestreComponent {
     if (this.moedas().length === 0) return null;
     const marcados = this.selecionados();
     const alvos = this.emJogo().filter((f) => marcados.size === 0 || marcados.has(f.id));
+    const soNpcs = marcados.size > 0 && this.fichas().every((f) => !marcados.has(f.id) || f.isNpc);
     return {
       id: 'dinheiro',
-      rotulo: marcados.size > 0 ? `Dinheiro (${marcados.size})` : 'Dinheiro',
+      rotulo: marcados.size > 0 ? `Dinheiro (${alvos.length})` : 'Dinheiro',
       icone: 'pi pi-wallet',
-      desabilitada: alvos.length > 0 ? undefined : 'Nenhum personagem em jogo',
+      desabilitada: alvos.length > 0 ? undefined
+        : soNpcs ? 'NPC não recebe dinheiro por aqui' : 'Nenhum personagem em jogo',
       executar: () => this.alvosDoDinheiro.set(alvos.map(({ id, nome }) => ({ id, nome }))),
     };
   });
@@ -1262,7 +1264,7 @@ export class DashboardMestreComponent {
     this.houveFalha.set(falhas.length > 0);
     if (falhas.length === 0) {
       this.dialogoAberto.set(false);
-      this.toast.success(`XP entregue a ${this.contar(this.entregues())}.`);
+      this.toast.success(`XP entregue a ${this.contarFichas(this.entregues())}.`);
     }
   }
 
@@ -1314,6 +1316,10 @@ export class DashboardMestreComponent {
   protected nomes(ids: number[]): string {
     const porId = new Map(this.fichas().map((f) => [f.id, f.nome]));
     return ids.map((id) => porId.get(id)).join(', ');
+  }
+
+  protected contarFichas(total: number): string {
+    return total === 1 ? '1 ficha' : `${total} fichas`;
   }
 
   protected contar(total: number): string {
