@@ -175,6 +175,50 @@ describe('FichaSessaoTabComponent', () => {
     expect(t.texto()).not.toContain('Atualizando…');
   });
 
+  const habilidades = [
+    { id: 1, nome: 'Golpe giratório', danoEfeito: '2D6+FOR', descricao: 'Gira a arma.', custoEssencia: 3 },
+    { id: 2, nome: 'Provocar', danoEfeito: 'Atrai um inimigo', descricao: null, custoEssencia: null },
+    { id: 3, nome: 'Baforada', danoEfeito: '3D6', descricao: null, custoEssencia: 12 },
+  ];
+
+  it('sem habilidades não há o cartão', async () => {
+    const t = await montar({ inicial: estado({ habilidades: [] }) });
+    expect(t.texto()).not.toContain('Habilidades');
+  });
+
+  it('habilidade sem custo não tem "Usar"; custo acima da essência desliga com o motivo', async () => {
+    const t = await montar({ inicial: estado({ habilidades }) });
+    expect(t.texto()).toContain('2D6+FOR');
+    expect(screen.queryByRole('button', { name: 'Usar Provocar' })).toBeNull();
+    const desligado = screen.getByRole('button', { name: 'Usar Baforada' }) as HTMLButtonElement;
+    expect(desligado.disabled).toBe(true);
+    expect(document.getElementById(desligado.getAttribute('aria-describedby')!)?.textContent)
+      .toContain('Falta essência, você tem 4');
+  });
+
+  it('a descrição abre e fecha ao tocar no nome', async () => {
+    const t = await montar({ inicial: estado({ habilidades }) });
+    expect(t.texto()).not.toContain('Gira a arma.');
+    t.clicar(/^Golpe giratório/);
+    expect(t.texto()).toContain('Gira a arma.');
+  });
+
+  it('"Usar" manda a ação e a essência para um só uso desliga o botão', async () => {
+    const t = await montar({ inicial: estado({ habilidades }) });
+    t.clicar('Usar Golpe giratório');
+    expect((screen.getByRole('button', { name: 'Usar Golpe giratório' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(t.texto()).toContain('Desfazer usar Golpe giratório (3 de essência)');
+    t.passar();
+    expect(t.enviado(estado({ habilidades, essenciaAtual: 1 }), [{ essencia: -3 }]))
+      .toEqual([{ tipo: 'HABILIDADE', habilidadeId: 1 }]);
+  });
+
+  it('essência desligada: sem custo e sem "Usar"', async () => {
+    const t = await montar({ inicial: estado({ habilidades, essenciaAtual: null, essenciaTotal: null }) });
+    expect(t.texto()).not.toContain('de essência');
+    expect(screen.queryByRole('button', { name: /^Usar Golpe/ })).toBeNull();
+  });
+
   it('com o jogo conhecido pede as regras junto com a ficha, uma vez só', async () => {
     await montar({ jogoId: 1 });
     http.expectNone(URL_REGRAS);

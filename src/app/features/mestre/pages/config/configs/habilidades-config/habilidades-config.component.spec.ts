@@ -378,6 +378,39 @@ describe('HabilidadesConfigComponent', () => {
   // 5. Exclusão
   // ----------------------------------------------------------
 
+  describe('custo de essência', () => {
+    it('vai no corpo do POST', async () => {
+      const { fixture, configApiMock } = await renderHabilidades();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+      comp.openDrawer();
+      comp.form.patchValue({ nome: 'Rugido', custoEssencia: 4 });
+      comp.save();
+
+      expect(configApiMock.createHabilidade.mock.calls[0][1].custoEssencia).toBe(4);
+    });
+
+    it('na edição vai sempre: o que estava, e null quando apagado', async () => {
+      const { fixture, configApiMock } = await renderHabilidades();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+      comp.openDrawer({ ...golpeBrutalMock, custoEssencia: 3 });
+      comp.save();
+      expect(configApiMock.updateHabilidade.mock.calls[0][2].custoEssencia).toBe(3);
+
+      comp.openDrawer({ ...golpeBrutalMock, custoEssencia: 3 });
+      comp.form.patchValue({ custoEssencia: null });
+      comp.save();
+      expect(configApiMock.updateHabilidade.mock.calls[1][2].custoEssencia).toBeNull();
+    });
+
+    it('aparece no item da lista', async () => {
+      const { fixture } = await renderHabilidades([{ ...golpeBrutalMock, custoEssencia: 3 }]);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expect((fixture.componentInstance as any).linhas()[0].efeito).toBe('2D6+FOR de dano físico · 3 de essência');
+    });
+  });
+
   describe('exclusão', () => {
     it('deve chamar service.deleteItem ao confirmar exclusão', async () => {
       const { fixture, habilidadeServiceMock, confirmationService } = await renderHabilidades();

@@ -154,7 +154,6 @@ export class SidebarComponent {
     return [
       { label: 'Minhas fichas', icon: 'pi pi-id-card', rota: '/jogador/fichas' },
       { label: 'Jogos', icon: 'pi pi-search', rota: '/jogador/jogos' },
-      { label: 'Habilidades', icon: 'pi pi-bolt', rota: '/jogador/habilidades', parte: 'HABILIDADES' },
     ];
   }
 }

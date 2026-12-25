@@ -268,12 +268,8 @@ export const routes: Routes = [
             canDeactivate: [sairDaCriacaoGuard],
             loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
           },
-          {
-            path: 'habilidades',
-            canActivate: [parteGuard],
-            data: { parte: 'HABILIDADES' },
-            loadComponent: () => import('./features/jogador/pages/habilidades/jogador-habilidades.component').then(m => m.JogadorHabilidadesComponent)
-          }
+          // A tela saiu: as habilidades estão na ficha. Há quem tenha o endereço salvo.
+          { path: 'habilidades', redirectTo: '/jogador/fichas' }
         ]
       }
     ]

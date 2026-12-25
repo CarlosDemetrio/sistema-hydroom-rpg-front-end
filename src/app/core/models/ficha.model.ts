@@ -335,6 +335,8 @@ export interface FichaEstadoCombate {
   membros: MembroEstado[];
   /** Quem pediu pode escrever e a ficha não está morta nem abandonada */
   podeEditar?: boolean;
+  /** Vazio com a parte desligada */
+  habilidades?: HabilidadeEstado[];
   /** Cresce a cada restauração da ficha; null = nunca restaurada */
   restauracaoId?: number | null;
   /** Nulo com peso e carga desligados */
@@ -345,15 +347,26 @@ export interface FichaEstadoCombate {
   itens?: { id: number; nome: string; quantidade: number }[];
 }
 
+/** Habilidade como vem no estado de combate */
+export interface HabilidadeEstado {
+  id: number;
+  nome: string;
+  danoEfeito: string | null;
+  descricao: string | null;
+  custoEssencia: number | null;
+}
+
 /** Um toque da aba Sessão. Em `valor`, negativo tira e positivo devolve. */
 export interface AcaoSessao {
   /** Gerado no aparelho: repetir o mesmo id não aplica de novo */
   id: string;
-  tipo: 'VIDA' | 'ESSENCIA' | 'MEMBRO' | 'ITEM' | 'DESFAZER' | 'RESTAURAR';
+  tipo: 'VIDA' | 'ESSENCIA' | 'MEMBRO' | 'ITEM' | 'HABILIDADE' | 'DESFAZER' | 'RESTAURAR';
   valor?: number;
   membroId?: number;
   /** ITEM: `valor` negativo usa, positivo repõe */
   itemId?: number;
+  /** HABILIDADE: o servidor tira o custo; `valor` não vai */
+  habilidadeId?: number;
   /** DESFAZER: id da ação a desfazer */
   alvo?: string;
 }

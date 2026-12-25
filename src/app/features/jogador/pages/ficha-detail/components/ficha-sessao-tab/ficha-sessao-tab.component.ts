@@ -31,6 +31,7 @@ import { Ficha, FichaAtributoResponse, FichaResumo, MembroEstado } from '@core/m
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigStore } from '@core/stores/config.store';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
@@ -62,6 +63,9 @@ const comSinal = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 
 /** "−5 de vida", "dano de 9 em Braço direito" */
 function descrever(e: Efeito): { curto: string; longo: string } {
+  if (e.habilidade && e.essencia < 0) {
+    return { curto: comSinal(e.essencia), longo: `usar ${e.nome} (${-e.essencia} de essência)` };
+  }
   if (e.item) {
     return { curto: comSinal(e.item), longo: `${e.item < 0 ? 'usar' : 'repor'} ${Math.abs(e.item)} ${e.nome}` };
   }
@@ -194,6 +198,56 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                     </div>
                   }
                 </dl>
+              </section>
+            }
+
+            @if (habilidades().length) {
+              <section class="cartao" aria-labelledby="sessao-habilidades">
+                <div class="flex align-items-center gap-1">
+                  <h3 id="sessao-habilidades" class="titulo">Habilidades</h3>
+                  <app-ajuda chave="ficha.habilidades" />
+                </div>
+                <ul class="lista">
+                  @for (h of habilidades(); track h.id) {
+                    @let custo = temEssencia() ? (h.custoEssencia ?? 0) : 0;
+                    @let falta = custo > (e.essenciaAtual ?? 0);
+                    <li class="habilidade">
+                      <div class="nome">
+                        @if (h.descricao) {
+                          <button type="button" class="abre" [attr.aria-expanded]="habilidadeAberta() === h.id"
+                            (click)="alternarHabilidade(h.id)">
+                            <span>{{ h.nome }}</span>
+                            <i [class]="habilidadeAberta() === h.id ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
+                              aria-hidden="true"></i>
+                          </button>
+                        } @else {
+                          <span class="block">{{ h.nome }}</span>
+                        }
+                        @if (h.danoEfeito) {
+                          <span class="efeito">{{ h.danoEfeito }}</span>
+                        }
+                        @if (custo) {
+                          <span class="custo"><i class="pi pi-bolt" aria-hidden="true"></i> {{ custo }} de essência</span>
+                        }
+                        @if (custo && falta && !somenteLeitura()) {
+                          <span class="perdidos text-sm" [id]="'falta-' + h.id">
+                            Falta essência, {{ isMestre() ? 'tem' : 'você tem' }} {{ e.essenciaAtual }}
+                          </span>
+                        }
+                        @if (habilidadeAberta() === h.id && h.descricao) {
+                          <p class="descricao">{{ h.descricao }}</p>
+                        }
+                      </div>
+                      @if (custo && !somenteLeitura()) {
+                        <button pButton type="button" class="alvo" severity="secondary" [outlined]="true"
+                          [attr.aria-label]="'Usar ' + h.nome" [attr.aria-describedby]="falta ? 'falta-' + h.id : null"
+                          [disabled]="parado() || falta" (click)="usarHabilidade(h.id)">
+                          Usar
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
               </section>
             }
 
@@ -562,6 +616,19 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .consumivel { display: flex; align-items: center; gap: 0.5rem; }
     .consumivel .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
     .consumivel .quantos { font-size: 1.5rem; min-width: 3ch; text-align: right; }
+    .habilidade {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+      padding: 0.25rem 0;
+      border-bottom: 1px solid var(--p-content-border-color);
+    }
+    .habilidade:last-child { border-bottom: 0; }
+    .habilidade .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .habilidade .efeito { display: block; font-size: 1.25rem; font-weight: 700; }
+    .habilidade .custo, .habilidade [id^='falta-'] { display: block; font-size: 0.875rem; }
+    .habilidade .custo i { color: var(--app-essencia); }
+    .habilidade .descricao { margin: 0.25rem 0 0; white-space: pre-line; color: var(--app-text-secondary); }
     .dados { margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
     .dados div { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
     .dados dt { min-width: 0; overflow-wrap: anywhere; }
@@ -646,6 +713,14 @@ export class FichaSessaoTabComponent {
     this.usaMembros()
       ? (this.estado()?.membros ?? []).filter((m) => m.perdido).map((m) => m.nome).join(', ')
       : '');
+
+  private readonly partes = inject(PartesJogoService);
+  /** O estado guardado no aparelho pode ser de antes de o Mestre desligar a parte */
+  protected readonly habilidades = computed(() => {
+    const jogoId = this.fila()?.ficha()?.jogoId;
+    return jogoId && this.partes.ligada('HABILIDADES', jogoId) ? (this.estado()?.habilidades ?? []) : [];
+  });
+  protected readonly habilidadeAberta = signal<number | null>(null);
 
   protected readonly verTodos = signal(false);
   /**
@@ -839,6 +914,7 @@ export class FichaSessaoTabComponent {
     this.membroAberto.set(null);
     this.impetosAbertos.set(false);
     this.verTodos.set(false);
+    this.habilidadeAberta.set(null);
     this.atributos.set([]);
     this.aviso.set('');
 
@@ -938,6 +1014,15 @@ export class FichaSessaoTabComponent {
   protected usar(id: number): void {
     this.aviso.set('');
     this.fila()?.aplicar({ item: { id, quantidade: -1 } });
+  }
+
+  protected usarHabilidade(id: number): void {
+    this.aviso.set('');
+    this.fila()?.aplicar({ habilidade: { id } });
+  }
+
+  protected alternarHabilidade(id: number): void {
+    this.habilidadeAberta.update((aberta) => (aberta === id ? null : id));
   }
 
   protected desfazer(): void {

@@ -141,6 +141,41 @@ describe('FilaSessaoService', () => {
     expect(chavesDeAcao()).toHaveLength(1);
   });
 
+  const comGolpe = () => estado({ habilidades: [{ id: 5, nome: 'Golpe', danoEfeito: null, descricao: null, custoEssencia: 3 }] });
+
+  it('habilidade: vai sem valor, fica pendente sem rede e sobe com o mesmo id', () => {
+    const fila = aberta(comGolpe());
+    fila.aplicar({ habilidade: { id: 5 } });
+    expect(fila.estado()?.essenciaAtual).toBe(1);
+    passar();
+    const primeiro = envio();
+    expect(primeiro.corpo).toEqual([{ tipo: 'HABILIDADE', habilidadeId: 5 }]);
+    primeiro.falhar(0);
+    expect(fila.pendentes()).toBe(1);
+
+    fila.tentarAgora();
+    expect(envio().ids).toEqual(primeiro.ids);
+  });
+
+  it('habilidade: desfazer manda DESFAZER com o alvo e devolve a essência', () => {
+    const fila = aberta(comGolpe());
+    fila.aplicar({ habilidade: { id: 5 } });
+    passar();
+    const uso = envio();
+    uso.ok({ ...comGolpe(), essenciaAtual: 1 }, [{ essencia: -3 }]);
+    fila.desfazer();
+    expect(fila.estado()?.essenciaAtual).toBe(4);
+    passar();
+    expect(envio().corpo).toEqual([{ tipo: 'DESFAZER', alvo: uso.ids[0] }]);
+  });
+
+  it('habilidade: sem essência para o custo, nada entra na fila', () => {
+    const fila = aberta(comGolpe());
+    fila.aplicar({ habilidade: { id: 5 } });
+    fila.aplicar({ habilidade: { id: 5 } });
+    expect(fila.pendentes()).toBe(1);
+  });
+
   it('pendente não envia a fila; liberada, envia o que ficou guardado', () => {
     const fila = aberta();
     fila.aplicar({ vida: -1 });

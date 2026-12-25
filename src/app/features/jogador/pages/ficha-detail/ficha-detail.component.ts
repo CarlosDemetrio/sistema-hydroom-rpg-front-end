@@ -61,6 +61,7 @@ import { FichaAptidoesTabComponent } from './components/ficha-aptidoes-tab/ficha
 import { FichaAtributosTabComponent } from './components/ficha-atributos-tab/ficha-atributos-tab.component';
 import { alvosDoResumo } from './components/ficha-ajustes/ficha-ajustes.component';
 import { FichaEquipamentosTabComponent } from './components/ficha-equipamentos-tab/ficha-equipamentos-tab.component';
+import { FichaHabilidadesComponent } from './components/ficha-habilidades/ficha-habilidades.component';
 import { FichaGaleriaTabComponent } from './components/ficha-galeria-tab/ficha-galeria-tab.component';
 import { FichaHeaderComponent } from './components/ficha-header/ficha-header.component';
 import { FichaResumoTabComponent } from './components/ficha-resumo-tab/ficha-resumo-tab.component';
@@ -118,6 +119,7 @@ const SECOES_DO_DIARIO = [
     FichaAtributosTabComponent,
     FichaEquipamentosTabComponent,
     FichaGaleriaTabComponent,
+    FichaHabilidadesComponent,
     FichaHeaderComponent,
     FichaResumoTabComponent,
     FichaSessaoTabComponent,
@@ -304,6 +306,17 @@ const SECOES_DO_DIARIO = [
                             (aptidoesAlteradas)="aoMudarNumeros()"
                           />
                         }
+                      }
+                      @defer (on immediate) {
+                        <app-ficha-habilidades
+                          [fichaId]="fichaId()!"
+                          [jogoId]="ficha()!.jogoId"
+                          [nome]="ficha()!.nome"
+                          [podeEditar]="podeEditar() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
+                          [recarregar]="estadoMudou()"
+                        />
+                      } @placeholder {
+                        <p-skeleton height="7rem" />
                       }
                     }
                   </ng-template>

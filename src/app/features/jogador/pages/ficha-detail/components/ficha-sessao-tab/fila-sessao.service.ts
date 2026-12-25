@@ -42,11 +42,15 @@ export interface Toque {
   membro?: { id: number; dano: number };
   /** quantidade negativa usa, positiva repõe */
   item?: { id: number; quantidade: number };
+  /** usar uma habilidade: gasta o custo dela */
+  habilidade?: { id: number };
 }
 
 /** A ação como fica no aparelho; `nome` é só para o texto e não vai no envio */
 export interface Acao extends AcaoSessao {
   nome?: string;
+  /** HABILIDADE: custo visto no toque, para o texto; não vai no envio */
+  custo?: number;
   /** DESFAZER: efeito real do alvo, quando já se sabe */
   efeito?: Efeito;
   /** O servidor recusou, com este motivo: só sai de novo se a pessoa pedir */
@@ -65,6 +69,8 @@ export interface Efeito {
   item?: number;
   itemId?: number;
   nome?: string;
+  /** Uso de habilidade: `nome` é o dela */
+  habilidade?: boolean;
 }
 
 /** Toque que ainda pode ser desfeito; `efeito` é o do servidor, quando já veio */
@@ -137,7 +143,8 @@ export function pedido(a: Acao): Efeito {
   const valor = a.valor ?? 0;
   return {
     vida: a.tipo === 'VIDA' ? valor : 0,
-    essencia: a.tipo === 'ESSENCIA' ? valor : 0,
+    essencia: a.tipo === 'ESSENCIA' ? valor : a.tipo === 'HABILIDADE' ? -(a.custo ?? 0) : 0,
+    ...(a.tipo === 'HABILIDADE' && { habilidade: true }),
     membro: a.tipo === 'MEMBRO' ? valor : 0,
     ...(a.tipo === 'ITEM' && { item: valor, itemId: a.itemId }),
     nome: a.nome,
@@ -228,6 +235,12 @@ function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao)
     const efeito: Efeito = { vida: 0, essencia: 0, membro: 0, nome: a.nome };
     if (a.tipo === 'VIDA') efeito.vida = mudarVida(a.valor!);
     else if (a.tipo === 'ESSENCIA') efeito.essencia = mudarEssencia(a.valor!);
+    else if (a.tipo === 'HABILIDADE') {
+      efeito.habilidade = true;
+      // Como o servidor: sem essência para o custo inteiro, nada sai
+      const custo = a.custo ?? 0;
+      if (essencia !== null && custo <= essencia) efeito.essencia = mudarEssencia(-custo);
+    }
     else if (a.tipo === 'MEMBRO') {
       if (regras.usaDanoPorMembro) efeito.membro = mudarMembro(a.membroId, a.valor!);
       const naVida = regras.usaDanoPorMembro ? efeito.membro : a.valor!;
@@ -250,9 +263,10 @@ function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao)
 }
 
 /** Só o que o contrato aceita */
-function paraEnvio({ id, tipo, valor, membroId, itemId, alvo }: Acao): AcaoSessao {
+function paraEnvio({ id, tipo, valor, membroId, itemId, habilidadeId, alvo }: Acao): AcaoSessao {
   if (tipo === 'DESFAZER') return { id, tipo, alvo };
   if (tipo === 'RESTAURAR') return { id, tipo };
+  if (tipo === 'HABILIDADE') return { id, tipo, habilidadeId };
   return { id, tipo, valor, ...(tipo === 'MEMBRO' && { membroId }), ...(tipo === 'ITEM' && { itemId }) };
 }
 
@@ -342,9 +356,16 @@ export class FilaFicha {
     if (!antes || this._situacao() === 'recusada') return null;
 
     let acao: Acao | null = null;
+    const habilidade = toque.habilidade && antes.habilidades?.find((h) => h.id === toque.habilidade!.id);
     const membro = toque.membro && antes.membros.find((m) => m.membroCorpoConfigId === toque.membro!.id);
     const item = toque.item && antes.itens?.find((i) => i.id === toque.item!.id);
-    if (toque.item) {
+    if (toque.habilidade) {
+      const custo = habilidade?.custoEssencia ?? 0;
+      // Sem custo, ou sem essência para ele, não há o que mandar
+      if (habilidade && custo > 0 && antes.essenciaAtual !== null && custo <= antes.essenciaAtual) {
+        acao = { id: novoId(), tipo: 'HABILIDADE', habilidadeId: habilidade.id, custo, nome: habilidade.nome };
+      }
+    } else if (toque.item) {
       // Sem o que usar, nada vai para a fila
       if (item && toque.item.quantidade && (item.quantidade > 0 || toque.item.quantidade > 0)) {
         acao = { id: novoId(), tipo: 'ITEM', itemId: item.id, valor: toque.item.quantidade, nome: item.nome };
@@ -551,6 +572,7 @@ export class FilaFicha {
         vida: r.vida, essencia: r.essencia, membro: r.membro, nome: d.acao.nome,
         ...guardados(r),
         ...(r.item && { item: r.item, itemId: d.acao.itemId }),
+        ...(d.acao.tipo === 'HABILIDADE' && { habilidade: true }),
       };
       return semEfeito(efeito) ? [] : [{ ...d, efeito, restauracaoId: r.restauracaoId }];
     }));

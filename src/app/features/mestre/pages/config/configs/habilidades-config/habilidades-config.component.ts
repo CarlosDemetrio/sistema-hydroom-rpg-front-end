@@ -3,6 +3,7 @@ import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angula
 import { HttpContext } from '@angular/common/http';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
+import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { TextareaModule } from 'primeng/textarea';
@@ -16,6 +17,7 @@ import {
 import { HabilidadeConfig } from '@core/models/habilidade-config.model';
 import { HabilidadeConfigService } from '@core/services/business/config/habilidade-config.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
@@ -37,6 +39,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     ReactiveFormsModule,
     ConfirmDialogModule,
     DialogModule,
+    InputNumberModule,
     InputTextModule,
     MessageModule,
     TextareaModule,
@@ -95,6 +98,15 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             <small class="text-color-secondary">Só texto: o sistema não calcula. Vazio, a lista mostra um traço.</small>
           </div>
 
+          @if (comEssencia()) {
+            <div class="flex flex-column gap-2">
+              <label for="custoEssencia" class="font-semibold">Custo de essência</label>
+              <p-inputnumber inputId="custoEssencia" formControlName="custoEssencia" inputmode="numeric"
+                [min]="0" [max]="999" [useGrouping]="false" [fluid]="true" (onInput)="aoDigitarCusto($event.value)" />
+              <small class="text-color-secondary">Vazio, não gasta.</small>
+            </div>
+          }
+
           <div class="flex flex-column gap-2">
             <label for="descricao" class="font-semibold">Descrição</label>
             <textarea pTextarea id="descricao" formControlName="descricao" [rows]="3" [autoResize]="true"
@@ -125,6 +137,8 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
 > {
   protected override service = inject(HabilidadeConfigService);
   private readonly configApi = inject(ConfigApiService);
+  private readonly partes = inject(PartesJogoService);
+  protected readonly comEssencia = computed(() => this.partes.ligada('ESSENCIA', this.currentGameId()));
 
   protected override readonly feminino = true;
   protected override readonly ordemMinima = 0;
@@ -166,8 +180,14 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
   });
 
   protected linhas = computed(() =>
-    this.filteredItems().map((h) => ({ ...h, efeito: this.truncar(h.danoEfeito ?? '', 60) || null })),
+    this.filteredItems().map((h) => ({ ...h, efeito: this.resumoDe(h) })),
   );
+
+  /** Dano ou efeito e, havendo, o custo: o que se compara na lista */
+  private resumoDe(h: HabilidadeConfig): string | null {
+    const custo = this.comEssencia() && h.custoEssencia != null ? `${h.custoEssencia} de essência` : '';
+    return [this.truncar(h.danoEfeito ?? '', 60), custo].filter(Boolean).join(' · ') || null;
+  }
 
   protected getEntityName(): string { return 'Habilidade'; }
   protected getEntityNamePlural(): string { return 'Habilidades'; }
@@ -177,6 +197,7 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
       nome: [''],
       danoEfeito: ['', [Validators.maxLength(500)]],
       descricao: ['', [Validators.maxLength(1000)]],
+      custoEssencia: [null],
       ordemExibicao: [null, [Validators.min(0)]],
     });
   }
@@ -190,7 +211,11 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
     this.mensagemConflito.set('');
     super.openDialog(item);
     if (item) {
-      this.form.patchValue({ danoEfeito: item.danoEfeito ?? '', descricao: item.descricao ?? '' });
+      this.form.patchValue({
+        danoEfeito: item.danoEfeito ?? '',
+        descricao: item.descricao ?? '',
+        custoEssencia: item.custoEssencia ?? null,
+      });
     }
   }
 
@@ -199,15 +224,23 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
     super.closeDialog();
   }
 
+  /** O p-inputnumber só entrega o valor ao sair do campo; Enter salva antes disso */
+  protected aoDigitarCusto(valor: string | number | null | undefined): void {
+    const numero = valor === null || valor === undefined || valor === '' ? null : Math.min(999, Number(valor));
+    this.form.get('custoEssencia')!.setValue(numero, { emitModelToViewChange: false });
+  }
+
   protected override montarDados(): Record<string, unknown> {
     const dados = super.montarDados();
-    const { nome, danoEfeito, descricao } = this.form.value;
+    const { nome, danoEfeito, descricao, custoEssencia } = this.form.value;
     return {
       ...dados,
       nome: nome.trim(),
       // Texto vazio apaga; nulo o servidor ignora
       danoEfeito: danoEfeito?.trim() ?? '',
       descricao: descricao?.trim() ?? '',
+      // Vai sempre: o servidor apaga o custo quando o campo não vem
+      custoEssencia: custoEssencia ?? null,
     };
   }
 
