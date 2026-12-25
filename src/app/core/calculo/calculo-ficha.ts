@@ -278,7 +278,7 @@ export function aplicarDistribuicao(
   const { atributoVidaId: vidaId, atributoEssenciaId: essenciaId } = regras;
 
   // O total vem cortado em zero; aí o bruto é refeito com as partes que o preview manda
-  // (equipamento e renascimento não vêm, então o bruto refeito nunca fica acima do real)
+  // (equipamento e renascimento não vêm: com os dois em zero a conta é exata)
   const bruto = (cortado: number, partes: number) => (cortado > 0 ? cortado : Math.min(0, partes));
   const vidaBruta = bruto(
     base.vida.vidaTotal,
