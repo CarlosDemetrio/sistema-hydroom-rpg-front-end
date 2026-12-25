@@ -130,7 +130,9 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           @if (previa(); as p) {
             <div role="status" class="flex flex-column gap-2">
               <span class="text-xl font-semibold">
-                XP {{ numero(historico()?.xp ?? 0) }} → {{ numero(p.xp) }} · nível {{ p.nivelAntes }} → {{ p.nivelDepois }}
+                XP {{ numero(historico()?.xp ?? 0) }} → {{ numero(p.xp) }}@if (p.nivelAntes !== p.nivelDepois) {
+                  · nível {{ p.nivelAntes }} → {{ p.nivelDepois }}
+                }
               </span>
               @for (aviso of p.avisos; track aviso) {
                 <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ aviso }}</p-message>

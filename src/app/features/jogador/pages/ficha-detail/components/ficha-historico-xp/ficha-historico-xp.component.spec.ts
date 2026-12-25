@@ -199,6 +199,19 @@ describe('FichaHistoricoXpComponent', () => {
     expect(screen.getByRole('button', { name: 'Ver o que muda' })).toBeTruthy();
   });
 
+  it('nível que não muda não aparece na prévia', async () => {
+    const t = await montar({ isMestre: true });
+    t.abrir();
+    t.clicar('Lançar correção');
+    t.preencher(-10, 'engano');
+    t.clicar('Ver o que muda');
+    t.http.expectOne(URL_CORRECAO).flush({ ...previa, xp: 1490, nivelDepois: 3, avisos: [] });
+    t.atualizar();
+
+    expect(t.texto()).toContain('XP 1.500 → 1.490');
+    expect(t.texto()).not.toContain('nível 3 → 3');
+  });
+
   it('o erro do servidor fica no diálogo', async () => {
     const t = await montar({ isMestre: true });
     t.abrir();
