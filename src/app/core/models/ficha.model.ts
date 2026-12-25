@@ -88,6 +88,8 @@ export interface Ficha {
    * Presente apenas quando o Jogador lista fichas e o NPC não é visível globalmente.
    */
   jogadorTemAcessoStats?: boolean;
+  /** Imagem de avatar ativa da ficha, para a miniatura. */
+  avatarImagemId?: number | null;
 }
 
 /**
@@ -221,7 +223,8 @@ export interface ComprarVantagemDto {
  */
 export interface FichaCompletaData {
   ficha: Ficha;
-  resumo: FichaResumo;
+  /** null no NPC travado */
+  resumo: FichaResumo | null;
 }
 
 // ==================== APTIDOES DIRETAS ====================
@@ -446,7 +449,7 @@ export interface FichaPreview {
   ameaca: { itens: number; titulos: number; renascimentos: number; outros: number; total: number } | null;
 }
 
-// ==================== AJUSTES DO MESTRE ====================
+// ==================== AJUSTES DO MESTRE =============
 
 export type AlvoAjuste = 'ATRIBUTO' | 'APTIDAO' | 'BONUS' | 'VIDA' | 'ESSENCIA' | 'AMEACA';
 export type CategoriaAjuste = 'GLORIA' | 'OUTROS';
@@ -466,3 +469,11 @@ export interface FichaAjuste extends FichaAjusteDto {
   criadoPor: string;
   criadoEm: string;
 }
+=======
+/** NPC que o Jogador vê sem estatísticas: o servidor só manda nome e avatar */
+export const npcTravado = (ficha: Ficha): boolean => ficha.isNpc && ficha.jogadorTemAcessoStats === false;
+
+export const miniaturaDoAvatar = (ficha: Ficha): string | null =>
+  ficha.avatarImagemId
+    ? `/api/v1/fichas/${ficha.id}/imagens/${ficha.avatarImagemId}/arquivo?tamanho=miniatura`
+    : null;

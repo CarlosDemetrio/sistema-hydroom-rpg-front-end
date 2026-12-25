@@ -8,7 +8,7 @@ import { AcessoNegadoService } from '@core/services/acesso-negado.service';
 import { AuthService, ehContaBanida, ehContaPendente } from '@services/auth.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
-import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { SEM_AVISO_DE_RECUSA, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
 /** Junta as mensagens dos campos (`errors`) da resposta 400, sem repetir. */
 function mensagensDosCampos(error: HttpErrorResponse): string | null {
@@ -57,7 +57,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       // Também o das chamadas que pulam este interceptor ou saem em silêncio: não avisam, mas contam
       if (error.status === 403) {
         // Quem decide sair da tela são os guards: a chamada negada pode ser secundária.
-        injector.get(AcessoNegadoService).negado(skip || calada
+        injector.get(AcessoNegadoService).negado(skip || calada || req.context.get(SEM_AVISO_DE_RECUSA)
           ? () => {}
           : () => toast.error(error.error?.message ?? 'Você não tem permissão para fazer isso.'));
         return throwError(() => error);

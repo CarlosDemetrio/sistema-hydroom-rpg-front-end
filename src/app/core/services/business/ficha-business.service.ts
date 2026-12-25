@@ -1,7 +1,8 @@
 import { Injectable, inject, computed } from '@angular/core';
-import { HttpContext } from '@angular/common/http';
-import { Observable, forkJoin } from 'rxjs';
-import { tap } from 'rxjs/operators';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { Observable, forkJoin, of, throwError } from 'rxjs';
+import { catchError, map, switchMap, tap } from 'rxjs/operators';
+import { SEM_AVISO_DE_RECUSA } from '@core/tokens/skip-error.token';
 import { FichasStore } from '@core/stores/fichas.store';
 import { FichasApiService, FichaFilters } from '@core/services/api/fichas-api.service';
 import {
@@ -12,6 +13,7 @@ import {
   FichaCompletaData,
   ComprarVantagemDto,
   DuplicarFichaResponse,
+  npcTravado,
 } from '@core/models/ficha.model';
 import { CreateFichaDto, UpdateFichaDto, DuplicarFichaDto, NpcCreateDto } from '@core/models/dtos/ficha.dto';
 import { Anotacao, CriarAnotacaoDto, AtualizarAnotacaoDto } from '@core/models/anotacao.model';
@@ -143,18 +145,50 @@ export class FichaBusinessService {
   // ============================================
 
   /**
-   * Carrega ficha e resumo calculado em paralelo.
-   * Usar na FichaDetailPage para ter todos os dados de uma vez.
+   * Carrega ficha e resumo calculado. NPC travado vem sem resumo (o servidor recusa com 403),
+   * então ele, ou o que nunca foi visto aqui, pede a ficha primeiro; o resto pede os dois juntos.
    */
-  loadFichaCompleta(fichaId: number): Observable<FichaCompletaData> {
-    return forkJoin({
-      ficha: this.fichasApi.getFicha(fichaId),
-      resumo: this.fichasApi.getFichaResumo(fichaId),
-    }).pipe(
+  loadFichaCompleta(fichaId: number, jaAbertaPorInteiro = false): Observable<FichaCompletaData> {
+    const conhecida = this.fichasStore.fichas().find((f) => f.id === fichaId);
+    const mestre = !!conhecida && this.ehMestreNoJogo(conhecida.jogoId);
+    const juntos = conhecida ? !npcTravado(conhecida) || mestre : jaAbertaPorInteiro;
+    // O Mestre pode ter retirado o acesso ao NPC depois do que se sabe aqui
+    const podeTerTravado = conhecida ? conhecida.isNpc && !mestre : true;
+    const ficha$ = this.fichasApi.getFicha(fichaId);
+    const dados$: Observable<FichaCompletaData> = !juntos
+      ? ficha$.pipe(
+          switchMap((ficha) =>
+            npcTravado(ficha)
+              ? of({ ficha, resumo: null })
+              : this.fichasApi.getFichaResumo(fichaId).pipe(map((resumo) => ({ ficha, resumo }))),
+          ),
+        )
+      : podeTerTravado
+        ? this.juntosTolerandoRetirada(fichaId, ficha$)
+        : forkJoin({ ficha: ficha$, resumo: this.fichasApi.getFichaResumo(fichaId) });
+    return dados$.pipe(
       tap(({ ficha }) => {
         this.fichasStore.updateFichaInState(fichaId, ficha);
         this.fichasStore.setCurrentFicha(ficha);
       })
+    );
+  }
+
+  /** Os dois juntos; a recusa do resumo só vale como erro se a ficha não voltar travada */
+  private juntosTolerandoRetirada(fichaId: number, ficha$: Observable<Ficha>): Observable<FichaCompletaData> {
+    const context = new HttpContext().set(SEM_AVISO_DE_RECUSA, true);
+    const resumo$ = this.fichasApi.getFichaResumo(fichaId, context).pipe(
+      map((resumo) => ({ resumo, recusa: null })),
+      catchError((erro: HttpErrorResponse) =>
+        erro.status === 403 ? of({ resumo: null, recusa: erro }) : throwError(() => erro),
+      ),
+    );
+    return forkJoin({ ficha: ficha$, lido: resumo$ }).pipe(
+      map(({ ficha, lido }) => {
+        if (npcTravado(ficha)) return { ficha, resumo: null };
+        if (lido.recusa) throw lido.recusa;
+        return { ficha, resumo: lido.resumo };
+      }),
     );
   }
 

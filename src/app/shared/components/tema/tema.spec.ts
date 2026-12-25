@@ -31,6 +31,18 @@ describe('Peças do tema', () => {
     expect(container.querySelector('text')!.textContent!.trim()).toBe('C');
   });
 
+  it('foto que não abre dá lugar à inicial', async () => {
+    const { fixture, container } = await render(EmblemaComponent, { detectChangesOnRender: false });
+    definir(fixture.componentInstance, 'nome', 'Vilão');
+    definir(fixture.componentInstance, 'foto', '/nao-existe');
+    fixture.detectChanges();
+    container.querySelector('image')!.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+
+    expect(container.querySelector('image')).toBeNull();
+    expect(container.querySelector('text')!.textContent!.trim()).toBe('V');
+  });
+
   it('o medidor enche dez escamas na proporção e diz o número', async () => {
     const { fixture, container } = await render(MedidorComponent, { detectChangesOnRender: false });
     definir(fixture.componentInstance, 'valor', 30);

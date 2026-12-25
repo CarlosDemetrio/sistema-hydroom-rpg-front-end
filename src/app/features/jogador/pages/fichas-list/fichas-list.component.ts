@@ -29,9 +29,11 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { CurrentGameService } from '@core/services/current-game.service';
 import { AuthService } from '@services/auth.service';
 import { Ficha } from '@core/models';
+import { miniaturaDoAvatar, npcTravado } from '@core/models/ficha.model';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { EmblemaComponent } from '@shared/components/tema/emblema.component';
 import { FaixaComponent } from '@shared/components/tema/faixa.component';
 
 /** Com mais fichas que isto, aparece a busca. */
@@ -41,7 +43,7 @@ const MINIMO_PARA_BUSCA = 6;
   selector: 'app-fichas-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BarraAcoesComponent, ButtonModule, CardModule, EmptyStateComponent, FaixaComponent, InputTextModule, MenuModule, NgTemplateOutlet, SkeletonModule, TagModule],
+  imports: [BarraAcoesComponent, ButtonModule, CardModule, EmblemaComponent, EmptyStateComponent, FaixaComponent, InputTextModule, MenuModule, NgTemplateOutlet, SkeletonModule, TagModule],
   // Só PrimeFlex: a aparência é a do PrimeNG
   template: `
     <div class="p-3 md:p-5" style="max-width: 1280px">
@@ -113,6 +115,7 @@ const MINIMO_PARA_BUSCA = 6;
             <li class="col-12 md:col-6 xl:col-4">
               <p-card styleClass="h-full">
                 <div class="flex align-items-start gap-2">
+                  <app-emblema [nome]="ficha.nome" [foto]="foto(ficha)" [tamanho]="48" />
                   @if (bloqueada(ficha)) {
                     <div class="flex-1 min-w-0">
                       <ng-container *ngTemplateOutlet="dados; context: { $implicit: ficha }" />
@@ -294,9 +297,8 @@ export class FichasListComponent {
   }
 
   /** NPC que o Mestre mostra, mas cuja ficha não abre. */
-  protected bloqueada(ficha: Ficha): boolean {
-    return ficha.isNpc && ficha.jogadorTemAcessoStats === false;
-  }
+  protected readonly bloqueada = npcTravado;
+  protected readonly foto = miniaturaDoAvatar;
 
   protected origem(ficha: Ficha): string {
     return [ficha.racaNome, ficha.classeNome].filter(Boolean).join(' · ');

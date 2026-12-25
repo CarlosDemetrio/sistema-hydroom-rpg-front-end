@@ -15,10 +15,12 @@ import { Ficha } from '@core/models';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { EmblemaComponent } from '@shared/components/tema/emblema.component';
 import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 
 registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
 registrarOutputs(EmptyStateComponent, ['action']);
+registrarInputs(EmblemaComponent, ['chave', 'nome', 'foto', 'tamanho']);
 
 @Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
 class BarraStub {
@@ -338,5 +340,32 @@ describe('FichasListComponent', () => {
     const faixa = container.querySelector('app-faixa')!;
     expect(faixa.querySelector('h1')!.textContent?.trim()).toBe('Minhas fichas');
     expect(faixa.querySelector('[acoes] button')!.textContent?.trim()).toBe('Nova ficha');
+  });
+
+  it('mostra a miniatura do avatar e, sem avatar, a inicial do nome', async () => {
+    const { container } = await montar({
+      fichas: [{ ...base, avatarImagemId: 7 }, { ...base, id: 2, nome: 'Borin', avatarImagemId: null }],
+    });
+
+    const [com, sem] = Array.from(container.querySelectorAll('li app-emblema'));
+    expect(com.querySelector('image')!.getAttribute('href')).toBe(
+      '/api/v1/fichas/1/imagens/7/arquivo?tamanho=miniatura',
+    );
+    expect(sem.querySelector('image')).toBeNull();
+    expect(sem.querySelector('text')!.textContent!.trim()).toBe('B');
+  });
+
+  it('NPC travado mostra só imagem, nome, "NPC" e o cadeado', async () => {
+    // Como o servidor manda: tudo nulo, menos id, jogo, nome, isNpc, acesso e avatar
+    const travado = {
+      id: 3, jogoId: 10, nome: 'Vilão', isNpc: true, jogadorTemAcessoStats: false, avatarImagemId: 9,
+      jogadorId: null, racaId: null, racaNome: null, classeId: null, classeNome: null, nivel: null, xp: null, status: null,
+    } as unknown as Ficha;
+    const { container } = await montar({ fichas: [travado] });
+
+    const cartao = container.querySelector('li p-card')!;
+    expect(cartao.querySelector('image')).toBeTruthy();
+    expect(cartao.querySelector('.pi-lock')).toBeTruthy();
+    expect(cartao.textContent!.replace(/\s+/g, '')).toBe('VilãoNPCOMestreaindanãoliberouestaficha');
   });
 });

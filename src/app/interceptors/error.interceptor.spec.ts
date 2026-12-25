@@ -9,7 +9,7 @@ import { Location } from '@angular/common';
 import { TEMPO_PARA_CORRIGIR, errorInterceptor } from './error.interceptor';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
-import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { SEM_AVISO_DE_RECUSA, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
 describe('errorInterceptor', () => {
   let http: HttpClient;
@@ -82,6 +82,16 @@ describe('errorInterceptor', () => {
     expect(toastService.error).not.toHaveBeenCalled();
     ouvidos.forEach((avisar) => avisar());
     expect(toastService.error.mock.calls).toEqual([['Não']]);
+  });
+
+  it('recusa esperada: o 403 não avisa, mas outra falha do mesmo pedido avisa', () => {
+    const context = new HttpContext().set(SEM_AVISO_DE_RECUSA, true);
+    for (const status of [403, 500]) {
+      http.get('/api/v1/fichas/1/resumo', { context }).subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/fichas/1/resumo').flush({ message: 'Falha ' + status }, { status, statusText: 'x' });
+    }
+
+    expect(toastService.error.mock.calls).toEqual([['Falha 500']]);
   });
 
   describe('401 CONTA_BANIDA', () => {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 
 import { desenhos } from './desenhos';
@@ -16,10 +16,10 @@ import { ICONES } from './icones';
   template: `
     <svg viewBox="0 0 64 64" width="100%" height="100%">
       <path class="forma" [attr.d]="forma()" />
-      @if (foto()) {
+      @if (foto() && !falhou()) {
         <clipPath [attr.id]="recorte"><path [attr.d]="forma()" /></clipPath>
         <image [attr.href]="foto()" width="64" height="64" preserveAspectRatio="xMidYMid slice"
-          [attr.clip-path]="'url(#' + recorte + ')'" />
+          [attr.clip-path]="'url(#' + recorte + ')'" (error)="falhou.set(true)" />
       } @else if (letra(); as sinal) {
         <text x="32" y="33" text-anchor="middle" dominant-baseline="middle">{{ sinal }}</text>
       } @else if (icone(); as desenho) {
@@ -45,6 +45,7 @@ export class EmblemaComponent {
   readonly foto = input<string | null>(null);
   readonly tamanho = input(40);
 
+  protected readonly falhou = linkedSignal(() => (this.foto(), false));
   protected readonly forma = computed(() => desenhos().forma);
   protected readonly letra = computed(() => desenhos().letra?.(this.nome() || this.chave()) ?? null);
   protected readonly recorte = `emblema-${EmblemaComponent.proximo++}`;

@@ -36,7 +36,7 @@ import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { AtributoConfig } from '@core/models/atributo-config.model';
-import { Ficha } from '@core/models/ficha.model';
+import { Ficha, miniaturaDoAvatar } from '@core/models/ficha.model';
 import { NpcDificuldadeConfig } from '@core/models/npc-dificuldade-config.model';
 import { NpcCreateDto } from '@core/models/dtos/ficha.dto';
 import { ClassePersonagem, Raca, GeneroConfig, IndoleConfig, PresencaConfig } from '@core/models/config.models';
@@ -49,6 +49,7 @@ import { AuthService } from '@services/auth.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { EmblemaComponent } from '@shared/components/tema/emblema.component';
 import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -97,6 +98,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
     TextareaModule,
     ToggleSwitchModule,
     AjudaComponent,
+    EmblemaComponent,
     EmptyStateComponent,
     LoadingSpinnerComponent,
     PageHeaderComponent,
@@ -154,6 +156,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
           @for (npc of npcs(); track npc.id) {
             <div class="flex flex-column gap-2 py-3 border-bottom-1 surface-border" data-testid="npc-card">
               <div class="flex align-items-center justify-content-between gap-2">
+                <app-emblema [nome]="npc.nome" [foto]="foto(npc)" />
                 <span class="font-semibold flex-1 min-w-0" style="overflow-wrap: anywhere">{{ npc.nome }}</span>
                 @if (npc.status === 'RASCUNHO') {
                   <p-tag value="Rascunho" severity="warn" />
@@ -196,7 +199,12 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
           </ng-template>
           <ng-template #body let-npc>
             <tr>
-              <td class="font-semibold">{{ npc.nome }}</td>
+              <td class="font-semibold">
+                <div class="flex align-items-center gap-2">
+                  <app-emblema [nome]="npc.nome" [foto]="foto(npc)" />
+                  <span>{{ npc.nome }}</span>
+                </div>
+              </td>
               <td>{{ resumoNpc(npc) }}</td>
               <td>
                 @if (npc.status === 'RASCUNHO') {
@@ -827,6 +835,8 @@ export class NpcsComponent implements OnInit {
   faixa(atributo: AtributoConfig): string {
     return `mín. ${atributo.valorMinimo ?? 0} · máx. ${atributo.valorMaximo ?? 999}`;
   }
+
+  protected readonly foto = miniaturaDoAvatar;
 
   resumoNpc(npc: Ficha): string {
     return [npc.racaNome, npc.classeNome, `Nível ${npc.nivel}`].filter(Boolean).join(' · ');
