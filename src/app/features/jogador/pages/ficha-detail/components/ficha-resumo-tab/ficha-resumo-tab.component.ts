@@ -6,6 +6,7 @@ import {
   inject,
   input,
   output,
+  signal,
   untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -24,6 +25,8 @@ import { FichaQuemEComponent } from '../ficha-quem-e/ficha-quem-e.component';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { AjudaComponent } from '@shared/ajuda';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { contaDoNumero } from '@shared/components/parcelas/parcelas';
 
 const numero = (n: number) => menos(n.toLocaleString('pt-BR'));
 const comSinal = (n: number) => (n >= 0 ? `+${numero(n)}` : numero(n));
@@ -48,6 +51,7 @@ import { menos } from '@shared/sinal-de-menos';
     FichaHistoricoXpComponent,
     FichaQuemEComponent,
     FichaTitulosComponent,
+    GavetaDaContaComponent,
     MessageModule,
     ProgressBarModule,
     RouterLink,
@@ -141,7 +145,7 @@ import { menos } from '@shared/sinal-de-menos';
           <span class="secundario">Vida</span>
           <div class="flex flex-wrap align-items-center justify-content-between">
             <span class="numero">{{ resumo().vidaTotal }}</span>
-            <app-ajuda chave="ficha.vida" [valores]="valoresAtributos()" />
+            <app-ajuda chave="ficha.vida" [valores]="valoresAtributos()" [conta]="contaDaVida()" />
           </div>
         </div>
         @if (resumo().essenciaTotal !== null) {
@@ -217,13 +221,21 @@ import { menos } from '@shared/sinal-de-menos';
             @for (item of bonus(); track item.nome) {
               <div class="quadro">
                 <span class="secundario">{{ item.nome }}</span>
-                <span class="numero" [style.color]="item.valor.startsWith('−') ? 'var(--app-perda)' : null">{{ item.valor }}</span>
+                @if (contas().has(item.nome)) {
+                  <button type="button" class="numero tocavel" [style.color]="item.valor.startsWith('−') ? 'var(--app-perda)' : null"
+                    [attr.aria-label]="item.nome + ': ' + item.valor + '. Ver de onde vem'"
+                    (click)="aberto.set(item.nome)">{{ item.valor }}</button>
+                } @else {
+                  <span class="numero" [style.color]="item.valor.startsWith('−') ? 'var(--app-perda)' : null">{{ item.valor }}</span>
+                }
               </div>
             }
           </div>
         }
       </section>
     </div>
+
+    <app-gaveta-da-conta [conta]="contaAberta()" (fechar)="aberto.set(null)" />
   `,
   styles: `
     .identificacao,
@@ -262,6 +274,20 @@ import { menos } from '@shared/sinal-de-menos';
       gap: 0.25rem;
       padding: 0.5rem 0.25rem;
       border-bottom: 1px solid var(--p-content-border-color);
+    }
+
+    .tocavel {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font-family: inherit;
+      text-align: left;
+      text-decoration: underline dotted;
+      text-underline-offset: 4px;
+      cursor: pointer;
     }
 
     .numero {
@@ -398,6 +424,21 @@ export class FichaResumoTabComponent {
       valor: comSinal(valor),
     })),
   );
+
+  private readonly origensDosBonus = computed(
+    () => new Map((this.resumo().origens?.bonus ?? []).map((b) => [b.nome, b])),
+  );
+  /** Jogador vendo NPC não tem a conta: o servidor manda as parcelas vazias */
+  protected readonly contas = computed(() => (this.npcDeOutro() ? new Map() : this.origensDosBonus()));
+  protected readonly aberto = signal<string | null>(null);
+  protected readonly contaAberta = computed(() => {
+    const bonus = this.contas().get(this.aberto() ?? '');
+    return bonus ? contaDoNumero(bonus) : null;
+  });
+  protected readonly contaDaVida = computed(() => {
+    const vida = this.resumo().origens?.vida;
+    return vida?.origens.length && !this.npcDeOutro() ? contaDoNumero(vida) : null;
+  });
 
   protected atributosDoResumo = computed(() =>
     Object.entries(this.resumo().atributosTotais).map(([nome, valor]) => ({
