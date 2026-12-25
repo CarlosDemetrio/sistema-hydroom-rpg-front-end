@@ -25,6 +25,13 @@ import { FaixasCargaComponent } from './faixas-carga.component';
 
 const AFETA = 'AFETA';
 
+/** "desligado", no gênero e número do nome de cada parte */
+const DESLIGADA: Record<Parte, string> = {
+  ESSENCIA: 'desligada', DANO_MEMBRO: 'desligado', AMEACA: 'desligada', CONDICOES: 'desligadas',
+  PROSPECCAO: 'desligados', APTIDOES: 'desligadas', HABILIDADES: 'desligadas',
+  PESO_CARGA: 'desligados', DURABILIDADE: 'desligado', ROLAR_DADOS: 'desligado',
+};
+
 /** Qual atributo entra em cada conta da ficha */
 const PAPEIS = [
   {
@@ -132,7 +139,7 @@ const comQuatro = (modo: ModoCusto) =>
           <section class="mb-4">
             <h2 class="text-2xl font-semibold m-0 mb-2">Cálculos da ficha</h2>
             <div class="flex flex-column gap-3">
-              @for (papel of opcoesDePapel; track papel.chave) {
+              @for (papel of opcoesDePapel(); track papel.chave) {
                 <div class="flex flex-column gap-2">
                   <div class="flex align-items-center gap-1">
                     <span [id]="papel.chave + '-rotulo'" class="font-semibold">{{ papel.nome }}</span>
@@ -204,7 +211,9 @@ export class RegrasConfigComponent {
     { modo: 'TOTAL' as const, nome: 'O número é o custo total', exemplo: comQuatro('TOTAL') },
     { modo: 'POR_NIVEL' as const, nome: 'Cada nível é pago à parte', exemplo: comQuatro('POR_NIVEL') },
   ];
-  protected readonly opcoesDePapel = PAPEIS;
+  /** Sem peso, o atributo da carga não entra em conta nenhuma */
+  protected readonly opcoesDePapel = computed(() =>
+    PAPEIS.filter((p) => p.chave !== 'atributoCargaId' || this.valores().PESO_CARGA !== false));
   /** Nulo com servidor sem os papéis: a seção não aparece */
   protected readonly papeis = signal<Papeis | null>(null);
   protected readonly atributos = signal<AtributoConfig[]>([]);
@@ -268,7 +277,10 @@ export class RegrasConfigComponent {
     this.partes.efeito(this.jogoId, chave).subscribe({
       next: (efeito) => {
         if (!efeito.personagens) {
-          gravar();
+          // Sem pergunta, o toque não mostraria que gravou
+          this.perguntando.set(null);
+          this.gravar(chave, ligar, { partes: { [chave]: ligar } },
+            `${item.nome} ${DESLIGADA[chave]}.`);
           return;
         }
         this.confirmacao.confirm({
@@ -353,9 +365,12 @@ export class RegrasConfigComponent {
     return true;
   }
 
-  private gravar(chave: Chave, ligar: boolean, mudanca: RegrasDoJogo): void {
+  private gravar(chave: Chave, ligar: boolean, mudanca: RegrasDoJogo, confirmar?: string): void {
     this.partes.salvar(this.jogoId, mudanca).subscribe({
-      next: () => this.terminar(chave),
+      next: () => {
+        this.terminar(chave);
+        if (confirmar) this.toast.success(confirmar);
+      },
       error: (e) => this.falhar(chave, ligar, e),
     });
   }

@@ -1,7 +1,7 @@
 /** Partes que o Mestre liga e desliga. A ordem aqui é a da tela "Regras do jogo". */
 export type Parte =
   | 'PESO_CARGA' | 'DURABILIDADE' | 'DANO_MEMBRO' | 'ESSENCIA'
-  | 'AMEACA' | 'PROSPECCAO' | 'APTIDOES' | 'HABILIDADES' | 'CONDICOES';
+  | 'AMEACA' | 'PROSPECCAO' | 'APTIDOES' | 'HABILIDADES' | 'CONDICOES' | 'ROLAR_DADOS';
 
 export interface ItemCatalogo {
   chave: Parte;
@@ -18,6 +18,7 @@ export const PARTES: ItemCatalogo[] = [
   { chave: 'AMEACA', grupo: 'Na mesa', nome: 'Ameaça', frase: 'O número que mede o perigo do personagem.', recusa: 'A ameaça está desligada neste jogo.' },
   { chave: 'CONDICOES', grupo: 'Na mesa', nome: 'Condições', frase: 'Caído, envenenado e afins: mudam os números por um tempo, na ficha e no painel.', recusa: 'As condições estão desligadas neste jogo.' },
   { chave: 'PROSPECCAO', grupo: 'Na mesa', nome: 'Dados de prospecção', frase: 'Dados que o Mestre dá e o jogador gasta.', recusa: 'A prospecção está desligada neste jogo.' },
+  { chave: 'ROLAR_DADOS', grupo: 'Na mesa', nome: 'Rolar dados no aplicativo', frase: 'A aba Dados e o botão de rolar. A tabela para o dado físico continua.', recusa: 'Rolar dados no aplicativo está desligado neste jogo.' },
   { chave: 'APTIDOES', grupo: 'Personagem', nome: 'Aptidões', frase: 'Testes específicos, separados dos atributos.', recusa: 'As aptidões estão desligadas neste jogo.' },
   { chave: 'HABILIDADES', grupo: 'Personagem', nome: 'Habilidades', frase: 'Ataques, técnicas e manobras.', recusa: 'As habilidades estão desligadas neste jogo.' },
   { chave: 'PESO_CARGA', grupo: 'Itens', nome: 'Peso e carga', frase: 'Cada item pesa; passar do limite sobrecarrega.', recusa: 'Peso e carga estão desligados neste jogo.' },

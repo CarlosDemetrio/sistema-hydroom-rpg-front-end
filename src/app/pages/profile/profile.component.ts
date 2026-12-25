@@ -5,7 +5,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
-import { AvatarModule } from 'primeng/avatar';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
 import { DividerModule } from 'primeng/divider';
 import { TagModule } from 'primeng/tag';
 import { InputTextModule } from 'primeng/inputtext';
@@ -32,19 +32,13 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
-  imports: [VOLTAR_FECHA, VoltarDaTelaDirective, ConfirmDialogModule, ButtonModule, AvatarModule, DividerModule, TagModule, InputTextModule, FormsModule],
+  imports: [VOLTAR_FECHA, VoltarDaTelaDirective, ConfirmDialogModule, ButtonModule, FotoUsuarioComponent, DividerModule, TagModule, InputTextModule, FormsModule],
   template: `
     <p-confirmDialog key="saida" />
     <div class="flex justify-content-center p-3">
       <div class="perfil w-full flex flex-column gap-4">
         <div class="flex flex-column align-items-center gap-2">
-          <p-avatar
-            [image]="usuario()?.fotoPerfil"
-            [label]="getInitials()"
-            size="xlarge"
-            shape="circle"
-            class="surface-100"
-          ></p-avatar>
+          <app-foto-usuario tamanho="xlarge" [nome]="usuario()?.nome" [foto]="usuario()?.fotoPerfil" />
           <span class="text-xs text-color-secondary">Foto gerenciada pelo Google</span>
         </div>
 
@@ -210,11 +204,6 @@ export class ProfileComponent implements OnInit {
           this.salvandoNome.set(false);
         }
       });
-  }
-
-  getInitials(): string {
-    const nome = this.usuario()?.nome || '';
-    return nome.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
   }
 
   getRoleLabel(): string {

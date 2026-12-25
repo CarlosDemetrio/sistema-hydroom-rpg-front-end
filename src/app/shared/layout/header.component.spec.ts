@@ -236,24 +236,82 @@ describe('HeaderComponent', () => {
     expect(contexto.switchContext).toHaveBeenCalledExactlyOnceWith('2-JOGADOR');
   });
 
-  it.each([
-    ['/mestre/config/niveis', 'MESTRE', false],
-    ['/mestre/config/niveis', 'JOGADOR', true],
-    ['/mestre/dashboard', 'MESTRE', true],
-  ] as const)('em %s, escolher um jogo como %s: troca de tela? %s', async (url, papel, sai) => {
-    const outro = { ...ctxJogadorOpt, key: `2-${papel}`, type: papel };
+  describe('(FE-95) trocar de jogo mantém a tela', () => {
     @Component({ template: '' })
     class Tela {}
-    const { contexto, fixture, navegar } = await abrir(
-      mestreMock, [ctxMestreOpt, outro], '1-MESTRE', [{ path: '**', component: Tela }]);
-    navegar.mockRestore();
-    await TestBed.inject(Router).navigateByUrl(url);
 
-    await abrirSeletor(fixture);
-    fireEvent.click(screen.getByText('Outra Mesa'));
+    /** Abre em `url` com o jogo 1 como Mestre e escolhe "Outra Mesa" (jogo 2) no seletor. */
+    async function trocarEm(url: string, papel: 'MESTRE' | 'JOGADOR' = 'MESTRE', nome = 'Outra Mesa') {
+      const outro = { ...ctxJogadorOpt, key: `2-${papel}`, type: papel };
+      const { contexto, fixture, navegar } = await abrir(
+        mestreMock, [ctxMestreOpt, outro], '1-MESTRE', [{ path: '**', component: Tela }]);
+      navegar.mockRestore();
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl(url);
+      const ir = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      const irPara = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
-    expect(vi.mocked(contexto.switchContext).mock.calls).toEqual(sai ? [[outro.key]] : []);
-    expect(vi.mocked(contexto.selecionar).mock.calls).toEqual(sai ? [] : [[outro]]);
+      await abrirSeletor(fixture);
+      fireEvent.click(screen.getAllByText(nome).at(-1)!);
+
+      return {
+        outro,
+        trocou: vi.mocked(contexto.switchContext).mock.calls,
+        selecionou: vi.mocked(contexto.selecionar).mock.calls,
+        ir: ir.mock.calls,
+        irPara: irPara.mock.calls,
+      };
+    }
+
+    const comEsemAba = (urls: string[]) => urls.flatMap(u => [u, `${u}?aba=fichas`]);
+
+    it.each(comEsemAba(['/mestre/config/niveis']))('em %s, só seleciona o jogo', async (url) => {
+      const r = await trocarEm(url);
+
+      expect(r.selecionou).toEqual([[r.outro]]);
+      expect([r.trocou, r.ir, r.irPara]).toEqual([[], [], []]);
+    });
+
+    it.each([...comEsemAba(['/mestre/jogos/1', '/mestre/jogos/1/edit']), '/mestre/jogos/1#topo'])(
+      'em %s, vai para o mesmo detalhe no outro jogo', async (url) => {
+        const r = await trocarEm(url);
+
+        expect(r.ir).toEqual([[['/mestre/jogos', 2]]]);
+        expect([r.trocou, r.selecionou, r.irPara]).toEqual([[], [], []]);
+      });
+
+    it.each(comEsemAba(['/mestre/dashboard', '/mestre/npcs', '/mestre/prospeccao-pendentes']))(
+      'em %s, seleciona o jogo e fica na tela', async (url) => {
+        const r = await trocarEm(url);
+
+        expect(r.selecionou).toEqual([[r.outro]]);
+        expect(r.irPara.map(c => String(c[0]))).toEqual([url]);
+        expect([r.trocou, r.ir]).toEqual([[], []]);
+      });
+
+    it.each(comEsemAba([
+      '/mestre/mural', '/mestre/fichas/7', '/mestre/fichas/7/edit', '/mestre/fichas/criar',
+      '/mestre/jogos', '/mestre/jogos/novo', '/jogador/fichas',
+    ]))('em %s, segue indo para o painel', async (url) => {
+      const r = await trocarEm(url);
+
+      expect(r.trocou).toEqual([['2-MESTRE']]);
+      expect([r.selecionou, r.ir, r.irPara]).toEqual([[], [], []]);
+    });
+
+    it.each(['/mestre/config/niveis', '/mestre/jogos/1', '/mestre/npcs'])(
+      'em %s, o papel de Jogador vai para a tela dele', async (url) => {
+        const r = await trocarEm(url, 'JOGADOR');
+
+        expect(r.trocou).toEqual([['2-JOGADOR']]);
+        expect([r.selecionou, r.ir, r.irPara]).toEqual([[], [], []]);
+      });
+
+    it('escolher o mesmo jogo não navega', async () => {
+      const r = await trocarEm('/mestre/jogos/1/edit', 'MESTRE', 'Campanha dos Heróis');
+
+      expect([r.trocou, r.selecionou, r.ir, r.irPara]).toEqual([[], [], [], []]);
+    });
   });
 
   it.each([
@@ -274,6 +332,40 @@ describe('HeaderComponent', () => {
     await abrir(mestreMock, [ctxMestreOpt, ctxJogadorOpt]);
 
     expect(screen.getByText('Escolha o jogo')).toBeTruthy();
+  });
+
+  describe('selo ADM: a foto fica limpa', () => {
+    const ctxAdminOpt: ContextOption = { ...ctxMestreOpt, key: 'ADMIN', type: 'ADMIN', jogoId: undefined, label: 'Administração', tagLabel: 'Admin' };
+    const botao = () => screen.getByRole('button', { name: /^Menu do usuário/ });
+    const abrirMenu = async (fixture: ComponentFixture<unknown>) => {
+      fireEvent.click(botao());
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+
+    it('admin dentro de um jogo: "ADM" ao lado do nome no computador e, no celular, só no menu', async () => {
+      const { fixture } = await abrir(adminMock, [ctxMestreOpt, ctxAdminOpt], ctxMestreOpt.key, [], 3);
+
+      expect(botao().querySelector('app-foto-usuario')!.parentElement!.textContent).not.toContain('ADM');
+      const aoLado = [...botao().querySelectorAll('span')].find(e => e.textContent?.trim() === 'ADM')!;
+      expect([...aoLado.classList]).toEqual(expect.arrayContaining(['hidden', 'lg:inline']));
+      // O selo de contas pendentes continua junto da foto
+      expect(botao().querySelector('.p-badge-warn')?.textContent?.trim()).toBe('3');
+
+      await abrirMenu(fixture);
+      const noMenu = document.querySelector('.menu-usuario .selo-adm')!;
+      expect(noMenu.textContent?.trim()).toBe('ADM');
+      expect([...noMenu.classList]).toContain('lg:hidden');
+    });
+
+    it('fora de um jogo, nenhum "ADM"', async () => {
+      const { fixture } = await abrir(adminMock, [ctxAdminOpt], ctxAdminOpt.key);
+
+      await abrirMenu(fixture);
+
+      expect(botao().textContent).not.toContain('ADM');
+      expect(document.querySelector('.menu-usuario .selo-adm')).toBeNull();
+    });
   });
 
   describe('"Primeiros passos"', () => {

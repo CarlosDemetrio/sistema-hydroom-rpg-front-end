@@ -182,6 +182,17 @@ describe('StepIdentificacaoComponent', () => {
       expect(t.texto()).toContain('Guerreiro não é permitido para Elfo. Escolha outra classe.');
     });
 
+    it('desfeita a troca pelo assistente, o aviso de classe não permitida some (FE-111)', async () => {
+      const t = await montar({ dadosIniciais: inicial });
+      t.comp.onRacaChange(2);
+      await t.atualizar({ dadosIniciais: t.ultimo() });
+      expect(t.texto()).toContain('Guerreiro não é permitido para Elfo.');
+
+      await t.atualizar({ dadosIniciais: { ...inicial } });
+
+      expect(t.texto()).not.toContain('não é permitido');
+    });
+
     it('NPC: entra a primeira permitida', async () => {
       const t = await montar({ dadosIniciais: { ...inicial, isNpc: true } });
 

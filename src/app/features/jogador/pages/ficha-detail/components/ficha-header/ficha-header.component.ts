@@ -230,7 +230,8 @@ export class FichaHeaderComponent {
   /** Raça, classe, índole, presença (o que houver) e nível */
   protected origem = computed(() => {
     const f = this.ficha();
-    return [f.racaNome, f.classeNome, f.indoleNome, f.presencaNome, `nível ${this.resumo().nivel}`]
+    return [f.racaNome, f.classeNome, f.indoleNome && `Índole ${f.indoleNome}`,
+      f.presencaNome && `Presença ${f.presencaNome}`, `nível ${this.resumo().nivel}`]
       .filter(Boolean).join(', ');
   });
 }

@@ -1,0 +1,283 @@
+import { ChangeDetectionStrategy, Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ButtonModule } from 'primeng/button';
+import { InputTextModule } from 'primeng/inputtext';
+import { SelectButtonModule } from 'primeng/selectbutton';
+
+import { Mao, Rolagem, rolar } from '@core/calculo/sorteio';
+import { RolagensService } from '@core/services/rolagens.service';
+import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { IconeDadoComponent } from '@shared/components/dado/icone-dado.component';
+import { MesaDeDadosComponent } from '@shared/components/dado/mesa-de-dados.component';
+import { FaixaComponent } from '@shared/components/tema/faixa.component';
+import { menos } from '@shared/sinal-de-menos';
+
+const LIMITE = 30;
+const SOMA_MAXIMA = 999;
+const SEM_DADOS = 'Escolha um dado';
+
+const quantosNa = (mao: Mao) => mao.grupos.reduce((s, g) => s + g.quantos, 0);
+const comSinal = (n: number) => (n < 0 ? '−' : '+') + Math.abs(n);
+
+/** "2d6 + 1d8 + 3, só o maior" */
+function textoDaMao(mao: Mao): string {
+  const dados = mao.grupos.map((g) => `${g.quantos}d${g.faces}`).join(' + ');
+  const soma = mao.soma ? ` ${mao.soma < 0 ? '−' : '+'} ${Math.abs(mao.soma)}` : '';
+  const vale = mao.vale === 'todos' || quantosNa(mao) < 2 ? '' : `, só o ${mao.vale}`;
+  return dados + soma + vale;
+}
+
+/** A conta, por tipo de dado, em pedaços: o dado que não vale sai riscado */
+function conta({ dados, soma }: Rolagem): { texto: string; fora: boolean }[] {
+  const porFaces = new Map<number, Rolagem['dados']>();
+  for (const d of dados) porFaces.set(d.faces, [...(porFaces.get(d.faces) ?? []), d]);
+  const solto = (texto: string) => ({ texto, fora: false });
+  const partes = [...porFaces].flatMap(([faces, lista], i) => [
+    solto(`${i ? ' · ' : ''}d${faces}: `),
+    ...lista.flatMap((d, j) => [...(j ? [solto(', ')] : []), { texto: String(d.valor), fora: d.fora }]),
+  ]);
+  return soma ? [...partes, solto(` · ${comSinal(soma)}`)] : partes;
+}
+
+/** Juntar dados de qualquer tipo, rolar e ver o total. Sem rede e sem mexer em nada do jogo. */
+@Component({
+  selector: 'app-dados',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, ButtonModule, InputTextModule, SelectButtonModule, BarraAcoesComponent, FaixaComponent, IconeDadoComponent, MesaDeDadosComponent],
+  styles: `
+    .tela { display: flex; flex-direction: column; gap: 14px; }
+    .resultado { min-height: 100px; }
+    .dadinhos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+    .dadinhos p-button:last-child { grid-column: span 2; }
+    .dadinho { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; }
+    .linha { min-height: 56px; }
+    @media (min-width: 992px) {
+      .tela { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px 28px; align-items: start; }
+      .montar { grid-column: 2; grid-row: 1 / span 3; }
+      .palco, .ultimas { grid-column: 1; }
+    }
+  `,
+  template: `
+    <div class="p-3 md:p-5" style="max-width: 1280px">
+      <app-faixa class="block -mx-3 -mt-3 md:-mx-5 md:-mt-5 mb-3">
+        <h1 titulo>Dados</h1>
+      </app-faixa>
+
+      <div class="tela">
+        <section class="palco" #palco aria-label="Resultado">
+          <app-mesa-de-dados (click)="pular()" />
+          @if (!quantos()) {
+            <p class="m-0 text-center text-color-secondary">Toque nos dados para juntar e depois em Rolar.</p>
+          }
+          <div class="resultado text-center">
+            <div role="status" class="text-5xl md:text-6xl font-bold">
+              @if (resultado(); as r) { <span class="p-hidden-accessible">Total </span>{{ r.total }} }
+            </div>
+            @if (resultado(); as r) {
+              <div class="conta text-color-secondary">@for (p of r.conta; track $index) {<span [class.line-through]="p.fora">{{ p.texto }}</span>}</div>
+            }
+          </div>
+        </section>
+
+        <section class="montar flex flex-column gap-3" aria-label="Montar">
+          <div class="dadinhos">
+            @for (faces of tipos; track faces) {
+              <p-button severity="secondary" [outlined]="true" [fluid]="true"
+                [ariaLabel]="'Juntar um d' + faces" (onClick)="juntar(faces)">
+                <span class="dadinho"><app-icone-dado [faces]="faces" />d{{ faces }}</span>
+              </p-button>
+            }
+            <p-button severity="secondary" [outlined]="true" [fluid]="true"
+              ariaLabel="Outro dado" (onClick)="abrirOutro()">
+              <span class="dadinho"><app-icone-dado />Outro</span>
+            </p-button>
+          </div>
+
+          @if (outro()) {
+            <form class="linha flex flex-wrap align-items-center justify-content-between gap-2" (ngSubmit)="juntarOutro()">
+              <label for="faces">Quantos lados</label>
+              <span class="flex gap-2">
+                <input pInputText id="faces" name="faces" inputmode="numeric" autocomplete="off" placeholder="2 a 1000"
+                  style="width: 7rem" [ngModel]="lados()" (ngModelChange)="lados.set($event)" />
+                <p-button type="submit" label="Juntar" severity="secondary" [outlined]="true" />
+              </span>
+            </form>
+          }
+          <div role="alert" class="text-sm" style="color: var(--app-perda)">{{ erro() }}</div>
+
+          <div class="flex flex-wrap align-items-center gap-2" style="min-height: 44px">
+            @for (g of mao().grupos; track g.faces) {
+              <p-button [label]="g.quantos + 'd' + g.faces" icon="pi pi-minus" iconPos="right" severity="secondary"
+                [outlined]="true" [ariaLabel]="'Tirar um d' + g.faces + ', tem ' + g.quantos" (onClick)="tirar(g.faces)" />
+            } @empty {
+              <span class="text-sm text-color-secondary">Nenhum dado escolhido</span>
+            }
+            @if (quantos()) {
+              <p-button label="Limpar" severity="secondary" [text]="true" (onClick)="limpar()" />
+            }
+          </div>
+
+          <div class="linha flex flex-wrap align-items-center justify-content-between gap-2">
+            <span>Somar ao total</span>
+            <span class="flex align-items-center gap-2">
+              <p-button label="−1" ariaLabel="Menos 1" severity="secondary" [outlined]="true" (onClick)="somar(-1)" />
+              <strong class="text-xl text-center" style="min-width: 3rem">{{ soma() }}</strong>
+              <p-button label="+1" ariaLabel="Mais 1" severity="secondary" [outlined]="true" (onClick)="somar(1)" />
+              <p-button label="+5" ariaLabel="Mais 5" severity="secondary" [outlined]="true" (onClick)="somar(5)" />
+            </span>
+          </div>
+
+          @if (quantos() > 1) {
+            <div class="linha flex flex-wrap align-items-center justify-content-between gap-2">
+              <span id="o-que-vale">O que vale</span>
+              <p-selectbutton ariaLabelledBy="o-que-vale" [options]="opcoes" optionLabel="rotulo" optionValue="valor"
+                [allowEmpty]="false" [ngModel]="mao().vale" (ngModelChange)="valer($event)" />
+            </div>
+          }
+
+          @if (!tela.celular()) {
+            <p-button [label]="rotulo()" [fluid]="true" [disabled]="!quantos()" (onClick)="rolarAgora()" />
+            @if (!quantos()) { <p class="m-0 text-sm text-center text-color-secondary">{{ semDados }}</p> }
+          }
+        </section>
+
+        @if (ultimas().length) {
+          <section class="ultimas">
+            <h2 class="text-2xl font-semibold m-0">Últimas rolagens</h2>
+            <ul class="list-none p-0 m-0">
+              @for (u of ultimas(); track u.entrada) {
+                <li class="flex justify-content-between gap-3 py-2 border-bottom-1 surface-border">
+                  <span class="min-w-0">
+                    {{ u.entrada.texto }}
+                    <small class="block text-sm text-color-secondary" style="overflow-wrap: anywhere">@for (p of u.conta; track $index) {<span [class.line-through]="p.fora">{{ p.texto }}</span>}</small>
+                  </span>
+                  <strong>{{ u.total }}</strong>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+      </div>
+    </div>
+
+    @if (tela.celular()) { <app-barra-acoes [principal]="acaoRolar()" /> }
+  `,
+})
+export class DadosComponent {
+  protected readonly tela = inject(TelaCelular);
+  private readonly rolagens = inject(RolagensService);
+  // Decoradores: a consulta por sinal não funciona nos testes (JIT)
+  @ViewChild(MesaDeDadosComponent, { static: true }) private mesa!: MesaDeDadosComponent;
+  @ViewChild('palco', { static: true }) private palco!: ElementRef<HTMLElement>;
+
+  protected readonly tipos = [2, 4, 6, 8, 10, 12, 20, 100];
+  protected readonly semDados = SEM_DADOS;
+  protected readonly opcoes = [
+    { rotulo: 'Todos', valor: 'todos' },
+    { rotulo: 'Só o maior', valor: 'maior' },
+    { rotulo: 'Só o menor', valor: 'menor' },
+  ];
+
+  protected readonly mao = this.rolagens.mao.asReadonly();
+  protected readonly outro = signal(false);
+  protected readonly lados = signal('');
+  protected readonly erro = signal('');
+  private readonly animando = signal(false);
+
+  protected readonly quantos = computed(() => quantosNa(this.mao()));
+  protected readonly soma = computed(() => (this.mao().soma ? comSinal(this.mao().soma) : '0'));
+  protected readonly rotulo = computed(() => (this.quantos() ? `Rolar ${textoDaMao(this.mao())}` : 'Rolar'));
+  protected readonly acaoRolar = computed<AcaoBarra>(() => ({
+    id: 'rolar',
+    rotulo: this.rotulo(),
+    icone: 'pi pi-box',
+    desabilitada: this.quantos() ? undefined : SEM_DADOS,
+    executar: () => this.rolarAgora(),
+  }));
+  /** O total só aparece quando a animação termina */
+  protected readonly resultado = computed(() => {
+    const ultima = this.rolagens.ultima();
+    if (!ultima || this.animando()) return null;
+    return { total: menos(ultima.rolagem.total), conta: conta(ultima.rolagem) };
+  });
+  protected readonly ultimas = computed(() => this.rolagens.ultimas().map((entrada) => ({
+    entrada,
+    total: menos(entrada.rolagem.total),
+    conta: conta(entrada.rolagem),
+  })));
+
+  protected async rolarAgora(): Promise<void> {
+    const mesa = this.mesa;
+    // Tocar de novo no meio só pula: não sorteia outra vez
+    if (mesa.rolando) return mesa.pular();
+    if (!this.quantos()) return;
+
+    // Sorteia e guarda antes de qualquer movimento
+    const rolagem = rolar(this.mao());
+    this.animando.set(true);
+    this.rolagens.registrar(textoDaMao(this.mao()), rolagem);
+    this.palco.nativeElement.scrollIntoView?.({ block: 'nearest' });
+    await mesa.rolar(rolagem.dados);
+    this.animando.set(false);
+  }
+
+  protected pular(): void {
+    this.mesa.pular();
+  }
+
+  protected juntar(faces: number): void {
+    if (this.quantos() >= LIMITE) {
+      this.erro.set(`Até ${LIMITE} dados por vez.`);
+      return;
+    }
+    const grupos = this.mao().grupos.filter((g) => g.faces !== faces);
+    const quantos = (this.mao().grupos.find((g) => g.faces === faces)?.quantos ?? 0) + 1;
+    this.mudar({ grupos: [...grupos, { faces, quantos }].sort((a, b) => a.faces - b.faces) });
+  }
+
+  protected tirar(faces: number): void {
+    this.mudar({
+      grupos: this.mao().grupos
+        .map((g) => (g.faces === faces ? { faces, quantos: g.quantos - 1 } : g))
+        .filter((g) => g.quantos),
+    });
+  }
+
+  protected limpar(): void {
+    this.mudar({ grupos: [], soma: 0, vale: 'todos' });
+  }
+
+  protected somar(passo: number): void {
+    this.mudar({ soma: Math.max(-SOMA_MAXIMA, Math.min(SOMA_MAXIMA, this.mao().soma + passo)) });
+  }
+
+  protected valer(vale: Mao['vale']): void {
+    this.mudar({ vale });
+  }
+
+  protected abrirOutro(): void {
+    this.outro.update((aberto) => !aberto);
+    this.lados.set('');
+    this.erro.set('');
+  }
+
+  protected juntarOutro(): void {
+    const faces = Number(this.lados());
+    if (!Number.isInteger(faces) || faces < 2 || faces > 1000) {
+      this.erro.set('Escolha de 2 a 1000 lados.');
+      return;
+    }
+    this.outro.set(false);
+    this.lados.set('');
+    this.juntar(faces);
+  }
+
+  private mudar(parte: Partial<Mao>): void {
+    this.mesa.pular();
+    this.erro.set('');
+    this.rolagens.mao.update((mao) => ({ ...mao, ...parte }));
+    this.rolagens.ultima.set(null);
+  }
+}

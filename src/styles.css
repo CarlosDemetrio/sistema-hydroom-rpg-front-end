@@ -547,6 +547,12 @@ app-indisponivel > div {
   margin-right: env(safe-area-inset-right);
 }
 
+/* No computador o aviso também fica abaixo do cabeçalho, sem cobrir o seletor de jogo. A folga do
+   entalhe entra na conta porque esta regra também alcança o celular. */
+.p-toast.p-toast-top-right {
+  top: calc(88px + env(safe-area-inset-top)) !important;
+}
+
 /* No celular e no toque, o aviso fica abaixo do cabeçalho (66px) e do X do diálogo (80px) e
    acima do rodapé do diálogo. !important vence o top inline do PrimeNG.
    O mais novo aparece em cima, sempre inteiro. O que não cabe é cortado embaixo e aparece

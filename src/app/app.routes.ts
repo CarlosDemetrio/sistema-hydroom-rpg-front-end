@@ -180,6 +180,12 @@ export const routes: Routes = [
         path: 'profile',
         component: ProfileComponent
       },
+      {
+        path: 'dados',
+        canActivate: [parteGuard],
+        data: { parte: 'ROLAR_DADOS' },
+        loadComponent: () => import('./features/dados/dados.component').then(m => m.DadosComponent)
+      },
 
       // Valem para o papel do cadastro, com qualquer jogo atual ou nenhum:
       // sem elas o Mestre não cria o primeiro jogo nem o Jogador encontra um.
@@ -252,7 +258,7 @@ export const routes: Routes = [
           },
           {
             path: 'fichas/:id',
-            data: { semJogo: true },
+            data: { jogoDaFicha: true },
             loadComponent: () => import('./features/jogador/pages/ficha-detail/ficha-detail.component').then(m => m.FichaDetailComponent),
             canDeactivate: [sairDaFicha]
           },
@@ -293,6 +299,7 @@ export const routes: Routes = [
           },
           {
             path: 'fichas/:id',
+            data: { jogoDaFicha: true },
             loadComponent: () => import('./features/jogador/pages/ficha-detail/ficha-detail.component').then(m => m.FichaDetailComponent),
             canDeactivate: [sairDaFicha]
           },

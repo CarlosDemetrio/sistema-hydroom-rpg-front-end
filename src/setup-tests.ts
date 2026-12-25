@@ -3,6 +3,7 @@ import {
   BrowserDynamicTestingModule,
   platformBrowserDynamicTesting,
 } from '@angular/platform-browser-dynamic/testing';
+import { acelerarSeletores } from './testing/jsdom-seletores';
 
 /**
  * O Node 26 define `localStorage` no escopo global com valor indefinido (sem
@@ -17,6 +18,8 @@ if (!globalThis.localStorage && comJsdom.jsdom) {
     writable: true,
   });
 }
+
+acelerarSeletores(document);
 
 getTestBed().initTestEnvironment(
   BrowserDynamicTestingModule,

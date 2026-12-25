@@ -34,6 +34,8 @@ import { ConfigStore } from '@core/stores/config.store';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { contaDoNumero } from '@shared/components/parcelas/parcelas';
 import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -62,6 +64,8 @@ const hora = (ms: number) =>
 const percentual = (atual: number, total: number) =>
   total > 0 ? Math.round(Math.max(0, Math.min(100, (atual / total) * 100))) : 0;
 
+const juntar = (nomes: string[]) =>
+  nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : (nomes[0] ?? '');
 const comSinal = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 
 /** "−5 de vida", "dano de 9 em Braço direito" */
@@ -103,6 +107,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    GavetaDaContaComponent,
     NgTemplateOutlet,
     FormsModule,
     RouterLink,
@@ -382,7 +387,8 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
               @if (bonus().length) {
                 <dl class="para-rolar">
                   @for (b of bonus(); track b.nome) {
-                    <div><dd [class.negativo]="b.valor < 0">{{ b.texto }}</dd><dt>{{ b.nome }}</dt></div>
+                    <div><dd [class.negativo]="b.valor < 0">@if (origensDosBonus().has(b.nome)) {<button type="button" class="tocavel"
+                      [attr.aria-label]="b.nome + ': ' + b.texto + '. Ver de onde vem'" (click)="bonusAberto.set(b.nome)">{{ b.texto }}</button>} @else {{{ b.texto }}}</dd><dt>{{ b.nome }}</dt></div>
                   }
                 </dl>
               }
@@ -431,6 +437,9 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                       </li>
                     }
                   </ul>
+                  @if (motivoDosMembrosZerados(); as motivo) {
+                    <p class="aviso">{{ motivo }}</p>
+                  }
                 </section>
               } @else if (isMestre()) {
                 <section class="cartao">
@@ -560,6 +569,8 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
       </p-drawer>
 
       <p-confirmdialog [style]="{ width: '24rem' }" />
+
+      <app-gaveta-da-conta [conta]="bonusNaGaveta()" (fechar)="bonusAberto.set(null)" />
     } @else if (fila()?.erroLeitura()) {
       <div class="sessao">
         <p-message severity="error">Não foi possível carregar vida e essência.</p-message>
@@ -583,7 +594,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
             <small class="atualizando">Atualizando…</small>
           }
           @if (recurso === 'vida') {
-            <app-ajuda chave="sessao.vida" [valores]="valoresAjuda()" />
+            <app-ajuda chave="sessao.vida" [valores]="valoresAjuda()" [conta]="contaDaVida()" />
           } @else {
             <app-ajuda chave="sessao.essencia" />
           }
@@ -704,6 +715,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .para-rolar dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
     .para-rolar dt { font-size: 0.875rem; overflow-wrap: anywhere; }
     .para-rolar .negativo { color: var(--app-perda); }
+    .para-rolar .tocavel { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 4px; cursor: pointer; }
     .impetos { margin: 0; display: flex; flex-direction: column; gap: 0.25rem; }
     .impetos div { display: flex; justify-content: space-between; gap: 0.5rem; }
     .impetos dd { margin: 0; font-weight: 700; }
@@ -938,6 +950,28 @@ export class FichaSessaoTabComponent {
   protected readonly bonus = computed(() =>
     Object.entries(this.resumo().bonusTotais ?? {})
       .map(([nome, valor]) => ({ nome, valor, texto: valor ? comSinal(valor) : '0' })));
+
+  protected readonly origensDosBonus = computed(
+    () => new Map((this.resumo().origens?.bonus ?? []).map((b) => [b.nome, b])));
+  protected readonly bonusAberto = signal<string | null>(null);
+  protected readonly bonusNaGaveta = computed(() => {
+    const bonus = this.origensDosBonus().get(this.bonusAberto() ?? '');
+    return bonus ? contaDoNumero(bonus) : null;
+  });
+  /** Só a conta que fecha com o total que está na tela */
+  protected readonly contaDaVida = computed(() => {
+    const vida = this.resumo().origens?.vida;
+    return vida?.origens.length && vida.total === this.estado()?.vidaTotal ? contaDoNumero(vida) : null;
+  });
+
+  /** "0 / 0" num membro diz o motivo ali mesmo: a parte da vida arredonda para baixo */
+  protected readonly motivoDosMembrosZerados = computed(() => {
+    const estado = this.estado();
+    const zerados = (estado?.membros ?? []).filter((m) => m.vida <= 0);
+    if (!zerados.length) return '';
+    if (estado!.vidaTotal <= 0) return 'Os membros estão em 0 / 0 porque a vida máxima está em 0.';
+    return `${juntar(zerados.map((m) => m.nome))}: cada membro aguenta uma parte da vida máxima (${estado!.vidaTotal}), arredondada para baixo. Aqui a parte dá menos de 1.`;
+  });
 
   protected readonly textoEstado = computed(() => this.texto(false));
   protected readonly textoCurto = computed(() => this.texto(true));

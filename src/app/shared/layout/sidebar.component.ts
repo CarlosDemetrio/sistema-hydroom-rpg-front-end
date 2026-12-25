@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { BadgeModule } from 'primeng/badge';
+import { IconeDadoComponent } from '@shared/components/dado/icone-dado.component';
 import { AuthService } from '@services/auth.service';
 import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
@@ -13,7 +14,9 @@ import { MuralNovosService, avisosNovos } from '@core/services/business/mural-no
 
 interface ItemMenu {
   label: string;
-  icon: string;
+  /** Classe do PrimeIcons; sem ela, `dado` */
+  icon?: string;
+  dado?: boolean;
   rota: string;
   /** Destaca só no endereço exato (há outro item que começa igual). */
   exata?: boolean;
@@ -29,7 +32,7 @@ interface ItemMenu {
   selector: 'app-sidebar',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, BadgeModule],
+  imports: [RouterLink, RouterLinkActive, BadgeModule, IconeDadoComponent],
   template: `
     <nav class="flex flex-column gap-1 p-2 w-full" aria-label="Menu principal">
       @for (item of itens(); track item.rota) {
@@ -40,7 +43,11 @@ interface ItemMenu {
           [routerLinkActiveOptions]="{ exact: !!item.exata }"
           class="item-menu flex align-items-center gap-3 px-3 py-2 border-round text-color no-underline"
         >
-          <i [class]="item.icon + ' text-xl'" aria-hidden="true"></i>
+          @if (item.dado) {
+            <app-icone-dado />
+          } @else {
+            <i [class]="item.icon + ' text-xl'" aria-hidden="true"></i>
+          }
           <span class="rotulo font-medium flex-1">{{ item.label }}</span>
           @if (item.pendentes) {
             <p-badge
@@ -108,14 +115,19 @@ export class SidebarComponent {
   protected readonly itens = computed<ItemMenu[]>(() => {
     const itens = (this.contexto.ehMestreAtivo() ? this.itensMestre() : this.itensJogador())
       .filter((item) => !item.parte || this.partes.ligada(item.parte));
-    return this.auth.currentUser()?.tipoUsuario === 'ADMIN'
-      ? [...itens, {
+    const administracao: ItemMenu[] = this.auth.currentUser()?.tipoUsuario === 'ADMIN'
+      ? [{
         label: 'Administração',
         icon: 'pi pi-shield',
         rota: '/admin/usuarios',
         pendentes: this.adminApi.totalPendentes(),
       }]
-      : itens;
+      : [];
+    // Por último, nos dois papéis e sem jogo
+    const dados: ItemMenu[] = this.partes.ligada('ROLAR_DADOS')
+      ? [{ label: 'Dados', dado: true, rota: '/dados' }]
+      : [];
+    return [...itens, ...administracao, ...dados];
   });
 
   constructor() {

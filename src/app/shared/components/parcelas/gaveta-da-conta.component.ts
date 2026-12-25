@@ -1,0 +1,41 @@
+import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { DrawerModule } from 'primeng/drawer';
+
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { Parcela } from './parcelas';
+import { ParcelasComponent } from './parcelas.component';
+
+export interface ContaAberta {
+  nome: string;
+  total: number;
+  parcelas: Parcela[] | null;
+}
+
+/** A conta de um número da ficha, aberta por quem tocou nele. */
+@Component({
+  selector: 'app-gaveta-da-conta',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [VOLTAR_FECHA, DrawerModule, ParcelasComponent],
+  template: `
+    <p-drawer
+      [position]="tela.celular() ? 'bottom' : 'right'"
+      [header]="conta()?.nome ?? ''"
+      ariaCloseLabel="Fechar"
+      appendTo="body"
+      [style]="tela.celular() ? { height: 'auto', maxHeight: '85dvh' } : { width: '448px' }"
+      [visible]="!!conta()"
+      (visibleChange)="$event || fechar.emit()"
+    >
+      @if (conta(); as c) {
+        <app-parcelas [parcelas]="c.parcelas" [total]="c.total" />
+      }
+    </p-drawer>
+  `,
+})
+export class GavetaDaContaComponent {
+  readonly conta = input<ContaAberta | null>(null);
+  readonly fechar = output<void>();
+  protected readonly tela = inject(TelaCelular);
+}

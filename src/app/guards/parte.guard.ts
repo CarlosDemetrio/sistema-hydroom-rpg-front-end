@@ -12,7 +12,8 @@ const ESPERA = 3000;
 
 const recusa = (parte: Parte) => PARTES.find((p) => p.chave === parte)!.recusa;
 /** Para onde ir quando não há tela anterior que sirva */
-const comeco = (url: string) => url.startsWith('/jogador/') ? '/jogador/fichas'
+const comeco = (url: string) => url.startsWith('/dados') ? '/dashboard'
+  : url.startsWith('/jogador/') ? '/jogador/fichas'
   : url.startsWith('/mestre/config') ? '/mestre/config/regras' : '/mestre/dashboard';
 
 /** Rota de parte desligada (`data.parte`): fica na tela em que estava, com o motivo. */

@@ -231,6 +231,22 @@ describe('BarraAcoesComponent', () => {
     });
   });
 
+  it('campo em foco sem o teclado abrir: a barra volta sozinha (FE-111)', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height: 800, width: 390, scale: 1 }));
+    const fixture = montar({ principal: acao() });
+    const campo = document.body.appendChild(document.createElement('input'));
+    const escondida = () => {
+      fixture.detectChanges();
+      return barra(fixture).classList.contains('escondida');
+    };
+
+    campo.focus();
+    expect(escondida()).toBe(true);
+    vi.advanceTimersByTime(1200);
+    expect(escondida()).toBe(false);
+  });
+
   it('volta mesmo se o campo sumir sem avisar que perdeu o foco', () => {
     vi.useFakeTimers();
     const fixture = montar({ principal: acao() });

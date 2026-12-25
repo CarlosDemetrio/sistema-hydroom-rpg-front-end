@@ -62,6 +62,24 @@ describe('parteGuard', () => {
     expect((await ir('/jogador/prospeccao', false, undefined, true)).url).toBe('/jogador/fichas');
   });
 
+  it('/dados desligado volta para o começo, que leva cada papel ao seu lugar', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'dashboard', component: Vazio },
+          { path: 'dados', canActivate: [parteGuard], data: { parte: 'ROLAR_DADOS' }, component: Vazio },
+        ]),
+        { provide: CurrentGameService, useValue: { currentGameId: () => 1 } },
+        { provide: PartesJogoService, useValue: { carregar: () => of(undefined), ligada: () => false, guardada: () => false } },
+        { provide: ToastService, useValue: { warning: vi.fn() } },
+      ],
+    });
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/dados');
+
+    expect(router.url).toBe('/dashboard');
+  });
+
   it('guardado como ligada: abre sem esperar o servidor e confere por trás', async () => {
     const { url, reler, carregar } = await ir('/mestre/prospeccao-pendentes', true, undefined, false, true);
     expect(url).toBe('/mestre/prospeccao-pendentes');

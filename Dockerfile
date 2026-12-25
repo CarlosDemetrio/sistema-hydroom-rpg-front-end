@@ -1,5 +1,5 @@
 # Development stage with hot-reload
-FROM node:20-alpine AS development
+FROM node:22-alpine AS development
 
 WORKDIR /app
 
@@ -14,6 +14,7 @@ COPY angular.json tsconfig.json tsconfig.app.json tsconfig.spec.json proxy.conf.
 
 # Copy source code
 COPY src ./src
+COPY public ./public
 
 # Expose ports
 EXPOSE 4201 49153
@@ -22,7 +23,7 @@ EXPOSE 4201 49153
 CMD ["npm", "start"]
 
 # Build stage
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 
 WORKDIR /app
 

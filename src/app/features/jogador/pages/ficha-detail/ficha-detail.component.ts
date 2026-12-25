@@ -40,6 +40,7 @@ import { MuralComponent } from '@shared/components/mural/mural.component';
 import { AvisoMudouForaComponent } from '@shared/components/aviso-mudou-fora/aviso-mudou-fora.component';
 import { aoMudarFora } from '@core/services/tempo-real/quando-livre';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { guardarUltimaTela } from '@core/services/ultima-tela';
 import { EMPTY, filter, identity, merge, switchMap, map } from 'rxjs';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
@@ -173,7 +174,7 @@ const SECOES_DO_DIARIO = [
       </div>
       <app-ficha-header
         [ficha]="ficha()!"
-        [resumo]="resumo()!"
+        [resumo]="resumoDoCabecalho()!"
         [mostrarVida]="abaAtiva() !== 'sessao' && !somenteResumo()"
         [podeEditar]="podeEditar()"
         [podeDeletar]="podeDeletar()"
@@ -701,6 +702,21 @@ export class FichaDetailComponent implements OnInit {
   // Dados
   protected ficha = signal<Ficha | null>(null);
   protected resumo = signal<FichaResumo | null>(null);
+  /** Com toque ainda por enviar, ou sem rede, o topo mostra a mesma vida da aba Sessão */
+  protected readonly resumoDoCabecalho = computed<FichaResumo | null>(() => {
+    const resumo = this.resumo();
+    const fila = this.filaDaFicha();
+    const estado = fila?.estado();
+    if (!resumo || !estado || (!fila!.pendentes() && fila!.situacao() === 'parada')) return resumo;
+    return {
+      ...resumo,
+      vidaAtual: estado.vidaAtual,
+      vidaTotal: estado.vidaTotal,
+      essenciaAtual: resumo.essenciaTotal === null ? null : estado.essenciaAtual,
+      essenciaTotal: resumo.essenciaTotal === null ? null : estado.essenciaTotal,
+    };
+  });
+  private readonly filaDaFicha = signal<FilaFicha | null>(null);
   protected atributos = signal<FichaAtributoResponse[]>([]);
   protected aptidoes = signal<FichaAptidaoResponse[]>([]);
 
@@ -799,7 +815,8 @@ export class FichaDetailComponent implements OnInit {
       { quantos: r?.pontosAtributoDisponiveis ?? 0, de: 'atributo' },
       { quantos: r?.pontosAptidaoDisponiveis ?? 0, de: 'aptidão' },
       { quantos: r?.pontosVantagemDisponiveis ?? 0, de: 'vantagem' },
-    ].filter((p) => p.quantos !== 0);
+    // NPC não tem teto: o saldo de atributo não diz nada, e o de aptidão negativo também não
+    ].filter((p) => p.quantos !== 0 && !(this.ficha()?.isNpc && (p.de === 'atributo' || (p.de === 'aptidão' && p.quantos < 0))));
   });
   protected mostrarAvisoDePontos = computed(
     () => this.pontos().length > 0 && this.podeEditar() && this.ficha()?.status === 'ATIVA',
@@ -1082,6 +1099,7 @@ export class FichaDetailComponent implements OnInit {
   }
 
   private carregarFicha(id: number, abaPedida: string | null): void {
+    this.filaDaFicha.set(this.filas.abrir(id));
     this.loading.set(true);
     this.erro.set(null);
     this.aparencia.set(null);
@@ -1091,9 +1109,14 @@ export class FichaDetailComponent implements OnInit {
     this.configLoader.descartarAdiantado();
     const esperado = this.jogoEsperado(id);
     if (esperado) this.configLoader.adiantar(esperado);
-    this.lerFicha(id).subscribe({
+    // Sem tela, a resposta não pode trocar o seletor de quem já foi para outra
+    this.lerFicha(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;
+        // Antes de mostrar: o resto da tela já vale para o jogo e o papel da ficha
+        this.mudarParaOJogo(ficha.jogoId);
+        // Só agora se sabe o jogo: é sob ele que "Voltar ao jogo" acha esta tela
+        guardarUltimaTela(ficha.jogoId, this.router.url);
         this.ficha.set(ficha);
         this.resumo.set(resumo);
         this.loading.set(false);
@@ -1119,6 +1142,22 @@ export class FichaDetailComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  /** Para o layout: o seletor pode passar para este jogo sem recriar a tela */
+  jogoDaTela(): number | null {
+    return this.ficha()?.jogoId ?? null;
+  }
+
+  /** A ficha é de outro jogo: o seletor passa para ele, com o papel que a pessoa tem lá. */
+  private mudarParaOJogo(jogoId: number): void {
+    if (jogoId === this.currentGameService.currentGameId()) return;
+    const area = this.router.url.startsWith('/mestre/') ? 'MESTRE' : 'JOGADOR';
+    const doJogo = this.contextService.contextOptions().filter((o) => o.jogoId === jogoId);
+    const opcao = doJogo.find((o) => o.type === area) ?? doJogo[0];
+    if (opcao && this.currentGameService.availableGames().some((j) => j.id === jogoId)) {
+      this.contextService.selecionar(opcao);
+    }
   }
 
   protected recarregar(): void {

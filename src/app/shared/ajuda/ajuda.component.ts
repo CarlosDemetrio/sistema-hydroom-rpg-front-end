@@ -13,6 +13,8 @@ import {
 import { ButtonModule } from 'primeng/button';
 import { Popover, PopoverModule } from 'primeng/popover';
 
+import { ParcelasComponent } from '../components/parcelas/parcelas.component';
+import type { Parcela } from '../components/parcelas/parcelas';
 import { AJUDA, AjudaChave, AjudaTexto, AjudaValores } from './ajuda.textos';
 import { GAVETA } from '../gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -44,7 +46,7 @@ let fecharAberta: (() => void) | null = null;
   selector: 'app-ajuda',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VOLTAR_FECHA, ButtonModule, GAVETA, PopoverModule],
+  imports: [VOLTAR_FECHA, ButtonModule, GAVETA, ParcelasComponent, PopoverModule],
   styles: `
     /* 44 px de toque sem aumentar a linha onde o "?" está */
     :host {
@@ -123,7 +125,9 @@ let fecharAberta: (() => void) | null = null;
           <div #conteudo class="ajuda-conteudo" tabindex="-1" (keydown.escape)="aoEsc($event)">
             <p class="font-semibold mt-0 mb-2">{{ tituloFinal() }}</p>
             <p class="m-0">{{ texto() }}</p>
-            @if (exemplo(); as ex) {
+            @if (conta(); as c) {
+              <app-parcelas [parcelas]="c.parcelas" [total]="c.total" />
+            } @else if (exemplo(); as ex) {
               <p class="ajuda-exemplo">Ex.: {{ ex }}</p>
             }
           </div>
@@ -157,7 +161,9 @@ let fecharAberta: (() => void) | null = null;
             (keydown.escape)="aoEsc($event)"
           >
             <p class="m-0">{{ texto() }}</p>
-            @if (exemplo(); as ex) {
+            @if (conta(); as c) {
+              <app-parcelas [parcelas]="c.parcelas" [total]="c.total" />
+            } @else if (exemplo(); as ex) {
               <p class="ajuda-exemplo">Ex.: {{ ex }}</p>
             }
           </div>
@@ -175,6 +181,8 @@ export class AjudaComponent implements OnDestroy {
   titulo = input<string>('');
   /** Nomes e valores que a tela já carregou */
   valores = input<AjudaValores>({});
+  /** A conta deste personagem; com ela o exemplo genérico não aparece */
+  conta = input<{ parcelas: Parcela[] | null; total: number } | null>(null);
 
   protected aberto = signal(false);
   protected modo = signal<'popover' | 'drawer' | null>(null);

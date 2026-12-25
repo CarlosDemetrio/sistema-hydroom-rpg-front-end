@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AuthService } from './auth.service';
+import { CONTA_TROCADA } from '@core/services/dono-da-aba';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -97,6 +98,36 @@ describe('AuthService', () => {
       service.expirarSessao('/mestre/jogos');
 
       expect(guardado()).toEqual({ destino: '/mestre/jogos', usuario: 1 });
+    });
+  });
+
+  describe('dono da aba (FE-110)', () => {
+    const DA_ABA = ['currentGameId', 'ultimaTela', 'papelPreferido', 'modoAdmin'];
+    const conta = (id: number) => ({ id, nome: 'C', email: 'c@teste.com' });
+    beforeEach(() => {
+      localStorage.clear();
+      service.setCurrentUser(conta(1));
+      DA_ABA.forEach((c) => sessionStorage.setItem(c, 'da conta 1'));
+    });
+    afterEach(() => localStorage.clear());
+
+    it('outra aba já entrou com a conta nova: esta limpa o que é da conta anterior', () => {
+      localStorage.setItem('usuarioId', '2');
+      localStorage.setItem('currentGameId', '9');
+
+      service.setCurrentUser(conta(2));
+
+      expect(DA_ABA.map((c) => sessionStorage.getItem(c))).toEqual([null, null, null, null]);
+      expect(sessionStorage.getItem('usuarioId')).toBe('2');
+      expect(localStorage.getItem('currentGameId')).toBe('9');
+      expect(TestBed.inject(CONTA_TROCADA)()).toBe(1);
+    });
+
+    it('a mesma conta não perde nada', () => {
+      service.setCurrentUser(conta(1));
+
+      expect(DA_ABA.map((c) => sessionStorage.getItem(c))).toEqual(Array(4).fill('da conta 1'));
+      expect(TestBed.inject(CONTA_TROCADA)()).toBe(0);
     });
   });
 
