@@ -191,4 +191,12 @@ describe('StepRevisaoComponent', () => {
 
     expect(screen.queryByRole('button', { name: /criar|concluir/i })).toBeNull();
   });
+
+  it('aptidões desligadas: sem bloco, sem total e sem aviso delas', async () => {
+    const t = await criarFixture({ comAptidoes: false, pontosAptidaoNaoUsados: 4 });
+
+    expect(t.texto()).not.toMatch(/[Aa]ptid/);
+    expect(screen.queryByRole('button', { name: 'Editar aptidões' })).toBeNull();
+    expect(t.texto()).toContain('Atributos (14)');
+  });
 });

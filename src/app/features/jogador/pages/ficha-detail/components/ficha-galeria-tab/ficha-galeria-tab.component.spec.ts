@@ -1,6 +1,6 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { Component, EventEmitter, Input, Output, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
-import { Subject, of } from 'rxjs';
+import { Observable, Subject, of } from 'rxjs';
 import { Confirmation, ConfirmationService } from 'primeng/api';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { FichaGaleriaTabComponent } from './ficha-galeria-tab.component';
@@ -11,6 +11,8 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { ToastService } from '@services/toast.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FichaImagem } from '@core/models/ficha-imagem.model';
+import { PREPARAR_IMAGEM } from './preparar-imagem';
+import { leituraCalada } from '@core/services/tempo-real/leitura-calada';
 
 @Component({ selector: 'app-imagem-card', standalone: true, template: '<span class="cartao">{{ imagem.id }}</span>' })
 class CartaoDuble {
@@ -53,8 +55,8 @@ function setSignalInput<T>(component: unknown, nome: string, valor: T): void {
 const imagem = (id: number, extra: Partial<FichaImagem> = {}): FichaImagem => ({
   id,
   fichaId: 42,
-  urlCloudinary: `https://res.cloudinary.com/demo/image/upload/${id}.jpg`,
-  publicId: `p${id}`,
+  url: `/api/v1/fichas/42/imagens/${id}/arquivo`,
+  urlMiniatura: `/api/v1/fichas/42/imagens/${id}/arquivo?tamanho=miniatura`,
   titulo: null,
   tipoImagem: 'GALERIA',
   ordemExibicao: 0,
@@ -72,9 +74,12 @@ const arquivo = (bytes: number) => {
 describe('FichaGaleriaTabComponent', () => {
   let service: Record<string, ReturnType<typeof vi.fn>>;
   let celular: ReturnType<typeof signal<boolean>>;
+  let preparar: ReturnType<typeof vi.fn>;
+  const assentar = () => new Promise((resolve) => setTimeout(resolve));
 
   beforeEach(() => {
     celular = signal(false);
+    preparar = vi.fn((f: File) => Promise.resolve({ arquivo: f }));
     URL.createObjectURL = vi.fn(() => 'blob:previa');
     URL.revokeObjectURL = vi.fn();
     service = {
@@ -89,6 +94,7 @@ describe('FichaGaleriaTabComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: FichaBusinessService, useValue: service },
+        { provide: PREPARAR_IMAGEM, useValue: preparar },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
         { provide: TelaCelular, useValue: { celular, deitado: signal(false) } },
       ],
@@ -137,15 +143,45 @@ describe('FichaGaleriaTabComponent', () => {
     expect(el(fixture).querySelector('.motivo')!.textContent).toContain('Limite de 20 imagens. Exclua uma para enviar outra.');
   });
 
-  it('arquivo acima de 10 MB mostra o aviso e nao envia', () => {
+  const MB = 1024 * 1024;
+
+  it('arquivo acima de 40 MB e recusado na escolha', async () => {
     const { fixture, c } = montar();
     c['abrirAdicionar']();
-    c['onArquivoSelecionado']({ files: [arquivo(10 * 1024 * 1024 + 1)] });
+    c['onArquivoSelecionado']({ files: [arquivo(40 * MB + 1)] });
     fixture.detectChanges();
 
-    expect(el(fixture).textContent).toContain('A imagem passa de 10 MB. Escolha outra.');
+    expect(el(fixture).textContent).toContain('A imagem passa de 40 MB. Escolha outra.');
     c['salvarImagem']();
+    await assentar();
+    expect(preparar).not.toHaveBeenCalled();
     expect(service['adicionarImagem']).not.toHaveBeenCalled();
+  });
+
+  it('foto grande que cabe depois da reducao e enviada', async () => {
+    const reduzida = arquivo(MB);
+    preparar.mockResolvedValue({ arquivo: reduzida });
+    const { c } = montar();
+    c['abrirAdicionar']();
+    c['onArquivoSelecionado']({ files: [arquivo(25 * MB)] });
+    c['salvarImagem']();
+    await assentar();
+
+    expect(service['adicionarImagem'].mock.calls[0][1].arquivo).toBe(reduzida);
+  });
+
+  it('o que continua acima de 10 MB depois da reducao nao sai, com aviso', async () => {
+    const { fixture, c } = montar();
+    c['abrirAdicionar']();
+    c['onArquivoSelecionado']({ files: [arquivo(10 * MB + 1)] });
+    c['salvarImagem']();
+    await assentar();
+    fixture.detectChanges();
+
+    expect(service['adicionarImagem']).not.toHaveBeenCalled();
+    expect(el(fixture).textContent).toContain('A imagem passa de 10 MB. Escolha outra.');
+    expect(c['uploading']()).toBe(false);
+    expect(c['arquivoSelecionado']()).toBeNull();
   });
 
   it('mostra a previa antes de enviar', () => {
@@ -157,13 +193,14 @@ describe('FichaGaleriaTabComponent', () => {
     expect(el(fixture).querySelector('img.previa')!.getAttribute('src')).toBe('blob:previa');
   });
 
-  it('falha no envio mantem o dialogo e o arquivo, com "Tentar novamente"', () => {
+  it('falha no envio mantem o dialogo e o arquivo, com "Tentar novamente"', async () => {
     const resposta = new Subject<FichaImagem>();
     service['adicionarImagem'].mockReturnValue(resposta);
     const { fixture, c } = montar();
     c['abrirAdicionar']();
     c['onArquivoSelecionado']({ files: [arquivo(1000)] });
     c['salvarImagem']();
+    await assentar();
     resposta.error({ status: 500 });
     fixture.detectChanges();
 
@@ -172,13 +209,14 @@ describe('FichaGaleriaTabComponent', () => {
     expect(botao(fixture, 'Tentar novamente')).toBeTruthy();
   });
 
-  it('novo avatar rebaixa o anterior; resposta atrasada entra na lista sem fechar o dialogo novo', () => {
+  it('novo avatar rebaixa o anterior; resposta atrasada entra na lista sem fechar o dialogo novo', async () => {
     const resposta = new Subject<FichaImagem>();
     service['adicionarImagem'].mockReturnValue(resposta);
     const { c } = montar();
     c['abrirAdicionar']();
     c['onArquivoSelecionado']({ files: [arquivo(1000)] });
     c['salvarImagem']();
+    await assentar();
     c['fecharAdicionar']();
     c['abrirAdicionar']();
     resposta.next(imagem(3, { tipoImagem: 'AVATAR' }));
@@ -186,6 +224,120 @@ describe('FichaGaleriaTabComponent', () => {
     expect(c['adicionando']()).toBe(true);
     expect(c['avatar']()!.id).toBe(3);
     expect(c['galeria']().map((i) => i.id)).toEqual([1, 2]);
+  });
+
+  it('envia a imagem ja reduzida com a miniatura', async () => {
+    const reduzida = new File(['r'], 'foto.jpg', { type: 'image/jpeg' });
+    const miniatura = new File(['m'], 'mini.jpg', { type: 'image/jpeg' });
+    preparar.mockResolvedValue({ arquivo: reduzida, miniatura });
+    const { c } = montar();
+    c['abrirAdicionar']();
+    const original = arquivo(1000);
+    c['onArquivoSelecionado']({ files: [original] });
+    c['novoTitulo'].set(' Retrato ');
+    c['salvarImagem']();
+    c['salvarImagem']();
+    await assentar();
+
+    expect(preparar).toHaveBeenCalledTimes(1);
+    expect(preparar).toHaveBeenCalledWith(original);
+    expect(service['adicionarImagem']).toHaveBeenCalledTimes(1);
+    expect(service['adicionarImagem']).toHaveBeenCalledWith(42, {
+      arquivo: reduzida,
+      miniatura,
+      tipoImagem: 'GALERIA',
+      titulo: 'Retrato',
+    });
+  });
+
+  it('se o preparo falhar, envia o original', async () => {
+    preparar.mockRejectedValue(new Error('sem canvas'));
+    const { c } = montar();
+    c['abrirAdicionar']();
+    const original = arquivo(1000);
+    c['onArquivoSelecionado']({ files: [original] });
+    c['salvarImagem']();
+    await assentar();
+
+    expect(service['adicionarImagem'].mock.calls[0][1].arquivo).toBe(original);
+  });
+
+  it.each([
+    [{ status: 503, error: { message: 'Envio de imagens ainda não configurado' } }, 'Envio de imagens ainda não configurado.'],
+    [{ status: 422, error: { message: 'Limite de 20 imagens por ficha atingido' } }, 'Limite de 20 imagens por ficha atingido.'],
+    [{ status: 413, error: '<html></html>' }, 'A imagem é grande demais. O limite é 10 MB.'],
+    [{ status: 0, error: null }, 'Sem conexão com o servidor.'],
+    [{ status: 500, error: null }, 'Não foi possível enviar.'],
+  ])('mostra no dialogo o erro do servidor: %o', async (erro, mensagem) => {
+    const resposta = new Subject<FichaImagem>();
+    service['adicionarImagem'].mockReturnValue(resposta);
+    const { fixture, c } = montar();
+    c['abrirAdicionar']();
+    c['onArquivoSelecionado']({ files: [arquivo(1000)] });
+    c['salvarImagem']();
+    await assentar();
+    resposta.error(erro);
+    fixture.detectChanges();
+
+    expect(el(fixture).textContent).toContain(`${mensagem} A foto continua aqui.`);
+    expect(c['uploading']()).toBe(false);
+  });
+
+  it('abrir mostra a original e avisa quando ela nao carrega', () => {
+    const { fixture, c } = montar();
+    c['abrirImagem'](c['imagens']()[0]);
+    fixture.detectChanges();
+
+    const ampliada = el(fixture).querySelector('img.ampliada')!;
+    expect(ampliada.getAttribute('src')).toBe('/api/v1/fichas/42/imagens/1/arquivo');
+
+    ampliada.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(el(fixture).textContent).toContain('Não foi possível abrir a imagem agora.');
+
+    c['abrirImagem'](c['imagens']()[1]);
+    fixture.detectChanges();
+    expect(el(fixture).querySelector('img.ampliada')).toBeTruthy();
+  });
+
+  it('cancelar durante a reducao nao envia', async () => {
+    const { c } = montar();
+    c['abrirAdicionar']();
+    c['onArquivoSelecionado']({ files: [arquivo(1000)] });
+    c['salvarImagem']();
+    c['fecharAdicionar']();
+    await assentar();
+
+    expect(service['adicionarImagem']).not.toHaveBeenCalled();
+  });
+
+  it('o envio sai sem o aviso global: o dialogo e o unico lugar do erro', async () => {
+    let calado = false;
+    service['adicionarImagem'].mockReturnValue(new Observable(() => void (calado = leituraCalada())));
+    const { c } = montar();
+    c['abrirAdicionar']();
+    c['onArquivoSelecionado']({ files: [arquivo(1000)] });
+    c['salvarImagem']();
+    await assentar();
+
+    expect(calado).toBe(true);
+  });
+
+  it.each([
+    [503, 1],
+    [401, 0],
+  ])('com o dialogo ja fechado, erro %i vira %i aviso', async (status, avisos) => {
+    const resposta = new Subject<FichaImagem>();
+    service['adicionarImagem'].mockReturnValue(resposta);
+    const { c } = montar();
+    c['abrirAdicionar']();
+    c['onArquivoSelecionado']({ files: [arquivo(1000)] });
+    c['salvarImagem']();
+    await assentar();
+    c['fecharAdicionar']();
+    resposta.error({ status, error: { message: 'Envio de imagens ainda não configurado' } });
+
+    expect(TestBed.inject(ToastService).error).toHaveBeenCalledTimes(avisos);
   });
 
   it('excluir pede confirmacao', () => {

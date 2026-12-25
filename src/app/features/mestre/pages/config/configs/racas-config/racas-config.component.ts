@@ -1,4 +1,5 @@
 import { Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -179,7 +180,7 @@ const CORES_DA_RACA = [
                   Nome <span class="text-red-500">*</span>
                 </label>
                 <input pInputText id="nome" formControlName="nome" placeholder="Ex: Humano"
-                  [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched" />
+                  [invalid]="form.get('nome')?.invalid && form.get('nome')?.touched" />
                 @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
                   <small class="text-red-500">
                     @if (form.get('nome')?.errors?.['required']) { Campo obrigatório }
@@ -308,7 +309,8 @@ const CORES_DA_RACA = [
               (collapsedChange)="alternarSecao('pontos', !$event)">
               <div class="flex align-items-center gap-1">
                 <div class="text-xl font-semibold">Pontos extras por nível</div>
-                <app-ajuda chave="config.raca.pontos" />
+                <app-ajuda chave="config.raca.pontos"
+                  [valores]="{ aptidao: comAptidoes() ? null : ' ' }" />
               </div>
               <app-pontos-nivel [pontos]="pontosConfig()" [carregando]="loadingPontosConfig()" [erro]="erroPontos()"
                 (tentarNovamente)="loadPontosConfig(selectedRaca()!.id)" (salvar)="salvarPontos($event)"
@@ -457,7 +459,7 @@ const CORES_DA_RACA = [
               [disabled]="loading()" (onClick)="save(true)" />
           }
           <p-button [label]="editMode() ? 'Salvar alterações' : 'Criar Raça'" icon="pi pi-check"
-            styleClass="w-full" (onClick)="save()" />
+            styleClass="w-full" [loading]="loading()" (onClick)="save()" />
         </div>
       </ng-template>
     </p-dialog>
@@ -472,6 +474,8 @@ export class RacasConfigComponent extends BaseConfigComponent<
   protected service = inject(RacaConfigService);
   private confirmationService = inject(ConfirmationService);
   private configApi = inject(ConfigApiService);
+  private partes = inject(PartesJogoService);
+  protected comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.currentGameId()));
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected drawerVisible = signal(false);
@@ -794,6 +798,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
   }
 
   override save(criarOutro = false): void {
+    if (this.loading()) return;
     if (this.form.invalid) {
       super.save();
       return;

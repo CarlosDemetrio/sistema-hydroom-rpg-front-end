@@ -142,7 +142,7 @@ import {
               id="nome"
               formControlName="nome"
               placeholder="Ex: Bônus Base de Ataque"
-              [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
+              [invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
             />
             @if (erro('nome', 'o nome'); as mensagem) {
               <small id="nome-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
@@ -165,7 +165,7 @@ import {
               class="campo-sigla"
               autocapitalize="characters"
               (input)="maiusculas($event, 'sigla')"
-              [class.ng-invalid]="form.get('sigla')?.invalid && form.get('sigla')?.touched"
+              [invalid]="form.get('sigla')?.invalid && form.get('sigla')?.touched"
             />
             <small class="text-color-secondary">2 a 5 letras, única no jogo.</small>
             @if (erro('sigla', 'a sigla'); as mensagem) {

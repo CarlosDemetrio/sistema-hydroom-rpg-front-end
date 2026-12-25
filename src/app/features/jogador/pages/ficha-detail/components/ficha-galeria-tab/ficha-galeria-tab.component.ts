@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -19,17 +20,32 @@ import { MessageModule } from 'primeng/message';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { FichaImagem, TipoImagem } from '@core/models/ficha-imagem.model';
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ToastService } from '@services/toast.service';
 import { BarraAcoesComponent, AcaoBarra } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { ImagemCardComponent } from '../imagem-card/imagem-card.component';
-import { urlAmpliada } from '../imagem-card/imagem-url';
+import { PREPARAR_IMAGEM } from './preparar-imagem';
 
 const LIMITE = 20;
-const TAMANHO_MAXIMO = 10 * 1024 * 1024;
+/** Antes da redução só se recusa o que é grande demais para abrir no celular. */
+const MAXIMO_NA_ESCOLHA_MB = 40;
+/** O servidor aceita até este tamanho: confere depois da redução. */
+const MAXIMO_NO_ENVIO_MB = 10;
+const passaDe = (arquivo: File, mb: number) => arquivo.size > mb * 1024 * 1024;
+const avisoDeTamanho = (mb: number) => `A imagem passa de ${mb} MB. Escolha outra.`;
 const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra.`;
+
+/** O que dizer no diálogo: a mensagem do servidor, quando ele manda uma. */
+function mensagemDeEnvio(erro: HttpErrorResponse): string {
+  const doServidor: unknown = erro.error?.message;
+  if (typeof doServidor === 'string' && doServidor) return doServidor.replace(/\.?$/, '.');
+  if (erro.status === 0) return 'Sem conexão com o servidor.';
+  if (erro.status === 413) return 'A imagem é grande demais. O limite é 10 MB.';
+  return 'Não foi possível enviar.';
+}
 
 /** FichaGaleriaTabComponent — SMART: avatar, grade, envio e imagem em tela cheia. */
 @Component({
@@ -173,7 +189,7 @@ const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra
         />
         @if (falhaEnvio()) {
           <p-message severity="error" icon="pi pi-exclamation-circle">
-            Não foi possível enviar. A foto continua aqui.
+            {{ falhaEnvio() }} A foto continua aqui.
           </p-message>
         }
       </div>
@@ -200,11 +216,18 @@ const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra
     >
       @if (imagemExpandida(); as aberta) {
         <div class="flex flex-column gap-3">
-          <img
-            class="ampliada"
-            [src]="ampliada(aberta.urlCloudinary)"
-            [alt]="aberta.titulo || 'Imagem do personagem'"
-          />
+          @if (falhouAbrir()) {
+            <p-message severity="error" icon="pi pi-exclamation-circle">
+              Não foi possível abrir a imagem agora. Feche e tente de novo.
+            </p-message>
+          } @else {
+            <img
+              class="ampliada"
+              [src]="aberta.url"
+              [alt]="aberta.titulo || 'Imagem do personagem'"
+              (error)="falhouAbrir.set(true)"
+            />
+          }
           @if (tituloEmEdicao() !== null) {
             <form class="flex flex-column gap-2" (ngSubmit)="salvarTitulo()">
               <label for="novoTituloImagem" class="font-semibold">Título</label>
@@ -242,12 +265,16 @@ const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra
     .ampliada { max-width: 100%; max-height: 80dvh; object-fit: contain; align-self: center; }
     :host ::ng-deep .p-fileupload-basic-content { justify-content: flex-start; }
     :host ::ng-deep .p-fileupload-basic-content > span { display: none; }
+    @media (max-width: 767px), (pointer: coarse) {
+      :host ::ng-deep .p-togglebutton { min-height: 44px; }
+    }
   `],
 })
 export class FichaGaleriaTabComponent implements OnInit {
   private fichaBusinessService = inject(FichaBusinessService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
+  private preparar = inject(PREPARAR_IMAGEM);
   protected readonly tela = inject(TelaCelular);
 
   fichaId = input.required<number>();
@@ -265,7 +292,8 @@ export class FichaGaleriaTabComponent implements OnInit {
   protected arquivoSelecionado = signal<File | null>(null);
   protected previa = signal('');
   protected avisoArquivo = signal('');
-  protected falhaEnvio = signal(false);
+  /** Mensagem da última falha de envio; vazia quando não houve. */
+  protected falhaEnvio = signal('');
   protected novoTipo = signal<TipoImagem>('GALERIA');
   protected novoTitulo = signal('');
   /** Muda ao abrir e fechar: resposta atrasada não mexe no envio aberto depois. */
@@ -275,6 +303,7 @@ export class FichaGaleriaTabComponent implements OnInit {
   protected imagemExpandida = signal<FichaImagem | null>(null);
   protected tituloEmEdicao = signal<string | null>(null);
   protected salvandoTitulo = signal(false);
+  protected falhouAbrir = signal(false);
 
   protected avatar = computed(() => this.imagens().find((i) => i.tipoImagem === 'AVATAR') ?? null);
   protected galeria = computed(() => this.imagens().filter((i) => i.tipoImagem === 'GALERIA'));
@@ -295,7 +324,6 @@ export class FichaGaleriaTabComponent implements OnInit {
   );
 
   protected readonly motivoLimite = MOTIVO_LIMITE;
-  protected readonly ampliada = urlAmpliada;
   protected readonly tipoOptions: Array<{ label: string; value: TipoImagem }> = [
     { label: 'Galeria', value: 'GALERIA' },
     { label: 'Avatar', value: 'AVATAR' },
@@ -309,15 +337,23 @@ export class FichaGaleriaTabComponent implements OnInit {
     this.carregarImagens();
   }
 
-  protected carregarImagens(): void {
-    this.loading.set(true);
-    this.erroCarga.set(false);
-    this.fichaBusinessService.loadImagens(this.fichaId()).subscribe({
+  /** Outra pessoa mexeu: relê sem mostrar carregamento. */
+  reler(): void {
+    this.carregarImagens(true);
+  }
+
+  protected carregarImagens(silenciosa = false): void {
+    if (!silenciosa) {
+      this.loading.set(true);
+      this.erroCarga.set(false);
+    }
+    this.fichaBusinessService.loadImagens(this.fichaId()).pipe(emSilencio(silenciosa)).subscribe({
       next: (imagens) => {
         this.imagens.set(imagens);
         this.loading.set(false);
       },
       error: () => {
+        if (silenciosa && !this.loading()) return;
         this.erroCarga.set(true);
         this.loading.set(false);
       },
@@ -341,7 +377,7 @@ export class FichaGaleriaTabComponent implements OnInit {
     this.soltarPrevia();
     this.arquivoSelecionado.set(null);
     this.avisoArquivo.set('');
-    this.falhaEnvio.set(false);
+    this.falhaEnvio.set('');
     this.uploading.set(false);
     this.novoTitulo.set('');
     this.novoTipo.set('GALERIA');
@@ -356,14 +392,14 @@ export class FichaGaleriaTabComponent implements OnInit {
     const arquivo = event.files?.[0];
     if (!arquivo) return;
     this.soltarPrevia();
-    this.falhaEnvio.set(false);
-    const grande = arquivo.size > TAMANHO_MAXIMO;
-    this.avisoArquivo.set(grande ? 'A imagem passa de 10 MB. Escolha outra.' : '');
+    this.falhaEnvio.set('');
+    const grande = passaDe(arquivo, MAXIMO_NA_ESCOLHA_MB);
+    this.avisoArquivo.set(grande ? avisoDeTamanho(MAXIMO_NA_ESCOLHA_MB) : '');
     this.arquivoSelecionado.set(grande ? null : arquivo);
     if (!grande) this.previa.set(URL.createObjectURL(arquivo));
   }
 
-  protected salvarImagem(): void {
+  protected async salvarImagem(): Promise<void> {
     if (this.uploading()) return;
     const arquivo = this.arquivoSelecionado();
     if (!arquivo) {
@@ -372,13 +408,24 @@ export class FichaGaleriaTabComponent implements OnInit {
     }
     const abertura = this.abertura;
     this.uploading.set(true);
-    this.falhaEnvio.set(false);
+    this.falhaEnvio.set('');
+    const fichaId = this.fichaId();
+    const tipoImagem = this.novoTipo();
+    const titulo = this.novoTitulo().trim() || undefined;
+    const pronta = await this.preparar(arquivo).catch(() => ({ arquivo }));
+    // Cancelou durante o preparo: nada saiu ainda, e nada sai
+    if (abertura !== this.abertura) return;
+    if (passaDe(pronta.arquivo, MAXIMO_NO_ENVIO_MB)) {
+      this.uploading.set(false);
+      this.soltarPrevia();
+      this.arquivoSelecionado.set(null);
+      this.avisoArquivo.set(avisoDeTamanho(MAXIMO_NO_ENVIO_MB));
+      return;
+    }
     this.fichaBusinessService
-      .adicionarImagem(this.fichaId(), {
-        arquivo,
-        tipoImagem: this.novoTipo(),
-        titulo: this.novoTitulo().trim() || undefined,
-      })
+      .adicionarImagem(fichaId, { ...pronta, tipoImagem, titulo })
+      // Sem o aviso global: o diálogo mostra o erro (401 e conta pendente continuam tratados)
+      .pipe(emSilencio())
       .subscribe({
         next: (nova) => {
           this.imagens.update((lista) => [
@@ -390,10 +437,14 @@ export class FichaGaleriaTabComponent implements OnInit {
           this.toastService.success('Imagem adicionada.');
           if (abertura === this.abertura) this.fecharAdicionar();
         },
-        error: () => {
-          if (abertura !== this.abertura) return;
+        error: (erro: HttpErrorResponse) => {
+          if (abertura !== this.abertura) {
+            // Diálogo fechado: não há onde mostrar. No 401 o interceptor já avisou
+            if (erro.status !== 401) this.toastService.error(mensagemDeEnvio(erro));
+            return;
+          }
           this.uploading.set(false);
-          this.falhaEnvio.set(true);
+          this.falhaEnvio.set(mensagemDeEnvio(erro));
         },
       });
   }
@@ -403,6 +454,7 @@ export class FichaGaleriaTabComponent implements OnInit {
   protected abrirImagem(imagem: FichaImagem): void {
     this.tituloEmEdicao.set(null);
     this.salvandoTitulo.set(false);
+    this.falhouAbrir.set(false);
     this.imagemExpandida.set(imagem);
   }
 

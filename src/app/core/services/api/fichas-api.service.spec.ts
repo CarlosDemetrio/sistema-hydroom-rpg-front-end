@@ -486,4 +486,28 @@ describe('FichasApiService', () => {
       req.flush({});
     });
   });
+
+  it('adicionarImagem envia arquivo, miniatura e tipo como formulário', () => {
+    const arquivo = new File(['a'], 'foto.jpg', { type: 'image/jpeg' });
+    const miniatura = new File(['m'], 'mini.jpg', { type: 'image/jpeg' });
+
+    service.adicionarImagem(42, { arquivo, miniatura, tipoImagem: 'AVATAR' }).subscribe();
+
+    const req = httpMock.expectOne(`${BASE_URL}/fichas/42/imagens`);
+    const corpo = req.request.body as FormData;
+    expect(corpo.get('arquivo')).toBeInstanceOf(File);
+    expect((corpo.get('miniatura') as File).name).toBe('mini.jpg');
+    expect(corpo.get('tipoImagem')).toBe('AVATAR');
+    req.flush({});
+  });
+
+  it('adicionarImagem sem miniatura não manda o campo', () => {
+    service
+      .adicionarImagem(42, { arquivo: new File(['a'], 'foto.gif'), tipoImagem: 'GALERIA' })
+      .subscribe();
+
+    const req = httpMock.expectOne(`${BASE_URL}/fichas/42/imagens`);
+    expect((req.request.body as FormData).has('miniatura')).toBe(false);
+    req.flush({});
+  });
 });

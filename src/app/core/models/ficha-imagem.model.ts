@@ -10,13 +10,13 @@ export type TipoImagem = 'AVATAR' | 'GALERIA';
 /**
  * Imagem associada a uma ficha de personagem.
  * Alinhado com backend FichaImagemResponse record.
- * URL e gerenciada pelo Cloudinary — nao fornecida pelo usuario.
+ * `url` e `urlMiniatura` vem do servidor, ja comecam em /api/v1 e pedem a sessao.
  */
 export interface FichaImagem {
   id: number;
   fichaId: number;
-  urlCloudinary: string;
-  publicId: string;
+  url: string;
+  urlMiniatura: string;
   titulo: string | null;
   tipoImagem: TipoImagem;
   ordemExibicao: number;
@@ -31,6 +31,7 @@ export interface FichaImagem {
  */
 export interface UploadImagemDto {
   arquivo: File;
+  miniatura?: File;
   tipoImagem: TipoImagem;
   titulo?: string;
 }

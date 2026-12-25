@@ -105,19 +105,21 @@ import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog
     } @else {
       <section class="flex flex-column gap-2 mb-4" aria-label="Carga">
         <div class="flex flex-wrap align-items-end justify-content-between gap-3">
-          <div class="flex flex-column">
-            <span class="flex align-items-center gap-2 text-sm text-color-secondary">
-              {{ limite() > 0 ? 'Carga' : 'Peso' }}
-              <app-ajuda chave="mochila.carga" [valores]="valoresCarga()" />
-            </span>
-            <span class="text-5xl md:text-6xl font-bold">
-              {{ store.pesoTotal() | number: '1.0-2' }}
-              @if (limite() > 0) {
-                de {{ limite() | number: '1.0-2' }}
-              }
-              kg
-            </span>
-          </div>
+          @if (comPeso()) {
+            <div class="flex flex-column">
+              <span class="flex align-items-center gap-2 text-sm text-color-secondary">
+                {{ limite() > 0 ? 'Carga' : 'Peso' }}
+                <app-ajuda chave="mochila.carga" [valores]="valoresCarga()" />
+              </span>
+              <span class="text-5xl md:text-6xl font-bold">
+                {{ store.pesoTotal() | number: '1.0-2' }}
+                @if (limite() > 0) {
+                  de {{ limite() | number: '1.0-2' }}
+                }
+                kg
+              </span>
+            </div>
+          }
           @if (!tela.celular() && store.totalItens() > 0) {
             <button pButton type="button" [disabled]="!podeAdicionar()" (click)="store.abrirDialogAdicionar()">
               <i pButtonIcon class="pi pi-plus" aria-hidden="true"></i>
@@ -183,7 +185,9 @@ import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog
                 <tr>
                   <th scope="col">Item</th>
                   <th scope="col" style="width: 20%">Raridade</th>
-                  <th scope="col" style="width: 12%">Peso</th>
+                  @if (comPeso()) {
+                    <th scope="col" style="width: 12%">Peso</th>
+                  }
                   <th scope="col" style="width: 8%">Qtd.</th>
                   <th scope="col" style="width: 10rem" aria-label="Ação"></th>
                 </tr>
@@ -214,7 +218,9 @@ import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog
                       >{{ item.raridadeNome }}
                     }
                   </td>
-                  <td>{{ item.pesoEfetivo | number: '1.0-2' }} kg</td>
+                  @if (comPeso()) {
+                    <td>{{ item.pesoEfetivo | number: '1.0-2' }} kg</td>
+                  }
                   <td>{{ item.quantidade }}</td>
                   <td>
                     <app-ficha-item-acao
@@ -290,9 +296,10 @@ export class FichaEquipamentosTabComponent implements OnInit {
   };
 
   protected podeAdicionar = computed(() => this.podeEditar() || this.isMestre());
-  protected limite = computed(() => this.store.capacidadeCarga());
+  protected comPeso = computed(() => this.store.pesoTotal() !== null);
+  protected limite = computed(() => this.store.capacidadeCarga() ?? 0);
   protected percentual = computed(() =>
-    this.limite() > 0 ? Math.min(100, (this.store.pesoTotal() / this.limite()) * 100) : 0,
+    this.limite() > 0 ? Math.min(100, ((this.store.pesoTotal() ?? 0) / this.limite()) * 100) : 0,
   );
 
   /** O multiplicador e a sigla FOR são fixos no back; o nome só entra se já foi carregado */
@@ -313,6 +320,11 @@ export class FichaEquipamentosTabComponent implements OnInit {
     const item = this.store.itemDetalhado();
     return item ? toViewModel(item) : null;
   });
+
+  /** Outra pessoa mexeu: relê sem mostrar carregamento. */
+  reler(): void {
+    this.store.reler(this.fichaId());
+  }
 
   ngOnInit(): void {
     this.store.carregar(this.fichaId());

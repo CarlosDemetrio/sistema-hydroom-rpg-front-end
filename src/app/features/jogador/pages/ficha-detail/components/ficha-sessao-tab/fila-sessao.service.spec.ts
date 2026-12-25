@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RECARREGAR, SERVIDOR_RESPONDE, VersaoNovaService } from '@core/services/versao-nova.service';
 import { AcaoSessao, FichaEstadoCombate, ResultadoAcaoSessao } from '@core/models/ficha.model';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { FilaFicha, FilaSessaoService } from './fila-sessao.service';
@@ -45,6 +46,8 @@ describe('FilaSessaoService', () => {
   let guardado: Storage;
   const usuario = signal<{ id: number } | null>({ id: 3 });
   const recarregar = vi.fn();
+  const expirarSessao = vi.fn();
+  const bloqueada = vi.fn(() => false);
 
   function configurar(): void {
     TestBed.configureTestingModule({
@@ -54,7 +57,7 @@ describe('FilaSessaoService', () => {
         provideRouter([{ path: 'login', children: [] }]),
         { provide: RECARREGAR, useValue: recarregar },
         { provide: SERVIDOR_RESPONDE, useValue: () => Promise.resolve(true) },
-        { provide: AuthService, useValue: { currentUser: usuario, expirarSessao: vi.fn() } },
+        { provide: AuthService, useValue: { currentUser: usuario, expirarSessao, bloqueada } },
         { provide: ToastService, useValue: { info: vi.fn(), error: vi.fn(), success: vi.fn() } },
       ],
     });
@@ -110,7 +113,7 @@ describe('FilaSessaoService', () => {
     .filter((k) => k.startsWith('sessao:3:7:acao:'));
 
   function aba(): FilaFicha {
-    return new FilaFicha(7, 3, TestBed.inject(HttpClient), () => 3, vi.fn());
+    return new FilaFicha(7, 3, TestBed.inject(HttpClient), () => 3, vi.fn(), TestBed.inject(PartesJogoService));
   }
 
   beforeEach(() => {
@@ -153,6 +156,58 @@ describe('FilaSessaoService', () => {
     fila.ler();
 
     expect(envio().corpo).toEqual([{ tipo: 'VIDA', valor: -1 }]);
+  });
+
+  it('(FE-57) ação recusada não volta sozinha ao reabrir: mostra a faixa e espera o toque', () => {
+    const fila = aberta();
+    fila.aplicar({ vida: -1 });
+    passar();
+    const primeiro = envio();
+    primeiro.falhar(403, 'Você não participa mais deste jogo.');
+    ler(estado());
+
+    // app fechado e aberto de novo
+    TestBed.resetTestingModule();
+    configurar();
+    const nova = abrir();
+    passar(120_000);
+    nova.tentarAgora();
+    http.expectNone(URL_ACOES);
+    expect(nova.situacao()).toBe('recusada');
+    expect(nova.naoSalvas()).toHaveLength(1);
+    expect(nova.mensagem()).toContain('Você não participa mais deste jogo.');
+
+    nova.repetir();
+    expect(envio().ids).toEqual(primeiro.ids);
+  });
+
+  it('(FE-57) depois de "Tentar de novo" sem rede, a ação volta a ser só fila e sai sozinha', () => {
+    const fila = aberta();
+    fila.aplicar({ vida: -1 });
+    passar();
+    envio().falhar(403, 'Acesso negado');
+    ler(estado());
+    fila.repetir();
+    envio().falhar(0);
+
+    TestBed.resetTestingModule();
+    configurar();
+    const nova = abrir();
+    passar(1);
+    expect(nova.situacao()).not.toBe('recusada');
+    expect(envio().corpo).toEqual([{ tipo: 'VIDA', valor: -1 }]);
+  });
+
+  it('(FE-57) 401 de conta bloqueada: não diz que a sessão expirou nem guarda destino', () => {
+    const fila = aberta();
+    fila.aplicar({ vida: -1 });
+    passar();
+    bloqueada.mockReturnValueOnce(true);
+    expirarSessao.mockClear();
+    envio().falhar(401);
+
+    expect(expirarSessao).not.toHaveBeenCalled();
+    expect(TestBed.inject(ToastService).info).not.toHaveBeenCalled();
   });
 
   it('(1) dez toques em −1 geram um POST só, sem GET antes', () => {
@@ -836,7 +891,7 @@ describe('FilaSessaoService', () => {
   });
 
   it('(A1) conta trocada quando a leitura velha seria refeita: larga o restaurar', () => {
-    const a = new FilaFicha(7, 3, TestBed.inject(HttpClient), () => usuario()!.id, vi.fn());
+    const a = new FilaFicha(7, 3, TestBed.inject(HttpClient), () => usuario()!.id, vi.fn(), TestBed.inject(PartesJogoService));
     a.ler();
     ler(estado());
     a.ler();

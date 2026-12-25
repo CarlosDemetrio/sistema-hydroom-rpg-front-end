@@ -119,7 +119,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
         </div>
       }
 
-      <div class="grade">
+      <div class="grade grade--numeros">
         <div class="quadro">
           <span class="secundario">Vida</span>
           <div class="flex flex-wrap align-items-center justify-content-between">
@@ -127,20 +127,24 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
             <app-ajuda chave="ficha.vida" [valores]="valoresAtributos()" />
           </div>
         </div>
-        <div class="quadro">
-          <span class="secundario">Essência</span>
-          <div class="flex flex-wrap align-items-center justify-content-between">
-            <span class="numero">{{ resumo().essenciaTotal }}</span>
-            <app-ajuda chave="ficha.essencia" [valores]="valoresAtributos()" />
+        @if (resumo().essenciaTotal !== null) {
+          <div class="quadro">
+            <span class="secundario">Essência</span>
+            <div class="flex flex-wrap align-items-center justify-content-between">
+              <span class="numero">{{ resumo().essenciaTotal }}</span>
+              <app-ajuda chave="ficha.essencia" [valores]="valoresAtributos()" />
+            </div>
           </div>
-        </div>
-        <div class="quadro">
-          <span class="secundario">Ameaça</span>
-          <div class="flex flex-wrap align-items-center justify-content-between">
-            <span class="numero">{{ resumo().ameacaTotal }}</span>
-            <app-ajuda chave="ficha.ameaca" />
+        }
+        @if (resumo().ameacaTotal !== null) {
+          <div class="quadro">
+            <span class="secundario">Ameaça</span>
+            <div class="flex flex-wrap align-items-center justify-content-between">
+              <span class="numero">{{ resumo().ameacaTotal }}</span>
+              <app-ajuda chave="ficha.ameaca" />
+            </div>
           </div>
-        </div>
+        }
       </div>
 
       @if (aparencia(); as dados) {
@@ -202,6 +206,13 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 0.5rem;
+    }
+
+    /* quem está desligado não deixa coluna vazia */
+    .grade--numeros {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
     }
 
     .quadro {

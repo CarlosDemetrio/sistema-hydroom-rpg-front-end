@@ -17,6 +17,8 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ContextService } from '@core/services/context.service';
+import { AcessoNegadoService } from '@core/services/acesso-negado.service';
+import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { AuthService } from '@services/auth.service';
@@ -52,6 +54,8 @@ function montar(o: Opcoes = {}) {
     resetarEstado: vi.fn(() => of({ ...resumo, vidaAtual: 50 })),
     atualizarStatus: vi.fn(() => of(ficha)),
   };
+  Object.assign(api, { sondarFicha: vi.fn(() => of(ficha)) });
+  const participantes = { meuStatus: vi.fn(() => of(null as { status: string } | null)) };
   const loader = { carregar: vi.fn(() => of(undefined)) };
   const usuario = signal<{ id: string; role: string } | null>({ id: '1', role: 'MESTRE' });
 
@@ -64,7 +68,8 @@ function montar(o: Opcoes = {}) {
       { provide: FichasApiService, useValue: api },
       { provide: ConfigLoaderService, useValue: loader },
       { provide: ConfigStore, useValue: { jogoId: () => null, niveis: () => [] } },
-      { provide: AuthService, useValue: { currentUser: usuario, isMestre: () => true } },
+      { provide: AuthService, useValue: { currentUser: usuario, isMestre: () => true, getUserInfo: () => of(null) } },
+      { provide: ParticipanteBusinessService, useValue: participantes },
       { provide: CurrentGameService, useValue: { currentGameId: () => jogoAtivo } },
       {
         provide: ContextService,
@@ -96,7 +101,7 @@ function montar(o: Opcoes = {}) {
   const fixture = TestBed.createComponent(FichaDetailComponent);
   fixture.detectChanges();
   const tela = fixture.componentInstance as unknown as Record<string, any>;
-  return { fixture, tela, usuario, router, api, loader, toast, params, carga, atributos, aptidoes, excluir, duplicar };
+  return { fixture, tela, participantes, usuario, router, api: api as typeof api & { sondarFicha: ReturnType<typeof vi.fn> }, loader, toast, params, carga, atributos, aptidoes, excluir, duplicar };
 }
 
 describe('FichaDetailComponent', () => {
@@ -126,6 +131,72 @@ describe('FichaDetailComponent', () => {
     expect(t.tela['somenteResumo']()).toBe(false);
     t.usuario.set(null);
     expect(t.tela['somenteResumo']()).toBe(false);
+  });
+
+  describe('quem perdeu o acesso (FE-57)', () => {
+    const saiu = () => throwError(() => ({ status: 403, error: { message: 'Você não participa mais deste jogo.' } }));
+    const negar = (avisar = vi.fn()) => {
+      TestBed.inject(AcessoNegadoService).negado(avisar);
+      return avisar;
+    };
+
+    it('403 numa aba e a ficha também recusada: some tudo, sem o aviso solto', () => {
+      const t = montar({ aba: 'mochila' });
+      t.api.sondarFicha.mockReturnValue(saiu());
+      const avisar = negar();
+      expect(t.tela['erro']()).toBe('saiu');
+      expect(t.tela['ficha']()).toBeNull();
+      expect(t.tela['resumo']()).toBeNull();
+      expect(t.tela['aguardandoMestre']()).toBe(false);
+      expect(avisar).not.toHaveBeenCalled();
+      expect(t.participantes.meuStatus).toHaveBeenCalledWith(10);
+      t.tela['irParaMeusJogos']();
+      expect(t.router.navigate).toHaveBeenLastCalledWith(['/jogador/jogos']);
+    });
+
+    it('texto do Diário em edição fica na tela de quem saiu, para copiar', async () => {
+      const escrever = vi.fn(() => Promise.resolve());
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: escrever } });
+      const t = montar({ aba: 'diario' });
+      t.tela['diario'] = () => ({ textoNaoSalvo: () => 'Pista\n\nA chave está no poço' });
+      t.api.sondarFicha.mockReturnValue(saiu());
+      negar();
+      expect(t.tela['textoPerdido']()).toBe('Pista\n\nA chave está no poço');
+      t.tela['copiarTextoPerdido']();
+      await Promise.resolve();
+      expect(escrever).toHaveBeenCalledWith('Pista\n\nA chave está no poço');
+      expect(t.toast.success).toHaveBeenCalledWith('Texto copiado.');
+      vi.unstubAllGlobals();
+    });
+
+    it('releitura do canal recusada antes da sonda responder: pendente não vira "saiu do jogo"', () => {
+      const t = montar({ aba: 'mochila' });
+      const sonda = new Subject<never>();
+      t.api.sondarFicha.mockReturnValue(sonda);
+      t.participantes.meuStatus.mockReturnValue(of({ status: 'PENDENTE' }));
+      vi.spyOn(TestBed.inject(FichaBusinessService), 'loadFichaCompleta').mockReturnValue(saiu());
+      negar();
+      t.tela['relerDeFora'](false);
+      expect(t.tela['erro']()).toBeNull();
+      sonda.error({ status: 403, error: { message: 'Você não participa mais deste jogo.' } });
+      expect(t.tela['erro']()).toBe('saiu');
+      expect(t.tela['aguardandoMestre']()).toBe(true);
+    });
+
+    it('pendente lê que está aguardando o Mestre', () => {
+      const t = montar();
+      t.api.sondarFicha.mockReturnValue(saiu());
+      t.participantes.meuStatus.mockReturnValue(of({ status: 'PENDENTE' }));
+      negar();
+      expect(t.tela['aguardandoMestre']()).toBe(true);
+    });
+
+    it('403 de outra coisa: a ficha fica e o aviso sai como antes', () => {
+      const t = montar();
+      const avisar = negar();
+      expect(t.tela['erro']()).toBeNull();
+      expect(avisar).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('aba inicial', () => {
@@ -189,6 +260,15 @@ describe('FichaDetailComponent', () => {
   });
 
   describe('releituras', () => {
+    it('outra pessoa mexeu: a aparência é relida junto', () => {
+      const t = montar();
+      t.api.getAparencia.mockReturnValue(of({ altura: 188, foraDaRaca: [] }));
+
+      t.tela['relerDeFora'](false);
+
+      expect(t.tela['aparencia']()).toMatchObject({ altura: 188 });
+    });
+
     it('abrir a aba Ficha relê atributos a cada visita e soma os pontos', () => {
       const t = montar({ resumo: { pontosAtributoDisponiveis: 2 } });
       t.tela['onTabChange']('ficha');

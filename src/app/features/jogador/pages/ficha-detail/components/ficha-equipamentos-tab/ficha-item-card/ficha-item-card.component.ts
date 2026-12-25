@@ -119,7 +119,10 @@ export class FichaItemAcaoComponent {
             <span class="raridade" aria-hidden="true" [style.background-color]="item().raridadeCorEfetiva"></span
             >{{ item().raridadeNome }} ·
           }
-          {{ item().pesoEfetivo | number: '1.0-2' }} kg · {{ item().quantidade }}x
+          @if (item().pesoEfetivo !== null) {
+            {{ item().pesoEfetivo | number: '1.0-2' }} kg ·
+          }
+          {{ item().quantidade }}x
           @if (item().isCustomizado) {
             · Customizado
           }

@@ -85,6 +85,11 @@ export class FichaBusinessService {
     );
   }
 
+  /** Tira da tela as fichas de um jogo ao qual se perdeu o acesso. */
+  esquecerFichas(): void {
+    this.fichasStore.setFichas([]);
+  }
+
   loadMinhasFichas(jogoId: number): Observable<Ficha[]> {
     return this.fichasApi.listMinhasFichas(jogoId).pipe(
       tap(fichas => this.fichasStore.setFichas(fichas))

@@ -1,20 +1,29 @@
 import { Component, computed, effect, inject, OnInit, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
+import { MessageModule } from 'primeng/message';
 import { AuthService } from '@services/auth.service';
 import { ServidorService } from '@core/services/servidor.service';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CardModule, ButtonModule],
+  imports: [CardModule, ButtonModule, MessageModule],
   templateUrl: './login.component.html'
 })
 export class LoginComponent implements OnInit {
   private authService = inject(AuthService);
   private router = inject(Router);
   private servidor = inject(ServidorService);
+
+  /** O servidor devolve aqui o login que não deu certo, sem dizer o motivo */
+  private readonly motivo =
+    inject(ActivatedRoute, { optional: true })?.snapshot.queryParamMap.get('error') ?? null;
+  protected readonly naoEntrou = this.motivo !== null;
+  /** Vem no endereço (login recusado) ou do 401 no meio do uso */
+  protected readonly bloqueada = computed(
+    () => this.motivo === 'conta_banida' || !!this.authService.bloqueada?.());
 
   /** Tocou em Entrar antes de o servidor responder. */
   private pediuEntrar = signal(false);

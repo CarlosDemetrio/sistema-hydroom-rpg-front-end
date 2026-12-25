@@ -56,6 +56,7 @@ import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { BonusConfig } from '@core/models/config.models';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 interface SelectOption {
   label: string;
@@ -242,7 +243,9 @@ interface SelectOption {
               <th>Raridade</th>
               <th>Nome</th>
               <th>Tipo</th>
-              <th style="width: 6rem">Peso</th>
+              @if (comPeso()) {
+                <th style="width: 6rem">Peso</th>
+              }
               <th style="width: 6rem">Valor</th>
               <th style="width: 6rem">Nível mín.</th>
               <th style="width: 8rem">Ações</th>
@@ -266,7 +269,9 @@ interface SelectOption {
                   [severity]="getCategoriaSeverity(item.categoria)"
                 />
               </td>
-              <td class="text-sm" data-label="Peso">{{ item.peso }} kg</td>
+              @if (comPeso()) {
+                <td class="text-sm" data-label="Peso">{{ item.peso }} kg</td>
+              }
               <td class="text-sm text-color-secondary" data-label="Valor">
                 {{ item.valor !== null && item.valor !== undefined ? (item.valor + ' po') : '—' }}
               </td>
@@ -388,7 +393,7 @@ interface SelectOption {
                         id="item-nome"
                         formControlName="nome"
                         placeholder="Nome do item..."
-                        [class.ng-invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
+                        [invalid]="form.get('nome')?.invalid && form.get('nome')?.touched"
                       />
                       @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
                         <small class="text-red-400">
@@ -474,25 +479,27 @@ interface SelectOption {
 
                 <!-- Linha: Peso + Valor -->
                 <div class="grid">
-                  <div class="col-12 md:col-6">
-                    <div class="flex flex-column gap-2">
-                      <div class="flex align-items-center gap-1">
-                        <label for="item-peso" class="font-semibold">
-                        Peso (kg) <span class="text-red-400">*</span>
-                      </label>
-                        <app-ajuda chave="config.item.peso" />
+                  @if (comPeso()) {
+                    <div class="col-12 md:col-6">
+                      <div class="flex flex-column gap-2">
+                        <div class="flex align-items-center gap-1">
+                          <label for="item-peso" class="font-semibold">
+                          Peso (kg) <span class="text-red-400">*</span>
+                        </label>
+                          <app-ajuda chave="config.item.peso" />
+                        </div>
+                        <p-input-number
+                          [fluid]="true"
+                          inputId="item-peso"
+                          formControlName="peso"
+                          [min]="0"
+                          [step]="0.1"
+                          [minFractionDigits]="1"
+                          [maxFractionDigits]="2"
+                        />
                       </div>
-                      <p-input-number
-                        [fluid]="true"
-                        inputId="item-peso"
-                        formControlName="peso"
-                        [min]="0"
-                        [step]="0.1"
-                        [minFractionDigits]="1"
-                        [maxFractionDigits]="2"
-                      />
                     </div>
-                  </div>
+                  }
                   <div class="col-12 md:col-6">
                     <div class="flex flex-column gap-2">
                       <label for="item-valor" class="font-semibold">Valor (po)</label>
@@ -509,24 +516,26 @@ interface SelectOption {
 
                 <!-- Linha: Durabilidade + Ordem -->
                 <div class="grid">
-                  <div class="col-12 md:col-6">
-                    <div class="flex flex-column gap-2">
-                      <div class="flex align-items-center gap-1">
-                        <label for="item-duracaoPadrao" class="font-semibold">
-                        Durabilidade padrão
-                        <span class="text-color-secondary text-xs ml-1">(deixe vazio para indestrutível)</span>
-                      </label>
-                        <app-ajuda chave="config.item.durabilidade" />
+                  @if (comDesgaste()) {
+                    <div class="col-12 md:col-6">
+                      <div class="flex flex-column gap-2">
+                        <div class="flex align-items-center gap-1">
+                          <label for="item-duracaoPadrao" class="font-semibold">
+                          Durabilidade padrão
+                          <span class="text-color-secondary text-xs ml-1">(deixe vazio para indestrutível)</span>
+                        </label>
+                          <app-ajuda chave="config.item.durabilidade" />
+                        </div>
+                        <p-input-number
+                          [fluid]="true"
+                          inputId="item-duracaoPadrao"
+                          [maxFractionDigits]="0"
+                          formControlName="duracaoPadrao"
+                          [min]="1"
+                        />
                       </div>
-                      <p-input-number
-                        [fluid]="true"
-                        inputId="item-duracaoPadrao"
-                        [maxFractionDigits]="0"
-                        formControlName="duracaoPadrao"
-                        [min]="1"
-                      />
                     </div>
-                  </div>
+                  }
                   <div class="col-12 md:col-6">
                     <div class="flex flex-column gap-2">
                       <label for="item-ordemExibicao" class="font-semibold">
@@ -844,6 +853,10 @@ export class ItensConfigComponent extends BaseConfigComponent<
 > {
   protected override service = inject(ItemConfigService);
   private readonly configApi = inject(ConfigApiService);
+  private readonly partes = inject(PartesJogoService);
+  /** Campo escondido continua no formulário: salvar mantém o valor gravado */
+  protected comPeso = computed(() => this.partes.ligada('PESO_CARGA', this.currentGameId()));
+  protected comDesgaste = computed(() => this.partes.ligada('DURABILIDADE', this.currentGameId()));
   private readonly confirmationService = inject(ConfirmationService);
 
   protected readonly carga = inject(ConfigLoadState);
