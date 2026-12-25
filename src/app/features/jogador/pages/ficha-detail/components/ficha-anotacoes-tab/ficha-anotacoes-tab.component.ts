@@ -45,6 +45,9 @@ function achatar(pastas: AnotacaoPasta[], nivel = 1): PastaPlana[] {
 }
 
 /** FichaAnotacoesTabComponent — SMART: lista, leitura, editor e pastas das anotações. */
+/** Durante este tempo de envio não se sai; depois a pessoa decide (a gravação não é cortada). */
+const ESPERA_DO_ENVIO_MS = 20_000;
+
 @Component({
   selector: 'app-ficha-anotacoes-tab',
   standalone: true,
@@ -379,6 +382,7 @@ export class FichaAnotacoesTabComponent {
   private readonly router = inject(Router);
   /** Há uma saída esperando resposta; chamar responde que fica. */
   private desistirDaSaida: (() => void) | null = null;
+  private enviadoEm = 0;
   protected readonly tela = inject(TelaCelular);
 
   // ===== LISTA =====
@@ -671,6 +675,9 @@ export class FichaAnotacoesTabComponent {
       this.desistirDaSaida();
       return false;
     }
+    // Enviando, "Descartar" enganaria: a anotação seria salva do mesmo jeito
+    const enviando = this.salvando();
+    if (enviando && Date.now() - this.enviadoEm < ESPERA_DO_ENVIO_MS) return false;
     if (!this.temTextoNaoSalvo()) return true;
     return new Promise((resolver) => {
       const responder = (sair: boolean) => {
@@ -678,10 +685,19 @@ export class FichaAnotacoesTabComponent {
         resolver(sair);
       };
       this.desistirDaSaida = () => responder(false);
-      this.confirmar('Descartar anotação', 'Descartar o que você escreveu?', 'Descartar', () => {
-        this.fecharDialog();
-        responder(true);
-      }, 'Continuar escrevendo', () => responder(false));
+      this.confirmar(
+        enviando ? 'Envio demorando' : 'Descartar anotação',
+        enviando
+          ? 'A anotação ainda pode ser salva. Se sair e o envio falhar, o texto se perde.'
+          : 'Descartar o que você escreveu?',
+        enviando ? 'Sair' : 'Descartar',
+        () => {
+          this.fecharDialog();
+          responder(true);
+        },
+        enviando ? 'Esperar' : 'Continuar escrevendo',
+        () => responder(false),
+      );
     });
   }
 
@@ -745,6 +761,7 @@ export class FichaAnotacoesTabComponent {
           } satisfies AtualizarAnotacaoDto);
 
     this.salvando.set(true);
+    this.enviadoEm = Date.now();
     pedido.subscribe({
       next: (salva) => {
         if (ficha !== this.fichaId()) return;
