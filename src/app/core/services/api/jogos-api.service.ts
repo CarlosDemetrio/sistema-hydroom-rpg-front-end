@@ -11,7 +11,7 @@ import {
 } from '@core/models/jogo.model';
 import { Participante, StatusParticipante } from '@core/models/participante.model';
 import { CreateJogoDto, UpdateJogoDto, DuplicarJogoDto } from '@core/models/dtos/jogo.dto';
-import { SEM_PRAZO, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { LOGIN_NO_401, SEM_PRAZO, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
 
 /**
@@ -118,7 +118,9 @@ export class JogosApiService {
    * Duplica o jogo com todas as configurações, sem fichas nem participantes (Mestre apenas).
    */
   duplicarJogo(id: number, dto: DuplicarJogoDto): Observable<DuplicarJogoResponse> {
-    return this.http.post<DuplicarJogoResponse>(`${this.baseUrl}/${id}/duplicar`, dto);
+    // O erro aparece no diálogo de quem pediu; o 401 segue levando ao login
+    const context = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true);
+    return this.http.post<DuplicarJogoResponse>(`${this.baseUrl}/${id}/duplicar`, dto, { context });
   }
 
   /**

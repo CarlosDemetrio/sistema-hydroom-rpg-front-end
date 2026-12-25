@@ -235,6 +235,21 @@ describe('JogoBusinessService', () => {
     });
   });
 
+  describe('duplicarJogo', () => {
+    it('relê os jogos e o usuário, e deixa a escolha do atual para a rota', () => {
+      configurarTestBed();
+      jogosApiMock['duplicarJogo'].mockReturnValue(of({ jogoId: 9, nome: 'Cópia' }));
+
+      let novo: number | undefined;
+      service.duplicarJogo(1, { novoNome: 'Cópia' }).subscribe(r => (novo = r.jogoId));
+
+      expect(novo).toBe(9);
+      expect(jogosApiMock['listJogos']).toHaveBeenCalled();
+      expect(authMock.getUserInfo).toHaveBeenCalled();
+      expect(jogoAtualMock.selectGame).not.toHaveBeenCalled();
+    });
+  });
+
   // ============================================================
   // createJogo
   // ============================================================

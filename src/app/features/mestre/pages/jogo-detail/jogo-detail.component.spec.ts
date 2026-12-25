@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
-import { Subject, of } from 'rxjs';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { JogoDetailComponent } from './jogo-detail.component';
@@ -98,6 +99,8 @@ function criarJogoFacadeMock(meuRole: 'MESTRE' | 'JOGADOR' = 'MESTRE') {
     jogos: signal([{ id: 1, nome: 'Campanha Épica', ativo: true, totalParticipantes: 4, meuRole }]).asReadonly(),
     loadJogos: vi.fn().mockReturnValue(of([])),
     deleteJogo: vi.fn().mockReturnValue(of(undefined)),
+    duplicarJogo: vi.fn().mockReturnValue(of({ jogoId: 2, nome: 'Campanha Épica (cópia)' })),
+    recarregar: vi.fn().mockReturnValue(of(undefined)),
   };
 }
 
@@ -128,6 +131,7 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes, a
   const confirmationServiceMock = { confirm: vi.fn() };
   const toastServiceMock = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   const routerMock = { navigate: vi.fn() };
+  const parametros = new BehaviorSubject(convertToParamMap({ id: '1' }));
 
   TestBed.configureTestingModule({
     imports: [JogoDetailComponent],
@@ -139,7 +143,7 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes, a
         { provide: CurrentGameService, useValue: currentGameServiceMock },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: { get: () => '1' }, queryParamMap: { get: () => aba } } },
+          useValue: { paramMap: parametros, snapshot: { paramMap: { get: () => '1' }, queryParamMap: { get: () => aba } } },
       },
       { provide: Router, useValue: routerMock },
       { provide: ToastService, useValue: toastServiceMock },
@@ -174,6 +178,7 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes, a
       currentGameServiceMock,
       toastServiceMock,
       routerMock,
+      parametros,
     };
 }
 
@@ -509,6 +514,89 @@ describe('JogoDetailComponent', () => {
       fixture.detectChanges();
 
       expect(component.aba()).toBe('participantes');
+    });
+  });
+
+  describe('duplicar jogo', () => {
+    const falha = (status: number, message?: string) =>
+      throwError(() => new HttpErrorResponse({ status, error: message ? { message } : null }));
+
+    function abrir() {
+      const ctx = configurarTestBed();
+      const item = ctx.component.acoesDoJogo().find(a => a.label === 'Duplicar jogo')!;
+      item.command!({});
+      return ctx;
+    }
+
+    it('sugere o nome e envia o que foi escrito', () => {
+      const { component, jogoFacadeMock } = abrir();
+      expect(component.copiaAberta()).toBe(true);
+      expect(component.nomeDaCopia()).toBe('Campanha Épica (cópia)');
+
+      component.nomeDaCopia.set('  Mesa de sábado  ');
+      component.duplicar();
+
+      expect(jogoFacadeMock.duplicarJogo).toHaveBeenCalledWith(1, { novoNome: 'Mesa de sábado' });
+    });
+
+    it('um POST só com toque duplo', () => {
+      const { component, jogoFacadeMock } = abrir();
+      jogoFacadeMock.duplicarJogo.mockReturnValue(new Subject());
+
+      component.duplicar();
+      component.duplicar();
+
+      expect(jogoFacadeMock.duplicarJogo).toHaveBeenCalledTimes(1);
+      expect(component.copiando()).toBe(true);
+    });
+
+    it('fecha o diálogo e só depois abre o jogo novo', () => {
+      const { component, routerMock } = abrir();
+      component.duplicar();
+
+      expect(component.copiaAberta()).toBe(false);
+      // navegar com o diálogo ainda fechando: o "voltar" dele cancela a ida
+      expect(routerMock.navigate).not.toHaveBeenCalled();
+      component.aoFecharCopia();
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/mestre/jogos', 2]);
+    });
+
+    it('mostra no diálogo a mensagem do servidor e deixa o nome', () => {
+      const { component, jogoFacadeMock, routerMock } = abrir();
+      jogoFacadeMock.duplicarJogo.mockReturnValue(falha(409, 'Já existe um jogo com esse nome.'));
+      component.duplicar();
+
+      expect(component.erroDaCopia()).toBe('Já existe um jogo com esse nome.');
+      expect(component.copiaAberta()).toBe(true);
+      expect(component.copiaIncerta()).toBe(false);
+      expect(component.copiando()).toBe(false);
+      expect(routerMock.navigate).not.toHaveBeenCalled();
+    });
+
+    it.each([0, 502, 504])('sem resposta (%i), avisa que o jogo pode ter sido criado e não repete', (status) => {
+      const { component, jogoFacadeMock, routerMock } = abrir();
+      jogoFacadeMock.duplicarJogo.mockReturnValue(falha(status));
+      component.duplicar();
+      component.duplicar();
+
+      expect(jogoFacadeMock.duplicarJogo).toHaveBeenCalledTimes(1);
+      expect(component.copiaIncerta()).toBe(true);
+      expect(component.erroDaCopia()).toContain('pode ter sido criado');
+
+      component.irParaMeusJogos();
+      component.aoFecharCopia();
+      expect(jogoFacadeMock.recarregar).toHaveBeenCalled();
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/mestre/jogos']);
+    });
+
+    it('troca de jogo no endereço recarrega a tela', () => {
+      const { component, fixture, parametros, participanteServiceMock } = configurarTestBed();
+      fixture.detectChanges();
+
+      parametros.next(convertToParamMap({ id: '2' }));
+
+      expect(component.jogoId()).toBe(2);
+      expect(participanteServiceMock.loadParticipantes).toHaveBeenLastCalledWith(2);
     });
   });
 });

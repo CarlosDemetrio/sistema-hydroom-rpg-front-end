@@ -6,8 +6,8 @@ import { AuthService } from '@services/auth.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { JogosStore } from '@core/stores/jogos.store';
 import { JogosApiService } from '@core/services/api/jogos-api.service';
-import { JogoResumo, Jogo, MeuJogo } from '@core/models/jogo.model';
-import { CreateJogoDto, UpdateJogoDto } from '@core/models/dtos/jogo.dto';
+import { JogoResumo, Jogo, MeuJogo, DuplicarJogoResponse } from '@core/models/jogo.model';
+import { CreateJogoDto, DuplicarJogoDto, UpdateJogoDto } from '@core/models/dtos/jogo.dto';
 
 /**
  * Jogo Business Service
@@ -90,6 +90,13 @@ export class JogoBusinessService {
     );
   }
 
+  /** Não escolhe o jogo atual: quem faz isso é a rota, ao abrir a cópia. */
+  duplicarJogo(id: number, dto: DuplicarJogoDto): Observable<DuplicarJogoResponse> {
+    return this.jogosApi.duplicarJogo(id, dto).pipe(
+      switchMap(novo => this.recarregar().pipe(map(() => novo)))
+    );
+  }
+
   updateJogo(id: number, dto: UpdateJogoDto): Observable<Jogo> {
     return this.jogosApi.updateJogo(id, dto).pipe(
       switchMap(jogo => this.recarregar().pipe(map(() => jogo)))
@@ -113,7 +120,7 @@ export class JogoBusinessService {
   }
 
   /** O jogo já foi gravado: falha ao recarregar não pode virar erro da operação. */
-  private recarregar(): Observable<void> {
+  recarregar(): Observable<void> {
     return forkJoin([
       this.loadJogos().pipe(catchError(() => of(null))),
       this.auth.getUserInfo().pipe(catchError(() => of(null))),
