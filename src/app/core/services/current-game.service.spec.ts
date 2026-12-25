@@ -1,3 +1,4 @@
+import { guardarUltimaTela, lerUltimaTela } from './ultima-tela';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { CurrentGameService } from './current-game.service';
@@ -58,9 +59,13 @@ describe('CurrentGameService', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
+    saiu.set(false);
   });
 
   const usuario = signal<UserInfo | null>(null);
+
+  const saiu = signal(false);
 
   function configurarTestBed(jogos: JogoResumo[] = [], user: UserInfo | null = null) {
     usuario.set(user);
@@ -70,7 +75,7 @@ describe('CurrentGameService', () => {
       providers: [
         CurrentGameService,
         { provide: JogosStore, useValue: storeMock },
-        { provide: AuthService, useValue: { currentUser: usuario.asReadonly(), saiu: signal(false) } },
+        { provide: AuthService, useValue: { currentUser: usuario.asReadonly(), saiu } },
       ],
     });
 
@@ -81,6 +86,62 @@ describe('CurrentGameService', () => {
   afterEach(() => {
     localStorage.clear();
     TestBed.resetTestingModule();
+  });
+
+  describe('jogo por aba (FE-110)', () => {
+    const jogos = [jogoAtivoStub, jogoAtivo2Stub];
+    const recarregar = () => {
+      TestBed.resetTestingModule();
+      configurarTestBed(jogos);
+    };
+
+    it('recarregar mantém o jogo da aba, mesmo que outra aba tenha trocado', () => {
+      configurarTestBed(jogos);
+      service.selectGame(jogoAtivoStub.id);
+      TestBed.flushEffects();
+
+      localStorage.setItem('currentGameId', String(jogoAtivo2Stub.id)); // a outra aba
+      recarregar();
+
+      expect(service.currentGameId()).toBe(jogoAtivoStub.id);
+      // Recarregar não muda o ponto de partida das abas novas
+      expect(localStorage.getItem('currentGameId')).toBe(String(jogoAtivo2Stub.id));
+    });
+
+    it('aba nova parte da última escolha', () => {
+      localStorage.setItem('currentGameId', String(jogoAtivo2Stub.id));
+
+      configurarTestBed(jogos);
+
+      expect(service.currentGameId()).toBe(jogoAtivo2Stub.id);
+      expect(sessionStorage.getItem('currentGameId')).toBe(String(jogoAtivo2Stub.id));
+    });
+
+    it('sair apaga tudo: a outra conta não herda o jogo nem a tela de volta', () => {
+      configurarTestBed(jogos);
+      service.selectGame(jogoAtivoStub.id);
+      guardarUltimaTela(jogoAtivoStub.id, '/mestre/npcs');
+      TestBed.flushEffects();
+
+      saiu.set(true);
+      TestBed.flushEffects();
+      recarregar();
+
+      expect(service.currentGameId()).toBeNull();
+      expect(lerUltimaTela()).toBeNull();
+    });
+
+    it('limpar apaga a escolha da aba e a do aparelho', () => {
+      configurarTestBed(jogos);
+      service.selectGame(jogoAtivoStub.id);
+      TestBed.flushEffects();
+
+      service.clearGame();
+      TestBed.flushEffects();
+
+      expect(sessionStorage.getItem('currentGameId')).toBeNull();
+      expect(localStorage.getItem('currentGameId')).toBeNull();
+    });
   });
 
   // ============================================================

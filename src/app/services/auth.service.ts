@@ -5,6 +5,7 @@ import { Observable, of, throwError } from 'rxjs';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { catchError, tap } from 'rxjs/operators';
 import { environment } from '@env/environment';
+import { esquecerUltimaTela } from '@core/services/ultima-tela';
 
 export interface JogoMembro {
   jogoId: number;
@@ -48,6 +49,8 @@ function apagarDoAparelho(): void {
   try {
     chavesDoAparelho().filter((c) => !c.startsWith('sessao:')).forEach((c) => localStorage.removeItem(c));
     localStorage.removeItem('currentGameId');
+    sessionStorage.removeItem('currentGameId');
+    esquecerUltimaTela();
   } catch {
     // bloqueado
   }
