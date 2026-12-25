@@ -43,6 +43,7 @@ function montar(o: Opcoes = {}) {
   const router = { navigate: vi.fn() };
   const toast = { success: vi.fn(), error: vi.fn(), levelUp: vi.fn() };
   const api = {
+    getAparencia: vi.fn(() => of({ altura: 172, foraDaRaca: [] })),
     getFichaResumo: vi.fn(() => of(resumo)),
     concederXp: vi.fn(() => of(ficha)),
     resetarEstado: vi.fn(() => of({ ...resumo, vidaAtual: 50 })),

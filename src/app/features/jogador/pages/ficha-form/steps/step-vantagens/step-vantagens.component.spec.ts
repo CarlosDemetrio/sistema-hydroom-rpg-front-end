@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 
 import { StepVantagensComponent } from './step-vantagens.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { BarraSaldoComponent } from '@shared/components/barra-saldo/barra-saldo.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { registrarInputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
@@ -16,7 +16,6 @@ import { VantagemConfig, VantagemPreRequisito } from '@core/models/vantagem-conf
 import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
-registrarInputs(BarraSaldoComponent, ['restantes', 'total', 'rotulo', 'vitais', 'semLimite']);
 
 const config = (id: number, nome: string, extra: Partial<VantagemConfig> = {}): VantagemConfig => ({
   id,
@@ -74,6 +73,7 @@ interface Cenario {
   saldoDoResumo?: number;
   /** As categorias nascem fechadas; os testes do que está dentro abrem todas antes */
   fechado?: boolean;
+  celular?: boolean;
 }
 
 async function montar(cenario: Cenario = {}) {
@@ -110,6 +110,7 @@ async function montar(cenario: Cenario = {}) {
       },
       { provide: FichasApiService, useValue: fichasApi },
       { provide: AuthService, useValue: { isMestre: () => cenario.mestre ?? false } },
+      { provide: TelaCelular, useValue: { celular: () => cenario.celular ?? false, deitado: () => false } },
       { provide: ToastService, useValue: toast },
       { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn() } },
     ],
@@ -196,10 +197,10 @@ describe('StepVantagensComponent', () => {
       compradas: [comprada(3, 'Ambidestria')],
     });
 
-    expect(t.texto()).toMatch(/Posso comprar ?1/);
+    expect(t.texto()).toMatch(/Disponíveis ?1/);
     expect(t.texto()).toMatch(/Ainda não ?1/);
     expect(t.texto()).toMatch(/Minhas ?1/);
-    expect(t.texto()).toContain('Restam 6 de 8 pontos');
+    expect(t.texto()).toContain('restam 6 de 8');
   });
 
   it('comprar pede confirmação com custo e saldo; recusar não chama a API', async () => {
@@ -234,7 +235,7 @@ describe('StepVantagensComponent', () => {
     await t.clicar('Comprar Combate Ofensivo');
     await t.aceitar();
 
-    expect(t.texto()).toContain('Restam 2 de');
+    expect(t.texto()).toContain('restam 2 de');
     expect(screen.getByRole('button', { name: 'Comprar Combate Ofensivo' })).toHaveProperty('disabled', true);
   });
 
@@ -248,7 +249,7 @@ describe('StepVantagensComponent', () => {
     // o único toast do erro é o do interceptor HTTP
     expect(t.toast.error).not.toHaveBeenCalled();
     expect(t.texto()).toContain('Combate Ofensivo');
-    expect(t.texto()).toContain('Restam 6 de 6 pontos');
+    expect(t.texto()).toContain('restam 6 de 6');
     expect(screen.getByRole('button', { name: 'Comprar Combate Ofensivo' })).toHaveProperty('disabled', false);
   });
 
@@ -330,6 +331,21 @@ describe('StepVantagensComponent', () => {
     expect(dialogo).toContain('Força 5');
     expect(dialogo).toContain('Fúria nível 2');
     expect(dialogo).toContain('Nível 3 do personagem');
+  });
+
+  it('aptidões desligadas: o pré-requisito delas não aparece', async () => {
+    const preRequisitos: VantagemPreRequisito[] = [
+      { id: 1, vantagemId: 1, tipo: 'APTIDAO', aptidaoNome: 'Atletismo', valorMinimo: 2 },
+      { id: 2, vantagemId: 1, tipo: 'ATRIBUTO', atributoNome: 'Força', valorMinimo: 5 },
+    ];
+    const t = await montar({ configs: [config(1, 'Combate Ofensivo', { preRequisitos })], disponiveis: [disponivel(1)] });
+    setInput(t.fixture.componentInstance, 'comAptidoes', false);
+
+    await t.clicar('Detalhes de Combate Ofensivo');
+
+    const dialogo = screen.getByRole('dialog').textContent ?? '';
+    expect(dialogo).toContain('Força 5');
+    expect(dialogo).not.toContain('Atletismo');
   });
 
   it('Insólitus não aparece em "Posso comprar"', async () => {
@@ -417,7 +433,7 @@ describe('StepVantagensComponent', () => {
     const t = await montar({ saldo: 0, saldoDoResumo: 6 });
 
     expect(t.texto()).not.toContain('NPC');
-    expect(t.texto()).toContain('Restam 6 de 6 pontos');
+    expect(t.texto()).toContain('restam 6 de 6');
   });
 
   it('o Insólitus dado pelo Mestre aparece em "Minhas", sem botão de subir', async () => {
@@ -427,7 +443,7 @@ describe('StepVantagensComponent', () => {
       disponiveis: [disponivel(1, { nivelAtual: 1 }), disponivel(2)],
     });
 
-    expect(t.texto()).toMatch(/Posso comprar ?1/);
+    expect(t.texto()).toMatch(/Disponíveis ?1/);
     expect(t.texto()).toMatch(/Ainda não ?0/);
     await t.clicar(/Minhas/);
 
@@ -456,7 +472,7 @@ describe('StepVantagensComponent', () => {
     await t.clicar('Comprar Combate Ofensivo');
     await t.aceitar();
 
-    expect(t.texto()).toContain('Resta 1 de');
+    expect(t.texto()).toContain('resta 1 de');
     expect(t.emitido).toHaveBeenCalledWith(1);
   });
 
@@ -540,11 +556,39 @@ describe('StepVantagensComponent', () => {
         config(1, 'Combate Ofensivo'),
         config(2, 'Passo Leve', { categoriaNome: 'Movimento' }),
         config(3, 'Ambidestria'),
+        config(4, 'Fala Mansa', { categoriaNome: 'Social' }),
       ],
-      disponiveis: [disponivel(1), disponivel(2), disponivel(3)],
+      disponiveis: [disponivel(1), disponivel(2), disponivel(3), disponivel(4)],
     });
     const cabecalho = (nome: RegExp) => screen.getByRole('button', { name: nome });
     const aberto = (nome: RegExp) => cabecalho(nome).getAttribute('aria-expanded') === 'true';
+
+    it('com uma ou duas categorias já vêm abertas, e fechar vale', async () => {
+      const t = await montar({
+        configs: [config(1, 'Golpe'), config(2, 'Passo', { categoriaNome: 'Movimento' })],
+        disponiveis: [disponivel(1), disponivel(2)],
+        fechado: true,
+      });
+      expect(aberto(/^Combate/)).toBe(true);
+      expect(aberto(/^Movimento/)).toBe(true);
+
+      await t.clicar(/^Combate/);
+
+      expect(aberto(/^Combate/)).toBe(false);
+      expect(aberto(/^Movimento/)).toBe(true);
+    });
+
+    it('no celular não há seletor de categoria; a busca continua', async () => {
+      await montar({ ...duas(), celular: true });
+      expect(screen.queryByRole('combobox', { name: 'Categoria' })).toBeNull();
+      expect(screen.getByRole('textbox', { name: 'Buscar vantagem' })).toBeTruthy();
+    });
+
+    it('título e saldo numa linha só', async () => {
+      await montar(duas());
+      const titulo = screen.getByRole('heading', { level: 3 });
+      expect(titulo.textContent?.replace(/\s+/g, ' ').trim()).toBe('Vantagens · restam 6 de 6');
+    });
 
     it('começa fechado e conta o número de linhas de cada categoria', async () => {
       const t = await montar({ ...duas(), fechado: true });

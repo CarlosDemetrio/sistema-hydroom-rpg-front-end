@@ -182,7 +182,7 @@ describe('aplicarDistribuicao', () => {
       regras,
     );
     // piso((10+7)/2)=8 para piso((10+8)/2)=9
-    expect(depois.essencia.total).toBe(11);
+    expect(depois.essencia!.total).toBe(11);
     expect(depois.vida.vidaTotal).toBe(100);
   });
 
@@ -205,7 +205,7 @@ describe('aplicarDistribuicao', () => {
       const s = snapshot();
       s.rascunho = rascunho;
       s.vida.vidaAtual = 70;
-      s.essencia.essenciaAtual = 6;
+      s.essencia!.essenciaAtual = 6;
       s.vida.membros[0].danoRecebido = 29;
       s.vida.membros[1].danoRecebido = 0;
       return s;
@@ -216,7 +216,7 @@ describe('aplicarDistribuicao', () => {
     it('em rascunho o atual acompanha o total, mantendo o que foi perdido', () => {
       const depois = aplicarDistribuicao(comAtuais(true), maisDois, regras);
       expect(depois.vida.vidaAtual).toBe(72);
-      expect(depois.essencia.essenciaAtual).toBe(7);
+      expect(depois.essencia!.essenciaAtual).toBe(7);
     });
 
     it('em rascunho o atual não fica negativo', () => {
@@ -240,8 +240,14 @@ describe('aplicarDistribuicao', () => {
     it('campo ausente fica ausente', () => {
       const depois = aplicarDistribuicao(snapshot(), maisDois, regras);
       expect('vidaAtual' in depois.vida).toBe(false);
-      expect('essenciaAtual' in depois.essencia).toBe(false);
+      expect('essenciaAtual' in depois.essencia!).toBe(false);
       expect('perdido' in depois.vida.membros[0]).toBe(false);
     });
+  });
+
+  it('essência e ameaça desligadas seguem nulas na prévia', () => {
+    const depois = aplicarDistribuicao({ ...snapshot(), essencia: null, ameaca: null }, nada, regras);
+    expect(depois.essencia).toBeNull();
+    expect(depois.ameaca).toBeNull();
   });
 });

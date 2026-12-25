@@ -30,6 +30,7 @@ import {
   AdicionarFichaItemCustomizadoRequest,
 } from '@core/models/ficha-item.model';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 
 /**
@@ -140,7 +141,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
             <span class="font-semibold text-xl">{{ item.nome }}</span>
             <span class="text-sm text-color-secondary">
               <span class="raridade" aria-hidden="true" [style.background-color]="item.raridadeCor"></span>
-              {{ item.raridadeNome }} · {{ item.peso | number: '1.0-2' }} kg
+              {{ item.raridadeNome }}@if (comPeso()) { · {{ item.peso | number: '1.0-2' }} kg }
             </span>
           </div>
           <div class="flex flex-column gap-2">
@@ -220,20 +221,22 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
                 (ngModelChange)="proprioRaridadeId.set($event)"
               />
             </div>
-            <div class="flex flex-column gap-2">
-              <label for="pesoProprio" class="font-semibold">Peso (kg)</label>
-              <p-inputnumber
-                inputId="pesoProprio"
-                [ngModel]="proprioPeso()"
-                (ngModelChange)="proprioPeso.set($event ?? 0)"
-                [min]="0"
-                [max]="999.99"
-                [maxFractionDigits]="2"
-                inputmode="decimal"
-                inputStyleClass="w-full"
-                styleClass="w-full"
-              />
-            </div>
+            @if (comPeso()) {
+              <div class="flex flex-column gap-2">
+                <label for="pesoProprio" class="font-semibold">Peso (kg)</label>
+                <p-inputnumber
+                  inputId="pesoProprio"
+                  [ngModel]="proprioPeso()"
+                  (ngModelChange)="proprioPeso.set($event ?? 0)"
+                  [min]="0"
+                  [max]="999.99"
+                  [maxFractionDigits]="2"
+                  inputmode="decimal"
+                  inputStyleClass="w-full"
+                  styleClass="w-full"
+                />
+              </div>
+            }
             <div class="flex flex-column gap-2">
               <label for="quantidadeProprio" class="font-semibold">Quantidade</label>
               <p-inputnumber
@@ -323,7 +326,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
                     <span class="text-xl font-semibold">{{ item.nome }}</span>
                     <span class="text-sm text-color-secondary">
                       <span class="raridade" aria-hidden="true" [style.background-color]="item.raridadeCor"></span>
-                      {{ item.raridadeNome }} · {{ item.peso | number: '1.0-2' }} kg
+                      {{ item.raridadeNome }}@if (comPeso()) { · {{ item.peso | number: '1.0-2' }} kg }
                     </span>
                   </span>
                   @if (podeAdicionarItem(item)) {
@@ -405,6 +408,10 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   protected proprioNome = signal('');
   protected proprioRaridadeId = signal<number | null>(null);
   protected proprioPeso = signal(0);
+
+  private readonly partes = inject(PartesJogoService);
+  /** O catálogo do jogo continua com peso: quem esconde é a tela */
+  protected comPeso = computed(() => this.partes.ligada('PESO_CARGA', this.jogoId()));
 
   protected tipos = computed(() =>
     [...new Set(this.todosItens().map((i) => i.tipoNome).filter(Boolean))].sort(),

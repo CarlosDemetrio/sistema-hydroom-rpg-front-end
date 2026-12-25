@@ -214,6 +214,8 @@ export class TempoRealService {
       error: (erro: HttpErrorResponse) => {
         if (erro.status !== 401) return;
         this.desligar();
+        // Bloqueado já está na entrada, com o aviso certo
+        if (this.auth.bloqueada?.()) return;
         this.auth.expirarSessao(this.router.url);
         this.router.navigate(['/login']);
       },

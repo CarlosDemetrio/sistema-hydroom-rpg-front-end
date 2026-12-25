@@ -35,16 +35,19 @@ import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { AvisoMudouForaComponent } from '@shared/components/aviso-mudou-fora/aviso-mudou-fora.component';
 import { aoMudarFora } from '@core/services/tempo-real/quando-livre';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { EMPTY, filter, merge, switchMap, map } from 'rxjs';
+import { EMPTY, filter, identity, merge, switchMap, map } from 'rxjs';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
 import { FichasStore } from '@core/stores/fichas.store';
+import { AcessoNegadoService } from '@core/services/acesso-negado.service';
+import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
+import { AparenciaResposta } from '@core/models/aparencia.model';
 import { DuplicarFichaDto } from '@models/dtos/ficha.dto';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
@@ -57,11 +60,13 @@ import { FichaEquipamentosTabComponent } from './components/ficha-equipamentos-t
 import { FichaGaleriaTabComponent } from './components/ficha-galeria-tab/ficha-galeria-tab.component';
 import { FichaHeaderComponent } from './components/ficha-header/ficha-header.component';
 import { FichaResumoTabComponent } from './components/ficha-resumo-tab/ficha-resumo-tab.component';
-import { FichaSessaoTabComponent } from './components/ficha-sessao-tab/ficha-sessao-tab.component';
+import { FichaSessaoTabComponent, descreverAcao } from './components/ficha-sessao-tab/ficha-sessao-tab.component';
+import { FilaFicha, FilaSessaoService } from './components/ficha-sessao-tab/fila-sessao.service';
 import { FichaVantagensTabComponent } from './components/ficha-vantagens-tab/ficha-vantagens-tab.component';
 import { NpcVisibilidadeComponent } from './components/npc-visibilidade/npc-visibilidade.component';
 import { ProspeccaoComponent } from './components/prospeccao/prospeccao.component';
 import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-dialog.component';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 type Aba = 'sessao' | 'ficha' | 'vantagens' | 'mochila' | 'diario';
 
@@ -125,7 +130,20 @@ const SECOES_DO_DIARIO = [
       </div>
     } @else if (erro(); as falha) {
       <div role="alert" class="p-3">
-        @if (falha === 'sem-acesso') {
+        @if (falha === 'saiu') {
+          <app-empty-state icon="pi pi-lock"
+            [message]="aguardandoMestre() ? 'Aguardando o Mestre' : 'Você não participa mais deste jogo'"
+            [description]="textoDeQuemSaiu()"
+            actionLabel="Meus jogos" (action)="irParaMeusJogos()" />
+          @if (textoPerdido(); as texto) {
+            <section class="flex flex-column gap-2 mx-auto" style="max-width: 38rem" aria-labelledby="texto-perdido">
+              <h2 id="texto-perdido" class="text-xl font-semibold m-0">Este texto não foi salvo</h2>
+              <p class="m-0" style="white-space: pre-wrap; overflow-wrap: anywhere">{{ texto }}</p>
+              <p-button label="Copiar" icon="pi pi-copy" severity="secondary" [outlined]="true"
+                [style]="{ minHeight: '44px' }" [fluid]="true" (onClick)="copiarTextoPerdido()" />
+            </section>
+          }
+        } @else if (falha === 'sem-acesso') {
           <app-empty-state icon="pi pi-lock" message="Ficha indisponível"
             description="Esta ficha não existe ou você não tem acesso."
             actionLabel="Voltar para as fichas" (action)="voltar()" />
@@ -207,11 +225,13 @@ const SECOES_DO_DIARIO = [
                           [ativa]="abaAtiva() === 'sessao'"
                           (estadoAlterado)="aoMudarEstado()"
                         />
-                        @defer (on immediate) {
-                          <app-prospeccao [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
-                            [isMestre]="isMestre()" [recarregar]="estadoMudou()" />
-                        } @placeholder {
-                          <p-skeleton height="4rem" />
+                        @if (comProspeccao()) {
+                          @defer (on immediate) {
+                            <app-prospeccao [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
+                              [isMestre]="isMestre()" [recarregar]="estadoMudou()" />
+                          } @placeholder {
+                            <p-skeleton height="4rem" />
+                          }
                         }
                       }
                     }
@@ -224,7 +244,7 @@ const SECOES_DO_DIARIO = [
                       @if (mostrarAvisoDePontos()) {
                         <div class="faixa-estado">
                           <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ textoDosPontos() }}</p-message>
-                          <app-ajuda chave="ficha.pontos" />
+                          <app-ajuda chave="ficha.pontos" [valores]="valoresPontos()" />
                           @if (!tela.celular()) {
                             <p-button [label]="rotuloDosPontos()" (onClick)="levelUpDialogVisivel.set(true)" />
                           }
@@ -235,6 +255,9 @@ const SECOES_DO_DIARIO = [
                         [ficha]="ficha()"
                         [isMestre]="isMestre()"
                         [avisarExcesso]="!mostrarAvisoDePontos()"
+                        [aparencia]="aparencia()"
+                        [podeEditar]="podeEditar()"
+                        (editarAparencia)="editarAparencia()"
                         (abrirDialogXp)="dialogXpVisivel.set(true)"
                       />
                       @if (loadingAtributos()) {
@@ -252,15 +275,17 @@ const SECOES_DO_DIARIO = [
                           [pontosAtributoUsados]="pontosAtributo().usados"
                         />
                       }
-                      @if (loadingAptidoes()) {
-                        <div class="p-3"><p-skeleton height="10rem" /></div>
-                      } @else if (erroAptidoes() && !aptidoes().length) {
-                        <div role="alert" class="p-3">
-                          <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar as aptidões"
-                            description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
-                        </div>
-                      } @else {
-                        <app-ficha-aptidoes-tab [aptidoes]="aptidoes()" />
+                      @if (comAptidoes()) {
+                        @if (loadingAptidoes()) {
+                          <div class="p-3"><p-skeleton height="10rem" /></div>
+                        } @else if (erroAptidoes() && !aptidoes().length) {
+                          <div role="alert" class="p-3">
+                            <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar as aptidões"
+                              description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
+                          </div>
+                        } @else {
+                          <app-ficha-aptidoes-tab [aptidoes]="aptidoes()" />
+                        }
                       }
                     }
                   </ng-template>
@@ -457,7 +482,7 @@ const SECOES_DO_DIARIO = [
     >
       <div class="flex flex-column gap-3">
         <p class="text-color-secondary m-0">
-          Cria uma cópia desta ficha com atributos, aptidões e vantagens. A cópia começa como rascunho.
+          Cria uma cópia desta ficha com atributos{{ comAptidoes() ? ', aptidões' : '' }} e vantagens. A cópia começa como rascunho.
         </p>
         <div class="flex flex-column gap-2">
           <label for="novoNomeDuplicar" class="font-semibold">Nome da nova ficha</label>
@@ -587,6 +612,12 @@ export class FichaDetailComponent implements OnInit {
   protected readonly painelDoDialogo = viewChild<NpcVisibilidadeComponent>('painelDoDialogo');
 
   protected readonly abas = ABAS;
+  private readonly partes = inject(PartesJogoService);
+  protected readonly comProspeccao = computed(() => this.partes.ligada('PROSPECCAO', this.ficha()?.jogoId));
+  protected readonly comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.ficha()?.jogoId));
+  protected readonly valoresPontos = computed(() => ({
+    pontos: this.comAptidoes() ? '3 de atributo, 3 de aptidão e 2 de vantagem' : '3 de atributo e 2 de vantagem',
+  }));
   protected readonly secoesDoDiario = SECOES_DO_DIARIO;
 
   protected fichaId = signal<number | null>(null);
@@ -601,7 +632,19 @@ export class FichaDetailComponent implements OnInit {
   protected loading = signal(true);
   protected loadingAtributos = signal(false);
   protected loadingAptidoes = signal(false);
-  protected erro = signal<'sem-acesso' | 'falha' | null>(null);
+  protected erro = signal<'sem-acesso' | 'falha' | 'saiu' | null>(null);
+  protected aguardandoMestre = signal(false);
+  /** O que estava no editor do Diário quando o acesso caiu */
+  protected textoPerdido = signal<string | null>(null);
+  /** A fila da ficha de quem saiu: o que ficou sem salvar não some junto com a tela */
+  private filaDeQuemSaiu = signal<FilaFicha | null>(null);
+  protected textoDeQuemSaiu = computed(() => {
+    const naoSalvas = this.filaDeQuemSaiu()?.naoSalvas() ?? [];
+    return [
+      this.aguardandoMestre() ? 'Quando o Mestre aprovar sua entrada, a ficha volta a abrir.' : '',
+      naoSalvas.length ? `Não foi salvo: ${naoSalvas.map(descreverAcao).join(', ')}.` : '',
+    ].filter(Boolean).join(' ');
+  });
   protected erroAtributos = signal(false);
   protected erroAptidoes = signal(false);
   protected abaAtiva = signal<Aba>('sessao');
@@ -711,6 +754,30 @@ export class FichaDetailComponent implements OnInit {
     return { id: 'distribuir', rotulo, icone: 'pi pi-arrow-circle-up', executar: () => this.levelUpDialogVisivel.set(true) };
   });
 
+  protected readonly aparencia = signal<AparenciaResposta | null>(null);
+
+  /** Sem resposta, o bloco não aparece: o resto da ficha não depende dele */
+  private carregarAparencia(id: number, calado = false): void {
+    this.fichasApiService.getAparencia(id).pipe(calado ? emSilencio() : identity).subscribe({
+      next: (aparencia) => {
+        if (id === this.fichaId()) this.aparencia.set(aparencia);
+      },
+      // o interceptor avisa
+      error: () => {},
+    });
+  }
+
+  protected editarAparencia(): void {
+    const id = this.fichaId();
+    if (id) this.router.navigate([this.area(), 'fichas', id, 'edit'], { queryParams: { passo: 1 } });
+  }
+
+  private readonly filas = inject(FilaSessaoService);
+  private readonly participantes = inject(ParticipanteBusinessService);
+  /** Avisos de 403 à espera de saber se a pessoa saiu do jogo */
+  private avisosSegurados: (() => void)[] = [];
+  private sondando = false;
+
   /** Muda só quando é outra ficha ou outro jogo */
   private noCanal = computed(() => {
     const f = this.ficha();
@@ -768,6 +835,7 @@ export class FichaDetailComponent implements OnInit {
       this.alturaDasAbas(fixa);
     });
     this.destroyRef.onDestroy(() => this.alturaDasAbas(false));
+    this.destroyRef.onDestroy(inject(AcessoNegadoService).ouvir((avisar) => this.conferirAcesso(avisar)));
   }
 
   ngOnInit(): void {
@@ -837,9 +905,70 @@ export class FichaDetailComponent implements OnInit {
     }
   }
 
+  /** Um 403 com a ficha aberta: pergunta ao servidor se ainda se participa do jogo dela */
+  private conferirAcesso(avisar: () => void): void {
+    const id = this.fichaId();
+    if (this.erro() === 'saiu') return;
+    if (!id) return avisar();
+    this.avisosSegurados.push(avisar);
+    if (this.sondando) return;
+    this.sondando = true;
+    const soltar = () => {
+      this.sondando = false;
+      this.avisosSegurados.splice(0).forEach((a) => a());
+    };
+    this.fichasApiService.sondarFicha(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: soltar,
+      error: (erro: { status?: number; error?: { message?: string } }) => {
+        if (id !== this.fichaId() || erro.status !== 403 || !erro.error?.message?.includes('não participa')) {
+          return soltar();
+        }
+        this.sondando = false;
+        this.avisosSegurados = [];
+        this.perderAcesso(id);
+      },
+    });
+  }
+
+  /** Tira da tela tudo o que era da ficha; sobra o que explica e a saída */
+  private perderAcesso(id: number): void {
+    const fila = this.filas.abrir(id);
+    const jogoId = this.ficha()?.jogoId ?? fila.ficha()?.jogoId;
+    this.filaDeQuemSaiu.set(fila);
+    // Antes de limpar: o editor vai junto com a tela
+    this.textoPerdido.set(this.diario()?.textoNaoSalvo() ?? null);
+    this.limpar();
+    this.loading.set(false);
+    this.erro.set('saiu');
+    // O jogo do topo também deixa de valer
+    this.authService.getUserInfo().subscribe({ error: () => {} });
+    if (!jogoId) return;
+    this.participantes.meuStatus(jogoId).subscribe({
+      next: (p) => {
+        if (id === this.fichaId()) this.aguardandoMestre.set(p?.status === 'PENDENTE');
+      },
+      error: () => {},
+    });
+  }
+
+  protected copiarTextoPerdido(): void {
+    const falhou = () => this.toastService.error('Não foi possível copiar. Selecione o texto e copie.');
+    // Sem HTTPS o navegador não oferece a área de transferência
+    if (!navigator.clipboard) return falhou();
+    navigator.clipboard.writeText(this.textoPerdido() ?? '')
+      .then(() => this.toastService.success('Texto copiado.'), falhou);
+  }
+
+  protected irParaMeusJogos(): void {
+    this.router.navigate(['/jogador/jogos']);
+  }
+
   private carregarFicha(id: number, abaPedida: string | null): void {
     this.loading.set(true);
     this.erro.set(null);
+    this.aparencia.set(null);
+    this.aguardandoMestre.set(false);
+    this.textoPerdido.set(null);
     const esperado = this.jogoEsperado(id);
     if (esperado) this.configLoader.adiantar(esperado);
     this.fichaBusinessService.loadFichaCompleta(id).subscribe({
@@ -854,14 +983,18 @@ export class FichaDetailComponent implements OnInit {
           return;
         }
         this.anotarFichaCompleta(id, ficha.jogoId);
+        this.carregarAparencia(id);
         this.configLoader.carregar(ficha.jogoId).subscribe();
         this.configLoader.descartarAdiantado();
+        // As regras são as do jogo da ficha, não as do jogo do topo
+        this.partes.reler(ficha.jogoId);
         const fora = ficha.status === 'RASCUNHO' || ficha.status === 'MORTA' || ficha.status === 'ABANDONADA';
         this.abrirAba(ABAS.find((a) => a.id === abaPedida)?.id ?? (fora ? 'ficha' : 'sessao'));
       },
       error: (err: { status?: number }) => {
         if (id !== this.fichaId()) return;
         this.configLoader.descartarAdiantado();
+        if (this.erro() === 'saiu') return;
         this.erro.set(err.status === 404 || err.status === 403 ? 'sem-acesso' : 'falha');
         this.loading.set(false);
       },
@@ -885,6 +1018,7 @@ export class FichaDetailComponent implements OnInit {
         this.resumo.set(resumo);
         this.visitadas.set(new Set([this.abaAtiva()]));
         this.geracao.update((g) => g + 1);
+        this.carregarAparencia(id);
         if (this.abaAtiva() === 'ficha') this.carregarListas(id);
       },
       // o interceptor avisa
@@ -909,6 +1043,7 @@ export class FichaDetailComponent implements OnInit {
         this.resumo.set(resumo);
         this.estadoMudou.update((n) => n + 1);
         if (this.somenteResumo()) return;
+        this.carregarAparencia(id, true);
         if (this.visitadas().has('ficha')) this.carregarListas(id, true);
         this.abaSessao()?.atualizarFicha(ficha);
         this.abaVantagens()?.relerDeFora(ficha, resumo);
@@ -916,8 +1051,10 @@ export class FichaDetailComponent implements OnInit {
         this.abaGaleria()?.reler();
         this.diario()?.reler();
       },
-      error: (erro: { status?: number }) => {
+      error: (erro: { status?: number; error?: { message?: string } }) => {
         if (id !== this.fichaId() || (erro.status !== 403 && erro.status !== 404)) return;
+        // Quem saiu do jogo (ou voltou a pendente) é com a sonda, que precisa da ficha em tela
+        if (erro.status === 403 && erro.error?.message?.includes('não participa')) return;
         this.ficha.set(null);
         this.erro.set('sem-acesso');
       },
@@ -1070,10 +1207,20 @@ export class FichaDetailComponent implements OnInit {
     });
   }
 
+  private textoDoReset(): { header: string; message: string } {
+    const essencia = this.resumo()?.essenciaTotal !== null;
+    const membros = this.partes.ligada('DANO_MEMBRO', this.ficha()?.jogoId);
+    const partes = ['Vida', ...(essencia ? ['essência'] : []), ...(membros ? ['dano dos membros'] : [])];
+    const lista = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} e ${partes.at(-1)}` : partes[0];
+    return {
+      header: essencia ? 'Restaurar vida e essência' : 'Restaurar vida',
+      message: `${lista} ${partes.length > 1 ? 'voltam' : 'volta'} ao total. Não dá para desfazer.`,
+    };
+  }
+
   protected abrirConfirmacaoReset(): void {
     this.confirmationService.confirm({
-      header: 'Restaurar vida e essência',
-      message: 'Vida, essência e dano dos membros voltam ao total. Não dá para desfazer.',
+      ...this.textoDoReset(),
       icon: 'pi pi-refresh',
       acceptButtonProps: { label: 'Restaurar' },
       rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },

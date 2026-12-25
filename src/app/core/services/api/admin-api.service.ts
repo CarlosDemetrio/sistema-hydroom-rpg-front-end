@@ -30,6 +30,7 @@ export interface AlterarTipoUsuarioRequest {
 
 export interface AlterarStatusRequest {
   status: 'ATIVO' | 'BANIDO';
+  novaRole?: 'MESTRE' | 'JOGADOR';
 }
 
 /**
@@ -113,8 +114,9 @@ export class AdminApiService {
    * PUT /api/v1/admin/usuarios/{id}/status
    * Bane ou desbane um usuário.
    */
-  alterarStatus(id: number, status: 'ATIVO' | 'BANIDO'): Observable<UsuarioAdmin> {
-    const body: AlterarStatusRequest = { status };
+  alterarStatus(id: number, status: 'ATIVO' | 'BANIDO', novaRole?: 'MESTRE' | 'JOGADOR'): Observable<UsuarioAdmin> {
+    // O papel só vai na aprovação: fora dela o servidor recusa o campo
+    const body: AlterarStatusRequest = { status, ...(novaRole && { novaRole }) };
     return this.http.put<UsuarioAdmin>(`${this.baseUrl}/${id}/status`, body);
   }
 }

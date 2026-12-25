@@ -10,10 +10,19 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { AuthService } from '@services/auth.service';
+import {
+  apagarRascunho,
+  apagarRascunhos,
+  gravarRascunho,
+  lerRascunho,
+  RascunhoCriacao,
+  reporMudancas,
+} from '@core/services/rascunho-criacao';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { forkJoin, Observable, of, Subject } from 'rxjs';
+import { forkJoin, Observable, of, Subject, throwError } from 'rxjs';
 import { catchError, debounceTime, map, switchMap } from 'rxjs/operators';
 import { ButtonDirective, ButtonIcon, ButtonLabel, ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
@@ -31,9 +40,15 @@ import {
   RegrasCalculo,
   SnapshotFicha,
 } from '@core/calculo/calculo-ficha';
+import {
+  APARENCIA_VAZIA,
+  normalizarAparencia,
+  pendenciasDaAparencia,
+  ROTULOS_APARENCIA,
+} from '@core/calculo/aparencia';
+import { Aparencia, CampoAparencia } from '@core/models/aparencia.model';
 import { CreateFichaDto, UpdateFichaDto } from '@core/models/dtos/ficha.dto';
 import {
-  Ficha,
   FichaAptidaoResponse,
   FichaAtributoResponse,
   FichaPreview,
@@ -42,6 +57,8 @@ import {
 } from '@core/models/ficha.model';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { PARTES } from '@core/services/regras/partes.catalogo';
 import { ContextService } from '@core/services/context.service';
 import { VersaoNovaService } from '@core/services/versao-nova.service';
 import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
@@ -73,7 +90,9 @@ import {
 import { StepVantagensComponent } from './steps/step-vantagens/step-vantagens.component';
 
 const NOMES = ['Quem é', 'Atributos', 'Aptidões', 'Vantagens', 'Revisão'];
+/** O número de cada passo é fixo (endereço e rascunho); a posição na tela muda se um some */
 const NUMERACAO: NumeracaoPassos = { identificacao: 1, atributos: 2, aptidoes: 3, vantagens: 4 };
+const SEM_APTIDOES = PARTES.find((p) => p.chave === 'APTIDOES')!.recusa;
 
 interface Falha {
   /** Raça ou classe recusada: oferece desfazer em vez de repetir */
@@ -111,6 +130,23 @@ function escolhasDoPasso1(f: FormPasso1) {
     descricao: f.descricao ?? '',
   };
 }
+
+const marcaDaAparencia = (a: Aparencia | undefined) => JSON.stringify(normalizarAparencia(a));
+const SEM_APARENCIA = marcaDaAparencia(APARENCIA_VAZIA);
+function porChave<T extends { base: number }>(
+  itens: T[],
+  chave: (item: T) => number,
+): Record<number, number> {
+  return Object.fromEntries(itens.map((i) => [chave(i), i.base]));
+}
+
+const ESCOLHAS_DO_CATALOGO: (keyof FormPasso1)[] = [
+  'generoId',
+  'racaId',
+  'classeId',
+  'indoleId',
+  'presencaId',
+];
 
 const SEM_NOME = 'Sem um nome, este personagem não é guardado.';
 const NAO_CRIADO = 'Este personagem ainda não foi guardado.';
@@ -296,12 +332,12 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
               style="min-height: 44px"
               (click)="menu.toggle($event)"
             >
-              <span pButtonLabel>Passo {{ passo() }} de 5: {{ nomeDoPasso() }}</span>
+              <span pButtonLabel>Passo {{ posicao() }} de {{ passos().length }}: {{ nomeDoPasso() }}</span>
               <i pButtonIcon class="pi pi-chevron-down" aria-hidden="true"></i>
             </button>
             <p-progressbar
               class="flex-1"
-              [value]="passo() * 20"
+              [value]="(posicao() * 100) / passos().length"
               [showValue]="false"
               [style]="{ height: '6px' }"
               aria-hidden="true"
@@ -311,20 +347,20 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
         } @else {
           <p-stepper #stepper [value]="passo()" [linear]="false" (valueChange)="tocarNoPasso($event, stepper)">
             <p-step-list>
-              @for (p of passos(); track p.numero) {
-                <p-step [value]="p.numero" [disabled]="!p.liberado">
+              @for (p of passos(); track p.id) {
+                <p-step [value]="p.id" [disabled]="!p.liberado">
                   <ng-template #content let-activateCallback="activateCallback">
                     <button
                       type="button"
                       class="passo"
-                      [class.ativo]="p.numero === passo()"
+                      [class.ativo]="p.id === passo()"
                       [disabled]="!p.liberado || ocupado() || comprando()"
-                      [attr.aria-current]="p.numero === passo() ? 'step' : null"
+                      [attr.aria-current]="p.id === passo() ? 'step' : null"
                       [attr.aria-label]="p.numero + '. ' + p.nome + (p.feito ? ' (feito)' : '')"
                       (click)="activateCallback()"
                     >
                       <span class="bola" aria-hidden="true">
-                        @if (p.feito && p.numero !== passo()) {
+                        @if (p.feito && p.id !== passo()) {
                           <i class="pi pi-check"></i>
                         } @else {
                           {{ p.numero }}
@@ -358,6 +394,8 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                 [npcTravado]="fichaId() !== null"
                 [nivelFicha]="nivelFicha()"
                 [mostrarErros]="mostrarErros()"
+                [mostrarErrosAparencia]="mostrarErrosAparencia()"
+                [errosAparencia]="errosAparencia()"
                 (formChanged)="formPasso1.set($event)"
                 (recarregar)="recarregarRegras()"
               />
@@ -433,6 +471,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                   [fichaId]="fichaId()!"
                   [jogoId]="jogoId()"
                   [pontosDisponiveis]="pontosVantagem()"
+                  [comAptidoes]="comAptidoes()"
                   (pontosAtualizados)="aoComprar($event)"
                   (comprando)="comprando.set($event)"
                 />
@@ -461,14 +500,18 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                   [vantagensCompradas]="vantagensCompradas()"
                   [pontosAtributoNaoUsados]="semLimite() ? 0 : atributos.restantes()"
                   [pontosAptidaoNaoUsados]="semLimite() ? 0 : aptidoes.restantes()"
+                  [comAptidoes]="comAptidoes()"
                   [pontosVantagemNaoUsados]="semLimite() ? 0 : pontosVantagem()"
                   [criando]="criando()"
                   [vitais]="vitais()"
                   [numeracao]="numeracao"
+                  [aparencia]="formPasso1().aparencia ?? null"
+                  [pendencias]="textoPendencias()"
+                  (preencher)="irParaAparencia()"
                   (editarPasso)="irPara($event)"
                   (confirmar)="concluir()"
                 />
-              } @else if (atributos.estado() === 'erro' || aptidoes.estado() === 'erro') {
+              } @else if (atributos.estado() === 'erro' || (comAptidoes() && aptidoes.estado() === 'erro')) {
                 <div role="alert">
                   <app-empty-state
                     icon="pi pi-exclamation-circle"
@@ -632,12 +675,18 @@ export class FichaWizardComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   protected readonly tela = inject(TelaCelular);
+  private readonly auth = inject(AuthService);
+  private readonly partes = inject(PartesJogoService);
 
   protected readonly numeracao = NUMERACAO;
 
   readonly currentGame = this.currentGameService.currentGame;
   readonly jogoId = computed(() => this.currentGameService.currentGameId() ?? 0);
   readonly ehMestre = computed(() => this.contexto.ehMestreAtivo());
+
+  private readonly comEssencia = computed(() => this.partes.ligada('ESSENCIA', this.jogoId()));
+  private readonly comAmeaca = computed(() => this.partes.ligada('AMEACA', this.jogoId()));
+  readonly comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.jogoId()));
 
   readonly passo = signal(1);
   readonly fichaId = signal<number | null>(null);
@@ -648,6 +697,19 @@ export class FichaWizardComponent implements OnInit {
   readonly estadoSalvamento = signal<EstadoSalvamento>('idle');
   readonly falha = signal<Falha | null>(null);
   readonly mostrarErros = signal(false);
+  readonly mostrarErrosAparencia = signal(false);
+  /** O que o servidor recusou, com o valor enviado: some quando a pessoa muda o campo */
+  private readonly recusados = signal<
+    { campo: CampoAparencia; valor: unknown; mensagem: string }[]
+  >([]);
+  readonly errosAparencia = computed<Partial<Record<CampoAparencia, string>>>(() => {
+    const atual = this.formPasso1().aparencia;
+    return Object.fromEntries(
+      this.recusados()
+        .filter((r) => atual?.[r.campo] === r.valor)
+        .map((r) => [r.campo, r.mensagem]),
+    );
+  });
   readonly criando = signal(false);
   readonly resumoAberto = signal(false);
   private readonly npcRota = signal(false);
@@ -660,6 +722,14 @@ export class FichaWizardComponent implements OnInit {
   private respostaDaSaida: ((sair: boolean) => void) | null = null;
   /** Pergunta antes de perder o que não está gravado */
   readonly confirmacao = signal<string | null>(null);
+
+  /** Quem abriu a tela: se a sessão cair, o guardado continua sendo dessa pessoa */
+  private dono: number | null = null;
+  /** O que veio do rascunho e ainda não chegou à tela (os pontos só com o passo carregado) */
+  private aRecuperar: RascunhoCriacao<FormPasso1> | null = null;
+  private readonly guardando = signal(false);
+  /** Escolhas vindas do guardado, a conferir quando as regras chegarem */
+  private readonly aConferir = signal<(keyof FormPasso1)[]>([]);
 
   readonly formPasso1 = signal<FormPasso1>({
     nome: '',
@@ -694,6 +764,7 @@ export class FichaWizardComponent implements OnInit {
   readonly semCalculo = signal(false);
   /** O passo 1 como está no servidor: sem mudança, não há o que mandar */
   private passo1Salvo = '';
+  private aparenciaSalva = SEM_APARENCIA;
   private readonly pedirRetrato$ = new Subject<number>();
   private readonly conferido = signal<{ chave: string; ficha: FichaPreview | null } | null>(null);
   private readonly pedirConferencia$ = new Subject<Record<number, number>>();
@@ -783,17 +854,45 @@ export class FichaWizardComponent implements OnInit {
     );
   });
 
+  /** O que impede concluir; os outros passos não dependem disto */
+  readonly pendenciasAparencia = computed<CampoAparencia[]>(() => {
+    // Ficha que já não é rascunho não é travada por isto, como no servidor
+    if (this.ehNpc() || this.status() !== 'RASCUNHO') return [];
+    const f = this.formPasso1();
+    const raca = this.racas().find((r) => r.id === f.racaId) ?? null;
+    return pendenciasDaAparencia(raca, f.aparencia ?? APARENCIA_VAZIA);
+  });
+
+  protected readonly textoPendencias = computed(() => {
+    const campos = this.pendenciasAparencia().map((c) => ROTULOS_APARENCIA[c]);
+    return campos.length ? `Falta em Quem é: ${campos.join(', ')}.` : '';
+  });
+
   private readonly maiorVisto = signal(1);
 
   /** Vale para o menu do celular e para o computador: tudo até o passo mais alto alcançado */
   readonly passos = computed(() => {
     const ficha =
       this.fichaId() !== null && (this.passo1Completo() || this.status() !== 'RASCUNHO');
-    return NOMES.map((nome, i) => {
-      const liberado = i === 0 || (ficha && i < this.maiorVisto());
-      return { numero: i + 1, nome, liberado, feito: liberado && i + 1 < this.maiorVisto() };
-    });
+    return NOMES.map((nome, i) => ({ id: i + 1, nome }))
+      .filter((p) => this.existe(p.id))
+      .map((p, i) => {
+        const liberado = p.id === 1 || (ficha && p.id <= this.maiorVisto());
+        return { ...p, numero: i + 1, liberado, feito: liberado && p.id < this.maiorVisto() };
+      });
   });
+
+  private existe(passo: number): boolean {
+    return passo !== NUMERACAO.aptidoes || this.comAptidoes();
+  }
+
+  /** O passo ao lado, saltando o que a parte desligada tirou */
+  private vizinho(sentido: 1 | -1): number {
+    const passo = this.passo() + sentido;
+    return this.existe(passo) ? passo : passo + sentido;
+  }
+
+  readonly posicao = computed(() => this.passos().findIndex((p) => p.id === this.passo()) + 1);
 
   protected readonly nomeDoPasso = computed(() => NOMES[this.passo() - 1]);
 
@@ -802,9 +901,9 @@ export class FichaWizardComponent implements OnInit {
     const travado = this.ocupado() || this.comprando();
     return this.passos().map((p) => ({
       label: `${p.numero}. ${p.nome}`,
-      icon: p.numero === this.passo() ? 'pi pi-map-marker' : p.feito ? 'pi pi-check' : 'pi pi-circle',
-      disabled: travado || p.numero === this.passo() || !p.liberado,
-      command: () => this.irPara(p.numero),
+      icon: p.id === this.passo() ? 'pi pi-map-marker' : p.feito ? 'pi pi-check' : 'pi pi-circle',
+      disabled: travado || p.id === this.passo() || !p.liberado,
+      command: () => this.irPara(p.id),
     }));
   });
 
@@ -843,7 +942,7 @@ export class FichaWizardComponent implements OnInit {
   readonly revisaoPronta = computed(
     () =>
       this.atributos.estado() === 'ok' &&
-      this.aptidoes.estado() === 'ok' &&
+      (!this.comAptidoes() || this.aptidoes.estado() === 'ok') &&
       this.vantagensProntas(),
   );
 
@@ -890,8 +989,13 @@ export class FichaWizardComponent implements OnInit {
     if (!retrato || !agora) return [];
     return [
       { nome: 'Vida', antes: retrato.vida.vidaTotal, depois: agora.vida.vidaTotal },
-      { nome: 'Essência', antes: retrato.essencia.total, depois: agora.essencia.total },
-      { nome: 'Ameaça', antes: retrato.ameaca.total, depois: agora.ameaca.total },
+      // parte desligada no jogo vem nula e não ganha linha
+      ...(this.comEssencia() && retrato.essencia && agora.essencia
+        ? [{ nome: 'Essência', antes: retrato.essencia.total, depois: agora.essencia.total }]
+        : []),
+      ...(this.comAmeaca() && retrato.ameaca && agora.ameaca
+        ? [{ nome: 'Ameaça', antes: retrato.ameaca.total, depois: agora.ameaca.total }]
+        : []),
     ];
   });
 
@@ -931,24 +1035,24 @@ export class FichaWizardComponent implements OnInit {
       restantes < 0 ? `${nome}: ${-restantes} pontos a mais. Retire ${-restantes}.` : undefined;
     return (
       falta('Atributos', this.atributos.restantes()) ??
-      falta('Aptidões', this.aptidoes.restantes())
+      (this.comAptidoes() ? falta('Aptidões', this.aptidoes.restantes()) : undefined)
     );
   }
 
   readonly principal = computed<AcaoBarra>(() => {
     const passo = this.passo();
     const ultimo = passo === 5;
-    const concluir =
-      this.status() !== 'RASCUNHO'
-        ? 'Salvar alterações'
-        : `Concluir ${this.ehNpc() ? 'NPC' : 'personagem'}`;
-    const proximo = `Próximo: ${NOMES[passo]}`;
-    // No celular o nome do passo já está no menu do topo e o texto longo quebrava a barra
-    const curto = !ultimo && this.tela.celular();
+    const rascunho = this.status() === 'RASCUNHO';
+    const concluir = rascunho ? `Concluir ${this.ehNpc() ? 'NPC' : 'personagem'}` : 'Salvar alterações';
+    const proximo = `Próximo: ${NOMES[this.vizinho(1) - 1]}`;
+    // No celular o texto longo quebrava a barra: fica só o verbo, e o nome inteiro para o leitor de tela
+    const curto = this.tela.celular();
+    const completo = ultimo ? concluir : proximo;
+    const verbo = !ultimo ? 'Próximo' : rascunho ? 'Concluir' : 'Salvar';
     return {
       id: 'principal',
-      rotulo: ultimo ? concluir : curto ? 'Próximo' : proximo,
-      descricao: curto ? proximo : undefined,
+      rotulo: curto ? verbo : completo,
+      descricao: curto ? completo : undefined,
       icone: ultimo ? 'pi pi-check' : 'pi pi-arrow-right',
       executar: () => this.avancar(),
       desabilitada: this.espera(),
@@ -1007,6 +1111,8 @@ export class FichaWizardComponent implements OnInit {
   });
 
   constructor() {
+    effect(() => this.guardarNaAba());
+    effect(() => this.esvaziarOQueNaoExiste());
     // Recarga por versão nova: antes, grava o que está na tela
     this.destroyRef.onDestroy(inject(VersaoNovaService).antesDeSair(() => this.gravarAntesDaRecarga()));
 
@@ -1054,12 +1160,31 @@ export class FichaWizardComponent implements OnInit {
       });
     });
 
+    // Mestre desligou com o passo aberto: segue para o seguinte, sem apagar o que foi marcado
+    effect(() => {
+      if (this.existe(this.passo()) || this.ocupado()) return;
+      untracked(() => this.mostrar(this.passo()));
+    });
+
+    // Religada: o que veio vazio enquanto estava desligada é pedido de novo
+    effect(() => {
+      if (!this.comAptidoes()) return;
+      untracked(() => {
+        if (this.aptidoes.estado() === 'ok' && !this.aptidoes.itens().length) this.aptidoes.esquecer();
+        const id = this.fichaId();
+        if (id !== null && this.passo() === 5) this.carregarAptidoes(id);
+      });
+    });
+
     // Regra mudada pelo Mestre no meio da criação: o cálculo do servidor é outro
     effect(() => {
       this.regras.atributos();
       this.regras.bonus();
       this.regras.membrosCorpo();
       this.regras.niveis();
+      this.comEssencia();
+      this.comAmeaca();
+      this.comAptidoes();
       untracked(() => {
         if (this.passo() > 1) this.atualizarRetrato();
       });
@@ -1078,6 +1203,8 @@ export class FichaWizardComponent implements OnInit {
       return;
     }
 
+    // Sem esperar: até a resposta vale o que o aparelho já sabe
+    this.partes.reler(this.jogoId());
     this.caminho = this.location.path().split('?')[0];
     this.passoPedido = Number(this.route.snapshot.queryParamMap.get('passo')) || null;
     const historico = this.location.subscribe((e) => this.aoNavegarNoHistorico(e.url ?? ''));
@@ -1087,13 +1214,138 @@ export class FichaWizardComponent implements OnInit {
     const id =
       this.route.snapshot.paramMap.get('id') ?? this.route.snapshot.queryParamMap.get('fichaId');
     if (id) this.fichaId.set(+id);
+    this.procurarRascunho();
 
     this.configLoader
       .carregar(this.jogoId())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe();
     if (id) this.abrirFicha();
-    else this.registrarPasso(1);
+    else {
+      const guardado = this.aRecuperar?.passo1;
+      if (guardado) {
+        this.formPasso1.set({ ...guardado, isNpc: guardado.isNpc || this.npcRota() });
+        this.aConferir.set(ESCOLHAS_DO_CATALOGO);
+        this.avisarRecuperacao();
+      }
+      this.aRecuperar = null;
+      this.registrarPasso(1);
+    }
+    this.guardando.set(true);
+  }
+
+  private procurarRascunho(): void {
+    this.dono = this.auth.currentUser()?.id ?? null;
+    apagarRascunhos(this.dono);
+    this.aRecuperar = lerRascunho<FormPasso1>(this.estaTela());
+  }
+
+  private estaTela() {
+    return { jogo: this.jogoId(), npc: this.npcRota(), fichaId: this.fichaId() };
+  }
+
+  /** Raça, classe e afins que saíram do jogo voltam vazios, para o campo ser cobrado */
+  private esvaziarOQueNaoExiste(): void {
+    const campos = this.aConferir();
+    if (!campos.length || !this.regrasProntas()) return;
+    const listas = {
+      generoId: this.generos(),
+      racaId: this.racas(),
+      classeId: this.classes(),
+      indoleId: this.indoles(),
+      presencaId: this.presencas(),
+    };
+    untracked(() => {
+      this.aConferir.set([]);
+      this.formPasso1.update((f) => {
+        const novo = { ...f };
+        for (const campo of campos as (keyof typeof listas)[]) {
+          if (!listas[campo].some((i) => i.id === novo[campo])) novo[campo] = null;
+        }
+        return novo;
+      });
+    });
+  }
+
+  private avisarRecuperacao(mudouNoServidor = false): void {
+    this.toastService.info(
+      mudouNoServidor
+        ? 'Recuperamos o que você tinha preenchido, mas algo mudou no servidor: nisso vale o gravado.'
+        : 'Recuperamos o que você tinha preenchido',
+    );
+  }
+
+  /** Só o que ainda não está no servidor; sem nada pendente, apaga */
+  private guardarNaAba(): void {
+    if (!this.guardando() || this.liberado || this.carregandoFicha() || this.erroFicha()) return;
+    this.estadoSalvamento();
+    const id = this.fichaId();
+    const f = this.formPasso1();
+    const mudouPasso1 =
+      id === null
+        ? this.temAlgoEscrito() || !!(f.generoId || f.indoleId || f.presencaId)
+        : JSON.stringify(escolhasDoPasso1(f)) !== this.passo1Salvo || this.mudouAparencia();
+    const pontos = <T extends { base: number; nivel?: number }>(
+      lista: ReturnType<typeof criarDistribuicao<T>>,
+      chave: (item: T) => number,
+    ) =>
+      lista.estado() === 'ok' && lista.mudou() ? porChave(lista.itens(), chave) : undefined;
+    const passo1 = mudouPasso1 ? f : undefined;
+    const passo1Partida =
+      passo1 && id !== null
+        ? {
+            ...(JSON.parse(this.passo1Salvo) as Partial<FormPasso1>),
+            aparencia: JSON.parse(this.aparenciaSalva) as Aparencia,
+          }
+        : undefined;
+    const meusAtributos = pontos(this.atributos, (a) => a.atributoConfigId);
+    const minhasAptidoes = pontos(this.aptidoes, (a) => a.aptidaoConfigId);
+    // O que ainda não chegou à tela segue com a partida de quando foi guardado
+    const atributos = meusAtributos ?? this.aRecuperar?.atributos;
+    const atributosPartida = meusAtributos
+      ? porChave(this.atributos.salvos(), (a) => a.atributoConfigId)
+      : this.aRecuperar?.atributosPartida;
+    const aptidoes = minhasAptidoes ?? this.aRecuperar?.aptidoes;
+    const aptidoesPartida = minhasAptidoes
+      ? porChave(this.aptidoes.salvos(), (a) => a.aptidaoConfigId)
+      : this.aRecuperar?.aptidoesPartida;
+    const passo = this.passo();
+
+    if (!passo1 && !atributos && !aptidoes) {
+      apagarRascunho(this.estaTela());
+      return;
+    }
+    gravarRascunho({
+      usuario: this.dono,
+      jogo: this.jogoId(),
+      npc: this.npcRota(),
+      fichaId: id,
+      passo,
+      passo1,
+      passo1Partida,
+      atributos,
+      atributosPartida,
+      aptidoes,
+      aptidoesPartida,
+    });
+  }
+
+  private recuperarPontos<T extends { base: number; nivel?: number }>(
+    campo: 'atributos' | 'aptidoes',
+    lista: ReturnType<typeof criarDistribuicao<T>>,
+    chave: (item: T) => number,
+  ): void {
+    const bases = this.aRecuperar?.[campo];
+    // Lista vazia é parte desligada no servidor: o guardado espera ela voltar
+    if (!bases || !lista.itens().length) return;
+    const { valor, conflito } = reporMudancas(
+      porChave(lista.itens(), chave),
+      bases,
+      this.aRecuperar?.[`${campo}Partida`],
+    );
+    lista.itens.update((itens) => itens.map((i) => ({ ...i, base: valor[chave(i)] })));
+    if (conflito) this.avisarRecuperacao(true);
+    this.aRecuperar = { ...this.aRecuperar!, [campo]: undefined };
   }
 
   recarregarRegras(): void {
@@ -1106,11 +1358,15 @@ export class FichaWizardComponent implements OnInit {
   abrirFicha(): void {
     this.carregandoFicha.set(true);
     this.erroFicha.set(false);
-    this.fichasApi
-      .getFicha(this.fichaId()!)
+    forkJoin({
+      ficha: this.fichasApi.getFicha(this.fichaId()!),
+      aparencia: this.fichasApi.getAparencia(this.fichaId()!),
+    })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (ficha) => {
+        next: ({ ficha, aparencia }) => {
+          const gravada = normalizarAparencia(aparencia);
+          this.aparenciaSalva = JSON.stringify(gravada);
           this.formPasso1.set({
             nome: ficha.nome,
             generoId: ficha.generoId,
@@ -1120,15 +1376,38 @@ export class FichaWizardComponent implements OnInit {
             presencaId: ficha.presencaId,
             isNpc: ficha.isNpc,
             descricao: ficha.descricao ?? null,
+            aparencia: gravada,
           });
           this.status.set(ficha.status);
           this.nivelFicha.set(ficha.nivel ?? 1);
           this.perfilSalvo = `${ficha.racaId}/${ficha.classeId}`;
           this.passo1Salvo = JSON.stringify(escolhasDoPasso1(this.formPasso1()));
+          const guardado = this.aRecuperar;
+          let conflito = false;
+          if (guardado?.passo1) {
+            const juntos = reporMudancas(
+              escolhasDoPasso1(this.formPasso1()),
+              escolhasDoPasso1(guardado.passo1),
+              guardado.passo1Partida as Partial<ReturnType<typeof escolhasDoPasso1>>,
+            );
+            // Aparência campo a campo, como o resto
+            const minha = guardado.passo1.aparencia;
+            const aparencia = minha
+              ? reporMudancas(gravada, normalizarAparencia(minha), guardado.passo1Partida?.aparencia)
+              : null;
+            this.formPasso1.update((f) => ({
+              ...f,
+              ...juntos.valor,
+              aparencia: aparencia?.valor ?? gravada,
+            }));
+            this.aConferir.set(ESCOLHAS_DO_CATALOGO.filter((c) => juntos.repostos.some((r) => r === c)));
+            conflito = juntos.conflito || !!aparencia?.conflito;
+          }
+          if (guardado) this.avisarRecuperacao(conflito);
           this.carregandoFicha.set(false);
           // Retomada: só o "Quem é" tem campo obrigatório, então o gravado já libera o resto
           if (ficha.status !== 'RASCUNHO' || this.passo1Completo()) this.maiorVisto.set(NOMES.length);
-          const pedido = Math.min(5, Math.max(1, this.passoPedido ?? 2));
+          const pedido = Math.min(5, Math.max(1, this.passoPedido ?? guardado?.passo ?? 2));
           if (this.passo1Completo() && pedido > 1) this.mostrar(pedido);
           else this.registrarPasso(1);
         },
@@ -1160,11 +1439,11 @@ export class FichaWizardComponent implements OnInit {
       this.concluir();
       return;
     }
-    this.irPara(this.passo() + 1);
+    this.irPara(this.vizinho(1));
   }
 
   voltar(): void {
-    const destino = this.passo() - 1;
+    const destino = this.vizinho(-1);
     if (destino < 1 || this.ocupado() || this.comprando()) return;
     // Sem rede também volta: o que não gravou continua na tela
     this.salvarEntao(
@@ -1234,7 +1513,10 @@ export class FichaWizardComponent implements OnInit {
     this.confirmacao.set(null);
     const resposta = this.respostaDaSaida;
     this.respostaDaSaida = null;
-    if (sair) this.liberado = true;
+    if (sair) {
+      this.liberado = true;
+      apagarRascunho(this.estaTela());
+    }
     if (resposta) {
       resposta(sair);
     } else if (sair) {
@@ -1260,7 +1542,13 @@ export class FichaWizardComponent implements OnInit {
 
   private temAlgoEscrito(): boolean {
     const f = this.formPasso1();
-    return !!(f.nome.trim() || f.racaId || f.classeId || f.descricao);
+    return !!(f.nome.trim() || f.racaId || f.classeId || f.descricao) || this.mudouAparencia();
+  }
+
+  private mudouAparencia(): boolean {
+    const aparencia = this.formPasso1().aparencia;
+    // Ausente não é "apagada": nada a gravar
+    return !!aparencia && marcaDaAparencia(aparencia) !== this.aparenciaSalva;
   }
 
   private semNomeParaGuardar(): boolean {
@@ -1275,11 +1563,13 @@ export class FichaWizardComponent implements OnInit {
     const f = this.formPasso1();
     const passo1 =
       f.nome.trim().length >= 2 &&
-      (this.fichaId() === null || JSON.stringify(escolhasDoPasso1(f)) !== this.passo1Salvo);
+      (this.fichaId() === null ||
+        JSON.stringify(escolhasDoPasso1(f)) !== this.passo1Salvo ||
+        this.mudouAparencia());
     return (
       passo1 ||
       (this.atributos.estado() === 'ok' && this.atributos.mudou()) ||
-      (this.aptidoes.estado() === 'ok' && this.aptidoes.mudou())
+      (this.comAptidoes() && this.aptidoes.estado() === 'ok' && this.aptidoes.mudou())
     );
   }
 
@@ -1311,10 +1601,15 @@ export class FichaWizardComponent implements OnInit {
 
   private aoNavegarNoHistorico(url: string): void {
     const [caminho, query] = url.split('?');
-    if (caminho !== this.caminho) return;
+    if (this.liberado || caminho !== this.caminho) return;
     const pedido = Number(new URLSearchParams(query).get('passo')) || 1;
     const atual = this.passo();
     if (pedido === atual) return;
+    // Entrada de um passo que sumiu: segue mais uma no mesmo sentido
+    if (!this.existe(pedido)) {
+      this.location.historyGo(pedido < atual ? -1 : 1);
+      return;
+    }
     if (this.confirmacao() !== null) {
       this.fecharPergunta();
       this.location.historyGo(atual - pedido);
@@ -1324,7 +1619,7 @@ export class FichaWizardComponent implements OnInit {
       this.location.historyGo(atual - pedido);
       return;
     }
-    const destino = this.passos()[pedido - 1]?.liberado ? pedido : 1;
+    const destino = this.passos().find((p) => p.id === pedido)?.liberado ? pedido : 1;
     this.salvarEntao(
       () => this.mostrar(destino),
       () => {
@@ -1335,11 +1630,34 @@ export class FichaWizardComponent implements OnInit {
     );
   }
 
+  /** Os passos saem do histórico: o "voltar" da ficha não reabre o assistente */
+  private abrirNoLugarDaCriacao(rota: (string | number)[]): void {
+    const abrir = () => void this.router.navigate(rota, { replaceUrl: true });
+    const estado = this.location.getState() as { passoCriacao?: number } | null;
+    const recuo = (estado?.passoCriacao ?? 1) - 1;
+    if (!recuo) {
+      abrir();
+      return;
+    }
+    const volta = this.location.subscribe(() => {
+      (volta as { unsubscribe(): void }).unsubscribe();
+      // Depois da navegação que o próprio roteador agenda para esse "voltar"
+      setTimeout(abrir);
+    });
+    this.location.historyGo(-recuo);
+  }
+
   irParaLista(): void {
     this.router.navigate(this.rotaVoltar());
   }
 
-  private mostrar(passo: number): void {
+  private mostrar(pedido: number): void {
+    let passo = pedido;
+    if (!this.existe(passo)) {
+      this.toastService.warning(SEM_APTIDOES);
+      passo++;
+    }
+    this.partes.reler(this.jogoId());
     this.passo.set(passo);
     this.maiorVisto.update((maior) => Math.max(maior, passo));
     this.falha.set(null);
@@ -1360,7 +1678,7 @@ export class FichaWizardComponent implements OnInit {
     this.atualizarRetrato();
 
     if (passo === 2 || passo === 5) this.carregarAtributos(id);
-    if (passo === 3 || passo === 5) this.carregarAptidoes(id);
+    if (passo === 3 || (passo === 5 && this.comAptidoes())) this.carregarAptidoes(id);
     if (passo === 4) {
       this.saldoPronto.set(false);
       this.carregarSaldo(id);
@@ -1384,6 +1702,7 @@ export class FichaWizardComponent implements OnInit {
         next: ({ lista, resumo }) => {
           this.nivelFicha.set(resumo.nivel ?? this.nivelFicha());
           this.atributos.receber(lista.map(paraAtributo), resumo.pontosAtributoDisponiveis ?? 0);
+          this.recuperarPontos('atributos', this.atributos, (a) => a.atributoConfigId);
         },
         error: () => this.atributos.estado.set('erro'),
       });
@@ -1399,11 +1718,10 @@ export class FichaWizardComponent implements OnInit {
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ lista, resumo }) =>
-          this.aptidoes.receber(
-            lista.map(paraAptidao),
-            resumo.pontosAptidaoDisponiveis ?? 0,
-          ),
+        next: ({ lista, resumo }) => {
+          this.aptidoes.receber(lista.map(paraAptidao), resumo.pontosAptidaoDisponiveis ?? 0);
+          this.recuperarPontos('aptidoes', this.aptidoes, (a) => a.aptidaoConfigId);
+        },
         error: () => this.aptidoes.estado.set('erro'),
       });
   }
@@ -1455,6 +1773,7 @@ export class FichaWizardComponent implements OnInit {
   private salvarEntao(depois: () => void, aoFalhar?: (erro: ErroHttp) => void): void {
     const pedido = this.pedidoPendente();
     if (!pedido) {
+      this.guardarNaAba();
       depois();
       return;
     }
@@ -1471,6 +1790,25 @@ export class FichaWizardComponent implements OnInit {
         // Antes da mensagem: trocar de passo a apaga
         aoFalhar?.(erro);
         this.estadoSalvamento.set('erro');
+        // Aparência recusada numa ficha que já não é rascunho: diz campo a campo
+        const porCampo = Object.entries(erro.error?.errors ?? {}).filter(([campo]) =>
+          campo.startsWith('aparencia.'),
+        );
+        const recusados = porCampo.map(([, mensagem]) => mensagem);
+        if (recusados.length) {
+          this.recusados.set(
+            porCampo.map(([chave, mensagem]) => {
+              const campo = chave.slice('aparencia.'.length) as CampoAparencia;
+              return { campo, valor: this.formPasso1().aparencia?.[campo], mensagem };
+            }),
+          );
+          this.mostrarFalha({
+            mensagem: mensagemDe(erro),
+            campos: recusados,
+            repetir: () => this.salvarEntao(depois, aoFalhar),
+          });
+          return;
+        }
         if (erro.status === 422 && this.trocouPerfil()) {
           this.mostrarFalha({
             mensagem:
@@ -1533,7 +1871,13 @@ export class FichaWizardComponent implements OnInit {
   /** Volta a raça e a classe gravadas e, se pedido, vai para onde os pontos são retirados */
   desfazerTroca(destino?: number): void {
     const [racaId, classeId] = this.perfilSalvo.split('/').map(Number);
-    this.formPasso1.update((f) => ({ ...f, racaId, classeId }));
+    const { foraDaRacaLiberado } = JSON.parse(this.aparenciaSalva) as Aparencia;
+    this.formPasso1.update((f) => ({
+      ...f,
+      racaId,
+      classeId,
+      aparencia: { ...(f.aparencia ?? APARENCIA_VAZIA), foraDaRacaLiberado },
+    }));
     this.falha.set(null);
     this.estadoSalvamento.set('idle');
     if (destino) this.irPara(destino);
@@ -1547,14 +1891,19 @@ export class FichaWizardComponent implements OnInit {
 
     const enviado = escolhasDoPasso1(f);
     const marca = JSON.stringify(enviado);
-    if (id !== null && marca === this.passo1Salvo) return null;
+    const mudouFicha = id === null || marca !== this.passo1Salvo;
+    if (!mudouFicha && !this.mudouAparencia()) return null;
     const { descricao, ...escolhas } = enviado;
 
-    let pedido: Observable<Ficha>;
+    let ficha$: Observable<unknown> = of(null);
     if (id === null) {
       const dto: CreateFichaDto = { jogoId: this.jogoId(), ...escolhas, isNpc: f.isNpc };
-      pedido = this.fichasApi.createFicha(this.jogoId(), dto).pipe(
+      ficha$ = this.fichasApi.createFicha(this.jogoId(), dto).pipe(
         switchMap((ficha) => {
+          // A ficha passou a existir: a entrada "sem ficha" não vale mais
+          apagarRascunho(this.estaTela());
+          // O que o servidor já tem: a descrição só vai no pedido seguinte, que pode falhar
+          this.passo1Salvo = JSON.stringify({ ...enviado, descricao: '' });
           this.fichaId.set(ficha.id);
           this.nivelFicha.set(ficha.nivel ?? 1);
           // Recarregar daqui em diante não abre um formulário em branco
@@ -1564,23 +1913,57 @@ export class FichaWizardComponent implements OnInit {
             : of(ficha);
         }),
       );
-    } else {
+    } else if (mudouFicha) {
       const dto: UpdateFichaDto = { ...escolhas, descricao };
-      pedido = this.fichasApi.updateFicha(id, dto);
+      ficha$ = this.fichasApi.updateFicha(id, dto);
     }
 
-    return pedido.pipe(
+    return ficha$.pipe(
       map(() => {
+        if (!mudouFicha) return;
+        // Raça trocada: o servidor derrubou a exceção do Mestre
+        if (this.trocouRaca(f.racaId)) this.esquecerExcecaoSalva();
         this.passo1Salvo = marca;
         this.conferirPerfil(`${f.racaId}/${f.classeId}`);
       }),
+      // Depois da ficha: a raça nova já vale, e uma falha aqui repete só isto
+      switchMap(() => this.pedidoAparencia()),
     );
+  }
+
+  private pedidoAparencia(): Observable<unknown> {
+    if (!this.mudouAparencia()) return of(null);
+    const enviada = normalizarAparencia(this.formPasso1().aparencia);
+    return this.fichasApi.salvarAparencia(this.fichaId()!, enviada).pipe(
+      map((resposta) => {
+        this.recusados.set([]);
+        const liberado = resposta.foraDaRacaLiberado;
+        this.aparenciaSalva = JSON.stringify({ ...enviada, foraDaRacaLiberado: liberado });
+        // Quem decide a exceção é o servidor
+        if (liberado !== enviada.foraDaRacaLiberado) {
+          this.formPasso1.update((atual) => ({
+            ...atual,
+            aparencia: { ...atual.aparencia!, foraDaRacaLiberado: liberado },
+          }));
+        }
+      }),
+    );
+  }
+
+  private trocouRaca(racaId: number | null): boolean {
+    return !!this.perfilSalvo && this.perfilSalvo.split('/')[0] !== String(racaId);
+  }
+
+  private esquecerExcecaoSalva(): void {
+    const salva = JSON.parse(this.aparenciaSalva) as Aparencia;
+    this.aparenciaSalva = JSON.stringify({ ...salva, foraDaRacaLiberado: false });
   }
 
   private conferirPerfil(perfil: string): void {
     if (this.perfilSalvo && this.perfilSalvo !== perfil) {
       this.atributos.esquecer();
       this.aptidoes.esquecer();
+      this.aRecuperar = null;
     }
     this.perfilSalvo = perfil;
   }
@@ -1597,14 +1980,26 @@ export class FichaWizardComponent implements OnInit {
   }
 
   private pedidoAptidoes(): Observable<unknown> | null {
-    if (this.aptidoes.estado() !== 'ok' || !this.aptidoes.mudou()) return null;
+    if (!this.comAptidoes() || this.aptidoes.estado() !== 'ok' || !this.aptidoes.mudou()) return null;
     const itens = this.aptidoes.itens();
     return this.fichasApi
       .atualizarAptidoes(
         this.fichaId()!,
         itens.map((a) => ({ aptidaoConfigId: a.aptidaoConfigId, base: a.base })),
       )
-      .pipe(map(() => this.gravado(this.aptidoes.salvos, itens)));
+      .pipe(
+        map(() => this.gravado(this.aptidoes.salvos, itens)),
+        // O Mestre pode ter acabado de desligar: aí não há o que gravar, e a pessoa segue
+        catchError((erro: ErroHttp) =>
+          erro.status !== 422
+            ? throwError(() => erro)
+            : this.partes.carregar(this.jogoId()).pipe(
+                catchError(() => of(undefined)),
+                // O aviso da recusa já saiu pelo interceptor
+                switchMap(() => (this.comAptidoes() ? throwError(() => erro) : of(null))),
+              ),
+        ),
+      );
   }
 
   private gravado<T>(salvos: { set(v: T[]): void }, itens: T[]): void {
@@ -1617,6 +2012,11 @@ export class FichaWizardComponent implements OnInit {
     if (id === null || this.ocupado() || this.espera() || this.falta()) return;
     if (this.pedidoPendente()) {
       this.salvarEntao(() => this.concluir());
+      return;
+    }
+
+    if (this.pendenciasAparencia().length) {
+      this.irParaAparencia();
       return;
     }
 
@@ -1634,11 +2034,15 @@ export class FichaWizardComponent implements OnInit {
           );
           const area = this.ehMestre() || this.ehNpc() ? '/mestre/fichas' : '/jogador/fichas';
           this.liberado = true;
-          this.router.navigate([area, id]);
+          apagarRascunho(this.estaTela());
+          this.abrirNoLugarDaCriacao([area, id]);
         },
         error: (erro: ErroHttp) => {
           this.criando.set(false);
           const campos = Object.values(erro.error?.errors ?? {});
+          if (Object.keys(erro.error?.errors ?? {}).some((c) => c.startsWith('aparencia.'))) {
+            this.mostrarErrosAparencia.set(true);
+          }
           this.mostrarFalha({
             mensagem: campos.length ? 'Ainda falta:' : mensagemDe(erro),
             campos,
@@ -1646,6 +2050,20 @@ export class FichaWizardComponent implements OnInit {
           });
         },
       });
+  }
+
+  /** Abre "Quem é" no primeiro campo que falta, com os avisos ligados */
+  irParaAparencia(): void {
+    const campo = this.pendenciasAparencia()[0];
+    this.mostrarErrosAparencia.set(true);
+    this.irPara(1);
+    if (!campo) return;
+    // Depois da rolagem para o topo do passo
+    setTimeout(() => {
+      const alvo = this.elemento?.nativeElement.querySelector<HTMLElement>(`#aparencia-${campo}`);
+      alvo?.focus({ preventScroll: true });
+      alvo?.scrollIntoView?.({ block: 'center' });
+    }, 350);
   }
 
   // ----------------------------------------------------------

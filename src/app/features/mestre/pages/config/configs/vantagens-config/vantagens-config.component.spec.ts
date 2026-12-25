@@ -1636,3 +1636,19 @@ describe('mínimo do nome, igual ao do servidor', () => {
     expect(nome.valid).toBe(true);
   });
 });
+
+describe('efeito gravado de parte desligada', () => {
+  afterEach(() => { localStorage.clear(); TestBed.resetTestingModule(); });
+
+  it('continua listado e avisa que não tem efeito', async () => {
+    localStorage.setItem('regras:10', JSON.stringify({ desligadas: ['APTIDOES', 'ESSENCIA', 'DANO_MEMBRO'], afetaVida: true }));
+    const { fixture } = await renderVantagens();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = fixture.componentInstance as any;
+    const nota = (tipoEfeito: string) => comp.detalheEfeito({ tipoEfeito, valorFixo: 2 });
+    expect(nota('BONUS_APTIDAO')).toBe('fixo 2 · sem efeito: aptidões desligadas');
+    expect(nota('BONUS_ESSENCIA')).toBe('fixo 2 · sem efeito: essência desligada');
+    expect(nota('BONUS_VIDA_MEMBRO')).toBe('fixo 2 · sem efeito: dano por membro desligado');
+    expect(nota('BONUS_VIDA')).toBe('fixo 2');
+  });
+});

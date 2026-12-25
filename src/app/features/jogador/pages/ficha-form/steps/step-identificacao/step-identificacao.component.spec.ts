@@ -14,8 +14,11 @@ import {
 import { EfeitosEscolhaComponent } from '../efeitos-escolha/efeitos-escolha.component';
 import { FormPasso1 } from '../../ficha-wizard.types';
 import { StepIdentificacaoComponent } from './step-identificacao.component';
+import { AparenciaCamposComponent } from './aparencia-campos.component';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarInputs(AparenciaCamposComponent, ['valor', 'raca', 'isMestre', 'mostrarErros', 'isNpc', 'errosServidor']);
+registrarOutputs(AparenciaCamposComponent, ['mudou']);
 registrarInputs(EfeitosEscolhaComponent, ['raca', 'classe', 'nivelFicha']);
 registrarInputs(StepIdentificacaoComponent, [
   'jogoId',
@@ -32,6 +35,8 @@ registrarInputs(StepIdentificacaoComponent, [
   'npcTravado',
   'nivelFicha',
   'mostrarErros',
+  'mostrarErrosAparencia',
+  'errosAparencia',
 ]);
 registrarOutputs(StepIdentificacaoComponent, ['formChanged', 'racaSelecionada', 'recarregar']);
 
@@ -347,6 +352,21 @@ describe('StepIdentificacaoComponent: erros ao tentar avançar', () => {
     expect(erros(fixture.nativeElement)).toEqual([]);
   });
 
+  it('o campo que falta fica marcado como inválido, e só ele', async () => {
+    const r = await montar();
+    const invalidos = () => [...r.fixture.nativeElement.querySelectorAll('input#nome.p-invalid, p-select.p-invalid')]
+      .map((e: Element) => (e.querySelector('[role=combobox]') ?? e).id);
+    expect(invalidos()).toEqual([]);
+
+    await r.atualizar({ mostrarErros: true });
+    expect(invalidos()).toEqual(['nome', 'raca', 'classe', 'genero', 'indole', 'presenca']);
+
+    r.comp.onNomeChange('Aria');
+    r.comp.onRacaChange(1);
+    r.fixture.detectChanges();
+    expect(invalidos()).toEqual(['classe', 'genero', 'indole', 'presenca']);
+  });
+
   it('com mostrarErros, escreve o que falta embaixo de cada campo e some ao preencher', async () => {
     const r = await montar({ generos: [], indoles: [], presencas: [] });
     await r.atualizar({ mostrarErros: true });
@@ -410,3 +430,8 @@ describe('StepIdentificacaoComponent ligado ao assistente', () => {
     expect(pai.emissoes).toBe(depois);
   });
 });
+  it('a chave de NPC não encolhe ao lado do rótulo (390 px)', async () => {
+    const t = await montar({ isMestre: true });
+    expect(t.container.querySelector('p-toggleswitch')!.classList).toContain('flex-shrink-0');
+  });
+

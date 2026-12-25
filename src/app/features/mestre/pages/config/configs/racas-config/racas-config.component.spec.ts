@@ -184,6 +184,7 @@ function criarConfigApiMock(
     addRacaClassePermitida:         vi.fn().mockReturnValue(of(classePermitida)),
     removeRacaClassePermitida:      vi.fn().mockReturnValue(of(void 0)),
     getRaca:                        vi.fn().mockReturnValue(of(racaSemRestricao)),
+    salvarAparenciaRaca:            vi.fn().mockReturnValue(of(racaSemRestricao)),
     reordenarRacas:                 vi.fn().mockReturnValue(of(void 0)),
     // T7 — Pontos por Nível
     listRacaPontosConfig:           vi.fn().mockReturnValue(of(pontosConfigList)),
@@ -915,6 +916,69 @@ describe('RacasConfigComponent', () => {
       resposta.next(racaSemRestricao);
 
       expect(toastServiceMock.success).toHaveBeenCalledWith('Raça atualizada com sucesso', 'Sucesso');
+    });
+  });
+
+  describe('aparência da raça (FE-33)', () => {
+    const comLimites: Raca = { ...racaSemRestricao, alturaMin: 100, alturaMax: 140, coresOlhos: ['violeta'] };
+
+    async function tela() {
+      const t = await renderRacas([comLimites, racaComRestricao]);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = t.fixture.componentInstance as any;
+      return { ...t, comp };
+    }
+
+    it('altura aparece em metros e volta em centímetros', async () => {
+      const { comp } = await tela();
+      comp.openDrawer(comLimites);
+
+      expect(comp.limite('alturaMin')).toBe(1);
+      comp.mudarLimite('alturaMax', 1.55);
+      expect(comp.aparencia().alturaMax).toBe(155);
+    });
+
+    it('salvar limpa um limite mandando o estado inteiro', async () => {
+      const { comp, configApiMock } = await tela();
+      configApiMock.salvarAparenciaRaca.mockReturnValue(of({ ...comLimites, alturaMin: null }));
+      comp.openDrawer(comLimites);
+      expect(comp.aparenciaMudou()).toBe(false);
+
+      comp.mudarLimite('alturaMin', null);
+      comp.salvarAparencia();
+
+      expect(configApiMock.salvarAparenciaRaca).toHaveBeenCalledWith(1, {
+        alturaMin: null, alturaMax: 140, idadeMin: null, idadeMax: null, pesoMin: null, pesoMax: null,
+        coresOlhos: ['violeta'], coresCabelo: [], coresPele: [],
+      });
+      expect(comp.aparenciaMudou()).toBe(false);
+    });
+
+    it('resposta atrasada de um diálogo fechado não mexe no que está aberto', async () => {
+      const { comp, configApiMock } = await tela();
+      const resposta = new Subject<Raca>();
+      configApiMock.salvarAparenciaRaca.mockReturnValue(resposta);
+      comp.openDrawer(comLimites);
+      comp.mudarLimite('alturaMin', 1.1);
+      comp.salvarAparencia();
+
+      comp.closeDrawer();
+      comp.openDrawer(racaComRestricao);
+      resposta.next({ ...comLimites, alturaMin: 110 });
+
+      expect(comp.selectedRaca().id).toBe(2);
+      expect(comp.aparencia().alturaMin).toBeNull();
+    });
+
+    it('não salva sozinho: fechar com mudança pergunta antes', async () => {
+      const { comp, confirmationService } = await tela();
+      const perguntar = vi.spyOn(confirmationService, 'confirm').mockReturnValue(confirmationService);
+      comp.openDrawer(comLimites);
+      comp.mudarCores('coresPele', ['azulada']);
+
+      comp.pedirFechar();
+
+      expect(perguntar.mock.calls[0][0].message).toContain('Aparência');
     });
   });
 });

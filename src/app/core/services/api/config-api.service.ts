@@ -47,6 +47,7 @@ import {
   BonusConfig,
   ReordenarRequest,
 } from '@core/models/config.models';
+import { RacaAparencia } from '@core/models/aparencia.model';
 import { environment } from '@env/environment';
 
 /**
@@ -386,6 +387,11 @@ export class ConfigApiService {
 
   updateRaca(id: number, dto: { nome?: string; descricao?: string }): Observable<Raca> {
     return this.http.put<Raca>(`${this.configUrl}/racas/${id}`, dto);
+  }
+
+  /** Substitui faixas e cores da raça (o PUT comum ignora nulo e não limparia um limite) */
+  salvarAparenciaRaca(racaId: number, dto: RacaAparencia): Observable<Raca> {
+    return this.http.put<Raca>(`${this.configUrl}/racas/${racaId}/aparencia`, dto);
   }
 
   deleteRaca(id: number): Observable<void> {

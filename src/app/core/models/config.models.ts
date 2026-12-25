@@ -103,6 +103,16 @@ export interface Raca {
   ordemExibicao: number;
   bonusAtributos: RacaBonusAtributo[];
   classesPermitidas: RacaClassePermitida[];
+  /** Aparência: vazio é livre. Altura em centímetros */
+  alturaMin?: number | null;
+  alturaMax?: number | null;
+  idadeMin?: number | null;
+  idadeMax?: number | null;
+  pesoMin?: number | null;
+  pesoMax?: number | null;
+  coresOlhos?: string[];
+  coresCabelo?: string[];
+  coresPele?: string[];
   dataCriacao: string;
   dataUltimaAtualizacao: string;
 }

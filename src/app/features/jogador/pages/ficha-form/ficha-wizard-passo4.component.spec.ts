@@ -2,6 +2,7 @@
  * Passo de vantagens dentro da casca. O passo em si tem os testes dele; aqui ficam
  * só as regras da casca: montar com o saldo na mão e não sair no meio de uma compra.
  */
+import { AuthService } from '@services/auth.service';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { of } from 'rxjs';
@@ -29,6 +30,7 @@ function montar() {
         useValue: {
           getFicha: () =>
             of({ id: 7, nome: 'Aria', racaId: 1, classeId: 1, generoId: 1, indoleId: 1, presencaId: 1, nivel: 1, status: 'RASCUNHO' }),
+          getAparencia: () => of({ altura: 170, idade: 20, olhos: 'verdes', cabelo: 'preto' }),
           getFichaResumo: resumo,
           getAtributos: vazio,
           getAptidoes: vazio,
@@ -40,6 +42,7 @@ function montar() {
       { provide: CurrentGameService, useValue: { currentGame: () => null, currentGameId: () => 10, hasCurrentGame: () => true } },
       { provide: ContextService, useValue: { ehMestreAtivo: () => false } },
       { provide: ToastService, useValue: {} },
+      { provide: AuthService, useValue: { currentUser: () => null } },
     ],
   });
   const c = TestBed.runInInjectionContext(() => new FichaWizardComponent());

@@ -218,6 +218,7 @@ export class RegrasJogoService {
     // Conta em espera: o interceptor já leva à tela certa e o guardado fica
     if (ehContaPendente(erro)) return;
     if (erro.status === 401) {
+      if (this.auth.bloqueada?.()) return;
       this.auth.expirarSessao(this.router.url);
       this.router.navigate(['/login']);
       return;

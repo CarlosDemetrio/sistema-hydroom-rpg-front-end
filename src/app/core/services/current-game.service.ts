@@ -65,6 +65,9 @@ export class CurrentGameService {
 
   modoAdmin = this._modoAdmin.asReadonly();
 
+  /** Jogo que estava escolhido e deixou de valer: a tela Jogos explica por quê */
+  readonly jogoPerdido = signal<number | null>(null);
+
   constructor() {
     // Mantém a seleção alinhada com a lista de jogos disponíveis.
     // Se houver apenas um jogo ativo, seleciona automaticamente.

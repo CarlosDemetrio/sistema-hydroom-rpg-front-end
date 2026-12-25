@@ -18,6 +18,7 @@ import { BaseConfigTableComponent } from '@shared/components/base-config/base-co
 import { ClasseConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
+import { preencher } from '@shared/ajuda/ajuda.component';
 import { AJUDA } from '@shared/ajuda/ajuda.textos';
 import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
 
@@ -117,7 +118,7 @@ describe('Tela de Classes', () => {
       await atualizar();
     }
 
-    expect(await tocarNaAjuda(chave, atualizar)).toContain(AJUDA[chave].texto);
+    expect(await tocarNaAjuda(chave, atualizar)).toContain(preencher(AJUDA[chave].texto, {}));
   });
 
   it('seções vêm recolhidas e dizem o efeito de estarem vazias', async () => {
@@ -466,5 +467,19 @@ describe('mínimo do nome, igual ao do servidor', () => {
     expect(nome.valid).toBe(true);
     nome.setValue('Z');
     expect(nome.valid).toBe(false);
+  });
+
+  it('dois toques em "Criar Classe" antes da resposta mandam um pedido só', async () => {
+    const { comp, service, atualizar } = await montar();
+    service.createItem.mockReturnValue(new Subject());
+    comp.openDrawer();
+    await atualizar();
+    comp.form.patchValue({ nome: 'Novo' });
+
+    comp.save();
+    comp.save();
+
+    expect(service.createItem).toHaveBeenCalledTimes(1);
+    expect(comp.loading()).toBe(true);
   });
 });

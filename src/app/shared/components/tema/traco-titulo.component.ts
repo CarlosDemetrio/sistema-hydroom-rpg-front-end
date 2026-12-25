@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
 
-import { DESENHOS } from './desenhos';
+import { desenhos } from './desenhos';
 
 /** Traço sob o título de seção. Não usar em tabela, diálogo nem configuração. */
 @Component({
@@ -9,16 +10,17 @@ import { DESENHOS } from './desenhos';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { 'aria-hidden': 'true' },
   template: `
-    <svg viewBox="0 0 400 14" preserveAspectRatio="xMinYMid slice" width="100%" height="14">
-      <path [attr.d]="desenho" />
-    </svg>
+    <svg [attr.viewBox]="caixa()" preserveAspectRatio="xMinYMid slice" width="100%" height="14" [innerHTML]="miolo()"></svg>
   `,
   styles: [`
     :host { display: block; height: 14px; }
     svg { display: block; }
-    path { fill: none; stroke: var(--app-ornamento); stroke-width: 1.5px; }
   `],
 })
 export class TracoTituloComponent {
-  protected readonly desenho = DESENHOS.traco;
+  private readonly sanitizer = inject(DomSanitizer);
+
+  protected readonly caixa = computed(() => `0 0 ${desenhos().traco.largura} 14`);
+  // texto fixo do pacote, nunca vem de fora
+  protected readonly miolo = computed(() => this.sanitizer.bypassSecurityTrustHtml(desenhos().traco.svg));
 }

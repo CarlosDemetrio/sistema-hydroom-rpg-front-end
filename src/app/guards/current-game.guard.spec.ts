@@ -72,6 +72,11 @@ describe('currentGameGuard', () => {
     expect(getUserInfo).not.toHaveBeenCalled();
   });
 
+  it('(FE-57) o jogo escolhido deixou de valer: guarda qual era, para explicar em Jogos', async () => {
+    expect(await executar(usuario('JOGADOR', [3, 'BANIDO']), [jogo(3)], 3)).toBe('/jogador/jogos');
+    expect(TestBed.inject(CurrentGameService).jogoPerdido()).toBe(3);
+  });
+
   it('sem jogo, leva o Jogador para a busca de jogos', async () => {
     expect(await executar(usuario('JOGADOR'), [])).toBe('/jogador/jogos');
   });

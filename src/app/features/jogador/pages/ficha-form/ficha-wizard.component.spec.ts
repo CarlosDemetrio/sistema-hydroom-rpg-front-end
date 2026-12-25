@@ -1,3 +1,5 @@
+import { gravarRascunho } from '@core/services/rascunho-criacao';
+import { AuthService } from '@services/auth.service';
 import { NgTemplateOutlet } from '@angular/common';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { Location } from '@angular/common';
@@ -6,8 +8,11 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
+import { signal } from '@angular/core';
+import { PartesJogoService, type Parte } from '@core/services/regras/partes-jogo.service';
 
 import { FichaWizardComponent } from './ficha-wizard.component';
+import { normalizarAparencia } from '@core/calculo/aparencia';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
@@ -84,6 +89,19 @@ const retrato = {
   ameaca: { itens: 0, titulos: 0, renascimentos: 0, outros: 0, total: 1 },
 };
 
+const aparenciaCompleta = {
+  altura: 170,
+  idade: 20,
+  peso: null,
+  olhos: 'castanhos',
+  cabelo: 'preto',
+  pele: null,
+  origem: null,
+  foraDaRacaLiberado: false,
+  foraDaRaca: [],
+};
+const semAparencia = { ...aparenciaCompleta, altura: null, idade: null, olhos: null, cabelo: null };
+
 interface Opcoes {
   id?: string;
   celular?: boolean;
@@ -93,13 +111,24 @@ interface Opcoes {
   ficha?: Record<string, unknown>;
   regras?: Record<string, unknown>;
   api?: Record<string, unknown>;
+  conta?: number;
+  /** Partes que o Mestre desligou */
+  desligadas?: Parte[];
 }
 
 function montar(o: Opcoes = {}) {
   const navegar = vi.fn();
-  const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn() };
+  const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   const ficha = { ...fichaBase, ...o.ficha };
+  const desligadas = signal<Parte[]>(o.desligadas ?? []);
+  const partes = {
+    ligada: (p: Parte) => !desligadas().includes(p),
+    reler: vi.fn(),
+    carregar: vi.fn(() => of(undefined)),
+  };
   const api = {
+    getAparencia: vi.fn(() => of(aparenciaCompleta)),
+    salvarAparencia: vi.fn((_id: number, dto: object) => of({ ...dto, foraDaRaca: [] })),
     getFicha: vi.fn(() => of(ficha)),
     createFicha: vi.fn(() => of(ficha)),
     updateFicha: vi.fn(() => of(ficha)),
@@ -139,6 +168,8 @@ function montar(o: Opcoes = {}) {
       },
       { provide: ContextService, useValue: { ehMestreAtivo: () => !!o.mestre } },
       { provide: ToastService, useValue: toast },
+      { provide: PartesJogoService, useValue: partes },
+      { provide: AuthService, useValue: { currentUser: () => ({ id: o.conta ?? 1 }) } },
       { provide: TelaCelular, useValue: { celular: () => !!o.celular, deitado: () => false } },
     ],
   });
@@ -155,7 +186,7 @@ function montar(o: Opcoes = {}) {
   const c = TestBed.runInInjectionContext(() => new FichaWizardComponent());
   c.ngOnInit();
   TestBed.tick();
-  return { c, api, navegar, toast, historico };
+  return { c, api, navegar, toast, historico, partes, desligadas };
 }
 
 const preenchido = {
@@ -170,6 +201,175 @@ const preenchido = {
 };
 
 describe('Casca da criação de personagem', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  describe('o que não foi gravado sobrevive a sessão caída e recarga (QA-FE-27)', () => {
+    const RECUPEROU = 'Recuperamos o que você tinha preenchido';
+    const remontar = (o: Opcoes = {}) => {
+      TestBed.resetTestingModule();
+      return montar(o);
+    };
+    const digitar = (c: FichaWizardComponent) => {
+      c.formPasso1.update((f) => ({ ...f, nome: 'Aria', racaId: 1 }));
+      TestBed.tick();
+    };
+
+    it('passo 1 antes de criar: volta preenchido, com aviso', () => {
+      digitar(montar().c);
+
+      const { c, toast } = remontar();
+
+      expect(c.formPasso1()).toMatchObject({ nome: 'Aria', racaId: 1 });
+      expect(toast.info).toHaveBeenCalledWith(RECUPEROU);
+    });
+
+    it('sem nada digitado não guarda nem avisa', () => {
+      montar();
+      const { toast } = remontar();
+      expect(toast.info).not.toHaveBeenCalled();
+    });
+
+    it('outra conta não recebe o que a anterior digitou, e ele é apagado', () => {
+      digitar(montar().c);
+
+      expect(remontar({ conta: 2 }).c.formPasso1().nome).toBe('');
+      expect(remontar().c.formPasso1().nome).toBe('');
+    });
+
+    it('gravar apaga', () => {
+      const { c } = montar();
+      c.formPasso1.set({ ...preenchido });
+      TestBed.tick();
+      c.avancar();
+
+      expect(remontar().toast.info).not.toHaveBeenCalled();
+    });
+
+    it('criar a ficha não deixa para trás o guardado do personagem sem ficha', () => {
+      const { c } = montar();
+      digitar(c);
+      c.formPasso1.set({ ...preenchido });
+      c.avancar();
+      TestBed.tick();
+
+      expect(remontar().c.formPasso1().nome).toBe('');
+    });
+
+    it('criar com descrição e a gravação dela falhar não perde o texto', () => {
+      const updateFicha = vi.fn(() => throwError(() => ({ status: 500 })));
+      const { c } = montar({ api: { updateFicha } });
+      c.formPasso1.set({ ...preenchido, descricao: 'Uma história' });
+      TestBed.tick();
+      c.avancar();
+      TestBed.tick();
+      expect(updateFicha).toHaveBeenCalled();
+
+      const depois = remontar({ id: '7', ficha: { descricao: null } });
+
+      expect(depois.c.formPasso1().descricao).toBe('Uma história');
+    });
+
+    it('sair sem salvar apaga', () => {
+      const { c } = montar();
+      digitar(c);
+      c.responder(true);
+
+      expect(remontar().c.formPasso1().nome).toBe('');
+    });
+
+    const atributos = (base6: number, base5 = 3) => ({
+      getAtributos: vi.fn(() => of([atributo(51, 5, base5), atributo(61, 6, base6)])),
+    });
+    const marcarPrimeiro = (c: FichaWizardComponent, base: number) => {
+      c.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base } : a)));
+      TestBed.tick();
+    };
+    const avisouMudanca = (toast: { info: ReturnType<typeof vi.fn> }) =>
+      toast.info.mock.calls.some(([texto]) => String(texto).includes('mudou no servidor'));
+
+    it('passo 1: repõe só o que a pessoa mudou; o resto é o do servidor', () => {
+      const antes = montar({ id: '7' }).c;
+      antes.formPasso1.update((f) => ({ ...f, nome: 'Aria Nova' }));
+      TestBed.tick();
+      const { c, toast } = remontar({ id: '7', ficha: { presencaId: 2, descricao: 'Do Mestre' } });
+
+      expect(c.formPasso1()).toMatchObject({ nome: 'Aria Nova', presencaId: 2, descricao: 'Do Mestre' });
+      expect(avisouMudanca(toast)).toBe(false);
+    });
+
+    it('passo 1: no mesmo campo vale o servidor, e o aviso diz', () => {
+      const { c } = montar({ id: '7' });
+      c.formPasso1.update((f) => ({ ...f, nome: 'Minha' }));
+      TestBed.tick();
+
+      const depois = remontar({ id: '7', ficha: { nome: 'Do Mestre' } });
+
+      expect(depois.c.formPasso1().nome).toBe('Do Mestre');
+      expect(avisouMudanca(depois.toast)).toBe(true);
+    });
+
+    it('pontos: o que o servidor mudou em outro atributo não é desfeito', () => {
+      marcarPrimeiro(montar({ id: '7', query: { passo: '2' }, api: atributos(0) }).c, 6);
+
+      const { c, toast } = remontar({ id: '7', api: atributos(4) });
+
+      expect(c.atributos.itens().map((a) => a.base)).toEqual([6, 4]);
+      expect(avisouMudanca(toast)).toBe(false);
+    });
+
+    it('pontos: no mesmo atributo vale o servidor, e o aviso diz', () => {
+      marcarPrimeiro(montar({ id: '7', query: { passo: '2' }, api: atributos(0) }).c, 6);
+
+      const { c, toast } = remontar({ id: '7', api: atributos(0, 5) });
+
+      expect(c.atributos.itens()[0].base).toBe(5);
+      expect(avisouMudanca(toast)).toBe(true);
+    });
+
+    it('abrir outra ficha não apaga o personagem novo que ficou por criar', () => {
+      digitar(montar().c);
+      remontar({ id: '7' });
+
+      expect(remontar().c.formPasso1().nome).toBe('Aria');
+    });
+
+    it.each([{}, { nome: null }])('guardado estragado (%o) é descartado sem derrubar a tela', (passo1) => {
+      gravarRascunho<unknown>({ usuario: 1, jogo: 10, npc: false, fichaId: null, passo: 1, passo1 });
+
+      const { c, toast } = montar();
+
+      expect(c.formPasso1().nome).toBe('');
+      expect(toast.info).not.toHaveBeenCalled();
+      expect(sessionStorage.length).toBe(0);
+    });
+
+    it('raça que o jogo não tem mais volta vazia, para ser cobrada', () => {
+      const { c } = montar();
+      digitar(c);
+      c.formPasso1.update((f) => ({ ...f, racaId: 99, classeId: 2 }));
+      TestBed.tick();
+
+      expect(remontar().c.formPasso1()).toMatchObject({ nome: 'Aria', racaId: null, classeId: 2 });
+    });
+
+    it('pontos marcados no passo aberto voltam ao recarregar, e concluir apaga', () => {
+      const { c } = montar({ id: '7', query: { passo: '2' } });
+      c.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base: 6 } : a)));
+      TestBed.tick();
+
+      const depois = remontar({ id: '7' });
+
+      expect(depois.c.passo()).toBe(2);
+      expect(depois.c.atributos.itens()[0].base).toBe(6);
+      expect(depois.c.atributos.mudou()).toBe(true);
+      expect(depois.toast.info).toHaveBeenCalledWith(RECUPEROU);
+
+      depois.c.irPara(5);
+      depois.c.concluir();
+      expect(remontar({ id: '7' }).toast.info).not.toHaveBeenCalled();
+    });
+  });
+
   describe('passo 1', () => {
     it('com campo faltando não grava e liga os erros', () => {
       const { c, api } = montar();
@@ -356,6 +556,12 @@ describe('Casca da criação de personagem', () => {
       expect(api.atualizarAtributos).not.toHaveBeenCalled();
     });
 
+    it('essência e ameaça desligadas na prévia: só a linha da vida', () => {
+      const { c } = montar({ id: '7', api: { previewFicha: () => of({ ...retrato, essencia: null, ameaca: null }) } });
+
+      expect(c.vitais().map((v) => v.nome)).toEqual(['Vida']);
+    });
+
     it('retrato novo descarta a conferência antiga do servidor', () => {
       const { c } = montar({ id: '7' });
       const antigo = c.calculo()!;
@@ -451,17 +657,26 @@ describe('Casca da criação de personagem', () => {
       expect(c.principal().rotulo).toBe('Concluir personagem');
     });
 
+    it('no celular o botão final é curto, para Voltar, ele e "Mais" caberem numa linha', () => {
+      const { c } = montar({ id: '7', celular: true });
+      c.irPara(5);
+
+      expect(c.principal().rotulo).toBe('Concluir');
+      expect(c.principal().descricao).toBe('Concluir personagem');
+    });
+
     it.each([
       [false, false, '/jogador/fichas'],
       [true, false, '/mestre/fichas'],
       [true, true, '/mestre/fichas'],
-    ])('concluir (mestre %s, NPC %s) abre a ficha com aviso', (mestre, isNpc, rota) => {
+    ])('concluir (mestre %s, NPC %s) abre a ficha com aviso', async (mestre, isNpc, rota) => {
       const { c, navegar, toast } = montar({ id: '7', mestre, ficha: { isNpc } });
       c.irPara(5);
 
       c.avancar();
 
-      expect(navegar).toHaveBeenCalledWith([rota, 7]);
+      // Primeiro o histórico recua os passos; a ficha abre em seguida
+      await vi.waitFor(() => expect(navegar).toHaveBeenCalledWith([rota, 7], { replaceUrl: true }));
       expect(toast.success).toHaveBeenCalledWith('Aria: ficha concluída.');
     });
 
@@ -852,6 +1067,359 @@ describe('Casca da criação de personagem', () => {
       c.comprando.set(true);
 
       expect(livres(c)).toEqual([false, false, false, false, false]);
+    });
+  });
+
+  describe('aparência e origem (FE-33)', () => {
+    const informada = normalizarAparencia(aparenciaCompleta);
+    const comAparencia = { ...preenchido, aparencia: { ...informada, altura: 172 } };
+    const semNada = () => of(semAparencia);
+
+    it('abre a ficha com a aparência gravada e, sem mexer, não grava', () => {
+      const { c, api } = montar({ id: '7' });
+
+      expect(c.formPasso1().aparencia).toEqual(informada);
+      c.avancar();
+      expect(api.salvarAparencia).not.toHaveBeenCalled();
+      expect(api.updateFicha).not.toHaveBeenCalled();
+    });
+
+    it('mudou só a aparência: grava o estado inteiro, sem regravar a ficha', () => {
+      const { c, api } = montar({ id: '7' });
+      c.formPasso1.update((f) => ({ ...f, aparencia: { ...f.aparencia!, altura: 172, olhos: ' ' } }));
+
+      c.avancar();
+
+      expect(api.updateFicha).not.toHaveBeenCalled();
+      expect(api.salvarAparencia).toHaveBeenCalledWith(7, { ...informada, altura: 172, olhos: null });
+      expect(c.passo()).toBe(3);
+    });
+
+    it('criar com aparência chama createFicha e depois salvarAparencia; falhando, não cria de novo', () => {
+      const salvarAparencia = vi
+        .fn()
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })))
+        .mockReturnValue(of({ ...aparenciaCompleta, altura: 172 }));
+      const { c, api } = montar({ api: { salvarAparencia } });
+      c.formPasso1.set(comAparencia);
+
+      c.avancar();
+      expect(api.createFicha).toHaveBeenCalledTimes(1);
+      expect(c.passo()).toBe(1);
+      expect(c.falha()).not.toBeNull();
+
+      c.falha()!.repetir();
+      expect(api.createFicha).toHaveBeenCalledTimes(1);
+      expect(api.updateFicha).not.toHaveBeenCalled();
+      expect(salvarAparencia).toHaveBeenCalledTimes(2);
+      expect(c.passo()).toBe(2);
+    });
+
+    it('ficha nova sem nada de aparência não chama a rota', () => {
+      const { c, api } = montar();
+      c.formPasso1.set({ ...preenchido });
+
+      c.avancar();
+
+      expect(api.createFicha).toHaveBeenCalled();
+      expect(api.salvarAparencia).not.toHaveBeenCalled();
+    });
+
+    it('sem aparência os passos abrem; Concluir mostra o que falta e volta a Quem é', () => {
+      const { c, api } = montar({ id: '7', api: { getAparencia: semNada } });
+      for (const passo of [2, 3, 4, 5]) {
+        c.irPara(passo);
+        expect(c.passo()).toBe(passo);
+      }
+      expect(c.pendenciasAparencia()).toEqual(['altura', 'idade', 'olhos', 'cabelo']);
+      expect(c.principal().desabilitada).toBeUndefined();
+
+      c.avancar();
+
+      expect(api.completar).not.toHaveBeenCalled();
+      expect(c.passo()).toBe(1);
+      expect(c.mostrarErrosAparencia()).toBe(true);
+    });
+
+    it('NPC conclui sem aparência', () => {
+      const { c, api } = montar({ id: '7', npc: true, mestre: true, ficha: { isNpc: true }, api: { getAparencia: semNada } });
+      c.irPara(5);
+
+      c.concluir();
+
+      expect(api.completar).toHaveBeenCalledWith(7);
+    });
+
+    it('ficha que já não é rascunho não é travada pela aparência que falta', () => {
+      const { c, api } = montar({ id: '7', ficha: { status: 'ATIVA' }, api: { getAparencia: semNada } });
+      c.irPara(5);
+
+      c.concluir();
+
+      expect(api.completar).toHaveBeenCalledWith(7);
+    });
+
+    it('valor fora da raça impede concluir, a não ser com a exceção do Mestre', () => {
+      const regras = { racas: [item(1, 'Ikarúz', { alturaMax: 140, classesPermitidas: [], bonusAtributos: [] })] };
+      const { c } = montar({ id: '7', regras });
+      expect(c.pendenciasAparencia()).toEqual(['altura']);
+
+      c.formPasso1.update((f) => ({ ...f, aparencia: { ...f.aparencia!, foraDaRacaLiberado: true } }));
+
+      expect(c.pendenciasAparencia()).toEqual([]);
+    });
+
+    it('trocar de raça derruba a exceção no servidor: a nova escolha do Mestre é reenviada', () => {
+      const liberada = { ...aparenciaCompleta, foraDaRacaLiberado: true };
+      const { c, api } = montar({ id: '7', mestre: true, api: { getAparencia: () => of(liberada) } });
+      c.formPasso1.update((f) => ({ ...f, racaId: 2, classeId: 2 }));
+
+      c.avancar();
+
+      expect(api.salvarAparencia).toHaveBeenCalledWith(7, { ...informada, foraDaRacaLiberado: true });
+    });
+
+    it('400 ao concluir com chaves de aparência liga os avisos dos campos', () => {
+      const completar = () =>
+        throwError(() => ({ status: 400, error: { errors: { 'aparencia.altura': 'Altura é obrigatória' } } }));
+      const { c } = montar({ id: '7', api: { completar } });
+      c.irPara(5);
+
+      c.concluir();
+
+      expect(c.falha()!.campos).toEqual(['Altura é obrigatória']);
+      expect(c.mostrarErrosAparencia()).toBe(true);
+    });
+
+    it('422 ao apagar um campo de ficha concluída: o motivo fica no campo e nada se perde', () => {
+      const salvarAparencia = () =>
+        throwError(() => ({
+          status: 422,
+          error: { errors: { 'aparencia.altura': 'Altura não pode ser apagada' } },
+        }));
+      const { c } = montar({ id: '7', ficha: { status: 'ATIVA' }, api: { salvarAparencia } });
+      c.formPasso1.update((f) => ({ ...f, aparencia: { ...f.aparencia!, altura: null, idade: 30 } }));
+
+      c.avancar();
+
+      expect(c.errosAparencia()).toEqual({ altura: 'Altura não pode ser apagada' });
+      expect(c.formPasso1().aparencia).toMatchObject({ altura: null, idade: 30 });
+      c.formPasso1.update((f) => ({ ...f, aparencia: { ...f.aparencia!, altura: 170 } }));
+      expect(c.errosAparencia()).toEqual({});
+    });
+
+    it('422 ao gravar a aparência lista o que foi recusado', () => {
+      const salvarAparencia = () =>
+        throwError(() => ({
+          status: 422,
+          error: { message: 'Aparência fora do que a raça permite', errors: { 'aparencia.olhos': 'Olhos não existe' } },
+        }));
+      const { c } = montar({ id: '7', ficha: { status: 'ATIVA' }, api: { salvarAparencia } });
+      c.formPasso1.update((f) => ({ ...f, aparencia: { ...f.aparencia!, olhos: 'xadrez' } }));
+
+      c.avancar();
+
+      expect(c.falha()).toMatchObject({
+        mensagem: 'Aparência fora do que a raça permite',
+        campos: ['Olhos não existe'],
+      });
+      expect(c.passo()).toBe(2);
+    });
+  });
+
+  describe('aparência no guardado da aba (campo a campo)', () => {
+    const remontar = (o: Opcoes) => {
+      TestBed.resetTestingModule();
+      return montar(o);
+    };
+    const mexer = (c: FichaWizardComponent, parte: object) => {
+      c.formPasso1.update((f) => ({ ...f, aparencia: { ...f.aparencia!, ...parte } }));
+      TestBed.tick();
+    };
+    const gravadaCom = (parte: object) => ({ getAparencia: () => of({ ...aparenciaCompleta, ...parte }) });
+
+    it('mudar só a aparência volta ao recarregar', () => {
+      mexer(montar({ id: '7' }).c, { altura: 188, origem: 'Norte' });
+
+      const { c } = remontar({ id: '7' });
+
+      expect(c.formPasso1().aparencia).toMatchObject({ altura: 188, origem: 'Norte', idade: 20 });
+    });
+
+    it('repõe o que a pessoa mudou; o que mudou só no servidor fica o do servidor', () => {
+      mexer(montar({ id: '7' }).c, { altura: 188 });
+
+      const { c } = remontar({ id: '7', api: gravadaCom({ idade: 40 }) });
+
+      expect(c.formPasso1().aparencia).toMatchObject({ altura: 188, idade: 40 });
+    });
+
+    it('mesmo campo mudado nos dois: vale o servidor, com aviso', () => {
+      mexer(montar({ id: '7' }).c, { altura: 188 });
+
+      const { c, toast } = remontar({ id: '7', api: gravadaCom({ altura: 150 }) });
+
+      expect(c.formPasso1().aparencia!.altura).toBe(150);
+      expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('mudou no servidor'));
+    });
+
+    it('antes de criar a ficha, a aparência digitada volta', () => {
+      const { c } = montar();
+      c.formPasso1.update((f) => ({ ...f, aparencia: { ...normalizarAparencia(aparenciaCompleta), altura: 188 } }));
+      TestBed.tick();
+
+      expect(remontar({}).c.formPasso1().aparencia!.altura).toBe(188);
+    });
+  });
+
+  describe('partes desligadas no jogo', () => {
+    const SEM = 'As aptidões estão desligadas neste jogo.';
+    const nomes = (c: FichaWizardComponent) => c.passos().map((p) => `${p.numero}. ${p.nome}`);
+    const marcarAptidao = (c: FichaWizardComponent) => {
+      c.aptidoes.itens.update((l) => l.map((a) => ({ ...a, base: 5 })));
+      TestBed.tick();
+    };
+
+    it('relê as partes ao abrir e a cada passo, sem esperar a resposta', () => {
+      const { c, partes } = montar({ id: '7' });
+      expect(partes.reler).toHaveBeenCalledWith(10);
+      partes.reler.mockClear();
+
+      c.irPara(3);
+
+      expect(partes.reler).toHaveBeenCalledWith(10);
+    });
+
+    it.each([false, true])('sem aptidões são quatro passos, e Próximo e Voltar pulam o que sumiu (NPC: %s)', (npc) => {
+      const { c } = montar({ id: '7', npc, ficha: { isNpc: npc }, desligadas: ['APTIDOES'] });
+
+      expect(nomes(c)).toEqual(['1. Quem é', '2. Atributos', '3. Vantagens', '4. Revisão']);
+      expect(c.principal().rotulo).toBe('Próximo: Vantagens');
+
+      c.avancar();
+      expect(c.passo()).toBe(4);
+      expect(c.posicao()).toBe(3);
+
+      c.voltar();
+      expect(c.passo()).toBe(2);
+    });
+
+    it('link antigo para o passo que sumiu abre no seguinte, com aviso', () => {
+      const { c, toast, api } = montar({ id: '7', query: { passo: '3' }, desligadas: ['APTIDOES'] });
+
+      expect(c.passo()).toBe(4);
+      expect(toast.warning).toHaveBeenCalledExactlyOnceWith(SEM);
+      expect(api.getAptidoes).not.toHaveBeenCalled();
+    });
+
+    it('o "voltar" do navegador atravessa o passo que sumiu', () => {
+      const { c, historico, desligadas } = montar({ id: '7' });
+      c.irPara(3);
+      c.irPara(4);
+      desligadas.set(['APTIDOES']);
+      TestBed.tick();
+
+      historico.back();
+
+      expect(c.passo()).toBe(2);
+    });
+
+    it('revisão e conclusão sem a parte: nada é pedido, cobrado nem gravado', () => {
+      const { c, api } = montar({ id: '7', desligadas: ['APTIDOES', 'ESSENCIA', 'AMEACA'] });
+
+      c.irPara(5);
+
+      expect(c.revisaoPronta()).toBe(true);
+      expect(api.getAptidoes).not.toHaveBeenCalled();
+      expect(c.vitais().map((v) => v.nome)).toEqual(['Vida']);
+      c.avancar();
+      expect(api.atualizarAptidoes).not.toHaveBeenCalled();
+      expect(api.completar).toHaveBeenCalledWith(7);
+    });
+
+    it('saldo de aptidão estourado não trava a conclusão com a parte desligada', () => {
+      const { c, api, desligadas } = montar({ id: '7' });
+      c.irPara(3);
+      marcarAptidao(c);
+      c.irPara(5);
+      desligadas.set(['APTIDOES']);
+      TestBed.tick();
+
+      c.avancar();
+
+      expect(c.faltando()).toBeUndefined();
+      expect(api.completar).toHaveBeenCalled();
+    });
+
+    it('Mestre desliga com o passo aberto: vai para o seguinte com aviso e não perde o marcado', () => {
+      const { c, toast, desligadas, api } = montar({ id: '7' });
+      c.irPara(3);
+      marcarAptidao(c);
+
+      desligadas.set(['APTIDOES']);
+      TestBed.tick();
+
+      expect(c.passo()).toBe(4);
+      expect(toast.warning).toHaveBeenCalledExactlyOnceWith(SEM);
+      expect(c.aptidoes.itens()[0].base).toBe(5);
+      expect(api.atualizarAptidoes).not.toHaveBeenCalled();
+      expect(JSON.parse(sessionStorage.getItem('CRIACAO_RASCUNHO:10:false:7')!).aptidoes).toEqual({ 9: 5 });
+
+      desligadas.set([]);
+      TestBed.tick();
+      c.irPara(3);
+      expect(c.aptidoes.itens()[0].base).toBe(5);
+    });
+
+    it('o servidor recusa gravar porque desligou agora: segue para o destino, sem erro', () => {
+      const atualizarAptidoes = vi.fn(() => throwError(() => ({ status: 422, error: { message: SEM } })));
+      const { c, partes, desligadas, toast } = montar({ id: '7', api: { atualizarAptidoes } });
+      partes.carregar.mockImplementation(() => {
+        desligadas.set(['APTIDOES']);
+        return of(undefined);
+      });
+      c.irPara(3);
+      marcarAptidao(c);
+
+      c.avancar();
+      TestBed.tick();
+
+      expect(c.passo()).toBe(4);
+      expect(c.falha()).toBeNull();
+      // Quem avisa a recusa é o interceptor: um segundo aviso aqui sairia repetido
+      expect(toast.warning).not.toHaveBeenCalled();
+    });
+
+    const guardarAptidao = () => {
+      const { c } = montar({ id: '7' });
+      c.irPara(3);
+      marcarAptidao(c);
+      TestBed.resetTestingModule();
+    };
+
+    it('recarregar com a parte desligada guarda os pontos para quando ela voltar', () => {
+      guardarAptidao();
+
+      const { c, desligadas } = montar({ id: '7', desligadas: ['APTIDOES'] });
+      expect(c.passo()).toBe(4);
+      desligadas.set([]);
+      TestBed.tick();
+      c.irPara(3);
+
+      expect(c.aptidoes.itens()[0].base).toBe(5);
+    });
+
+    it('o servidor já desligou e o aparelho ainda não sabe: a lista vazia não consome o guardado', () => {
+      guardarAptidao();
+
+      const { c, desligadas, toast } = montar({ id: '7', api: { getAptidoes: vi.fn(() => of([])) } });
+      expect(c.passo()).toBe(3);
+      desligadas.set(['APTIDOES']);
+      TestBed.tick();
+
+      expect(c.passo()).toBe(4);
+      expect(JSON.parse(sessionStorage.getItem('CRIACAO_RASCUNHO:10:false:7')!).aptidoes).toEqual({ 9: 5 });
+      expect(toast.info).toHaveBeenCalledExactlyOnceWith('Recuperamos o que você tinha preenchido');
     });
   });
 });

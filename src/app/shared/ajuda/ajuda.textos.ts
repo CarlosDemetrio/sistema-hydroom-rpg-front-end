@@ -156,12 +156,17 @@ export const AJUDA = {
   },
   'config.classe.pontos': {
     titulo: 'Pontos extras por nível',
-    texto: 'São pontos de atributo ou de vantagem além dos da tabela de níveis. Aptidão não entra.',
+    texto: 'São pontos de atributo ou de vantagem além dos da tabela de níveis.{aptidao| Aptidão não entra.}',
     exemplo: '+1 de vantagem no nível 1 transforma 6 em 7.',
+  },
+  'config.raca.aparencia': {
+    titulo: 'Aparência',
+    texto: 'Faixas de altura, idade e peso e cores que a raça aceita. O jogador vê isso ao criar o personagem.',
+    exemplo: 'altura de 1,00 a 1,40 m e olhos só violeta ou dourados.',
   },
   'config.raca.pontos': {
     titulo: 'Pontos extras por nível',
-    texto: 'São pontos de atributo ou de vantagem além dos da tabela de níveis. Aptidão não entra.',
+    texto: 'São pontos de atributo ou de vantagem além dos da tabela de níveis.{aptidao| Aptidão não entra.}',
     exemplo: '+1 de vantagem no nível 1 transforma 6 em 7.',
   },
   'config.classe.vantagens': {
@@ -246,7 +251,7 @@ export const AJUDA = {
   },
   'config.vantagem.tipoEfeito': {
     titulo: 'Tipo do efeito',
-    texto: 'Escolhe o que muda: atributo, aptidão, bônus, vida, essência, um membro ou o dado.',
+    texto: 'Escolhe o que muda: {alvos|atributo, aptidão, bônus, vida, essência, um membro ou o dado}.',
     exemplo: '"vida" com 5 por nível dá +10 no nível 2.',
   },
   'config.vantagem.dadoUp': {
@@ -391,7 +396,7 @@ export const AJUDA = {
   },
   'painel.dano': {
     titulo: 'Dano e cura',
-    texto: 'Altera a vida ou a essência atual, sem abrir a ficha.',
+    texto: 'Altera a vida{essencia| ou a essência} atual, sem abrir a ficha.',
     exemplo: '14 de vida com 5 de dano fica 9.',
   },
   'jogador.jogos': {
@@ -402,6 +407,11 @@ export const AJUDA = {
     titulo: 'Quem é',
     texto: 'Escolha nome, raça, classe e o jeito do personagem. Raça e classe mudam os valores, e abaixo de cada uma aparece o que ela dá.',
     exemplo: 'uma raça com +1 em Força leva 3 para 4.',
+  },
+  'criacao.aparencia': {
+    titulo: 'Aparência e origem',
+    texto: 'Como o personagem é e de onde veio. A raça pode limitar altura, idade, peso e cores. Altura, idade, olhos e cabelo são pedidos para concluir.',
+    exemplo: '1,72 m, 25 anos, olhos verdes e cabelo preto.',
   },
   'criacao.atributos': {
     titulo: 'Atributos',
@@ -486,7 +496,7 @@ export const AJUDA = {
   'ficha.pontos': {
     titulo: 'Pontos a distribuir',
     texto: 'Chegam quando você sobe de nível e ficam guardados até você usar.',
-    exemplo: '3 de atributo, 3 de aptidão e 2 de vantagem.',
+    exemplo: '{pontos|3 de atributo, 3 de aptidão e 2 de vantagem}.',
   },
   'ficha.status': {
     titulo: 'Rascunho',
@@ -565,8 +575,8 @@ export const AJUDA = {
   },
   'subirNivel.tela': {
     titulo: 'Você subiu de nível',
-    texto: 'Distribua os pontos novos. O máximo de vida e de essência já subiu; os pontos atuais continuam como estavam. Pode deixar para depois.',
-    exemplo: '3 de atributo, 3 de aptidão, 2 de vantagem.',
+    texto: 'Distribua os pontos novos. O máximo de {maximos|vida e de essência} já subiu; os pontos atuais continuam como estavam. Pode deixar para depois.',
+    exemplo: '{pontos|3 de atributo, 3 de aptidão, 2 de vantagem}.',
   },
   'diario.visibilidade': {
     titulo: 'Quem vê',

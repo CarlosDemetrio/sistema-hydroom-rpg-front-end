@@ -20,6 +20,7 @@ import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { InputTextModule } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import { Subscription, forkJoin, of } from 'rxjs';
@@ -48,6 +49,7 @@ import { FaixaComponent } from '../../../../shared/components/tema/faixa.compone
     ButtonModule,
     ConfirmDialogModule,
     InputTextModule,
+    MessageModule,
     NgTemplateOutlet,
     SkeletonModule,
     TagModule,
@@ -96,6 +98,10 @@ import { FaixaComponent } from '../../../../shared/components/tema/faixa.compone
 
       @if (!online()) {
         <p class="apoio mt-0" role="status"><i class="pi pi-wifi mr-2" aria-hidden="true"></i>Sem conexão</p>
+      }
+
+      @if (avisoDePerda(); as aviso) {
+        <p-message severity="warn" icon="pi pi-exclamation-triangle" role="alert" class="block mb-3">{{ aviso }}</p-message>
       }
 
       @if (carregando()) {
@@ -356,9 +362,25 @@ export class JogosDisponiveisComponent implements OnInit {
     return this.disponiveis().filter((j) => j.nome.toLocaleLowerCase('pt-BR').includes(termo));
   });
 
+  /** Só quando a participação é que mudou: jogo apenas desativado não é perda de acesso */
+  protected avisoDePerda = computed(() => {
+    const id = this.currentGameService.jogoPerdido();
+    if (id === null || this.carregando() || this.erro()) return null;
+    const meu = this.jogos().find((j) => j.id === id);
+    const status = this.statusDe(id);
+    if (meu && (meu.meuRole === 'MESTRE' || status === undefined || status === 'APROVADO')) return null;
+    const nome = meu?.nome ?? this.abertos().find((j) => j.id === id)?.nome ?? 'o jogo que estava aberto';
+    if (status === 'PENDENTE') return `Sua entrada em ${nome} está aguardando o Mestre.`;
+    const em = meu || this.abertos().some((j) => j.id === id) ? `de ${nome}` : 'do jogo que estava aberto';
+    const motivo = status === 'BANIDO' ? ' O Mestre não permite mais sua entrada.' : '';
+    return `Você não participa mais ${em}.${motivo}`;
+  });
+
   protected temPendente = computed(() => this.jogos().some((j) => this.statusDe(j.id) === 'PENDENTE'));
 
   constructor() {
+    // A explicação vale para esta visita
+    this.destroyRef.onDestroy(() => this.currentGameService.jogoPerdido?.set(null));
     const tempo = inject(TempoRealService);
     merge(tempo.doJogo('participantes'), tempo.doJogo('jogo'))
       .pipe(debounceTime(100), takeUntilDestroyed())

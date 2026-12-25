@@ -1,0 +1,186 @@
+/**
+ * Único ponto que sabe quais partes o Mestre desligou em cada jogo.
+ *
+ * Sem resposta, com erro ou chave ausente, a parte está ligada. O que foi lido fica em
+ * `regras:{jogoId}` para o celular abrir sem piscar; sair ou trocar de usuário apaga.
+ */
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { Injectable, Injector, effect, inject, signal, untracked } from '@angular/core';
+import { Observable, catchError, defer, map, of, tap, throwError, timeout } from 'rxjs';
+
+import { CurrentGameService } from '@core/services/current-game.service';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { environment } from '@env/environment';
+import { AuthService } from '@services/auth.service';
+import { Parte } from './partes.catalogo';
+
+export type { Parte } from './partes.catalogo';
+
+export interface RegrasDoJogo {
+  usaDanoPorMembro?: boolean;
+  danoMembroAfetaVidaTotal?: boolean;
+  partes?: Partial<Record<Parte, boolean>>;
+}
+
+export interface EfeitoParte {
+  parte: Parte;
+  personagens: number;
+  mensagem: string;
+}
+
+interface Guardado {
+  desligadas: Parte[];
+  afetaVida: boolean;
+}
+
+const PREFIXO = 'regras:';
+const CHAVE_DONO = `${PREFIXO}dono`;
+const TUDO_LIGADO: Guardado = { desligadas: [], afetaVida: true };
+const silencioso = () => ({ context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) });
+
+@Injectable({ providedIn: 'root' })
+export class PartesJogoService {
+  private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
+  private readonly injector = inject(Injector);
+
+  private readonly lidas = signal<Record<number, Guardado>>({});
+
+  constructor() {
+    effect(() => {
+      this.auth.currentUser?.();
+      this.auth.saiu?.();
+      untracked(() => this.conferirDono());
+    });
+  }
+
+  ligada(parte: Parte, jogoId?: number | null): boolean {
+    return !this.doJogo(jogoId).desligadas.includes(parte);
+  }
+
+  /** Já houve resposta deste jogo, agora ou em outra visita */
+  guardada(jogoId: number): boolean {
+    if (this.lidas()[jogoId]) return true;
+    try {
+      return localStorage.getItem(PREFIXO + jogoId) !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  danoMembroAfetaVidaTotal(jogoId?: number | null): boolean {
+    return this.doJogo(jogoId).afetaVida;
+  }
+
+  carregar(jogoId: number): Observable<void> {
+    return this.ler(jogoId).pipe(map(() => undefined));
+  }
+
+  /** Para quem só quer atualizar: falhou, vale o que já se sabe */
+  reler(jogoId: number): void {
+    this.carregar(jogoId).subscribe({ error: () => undefined });
+  }
+
+  /** Depois de uma recusa: o Mestre pode ter acabado de desligar */
+  relerLidas(): void {
+    Object.keys(this.lidas()).forEach((id) => this.reler(Number(id)));
+  }
+
+  /** A resposta inteira, para a tela de regras */
+  ler(jogoId: number): Observable<RegrasDoJogo> {
+    return defer(() => {
+      this.conferirDono();
+      const quem = this.auth.currentUser?.()?.id;
+      return this.http.get<RegrasDoJogo | null>(this.url(jogoId), silencioso()).pipe(
+        timeout(15_000),
+        // Servidor sem o endpoint: tudo ligado
+        catchError((erro: unknown) => erro instanceof HttpErrorResponse && erro.status === 404
+          ? of<RegrasDoJogo>({})
+          : throwError(() => erro)),
+        map((r) => {
+          // Portal de rede pode responder 200 com outra coisa
+          if (typeof r !== 'object' || r === null) throw new Error('Resposta inesperada');
+          return r;
+        }),
+        tap((r) => {
+          if (quem === this.auth.currentUser?.()?.id) this.gravar(jogoId, r);
+        }),
+      );
+    });
+  }
+
+  salvar(
+    jogoId: number,
+    mudanca: { partes?: Partial<Record<Parte, boolean>>; danoMembroAfetaVidaTotal?: boolean },
+  ): Observable<RegrasDoJogo> {
+    return this.http.put<RegrasDoJogo>(this.url(jogoId), mudanca, silencioso())
+      .pipe(tap((r) => this.gravar(jogoId, r)));
+  }
+
+  efeito(jogoId: number, parte: Parte): Observable<EfeitoParte> {
+    return this.http.get<EfeitoParte>(`${this.url(jogoId)}/efeito`, {
+      ...silencioso(),
+      params: { parte },
+    });
+  }
+
+  private url(jogoId: number): string {
+    return `${environment.apiUrl}/jogos/${jogoId}/regras`;
+  }
+
+  private doJogo(jogoId?: number | null): Guardado {
+    // Buscado só quando falta o jogo: quem usa a ficha passa o dela
+    const id = jogoId ?? this.injector.get(CurrentGameService).currentGameId();
+    if (id === null) return TUDO_LIGADO;
+    return this.lidas()[id] ?? doAparelho(id);
+  }
+
+  private gravar(jogoId: number, r: RegrasDoJogo): void {
+    const desligadas = (Object.keys(r.partes ?? {}) as Parte[]).filter((p) => r.partes![p] === false);
+    if (r.usaDanoPorMembro === false && !desligadas.includes('DANO_MEMBRO')) desligadas.push('DANO_MEMBRO');
+    const guardado: Guardado = { desligadas, afetaVida: r.danoMembroAfetaVidaTotal !== false };
+    this.lidas.update((antes) => ({ ...antes, [jogoId]: guardado }));
+    try {
+      localStorage.setItem(PREFIXO + jogoId, JSON.stringify(guardado));
+    } catch {
+      // Bloqueado ou cheio: fica na memória
+    }
+  }
+
+  private conferirDono(): void {
+    if (this.auth.saiu?.()) {
+      this.apagar();
+      return;
+    }
+    const id = this.auth.currentUser?.()?.id;
+    // Sessão vencida (sem usuário e sem saída) não apaga nada
+    if (id === undefined) return;
+    try {
+      const dono = localStorage.getItem(CHAVE_DONO);
+      if (dono !== null && dono !== String(id)) this.apagar();
+      localStorage.setItem(CHAVE_DONO, String(id));
+    } catch {
+      // Sem aparelho, não há o que herdar
+    }
+  }
+
+  private apagar(): void {
+    this.lidas.set({});
+    try {
+      Object.keys(localStorage)
+        .filter((chave) => chave.startsWith(PREFIXO))
+        .forEach((chave) => localStorage.removeItem(chave));
+    } catch {
+      // Sem aparelho
+    }
+  }
+}
+
+function doAparelho(jogoId: number): Guardado {
+  try {
+    const g = JSON.parse(localStorage.getItem(PREFIXO + jogoId) ?? 'null') as Guardado | null;
+    return Array.isArray(g?.desligadas) ? g : TUDO_LIGADO;
+  } catch {
+    return TUDO_LIGADO;
+  }
+}

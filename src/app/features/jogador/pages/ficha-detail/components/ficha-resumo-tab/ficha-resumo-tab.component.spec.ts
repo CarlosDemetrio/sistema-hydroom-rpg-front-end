@@ -199,4 +199,10 @@ describe('FichaResumoTabComponent', () => {
     screen.getByRole('button', { name: /conceder xp/i }).click();
     expect(emitido).toHaveBeenCalled();
   });
+
+  it('essência e ameaça desligadas: nem quadro, nem "0", nem "null"', async () => {
+    const t = await montar({ resumo: resumo({ essenciaTotal: null, essenciaAtual: null, ameacaTotal: null }) });
+    expect(t.texto()).not.toMatch(/Essência|Ameaça|null/);
+    expect(t.container.querySelectorAll('.grade--numeros .quadro')).toHaveLength(1);
+  });
 });

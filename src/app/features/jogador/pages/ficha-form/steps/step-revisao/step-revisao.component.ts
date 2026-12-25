@@ -10,6 +10,8 @@ import { ButtonModule } from 'primeng/button';
 import { MessageModule } from 'primeng/message';
 import { PanelModule } from 'primeng/panel';
 import { TagModule } from 'primeng/tag';
+import { resumoDaAparencia } from '@core/calculo/aparencia';
+import { Aparencia } from '@core/models/aparencia.model';
 import { FichaVantagemResponse } from '@core/models/ficha.model';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
@@ -66,6 +68,20 @@ const sobra = (n: number, tipo: string) =>
       </p>
     }
 
+    @if (pendencias()) {
+      <p-message severity="warn" styleClass="w-full mt-2">
+        <div class="flex flex-wrap align-items-center gap-2">
+          <span>{{ pendencias() }}</span>
+          <p-button
+            label="Voltar e preencher"
+            severity="secondary"
+            [outlined]="true"
+            (onClick)="preencher.emit()"
+          />
+        </div>
+      </p-message>
+    }
+
     @for (aviso of sobras(); track aviso.tipo) {
       <p-message severity="warn" styleClass="w-full mt-2">
         <div class="flex flex-wrap align-items-center gap-2">
@@ -94,6 +110,12 @@ const sobra = (n: number, tipo: string) =>
             />
           </ng-template>
           <p class="m-0">{{ detalhes() }}</p>
+          @if (linhaDaAparencia()) {
+            <p class="mt-2 mb-0" style="overflow-wrap: anywhere">{{ linhaDaAparencia() }}</p>
+          }
+          @if (aparencia()?.origem?.trim()) {
+            <p class="mt-2 mb-0" style="overflow-wrap: anywhere">Origem: {{ aparencia()!.origem }}</p>
+          }
           @if (formPasso2().descricao) {
             <p class="mt-2 mb-0 text-color-secondary line-height-3" style="white-space: pre-line; overflow-wrap: anywhere">{{ formPasso2().descricao }}</p>
           }
@@ -130,6 +152,7 @@ const sobra = (n: number, tipo: string) =>
         </p-panel>
       </div>
 
+      @if (comAptidoes()) {
       <div class="col-12 md:col-6">
         <p-panel [header]="'Aptidões (' + totalAptidoes() + ')'">
           <ng-template #icons>
@@ -150,6 +173,8 @@ const sobra = (n: number, tipo: string) =>
           </div>
         </p-panel>
       </div>
+
+      }
 
       <div class="col-12 md:col-6">
         <p-panel [header]="'Vantagens (' + vantagensCompradas().length + ')'">
@@ -189,6 +214,8 @@ export class StepRevisaoComponent {
   readonly pontosVantagemNaoUsados = input.required<number>();
   readonly criando = input.required<boolean>();
   readonly vitais = input<Vital[]>([]);
+  /** Parte desligada no jogo: sem bloco nem aviso */
+  readonly comAptidoes = input(true);
   readonly numeracao = input<NumeracaoPassos>({
     identificacao: 1,
     atributos: 3,
@@ -196,6 +223,11 @@ export class StepRevisaoComponent {
     vantagens: 5,
   });
 
+  readonly aparencia = input<Aparencia | null>(null);
+  /** "Falta em Quem é: …", vazio quando nada impede concluir */
+  readonly pendencias = input('');
+
+  readonly preencher = output<void>();
   readonly editarPasso = output<number>();
   readonly confirmar = output<void>();
 
@@ -209,6 +241,11 @@ export class StepRevisaoComponent {
   protected readonly detalhes = computed(() => {
     const f = this.formPasso1();
     return [f.generoNome, f.indoleNome, f.presencaNome].filter(Boolean).join(' · ');
+  });
+
+  protected readonly linhaDaAparencia = computed(() => {
+    const a = this.aparencia();
+    return a ? resumoDaAparencia(a) : '';
   });
 
   private readonly atributosComPontos = computed(() => this.atributos().filter((a) => a.base > 0));
@@ -236,7 +273,7 @@ export class StepRevisaoComponent {
       { tipo: 'atributo', n: this.pontosAtributoNaoUsados(), passo: this.numeracao().atributos },
       { tipo: 'aptidão', n: this.pontosAptidaoNaoUsados(), passo: this.numeracao().aptidoes },
     ]
-      .filter((s) => s.n > 0)
+      .filter((s) => s.n > 0 && (s.tipo !== 'aptidão' || this.comAptidoes()))
       .map((s) => ({ ...s, texto: sobra(s.n, s.tipo) })),
   );
 

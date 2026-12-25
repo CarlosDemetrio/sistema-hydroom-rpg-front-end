@@ -1,3 +1,4 @@
+import { apagarRascunhos } from '@core/services/rascunho-criacao';
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
@@ -42,9 +43,10 @@ function chavesDoAparelho(): string[] {
   }
 }
 
+/** Regras guardadas e o jogo escolhido. A fila de cada conta fica: a chave dela leva o id. */
 function apagarDoAparelho(): void {
   try {
-    chavesDoAparelho().forEach((c) => localStorage.removeItem(c));
+    chavesDoAparelho().filter((c) => c.startsWith('regras:')).forEach((c) => localStorage.removeItem(c));
     localStorage.removeItem('currentGameId');
   } catch {
     // bloqueado
@@ -66,6 +68,24 @@ function conferirDono(id: number): void {
 export function ehContaPendente(erro: unknown): boolean {
   return erro instanceof HttpErrorResponse && erro.status === 403
     && erro.error?.codigo === 'CONTA_PENDENTE';
+}
+
+/** 401 que o servidor dá, uma vez, a quem o administrador bloqueou com a sessão aberta. */
+export function ehContaBanida(erro: unknown): boolean {
+  return erro instanceof HttpErrorResponse && erro.status === 401
+    && erro.error?.codigo === 'CONTA_BANIDA';
+}
+
+/** A fila da aba Sessão (`sessao:<usuario>:...`) de quem saiu ou foi bloqueado não é reenviada. */
+function apagarFilaDe(usuarioId: number | string | undefined | null): void {
+  try {
+    const dono = usuarioId ?? localStorage.getItem(CHAVE_DONO);
+    if (dono === null) return;
+    const chaves = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!);
+    chaves.filter((c) => c.startsWith(`sessao:${dono}:`)).forEach((c) => localStorage.removeItem(c));
+  } catch {
+    // bloqueado
+  }
 }
 
 function lerDestino(): DestinoGuardado | null {
@@ -112,6 +132,7 @@ export class AuthService {
     if (user?.id !== undefined) conferirDono(user.id);
     this.currentUserSignal.set(user);
     if (user) this._saiu.set(false);
+    if (user) this._bloqueada.set(false);
     // ✅ NÃO salvar em localStorage - estado vem do backend via session cookie
   }
 
@@ -172,6 +193,18 @@ export class AuthService {
     this.setCurrentUser(null);
   }
 
+  private _bloqueada = signal(false);
+  /** O administrador bloqueou a conta com a pessoa usando. */
+  readonly bloqueada = this._bloqueada.asReadonly();
+
+  /** Encerra a sessão local e joga fora o que estava por enviar. Quem chama leva ao /login. */
+  bloquear() {
+    apagarFilaDe(this.currentUser()?.id);
+    sessionStorage.removeItem(CHAVE_DESTINO);
+    this.setCurrentUser(null);
+    this._bloqueada.set(true);
+  }
+
   /** Guarda a tela pedida para retomar quando a pessoa puder abri-la. */
   guardarParaDepois(destino: string) {
     // Vindo da raiz não há tela a guardar: apagaria a que já estava esperando
@@ -207,7 +240,12 @@ export class AuthService {
       catchError((erro: HttpErrorResponse) => erro.status === 401 ? of(null) : throwError(() => erro)),
       tap(() => {
         sessionStorage.removeItem(CHAVE_DESTINO);
-        if (apagar) apagarDoAparelho();
+        apagarRascunhos();
+        // Sair apaga a fila de quem saiu, e só a dela
+        if (apagar) {
+          apagarFilaDe(this.currentUser()?.id);
+          apagarDoAparelho();
+        }
         this.setCurrentUser(null);
         this._saiu.set(true);
       })

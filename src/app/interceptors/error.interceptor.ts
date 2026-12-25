@@ -4,7 +4,9 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
-import { AuthService, ehContaPendente } from '@services/auth.service';
+import { AcessoNegadoService } from '@core/services/acesso-negado.service';
+import { AuthService, ehContaBanida, ehContaPendente } from '@services/auth.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
@@ -31,12 +33,33 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(req).pipe(
     catchError((error: HttpErrorResponse) => {
+      // Ação recusada: o Mestre pode ter desligado a parte agora
+      if (error.status === 422) injector.get(PartesJogoService).relerLidas();
       // Vale para qualquer chamada, mesmo as que pulam este interceptor, e sem aviso:
       // a tela de espera já diz o que aconteceu.
       if (ehContaPendente(error)) {
         injector.get(AuthService).marcarPendente(
           router.currentNavigation()?.extractedUrl.toString() ?? injector.get(Location).path());
         router.navigate(['/aguardando']);
+        return throwError(() => error);
+      }
+
+      // Bloqueado: um aviso só, o da tela de entrada, venha de que chamada vier
+      if (ehContaBanida(error)) {
+        const auth = injector.get(AuthService);
+        // Um 401 comum pode ter chegado antes, dizendo que a sessão expirou
+        if (!auth.bloqueada()) toast.clear();
+        auth.bloquear();
+        router.navigate(['/login'], { queryParams: { error: 'conta_banida' } });
+        return throwError(() => error);
+      }
+
+      // Também o das chamadas que pulam este interceptor ou saem em silêncio: não avisam, mas contam
+      if (error.status === 403) {
+        // Quem decide sair da tela são os guards: a chamada negada pode ser secundária.
+        injector.get(AcessoNegadoService).negado(skip || calada
+          ? () => {}
+          : () => toast.error(error.error?.message ?? 'Você não tem permissão para fazer isso.'));
         return throwError(() => error);
       }
 
@@ -47,16 +70,13 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
       switch (error.status) {
         case 401:
+          if (injector.get(AuthService).bloqueada()) break;
           // Durante uma navegação, o destino é a tela pedida, e não a que ainda está aberta.
           // Fora dela vale o endereço da barra: o passo da criação muda por Location, sem o Router.
           // O AuthService só é buscado aqui: ele também usa o HttpClient.
           injector.get(AuthService).expirarSessao(router.currentNavigation()?.extractedUrl.toString() ?? injector.get(Location).path());
           toast.info('Sua sessão expirou. Faça login novamente.');
           router.navigate(['/login']);
-          break;
-        case 403:
-          // Quem decide sair da tela são os guards: a chamada negada pode ser secundária.
-          toast.error(error.error?.message ?? 'Você não tem permissão para fazer isso.');
           break;
         case 0:
           toast.error('Sem conexão com o servidor. Verifique sua internet.');
