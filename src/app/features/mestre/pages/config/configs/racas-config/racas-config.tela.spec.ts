@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 /**
  * Tela de Raças com o template real (sem a tabela e o filho, que têm spec próprio).
@@ -477,5 +478,38 @@ describe('RacasConfigComponent: imagem', () => {
     entregar(1, imagem);
 
     expect(t.comp.items()[0].imagem).toEqual(imagem);
+  });
+
+  it('depois de renomear e salvar, o campo usa o nome novo', async () => {
+    const t = await montar();
+    t.service.updateItem.mockReturnValue(of({ ...raca, nome: 'Elfo Alto' }));
+    t.comp.openDrawer(t.comp.items()[0]);
+    await t.atualizar();
+    t.service.loadItems.mockReturnValue(of([{ ...raca, nome: 'Elfo Alto' }]));
+    t.comp.form.patchValue({ nome: 'Elfo Alto' });
+    t.comp.save();
+    await t.atualizar();
+
+    const filho = t.fixture.debugElement.query(By.directive(CampoImagemComponent));
+    expect(filho.componentInstance.nome()).toBe('Elfo Alto');
+  });
+
+  it('envio que falha depois de fechar o diálogo vira aviso', async () => {
+    const t = await montar();
+    const injetor = t.fixture.debugElement.injector;
+    const resposta = new Subject<unknown>();
+    Object.assign(injetor.get(ConfigApiService), { enviarImagem: () => resposta });
+    t.comp.openDrawer(t.comp.items()[0]);
+    await t.atualizar();
+    const filho = t.fixture.debugElement.query(By.directive(CampoImagemComponent)).componentInstance;
+    filho.preparar = async (arquivo: File) => ({ arquivo });
+    filho.aoEscolher({ files: [new File(['x'], 'foto.jpg', { type: 'image/jpeg' })] });
+    await t.atualizar();
+
+    t.comp.closeDrawer();
+    await t.atualizar();
+    resposta.error(new HttpErrorResponse({ status: 0 }));
+
+    expect(injetor.get(ToastService).error).toHaveBeenCalledWith('Sem conexão com o servidor.');
   });
 });

@@ -4,7 +4,8 @@ import { Component, Input, Type, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { ItensConfigComponent } from './itens-config.component';
@@ -402,6 +403,34 @@ describe('ItensConfigComponent — imagem', () => {
 
     expect(comp.items()[0].imagem).toEqual(imagem);
   });
+
+  it.each(['salvar', 'fechar'])(
+    'envio que falha depois de %s o diálogo vira aviso',
+    async (como) => {
+      const resumo = { ...item, raridadeNome: 'Comum', raridadeCor: '#999999', categoria: 'ARMA' };
+      const { comp, atualizar, fixture } = await abrir(vi.fn().mockReturnValue(of([resumo])));
+      const injetor = fixture.debugElement.injector;
+      const resposta = new Subject<unknown>();
+      Object.assign(injetor.get(ConfigApiService), { enviarImagem: () => resposta });
+      comp.editItem(item);
+      await atualizar();
+      const filho = fixture.debugElement.query(By.directive(CampoImagemComponent)).componentInstance;
+      filho.preparar = async (arquivo: File) => ({ arquivo });
+      filho.aoEscolher({ files: [new File(['x'], 'foto.jpg', { type: 'image/jpeg' })] });
+      await atualizar();
+
+      if (como === 'salvar') comp.save();
+      else comp.closeDialog();
+      // O p-dialog só destrói o conteúdo no fim da animação
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(campo()).toBeNull();
+      });
+      resposta.error(new HttpErrorResponse({ status: 0 }));
+
+      expect(injetor.get(ToastService).error).toHaveBeenCalledWith('Sem conexão com o servidor.');
+    },
+  );
 
   it('abrir um item novo não herda a imagem do anterior', async () => {
     const { comp, atualizar } = await abrir();

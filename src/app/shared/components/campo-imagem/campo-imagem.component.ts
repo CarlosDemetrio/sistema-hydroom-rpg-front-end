@@ -38,6 +38,7 @@ import { PREPARAR_IMAGEM } from '@shared/imagem/preparar-imagem';
   imports: [ButtonModule, FileUploadModule, MessageModule],
   styles: `
     :host { display: block; }
+    .situacao:empty { position: absolute; }
     img { display: block; max-width: 100%; max-height: 40dvh; object-fit: contain; align-self: center; }
     .nome-arquivo { overflow-wrap: anywhere; }
     :host ::ng-deep .p-fileupload-basic-content { justify-content: flex-start; }
@@ -48,8 +49,8 @@ import { PREPARAR_IMAGEM } from '@shared/imagem/preparar-imagem';
       @if (!imagem()) {
         <span class="font-semibold">Imagem (opcional)</span>
       }
-      @if (previa(); as escolhida) {
-        <img [src]="escolhida" alt="Prévia da imagem escolhida" />
+      @if (mostrarPrevia()) {
+        <img [src]="previa()" alt="Prévia da imagem escolhida" />
       } @else if (imagem(); as atual) {
         <img [src]="atual.url" [alt]="nome()" />
       }
@@ -83,9 +84,8 @@ import { PREPARAR_IMAGEM } from '@shared/imagem/preparar-imagem';
           />
         }
       </div>
-      @if (enviando()) {
-        <span class="text-sm text-color-secondary" role="status">Enviando imagem...</span>
-      }
+      <!-- Sempre na tela: leitor de tela não lê região que nasce já com o texto -->
+      <span class="situacao text-sm text-color-secondary" role="status">{{ enviando() ? 'Enviando imagem...' : '' }}</span>
       @if (aviso()) {
         <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ aviso() }}</p-message>
       }
@@ -126,6 +126,11 @@ export class CampoImagemComponent {
   protected aviso = signal('');
   protected falha = signal('');
   private destruido = false;
+
+  /** Depois da falha volta a imagem salva: é a que "Tirar imagem" apaga */
+  protected mostrarPrevia(): boolean {
+    return !!this.previa() && !(this.falha() && this.imagem());
+  }
 
   constructor() {
     effect(() => {

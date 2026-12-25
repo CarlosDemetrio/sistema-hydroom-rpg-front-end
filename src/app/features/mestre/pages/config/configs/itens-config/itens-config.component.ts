@@ -584,7 +584,8 @@ interface SelectOption {
                 </div>
 
                 <!-- Imagem: envia na hora, fora do formulário -->
-                @if (editMode()) {
+                <!-- Fechar não destrói o conteúdo do diálogo: é este @if que solta o campo -->
+                @if (editMode() && dialogVisible()) {
                   <app-campo-imagem
                     cadastro="itens"
                     [idDoCadastro]="currentEditId()!"
@@ -593,7 +594,7 @@ interface SelectOption {
                     (mudou)="aoMudarImagem(currentEditId()!, $event)"
                     [entregarDepois]="imagemChegou"
                   />
-                } @else {
+                } @else if (!editMode()) {
                   <small class="text-color-secondary">Depois de criar, abra o item para pôr uma imagem.</small>
                 }
 

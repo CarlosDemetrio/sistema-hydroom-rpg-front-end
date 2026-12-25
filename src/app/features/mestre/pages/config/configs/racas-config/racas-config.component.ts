@@ -213,8 +213,9 @@ const CORES_DA_RACA = [
         </form>
 
         @if (editMode()) {
-            @if (selectedRaca(); as raca) {
-              <app-campo-imagem cadastro="racas" [idDoCadastro]="raca.id" [nome]="raca.nome"
+            <!-- Fechar não destrói o conteúdo do diálogo: é este @if que solta o campo -->
+              @if (drawerVisible() && selectedRaca(); as raca) {
+              <app-campo-imagem cadastro="racas" [idDoCadastro]="raca.id" [nome]="nomeSalvo(raca)"
                 [imagem]="raca.imagem" (mudou)="aoMudarImagem(raca.id, $event)" [entregarDepois]="imagemChegou" />
             }
             <p-fieldset [toggleable]="true" [legend]="legendaBonus()" [collapsed]="!aberta('bonus')"
@@ -858,6 +859,11 @@ export class RacasConfigComponent extends BaseConfigComponent<
   protected aoMudarImagem(racaId: number, imagem: ImagemCadastro | null): void {
     this.items.update((itens) => itens.map((i) => (i.id === racaId ? { ...i, imagem } : i)));
     this.selectedRaca.update((r) => (r?.id === racaId ? { ...r, imagem } : r));
+  }
+
+  /** O selecionado não muda ao salvar a edição; a lista, sim */
+  protected nomeSalvo(raca: Raca): string {
+    return this.items().find((i) => i.id === raca.id)?.nome ?? raca.nome;
   }
 
   protected readonly imagemChegou = (racaId: number, imagem: ImagemCadastro) =>

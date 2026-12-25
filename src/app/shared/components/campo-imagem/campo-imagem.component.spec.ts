@@ -165,6 +165,25 @@ describe('CampoImagemComponent', () => {
     expect(api.enviarImagem).not.toHaveBeenCalled();
   });
 
+  it('a região de status existe antes do envio e só troca o texto', async () => {
+    api.enviarImagem.mockReturnValue(new Subject<typeof nova>());
+    const { el, escolher } = montar();
+    const status = el.querySelector('[role="status"]')!;
+    expect(status.textContent!.trim()).toBe('');
+    await escolher();
+    expect(el.querySelector('[role="status"]')).toBe(status);
+    expect(status.textContent!.trim()).toBe('Enviando imagem...');
+  });
+
+  it('falha ao trocar mostra a imagem salva, a que "Tirar imagem" apaga', async () => {
+    api.enviarImagem.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    const { el, escolher } = montar({ url: '/img/antiga', urlMiniatura: '/img/antiga/mini' });
+    await escolher();
+    expect([...el.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['/img/antiga']);
+    expect(el.textContent).toContain('foto.jpg');
+    expect(el.textContent).toContain('Tentar de novo');
+  });
+
   describe('diálogo fechado com o envio no ar', () => {
     async function fecharNoMeio() {
       const resposta = new Subject<typeof nova>();
