@@ -1796,6 +1796,8 @@ describe('defeitos do caminho do jogador (FE-111)', () => {
     c.aoMudarPasso1({ ...c.formPasso1(), racaId: 2, classeId: 2 });
 
     expect(c.textoDaSaida()).toBe('Sai: Anel da Força +1.');
+    // o aviso fixo fica no alto: quem está em Classe, mais abaixo, vê o flutuante
+    expect(TestBed.inject(ToastService).warning).toHaveBeenCalledWith('Sai: Anel da Força +1.', 'Na troca');
     expect(c.trocaComPerda()).toBeNull();
   });
 

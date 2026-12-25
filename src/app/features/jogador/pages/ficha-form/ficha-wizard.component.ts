@@ -2438,6 +2438,9 @@ export class FichaWizardComponent implements OnInit {
     const perde = this.saida(novo);
     if (perde.perdeEscolha && perde.texto !== this.saida(antes).texto) {
       this.trocaComPerda.update((guardado) => guardado ?? antes);
+    } else if (perde.texto && perde.texto !== this.saida(antes).texto) {
+      // O aviso fixo fica no alto do passo, fora da tela de quem está no campo Classe
+      this.toastService.warning(perde.texto, 'Na troca');
     }
     this.preverKit(novo);
   }
