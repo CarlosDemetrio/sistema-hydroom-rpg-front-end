@@ -576,7 +576,8 @@ app-indisponivel > div {
 @media (max-width: 767px), (pointer: coarse) {
   body:not(:has(.p-dialog-mask, .p-drawer)) .p-toast.toast-rodape {
     top: auto !important;
-    bottom: calc(var(--barra-abas-altura, 0px) + var(--barra-acoes-altura, 0px)) !important;
+    /* Sem barra na tela, a folga é a borda do aparelho */
+    bottom: max(env(safe-area-inset-bottom), calc(var(--barra-abas-altura, 0px) + var(--barra-acoes-altura, 0px))) !important;
   }
 }
 

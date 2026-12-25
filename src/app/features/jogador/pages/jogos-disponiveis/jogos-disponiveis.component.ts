@@ -494,9 +494,7 @@ export class JogosDisponiveisComponent implements OnInit {
           this.marcarSolicitando(jogoId, false);
           const mestre = this.mestres.get(jogoId);
           const para = mestre ? `ao Mestre ${mestre}` : 'ao Mestre';
-          this.toastService.success(
-            `Pedido enviado ${para}. O jogo agora está em Meus jogos, no alto da tela.`,
-          );
+          this.toastService.success(`Pedido enviado ${para}.`, undefined, undefined, 'rodape');
           this.busca.set('');
           this.irPara.set(jogoId);
           this.relerDepoisDaAcao(jogoId, 'PENDENTE');
