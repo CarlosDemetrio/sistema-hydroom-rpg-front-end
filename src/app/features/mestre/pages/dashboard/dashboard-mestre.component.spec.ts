@@ -408,6 +408,27 @@ describe('DashboardMestreComponent', () => {
     expect(t.linha('Bruno').textContent).not.toContain('XP não enviado');
   });
 
+  it('"Dar XP" abre vazio; "Repetir" preenche o último valor sem enviar', async () => {
+    localStorage.setItem('painel-ultimo-xp', '3000');
+    const t = await montar();
+
+    await t.tocar('Dar XP a Aria');
+    expect(t.fixture.componentInstance.valorXp()).toBeNull();
+    await t.tocar('Repetir 3.000');
+
+    expect(t.fixture.componentInstance.valorXp()).toBe(3000);
+    expect((document.getElementById('painel-xp') as HTMLInputElement).value).toBe('3000');
+    expect(t.fichasApi.concederXp).not.toHaveBeenCalled();
+  });
+
+  it('sem último valor, "Repetir" não aparece', async () => {
+    const t = await montar();
+
+    await t.tocar('Dar XP a Aria');
+
+    expect(screen.queryByRole('button', { name: /Repetir/ })).toBeNull();
+  });
+
   it('resposta perdida: se o XP já subiu, conta como entregue e não soma de novo', async () => {
     const t = await montar();
     t.fichasApi.concederXp.mockImplementation((id, xp) => {

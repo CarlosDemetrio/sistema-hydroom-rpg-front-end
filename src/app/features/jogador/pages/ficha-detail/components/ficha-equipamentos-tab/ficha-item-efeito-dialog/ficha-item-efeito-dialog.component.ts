@@ -13,6 +13,7 @@ import { AlvoAjuste } from '@core/models/ficha.model';
 import { FichaItemService } from '@core/services/api/ficha-item.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { AlvosAjuste } from '../../ficha-ajustes/ficha-ajustes.component';
+import { soSinalDeMenos } from '@shared/sinal-de-menos';
 
 interface Formulario {
   alvo: AlvoAjuste | null;
@@ -76,8 +77,8 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
           <p-inputnumber inputId="efeito-valor" class="w-full" styleClass="w-full" inputStyleClass="w-full text-center"
             [showButtons]="true" buttonLayout="horizontal" incrementButtonIcon="pi pi-plus"
             decrementButtonIcon="pi pi-minus"
-            [ngModel]="form().valor" (ngModelChange)="mudar({ valor: $event })"
-            (onInput)="mudar({ valor: numero($event.value) })" />
+            [ngModel]="form().valor" (ngModelChange)="digitarValor($event)"
+            (onInput)="digitarValor($event.value)" />
           <small class="text-color-secondary">Negativo tira, positivo soma.</small>
         </div>
         <div class="flex flex-column gap-2">
@@ -170,6 +171,10 @@ export class FichaItemEfeitoDialogComponent {
       ...parte,
     }));
     this.erro.set('');
+  }
+
+  protected digitarValor(valor: unknown): void {
+    if (!soSinalDeMenos(valor)) this.mudar({ valor: this.numero(valor) });
   }
 
   protected numero(valor: unknown): number | null {

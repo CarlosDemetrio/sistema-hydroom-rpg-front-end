@@ -1,3 +1,4 @@
+import { digitarPorCima } from '@shared/digitar-numero.testing';
 import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 import { Component, Input, signal, ɵSIGNAL as SIGNAL } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -180,5 +181,19 @@ describe('FichaAptidoesTabComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(document.body.textContent).toContain('Ajuste do Mestre: Bênção');
+  });
+
+  it('"-100" selecionado, digitar "-50" dá −50', async () => {
+    const r = await montar([{ ...aptidao(2, 'Lábia'), sorte: -100 }], [], true);
+    const comp = r.fixture.componentInstance as any;
+    const assentar = async () => { r.fixture.detectChanges(); await r.fixture.whenStable(); r.fixture.detectChanges(); };
+    await r.abrir();
+    fireEvent.click(document.querySelector('[aria-label="Sorte de Lábia"]')!);
+    await assentar();
+    const campo = document.querySelector<HTMLInputElement>('#sorte-valor')!;
+    await digitarPorCima(campo, '-50', assentar);
+
+    expect(campo.value).toBe('-50');
+    expect(comp.sorte()).toBe(-50);
   });
 });

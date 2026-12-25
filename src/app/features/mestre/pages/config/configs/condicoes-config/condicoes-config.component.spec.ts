@@ -1,4 +1,6 @@
 /** Condições do jogo (Mestre). Tabela e ajuda saem dos imports: inputs de signal não ligam no JIT. */
+import { digitarPorCima } from '@shared/digitar-numero.testing';
+
 import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { MessageService } from 'primeng/api';
@@ -108,5 +110,18 @@ describe('CondicoesConfigComponent', () => {
 
     expect(t.api.criarCondicoesPadrao).toHaveBeenCalledExactlyOnceWith(10);
     expect(t.api.listCondicoes).toHaveBeenCalledTimes(2);
+  });
+
+  it('"-100" selecionado, digitar "-50" dá −50', async () => {
+    const efeitos = [{ alvo: 'BONUS', alvoConfigId: 7, valor: -100 }];
+    const t = await montar();
+    const assentar = async () => { t.fixture.detectChanges(); await t.fixture.whenStable(); t.fixture.detectChanges(); };
+    t.componente.openDrawer({ id: 1, nome: 'Lento', duracaoTipo: 'ATE_RETIRAR', ordemExibicao: 1, efeitos } as never);
+    await assentar();
+    const campo = document.querySelector<HTMLInputElement>('input[aria-label^="Quanto, efeito 1"]')!;
+    await digitarPorCima(campo, '-50', assentar);
+
+    expect(campo.value).toBe('-50');
+    expect((t.componente as any).efeitos()[0].valor).toBe(-50);
   });
 });

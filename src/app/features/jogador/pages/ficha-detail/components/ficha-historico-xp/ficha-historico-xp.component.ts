@@ -30,6 +30,7 @@ import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { soSinalDeMenos } from '@shared/sinal-de-menos';
 
 /** Quando, quanto e por que o XP mudou. Fechado não pede nada; o Mestre corrige simulando antes. */
 @Component({
@@ -274,6 +275,7 @@ export class FichaHistoricoXpComponent {
   }
 
   protected aoDigitarValor(valor: string | number | null | undefined): void {
+    if (soSinalDeMenos(valor)) return;
     const novo = typeof valor === 'number' ? valor : null;
     if (novo === this.valor()) return;
     this.valor.set(novo);

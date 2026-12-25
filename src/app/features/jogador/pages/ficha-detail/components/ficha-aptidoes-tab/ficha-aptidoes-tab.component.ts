@@ -15,6 +15,7 @@ import { AjudaComponent } from '@shared/ajuda';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { soSinalDeMenos } from '@shared/sinal-de-menos';
 
 const semAcento = (texto: string) =>
   texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
@@ -132,7 +133,8 @@ const semAcento = (texto: string) =>
           <p-inputnumber inputId="sorte-valor" styleClass="w-full" inputStyleClass="w-full text-center"
             [showButtons]="true" buttonLayout="horizontal" incrementButtonIcon="pi pi-plus"
             decrementButtonIcon="pi pi-minus"
-            [ngModel]="sorte()" (onInput)="sorte.set($any($event.value))" />
+            [ngModel]="sorte()"
+            (ngModelChange)="digitarSorte($event)" (onInput)="digitarSorte($event.value)" />
           @if (falta()) {
             <small class="secundario" role="alert">{{ falta() }}</small>
           }
@@ -261,6 +263,10 @@ export class FichaAptidoesTabComponent {
     this.abertura++;
     this.salvando.set(false);
     this.emEdicao.set(null);
+  }
+
+  protected digitarSorte(valor: unknown): void {
+    if (!soSinalDeMenos(valor)) this.sorte.set(valor as number | null);
   }
 
   protected gravarSorte(): void {

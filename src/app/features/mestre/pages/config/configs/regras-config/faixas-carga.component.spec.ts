@@ -1,3 +1,4 @@
+import { digitarPorCima } from '@shared/digitar-numero.testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
@@ -183,5 +184,18 @@ describe('FaixasCargaComponent', () => {
     const t = await montar(PADRAO, undefined, ['ESSENCIA', 'APTIDOES']);
 
     expect(t.c.opcoes().map((o) => o.nome)).toEqual(['Agilidade', 'Vida', 'Ameaça']);
+  });
+
+  it('"-100" selecionado, digitar "-50" dá −50', async () => {
+    const t = await montar();
+    const assentar = t.atualizar;
+    t.c.abrir(0);
+    t.c.mudarQueda(0, 'valor', -100);
+    await assentar();
+    const campo = document.querySelector<HTMLInputElement>('[id="faixa-valor-0"]')!;
+    await digitarPorCima(campo, '-50', assentar);
+
+    expect(campo.value).toBe('-50');
+    expect((t.c as any).edicao().quedas[0].valor).toBe(-50);
   });
 });

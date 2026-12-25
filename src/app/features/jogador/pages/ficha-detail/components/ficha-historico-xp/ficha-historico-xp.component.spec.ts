@@ -2,6 +2,8 @@
  * Histórico de XP e correção. Os inputs são atribuídos direto no sinal porque o Vitest (JIT)
  * não liga input() pelo template; pelo mesmo motivo a ajuda vira um dublê.
  */
+import { digitarPorCima } from '@shared/digitar-numero.testing';
+
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, Input, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
@@ -293,5 +295,19 @@ describe('FichaHistoricoXpComponent', () => {
     t.c.fechar();
     expect(t.perguntar).not.toHaveBeenCalled();
     expect(t.c.corrigindo()).toBe(false);
+  });
+
+  it('"-100" selecionado, digitar "-50" dá −50', async () => {
+    const t = await montar({ isMestre: true });
+    const assentar = async () => { t.atualizar(); await new Promise((r) => setTimeout(r)); t.atualizar(); };
+    t.abrir();
+    t.clicar('Lançar correção');
+    t.c.valor.set(-100);
+    await assentar();
+    const campo = document.querySelector<HTMLInputElement>('#correcao-xp')!;
+    await digitarPorCima(campo, '-50', assentar);
+
+    expect(campo.value).toBe('-50');
+    expect(t.c.valor()).toBe(-50);
   });
 });

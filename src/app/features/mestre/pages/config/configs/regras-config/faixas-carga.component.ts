@@ -19,6 +19,7 @@ import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { soSinalDeMenos } from '@shared/sinal-de-menos';
 
 interface Queda {
   /** "ATRIBUTO:3", "VIDA:" */
@@ -139,7 +140,7 @@ const chaveDe = (p: PenalidadeCarga) => `${p.alvo}:${p.alvoConfigId ?? ''}`;
                 <label [for]="'faixa-valor-' + i" class="font-semibold">Quanto cai *</label>
                 <p-inputnumber [inputId]="'faixa-valor-' + i" inputmode="numeric" [useGrouping]="false"
                   [ngModel]="q.valor" (ngModelChange)="mudarQueda(i, 'valor', $event)"
-                  (onInput)="mudarQueda(i, 'valor', numero($event.value))" styleClass="w-full" inputStyleClass="w-full" />
+                  (onInput)="mudarQueda(i, 'valor', $event.value)" styleClass="w-full" inputStyleClass="w-full" />
               </div>
               <div class="col-4 md:col-2 p-0 flex justify-content-end">
                 @if (e.quedas.length > 1) {
@@ -251,6 +252,7 @@ export class FaixasCargaComponent {
   }
 
   protected mudarQueda(i: number, campo: 'alvo' | 'valor', valor: unknown): void {
+    if (soSinalDeMenos(valor)) return;
     const parte = campo === 'alvo' ? { chave: valor as string } : { valor: valor as number | null };
     this.edicao.update((e) => e && { ...e, quedas: e.quedas.map((q, j) => (j === i ? { ...q, ...parte } : q)) });
   }
