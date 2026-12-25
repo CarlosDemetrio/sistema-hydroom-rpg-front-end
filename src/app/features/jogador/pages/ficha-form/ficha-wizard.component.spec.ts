@@ -52,6 +52,8 @@ const regrasPadrao = {
   aptidoes: [item(9, 'Atletismo', { tipoAptidaoNome: 'Físicas' })],
   bonus: [],
   membrosCorpo: [],
+  atributoVidaId: 5,
+  atributoEssenciaId: 6,
 };
 
 const fichaBase = {
@@ -568,6 +570,16 @@ describe('Casca da criação de personagem', () => {
 
       expect(c.vitais()[0]).toEqual({ nome: 'Vida', antes: 10, depois: 14 });
       expect(api.atualizarAtributos).not.toHaveBeenCalled();
+    });
+
+    it('com outro atributo de vida nas regras, é ele que mexe na vida', () => {
+      const { c } = montar({ id: '7', regras: { atributoVidaId: 6 } });
+
+      c.atributos.itens.update((l) => l.map((a) => (a.atributoConfigId === 5 ? { ...a, base: 7 } : a)));
+      expect(c.vitais()[0]).toEqual({ nome: 'Vida', antes: 10, depois: 10 });
+
+      c.atributos.itens.update((l) => l.map((a) => (a.atributoConfigId === 6 ? { ...a, base: 4 } : a)));
+      expect(c.vitais()[0]).toEqual({ nome: 'Vida', antes: 10, depois: 14 });
     });
 
     it('com a vida cortada em zero, a prévia parte do bruto do resumo', () => {

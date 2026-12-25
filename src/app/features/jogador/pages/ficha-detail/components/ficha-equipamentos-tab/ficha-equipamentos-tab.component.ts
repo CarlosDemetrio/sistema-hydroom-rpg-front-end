@@ -411,11 +411,11 @@ export class FichaEquipamentosTabComponent implements OnInit {
     this.limite() > 0 ? Math.min(100, ((this.store.pesoTotal() ?? 0) / this.limite()) * 100) : 0,
   );
 
-  /** O multiplicador e a sigla FOR são fixos no back; o nome só entra se já foi carregado */
-  protected valoresCarga = computed(() => ({
-    multiplicador: 3,
-    atributoCarga: this.configStore.atributos().find((a) => a.abreviacao === 'FOR')?.nome,
-  }));
+  /** O nome só entra se as regras já foram carregadas */
+  protected valoresCarga = computed(() => {
+    const id = this.configStore.atributoCargaId();
+    return { atributoCarga: this.configStore.atributos().find((a) => a.id === id)?.nome };
+  });
 
   /** Só os grupos com item */
   protected grupos = computed(() =>

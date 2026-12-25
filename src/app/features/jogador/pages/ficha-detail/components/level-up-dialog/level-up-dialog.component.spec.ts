@@ -1,3 +1,4 @@
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { Component, input, output } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
@@ -47,6 +48,8 @@ interface Cenario {
   semTipos?: boolean;
   /** Total cortado em zero pela penalidade, com o bruto no resumo */
   vidaBruta?: number;
+  /** Papéis que o servidor devolve em /regras */
+  papeis?: { atributoVidaId: number | null; atributoEssenciaId: number | null };
 }
 
 async function montar(cenario: Cenario = {}) {
@@ -101,6 +104,10 @@ async function montar(cenario: Cenario = {}) {
     listMembrosCorpo: vi.fn(() => of([])),
   };
   const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
+  const partes = {
+    ligada: () => true,
+    ler: vi.fn(() => of(cenario.papeis ?? { atributoVidaId: 10, atributoEssenciaId: null })),
+  };
 
   TestBed.overrideComponent(LevelUpDialogComponent, {
     remove: { imports: [StepVantagensComponent] },
@@ -111,6 +118,7 @@ async function montar(cenario: Cenario = {}) {
     providers: [
       { provide: FichasApiService, useValue: fichasApi },
       { provide: ConfigApiService, useValue: configApi },
+      { provide: PartesJogoService, useValue: partes },
       { provide: ToastService, useValue: toast },
       { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn() } },
     ],
@@ -156,6 +164,18 @@ describe('LevelUpDialogComponent', () => {
     expect(screen.getByText('chegou ao nível 2').className).toContain('white-space-nowrap');
     expect(screen.getByText('Atributos (3)')).toBeTruthy();
     expect(screen.getByText('era 9')).toBeTruthy();
+  });
+
+  it('a vida prevista segue o atributo de vida das regras, não a sigla VIG', async () => {
+    const { clicar, fixture } = await montar({
+      atributos: [{ base: 6, nivel: 0 }, { base: 6, nivel: 0 }],
+      papeis: { atributoVidaId: 11, atributoEssenciaId: null },
+    });
+    const vida = () => (fixture.componentInstance as unknown as {
+      regras: () => { atributoVidaId: number | null };
+    }).regras().atributoVidaId;
+    await clicar('Aumentar Atributo 1');
+    expect(vida()).toBe(11);
   });
 
   it('teto 10, base 6, nível 3: aceita 1 ponto e trava', async () => {

@@ -127,7 +127,7 @@ export const AJUDA = {
   'config.atributo.unidadeImpeto': {
     titulo: 'Unidade do ímpeto',
     texto: 'Diz o que o número do ímpeto representa. Aparece ao lado do valor na ficha.',
-    exemplo: '45 com a unidade "kg" vira "45 kg".',
+    exemplo: '120 com a unidade "kg" vira "120 kg".',
   },
   'config.atributo.faixa': {
     titulo: 'Mínimo e máximo',
@@ -357,11 +357,11 @@ export const AJUDA = {
   'config.regras.tela': {
     titulo: 'Regras do jogo',
     texto: 'Define como o seu jogo calcula vida, essência, carga e custo de vantagem. Já vem preenchida; só mude se quiser.',
-    exemplo: 'trocar o atributo da vida muda a vida de todas as fichas.',
+    exemplo: 'trocar o atributo da vida muda a vida e a essência de todas as fichas.',
   },
   'config.regras.atributoVida': {
     titulo: 'Atributo da vida',
-    texto: 'O total dele entra na vida de cada personagem.',
+    texto: 'O total dele entra na vida de cada personagem. Também entra na essência, na média com o atributo da essência.',
     exemplo: '{atributoVida|o atributo} 18 no nível 5 dá 23 de vida, sem outros bônus.',
   },
   'config.regras.atributoEssencia': {
@@ -371,8 +371,8 @@ export const AJUDA = {
   },
   'config.regras.carga': {
     titulo: 'Carga',
-    texto: 'O limite de peso é o total do atributo vezes o multiplicador.',
-    exemplo: '15 vezes 3 dá 45 kg.',
+    texto: 'O limite de peso sai do total do atributo, pela fórmula de ímpeto dele. Sem fórmula, não há limite.',
+    exemplo: 'com a fórmula "total * 8", 15 dá 120 kg.',
   },
   'config.regras.carga.penalidade': {
     titulo: 'Excesso de peso',
@@ -625,8 +625,8 @@ export const AJUDA = {
   },
   'mochila.carga': {
     titulo: 'Carga',
-    texto: 'É o peso que você leva contra o seu limite. O limite é {atributoCarga|o atributo de carga} vezes {multiplicador|um número do jogo}.',
-    exemplo: '15 vezes 3 dá 45 kg.',
+    texto: 'É o peso que você leva contra o seu limite. O limite sai de {atributoCarga|o atributo de carga}, pela fórmula que o Mestre deu a ele.',
+    exemplo: 'com a fórmula "total * 8", 15 dá 120 kg.',
   },
   'mochila.equipado': {
     titulo: 'Equipados',

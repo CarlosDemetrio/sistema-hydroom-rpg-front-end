@@ -26,7 +26,7 @@ interface Guardado {
 }
 
 /** Mudou o formato do pacote: suba, e o guardado antigo é descartado. */
-const ESQUEMA = 1;
+const ESQUEMA = 2;
 
 /** Regras do jogo num pacote só, guardadas no aparelho; alimenta o ConfigStore. */
 @Injectable({ providedIn: 'root' })
@@ -207,10 +207,9 @@ export class RegrasJogoService {
   regrasDeCalculo(jogoId: number): RegrasCalculo | null {
     const d = this.dados(jogoId);
     if (!d) return null;
-    const porSigla = (sigla: string) => d.atributos.find((a) => a.abreviacao?.toUpperCase() === sigla)?.id ?? null;
     return {
-      atributoVidaId: porSigla('VIG'),
-      atributoEssenciaId: porSigla('SAB'),
+      atributoVidaId: d.atributoVidaId ?? null,
+      atributoEssenciaId: d.atributoEssenciaId ?? null,
       formulasImpeto: Object.fromEntries(d.atributos.map((a) => [a.id, a.formulaImpeto ?? null])),
       formulasBonus: Object.fromEntries(d.bonus.map((b) => [b.id, b.formulaBase ?? null])),
       porcentagensMembros: Object.fromEntries(d.membrosCorpo.map((m) => [m.id, m.porcentagemVida])),

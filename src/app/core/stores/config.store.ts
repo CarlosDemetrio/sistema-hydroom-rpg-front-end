@@ -38,6 +38,10 @@ interface ConfigState {
   indoles: IndoleConfig[];
   membrosCorpo: MembroCorpoConfig[];
   bonus: BonusConfig[];
+  /** Atributo em vigor em cada conta da ficha (Regras do jogo); nulo quando não há */
+  atributoVidaId: number | null;
+  atributoEssenciaId: number | null;
+  atributoCargaId: number | null;
   loading: boolean;
   error: string | null;
 }
@@ -62,6 +66,9 @@ const initialState: ConfigState = {
   indoles: [],
   membrosCorpo: [],
   bonus: [],
+  atributoVidaId: null,
+  atributoEssenciaId: null,
+  atributoCargaId: null,
   loading: false,
   error: null
 };

@@ -898,7 +898,7 @@ export class FichaSessaoTabComponent {
   });
 
   protected readonly valoresAjuda = computed(() => ({
-    atributoVida: this.configStore.atributos().find((a) => a.abreviacao === 'VIG')?.nome,
+    atributoVida: this.configStore.atributos().find((a) => a.id === this.configStore.atributoVidaId())?.nome,
   }));
 
   // ---- aviso de membro perdido, diálogo, gaveta e combate ----

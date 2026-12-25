@@ -420,9 +420,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
               >
                 <div class="grid">
                   @for (atributo of atributos(); track atributo.id) {
-                    <div class="col-12 md:col-6 flex align-items-center justify-content-between gap-2">
+                    <div class="col-12 flex align-items-center justify-content-between gap-2">
                       <label [for]="'npc-attr-' + atributo.id" class="flex flex-column flex-1 min-w-0">
-                        <span class="font-medium" style="overflow-wrap: anywhere">
+                        <span class="font-medium" style="overflow-wrap: break-word">
                           {{ atributo.nome }} ({{ atributo.abreviacao }})
                         </span>
                         <small class="text-color-secondary">{{ faixa(atributo) }}</small>

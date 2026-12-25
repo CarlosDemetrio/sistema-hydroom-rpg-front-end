@@ -305,6 +305,12 @@ describe('FichaSessaoTabComponent', () => {
     expect(t.component['escolhendoCondicao']()).toBe(false);
   });
 
+  it('a ajuda da vida nomeia o atributo de vida das regras', async () => {
+    const t = await montar();
+    const tela = t.component as unknown as { valoresAjuda: () => { atributoVida?: string } };
+    expect(tela.valoresAjuda().atributoVida).toBe('Constituição');
+  });
+
   it('vida máxima zerada por condição diz a causa', async () => {
     const t = await montar({ inicial: estado({
       vidaTotal: 0, vidaAtual: 0, condicoes: [{ ...envenenado, efeitos: [{ alvoNome: 'Vida', valor: -40 }] }],
@@ -340,7 +346,10 @@ describe('FichaSessaoTabComponent', () => {
           };
         } },
         { provide: FichaBusinessService, useValue: { canEdit: () => true } },
-        { provide: ConfigStore, useValue: { atributos: signal([{ abreviacao: 'VIG', nome: 'Vigor' }]) } },
+        { provide: ConfigStore, useValue: {
+          atributos: signal([{ id: 1, abreviacao: 'VIG', nome: 'Vigor' }, { id: 2, abreviacao: 'CON', nome: 'Constituição' }]),
+          atributoVidaId: signal(2),
+        } },
         { provide: TelaCelular, useValue: { celular: signal(celular), deitado: signal(false) } },
       ],
       configureTestBed: (tb) => {

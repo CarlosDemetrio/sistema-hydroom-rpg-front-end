@@ -98,7 +98,8 @@ async function montar(o: Opcoes = {}) {
         useValue: {
           jogoId: signal(s.jogoId), loading: signal(s.loading), error: signal(s.error),
           niveis: signal(s.niveis),
-          atributos: signal([{ abreviacao: 'VIG', nome: 'Constituição' }]),
+          atributos: signal([{ id: 1, abreviacao: 'VIG', nome: 'Vigor' }, { id: 2, abreviacao: 'CON', nome: 'Constituição' }]),
+          atributoVidaId: signal(2), atributoEssenciaId: signal(1),
         },
       },
     ],

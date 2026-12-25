@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/angular';
 import { Subject, map, of, timer } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
+import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { type EfeitoParte, PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
@@ -177,5 +178,87 @@ describe('RegrasConfigComponent', () => {
     await assentar();
 
     expect(screen.queryByRole('switch', { name: /também tira da vida/ })).toBeNull();
+  });
+
+  describe('cálculos da ficha', () => {
+    const ATRIBUTOS = [{ id: 1, nome: 'Vigor' }, { id: 2, nome: 'Constituição' }, { id: 3, nome: 'Força' }];
+    const PAPEIS = { atributoVidaId: 1, atributoEssenciaId: 1 as number | null, atributoCargaId: 3 as number | null };
+
+    async function abrirPapeis(papeis: object = PAPEIS, salvar = vi.fn((_id: number, m: object) => of({ ...TUDO, ...papeis, ...m }))) {
+      const partes = { ler: vi.fn(() => of({ ...TUDO, ...papeis })), salvar, efeito: vi.fn() };
+      const { fixture } = await render(RegrasConfigComponent, {
+        providers: [
+          { provide: PartesJogoService, useValue: partes },
+          { provide: ConfigApiService, useValue: { listAtributos: () => of(ATRIBUTOS) } },
+          { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
+          { provide: ToastService, useValue: { error: vi.fn() } },
+        ],
+      });
+      const assentar = async () => {
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+      };
+      await assentar();
+      const seletor = (nome: RegExp) => screen.getByRole('combobox', { name: nome });
+      const escolher = async (papel: RegExp, atributo: string) => {
+        fireEvent.click(seletor(papel));
+        await assentar();
+        // A lista abre no body, ainda escondida pela animação
+        fireEvent.click(screen.getByRole('option', { name: atributo, hidden: true }));
+        await assentar();
+      };
+      return { partes, assentar, seletor, escolher, texto: () => document.body.textContent ?? '' };
+    }
+
+    it('os três vêm preenchidos com o atributo em vigor', async () => {
+      const { seletor, texto } = await abrirPapeis();
+      expect(seletor(/Atributo da vida/).textContent).toContain('Vigor');
+      expect(seletor(/Atributo da essência/).textContent).toContain('Vigor');
+      expect(seletor(/Atributo da carga/).textContent).toContain('Força');
+      expect(texto()).not.toContain('dos personagens fica');
+    });
+
+    it('avisa antes de recalcular e grava só o que foi trocado', async () => {
+      const t = await abrirPapeis();
+      await t.escolher(/Atributo da vida/, 'Constituição');
+      expect(await screen.findByText('Trocar o atributo da vida?')).toBeTruthy();
+      expect(t.partes.salvar).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Trocar atributo' }));
+      await t.assentar();
+      expect(t.partes.salvar).toHaveBeenCalledExactlyOnceWith(7, { atributoVidaId: 2 });
+      expect(t.seletor(/Atributo da vida/).textContent).toContain('Constituição');
+    });
+
+    it('desistindo, nada é gravado e o campo volta', async () => {
+      const t = await abrirPapeis();
+      await t.escolher(/Atributo da carga/, 'Vigor');
+      fireEvent.click(await screen.findByRole('button', { name: 'Manter como está' }));
+      await t.assentar();
+      expect(t.partes.salvar).not.toHaveBeenCalled();
+      expect(t.seletor(/Atributo da carga/).textContent).toContain('Força');
+    });
+
+    it('trava o campo enquanto grava; erro volta ao de antes', async () => {
+      const resposta = new Subject<object>();
+      const t = await abrirPapeis(PAPEIS, vi.fn(() => resposta) as never);
+      await t.escolher(/Atributo da essência/, 'Força');
+      fireEvent.click(await screen.findByRole('button', { name: 'Trocar atributo' }));
+      await t.assentar();
+      expect(t.seletor(/Atributo da essência/).getAttribute('aria-disabled')).toBe('true');
+
+      resposta.error({ error: { message: 'Escolha um atributo que exista neste jogo.' } });
+      await t.assentar();
+      expect(t.seletor(/Atributo da essência/).getAttribute('aria-disabled')).not.toBe('true');
+      expect(t.seletor(/Atributo da essência/).textContent).toContain('Vigor');
+    });
+
+    it('papel sem atributo avisa o que fica zero', async () => {
+      const t = await abrirPapeis({ atributoVidaId: null, atributoEssenciaId: null, atributoCargaId: null });
+      expect(t.texto()).toContain('A vida dos personagens fica sem a parte do atributo.');
+      expect(t.texto()).toContain('A essência dos personagens fica sem a parte do atributo.');
+      expect(t.texto()).toContain('Os personagens ficam sem limite de carga: podem levar qualquer peso sem penalidade.');
+    });
   });
 });

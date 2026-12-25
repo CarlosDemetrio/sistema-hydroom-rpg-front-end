@@ -150,7 +150,10 @@ describe('FichaEquipamentosTabComponent', () => {
         { provide: CarteiraApiService, useValue: { obter: () => of({ moedas: [], podeEditar: true }) } },
         { provide: FichaItemService, useValue: api },
         { provide: ConfigApiService, useValue: {} },
-        { provide: ConfigStore, useValue: { atributos: () => [{ abreviacao: 'FOR', nome: 'Força' }] } },
+        { provide: ConfigStore, useValue: {
+          atributos: () => [{ id: 1, abreviacao: 'FOR', nome: 'Força' }, { id: 2, abreviacao: 'CON', nome: 'Constituição' }],
+          atributoCargaId: () => 2,
+        } },
         { provide: ToastService, useValue: toast },
         { provide: TelaCelular, useValue: { celular, deitado: signal(false) } },
       ],
@@ -160,6 +163,12 @@ describe('FichaEquipamentosTabComponent', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     document.body.innerHTML = '';
+  });
+
+  it('a ajuda da carga nomeia o atributo de carga das regras, não a sigla FOR', async () => {
+    const t = await montar();
+    const tela = t.fixture.componentInstance as unknown as { valoresCarga: () => { atributoCarga?: string } };
+    expect(tela.valoresCarga().atributoCarga).toBe('Constituição');
   });
 
   it('equipar relê peso e capacidade e avisa a ficha', async () => {
@@ -314,7 +323,7 @@ describe('FichaEquipamentosTabComponent: usar, efeito próprio e requisito', () 
         MessageService,
         { provide: FichaItemService, useValue: api },
         { provide: ConfigApiService, useValue: {} },
-        { provide: ConfigStore, useValue: { atributos: () => [] } },
+        { provide: ConfigStore, useValue: { atributos: () => [], atributoCargaId: () => null } },
         { provide: ToastService, useValue: toast },
         { provide: TelaCelular, useValue: { celular, deitado: signal(false) } },
       ],
