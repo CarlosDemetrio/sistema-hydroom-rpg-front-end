@@ -1,7 +1,7 @@
 import { HttpContext } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { TagModule } from 'primeng/tag';
-import { catchError, forkJoin, Observable, of } from 'rxjs';
+import { catchError, forkJoin, map, Observable, of } from 'rxjs';
 
 import { ClassePersonagem, Raca } from '@core/models/config.models';
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -15,12 +15,15 @@ interface PontosNivel {
 
 interface VantagemNivel {
   nivel: number;
+  vantagemConfigId: number;
   vantagemConfigNome: string;
 }
 
 interface Extras {
   pontos: PontosNivel[];
   vantagens: VantagemNivel[];
+  /** Ids das vantagens que são título */
+  titulos: Set<number>;
   falhou: boolean;
 }
 
@@ -106,8 +109,11 @@ export class EfeitosEscolhaComponent {
     if (vantagem) lista.push(ganho(`${vantagem} ${plural(vantagem)} de vantagem`));
 
     const iniciais = (extras?.vantagens ?? []).filter((v) => v.nivel <= nivel);
-    for (const nomeVantagem of new Set(iniciais.map((v) => v.vantagemConfigNome))) {
-      lista.push(ganho(`começa com ${nomeVantagem}`));
+    const comeca = iniciais.map((v) =>
+      extras!.titulos.has(v.vantagemConfigId) ? `o título ${v.vantagemConfigNome}` : v.vantagemConfigNome,
+    );
+    for (const texto of new Set(comeca)) {
+      lista.push(ganho(`começa com ${texto}`));
     }
 
     return lista;
@@ -137,7 +143,15 @@ export class EfeitosEscolhaComponent {
           ? this.configApi.listRacaVantagensPreDefinidas(id, contexto)
           : this.configApi.listClasseVantagensPreDefinidas(id, contexto);
 
+      const jogoId = untracked(() => (this.raca() ?? this.classe())!.jogoId);
+      // A lista inicial não diz o tipo; sem ele, o texto sai só com o nome
+      const titulos$ = this.configApi.listVantagens(jogoId, undefined, contexto).pipe(
+        map((lista) => new Set(lista.filter((v) => v.tipoVantagem === 'TITULO').map((v) => v.id))),
+        catchError(() => of(new Set<number>())),
+      );
+
       const busca = forkJoin({
+        titulos: titulos$,
         pontos: pontos$.pipe(catchError(vazioSeFalhar)),
         vantagens: vantagens$.pipe(catchError(vazioSeFalhar)),
       }).subscribe((r) => this.extras.set({ ...r, falhou }));

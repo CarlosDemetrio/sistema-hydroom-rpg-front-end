@@ -210,6 +210,44 @@ describe('FichaTitulosComponent', () => {
     expect(t.comp.aberto()).toBe(false);
   });
 
+  it('"Do jogo" sem título para dar, ou carregando, não habilita "Dar título"', async () => {
+    const t = await montar({ mestre: true });
+    await t.clicar('Dar título');
+    const botao = () => screen.getAllByRole<HTMLButtonElement>('button', { name: 'Dar título' }).at(-1)!;
+    expect(botao().disabled).toBe(true);
+    t.http.expectOne(CONFIGS).flush([]);
+    await t.atualizar();
+    expect(botao().disabled).toBe(true);
+    expect(t.texto()).toContain('Nenhum título do jogo para dar');
+  });
+
+  it('falha ao ler os títulos do jogo mostra o erro com "Tentar novamente", não vazio', async () => {
+    const t = await montar({ mestre: true });
+    await t.clicar('Dar título');
+    t.http.expectOne(CONFIGS).flush({}, { status: 0, statusText: 'x' });
+    await t.atualizar();
+    expect(t.texto()).toContain('Não foi possível carregar os títulos do jogo');
+    expect(t.texto()).not.toContain('Nenhum título do jogo para dar');
+
+    await t.clicar('Tentar novamente');
+    t.http.expectOne(CONFIGS).flush([{ id: 11, nome: 'o Justo', tipoVantagem: 'TITULO' }]);
+    await t.atualizar();
+    expect(t.comp.paraDar().length).toBe(1);
+    expect(t.texto()).not.toContain('Não foi possível carregar os títulos do jogo');
+  });
+
+  it('se a escolha e a releitura falham, volta o que estava salvo', async () => {
+    const t = await montar({ lista: [titulo({ exibido: true })] });
+    fireEvent.click(screen.getByRole('radio', { name: 'Nenhum' }));
+    await t.atualizar();
+    t.http.expectOne(`${URL}/exibido`).flush({}, { status: 0, statusText: 'x' });
+    t.http.expectOne(URL).flush({}, { status: 0, statusText: 'x' });
+    await t.atualizar();
+    expect(t.exibido).toHaveBeenLastCalledWith('o Sem Sombra');
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /o Sem Sombra/ }).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Nenhum' }).checked).toBe(false);
+  });
+
   it('nome longo quebra linha', async () => {
     const t = await montar({ lista: [titulo({ nome: 'o'.repeat(100) })] });
     expect(t.view.container.querySelector('.quebra')).not.toBeNull();

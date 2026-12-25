@@ -41,6 +41,7 @@ function api(extra: Record<string, unknown> = {}) {
         { nivel: 9, vantagemConfigNome: 'Lenda' },
       ]),
     ),
+    listVantagens: vi.fn(() => of([])),
     ...extra,
   };
 }
@@ -124,6 +125,25 @@ describe('EfeitosEscolhaComponent', () => {
 
     expect(texto()).toContain('+0,5 Defesa por nível');
     expect(texto().match(/começa com Fúria/g)).toHaveLength(1);
+  });
+
+  it('vantagem inicial que é título diz "começa com o título"', async () => {
+    const servico = api({
+      listClasseVantagensPreDefinidas: vi.fn(() =>
+        of([
+          { nivel: 1, vantagemConfigId: 7, vantagemConfigNome: 'o Teimoso' },
+          { nivel: 1, vantagemConfigId: 8, vantagemConfigNome: 'Ambidestria' },
+        ]),
+      ),
+      listVantagens: vi.fn(() =>
+        of([{ id: 7, tipoVantagem: 'TITULO' }, { id: 8, tipoVantagem: 'VANTAGEM' }]),
+      ),
+    });
+    const texto = await montar({ classe: { ...classe, jogoId: 3 } }, servico);
+
+    expect(servico.listVantagens).toHaveBeenCalledWith(3, undefined, expect.anything());
+    expect(texto()).toContain('começa com o título o Teimoso');
+    expect(texto()).toContain('começa com Ambidestria');
   });
 
   it('penalidade se distingue do bônus', async () => {

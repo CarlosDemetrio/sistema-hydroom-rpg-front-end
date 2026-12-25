@@ -110,18 +110,18 @@ const chaveDe = (t: FichaTitulo) => `${t.tipo}-${t.id}`;
           <div class="flex flex-column gap-3">
             <p-selectbutton ariaLabel="De onde vem o título" [options]="modos" optionLabel="rotulo" optionValue="id"
               [allowEmpty]="false" [fluid]="true" [ngModel]="modo()" (ngModelChange)="modo.set($event)" />
-            @if (modo() === 'jogo') {
+            @if (modo() === 'jogo' && erroConfigs()) {
+              <div role="alert" class="flex flex-column align-items-start gap-2">
+                <span>Não foi possível carregar os títulos do jogo.</span>
+                <p-button label="Tentar novamente" severity="secondary" [outlined]="true" (onClick)="lerConfigs()" />
+              </div>
+            } @else if (modo() === 'jogo') {
               <div class="flex flex-column gap-2">
                 <label for="titulo-do-jogo" class="font-semibold">Título</label>
                 <p-select inputId="titulo-do-jogo" class="w-full" [options]="paraDar()" optionLabel="nome"
                   optionValue="id" placeholder="Escolha" appendTo="body" [filter]="true" filterBy="nome"
                   [loading]="configs() === null" emptyMessage="Nenhum título para dar"
                   [ngModel]="escolhido()" (ngModelChange)="escolhido.set($event)" />
-                @if (configs() !== null && !paraDar().length) {
-                  <small class="text-color-secondary">
-                    Nenhum título do jogo para dar. Crie na hora ou cadastre em Vantagens, no tipo Título.
-                  </small>
-                }
               </div>
             } @else {
               <div class="flex flex-column gap-2">
@@ -194,6 +194,7 @@ export class FichaTitulosComponent {
   protected readonly salvando = signal(false);
   protected readonly modo = signal<'jogo' | 'criar'>('jogo');
   protected readonly configs = signal<VantagemConfig[] | null>(null);
+  protected readonly erroConfigs = signal(false);
   protected readonly escolhido = signal<number | null>(null);
   protected readonly nome = signal('');
   protected readonly descricao = signal('');
@@ -213,7 +214,12 @@ export class FichaTitulosComponent {
 
   protected readonly falta = computed(() => {
     if (this.modo() === 'criar') return this.nome().trim() ? '' : 'Escreva o nome do título.';
-    return this.escolhido() === null && this.paraDar().length ? 'Escolha o título.' : '';
+    if (this.erroConfigs()) return 'Tente de novo ou crie na hora.';
+    if (this.configs() === null) return 'Carregando os títulos do jogo.';
+    if (!this.paraDar().length) {
+      return 'Nenhum título do jogo para dar. Crie na hora ou cadastre em Vantagens, no tipo Título.';
+    }
+    return this.escolhido() === null ? 'Escolha o título.' : '';
   });
 
   protected readonly chave = chaveDe;
@@ -271,7 +277,7 @@ export class FichaTitulosComponent {
     const lista = this.titulos();
     if (!lista || this.gravando()) return;
     const titulo = lista.find((t) => chaveDe(t) === chave) ?? null;
-    this.pedido++;
+    const meu = ++this.pedido;
     this.titulos.set(lista.map((t) => ({ ...t, exibido: t === titulo })));
     this.exibidoMudou.emit(titulo?.nome ?? null);
     this.gravando.set(true);
@@ -284,24 +290,40 @@ export class FichaTitulosComponent {
       .exibirTitulo(id, titulo && { tipo: titulo.tipo, id: titulo.id })
       .pipe(takeUntilDestroyed(this.destroyRef))
       // o interceptor avisa o motivo da recusa
-      .subscribe({ error: voltar, complete: voltar });
+      .subscribe({
+        error: () => {
+          // sem rede a releitura também falha: volta já ao que estava salvo
+          if (id === this.fichaId() && meu === this.pedido) {
+            this.titulos.set(lista);
+            this.exibidoMudou.emit(lista.find((t) => t.exibido)?.nome ?? null);
+          }
+          voltar();
+        },
+        complete: voltar,
+      });
   }
 
   protected abrir(): void {
-    const sessao = ++this.sessao;
+    this.sessao++;
     this.modo.set('jogo');
     this.escolhido.set(null);
     this.nome.set('');
     this.descricao.set('');
     this.salvando.set(false);
-    this.configs.set(null);
     this.aberto.set(true);
+    this.lerConfigs();
+  }
+
+  protected lerConfigs(): void {
+    const sessao = this.sessao;
+    this.configs.set(null);
+    this.erroConfigs.set(false);
     this.configApi.listVantagens(this.jogoId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (configs) => {
         if (sessao === this.sessao) this.configs.set(configs);
       },
       error: () => {
-        if (sessao === this.sessao) this.configs.set([]);
+        if (sessao === this.sessao) this.erroConfigs.set(true);
       },
     });
   }
