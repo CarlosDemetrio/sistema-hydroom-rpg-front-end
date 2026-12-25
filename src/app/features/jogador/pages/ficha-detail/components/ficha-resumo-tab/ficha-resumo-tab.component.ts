@@ -14,9 +14,10 @@ import { MessageModule } from 'primeng/message';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
 
-import { Ficha, FichaAtributoResponse, FichaResumo } from '@models/ficha.model';
+import { Ficha, FichaAtributoResponse, FichaResumo, OrigensDeUmNumero } from '@models/ficha.model';
 import { NivelConfig } from '@core/models/config.models';
 import { AparenciaResposta } from '@core/models/aparencia.model';
+import { AlvosAjuste, FichaAjustesComponent } from '../ficha-ajustes/ficha-ajustes.component';
 import { FichaQuemEComponent } from '../ficha-quem-e/ficha-quem-e.component';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -40,6 +41,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
   imports: [
     AjudaComponent,
     ButtonModule,
+    FichaAjustesComponent,
     FichaQuemEComponent,
     MessageModule,
     ProgressBarModule,
@@ -146,6 +148,17 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
           </div>
         }
       </div>
+
+      @if (ficha() && !npcDeOutro()) {
+        <app-ficha-ajustes
+          [fichaId]="ficha()!.id"
+          [isMestre]="isMestre()"
+          [alvos]="alvos()"
+          [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
+          [recarregar]="recarregar()"
+          (ajustesAlterados)="ajustesAlterados.emit()"
+        />
+      }
 
       @if (aparencia(); as dados) {
         <app-ficha-quem-e [aparencia]="dados" [podeEditar]="podeEditar()" (editar)="editarAparencia.emit()" />
@@ -270,6 +283,9 @@ export class FichaResumoTabComponent {
   niveis = input<NivelConfig[]>([]);
 
   abrirDialogXp = output<void>();
+  /** Muda quando outra pessoa mexe na ficha */
+  readonly recarregar = input(0);
+  readonly ajustesAlterados = output<void>();
   readonly aparencia = input<AparenciaResposta | null>(null);
   readonly podeEditar = input(false);
   readonly editarAparencia = output<void>();
@@ -311,6 +327,19 @@ export class FichaResumoTabComponent {
     if (this.npcDeOutro() || !this.ficha()) return null;
     if (!this.regrasDaFicha() || this.store.loading()) return 'carregando';
     return this.store.error() ? 'erro' : 'vazio';
+  });
+
+  protected alvos = computed<AlvosAjuste>(() => {
+    const { origens, essenciaTotal, ameacaTotal } = this.resumo();
+    const opcoes = (lista: OrigensDeUmNumero[] | undefined) =>
+      (lista ?? []).flatMap((n) => (n.configId === null ? [] : [{ id: n.configId, nome: n.nome }]));
+    return {
+      atributos: opcoes(origens?.atributos),
+      aptidoes: opcoes(origens?.aptidoes),
+      bonus: opcoes(origens?.bonus),
+      essencia: essenciaTotal !== null,
+      ameaca: ameacaTotal !== null,
+    };
   });
 
   protected xp = computed(() => numero(this.resumo().xp));

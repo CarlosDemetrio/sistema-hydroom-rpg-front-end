@@ -8,6 +8,7 @@ import { vi } from 'vitest';
 
 import { FichaResumoTabComponent } from './ficha-resumo-tab.component';
 import { AjudaComponent } from '@shared/ajuda';
+import { FichaAjustesComponent } from '../ficha-ajustes/ficha-ajustes.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -50,12 +51,22 @@ interface Opcoes {
   store?: { jogoId?: number | null; loading?: boolean; error?: string | null; niveis?: NivelConfig[] };
 }
 
+/** Componente próprio, com spec dele; aqui só se confere o que recebe */
+@Component({ selector: 'app-ficha-ajustes', template: '' })
+class AjustesStub {
+  @Input() fichaId?: number;
+  @Input() isMestre?: boolean;
+  @Input() alvos?: unknown;
+  @Input() encerrada?: boolean;
+  @Input() recarregar?: number;
+}
+
 async function montar(o: Opcoes = {}) {
   const s = { jogoId: 10, loading: false, error: null, niveis: tabelaPadrao, ...o.store };
   const carregar = vi.fn().mockReturnValue(of(undefined));
   TestBed.overrideComponent(FichaResumoTabComponent, {
-    remove: { imports: [AjudaComponent] },
-    add: { imports: [AjudaStub] },
+    remove: { imports: [AjudaComponent, FichaAjustesComponent] },
+    add: { imports: [AjudaStub, AjustesStub] },
   });
   const r = await render(FichaResumoTabComponent, {
     detectChangesOnRender: false,

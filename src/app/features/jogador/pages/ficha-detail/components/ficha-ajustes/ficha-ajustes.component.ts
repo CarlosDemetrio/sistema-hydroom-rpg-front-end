@@ -1,0 +1,367 @@
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
+import {
+  ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ConfirmationService } from 'primeng/api';
+import { ButtonModule } from 'primeng/button';
+import { CardModule } from 'primeng/card';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { DialogModule } from 'primeng/dialog';
+import { InputNumberModule } from 'primeng/inputnumber';
+import { InputTextModule } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
+import { SelectModule } from 'primeng/select';
+import { SelectButtonModule } from 'primeng/selectbutton';
+import { SkeletonModule } from 'primeng/skeleton';
+
+import { AlvoAjuste, CategoriaAjuste, FichaAjuste, FichaAjusteDto } from '@core/models/ficha.model';
+import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { comSinal } from '@shared/components/parcelas/parcelas.component';
+
+interface Opcao {
+  id: number;
+  nome: string;
+}
+
+/** O que pode receber ajuste nesta ficha; parte desligada não aparece */
+export interface AlvosAjuste {
+  atributos: Opcao[];
+  aptidoes: Opcao[];
+  bonus: Opcao[];
+  essencia: boolean;
+  ameaca: boolean;
+}
+
+interface Formulario {
+  alvo: AlvoAjuste | null;
+  alvoConfigId: number | null;
+  valor: number | null;
+  nome: string;
+  categoria: CategoriaAjuste;
+}
+
+const EM_BRANCO: Formulario = { alvo: null, alvoConfigId: null, valor: null, nome: '', categoria: 'OUTROS' };
+
+const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonus'>> = {
+  ATRIBUTO: 'atributos',
+  APTIDAO: 'aptidoes',
+  BONUS: 'bonus',
+};
+
+/** Ajustes do Mestre: somam ou tiram de um número da ficha, com o motivo à vista. */
+@Component({
+  selector: 'app-ficha-ajustes',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    FormsModule, ButtonModule, CardModule, ConfirmDialogModule, DialogModule, InputNumberModule,
+    InputTextModule, MessageModule, SelectModule, SelectButtonModule, SkeletonModule,
+  ],
+  providers: [ConfirmationService],
+  template: `
+    @if (isMestre() || ajustes()?.length || falhou()) {
+      <p-card>
+        <h3 class="text-xl font-semibold mt-0 mb-2">Ajustes do Mestre</h3>
+
+        @if (falhou()) {
+          <div role="alert" class="flex flex-column align-items-start gap-2">
+            <span>Não foi possível carregar os ajustes.</span>
+            <p-button label="Tentar novamente" severity="secondary" [outlined]="true" (onClick)="carregar()" />
+          </div>
+        } @else if (ajustes() === null) {
+          <div aria-busy="true"><p-skeleton height="3rem" /></div>
+        } @else {
+          <ul class="list-none m-0 p-0">
+            @for (a of ajustes(); track a.id) {
+              <li class="py-2 border-bottom-1 surface-border">
+                <div class="flex align-items-center justify-content-between gap-3">
+                  <span class="min-w-0 quebra">
+                    <span class="block font-semibold">{{ a.nome }}</span>
+                    <span class="block text-sm text-color-secondary">
+                      {{ a.alvoNome }}{{ a.categoria === 'GLORIA' ? ' · Glória' : '' }}
+                    </span>
+                  </span>
+                  <span class="text-2xl font-bold white-space-nowrap"
+                    [style.color]="a.valor < 0 ? 'var(--app-perda)' : null">{{ sinal(a.valor) }}</span>
+                </div>
+                @if (podeMexer()) {
+                  <div class="flex justify-content-end gap-2">
+                    <p-button label="Editar" severity="secondary" [text]="true" [ariaLabel]="'Editar ' + a.nome"
+                      (onClick)="abrir(a)" />
+                    <p-button label="Retirar" severity="secondary" [text]="true" [ariaLabel]="'Retirar ' + a.nome"
+                      [loading]="retirando() === a.id" (onClick)="pedirRetirada(a)" />
+                  </div>
+                }
+              </li>
+            } @empty {
+              <li class="text-color-secondary">Nenhum ajuste. Use para prêmios e castigos sem criar vantagem.</li>
+            }
+          </ul>
+          @if (isMestre()) {
+            @if (encerrada()) {
+              <p class="mb-0 text-sm text-color-secondary">Personagem encerrado não recebe ajustes.</p>
+            } @else {
+              <p-button class="block mt-3" label="Dar ajuste" icon="pi pi-plus" severity="secondary"
+                [outlined]="true" [fluid]="true" (onClick)="abrir(null)" />
+            }
+          }
+        }
+      </p-card>
+    }
+
+    @if (isMestre()) {
+      <p-dialog
+        [header]="editando() === null ? 'Dar ajuste' : 'Editar ajuste'"
+        [visible]="aberto()"
+        (visibleChange)="$event || fechar()"
+        [modal]="true"
+        [draggable]="false"
+        [resizable]="false"
+        [style]="{ width: '30rem', maxWidth: '95vw' }"
+        appendTo="body"
+      >
+        <div class="flex flex-column gap-3">
+          <div class="flex flex-column gap-2">
+            <label for="ajuste-alvo" class="font-semibold">Em quê</label>
+            <p-select inputId="ajuste-alvo" class="w-full" [options]="tipos()" optionLabel="rotulo" optionValue="id"
+              placeholder="Escolha" appendTo="body" [ngModel]="form().alvo" (ngModelChange)="mudar({ alvo: $event })" />
+          </div>
+          @if (opcoes(); as lista) {
+            <div class="flex flex-column gap-2">
+              <label for="ajuste-qual" class="font-semibold">Qual</label>
+              <p-select inputId="ajuste-qual" class="w-full" [options]="lista" optionLabel="nome" optionValue="id"
+                placeholder="Escolha" appendTo="body" [filter]="lista.length > 8"
+                [ngModel]="form().alvoConfigId" (ngModelChange)="mudar({ alvoConfigId: $event })" />
+            </div>
+          }
+          <div class="flex flex-column gap-2">
+            <label for="ajuste-valor" class="font-semibold">Valor</label>
+            <p-inputnumber inputId="ajuste-valor" class="w-full" styleClass="w-full" inputStyleClass="w-full text-center"
+              [showButtons]="true" buttonLayout="horizontal" incrementButtonIcon="pi pi-plus"
+              decrementButtonIcon="pi pi-minus" [min]="-999" [max]="999"
+              [ngModel]="form().valor" (onInput)="mudar({ valor: numero($event.value) })" />
+            <small class="text-color-secondary">Negativo tira, positivo soma.</small>
+          </div>
+          <div class="flex flex-column gap-2">
+            <label for="ajuste-nome" class="font-semibold">Motivo (aparece na conta)</label>
+            <input id="ajuste-nome" pInputText class="w-full" maxlength="80" autocomplete="off"
+              [value]="form().nome" (input)="mudar({ nome: $any($event.target).value })" />
+          </div>
+          <div class="flex flex-column gap-2">
+            <span class="font-semibold" id="ajuste-tipo">Tipo</span>
+            <p-selectbutton ariaLabelledBy="ajuste-tipo" [options]="categorias" optionLabel="rotulo" optionValue="id"
+              [allowEmpty]="false" [fluid]="true" [ngModel]="form().categoria"
+              (ngModelChange)="mudar({ categoria: $event })" />
+          </div>
+          @if (erro()) {
+            <p-message severity="error">{{ erro() }}</p-message>
+          }
+          @if (falta()) {
+            <small class="text-color-secondary">{{ falta() }}</small>
+          }
+        </div>
+        <ng-template #footer>
+          <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fechar()" />
+          <p-button label="Salvar ajuste" [loading]="salvando()" [disabled]="!!falta() || salvando()"
+            (onClick)="salvar()" />
+        </ng-template>
+      </p-dialog>
+      <p-confirmdialog key="ajustes" [style]="{ width: 'min(28rem, 92vw)' }"
+        [position]="tela.celular() ? 'bottom' : 'center'" />
+    }
+  `,
+  styles: `
+    :host:empty { display: none; }
+    .quebra { overflow-wrap: anywhere; }
+    :host ::ng-deep .p-button { min-height: 44px; }
+  `,
+})
+export class FichaAjustesComponent {
+  private readonly api = inject(FichasApiService);
+  private readonly confirmacao = inject(ConfirmationService);
+  protected readonly tela = inject(TelaCelular);
+
+  fichaId = input.required<number>();
+  isMestre = input(false);
+  alvos = input.required<AlvosAjuste>();
+  encerrada = input(false);
+  /** Muda quando outra pessoa mexe na ficha */
+  recarregar = input(0);
+
+  ajustesAlterados = output<void>();
+
+  protected readonly categorias = [
+    { id: 'OUTROS', rotulo: 'Outros' },
+    { id: 'GLORIA', rotulo: 'Glória' },
+  ];
+  protected readonly sinal = comSinal;
+
+  /** Nulo enquanto a primeira leitura não volta */
+  protected readonly ajustes = signal<FichaAjuste[] | null>(null);
+  protected readonly falhou = signal(false);
+  protected readonly retirando = signal<number | null>(null);
+  protected readonly aberto = signal(false);
+  protected readonly editando = signal<number | null>(null);
+  protected readonly form = signal<Formulario>(EM_BRANCO);
+  protected readonly salvando = signal(false);
+  protected readonly erro = signal('');
+  /** Muda ao abrir e fechar: resposta de outra abertura não mexe no diálogo */
+  private abertura = 0;
+  private leitura = 0;
+
+  protected readonly podeMexer = computed(() => this.isMestre() && !this.encerrada());
+
+  protected readonly tipos = computed(() => {
+    const alvos = this.alvos();
+    const todos: { id: AlvoAjuste; rotulo: string; tem: boolean }[] = [
+      { id: 'ATRIBUTO', rotulo: 'Atributo', tem: alvos.atributos.length > 0 },
+      { id: 'APTIDAO', rotulo: 'Aptidão', tem: alvos.aptidoes.length > 0 },
+      { id: 'BONUS', rotulo: 'Bônus', tem: alvos.bonus.length > 0 },
+      { id: 'VIDA', rotulo: 'Vida', tem: true },
+      { id: 'ESSENCIA', rotulo: 'Essência', tem: alvos.essencia },
+      { id: 'AMEACA', rotulo: 'Ameaça', tem: alvos.ameaca },
+    ];
+    return todos.filter((t) => t.tem);
+  });
+
+  protected readonly opcoes = computed(() => {
+    const alvo = this.form().alvo;
+    const lista = alvo ? LISTA_DO_ALVO[alvo] : undefined;
+    return lista ? this.alvos()[lista] : null;
+  });
+
+  protected readonly falta = computed(() => {
+    const f = this.form();
+    if (!f.alvo) return 'Escolha em quê o ajuste vale.';
+    const opcoes = this.opcoes();
+    if (opcoes && !opcoes.some((o) => o.id === f.alvoConfigId)) return 'Escolha qual.';
+    if (!f.valor) return 'Informe um valor diferente de zero.';
+    if (Math.abs(f.valor) > 999) return 'O valor vai de −999 a 999.';
+    return f.nome.trim() ? '' : 'Escreva o motivo.';
+  });
+
+  constructor() {
+    effect(() => {
+      this.fichaId();
+      untracked(() => {
+        this.ajustes.set(null);
+        this.fechar();
+      });
+    });
+    effect(() => {
+      this.fichaId();
+      this.recarregar();
+      untracked(() => this.carregar());
+    });
+  }
+
+  protected carregar(): void {
+    const n = ++this.leitura;
+    this.falhou.set(false);
+    this.api.listarAjustes(this.fichaId()).subscribe({
+      next: (lista) => {
+        if (n === this.leitura) this.ajustes.set(lista);
+      },
+      error: () => {
+        // Na releitura, o que está na tela continua valendo
+        if (n === this.leitura && this.ajustes() === null) this.falhou.set(true);
+      },
+    });
+  }
+
+  protected abrir(ajuste: FichaAjuste | null): void {
+    this.abertura++;
+    this.editando.set(ajuste?.id ?? null);
+    this.form.set(ajuste
+      ? {
+          alvo: ajuste.alvo, alvoConfigId: ajuste.alvoConfigId, valor: ajuste.valor,
+          nome: ajuste.nome, categoria: ajuste.categoria,
+        }
+      : EM_BRANCO);
+    this.erro.set('');
+    this.salvando.set(false);
+    this.aberto.set(true);
+  }
+
+  protected fechar(): void {
+    this.abertura++;
+    this.aberto.set(false);
+    this.salvando.set(false);
+  }
+
+  protected mudar(parte: Partial<Formulario>): void {
+    this.form.update((f) => ({
+      ...f,
+      ...(parte.alvo && parte.alvo !== f.alvo ? { alvoConfigId: null } : {}),
+      ...parte,
+    }));
+    this.erro.set('');
+  }
+
+  protected numero(valor: unknown): number | null {
+    const n = typeof valor === 'number' ? valor : parseInt(String(valor ?? ''), 10);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  protected salvar(): void {
+    if (this.falta() || this.salvando()) return;
+    const f = this.form();
+    const dto: FichaAjusteDto = {
+      alvo: f.alvo!,
+      alvoConfigId: this.opcoes() ? f.alvoConfigId : null,
+      valor: f.valor!,
+      nome: f.nome.trim(),
+      categoria: f.categoria,
+    };
+    const semAviso = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
+    const id = this.editando();
+    const n = this.abertura;
+    this.salvando.set(true);
+    const pedido = id === null
+      ? this.api.criarAjuste(this.fichaId(), dto, semAviso)
+      : this.api.atualizarAjuste(this.fichaId(), id, dto, semAviso);
+    pedido.subscribe({
+      next: () => {
+        if (n === this.abertura) this.fechar();
+        this.mudou();
+      },
+      error: (resposta: HttpErrorResponse) => {
+        if (n !== this.abertura) return;
+        this.salvando.set(false);
+        this.erro.set(resposta.error?.message ?? 'Não foi possível salvar. Confira a conexão e tente de novo.');
+      },
+    });
+  }
+
+  protected pedirRetirada(a: FichaAjuste): void {
+    const volta = a.valor < 0 ? `${a.alvoNome} recupera ${-a.valor}.` : `${a.alvoNome} perde ${a.valor}.`;
+    this.confirmacao.confirm({
+      key: 'ajustes',
+      header: 'Retirar ajuste',
+      message: `Retirar "${a.nome}"? ${volta}`,
+      acceptButtonProps: { label: 'Retirar ajuste', severity: 'danger' },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
+      accept: () => this.retirar(a.id),
+    });
+  }
+
+  private retirar(id: number): void {
+    this.retirando.set(id);
+    this.api.removerAjuste(this.fichaId(), id).subscribe({
+      next: () => {
+        this.retirando.set(null);
+        this.mudou();
+      },
+      // o interceptor avisa
+      error: () => this.retirando.set(null),
+    });
+  }
+
+  private mudou(): void {
+    this.carregar();
+    this.ajustesAlterados.emit();
+  }
+}

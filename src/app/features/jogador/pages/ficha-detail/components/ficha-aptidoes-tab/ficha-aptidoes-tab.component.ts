@@ -1,10 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { AccordionModule } from 'primeng/accordion';
+import { ButtonDirective, ButtonModule } from 'primeng/button';
+import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 
 import { FichaAptidaoResponse } from '@models/ficha.model';
 import { ConfigStore } from '@core/stores/config.store';
+import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { AjudaComponent } from '@shared/ajuda';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { GAVETA } from '@shared/gaveta/gaveta';
 
 const semAcento = (texto: string) =>
   texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
@@ -13,7 +19,9 @@ const semAcento = (texto: string) =>
   selector: 'app-ficha-aptidoes-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AccordionModule, AjudaComponent, InputTextModule],
+  imports: [
+    AccordionModule, AjudaComponent, ButtonDirective, ButtonModule, FormsModule, GAVETA, InputNumberModule, InputTextModule,
+  ],
   template: `
     <div class="p-3 flex flex-column gap-2">
       <div class="flex align-items-center gap-1">
@@ -53,10 +61,16 @@ const semAcento = (texto: string) =>
                         <span class="nome font-semibold">{{ a.aptidaoNome }}</span>
                         <span class="total" [attr.aria-label]="'total ' + a.total">{{ a.total }}</span>
                       </div>
-                      <div class="secundario">
-                        base {{ a.base }} · sorte {{ a.sorte }} · classe {{ a.classe }}
-                        @if (a.outros) {
-                          · outros {{ a.outros }}
+                      <div class="flex align-items-center justify-content-between gap-3">
+                        <span class="secundario">
+                          base {{ a.base }} · sorte {{ a.sorte }} · classe {{ a.classe }}
+                          @if (a.outros) {
+                            · outros {{ a.outros }}
+                          }
+                        </span>
+                        @if (podeDarSorte()) {
+                          <button pButton type="button" class="sorte" severity="secondary" [text]="true"
+                            [attr.aria-label]="'Sorte de ' + a.aptidaoNome" (click)="abrirSorte(a)">Sorte</button>
                         }
                       </div>
                     </li>
@@ -70,6 +84,28 @@ const semAcento = (texto: string) =>
         </p-accordion>
       }
     </div>
+
+    @if (podeDarSorte()) {
+      <p-drawer
+        [position]="tela.celular() ? 'bottom' : 'right'"
+        [header]="emEdicao() ? 'Sorte de ' + emEdicao()!.aptidaoNome : ''"
+        ariaCloseLabel="Fechar"
+        appendTo="body"
+        [style]="tela.celular() ? { height: 'auto', maxHeight: '85dvh' } : { width: '384px' }"
+        [visible]="!!emEdicao()"
+        (visibleChange)="$event || fecharSorte()"
+      >
+        <div class="flex flex-column gap-3">
+          <label for="sorte-valor" class="font-semibold">Sorte</label>
+          <p-inputnumber inputId="sorte-valor" styleClass="w-full" inputStyleClass="w-full text-center"
+            [showButtons]="true" buttonLayout="horizontal" incrementButtonIcon="pi pi-plus"
+            decrementButtonIcon="pi pi-minus" [min]="-999" [max]="999"
+            [ngModel]="sorte()" (onInput)="sorte.set($any($event.value))" />
+          <p-button label="Salvar sorte" [fluid]="true" [loading]="salvando()"
+            [disabled]="salvando() || sorte() === null" (onClick)="gravarSorte()" />
+        </div>
+      </p-drawer>
+    }
   `,
   styles: `
     .titulo {
@@ -103,6 +139,11 @@ const semAcento = (texto: string) =>
       overflow-wrap: anywhere;
     }
 
+    .sorte {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
     .total {
       font-size: 1.25rem;
       font-weight: 700;
@@ -113,7 +154,59 @@ const semAcento = (texto: string) =>
 export class FichaAptidoesTabComponent {
   private store = inject(ConfigStore);
 
+  private api = inject(FichasApiService);
+  protected readonly tela = inject(TelaCelular);
+
   aptidoes = input.required<FichaAptidaoResponse[]>();
+  fichaId = input<number>(0);
+  isMestre = input(false);
+  podeDarSorte = input(false);
+  aptidoesAlteradas = output<void>();
+
+  protected readonly emEdicao = signal<FichaAptidaoResponse | null>(null);
+  protected readonly sorte = signal<number | null>(0);
+  protected readonly salvando = signal(false);
+  /** Muda ao abrir e fechar: resposta atrasada não fecha a gaveta de outra */
+  private abertura = 0;
+
+  constructor() {
+    effect(() => {
+      this.fichaId();
+      this.podeDarSorte();
+      untracked(() => this.fecharSorte());
+    });
+  }
+
+  protected abrirSorte(a: FichaAptidaoResponse): void {
+    this.abertura++;
+    this.salvando.set(false);
+    this.sorte.set(a.sorte);
+    this.emEdicao.set(a);
+  }
+
+  protected fecharSorte(): void {
+    this.abertura++;
+    this.salvando.set(false);
+    this.emEdicao.set(null);
+  }
+
+  protected gravarSorte(): void {
+    const aptidao = this.emEdicao();
+    const sorte = Number(this.sorte());
+    if (!aptidao || !this.isMestre() || this.salvando() || !Number.isFinite(sorte)) return;
+    const n = this.abertura;
+    this.salvando.set(true);
+    this.api.atualizarAptidoes(this.fichaId(), [{ aptidaoConfigId: aptidao.aptidaoConfigId, sorte }]).subscribe({
+      next: () => {
+        if (n === this.abertura) this.fecharSorte();
+        this.aptidoesAlteradas.emit();
+      },
+      // o interceptor avisa
+      error: () => {
+        if (n === this.abertura) this.salvando.set(false);
+      },
+    });
+  }
 
   protected busca = signal('');
 

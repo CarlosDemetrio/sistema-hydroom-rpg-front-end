@@ -257,6 +257,8 @@ const SECOES_DO_DIARIO = [
                         [podeEditar]="podeEditar()"
                         (editarAparencia)="editarAparencia()"
                         (abrirDialogXp)="dialogXpVisivel.set(true)"
+                        [recarregar]="estadoMudou()"
+                        (ajustesAlterados)="aoMudarNumeros()"
                       />
                       @if (loadingAtributos()) {
                         <div class="p-3"><p-skeleton height="10rem" /></div>
@@ -283,7 +285,13 @@ const SECOES_DO_DIARIO = [
                               description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
                           </div>
                         } @else {
-                          <app-ficha-aptidoes-tab [aptidoes]="aptidoes()" />
+                          <app-ficha-aptidoes-tab
+                            [aptidoes]="aptidoes()"
+                            [fichaId]="fichaId()!"
+                            [isMestre]="isMestre()"
+                            [podeDarSorte]="isMestre() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
+                            (aptidoesAlteradas)="aoMudarNumeros()"
+                          />
                         }
                       }
                     }
@@ -1029,6 +1037,14 @@ export class FichaDetailComponent implements OnInit {
       },
       error: () => {},
     });
+  }
+
+  /** Ajuste ou Sorte: resumo, atributos e aptidões mudam juntos */
+  protected aoMudarNumeros(): void {
+    const id = this.fichaId();
+    if (!id) return;
+    this.relerResumo();
+    this.carregarListas(id, true);
   }
 
   protected aoMudarEstado(): void {
