@@ -145,6 +145,9 @@ export interface EtapaDaFicha {
   ascensoes: number;
   limiteRenascimentos: number;
   limiteAscensoes: number;
+  /** O das prospecções da etapa atual; nulo sem renascimento ou em etapa sem dado */
+  dadoProspeccao?: { id: number; nome: string; faces: number } | null;
+  dadoAscensao?: { id: number; nome: string; faces: number } | null;
 }
 
 /** `total` é tudo que já soma; `paraAscender` é 0 quando a ascensão não exige */

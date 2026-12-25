@@ -197,6 +197,7 @@ export class FichaHeaderComponent {
   visibilidadeClick = output<void>();
   resetarClick = output<void>();
   concederXpClick = output<void>();
+  renascimentoClick = output<void>();
   marcarClick = output<'MORTA' | 'ABANDONADA'>();
 
   protected itens = computed<MenuItem[]>(() => {
@@ -206,6 +207,7 @@ export class FichaHeaderComponent {
       { visible: this.podeEditar(), label: 'Imprimir ou salvar em PDF', icon: 'pi pi-print', command: () => this.router.navigate(['/fichas', this.ficha().id, 'imprimir']) },
       { visible: this.podeDuplicar(), label: 'Duplicar', icon: 'pi pi-copy', command: () => this.duplicarClick.emit() },
       { visible: this.podeConcederXp(), label: 'Conceder XP', icon: 'pi pi-plus', command: () => this.concederXpClick.emit() },
+      { visible: this.podeConcederXp() && !!this.resumo().renascimento && ['ATIVA', 'RASCUNHO'].includes(this.ficha().status), label: 'Renascimento e ascensão', icon: 'pi pi-star', command: () => this.renascimentoClick.emit() },
       { visible: this.mostrarBotaoVisibilidade(), label: 'Visibilidade do NPC', icon: 'pi pi-eye', command: () => this.visibilidadeClick.emit() },
       { visible: this.podeResetar(), label: this.resumo().essenciaTotal === null ? 'Restaurar vida' : 'Restaurar vida e essência', icon: 'pi pi-refresh', command: () => this.resetarClick.emit() },
     ].filter((i) => i.visible);
