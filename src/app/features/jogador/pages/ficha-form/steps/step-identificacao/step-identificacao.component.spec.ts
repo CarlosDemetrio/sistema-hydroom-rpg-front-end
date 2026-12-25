@@ -81,6 +81,7 @@ async function montar(inputs: Record<string, unknown> = {}) {
       {
         provide: ConfigApiService,
         useValue: {
+          listVantagens: () => of([]),
           listRacaPontosConfig: lista,
           listRacaVantagensPreDefinidas: lista,
           listClassePontosConfig: lista,
@@ -402,6 +403,7 @@ describe('StepIdentificacaoComponent ligado ao assistente', () => {
         {
           provide: ConfigApiService,
           useValue: {
+            listVantagens: () => of([]),
             listRacaPontosConfig: vazia,
             listRacaVantagensPreDefinidas: vazia,
             listClassePontosConfig: vazia,

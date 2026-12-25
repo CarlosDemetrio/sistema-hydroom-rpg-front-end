@@ -16,6 +16,7 @@ import { ConfigSidebarComponent } from './config-sidebar.component';
 import { ClassesConfigComponent } from './configs/classes-config/classes-config.component';
 import { ClasseEquipInicialComponent } from './configs/classes-config/classe-equipamento-inicial/classe-equip-inicial.component';
 import { PontosNivelComponent } from './configs/classes-config/pontos-nivel/pontos-nivel.component';
+import { DinheiroInicialComponent } from './configs/dinheiro-inicial/dinheiro-inicial.component';
 import { RacasConfigComponent } from './configs/racas-config/racas-config.component';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
 import { ConfigLoadState } from '@shared/components/base-config/config-load-state.service';
@@ -60,7 +61,7 @@ describe.each(TELAS)('trocar de jogo em %s', (_nome, tela, lista, apoio) => {
       add: { imports: [MenuStub] },
     });
     TestBed.overrideComponent(tela, {
-      remove: { imports: [BaseConfigTableComponent, PontosNivelComponent, ClasseEquipInicialComponent] },
+      remove: { imports: [BaseConfigTableComponent, PontosNivelComponent, ClasseEquipInicialComponent, DinheiroInicialComponent] },
       add: { schemas: [NO_ERRORS_SCHEMA] },
     });
     TestBed.configureTestingModule({

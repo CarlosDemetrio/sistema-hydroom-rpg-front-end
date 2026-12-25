@@ -85,8 +85,8 @@ const CORES_DA_RACA = [
   selector: 'app-racas-config',
   standalone: true,
   imports: [
-    AlturaEmCmDirective,
     VOLTAR_FECHA,
+    AlturaEmCmDirective,
     DinheiroInicialComponent,
     ClasseEquipInicialComponent,
     FormsModule,

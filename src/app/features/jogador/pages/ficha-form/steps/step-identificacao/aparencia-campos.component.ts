@@ -57,8 +57,8 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    AlturaEmCmDirective,
     VOLTAR_FECHA,
+    AlturaEmCmDirective,
     NgTemplateOutlet,
     ButtonModule,
     FormsModule,
