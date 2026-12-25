@@ -1021,3 +1021,39 @@ describe('Painel do Mestre: dano e cura', () => {
     expect(t.fichasApi.getFichaResumo.mock.calls).toEqual([[1]]);
   });
 });
+
+describe('Painel do Mestre: espaço e estados da linha', () => {
+  beforeEach(() => localStorage.clear());
+
+  const goblins = (n: number) =>
+    Array.from({ length: n }, (_, i) => ficha(100 + i, `Goblin ${i + 1}`, { isNpc: true }));
+
+  it('busca por nome nos NPCs só com mais de 8, sem acento nem caixa', async () => {
+    const poucos = await montar({ npcs: goblins(8) });
+    await poucos.tocar(/NPCs/);
+    expect(screen.queryByRole('searchbox', { name: 'Buscar NPC' })).toBeNull();
+
+    TestBed.resetTestingModule();
+    const t = await montar({ npcs: [...goblins(8), ficha(200, 'Capitão', { isNpc: true })] });
+    await t.tocar(/NPCs/);
+    const busca = async (valor: string) => {
+      fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar NPC' }), { target: { value: valor } });
+      await t.assentar();
+    };
+    await busca('capitao');
+    expect(t.linha('Capitão')).toBeTruthy();
+    expect(screen.queryByRole('listitem', { name: 'Goblin 1' })).toBeNull();
+
+    await busca('zzz');
+    expect(document.body.textContent).toContain('Nenhum NPC com “zzz”');
+    await t.tocar('Limpar busca');
+    expect(t.linha('Goblin 1')).toBeTruthy();
+  });
+
+  it('grupo de até 4 numa lista; mais que isso, metade em cada uma', async () => {
+    const t = await montar({ fichas: [1, 2, 3, 4].map((i) => ficha(i, `P${i}`)), npcs: goblins(5) });
+    await t.tocar(/NPCs/);
+    const tamanhos = [...t.container.querySelectorAll('ul.lista')].map((ul) => ul.children.length);
+    expect(tamanhos).toEqual([4, 3, 2]);
+  });
+});

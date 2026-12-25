@@ -23,7 +23,10 @@ import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { Dialog, DialogModule } from 'primeng/dialog';
 import { TextareaModule } from 'primeng/textarea';
+import { IconFieldModule } from 'primeng/iconfield';
+import { InputIconModule } from 'primeng/inputicon';
 import { InputNumberModule } from 'primeng/inputnumber';
+import { InputTextModule } from 'primeng/inputtext';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
@@ -74,6 +77,8 @@ interface Grupo {
   fichas: Ficha[];
 }
 
+const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 /**
  * Painel da sessão do Mestre: pedidos esperando, o grupo com vida e essência e
  * XP para um ou vários sem abrir ficha.
@@ -96,7 +101,10 @@ interface Grupo {
     ConfirmDialogModule,
     DialogModule,
     TextareaModule,
+    IconFieldModule,
+    InputIconModule,
     InputNumberModule,
+    InputTextModule,
     ProgressBarModule,
     SkeletonModule,
     TagModule,
@@ -116,6 +124,8 @@ interface Grupo {
     }
 
     .nome {
+      /* Sem lugar ao lado, a etiqueta do estado desce em vez de partir o nome */
+      min-width: 7rem;
       display: flex;
       flex-direction: column;
       justify-content: center;
@@ -134,8 +144,25 @@ interface Grupo {
       border: 1px solid var(--p-text-color);
     }
 
+    .medidores {
+      display: flex;
+      gap: 14px;
+    }
+
     .medidor {
       flex: 1 1 8rem;
+      min-width: 0;
+    }
+
+    .colunas {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 44rem), 1fr));
+      column-gap: 14px;
+      align-items: start;
+    }
+
+    .lista {
+      container: lista / inline-size;
       min-width: 0;
     }
 
@@ -143,7 +170,6 @@ interface Grupo {
       display: flex;
       align-items: center;
       gap: 7px;
-      width: 100%;
       min-height: 44px;
       padding: 0;
       border: 0;
@@ -156,12 +182,59 @@ interface Grupo {
 
     @media (min-width: 992px) {
       .identidade {
-        flex: 0 0 16rem;
+        width: 14rem;
+      }
+
+      .pedidos {
+        flex: none;
+        width: 20rem;
+      }
+
+      /* Vida em cima de Essência, cada uma numa linha */
+      .medidores {
+        flex-direction: column;
+        gap: 0;
+      }
+
+      .medidor {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .rotulo {
+        flex: none;
+        min-width: 8.5rem;
+        margin: 0 !important;
+        white-space: nowrap;
+      }
+
+      .barra {
+        flex: 1;
+        min-width: 0;
+      }
+    }
+
+    @container lista (max-width: 700px) {
+      .identidade {
+        width: 11rem;
+      }
+    }
+
+    @container lista (min-width: 1000px) {
+      .medidores {
+        flex-direction: row;
+        gap: 28px;
+      }
+
+      .medidor {
+        flex: 1 1 0;
       }
     }
   `,
   template: `
-    <div class="p-3 md:p-5" style="max-width: 1280px">
+    <div class="p-3 md:p-5" style="max-width: 1600px">
       <header class="flex flex-wrap align-items-center justify-content-end gap-2 md:gap-3 mb-3">
         <h1 class="min-w-0 text-3xl md:text-4xl font-semibold m-0" style="flex: 1 1 14rem; overflow-wrap: anywhere">
           Sessão @if (nomeDoJogo()) { · {{ nomeDoJogo() }} }
@@ -228,9 +301,9 @@ interface Grupo {
           />
         </div>
       } @else {
-        <div class="grid">
+        <div class="flex flex-column lg:flex-row gap-3">
           @if (temPedidos()) {
-            <section class="col-12 lg:col-4 lg:flex-order-2" aria-label="Esperando você">
+            <section class="pedidos lg:flex-order-2" aria-label="Esperando você">
               <div class="titulo flex align-items-center">
                 <h2 class="text-2xl font-semibold m-0">Esperando você ({{ totalPedidos() }})</h2>
               </div>
@@ -285,11 +358,7 @@ interface Grupo {
             </section>
           }
 
-          <section
-            class="col-12 lg:flex-order-1"
-            [class.lg:col-8]="temPedidos()"
-            aria-label="Personagens"
-          >
+          <section class="flex-1 min-w-0 lg:flex-order-1" aria-label="Personagens">
             <div class="titulo flex align-items-center gap-3">
               <h2 class="flex-1 text-2xl font-semibold m-0">Personagens ({{ emJogo().length }})</h2>
               @if (emJogo().length > 0) {
@@ -314,28 +383,38 @@ interface Grupo {
               />
             }
 
-            <ul class="list-none p-0 m-0">
-              @for (ficha of emJogo(); track ficha.id) {
-                <ng-container *ngTemplateOutlet="linha; context: { $implicit: ficha, podeReceber: true }" />
-              }
-            </ul>
+            <ng-container *ngTemplateOutlet="listas; context: { $implicit: emJogo(), podeReceber: true }" />
 
             @for (grupo of grupos(); track grupo.id) {
-              <button
-                type="button"
-                class="grupo mt-3"
-                [attr.aria-expanded]="abertos().has(grupo.id)"
-                (click)="alternar(grupo)"
-              >
-                <i class="pi" [class.pi-chevron-right]="!abertos().has(grupo.id)" [class.pi-chevron-down]="abertos().has(grupo.id)" aria-hidden="true"></i>
-                <span class="text-xl font-semibold">{{ grupo.titulo }} ({{ grupo.fichas.length }})</span>
-              </button>
+              <div class="flex flex-wrap align-items-center column-gap-3 mt-3">
+                <button
+                  type="button"
+                  class="grupo"
+                  [attr.aria-expanded]="abertos().has(grupo.id)"
+                  (click)="alternar(grupo)"
+                >
+                  <i class="pi" [class.pi-chevron-right]="!abertos().has(grupo.id)" [class.pi-chevron-down]="abertos().has(grupo.id)" aria-hidden="true"></i>
+                  <span class="text-xl font-semibold">{{ grupo.titulo }} ({{ grupo.fichas.length }})</span>
+                </button>
+                @if (grupo.id === 'npcs' && grupo.fichas.length > 8 && abertos().has(grupo.id)) {
+                  <p-iconfield class="block w-full md:w-20rem">
+                    <p-inputicon class="pi pi-search" />
+                    <input pInputText type="search" class="w-full" aria-label="Buscar NPC" placeholder="Buscar NPC"
+                      autocomplete="off" style="min-height: 44px" [value]="buscaNpc()"
+                      (input)="buscaNpc.set($any($event.target).value)" />
+                  </p-iconfield>
+                }
+              </div>
               @if (abertos().has(grupo.id)) {
-                <ul class="list-none p-0 m-0">
-                  @for (ficha of grupo.fichas; track ficha.id) {
-                    <ng-container *ngTemplateOutlet="linha; context: { $implicit: ficha, podeReceber: grupo.id === 'npcs' }" />
-                  }
-                </ul>
+                <ng-container *ngTemplateOutlet="listas; context: {
+                  $implicit: grupo.id === 'npcs' ? npcsAchados() : grupo.fichas, podeReceber: grupo.id === 'npcs' }" />
+                @if (grupo.id === 'npcs' && npcsAchados().length === 0) {
+                  <div class="flex flex-wrap align-items-center gap-2">
+                    <span role="status">Nenhum NPC com “{{ buscaNpc() }}”</span>
+                    <p-button label="Limpar busca" severity="secondary" [text]="true" [style]="{ 'min-height': '44px' }"
+                      (onClick)="buscaNpc.set('')" />
+                  </div>
+                }
               }
             }
           </section>
@@ -343,13 +422,28 @@ interface Grupo {
       }
     </div>
 
+    <!-- Mais de 4: duas listas independentes, metade em cada; sem lugar para duas, uma continua a outra -->
+    <ng-template #listas let-fichas let-podeReceber="podeReceber">
+      <div class="colunas">
+        @for (coluna of colunas(fichas); track $index) {
+          <ul class="lista list-none p-0 m-0">
+            @for (ficha of coluna; track ficha.id) {
+              <ng-container *ngTemplateOutlet="linha; context: { $implicit: ficha, podeReceber: podeReceber }" />
+            }
+          </ul>
+        }
+      </div>
+    </ng-template>
+
     <ng-template #linha let-ficha let-podeReceber="podeReceber">
       <li
-        class="flex flex-wrap lg:flex-nowrap align-items-center gap-2 lg:gap-3 py-2 border-bottom-1 surface-border"
+        class="py-1 border-bottom-1 surface-border"
         [attr.aria-label]="ficha.nome"
         (appLinhaVisivel)="aVista(ficha.id, $event)"
       >
-        <div class="identidade flex flex-1 align-items-center gap-2 min-w-0">
+        <!-- O que abrir embaixo da linha entra depois deste bloco, dentro do li -->
+        <div class="flex flex-wrap lg:flex-nowrap align-items-center row-gap-1 column-gap-2 lg:column-gap-3">
+        <div class="identidade flex flex-wrap flex-1 lg:flex-none align-items-center column-gap-2 min-w-0">
           @if (podeReceber) {
             <label class="alvo" [for]="'painel-ficha-' + ficha.id">
               <p-checkbox
@@ -361,12 +455,12 @@ interface Grupo {
               />
             </label>
           }
-          <a class="nome flex-1 min-w-0 no-underline text-color" [routerLink]="['/mestre/fichas', ficha.id]">
-            <span class="text-xl font-semibold">{{ ficha.nome }}</span>
+          <a class="nome flex-1 no-underline text-color" [routerLink]="['/mestre/fichas', ficha.id]">
+            <span class="text-xl font-semibold line-height-2">{{ ficha.nome }}</span>
             @if (ficha.titulo) {
               <span class="block text-sm text-color-secondary" style="overflow-wrap: anywhere">{{ ficha.titulo }}</span>
             }
-            <span class="text-sm text-color-secondary">
+            <span class="text-sm text-color-secondary line-height-2">
               Nv {{ linhas()[ficha.id]?.resumo?.nivel ?? ficha.nivel }}
               @if (jogadores().get(ficha.jogadorId); as jogador) {
                 · {{ jogador }}
@@ -385,10 +479,11 @@ interface Grupo {
         <div class="w-full lg:w-auto lg:flex-1 min-w-0 flex-order-2 lg:flex-order-1">
           @if (linhas()[ficha.id]; as estado) {
             @if (estado.resumo; as resumo) {
-              <div class="flex gap-3">
+              <div class="medidores">
                 <div class="medidor">
-                  <span class="block text-sm mb-1"><i class="pi pi-heart mr-1" aria-hidden="true"></i>Vida {{ resumo.vidaAtual }}/{{ resumo.vidaTotal }}</span>
+                  <span class="rotulo block text-sm mb-1"><i class="pi pi-heart mr-1" aria-hidden="true"></i>Vida {{ resumo.vidaAtual }}/{{ resumo.vidaTotal }}</span>
                   <p-progressbar
+                    class="barra"
                     [value]="porcentagem(resumo.vidaAtual, resumo.vidaTotal)"
                     [showValue]="false"
                     color="var(--app-vida, var(--p-red-500))"
@@ -398,8 +493,9 @@ interface Grupo {
                 </div>
                 @if (resumo.essenciaTotal !== null) {
                   <div class="medidor">
-                    <span class="block text-sm mb-1"><i class="pi pi-bolt mr-1" aria-hidden="true"></i>Essência {{ resumo.essenciaAtual }}/{{ resumo.essenciaTotal }}</span>
+                    <span class="rotulo block text-sm mb-1"><i class="pi pi-bolt mr-1" aria-hidden="true"></i>Essência {{ resumo.essenciaAtual }}/{{ resumo.essenciaTotal }}</span>
                     <p-progressbar
+                      class="barra"
                       [value]="porcentagem(resumo.essenciaAtual!, resumo.essenciaTotal)"
                       [showValue]="false"
                       color="var(--app-essencia, var(--p-primary-color))"
@@ -457,7 +553,7 @@ interface Grupo {
         </div>
 
         @if (podeReceber) {
-          <div class="w-full lg:w-auto flex justify-content-end gap-2 flex-order-3">
+          <div class="flex w-full lg:w-auto justify-content-end gap-2 flex-order-3">
             <p-button
               label="XP"
               icon="pi pi-plus"
@@ -477,6 +573,7 @@ interface Grupo {
             />
           </div>
         }
+        </div>
       </li>
     </ng-template>
 
@@ -646,6 +743,20 @@ export class DashboardMestreComponent {
     return grupos.filter((g) => g.fichas.length > 0);
   });
   protected readonly abertos = signal<ReadonlySet<Grupo['id']>>(new Set());
+  protected readonly buscaNpc = signal('');
+  /** Só muda o que se vê: a seleção e o XP continuam valendo para os escondidos */
+  protected readonly npcsAchados = computed(() => {
+    const npcs = this.grupos().find((g) => g.id === 'npcs')?.fichas ?? [];
+    const busca = semAcento(this.buscaNpc().trim());
+    // Com 8 ou menos o campo some, e o que ficou escrito não pode esconder ninguém
+    return npcs.length > 8 && busca ? npcs.filter((f) => semAcento(f.nome).includes(busca)) : npcs;
+  });
+
+  protected colunas(fichas: Ficha[]): Ficha[][] {
+    if (fichas.length <= 4) return [fichas];
+    const metade = Math.ceil(fichas.length / 2);
+    return [fichas.slice(0, metade), fichas.slice(metade)];
+  }
 
   protected readonly selecionados = signal<ReadonlySet<number>>(new Set());
   protected readonly todosMarcados = computed(
@@ -885,6 +996,7 @@ export class DashboardMestreComponent {
     this.resolvendo.set(new Set());
     this.selecionados.set(new Set());
     this.abertos.set(new Set());
+    this.buscaNpc.set('');
     this.subiu.set({});
     this.naoEnviados.set(new Set());
     this.dialogoAberto.set(false);
