@@ -29,9 +29,10 @@ function rotuloDe({ origem, nome, insolitus }: OrigemValor): string {
   if (origem === 'PONTOS') return 'Seus pontos';
   if (origem === 'NIVEL') return 'Nível';
   if (origem === 'FORMULA') return 'Atributos';
-  if (origem === 'OUTROS') return nome || 'Outros';
   const prefixo = origem === 'VANTAGEM' ? (insolitus ? 'Insólitus' : 'Vantagem') : PREFIXO[origem];
-  return nome ? `${prefixo}: ${nome}` : prefixo!;
+  // Ajuste, condição e o que vier depois: o nome já diz
+  if (!prefixo) return nome || 'Outros';
+  return nome ? `${prefixo}: ${nome}` : prefixo;
 }
 
 const conta = (formula: string | null, atributos: Record<string, number> | null) =>

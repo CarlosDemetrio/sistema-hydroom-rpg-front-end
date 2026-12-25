@@ -1,3 +1,5 @@
+import { Carga } from './carga.model';
+
 /**
  * Modelos de FichaItem.
  * Alinhados com backend FichaItemResponse, FichaInventarioResponse,
@@ -43,6 +45,8 @@ export interface FichaInventarioResponse {
   pesoTotal: number | null;
   capacidadeCarga: number | null;
   sobrecarregado: boolean;
+  /** Nulo com peso e carga desligados; ausente em servidor antigo */
+  carga?: Carga | null;
 }
 
 // ---------------------------------------------------------------------------

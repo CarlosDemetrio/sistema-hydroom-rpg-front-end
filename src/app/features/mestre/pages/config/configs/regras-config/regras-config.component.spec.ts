@@ -1,4 +1,5 @@
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Subject, map, of, timer } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -6,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { type EfeitoParte, PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
+import { FaixasCargaComponent } from './faixas-carga.component';
 import { RegrasConfigComponent } from './regras-config.component';
 
 const TUDO = {
@@ -13,10 +15,13 @@ const TUDO = {
   partes: { ESSENCIA: true, DANO_MEMBRO: true, AMEACA: true, NOVA_DO_SERVIDOR: true },
 };
 
+@Component({ selector: 'app-faixas-carga', standalone: true, template: '<div data-testid="faixas"></div>' })
+class FaixasDuble {}
+
 describe('RegrasConfigComponent', () => {
-  async function abrir(personagens = 0, salvar = vi.fn((_id: number, m: object) => of({ ...TUDO, ...m }))) {
+  async function abrir(personagens = 0, salvar = vi.fn((_id: number, m: object) => of({ ...TUDO, ...m })), extras = {}) {
     const partes = {
-      ler: vi.fn(() => of(TUDO)),
+      ler: vi.fn(() => of({ ...TUDO, partes: { ...TUDO.partes, ...extras } })),
       salvar,
       efeito: vi.fn(() => of({ parte: 'ESSENCIA', personagens, mensagem: `${personagens} personagens usam.` })),
     };
@@ -123,6 +128,20 @@ describe('RegrasConfigComponent', () => {
     fireEvent.click(t.chave('Ameaça'));
     await t.assentar();
     expect(respostas).toHaveLength(2);
+  });
+
+  it('as faixas de peso ficam sob "Peso e carga" e somem com ela desligada', async () => {
+    TestBed.overrideComponent(RegrasConfigComponent, {
+      remove: { imports: [FaixasCargaComponent] },
+      add: { imports: [FaixasDuble] },
+    });
+    const { chave, assentar } = await abrir(0, undefined, { PESO_CARGA: true });
+    expect(screen.getByTestId('faixas')).toBeTruthy();
+
+    fireEvent.click(chave('Peso e carga'));
+    await assentar();
+
+    expect(screen.queryByTestId('faixas')).toBeNull();
   });
 
   it('a sub-opção some com o dano por membro desligado', async () => {
