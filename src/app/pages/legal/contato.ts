@@ -1,2 +1,2 @@
-/** Contato das páginas públicas. O dono define antes de publicar. */
-export const CONTATO = '[contato a definir]';
+/** Contato das páginas públicas. */
+export const CONTATO = 'contato@hydroon.com.br';
