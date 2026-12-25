@@ -319,6 +319,18 @@ describe('BaseConfigTableComponent', () => {
       expect(input?.placeholder?.toLowerCase()).toContain('buscar');
     });
 
+    it.each([
+      ['Dificuldades de NPC', 'Buscar dificuldades de NPC'],
+      ['NPCs do Jogo', 'Buscar NPCs do jogo'],
+      ['Tipos de Item', 'Buscar tipos de item'],
+    ])('na busca de "%s" as siglas continuam em maiúsculas', async (titulo, esperado) => {
+      const { fixture } = await renderTabela({ titulo, items: nove });
+      const input: HTMLInputElement = fixture.nativeElement.querySelector('input[placeholder]');
+
+      expect(input.placeholder).toBe(`${esperado}...`);
+      expect(input.getAttribute('aria-label')).toBe(esperado);
+    });
+
     it('com até 8 itens não há busca', async () => {
       const { fixture } = await renderTabela({ items: nove.slice(0, 8) });
 

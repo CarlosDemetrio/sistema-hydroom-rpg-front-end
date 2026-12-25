@@ -160,8 +160,8 @@ export interface ConfigTableColumn {
             pInputText
             type="text"
             class="w-full"
-            [attr.aria-label]="'Buscar ' + titulo().toLowerCase()"
-            [placeholder]="'Buscar ' + titulo().toLowerCase() + '...'"
+            [attr.aria-label]="rotuloDaBusca()"
+            [placeholder]="rotuloDaBusca() + '...'"
             [(ngModel)]="searchTerm"
             (ngModelChange)="onSearchChange($event)"
           />
@@ -533,6 +533,12 @@ export class BaseConfigTableComponent {
   protected skeletonRows = computed(() => [0, 1, 2]);
 
   /** A ordem é a posição na lista, não um texto */
+  /** Minúsculas, menos as siglas: "Dificuldades de NPC" não vira "npc" */
+  protected rotuloDaBusca = computed(() => 'Buscar ' + this.titulo()
+    .split(' ')
+    .map((palavra) => (/\p{Lu}.*\p{Lu}/u.test(palavra) ? palavra : palavra.toLowerCase()))
+    .join(' '));
+
   protected colunas = computed(() => this.columns().filter((c) => c.field !== 'ordemExibicao'));
   protected colunaTitulo = computed(
     () => this.colunas().find((c) => c.field === 'nome') ?? this.colunas()[0],
