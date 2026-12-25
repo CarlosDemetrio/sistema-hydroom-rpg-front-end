@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { InputNumberModule } from 'primeng/inputnumber';
+import { InputNumber, InputNumberModule } from 'primeng/inputnumber';
 import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
@@ -22,6 +22,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 type Lista = 'renascimento' | 'ascensao';
 type Parcial = Partial<Escada>;
+type CampoNumerico = 'gloriaPorCiclo' | 'gloriaParaAscender';
 
 const ESPERA = 600;
 const MAX_ETAPAS = 20;
@@ -88,7 +89,7 @@ const paraPedido = ({ padrao: _, renascimento, ascensao, ...campos }: Parcial): 
             <h3 id="escada-gloria" class="text-xl font-semibold m-0">Glória</h3>
             <div class="flex align-items-center gap-2">
               <label for="escada-por-ciclo" class="flex-1 min-w-0">Máximo por ciclo</label>
-              <p-inputnumber inputId="escada-por-ciclo" styleClass="numero" [showButtons]="true"
+              <p-inputnumber #porCiclo (onBlur)="aoSair(porCiclo, $event.target, 'gloriaPorCiclo')" inputId="escada-por-ciclo" styleClass="numero" [showButtons]="true"
                 buttonLayout="horizontal" incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus"
                 [min]="0" [max]="999" [useGrouping]="false" inputmode="numeric" [ngModel]="e.gloriaPorCiclo"
                 (ngModelChange)="numero('gloriaPorCiclo', $event)" (onInput)="numero('gloriaPorCiclo', $event.value)" />
@@ -96,7 +97,8 @@ const paraPedido = ({ padrao: _, renascimento, ascensao, ...campos }: Parcial): 
             @if (e.ascensao.length) {
               <div class="flex align-items-center gap-2">
                 <label for="escada-para-ascender" class="flex-1 min-w-0">Para passar de uma ascensão</label>
-                <p-inputnumber inputId="escada-para-ascender" styleClass="numero" [showButtons]="true"
+                <p-inputnumber #paraAscender (onBlur)="aoSair(paraAscender, $event.target, 'gloriaParaAscender')"
+                  inputId="escada-para-ascender" styleClass="numero" [showButtons]="true"
                   buttonLayout="horizontal" incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus"
                   [min]="0" [max]="999" [useGrouping]="false" inputmode="numeric" [ngModel]="e.gloriaParaAscender"
                   (ngModelChange)="numero('gloriaParaAscender', $event)"
@@ -157,7 +159,7 @@ const paraPedido = ({ padrao: _, renascimento, ascensao, ...campos }: Parcial): 
                   appendTo="body" [ariaLabel]="'Dado ' + t.de + ' ' + (i + 1) + t.ordinal + ' ' + t.nome"
                   [ngModel]="etapa.dado?.id ?? 0" (ngModelChange)="trocarDado(lista, i, $event)" />
                 @if (comAte) {
-                  <p-inputnumber styleClass="numero" [showButtons]="true" buttonLayout="horizontal"
+                  <p-inputnumber #ate (onBlur)="aoSair(ate, $event.target, i)" styleClass="numero" [showButtons]="true" buttonLayout="horizontal"
                     incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus" [min]="0" [max]="100"
                     inputmode="numeric" [ariaLabel]="'Máximo ' + t.de + ' ' + (i + 1) + t.ordinal + ' ' + t.nome"
                     [disabled]="!etapa.dado" [ngModel]="etapa.maximo"
@@ -292,9 +294,32 @@ export class EscadaComponent implements OnDestroy {
     if (this.escada()![campo] !== valor) this.mudar({ [campo]: valor });
   }
 
-  protected numero(campo: 'gloriaPorCiclo' | 'gloriaParaAscender', valor: unknown): void {
+  protected numero(campo: CampoNumerico, valor: unknown): void {
     const n = this.inteiro(valor, 999);
     if (n !== null && this.escada()![campo] !== n) this.mudar({ [campo]: n });
+  }
+
+  /** Campo apagado e abandonado: volta o gravado, e o que foi digitado no caminho não vai */
+  protected aoSair(campo: InputNumber, alvo: EventTarget | null, qual: CampoNumerico | number): void {
+    if ((alvo as HTMLInputElement).value.trim()) return;
+    const base: Escada = { ...this.confirmada()!, ...this.enviando() };
+    const parte: Parcial = { ...this.pendente() };
+    if (typeof qual !== 'number') {
+      delete parte[qual];
+    } else if (parte.renascimento) {
+      const gravada = base.renascimento[qual];
+      parte.renascimento = parte.renascimento.map((e, i) =>
+        i === qual && gravada?.dado?.id === e.dado?.id ? { ...e, maximo: gravada.maximo } : e);
+      // Se a lista voltou a ser a gravada, não há o que mandar
+      if (JSON.stringify(parte.renascimento) === JSON.stringify(base.renascimento)) delete parte.renascimento;
+    }
+    const resta = Object.keys(parte).length ? parte : null;
+    this.pendente.set(resta);
+    if (!resta) this.pararEspera();
+    const escada = this.escada()!;
+    campo.writeValue((typeof qual === 'number' ? escada.renascimento[qual]?.maximo : escada[qual]) ?? null);
+    // O PrimeNG escreve no campo por fora do template: a ligação não o repinta sozinha
+    (alvo as HTMLInputElement).value = campo.formattedValue() ?? '';
   }
 
   protected pedirPadrao(): void {

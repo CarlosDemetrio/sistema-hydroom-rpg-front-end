@@ -242,4 +242,41 @@ describe('EscadaComponent', () => {
     expect(t.texto()).not.toContain('Máximo por ciclo');
     expect(t.texto()).not.toContain('Tirar 20');
   });
+
+  const campo = (seletor: string) => document.querySelector<HTMLInputElement>(seletor)!;
+
+  it.each([
+    ['Até', 'input[aria-label="Máximo do 2º renascimento"]', '6'],
+    ['Máximo por ciclo', '#escada-por-ciclo', '10'],
+    ['Para passar de uma ascensão', '#escada-para-ascender', '10'],
+  ])('"%s": apagar e sair volta o gravado, sem gravar', async (_, seletor, gravado) => {
+    const t = await montar();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    campo(seletor).focus();
+    campo(seletor).value = '';
+    campo(seletor).blur();
+    vi.advanceTimersByTime(600);
+    vi.useRealTimers();
+    await t.atualizar();
+
+    expect(campo(seletor).value).toBe(gravado);
+    t.http.expectNone(URL);
+  });
+
+  it('o que foi digitado antes de apagar tudo também não vai', async () => {
+    const t = await montar();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    campo('#escada-por-ciclo').focus();
+    t.c.numero('gloriaPorCiclo', 1);
+    campo('#escada-por-ciclo').value = '';
+    campo('#escada-por-ciclo').blur();
+    vi.advanceTimersByTime(600);
+    vi.useRealTimers();
+    await t.atualizar();
+
+    expect(campo('#escada-por-ciclo').value).toBe('10');
+    t.http.expectNone(URL);
+  });
 });
