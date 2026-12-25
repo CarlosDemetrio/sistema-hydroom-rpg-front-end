@@ -24,11 +24,13 @@ import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
 } from '@shared/components/config-dialogo/formulario-config';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 @Component({
   selector: 'app-aptidoes-config',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     ReactiveFormsModule,
     RouterLink,
     ConfirmDialogModule,
@@ -119,7 +121,7 @@ import {
             </label>
             <p-select
               inputId="tipoAptidaoId"
-              formControlName="tipoAptidaoId"
+              formControlName="tipoAptidaoId" [invalid]="!!form.get('tipoAptidaoId')?.invalid && !!form.get('tipoAptidaoId')?.touched"
               [options]="opcoesDeTipo()"
               optionLabel="nome"
               optionValue="id"

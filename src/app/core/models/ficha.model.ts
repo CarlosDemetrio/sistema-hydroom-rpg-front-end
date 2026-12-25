@@ -5,6 +5,8 @@
  * - MORTA: personagem morto em jogo (nao pode ser deletada)
  * - ABANDONADA: personagem abandonado pelo jogador (nao pode ser deletada)
  */
+import { Carga } from './carga.model';
+
 export type FichaStatus = 'RASCUNHO' | 'ATIVA' | 'MORTA' | 'ABANDONADA';
 
 // ==================== VISIBILIDADE NPC ====================
@@ -117,6 +119,17 @@ export interface FichaResumo {
   pontosAtributoDisponiveis: number;
   /** Pontos de aptidão disponíveis para distribuir. Calculado pelo backend (Spec 012/T5). */
   pontosAptidaoDisponiveis: number;
+  /** De onde vem cada número; só o GET do resumo manda */
+  origens?: { atributos: OrigensDeUmNumero[] } | null;
+}
+
+export interface OrigensDeUmNumero {
+  /** Id da linha na ficha */
+  id: number;
+  configId: number | null;
+  nome: string;
+  total: number;
+  origens: OrigemValor[];
 }
 
 /**
@@ -294,6 +307,8 @@ export interface FichaEstadoCombate {
   podeEditar?: boolean;
   /** Cresce a cada restauração da ficha; null = nunca restaurada */
   restauracaoId?: number | null;
+  /** Nulo com peso e carga desligados */
+  carga?: Carga | null;
 }
 
 /** Um toque da aba Sessão. Em `valor`, negativo tira e positivo devolve. */
@@ -362,7 +377,8 @@ export interface FichaPreviewDto {
 
 /** Espelho de dto/response/OrigemValorResponse.java: uma parcela de um número da ficha. */
 export interface OrigemValor {
-  origem: 'PONTOS' | 'NIVEL' | 'RACA' | 'CLASSE' | 'VANTAGEM' | 'ITEM' | 'FORMULA' | 'OUTROS';
+  origem: 'PONTOS' | 'NIVEL' | 'RACA' | 'CLASSE' | 'VANTAGEM' | 'ITEM' | 'FORMULA'
+    | 'GLORIA' | 'AJUSTE' | 'CONDICAO' | 'OUTROS';
   nome: string;
   valor: number;
   insolitus: boolean;

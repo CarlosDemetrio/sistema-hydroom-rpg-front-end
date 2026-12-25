@@ -29,13 +29,17 @@ describe('MainLayoutComponent', () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideRouter([{
         path: '', component: MainLayoutComponent,
-        children: [{ path: 'a', component: TelaStub }, { path: 'b', component: TelaStub }],
+        children: [
+          { path: 'a', component: TelaStub },
+          { path: 'b', component: TelaStub },
+          { path: 'presa', component: TelaStub },
+        ],
       }])],
     });
   });
 
-  async function abrirMenu() {
-    const harness = await RouterTestingHarness.create('/a');
+  async function abrirMenu(inicio = '/a') {
+    const harness = await RouterTestingHarness.create(inicio);
     const layout = harness.fixture.debugElement;
     layout.query(By.directive(CabecalhoStub)).componentInstance.menuToggle.emit();
     harness.detectChanges();
@@ -57,6 +61,16 @@ describe('MainLayoutComponent', () => {
     const { harness, gaveta } = await abrirMenu();
 
     await TestBed.inject(Router).navigateByUrl(url);
+    harness.detectChanges();
+
+    expect(gaveta().visible).toBe(false);
+  });
+
+  it('saída recusada pela tela ("Continuar aqui") também fecha o menu', async () => {
+    TestBed.inject(Router).config[0].children![2].canDeactivate = [() => false];
+    const { harness, gaveta } = await abrirMenu('/presa');
+
+    await TestBed.inject(Router).navigateByUrl('/b');
     harness.detectChanges();
 
     expect(gaveta().visible).toBe(false);

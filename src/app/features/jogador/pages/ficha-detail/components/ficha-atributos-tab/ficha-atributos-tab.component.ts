@@ -1,14 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { DrawerModule } from 'primeng/drawer';
 import { ProgressBarModule } from 'primeng/progressbar';
 
-import { FichaAtributoResponse } from '@models/ficha.model';
+import { FichaAtributoResponse, OrigensDeUmNumero } from '@models/ficha.model';
 import { AjudaComponent } from '@shared/ajuda';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { parcelasDe } from '@shared/components/parcelas/parcelas';
+import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 @Component({
   selector: 'app-ficha-atributos-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AjudaComponent, ProgressBarModule],
+  imports: [VOLTAR_FECHA, AjudaComponent, DrawerModule, ParcelasComponent, ProgressBarModule],
   template: `
     <div class="p-3 flex flex-column gap-2">
       <div class="flex align-items-center gap-1">
@@ -42,7 +47,13 @@ import { AjudaComponent } from '@shared/ajuda';
             <li class="linha">
               <div class="flex align-items-center justify-content-between gap-3">
                 <span class="nome font-semibold">{{ a.atributoNome }} ({{ a.atributoAbreviacao }})</span>
-                <span class="total" [attr.aria-label]="'total ' + a.total">{{ a.total }}</span>
+                @if (origens()) {
+                  <button type="button" class="total tocavel"
+                    [attr.aria-label]="a.atributoNome + ': total ' + a.total + '. Ver de onde vem'"
+                    (click)="aberto.set(a.atributoConfigId)">{{ a.total }}</button>
+                } @else {
+                  <span class="total" [attr.aria-label]="'total ' + a.total">{{ a.total }}</span>
+                }
               </div>
               <div class="flex align-items-center flex-wrap gap-1 secundario">
                 <span>base {{ a.base }} · nível {{ a.nivel }} · outros {{ a.outros }} · ímpeto {{ a.impetoTexto }}</span>
@@ -55,6 +66,20 @@ import { AjudaComponent } from '@shared/ajuda';
         </ul>
       }
     </div>
+
+    <p-drawer
+      [position]="tela.celular() ? 'bottom' : 'right'"
+      [header]="conta()?.nome ?? ''"
+      ariaCloseLabel="Fechar"
+      appendTo="body"
+      [style]="tela.celular() ? { height: 'auto', maxHeight: '85dvh' } : { width: '448px' }"
+      [visible]="!!conta()"
+      (visibleChange)="$event || aberto.set(null)"
+    >
+      @if (conta(); as c) {
+        <app-parcelas [parcelas]="c.parcelas" [total]="c.total" />
+      }
+    </p-drawer>
   `,
   styles: `
     .titulo {
@@ -78,6 +103,19 @@ import { AjudaComponent } from '@shared/ajuda';
       overflow-wrap: anywhere;
     }
 
+    .tocavel {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0;
+      border: 0;
+      background: none;
+      font-family: inherit;
+      text-align: right;
+      text-decoration: underline dotted;
+      text-underline-offset: 4px;
+      cursor: pointer;
+    }
+
     .total {
       font-size: 1.75rem;
       font-weight: 700;
@@ -91,6 +129,21 @@ export class FichaAtributosTabComponent {
   limitadorAtributo = input<number>(0);
   pontosAtributoTotal = input<number>(0);
   pontosAtributoUsados = input<number>(0);
+  /** De onde vem cada total; sem isso o número não abre */
+  origens = input<OrigensDeUmNumero[] | undefined>(undefined);
+
+  protected readonly tela = inject(TelaCelular);
+  protected readonly aberto = signal<number | null>(null);
+  protected readonly conta = computed(() => {
+    const atributo = this.atributos().find((a) => a.atributoConfigId === this.aberto());
+    if (!atributo) return null;
+    const origens = this.origens()?.find((o) => o.configId === atributo.atributoConfigId)?.origens ?? [];
+    return {
+      nome: atributo.atributoNome,
+      total: atributo.total,
+      parcelas: parcelasDe({ origens, total: atributo.total }),
+    };
+  });
 
   protected linhas = computed(() =>
     this.atributos().map((a) => ({

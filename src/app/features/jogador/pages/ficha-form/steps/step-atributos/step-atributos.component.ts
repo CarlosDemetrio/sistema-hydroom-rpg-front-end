@@ -31,6 +31,7 @@ import { EmblemaComponent } from '@shared/components/tema';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { FichaAtributoEditavel } from '../../ficha-wizard.types';
 import { alimenta, faltaUmPara, juntar } from './bonus-ao-vivo';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 type BonusPreview = FichaPreview['bonus'][number];
 
@@ -97,6 +98,7 @@ function resumoDoQueVeio(a: FichaAtributoEditavel, origens: OrigemValor[] | unde
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     NgTemplateOutlet,
     RouterLink,
     ButtonModule,

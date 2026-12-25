@@ -12,6 +12,8 @@ import { ToastService } from '@services/toast.service';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FaixaComponent } from '@shared/components/tema/faixa.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { FaixasCargaComponent } from './faixas-carga.component';
 
 const AFETA = 'AFETA';
 type Chave = Parte | typeof AFETA;
@@ -22,7 +24,16 @@ type Chave = Parte | typeof AFETA;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
-  imports: [FormsModule, ConfirmDialogModule, SkeletonModule, ToggleSwitchModule, EmptyStateComponent, FaixaComponent],
+  imports: [
+    VOLTAR_FECHA,
+    FormsModule,
+    ConfirmDialogModule,
+    SkeletonModule,
+    ToggleSwitchModule,
+    EmptyStateComponent,
+    FaixaComponent,
+    FaixasCargaComponent,
+  ],
   template: `
     <app-faixa class="block -mx-3 -mt-3 mb-3">
       <div titulo>
@@ -57,6 +68,11 @@ type Chave = Parte | typeof AFETA;
                   <p-toggleswitch [inputId]="'parte-' + item.chave" [ngModel]="valores()[item.chave]"
                     (ngModelChange)="trocar(item, $event)" [disabled]="gravando().has(item.chave) || !!perguntando()" />
                 </li>
+                @if (item.chave === 'PESO_CARGA' && valores().PESO_CARGA && !gravando().has('PESO_CARGA')) {
+                  <li class="pl-4 border-bottom-1 surface-border">
+                    <app-faixas-carga />
+                  </li>
+                }
                 @if (item.chave === 'DANO_MEMBRO' && valores().DANO_MEMBRO) {
                   <li class="flex align-items-center gap-3 pl-4 border-bottom-1 surface-border">
                     <label for="parte-AFETA" class="linha flex-1 min-w-0 py-2 cursor-pointer">

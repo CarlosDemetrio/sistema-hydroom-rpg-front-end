@@ -20,6 +20,7 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Dados de mesa mais usados: um toque preenche as faces */
 const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
@@ -28,6 +29,7 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
   selector: 'app-prospeccao-config',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     ReactiveFormsModule,
     AjudaComponent,
     ButtonModule,
@@ -97,7 +99,7 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
                   [style]="{ minWidth: '44px', minHeight: '44px' }" (onClick)="escolherFaces(faces)" />
               }
             </div>
-            <p-input-number inputId="numeroFaces" formControlName="numeroFaces" [min]="1" [max]="100" inputmode="numeric"
+            <p-input-number inputId="numeroFaces" formControlName="numeroFaces" [invalid]="!!form.get('numeroFaces')?.invalid && !!form.get('numeroFaces')?.touched" [min]="1" [max]="100" inputmode="numeric"
               placeholder="De 1 a 100" />
             @if (erro('numeroFaces', 'o número de faces'); as mensagem) {
               <small id="numeroFaces-erro" class="erro-campo" role="alert">{{ mensagem }}</small>

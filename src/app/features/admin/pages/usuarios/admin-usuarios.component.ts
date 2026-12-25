@@ -30,6 +30,7 @@ import { ConfirmationService, MessageService } from 'primeng/api';
 
 import { AuthService } from '@services/auth.service';
 import { AdminApiService, UsuarioAdmin } from '@core/services/api/admin-api.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 interface TipoOption {
   label: string;
@@ -62,6 +63,7 @@ interface TipoUsuarioOption {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     FormsModule,
     DatePipe,
     PaginatorModule,

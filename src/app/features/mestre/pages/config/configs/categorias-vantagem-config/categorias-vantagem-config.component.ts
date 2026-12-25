@@ -19,6 +19,7 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Cor mostrada enquanto a categoria não tem uma */
 const COR_PADRAO = '#6c757d';
@@ -28,6 +29,7 @@ const COR_PADRAO = '#6c757d';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     ReactiveFormsModule,
     ColorPickerModule,
     ConfirmDialogModule,

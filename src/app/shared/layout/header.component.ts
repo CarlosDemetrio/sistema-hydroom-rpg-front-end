@@ -24,6 +24,7 @@ import { GuiaPrimeirosPassosComponent } from '@shared/ajuda/guia-primeiros-passo
 import { GuiaService } from '@shared/ajuda/guia.service';
 import { VoltarInstaladoComponent } from '@shared/components/instalar/voltar-instalado.component';
 import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-toggle.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * Cabeçalho: menu, seletor de jogo e papel (ContextService) e menu do usuário.
@@ -34,6 +35,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
   imports: [
+    VOLTAR_FECHA,
     ConfirmDialogModule,
     FormsModule,
     ToolbarModule,

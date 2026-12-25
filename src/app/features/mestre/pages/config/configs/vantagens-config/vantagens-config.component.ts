@@ -48,6 +48,7 @@ import { uniqueNameValidator } from '@shared/validators/config-validators';
 import { EfeitoFormComponent, rotuloTipoEfeito } from './efeito-form/efeito-form.component';
 import { OpcaoQuemPode, QuemPodeComponent } from './quem-pode.component';
 import { mudancasQuemPode, rotuloQuemPode } from './quem-pode';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 interface TipoPreRequisitoOpcao {
@@ -59,6 +60,7 @@ interface TipoPreRequisitoOpcao {
   selector: 'app-vantagens-config',
   standalone: true,
   imports: [
+    VOLTAR_FECHA,
     FormsModule,
     ReactiveFormsModule,
     RouterLink,
@@ -200,6 +202,7 @@ interface TipoPreRequisitoOpcao {
                 <p-select
                   inputId="categoriaVantagemId"
                   formControlName="categoriaVantagemId"
+                  [invalid]="!!form.get('categoriaVantagemId')?.invalid && !!form.get('categoriaVantagemId')?.touched"
                   [options]="categoriasVantagem()"
                   optionLabel="nome"
                   optionValue="id"
@@ -242,6 +245,7 @@ interface TipoPreRequisitoOpcao {
                 <p-inputnumber
                   inputId="nivelMaximo"
                   formControlName="nivelMaximo"
+                  [invalid]="!!form.get('nivelMaximo')?.invalid && !!form.get('nivelMaximo')?.touched"
                   [showButtons]="true"
                   buttonLayout="horizontal"
                   incrementButtonIcon="pi pi-plus"

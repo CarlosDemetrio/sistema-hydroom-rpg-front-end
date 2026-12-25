@@ -25,12 +25,15 @@ import {
 import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
+import { avisoDaCarga } from '@shared/components/carga/carga';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FichaItemAcaoComponent, FichaItemCardComponent } from './ficha-item-card/ficha-item-card.component';
 import { FichaItemDetalheDrawerComponent } from './ficha-item-detalhe-drawer/ficha-item-detalhe-drawer.component';
 import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog/ficha-item-adicionar-dialog.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
  * Aba Mochila (container): carga, itens equipados, itens na mochila, detalhe e adição.
@@ -41,6 +44,7 @@ import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [FichaEquipamentosStore, ConfirmationService],
   imports: [
+    VOLTAR_FECHA,
     DecimalPipe,
     ButtonDirective,
     ButtonIcon,
@@ -53,6 +57,7 @@ import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog
     TagModule,
     EmptyStateComponent,
     AjudaComponent,
+    AvisoCargaComponent,
     BarraAcoesComponent,
     FichaItemCardComponent,
     FichaItemAcaoComponent,
@@ -139,7 +144,9 @@ import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog
             <span class="text-sm text-color-secondary">Perto do limite</span>
           }
         }
-        @if (store.sobrecarregado()) {
+        @if (penalizado()) {
+          <app-aviso-carga [carga]="store.carga()" />
+        } @else if (store.sobrecarregado()) {
           <p-message severity="warn" icon="pi pi-exclamation-triangle">
             {{ ehDono() ? 'Você está carregando mais que o limite.' : 'Carregando mais que o limite.' }}
           </p-message>
@@ -298,6 +305,11 @@ export class FichaEquipamentosTabComponent implements OnInit {
   protected podeAdicionar = computed(() => this.podeEditar() || this.isMestre());
   protected comPeso = computed(() => this.store.pesoTotal() !== null);
   protected limite = computed(() => this.store.capacidadeCarga() ?? 0);
+  /** A resposta trouxe a carga e ela tem o que dizer */
+  protected penalizado = computed(() => {
+    const carga = this.store.carga();
+    return !!carga && avisoDaCarga(carga) !== null;
+  });
   protected percentual = computed(() =>
     this.limite() > 0 ? Math.min(100, ((this.store.pesoTotal() ?? 0) / this.limite()) * 100) : 0,
   );

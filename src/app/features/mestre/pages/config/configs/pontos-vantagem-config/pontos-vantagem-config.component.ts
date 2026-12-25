@@ -20,12 +20,14 @@ import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
 } from '@shared/components/config-dialogo/formulario-config';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 @Component({
   selector: 'app-pontos-vantagem-config',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    VOLTAR_FECHA,
     AjudaComponent,
     ReactiveFormsModule,
     ConfirmDialogModule,
@@ -108,7 +110,7 @@ import {
             <label for="nivel" class="font-semibold">
               Nível <span class="obrigatorio">*</span>
             </label>
-            <p-input-number #primeiroCampo inputId="nivel" formControlName="nivel" [min]="1" />
+            <p-input-number #primeiroCampo inputId="nivel" formControlName="nivel" [invalid]="!!form.get('nivel')?.invalid && !!form.get('nivel')?.touched" [min]="1" />
             <small class="text-color-secondary">Cada nível tem um só registro.</small>
             @if (erro('nivel', 'o nível'); as mensagem) {
               <small id="nivel-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
@@ -123,7 +125,7 @@ import {
               </label>
               <app-ajuda chave="config.pontosVantagem.pontos" />
             </div>
-            <p-input-number inputId="pontosGanhos" formControlName="pontosGanhos" [min]="0" />
+            <p-input-number inputId="pontosGanhos" formControlName="pontosGanhos" [invalid]="!!form.get('pontosGanhos')?.invalid && !!form.get('pontosGanhos')?.touched" [min]="0" />
             @if (erro('pontosGanhos', 'os pontos ganhos'); as mensagem) {
               <small id="pontosGanhos-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }

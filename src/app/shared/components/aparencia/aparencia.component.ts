@@ -7,13 +7,14 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 
 import { Aparencia, ThemeService } from '@services/theme.service';
 import { TEMAS, TemaId } from '../../../theme/temas';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Claro, escuro ou igual ao aparelho, e o tema. Vale na hora. Gaveta embaixo no celular. */
 @Component({
   selector: 'app-aparencia',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DrawerModule, RadioButtonModule, SelectButtonModule],
+  imports: [VOLTAR_FECHA, FormsModule, DrawerModule, RadioButtonModule, SelectButtonModule],
   styles: [`
     .opcoes { --p-togglebutton-content-padding: 0.5rem; }
     :host ::ng-deep .opcoes .p-togglebutton { min-height: 44px; flex: 1; }

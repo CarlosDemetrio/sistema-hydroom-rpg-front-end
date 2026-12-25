@@ -1,5 +1,6 @@
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ConfirmationService, MenuItem, TreeNode } from 'primeng/api';
@@ -26,6 +27,7 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
 import { AnotacaoCardComponent } from '../anotacao-card/anotacao-card.component';
 import { ESTILOS_TEXTO, quemVe } from '../anotacao-card/anotacao-texto';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 type ModoDialog = 'criar' | 'editar';
 
@@ -54,6 +56,7 @@ function textoPuro(html: string): string {
   // F5, fechar a aba e voltar para fora do sistema não passam pela guarda da rota
   host: { '(window:beforeunload)': 'avisarAoSair($event)' },
   imports: [
+    VOLTAR_FECHA,
     DatePipe,
     FormsModule,
     ButtonModule,
@@ -415,6 +418,9 @@ export class FichaAnotacoesTabComponent {
   private fichaBusinessService = inject(FichaBusinessService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
+  private readonly router = inject(Router);
+  /** Há uma saída esperando resposta; chamar responde que fica. */
+  private desistirDaSaida: (() => void) | null = null;
   protected readonly tela = inject(TelaCelular);
 
   // ===== LISTA =====
@@ -701,13 +707,24 @@ export class FichaAnotacoesTabComponent {
 
   /** Para a rota: sair com texto não salvo pergunta antes */
   podeSair(): boolean | Promise<boolean> {
+    // Com a pergunta aberta, outro "voltar" só a fecha; o roteador devolve o histórico
+    if (this.router.currentNavigation?.()?.trigger === 'popstate' && this.desistirDaSaida) {
+      this.confirmationService.close();
+      this.desistirDaSaida();
+      return false;
+    }
     if (!this.temTextoNaoSalvo()) return true;
-    return new Promise((responder) =>
+    return new Promise((resolver) => {
+      const responder = (sair: boolean) => {
+        this.desistirDaSaida = null;
+        resolver(sair);
+      };
+      this.desistirDaSaida = () => responder(false);
       this.confirmar('Descartar anotação', 'Descartar o que você escreveu?', 'Descartar', () => {
         this.fecharDialog();
         responder(true);
-      }, 'Continuar escrevendo', () => responder(false)),
-    );
+      }, 'Continuar escrevendo', () => responder(false));
+    });
   }
 
   /** O que está no editor e ainda não foi salvo, em texto corrido, para a pessoa poder levar */

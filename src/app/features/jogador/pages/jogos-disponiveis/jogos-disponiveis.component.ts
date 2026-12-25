@@ -39,12 +39,13 @@ import { JogoPublico, JogosPublicosService } from './jogos-publicos.service';
 /** Com mais jogos abertos que isto, aparece a busca. */
 const MINIMO_PARA_BUSCA = 8;
 import { FaixaComponent } from '../../../../shared/components/tema/faixa.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 @Component({
   selector: 'app-jogos-disponiveis',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FaixaComponent, 
+  imports: [VOLTAR_FECHA, FaixaComponent, 
     AjudaComponent,
     ButtonModule,
     ConfirmDialogModule,

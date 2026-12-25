@@ -39,6 +39,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { LinhaVisivelDirective } from './linha-visivel.directive';
 import { PainelLeituraService } from './painel-leitura.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Leitura do servidor enquanto não há o canal de tempo real */
 const INTERVALO = 30_000;
@@ -73,6 +74,7 @@ interface Grupo {
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
   imports: [
+    VOLTAR_FECHA,
     NgTemplateOutlet,
     FormsModule,
     RouterLink,
