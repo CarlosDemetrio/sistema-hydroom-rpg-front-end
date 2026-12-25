@@ -253,7 +253,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
       [breakpoints]="{ '960px': '95vw' }"
     >
       <ng-template #header>
-        <span class="font-semibold text-xl">Novo NPC</span>
+        <span class="flex-1 min-w-0 font-semibold text-xl">Novo NPC</span>
         <p-button
           icon="pi pi-times"
           [text]="true"
