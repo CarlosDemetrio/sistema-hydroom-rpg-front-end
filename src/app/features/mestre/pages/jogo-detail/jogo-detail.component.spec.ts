@@ -6,6 +6,7 @@ import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { JogoDetailComponent } from './jogo-detail.component';
+import { BonusNaLinhaService } from '../../bonus-na-linha/bonus-na-linha.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { JogoManagementFacadeService } from '@features/mestre/services/jogo-management-facade.service';
@@ -157,6 +158,7 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes, a
     set: {
       providers: [
         { provide: ConfirmationService, useValue: confirmationServiceMock },
+        BonusNaLinhaService,
       ],
     },
   });

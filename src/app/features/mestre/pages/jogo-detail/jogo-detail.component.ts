@@ -33,6 +33,10 @@ import { PageHeaderComponent } from '@shared/components/page-header/page-header.
 import { ToastService } from '@services/toast.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { VoltarFechaService } from '@shared/voltar-fecha/voltar-fecha.service';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { BonusAbertoComponent } from '../../bonus-na-linha/bonus-aberto.component';
+import { BonusBotaoComponent } from '../../bonus-na-linha/bonus-botao.component';
+import { BonusNaLinhaService } from '../../bonus-na-linha/bonus-na-linha.service';
 import { servidorFora } from '../../../../interceptors/servidor-fora';
 
 type FiltroStatus = 'TODOS' | 'PENDENTE' | 'APROVADO' | 'REJEITADO' | 'BANIDO';
@@ -55,6 +59,9 @@ type Aba = (typeof ABAS)[number];
     DatePipe,
     FormsModule,
     ButtonModule,
+    BonusAbertoComponent,
+    BonusBotaoComponent,
+    GavetaDaContaComponent,
     ConfirmDialogModule,
     DialogModule,
     InputTextModule,
@@ -68,7 +75,7 @@ type Aba = (typeof ABAS)[number];
     LoadingSpinnerComponent,
     PageHeaderComponent,
   ],
-  providers: [ConfirmationService],
+  providers: [ConfirmationService, BonusNaLinhaService],
   styles: `
     /* Nome sem espaços não pode alargar a página no celular */
     :host ::ng-deep app-page-header h1 {
@@ -234,20 +241,33 @@ type Aba = (typeof ABAS)[number];
                 (onClick)="abrirNpcs()"
               />
               @for (ficha of fichasDoJogo(); track ficha.id) {
-                <button
-                  type="button"
-                  class="flex align-items-center gap-2 w-full py-3 px-0 bg-transparent border-none border-bottom-1 surface-border cursor-pointer text-left text-color"
-                  (click)="verFicha(ficha.id)"
-                >
-                  <span class="flex flex-column flex-1 min-w-0">
-                    <span class="font-semibold" style="overflow-wrap: anywhere">{{ ficha.nome }}</span>
-                    @if (ficha.titulo) {
-                      <small class="text-color-secondary" style="overflow-wrap: anywhere">{{ ficha.titulo }}</small>
+                <div class="border-bottom-1 surface-border">
+                  <div class="flex align-items-center gap-2">
+                    <button
+                      type="button"
+                      class="flex align-items-center gap-2 flex-1 min-w-0 py-3 px-0 bg-transparent border-none cursor-pointer text-left text-color"
+                      (click)="verFicha(ficha.id)"
+                    >
+                      <span class="flex flex-column flex-1 min-w-0">
+                        <span class="font-semibold" style="overflow-wrap: anywhere">{{ ficha.nome }}</span>
+                        @if (ficha.titulo) {
+                          <small class="text-color-secondary" style="overflow-wrap: anywhere">{{ ficha.titulo }}</small>
+                        }
+                        <small class="text-color-secondary">{{ resumoFicha(ficha) }}</small>
+                      </span>
+                      <i class="pi pi-chevron-right" aria-hidden="true"></i>
+                    </button>
+                    <app-bonus-botao [ficha]="ficha" [jogoId]="jogoId()!" />
+                  </div>
+                  <div [id]="'painel-bonus-' + ficha.id">
+                    @if (bonus.abertas().has(ficha.id)) {
+                      <div class="py-2">
+                        <app-bonus-aberto [ficha]="ficha" [jogoId]="jogoId()!" [resumo]="bonus.resumos()[ficha.id]?.resumo"
+                          [falhou]="!!bonus.resumos()[ficha.id]?.falhou" />
+                      </div>
                     }
-                    <small class="text-color-secondary">{{ resumoFicha(ficha) }}</small>
-                  </span>
-                  <i class="pi pi-chevron-right" aria-hidden="true"></i>
-                </button>
+                  </div>
+                </div>
               } @empty {
                 <app-empty-state
                   icon="pi pi-id-card"
@@ -269,6 +289,10 @@ type Aba = (typeof ABAS)[number];
     </div>
 
     <p-confirmDialog />
+
+    @if (bonus.jaAbriu()) {
+      <app-gaveta-da-conta [conta]="bonus.conta()" [dado]="bonus.dado()" [de]="bonus.de()" (fechar)="bonus.fecharConta()" />
+    }
 
     <p-dialog header="Duplicar jogo" [visible]="copiaAberta()" (visibleChange)="copiaAberta.set($event)"
       [modal]="true" [draggable]="false" [resizable]="false" [closable]="!copiando()" [closeOnEscape]="!copiando()"
@@ -313,6 +337,7 @@ export class JogoDetailComponent implements OnInit {
   private toastService = inject(ToastService);
   private destroyRef = inject(DestroyRef);
   private voltar = inject(VoltarFechaService);
+  protected bonus = inject(BonusNaLinhaService);
   /** Para onde ir quando o diálogo da cópia terminar de fechar */
   private depoisDaCopia: unknown[] | null = null;
 
@@ -417,7 +442,11 @@ export class JogoDetailComponent implements OnInit {
         debounceTime(100),
         takeUntilDestroyed(),
       )
-      .subscribe(() => this.carregar(true));
+      .subscribe(() => {
+        this.carregar(true);
+        // Linha aberta continua aberta, com os números novos
+        this.bonus.abertas().forEach((id) => this.bonus.lerResumo(id));
+      });
   }
 
   ngOnInit() {
@@ -428,6 +457,7 @@ export class JogoDetailComponent implements OnInit {
       skip(1),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe((novo) => {
+      this.bonus.limpar();
       this.jogoId.set(novo);
       this.aba.set('participantes');
       this.filtroStatus.set('TODOS');

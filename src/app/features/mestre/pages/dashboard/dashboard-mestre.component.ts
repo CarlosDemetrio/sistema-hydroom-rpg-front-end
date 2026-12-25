@@ -29,6 +29,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
+import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
 import { firstValueFrom, Observable } from 'rxjs';
 
@@ -45,6 +46,11 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { LinhaVisivelDirective } from './linha-visivel.directive';
 import { PainelLeituraService } from './painel-leitura.service';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
+import { NumeroAberto } from '@shared/components/parcelas/bonus-da-ficha.component';
+import { BonusAbertoComponent } from '../../bonus-na-linha/bonus-aberto.component';
+import { BonusNaLinhaService } from '../../bonus-na-linha/bonus-na-linha.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { Moeda } from '@core/models/carteira.model';
 import { CarteiraApiService } from '@core/services/api/carteira-api.service';
@@ -87,7 +93,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
   selector: 'app-dashboard-mestre',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [ConfirmationService],
+  providers: [ConfirmationService, BonusNaLinhaService],
   imports: [
     VOLTAR_FECHA,
     PainelDinheiroComponent,
@@ -107,7 +113,11 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     InputTextModule,
     ProgressBarModule,
     SkeletonModule,
+    SelectModule,
     TagModule,
+    BonusAbertoComponent,
+    GavetaDaContaComponent,
+    NumeroDeTesteComponent,
     AjudaComponent,
     BarraAcoesComponent,
     EmptyStateComponent,
@@ -222,8 +232,20 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
         width: 10rem;
       }
 
-      .rotulo {
-        min-width: 7.5rem;
+      /* Com "Bônus" na linha, a barra só cabe embaixo do número */
+      .medidor {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
+      }
+
+      .barra {
+        flex: none;
+      }
+
+      .acoes ::ng-deep .p-button-icon {
+        display: none;
       }
     }
 
@@ -369,6 +391,15 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
           <section class="flex-1 min-w-0 lg:flex-order-1" aria-label="Personagens">
             <div class="titulo flex align-items-center gap-3">
               <h2 class="flex-1 text-2xl font-semibold m-0">Personagens ({{ emJogo().length }})</h2>
+              @if (bonus.abertas().size > 1) {
+                <p-button [label]="'Fechar os ' + bonus.abertas().size + ' abertos'" severity="secondary" [text]="true"
+                  [style]="{ 'min-height': '44px' }" (onClick)="bonus.fecharTodas()" />
+              }
+              @if (opcoesDeComparar().length) {
+                <div class="hidden md:block">
+                  <ng-container *ngTemplateOutlet="mostrarEmTodos" />
+                </div>
+              }
               @if (emJogo().length > 0) {
                 <label class="alvo gap-2" for="painel-todos">
                   <p-checkbox
@@ -382,6 +413,10 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
                 </label>
               }
             </div>
+
+            @if (opcoesDeComparar().length && tela.celular()) {
+              <ng-container *ngTemplateOutlet="mostrarEmTodos" />
+            }
 
             @if (fichas().every((f) => f.isNpc)) {
               <app-empty-state
@@ -429,6 +464,12 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
         </div>
       }
     </div>
+
+    <ng-template #mostrarEmTodos>
+      <p-select class="w-full md:w-16rem" [options]="opcoesDeComparar()" [group]="true" optionLabel="nome"
+        optionValue="chave" placeholder="Mostrar em todos" ariaLabel="Mostrar em todos" [showClear]="true"
+        appendTo="body" [ngModel]="comparado()" (ngModelChange)="comparado.set($event)" />
+    </ng-template>
 
     <!-- Mais de 4: duas listas independentes, metade em cada; sem lugar para duas, uma continua a outra -->
     <ng-template #listas let-fichas let-podeReceber="podeReceber">
@@ -486,6 +527,14 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
             <p-tag value="Abandonada" severity="secondary" />
           }
         </div>
+
+        @if (comparadoDe(ficha); as numero) {
+          <div class="flex-none text-center flex-order-1" style="width: 76px">
+            <app-numero-de-teste [nome]="numero.nome" [valor]="numero.total" [dado]="dado()" [compacto]="true"
+              (abrir)="bonus.abrirConta(jogoId()!, ficha, numero)" />
+            <span class="block text-sm text-color-secondary white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ numero.nome }}</span>
+          </div>
+        }
 
         <div class="w-full lg:w-auto lg:flex-1 min-w-0 flex-order-2 lg:flex-order-1">
           @if (linhas()[ficha.id]; as estado) {
@@ -567,8 +616,16 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
           }
         </div>
 
-        @if (podeReceber) {
-          <div class="flex w-full lg:w-auto justify-content-end gap-2 flex-order-3">
+        <div class="acoes flex w-full lg:w-auto justify-content-end gap-2 flex-order-3">
+          <button pButton type="button" severity="secondary" [text]="true" class="gap-2 mr-auto lg:mr-0"
+            style="min-height: 44px" [disabled]="!linhas()[ficha.id]?.resumo"
+            [attr.aria-label]="'Bônus de ' + ficha.nome" [attr.aria-expanded]="bonus.abertas().has(ficha.id)"
+            [attr.aria-controls]="'painel-bonus-' + ficha.id" (click)="bonus.alternar(jogoId()!, ficha.id)">
+            <span>Bônus</span>
+            <i class="pi" [class.pi-chevron-down]="!bonus.abertas().has(ficha.id)"
+              [class.pi-chevron-up]="bonus.abertas().has(ficha.id)" aria-hidden="true"></i>
+          </button>
+          @if (podeReceber) {
             <p-button
               label="XP"
               icon="pi pi-plus"
@@ -586,8 +643,15 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               [style]="{ 'min-height': '44px' }"
               (onClick)="abrirVida(ficha)"
             />
-          </div>
-        }
+          }
+        </div>
+        </div>
+        <div [id]="'painel-bonus-' + ficha.id">
+          @if (bonus.abertas().has(ficha.id) && linhas()[ficha.id]?.resumo; as resumo) {
+            <div class="py-2">
+              <app-bonus-aberto [ficha]="ficha" [jogoId]="jogoId()!" [resumo]="resumo" />
+            </div>
+          }
         </div>
       </li>
     </ng-template>
@@ -689,6 +753,10 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
 
     <p-confirmDialog />
 
+    @if (bonus.jaAbriu()) {
+      <app-gaveta-da-conta [conta]="bonus.conta()" [dado]="bonus.dado()" [de]="bonus.de()" (fechar)="bonus.fecharConta()" />
+    }
+
     @if (alvosDoDinheiro(); as alvos) {
       <app-painel-dinheiro [moedas]="moedas()" [alvos]="alvos" (fechar)="alvosDoDinheiro.set(null)"
         (resultado)="aoDarDinheiro($event)" />
@@ -717,6 +785,7 @@ export class DashboardMestreComponent {
   private readonly confirmacao = inject(ConfirmationService);
   private readonly toast = inject(ToastService);
   protected readonly tela = inject(TelaCelular);
+  protected readonly bonus = inject(BonusNaLinhaService);
 
   protected readonly jogoId = this.jogoAtual.currentGameId;
   protected readonly nomeDoJogo = computed(() => this.jogoAtual.currentGame()?.nome ?? '');
@@ -767,6 +836,36 @@ export class DashboardMestreComponent {
     // Com 8 ou menos o campo some, e o que ficou escrito não pode esconder ninguém
     return npcs.length > 8 && busca ? npcs.filter((f) => semAcento(f.nome).includes(busca)) : npcs;
   });
+
+  /** Um bônus ou aptidão à vista em todas as linhas: `b:nome` ou `a:nome` */
+  protected readonly comparado = signal<string | null>(null);
+  protected readonly opcoesDeComparar = computed(() => {
+    const resumos = Object.values(this.linhas()).flatMap((l) => (l.resumo ? [l.resumo] : []));
+    const jogoId = this.jogoId();
+    const grupo = (rotulo: string, tipo: 'a' | 'b', nomes: string[]) =>
+      ({ label: rotulo, items: [...new Set(nomes)].map((nome) => ({ nome, chave: `${tipo}:${nome}` })) });
+    return [
+      grupo('Bônus', 'b', resumos.flatMap((r) => Object.keys(r.bonusTotais ?? {}))),
+      grupo('Aptidões', 'a', jogoId && this.partes.ligada('APTIDOES', jogoId)
+        ? resumos.flatMap((r) => (r.origens?.aptidoes ?? []).map((a) => a.nome))
+        : []),
+    ].filter((g) => g.items.length > 0);
+  });
+  protected readonly dado = computed(() => {
+    const jogoId = this.jogoId();
+    return jogoId ? this.partes.dadoDosTestes(jogoId) : null;
+  });
+
+  protected comparadoDe(ficha: Ficha): NumeroAberto | null {
+    const chave = this.comparado();
+    const resumo = chave ? this.linhas()[ficha.id]?.resumo : undefined;
+    if (!chave || !resumo) return null;
+    const nome = chave.slice(2);
+    if (chave.startsWith('a:')) return resumo.origens?.aptidoes?.find((a) => a.nome === nome) ?? null;
+    const total = resumo.bonusTotais?.[nome];
+    return total === undefined ? null
+      : { nome, total, origens: resumo.origens?.bonus?.find((b) => b.nome === nome)?.origens ?? [] };
+  }
 
   protected colunas(fichas: Ficha[]): Ficha[][] {
     if (fichas.length <= 4) return [fichas];
@@ -958,6 +1057,7 @@ export class DashboardMestreComponent {
   private esperando = false;
 
   constructor() {
+    this.bonus.usarResumos((id) => this.linhas()[id]?.resumo);
     const tempo = inject(TempoRealService);
     toObservable(this.jogoId)
       .pipe(
@@ -1017,6 +1117,8 @@ export class DashboardMestreComponent {
     this.selecionados.set(new Set());
     this.abertos.set(new Set());
     this.buscaNpc.set('');
+    this.bonus.limpar();
+    this.comparado.set(null);
     this.subiu.set({});
     this.naoEnviados.set(new Set());
     this.dialogoAberto.set(false);
@@ -1045,7 +1147,10 @@ export class DashboardMestreComponent {
     const epoca = this.epoca;
     const ciclo = ++this.ciclo;
     this.ultimoCiclo = Date.now();
-    if (pedida) this.esperando = false;
+    if (pedida) {
+      this.esperando = false;
+      this.bonus.relerVantagens(jogoId);
+    }
     this.atualizando.set(true);
     // Na tela de erro, a tentativa de fundo não troca a mensagem por esqueleto
     if (this.erro() && pedida) {
@@ -1092,6 +1197,9 @@ export class DashboardMestreComponent {
         this.ultimaLeitura.set(new Date(Date.now()).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
         if (this.cicloComFalha !== ciclo) this.semConexao.set(false);
         const existem = new Set(fichas.map((f) => f.id));
+        this.bonus.manter(existem);
+        // Linha aberta fora da vista também atualiza os números
+        this.bonus.abertas().forEach((id) => !this.visiveis.has(id) && this.lerLinha(id));
         this.visiveis.forEach((id) => existem.has(id) && this.lerLinha(id));
       },
       error: (erro) => {
