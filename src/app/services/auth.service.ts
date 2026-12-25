@@ -42,9 +42,10 @@ function chavesDoAparelho(): string[] {
   }
 }
 
+/** Regras guardadas e o jogo escolhido. A fila de cada conta fica: a chave dela leva o id. */
 function apagarDoAparelho(): void {
   try {
-    chavesDoAparelho().forEach((c) => localStorage.removeItem(c));
+    chavesDoAparelho().filter((c) => c.startsWith('regras:')).forEach((c) => localStorage.removeItem(c));
     localStorage.removeItem('currentGameId');
   } catch {
     // bloqueado
@@ -74,7 +75,7 @@ export function ehContaBanida(erro: unknown): boolean {
     && erro.error?.codigo === 'CONTA_BANIDA';
 }
 
-/** A fila da aba Sessão (`sessao:<usuario>:...`) de quem foi bloqueado não é reenviada depois. */
+/** A fila da aba Sessão (`sessao:<usuario>:...`) de quem saiu ou foi bloqueado não é reenviada. */
 function apagarFilaDe(usuarioId: number | string | undefined | null): void {
   try {
     const dono = usuarioId ?? localStorage.getItem(CHAVE_DONO);
@@ -238,7 +239,11 @@ export class AuthService {
       catchError((erro: HttpErrorResponse) => erro.status === 401 ? of(null) : throwError(() => erro)),
       tap(() => {
         sessionStorage.removeItem(CHAVE_DESTINO);
-        if (apagar) apagarDoAparelho();
+        // Sair apaga a fila de quem saiu, e só a dela
+        if (apagar) {
+          apagarFilaDe(this.currentUser()?.id);
+          apagarDoAparelho();
+        }
         this.setCurrentUser(null);
         this._saiu.set(true);
       })

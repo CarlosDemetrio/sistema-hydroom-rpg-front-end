@@ -24,10 +24,14 @@ describe('AuthService: o que fica no aparelho', () => {
     guardar();
   });
 
-  it('outra pessoa apaga regras e sessão antes de qualquer leitura', () => {
+  it('outra pessoa apaga só as regras; a fila de quem era fica guardada, e o Sair dela não a leva', () => {
     auth.setCurrentUser(null);
     auth.setCurrentUser(usuario(2));
-    expect(Object.keys(localStorage).sort()).toEqual(['tema', 'usuarioId']);
+    expect(Object.keys(localStorage).sort()).toEqual(['sessao:1:4', 'sessao:1:4:acao:a', 'tema', 'usuarioId']);
+    expect(auth.mudancasPorEnviar()).toBe(0);
+    auth.logout().subscribe();
+    TestBed.inject(HttpTestingController).expectOne((r) => r.url.endsWith('/auth/logout')).flush({});
+    expect(localStorage.getItem('sessao:1:4:acao:a')).not.toBeNull();
   });
 
   it('a mesma pessoa voltando (401) não perde nada', () => {
