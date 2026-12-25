@@ -200,6 +200,7 @@ interface TipoPreRequisitoOpcao {
                 <p-select
                   inputId="categoriaVantagemId"
                   formControlName="categoriaVantagemId"
+                  [invalid]="!!form.get('categoriaVantagemId')?.invalid && !!form.get('categoriaVantagemId')?.touched"
                   [options]="categoriasVantagem()"
                   optionLabel="nome"
                   optionValue="id"
@@ -242,6 +243,7 @@ interface TipoPreRequisitoOpcao {
                 <p-inputnumber
                   inputId="nivelMaximo"
                   formControlName="nivelMaximo"
+                  [invalid]="!!form.get('nivelMaximo')?.invalid && !!form.get('nivelMaximo')?.touched"
                   [showButtons]="true"
                   buttonLayout="horizontal"
                   incrementButtonIcon="pi pi-plus"

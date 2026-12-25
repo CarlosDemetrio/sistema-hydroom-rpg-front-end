@@ -106,7 +106,7 @@ function formatPorcentagem(v: number | null): string {
             </div>
             <p-input-number
               inputId="porcentagemVida"
-              formControlName="porcentagemVida"
+              formControlName="porcentagemVida" [invalid]="!!form.get('porcentagemVida')?.invalid && !!form.get('porcentagemVida')?.touched"
               [min]="1"
               [max]="100"
               suffix="%"

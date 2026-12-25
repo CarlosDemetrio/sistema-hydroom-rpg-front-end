@@ -321,6 +321,7 @@ interface SelectOption<T> {
               inputId="tipo-categoria"
               appendTo="body"
               formControlName="categoria"
+              [invalid]="!!form.get('categoria')?.invalid && !!form.get('categoria')?.touched"
               [options]="categoriaOptions"
               optionLabel="label"
               optionValue="value"

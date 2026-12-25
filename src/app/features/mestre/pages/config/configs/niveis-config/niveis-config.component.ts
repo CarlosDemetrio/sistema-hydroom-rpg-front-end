@@ -103,7 +103,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
               </label>
               <app-ajuda chave="config.nivel.numero" />
             </div>
-            <p-input-number #primeiroCampo inputId="nivel" formControlName="nivel" [readonly]="editMode()" [min]="0" />
+            <p-input-number #primeiroCampo inputId="nivel" formControlName="nivel" [invalid]="!!form.get('nivel')?.invalid && !!form.get('nivel')?.touched" [readonly]="editMode()" [min]="0" />
             @if (editMode()) {
               <small class="text-color-secondary">O número não muda depois de criado. Para outro, crie um nível novo.</small>
             }
@@ -119,7 +119,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
               </label>
               <app-ajuda chave="config.nivel.xp" />
             </div>
-            <p-input-number inputId="xpNecessaria" formControlName="xpNecessaria" [min]="0" [useGrouping]="true" />
+            <p-input-number inputId="xpNecessaria" formControlName="xpNecessaria" [invalid]="!!form.get('xpNecessaria')?.invalid && !!form.get('xpNecessaria')?.touched" [min]="0" [useGrouping]="true" />
             <small class="text-color-secondary">XP acumulada para chegar a este nível.</small>
             @if (erro('xpNecessaria', 'o XP'); as mensagem) {
               <small id="xpNecessaria-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
@@ -135,7 +135,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
               </label>
               <app-ajuda chave="config.nivel.pontosAtributo" />
             </div>
-            <p-input-number inputId="pontosAtributo" formControlName="pontosAtributo" [min]="0" />
+            <p-input-number inputId="pontosAtributo" formControlName="pontosAtributo" [invalid]="!!form.get('pontosAtributo')?.invalid && !!form.get('pontosAtributo')?.touched" [min]="0" />
             @if (erro('pontosAtributo', 'os pontos de atributo'); as mensagem) {
               <small id="pontosAtributo-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
             }
@@ -149,7 +149,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
                 </label>
                 <app-ajuda chave="config.nivel.pontosAptidao" />
               </div>
-              <p-input-number inputId="pontosAptidao" formControlName="pontosAptidao" [min]="0" />
+              <p-input-number inputId="pontosAptidao" formControlName="pontosAptidao" [invalid]="!!form.get('pontosAptidao')?.invalid && !!form.get('pontosAptidao')?.touched" [min]="0" />
               @if (erro('pontosAptidao', 'os pontos de aptidão'); as mensagem) {
                 <small id="pontosAptidao-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
               }
@@ -163,7 +163,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
               </label>
               <app-ajuda chave="config.nivel.limitador" />
             </div>
-            <p-input-number inputId="limitadorAtributo" formControlName="limitadorAtributo" [min]="1" />
+            <p-input-number inputId="limitadorAtributo" formControlName="limitadorAtributo" [invalid]="!!form.get('limitadorAtributo')?.invalid && !!form.get('limitadorAtributo')?.touched" [min]="1" />
             <small class="text-color-secondary">Valor máximo de um atributo neste nível.</small>
             @if (erro('limitadorAtributo', 'o limite'); as mensagem) {
               <small id="limitadorAtributo-erro" class="erro-campo" role="alert">{{ mensagem }}</small>
