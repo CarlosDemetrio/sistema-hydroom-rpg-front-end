@@ -98,6 +98,9 @@ describe('rotas — abrir direto pelo endereço (F5 ou link)', () => {
     ['Jogador sem jogo no detalhe', jogadorSemJogo, '/jogador/fichas/9', '/jogador/jogos'],
     ['Jogador sem jogo na edição', jogadorSemJogo, '/jogador/fichas/9/edit', '/jogador/jogos'],
     ['Mestre sem jogo na edição da ficha', mestreSemJogo, '/mestre/fichas/9/edit', '/mestre/jogos'],
+    // FE-110: link de ficha no papel errado vai para a área certa, sem laço
+    ['Mestre com o link de ficha do jogador', mestre, '/jogador/fichas/9', '/mestre/fichas/9'],
+    ['Jogador com o link de ficha do mestre', jogador, '/mestre/fichas/9', '/jogador/fichas/9'],
     // J76
     ['endereço antigo de nova ficha', jogador, '/jogador/fichas/nova', '/jogador/fichas/criar'],
   ] as [string, UserInfo | null, string, string][])('%s', async (_caso, usuario, url, esperado) => {
