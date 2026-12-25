@@ -1,5 +1,6 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
 import { ButtonModule } from 'primeng/button';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { render, screen, fireEvent } from '@testing-library/angular';
@@ -199,4 +200,15 @@ describe('FichaImprimirComponent', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Voltar para a ficha' }));
     expect(t.router.navigate).toHaveBeenCalledWith(['/jogador', 'fichas', 1]);
   });
+
+  it('com a folha aberta, o título é o nome do personagem; ao sair, volta o do app', async () => {
+    document.title = 'Ficha Controlador RPG';
+    const t = await montar();
+    const titulo = TestBed.inject(Title);
+    expect(titulo.getTitle()).toBe('Aldric');
+
+    t.fixture.destroy();
+    expect(titulo.getTitle()).toBe('Ficha Controlador RPG');
+  });
 });
+

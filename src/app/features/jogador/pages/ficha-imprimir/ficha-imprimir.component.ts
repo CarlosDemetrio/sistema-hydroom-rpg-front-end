@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { forkJoin, of, switchMap, throwError } from 'rxjs';
@@ -482,6 +483,14 @@ export class FichaImprimirComponent implements OnInit {
     const jogo = this.contexto.contextOptions().find((o) => o.jogoId === jogoId)?.label;
     return montarFolha(l, jogo, (parte) => this.partes.ligada(parte, jogoId));
   });
+
+  constructor() {
+    // O navegador dá ao PDF o nome da página: aqui, o do personagem
+    const titulo = inject(Title);
+    const doApp = titulo.getTitle();
+    effect(() => titulo.setTitle(this.lidas()?.ficha.nome ?? doApp));
+    this.destroyRef.onDestroy(() => titulo.setTitle(doApp));
+  }
 
   ngOnInit(): void {
     this.carregar();
