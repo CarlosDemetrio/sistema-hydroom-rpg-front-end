@@ -42,9 +42,11 @@ import {
 } from '@core/calculo/calculo-ficha';
 import {
   APARENCIA_VAZIA,
+  comparavel,
   normalizarAparencia,
   pendenciasDaAparencia,
   ROTULOS_APARENCIA,
+  violacoes,
 } from '@core/calculo/aparencia';
 import { Aparencia, CampoAparencia } from '@core/models/aparencia.model';
 import { CreateFichaDto, UpdateFichaDto } from '@core/models/dtos/ficha.dto';
@@ -104,7 +106,12 @@ interface Falha {
   repetir: () => void;
 }
 
-type ErroHttp = { status?: number; error?: { message?: string; errors?: Record<string, string> } };
+type ErroHttp = {
+  status?: number;
+  error?: { message?: string; errors?: Record<string, string> };
+  /** O valor gravado, para o campo oferecer a volta */
+  voltar?: Partial<Record<CampoAparencia, number | string>>;
+};
 
 function mensagemDe(erro: ErroHttp): string {
   if (erro?.status === 0) return 'Sem conexão. O que você fez continua aqui.';
@@ -398,6 +405,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
                 [mostrarErros]="mostrarErros()"
                 [mostrarErrosAparencia]="mostrarErrosAparencia()"
                 [errosAparencia]="errosAparencia()"
+                [voltarAparencia]="voltarAparencia()"
                 (formChanged)="formPasso1.set($event)"
                 (recarregar)="recarregarRegras()"
               />
@@ -702,16 +710,20 @@ export class FichaWizardComponent implements OnInit {
   readonly mostrarErrosAparencia = signal(false);
   /** O que o servidor recusou, com o valor enviado: some quando a pessoa muda o campo */
   private readonly recusados = signal<
-    { campo: CampoAparencia; valor: unknown; mensagem: string }[]
+    { campo: CampoAparencia; valor: unknown; mensagem: string; voltar?: number | string }[]
   >([]);
-  readonly errosAparencia = computed<Partial<Record<CampoAparencia, string>>>(() => {
+  private readonly recusadosNaTela = computed(() => {
     const atual = this.formPasso1().aparencia;
-    return Object.fromEntries(
-      this.recusados()
-        .filter((r) => atual?.[r.campo] === r.valor)
-        .map((r) => [r.campo, r.mensagem]),
-    );
+    return this.recusados().filter((r) => atual?.[r.campo] === r.valor);
   });
+  readonly errosAparencia = computed<Partial<Record<CampoAparencia, string>>>(() =>
+    Object.fromEntries(this.recusadosNaTela().map((r) => [r.campo, r.mensagem])),
+  );
+  readonly voltarAparencia = computed<Partial<Record<CampoAparencia, number | string>>>(() =>
+    Object.fromEntries(
+      this.recusadosNaTela().filter((r) => r.voltar != null).map((r) => [r.campo, r.voltar]),
+    ),
+  );
   readonly criando = signal(false);
   readonly resumoAberto = signal(false);
   private readonly npcRota = signal(false);
@@ -1811,7 +1823,8 @@ export class FichaWizardComponent implements OnInit {
           this.recusados.set(
             porCampo.map(([chave, mensagem]) => {
               const campo = chave.slice('aparencia.'.length) as CampoAparencia;
-              return { campo, valor: this.formPasso1().aparencia?.[campo], mensagem };
+              const valor = this.formPasso1().aparencia?.[campo];
+              return { campo, valor, mensagem, voltar: erro.voltar?.[campo] };
             }),
           );
           this.mostrarFalha({
@@ -1946,6 +1959,43 @@ export class FichaWizardComponent implements OnInit {
   private pedidoAparencia(): Observable<unknown> {
     if (!this.mudouAparencia()) return of(null);
     const enviada = normalizarAparencia(this.formPasso1().aparencia);
+    const presos = this.liberadosMudados(enviada);
+    return presos.length ? this.gravarSemOsPresos(enviada, presos) : this.gravarAparencia(enviada);
+  }
+
+  /**
+   * Valor que o Mestre liberou e que o jogador trocou por outro fora da raça: o servidor
+   * recusaria o pedido inteiro. Em ficha já concluída, como lá.
+   */
+  private liberadosMudados(enviada: Aparencia): CampoAparencia[] {
+    const salva = JSON.parse(this.aparenciaSalva) as Aparencia;
+    if (this.ehMestre() || this.status() === 'RASCUNHO' || !salva.foraDaRacaLiberado) return [];
+    const raca = this.racas().find((r) => r.id === this.formPasso1().racaId) ?? null;
+    const antes = violacoes(raca, salva).map((v) => v.campo);
+    const mesmo = (c: CampoAparencia) => comparavel(String(salva[c])) === comparavel(String(enviada[c]));
+    return violacoes(raca, enviada).map((v) => v.campo).filter((c) => antes.includes(c) && !mesmo(c));
+  }
+
+  /** Grava o resto com o valor liberado no lugar e recusa só o campo */
+  private gravarSemOsPresos(enviada: Aparencia, presos: CampoAparencia[]): Observable<unknown> {
+    const salva = JSON.parse(this.aparenciaSalva) as Aparencia;
+    const voltar = Object.fromEntries(presos.map((c) => [c, salva[c]!]));
+    const resto: Aparencia = { ...enviada, ...voltar, foraDaRacaLiberado: true };
+    const recusa: ErroHttp = {
+      error: {
+        message: 'Um valor liberado pelo Mestre não foi gravado.',
+        errors: Object.fromEntries(
+          presos.map((c) => [`aparencia.${c}`, 'Só o Mestre pode mudar este valor liberado.']),
+        ),
+      },
+      voltar,
+    };
+    const gravaResto =
+      marcaDaAparencia(resto) === this.aparenciaSalva ? of(null) : this.gravarAparencia(resto);
+    return gravaResto.pipe(switchMap(() => throwError(() => recusa)));
+  }
+
+  private gravarAparencia(enviada: Aparencia): Observable<unknown> {
     return this.fichasApi.salvarAparencia(this.fichaId()!, enviada).pipe(
       map((resposta) => {
         this.recusados.set([]);

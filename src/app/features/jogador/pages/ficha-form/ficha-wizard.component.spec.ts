@@ -1251,6 +1251,54 @@ describe('Casca da criação de personagem', () => {
     });
   });
 
+  describe('valor liberado pelo Mestre (FE-63)', () => {
+    const racas = [item(1, 'Humano', { classesPermitidas: [], bonusAtributos: [], idadeMax: 25 })];
+    const liberada = { ...aparenciaCompleta, idade: 30, foraDaRacaLiberado: true };
+    const recusa = 'Só o Mestre pode mudar este valor liberado.';
+
+    function editar(mudanca: object, mestre = false) {
+      const t = montar({
+        id: '7',
+        query: { passo: '1' },
+        mestre,
+        ficha: { status: 'ATIVA' },
+        regras: { racas },
+        api: { getAparencia: vi.fn(() => of(liberada)) },
+      });
+      t.c.formPasso1.update((f) => ({
+        ...f,
+        aparencia: { ...f.aparencia!, foraDaRacaLiberado: false, ...mudanca },
+      }));
+      t.c.avancar();
+      return t;
+    }
+
+    it('o jogador muda o valor: recusa no campo, e o resto do passo grava com o liberado', () => {
+      const { c, api } = editar({ idade: 31, origem: 'Vale' });
+
+      expect(api.salvarAparencia.mock.calls.map((chamada) => chamada[1])).toEqual([
+        expect.objectContaining({ idade: 30, origem: 'Vale', foraDaRacaLiberado: true }),
+      ]);
+      expect(c.passo()).toBe(1);
+      expect(c.errosAparencia()).toEqual({ idade: recusa });
+      expect(c.voltarAparencia()).toEqual({ idade: 30 });
+      expect(c.formPasso1().aparencia!.idade).toBe(31);
+    });
+
+    it('sem outra mudança, nada é enviado', () => {
+      const { c, api } = editar({ idade: 31 });
+
+      expect(api.salvarAparencia).not.toHaveBeenCalled();
+      expect(c.errosAparencia()).toEqual({ idade: recusa });
+    });
+
+    it('valor que passa a caber na raça, ou mudado pelo Mestre, grava normalmente', () => {
+      expect(editar({ idade: 20 }).api.salvarAparencia).toHaveBeenCalledWith(7, expect.objectContaining({ idade: 20 }));
+      TestBed.resetTestingModule();
+      expect(editar({ idade: 31 }, true).api.salvarAparencia).toHaveBeenCalledWith(7, expect.objectContaining({ idade: 31 }));
+    });
+  });
+
   describe('aparência no guardado da aba (campo a campo)', () => {
     const remontar = (o: Opcoes) => {
       TestBed.resetTestingModule();

@@ -9,7 +9,9 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ButtonModule } from 'primeng/button';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
@@ -18,6 +20,7 @@ import { ToggleSwitchModule } from 'primeng/toggleswitch';
 
 import {
   comparavel,
+  escrever,
   faixaEmTexto,
   ROTULOS_APARENCIA,
   violacoes,
@@ -52,6 +55,8 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
+    ButtonModule,
     FormsModule,
     InputNumberModule,
     InputTextModule,
@@ -76,6 +81,15 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
     }
   `,
   template: `
+    <ng-template #voltar let-campo="campo">
+      @if (textoDeVolta(campo); as texto) {
+        <button pButton type="button" class="block mb-1" severity="secondary" [outlined]="true"
+          style="min-height: 44px" (click)="voltarAoLiberado(campo)">
+          {{ texto }}
+        </button>
+      }
+    </ng-template>
+
     <div class="flex align-items-center gap-1">
       <h3 class="text-lg font-bold my-2">Aparência e origem</h3>
       <app-ajuda chave="criacao.aparencia" />
@@ -109,6 +123,7 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
         @if (errosServidor().altura) {
           <p-message severity="error" variant="simple" size="small">{{ errosServidor().altura }}</p-message>
         }
+        <ng-container *ngTemplateOutlet="voltar; context: { campo: 'altura' }" />
         @if (fora().altura) {
           <p-message severity="warn" styleClass="w-full mt-1" size="small">{{ fora().altura }}</p-message>
         }
@@ -138,6 +153,7 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
         @if (errosServidor().idade) {
           <p-message severity="error" variant="simple" size="small">{{ errosServidor().idade }}</p-message>
         }
+        <ng-container *ngTemplateOutlet="voltar; context: { campo: 'idade' }" />
         @if (fora().idade) {
           <p-message severity="warn" styleClass="w-full mt-1" size="small">{{ fora().idade }}</p-message>
         }
@@ -163,6 +179,7 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
         @if (errosServidor().peso) {
           <p-message severity="error" variant="simple" size="small">{{ errosServidor().peso }}</p-message>
         }
+        <ng-container *ngTemplateOutlet="voltar; context: { campo: 'peso' }" />
         @if (fora().peso) {
           <p-message severity="warn" styleClass="w-full mt-1" size="small">{{ fora().peso }}</p-message>
         }
@@ -203,6 +220,7 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
           @if (errosServidor()[cor.campo]) {
             <p-message severity="error" variant="simple" size="small">{{ errosServidor()[cor.campo] }}</p-message>
           }
+          <ng-container *ngTemplateOutlet="voltar; context: { campo: cor.campo }" />
           @if (fora()[cor.campo]) {
             <p-message severity="warn" styleClass="w-full mt-1" size="small">{{ fora()[cor.campo] }}</p-message>
           }
@@ -254,6 +272,9 @@ export class AparenciaCamposComponent {
   readonly isNpc = input(false);
   /** Motivo do servidor, mostrado no próprio campo */
   readonly errosServidor = input<Partial<Record<CampoAparencia, string>>>({});
+
+  /** O valor liberado de um campo recusado */
+  readonly voltarPara = input<Partial<Record<CampoAparencia, number | string>>>({});
 
   readonly mudou = output<Aparencia>();
 
@@ -352,6 +373,18 @@ export class AparenciaCamposComponent {
   private emitir(novo: Aparencia): void {
     this.atual.set(novo);
     this.mudou.emit(novo);
+  }
+
+  protected textoDeVolta(campo: CampoAparencia): string {
+    const valor = this.voltarPara()[campo];
+    if (valor == null) return '';
+    const unidade = campo === 'altura' ? 'm' : campo === 'peso' ? 'kg' : null;
+    return `Voltar para ${unidade ? escrever(Number(valor), unidade) : valor}`;
+  }
+
+  /** É o que o Mestre liberou: a liberação volta junto */
+  protected voltarAoLiberado(campo: CampoAparencia): void {
+    this.emitir({ ...this.atual(), [campo]: this.voltarPara()[campo], foraDaRacaLiberado: true });
   }
 
   protected liberar(sim: boolean): void {
