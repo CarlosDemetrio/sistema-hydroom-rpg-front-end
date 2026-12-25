@@ -5,6 +5,7 @@ import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { LoginComponent } from './login.component';
 import { AuthService } from '@services/auth.service';
 import { ServidorService } from '@core/services/servidor.service';
+import { TextoPreservadoService } from '@core/services/texto-preservado.service';
 
 describe('LoginComponent com o servidor dormindo', () => {
   const estado = signal<'aguardando' | 'pronto' | 'falhou'>('aguardando');
@@ -48,6 +49,16 @@ describe('LoginComponent com o servidor dormindo', () => {
     TestBed.configureTestingModule({ providers: [{ provide: ActivatedRoute, useValue: {} }] });
 
     expect((abrir() as unknown as { bloqueada: () => boolean }).bloqueada()).toBe(esperado);
+  });
+
+  it('(FE-67) o texto preservado some quando a tela de entrada fecha: não passa para outra pessoa', () => {
+    const tela = abrir();
+    const preservado = TestBed.inject(TextoPreservadoService);
+    preservado.texto.set('Pista no poço');
+    expect((tela as unknown as { texto: () => string | null }).texto()).toBe('Pista no poço');
+
+    TestBed.resetTestingModule();
+    expect(preservado.texto()).toBeNull();
   });
 
   it('lê o servidor ao abrir e só vai ao Google depois da resposta', () => {

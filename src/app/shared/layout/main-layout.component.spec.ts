@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MainLayoutComponent } from './main-layout.component';
 import { HeaderComponent } from './header.component';
 import { SidebarComponent } from './sidebar.component';
+import { CurrentGameService } from '@core/services/current-game.service';
 
 @Component({ selector: 'app-header', template: '' })
 class CabecalhoStub {
@@ -18,7 +19,12 @@ class CabecalhoStub {
 @Component({ selector: 'app-sidebar', template: 'menu' })
 class MenuStub {}
 @Component({ template: '' })
-class TelaStub {}
+class TelaStub {
+  static nascidas = 0;
+  segura = false;
+  constructor() { TelaStub.nascidas++; }
+  seguraTela(): boolean { return this.segura; }
+}
 
 describe('MainLayoutComponent', () => {
   beforeEach(() => {
@@ -75,6 +81,22 @@ describe('MainLayoutComponent', () => {
 
     expect(gaveta().visible).toBe(false);
   });
+
+  it.each([[false, 1], [true, 0]])(
+    '(FE-67) jogo do topo mudou e a tela segura um texto = %s: recriada %i vez', async (segura, recriadas) => {
+      localStorage.clear();
+      const harness = await RouterTestingHarness.create('/a');
+      const tela = harness.fixture.debugElement.query(By.directive(TelaStub)).componentInstance as TelaStub;
+      tela.segura = segura;
+      const antes = TelaStub.nascidas;
+
+      TestBed.inject(CurrentGameService).selectGame(99);
+      // o mesmo endereço, como o evento que o fechamento de um diálogo gera
+      await TestBed.inject(Router).navigateByUrl('/a');
+      harness.detectChanges();
+
+      expect(TelaStub.nascidas - antes).toBe(recriadas);
+    });
 
   describe('girar o tablet', () => {
     afterEach(() => vi.unstubAllGlobals());
