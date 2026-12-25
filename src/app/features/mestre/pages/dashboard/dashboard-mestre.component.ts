@@ -546,6 +546,10 @@ interface Grupo {
           <p class="m-0" style="overflow-wrap: anywhere">{{ nomes(destinatarios()) }}</p>
         </div>
 
+        @if (recuperaAoSubir()) {
+          <p class="m-0">Quem subir de nível recupera vida e essência.</p>
+        }
+
         @if (!houveFalha() && avisoAnterior()) {
           <p class="m-0" role="status">{{ avisoAnterior() }}</p>
         }
@@ -731,6 +735,10 @@ export class DashboardMestreComponent {
 
   // Condições temporárias: com a parte desligada somem as etiquetas e as ações
   private readonly partes = inject(PartesJogoService);
+  protected readonly recuperaAoSubir = computed(() => {
+    const jogoId = this.jogoId();
+    return !!jogoId && this.partes.subirRecupera(jogoId);
+  });
   @ViewChild(PainelCondicoesComponent) private painelCondicoes?: PainelCondicoesComponent;
   protected readonly condicoesLigadas = computed(() => {
     const jogoId = this.jogoId();
