@@ -106,7 +106,10 @@ const atributosMock = [
 
 const dificuldadeFisicaMock: NpcDificuldadeConfig = {
   id: 1,
+  jogoId: 10,
   nome: 'Fraco',
+  descricao: null,
+  ordemExibicao: 1,
   foco: 'FISICO',
   valoresAtributo: [
     { atributoId: 101, atributoNome: 'Força',     atributoAbreviacao: 'FOR', valorBase: 5  },
@@ -117,7 +120,10 @@ const dificuldadeFisicaMock: NpcDificuldadeConfig = {
 
 const dificuldadeMagicaMock: NpcDificuldadeConfig = {
   id: 2,
+  jogoId: 10,
   nome: 'Forte',
+  descricao: null,
+  ordemExibicao: 2,
   foco: 'MAGICO',
   valoresAtributo: [
     { atributoId: 101, atributoNome: 'Força',     atributoAbreviacao: 'FOR', valorBase: 3  },
@@ -406,6 +412,8 @@ describe('NpcsComponent', () => {
       fixture.detectChanges();
       expect(screen.queryByLabelText('Nível de Dificuldade do NPC')).toBeNull();
       expect(screen.getByText('Nenhuma dificuldade cadastrada.')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Cadastrar dificuldades' }).getAttribute('href'))
+        .toBe('/mestre/config/npc-dificuldades');
     });
   });
 
@@ -490,6 +498,22 @@ describe('NpcsComponent', () => {
       expect(comp.form.get('atributo_101')?.value).toBe(12);
       // Outros atributos permanecem com o valor da dificuldade
       expect(comp.form.get('atributo_102')?.value).toBe(4);
+    });
+
+    it('grava o valor alterado pelo Mestre, não o da dificuldade', async () => {
+      const atualizarAtributos = vi.fn().mockReturnValue(of([]));
+      const { fixture } = await renderNpcsComponent({ fichasApiOverride: { atualizarAtributos } });
+      fireEvent.click(screen.getByRole('button', { name: /Novo NPC/i }));
+      const comp = fixture.componentInstance as NpcsComponent;
+
+      comp.onDificuldadeChange(dificuldadeFisicaMock.id);
+      comp.form.get('atributo_101')?.setValue(12);
+      comp.salvar();
+
+      expect(atualizarAtributos).toHaveBeenCalledOnce();
+      expect(atualizarAtributos.mock.calls[0][1]).toEqual(
+        expect.arrayContaining([expect.objectContaining({ atributoConfigId: 101, base: 12 })]),
+      );
     });
 
     it('limpa dificuldadeSelecionada ao passar null para onDificuldadeChange', async () => {

@@ -349,7 +349,10 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                 }
               </div>
             } @else if (!carregandoConfig() && !erroConfig()) {
-              <small class="text-color-secondary">Nenhuma dificuldade cadastrada.</small>
+              <small class="text-color-secondary">
+                Nenhuma dificuldade cadastrada.
+                <a href="/mestre/config/npc-dificuldades" (click)="irPara($event, '/mestre/config/npc-dificuldades')">Cadastrar dificuldades</a>
+              </small>
             }
 
             @if (racas().length > 0) {
