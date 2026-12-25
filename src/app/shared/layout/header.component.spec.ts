@@ -163,10 +163,11 @@ describe('HeaderComponent', () => {
     'administrador com %s contas pendentes vê "%s" no menu', async (total, rotulo) => {
       const { fixture, admin } = await abrir(adminMock, [], null, [], total);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Menu do usuário' }));
+      fireEvent.click(screen.getByRole('button', { name: total ? `Menu do usuário (${total} aguardando)` : 'Menu do usuário' }));
       fixture.detectChanges();
       await fixture.whenStable();
 
+      expect(document.querySelector('.p-badge-warn')?.textContent?.trim()).toBe(total ? String(total) : undefined);
       expect(admin.atualizarPendentes).toHaveBeenCalled();
       expect(screen.getByText(rotulo)).toBeTruthy();
     });

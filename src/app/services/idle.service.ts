@@ -99,7 +99,7 @@ export class IdleService {
     this.stopWatching();
     this.showIdleWarning.set(false);
 
-    this.authService.logout().subscribe({
+    this.authService.logout({ apagar: false }).subscribe({
       next: () => {
         this.router.navigate(['/login'], {
           queryParams: { reason: 'idle' }

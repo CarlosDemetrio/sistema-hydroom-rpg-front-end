@@ -1,3 +1,6 @@
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { switchMap } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -24,7 +27,7 @@ import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 
-import { FichaAtributoResponse, FichaResumo, MembroEstado } from '@core/models/ficha.model';
+import { Ficha, FichaAtributoResponse, FichaResumo, MembroEstado } from '@core/models/ficha.model';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -64,7 +67,7 @@ function descrever(e: Efeito): { curto: string; longo: string } {
   return { curto: comSinal(n), longo: `${comSinal(n)} de ${e.vida ? 'vida' : 'essência'}` };
 }
 
-const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrever(pedido(a)).longo);
+export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : descrever(pedido(a)).longo);
 
 @Component({
   selector: 'app-ficha-sessao-tab',
@@ -611,7 +614,11 @@ export class FichaSessaoTabComponent {
   private versaoVista = 0;
   private fichaLida = false;
 
+  private readonly tempo = inject(TempoRealService);
+
   constructor() {
+    this.ouvirCanal();
+
     effect(() => {
       const id = this.fichaId();
       untracked(() => this.abrir(id));
@@ -624,7 +631,10 @@ export class FichaSessaoTabComponent {
       const lerSeVisivel = () => {
         if (document.visibilityState !== 'hidden') this.ciclo();
       };
-      const relogio = setInterval(lerSeVisivel, CICLO_MS);
+      // Com o canal ligado quem manda ler é o evento; o relógio é a reserva
+      const relogio = setInterval(() => {
+        if (!this.tempo.conectado()) lerSeVisivel();
+      }, CICLO_MS);
       document.addEventListener('visibilitychange', lerSeVisivel);
       window.addEventListener('online', lerSeVisivel);
       aoSair(() => {
@@ -686,8 +696,7 @@ export class FichaSessaoTabComponent {
       next: (ficha) => {
         // Resposta atrasada da ficha anterior não marca a atual como lida
         if (this.fila() === fila) this.fichaLida = true;
-        fila.definirFicha({ jogoId: ficha.jogoId, somenteLeitura: !this.fichaBusiness.canEdit(ficha) });
-        fila.lerRegras(ficha.jogoId);
+        this.definirDados(fila, ficha);
       },
       error: () => {
         // Sem rede vale o que ficou guardado
@@ -697,6 +706,32 @@ export class FichaSessaoTabComponent {
 
   protected comoNumero(valor: unknown): number | null {
     return Number(valor) || null;
+  }
+
+  /**
+   * Aqui só o estado de combate, na hora. A ficha é relida uma vez pela casca, que a entrega
+   * em `atualizarFicha`.
+   */
+  private ouvirCanal(): void {
+    toObservable(this.fichaId)
+      .pipe(switchMap((id) => this.tempo.ficha(id)), takeUntilDestroyed())
+      .subscribe((parte) => {
+        if (this.ativa() && parte !== 'prospeccao' && parte !== 'anotacoes' && parte !== 'imagens') {
+          this.fila()?.ler();
+        }
+      });
+  }
+
+  atualizarFicha(ficha: Ficha): void {
+    const fila = this.fila();
+    if (!fila) return;
+    this.fichaLida = true;
+    this.definirDados(fila, ficha);
+  }
+
+  private definirDados(fila: FilaFicha, ficha: Ficha): void {
+    fila.definirFicha({ jogoId: ficha.jogoId, somenteLeitura: !this.fichaBusiness.canEdit(ficha) });
+    fila.lerRegras(ficha.jogoId);
   }
 
   protected ciclo(): void {

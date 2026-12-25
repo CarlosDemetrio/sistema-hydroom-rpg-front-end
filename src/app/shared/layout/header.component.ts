@@ -1,3 +1,6 @@
+import { ConfirmationService } from 'primeng/api';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { confirmarSaida } from '@shared/confirmar-saida';
 import { Component, computed, inject, input, OnInit, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, Router } from '@angular/router';
@@ -29,7 +32,9 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
   selector: 'app-header',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [ConfirmationService],
   imports: [
+    ConfirmDialogModule,
     FormsModule,
     ToolbarModule,
     ButtonModule,
@@ -43,6 +48,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
     VoltarInstaladoComponent
   ],
   template: `
+    <p-confirmDialog key="saida" />
     <p-toolbar class="topo">
       <div class="flex align-items-center gap-2 w-full">
         @if (mostrarMenu()) {
@@ -134,7 +140,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
             type="button"
             class="marca flex align-items-center justify-content-center gap-2 cursor-pointer border-none bg-transparent p-0 flex-shrink-0"
             [style]="alvoDeToque"
-            aria-label="Menu do usuário"
+            [attr.aria-label]="pendentes() ? 'Menu do usuário (' + pendentes() + ' aguardando)' : 'Menu do usuário'"
             aria-haspopup="menu"
             (click)="userMenu.toggle($event)"
           >
@@ -147,6 +153,12 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
                 size="large"
                 [style]="{ 'background-color': authService.currentUser()?.imagemUrl ? 'transparent' : 'var(--app-apoio)' }"
               ></p-avatar>
+              <!-- Contas esperando o administrador liberar, sem precisar abrir o menu -->
+              @if (pendentes()) {
+                <span class="absolute bottom-0 right-0" style="transform: translate(30%, 30%);">
+                  <p-badge [value]="pendentes()" severity="warn" />
+                </span>
+              }
               <!-- Administrador atuando dentro de um jogo -->
               @if (contextService.isAdminInAlternateContext()) {
                 <span
@@ -215,6 +227,7 @@ import { ThemeToggleComponent } from '@shared/components/theme-toggle/theme-togg
   `]
 })
 export class HeaderComponent implements OnInit {
+  private readonly confirmacao = inject(ConfirmationService);
   readonly authService = inject(AuthService);
   readonly contextService = inject(ContextService);
   private readonly currentGameService = inject(CurrentGameService);
@@ -234,6 +247,9 @@ export class HeaderComponent implements OnInit {
 
   /** Chave do contexto ativo para o seletor. */
   protected readonly activeContextKey = computed(() => this.contextService.activeContext()?.key ?? null);
+
+  protected readonly pendentes = computed(() =>
+    this.authService.currentUser()?.tipoUsuario === 'ADMIN' ? this.adminApi.totalPendentes() : 0);
 
   protected readonly podeCriarJogo = computed(() => {
     const usuario = this.authService.currentUser();
@@ -340,8 +356,10 @@ export class HeaderComponent implements OnInit {
   }
 
   logout() {
-    this.authService.logout().subscribe(() => {
-      this.router.navigate(['/login']);
+    confirmarSaida(this.confirmacao, this.authService.mudancasPorEnviar(), () => {
+      this.authService.logout().subscribe(() => {
+        this.router.navigate(['/login']);
+      });
     });
   }
 }

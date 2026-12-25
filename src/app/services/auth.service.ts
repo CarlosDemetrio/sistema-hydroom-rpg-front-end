@@ -32,11 +32,60 @@ interface DestinoGuardado {
 }
 
 const CHAVE_DESTINO = 'REDIRECT_URL';
+/** De quem são as regras e a fila guardadas no aparelho. */
+const CHAVE_DONO = 'usuarioId';
+
+function chavesDoAparelho(): string[] {
+  try {
+    return Object.keys(localStorage).filter((c) => c.startsWith('regras:') || c.startsWith('sessao:'));
+  } catch {
+    return [];
+  }
+}
+
+/** Regras guardadas e o jogo escolhido. A fila de cada conta fica: a chave dela leva o id. */
+function apagarDoAparelho(): void {
+  try {
+    chavesDoAparelho().filter((c) => c.startsWith('regras:')).forEach((c) => localStorage.removeItem(c));
+    localStorage.removeItem('currentGameId');
+  } catch {
+    // bloqueado
+  }
+}
+
+/** Antes de qualquer leitura: o que é de outra pessoa não aparece para quem entrou. */
+function conferirDono(id: number): void {
+  try {
+    const dono = localStorage.getItem(CHAVE_DONO);
+    if (dono !== null && dono !== String(id)) apagarDoAparelho();
+    localStorage.setItem(CHAVE_DONO, String(id));
+  } catch {
+    // bloqueado
+  }
+}
 
 /** 403 que o servidor dá a tudo enquanto o administrador não libera a conta. */
 export function ehContaPendente(erro: unknown): boolean {
   return erro instanceof HttpErrorResponse && erro.status === 403
     && erro.error?.codigo === 'CONTA_PENDENTE';
+}
+
+/** 401 que o servidor dá, uma vez, a quem o administrador bloqueou com a sessão aberta. */
+export function ehContaBanida(erro: unknown): boolean {
+  return erro instanceof HttpErrorResponse && erro.status === 401
+    && erro.error?.codigo === 'CONTA_BANIDA';
+}
+
+/** A fila da aba Sessão (`sessao:<usuario>:...`) de quem saiu ou foi bloqueado não é reenviada. */
+function apagarFilaDe(usuarioId: number | string | undefined | null): void {
+  try {
+    const dono = usuarioId ?? localStorage.getItem(CHAVE_DONO);
+    if (dono === null) return;
+    const chaves = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!);
+    chaves.filter((c) => c.startsWith(`sessao:${dono}:`)).forEach((c) => localStorage.removeItem(c));
+  } catch {
+    // bloqueado
+  }
 }
 
 function lerDestino(): DestinoGuardado | null {
@@ -80,8 +129,10 @@ export class AuthService {
   private http = inject(HttpClient);
 
   setCurrentUser(user: UserInfo | null) {
+    if (user?.id !== undefined) conferirDono(user.id);
     this.currentUserSignal.set(user);
     if (user) this._saiu.set(false);
+    if (user) this._bloqueada.set(false);
     // ✅ NÃO salvar em localStorage - estado vem do backend via session cookie
   }
 
@@ -142,6 +193,18 @@ export class AuthService {
     this.setCurrentUser(null);
   }
 
+  private _bloqueada = signal(false);
+  /** O administrador bloqueou a conta com a pessoa usando. */
+  readonly bloqueada = this._bloqueada.asReadonly();
+
+  /** Encerra a sessão local e joga fora o que estava por enviar. Quem chama leva ao /login. */
+  bloquear() {
+    apagarFilaDe(this.currentUser()?.id);
+    sessionStorage.removeItem(CHAVE_DESTINO);
+    this.setCurrentUser(null);
+    this._bloqueada.set(true);
+  }
+
   /** Guarda a tela pedida para retomar quando a pessoa puder abri-la. */
   guardarParaDepois(destino: string) {
     // Vindo da raiz não há tela a guardar: apagaria a que já estava esperando
@@ -162,7 +225,14 @@ export class AuthService {
     }
   }
 
-  logout(): Observable<any> {
+  /** Mudanças da Sessão que o servidor ainda não recebeu. */
+  mudancasPorEnviar(): number {
+    const meu = `sessao:${this.currentUser()?.id ?? 0}:`;
+    return chavesDoAparelho().filter((c) => c.startsWith(meu) && c.includes(':acao:')).length;
+  }
+
+  /** `apagar: false` para a saída automática: é a mesma pessoa voltando. */
+  logout({ apagar = true } = {}): Observable<any> {
     const url = `${this.apiUrl}/auth/logout`;
 
     return this.http.post(url, {}, { withCredentials: true }).pipe(
@@ -171,6 +241,11 @@ export class AuthService {
       tap(() => {
         sessionStorage.removeItem(CHAVE_DESTINO);
         apagarRascunhos();
+        // Sair apaga a fila de quem saiu, e só a dela
+        if (apagar) {
+          apagarFilaDe(this.currentUser()?.id);
+          apagarDoAparelho();
+        }
         this.setCurrentUser(null);
         this._saiu.set(true);
       })

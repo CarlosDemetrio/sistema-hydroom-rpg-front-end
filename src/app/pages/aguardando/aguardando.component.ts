@@ -101,7 +101,8 @@ export class AguardandoComponent implements OnInit {
 
   protected sair(): void {
     // A falha já é avisada pelo interceptor, e a pessoa continua aqui
-    this.auth.logout().subscribe({
+    // A fila da Sessão fica no aparelho até a conta voltar
+    this.auth.logout({ apagar: false }).subscribe({
       next: () => this.router.navigate(['/login']),
       error: () => undefined,
     });

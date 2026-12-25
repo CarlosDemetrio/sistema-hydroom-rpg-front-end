@@ -28,6 +28,7 @@ import { Anotacao, CriarAnotacaoDto, AtualizarAnotacaoDto } from '@core/models/a
 import { AnotacaoPasta, CriarPastaDto, AtualizarPastaDto } from '@core/models/anotacao-pasta.model';
 import { FichaImagem, UploadImagemDto, AtualizarImagemDto } from '@core/models/ficha-imagem.model';
 import { environment } from '@env/environment';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
 export interface FichaFilters {
   nome?: string;
@@ -64,6 +65,13 @@ export interface FichaFilters {
 export class FichasApiService {
   private http = inject(HttpClient);
   private baseUrl = environment.apiUrl;
+
+  /** GET /api/v1/fichas/{id} sem aviso na tela: só para saber se o acesso continua */
+  sondarFicha(id: number): Observable<Ficha> {
+    return this.http.get<Ficha>(`${this.baseUrl}/fichas/${id}`, {
+      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+    });
+  }
 
   /**
    * GET /api/v1/jogos/{jogoId}/fichas

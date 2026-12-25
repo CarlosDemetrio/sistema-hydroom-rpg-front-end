@@ -44,6 +44,8 @@ export interface Acao extends AcaoSessao {
   nome?: string;
   /** DESFAZER: efeito real do alvo, quando já se sabe */
   efeito?: Efeito;
+  /** O servidor recusou, com este motivo: só sai de novo se a pessoa pedir */
+  recusada?: string;
 }
 
 /** O que uma ação mudou (negativo tira), com o nome do membro para o texto */
@@ -355,6 +357,8 @@ export class FilaFicha {
 
   /** O usuário pede para enviar de novo o que o servidor recusou */
   repetir(): void {
+    this.recarregar();
+    this._pendentes().filter((a) => a.recusada).forEach((a) => this.guardar({ ...a, recusada: undefined }));
     this.mensagem.set('');
     this._situacao.set('parada');
     this.lote = [];
@@ -533,6 +537,7 @@ export class FilaFicha {
       this.mensagem.set(http.error?.message ?? `O servidor recusou a mudança (erro ${status}).`);
       this.lote = [];
       this._situacao.set('recusada');
+      this._pendentes().forEach((a) => this.guardar({ ...a, recusada: this.mensagem() }));
       this.versao.update((v) => v + 1);
     }
     this.salvar();
@@ -688,6 +693,13 @@ export class FilaFicha {
       this._pendentes.set(todas);
       this.descartarVencidas();
     }
+    // Recusada antes (app reaberto ou outra aba): a faixa volta e nada sai sozinho
+    const recusada = this._pendentes().find((a) => a.recusada);
+    if (recusada && this._situacao() !== 'recusada') {
+      this.lote = [];
+      this.mensagem.set(`Na hora do envio: ${recusada.recusada}`);
+      this._situacao.set('recusada');
+    }
     // Outra aba descartou o que estava recusado: não há mais o que escolher
     if (this._situacao() === 'recusada' && !this._pendentes().length) {
       this.lote = [];
@@ -769,6 +781,7 @@ export class FilaSessaoService {
 
   /** As chamadas daqui não passam pelo interceptor: o 401 é tratado como lá */
   private sessaoExpirada(): void {
+    if (this.auth.bloqueada?.()) return;
     this.auth.expirarSessao(this.router.url);
     this.toast.info('Sua sessão expirou. Faça login novamente.');
     this.router.navigate(['/login']);
