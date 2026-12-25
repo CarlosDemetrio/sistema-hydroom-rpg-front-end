@@ -1,9 +1,9 @@
 import { leituraCalada } from '@core/services/tempo-real/leitura-calada';
 import { Location } from '@angular/common';
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
 import { Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, throwError } from 'rxjs';
+import { catchError, tap, throwError } from 'rxjs';
 import { AcessoNegadoService } from '@core/services/acesso-negado.service';
 import { AuthService, ehContaBanida, ehContaPendente } from '@services/auth.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
@@ -42,6 +42,14 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const calada = leituraCalada();
 
   return next(req).pipe(
+    // Mudança de configuração que mexe nos números: o servidor diz quantas fichas refez
+    tap((evento) => {
+      if (!(evento instanceof HttpResponse)) return;
+      const fichas = Number(evento.headers.get('X-Fichas-Recalculadas'));
+      if (fichas > 0) {
+        toast.info(fichas === 1 ? '1 ficha foi recalculada' : `${fichas} fichas foram recalculadas`, 'Fichas atualizadas');
+      }
+    }),
     catchError((error: HttpErrorResponse) => {
       // Ação recusada: o Mestre pode ter desligado a parte agora
       if (error.status === 422) injector.get(PartesJogoService).relerLidas();

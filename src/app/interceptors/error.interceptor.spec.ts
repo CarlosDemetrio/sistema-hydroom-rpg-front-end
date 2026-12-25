@@ -424,4 +424,27 @@ describe('errorInterceptor', () => {
       expect(toastService.error).toHaveBeenCalledWith('Erro 500: Falhou');
     });
   });
+
+  describe('fichas recalculadas', () => {
+    const gravar = (valor: string | null, context?: HttpContext) => {
+      http.put('/config', {}, { context }).subscribe();
+      httpMock.expectOne('/config').flush({}, { headers: valor === null ? {} : { 'X-Fichas-Recalculadas': valor } });
+    };
+
+    it.each([['3', '3 fichas foram recalculadas'], ['1', '1 ficha foi recalculada']])(
+      'com %s no cabeçalho, avisa uma vez', (valor, texto) => {
+        gravar(valor);
+        expect(toastService.info.mock.calls).toEqual([[texto, 'Fichas atualizadas']]);
+      });
+
+    it.each([['0'], [null]])('com %s, não avisa', (valor) => {
+      gravar(valor);
+      expect(toastService.info).not.toHaveBeenCalled();
+    });
+
+    it('avisa também quando quem grava trata os próprios erros', () => {
+      gravar('2', new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true));
+      expect(toastService.info).toHaveBeenCalledTimes(1);
+    });
+  });
 });
