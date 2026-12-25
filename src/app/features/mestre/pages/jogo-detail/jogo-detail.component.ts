@@ -13,7 +13,7 @@ import { Observable, finalize, forkJoin, of, switchMap } from 'rxjs';
 import { ConfirmationService, MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { MenuModule } from 'primeng/menu';
 import { MessageModule } from 'primeng/message';
@@ -270,7 +270,7 @@ type Aba = (typeof ABAS)[number];
 
     <p-confirmDialog />
 
-    <p-dialog header="Duplicar jogo" [visible]="copiaAberta()" (visibleChange)="copiaAberta.set($event)"
+    <p-dialog #janelaDaCopia header="Duplicar jogo" [visible]="copiaAberta()" (visibleChange)="aoMudarCopia($event, janelaDaCopia)"
       [modal]="true" [draggable]="false" [resizable]="false" [closable]="!copiando()" [closeOnEscape]="!copiando()"
       [style]="{ width: '38rem', maxWidth: '95vw' }" (onHide)="aoFecharCopia()">
       <form id="duplicar-jogo" class="flex flex-column gap-3" (ngSubmit)="duplicar()">
@@ -560,6 +560,12 @@ export class JogoDetailComponent implements OnInit {
     this.erroDaCopia.set('');
     this.copiaIncerta.set(false);
     this.copiaAberta.set(true);
+  }
+
+  /** O p-dialog liga o Esc só ao abrir, não relê o closeOnEscape e fecha por conta própria: desfaz */
+  protected aoMudarCopia(visivel: boolean, janela: Dialog): void {
+    if (!visivel && this.copiando()) janela.visible = true;
+    else this.copiaAberta.set(visivel);
   }
 
   duplicar() {
