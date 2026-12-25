@@ -54,6 +54,40 @@ describe('AparenciaCamposComponent', () => {
     expect(t.el.querySelector<HTMLInputElement>('#aparencia-altura')!.value).toBe('1,72 m');
   });
 
+  // FE-73: o Tab do teclado físico e o texto colado passavam direto, e viravam 20,00 m
+  it('altura: "172" saindo com Tab vira 1,72 m', async () => {
+    const t = await montar({ raca: livre });
+    const campo = t.el.querySelector<HTMLInputElement>('#aparencia-altura')!;
+    digitar(campo, '172', 'Tab');
+    expect(campo.value).toBe('1,72 m');
+    expect(t.ultimo().altura).toBe(172);
+  });
+
+  it.each(['1.72', '1,72', '172', ' 1.72 m '])('altura: "%s" colado vira 1,72 m', async (colado) => {
+    const t = await montar({ raca: livre });
+    const campo = t.el.querySelector<HTMLInputElement>('#aparencia-altura')!;
+    campo.focus();
+    const evento = new Event('paste', { bubbles: true, cancelable: true });
+    Object.assign(evento, { clipboardData: { getData: () => colado } });
+    campo.dispatchEvent(evento);
+    campo.blur();
+
+    expect(campo.value).toBe('1,72 m');
+    expect(t.ultimo().altura).toBe(172);
+  });
+
+  // Texto que chega de uma vez sem evento de colar (teclado do celular, preenchimento)
+  it('altura: "1.72" posto de uma vez no campo vira 1,72 m', async () => {
+    const t = await montar({ raca: livre });
+    const campo = t.el.querySelector<HTMLInputElement>('#aparencia-altura')!;
+    campo.focus();
+    campo.value = '1.72';
+    campo.blur();
+
+    expect(campo.value).toBe('1,72 m');
+    expect(t.ultimo().altura).toBe(172);
+  });
+
   // '2' e separadores continuam como sempre: 2 m, 1,72 m
   it.each([
     ['172', 'blur', 172, '1,72 m'],
