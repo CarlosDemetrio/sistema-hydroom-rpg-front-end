@@ -265,6 +265,12 @@ describe('FichaSessaoTabComponent', () => {
     http.expectNone(URL_CONDICOES);
   });
 
+  it('jogador sem nada para aplicar não vê o botão nem o cartão', async () => {
+    const t = await montar({ inicial: estado({ condicoes: [], aplicaveis: [] }) });
+    expect(screen.queryByRole('button', { name: 'Adicionar condição' })).toBeNull();
+    expect(t.texto()).not.toContain('Condições');
+  });
+
   it('parte desligada: a condição guardada some da Sessão', async () => {
     const t = await montar({
       inicial: estado({ condicoes: [envenenado], aplicaveis: [{ condicaoId: 2, nome: 'Caído' }] }),
