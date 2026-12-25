@@ -176,6 +176,17 @@ export const routes: Routes = [
         path: 'ia/conectadas',
         loadComponent: () => import('./features/ia/ias-conectadas.component').then(m => m.IasConectadasComponent)
       },
+      // É o link que a IA dá: a proposta pode ser de outro jogo, e quem confere o Mestre é o servidor
+      {
+        path: 'ia/propostas/:id',
+        loadComponent: () => import('./features/ia/proposta-ia.component').then(m => m.PropostaIaComponent)
+      },
+      {
+        path: 'ia/propostas',
+        canActivate: [currentGameGuard],
+        data: { roles: ['MESTRE'] },
+        loadComponent: () => import('./features/ia/propostas-ia.component').then(m => m.PropostasIaComponent)
+      },
 
       // Valem para o papel do cadastro, com qualquer jogo atual ou nenhum:
       // sem elas o Mestre não cria o primeiro jogo nem o Jogador encontra um.

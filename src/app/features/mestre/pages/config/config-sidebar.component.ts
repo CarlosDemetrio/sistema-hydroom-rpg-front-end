@@ -6,6 +6,7 @@ import { MessageService } from 'primeng/api';
 import { BadgeModule } from 'primeng/badge';
 import { EMPTY, Observable, catchError, filter, map, merge, switchMap } from 'rxjs';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { IaApiService } from '@core/services/api/ia-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import type { Parte } from '@core/services/regras/partes.catalogo';
@@ -16,6 +17,8 @@ const semAviso = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
 
 interface ItemConfig {
   rota: string;
+  /** Endereço inteiro, para a tela que mora fora das configurações. */
+  endereco?: string;
   label: string;
   descricao: string;
   icon: string;
@@ -23,6 +26,8 @@ interface ItemConfig {
   obrigatorio?: boolean;
   /** Some do menu quando o Mestre desliga a parte. */
   parte?: Parte;
+  /** Só com as conexões de IA ligadas. */
+  ia?: boolean;
   contar?: (jogoId: number) => Observable<number>;
 }
 
@@ -41,7 +46,7 @@ interface ItemConfig {
             @let total = contagens()[item.rota];
             @let falta = item.obrigatorio && total === 0;
             <a
-              [routerLink]="'/mestre/config/' + item.rota"
+              [routerLink]="item.endereco ?? '/mestre/config/' + item.rota"
               routerLinkActive="item-ativo"
               ariaCurrentWhenActive="page"
               class="item-menu flex align-items-center gap-3 px-3 py-2 border-round text-color no-underline"
@@ -86,6 +91,7 @@ export class ConfigSidebarComponent {
   private readonly currentGameService = inject(CurrentGameService);
   private readonly router = inject(Router);
   private readonly partes = inject(PartesJogoService);
+  private readonly ia = inject(IaApiService);
 
   /** Quantidade por tela; sem valor enquanto não chegou ou se a busca falhou. */
   protected readonly contagens = signal<Partial<Record<string, number>>>({});
@@ -140,12 +146,18 @@ export class ConfigSidebarComponent {
         { rota: 'itens', label: 'Catálogo de itens', descricao: 'Itens disponíveis no jogo', icon: 'pi pi-box', contar: id => this.api.listItens(id, 0, 1, undefined, undefined, undefined, semAviso).pipe(map(p => p.totalElements)) },
       ],
     },
+    {
+      nome: 'Inteligência artificial',
+      itens: [
+        { rota: 'propostas-ia', endereco: '/ia/propostas', ia: true, label: 'Propostas da IA', descricao: 'Conferir, aplicar e desfazer', icon: 'pi pi-sparkles' },
+      ],
+    },
   ];
 
   private readonly itens = this.grupos.flatMap(g => g.itens);
 
   protected readonly visiveis = computed(() => this.grupos
-    .map(g => ({ ...g, itens: g.itens.filter(i => !i.parte || this.partes.ligada(i.parte)) }))
+    .map(g => ({ ...g, itens: g.itens.filter(i => (!i.parte || this.partes.ligada(i.parte)) && (!i.ia || this.ia.ligada())) }))
     .filter(g => g.itens.length));
 
   constructor() {

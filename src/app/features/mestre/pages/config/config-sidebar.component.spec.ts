@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ConfigSidebarComponent } from './config-sidebar.component';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { IaApiService } from '@core/services/api/ia-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 
 @Component({ template: '' })
@@ -25,7 +26,7 @@ const LISTAS = [
 const itens = (n: number) => of(Array.from({ length: n }, (_, id) => ({ id })));
 
 describe('ConfigSidebarComponent', () => {
-  async function abrir(quantidades: Record<string, number> = {}, jogo: number | null = 7) {
+  async function abrir(quantidades: Record<string, number> = {}, jogo: number | null = 7, ia = false) {
     const jogoId = signal<number | null>(jogo);
     const api = {
       ...Object.fromEntries(LISTAS.map(l => [l, vi.fn((..._args: unknown[]): unknown => itens(quantidades[l] ?? 0))])),
@@ -36,6 +37,7 @@ describe('ConfigSidebarComponent', () => {
         provideRouter([{ path: '**', component: TelaStub }]),
         MessageService,
         { provide: ConfigApiService, useValue: api },
+        { provide: IaApiService, useValue: { ligada: signal(ia) } },
         { provide: CurrentGameService, useValue: { currentGameId: jogoId } },
       ],
     });
@@ -59,6 +61,11 @@ describe('ConfigSidebarComponent', () => {
       ['Sessão', ['prospeccao', 'habilidades', 'condicoes']],
       ['Equipamentos', ['moedas', 'raridades-item', 'tipos-item', 'itens']],
     ]);
+  });
+
+  it('Propostas da IA só aparece com as conexões de IA ligadas', async () => {
+    await abrir({}, 7, true);
+    expect(link('Propostas da IA').getAttribute('href')).toBe('/ia/propostas');
   });
 
   it('não mostra as telas das partes desligadas', async () => {
