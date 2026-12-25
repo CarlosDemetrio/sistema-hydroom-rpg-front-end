@@ -158,10 +158,17 @@ function mensagemDeEnvio(erro: HttpErrorResponse): string {
           #envio
           mode="basic"
           accept="image/jpeg,image/png,image/webp,image/gif"
-          chooseLabel="Escolher foto"
+          [chooseLabel]="falhaEnvio() ? 'Trocar foto' : 'Escolher foto'"
           chooseIcon="pi pi-image"
           (onSelect)="onArquivoSelecionado($event); envio.clear()"
-        />
+        >
+          <!-- Ocupa o lugar do "Nenhum arquivo escolhido" do PrimeNG -->
+          <ng-template #filelabel>
+            @if (falhaEnvio() && arquivoSelecionado(); as guardado) {
+              <span class="nome-arquivo min-w-0 text-sm text-color-secondary">{{ guardado.name }}</span>
+            }
+          </ng-template>
+        </p-fileupload>
         @if (avisoArquivo()) {
           <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ avisoArquivo() }}</p-message>
         }
@@ -198,7 +205,7 @@ function mensagemDeEnvio(erro: HttpErrorResponse): string {
       <ng-template #footer>
         <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fecharAdicionar()" />
         <p-button
-          [label]="falhaEnvio() ? 'Tentar novamente' : 'Enviar imagem'"
+          [label]="falhaEnvio() ? 'Tentar de novo' : 'Enviar imagem'"
           icon="pi pi-upload"
           [loading]="uploading()"
           (onClick)="salvarImagem()"
@@ -263,10 +270,10 @@ function mensagemDeEnvio(erro: HttpErrorResponse): string {
   styles: [`
     :host { display: block; }
     .avatar { max-width: 280px; }
+    .nome-arquivo { overflow-wrap: anywhere; }
     .previa { max-width: 100%; max-height: 40dvh; object-fit: contain; align-self: center; }
     .ampliada { max-width: 100%; max-height: 80dvh; object-fit: contain; align-self: center; }
     :host ::ng-deep .p-fileupload-basic-content { justify-content: flex-start; }
-    :host ::ng-deep .p-fileupload-basic-content > span { display: none; }
     @media (max-width: 767px), (pointer: coarse) {
       :host ::ng-deep .p-togglebutton { min-height: 44px; }
     }

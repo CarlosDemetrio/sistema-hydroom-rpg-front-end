@@ -207,20 +207,54 @@ describe('FichaAnotacoesTabComponent', () => {
       });
     });
 
-    it('o Mestre envia visivelParaJogador na nota dele', () => {
+    it.each([false, true])('o Mestre grava sempre nota do Mestre; "o jogador tambem" = %s', (leJogador) => {
       const { c } = montar('MESTRE');
       c['abrirDialogCriar']();
       c['dialogTitulo'].set('Segredo');
       c['dialogConteudo'].set('<p>x</p>');
-      c['dialogTipo'].set('MESTRE');
-      c['dialogVisivelParaJogador'].set(true);
+      if (leJogador) c['dialogVisivelParaJogador'].set(true);
       c['confirmarDialog']();
 
       expect(service['criarAnotacao'].mock.calls[0][1]).toEqual({
         titulo: 'Segredo',
         conteudo: '<p>x</p>',
         tipoAnotacao: 'MESTRE',
-        visivelParaJogador: true,
+        visivelParaJogador: leJogador,
+      });
+    });
+
+    it('o Mestre escolhe quem le, sem campo Tipo', () => {
+      const { c, fixture } = montar('MESTRE');
+      c['abrirDialogCriar']();
+      fixture.detectChanges();
+
+      expect(document.body.textContent).toContain('Quem pode ler');
+      expect(document.body.textContent).toContain('Só o Mestre');
+      expect(document.body.textContent).toContain('O jogador também');
+      expect(document.body.textContent).not.toContain('Tipo');
+    });
+
+    it('o jogador nao ve o campo "Quem pode ler"', () => {
+      const { c, fixture } = montar();
+      c['abrirDialogCriar']();
+      fixture.detectChanges();
+
+      expect(document.body.textContent).not.toContain('Quem pode ler');
+    });
+
+    it('nota antiga tipo Jogador do Mestre: avisa, nao mostra a escolha e nao converte', () => {
+      service['listarAnotacoes'].mockReturnValue(of([nota]));
+      const { c, fixture } = montar('MESTRE');
+      expect(c['quemVe'](nota)).toBe('O jogador não vê esta anotação');
+      c['onAbrirEdicao'](nota);
+      fixture.detectChanges();
+      expect(document.body.textContent).not.toContain('Quem pode ler');
+      c['dialogConteudo'].set('<p>y</p>');
+      c['confirmarDialog']();
+
+      expect(service['editarAnotacao']).toHaveBeenCalledWith(10, 1, {
+        titulo: 'Dívida com o ferreiro',
+        conteudo: '<p>y</p>',
       });
     });
 

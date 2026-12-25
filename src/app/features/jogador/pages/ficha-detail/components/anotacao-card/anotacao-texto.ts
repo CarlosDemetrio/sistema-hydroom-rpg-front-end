@@ -1,8 +1,11 @@
 import { Anotacao } from '@models/anotacao.model';
 
 /** Quem vê a anotação, em texto. Vazio quando não há o que dizer. */
-export function quemVe(anotacao: Anotacao, papel: 'MESTRE' | 'JOGADOR'): string {
-  if (anotacao.tipoAnotacao !== 'MESTRE') return '';
+export function quemVe(anotacao: Anotacao, papel: 'MESTRE' | 'JOGADOR', userId: number): string {
+  if (anotacao.tipoAnotacao !== 'MESTRE') {
+    // Nota antiga que o Mestre criou como "Jogador": fica só com ele, e a tela diz isso.
+    return papel === 'MESTRE' && anotacao.autorId === userId ? 'O jogador não vê esta anotação' : '';
+  }
   if (papel !== 'MESTRE') return 'Do Mestre';
   return anotacao.visivelParaJogador ? 'Visível ao jogador' : 'Só Mestre';
 }

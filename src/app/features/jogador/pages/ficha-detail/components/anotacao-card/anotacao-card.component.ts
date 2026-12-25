@@ -89,7 +89,7 @@ export class AnotacaoCardComponent {
     () => this.userRole() === 'MESTRE' || this.anotacao().autorId === this.userId(),
   );
 
-  protected quemVe = computed(() => quemVe(this.anotacao(), this.userRole()));
+  protected quemVe = computed(() => quemVe(this.anotacao(), this.userRole(), this.userId()));
 
   protected acoes = computed((): MenuItem[] => {
     const itens: MenuItem[] = [];

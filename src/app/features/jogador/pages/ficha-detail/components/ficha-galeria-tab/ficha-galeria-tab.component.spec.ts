@@ -193,7 +193,7 @@ describe('FichaGaleriaTabComponent', () => {
     expect(el(fixture).querySelector('img.previa')!.getAttribute('src')).toBe('blob:previa');
   });
 
-  it('falha no envio mantem o dialogo e o arquivo, com "Tentar novamente"', async () => {
+  it('falha no envio mantem o dialogo e o arquivo, com "Tentar de novo"', async () => {
     const resposta = new Subject<FichaImagem>();
     service['adicionarImagem'].mockReturnValue(resposta);
     const { fixture, c } = montar();
@@ -206,7 +206,7 @@ describe('FichaGaleriaTabComponent', () => {
 
     expect(c['adicionando']()).toBe(true);
     expect(c['arquivoSelecionado']()).not.toBeNull();
-    expect(botao(fixture, 'Tentar novamente')).toBeTruthy();
+    expect(botao(fixture, 'Tentar de novo')).toBeTruthy();
   });
 
   it('novo avatar rebaixa o anterior; resposta atrasada entra na lista sem fechar o dialogo novo', async () => {
@@ -325,6 +325,28 @@ describe('FichaGaleriaTabComponent', () => {
 
     expect(el(fixture).textContent).toContain(`${mensagem} A foto continua aqui.`);
     expect(c['uploading']()).toBe(false);
+  });
+
+  it('depois da falha, o nome do arquivo fica junto do botao, com "Trocar foto" e "Tentar de novo"', async () => {
+    const resposta = new Subject<FichaImagem>();
+    service['adicionarImagem'].mockReturnValue(resposta);
+    const { fixture, c } = montar();
+    c['abrirAdicionar']();
+    fixture.detectChanges();
+    c['onArquivoSelecionado']({ files: [arquivo(1000)] });
+    c['salvarImagem']();
+    await assentar();
+    resposta.error({ status: 500, error: null });
+    fixture.detectChanges();
+
+    expect(el(fixture).querySelector('.nome-arquivo')!.textContent!.trim()).toBe('foto.jpg');
+    const rotulos = Array.from(el(fixture).querySelectorAll('button')).map((b) => b.textContent!.trim());
+    expect(rotulos).toContain('Trocar foto');
+    expect(rotulos).toContain('Tentar de novo');
+    // o texto do PrimeNG ("nenhum arquivo") contradizia o nome guardado
+    const conteudo = el(fixture).querySelector('.p-fileupload-basic-content')!;
+    const semBotao = conteudo.textContent!.replace('Trocar foto', '').trim();
+    expect(semBotao).toBe('foto.jpg');
   });
 
   it('abrir mostra a original e avisa quando ela nao carrega', () => {

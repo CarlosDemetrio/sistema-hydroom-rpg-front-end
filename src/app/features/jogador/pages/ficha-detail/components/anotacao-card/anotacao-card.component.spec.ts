@@ -94,4 +94,14 @@ describe('AnotacaoCardComponent', () => {
 
     expect(el.textContent).toContain(texto);
   });
+
+  it.each([
+    ['MESTRE', 42, true],
+    ['MESTRE', 99, false],
+    ['JOGADOR', 42, false],
+  ] as const)('nota tipo Jogador vista por %s (usuario %s): aviso "o jogador nao ve" = %s', (userRole, userId, avisa) => {
+    const { el } = montar({ userRole, userId });
+
+    expect(el.textContent!.includes('O jogador não vê esta anotação')).toBe(avisa);
+  });
 });

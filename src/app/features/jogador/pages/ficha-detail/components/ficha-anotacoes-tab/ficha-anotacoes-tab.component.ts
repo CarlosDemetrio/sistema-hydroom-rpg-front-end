@@ -15,7 +15,6 @@ import { MenuModule } from 'primeng/menu';
 import { SelectModule } from 'primeng/select';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
-import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { TreeModule } from 'primeng/tree';
 import { Anotacao, AtualizarAnotacaoDto, CriarAnotacaoDto, TipoAnotacao } from '@models/anotacao.model';
 import { AnotacaoPasta } from '@models/anotacao-pasta.model';
@@ -70,7 +69,6 @@ function textoPuro(html: string): string {
     SelectModule,
     SelectButtonModule,
     SkeletonModule,
-    ToggleSwitchModule,
     TreeModule,
     MarkdownPipe,
     BarraAcoesComponent,
@@ -305,38 +303,19 @@ function textoPuro(html: string): string {
           }
         </div>
 
-        @if (userRole() === 'MESTRE') {
-          <div class="flex flex-column md:flex-row md:align-items-center gap-3">
-            @if (modoDialog() === 'criar') {
-              <div class="flex align-items-center gap-2">
-                <span class="font-semibold" id="anotacaoTipo">Tipo</span>
-                <p-selectbutton
-                  ariaLabelledBy="anotacaoTipo"
-                  [options]="tipoOptions"
-                  optionLabel="label"
-                  optionValue="value"
-                  [allowEmpty]="false"
-                  [ngModel]="dialogTipo()"
-                  (ngModelChange)="dialogTipo.set($event)"
-                />
-              </div>
-            } @else {
-              <span class="text-sm text-color-secondary">
-                Tipo: {{ dialogTipo() === 'MESTRE' ? 'Mestre' : 'Jogador' }} (não muda depois de criada)
-              </span>
-            }
-            @if (dialogTipo() === 'MESTRE') {
-              <div class="flex align-items-center gap-2 linha-toque">
-                <p-toggleswitch
-                  inputId="anotacaoVisivel"
-                  [ngModel]="dialogVisivelParaJogador()"
-                  (ngModelChange)="dialogVisivelParaJogador.set($event)"
-                />
-                <label for="anotacaoVisivel" class="linha-toque flex align-items-center">
-                  O jogador da ficha pode ler
-                </label>
-              </div>
-            }
+        @if (userRole() === 'MESTRE' && dialogTipo() === 'MESTRE') {
+          <div class="flex flex-column gap-2">
+            <span class="font-semibold" id="anotacaoLeitor">Quem pode ler</span>
+            <p-selectbutton
+              ariaLabelledBy="anotacaoLeitor"
+              [fluid]="true"
+              [options]="leitorOptions"
+              optionLabel="label"
+              optionValue="value"
+              [allowEmpty]="false"
+              [ngModel]="dialogVisivelParaJogador()"
+              (ngModelChange)="dialogVisivelParaJogador.set($event)"
+            />
           </div>
         }
       </div>
@@ -397,7 +376,6 @@ function textoPuro(html: string): string {
       .busca { display: block; max-width: 320px; }
       @media (max-width: 767px) { .busca { max-width: none; } }
       .erro { font-size: 0.875rem; color: var(--app-perda); }
-      .linha-toque { min-height: 44px; }
       :host ::ng-deep .anotacao-dialog .p-dialog-title { overflow-wrap: anywhere; min-width: 0; }
       :host ::ng-deep .anotacao-dialog .p-editor-toolbar.ql-toolbar { padding: 2px; }
       :host ::ng-deep .anotacao-dialog .p-editor-toolbar .ql-formats { display: flex; margin: 0; }
@@ -498,9 +476,9 @@ export class FichaAnotacoesTabComponent {
   private abertura = 0;
   private original = '';
 
-  protected readonly tipoOptions: Array<{ label: string; value: TipoAnotacao }> = [
-    { label: 'Jogador', value: 'JOGADOR' },
-    { label: 'Mestre', value: 'MESTRE' },
+  protected readonly leitorOptions = [
+    { label: 'Só o Mestre', value: false },
+    { label: 'O jogador também', value: true },
   ];
 
   protected readonly acaoNova: AcaoBarra = {
@@ -683,7 +661,7 @@ export class FichaAnotacoesTabComponent {
     this.anotacaoEmEdicaoId.set(anotacao?.id ?? null);
     this.dialogTitulo.set(anotacao?.titulo ?? '');
     this.dialogConteudo.set(anotacao?.conteudo ?? '');
-    this.dialogTipo.set(anotacao?.tipoAnotacao ?? 'JOGADOR');
+    this.dialogTipo.set(anotacao?.tipoAnotacao ?? (this.userRole() === 'MESTRE' ? 'MESTRE' : 'JOGADOR'));
     this.dialogVisivelParaJogador.set(anotacao?.visivelParaJogador ?? false);
     this.tentouSalvar.set(false);
     this.salvando.set(false);
@@ -854,6 +832,6 @@ export class FichaAnotacoesTabComponent {
   }
 
   protected quemVe(anotacao: Anotacao): string {
-    return quemVe(anotacao, this.userRole());
+    return quemVe(anotacao, this.userRole(), this.userId());
   }
 }
