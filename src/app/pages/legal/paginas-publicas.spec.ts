@@ -27,7 +27,7 @@ describe('Páginas públicas (FE-86)', () => {
   it.each([
     [PrivacidadeComponent, 'Política de privacidade', '/termos'],
     [TermosComponent, 'Termos de uso', '/privacidade'],
-  ])('%o tem o título, o contato a definir e os links', (tipo, titulo, outra) => {
+  ])('%o tem o título, o contato e os links', (tipo, titulo, outra) => {
     const tela = desenhar(tipo);
 
     expect(tela.querySelector('h1')!.textContent).toContain(titulo);
@@ -36,8 +36,13 @@ describe('Páginas públicas (FE-86)', () => {
     expect(destinos(tela)).toContain('/');
   });
 
-  it('o contato ainda é só o marcador, sem e-mail de ninguém', () => {
-    expect(CONTATO).toBe('[contato a definir]');
+  it('a privacidade diz o que sair não apaga e quem mais vê o nome', () => {
+    const tela = texto(desenhar(PrivacidadeComponent));
+
+    expect(tela).toContain('as imagens continuam no cache do navegador');
+    expect(tela).toContain('Se a sessão apenas vencer, nada disso é apagado');
+    expect(tela).toContain('qualquer conta liberada vê o seu nome na lista de jogos');
+    expect(tela).toContain('Se você pede para entrar em um jogo, o Mestre vê o seu nome');
   });
 
   it('a privacidade fala das cópias de segurança', () => {

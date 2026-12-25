@@ -31,10 +31,11 @@ import { CONTATO } from './contato';
 
         <h2 class="text-xl font-semibold mt-4 mb-2">Cookies e o que fica no seu aparelho</h2>
         <p>
-          Um cookie de sessão mantém você conectado por até 30 dias. O navegador também guarda no aparelho
-          a aparência escolhida e cópias de fichas e regras, além de mudanças ainda não enviadas. Sair da
-          conta apaga essas cópias e mudanças. O app não usa ferramentas de anúncio nem de análise de
-          visitas.
+          Um cookie de sessão mantém você conectado por até 30 dias. O navegador também guarda no
+          aparelho a aparência escolhida, cópias de fichas e regras, mudanças ainda não enviadas e as
+          imagens já abertas. O botão Sair apaga as cópias e as mudanças da sua conta; as imagens
+          continuam no cache do navegador até você limpar os dados dele. Se a sessão apenas vencer,
+          nada disso é apagado. O app não usa ferramentas de anúncio nem de análise de visitas.
         </p>
         <p class="mt-2">
           Para proteger o serviço, o servidor usa o endereço de internet (IP) para limitar o excesso de
@@ -50,6 +51,10 @@ import { CONTATO } from './contato';
         <h2 class="text-xl font-semibold mt-4 mb-2">Quem vê</h2>
         <ul class="pl-3 m-0">
           <li>Quem participa do mesmo jogo que você vê o seu nome.</li>
+          <li>
+            Se você é Mestre, qualquer conta liberada vê o seu nome na lista de jogos para pedir
+            entrada. Se você pede para entrar em um jogo, o Mestre vê o seu nome.
+          </li>
           <li>O Mestre do jogo vê as fichas, as anotações e as imagens dos jogadores daquele jogo.</li>
           <li>Outro jogador não abre a sua ficha.</li>
           <li>
