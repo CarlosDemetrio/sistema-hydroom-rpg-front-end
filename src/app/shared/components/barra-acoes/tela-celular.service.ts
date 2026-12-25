@@ -18,4 +18,6 @@ export class TelaCelular {
   readonly painelAoLado = consulta('(min-width: 992px)');
   /** Largura em que a aba Ficha mostra duas colunas */
   readonly fichaEmColunas = consulta('(min-width: 1200px)');
+  /** Cabem a lista e o detalhe lado a lado */
+  readonly larga = consulta('(min-width: 1440px)');
 }

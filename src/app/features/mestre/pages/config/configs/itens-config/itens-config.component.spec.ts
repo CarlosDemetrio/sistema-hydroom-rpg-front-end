@@ -26,6 +26,7 @@ import {
 } from '@core/models/item-config.model';
 import { RaridadeItemConfig } from '@core/models/raridade-item-config.model';
 import { TipoItemConfig } from '@core/models/tipo-item-config.model';
+import { AuthService } from '@services/auth.service';
 
 // ============================================================
 // Dados de teste
@@ -185,6 +186,7 @@ async function renderItens(temJogo = true) {
       { provide: ItemConfigService,   useValue: itemServiceMock },
       { provide: ConfigApiService,    useValue: configApiMock },
       { provide: CurrentGameService,  useValue: currentGameServiceMock },
+      { provide: AuthService, useValue: { currentUser: () => ({ id: '1' }) } },
       { provide: ToastService,        useValue: toastServiceMock },
       ConfirmationService,
     ],

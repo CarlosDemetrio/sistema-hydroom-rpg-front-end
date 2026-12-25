@@ -103,6 +103,14 @@ type Secao = 'aptidoes' | 'vantagens';
     @media (min-width: 768px) { .bonus { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); } }
     .aptidoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr)); gap: 4px 14px; }
     .nome { overflow-wrap: break-word; hyphens: auto; }
+    /* Tela grande: coluna larga o bastante para a palavra inteira */
+    @media (min-width: 768px) {
+      .aptidoes { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+      .aptidoes .nome { hyphens: manual; }
+    }
+    @media (min-width: 1440px) {
+      .aptidoes { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+    }
   `,
 })
 export class BonusDaFichaComponent {
@@ -131,9 +139,9 @@ export class BonusDaFichaComponent {
   protected readonly todas = signal(false);
   private readonly queSomam = computed(() => this.aptidoes().filter((a) => a.total !== 0));
   protected readonly haEscondidas = computed(() =>
-    this.queSomam().length > 0 && this.queSomam().length < this.aptidoes().length);
+    this.aptidoes().length > 8 && this.queSomam().length > 0 && this.queSomam().length < this.aptidoes().length);
   protected readonly aptidoesAVista = computed(() =>
-    this.todas() || !this.queSomam().length ? this.aptidoes() : this.queSomam());
+    this.todas() || !this.haEscondidas() ? this.aptidoes() : this.queSomam());
 
   protected alternar(secao: Secao): void {
     this.aberta.update((atual) => (atual === secao ? null : secao));

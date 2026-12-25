@@ -77,12 +77,20 @@ describe('BonusDaFichaComponent', () => {
     expect(screen.getByText('Vantagem 1')).toBeTruthy();
   });
 
-  it('aptidões: as que somam, e "Ver as 2 aptidões" traz as zeradas', async () => {
+  it('até 8 aptidões aparecem todas, sem botão', async () => {
     await montar();
     tocar('Aptidões (2)');
-    expect(screen.queryByRole('button', { name: /^Furtividade/ })).toBeNull();
-    tocar('Ver as 2 aptidões');
     expect(botao('Furtividade: 0. Ver com o dado')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Ver as/ })).toBeNull();
+  });
+
+  it('mais de 8: as que somam, e "Ver as 9 aptidões" traz as zeradas', async () => {
+    const aptidoes = Array.from({ length: 9 }, (_, i) => numero(`Aptidão ${i + 1}`, i ? 0 : 3));
+    await montar({ dados: { ...resumo, origens: { ...resumo.origens!, aptidoes } } });
+    tocar('Aptidões (9)');
+    expect(screen.queryByRole('button', { name: /^Aptidão 2:/ })).toBeNull();
+    tocar('Ver as 9 aptidões');
+    expect(botao('Aptidão 2: 0. Ver com o dado')).toBeTruthy();
     expect(botao('Mostrar só as que somam').getAttribute('aria-expanded')).toBe('true');
   });
 

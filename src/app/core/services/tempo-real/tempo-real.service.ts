@@ -142,6 +142,13 @@ export class TempoRealService {
     return this.eventos.pipe(filter((e) => e === 'tudo' || e.tipo === 'regras'));
   }
 
+  /** Vantagem concedida ou tirada de alguma ficha: muda o que um jogador pode ver nas regras. */
+  segredosMudaram(): Observable<Evento> {
+    return this.eventos.pipe(
+      filter((e): e is Evento => e !== 'tudo' && (e.tipo === 'fichas' || (e.tipo === 'ficha' && e.parte === 'vantagens'))),
+    );
+  }
+
   private avisos(serve: (e: Evento) => boolean): Observable<void> {
     return this.eventos.pipe(
       filter((e) => e === 'tudo' || serve(e)),

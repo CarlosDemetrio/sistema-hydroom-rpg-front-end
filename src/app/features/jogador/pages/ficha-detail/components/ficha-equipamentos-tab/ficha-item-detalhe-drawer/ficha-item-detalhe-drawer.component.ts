@@ -295,7 +295,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                 [severity]="i.consumivel && !i.isCustomizado ? 'primary' : 'secondary'"
                 [outlined]="!i.consumivel || i.isCustomizado" (click)="onUsar(i.id)">
                 <i pButtonIcon class="pi pi-minus-circle" aria-hidden="true"></i>
-                <span pButtonLabel>Usar</span>
+                <span pButtonLabel>{{ i.consumivel && !i.isCustomizado ? 'Usar' : 'Gastar 1' }}</span>
               </button>
             }
             @if (podeEditar()) {

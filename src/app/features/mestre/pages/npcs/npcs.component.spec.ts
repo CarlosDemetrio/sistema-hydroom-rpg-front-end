@@ -1,3 +1,4 @@
+import { Output } from '@angular/core';
 import { Component, Input } from '@angular/core';
 import { HttpContext } from '@angular/common/http';
 import { render, screen, fireEvent } from '@testing-library/angular';
@@ -8,6 +9,10 @@ import { provideRouter } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
 
 import { registrarTags } from '@shared/tags/tags.testing';
+import { PainelLeituraService } from '../dashboard/painel-leitura.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { BonusDaFichaComponent } from '@shared/components/parcelas/bonus-da-ficha.component';
+import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
 import { NpcsComponent } from './npcs.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -209,6 +214,11 @@ async function renderNpcsComponent(overrides: {
   };
 
   const expirarSessao = vi.fn();
+  const leitura = {
+    getFichaResumo: vi.fn().mockReturnValue(of({ bonusTotais: { Bloqueio: 5 } })),
+    listVantagens: vi.fn().mockReturnValue(of([])),
+    listConfigVantagens: vi.fn().mockReturnValue(of([])),
+  };
 
   const result = await render(NpcsComponent, {
     configureTestBed: (tb) => {
@@ -224,7 +234,9 @@ async function renderNpcsComponent(overrides: {
       { provide: CurrentGameService,   useValue: currentGameService },
       { provide: ToastService,         useValue: toastService },
       { provide: FichasApiService,     useValue: fichasApi },
-      { provide: AuthService, useValue: { expirarSessao } },
+      { provide: PainelLeituraService, useValue: leitura },
+      { provide: PartesJogoService,    useValue: { reler: vi.fn(), ligada: () => true, dadoDosTestes: () => 20 } },
+      { provide: AuthService, useValue: { expirarSessao, currentUser: () => ({ id: '1' }) } },
       ConfirmationService,
     ],
   });
@@ -234,12 +246,18 @@ async function renderNpcsComponent(overrides: {
 
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-  return { ...result, fichaService, fichasApi, configApiService, toastService, confirmationService, navigate, expirarSessao };
+  return { ...result, leitura, fichaService, fichasApi, configApiService, toastService, confirmationService, navigate, expirarSessao };
 }
 
 // ============================================================
 // Testes
 // ============================================================
+
+// JIT: as peças dos bônus usam input() e output()
+for (const nome of ['resumo', 'jogoId', 'vantagens']) Input({ isSignal: true, alias: nome } as Input)(BonusDaFichaComponent.prototype, nome);
+for (const nome of ['nome', 'valor', 'dado', 'compacto']) Input({ isSignal: true, alias: nome } as Input)(NumeroDeTesteComponent.prototype, nome);
+for (const nome of ['abrir', 'lerVantagens']) Output()(BonusDaFichaComponent.prototype, nome);
+Output()(NumeroDeTesteComponent.prototype, 'abrir');
 
 describe('NpcsComponent', () => {
   afterEach(() => {
@@ -1276,6 +1294,19 @@ describe('NpcsComponent: agrupar por tag', () => {
     TestBed.resetTestingModule();
   });
 
+  it('fechar um grupo pelo teclado deixa o foco no cabeçalho, e a escolha é da conta e do jogo', async () => {
+    const t = await montar();
+    t.comp.agrupamento.ligar(true);
+    await t.atualizar();
+    expect(Object.keys(localStorage).find((k) => k.startsWith('agrupar-por-tag:npcs:'))).toMatch(/^agrupar-por-tag:npcs:[^:]+:\d+$/);
+    const botao = t.el.querySelector<HTMLButtonElement>('app-cabecalho-grupo button')!;
+    botao.focus();
+    botao.click();
+    await t.atualizar();
+    expect(botao.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(botao);
+  });
+
   it('ligar mostra os grupos com quantidade e o total sem repetir; desligar volta', async () => {
     const t = await montar();
     expect(t.grupos()).toEqual([]);
@@ -1304,5 +1335,21 @@ describe('NpcsComponent: agrupar por tag', () => {
     const t = await montar([{ ...chefe, tags: null as unknown as string[] }]);
     expect(t.el.querySelector('p-togglebutton')).toBeNull();
     expect(t.grupos()).toEqual([]);
+  });
+});
+
+describe('NpcsComponent: bônus na linha', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('só lê ao abrir, e mostra os bônus embaixo da linha', async () => {
+    const { leitura, fixture } = await renderNpcsComponent({ npcs: [npcMock] });
+    expect(leitura.getFichaResumo).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bônus de ' + npcMock.nome }));
+    fixture.detectChanges();
+
+    expect(leitura.getFichaResumo).toHaveBeenCalledWith(npcMock.id);
+    expect(leitura.listVantagens).toHaveBeenCalledWith(npcMock.id);
+    expect(screen.getByRole('button', { name: 'Bloqueio: +5. Ver com o dado' })).toBeTruthy();
   });
 });
