@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { UrlTree, provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
-import { Observable, firstValueFrom, of, throwError } from 'rxjs';
+import { NEVER, Observable, firstValueFrom, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { currentGameGuard } from './current-game.guard';
@@ -65,6 +65,31 @@ describe('currentGameGuard', () => {
     );
     return resultado instanceof UrlTree ? resultado.toString() : resultado;
   }
+
+  it('(FE-73) com o jogo já carregado, servidor mudo não segura a navegação', async () => {
+    vi.useFakeTimers();
+    try {
+      user.set(usuario('JOGADOR', [1, 'APROVADO']));
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: ToastService, useValue: {} },
+          { provide: AuthService, useValue: { currentUser: user.asReadonly(), saiu: signal(false) } },
+          { provide: JogoBusinessService, useValue: { loadJogos: () => NEVER } },
+        ],
+      });
+      TestBed.inject(JogosStore).setJogos([jogo(1)]);
+      const decidiu = vi.fn();
+      TestBed.runInInjectionContext(() =>
+        (currentGameGuard({ data: {}, params: {} } as never, {} as never) as Observable<unknown>).subscribe(decidiu));
+
+      vi.advanceTimersByTime(1000);
+
+      expect(decidiu).toHaveBeenCalledWith(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('libera quando há jogo atual', async () => {
     expect(await executar(usuario('JOGADOR', [1, 'APROVADO']), [jogo(1)])).toBe(true);

@@ -1,12 +1,15 @@
 import { EnvironmentInjector, inject, runInInjectionContext } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRouteSnapshot, CanActivateFn, GuardResult, Router } from '@angular/router';
-import { catchError, map, of, switchMap } from 'rxjs';
+import { catchError, map, of, raceWith, switchMap, timer } from 'rxjs';
 import { AuthService } from '@services/auth.service';
 import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
 import { roleGuard } from './role.guard';
+
+/** Com o jogo já carregado, quanto a navegação espera pela releitura antes de seguir com ele. */
+const ESPERA_MS = 1000;
 
 /** A tela que vai abrir: é nela que ficam o :id e as opções da rota. */
 function tela(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot {
@@ -60,10 +63,17 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
     ? of(null)
     : authService.getUserInfo().pipe(catchError(() => of(null)));
 
+  const jaCarregado = desejado !== null && currentGameService.availableGames().some(j => j.id === desejado);
+
   return usuarioEmDia.pipe(
-    switchMap(() => jogoBusinessService.loadJogos(
-      vindoDaHome ? { reaproveitar: true, daAnterior: true } : undefined,
-    )),
+    switchMap(() => {
+      const leitura = jogoBusinessService.loadJogos(
+        vindoDaHome ? { reaproveitar: true, daAnterior: true } : undefined,
+      );
+      // A tela lê os dados dela depois daqui: sem resposta, os dois prazos se somavam.
+      // A releitura continua e atualiza os jogos quando chegar.
+      return jaCarregado ? leitura.pipe(raceWith(timer(ESPERA_MS))) : leitura;
+    }),
     map(() => {
       currentGameService.reconcileSelection();
       if (desejado !== null && jogoDoEndereco === null
