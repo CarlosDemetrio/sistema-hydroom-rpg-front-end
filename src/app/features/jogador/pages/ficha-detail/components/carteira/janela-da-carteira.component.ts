@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
-import { DialogModule } from 'primeng/dialog';
-import { DrawerModule } from 'primeng/drawer';
+import { DialogModule } from '@openng/optimus-ui/dialog';
+import { DrawerModule } from '@openng/optimus-ui/drawer';
 
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';

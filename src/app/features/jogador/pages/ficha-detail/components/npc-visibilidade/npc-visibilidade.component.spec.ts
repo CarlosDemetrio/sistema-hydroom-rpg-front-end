@@ -19,7 +19,7 @@ import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideRouter } from '@angular/router';
-import { MessageService } from 'primeng/api';
+import { MessageService } from '@openng/optimus-ui/api';
 
 import { NpcVisibilidadeComponent } from './npc-visibilidade.component';
 import { FichaVisibilidadeApiService } from '@core/services/api/ficha-visibilidade.api.service';

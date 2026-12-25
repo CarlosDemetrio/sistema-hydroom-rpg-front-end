@@ -3,7 +3,7 @@ import { Input } from '@angular/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { Select } from 'primeng/select';
+import { Select } from '@openng/optimus-ui/select';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 

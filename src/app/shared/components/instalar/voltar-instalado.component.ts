@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Location } from '@angular/common';
 import { Router } from '@angular/router';
-import { ButtonModule } from 'primeng/button';
+import { ButtonModule } from '@openng/optimus-ui/button';
 import { InstalarService } from '@core/services/instalar.service';
 import { urlAtual } from './url-atual';
 import { VOLTAR_DA_TELA } from './voltar-da-tela';

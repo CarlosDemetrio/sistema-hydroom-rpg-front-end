@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { Location } from '@angular/common';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
-import { Tooltip } from 'primeng/tooltip';
+import { Tooltip } from '@openng/optimus-ui/tooltip';
 import { By } from '@angular/platform-browser';
 import { PageHeaderComponent } from './page-header.component';
 import { AjudaComponent } from '../../ajuda/ajuda.component';

@@ -11,7 +11,7 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
+import { ButtonDirective, ButtonIcon, ButtonLabel } from '@openng/optimus-ui/button';
 
 import { GAVETA } from '../../gaveta/gaveta';
 import { BarraAcoesAlturaService } from './barra-acoes-altura.service';

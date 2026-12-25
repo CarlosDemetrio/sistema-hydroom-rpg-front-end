@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { ButtonModule } from 'primeng/button';
+import { ButtonModule } from '@openng/optimus-ui/button';
 import { ContextService } from '@core/services/context.service';
 import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
 import { HeaderComponent } from '@shared/layout/header.component';

@@ -5,7 +5,7 @@
 import { NO_ERRORS_SCHEMA, Type, signal } from '@angular/core';
 import { render } from '@testing-library/angular';
 import { provideRouter } from '@angular/router';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 

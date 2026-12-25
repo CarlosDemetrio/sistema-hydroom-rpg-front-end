@@ -11,13 +11,13 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { concat, forkJoin, Observable, switchMap, tap, toArray } from 'rxjs';
-import { ConfirmationService } from 'primeng/api';
-import { ButtonModule } from 'primeng/button';
-import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { Dialog, DialogModule } from 'primeng/dialog';
-import { MessageModule } from 'primeng/message';
-import { SkeletonModule } from 'primeng/skeleton';
-import { StepperModule } from 'primeng/stepper';
+import { ConfirmationService } from '@openng/optimus-ui/api';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { ConfirmDialogModule } from '@openng/optimus-ui/confirmdialog';
+import { Dialog, DialogModule } from '@openng/optimus-ui/dialog';
+import { MessageModule } from '@openng/optimus-ui/message';
+import { SkeletonModule } from '@openng/optimus-ui/skeleton';
+import { StepperModule } from '@openng/optimus-ui/stepper';
 
 import { aplicarDistribuicao, comBrutos, MudancasDistribuicao, RegrasCalculo, saldoDePontos, SnapshotFicha } from '@core/calculo/calculo-ficha';
 import { Ficha, FichaResumo } from '@core/models/ficha.model';

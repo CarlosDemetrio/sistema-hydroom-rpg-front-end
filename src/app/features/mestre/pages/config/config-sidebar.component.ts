@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { HttpContext } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
-import { MessageService } from 'primeng/api';
-import { BadgeModule } from 'primeng/badge';
+import { MessageService } from '@openng/optimus-ui/api';
+import { BadgeModule } from '@openng/optimus-ui/badge';
 import { EMPTY, Observable, catchError, filter, map, merge, switchMap } from 'rxjs';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';

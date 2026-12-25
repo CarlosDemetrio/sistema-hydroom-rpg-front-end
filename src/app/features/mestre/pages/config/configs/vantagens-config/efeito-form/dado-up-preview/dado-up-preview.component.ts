@@ -6,8 +6,8 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { SliderModule } from 'primeng/slider';
-import { TagModule } from 'primeng/tag';
+import { SliderModule } from '@openng/optimus-ui/slider';
+import { TagModule } from '@openng/optimus-ui/tag';
 
 import { DadoProspeccaoConfig } from '@core/models/config.models';
 

@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { ButtonModule } from 'primeng/button';
-import { FieldsetModule } from 'primeng/fieldset';
-import { InputNumberModule } from 'primeng/inputnumber';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { FieldsetModule } from '@openng/optimus-ui/fieldset';
+import { InputNumberModule } from '@openng/optimus-ui/inputnumber';
 
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { ESTILOS_FORMULARIO, erroDoCampo } from './formulario-config';

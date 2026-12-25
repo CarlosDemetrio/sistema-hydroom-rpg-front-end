@@ -17,16 +17,16 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { ConfirmationService } from 'primeng/api';
-import { ButtonModule } from 'primeng/button';
-import { CheckboxModule } from 'primeng/checkbox';
-import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { Dialog, DialogModule } from 'primeng/dialog';
-import { TextareaModule } from 'primeng/textarea';
-import { InputNumberModule } from 'primeng/inputnumber';
-import { ProgressBarModule } from 'primeng/progressbar';
-import { SkeletonModule } from 'primeng/skeleton';
-import { TagModule } from 'primeng/tag';
+import { ConfirmationService } from '@openng/optimus-ui/api';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { CheckboxModule } from '@openng/optimus-ui/checkbox';
+import { ConfirmDialogModule } from '@openng/optimus-ui/confirmdialog';
+import { Dialog, DialogModule } from '@openng/optimus-ui/dialog';
+import { TextareaModule } from '@openng/optimus-ui/textarea';
+import { InputNumberModule } from '@openng/optimus-ui/inputnumber';
+import { ProgressBarModule } from '@openng/optimus-ui/progressbar';
+import { SkeletonModule } from '@openng/optimus-ui/skeleton';
+import { TagModule } from '@openng/optimus-ui/tag';
 import { firstValueFrom, Observable } from 'rxjs';
 
 import { Ficha, FichaEstadoCombate, FichaResumo, ProspeccaoUsoResponse } from '@core/models/ficha.model';

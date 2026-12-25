@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Menu } from 'primeng/menu';
+import { Menu } from '@openng/optimus-ui/menu';
 
 import { manterDentroDaTela } from './dentro-da-tela';
 

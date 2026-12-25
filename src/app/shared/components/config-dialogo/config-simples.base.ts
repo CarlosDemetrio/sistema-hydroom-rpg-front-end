@@ -1,8 +1,8 @@
 import { Directive, ElementRef, ViewChild, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ValidatorFn, Validators } from '@angular/forms';
-import { ConfirmationService } from 'primeng/api';
-import { InputNumber } from 'primeng/inputnumber';
+import { ConfirmationService } from '@openng/optimus-ui/api';
+import { InputNumber } from '@openng/optimus-ui/inputnumber';
 import { Observable } from 'rxjs';
 
 import { JogoScopedConfig } from '@core/models/config-base.model';

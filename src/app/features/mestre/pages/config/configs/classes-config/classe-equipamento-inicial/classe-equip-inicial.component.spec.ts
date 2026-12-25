@@ -9,7 +9,7 @@ import { render, screen } from '@testing-library/angular';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 
 import { ClasseEquipInicialComponent } from './classe-equip-inicial.component';
 import { ConfigApiService } from '@core/services/api/config-api.service';

@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   NavigationCancel, NavigationCancellationCode, NavigationEnd, NavigationSkipped, Router, RouterOutlet,
 } from '@angular/router';
-import { ButtonProps } from 'primeng/types/button';
+import { ButtonProps } from '@openng/optimus-ui/types/button';
 import { EMPTY, filter, fromEvent } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { HeaderComponent } from '@shared/layout/header.component';

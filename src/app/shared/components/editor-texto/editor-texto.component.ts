@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { EditorModule } from 'primeng/editor';
-import { InputTextModule } from 'primeng/inputtext';
+import { EditorModule } from '@openng/optimus-ui/editor';
+import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 /** Título e texto formatado: o editor da anotação e do aviso do mural. */

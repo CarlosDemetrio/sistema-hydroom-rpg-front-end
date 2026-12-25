@@ -6,10 +6,10 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { ButtonModule } from 'primeng/button';
-import { MessageModule } from 'primeng/message';
-import { PanelModule } from 'primeng/panel';
-import { TagModule } from 'primeng/tag';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { MessageModule } from '@openng/optimus-ui/message';
+import { PanelModule } from '@openng/optimus-ui/panel';
+import { TagModule } from '@openng/optimus-ui/tag';
 import { resumoDaAparencia } from '@core/calculo/aparencia';
 import { Aparencia } from '@core/models/aparencia.model';
 import { FichaVantagemResponse } from '@core/models/ficha.model';

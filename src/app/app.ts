@@ -4,7 +4,7 @@ import { RouterOutlet } from '@angular/router';
 import { ignorarRolagemParada } from '@shared/rolagem-parada';
 import { manterDentroDaTela } from '@shared/dentro-da-tela';
 import { selecionarNumeroAoFocar } from '@shared/selecionar-numero';
-import { ToastModule } from 'primeng/toast';
+import { ToastModule } from '@openng/optimus-ui/toast';
 import { AuthService } from '@services/auth.service';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { InstalarService } from '@core/services/instalar.service';

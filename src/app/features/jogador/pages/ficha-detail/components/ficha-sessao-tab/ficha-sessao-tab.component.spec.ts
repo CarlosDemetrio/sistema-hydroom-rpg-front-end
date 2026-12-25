@@ -8,7 +8,7 @@ import { Component, Input, inject, signal, ɵSIGNAL as SIGNAL_SYM } from '@angul
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
-import { Confirmation, ConfirmationService } from 'primeng/api';
+import { Confirmation, ConfirmationService } from '@openng/optimus-ui/api';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

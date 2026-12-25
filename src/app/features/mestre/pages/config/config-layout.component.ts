@@ -4,8 +4,8 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, NavigationSkipped, Router, RouterOutlet } from '@angular/router';
-import { ButtonModule } from 'primeng/button';
-import { ButtonProps } from 'primeng/types/button';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { ButtonProps } from '@openng/optimus-ui/types/button';
 import { EMPTY, filter, fromEvent } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';

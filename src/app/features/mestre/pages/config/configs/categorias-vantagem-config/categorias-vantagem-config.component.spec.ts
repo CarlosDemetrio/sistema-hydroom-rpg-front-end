@@ -10,7 +10,7 @@ import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 
 import { CategoriaVantagemConfigComponent } from './categorias-vantagem-config.component';
 import { CategoriaVantagemConfigService } from '@core/services/business/config';
@@ -22,7 +22,7 @@ import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { CampoOrdemComponent } from '@shared/components/config-dialogo/dialogo.components';
-import { MessageService } from 'primeng/api';
+import { MessageService } from '@openng/optimus-ui/api';
 
 // ============================================================
 // Dados de teste

@@ -1,4 +1,4 @@
-import { ConnectedOverlayScrollHandler } from 'primeng/dom';
+import { ConnectedOverlayScrollHandler } from '@openng/optimus-ui/dom';
 
 type Posicao = readonly [x: number, y: number];
 

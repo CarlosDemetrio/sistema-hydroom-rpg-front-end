@@ -14,7 +14,7 @@ import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 
 import { NiveisConfigComponent } from './niveis-config.component';
 import { NivelConfigService } from '@core/services/business/config';

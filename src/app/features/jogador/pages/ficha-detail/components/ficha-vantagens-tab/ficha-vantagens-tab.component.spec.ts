@@ -2,7 +2,7 @@ import { Component, input, output } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
-import { Confirmation, ConfirmationService, MessageService } from 'primeng/api';
+import { Confirmation, ConfirmationService, MessageService } from '@openng/optimus-ui/api';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 

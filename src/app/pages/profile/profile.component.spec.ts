@@ -6,7 +6,7 @@ import { HttpClient } from '@angular/common/http';
 import { ProfileComponent } from './profile.component';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
-import { MessageService } from 'primeng/api';
+import { MessageService } from '@openng/optimus-ui/api';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 
 const mockUsuario = {

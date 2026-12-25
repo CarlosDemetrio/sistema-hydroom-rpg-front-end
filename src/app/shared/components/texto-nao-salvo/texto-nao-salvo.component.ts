@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, Input, inject } from '@angular/core';
-import { ButtonModule } from 'primeng/button';
+import { ButtonModule } from '@openng/optimus-ui/button';
 import { ToastService } from '@services/toast.service';
 
 /** O texto que não chegou ao servidor, com o botão de copiar. */

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { ButtonModule } from 'primeng/button';
-import { MessageModule } from 'primeng/message';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { MessageModule } from '@openng/optimus-ui/message';
 import { ErroDeVersao, VersaoNovaService } from '@core/services/versao-nova.service';
 
 const TEXTOS: Record<ErroDeVersao, string> = {

@@ -11,8 +11,8 @@ import { Route } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withRouterConfig } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
-import { Menu } from 'primeng/menu';
+import { ButtonDirective, ButtonIcon, ButtonLabel } from '@openng/optimus-ui/button';
+import { Menu } from '@openng/optimus-ui/menu';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 

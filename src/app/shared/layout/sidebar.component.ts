@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import { BadgeModule } from 'primeng/badge';
+import { BadgeModule } from '@openng/optimus-ui/badge';
 import { AuthService } from '@services/auth.service';
 import { ContextService } from '@core/services/context.service';
 import { CurrentGameService } from '@core/services/current-game.service';

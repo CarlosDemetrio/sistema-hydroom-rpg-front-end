@@ -4,7 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { By } from '@angular/platform-browser';
-import { Drawer } from 'primeng/drawer';
+import { Drawer } from '@openng/optimus-ui/drawer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MainLayoutComponent } from './main-layout.component';
 import { HeaderComponent } from './header.component';

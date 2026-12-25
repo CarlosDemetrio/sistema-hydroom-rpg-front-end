@@ -7,10 +7,10 @@ import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { Select } from 'primeng/select';
+import { Select } from '@openng/optimus-ui/select';
 import { By } from '@angular/platform-browser';
-import { InputNumber } from 'primeng/inputnumber';
-import { ConfirmationService } from 'primeng/api';
+import { InputNumber } from '@openng/optimus-ui/inputnumber';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 
 import { ClassesConfigComponent } from './classes-config.component';
 import { ClasseEquipInicialComponent } from './classe-equipamento-inicial/classe-equip-inicial.component';

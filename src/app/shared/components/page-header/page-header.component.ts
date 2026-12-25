@@ -6,8 +6,8 @@ import {
 } from '@angular/core';
 import { Location } from '@angular/common';
 import { Router } from '@angular/router';
-import { ButtonModule } from 'primeng/button';
-import { TooltipModule } from 'primeng/tooltip';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { TooltipModule } from '@openng/optimus-ui/tooltip';
 import { AjudaComponent } from '../../ajuda/ajuda.component';
 import { AjudaChave, AjudaValores } from '../../ajuda/ajuda.textos';
 import { FaixaComponent } from '../tema/faixa.component';

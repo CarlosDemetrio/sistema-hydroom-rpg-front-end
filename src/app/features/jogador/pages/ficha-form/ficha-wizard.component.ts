@@ -24,16 +24,16 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { EMPTY, forkJoin, Observable, of, Subject, throwError } from 'rxjs';
 import { catchError, concatMap, debounceTime, map, switchMap, tap } from 'rxjs/operators';
-import { ButtonDirective, ButtonIcon, ButtonLabel, ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
-import { MenuItem } from 'primeng/api';
-import { MenuModule } from 'primeng/menu';
-import { ProgressBarModule } from 'primeng/progressbar';
-import { DialogModule } from 'primeng/dialog';
-import { DrawerModule } from 'primeng/drawer';
-import { MessageModule } from 'primeng/message';
-import { SkeletonModule } from 'primeng/skeleton';
-import { StepperModule } from 'primeng/stepper';
+import { ButtonDirective, ButtonIcon, ButtonLabel, ButtonModule } from '@openng/optimus-ui/button';
+import { CardModule } from '@openng/optimus-ui/card';
+import { MenuItem } from '@openng/optimus-ui/api';
+import { MenuModule } from '@openng/optimus-ui/menu';
+import { ProgressBarModule } from '@openng/optimus-ui/progressbar';
+import { DialogModule } from '@openng/optimus-ui/dialog';
+import { DrawerModule } from '@openng/optimus-ui/drawer';
+import { MessageModule } from '@openng/optimus-ui/message';
+import { SkeletonModule } from '@openng/optimus-ui/skeleton';
+import { StepperModule } from '@openng/optimus-ui/stepper';
 
 import {
   aplicarDistribuicao,

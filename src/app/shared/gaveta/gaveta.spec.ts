@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Component, signal } from '@angular/core';
-import { SelectModule } from 'primeng/select';
+import { SelectModule } from '@openng/optimus-ui/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GAVETA } from './gaveta';
 

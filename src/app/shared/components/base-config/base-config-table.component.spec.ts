@@ -15,7 +15,7 @@ import { render } from '@testing-library/angular';
 import { Component, NO_ERRORS_SCHEMA, TemplateRef, ViewChild, signal, ɵSIGNAL as SIGNAL_SYM, Input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { MessageService } from 'primeng/api';
+import { MessageService } from '@openng/optimus-ui/api';
 import { vi } from 'vitest';
 
 import {

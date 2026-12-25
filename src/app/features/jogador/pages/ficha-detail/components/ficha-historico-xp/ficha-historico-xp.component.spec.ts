@@ -9,7 +9,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Component, Input, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { HistoricoXp, XpLancamento } from '@core/models/ficha.model';

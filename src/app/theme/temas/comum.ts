@@ -1,5 +1,5 @@
-import { definePreset } from '@primeng/themes';
-import Aura from '@primeng/themes/aura';
+import { definePreset } from '@openng/optimus-ui-themes';
+import Aura from '@openng/optimus-ui-themes/aura';
 
 /** O que os três temas repetem. Cada tema traz só as cores, o canto e as fontes. */
 export interface CoresDoTema {

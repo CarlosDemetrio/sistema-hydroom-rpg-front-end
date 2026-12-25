@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AccordionModule } from 'primeng/accordion';
-import { ButtonDirective, ButtonModule } from 'primeng/button';
-import { InputNumberModule } from 'primeng/inputnumber';
-import { InputTextModule } from 'primeng/inputtext';
+import { AccordionModule } from '@openng/optimus-ui/accordion';
+import { ButtonDirective, ButtonModule } from '@openng/optimus-ui/button';
+import { InputNumberModule } from '@openng/optimus-ui/inputnumber';
+import { InputTextModule } from '@openng/optimus-ui/inputtext';
 
 import { FichaAptidaoResponse, OrigensDeUmNumero } from '@models/ficha.model';
 import { somaDasOrigens } from '@core/calculo/calculo-ficha';

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core';
-import { Avatar } from 'primeng/avatar';
+import { Avatar } from '@openng/optimus-ui/avatar';
 
 /**
  * Foto do usuário ou, sem ela (ou se não carregar), as iniciais. O `p-avatar` mostra o texto

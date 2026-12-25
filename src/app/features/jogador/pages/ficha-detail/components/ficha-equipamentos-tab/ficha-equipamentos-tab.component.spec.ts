@@ -10,7 +10,7 @@ import { ɵSIGNAL as SIGNAL_SYM, Input, Output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { fireEvent } from '@testing-library/angular';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService } from '@openng/optimus-ui/api';
 import { of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FichaItemResponse, FichaInventarioResponse } from '@core/models/ficha-item.model';

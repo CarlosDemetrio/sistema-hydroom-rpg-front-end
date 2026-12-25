@@ -7,10 +7,10 @@ import {
   output,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { MenuItem } from 'primeng/api';
-import { ButtonModule } from 'primeng/button';
-import { MenuModule } from 'primeng/menu';
-import { TagModule } from 'primeng/tag';
+import { MenuItem } from '@openng/optimus-ui/api';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { MenuModule } from '@openng/optimus-ui/menu';
+import { TagModule } from '@openng/optimus-ui/tag';
 import { Ficha, FichaResumo } from '@models/ficha.model';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { FaixaComponent } from '../../../../../../shared/components/tema/faixa.component';

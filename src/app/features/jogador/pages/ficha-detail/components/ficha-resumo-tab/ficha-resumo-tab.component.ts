@@ -9,10 +9,10 @@ import {
   untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ButtonModule } from 'primeng/button';
-import { MessageModule } from 'primeng/message';
-import { ProgressBarModule } from 'primeng/progressbar';
-import { SkeletonModule } from 'primeng/skeleton';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { MessageModule } from '@openng/optimus-ui/message';
+import { ProgressBarModule } from '@openng/optimus-ui/progressbar';
+import { SkeletonModule } from '@openng/optimus-ui/skeleton';
 
 import { Ficha, FichaAtributoResponse, FichaResumo } from '@models/ficha.model';
 import { NivelConfig } from '@core/models/config.models';

@@ -9,7 +9,7 @@ import { TestBed } from '@angular/core/testing';
 import { render } from '@testing-library/angular';
 import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService } from '@openng/optimus-ui/api';
 
 import { GenerosConfigComponent } from './generos-config.component';
 import { IndolesConfigComponent } from '../indoles-config/indoles-config.component';

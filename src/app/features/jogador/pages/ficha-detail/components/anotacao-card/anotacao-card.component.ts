@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { MenuItem } from 'primeng/api';
-import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
-import { MenuModule } from 'primeng/menu';
+import { MenuItem } from '@openng/optimus-ui/api';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { CardModule } from '@openng/optimus-ui/card';
+import { MenuModule } from '@openng/optimus-ui/menu';
 import { Anotacao } from '@models/anotacao.model';
 import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
 import { ESTILOS_TEXTO, quemVe } from './anotacao-texto';

@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, inject, Output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MessageService } from 'primeng/api';
-import { DrawerModule } from 'primeng/drawer';
-import { RadioButtonModule } from 'primeng/radiobutton';
-import { SelectButtonModule } from 'primeng/selectbutton';
+import { MessageService } from '@openng/optimus-ui/api';
+import { DrawerModule } from '@openng/optimus-ui/drawer';
+import { RadioButtonModule } from '@openng/optimus-ui/radiobutton';
+import { SelectButtonModule } from '@openng/optimus-ui/selectbutton';
 
 import { Aparencia, ThemeService } from '@services/theme.service';
 import { TEMAS, TemaId } from '../../../theme/temas';

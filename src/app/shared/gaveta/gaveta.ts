@@ -1,6 +1,6 @@
 import { DOCUMENT, Directive, DoCheck, OnDestroy, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Drawer, DrawerModule } from 'primeng/drawer';
+import { Drawer, DrawerModule } from '@openng/optimus-ui/drawer';
 import { fromEvent } from 'rxjs';
 
 const FOCAVEL = 'button:not(:disabled), a[href], input:not(:disabled), [tabindex="0"]:not(.p-hidden-focusable)';

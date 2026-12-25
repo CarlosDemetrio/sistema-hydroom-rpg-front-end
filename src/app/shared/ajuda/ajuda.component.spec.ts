@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/angular';
 import { ɵSIGNAL as SIGNAL_SYM, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { DialogModule } from 'primeng/dialog';
+import { DialogModule } from '@openng/optimus-ui/dialog';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AjudaComponent, preencher } from './ajuda.component';

@@ -3,8 +3,8 @@ import { LocationStrategy, registerLocaleData } from '@angular/common';
 import localePt from '@angular/common/locales/pt';
 import { provideRouter, withNavigationErrorHandler, withRouterConfig } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { providePrimeNG } from 'primeng/config';
-import { Translation } from 'primeng/api';
+import { provideOptimus } from '@openng/optimus-ui/config';
+import { Translation } from '@openng/optimus-ui/api';
 import { TEMA_PADRAO } from './theme/temas';
 import { escuroGuardado, TEMA_ABERTURA, TemaDeAbertura } from './services/theme.service';
 
@@ -20,7 +20,7 @@ import { ServidorService } from '@core/services/servidor.service';
 import { loadingInterceptor } from './interceptors/loading.interceptor';
 import { errorInterceptor } from './interceptors/error.interceptor';
 import { reordenacaoInterceptor } from './shared/components/base-config/reordenacao.interceptor';
-import { MessageService } from 'primeng/api';
+import { MessageService } from '@openng/optimus-ui/api';
 
 // Sem estes dados, qualquer pipe que peça pt-BR lança erro e derruba a tela.
 registerLocaleData(localePt, 'pt-BR');
@@ -185,7 +185,7 @@ export const configurarApp = (tema: TemaDeAbertura = TEMA_PADRAO): ApplicationCo
     provideAppInitializer(() => inject(ServidorService).iniciar()),
     // O navegador oferece a instalação logo na abertura, uma vez só
     provideAppInitializer(() => inject(InstalarService).iniciar()),
-    providePrimeNG({
+    provideOptimus({
       theme: {
         preset: tema.preset,
         options: {

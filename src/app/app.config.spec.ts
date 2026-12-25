@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, LOCALE_ID, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import { PrimeNG } from 'primeng/config';
-import { DrawerModule } from 'primeng/drawer';
+import { Optimus } from '@openng/optimus-ui/config';
+import { DrawerModule } from '@openng/optimus-ui/drawer';
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { appConfig, configurarApp } from './app.config';
 import { temaPorId } from './theme/temas';
@@ -78,7 +78,7 @@ describe('appConfig', () => {
       ],
     });
 
-    expect((TestBed.inject(PrimeNG).theme() as { preset: unknown }).preset).toBe(preset);
+    expect((TestBed.inject(Optimus).theme() as { preset: unknown }).preset).toBe(preset);
   });
 
   it('usa pt-BR como locale padrão', () => {
@@ -93,7 +93,7 @@ describe('appConfig', () => {
   });
 
   it('traduz os textos padrão do PrimeNG', () => {
-    const config = TestBed.inject(PrimeNG);
+    const config = TestBed.inject(Optimus);
 
     expect(config.getTranslation('emptyMessage')).toBe('Nenhum item disponível');
     expect(config.getTranslation('emptyFilterMessage')).toBe('Nenhum resultado encontrado');
@@ -103,8 +103,8 @@ describe('appConfig', () => {
   });
 
   it('não deixa nenhum texto padrão em inglês', () => {
-    const traduzido = TestBed.inject(PrimeNG).translation as Record<string, unknown>;
-    const original = TestBed.runInInjectionContext(() => new PrimeNG()).translation as Record<string, unknown>;
+    const traduzido = TestBed.inject(Optimus).translation as Record<string, unknown>;
+    const original = TestBed.runInInjectionContext(() => new Optimus()).translation as Record<string, unknown>;
     const iguaisPorNatureza = ['am', 'pm', 'fileSizeTypes', 'firstDayOfWeek'];
 
     const naoTraduzidos = Object.keys(original).filter(

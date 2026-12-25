@@ -7,9 +7,9 @@ import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { vi } from 'vitest';
-import { Select } from 'primeng/select';
+import { Select } from '@openng/optimus-ui/select';
 import { By } from '@angular/platform-browser';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 
 import { RacasConfigComponent } from './racas-config.component';
 import { digitar } from '@shared/altura/digitar.testing';

@@ -1,6 +1,6 @@
 import { Component, inject, computed } from '@angular/core';
-import { ButtonModule } from 'primeng/button';
-import { Tooltip } from 'primeng/tooltip';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { Tooltip } from '@openng/optimus-ui/tooltip';
 import { ThemeService } from '@services/theme.service';
 
 /**

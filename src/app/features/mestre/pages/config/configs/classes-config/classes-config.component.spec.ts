@@ -12,7 +12,7 @@ import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
 import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 
 import { ClassesConfigComponent } from './classes-config.component';
 import { ClasseConfigService } from '@core/services/business/config';

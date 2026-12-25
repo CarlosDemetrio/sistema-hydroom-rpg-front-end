@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { MessageModule } from 'primeng/message';
+import { MessageModule } from '@openng/optimus-ui/message';
 
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { BarraSaldoComponent, Vital } from '@shared/components/barra-saldo/barra-saldo.component';

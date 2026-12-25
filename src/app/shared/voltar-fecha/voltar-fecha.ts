@@ -1,14 +1,14 @@
 import { Directive, DoCheck, ElementRef, OnDestroy, inject } from '@angular/core';
-import { MenuItem } from 'primeng/api';
-import { AutoComplete } from 'primeng/autocomplete';
-import { ColorPicker } from 'primeng/colorpicker';
-import { ConfirmDialog } from 'primeng/confirmdialog';
-import { Dialog } from 'primeng/dialog';
-import { Drawer } from 'primeng/drawer';
-import { Menu } from 'primeng/menu';
-import { MultiSelect } from 'primeng/multiselect';
-import { Popover } from 'primeng/popover';
-import { Select } from 'primeng/select';
+import { MenuItem } from '@openng/optimus-ui/api';
+import { AutoComplete } from '@openng/optimus-ui/autocomplete';
+import { ColorPicker } from '@openng/optimus-ui/colorpicker';
+import { ConfirmDialog } from '@openng/optimus-ui/confirmdialog';
+import { Dialog } from '@openng/optimus-ui/dialog';
+import { Drawer } from '@openng/optimus-ui/drawer';
+import { Menu } from '@openng/optimus-ui/menu';
+import { MultiSelect } from '@openng/optimus-ui/multiselect';
+import { Popover } from '@openng/optimus-ui/popover';
+import { Select } from '@openng/optimus-ui/select';
 import { Sobreposicao, VoltarFechaService } from './voltar-fecha.service';
 
 /** Liga o "voltar" do celular a uma sobreposição do PrimeNG. */

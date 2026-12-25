@@ -10,8 +10,8 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { ButtonModule } from 'primeng/button';
-import { Popover, PopoverModule } from 'primeng/popover';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { Popover, PopoverModule } from '@openng/optimus-ui/popover';
 
 import { AJUDA, AjudaChave, AjudaTexto, AjudaValores } from './ajuda.textos';
 import { GAVETA } from '../gaveta/gaveta';

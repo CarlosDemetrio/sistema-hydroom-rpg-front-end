@@ -1,7 +1,7 @@
-import { DatePicker } from 'primeng/datepicker';
-import { Menu } from 'primeng/menu';
-import { Overlay } from 'primeng/overlay';
-import { Popover } from 'primeng/popover';
+import { DatePicker } from '@openng/optimus-ui/datepicker';
+import { Menu } from '@openng/optimus-ui/menu';
+import { Overlay } from '@openng/optimus-ui/overlay';
+import { Popover } from '@openng/optimus-ui/popover';
 
 /**
  * O PrimeNG mede a janela com a barra de rolagem junto (`innerWidth`): perto da borda direita,

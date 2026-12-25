@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ConfirmationService } from 'primeng/api';
-import { ButtonModule } from 'primeng/button';
-import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { MessageModule } from 'primeng/message';
-import { RadioButtonModule } from 'primeng/radiobutton';
-import { ToggleSwitchModule } from 'primeng/toggleswitch';
+import { ConfirmationService } from '@openng/optimus-ui/api';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { ConfirmDialogModule } from '@openng/optimus-ui/confirmdialog';
+import { MessageModule } from '@openng/optimus-ui/message';
+import { RadioButtonModule } from '@openng/optimus-ui/radiobutton';
+import { ToggleSwitchModule } from '@openng/optimus-ui/toggleswitch';
 import { GrupoDoKit, ItemDoKit, KitInicial, OrigemKit } from '@core/models/kit-inicial.model';
 import { textoDoDinheiro } from '../../kit-inicial';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';

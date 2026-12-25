@@ -10,7 +10,7 @@ import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
 import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 
 import { TiposItemConfigComponent } from './tipos-item-config.component';
 import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';

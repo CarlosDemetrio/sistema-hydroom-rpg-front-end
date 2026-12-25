@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
-import { ButtonModule } from 'primeng/button';
+import { ButtonModule } from '@openng/optimus-ui/button';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { render, screen, fireEvent } from '@testing-library/angular';
 import { of, Subject, throwError } from 'rxjs';

@@ -3,7 +3,7 @@ import { Component, signal } from '@angular/core';
 import { HttpContext } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { render, screen, within } from '@testing-library/angular';
-import { MessageService } from 'primeng/api';
+import { MessageService } from '@openng/optimus-ui/api';
 import { Subject, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfigSidebarComponent } from './config-sidebar.component';

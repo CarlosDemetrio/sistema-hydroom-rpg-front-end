@@ -1,5 +1,5 @@
 import { computed, effect, inject, Injectable, InjectionToken, signal } from '@angular/core';
-import { usePreset } from '@primeng/themes';
+import { usePreset } from '@openng/optimus-ui-themes';
 
 import { desenhos } from '@shared/components/tema/desenhos';
 import { TEMA_PADRAO, TemaCarregado, temaPorId, TemaId } from '../theme/temas';

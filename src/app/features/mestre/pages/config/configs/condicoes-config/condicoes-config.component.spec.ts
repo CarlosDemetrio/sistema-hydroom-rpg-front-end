@@ -3,7 +3,7 @@ import { digitarPorCima } from '@shared/digitar-numero.testing';
 
 import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { fireEvent, render, screen } from '@testing-library/angular';
-import { MessageService } from 'primeng/api';
+import { MessageService } from '@openng/optimus-ui/api';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 

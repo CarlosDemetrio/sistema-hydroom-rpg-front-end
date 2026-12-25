@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { ButtonModule } from 'primeng/button';
-import { TagModule } from 'primeng/tag';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { TagModule } from '@openng/optimus-ui/tag';
 
 import { Ficha, miniaturaDoAvatar } from '@models/ficha.model';
 import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';

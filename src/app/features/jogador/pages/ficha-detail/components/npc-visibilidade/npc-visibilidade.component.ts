@@ -11,14 +11,14 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { ButtonModule } from 'primeng/button';
-import { CardModule } from 'primeng/card';
-import { DividerModule } from 'primeng/divider';
-import { MultiSelectModule } from 'primeng/multiselect';
-import { TagModule } from 'primeng/tag';
-import { ToastModule } from 'primeng/toast';
-import { ToggleSwitchModule } from 'primeng/toggleswitch';
-import { MessageService } from 'primeng/api';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { CardModule } from '@openng/optimus-ui/card';
+import { DividerModule } from '@openng/optimus-ui/divider';
+import { MultiSelectModule } from '@openng/optimus-ui/multiselect';
+import { TagModule } from '@openng/optimus-ui/tag';
+import { ToastModule } from '@openng/optimus-ui/toast';
+import { ToggleSwitchModule } from '@openng/optimus-ui/toggleswitch';
+import { MessageService } from '@openng/optimus-ui/api';
 import { forkJoin } from 'rxjs';
 import {
   JogadorAcessoItem,

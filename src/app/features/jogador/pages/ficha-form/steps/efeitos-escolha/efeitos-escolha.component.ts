@@ -1,6 +1,6 @@
 import { HttpContext } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { TagModule } from 'primeng/tag';
+import { TagModule } from '@openng/optimus-ui/tag';
 import { catchError, forkJoin, map, Observable, of } from 'rxjs';
 
 import { ClassePersonagem, Raca } from '@core/models/config.models';

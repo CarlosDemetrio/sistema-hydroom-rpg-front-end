@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { DrawerModule } from 'primeng/drawer';
-import { ProgressBarModule } from 'primeng/progressbar';
+import { DrawerModule } from '@openng/optimus-ui/drawer';
+import { ProgressBarModule } from '@openng/optimus-ui/progressbar';
 
 import { FichaAtributoResponse, OrigensDeUmNumero } from '@models/ficha.model';
 import { somaDasOrigens } from '@core/calculo/calculo-ficha';

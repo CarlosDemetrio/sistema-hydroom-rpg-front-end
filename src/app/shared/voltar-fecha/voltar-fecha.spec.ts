@@ -5,17 +5,17 @@ import { BrowserPlatformLocation, LocationStrategy, PlatformLocation } from '@an
 import { Component, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, RouterOutlet, withRouterConfig } from '@angular/router';
-import { ConfirmationService } from 'primeng/api';
-import { AutoComplete } from 'primeng/autocomplete';
-import { ColorPicker } from 'primeng/colorpicker';
-import { ConfirmDialog } from 'primeng/confirmdialog';
-import { Dialog } from 'primeng/dialog';
-import { Drawer } from 'primeng/drawer';
-import { Menu } from 'primeng/menu';
-import { MultiSelect } from 'primeng/multiselect';
-import { Popover } from 'primeng/popover';
-import { Select } from 'primeng/select';
-import { TableModule } from 'primeng/table';
+import { ConfirmationService } from '@openng/optimus-ui/api';
+import { AutoComplete } from '@openng/optimus-ui/autocomplete';
+import { ColorPicker } from '@openng/optimus-ui/colorpicker';
+import { ConfirmDialog } from '@openng/optimus-ui/confirmdialog';
+import { Dialog } from '@openng/optimus-ui/dialog';
+import { Drawer } from '@openng/optimus-ui/drawer';
+import { Menu } from '@openng/optimus-ui/menu';
+import { MultiSelect } from '@openng/optimus-ui/multiselect';
+import { Popover } from '@openng/optimus-ui/popover';
+import { Select } from '@openng/optimus-ui/select';
+import { TableModule } from '@openng/optimus-ui/table';
 
 import { OPCOES_DO_ROTEADOR } from '../../roteador.config';
 import { VOLTAR_FECHA } from './voltar-fecha';

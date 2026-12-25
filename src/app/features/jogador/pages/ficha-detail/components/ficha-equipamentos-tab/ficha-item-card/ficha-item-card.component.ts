@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
-import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
-import { MessageModule } from 'primeng/message';
-import { TagModule } from 'primeng/tag';
+import { ButtonDirective, ButtonIcon, ButtonLabel } from '@openng/optimus-ui/button';
+import { MessageModule } from '@openng/optimus-ui/message';
+import { TagModule } from '@openng/optimus-ui/tag';
 import { FichaItemViewModel } from '@core/models/ficha-item.model';
 
 /** "Equipar" ou "Tirar" de um item ("Usar" no consumível); serve à linha do celular e à tabela do computador. */

@@ -10,7 +10,7 @@ import { ParticipanteBusinessService } from '@core/services/business/participant
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { JogoManagementFacadeService } from '@features/mestre/services/jogo-management-facade.service';
 import { JogosStore } from '@core/stores/jogos.store';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService } from '@openng/optimus-ui/api';
 import { ToastService } from '@services/toast.service';
 import { Participante } from '@core/models/participante.model';
 import { CurrentGameService } from '@core/services/current-game.service';

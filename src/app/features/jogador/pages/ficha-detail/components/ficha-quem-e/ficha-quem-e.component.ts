@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { ButtonModule } from 'primeng/button';
+import { ButtonModule } from '@openng/optimus-ui/button';
 
 import { escrever, idadeEmTexto } from '@core/calculo/aparencia';
 import { AparenciaResposta, CampoAparencia } from '@core/models/aparencia.model';

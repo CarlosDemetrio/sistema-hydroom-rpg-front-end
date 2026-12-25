@@ -18,7 +18,7 @@ import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
 import { of, throwError as rxjsThrowError } from 'rxjs';
 import { vi } from 'vitest';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 
 import { BonusConfigComponent } from './bonus-config.component';
 import { BonusConfigService } from '@core/services/business/config/bonus-config.service';

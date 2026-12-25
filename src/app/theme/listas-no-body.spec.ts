@@ -4,9 +4,9 @@ import { resolve } from 'node:path';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { render } from '@testing-library/angular';
-import { CardModule } from 'primeng/card';
-import { PrimeNG } from 'primeng/config';
-import { SelectModule } from 'primeng/select';
+import { CardModule } from '@openng/optimus-ui/card';
+import { Optimus } from '@openng/optimus-ui/config';
+import { SelectModule } from '@openng/optimus-ui/select';
 import { vi } from 'vitest';
 import { appConfig } from '../app.config';
 import { ServidorService } from '../core/services/servidor.service';
@@ -35,7 +35,7 @@ describe('Listas suspensas', () => {
     // o painel é movido no gancho de entrada da animação
     await vi.waitFor(() => expect(document.querySelector('.p-select-overlay')?.closest('.p-card')).toBeNull());
 
-    expect(TestBed.inject(PrimeNG).overlayAppendTo()).toBe('body');
+    expect(TestBed.inject(Optimus).overlayAppendTo()).toBe('body');
     const lista = document.querySelector('.p-select-overlay')!;
     expect(lista).not.toBeNull();
     expect(lista.closest('.p-card')).toBeNull();

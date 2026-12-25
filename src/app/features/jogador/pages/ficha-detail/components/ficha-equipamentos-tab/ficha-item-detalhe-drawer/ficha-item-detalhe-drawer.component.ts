@@ -10,11 +10,11 @@ import {
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
-import { InputNumberModule } from 'primeng/inputnumber';
-import { ProgressBarModule } from 'primeng/progressbar';
-import { TagModule } from 'primeng/tag';
-import { MessageModule } from 'primeng/message';
+import { ButtonDirective, ButtonIcon, ButtonLabel } from '@openng/optimus-ui/button';
+import { InputNumberModule } from '@openng/optimus-ui/inputnumber';
+import { ProgressBarModule } from '@openng/optimus-ui/progressbar';
+import { TagModule } from '@openng/optimus-ui/tag';
+import { MessageModule } from '@openng/optimus-ui/message';
 import { FichaItemViewModel, AlterarDurabilidadeRequest, ItemEfeitoProprio } from '@core/models/ficha-item.model';
 import { comSinal } from '@shared/components/parcelas/parcelas.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';

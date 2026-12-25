@@ -2,11 +2,11 @@ import { Component, ChangeDetectionStrategy, inject, signal, OnInit, DestroyRef 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, ActivatedRoute } from '@angular/router';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
-import { ButtonModule } from 'primeng/button';
-import { InputTextModule } from 'primeng/inputtext';
-import { MessageModule } from 'primeng/message';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { InputTextModule } from '@openng/optimus-ui/inputtext';
+import { MessageModule } from '@openng/optimus-ui/message';
 import { JogoManagementFacadeService } from '@features/mestre/services/jogo-management-facade.service';
-import { Textarea } from 'primeng/textarea';
+import { Textarea } from '@openng/optimus-ui/textarea';
 import {FormFieldErrorComponent, LoadingSpinnerComponent, PageHeaderComponent} from '@shared/components';
 import { ToastService } from '@services/toast.service';
 import { UpdateJogoDto } from '@core/models/dtos/jogo.dto';

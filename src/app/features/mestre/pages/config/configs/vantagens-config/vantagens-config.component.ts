@@ -3,18 +3,18 @@ import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Observable, catchError, concatMap, finalize, forkJoin, from, map, of, tap, throwError, toArray } from 'rxjs';
-import { ConfirmationService } from 'primeng/api';
-import { ButtonModule } from 'primeng/button';
-import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { Dialog, DialogModule } from 'primeng/dialog';
-import { FieldsetModule } from 'primeng/fieldset';
-import { InputNumberModule } from 'primeng/inputnumber';
-import { InputTextModule } from 'primeng/inputtext';
-import { MessageModule } from 'primeng/message';
-import { SelectModule } from 'primeng/select';
-import { SkeletonModule } from 'primeng/skeleton';
-import { TagModule } from 'primeng/tag';
-import { TextareaModule } from 'primeng/textarea';
+import { ConfirmationService } from '@openng/optimus-ui/api';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { ConfirmDialogModule } from '@openng/optimus-ui/confirmdialog';
+import { Dialog, DialogModule } from '@openng/optimus-ui/dialog';
+import { FieldsetModule } from '@openng/optimus-ui/fieldset';
+import { InputNumberModule } from '@openng/optimus-ui/inputnumber';
+import { InputTextModule } from '@openng/optimus-ui/inputtext';
+import { MessageModule } from '@openng/optimus-ui/message';
+import { SelectModule } from '@openng/optimus-ui/select';
+import { SkeletonModule } from '@openng/optimus-ui/skeleton';
+import { TagModule } from '@openng/optimus-ui/tag';
+import { TextareaModule } from '@openng/optimus-ui/textarea';
 
 import { ConfigLoadState } from '../../../../../../shared/components/base-config/config-load-state.service';
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
@@ -49,8 +49,8 @@ import { EfeitoFormComponent, rotuloTipoEfeito } from './efeito-form/efeito-form
 import { OpcaoQuemPode, QuemPodeComponent } from './quem-pode.component';
 import { mudancasQuemPode, rotuloQuemPode } from './quem-pode';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
-import { SelectButtonModule } from 'primeng/selectbutton';
-import { ToggleSwitchModule } from 'primeng/toggleswitch';
+import { SelectButtonModule } from '@openng/optimus-ui/selectbutton';
+import { ToggleSwitchModule } from '@openng/optimus-ui/toggleswitch';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 interface TipoPreRequisitoOpcao {

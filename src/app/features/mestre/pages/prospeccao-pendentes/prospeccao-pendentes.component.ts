@@ -8,8 +8,8 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ButtonModule } from 'primeng/button';
-import { MessageModule } from 'primeng/message';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { MessageModule } from '@openng/optimus-ui/message';
 import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
 import { ProspeccaoUsoResponse, ProspeccaoUsoStatus } from '@core/models/ficha.model';
 import { CurrentGameService } from '@core/services/current-game.service';

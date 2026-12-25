@@ -13,7 +13,7 @@ import { Subject, of, throwError } from 'rxjs';
 import { AdminUsuariosComponent } from './admin-usuarios.component';
 import { AdminApiService, UsuarioAdmin, PageResponse } from '@core/services/api/admin-api.service';
 import { AuthService } from '@services/auth.service';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService } from '@openng/optimus-ui/api';
 
 // ============================================================
 // Stubs de dados

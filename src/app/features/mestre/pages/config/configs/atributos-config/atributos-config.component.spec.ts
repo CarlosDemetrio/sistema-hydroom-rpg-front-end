@@ -14,7 +14,7 @@ import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 
 import { AtributosConfigComponent } from './atributos-config.component';
 import { AtributoConfigService } from '@core/services/business/config';

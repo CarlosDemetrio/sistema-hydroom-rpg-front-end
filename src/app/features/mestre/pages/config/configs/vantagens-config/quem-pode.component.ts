@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { ButtonModule } from 'primeng/button';
-import { MultiSelectModule } from 'primeng/multiselect';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { MultiSelectModule } from '@openng/optimus-ui/multiselect';
 
 import { AjudaComponent } from '../../../../../../shared/ajuda/ajuda.component';
 import { fraseQuemPode } from './quem-pode';

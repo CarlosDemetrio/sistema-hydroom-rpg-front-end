@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { MessageModule } from 'primeng/message';
+import { MessageModule } from '@openng/optimus-ui/message';
 
 import { Carga } from '@core/models/carga.model';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';

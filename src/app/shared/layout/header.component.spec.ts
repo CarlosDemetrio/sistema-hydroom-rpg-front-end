@@ -7,7 +7,7 @@ import { Component, signal } from '@angular/core';
 import { Router, Routes, provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { of } from 'rxjs';
-import { MessageService } from 'primeng/api';
+import { MessageService } from '@openng/optimus-ui/api';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { HeaderComponent } from './header.component';

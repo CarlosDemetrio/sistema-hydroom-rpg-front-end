@@ -1,7 +1,7 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { Component, EventEmitter, Input, Output, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { Observable, Subject, of } from 'rxjs';
-import { Confirmation, ConfirmationService } from 'primeng/api';
+import { Confirmation, ConfirmationService } from '@openng/optimus-ui/api';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { FichaGaleriaTabComponent } from './ficha-galeria-tab.component';
 import { ImagemCardComponent } from '../imagem-card/imagem-card.component';

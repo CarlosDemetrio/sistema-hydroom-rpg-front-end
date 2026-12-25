@@ -2,9 +2,9 @@ import {
   ChangeDetectorRef, Component, computed, effect, inject, OnDestroy, OnInit, signal,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { CardModule } from 'primeng/card';
-import { ButtonModule } from 'primeng/button';
-import { MessageModule } from 'primeng/message';
+import { CardModule } from '@openng/optimus-ui/card';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { MessageModule } from '@openng/optimus-ui/message';
 import { AuthService } from '@services/auth.service';
 import { ServidorService } from '@core/services/servidor.service';
 import { TextoPreservadoService } from '@core/services/texto-preservado.service';

@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/angular';
 import { vi } from 'vitest';
-import { MessageService } from 'primeng/api';
+import { MessageService } from '@openng/optimus-ui/api';
 
 import { ThemeService } from '@services/theme.service';
 import { temaPorId } from '../../../theme/temas';

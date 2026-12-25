@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ConnectedOverlayScrollHandler } from 'primeng/dom';
-import { Select } from 'primeng/select';
+import { ConnectedOverlayScrollHandler } from '@openng/optimus-ui/dom';
+import { Select } from '@openng/optimus-ui/select';
 
 import { ignorarRolagemParada } from './rolagem-parada';
 

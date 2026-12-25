@@ -1,4 +1,4 @@
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 
 /** Sair apaga a fila da Sessão: com algo por enviar, pergunta antes. */
 export function confirmarSaida(confirmacao: ConfirmationService, porEnviar: number, sair: () => void): void {

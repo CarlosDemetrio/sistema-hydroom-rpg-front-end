@@ -8,13 +8,13 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
-import { MessageService } from 'primeng/api';
+import { MessageService } from '@openng/optimus-ui/api';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { CampoOrdemComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 
 import { HabilidadesConfigComponent } from './habilidades-config.component';
 import { HabilidadeConfigService } from '@core/services/business/config/habilidade-config.service';

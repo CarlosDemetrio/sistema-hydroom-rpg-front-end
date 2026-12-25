@@ -10,7 +10,7 @@ import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
 import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 
 import { RaridadesItemConfigComponent } from './raridades-item-config.component';
 import { RaridadeItemConfigService } from '@core/services/business/config/raridade-item-config.service';

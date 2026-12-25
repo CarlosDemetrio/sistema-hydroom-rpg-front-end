@@ -1,8 +1,8 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
-import { Confirmation, ConfirmationService } from 'primeng/api';
-import { EditorModule } from 'primeng/editor';
+import { Confirmation, ConfirmationService } from '@openng/optimus-ui/api';
+import { EditorModule } from '@openng/optimus-ui/editor';
 import { Component, EventEmitter, Input, Output, forwardRef } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { Subject, of, throwError } from 'rxjs';
