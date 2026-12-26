@@ -9,6 +9,7 @@ import { vi } from 'vitest';
 import { FichaVantagensTabComponent } from './ficha-vantagens-tab.component';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { registrarProgressao } from '@shared/components/progressao/progressao.testing';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { registrarInputs, registrarOutputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
@@ -20,6 +21,7 @@ import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.mo
 
 registrarGaveta();
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarProgressao();
 registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
 registrarOutputs(EmptyStateComponent, ['action']);
 
@@ -94,6 +96,7 @@ async function montar(cenario: Cenario = {}) {
     listVantagens: vi.fn(cenario.carga ?? (() => of(compradas))),
     listarVantagensDisponiveis: vi.fn(() => of(cenario.disponiveis ?? [situacao(1)])),
     aumentarNivelVantagem: vi.fn(() => of(compradas[0])),
+    baixarNivelVantagem: vi.fn(() => of(compradas[0])),
     revogarVantagem: vi.fn(() => of(undefined)),
     concederInsolitus: vi.fn(() => of(compradas[0])),
   };
@@ -547,7 +550,8 @@ describe('FichaVantagensTabComponent: desvantagens', () => {
     });
     await t.clicar(/Manco/);
     await t.clicar('Retirar');
-    expect(t.confirmacoes.at(-1)?.header).toBe('Retirar desvantagem');
+    expect(t.confirmacoes).toHaveLength(0);
+    expect(t.fichasApi.revogarVantagem).toHaveBeenCalledWith(42, 105);
   });
 
   it('a do Mestre não tem "Retirar" para o jogador', async () => {
@@ -636,5 +640,86 @@ describe('FichaVantagensTabComponent: de quem veio', () => {
     const t = await montar({ compradas: [minha(1, 'Combate Ofensivo', { origem: 'SISTEMA' })], ...doadores });
     await t.clicar(/Combate Ofensivo/);
     expect(document.body.textContent).toContain(texto);
+  });
+});
+
+describe('FichaVantagensTabComponent: criação livre', () => {
+  const uma = (extra: Record<string, unknown> = {}) => [minha(1, 'Combate Ofensivo', { origem: 'JOGADOR', nivelAtual: 2, ...extra })];
+  const abrir = async (cenario: Cenario) => {
+    const t = await montar(cenario);
+    await t.clicar(/Combate Ofensivo/);
+    return t;
+  };
+
+  it('no rascunho subir, baixar e retirar agem no toque, sem toast', async () => {
+    const t = await abrir({ status: 'RASCUNHO', compradas: uma() });
+
+    await t.clicar('Subir Combate Ofensivo para o nível 3');
+    expect(t.fichasApi.aumentarNivelVantagem).toHaveBeenCalledWith(42, 101);
+    await t.clicar('Baixar Combate Ofensivo para o nível 1');
+    expect(t.fichasApi.baixarNivelVantagem).toHaveBeenCalledWith(42, 101);
+    await t.clicar('Retirar');
+    expect(t.fichasApi.revogarVantagem).toHaveBeenCalledWith(42, 101);
+
+    expect(t.confirmacoes).toHaveLength(0);
+    expect(t.toast.success).not.toHaveBeenCalled();
+    expect(t.alteradas).toHaveBeenCalledTimes(3);
+  });
+
+  it('o Mestre baixa em ficha pronta, com confirmação', async () => {
+    const t = await abrir({ mestre: true, compradas: uma() });
+    await t.clicar('Baixar Combate Ofensivo para o nível 1');
+
+    expect(t.confirmacoes.at(-1)?.message).toBe('Baixar Combate Ofensivo para o nível 1? Devolve os pontos desse nível.');
+    expect(t.fichasApi.baixarNivelVantagem).not.toHaveBeenCalled();
+    t.confirmacoes.at(-1)?.accept?.();
+    await t.atualizar();
+    expect(t.fichasApi.baixarNivelVantagem).toHaveBeenCalledWith(42, 101);
+  });
+
+  const manco = (extra: Record<string, unknown> = {}) =>
+    [minha(5, 'Manco', { tipoVantagem: 'DESVANTAGEM', origem: 'MESTRE', nivelAtual: 2, custoPago: 0, pontosDevolvidos: 4, ...extra })];
+  const desManco = [config(5, 'Manco', { tipoVantagem: 'DESVANTAGEM', pontosDevolvidos: 2, efeitos: [] })];
+
+  it.each([
+    [4, {}, 'Baixar Manco para o nível 1? Saem 2 pontos.'],
+    [1, {}, 'Baixar Manco para o nível 1? Saem 2 pontos. O saldo de pontos de vantagem ficará negativo.'],
+    [0, { origem: 'SISTEMA', pontosDevolvidos: 0 }, 'Baixar Manco para o nível 1?'],
+  ])('o Mestre baixando desvantagem com saldo %i sabe o que sai', async (saldo, extra, mensagem) => {
+    const t = await montar({ mestre: true, saldo, compradas: manco(extra), configs: desManco, disponiveis: [situacao(5)] });
+    await t.clicar(/Manco/);
+    await t.clicar('Baixar Manco para o nível 1');
+    expect(t.confirmacoes.at(-1)?.message).toBe(mensagem);
+  });
+
+  it('no rascunho o Mestre só é perguntado quando o saldo vai ficar negativo', async () => {
+    const t = await montar({ mestre: true, status: 'RASCUNHO', saldo: 0, compradas: manco(), configs: desManco, disponiveis: [situacao(5)] });
+    await t.clicar(/Manco/);
+    await t.clicar('Baixar Manco para o nível 1');
+    expect(t.fichasApi.baixarNivelVantagem).not.toHaveBeenCalled();
+    expect(t.confirmacoes.at(-1)?.message).toContain('ficará negativo');
+  });
+
+  it('a desvantagem da classe ou raça não tem [−] para o jogador, e no nível 1 ele lê só "Baixar"', async () => {
+    await abrir({ status: 'RASCUNHO', compradas: uma({ nivelAtual: 1 }) });
+    expect((screen.getByRole('button', { name: 'Baixar Combate Ofensivo' }) as HTMLButtonElement).disabled).toBe(true);
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+    const t = await montar({ status: 'RASCUNHO', compradas: manco({ origem: 'SISTEMA', pontosDevolvidos: 0 }), configs: desManco, disponiveis: [situacao(5)] });
+    await t.clicar(/Manco/);
+    expect(screen.queryByRole('button', { name: /^Baixar/ })).toBeNull();
+  });
+
+  it('o jogador em ficha pronta não tem [−] nem "Retirar"', async () => {
+    await abrir({ compradas: uma() });
+    expect(screen.queryByRole('button', { name: /^Baixar/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retirar' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Subir para o nível 3 (2 pts)' })).toBeTruthy();
+  });
+
+  it('a dada pelo Mestre não tem [−] nem "Retirar" para o jogador no rascunho', async () => {
+    await abrir({ status: 'RASCUNHO', compradas: uma({ origem: 'MESTRE' }) });
+    expect(screen.queryByRole('button', { name: /^Baixar/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retirar' })).toBeNull();
   });
 });

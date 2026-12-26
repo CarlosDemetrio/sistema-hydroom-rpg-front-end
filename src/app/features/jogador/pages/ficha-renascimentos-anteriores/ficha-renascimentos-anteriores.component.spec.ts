@@ -152,6 +152,7 @@ describe('FichaRenascimentosAnterioresComponent', () => {
     expect(texto()).toContain('calculado: 159');
     expect(texto()).toContain('Outros esperado dos renascimentos: 60');
     expect(texto()).toContain('Aviso do servidor.');
+    expect(texto()).toContain('já inclui o que vem da raça, dos itens e dos efeitos');
     expect(texto()).toContain('Salvar renascimentos');
   });
 

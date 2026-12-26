@@ -123,8 +123,8 @@ interface LinhaDeOutros {
             <section class="flex flex-column gap-2" aria-labelledby="renascer-outros">
               <h3 id="renascer-outros" class="text-xl font-semibold m-0">{{ p.pontosOutros }} pontos para Outros</h3>
               @for (linha of outros(); track linha.chave; let i = $index) {
-                <div class="flex align-items-center gap-2">
-                  <p-select class="flex-1 min-w-0" styleClass="w-full" appendTo="body" [options]="alvos()" [group]="true"
+                <div class="flex flex-wrap align-items-center justify-content-end gap-2">
+                  <p-select class="w-full md:w-auto md:flex-1 min-w-0" styleClass="w-full" appendTo="body" [options]="alvos()" [group]="true"
                     placeholder="Atributo ou bônus" [ariaLabel]="'Onde entram os pontos, linha ' + (i + 1)" [disabled]="gravando()"
                     [ngModel]="linha.alvo" (ngModelChange)="mudarOutros(linha.chave, { alvo: $event })" />
                   <p-inputnumber styleClass="curto" [min]="1" [max]="p.pontosOutros" [useGrouping]="false" inputmode="numeric"

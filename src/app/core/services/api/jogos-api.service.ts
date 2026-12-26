@@ -137,8 +137,8 @@ export class JogosApiService {
    * POST /api/v1/jogos/{id}/config/import
    * Importa configurações para o jogo. Itens com nomes já existentes são ignorados (Mestre apenas).
    */
-  importarConfig(id: number, configData: unknown): Observable<void> {
-    return this.http.post<void>(`${this.baseUrl}/${id}/config/import`, configData);
+  importarConfig(id: number, configData: unknown): Observable<{ avisos: string[] } | null> {
+    return this.http.post<{ avisos: string[] } | null>(`${this.baseUrl}/${id}/config/import`, configData);
   }
 
   /**

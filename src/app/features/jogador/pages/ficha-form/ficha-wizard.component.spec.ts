@@ -15,7 +15,7 @@ import { signal } from '@angular/core';
 import { PartesJogoService, type Parte } from '@core/services/regras/partes-jogo.service';
 
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import { ConfirmationService } from 'primeng/api';
+import { Confirmation, ConfirmationService } from 'primeng/api';
 import { FichaWizardComponent } from './ficha-wizard.component';
 import { itemDoKit, kitDeGuerreiro, SEM_KIT } from './kit-inicial.testing';
 import { normalizarAparencia } from '@core/calculo/aparencia';
@@ -130,7 +130,12 @@ interface Opcoes {
 
 function montar(o: Opcoes = {}) {
   const navegar = vi.fn();
-  const confirmacao = { confirm: vi.fn() };
+  // Finalizar pergunta antes: nos testes que não são sobre a pergunta, a pessoa confirma
+  const confirmacao = {
+    confirm: vi.fn((c: Confirmation) => {
+      if (c.key === 'finalizar') c.accept?.();
+    }),
+  };
   const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   const ficha = { ...fichaBase, ...o.ficha };
   const desligadas = signal<Parte[]>(o.desligadas ?? []);
@@ -702,15 +707,15 @@ describe('Casca da criação de personagem', () => {
       c.irPara(5);
 
       expect(c.atributos.restantes()).toBe(3);
-      expect(c.principal().rotulo).toBe('Concluir personagem');
+      expect(c.principal().rotulo).toBe('Finalizar personagem');
     });
 
     it('no celular o botão final é curto, para Voltar, ele e "Mais" caberem numa linha', () => {
       const { c } = montar({ id: '7', celular: true });
       c.irPara(5);
 
-      expect(c.principal().rotulo).toBe('Concluir');
-      expect(c.principal().descricao).toBe('Concluir personagem');
+      expect(c.principal().rotulo).toBe('Finalizar');
+      expect(c.principal().descricao).toBe('Finalizar personagem');
     });
 
     it.each([
@@ -725,7 +730,50 @@ describe('Casca da criação de personagem', () => {
 
       // Primeiro o histórico recua os passos; a ficha abre em seguida
       await vi.waitFor(() => expect(navegar).toHaveBeenCalledWith([rota, 7], { replaceUrl: true }));
-      expect(toast.success).toHaveBeenCalledWith('Aria: ficha concluída.');
+      expect(toast.success).toHaveBeenCalledWith('Aria: criação finalizada.');
+    });
+
+    const pergunta = (t: ReturnType<typeof montar>) =>
+      t.confirmacao.confirm.mock.calls.map(([c]) => c as Confirmation).filter((c) => c.key === 'finalizar');
+
+    it('Finalizar pergunta e só então conclui; recusar não chama o servidor', () => {
+      const t = montar({ id: '7' });
+      t.confirmacao.confirm.mockImplementation(() => undefined);
+      t.c.irPara(5);
+
+      t.c.avancar();
+
+      const [dialogo] = pergunta(t);
+      expect(dialogo.header).toBe('Finalizar Aria?');
+      expect(dialogo.message).toBe(
+        'Depois de finalizar, só o Mestre desfaz compras de vantagens. Ainda sobram 4 pontos de vantagem. Ficam guardados.',
+      );
+      expect(dialogo.acceptLabel).toBe('Finalizar');
+      expect(dialogo.rejectLabel).toBe('Continuar montando');
+      expect(t.api.completar).not.toHaveBeenCalled();
+
+      dialogo.accept!();
+      expect(t.api.completar).toHaveBeenCalledWith(7);
+    });
+
+    it.each([
+      [true, false],
+      [true, true],
+    ])('para o Mestre (NPC %s) a pergunta só diz que sai do rascunho', (mestre, isNpc) => {
+      const t = montar({ id: '7', mestre, ficha: { isNpc } });
+      t.confirmacao.confirm.mockImplementation(() => undefined);
+      t.c.irPara(5);
+      t.c.avancar();
+      expect(pergunta(t)[0].message).toContain('O personagem sai do rascunho.');
+    });
+
+    it('"Salvar alterações" de ficha pronta não pergunta', () => {
+      const t = montar({ id: '7', ficha: { status: 'ATIVA' } });
+      t.c.irPara(5);
+      expect(t.c.principal().rotulo).toBe('Salvar alterações');
+      t.c.avancar();
+      expect(pergunta(t)).toHaveLength(0);
+      expect(t.api.completar).toHaveBeenCalledWith(7);
     });
 
     it('erro ao concluir lista o que falta, sem toast repetido', () => {
@@ -1915,7 +1963,7 @@ describe('uso no celular (FE-145 B)', () => {
     const pergunta = confirmacao.confirm.mock.calls[0][0];
     expect(pergunta.header).toBe('Trocar mesmo assim?');
     expect(pergunta.message).toContain('Sai: Anel.');
-    pergunta.reject();
+    pergunta.reject?.();
     expect(c.formPasso1().racaId).toBe(1);
   });
 

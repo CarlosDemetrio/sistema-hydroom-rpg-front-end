@@ -93,6 +93,43 @@ const doCicloAtual = (a: FichaAjuste, etapa: Renascimento) => etapa.ascensoes > 
   ],
   providers: [ConfirmationService],
   template: `
+    @if (painelGloria()) {
+      <p-dialog header="Glória" [visible]="listaVisivel()" (visibleChange)="$event || painelFechado.emit()"
+        [modal]="true" [draggable]="false" [resizable]="false" [style]="{ width: '30rem', maxWidth: '95vw' }"
+        appendTo="body">
+        <div class="flex align-items-center gap-2">
+          <p class="m-0 flex-1">{{ contaDoCiclo() }}</p>
+          <app-ajuda chave="ficha.gloria" />
+        </div>
+        @if (falhou()) {
+          <div role="alert" class="flex flex-column align-items-start gap-2">
+            <span>Não foi possível carregar os feitos.</span>
+            <p-button label="Tentar novamente" severity="secondary" [outlined]="true" (onClick)="carregar()" />
+          </div>
+        } @else if (ajustes() === null) {
+          <div aria-busy="true"><p-skeleton height="3rem" /></div>
+        } @else {
+          <ul class="list-none m-0 p-0">
+            @for (a of feitosDoCiclo(); track a.id) {
+              <li class="flex align-items-center justify-content-between gap-3 py-2 border-bottom-1 surface-border">
+                <span class="min-w-0 quebra">
+                  <span class="block font-semibold">{{ a.nome }}</span>
+                  <span class="block text-sm text-color-secondary">{{ a.alvoNome }} · {{ dia(a.criadoEm) }}</span>
+                </span>
+                <span class="text-2xl font-bold white-space-nowrap">{{ sinal(a.valor) }}</span>
+              </li>
+            } @empty {
+              <li class="py-2 text-color-secondary">Nenhum feito neste ciclo.</li>
+            }
+          </ul>
+        }
+        <ng-template #footer>
+          @if (podeMexer() && alvos().bonus.length && !companheiro()) {
+            <p-button label="Anotar Glória" icon="pi pi-star" (onClick)="abrir(null, true)" />
+          }
+        </ng-template>
+      </p-dialog>
+    } @else {
     @if (mostrarGloria()) {
       <p-card class="block mb-3">
         <div class="flex align-items-center gap-2 mb-2">
@@ -143,6 +180,7 @@ const doCicloAtual = (a: FichaAjuste, etapa: Renascimento) => etapa.ascensoes > 
           }
         }
       </p-card>
+    }
     }
 
     <ng-template #linha let-a>
@@ -275,7 +313,10 @@ export class FichaAjustesComponent {
   etapa = input<FichaResumo['renascimento']>(null);
   /** O servidor não aceita Glória em companheiro */
   companheiro = input(false);
+  /** Em vez dos cartões, o diálogo com os feitos do ciclo, aberto pelo alto da ficha */
+  painelGloria = input(false);
 
+  painelFechado = output<void>();
   ajustesAlterados = output<void>();
 
   protected readonly categorias = computed(() => [
@@ -306,6 +347,13 @@ export class FichaAjustesComponent {
 
   protected readonly podeMexer = computed(() => this.isMestre() && !this.encerrada());
   protected readonly glorias = computed(() => this.ajustes()?.filter((a) => a.categoria === 'GLORIA') ?? []);
+  protected readonly feitosDoCiclo = computed(() => {
+    const etapa = this.etapa();
+    return etapa ? this.glorias().filter((a) => doCicloAtual(a, etapa)) : this.glorias();
+  });
+  /** Some enquanto o diálogo de anotar está aberto, para não empilhar */
+  protected readonly listaVisivel = computed(() => this.painelGloria() && !this.aberto());
+  protected readonly dia = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
   protected readonly outros = computed(() => this.ajustes()?.filter((a) => a.categoria === 'OUTROS') ?? []);
   protected readonly mostrarGloria = computed(() => {
     if (this.glorias().length) return true;

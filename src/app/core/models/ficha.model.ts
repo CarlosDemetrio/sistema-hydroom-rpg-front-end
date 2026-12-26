@@ -471,7 +471,13 @@ export interface MembroEstado {
   vidaRestante: number;
   /** Verdadeiro quando o dano alcançou a vida do membro. */
   perdido?: boolean;
+  /** Onde a parte fica no desenho; servidor antigo não manda (= FORA) */
+  posicao?: PosicaoNoCorpo;
 }
+
+export type PosicaoNoCorpo =
+  | 'CABECA' | 'TRONCO' | 'BRACO_DIREITO' | 'BRACO_ESQUERDO' | 'MAO_DIREITA' | 'MAO_ESQUERDA'
+  | 'PERNA_DIREITA' | 'PERNA_ESQUERDA' | 'PE_DIREITO' | 'PE_ESQUERDO' | 'FORA';
 
 /**
  * Estado completo de combate de uma ficha.
@@ -514,7 +520,7 @@ export interface HabilidadeEstado {
 export interface AcaoSessao {
   /** Gerado no aparelho: repetir o mesmo id não aplica de novo */
   id: string;
-  tipo: 'VIDA' | 'ESSENCIA' | 'MEMBRO' | 'ITEM' | 'HABILIDADE' | 'DESFAZER' | 'RESTAURAR';
+  tipo: 'VIDA' | 'ESSENCIA' | 'MEMBRO' | 'ITEM' | 'HABILIDADE' | 'DESFAZER' | 'RESTAURAR' | 'CURAR_TUDO';
   valor?: number;
   membroId?: number;
   /** ITEM: `valor` negativo usa, positivo repõe */
@@ -544,6 +550,10 @@ export interface ResultadoAcaoSessao {
   itemId?: number | null;
   /** Quanto a quantidade do item mudou de fato */
   item?: number;
+  /** Quanto o dano guardado da parte mudou, só quando difere de `membro` */
+  membroGuardado?: number;
+  /** CURAR_TUDO: quanto saiu do dano de cada parte */
+  membros?: { membroId: number; valor: number }[];
 }
 
 /** Resposta de POST /api/v1/fichas/{id}/sessao/acoes */

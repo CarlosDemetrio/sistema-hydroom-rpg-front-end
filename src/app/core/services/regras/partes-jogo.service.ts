@@ -1,3 +1,4 @@
+import { EntregaHabilidade } from '@core/models/ficha-habilidade.model';
 /**
  * Único ponto que sabe quais partes o Mestre desligou em cada jogo.
  *
@@ -23,6 +24,8 @@ export type EvolucaoCompanheiro = 'NIVEL_DO_DONO' | 'XP_PROPRIO';
 export interface RegrasDoJogo {
   usaDanoPorMembro?: boolean;
   danoMembroAfetaVidaTotal?: boolean;
+  /** O dano que passa do membro continua na vida; servidor antigo não manda (= falso) */
+  danoExcedenteContinua?: boolean;
   partes?: Partial<Record<Parte, boolean>>;
   modoCustoVantagem?: ModoCusto;
   /** Atributo em vigor em cada conta; nulo quando não há */
@@ -38,6 +41,8 @@ export interface RegrasDoJogo {
   limiteCompanheiros?: number | null;
   /** Ligado, o Mestre aprova quem entra; ausente em servidor antigo */
   entradaComAprovacao?: boolean;
+  /** Quem põe a habilidade na ficha; servidor antigo não manda */
+  entregaHabilidade?: EntregaHabilidade;
 }
 
 export interface EfeitoParte {
@@ -49,6 +54,7 @@ export interface EfeitoParte {
 interface Guardado {
   desligadas: Parte[];
   afetaVida: boolean;
+  excedente?: boolean;
   porNivel?: boolean;
   recupera?: boolean;
   dado?: number;
@@ -106,6 +112,10 @@ export class PartesJogoService {
 
   danoMembroAfetaVidaTotal(jogoId?: number | null): boolean {
     return this.doJogo(jogoId).afetaVida;
+  }
+
+  danoExcedenteContinua(jogoId?: number | null): boolean {
+    return this.doJogo(jogoId).excedente === true;
   }
 
   /** Como as vantagens cobram: sem resposta, o custo total */
@@ -227,6 +237,7 @@ export class PartesJogoService {
     const guardado: Guardado = {
       desligadas,
       afetaVida: r.danoMembroAfetaVidaTotal !== false,
+      excedente: r.danoExcedenteContinua === true ? true : undefined,
       porNivel: r.modoCustoVantagem === 'POR_NIVEL',
       recupera: r.subirNivelRecupera === true,
       dado: r.dadoTeste ?? undefined,

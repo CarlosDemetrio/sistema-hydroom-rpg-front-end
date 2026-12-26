@@ -1,7 +1,6 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
-import { ButtonModule } from 'primeng/button';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { render, screen, fireEvent } from '@testing-library/angular';
 import { of, Subject, throwError } from 'rxjs';
@@ -17,6 +16,9 @@ import { ContextService } from '@core/services/context.service';
 import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { FichaImprimirComponent } from './ficha-imprimir.component';
 
 // Em JIT os input() de sinal do filho não chegam: um substituto com os mesmos nomes
@@ -33,9 +35,18 @@ class VazioStub {
   @Output() action = new EventEmitter<void>();
 }
 
+@Component({
+  selector: 'app-barra-acoes',
+  standalone: true,
+  template: `<button type="button" (click)="principal.executar()">{{ principal.rotulo }}</button>`,
+})
+class BarraStub {
+  @Input() principal!: { rotulo: string; executar: () => void };
+}
+
 const ficha = {
   id: 1, jogoId: 10, nome: 'Aldric', titulo: 'o Bravo', jogadorId: 42, racaNome: 'Humano', classeNome: 'Guerreiro',
-  generoNome: 'Masculino', indoleNome: 'Leal', presencaNome: 'Forte', isNpc: false, status: 'ATIVA',
+  generoNome: 'Masculino', indoleNome: 'Leal', presencaNome: 'Forte', isNpc: false, status: 'ATIVA', descricao: 'Nasceu no farol.\n\nFoi às minas.',
 };
 
 const resumo = {
@@ -70,17 +81,28 @@ const cheia = () => ({
   tipos: of([{ id: 7, tipoAptidaoNome: 'Físicas' }]),
   habilidades: of([{ id: 1, nome: 'Giro', danoEfeito: '2D6', custoEssencia: 3, descricao: 'Gira' }]),
   inventario: of({
-    equipados: [{ id: 1, nome: 'Escudo', quantidade: 1, equipado: true }],
-    inventario: [{ id: 2, nome: 'Poção', quantidade: 0, equipado: false }],
+    equipados: [
+      { id: 1, nome: 'Escudo', quantidade: 1, equipado: true, pesoEfetivo: 5, efeitos: ['Bloqueio +1'] },
+      { id: 3, nome: 'Lança', quantidade: 1, equipado: true, dados: [{ nome: 'Dano', dado: '2d8' }], duracaoAtual: 3, duracaoPadrao: 10 },
+    ],
+    inventario: [{ id: 2, nome: 'Poção', quantidade: 4, equipado: false, consumivel: true, notas: 'do alquimista' }],
     pesoTotal: 5.5, capacidadeCarga: 30,
   }),
   carteira: of({ moedas: [{ moedaId: 1, nome: 'Ouro', quantidade: 1200 }] }),
   prospeccao: of([] as unknown[]),
+  titulos: of([{ tipo: 'AVULSO', id: 1, nome: 'Quebra-Correntes', descricao: 'Libertou as galés.', exibido: false }]),
+  anotacoes: of([
+    { id: 1, autorId: 42, titulo: 'A dívida', conteudo: '<p>300 de ouro</p>', tipoAnotacao: 'JOGADOR', visivelParaJogador: true },
+    { id: 2, autorId: 7, titulo: 'A traição', conteudo: '<p>É o irmão</p>', tipoAnotacao: 'MESTRE', visivelParaJogador: false },
+  ]),
+  imagens: of([] as unknown[]),
 });
 
 type Leituras = ReturnType<typeof cheia>;
 
 const vazia = (): Partial<Leituras> => ({
+  ficha: of({ ...ficha, generoNome: null, indoleNome: null, presencaNome: null, descricao: null }),
+  titulos: of([]), anotacoes: of([]),
   atributos: of([]), aptidoes: of([]), vantagens: of([]), habilidades: of([]),
   estado: of({ membros: [], condicoes: [] }),
   inventario: of({ equipados: [], inventario: [], pesoTotal: 0, capacidadeCarga: 30 }),
@@ -89,16 +111,19 @@ const vazia = (): Partial<Leituras> => ({
   aparencia: of({ altura: null, peso: null, idade: null, olhos: null, cabelo: null, pele: null, origem: null, foraDaRaca: [] }),
 }) as never;
 
-async function montar(troca: Partial<Record<keyof Leituras, unknown>> = {}, { podeVer = true, desligadas = [] as string[] } = {}) {
+async function montar(troca: Partial<Record<keyof Leituras, unknown>> = {}, { podeVer = true, desligadas = [] as string[], celular = false } = {}) {
   const l = { ...cheia(), ...troca } as Record<keyof Leituras, never>;
   const lidas = {
     getFicha: vi.fn(() => l.ficha), getFichaResumo: vi.fn(() => l.resumo), getAparencia: vi.fn(() => l.aparencia),
     getAtributos: vi.fn(() => l.atributos), getAptidoes: vi.fn(() => l.aptidoes), getEstadoCombate: vi.fn(() => l.estado),
     listVantagens: vi.fn(() => l.vantagens),
+    getTitulos: vi.fn(() => l.titulos), getAnotacoes: vi.fn(() => l.anotacoes), getImagens: vi.fn(() => l.imagens),
   };
   const router = { navigate: vi.fn() };
+  TestBed.overrideComponent(FichaImprimirComponent, {
+    remove: { imports: [EmptyStateComponent, BarraAcoesComponent] }, add: { imports: [VazioStub, BarraStub] },
+  });
   const t = await render(FichaImprimirComponent, {
-    componentImports: [ButtonModule, VazioStub],
     providers: [
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '1' }) } } },
       { provide: Router, useValue: router },
@@ -110,42 +135,61 @@ async function montar(troca: Partial<Record<keyof Leituras, unknown>> = {}, { po
       { provide: ProspeccaoApiService, useValue: { listarSaldo: () => l.prospeccao } },
       { provide: FichaBusinessService, useValue: { canEdit: () => podeVer } },
       { provide: ContextService, useValue: { ehMestreAtivo: () => false, contextOptions: () => [{ jogoId: 10, label: 'Mesa de Sexta' }] } },
+      { provide: TelaCelular, useValue: { celular: () => celular } },
       { provide: PartesJogoService, useValue: { carregar: () => of(undefined), ligada: (p: string) => !desligadas.includes(p) } },
     ],
   });
-  const texto = () => t.container.textContent!.replace(/\s+/g, ' ');
-  const blocos = () => [...t.container.querySelectorAll('[data-bloco]')].map((b) => b.getAttribute('data-bloco'));
-  return { ...t, texto, blocos, router, lidas };
+  t.fixture.detectChanges();
+  // O molde repete tudo fora da vista: o que vale é o que foi para as folhas
+  const papel = () => t.container.querySelector('.folhas');
+  const texto = () => (papel() ?? t.container).textContent!.replace(/\s+/g, ' ');
+  const blocos = () => [...(papel()?.querySelectorAll('[data-bloco]') ?? [])].map((b) => b.getAttribute('data-bloco'));
+  const bloco = (nome: string) => papel()?.querySelector(`[data-bloco="${nome}"]`)?.textContent!.replace(/\s+/g, ' ') ?? '';
+  return { ...t, papel, texto, blocos, bloco, router, lidas };
 }
 
 const botao = () => screen.getByRole('button', { name: /Imprimir ou salvar|Carregando a ficha/ }) as HTMLButtonElement;
 
 describe('FichaImprimirComponent', () => {
+  beforeEach(() => localStorage.clear());
+
   afterEach(() => {
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
   });
 
-  it('ficha completa: os sete blocos, na ordem', async () => {
+  it('(FE-200) ficha completa: a primeira folha é a de jogar e o resto vem depois, na ordem', async () => {
     const t = await montar();
-    expect(t.blocos()).toEqual(['identidade', 'vida', 'atributos', 'bonus', 'aptidoes', 'vantagens', 'itens']);
+    expect(t.blocos()).toEqual([
+      'identidade', 'atributos', 'vida', 'bonus', 'armas', 'equipado', 'gastar', 'dinheiro',
+      'aptidoes', 'vantagens', 'desvantagens', 'habilidades', 'itens', 'titulos', 'quem', 'historia', 'anotacoes',
+      'conta-atributos', 'conta-bonus',
+    ]);
     const texto = t.texto();
     for (const trecho of [
-      'Aldric, o Bravo', 'Mesa de Sexta', 'Humano', 'Guerreiro', 'Masculino', 'Leal', 'Forte', '1.500', 'Ameaça', '1,72 m', '25 anos', 'Vila do Norte',
-      'Vida: 18 · Atual: ______', 'Essência: 12 · Atual: ______', 'Cabeça', 'Força', 'FOR', 'Físicas', 'Escalar',
-      'Golpe Forte', 'Bate mais forte', 'Desvantagens', 'Manco', 'Habilidades', 'Giro', '2D6',
-      'Escudo', 'equipado', 'Poção', '5,5 kg de 30 kg', 'Ouro', '1.200',
+      'Aldric', 'o Bravo', 'Mesa de Sexta', 'Humano · Guerreiro', 'Masculino', 'Leal', 'Forte', '1.500', 'Ameaça', '1,72 m', '25 anos', 'Vila do Norte',
+      'Cabeça', 'Força', 'FOR · ímpeto', '12,0', 'Físicas', 'Escalar', 'Golpe Forte', 'nível 2', 'Bate mais forte', 'Desvantagens', 'Manco',
+      'Giro', '2D6', '3 de essência', 'Bloqueio +1', 'do alquimista', 'Durabilidade 3 de 10', '5,5 kg de 30 kg', 'Ouro', '1.200',
+      'Quebra-Correntes', 'Libertou as galés.', 'Nasceu no farol.', 'Foi às minas.', '300 de ouro',
     ]) expect(texto, trecho).toContain(trecho);
     expect(texto).not.toContain('Herói');
+    expect(t.bloco('armas')).toContain('2d8LançaDano');
+    expect(t.bloco('gastar')).toContain('Poção 4');
+  });
+
+  it('(FE-200) vida, essência, partes, munição e dinheiro têm lugar para o lápis', async () => {
+    const t = await montar();
+    const lapis = (bloco: string) => t.papel()!.querySelectorAll(`[data-bloco="${bloco}"] .lapis`).length;
+    expect([lapis('vida'), lapis('gastar'), lapis('dinheiro')]).toEqual([3, 1, 1]);
   });
 
   it('(FE-140) companheiro: de quem é e o tipo no lugar de raça e classe, sem aparência', async () => {
     const t = await montar({ ficha: of({ ...ficha, racaNome: null, classeNome: null, donoFichaId: 7, donoNome: 'Kael', tipoCompanheiro: 'Águia' }) });
-    const identidade = t.container.querySelector('[data-bloco="identidade"]')!.textContent!.replace(/\s+/g, ' ');
+    const identidade = t.texto();
 
-    expect(identidade).toContain('Companheiro deKael');
-    expect(identidade).toContain('TipoÁguia');
-    for (const fora of ['Humano', 'Guerreiro', '1,72 m', '25 anos', 'Vila do Norte']) expect(identidade, fora).not.toContain(fora);
+    expect(identidade).toContain('Companheiro de Kael');
+    expect(identidade).toContain('Águia');
+    for (const fora of ['Humano', '1,72 m', '25 anos', 'Vila do Norte']) expect(identidade, fora).not.toContain(fora);
   });
 
   it('diz em uma linha as condições que estão valendo', async () => {
@@ -162,7 +206,7 @@ describe('FichaImprimirComponent', () => {
   it('bônus com origens mostra a conta; sem origens, só o total', async () => {
     const t = await montar();
     expect(t.texto()).toContain('+6 = 3 fórmula (FOR, AGI) + 2 Guerreiro + 1 Escudo');
-    const linha = [...t.container.querySelectorAll('[data-bloco="bonus"] tbody tr')][1];
+    const linha = [...t.papel()!.querySelectorAll('[data-bloco="conta-bonus"] tbody tr')][1];
     expect([...linha.querySelectorAll('td')].map((c) => c.textContent!.trim())).toEqual(['Esquiva', '−1']);
   });
 
@@ -230,11 +274,12 @@ describe('FichaImprimirComponent', () => {
       resumo: of({ ...resumo, vidaTotal: -5 }),
     });
     const celulas = (bloco: string) =>
-      [...t.container.querySelectorAll(`[data-bloco="${bloco}"] tbody td`)].map((c) => c.textContent!.trim());
+      [...t.papel()!.querySelectorAll(`[data-bloco="${bloco}"] tbody td`)].map((c) => c.textContent!.trim());
 
-    expect(celulas('atributos').slice(1)).toEqual(['−2', '−1', '−3', '−1', '−7', '−1,5']);
-    expect(celulas('aptidoes')).toEqual(['Escalar', '−4']);
-    expect(t.texto()).toContain('Vida: −5');
+    expect(celulas('conta-atributos').slice(1)).toEqual(['−2', '−1', '−3', '−1', '−7']);
+    expect(t.bloco('atributos')).toContain('−1,5');
+    expect(t.bloco('aptidoes')).toContain('Escalar −4');
+    expect(t.bloco('vida')).toContain('Vida−5');
   });
 
   const dados = of([
@@ -243,22 +288,16 @@ describe('FichaImprimirComponent', () => {
     { dadoProspeccaoConfigId: 3, dadoNome: 'Gasto', numeroFaces: 8, quantidade: 0 },
   ]);
 
-  it('os dados de prospecção que o personagem tem saem depois das habilidades', async () => {
+  it('os dados de prospecção que o personagem tem saem junto dos consumíveis; sem dado ou desligada, não', async () => {
     const t = await montar({ prospeccao: dados });
-    expect(t.blocos().slice(5)).toEqual(['vantagens', 'prospeccao', 'itens']);
-    const linhas = [...t.container.querySelectorAll('[data-bloco="prospeccao"] tbody tr')]
-      .map((tr) => [...tr.querySelectorAll('td')].map((c) => c.textContent!.trim()));
-    expect(linhas).toEqual([['Sorte (d6)', '2'], ['d20', '1']]);
-  });
-
-  it('sem dado em mãos, ou com a prospecção desligada, o bloco não sai', async () => {
-    const zerados = await montar({ prospeccao: of([{ dadoProspeccaoConfigId: 3, dadoNome: 'Gasto', numeroFaces: 8, quantidade: 0 }]) });
-    expect(zerados.blocos()).not.toContain('prospeccao');
-    zerados.fixture.destroy();
+    expect(t.bloco('gastar')).toContain('Sorte (d6) 2');
+    expect(t.bloco('gastar')).toContain('d20 1');
+    expect(t.bloco('gastar')).not.toContain('Gasto');
+    t.fixture.destroy();
     TestBed.resetTestingModule();
 
     const desligada = await montar({ prospeccao: dados }, { desligadas: ['PROSPECCAO'] });
-    expect(desligada.blocos()).not.toContain('prospeccao');
+    expect(desligada.bloco('gastar')).not.toContain('Sorte');
   });
 
   it('a folha diz a etapa de quem renasceu; sem renascimento não há a linha', async () => {
@@ -268,5 +307,108 @@ describe('FichaImprimirComponent', () => {
     TestBed.resetTestingModule();
     const sem = await montar();
     expect(sem.texto()).not.toContain('Renascimento');
+  });
+
+  describe('(FE-200) escolhas de quem imprime', () => {
+    const marcar = (nome: string) => fireEvent.click(screen.getByLabelText(nome));
+
+    it('parte desmarcada sai do papel e a escolha fica no aparelho', async () => {
+      const t = await montar();
+      marcar('Vantagens e desvantagens');
+      t.fixture.detectChanges();
+      expect(t.blocos()).not.toContain('vantagens');
+      expect(t.blocos()).not.toContain('desvantagens');
+      t.fixture.destroy();
+      TestBed.resetTestingModule();
+
+      const outraVez = await montar();
+      expect(outraVez.blocos()).not.toContain('vantagens');
+      expect(outraVez.blocos()).toContain('habilidades');
+    });
+
+    it('só se oferece a parte que a ficha tem', async () => {
+      await montar(vazia() as never);
+      expect(screen.queryByLabelText('Itens')).toBeNull();
+      expect(screen.getByText('A primeira folha, a de jogar, sai sempre.')).toBeTruthy();
+    });
+
+    it('economizar tinta: preto e branco, e fica guardado', async () => {
+      const t = await montar();
+      expect(t.papel()!.classList.contains('tinta')).toBe(false);
+      fireEvent.click(screen.getByRole('switch'));
+      t.fixture.detectChanges();
+      expect(t.papel()!.classList.contains('tinta')).toBe(true);
+      expect(JSON.parse(localStorage.getItem('imprimir-ficha')!).tinta).toBe(true);
+    });
+
+    it('anotação que o jogador não vê só sai se quem imprime marcar', async () => {
+      const t = await montar();
+      expect(t.texto()).not.toContain('É o irmão');
+      marcar('Anotações que o jogador não vê');
+      t.fixture.detectChanges();
+      expect(t.bloco('segredos')).toContain('É o irmão');
+      expect(t.bloco('anotacoes')).not.toContain('É o irmão');
+    });
+
+    it('escolha guardada com defeito não derruba a tela', async () => {
+      localStorage.setItem('imprimir-ficha', '{quebrado');
+      const t = await montar();
+      expect(t.blocos()).toContain('vantagens');
+    });
+  });
+
+  it('(FE-200) papel sempre claro: lê o par claro do tema e devolve o escuro à tela', async () => {
+    const raiz = document.documentElement;
+    raiz.classList.add('app-dark');
+    const original = window.getComputedStyle.bind(window);
+    const escuroNaLeitura: boolean[] = [];
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      if (el === raiz) escuroNaLeitura.push(raiz.classList.contains('app-dark'));
+      return original(el, pseudo);
+    });
+    await montar();
+    expect(escuroNaLeitura.length).toBeGreaterThan(0);
+    expect(escuroNaLeitura).not.toContain(true);
+    expect(raiz.classList.contains('app-dark')).toBe(true);
+    raiz.classList.remove('app-dark');
+  });
+
+  it('(FE-200) sem a imagem do personagem a folha sai do mesmo jeito', async () => {
+    const t = await montar({ imagens: throwError(() => ({ status: 500 })) });
+    expect(t.blocos()).toContain('atributos');
+    expect(t.papel()!.querySelector('img')).toBeNull();
+  });
+
+  describe('(FE-200) quando a impressão do aparelho não abre', () => {
+    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+    it('no computador diz o atalho; se abriu, não diz nada', async () => {
+      vi.stubGlobal('print', vi.fn());
+      const t = await montar();
+      fireEvent.click(botao());
+      vi.advanceTimersByTime(1600);
+      t.fixture.detectChanges();
+      expect(t.container.textContent).toContain('Use Ctrl+P no Windows ou Cmd+P no Mac.');
+      t.fixture.destroy();
+      TestBed.resetTestingModule();
+
+      vi.stubGlobal('print', () => window.dispatchEvent(new Event('beforeprint')));
+      const abriu = await montar();
+      fireEvent.click(botao());
+      vi.advanceTimersByTime(1600);
+      abriu.fixture.detectChanges();
+      expect(abriu.container.textContent).not.toContain('Ctrl+P');
+    });
+
+    it('no iPhone explica o PDF e o caminho pelo Safari', async () => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Safari/604.1');
+      vi.stubGlobal('print', vi.fn());
+      const t = await montar({}, { celular: true });
+      fireEvent.click(botao());
+      t.fixture.detectChanges();
+      expect(t.container.textContent).toContain('Salvar em Arquivos');
+      expect(t.container.textContent).toContain('Abra esta página no Safari');
+    });
   });
 });

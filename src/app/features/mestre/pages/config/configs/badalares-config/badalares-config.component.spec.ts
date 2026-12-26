@@ -86,6 +86,18 @@ describe('BadalaresConfigComponent', () => {
     expect(t.api.listBadalares).toHaveBeenCalledTimes(2);
   });
 
+  it('a busca não exige acento', async () => {
+    const t = await montar([ferro, { ...ferro, id: 2, nome: 'Ryūsei' }]);
+    t.componente['searchQuery'].set('ryusei');
+    expect(t.componente['linhas']().map((b) => b.nome)).toEqual(['Ryūsei']);
+  });
+
+  it('o botão de trazer os prontos fica dentro da lista, abaixo do título', async () => {
+    await montar();
+    const botao = screen.getByRole('button', { name: 'Trazer os Badalares prontos' });
+    expect(botao.closest('app-base-config-table [filtros]')).not.toBeNull();
+  });
+
   it('tem detalhar, ajuda e busca', () => {
     const tela = readFileSync('src/app/features/mestre/pages/config/configs/badalares-config/badalares-config.component.ts', 'utf8');
     expect(tela).toContain('tipo="badalar"');

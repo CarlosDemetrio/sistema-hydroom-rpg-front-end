@@ -10,7 +10,7 @@ export const CHAVE_DISPENSA = 'instalar-dispensado';
 const DISPENSA_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Só celular e tablet. O iPad se apresenta como Mac, mas tem tela de toque. */
-function aparelho(): 'android' | 'iphone' | 'computador' {
+export function aparelho(): 'android' | 'iphone' | 'computador' {
   const agente = navigator.userAgent;
   if (/Android/i.test(agente)) return 'android';
   if (/iPhone|iPad|iPod/.test(agente) || (/Macintosh/.test(agente) && navigator.maxTouchPoints > 1)) return 'iphone';

@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -23,7 +24,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.deitado]': 'tela.deitado()' },
-  imports: [VOLTAR_FECHA, RouterLink, VoltarDaTelaDirective, FaixaComponent, EmblemaComponent, ButtonModule, MenuModule, TagModule],
+  imports: [VOLTAR_FECHA, NgTemplateOutlet, RouterLink, VoltarDaTelaDirective, FaixaComponent, EmblemaComponent, ButtonModule, MenuModule, TagModule],
   template: `
     <app-faixa [class.level-up-animating]="animandoLevelUp()">
       <p-button antes appVoltarDaTela icon="pi pi-arrow-left" severity="secondary" [text]="true" [rounded]="true"
@@ -63,6 +64,9 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               <strong>{{ resumo().essenciaAtual }}</strong>&ngsp;<span>Essência, de {{ resumo().essenciaTotal }}</span></p>
           }
         }
+        @if (!tela.celular() && gloria()) {
+          <ng-container *ngTemplateOutlet="botaoGloria" />
+        }
         @if (itens().length) {
           <p-button icon="pi pi-ellipsis-v" severity="secondary" [text]="true" [rounded]="true"
             styleClass="toque" ariaLabel="Ações da ficha" [loading]="resetando()"
@@ -80,7 +84,18 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           }
         </button>
       }
+      @if (tela.celular() && gloria()) {
+        <ng-container *ngTemplateOutlet="botaoGloria" />
+      }
     </app-faixa>
+    <ng-template #botaoGloria>
+      @if (gloria(); as g) {
+        <button type="button" class="gloria" aria-haspopup="dialog" (click)="gloriaClick.emit()">
+          <i class="pi" [class.pi-star]="!g.completa" [class.pi-check-circle]="g.completa" aria-hidden="true"></i>
+          <span>Glória <strong>{{ g.noCiclo }}</strong> de {{ g.maximo }}@if (g.completa) {, completa}</span>
+        </button>
+      }
+    </ng-template>
   `,
   styles: [`
     :host {
@@ -146,6 +161,27 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       margin: 0 4px;
     }
 
+    .gloria {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      min-height: 44px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .gloria strong {
+      font-size: 20px;
+    }
+
+    @media (max-width: 767px) {
+      .gloria { width: 100%; }
+    }
+
     .linha-vida {
       display: flex;
       flex-wrap: wrap;
@@ -189,6 +225,7 @@ export class FichaHeaderComponent {
   /** No celular, vida e essência no topo; a aba Sessão já mostra grande */
   mostrarVida = input<boolean>(true);
   podeEditar = input<boolean>(false);
+  podeReabrir = input<boolean>(false);
   podeDeletar = input<boolean>(false);
   podeDuplicar = input<boolean>(false);
   mostrarBotaoVisibilidade = input<boolean>(false);
@@ -205,9 +242,17 @@ export class FichaHeaderComponent {
 
   protected companheiro = computed(() => ehCompanheiro(this.ficha()));
 
+  /** Sem renascimento no jogo o resumo não traz Glória; companheiro não tem */
+  protected gloria = computed(() => {
+    const g = this.resumo().gloria;
+    return !g || this.companheiro() ? null : { ...g, completa: g.noCiclo >= g.maximo };
+  });
+
+  gloriaClick = output<void>();
   voltarClick = output<void>();
   vidaClick = output<void>();
   editarClick = output<void>();
+  reabrirClick = output<void>();
   deletarClick = output<void>();
   duplicarClick = output<void>();
   visibilidadeClick = output<void>();
@@ -227,6 +272,7 @@ export class FichaHeaderComponent {
     const recebeXp = !this.companheiro() || this.xpProprio();
     const comuns: MenuItem[] = [
       { visible: this.podeEditar(), label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarClick.emit() },
+      { visible: this.podeReabrir(), label: 'Reabrir criação', icon: 'pi pi-lock-open', command: () => this.reabrirClick.emit() },
       // podeEditar é o dono ou o Mestre do jogo, os mesmos que podem imprimir
       { visible: this.podeEditar(), label: 'Imprimir ou salvar em PDF', icon: 'pi pi-print', command: () => this.router.navigate(['/fichas', this.ficha().id, 'imprimir']) },
       { visible: this.podeDuplicar(), label: 'Duplicar', icon: 'pi pi-copy', command: () => this.duplicarClick.emit() },

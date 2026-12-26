@@ -91,6 +91,7 @@ function criarConfigApiMock(
   return {
     listHabilidades:   vi.fn().mockReturnValue(of(habilidades)),
     listAtributos: vi.fn().mockReturnValue(of([])),
+    listClasses: vi.fn().mockReturnValue(of([{ id: 1, nome: 'Guerreiro' }, { id: 2, nome: 'Mago' }])),
     createHabilidade:  vi.fn().mockReturnValue(of(golpeBrutalMock)),
     updateHabilidade:  vi.fn().mockReturnValue(of(golpeBrutalMock)),
     deleteHabilidade:  vi.fn().mockReturnValue(of(void 0)),
@@ -361,6 +362,7 @@ describe('HabilidadesConfigComponent', () => {
       const configApiMock = {
         listHabilidades:  vi.fn().mockReturnValue(of([golpeBrutalMock])),
         listAtributos: vi.fn().mockReturnValue(of([])),
+    listClasses: vi.fn().mockReturnValue(of([{ id: 1, nome: 'Guerreiro' }, { id: 2, nome: 'Mago' }])),
         createHabilidade: vi.fn().mockReturnValue(throwError(() => ({ status: 409 }))),
         updateHabilidade: vi.fn(),
         deleteHabilidade: vi.fn(),
@@ -756,5 +758,96 @@ describe('Montar com Badalares', () => {
     expect(screen.queryByText('Montar com Badalares')).toBeNull();
     c.save();
     expect(configApiMock.createHabilidade.mock.calls[0][1]).not.toHaveProperty('badalares');
+  });
+});
+
+describe('HabilidadesConfigComponent: classe, nível e evolução', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const h = (id: number, nome: string, extra: Partial<HabilidadeConfig>) =>
+    ({ ...golpeBrutalMock, id, nome, ...extra }) as HabilidadeConfig;
+  const firme = h(1, 'Golpe Firme', { classeIds: [1], nivelMinimo: 1 });
+  const quebra = h(2, 'Golpe Quebra-Guarda', { classeIds: [1], nivelMinimo: 8, evoluiDeId: 1 });
+  const muralha = h(3, 'Muralha Viva', { classeIds: [1], nivelMinimo: 3 });
+  const faisca = h(4, 'Faísca', { classeIds: [2, 9], nivelMinimo: 1 });
+
+  async function montar() {
+    const t = await renderHabilidades([firme, quebra, muralha, faisca]);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const c = t.fixture.componentInstance as any;
+    const nomes = () => c.linhas().map((l: { nome: string }) => l.nome);
+    return { ...t, c, nomes };
+  }
+
+  it('o envio leva os três campos; vazios vão como [] e 0', async () => {
+    const t = await montar();
+    t.c.openDrawer();
+    t.c.form.patchValue({ nome: 'Nova', classeIds: [1], nivelMinimo: 5, evoluiDeId: 1 });
+    t.c.save();
+    expect(t.configApiMock.createHabilidade.mock.calls[0][1])
+      .toMatchObject({ classeIds: [1], nivelMinimo: 5, evoluiDeId: 1 });
+
+    t.c.openDrawer(quebra);
+    t.c.form.patchValue({ classeIds: [], nivelMinimo: null, evoluiDeId: null });
+    t.c.save();
+    expect(t.configApiMock.updateHabilidade.mock.calls[0][2])
+      .toMatchObject({ classeIds: [], nivelMinimo: 0, evoluiDeId: 0 });
+  });
+
+  it('"Evolui de" não oferece ela mesma nem as que vêm depois; classe excluída continua lá', async () => {
+    const t = await montar();
+    t.c.openDrawer(firme);
+    expect(t.c.anterioresPossiveis().map((o: HabilidadeConfig) => o.nome)).toEqual(['Muralha Viva', 'Faísca']);
+    t.c.openDrawer(faisca);
+    expect(t.c.opcoesDeClasse()).toContainEqual({ id: 9, nome: 'Classe excluída' });
+  });
+
+  it('colunas de classe e nível só quando alguma usa', async () => {
+    const t = await montar();
+    expect(t.c.columns.map((col: { header: string }) => col.header)).toContain('Classe');
+    expect(t.c.linhas()[3].classeTexto).toBe('Mago e mais 1');
+    TestBed.resetTestingModule();
+    const semNada = await renderHabilidades();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const c = semNada.fixture.componentInstance as any;
+    expect(c.columns.map((col: { header: string }) => col.header)).not.toContain('Classe');
+  });
+
+  it('filtra por classe, em ordem de nível, e por nível; "Limpar filtros" volta tudo', async () => {
+    const t = await montar();
+    t.c.filtroClasse.set(1);
+    expect(t.nomes()).toEqual(['Golpe Firme', 'Muralha Viva', 'Golpe Quebra-Guarda']);
+    t.c.filtroNivel.set(3);
+    expect(t.nomes()).toEqual(['Golpe Firme', 'Muralha Viva']);
+    t.c.limparFiltros();
+    expect(t.nomes()).toHaveLength(4);
+  });
+
+  it('trazer manda só as classes marcadas e recarrega', async () => {
+    const t = await montar();
+    Object.assign(t.configApiMock, {
+      habilidadesPadrao: vi.fn(() => of([
+        { classeId: 1, classe: 'Guerreiro', total: 13, faltam: 13 },
+        { classeId: 2, classe: 'Mago', total: 13, faltam: 4 },
+        { classeId: 3, classe: 'Ladino', total: 13, faltam: 0 },
+      ])),
+      criarHabilidadesPadrao: vi.fn(() => of([firme, quebra])),
+    });
+    t.c.abrirProntas();
+    t.fixture.detectChanges();
+    const texto = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
+    expect(texto()).toContain('Guerreiro · 13 para trazer');
+    expect(texto()).toContain('Ladino · já tem todas');
+
+    t.c.marcarTodas(true);
+    expect(t.c.rotuloDeTrazer()).toBe('Trazer 17 habilidades');
+    t.c.marcar(1, false);
+    const antes = t.habilidadeServiceMock.loadItems.mock.calls.length;
+    t.c.trazer();
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((t.configApiMock as any).criarHabilidadesPadrao).toHaveBeenCalledWith(10, [2]);
+    expect(t.toastServiceMock.success).toHaveBeenCalledWith('2 habilidades trazidas', 'Sucesso');
+    expect(t.habilidadeServiceMock.loadItems.mock.calls.length).toBeGreaterThan(antes);
   });
 });

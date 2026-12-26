@@ -20,6 +20,7 @@ import { FichaDetailComponent } from './ficha-detail.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { FichaHabilidadeService } from '@core/services/api/ficha-habilidade.service';
 import { ContextService } from '@core/services/context.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { CurrentGameService } from '@core/services/current-game.service';
@@ -35,6 +36,7 @@ interface Opcoes {
   parte?: string;
   celular?: boolean;
   resumo?: Record<string, unknown>;
+  progressao?: Record<string, unknown>;
 }
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
@@ -64,6 +66,9 @@ async function montar(o: Opcoes = {}) {
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: FichasApiService, useValue: api },
+      { provide: FichaHabilidadeService, useValue: {
+        progressao: vi.fn(() => of({ podeAdicionar: true, disponiveis: [], proximas: [], ...o.progressao })),
+      } },
       { provide: ConfigLoaderService, useValue: { carregar: () => of(undefined), adiantar: vi.fn(), descartarAdiantado: vi.fn() } },
       { provide: ConfigStore, useValue: { jogoId: () => null, niveis: () => [] } },
       { provide: AuthService, useValue: { currentUser: signal({ id: '1' }), getUserInfo: () => of(null) } },
@@ -170,6 +175,25 @@ describe('Aba Ficha em partes (FE-120)', () => {
     expect(t.seletor()!.parentElement!.classList).toContain('seletor-preso');
     TestBed.resetTestingModule();
     expect((await montar()).seletor()!.parentElement!.classList).not.toContain('seletor-preso');
+  });
+
+  it('habilidade nova: avisa e "Ver habilidades" abre a parte onde ela está', async () => {
+    const t = await montar({ progressao: { disponiveis: [{ id: 1, nome: 'Golpe Quebra-Guarda' }] } });
+    expect(t.el.textContent).toContain('Habilidade nova disponível: Golpe Quebra-Guarda.');
+
+    t.el.querySelector('p-button[label="Ver habilidades"], .faixa-estado p-button')!.dispatchEvent(new Event('onClick'));
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+    expect(t.naTela()).toContain('habilidades');
+  });
+
+  it('com várias diz quantas; sem poder adicionar ou com a ficha morta, não avisa', async () => {
+    const duas = { disponiveis: [{ id: 1, nome: 'A' }, { id: 2, nome: 'B' }] };
+    expect((await montar({ progressao: duas })).el.textContent).toContain('2 habilidades novas disponíveis.');
+    TestBed.resetTestingModule();
+    expect((await montar({ progressao: { ...duas, podeAdicionar: false } })).el.textContent).not.toContain('disponíveis');
+    TestBed.resetTestingModule();
+    expect((await montar({ progressao: duas, ficha: { status: 'MORTA' } })).el.textContent).not.toContain('disponíveis');
   });
 
   it('no computador o botão de pontos também diz quantos, quando há um tipo só', async () => {

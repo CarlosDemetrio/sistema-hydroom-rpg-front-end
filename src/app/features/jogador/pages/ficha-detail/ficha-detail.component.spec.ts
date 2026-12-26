@@ -69,6 +69,7 @@ function montar(o: Opcoes = {}) {
     renascimentos: vi.fn(() => of([])),
     resetarEstado: vi.fn(() => of({ ...resumo, vidaAtual: 50 })),
     atualizarStatus: vi.fn(() => of(ficha)),
+    reabrirCriacao: vi.fn(() => of(ficha)),
     listCompanheiros: vi.fn(() => of([])),
   };
   Object.assign(api, { sondarFicha: vi.fn(() => of(ficha)) });
@@ -134,6 +135,44 @@ describe('FichaDetailComponent', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     document.documentElement.style.removeProperty('--barra-abas-altura');
+  });
+
+  describe('reabrir criação', () => {
+    const mestre = { mestreEm: [10] };
+
+    it.each([
+      ['ficha ativa que nunca renasceu', {}, true],
+      ['ficha com renascimento zerado', { resumo: { renascimento: { renascimentos: 0, ascensoes: 0 } } }, true],
+      ['rascunho', { ficha: { status: 'RASCUNHO' } }, false],
+      ['NPC', { ficha: { isNpc: true } }, false],
+      ['companheiro', { ficha: { donoFichaId: 5 } }, false],
+      ['quem já renasceu', { resumo: { renascimento: { renascimentos: 1, ascensoes: 0 } } }, false],
+      ['quem já ascendeu', { resumo: { renascimento: { renascimentos: 0, ascensoes: 1 } } }, false],
+    ])('%s', (_caso, extra, aparece) => {
+      const t = montar({ ...mestre, ...extra } as never);
+      expect(t.tela['podeReabrir']()).toBe(aparece);
+    });
+
+    it('não aparece para o jogador', () => {
+      expect(montar({ jogadorEm: [10] } as never).tela['podeReabrir']()).toBe(false);
+    });
+
+    it('confirma, reabre e relê a ficha', () => {
+      const t = montar(mestre as never);
+      const perguntar = vi.spyOn(t.fixture.debugElement.injector.get(ConfirmationService), 'confirm')
+        .mockImplementation(function (this: ConfirmationService) { return this; });
+      t.tela['abrirReabertura']();
+
+      const dialogo = perguntar.mock.calls[0][0];
+      expect(dialogo.message).toBe(
+        'Reabrir a criação de Aldric? A ficha volta a rascunho e o jogador pode refazer as compras até finalizar de novo.',
+      );
+      expect(t.api.reabrirCriacao).not.toHaveBeenCalled();
+      const leituras = t.carga.mock.calls.length;
+      dialogo.accept!();
+      expect(t.api.reabrirCriacao).toHaveBeenCalledWith(1);
+      expect(t.carga.mock.calls.length).toBeGreaterThan(leituras);
+    });
   });
 
   it('lê a aparência e "Editar aparência" abre o passo 1', () => {

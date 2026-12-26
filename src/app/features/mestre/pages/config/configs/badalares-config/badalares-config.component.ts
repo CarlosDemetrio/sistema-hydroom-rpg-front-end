@@ -36,6 +36,8 @@ const CUSTOS = [
   { campo: 'custoTurno', rotulo: 'Essência por turno' },
 ] as const;
 
+const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 /** Cadastro dos Badalares do jogo (Mestre). */
 @Component({
   selector: 'app-badalares-config',
@@ -55,11 +57,6 @@ const CUSTOS = [
       </p-message>
     }
 
-    @if (hasGame() && listaCarregada()) {
-      <p-button label="Trazer os Badalares prontos" severity="secondary" [outlined]="true" styleClass="mb-3"
-        [style]="{ minHeight: '44px' }" [loading]="trazendo()" (onClick)="trazer()" />
-    }
-
     <div class="flex align-items-start">
     <app-base-config-table
       [comDetalhe]="true"
@@ -77,7 +74,14 @@ const CUSTOS = [
       (onEdit)="openDrawer($event)"
       (onDelete)="confirmDelete($event.id!)"
       (onSearch)="searchQuery.set($event)"
-    />
+    >
+      <div filtros>
+        @if (hasGame() && listaCarregada()) {
+          <p-button label="Trazer os Badalares prontos" severity="secondary" [outlined]="true" styleClass="mb-3"
+            [style]="{ minHeight: '44px' }" [loading]="trazendo()" (onClick)="trazer()" />
+        }
+      </div>
+    </app-base-config-table>
 
     <app-detalhe-gaveta
       [editando]="drawerVisible()"
@@ -173,9 +177,9 @@ export class BadalaresConfigComponent extends ConfigSimplesBase<BadalarConfig, B
   ];
 
   protected readonly linhas = computed(() => {
-    const busca = this.searchQuery().toLowerCase().trim();
+    const busca = semAcento(this.searchQuery().trim());
     return this.items()
-      .filter((b) => !busca || b.nome.toLowerCase().includes(busca))
+      .filter((b) => !busca || semAcento(b.nome).includes(busca))
       .map((b) => ({ ...b, tipoTexto: TIPOS_BADALAR.find((t) => t.valor === b.tipo)?.rotulo ?? null }));
   });
 

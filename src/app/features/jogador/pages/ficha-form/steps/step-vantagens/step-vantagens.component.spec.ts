@@ -9,6 +9,7 @@ import { vi } from 'vitest';
 
 import { StepVantagensComponent } from './step-vantagens.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { registrarProgressao } from '@shared/components/progressao/progressao.testing';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { registrarInputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -19,6 +20,7 @@ import { VantagemConfig, VantagemPreRequisito } from '@core/models/vantagem-conf
 import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarProgressao();
 
 const config = (id: number, nome: string, extra: Partial<VantagemConfig> = {}): VantagemConfig => ({
   id,
@@ -99,6 +101,7 @@ async function montar(cenario: Cenario = {}) {
     comprarVantagem: vi.fn(cenario.compra ?? (() => of(comprada(1, 'Combate Ofensivo')))),
     aumentarNivelVantagem: vi.fn(() => of(comprada(1, 'Combate Ofensivo', { nivelAtual: 2 }))),
     getFicha: vi.fn(() => of({ ...RACA_E_CLASSE, isNpc: cenario.npc ?? false, status: cenario.status ?? 'RASCUNHO' })),
+    baixarNivelVantagem: vi.fn(() => of(comprada(1, 'Combate Ofensivo'))),
     revogarVantagem: vi.fn(() => of(undefined)),
     getFichaResumo: vi.fn(() => of({ pontosVantagemDisponiveis: 2 })),
   };
@@ -229,7 +232,7 @@ describe('StepVantagensComponent', () => {
   });
 
   it('comprar pede confirmação com custo e saldo; recusar não chama a API', async () => {
-    const t = await montar();
+    const t = await montar({ status: 'ATIVA' });
 
     await t.clicar('Comprar Combate Ofensivo');
 
@@ -242,7 +245,7 @@ describe('StepVantagensComponent', () => {
   });
 
   it('confirmada a compra, chama a API, recarrega a lista e emite o saldo do servidor', async () => {
-    const t = await montar();
+    const t = await montar({ status: 'ATIVA' });
 
     await t.clicar('Comprar Combate Ofensivo');
     await t.aceitar();
@@ -255,7 +258,7 @@ describe('StepVantagensComponent', () => {
 
   it('desconta o saldo no toque e trava a compra até a resposta', async () => {
     const resposta = new Subject<FichaVantagemResponse>();
-    const t = await montar({ compra: () => resposta });
+    const t = await montar({ status: 'ATIVA', compra: () => resposta });
 
     await t.clicar('Comprar Combate Ofensivo');
     await t.aceitar();
@@ -265,7 +268,7 @@ describe('StepVantagensComponent', () => {
   });
 
   it('na recusa o saldo volta, o item continua e o componente não repete o toast', async () => {
-    const t = await montar({ compra: () => throwError(() => ({ status: 422, error: { message: 'Pontos insuficientes' } })) });
+    const t = await montar({ status: 'ATIVA', compra: () => throwError(() => ({ status: 422, error: { message: 'Pontos insuficientes' } })) });
     t.fichasApi.getFichaResumo.mockReturnValue(of({ pontosVantagemDisponiveis: 6 }));
 
     await t.clicar('Comprar Combate Ofensivo');
@@ -280,6 +283,7 @@ describe('StepVantagensComponent', () => {
 
   it('em "Minhas" mostra nível, origem e sobe de nível com confirmação', async () => {
     const t = await montar({
+      status: 'ATIVA',
       compradas: [comprada(1, 'Combate Ofensivo', { origem: 'JOGADOR' }), comprada(2, 'Ataque Poderoso', { origem: 'SISTEMA' })],
       disponiveis: [disponivel(1, { nivelAtual: 1, custoProximoNivel: 2 }), disponivel(2, { nivelAtual: 1, podeComprar: false, custoProximoNivel: 8, motivos: ['Faltam 2 pontos'] })],
     });
@@ -516,7 +520,7 @@ describe('StepVantagensComponent', () => {
   });
 
   it('NPC compra além do saldo: sem falar em falta de pontos nem em sugerido', async () => {
-    const t = await montar({ npc: true, saldo: 0, disponiveis: [disponivel(1, { custoProximoNivel: 4 })] });
+    const t = await montar({ status: 'ATIVA', npc: true, saldo: 0, disponiveis: [disponivel(1, { custoProximoNivel: 4 })] });
 
     expect(t.texto()).toContain('NPC não tem limite de pontos. Gastos: 0 pontos.');
     expect(t.texto()).not.toContain('sugerido');
@@ -591,7 +595,7 @@ describe('StepVantagensComponent', () => {
   });
 
   it('também compra pelo diálogo de detalhes, que fecha antes de confirmar', async () => {
-    const t = await montar();
+    const t = await montar({ status: 'ATIVA' });
 
     await t.clicar('Detalhes de Combate Ofensivo');
     await t.clicar('Comprar');
@@ -629,7 +633,7 @@ describe('StepVantagensComponent', () => {
     ['recusada', true],
   ])('avisa o assistente enquanto a compra está no ar e quando termina (%s)', async (_, recusa) => {
     const resposta = new Subject<FichaVantagemResponse>();
-    const t = await montar({ compra: () => resposta });
+    const t = await montar({ status: 'ATIVA', compra: () => resposta });
     const comprando = vi.fn();
     t.comp.comprando.subscribe(comprando);
 
@@ -730,7 +734,7 @@ describe('StepVantagensComponent', () => {
       });
 
       expect(t.texto()).toContain('Treino com a arma.');
-      expect(t.texto()).toContain('O que dá');
+      expect(t.texto()).toContain('Ao comprar · 4 pontos');
       expect(t.texto()).toContain('+1 Bônus Base de Ataque (B.B.A); some Força (FOR) ao B.B.A');
     });
 
@@ -840,6 +844,7 @@ describe('StepVantagensComponent: desvantagens', () => {
 
   it('assumir chama a compra e o saldo é o que o servidor devolver', async () => {
     const t = await montar({
+      status: 'ATIVA',
       configs: [des(5, 'Manco')],
       disponiveis: [disponivel(5, { custoProximoNivel: 0 })],
     });
@@ -852,7 +857,7 @@ describe('StepVantagensComponent: desvantagens', () => {
     expect(t.emitido).toHaveBeenCalledWith(2);
   });
 
-  it('a que o jogador escolheu pode ser retirada, com confirmação', async () => {
+  it('a que o jogador escolheu é retirada no toque, durante a criação', async () => {
     const t = await montar({
       configs: [des(5, 'Manco')],
       disponiveis: [disponivel(5, { nivelAtual: 1 })],
@@ -860,11 +865,23 @@ describe('StepVantagensComponent: desvantagens', () => {
     });
     await abrir(t);
     await t.clicar('Retirar Manco');
-    expect(t.fichasApi.revogarVantagem).not.toHaveBeenCalled();
-    await t.aceitar();
 
+    expect(t.confirmacoes).toHaveLength(0);
     expect(t.fichasApi.revogarVantagem).toHaveBeenCalledWith(42, 105);
     expect(t.emitido).toHaveBeenCalledWith(2);
+  });
+
+  it('a da classe ou raça não tem [−]: só o Mestre baixa, pela ficha', async () => {
+    const t = await montar({
+      configs: [des(5, 'Manco')],
+      disponiveis: [disponivel(5, { nivelAtual: 2 })],
+      compradas: [{ ...minha(5, 'Manco', 'SISTEMA'), nivelAtual: 2 }],
+    });
+    await abrir(t);
+
+    expect(screen.queryByRole('button', { name: /^Baixar Manco/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Subir Manco para o nível 3' })).toBeTruthy();
+    expect(t.texto()).not.toContain('Nível 2 → 3 · Devolve');
   });
 
   it('a que o Mestre deu aparece como "Dada pelo Mestre", sem botão de retirar', async () => {
@@ -891,16 +908,20 @@ describe('StepVantagensComponent: desvantagens', () => {
     expect(screen.queryByRole('button', { name: 'Assumir Manco' })).toBeNull();
   });
 
-  it('a assumida não sobe de nível por aqui: o grupo só assume e retira', async () => {
+  it('a assumida sobe, baixa e sai pelos mesmos controles da vantagem', async () => {
     const t = await montar({
       configs: [des(5, 'Manco')],
-      disponiveis: [disponivel(5, { nivelAtual: 1, custoProximoNivel: 0 })],
-      compradas: [minha(5, 'Manco', 'JOGADOR')],
+      disponiveis: [disponivel(5, { nivelAtual: 2, custoProximoNivel: 0 })],
+      compradas: [{ ...minha(5, 'Manco', 'JOGADOR'), nivelAtual: 2 }],
     });
     await abrir(t);
 
-    expect(screen.queryByRole('button', { name: 'Subir Manco de nível' })).toBeNull();
+    await t.clicar('Subir Manco para o nível 3');
+    expect(t.fichasApi.aumentarNivelVantagem).toHaveBeenCalledWith(42, 105);
+    await t.clicar('Baixar Manco para o nível 1');
+    expect(t.fichasApi.baixarNivelVantagem).toHaveBeenCalledWith(42, 105);
     expect(screen.getByRole('button', { name: 'Retirar Manco' })).toBeTruthy();
+    expect(t.confirmacoes).toHaveLength(0);
   });
 
   it('fora do rascunho não oferece retirar', async () => {
@@ -963,8 +984,8 @@ describe('título fora da criação', () => {
 
 describe('Vantagens: busca depois da compra e de quem veio', () => {
   const busca = () => document.querySelector('input[type="search"], input[pInputText]') as HTMLInputElement;
-  const comprar = async (compra?: Cenario['compra']) => {
-    const t = await montar(compra ? { compra } : {});
+  const comprar = async (compra?: Cenario['compra'], status?: string) => {
+    const t = await montar({ ...(compra ? { compra } : {}), status });
     fireEvent.input(busca(), { target: { value: 'Combate' } });
     await t.atualizar();
     await t.clicar(/^Assumir Combate|^Comprar Combate/);
@@ -972,13 +993,18 @@ describe('Vantagens: busca depois da compra e de quem veio', () => {
     return t;
   };
 
-  it('compra feita limpa a busca', async () => {
-    await comprar();
+  it('compra em ficha pronta limpa a busca', async () => {
+    await comprar(undefined, 'ATIVA');
     expect(busca().value).toBe('');
   });
 
   it('compra recusada mantém a busca', async () => {
     await comprar(() => throwError(() => new Error('recusada')));
+    expect(busca().value).toBe('Combate');
+  });
+
+  it('durante a criação a busca fica', async () => {
+    await comprar();
     expect(busca().value).toBe('Combate');
   });
 
@@ -1006,5 +1032,65 @@ describe('Vantagens: busca depois da compra e de quem veio', () => {
     const [id, contexto] = com.doadores.listClasseVantagensPreDefinidas.mock.calls[0] as unknown as [number, HttpContext];
     expect(id).toBe(4);
     expect(contexto.get(SKIP_ERROR_INTERCEPTOR)).toBe(true);
+  });
+});
+
+describe('Vantagens: criação livre', () => {
+  const uma = (extra: Record<string, unknown> = {}) => [comprada(1, 'Combate Ofensivo', { origem: 'JOGADOR', ...extra })];
+  const botao = (nome: string) => screen.queryByRole('button', { name: nome }) as HTMLButtonElement | null;
+  const comUma = (extra: Record<string, unknown> = {}, cenario: Cenario = {}) =>
+    montar({ configs: [config(1, 'Combate Ofensivo')], disponiveis: [disponivel(1, { nivelAtual: 1 })], compradas: uma(extra), ...cenario });
+
+  it('comprar age no toque, sem confirmação nem toast', async () => {
+    const t = await montar();
+    await t.clicar('Comprar Combate Ofensivo');
+
+    expect(t.confirmacoes).toHaveLength(0);
+    expect(t.fichasApi.comprarVantagem).toHaveBeenCalledWith(42, { vantagemConfigId: 1 });
+    expect(t.toast.success).not.toHaveBeenCalled();
+    expect(t.emitido).toHaveBeenCalledWith(2);
+  });
+
+  it('a comprada continua em "Disponíveis", com [−] nível [+] e "Retirar"', async () => {
+    const t = await comUma({ nivelAtual: 2 });
+
+    expect(t.texto()).toMatch(/Disponíveis ?1/);
+    expect(t.texto()).toContain('Nível 2 de 3');
+    expect(botao('Subir Combate Ofensivo para o nível 3')).toBeTruthy();
+    expect(botao('Retirar Combate Ofensivo')).toBeTruthy();
+    await t.clicar('Baixar Combate Ofensivo para o nível 1');
+
+    expect(t.fichasApi.baixarNivelVantagem).toHaveBeenCalledWith(42, 101);
+    expect(t.confirmacoes).toHaveLength(0);
+  });
+
+  it('"Retirar" também vale para a vantagem comprada', async () => {
+    const t = await comUma();
+    await t.clicar('Retirar Combate Ofensivo');
+    expect(t.fichasApi.revogarVantagem).toHaveBeenCalledWith(42, 101);
+    expect(t.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('a do Mestre não tem [−] nem "Retirar"', async () => {
+    const t = await comUma({ origem: 'MESTRE', nivelAtual: 2 });
+    await t.clicar(/Minhas/);
+    expect(botao('Baixar Combate Ofensivo para o nível 1')).toBeNull();
+    expect(botao('Retirar Combate Ofensivo')).toBeNull();
+    expect(botao('Subir Combate Ofensivo para o nível 3')).toBeTruthy();
+  });
+
+  it('a da classe no nível 1 tem o [−] desligado e não sai', async () => {
+    const t = await comUma({ origem: 'SISTEMA' });
+    await t.clicar(/Minhas/);
+    expect(botao('Baixar Combate Ofensivo')!.disabled).toBe(true);
+    expect(botao('Retirar Combate Ofensivo')).toBeNull();
+  });
+
+  it('ficha pronta não tem os controles da criação', async () => {
+    const t = await comUma({ nivelAtual: 2 }, { status: 'ATIVA' });
+    await t.clicar(/Minhas/);
+    expect(botao('Subir Combate Ofensivo de nível')).toBeTruthy();
+    expect(botao('Baixar Combate Ofensivo para o nível 1')).toBeNull();
+    expect(botao('Retirar Combate Ofensivo')).toBeNull();
   });
 });
