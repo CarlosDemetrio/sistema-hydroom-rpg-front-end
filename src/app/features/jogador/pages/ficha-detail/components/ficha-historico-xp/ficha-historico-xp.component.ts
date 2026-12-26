@@ -252,9 +252,12 @@ export class FichaHistoricoXpComponent {
   protected readonly informados = computed(() => this.atos().filter((a) => a.informado && !a.desfeitoEm));
 
   protected fraseDoInformado(ato: AtoDeRenascimento): string {
-    const um = ato.numero === 1;
-    if (ato.tipo === 'ASCENSAO') return `${ato.numero} ${um ? 'ascensão informada' : 'ascensões informadas'}`;
-    return `${ato.numero} ${um ? 'renascimento informado' : 'renascimentos informados'}`;
+    const nascidos = (n: number) => `${n} ${n === 1 ? 'renascimento' : 'renascimentos'}`;
+    const ascendidos = (n: number) => `${n} ${n === 1 ? 'ascensão' : 'ascensões'}`;
+    const { renascimentos: r, ascensoes: a } = ato;
+    if (r && a) return `${nascidos(r)} e ${ascendidos(a)} informados`;
+    if (ato.tipo === 'ASCENSAO') return `${ascendidos(ato.numero)} ${ato.numero === 1 ? 'informada' : 'informadas'}`;
+    return `${nascidos(ato.numero)} ${ato.numero === 1 ? 'informado' : 'informados'}`;
   }
 
   /** Nem a linha de um ato, nem o XP até o último ato que ainda se pode desfazer */

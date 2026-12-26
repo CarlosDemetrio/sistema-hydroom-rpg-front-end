@@ -194,6 +194,9 @@ export interface AtoDeRenascimento {
   podeDesfazer?: boolean;
   /** Feito fora do aplicativo: `numero` é o total daquele tipo e não se desfaz */
   informado?: boolean;
+  /** Os dois totais da linha informada; nulos em informe antigo */
+  renascimentos?: number | null;
+  ascensoes?: number | null;
   criadoEm?: string;
   autorNome?: string;
   /** Do informado: o que o Mestre digitou por cima do calculado */
