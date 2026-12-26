@@ -172,7 +172,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       <div class="flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
           <div class="flex align-items-center gap-1">
-            <h2 class="m-0 text-xl font-bold">Catálogo de Itens</h2>
+            <h1 class="text-3xl md:text-4xl font-semibold m-0">Catálogo de Itens</h1>
             <app-ajuda chave="config.item.tela" />
           </div>
           <p class="text-sm text-color-secondary m-0">Os equipamentos que os personagens podem carregar</p>

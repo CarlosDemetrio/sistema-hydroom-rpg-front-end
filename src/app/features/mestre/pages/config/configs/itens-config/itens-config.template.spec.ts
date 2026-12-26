@@ -147,6 +147,13 @@ describe('ItensConfigComponent — tela', () => {
     expect(document.body.textContent).not.toContain('1.5 kg');
   });
 
+  it('o título é o das outras telas de configuração', async () => {
+    await abrir();
+
+    const titulo = screen.getByRole('heading', { level: 1, name: 'Catálogo de Itens' });
+    expect(titulo.className).toBe('text-3xl md:text-4xl font-semibold m-0');
+  });
+
   it.each(['config.item.peso', 'config.item.durabilidade', 'config.item.efeitos'] as const)(
     'o "?" %s abre o texto pelo toque',
     async (chave) => {
