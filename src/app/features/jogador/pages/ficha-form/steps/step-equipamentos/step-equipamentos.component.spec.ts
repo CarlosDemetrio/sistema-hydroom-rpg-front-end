@@ -4,6 +4,7 @@ import { vi } from 'vitest';
 
 import { KitInicial } from '@core/models/kit-inicial.model';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 import { registrarInputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { itemDoKit, kitDeGuerreiro } from '../../kit-inicial.testing';
 import { StepEquipamentosComponent } from './step-equipamentos.component';
@@ -12,6 +13,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarInputs(AvisoCargaComponent, ['carga', 'comLinha']);
 registrarInputs(ParcelasComponent, ['parcelas', 'total']);
 
 const calculo = (defesa: number): FichaPreview =>
@@ -172,5 +174,22 @@ describe('StepEquipamentosComponent: equipar tudo (FE-123)', () => {
     await montar(kitDeGuerreiro({ pulado: true, fixos, grupos: grupo(4) }));
 
     expect(botao()).toBeNull();
+  });
+});
+
+describe('StepEquipamentosComponent: peso e estado da chave (FE-161)', () => {
+  const carga = { peso: 27.4, limite: 16, temFaixas: false, faixa: null, aliviar: null };
+
+  it('mostra o peso quando há carga, e nada sem ela', async () => {
+    const r = await montar(kitDeGuerreiro(), { carga });
+    expect(r.fixture.nativeElement.textContent).toContain('Peso 27,4 de 16 kg');
+  });
+
+  it('a chave diz o estado em que está', async () => {
+    await montar(kitDeGuerreiro({ fixos: [itemDoKit(1, 'Couro'), itemDoKit(2, 'Elmo', { equipado: true })], grupos: [] }));
+
+    expect(screen.getByLabelText('Na mochila')).toBeTruthy();
+    expect(screen.getByLabelText('Equipado')).toBeTruthy();
+    expect(screen.queryByText('Começa equipado')).toBeNull();
   });
 });
