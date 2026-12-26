@@ -1,6 +1,6 @@
 import { formatDate } from '@angular/common';
 
-import { ItemConflito, Lance, Participante } from '@core/models/conflito.model';
+import { Conflito, ItemConflito, Lance, Participante } from '@core/models/conflito.model';
 
 /** "26/12 às 16:04" */
 export const quando = (data: string | null): string =>
@@ -60,4 +60,12 @@ export function dados(l: Lance): string {
   if (l.desfecho === 'PERDE_MAGIA') return `${soma(l.d20Ataque, l.ataque)}, precisava de ${l.defesa}`;
   if (l.desfecho.endsWith('_MAGIA')) return '';
   return `${soma(l.d20Ataque, l.ataque)} contra ${soma(l.d20Defesa, l.defesa)}`;
+}
+
+/** Os dois lados de uma luta, para lutar de novo com os mesmos NPCs */
+export function mesmosLados(c: Conflito) {
+  const lado = (letra: 'A' | 'B', nome: string) => ({
+    nome, fichaIds: c.participantes.filter((p) => p.lado === letra).map((p) => p.fichaId),
+  });
+  return { ladoA: lado('A', c.nomeA), ladoB: lado('B', c.nomeB) };
 }

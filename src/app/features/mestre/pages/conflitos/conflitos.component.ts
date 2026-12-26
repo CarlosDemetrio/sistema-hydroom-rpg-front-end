@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy, Component, Injector, afterNextRender, effect, inject, signal, untracked,
 } from '@angular/core';
@@ -20,8 +21,8 @@ import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/b
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { VoltarFechaService } from '@shared/voltar-fecha/voltar-fecha.service';
-import { quando, quemVenceu, rodadas } from './conflito.textos';
-import { NovoConflitoComponent } from './novo-conflito.component';
+import { mesmosLados, quando, quemVenceu, rodadas } from './conflito.textos';
+import { NovoConflitoComponent, SEM_RESPOSTA } from './novo-conflito.component';
 
 const ESPERA = 300;
 
@@ -73,8 +74,8 @@ const ESPERA = 300;
       } @else {
         <ul class="list-none p-0 m-0">
           @for (c of itens(); track c.id) {
-            <li class="border-bottom-1 surface-border">
-              <a [routerLink]="['/mestre/conflitos', c.id]" class="flex align-items-center gap-3 py-2 no-underline text-color"
+            <li class="flex align-items-center gap-2 border-bottom-1 surface-border">
+              <a [routerLink]="['/mestre/conflitos', c.id]" class="flex flex-1 min-w-0 align-items-center gap-3 py-2 no-underline text-color"
                 style="min-height: 64px">
                 <span class="flex-1 min-w-0" style="overflow-wrap: anywhere">
                   <span class="block text-xl font-semibold">{{ c.nomeA }} x {{ c.nomeB }}</span>
@@ -86,9 +87,15 @@ const ESPERA = 300;
                   <p-tag value="Desfeito" severity="secondary" />
                 }
               </a>
+              <p-button label="Refazer" icon="pi pi-refresh" severity="secondary" [text]="true"
+                [ariaLabel]="'Refazer ' + c.nomeA + ' x ' + c.nomeB" [loading]="refazendo() === c.id"
+                [disabled]="refazendo() !== null" (onClick)="refazer(c)" />
             </li>
           }
         </ul>
+        @if (falha()) {
+          <p role="alert" style="color: var(--app-perda)">{{ falha() }}</p>
+        }
         @if (erro()) {
           <p role="alert" style="color: var(--app-perda)">Não foi possível carregar. Tente de novo.</p>
         }
@@ -122,6 +129,8 @@ export class ConflitosComponent {
   protected readonly erro = signal(false);
   protected readonly carregando = signal(false);
   protected readonly novo = signal(false);
+  protected readonly refazendo = signal<number | null>(null);
+  protected readonly falha = signal('');
   private pagina = 0;
 
   protected readonly principal: AcaoBarra = {
@@ -159,6 +168,8 @@ export class ConflitosComponent {
         this.itens.set(null);
         this.busca.set('');
         this.novo.set(false);
+        this.refazendo.set(null);
+        this.falha.set('');
         this.recarregar();
       });
     });
@@ -179,6 +190,27 @@ export class ConflitosComponent {
 
   protected resumo(c: ItemConflito): string {
     return `${quemVenceu(c)} · ${rodadas(c.rodadas)} · ${quando(c.criadoEm)}`;
+  }
+
+  /** Os mesmos lados, numa luta nova: a antiga continua no histórico */
+  protected refazer(c: ItemConflito): void {
+    const jogoId = this.jogoId()!;
+    this.refazendo.set(c.id);
+    this.falha.set('');
+    this.api.buscar(jogoId, c.id).pipe(
+      switchMap((antiga) => this.api.lutar(jogoId, mesmosLados(antiga))),
+    ).subscribe({
+      next: (nova) => {
+        if (jogoId !== this.jogoId()) return;
+        this.refazendo.set(null);
+        this.abrir(nova.id);
+      },
+      error: (e: HttpErrorResponse) => {
+        if (jogoId !== this.jogoId()) return;
+        this.refazendo.set(null);
+        this.falha.set(e.status >= 400 && e.status < 500 && e.error?.message ? e.error.message : SEM_RESPOSTA);
+      },
+    });
   }
 
   /** A gaveta sai antes: navegar com a entrada dela no histórico faria o "voltar" andar em falso */

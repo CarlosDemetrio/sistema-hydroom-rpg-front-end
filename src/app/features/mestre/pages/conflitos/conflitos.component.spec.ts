@@ -1,5 +1,7 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Subject, of, throwError } from 'rxjs';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +19,7 @@ const lista = (itens: ItemConflito[], total = itens.length, pagina = 0): ListaCo
 const passar = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 describe('ConflitosComponent', () => {
-  const api = { listar: vi.fn() };
+  const api = { listar: vi.fn(), buscar: vi.fn(), lutar: vi.fn() };
   const jogoId = signal(7);
 
   beforeAll(() => prepararAjuda());
@@ -54,6 +56,32 @@ describe('ConflitosComponent', () => {
     expect(t.texto()).toContain('Goblins venceram · 4 rodadas · 26/12 às 16:04');
     expect(screen.getAllByText('Aplicado')).toHaveLength(1);
     expect(screen.getAllByText('Desfeito')).toHaveLength(1);
+  });
+
+  it('refaz a luta da linha com os mesmos lados e abre a nova', async () => {
+    const antiga = conflito({ id: 8 });
+    api.buscar.mockReturnValue(of(antiga));
+    api.lutar.mockReturnValue(of(conflito({ id: 20 })));
+    const t = await montar();
+    const ir = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Refazer/ })[1]);
+    await t.assentar(20);
+
+    const ids = (lado: string) => antiga.participantes.filter((p) => p.lado === lado).map((p) => p.fichaId);
+    expect(api.buscar).toHaveBeenCalledWith(7, 8);
+    expect(api.lutar).toHaveBeenCalledWith(7, {
+      ladoA: { nome: antiga.nomeA, fichaIds: ids('A') }, ladoB: { nome: antiga.nomeB, fichaIds: ids('B') },
+    });
+    expect(ir).toHaveBeenCalledWith(['/mestre/conflitos', 20]);
+  });
+
+  it('avisa quando não dá para refazer', async () => {
+    api.buscar.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    const t = await montar();
+    fireEvent.click(screen.getAllByRole('button', { name: /^Refazer/ })[0]);
+    await t.assentar();
+    expect(t.texto()).toContain('Sem resposta do servidor');
+    expect(api.lutar).not.toHaveBeenCalled();
   });
 
   it('busca depois de 300 ms e a resposta atrasada não vale', async () => {

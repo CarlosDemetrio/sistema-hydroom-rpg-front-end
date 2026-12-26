@@ -107,7 +107,7 @@ describe('ConflitoComponent', () => {
     expect(t.texto()).toContain('Vida 24 → 10 de 24');
     expect(t.texto()).toContain('Vida 24 → 0');
     expect(t.texto().indexOf('De pé')).toBeLessThan(t.texto().indexOf('Caíram'));
-    for (const nome of ['Aplicar nas fichas', 'Rolar de novo', 'Descartar']) expect(t.botao(nome)).toBeTruthy();
+    for (const nome of ['Aplicar nas fichas', 'Refazer a luta', 'Descartar']) expect(t.botao(nome)).toBeTruthy();
     expect(t.botao('Desfazer')).toBeNull();
     expect(api.relato).not.toHaveBeenCalled();
     await t.clicar('Descartar');
@@ -148,14 +148,14 @@ describe('ConflitoComponent', () => {
     await t.confirmar('Desfazer');
     expect(api.desfazer).toHaveBeenCalledExactlyOnceWith(7, 5);
     expect(t.texto()).toContain('Desfeito em 26/12 às 16:20');
-    expect(t.botao('Rolar de novo')).toBeTruthy();
+    expect(t.botao('Refazer a luta')).toBeTruthy();
     expect(t.botao('Aplicar nas fichas')).toBeNull();
   });
 
   it('rolar de novo manda os mesmos lados e troca a página pela luta nova', async () => {
     api.lutar.mockReturnValue(of(conflito({ id: 6 })));
     const t = await montar();
-    await t.clicar('Rolar de novo');
+    await t.clicar('Refazer a luta');
     expect(api.lutar).toHaveBeenCalledWith(7,
       { ladoA: { nome: 'Goblins', fichaIds: [1] }, ladoB: { nome: 'Guardas', fichaIds: [2] } });
     expect(t.navegar).toHaveBeenCalledWith(['/mestre/conflitos', 6], { replaceUrl: true });

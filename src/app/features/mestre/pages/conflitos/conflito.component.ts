@@ -17,7 +17,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
-import { quando, rodadas, titulo } from './conflito.textos';
+import { mesmosLados, quando, rodadas, titulo } from './conflito.textos';
 import { SEM_RESPOSTA } from './novo-conflito.component';
 import { RelatoConflitoComponent } from './relato-conflito.component';
 
@@ -52,6 +52,9 @@ import { RelatoConflitoComponent } from './relato-conflito.component';
       } @else {
         @let c = conflito()!;
         <h2 class="text-3xl font-bold m-0">{{ destaque() }}</h2>
+        @if (refeita() === c.id) {
+          <p role="status" class="mt-2 mb-0">Luta nova, desde a rodada 1 e com a vida que está nas fichas.</p>
+        }
         @if (c.peloLimite) {
           <p class="mb-0">Acabou no limite de {{ limite() }}. Vence quem ficou com a maior parte da vida.</p>
         }
@@ -95,7 +98,7 @@ import { RelatoConflitoComponent } from './relato-conflito.component';
           } @else {
             <p-button label="Aplicar nas fichas" icon="pi pi-check" [disabled]="enviando()" (onClick)="pedirAplicar()" />
           }
-          <p-button label="Rolar de novo" icon="pi pi-refresh" severity="secondary" [outlined]="true"
+          <p-button label="Refazer a luta" icon="pi pi-refresh" severity="secondary" [outlined]="true"
             [disabled]="enviando()" (onClick)="rolar()" />
           @if (c.estado === 'NAO_APLICADO') {
             <p-button label="Descartar" severity="secondary" [text]="true" [disabled]="enviando()"
@@ -136,6 +139,8 @@ export class ConflitoComponent {
   protected readonly aviso = signal('');
   protected readonly enviando = signal(false);
   protected readonly data = quando;
+  /** A luta que acabou de ser refeita: o resultado pode sair igual, e o aviso diz que é outra */
+  protected readonly refeita = signal<number | null>(null);
 
   protected readonly opcoesDoMenu: MenuItem[] = [
     { label: 'Apagar do histórico', icon: 'pi pi-trash', command: () => this.pedirApagar() },
@@ -220,14 +225,13 @@ export class ConflitoComponent {
 
   /** Os mesmos lados desta luta, numa luta nova: esta continua no histórico */
   protected rolar(): void {
-    const c = this.conflito()!;
-    const lado = (letra: 'A' | 'B', nome: string) => ({
-      nome, fichaIds: c.participantes.filter((p) => p.lado === letra).map((p) => p.fichaId),
-    });
     this.enviando.set(true);
     this.aviso.set('');
-    this.api.lutar(this.jogoId()!, { ladoA: lado('A', c.nomeA), ladoB: lado('B', c.nomeB) }).subscribe({
-      next: (novo) => void this.router.navigate(['/mestre/conflitos', novo.id], { replaceUrl: true }),
+    this.api.lutar(this.jogoId()!, mesmosLados(this.conflito()!)).subscribe({
+      next: (novo) => {
+        this.refeita.set(novo.id);
+        void this.router.navigate(['/mestre/conflitos', novo.id], { replaceUrl: true });
+      },
       error: (e: HttpErrorResponse) => this.falhar(e, SEM_RESPOSTA),
     });
   }
