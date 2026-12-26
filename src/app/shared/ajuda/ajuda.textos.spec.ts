@@ -93,6 +93,8 @@ const CHAVES_DO_AJUDA_MD = [
   'config.vantagem.quemPode',
   'config.vantagem.tela',
   'config.vantagem.tipoEfeito',
+  'conflito.regras',
+  'conflito.tela',
   'criacao.aparencia',
   'criacao.aptidoes',
   'criacao.atributos',

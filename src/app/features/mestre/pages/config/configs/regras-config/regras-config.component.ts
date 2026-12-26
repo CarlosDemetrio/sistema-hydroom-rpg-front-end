@@ -27,6 +27,7 @@ import { FaixaComponent } from '@shared/components/tema/faixa.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { EscadaComponent } from './escada.component';
 import { FaixasCargaComponent } from './faixas-carga.component';
+import { RegrasConflitoComponent } from './regras-conflito.component';
 
 type Lido = { r: RegrasDoJogo; atributos: AtributoConfig[] | null };
 
@@ -40,6 +41,7 @@ const DESLIGADA: Record<Parte, string> = {
   PROSPECCAO: 'desligados', APTIDOES: 'desligadas', HABILIDADES: 'desligadas',
   PESO_CARGA: 'desligados', DURABILIDADE: 'desligado', ROLAR_DADOS: 'desligado', RENASCIMENTO: 'desligados',
   DADO_TESTE: 'desligado', COMPANHEIROS: 'desligados', INFLUENCIA: 'desligada', BADALARES: 'desligados',
+  CONFLITO: 'desligados',
 };
 
 /** Qual atributo entra em cada conta da ficha */
@@ -88,6 +90,7 @@ const comQuatro = (modo: ModoCusto) =>
     FaixaComponent,
     FaixasCargaComponent,
     EscadaComponent,
+    RegrasConflitoComponent,
     RadioButtonModule,
     AjudaComponent,
     SelectModule,
@@ -137,6 +140,11 @@ const comQuatro = (modo: ModoCusto) =>
                 @if (item.chave === 'RENASCIMENTO' && valores().RENASCIMENTO && !gravando().has('RENASCIMENTO')) {
                   <li class="pl-4 border-bottom-1 surface-border">
                     <app-escada />
+                  </li>
+                }
+                @if (item.chave === 'CONFLITO' && valores().CONFLITO && !gravando().has('CONFLITO')) {
+                  <li class="pl-4 border-bottom-1 surface-border">
+                    <app-regras-conflito />
                   </li>
                 }
                 @if (item.chave === 'COMPANHEIROS' && valores().COMPANHEIROS && !gravando().has('COMPANHEIROS')

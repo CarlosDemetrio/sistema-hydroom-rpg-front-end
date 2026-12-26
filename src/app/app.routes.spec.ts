@@ -7,6 +7,7 @@ import { MessageService } from 'primeng/api';
 import { delay, of, switchMap, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CONFIG_ROUTES, routes } from './app.routes';
+import { parteGuard } from './guards/parte.guard';
 import { UserInfo } from '@services/auth.service';
 
 @Component({ template: 'tela' })
@@ -125,5 +126,17 @@ describe('rotas — abrir direto pelo endereço (F5 ou link)', () => {
 
   it('não existe mais rota própria para criar NPC', () => {
     expect(JSON.stringify(routes)).not.toContain('criar-npc');
+  });
+});
+
+describe('(FE-194) rotas de Conflitos', () => {
+  it('a lista e o resultado são filhas do Mestre e saem com a parte desligada', () => {
+    const mestre = routes.flatMap((r) => r.children ?? []).find((r) => r.path === 'mestre');
+    const filhas = (mestre?.children ?? []).filter((r) => r.path?.startsWith('conflitos'));
+    expect(filhas.map((r) => r.path)).toEqual(['conflitos', 'conflitos/:id']);
+    for (const rota of filhas) {
+      expect(rota.data?.['parte']).toBe('CONFLITO');
+      expect(rota.canActivate).toContain(parteGuard);
+    }
   });
 });
