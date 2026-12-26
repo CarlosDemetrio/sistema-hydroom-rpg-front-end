@@ -29,6 +29,7 @@ import {
   NpcCreateDto,
   UpdateFichaDto,
   DuplicarFichaDto,
+  CriarCompanheiroDto,
 } from '@core/models/dtos/ficha.dto';
 import { Anotacao, CriarAnotacaoDto, AtualizarAnotacaoDto } from '@core/models/anotacao.model';
 import { AnotacaoPasta, CriarPastaDto, AtualizarPastaDto } from '@core/models/anotacao-pasta.model';
@@ -178,8 +179,13 @@ export class FichasApiService {
    * PUT /api/v1/fichas/{id}
    * Atualiza uma ficha. Mestre pode editar qualquer ficha; Jogador só as próprias.
    */
-  updateFicha(id: number, dto: UpdateFichaDto): Observable<Ficha> {
-    return this.http.put<Ficha>(`${this.baseUrl}/fichas/${id}`, dto);
+  updateFicha(id: number, dto: UpdateFichaDto, context?: HttpContext): Observable<Ficha> {
+    return this.http.put<Ficha>(`${this.baseUrl}/fichas/${id}`, dto, { context });
+  }
+
+  /** POST /api/v1/fichas/{donoId}/companheiros (só o Mestre): já nasce pronto, sem assistente */
+  criarCompanheiro(donoId: number, dto: CriarCompanheiroDto, context?: HttpContext): Observable<Ficha> {
+    return this.http.post<Ficha>(`${this.baseUrl}/fichas/${donoId}/companheiros`, dto, { context });
   }
 
   /**
@@ -344,8 +350,8 @@ export class FichasApiService {
    * Atualiza aptidões da ficha em lote.
    * Mestre pode editar qualquer ficha; Jogador só as próprias.
    */
-  atualizarAptidoes(fichaId: number, dto: AtualizarAptidaoDto[]): Observable<FichaAptidaoResponse[]> {
-    return this.http.put<FichaAptidaoResponse[]>(`${this.baseUrl}/fichas/${fichaId}/aptidoes`, dto);
+  atualizarAptidoes(fichaId: number, dto: AtualizarAptidaoDto[], context?: HttpContext): Observable<FichaAptidaoResponse[]> {
+    return this.http.put<FichaAptidaoResponse[]>(`${this.baseUrl}/fichas/${fichaId}/aptidoes`, dto, { context });
   }
 
   /** Nulo tira o número. O erro fica com quem chamou */

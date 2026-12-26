@@ -103,6 +103,17 @@ describe('FichasApiService', () => {
     });
   });
 
+  describe('criarCompanheiro', () => {
+    it('POST na ficha do dono', () => {
+      const dto = { nome: 'Íris', tipo: 'Águia' };
+      service.criarCompanheiro(1, dto).subscribe();
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/1/companheiros`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual(dto);
+      req.flush(fichaStub);
+    });
+  });
+
   // ============================================
   // listFichas
   // ============================================

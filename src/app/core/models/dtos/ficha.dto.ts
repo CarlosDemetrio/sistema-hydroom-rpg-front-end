@@ -45,6 +45,15 @@ export interface UpdateFichaDto {
   xp?: number;
   renascimentos?: number;
   descricao?: string | null;
+  /** Só em companheiro */
+  tipoCompanheiro?: string;
+}
+
+export interface CriarCompanheiroDto {
+  nome: string;
+  tipo: string;
+  descricao?: string;
+  atributos?: { atributoConfigId: number; base: number }[];
 }
 
 /**

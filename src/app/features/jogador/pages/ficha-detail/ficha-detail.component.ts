@@ -83,6 +83,7 @@ import { ProspeccaoComponent } from './components/prospeccao/prospeccao.componen
 import { AnotarRenascimentoDialogComponent } from './components/anotar-renascimento-dialog/anotar-renascimento-dialog.component';
 import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-dialog.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { CompanheiroDialogoComponent } from './components/companheiros/companheiro-dialogo.component';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { dadoDaFicha } from '@shared/components/parcelas/dado-da-ficha';
 
@@ -133,6 +134,7 @@ const SECOES_DO_DIARIO = [
     AjudaComponent,
     TextoNaoSalvoComponent,
     BarraAcoesComponent,
+    CompanheiroDialogoComponent,
     MuralComponent,
     EmptyStateComponent,
     // Sub-components
@@ -207,6 +209,8 @@ const SECOES_DO_DIARIO = [
         (editarClick)="irParaEdicao()"
         (deletarClick)="abrirConfirmacaoDeletar()"
         (duplicarClick)="showDuplicarDialog.set(true)"
+        [podeCriarCompanheiro]="podeCriarCompanheiro()"
+        (novoCompanheiroClick)="dialogoCompanheiro.set('novo')"
         (visibilidadeClick)="drawerVisibilidadeAberto.set(true)"
         (tagsClick)="dialogTagsAberto.set(true)"
         (resetarClick)="abrirConfirmacaoReset()"
@@ -666,6 +670,20 @@ const SECOES_DO_DIARIO = [
         />
       </ng-template>
     </p-dialog>
+
+    @if (dialogoCompanheiro() && ficha()) {
+      <app-companheiro-dialogo
+        [jogoId]="ficha()!.jogoId"
+        [donoId]="ficha()!.id"
+        [donoNome]="ficha()!.nome"
+        [nivel]="ficha()!.nivel"
+        [ficha]="dialogoCompanheiro() === 'editar' ? ficha() : null"
+        [mestre]="isMestre()"
+        (criado)="companheiroCriado($event)"
+        (salvo)="companheiroSalvo()"
+        (fechou)="dialogoCompanheiro.set(null)"
+      />
+    }
   `,
   styles: [`
     :host {
@@ -882,6 +900,7 @@ export class FichaDetailComponent implements OnInit {
   protected drawerVisibilidadeAberto = signal(false);
   protected dialogTagsAberto = signal(false);
   protected showDuplicarDialog = signal(false);
+  protected dialogoCompanheiro = signal<'novo' | 'editar' | null>(null);
   protected novoNomeDuplicar = signal('');
   protected duplicando = signal(false);
   protected resetando = signal(false);
@@ -912,6 +931,8 @@ export class FichaDetailComponent implements OnInit {
   /** O servidor só apaga NPC */
   protected podeDeletar = computed(() => this.isMestre() && !!this.ficha()?.isNpc);
   protected podeDuplicar = computed(() => this.isMestre() || this.podeEditar());
+  protected podeCriarCompanheiro = computed(
+    () => this.isMestre() && this.ficha()?.status === 'ATIVA' && !this.companheiro());
   protected podeResetar = computed(() => this.isMestre());
   protected podeMarcar = computed(() => this.isMestre() && this.ficha()?.status === 'ATIVA');
   protected mostrarPainelNpc = computed(() => !!this.ficha()?.isNpc && this.isMestre());
@@ -1171,6 +1192,7 @@ export class FichaDetailComponent implements OnInit {
     this.drawerVisibilidadeAberto.set(false);
     this.dialogTagsAberto.set(false);
     this.showDuplicarDialog.set(false);
+    this.dialogoCompanheiro.set(null);
     this.duplicando.set(false);
     this.novoNomeDuplicar.set('');
   }
@@ -1597,8 +1619,23 @@ export class FichaDetailComponent implements OnInit {
   }
 
   protected irParaEdicao(): void {
+    // O assistente pede raça e classe: companheiro se edita no diálogo
+    if (this.companheiro()) {
+      this.dialogoCompanheiro.set('editar');
+      return;
+    }
     const id = this.fichaId();
     if (id) this.router.navigate([this.area(), 'fichas', id, 'edit']);
+  }
+
+  protected companheiroCriado(id: number): void {
+    this.dialogoCompanheiro.set(null);
+    this.router.navigate([this.area(), 'fichas', id]);
+  }
+
+  protected companheiroSalvo(): void {
+    this.dialogoCompanheiro.set(null);
+    this.atualizarTudo();
   }
 
   protected continuarNoAssistente(): void {
