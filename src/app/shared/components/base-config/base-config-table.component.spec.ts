@@ -1097,6 +1097,23 @@ describe('BaseConfigTableComponent: detalhe pelo nome', () => {
     tela.querySelector<HTMLButtonElement>('button[aria-label="Ações de Item 1"]')!.click();
     expect(emitidos).toHaveLength(0);
   });
+
+  it.each([
+    ['sem painel aberto vale o teto pelas colunas', true, null, '720px'],
+    ['com o painel ao lado a lista ocupa o que sobra', true, 3, ''],
+    ['abaixo de 1440 px a gaveta não muda a largura', false, 3, '720px'],
+  ])('%s', (_, larga: boolean, aberto: number | null, teto) => {
+    TestBed.overrideProvider(TelaCelular, {
+      useValue: { celular: signal(false), deitado: signal(false), larga: signal(larga) },
+    });
+    const t = montar(true);
+    setSignalInput(t.fixture.componentInstance, 'abertoId', aberto);
+    t.fixture.detectChanges();
+
+    const raiz = t.fixture.nativeElement as HTMLElement;
+    expect(raiz.style.maxWidth).toBe(teto);
+    expect((raiz.firstElementChild as HTMLElement).style.maxWidth).toBe(teto);
+  });
 });
 
 describe('BaseConfigTableComponent: detalhe na lista agrupada', () => {

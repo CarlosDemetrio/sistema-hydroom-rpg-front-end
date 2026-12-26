@@ -107,7 +107,8 @@ interface SelectOption<T> {
       }
 
       <div class="flex align-items-start">
-      <div class="min-w-0" style="flex: 1000 1 0%">
+      <div class="min-w-0" style="flex: 1000 1 0%"
+        [style.max-width]="detalheId() !== null && tela.larga() ? null : '1280px'">
       <!-- Header: título + busca + botão Novo -->
       <div
         class="flex flex-column md:flex-row align-items-start md:align-items-center
