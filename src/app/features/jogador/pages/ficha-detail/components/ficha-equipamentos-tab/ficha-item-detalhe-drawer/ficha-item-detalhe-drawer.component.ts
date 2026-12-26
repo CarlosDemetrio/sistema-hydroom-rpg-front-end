@@ -298,7 +298,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             @if (podeEditar() && !rascunho() && !i.equipado && i.quantidade > 0) {
               <button pButton type="button" class="ml-auto" [disabled]="ocupado()"
                 [severity]="i.consumivel && !i.isCustomizado ? 'primary' : 'secondary'"
-                [outlined]="!i.consumivel || i.isCustomizado" (click)="onUsar(i.id)">
+                [class.p-button-outlined]="!i.consumivel || i.isCustomizado" (click)="onUsar(i.id)">
                 <i pButtonIcon class="pi pi-minus-circle" aria-hidden="true"></i>
                 <span pButtonLabel>{{ i.consumivel && !i.isCustomizado ? 'Usar' : 'Gastar 1' }}</span>
               </button>
@@ -312,7 +312,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               } @else {
                 <button pButton type="button" [class.ml-auto]="rascunho() || i.quantidade <= 0"
                   [severity]="i.consumivel && !i.isCustomizado && !rascunho() ? 'secondary' : 'primary'"
-                  [outlined]="!!i.consumivel && !i.isCustomizado && !rascunho()"
+                  [class.p-button-outlined]="!!i.consumivel && !i.isCustomizado && !rascunho()"
                   [attr.aria-describedby]="i.podeEquipar === false ? 'motivos-detalhe-' + i.id : null"
                   [disabled]="ocupado() || i.estaQuebrado || i.podeEquipar === false" (click)="onEquipar(i.id)">
                   <i pButtonIcon class="pi pi-arrow-up" aria-hidden="true"></i>

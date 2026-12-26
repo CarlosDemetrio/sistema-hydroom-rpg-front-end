@@ -95,3 +95,42 @@ describe('FichaItemDetalheDrawerComponent: o nome do botão de gastar', () => {
     expect(rotulos).not.toContain(rotulo === 'Usar' ? 'Gastar 1' : 'Usar');
   });
 });
+
+describe('FichaItemDetalheDrawerComponent: contorno dos botões ao trocar de item (FE-172)', () => {
+  beforeEach(() => {
+    window.matchMedia ??= (() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })) as any;
+  });
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+  });
+
+  it('consumível, comum e consumível de novo: cada botão acompanha o item', async () => {
+    const fixture = TestBed.createComponent(FichaItemDetalheDrawerComponent);
+    const mostrar = async (id: number, consumivel: boolean) => {
+      definir(fixture.componentInstance, 'item', {
+        id, nome: 'Item', quantidade: 2, peso: 1, pesoEfetivo: 1, duracaoPadrao: null, consumivel, isCustomizado: false,
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const contorno = (rotulo: string) =>
+      [...document.querySelectorAll('button')]
+        .find((b) => b.textContent!.trim() === rotulo)!
+        .classList.contains('p-button-outlined');
+    definir(fixture.componentInstance, 'isMestre', false);
+    definir(fixture.componentInstance, 'podeEditar', true);
+    fixture.componentInstance.visivel.set(true);
+    document.body.appendChild(fixture.nativeElement);
+
+    await mostrar(1, true);
+    expect([contorno('Usar'), contorno('Equipar')]).toEqual([false, true]);
+
+    await mostrar(2, false);
+    expect([contorno('Gastar 1'), contorno('Equipar')]).toEqual([true, false]);
+
+    await mostrar(3, true);
+    expect([contorno('Usar'), contorno('Equipar')]).toEqual([false, true]);
+  });
+});
