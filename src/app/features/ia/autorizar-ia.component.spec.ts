@@ -195,6 +195,8 @@ describe('Autorizar uma IA', () => {
   it.each([
     ['destino que não se abre', (r: TestRequest) => r.flush({ destino: 'javascript:alert(1)' })],
     ['resposta sem destino', (r: TestRequest) => r.flush({})],
+    // Conta pendente ou banida e limite de pedidos: o servidor redireciona e a chamada recebe a página do site
+    ['página no lugar do destino', (r: TestRequest) => r.flush('<!doctype html><title>Klayrah</title>')],
     ['erro do servidor', (r: TestRequest) => r.flush(null, { status: 503, statusText: 'Erro' })],
     ['falta de rede', (r: TestRequest) => r.error(new ProgressEvent('error'))],
   ])('%s: não sai do site, diz o que houve e dá um caminho de volta', async (_caso, responder) => {
