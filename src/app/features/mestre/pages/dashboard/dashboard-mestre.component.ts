@@ -34,7 +34,8 @@ import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
 import { MenuItem } from 'primeng/api';
 import { MenuModule } from 'primeng/menu';
-import { Cena } from '@core/models/cena.model';
+import { Cena, CenaDoJogo, Cenas } from '@core/models/cena.model';
+import { BarraDeCenasComponent } from '../../components/cena/barra-de-cenas.component';
 import { CenaApiService } from '@core/services/api/cena-api.service';
 import { EscolherNpcsComponent } from '../../components/cena/escolher-npcs.component';
 import { GrupoNpcDialogComponent } from '../../components/cena/grupo-npc-dialog.component';
@@ -126,6 +127,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     PainelVidaGrupoComponent,
     EscolherNpcsComponent,
     GrupoNpcDialogComponent,
+    BarraDeCenasComponent,
     MenuModule,
     NgTemplateOutlet,
     FormsModule,
@@ -486,8 +488,10 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
           }
 
           <section class="flex-1 min-w-0 lg:flex-order-1" aria-label="Personagens">
+            <app-barra-de-cenas [jogoId]="jogoId()!" [cenas]="cenas()" [ativa]="cenaAtiva()" [marcados]="marcados()"
+              (escolher)="escolherCena($event)" (mudou)="aplicarCenas($event)" (mover)="mover($event.fichaIds, $event.cenaId)" />
             <div class="titulo flex align-items-center gap-3">
-              <h2 class="flex-1 text-2xl font-semibold m-0">Personagens ({{ emJogo().length }})</h2>
+              <h2 class="flex-1 text-2xl font-semibold m-0">Personagens ({{ emJogoNaTela().length }})</h2>
               @if (bonus.abertas().size > 1) {
                 <p-button [label]="'Fechar os ' + bonus.abertas().size + ' abertos'" severity="secondary" [text]="true"
                   [style]="{ 'min-height': '44px' }" (onClick)="bonus.fecharTodas()" />
@@ -497,7 +501,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
                   <ng-container *ngTemplateOutlet="mostrarEmTodos" />
                 </div>
               }
-              @if (emJogo().length > 0) {
+              @if (emJogoNaTela().length > 0) {
                 <label class="alvo gap-2" for="painel-todos">
                   <p-checkbox
                     inputId="painel-todos"
@@ -523,11 +527,15 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               />
             }
 
+            @if (cenaAtiva() && !linhasDePersonagem().length) {
+              <p class="m-0 text-color-secondary">Nenhum personagem nesta cena.</p>
+            }
+
             <ng-container *ngTemplateOutlet="listas; context: { $implicit: linhasDePersonagem(), podeReceber: true, faixa: 'p' }" />
 
             @if (temNpcs()) {
               <div class="titulo flex flex-wrap align-items-center gap-2 mt-3">
-                <h2 class="text-2xl font-semibold m-0">NPCs em cena ({{ cena()?.npcs?.length ?? 0 }})</h2>
+                <h2 class="text-2xl font-semibold m-0">NPCs em cena ({{ emCena().size }})</h2>
                 <app-ajuda chave="painel.cena" />
                 <p-button class="ml-auto" label="Escolher NPCs" icon="pi pi-users" severity="secondary" [outlined]="true"
                   [disabled]="!cena()" [style]="{ 'min-height': '44px' }" (onClick)="escolhendo.set(true)" />
@@ -538,7 +546,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
                   <p-button label="Tentar novamente" severity="secondary" [outlined]="true"
                     [style]="{ 'min-height': '44px' }" (onClick)="atualizar()" />
                 </div>
-              } @else if (!cena()!.npcs.length) {
+              } @else if (!emCena().size) {
                 <app-empty-state icon="pi pi-users" message="Nenhum NPC em cena"
                   description="O painel mostra só os que você escolher. Os outros continuam na lista de NPCs."
                   actionLabel="Escolher NPCs" (action)="escolhendo.set(true)" />
@@ -556,7 +564,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
                   }
                 </nav>
               }
-              @if ((cena()?.npcs?.length ?? 0) > 8) {
+              @if (emCena().size > 8) {
                 <p-iconfield class="block w-full md:w-20rem my-2">
                   <p-inputicon class="pi pi-search" />
                   <input pInputText type="search" class="w-full" aria-label="Buscar NPC" placeholder="Buscar NPC"
@@ -824,9 +832,9 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               (onClick)="abrirVida(ficha)"
             />
           }
-          @if (ficha.isNpc && !dele) {
+          @if (separadas() || (ficha.isNpc && !dele)) {
             <p-button icon="pi pi-ellipsis-v" severity="secondary" [text]="true" [ariaLabel]="'Ações de ' + ficha.nome"
-              [style]="{ 'min-width': '44px', 'min-height': '44px' }" (onClick)="abrirMenuDoNpc($event, ficha, menu)" />
+              [style]="{ 'min-width': '44px', 'min-height': '44px' }" (onClick)="abrirMenuDaFicha($event, ficha, menu)" />
           }
         </div>
         </div>
@@ -969,7 +977,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     }
 
     @if (escolhendo() && cena()) {
-      <app-escolher-npcs [jogoId]="jogoId()!" [npcs]="npcsDoJogo()" [cena]="cena()!" (mudou)="aplicarCena($event)"
+      <app-escolher-npcs [jogoId]="jogoId()!" [npcs]="npcsDoJogo()" [cena]="cena()!" (mudou)="aoEscolherNpcs($event)"
         (fechar)="escolhendo.set(false)" />
     }
     @if (grupoEditado(); as alvo) {
@@ -1044,18 +1052,41 @@ export class DashboardMestreComponent {
     () => new Map<number | null, string>(this.participantes().map((p) => [p.usuarioId, p.nomeUsuario])),
   );
 
+  /** O grupo todo: é quem recebe "ao grupo", em qualquer cena */
   protected readonly emJogo = computed(() => this.fichas().filter((f) => !f.isNpc && f.status === 'ATIVA'));
+  protected readonly emJogoNaTela = computed(() => this.emJogo().filter((f) => this.naTela(f)));
+
+  protected readonly cenas = signal<CenaDoJogo[]>([]);
+  private cenasVersao = 0;
+  private readonly cenaEscolhida = signal<number | null>(null);
+  protected readonly separadas = computed(() => this.cenas().length > 1);
+  /** Nula: "Todos" */
+  protected readonly cenaAtiva = computed(
+    () => (this.separadas() && this.cenas().find((c) => c.id === this.cenaEscolhida())) || null);
+  private readonly cenaDaFicha = computed(
+    () => new Map(this.cenas().flatMap((c) => c.fichaIds.map((id) => [id, c.id] as const))));
+
+  /** Companheiro que não foi posto em cena nenhuma acompanha o dono */
+  private cenaDe(ficha: Ficha): number | undefined {
+    return this.cenaDaFicha().get(ficha.id) ?? this.cenaDaFicha().get(ficha.donoFichaId!);
+  }
+
+  private naTela(ficha: Ficha): boolean {
+    const ativa = this.cenaAtiva();
+    return !ativa || this.cenaDe(ficha) === ativa.id;
+  }
   private readonly donosEmJogo = computed(
     () => new Set(this.fichas().filter((f) => f.status === 'ATIVA').map((f) => f.id)));
   private readonly companheirosAtivos = computed(() => this.companheiros()
-    .filter((c) => c.status === 'ATIVA')
+    .filter((c) => c.status === 'ATIVA' && this.naTela(c))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
   /** Só os de quem está em jogo: vêm embaixo da linha do dono */
   protected readonly companheirosDe = computed(() => {
     const porDono = new Map<number, Ficha[]>();
     for (const c of this.companheirosAtivos()) {
       const dono = c.donoFichaId!;
-      if (this.donosEmJogo().has(dono)) porDono.set(dono, [...(porDono.get(dono) ?? []), c]);
+      // Em cena diferente da do dono, ganha linha própria
+      if (this.donosEmJogo().has(dono) && this.donoNaTela(c)) porDono.set(dono, [...(porDono.get(dono) ?? []), c]);
     }
     return porDono;
   });
@@ -1063,9 +1094,13 @@ export class DashboardMestreComponent {
     () => new Set([...this.companheirosDe().values()].flat().map((c) => c.id)));
   /** Dono fora de jogo ou fora da lista: o companheiro não some, ganha linha própria */
   private readonly soltos = computed(
-    () => this.companheirosAtivos().filter((c) => !this.donosEmJogo().has(c.donoFichaId!)));
+    () => this.companheirosAtivos().filter((c) => !this.donosEmJogo().has(c.donoFichaId!) || !this.donoNaTela(c)));
+  private donoNaTela(companheiro: Ficha): boolean {
+    const dono = this.fichas().find((f) => f.id === companheiro.donoFichaId);
+    return !!dono && this.naTela(dono);
+  }
   protected readonly linhasDePersonagem = computed(
-    () => [...this.emJogo(), ...this.soltos().filter((c) => !c.isNpc)]);
+    () => [...this.emJogoNaTela(), ...this.soltos().filter((c) => !c.isNpc)]);
 
   // ===== Cena =====
 
@@ -1079,7 +1114,12 @@ export class DashboardMestreComponent {
   protected readonly npcsDoJogo = computed(() => this.fichas().filter((f) => f.isNpc));
   protected readonly temNpcs = computed(() => this.npcsDoJogo().length > 0);
   protected readonly coresEmUso = computed(() => this.cena()?.grupos.map((g) => g.cor) ?? []);
-  private readonly emCena = computed(() => new Set(this.cena()?.npcs.map((n) => n.fichaId) ?? []));
+  /** NPCs em cena que a tela mostra */
+  protected readonly emCena = computed(() => {
+    const ativa = this.cenaAtiva();
+    return new Set((this.cena()?.npcs ?? []).map((n) => n.fichaId)
+      .filter((id) => !ativa || ativa.fichaIds.includes(id)));
+  });
 
   protected readonly grupos = computed<Grupo[]>(() => {
     const emCena = this.emCena();
@@ -1096,9 +1136,9 @@ export class DashboardMestreComponent {
           foraDeCena: g.fichaIds.length - fichas.length };
       });
     // Companheiro de NPC acompanha o dono: fora de cena, os dois saem
-    const dele = (c: Ficha) => !c.isNpc || emCena.has(c.donoFichaId!);
+    const dele = (c: Ficha) => this.naTela(c) && (!c.isNpc || emCena.has(c.donoFichaId!));
     const fora = [
-      ...this.fichas().filter((f) => f.status !== 'ATIVA' && (!f.isNpc || (emCena.has(f.id) && !emGrupo.has(f.id)))),
+      ...this.fichas().filter((f) => f.status !== 'ATIVA' && this.naTela(f) && (!f.isNpc || (emCena.has(f.id) && !emGrupo.has(f.id)))),
       ...this.companheiros().filter((c) => c.status !== 'ATIVA' && dele(c)),
     ].sort(porNome);
     const grupos: Grupo[] = [
@@ -1115,7 +1155,7 @@ export class DashboardMestreComponent {
   /** Só muda o que se vê: a seleção e o XP continuam valendo para os escondidos */
   private readonly buscando = computed(() =>
     // Com 8 ou menos o campo some, e o que ficou escrito não pode esconder ninguém
-    (this.cena()?.npcs.length ?? 0) > 8 ? semAcento(this.buscaNpc().trim()) : '');
+    this.emCena().size > 8 ? semAcento(this.buscaNpc().trim()) : '');
   protected readonly faixas = computed(() => {
     const busca = this.buscando();
     // Achar o companheiro é achar o dono: ele vem embaixo da linha
@@ -1169,10 +1209,18 @@ export class DashboardMestreComponent {
 
   protected readonly itensDoMenu = signal<MenuItem[]>([]);
 
-  protected abrirMenuDoNpc(evento: Event, ficha: Ficha, menu: { toggle: (e: Event) => void }): void {
-    this.itensDoMenu.set([
-      { label: 'Tirar de cena', icon: 'pi pi-eye-slash', command: () => this.tirarDeCena(ficha.id) },
-    ]);
+  protected abrirMenuDaFicha(evento: Event, ficha: Ficha, menu: { toggle: (e: Event) => void }): void {
+    const npc = ficha.isNpc && !ehCompanheiro(ficha);
+    const atual = this.cenaDe(ficha);
+    const moverPara = !this.separadas() ? [] : this.cenas().filter((c) => c.id !== atual).map((c) => ({
+      label: `Mover para ${c.nome}`, icon: 'pi pi-arrow-right', command: () => this.mover([ficha.id], c.id),
+    }));
+    const tirar = npc
+      ? [{ label: 'Tirar de cena', icon: 'pi pi-eye-slash', command: () => this.tirarDeCena(ficha.id) }]
+      : this.cenaDaFicha().has(ficha.id)
+        ? [{ label: 'Tirar de cena', icon: 'pi pi-eye-slash', command: () => this.mover([ficha.id], null) }]
+        : [];
+    this.itensDoMenu.set([...moverPara, ...tirar]);
     menu.toggle(evento);
   }
 
@@ -1206,6 +1254,63 @@ export class DashboardMestreComponent {
     this.cenaVersao++;
     this.cena.set(cena);
     this.desmarcarForaDeCena();
+    // As rotas da cena mexem em quem está nas cenas separadas
+    if (this.cenas().length) this.lerCenas();
+  }
+
+  /** NPC escolhido com uma cena aberta entra nela, não na primeira */
+  protected aoEscolherNpcs(cena: Cena): void {
+    const antes = new Set(this.cena()?.npcs.map((n) => n.fichaId) ?? []);
+    const novos = cena.npcs.map((n) => n.fichaId).filter((id) => !antes.has(id));
+    const ativa = this.cenaAtiva();
+    if (!ativa || !novos.length) {
+      this.aplicarCena(cena);
+      return;
+    }
+    this.cenaVersao++;
+    this.cena.set(cena);
+    this.mover(novos, ativa.id);
+  }
+
+  protected readonly marcados = computed(() => [...this.selecionados()]);
+
+  /** A marca não atravessa de cena: nada escondido recebe XP ou dano */
+  protected escolherCena(cenaId: number | null): void {
+    this.cenaEscolhida.set(cenaId);
+    this.selecionados.set(new Set());
+  }
+
+  protected aplicarCenas({ cenas }: Cenas): void {
+    this.cenasVersao++;
+    this.cenas.set(cenas);
+    // Criar, apagar e mover mudam quais NPCs estão em cena
+    const jogoId = this.jogoId()!;
+    const epoca = this.epoca;
+    this.lerCena(jogoId, epoca).subscribe((lida) => {
+      if (epoca === this.epoca && lida.versao === this.cenaVersao) this.cena.set(lida.cena);
+    });
+  }
+
+  protected mover(fichaIds: number[], cenaId: number | null): void {
+    const epoca = this.epoca;
+    this.cenaApi.mover(this.jogoId()!, fichaIds, cenaId).subscribe({
+      next: (cenas) => {
+        if (epoca !== this.epoca) return;
+        this.selecionados.update((s) => new Set([...s].filter((id) => !fichaIds.includes(id))));
+        this.aplicarCenas(cenas);
+      },
+      error: (falha) => epoca === this.epoca && this.toast.error(erroDaCena(falha)),
+    });
+  }
+
+  /** A falha só delas não derruba o painel: ficam as da tela */
+  private lerCenas(): void {
+    const epoca = this.epoca;
+    const versao = this.cenasVersao;
+    this.cenaApi.cenas(this.jogoId()!).subscribe({
+      next: ({ cenas }) => epoca === this.epoca && versao === this.cenasVersao && this.cenas.set(cenas),
+      error: (erro) => this.falhouLeitura(erro, epoca),
+    });
   }
 
   private desmarcarForaDeCena(): void {
@@ -1297,7 +1402,7 @@ export class DashboardMestreComponent {
   }
 
   protected readonly todosMarcados = computed(
-    () => this.emJogo().length > 0 && this.emJogo().every((f) => this.selecionados().has(f.id)),
+    () => this.emJogoNaTela().length > 0 && this.emJogoNaTela().every((f) => this.selecionados().has(f.id)),
   );
 
   // XP
@@ -1605,6 +1710,8 @@ export class DashboardMestreComponent {
     this.abertos.set(new Set());
     this.buscaNpc.set('');
     this.cena.set(null);
+    this.cenas.set([]);
+    this.cenaEscolhida.set(null);
     this.escolhendo.set(false);
     this.grupoEditado.set(null);
     this.bonus.limpar();
@@ -1657,6 +1764,7 @@ export class DashboardMestreComponent {
       });
     }
     this.lerCondicoes();
+    this.lerCenas();
     this.leitura.listParticipantes(jogoId).subscribe({
       next: (lista) => {
         if (epoca !== this.epoca) return;
@@ -1712,6 +1820,7 @@ export class DashboardMestreComponent {
           this.participantes.set([]);
           this.pendentes.set([]);
           this.cena.set(null);
+          this.cenas.set([]);
         }
         this.erro.set(semAcesso || this.erro() || this.carregando());
         this.carregando.set(false);
@@ -1884,7 +1993,7 @@ export class DashboardMestreComponent {
   }
 
   protected marcarTodos(marcado: boolean): void {
-    this.selecionados.set(new Set(marcado ? this.emJogo().map((f) => f.id) : []));
+    this.selecionados.set(new Set(marcado ? this.emJogoNaTela().map((f) => f.id) : []));
   }
 
   protected alternar(grupo: Grupo): void {

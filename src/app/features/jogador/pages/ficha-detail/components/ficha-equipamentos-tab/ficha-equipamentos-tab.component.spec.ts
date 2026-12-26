@@ -34,6 +34,9 @@ import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.se
 import { DetalheConteudoComponent } from '@shared/components/detalhe/detalhe-conteudo.component';
 import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog/ficha-item-adicionar-dialog.component';
 import { registrarPreco } from '@shared/preco/moedas.testing';
+import { map } from 'rxjs';
+import { RegistroItensComponent } from './registro-itens/registro-itens.component';
+import { PassarItemDialogComponent } from './passar-item-dialog/passar-item-dialog.component';
 
 registrarPreco();
 
@@ -45,8 +48,11 @@ ligar(FichaItemCardComponent, ['item', 'podeEditar', 'ocupado', 'rascunho'], ['e
 ligar(
   FichaItemDetalheDrawerComponent,
   ['visivel', 'item', 'podeEditar', 'isMestre', 'ocupado', 'rascunho', 'encerrada'],
-  ['equipar', 'desequipar', 'remover', 'alterarDurabilidade', 'usar', 'repor', 'darEfeito', 'editarEfeito', 'retirarEfeito'],
+  ['equipar', 'desequipar', 'remover', 'alterarDurabilidade', 'usar', 'gastar', 'passar', 'repor', 'darEfeito',
+    'editarEfeito', 'retirarEfeito'],
 );
+ligar(RegistroItensComponent, ['fichaId', 'podeDesfazer', 'versao'], ['desfeito']);
+ligar(PassarItemDialogComponent, ['fichaId', 'item'], ['fechou', 'passou']);
 // A saída do model() é o próprio signal
 Output('visivelChange')(FichaItemDetalheDrawerComponent.prototype, 'visivel');
 ligar(FichaItemAcaoComponent, ['item', 'podeEditar', 'ocupado', 'rascunho', 'idMotivos'], ['equipar', 'desequipar', 'usar']);
@@ -96,7 +102,8 @@ const inventario = (extra: Partial<FichaInventarioResponse> = {}): FichaInventar
 const celular = signal(false);
 let api: Record<
   'listarInventario' | 'equipar' | 'desequipar' | 'remover' | 'alterarDurabilidade' | 'agir'
-  | 'criarEfeito' | 'atualizarEfeito' | 'removerEfeito', ReturnType<typeof vi.fn>>;
+  | 'criarEfeito' | 'atualizarEfeito' | 'removerEfeito', ReturnType<typeof vi.fn>>
+  & Partial<Record<'gastar' | 'desfazerGasto' | 'destinos' | 'transferir', ReturnType<typeof vi.fn>>>;
 
 const ALVOS = {
   atributos: [], aptidoes: [], bonus: [{ id: 4, nome: 'B.B.A' }], essencia: true, ameaca: true,
@@ -394,6 +401,14 @@ describe('FichaEquipamentosTabComponent', () => {
   });
 });
 
+/** O gasto, contado na mesma lista de `agir`: cada toque é uma ação com o seu id */
+const gastarPorAgir = () => vi.fn((ficha: number, itemId: number, quantidade: number, chave: string) =>
+  (api.agir as any)(ficha, { id: chave, tipo: 'ITEM', itemId, valor: -quantidade }).pipe(map((r: any) => {
+    const motivo = r.resultados[0].motivo;
+    if (motivo) throw new HttpErrorResponse({ status: 400, error: { message: motivo } });
+    return { movimentoId: 77, itemId, nome: 'Flecha', restante: r.estado.itens?.[0].quantidade ?? 10 - quantidade };
+  })));
+
 describe('FichaEquipamentosTabComponent: usar, efeito próprio e requisito', () => {
   beforeEach(() => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as any;
@@ -402,6 +417,8 @@ describe('FichaEquipamentosTabComponent: usar, efeito próprio e requisito', () 
       listarInventario: vi.fn(() => of(inventario({ inventario: [flecha()] }))),
       equipar: vi.fn(), desequipar: vi.fn(), remover: vi.fn(() => of(undefined)), alterarDurabilidade: vi.fn(),
       agir: respondeu(-1),
+      gastar: gastarPorAgir(),
+      desfazerGasto: vi.fn(() => of({ movimentoId: 77, itemId: 1, nome: 'Flecha', restante: 10 })),
       criarEfeito: vi.fn(() => of({})), atualizarEfeito: vi.fn(() => of({})), removerEfeito: vi.fn(() => of(undefined)),
     };
     toast = { success: vi.fn() };
@@ -441,11 +458,9 @@ describe('FichaEquipamentosTabComponent: usar, efeito próprio e requisito', () 
     expect(textoDe(t.raiz)).toContain('Usou 1 Flecha. Restam 9.');
     expect(t.alterado).toHaveBeenCalled();
 
-    api.agir = api.agir.mockImplementation(respondeu(1));
     fireEvent.click(botao('Desfazer'));
     await t.atualizar();
-    expect(acao(1)).toEqual({ id: expect.any(String), tipo: 'DESFAZER', alvo: acao(0).id });
-    expect(acao(1).id).not.toBe(acao(0).id);
+    expect(api.desfazerGasto).toHaveBeenCalledWith(10, 77);
     expect(botao('Desfazer')).toBeUndefined();
   });
 
@@ -599,6 +614,19 @@ describe('FichaEquipamentosTabComponent: usar, efeito próprio e requisito', () 
     await t.atualizar();
     expect(textoDe(t.raiz)).toContain('Acabou: não há mais Flecha.');
     expect(botao('Desfazer')).toBeUndefined();
+  });
+
+  it('a última unidade gasta tira o item da lista e ainda deixa desfazer', async () => {
+    api.listarInventario
+      .mockReturnValueOnce(of(inventario({ inventario: [flecha({ quantidade: 1 })] })))
+      .mockReturnValue(of(inventario({ inventario: [] })));
+    api.agir = respondeu(-1, null, 0);
+    const t = await montar();
+    fireEvent.click(botao('Usar Flecha'));
+    await t.atualizar();
+    expect(botao('Usar Flecha')).toBeUndefined();
+    expect(textoDe(t.raiz)).toContain('Acabou e saiu da mochila.');
+    expect(botao('Desfazer')).toBeTruthy();
   });
 
   it('quantidade 0 mostra "Acabou" e não envia', async () => {

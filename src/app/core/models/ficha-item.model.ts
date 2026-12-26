@@ -80,6 +80,43 @@ export interface FichaInventarioResponse {
 }
 
 // ---------------------------------------------------------------------------
+// Passar e gastar
+// ---------------------------------------------------------------------------
+
+export interface DestinoDeItem {
+  id: number;
+  nome: string;
+  tipo: 'PERSONAGEM' | 'COMPANHEIRO' | 'NPC';
+}
+
+export interface DestinosDeItem {
+  /** Falso: o jogo não deixa quem está vendo passar itens */
+  podePassar: boolean;
+  destinos: DestinoDeItem[];
+}
+
+export interface GastoDeItem {
+  movimentoId: number;
+  itemId: number;
+  nome: string;
+  /** Zero: a linha saiu da mochila */
+  restante: number;
+}
+
+export interface MovimentoDeItem {
+  id: number;
+  tipo: 'PASSOU' | 'RECEBEU' | 'GASTOU';
+  itemId: number;
+  itemNome: string;
+  quantidade: number;
+  /** Nulo no gasto e quando o jogador não pode saber quem é */
+  outraFichaNome: string | null;
+  quem: string | null;
+  quando: string;
+  desfeito: boolean;
+}
+
+// ---------------------------------------------------------------------------
 // Request DTOs
 // ---------------------------------------------------------------------------
 

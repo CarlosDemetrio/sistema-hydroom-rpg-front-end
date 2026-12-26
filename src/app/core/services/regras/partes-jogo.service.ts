@@ -41,6 +41,8 @@ export interface RegrasDoJogo {
   limiteCompanheiros?: number | null;
   /** Ligado, o Mestre aprova quem entra; ausente em servidor antigo */
   entradaComAprovacao?: boolean;
+  /** Jogadores passam itens entre si; servidor antigo não manda */
+  jogadoresPassamItens?: boolean;
   /** Quem põe a habilidade na ficha; servidor antigo não manda */
   entregaHabilidade?: EntregaHabilidade;
 }

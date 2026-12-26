@@ -414,6 +414,11 @@ export const AJUDA = {
     texto: 'Ligado, cada pessoa pede para entrar e você aprova. Desligado, qualquer conta liberada pelo administrador entra direto.',
     exemplo: 'desligado, quem tocar em "Entrar no jogo" já aparece nos participantes.',
   },
+  'config.regras.jogadoresPassamItens': {
+    titulo: 'Jogadores passam itens',
+    texto: 'Ligado, cada jogador passa o que é seu para personagem ou companheiro do jogo, sem aprovação. Desligado, só o Mestre passa.',
+    exemplo: 'ligado, quem tem 10 flechas passa 3 para o arqueiro.',
+  },
   'config.regras.atributoVida': {
     titulo: 'Atributo da vida',
     texto: 'O total dele entra na vida de cada personagem. Também entra na essência, na média com o atributo da essência.',
@@ -502,6 +507,11 @@ export const AJUDA = {
     titulo: 'NPCs em cena',
     texto: 'Só os NPCs em cena aparecem no painel. Tirar de cena não apaga nem muda a ficha.',
     exemplo: '3 guardas em cena; os outros 20 continuam na lista de NPCs.',
+  },
+  'painel.cenas': {
+    titulo: 'Cenas',
+    texto: 'Quando o grupo se separa, cada cena mostra quem está nela. Um personagem ou NPC fica numa cena por vez; quem não está em nenhuma aparece em "Todos". Só o Mestre vê as cenas.',
+    exemplo: 'Dois na torre e três no porão: duas cenas, e o painel troca entre elas.',
   },
   'npc.grupos': {
     titulo: 'Grupos de NPC',
@@ -729,6 +739,16 @@ export const AJUDA = {
     titulo: 'Equipados',
     texto: 'Só itens equipados dão bônus.',
     exemplo: 'espada guardada soma 0; equipada com +1 soma 1.',
+  },
+  'mochila.passar': {
+    titulo: 'Passar item',
+    texto: 'O item vai para a outra ficha desequipado, com o desgaste, as notas e os efeitos dele.',
+    exemplo: 'passar 3 de 10 flechas deixa 7 com você.',
+  },
+  'mochila.registro': {
+    titulo: 'Registro de itens',
+    texto: 'O que foi passado, recebido e gasto nesta ficha. O gasto pode ser desfeito.',
+    exemplo: 'gastou uma poção por engano: toque em Desfazer.',
   },
   'mochila.durabilidade': {
     titulo: 'Durabilidade',
