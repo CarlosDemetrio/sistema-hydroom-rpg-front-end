@@ -407,3 +407,45 @@ describe('FichaResumoTabComponent: partes (FE-120)', () => {
     });
   });
 });
+
+describe('FichaResumoTabComponent: quando dá para renascer', () => {
+  const etapa = (over: object) => ({
+    renascimentos: 0, ascensoes: 0, limiteRenascimentos: 5, limiteAscensoes: 5,
+    dadoProspeccao: null, dadoAscensao: null, proximo: 'RENASCIMENTO' as const, pode: false, ...over,
+  });
+  const texto = async (nivelAtual: number, over: object, isMestre = false) => {
+    const t = await montar({ resumo: resumo({ nivel: nivelAtual, renascimento: etapa(over) }), isMestre });
+    const lido = t.texto();
+    TestBed.resetTestingModule();
+    return lido;
+  };
+
+  it('a 5 níveis ou menos diz a partir de qual nível', async () => {
+    expect(await texto(26, { abreNoNivel: 31 })).toContain('Renasce a partir do nível 31.');
+    expect(await texto(30, { abreNoNivel: 31 })).toContain('Renasce a partir do nível 31.');
+    expect(await texto(25, { abreNoNivel: 31 })).not.toContain('Renasce a partir');
+    expect(await texto(30, { abreNoNivel: null })).not.toContain('Renasce a partir');
+    expect(await texto(30, { abreNoNivel: 31, proximo: null })).not.toContain('Renasce a partir');
+  });
+
+  it('nível aberto: o jogador sabe que quem faz é o Mestre; o Mestre usa o menu', async () => {
+    expect(await texto(31, { pode: true })).toContain('Já pode renascer. Quem faz isso é o Mestre.');
+    expect(await texto(31, { pode: true }, true)).not.toContain('Já pode renascer');
+  });
+});
+
+describe('FichaResumoTabComponent: XP com os renascimentos', () => {
+  it('usa o XP do servidor na barra e no texto', async () => {
+    const t = await montar({ resumo: resumo({ nivel: 2, xp: 6750, xpNivelAtual: 4500, xpProximoNivel: 9000 }) });
+    expect(t.texto()).toContain('Faltam 2.250 XP para o nível 3');
+    expect(barra(t.container)).toBe('50');
+  });
+});
+
+describe('FichaResumoTabComponent: regra ligada depois', () => {
+  it('XP menor que o do nível atual deixa a barra em 0, nunca negativa', async () => {
+    const t = await montar({ resumo: resumo({ nivel: 2, xp: 3000, xpNivelAtual: 4500, xpProximoNivel: 9000 }) });
+    expect(barra(t.container)).toBe('0');
+    expect(t.texto()).toContain('Faltam 6.000 XP para o nível 3');
+  });
+});

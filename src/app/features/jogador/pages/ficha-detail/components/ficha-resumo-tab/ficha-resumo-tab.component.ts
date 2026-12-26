@@ -79,6 +79,9 @@ import { menos } from '@shared/sinal-de-menos';
         @if (etapaEmTexto(); as frase) {
           <p class="m-0">{{ frase }}</p>
         }
+        @if (avisoDeRenascer(); as aviso) {
+          <p class="m-0 text-sm text-color-secondary">{{ aviso }}</p>
+        }
 
         @if (progresso(); as p) {
           <p-progressbar
@@ -408,21 +411,32 @@ export class FichaResumoTabComponent {
 
   protected readonly etapaEmTexto = computed(() => fraseDaEtapa(this.resumo().renascimento));
 
+  /** Só quem vê o próprio personagem: falta pouco, ou já pode */
+  protected readonly avisoDeRenascer = computed<string | null>(() => {
+    const etapa = this.resumo().renascimento;
+    if (!etapa?.proximo || this.ficha()?.donoFichaId) return null;
+    if (etapa.pode) return this.isMestre() ? null : 'Já pode renascer. Quem faz isso é o Mestre.';
+    const abre = etapa.abreNoNivel;
+    return abre != null && abre - this.resumo().nivel <= 5 ? `Renasce a partir do nível ${abre}.` : null;
+  });
+
   protected progresso = computed<Progresso | null>(() => {
-    const { nivel, xp } = this.resumo();
+    const { nivel, xp, xpNivelAtual, xpProximoNivel } = this.resumo();
     const niveis = this.niveisDoJogo();
     const proximo = niveis
       .filter((n) => n.nivel > nivel)
       .sort((a, b) => a.nivel - b.nivel)[0];
     if (!proximo) return null;
     // No nível 1, onde todos nascem, a base é 0: a barra não recua ao passar de nível.
-    const base = nivel > 1 ? (niveis.find((n) => n.nivel === nivel)?.xpNecessaria ?? 0) : 0;
-    const faixa = proximo.xpNecessaria - base;
+    // O do servidor já conta os renascimentos; a tela não refaz a conta
+    const base = nivel > 1 ? (xpNivelAtual ?? niveis.find((n) => n.nivel === nivel)?.xpNecessaria ?? 0) : 0;
+    const necessaria = xpProximoNivel ?? proximo.xpNecessaria;
+    const faixa = necessaria - base;
     const percentual = faixa > 0 ? Math.round(((xp - base) / faixa) * 100) : 100;
     return {
       proximo: proximo.nivel,
-      xpProximo: proximo.xpNecessaria,
-      faltam: Math.max(0, proximo.xpNecessaria - xp),
+      xpProximo: necessaria,
+      faltam: Math.max(0, necessaria - xp),
       percentual: Math.min(100, Math.max(0, percentual)),
     };
   });

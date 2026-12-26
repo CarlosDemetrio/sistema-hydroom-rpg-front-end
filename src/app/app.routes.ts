@@ -17,6 +17,7 @@ import { AdminLayoutComponent } from './shared/layout/admin-layout.component';
 import { sairDaCriacaoGuard } from './features/jogador/pages/ficha-form/sair-da-criacao.guard';
 import type { FichaDetailComponent } from './features/jogador/pages/ficha-detail/ficha-detail.component';
 
+import type { FichaRenascimentosAnterioresComponent } from './features/jogador/pages/ficha-renascimentos-anteriores/ficha-renascimentos-anteriores.component';
 const sairDaFicha = (tela: FichaDetailComponent) => tela.podeSair();
 const sairDoMural = (tela: MuralPaginaComponent) => tela.podeSair();
 
@@ -289,6 +290,12 @@ export const routes: Routes = [
             path: 'fichas/criar',
             canDeactivate: [sairDaCriacaoGuard],
             loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
+          },
+          {
+            path: 'fichas/:id/renascimentos-anteriores',
+            data: { jogoDaFicha: true },
+            canDeactivate: [(tela: FichaRenascimentosAnterioresComponent) => tela.podeSair()],
+            loadComponent: () => import('./features/jogador/pages/ficha-renascimentos-anteriores/ficha-renascimentos-anteriores.component').then(m => m.FichaRenascimentosAnterioresComponent)
           },
           {
             path: 'fichas/:id',
