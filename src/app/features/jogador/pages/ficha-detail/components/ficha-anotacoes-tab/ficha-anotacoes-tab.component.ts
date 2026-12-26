@@ -1,5 +1,5 @@
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -235,6 +235,11 @@ const ESPERA_DO_ENVIO_MS = 20_000;
       </ng-template>
     </p-dialog>
 
+    <p-dialog [visible]="descricaoAberta()" (visibleChange)="descricaoAberta.set($event)" header="Descrição da ficha"
+      [modal]="true" [draggable]="false" [resizable]="false" [style]="{ width: '38rem' }" styleClass="anotacao-dialog">
+      <p class="m-0" style="white-space: pre-line; overflow-wrap: anywhere">{{ descricaoDaFicha() }}</p>
+    </p-dialog>
+
     <!-- Editor. Fecha só por pedirFechar(), para não perder texto. -->
     <p-dialog
       [visible]="dialogVisivel()"
@@ -355,6 +360,11 @@ export class FichaAnotacoesTabComponent {
   fichaId = input.required<number>();
   userRole = input.required<'MESTRE' | 'JOGADOR'>();
   userId = input.required<number>();
+  /** Quem chega da busca: abre esta anotação, ou a descrição da ficha */
+  pedida = input<number | 'descricao' | null>(null);
+  descricaoDaFicha = input<string | null>(null);
+  readonly pedidaAtendida = output<void>();
+  protected descricaoAberta = signal(false);
 
   private fichaBusinessService = inject(FichaBusinessService);
   private toastService = inject(ToastService);
@@ -485,6 +495,7 @@ export class FichaAnotacoesTabComponent {
         if (pedido !== this.pedidoDaLista) return;
         this.anotacoes.set(anotacoes);
         this.loading.set(false);
+        this.abrirPedida();
       },
       error: () => {
         if (pedido !== this.pedidoDaLista) return;
@@ -495,6 +506,19 @@ export class FichaAnotacoesTabComponent {
         this.loading.set(false);
       },
     });
+  }
+
+  private abrirPedida(): void {
+    const pedida = this.pedida();
+    if (pedida === null) return;
+    if (pedida === 'descricao') {
+      this.descricaoAberta.set(true);
+    } else {
+      const anotacao = this.anotacoes().find((a) => a.id === pedida);
+      if (anotacao) this.lendo.set(anotacao);
+      else this.toastService.warning('Essa anotação não está mais aqui.', 'Anotação');
+    }
+    this.pedidaAtendida.emit();
   }
 
   private carregarPastas(silenciosa = false): void {

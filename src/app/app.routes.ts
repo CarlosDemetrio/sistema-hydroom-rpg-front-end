@@ -287,6 +287,10 @@ export const routes: Routes = [
             loadComponent: () => import('./features/mestre/pages/npcs/npcs.component').then(m => m.NpcsComponent)
           },
           {
+            path: 'anotacoes',
+            loadComponent: () => import('./features/mestre/pages/busca-anotacoes/busca-anotacoes.component').then(m => m.BuscaAnotacoesComponent)
+          },
+          {
             path: 'influencia',
             canActivate: [parteGuard],
             data: { parte: 'INFLUENCIA' },

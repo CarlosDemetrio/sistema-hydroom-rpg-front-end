@@ -54,6 +54,7 @@ describe('SidebarComponent — menu único por papel', () => {
       ['Painel', '/mestre/dashboard'],
       ['Jogo e participantes', '/mestre/jogos/7'],
       ['NPCs', '/mestre/npcs'],
+      ['Buscar anotações', '/mestre/anotacoes'],
       ['Mural do grupo', '/mestre/mural'],
       ['Prospecções pendentes', '/mestre/prospeccao-pendentes'],
       ['Configurações', '/mestre/config'],
@@ -186,7 +187,7 @@ describe('SidebarComponent — menu único por papel', () => {
   it('se a contagem falhar, o menu aparece do mesmo jeito', async () => {
     await abrir({ mestre: true, falha: true });
 
-    expect(links()).toHaveLength(8);
+    expect(links()).toHaveLength(9);
     expect(screen.queryByLabelText(/pendente/)).toBeNull();
   });
 

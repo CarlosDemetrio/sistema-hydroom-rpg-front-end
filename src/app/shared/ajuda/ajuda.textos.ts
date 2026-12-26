@@ -379,6 +379,11 @@ export const AJUDA = {
     texto: 'São os personagens que o Mestre controla: vilões, aliados e monstros. Cada um tem ficha própria, igual à de um jogador.',
     exemplo: '1 chefe e 3 guardas prontos antes da sessão.',
   },
+  'anotacoes.busca': {
+    titulo: 'Buscar anotações',
+    texto: 'Procura nas anotações e nas descrições de todas as fichas do jogo, sem ligar para acento ou maiúscula. Só o Mestre tem esta busca.',
+    exemplo: '"cemiterio espada" acha a nota que tem as duas palavras.',
+  },
   'npc.visivel': {
     titulo: 'Visível para os jogadores',
     texto: 'Desligado, só você vê os detalhes. Ligado, os jogadores veem o resumo do NPC.',
