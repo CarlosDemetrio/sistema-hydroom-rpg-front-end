@@ -524,6 +524,56 @@ describe('FichaSessaoTabComponent', () => {
     });
   });
 
+  describe('(FE-164) combate', () => {
+    const doMestre = { ...envenenado, podeRemover: false };
+
+    it('no celular a condição fechada mostra efeitos e dano, sem descrição', async () => {
+      const t = await montar({ celular: true, inicial: estado({ condicoes: [doMestre] }) });
+      const linha = screen.getByRole('button', { name: /Envenenado ×2 · faltam 3 rodadas/ });
+      expect(linha.getAttribute('aria-expanded')).toBe('false');
+      expect(t.texto()).toContain('Vigor −5');
+      expect(t.texto()).toContain('1 de dano por rodada');
+      expect(t.texto()).not.toContain('O veneno corrói o vigor.');
+      expect(t.texto()).not.toContain('Só o Mestre retira.');
+      fireEvent.click(linha);
+      t.atualizar();
+      expect(t.texto()).toContain('O veneno corrói o vigor.');
+      expect(t.texto()).toContain('Só o Mestre retira.');
+      expect(screen.queryByRole('button', { name: 'Retirar Envenenado' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Ler tudo/ })).toBeNull();
+    });
+
+    it('aberta, "Retirar" aparece para quem pode', async () => {
+      const t = await montar({ celular: true, inicial: estado({ condicoes: [envenenado] }) });
+      expect(screen.queryByRole('button', { name: 'Retirar Envenenado' })).toBeNull();
+      t.clicar(/Envenenado/);
+      expect(screen.getByRole('button', { name: 'Retirar Envenenado' })).toBeTruthy();
+    });
+
+    const aplicaveis = [{ condicaoId: 2, nome: 'Caído' }];
+    it.each([[[]], [[envenenado]]])('no celular "Adicionar condição" fica em "Mais" (%#)', async (condicoes) => {
+      const t = await montar({ celular: true, inicial: estado({ condicoes, aplicaveis }) });
+      expect(screen.getAllByRole('button', { name: 'Adicionar condição' })).toHaveLength(1);
+      expect(t.component['mais']().some((a) => a.id === 'condicao')).toBe(true);
+      expect(t.container.querySelector('[aria-labelledby="sessao-condicoes"]')?.textContent ?? '').not.toContain('Adicionar');
+    });
+
+    it.each([[[]], [[envenenado]]])('no computador fica fora do quadro (%#)', async (condicoes) => {
+      const t = await montar({ inicial: estado({ condicoes, aplicaveis }) });
+      expect(screen.getAllByRole('button', { name: 'Adicionar condição' })).toHaveLength(1);
+      expect(t.container.querySelector('[aria-labelledby="sessao-condicoes"]')?.textContent ?? '').not.toContain('Adicionar');
+    });
+
+    it('item usado diz o que houve, o desfazer diz o quê, e o aviso some na ação seguinte', async () => {
+      const t = await montar({ celular: true, inicial: estado({ itens: [{ id: 2, nome: 'Poção de Cura', quantidade: 2 }] }) });
+      t.clicar('Usar Poção de Cura');
+      expect(t.texto()).toContain('Usou 1 Poção de Cura. A vida não muda sozinha: use Curar.');
+      expect(screen.getByRole('button', { name: 'Desfazer usar 1 Poção de Cura' }).textContent).toContain('−1 Poção de Cura');
+      t.clicar('Perder 1 de vida');
+      expect(t.texto()).not.toContain('Usou 1');
+    });
+  });
+
   async function montar(opcoes: Opcoes = {}) {
     const { inicial = estado(), isMestre = false, celular = false, deitado = false, status = 'ATIVA', regras, jogoId, semCatalogo = [] } = opcoes;
     const ehCelular = signal(celular);
@@ -1057,7 +1107,31 @@ describe('FichaSessaoTabComponent', () => {
       const t = await curar({ vida: 1, vidaGuardada: 3 });
 
       expect(screen.getByRole('button', { name: 'Desfazer +3 de vida' })).toBeTruthy();
-      expect(t.texto()).toContain('O número baixa só 1: a penalidade está segurando o resto.');
+      expect(t.texto()).toContain('O número sobe só 1: a penalidade está segurando o resto.');
+    });
+
+    it('(FE-164) no dano que desce menos, o número "baixa"', async () => {
+      const t = await montar({ inicial: cheia() });
+      t.clicar('Perder 5 de vida');
+      t.passar();
+      t.enviado(estado({ vidaAtual: 9, vidaTotal: 12 }), [{ vida: -3, vidaGuardada: -5 }]);
+      expect(t.texto()).toContain('O número baixa só 3: a penalidade está segurando o resto.');
+    });
+
+    it('(FE-164) a frase some na ação seguinte e não volta ao desfazer', async () => {
+      const t = await curar({ vida: 1, vidaGuardada: 3 });
+      t.clicar('Perder 1 de essência');
+      expect(t.texto()).not.toContain('penalidade');
+      t.clicar(/^Desfazer/);
+      expect(t.texto()).not.toContain('penalidade');
+    });
+
+    it('(FE-164) ao abrir de novo a tela a frase não volta', async () => {
+      await curar({ vida: 1, vidaGuardada: 3 });
+      TestBed.resetTestingModule();
+      const t = await montar({ inicial: cheia() });
+      expect(screen.getByRole('button', { name: 'Desfazer +3 de vida' })).toBeTruthy();
+      expect(t.texto()).not.toContain('penalidade');
     });
 
     it('sem os campos, o botão fica como era e não há frase', async () => {

@@ -75,17 +75,18 @@ const comSinal = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 /** "−5 de vida", "dano de 9 em Braço direito" */
 function descrever(e: Efeito): { curto: string; longo: string } {
   if (e.habilidade && e.essencia < 0) {
-    return { curto: comSinal(e.essencia), longo: `usar ${e.nome} (${-e.essencia} de essência)` };
+    return { curto: `${comSinal(e.essencia)} ${e.nome}`, longo: `usar ${e.nome} (${-e.essencia} de essência)` };
   }
   if (e.item) {
-    return { curto: comSinal(e.item), longo: `${e.item < 0 ? 'usar' : 'repor'} ${Math.abs(e.item)} ${e.nome}` };
+    return { curto: `${comSinal(e.item)} ${e.nome}`, longo: `${e.item < 0 ? 'usar' : 'repor'} ${Math.abs(e.item)} ${e.nome}` };
   }
   if (e.membro && e.nome) {
     const n = Math.abs(e.membro);
-    return { curto: comSinal(e.membro), longo: `${e.membro < 0 ? 'dano' : 'cura'} de ${n} em ${e.nome}` };
+    return { curto: `${comSinal(e.membro)} ${e.nome}`, longo: `${e.membro < 0 ? 'dano' : 'cura'} de ${n} em ${e.nome}` };
   }
   const n = e.vida || e.essencia;
-  return { curto: comSinal(n), longo: `${comSinal(n)} de ${e.vida ? 'vida' : 'essência'}` };
+  const o = e.vida ? 'vida' : 'essência';
+  return { curto: `${comSinal(n)} ${o}`, longo: `${comSinal(n)} de ${o}` };
 }
 
 /**
@@ -95,11 +96,15 @@ function descrever(e: Efeito): { curto: string; longo: string } {
 const oQueVolta = (mostrado: number, guardado = 0) =>
   guardado && (mostrado === 0 || (mostrado > 0 && guardado > mostrado)) ? guardado : mostrado;
 
-/** Só enquanto o número segue cheio: depois de outra perda o desfazer tira o valor inteiro */
+/**
+ * Na cura, só enquanto o número segue cheio: depois de outra perda o desfazer tira o valor
+ * inteiro. No dano, quando o número desceu menos do que o servidor tirou.
+ */
 function porqueDaPenalidade(atual: number, total: number, mostrado: number, guardado = 0): string {
+  if (mostrado < 0 && guardado < mostrado) return `O número baixa só ${-mostrado}: a penalidade está segurando o resto.`;
   if (atual < total || mostrado < 0 || guardado <= mostrado) return '';
   return mostrado
-    ? `O número baixa só ${mostrado}: a penalidade está segurando o resto.`
+    ? `O número sobe só ${mostrado}: a penalidade está segurando o resto.`
     : 'O número não muda: a penalidade está segurando essa cura.';
 }
 
@@ -203,17 +208,46 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                     <h3 id="sessao-condicoes" class="titulo">Condições</h3>
                     <app-ajuda chave="sessao.condicoes" />
                   </div>
-                  @if (podeAdicionar()) {
-                    <button pButton type="button" class="alvo" severity="secondary" [text]="true" (click)="abrirCondicoes()">
-                      Adicionar condição
-                    </button>
-                  }
                 </div>
                 @if (erroCondicao() && !escolhendoCondicao()) {
                   <p class="perdidos" role="alert">{{ erroCondicao() }}</p>
                 }
                 <ul class="lista">
                   @for (c of condicoes(); track c.id) {
+                    @if (celular()) {
+                    @let aberta = descricoesAbertas().has(c.id);
+                    <li class="curta">
+                      <button type="button" class="abre-condicao" [attr.aria-expanded]="aberta" (click)="alternarDescricao(c.id)">
+                        <span class="quadrado" [style.background-color]="c.cor" aria-hidden="true"></span>
+                        <span class="nome"><strong>{{ c.titulo }}</strong> · {{ c.quando.toLowerCase() }}</span>
+                        <i [class]="aberta ? 'pi pi-chevron-up' : 'pi pi-chevron-down'" aria-hidden="true"></i>
+                      </button>
+                      @if (c.efeitos.length || c.danoPorRodada) {
+                        <span class="efeitos">
+                          @for (ef of c.efeitos; track $index) {
+                            <span [class.perda]="ef.valor < 0" [class.ganho]="ef.valor > 0">{{ ef.texto }}</span>
+                          }
+                          @if (c.danoPorRodada) {
+                            <span class="perda">{{ c.danoPorRodada }} de dano por rodada</span>
+                          }
+                        </span>
+                      }
+                      @if (aberta) {
+                        @if (c.descricao) {
+                          <p class="m-0 text-sm text-color-secondary">{{ c.descricao }}</p>
+                        }
+                        @if (c.podeRemover) {
+                          <button pButton type="button" class="alvo align-self-start" severity="secondary" [outlined]="true"
+                            [attr.aria-label]="'Retirar ' + c.nome" [disabled]="enviandoCondicao()"
+                            (click)="retirarCondicao(c.id)">
+                            Retirar
+                          </button>
+                        } @else if (!somenteLeitura()) {
+                          <span class="block text-sm text-color-secondary">Só o Mestre retira.</span>
+                        }
+                      }
+                    </li>
+                    } @else {
                     <li class="condicao">
                       <div class="nome">
                         <span class="flex align-items-center gap-2">
@@ -255,6 +289,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                         </button>
                       }
                     </li>
+                    }
                   }
                 </ul>
               </section>
@@ -424,7 +459,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                   Restaurar tudo
                 </button>
               }
-              @if (podeAdicionar() && !condicoes().length) {
+              @if (podeAdicionar()) {
                 <button pButton type="button" class="alvo align-self-start" severity="secondary" [outlined]="true"
                   (click)="abrirCondicoes()">
                   Adicionar condição
@@ -506,7 +541,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                   </span>
                 }
               </span>
-              <span class="mensagem" aria-live="polite">{{ aviso() ? '' : textoCurto() }}</span>
+              <span class="mensagem" [class.inteira]="usado()" aria-live="polite">{{ aviso() ? '' : textoCurto() }}</span>
               <ng-container *ngTemplateOutlet="acoesDeEstado; context: { curto: true }" />
             </div>
           </app-barra-acoes>
@@ -678,7 +713,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
           <button pButton type="button" class="alvo desfazer" severity="secondary" [outlined]="true"
             [attr.aria-label]="'Desfazer ' + d.longo" (click)="desfazer()">
             <i class="pi pi-undo" aria-hidden="true"></i>
-            <span>{{ curto ? d.curto : 'Desfazer ' + d.longo }}</span>
+            <span class="o-que">{{ curto ? d.curto : 'Desfazer ' + d.longo }}</span>
           </button>
           @if (d.porque) {
             <span class="w-full text-sm text-color-secondary">{{ d.porque }}</span>
@@ -788,6 +823,14 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .condicao .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
     /* O contorno mantém o quadrado visível em qualquer cor e tema */
     .cortado { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .curta { display: flex; flex-direction: column; border-bottom: 1px solid var(--p-content-border-color); }
+    .curta:last-child { border-bottom: 0; }
+    .abre-condicao {
+      display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 44px; padding: 0;
+      border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+    }
+    .abre-condicao .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .curta .efeitos { font-size: 0.875rem; }
     .quadrado { width: 12px; height: 12px; flex: none; border: 1px solid var(--p-text-color); }
     .efeitos { display: flex; flex-wrap: wrap; column-gap: 0.75rem; font-weight: 600; font-size: 1.125rem; }
     .perda { color: var(--app-perda); }
@@ -798,7 +841,8 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .dados dd { margin: 0; font-size: 1.5rem; font-weight: 700; text-align: right; }
 
     .linha { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 0.5rem; width: 100%; min-height: 44px; }
-    .linha .desfazer { margin-left: auto; }
+    .linha .desfazer { margin-left: auto; min-width: 0; max-width: 60%; }
+    .desfazer .o-que { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .linha .resumo { white-space: nowrap; font-weight: 700; }
     .linha .mensagem { flex: 1 1 0; min-width: 6rem; font-size: 0.875rem; color: var(--app-text-secondary); }
 
@@ -806,6 +850,11 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .linha-fixa:has(button, span:not(:empty)) { background: var(--app-bg-solid); }
 
     .no-cartao { visibility: hidden; }
+
+    /* O contorno do Aura some nos temas de primária clara; a cor do texto já é legível em todos */
+    :host ::ng-deep app-barra-acoes .secundaria { border-color: currentColor; }
+
+    .linha .mensagem.inteira { flex-basis: 100%; }
 
     .so-leitor {
       position: absolute;
@@ -968,7 +1017,8 @@ export class FichaSessaoTabComponent {
       essencia: this.temEssencia() ? oQueVolta(efeito.essencia, efeito.essenciaGuardada) : 0,
     };
     if (!(visivel.vida || visivel.essencia || visivel.membro || visivel.item)) return null;
-    const porque = porqueDaPenalidade(estado.vidaAtual, estado.vidaTotal, efeito.vida, efeito.vidaGuardada)
+    // Só sobre o que se acabou de fazer: some na ação seguinte e não volta ao recarregar
+    const porque = !this.acabouDeAgir() ? '' : porqueDaPenalidade(estado.vidaAtual, estado.vidaTotal, efeito.vida, efeito.vidaGuardada)
       || (this.temEssencia()
         ? porqueDaPenalidade(estado.essenciaAtual!, estado.essenciaTotal!, efeito.essencia, efeito.essenciaGuardada)
         : '');
@@ -1038,8 +1088,15 @@ export class FichaSessaoTabComponent {
     return `${juntar(zerados.map((m) => m.nome))}: cada membro aguenta uma parte da vida máxima (${estado!.vidaTotal}), arredondada para baixo. Aqui a parte dá menos de 1.`;
   });
 
-  protected readonly textoEstado = computed(() => this.texto(false));
-  protected readonly textoCurto = computed(() => this.texto(true));
+  protected readonly textoEstado = computed(() => this.comUsado(this.texto(false)));
+  protected readonly textoCurto = computed(() => this.comUsado(this.texto(true)));
+
+  /** O item usado toma o lugar do "Salvo"; um problema de envio continua dito ao lado */
+  private comUsado(estado: string): string {
+    const usado = this.usado();
+    if (!usado) return estado;
+    return ['sem-conexao', 'falhou', 'recusada'].includes(this.situacao()) ? `${usado} ${estado}` : usado;
+  }
 
   // ---- barra do celular ----
   protected readonly aplicarDano = computed<AcaoBarra>(() => ({
@@ -1058,7 +1115,7 @@ export class FichaSessaoTabComponent {
     return undefined;
   });
   protected readonly mais = computed<AcaoBarra[]>(() => {
-    const condicao: AcaoBarra[] = this.podeAdicionar() && !this.condicoes().length
+    const condicao: AcaoBarra[] = this.podeAdicionar()
       ? [{ id: 'condicao', rotulo: 'Adicionar condição', icone: 'pi pi-exclamation-circle', executar: () => this.abrirCondicoes() }]
       : [];
     const acoes: AcaoBarra[] = !this.temEssencia() ? [] : [
@@ -1217,6 +1274,7 @@ export class FichaSessaoTabComponent {
     this.verTodos.set(false);
     this.todosOsMembros.set(false);
     this.descricoesAbertas.set(new Set());
+    this.novaAcao(false);
     this.habilidadeAberta.set(null);
     this.escolhendoCondicao.set(false);
     this.enviandoCondicao.set(false);
@@ -1312,18 +1370,31 @@ export class FichaSessaoTabComponent {
     return curto ? '✓ Salvo' : `✓ Salvo às ${hora(salvo)}`;
   }
 
-  protected tocar(recurso: Recurso, delta: number): void {
+  /** O topo da pilha é desta visita à tela, e não de antes nem de um desfazer */
+  private readonly acabouDeAgir = signal(false);
+  /** O que o último "Usar" de item fez */
+  protected readonly usado = signal('');
+
+  private novaAcao(agiu = true): void {
     this.aviso.set('');
+    this.usado.set('');
+    this.acabouDeAgir.set(agiu);
+  }
+
+  protected tocar(recurso: Recurso, delta: number): void {
+    this.novaAcao();
     this.fila()?.aplicar({ [recurso]: delta });
   }
 
   protected usar(id: number): void {
-    this.aviso.set('');
+    this.novaAcao();
+    const item = this.itens().find((i) => i.id === id);
     this.fila()?.aplicar({ item: { id, quantidade: -1 } });
+    if (item && !this.parado()) this.usado.set(`Usou 1 ${item.nome}. A vida não muda sozinha: use Curar.`);
   }
 
   protected usarHabilidade(id: number): void {
-    this.aviso.set('');
+    this.novaAcao();
     this.fila()?.aplicar({ habilidade: { id } });
   }
 
@@ -1338,10 +1409,12 @@ export class FichaSessaoTabComponent {
 
   /** Fora da fila de vida: sem rede mostra o erro e não repete sozinho */
   protected aplicarCondicao(condicaoId: number): void {
+    this.novaAcao(false);
     this.mudarCondicao(this.fichasApi.aplicarCondicao(this.fichaId(), { condicaoId }));
   }
 
   protected retirarCondicao(id: number): void {
+    this.novaAcao(false);
     this.mudarCondicao(this.fichasApi.retirarCondicao(this.fichaId(), id));
   }
 
@@ -1369,7 +1442,7 @@ export class FichaSessaoTabComponent {
   }
 
   protected desfazer(): void {
-    this.aviso.set('');
+    this.novaAcao(false);
     this.fila()?.desfazer();
   }
 
@@ -1402,7 +1475,7 @@ export class FichaSessaoTabComponent {
   }
 
   private ferir(id: number, dano: number): void {
-    this.aviso.set('');
+    this.novaAcao();
     const perdido = this.fila()?.aplicar({ membro: { id, dano } });
     if (perdido) this.aviso.set(`${perdido} perdido.`);
   }
