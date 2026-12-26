@@ -133,12 +133,24 @@ describe('AnotarRenascimentoDialogComponent', () => {
   it('renascer com 4 de 10 só informa o que fica para trás, e diz o dado do 20', async () => {
     const t = await montar({ renascimentos: 1, ascensoes: 0 });
     await t.mudar(2, 0);
-    expect(t.texto()).toContain('Ficam para trás 6 de Glória deste ciclo. As 4 ganhas continuam.');
+    expect(t.texto()).toContain('Faltaram 6 de Glória neste ciclo. Eles não voltam; o que já ganhou continua.');
     expect(t.texto()).toContain('Com um 20, Kael passa a ganhar d6, até 6 por sessão.');
     expect(t.texto()).toContain('Vida, essência e ameaça sobem 1 cada.');
     expect(t.texto()).toContain('Nível, XP e pontos não mudam aqui.');
     expect(t.texto()).toContain('A ascensão vem depois do 5º renascimento.');
     expect(t.salvar().disabled).toBe(false);
+  });
+
+  it.each([
+    ['ciclo cheio', 1, 10, null],
+    ['Glória sem uso', 0, 0, null],
+    ['nada no ciclo, mas já renasceu', 1, 0, 'Faltaram 10 de Glória neste ciclo.'],
+    ['primeiro renascimento com Glória dada', 0, 9, 'Faltou 1 de Glória neste ciclo. Ele não volta;'],
+  ])('frase da Glória que faltou: %s', async (_, renascimentos, noCiclo, frase) => {
+    const t = await montar({ renascimentos, ascensoes: 0, gloria: gloria(noCiclo) });
+    await t.mudar(renascimentos + 1, 0);
+    if (frase) expect(t.texto()).toContain(frase);
+    else expect(t.texto()).not.toContain('de Glória');
   });
 
   it('ascender diz o dado junto do d20', async () => {

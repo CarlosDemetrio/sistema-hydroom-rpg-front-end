@@ -7,7 +7,7 @@ import { MessageService } from 'primeng/api';
  */
 import { HttpClient, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, Input, inject, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
+import { Component, Input, Output, inject, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
@@ -27,7 +27,26 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { FABRICA_EVENT_SOURCE, TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import '@shared/ajuda/ajuda.testing';
 import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
+import { ContaComDadoComponent } from '@shared/components/parcelas/conta-com-dado.component';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { GavetaDeTestesComponent } from '@shared/components/parcelas/gaveta-de-testes.component';
+import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
+import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
+import { TabelaDoDadoComponent } from '@shared/components/parcelas/tabela-do-dado.component';
 import { FichaSessaoTabComponent } from './ficha-sessao-tab.component';
+
+// JIT: as peças das aptidões usam input() e output()
+for (const [peca, entradas] of [
+  [GavetaDeTestesComponent, ['titulo', 'resumo', 'jogoId', 'comBonus', 'aberta']],
+  [NumeroDeTesteComponent, ['nome', 'valor', 'dado', 'compacto']],
+  [GavetaDaContaComponent, ['conta', 'dado', 'de', 'daFicha']], [ContaComDadoComponent, ['conta', 'dado', 'de', 'daFicha']],
+  [TabelaDoDadoComponent, ['bonus', 'faces', 'daFicha', 'chave']], [ParcelasComponent, ['parcelas', 'total']],
+] as [{ prototype: object }, string[]][]) {
+  for (const nome of entradas) Input({ isSignal: true, alias: nome } as Input)(peca.prototype, nome);
+}
+Output()(NumeroDeTesteComponent.prototype, 'abrir');
+for (const nome of ['fechar', 'usou']) Output()(GavetaDeTestesComponent.prototype, nome);
+Output()(GavetaDaContaComponent.prototype, 'fechar');
 
 for (const nome of ['carga', 'comLinha']) {
   Input({ isSignal: true, alias: nome } as Input)(AvisoCargaComponent.prototype, nome);
@@ -619,6 +638,110 @@ describe('FichaSessaoTabComponent', () => {
     });
   });
 
+  describe('(FE-113) aptidões em "Para rolar"', () => {
+    const NOMES = ['Acrobacia', 'Atletismo', 'Furtividade', 'Iniciativa', 'Percepção', 'Sobrevivência'];
+    const resumo = (nomes = NOMES) => ({
+      ...RESUMO,
+      origens: { atributos: [], aptidoes: nomes.map((nome, i) => ({ id: i, configId: 11 + i, nome, total: 9 - i, origens: [] })) },
+    }) as unknown as FichaResumo;
+
+    async function comAptidoes(opcoes: Opcoes = {}, dados = resumo()) {
+      const t = await montar(opcoes);
+      setSignalInput(t.component, 'resumo', dados);
+      t.atualizar();
+      return t;
+    }
+    const linhas = (container: Element) =>
+      Array.from(container.querySelectorAll('.aptidao .nome')).map((n) => n.textContent?.trim());
+    const gaveta = () => document.body.querySelector('.p-drawer')?.textContent?.replace(/\s+/g, ' ') ?? '';
+    const tocar = (t: Awaited<ReturnType<typeof montar>>, seletor: string) => {
+      fireEvent.click(document.body.querySelector(seletor)!);
+      t.passar(10);
+    };
+
+    it('sem nenhuma usada, as quatro de maior total e o botão da lista', async () => {
+      const t = await comAptidoes();
+      expect(linhas(t.container)).toEqual(NOMES.slice(0, 4));
+      expect(screen.getByRole('button', { name: 'Ver as 6 aptidões' })).toBeTruthy();
+      expect(titulos(t.container)).toContain('Para rolar');
+    });
+
+    it('no celular são duas, e a usada pela lista toma o lugar da de menor total', async () => {
+      const t = await comAptidoes({ celular: true });
+      expect(linhas(t.container)).toEqual(NOMES.slice(0, 2));
+      t.clicar('Ver as 6 aptidões');
+      tocar(t, '[data-teste="aptidao-16"] button');
+      t.component['fecharTestes']();
+      t.atualizar();
+      expect(linhas(t.container)).toEqual(['Acrobacia', 'Sobrevivência']);
+    });
+
+    it('com uma só, o botão fala no singular', async () => {
+      await comAptidoes({}, resumo(['Acrobacia']));
+      expect(screen.getByRole('button', { name: 'Ver a aptidão' })).toBeTruthy();
+    });
+
+    it('aptidões desligadas: a parte some', async () => {
+      const t = await comAptidoes({ regras: { partes: { APTIDOES: false } } });
+      expect(t.texto()).not.toContain('Aptidões');
+      expect(screen.queryByRole('button', { name: 'Ver as 6 aptidões' })).toBeNull();
+    });
+
+    it('abrir pela lista e voltar mantém a busca; a linha só muda ao fechar', async () => {
+      const t = await comAptidoes();
+      t.clicar('Ver as 6 aptidões');
+      const busca = () => document.body.querySelector<HTMLInputElement>('input[aria-label="Buscar aptidão"]')!;
+      expect(document.activeElement).not.toBe(busca());
+      fireEvent.input(busca(), { target: { value: 'sobreviv' } });
+      t.passar(10);
+      tocar(t, '[data-teste="aptidao-16"] button');
+      expect(gaveta()).toContain('Sobrevivência +4');
+      expect(gaveta()).toContain('De onde vem o +4');
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Voltar às aptidões');
+      expect(linhas(t.container)).toEqual(NOMES.slice(0, 4));
+
+      tocar(t, '[aria-label="Voltar às aptidões"]');
+      expect(busca().value).toBe('sobreviv');
+      expect(document.activeElement?.getAttribute('aria-label')).toContain('Sobrevivência');
+
+      t.component['fecharTestes']();
+      t.atualizar();
+      expect(linhas(t.container)).toEqual(['Acrobacia', 'Atletismo', 'Furtividade', 'Sobrevivência']);
+    });
+
+    it('resumo novo atualiza a conta aberta; aptidão apagada volta para a lista', async () => {
+      const t = await comAptidoes();
+      t.clicar('Ver as 6 aptidões');
+      tocar(t, '[data-teste="aptidao-11"] button');
+      const novo = resumo();
+      novo.origens!.aptidoes![0].total = 2;
+      setSignalInput(t.component, 'resumo', novo);
+      t.atualizar();
+      expect(gaveta()).toContain('Mudou agora: era +9, ficou +2.');
+
+      const semAPrimeira = resumo();
+      semAPrimeira.origens!.aptidoes!.shift();
+      setSignalInput(t.component, 'resumo', semAPrimeira);
+      t.atualizar();
+      expect(gaveta()).not.toContain('De onde vem');
+      expect(document.body.querySelector('input[aria-label="Buscar aptidão"]')).not.toBeNull();
+    });
+
+    it('tocar na linha abre a conta com o dado e conta como uso', async () => {
+      const t = await comAptidoes();
+      tocar(t, '.aptidao button');
+      expect(gaveta()).toContain('Acrobacia +9');
+      expect(JSON.parse(localStorage.getItem('testes:3:7')!)[0].em).toBeGreaterThan(0);
+    });
+  });
+
+  it('o bônus de "Para rolar" abre a tabela do dado, com o total do botão', async () => {
+    const t = await montar();
+    t.clicar('BBA: +6. Ver com o dado');
+    expect(document.body.textContent).toContain('Ache o número do d20');
+    expect(document.body.textContent).toContain('BBA +6');
+  });
+
   async function montar(opcoes: Opcoes = {}) {
     const { inicial = estado(), isMestre = false, celular = false, deitado = false, status = 'ATIVA', regras, jogoId, semCatalogo = [], companheiros = [], companheiro = false } = opcoes;
     const ehCelular = signal(celular);
@@ -654,6 +777,7 @@ describe('FichaSessaoTabComponent', () => {
         { provide: ConfigStore, useValue: {
           atributos: signal([{ id: 1, abreviacao: 'VIG', nome: 'Vigor' }, { id: 2, abreviacao: 'CON', nome: 'Constituição' }]),
           atributoVidaId: signal(2),
+          aptidoes: signal([{ id: 11, tipoAptidaoNome: 'Física' }]),
         } },
         { provide: TelaCelular, useValue: { celular: ehCelular, deitado: signal(deitado) } },
       ],

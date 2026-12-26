@@ -1097,6 +1097,28 @@ describe('BaseConfigTableComponent: detalhe pelo nome', () => {
     tela.querySelector<HTMLButtonElement>('button[aria-label="Ações de Item 1"]')!.click();
     expect(emitidos).toHaveLength(0);
   });
+
+  it.each([
+    ['estreita sem painel', 1, true, null, '720px', ''],
+    ['estreita com painel: mantém o teto e se centraliza com ele', 1, true, 3, '720px', 'auto'],
+    ['larga sem painel', 3, true, null, '1280px', ''],
+    ['larga com painel: ocupa o que sobra', 3, true, 3, '', ''],
+    ['abaixo de 1440 px a gaveta não muda nada', 3, false, 3, '1280px', ''],
+  ])('%s', (_, colunas: number, larga: boolean, aberto: number | null, teto, margem) => {
+    TestBed.overrideProvider(TelaCelular, {
+      useValue: { celular: signal(false), deitado: signal(false), larga: signal(larga) },
+    });
+    const t = montar(true);
+    setInput(t.fixture.componentInstance, 'columns',
+      ['nome', 'a', 'b'].slice(0, colunas).map((field) => ({ field, header: field })));
+    setSignalInput(t.fixture.componentInstance, 'abertoId', aberto);
+    t.fixture.detectChanges();
+
+    const raiz = t.fixture.nativeElement as HTMLElement;
+    expect(raiz.style.maxWidth).toBe(teto);
+    expect((raiz.firstElementChild as HTMLElement).style.maxWidth).toBe(teto);
+    expect(raiz.style.marginLeft).toBe(margem);
+  });
 });
 
 describe('BaseConfigTableComponent: detalhe na lista agrupada', () => {

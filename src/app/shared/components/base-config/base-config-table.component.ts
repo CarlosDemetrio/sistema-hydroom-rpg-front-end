@@ -127,7 +127,8 @@ export interface ConfigTableColumn {
   host: {
     '[style.flex]': "comDetalhe() ? '1000 1 0%' : null",
     '[style.min-width]': "comDetalhe() ? '0' : null",
-    '[style.max-width]': 'comDetalhe() ? larguraMaxima() : null',
+    '[style.max-width]': 'comDetalhe() ? teto() : null',
+    '[style.margin-left]': "centrada() ? 'auto' : null",
   },
   // Só função e disposição: a aparência é a do PrimeNG
   styles: `
@@ -158,7 +159,7 @@ export interface ConfigTableColumn {
     }
   `,
   template: `
-    <div [style.max-width]="larguraMaxima()">
+    <div [style.max-width]="teto()">
       <header class="flex align-items-center gap-3 mb-3">
         <div class="flex-1 min-w-0 flex flex-column gap-2">
           <div class="flex align-items-center gap-2">
@@ -634,7 +635,13 @@ export class BaseConfigTableComponent {
   protected colunasDeApoio = computed(() => this.colunas().filter((c) => c !== this.colunaTitulo()));
 
   /** Com poucas colunas, a tela não se estica e deixa um vazio no meio */
-  protected larguraMaxima = computed(() => (this.colunas().length <= 2 ? '720px' : '1280px'));
+  private larguraMaxima = computed(() => (this.estreita() ? '720px' : '1280px'));
+  private aoLado = computed(() => this.comDetalhe() && this.abertoId() !== null && this.tela.larga());
+  private estreita = computed(() => this.colunas().length <= 2);
+  /** Com o detalhe ao lado, a lista larga ocupa o que sobra; a estreita mantém o teto para não abrir vão */
+  protected teto = computed(() => (this.aoLado() && !this.estreita() ? null : this.larguraMaxima()));
+  /** A sobra da estreita se divide: metade antes dela, metade depois do painel */
+  protected centrada = computed(() => this.aoLado() && this.estreita());
 
   protected mostraBusca = computed(
     () => this.items().length > 8 || this.searchTerm() !== '' || this.filtrado(),
