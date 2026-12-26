@@ -259,7 +259,7 @@ async function montar(opcoes: Opcoes = {}) {
       { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn(), messageObserver: EMPTY, clearObserver: EMPTY } },
       { provide: FichaItemService, useValue: fichaItens },
       { provide: SessaoApiService, useValue: sessaoApi },
-      { provide: FichaBusinessService, useValue: { ehMestreNoJogo: () => opcoes.mestre ?? true } },
+      { provide: FichaBusinessService, useValue: { ligaNaConfiguracao: () => opcoes.mestre ?? true } },
     ],
   });
 

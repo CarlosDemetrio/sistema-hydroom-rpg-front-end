@@ -773,9 +773,9 @@ describe('JogoDetailComponent — gaveta do bônus (FE-171)', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it.each([true, false])('recebe se é Mestre do jogo: %s', (mestre) => {
-    const ehMestreNoJogo = vi.fn(() => mestre);
+    const ligaNaConfiguracao = vi.fn(() => mestre);
     const ctx = configurarTestBed(todosParticipantes, null, 'MESTRE', true);
-    Object.assign(TestBed.inject(FichaBusinessService), { ehMestreNoJogo });
+    Object.assign(TestBed.inject(FichaBusinessService), { ligaNaConfiguracao });
     Object.assign(ctx.partesMock, { dadoDosTestes: () => 20, ligada: () => true });
     // A primeira detecção lê o jogo e limpa os bônus: a gaveta abre depois dela
     ctx.fixture.detectChanges();
@@ -784,6 +784,6 @@ describe('JogoDetailComponent — gaveta do bônus (FE-171)', () => {
 
     const gaveta = ctx.fixture.debugElement.query(By.directive(GavetaDaContaComponent)).componentInstance as GavetaDaContaComponent;
     expect(gaveta.comLigacao()).toBe(mestre);
-    expect(ehMestreNoJogo).toHaveBeenCalledWith(1);
+    expect(ligaNaConfiguracao).toHaveBeenCalledWith(1);
   });
 });

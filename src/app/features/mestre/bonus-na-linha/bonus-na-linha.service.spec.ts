@@ -26,7 +26,7 @@ function montar() {
   TestBed.configureTestingModule({
     providers: [
       BonusNaLinhaService,
-      { provide: FichaBusinessService, useValue: { ehMestreNoJogo: (jogoId: number) => jogoId === 10 } },
+      { provide: FichaBusinessService, useValue: { ligaNaConfiguracao: (jogoId: number) => jogoId === 10 } },
       { provide: PainelLeituraService, useValue: { getFichaResumo } },
       { provide: PartesJogoService, useValue: { dadoDosTestes: () => 20, reler: vi.fn() } },
     ],

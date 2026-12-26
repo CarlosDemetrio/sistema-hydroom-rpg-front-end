@@ -282,14 +282,14 @@ describe('NpcsComponent', () => {
   });
 
   it.each([true, false])('(FE-171) a gaveta do bônus recebe se é Mestre do jogo: %s', async (mestre) => {
-    const ehMestreNoJogo = vi.fn(() => mestre);
-    const t = await renderNpcsComponent({ fichaServiceOverride: { ehMestreNoJogo } as never });
+    const ligaNaConfiguracao = vi.fn(() => mestre);
+    const t = await renderNpcsComponent({ fichaServiceOverride: { ligaNaConfiguracao } as never });
     t.fixture.componentInstance['bonus'].abrirConta(10, { id: 1, nome: 'Goblin' }, { tipo: 'BONUS', nome: 'Bloqueio', total: 5, origens: [] });
     t.fixture.detectChanges();
 
     const gaveta = t.fixture.debugElement.query(By.directive(GavetaDaContaComponent)).componentInstance as GavetaDaContaComponent;
     expect(gaveta.comLigacao()).toBe(mestre);
-    expect(ehMestreNoJogo).toHaveBeenCalledWith(10);
+    expect(ligaNaConfiguracao).toHaveBeenCalledWith(10);
   });
 
   describe('renderização inicial', () => {

@@ -75,10 +75,10 @@ export class BonusNaLinhaService {
   });
   readonly de = computed(() => this.escolhido()?.de ?? null);
   readonly jogoId = computed(() => this.escolhido()?.jogoId ?? null);
-  /** Do número à regra: só para o Mestre do jogo da ficha aberta na gaveta */
+  /** Do número à regra: a ficha aberta na gaveta decide */
   readonly comLigacao = computed(() => {
     const jogoId = this.jogoId();
-    return jogoId !== null && this.fichas.ehMestreNoJogo(jogoId);
+    return jogoId !== null && this.fichas.ligaNaConfiguracao(jogoId);
   });
   readonly dado = computed(() => {
     const jogoId = this.escolhido()?.jogoId;

@@ -264,6 +264,7 @@ const SECOES_DO_DIARIO = [
                     @for (g of [geracao()]; track g) {
                       @if (visitadas().has('sessao')) {
                         <app-ficha-sessao-tab
+                          [comLigacao]="comLigacao()"
                           [fichaId]="fichaId()!"
                           [jogoId]="ficha()!.jogoId"
                           [resumo]="resumo()!"
@@ -320,6 +321,7 @@ const SECOES_DO_DIARIO = [
                         @if (emColunas() || partesVistas().has('numeros')) {
                           <div class="min-w-0 parte-numeros" [hidden]="!emColunas() && parteAberta() !== 'numeros'">
                             <app-ficha-resumo-tab
+                              [comLigacao]="comLigacao()"
                               parte="numeros"
                               [resumo]="resumo()!"
                               [ficha]="ficha()"
@@ -336,6 +338,7 @@ const SECOES_DO_DIARIO = [
                               </div>
                             } @else {
                               <app-ficha-atributos-tab
+                                [comLigacao]="comLigacao()"
                                 [isMestre]="isMestre()"
                                 [atributos]="atributos()"
                                 [origens]="resumo()!.origens?.atributos"
@@ -361,6 +364,7 @@ const SECOES_DO_DIARIO = [
                                 </div>
                               } @else {
                                 <app-ficha-aptidoes-tab
+                                  [comLigacao]="comLigacao()"
                                   [aptidoes]="aptidoes()"
                                   [origens]="resumo()?.origens?.aptidoes"
                                   [jogoId]="ficha()!.jogoId"
@@ -376,6 +380,7 @@ const SECOES_DO_DIARIO = [
                           @if (partesVistas().has('personagem')) {
                             <div class="parte-personagem" [hidden]="parteAberta() !== 'personagem'">
                               <app-ficha-resumo-tab
+                                [comLigacao]="comLigacao()"
                                 parte="personagem"
                                 [resumo]="resumo()!"
                                 [ficha]="ficha()"
@@ -930,6 +935,10 @@ export class FichaDetailComponent implements OnInit {
   protected isMestre = computed(() => {
     const f = this.ficha();
     return !!f && this.fichaBusinessService.ehMestreNoJogo(f.jogoId);
+  });
+  protected comLigacao = computed(() => {
+    const f = this.ficha();
+    return !!f && this.fichaBusinessService.ligaNaConfiguracao(f.jogoId);
   });
   protected userIdNumber = computed(() => Number(this.authService.currentUser()?.id ?? 0));
   protected userRole = computed<'MESTRE' | 'JOGADOR'>(() => (this.isMestre() ? 'MESTRE' : 'JOGADOR'));
