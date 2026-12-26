@@ -13,7 +13,7 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { AuthService } from '@services/auth.service';
 import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
-import { GUIAS, caminhosDe } from './guias-ia';
+import { GUIAS, caminhoPorLogin, caminhosDe } from './guias-ia';
 import { IasConectadasComponent } from './ias-conectadas.component';
 
 const CHAVE = 'hyd_segredo-que-nao-pode-ficar-ab12';
@@ -60,9 +60,16 @@ describe('IAs conectadas', () => {
 
   const pedidoDaChave = (http: HttpTestingController) => http.expectOne((r) => r.method === 'POST');
 
+  /** O guia abre no caminho por login. */
+  async function comChave(fixture: Parameters<typeof estabilizar>[0]) {
+    fireEvent.click(await screen.findByText('Com chave'));
+    await estabilizar(fixture);
+  }
+
   async function criar(tela: Awaited<ReturnType<typeof abrir>>) {
     fireEvent.click(screen.getByRole('button', { name: 'Conectar IA' }));
     await estabilizar(tela.fixture);
+    await comChave(tela.fixture);
     fireEvent.click(await screen.findByRole('button', { name: 'Criar chave' }));
     const pedido = pedidoDaChave(tela.http);
     return pedido;
@@ -88,6 +95,7 @@ describe('IAs conectadas', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Conectar IA' }));
     await estabilizar(tela.fixture);
+    await comChave(tela.fixture);
     expect(screen.getByRole('button', { name: 'Criar chave' })).toBeTruthy();
     expect(document.body.innerHTML).not.toContain(CHAVE);
     expect(JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })).not.toContain(CHAVE);
@@ -139,6 +147,7 @@ describe('IAs conectadas', () => {
       const tela = await abrir({ jogos: 2 });
       fireEvent.click(screen.getByRole('button', { name: 'Conectar IA' }));
       await estabilizar(tela.fixture);
+      await comChave(tela.fixture);
       const botao = await screen.findByRole('button', { name: 'Criar chave' });
       vistos.length = 0;
       fireEvent.click(botao);
@@ -158,10 +167,33 @@ describe('IAs conectadas', () => {
     }
   });
 
+  it('com login, vai direto aos passos: nenhuma chave é criada, e com chave continua como era', async () => {
+    const tela = await abrir({ jogos: 2 });
+    fireEvent.click(screen.getByRole('button', { name: 'Conectar IA' }));
+    await estabilizar(tela.fixture);
+    fireEvent.click(await screen.findByLabelText(/ChatGPT/));
+    await estabilizar(tela.fixture);
+    expect(screen.queryByText('A chave vale por')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver os passos' }));
+    await estabilizar(tela.fixture);
+    tela.http.expectNone((r) => r.method === 'POST');
+    expect(screen.queryByText('Sua chave')).toBeNull();
+    expect(screen.getByText(ENDERECO)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    await estabilizar(tela.fixture);
+    fireEvent.click(await screen.findByText('Com chave'));
+    await estabilizar(tela.fixture);
+    expect(screen.getByRole('button', { name: 'Criar chave' })).toBeTruthy();
+    expect(screen.getByText('A chave vale por')).toBeTruthy();
+  });
+
   it('com mais de um jogo, pede a escolha antes de criar', async () => {
     const tela = await abrir({ jogos: 2 });
     fireEvent.click(screen.getByRole('button', { name: 'Conectar IA' }));
     await estabilizar(tela.fixture);
+    await comChave(tela.fixture);
     fireEvent.click(await screen.findByRole('button', { name: 'Criar chave' }));
     await estabilizar(tela.fixture);
 
@@ -191,6 +223,15 @@ describe('IAs conectadas', () => {
     await estabilizar(tela.fixture);
     expect(screen.queryByText('Claude')).toBeNull();
     expect(screen.getByText('Codex')).toBeTruthy();
+  });
+
+  it('os textos servem para login e para chave: ninguém é mandado criar outra chave', async () => {
+    const tela = await abrir({ conexoes: [{ ...claude, tipo: 'OAUTH', final4: null }] });
+    expect(document.body.textContent).toContain('Uma conexão, um jogo');
+    fireEvent.click(screen.getByRole('button', { name: 'Desconectar Claude' }));
+    await estabilizar(tela.fixture);
+    expect(document.body.textContent).toContain('Para voltar, será preciso conectar de novo.');
+    expect(document.body.textContent).not.toMatch(/outra chave|Chave com final/);
   });
 
   it('mostra o que cada uma pode, o uso e a vencida', async () => {
@@ -229,6 +270,10 @@ describe('Guias das IAs', () => {
         expect(texto).toContain(ENDERECO);
       });
     }
+  });
+
+  it('Claude, ChatGPT, Gemini e Muse têm o caminho por login liberado', () => {
+    expect(GUIAS.filter((g) => caminhoPorLogin(g)).map((g) => g.id)).toEqual(['claude', 'chatgpt', 'gemini', 'muse']);
   });
 
   it('o caminho por login nunca leva a chave: a mensagem ao Muse vai numa conversa', () => {

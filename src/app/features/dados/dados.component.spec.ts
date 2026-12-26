@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
@@ -16,7 +18,10 @@ describe('DadosComponent', () => {
 
   async function abrir() {
     const tela = await render(DadosComponent, {
-      providers: [{ provide: AuthService, useValue: { currentUser: signal({ id: 1 }), saiu: signal(false) } }],
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: AuthService, useValue: { currentUser: signal({ id: 1 }), saiu: signal(false) } },
+      ],
     });
     const servico = TestBed.inject(RolagensService);
     const esperar = async () => { await tela.fixture.whenStable(); tela.fixture.detectChanges(); };
@@ -197,4 +202,13 @@ describe('DadosComponent', () => {
       await tocar('Rolar 1d1000');
       await vi.waitFor(async () => { await esperar(); expect(screen.getByText(conta)).toBeTruthy(); });
     });
+
+  it('é só para brincar: diz isso e rolar não chama o servidor', async () => {
+    const { tocar, total, esperar } = await abrir();
+    expect(screen.getByText('Só para brincar: o resultado não muda nada na ficha.')).toBeTruthy();
+    await tocar('Juntar um d6');
+    await tocar('Rolar 1d6');
+    await vi.waitFor(async () => { await esperar(); expect(total()).toContain('Total'); });
+    expect(TestBed.inject(HttpTestingController).match(() => true)).toEqual([]);
+  });
 });

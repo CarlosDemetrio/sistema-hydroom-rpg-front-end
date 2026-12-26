@@ -65,6 +65,9 @@ async function montar([, tela, servico, dados]: Tela) {
     listAtributos: () => of([]),
     listVantagens: () => of([]),
     listTiposAptidao: () => of([{ id: 1, nome: 'Física' }]),
+    listRacas: () => of([]),
+    listClasses: () => of([]),
+    listNiveis: () => of([]),
   };
   const t = await montarTela(tela, servico, { api });
   t.service.createItem.mockImplementation(criar as never);

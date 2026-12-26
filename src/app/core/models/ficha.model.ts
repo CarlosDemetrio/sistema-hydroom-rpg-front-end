@@ -74,8 +74,6 @@ export interface Ficha {
   xp: number;
   renascimentos: number;
   isNpc: boolean;
-  /** Só em companheiro: a ficha do dono. Companheiro não renasce nem ganha Glória */
-  donoFichaId?: number | null;
   descricao: string | null;
   /** Status da ficha. RASCUNHO indica wizard nao concluido. */
   status: FichaStatus;
@@ -97,7 +95,16 @@ export interface Ficha {
   avatarImagemId?: number | null;
   /** Título que aparece junto do nome; vem também no NPC travado */
   titulo?: string | null;
+  /**
+   * Os três só em companheiro; de um NPC, só o Mestre recebe. Servidor antigo não manda.
+   * Companheiro não renasce nem ganha Glória.
+   */
+  donoFichaId?: number | null;
+  donoNome?: string | null;
+  tipoCompanheiro?: string | null;
 }
+
+export const ehCompanheiro = (ficha: Ficha | null | undefined): boolean => ficha?.donoFichaId != null;
 
 export interface DadoDeRenascimento {
   id: number;
@@ -302,6 +309,20 @@ export interface FichaAptidaoResponse {
   classe: number;
   /** Total calculado pelo backend: base + sorte + classe */
   total: number;
+  /** Precisa cumprir todos; em cada um, basta uma alternativa */
+  requisitos?: RequisitoDaFicha[];
+}
+
+export interface AlternativaDaFicha {
+  texto: string;
+  tem: number | null;
+  atendido: boolean;
+  aptidaoConfigId: number | null;
+  minimo: number | null;
+}
+
+export interface RequisitoDaFicha {
+  alternativas: AlternativaDaFicha[];
 }
 
 // ==================== PROSPECÇÃO ====================

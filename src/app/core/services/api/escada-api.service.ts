@@ -43,6 +43,13 @@ export interface MudancaEscada {
   voltarAoPadrao?: boolean;
 }
 
+export interface VantagemComRenascimento {
+  id: number;
+  nome: string;
+  exige: number;
+  personagensQueTem: number;
+}
+
 /** A escada de renascimento e ascensão do jogo. O erro é de quem chama. */
 @Injectable({ providedIn: 'root' })
 export class EscadaApiService {
@@ -54,6 +61,12 @@ export class EscadaApiService {
 
   salvar(jogoId: number, mudanca: MudancaEscada): Observable<Escada> {
     return this.http.put<Escada>(this.url(jogoId), mudanca, this.silencioso());
+  }
+
+  /** Sem `simular: false`, só diz o que falta exigir */
+  exigirRenascimento(jogoId: number, pedido: { simular: boolean; vantagemIds?: number[] }): Observable<VantagemComRenascimento[]> {
+    const url = `${environment.apiUrl}/jogos/${jogoId}/regras/renascimento/vantagens`;
+    return this.http.post<VantagemComRenascimento[]>(url, pedido, this.silencioso());
   }
 
   private url(jogoId: number): string {

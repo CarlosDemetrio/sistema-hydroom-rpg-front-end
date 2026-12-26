@@ -77,6 +77,8 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
   pulado = false;
   /** Dados de um mesmo d1000: têm de parar em ordem, centena, dezena e unidade, da esquerda para a direita */
   trios: number[][] = [];
+  /** Onde o dado deve parar; sem isto, perto do centro */
+  alvo: { x: number; y: number } | null = null;
   /** Milissegundos para procurar uma jogada que pare bem */
   orcamento = 40;
 
@@ -102,7 +104,8 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
   #arrumar(): void {
     const l = this.#lancados, r = Math.max(...l.map((p) => forma(p.shape).raio)), W = this.#w - r * 1.02, H = this.#a - r * 1.02;
     this.#h.updateBarriers(this.#w, this.#a, 0.96);
-    const lado = Math.random() < 0.5 ? -1 : 1;
+    // com alvo (no canto esquerdo), o dado sai da direita e atravessa
+    const lado = this.alvo ? 1 : Math.random() < 0.5 ? -1 : 1;
     const linhas = Math.max(1, Math.floor((2 * H) / (r * 2.1) + 1));
     const ordem = l.map((_, i) => i).sort(() => Math.random() - 0.5);
     l.forEach((p, i) => {
@@ -225,9 +228,10 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
         };
       });
     }
-    // Desloca a jogada inteira, sem mudar o movimento, para perto do centro.
+    // Desloca a jogada inteira, sem mudar o movimento, para perto do centro ou para o alvo.
     const X = R.map((r) => r.x), Y = R.map((r) => r.y);
-    const dx = -((Math.min(...X) + Math.max(...X)) / 2) * 0.8, dy = -((Math.min(...Y) + Math.max(...Y)) / 2) * 0.8;
+    const cx = (Math.min(...X) + Math.max(...X)) / 2, cy = (Math.min(...Y) + Math.max(...Y)) / 2;
+    const dx = this.alvo ? this.alvo.x - cx : -cx * 0.8, dy = this.alvo ? this.alvo.y - cy : -cy * 0.8;
     for (let i = 0; i < F.length; i++) F[i] = F[i].map((e) => ({ ...e, position: { x: e.position.x + dx, y: e.position.y + dy, z: e.position.z } }));
 
     F[F.length - 1].forEach((e) => (e.sleepState = 2));
