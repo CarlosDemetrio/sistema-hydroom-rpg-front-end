@@ -19,7 +19,7 @@ import {
 } from '@angular/forms';
 import { HttpContext } from '@angular/common/http';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   EMPTY,
@@ -143,6 +143,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    RouterLink,
     NgTemplateOutlet,
     ReactiveFormsModule,
     ButtonModule,
@@ -196,6 +197,8 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
     <div class="p-3 md:p-4">
 
       <app-page-header title="NPCs" ajuda="npc.tela" backRoute="/mestre/jogos" class="-mx-3 -mt-3 md:-mx-4 md:-mt-4 mb-3">
+        <p-button acoes label="Buscar anotações" icon="pi pi-search" severity="secondary" [outlined]="true"
+          routerLink="/mestre/anotacoes" [disabled]="!hasGame()" />
         <p-button
           acoes
           label="Novo NPC"

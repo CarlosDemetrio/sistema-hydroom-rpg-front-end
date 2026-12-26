@@ -39,6 +39,49 @@ interface Interno {
 
 const pedidoDoPacote = vi.fn(() => of(undefined));
 
+const escadaBase = () => escada();
+
+async function montarEscada(inicial: object = escada(), semProspeccao = false) {
+  const toast = { error: vi.fn() };
+  const view = await render(EscadaComponent, {
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
+      { provide: ConfigLoaderService, useValue: { carregar: pedidoDoPacote } },
+      { provide: ConfigStore, useValue: {
+        dadosProspeccao: signal(FACES.map((f) => ({ id: f, nome: `d${f}`, numeroFaces: f }))),
+      } },
+      { provide: PartesJogoService, useValue: { ligada: () => !semProspeccao } },
+      { provide: ToastService, useValue: toast },
+      { provide: TelaCelular, useValue: { celular: signal(false) } },
+    ],
+  });
+  const http = TestBed.inject(HttpTestingController);
+  const atualizar = async () => {
+    view.fixture.detectChanges();
+    await view.fixture.whenStable();
+    view.fixture.detectChanges();
+  };
+  http.expectOne(URL).flush(inicial);
+  await atualizar();
+  const texto = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
+  const c = view.fixture.componentInstance as unknown as Interno;
+  /** Faz a mudança e deixa os 600 ms passarem */
+  const mudar = async (acao: () => void) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    acao();
+    vi.advanceTimersByTime(600);
+    vi.useRealTimers();
+  };
+  const enviado = () => {
+    const pedido = http.expectOne(URL);
+    expect(pedido.request.method).toBe('PUT');
+    return pedido;
+  };
+  return { ...view, c, http, toast, atualizar, texto, mudar, enviado };
+}
+
 describe('EscadaComponent', () => {
   beforeAll(prepararAjuda);
   afterEach(() => {
@@ -46,46 +89,7 @@ describe('EscadaComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  async function montar(inicial: object = escada(), semProspeccao = false) {
-    const toast = { error: vi.fn() };
-    const view = await render(EscadaComponent, {
-      providers: [
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
-        { provide: ConfigLoaderService, useValue: { carregar: pedidoDoPacote } },
-        { provide: ConfigStore, useValue: {
-          dadosProspeccao: signal(FACES.map((f) => ({ id: f, nome: `d${f}`, numeroFaces: f }))),
-        } },
-        { provide: PartesJogoService, useValue: { ligada: () => !semProspeccao } },
-        { provide: ToastService, useValue: toast },
-        { provide: TelaCelular, useValue: { celular: signal(false) } },
-      ],
-    });
-    const http = TestBed.inject(HttpTestingController);
-    const atualizar = async () => {
-      view.fixture.detectChanges();
-      await view.fixture.whenStable();
-      view.fixture.detectChanges();
-    };
-    http.expectOne(URL).flush(inicial);
-    await atualizar();
-    const texto = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
-    const c = view.fixture.componentInstance as unknown as Interno;
-    /** Faz a mudança e deixa os 600 ms passarem */
-    const mudar = async (acao: () => void) => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-      acao();
-      vi.advanceTimersByTime(600);
-      vi.useRealTimers();
-    };
-    const enviado = () => {
-      const pedido = http.expectOne(URL);
-      expect(pedido.request.method).toBe('PUT');
-      return pedido;
-    };
-    return { ...view, c, http, toast, atualizar, texto, mudar, enviado };
-  }
+  const montar = montarEscada;
 
   it('não pede o pacote de regras: o layout e a tela já pedem', async () => {
     pedidoDoPacote.mockClear();
@@ -289,5 +293,65 @@ describe('EscadaComponent', () => {
 
     expect(campo('#escada-por-ciclo').value).toBe('10');
     t.http.expectNone(URL);
+  });
+});
+
+describe('EscadaComponent: ao renascer', () => {
+  beforeAll(prepararAjuda);
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  const comGanhos = { ...escadaBase(), renascerDadoBase: 6, renascerPontosVantagem: 20, renascerPontosOutros: 20 };
+
+  it('salva os três valores, e zero diz que não ganha', async () => {
+    const t = await montarEscada(comGanhos);
+    expect(t.texto()).toContain('Ao renascer');
+    expect(t.texto()).not.toContain('Não ganha.');
+
+    await t.mudar(() => {
+      t.c.numero('renascerDadoBase', 8);
+      t.c.numero('renascerPontosVantagem', 15);
+      t.c.numero('renascerPontosOutros', 0);
+    });
+    const pedido = t.enviado();
+    expect(pedido.request.body).toEqual({ renascerDadoBase: 8, renascerPontosVantagem: 15, renascerPontosOutros: 0 });
+    pedido.flush({ ...comGanhos, renascerDadoBase: 8, renascerPontosVantagem: 15, renascerPontosOutros: 0 });
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Não ganha.');
+  });
+
+  it('servidor antigo, sem os campos, não mostra a seção', async () => {
+    const t = await montarEscada(escadaBase());
+    expect(t.texto()).not.toContain('Ao renascer');
+  });
+});
+
+describe('EscadaComponent: XP a mais por renascimento', () => {
+  beforeAll(prepararAjuda);
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  const com = (renascerXpAMais?: number) => ({
+    ...escadaBase(), renascerDadoBase: 6, renascerPontosVantagem: 20, renascerPontosOutros: 20,
+    ...(renascerXpAMais === undefined ? {} : { renascerXpAMais }),
+  });
+
+  it('grava o valor; zero diz que está desligado', async () => {
+    const t = await montarEscada(com(0));
+    expect(t.texto()).toContain('XP a mais por renascimento');
+    expect(t.texto()).toContain('Desligado: a XP é a da tabela.');
+
+    await t.mudar(() => t.c.numero('renascerXpAMais', 10));
+    expect(t.enviado().request.body).toEqual({ renascerXpAMais: 10 });
+  });
+
+  it('sem o campo do servidor, como hoje', async () => {
+    const t = await montarEscada(com());
+    expect(t.texto()).not.toContain('XP a mais por renascimento');
   });
 });

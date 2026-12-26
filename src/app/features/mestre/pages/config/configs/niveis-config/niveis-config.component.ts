@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { CheckboxModule } from 'primeng/checkbox';
@@ -23,6 +23,7 @@ import {
   ESTILOS_FORMULARIO,
 } from '@shared/components/config-dialogo/formulario-config';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { EscadaApiService } from '@core/services/api/escada-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
@@ -61,6 +62,12 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
           [text]="'Faltam os níveis: ' + lacunasNaSequencia().join(', ') + '. Personagens com XP suficiente pulam diretamente.'"
           styleClass="mb-3 w-full"
         />
+      }
+
+      @if (xpAMais()) {
+        <p class="m-0 mb-3 text-sm text-color-secondary">
+          A tabela mostra o XP de base. Quem renasceu precisa de {{ xpAMais() }}% a mais por renascimento (Regras do jogo).
+        </p>
       }
 
       <div class="flex align-items-start">
@@ -225,6 +232,25 @@ export class NiveisConfigComponent extends ConfigSimplesBase<
   private readonly partes = inject(PartesJogoService);
   protected readonly comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.currentGameId()));
   protected service = inject(NivelConfigService);
+
+  private readonly escadaApi = inject(EscadaApiService);
+  /** Zero: regra desligada ou servidor antigo */
+  protected readonly xpAMais = signal(0);
+
+  constructor() {
+    super();
+    effect((aoSair) => {
+      const jogoId = this.currentGameId();
+      this.xpAMais.set(0);
+      if (!jogoId) return;
+      const pedido = untracked(() => this.escadaApi.buscar(jogoId)).subscribe({
+        next: (escada) => this.xpAMais.set(escada?.renascerXpAMais ?? 0),
+        // Sem a escada, a tela fica como sempre foi
+        error: () => {},
+      });
+      aoSair(() => pedido.unsubscribe());
+    });
+  }
 
   protected loading = signal(false);
   protected readonly estiloDialogo = DIALOGO_SIMPLES;

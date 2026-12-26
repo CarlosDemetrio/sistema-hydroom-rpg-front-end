@@ -17,6 +17,7 @@ import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
 import { NiveisConfigComponent } from './niveis-config.component';
+import { EscadaApiService } from '@core/services/api/escada-api.service';
 import { NivelConfigService } from '@core/services/business/config';
 import { NivelConfig } from '@core/models';
 import { ToastService } from '@services/toast.service';
@@ -574,5 +575,32 @@ describe('NiveisConfigComponent', () => {
       expect((fixture.componentInstance as any).drawerVisible()).toBe(false);
       expect(fixture.componentInstance.form.pristine).toBe(true);
     });
+  });
+});
+
+describe('NiveisConfigComponent: XP a mais por renascimento', () => {
+  async function xpAMais(escada: unknown) {
+    const view = await render(NiveisConfigComponent, {
+      providers: [
+        ConfirmationService,
+        { provide: NivelConfigService, useValue: criarNivelServiceMock() },
+        { provide: CurrentGameService, useValue: criarCurrentGameServiceMock() },
+        { provide: ToastService, useValue: criarToastServiceMock() },
+        { provide: EscadaApiService, useValue: { buscar: () => of(escada) } },
+      ],
+      configureTestBed: (tb) => {
+        tb.overrideTemplate(NiveisConfigComponent, '<p>{{ xpAMais() ? "base mais " + xpAMais() + "%" : "" }}</p>');
+      },
+    });
+    view.fixture.detectChanges();
+    const texto = view.container.textContent!.trim();
+    TestBed.resetTestingModule();
+    return texto;
+  }
+
+  it('avisa só com a regra ligada', async () => {
+    expect(await xpAMais({ renascerXpAMais: 10 })).toBe('base mais 10%');
+    expect(await xpAMais({ renascerXpAMais: 0 })).toBe('');
+    expect(await xpAMais({})).toBe('');
   });
 });

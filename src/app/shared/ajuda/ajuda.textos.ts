@@ -94,6 +94,11 @@ export const AJUDA = {
     texto: 'É a lista de habilidades do jogo. Cada personagem põe as suas na ficha.',
     exemplo: '"Golpe giratório", dano "2d6".',
   },
+  'config.badalar.tela': {
+    titulo: 'Badalares',
+    texto: 'Badalar não é habilidade: é um fundamento, um ingrediente para criar um poder. Na tela de Habilidades, "Montar com Badalares" soma os custos e junta os efeitos.',
+    exemplo: 'um Badalar de ataque com um de movimento viram um golpe em investida.',
+  },
   'config.raridade.tela': {
     titulo: 'Raridades',
     texto: 'Classificam os itens e decidem quais o jogador pode pegar sozinho. Cadastre antes dos itens.',
@@ -251,7 +256,7 @@ export const AJUDA = {
   },
   'config.nivel.renascimento': {
     titulo: 'Permite renascimento',
-    texto: 'Marca os níveis em que o personagem pode renascer, um recurso de fim de jornada. O glossário usa do nível 31 em diante.',
+    texto: 'Marca os níveis em que o Mestre pode fazer o personagem renascer ou ascender. Quantas vezes, em Regras do jogo.',
     exemplo: 'marcado só no 31 ao 35.',
   },
   'config.pontosVantagem.pontos': {
@@ -374,6 +379,11 @@ export const AJUDA = {
     texto: 'São os personagens que o Mestre controla: vilões, aliados e monstros. Cada um tem ficha própria, igual à de um jogador.',
     exemplo: '1 chefe e 3 guardas prontos antes da sessão.',
   },
+  'anotacoes.busca': {
+    titulo: 'Buscar anotações',
+    texto: 'Procura nas anotações e nas descrições de todas as fichas do jogo, sem ligar para acento ou maiúscula. Só o Mestre tem esta busca.',
+    exemplo: '"cemiterio espada" acha a nota que tem as duas palavras.',
+  },
   'npc.visivel': {
     titulo: 'Visível para os jogadores',
     texto: 'Desligado, só você vê os detalhes. Ligado, os jogadores veem o resumo do NPC.',
@@ -421,7 +431,7 @@ export const AJUDA = {
   },
   'config.regras.escada': {
     titulo: 'Renascimento e ascensão',
-    texto: 'Cada renascimento troca o dado de prospecção por um maior. Depois do último vêm as ascensões, que só avançam com a Glória do ciclo.',
+    texto: 'Cada renascimento troca o dado de prospecção por um maior. Depois do último vêm as ascensões, que só avançam com a Glória do ciclo. Quem já pôs na tabela de níveis os pontos de vantagem do renascimento recebe em dobro.',
     exemplo: '2º renascimento: até 6 prospecções de d6 por sessão.',
   },
   'config.regras.modoCusto': {
@@ -463,6 +473,11 @@ export const AJUDA = {
     titulo: 'Condições',
     texto: 'São estados passageiros, como caído ou envenenado, que mudam os números do personagem. Aplique na Sessão de cada um ou no painel, para vários de uma vez.',
     exemplo: '"Envenenado": Vigor −5 e 1 de dano por rodada, durante 3 rodadas.',
+  },
+  'influencia.tela': {
+    titulo: 'Influência',
+    texto: 'Mede como o mundo trata cada personagem, de 1 a 10, e não muda ficha, XP nem preço. No fim do jogo, feche a sessão e marque o que cada um fez.',
+    exemplo: 'quem começa no 5 e soma +3 passa ao 6.',
   },
   'painel.encerrarSessao': {
     titulo: 'Encerrar sessão',

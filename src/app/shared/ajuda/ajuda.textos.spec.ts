@@ -7,6 +7,7 @@ const itens = Object.entries(AJUDA) as [string, AjudaTexto][];
 
 // Cópia das chaves do AJUDA.md (repositório do back): o CI do front não o enxerga
 const CHAVES_DO_AJUDA_MD = [
+  'anotacoes.busca',
   'carga.penalidade',
   'config.aptidao.requisitos',
   'config.aptidao.tela',
@@ -14,6 +15,7 @@ const CHAVES_DO_AJUDA_MD = [
   'config.atributo.formulaImpeto',
   'config.atributo.tela',
   'config.atributo.unidadeImpeto',
+  'config.badalar.tela',
   'config.bonus.formulaBase',
   'config.bonus.tela',
   'config.categoriaVantagem.tela',
@@ -121,6 +123,7 @@ const CHAVES_DO_AJUDA_MD = [
   'ficha.visibilidade',
   'ficha.xpHistorico',
   'formula.ajuda',
+  'influencia.tela',
   'jogador.jogos',
   'jogo.avisos',
   'jogo.participantes',

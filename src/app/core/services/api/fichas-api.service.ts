@@ -23,6 +23,11 @@ import {
   HistoricoXp,
   CorrecaoXpDto,
   CorrecaoXpResposta,
+  AtoDeRenascimento,
+  RenascerDto,
+  RenascimentoPrevia,
+  AnterioresDto,
+  AnterioresResposta,
 } from '@core/models/ficha.model';
 import {
   CreateFichaDto,
@@ -31,7 +36,7 @@ import {
   DuplicarFichaDto,
   CriarCompanheiroDto,
 } from '@core/models/dtos/ficha.dto';
-import { Anotacao, CriarAnotacaoDto, AtualizarAnotacaoDto } from '@core/models/anotacao.model';
+import { Anotacao, CriarAnotacaoDto, AtualizarAnotacaoDto, BuscaDeAnotacoes, TipoDaBusca } from '@core/models/anotacao.model';
 import { AnotacaoPasta, CriarPastaDto, AtualizarPastaDto } from '@core/models/anotacao-pasta.model';
 import { FichaImagem, UploadImagemDto, AtualizarImagemDto } from '@core/models/ficha-imagem.model';
 import { Aparencia, AparenciaResposta } from '@core/models/aparencia.model';
@@ -84,6 +89,33 @@ export class FichasApiService {
     return this.http.put<FichaResumo>(`${this.baseUrl}/fichas/${fichaId}/renascimentos`, dto, {
       context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
     });
+  }
+
+  /** Do mais novo ao mais velho. O erro é de quem chama. */
+  renascimentos(fichaId: number): Observable<AtoDeRenascimento[]> {
+    return this.http.get<AtoDeRenascimento[]>(`${this.baseUrl}/fichas/${fichaId}/renascimentos`, {
+      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+    });
+  }
+
+  renascimentosAnteriores(fichaId: number, dto: AnterioresDto): Observable<AnterioresResposta> {
+    return this.http.put<AnterioresResposta>(`${this.baseUrl}/fichas/${fichaId}/renascimentos/anteriores`, dto, {
+      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+    });
+  }
+
+  renascer(fichaId: number, dto: RenascerDto): Observable<RenascimentoPrevia> {
+    return this.http.post<RenascimentoPrevia>(`${this.baseUrl}/fichas/${fichaId}/renascimentos`, dto, {
+      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+    });
+  }
+
+  desfazerRenascimento(fichaId: number, atoId: number, simular: boolean): Observable<RenascimentoPrevia> {
+    return this.http.post<RenascimentoPrevia>(
+      `${this.baseUrl}/fichas/${fichaId}/renascimentos/${atoId}/desfazer`,
+      { simular },
+      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) },
+    );
   }
 
   /** GET /api/v1/fichas/{id} sem aviso na tela: só para saber se o acesso continua */
@@ -441,6 +473,14 @@ export class FichasApiService {
   }
 
   // ==================== ANOTACOES ====================
+
+  /** Só o Mestre. O erro é mostrado na própria tela */
+  buscarAnotacoes(jogoId: number, texto: string, tipo: TipoDaBusca): Observable<BuscaDeAnotacoes> {
+    return this.http.get<BuscaDeAnotacoes>(`${this.baseUrl}/jogos/${jogoId}/anotacoes/busca`, {
+      params: { texto, tipo },
+      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+    });
+  }
 
   /**
    * GET /api/v1/fichas/{fichaId}/anotacoes

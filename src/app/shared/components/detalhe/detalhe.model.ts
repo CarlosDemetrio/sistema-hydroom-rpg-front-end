@@ -6,7 +6,7 @@ import type { TabelaNpc } from '@core/services/api/npc-tabela-api.service';
 import { Parte } from '@core/services/regras/partes.catalogo';
 
 export type TipoDetalhe =
-  | 'vantagem' | 'raca' | 'classe' | 'item' | 'habilidade'
+  | 'vantagem' | 'raca' | 'classe' | 'item' | 'habilidade' | 'badalar'
   | 'atributo' | 'aptidao' | 'tipoAptidao' | 'bonus' | 'nivel' | 'pontosVantagem' | 'categoria' | 'membro'
   | 'prospeccao' | 'genero' | 'indole' | 'presenca'
   | 'kit' | 'condicao' | 'moeda' | 'npcDificuldade' | 'companheiroModelo' | 'raridade' | 'tipoItem';

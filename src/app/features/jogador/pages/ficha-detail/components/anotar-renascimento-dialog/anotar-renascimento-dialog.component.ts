@@ -101,6 +101,9 @@ const RECUSA_DE_GLORIA = / de Glória\.$/;
         @if (erro(); as mensagem) {
           <p-message severity="error">{{ mensagem }}</p-message>
         }
+        <p-button class="align-self-start" label="Acertar também os pontos dos ciclos passados" severity="secondary"
+          [text]="!conflito()" [outlined]="conflito()" [disabled]="enviando()"
+          (onClick)="acertar.emit({ r: renascimentos(), a: ascensoes() })" />
       </div>
       <ng-template #footer>
         <button pButton type="button" class="alvo" [disabled]="!podeSalvar()" (click)="salvar()">Salvar</button>
@@ -133,6 +136,8 @@ export class AnotarRenascimentoDialogComponent implements OnInit {
 
   fechado = output<void>();
   salvo = output<void>();
+  /** Abrir a tela dos pontos com os números escolhidos */
+  acertar = output<{ r: number; a: number }>();
 
   private readonly api = inject(FichasApiService);
   private readonly escadaApi = inject(EscadaApiService);
@@ -157,6 +162,8 @@ export class AnotarRenascimentoDialogComponent implements OnInit {
   protected readonly erro = signal<string | null>(null);
   protected readonly passarPorCima = signal(false);
   private readonly recusada = signal(false);
+  /** O servidor não deixou mudar por aqui: o caminho é a tela dos pontos */
+  protected readonly conflito = signal(false);
   private readonly escada = signal<Escada | null>(null);
 
   private readonly deltaRenascimentos = computed(
@@ -240,6 +247,7 @@ export class AnotarRenascimentoDialogComponent implements OnInit {
     if (!this.podeSalvar()) return;
     this.enviando.set(true);
     this.erro.set(null);
+    this.conflito.set(false);
     this.api.anotarRenascimentos(this.fichaId(), {
       renascimentos: this.renascimentos(),
       ascensoes: this.ascensoes(),
@@ -250,6 +258,7 @@ export class AnotarRenascimentoDialogComponent implements OnInit {
         this.enviando.set(false);
         const mensagem = falha.error?.message ?? 'Não foi possível salvar. Tente de novo.';
         this.erro.set(mensagem);
+        this.conflito.set(falha.status === 409);
         if (RECUSA_DE_GLORIA.test(mensagem)) this.recusada.set(true);
       },
     });

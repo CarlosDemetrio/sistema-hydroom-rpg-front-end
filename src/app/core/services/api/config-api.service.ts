@@ -6,6 +6,7 @@ import { CompanheiroModeloConfig, CreateCompanheiroModeloDto, UpdateCompanheiroM
 import { CreateNpcDificuldadeDto, NpcDificuldadeConfig, UpdateNpcDificuldadeDto } from '@core/models/npc-dificuldade-config.model';
 import { ClassePontosConfig, ClassePontosConfigRequest } from '@core/models/classe-pontos-config.model';
 import { ClasseVantagemPreDefinida, ClasseVantagemPreDefinidaRequest } from '@core/models/classe-vantagem-predefinida.model';
+import { BadalarConfig } from '@core/models/badalar-config.model';
 import { CondicaoConfig } from '@core/models/condicao.model';
 import { HabilidadeConfig, CreateHabilidadeConfigDto, UpdateHabilidadeConfigDto } from '@core/models/habilidade-config.model';
 import { Injectable, Injector, inject } from '@angular/core';
@@ -917,7 +918,8 @@ export class ConfigApiService {
   }
 
   updateItemEfeito(itemId: number, efeitoId: number, dto: ItemEfeitoRequest): Observable<ItemEfeitoResponse> {
-    return this.http.put<ItemEfeitoResponse>(`${this.configUrl}/itens/${itemId}/efeitos/${efeitoId}`, dto);
+    return this.http.put<ItemEfeitoResponse>(`${this.configUrl}/itens/${itemId}/efeitos/${efeitoId}`, dto,
+      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true) });
   }
 
   removeItemEfeito(itemId: number, efeitoId: number): Observable<void> {
@@ -931,7 +933,13 @@ export class ConfigApiService {
   }
 
   addItemRequisito(itemId: number, dto: ItemRequisitoRequest): Observable<ItemRequisitoResponse> {
-    return this.http.post<ItemRequisitoResponse>(`${this.configUrl}/itens/${itemId}/requisitos`, dto);
+    return this.http.post<ItemRequisitoResponse>(`${this.configUrl}/itens/${itemId}/requisitos`, dto,
+      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true) });
+  }
+
+  updateItemRequisito(itemId: number, requisitoId: number, dto: ItemRequisitoRequest): Observable<ItemRequisitoResponse> {
+    return this.http.put<ItemRequisitoResponse>(`${this.configUrl}/itens/${itemId}/requisitos/${requisitoId}`, dto,
+      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true) });
   }
 
   removeItemRequisito(itemId: number, requisitoId: number): Observable<void> {
@@ -1034,6 +1042,30 @@ export class ConfigApiService {
 
   deleteKit(id: number): Observable<void> {
     return this.http.delete<void>(`${this.configUrl}/kits/${id}`);
+  }
+
+  // ===== Badalares =====
+
+  listBadalares(jogoId: number, context?: HttpContext): Observable<BadalarConfig[]> {
+    const params = new HttpParams().set('jogoId', jogoId);
+    return this.doPacote(jogoId, 'badalares', () => this.http.get<BadalarConfig[]>(`${this.configUrl}/badalares`, { params, context }));
+  }
+
+  createBadalar(dto: Partial<BadalarConfig>): Observable<BadalarConfig> {
+    return this.http.post<BadalarConfig>(`${this.configUrl}/badalares`, dto);
+  }
+
+  updateBadalar(id: number, dto: Partial<BadalarConfig>): Observable<BadalarConfig> {
+    return this.http.put<BadalarConfig>(`${this.configUrl}/badalares/${id}`, dto);
+  }
+
+  deleteBadalar(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.configUrl}/badalares/${id}`);
+  }
+
+  /** Traz só os Badalares prontos que faltam */
+  criarBadalaresPadrao(jogoId: number): Observable<BadalarConfig[]> {
+    return this.http.post<BadalarConfig[]>(`${environment.apiUrl}/jogos/${jogoId}/configuracoes/badalares/padrao`, {});
   }
 
   // ===== Habilidades =====

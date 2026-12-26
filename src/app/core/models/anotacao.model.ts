@@ -60,3 +60,23 @@ export interface AtualizarAnotacaoDto {
   visivelParaTodos?: boolean;
   pastaPaiId?: number | null;
 }
+
+export type TipoDaBusca = 'TODOS' | 'NPC' | 'PERSONAGEM' | 'COMPANHEIRO';
+
+/** Um achado de GET /jogos/{id}/anotacoes/busca */
+export interface AnotacaoAchada {
+  fichaId: number;
+  fichaNome: string;
+  tipoFicha: Exclude<TipoDaBusca, 'TODOS'>;
+  /** Nulo quando o achado é a descrição da ficha */
+  anotacaoId: number | null;
+  titulo: string;
+  trecho: string;
+  pasta: string | null;
+  atualizadaEm: string | null;
+}
+
+export interface BuscaDeAnotacoes {
+  total: number;
+  resultados: AnotacaoAchada[];
+}

@@ -549,4 +549,20 @@ describe('FichaAnotacoesTabComponent', () => {
 
     expect(c['anotacoesVisiveis']().map((a) => a.id)).toEqual([4]);
   });
+
+  it('vindo da busca, abre a anotação pedida ou a descrição da ficha, uma vez', () => {
+    const { c } = montar('MESTRE');
+    const atendida = vi.fn();
+    c.pedidaAtendida.subscribe(atendida);
+
+    setSignalInput(c, 'pedida', 1);
+    c.reler();
+    expect(c['lendo']()?.titulo).toBe('Dívida com o ferreiro');
+
+    setSignalInput(c, 'pedida', 'descricao');
+    c.reler();
+    expect(c['descricaoAberta']()).toBe(true);
+    expect(atendida).toHaveBeenCalledTimes(2);
+  });
 });
+

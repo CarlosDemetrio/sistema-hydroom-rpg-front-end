@@ -208,6 +208,19 @@ describe('FichaHistoricoXpComponent', () => {
     expect(screen.getByRole('button', { name: 'Ver o que muda' })).toBeTruthy();
   });
 
+  it('o aviso do servidor sobre o nível aparece antes de confirmar', async () => {
+    const t = await montar({ isMestre: true });
+    t.abrir();
+    t.clicar('Lançar correção');
+    t.preencher(-10, 'engano');
+    t.clicar('Ver o que muda');
+    t.http.expectOne(URL_CORRECAO).flush({ ...previa, avisos: ['A ficha cai para o nível 2.'] });
+    t.atualizar();
+
+    expect(document.body.textContent).toContain('A ficha cai para o nível 2.');
+    expect(screen.getByRole('button', { name: 'Confirmar correção' })).toBeTruthy();
+  });
+
   it('nível que não muda não aparece na prévia', async () => {
     const t = await montar({ isMestre: true });
     t.abrir();
@@ -316,5 +329,58 @@ describe('FichaHistoricoXpComponent', () => {
 
     expect(campo.value).toBe('-50');
     expect(t.c.valor()).toBe(-50);
+  });
+
+  it('o ato de renascer tem título próprio, sem "Corrigir" nele nem no XP de antes', async () => {
+    const { abrir, atualizar, http } = await montar({ isMestre: true });
+    abrir({
+      ...HISTORICO,
+      lancamentos: [
+        lancamento({ id: 9, tipo: 'RENASCIMENTO', xp: -1500, nivelAntes: 35, nivelDepois: 1, motivo: null }),
+        lancamento({ id: 1 }),
+      ],
+    });
+    http.expectOne('/api/v1/fichas/7/renascimentos').flush([{ id: 4, tipo: 'RENASCIMENTO', numero: 1, lancamentoXpId: 9, podeDesfazer: true }]);
+    atualizar();
+
+    expect(document.body.textContent).toContain('1º renascimento');
+    expect(screen.queryByRole('button', { name: /^Corrigir/ })).toBeNull();
+  });
+});
+
+describe('FichaHistoricoXpComponent: informados', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('mostra o informado, mesmo sem linha de XP, e nada para desfazer', async () => {
+    const view = await render(FichaHistoricoXpComponent, {
+      detectChangesOnRender: false,
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: TelaCelular, useValue: { celular: signal(false), deitado: signal(false) } },
+        { provide: ToastService, useValue: {} },
+      ],
+      configureTestBed: (tb) => {
+        tb.overrideComponent(FichaHistoricoXpComponent, {
+          remove: { imports: [AjudaComponent] }, add: { imports: [AjudaDubleComponent] },
+        });
+      },
+    });
+    setSignalInput(view.fixture.componentInstance, 'fichaId', 7);
+    setSignalInput(view.fixture.componentInstance, 'temEtapas', true);
+    view.fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    fireEvent.click(screen.getByRole('button', { name: /Histórico de XP/ }));
+    http.expectOne(URL_XP).flush({ xp: 0, nivel: 1, xpSemRegistro: 0, lancamentos: [] });
+    http.expectOne('/api/v1/fichas/7/renascimentos').flush([
+      { id: 3, tipo: 'ASCENSAO', numero: 4, informado: true, renascimentos: 5, ascensoes: 4 },
+      { id: 2, tipo: 'RENASCIMENTO', numero: 3, informado: true, renascimentos: null, ascensoes: null },
+      { id: 1, tipo: 'RENASCIMENTO', numero: 2, informado: true, desfeitoEm: '2026-12-26T10:00:00' },
+    ]);
+    view.fixture.detectChanges();
+
+    expect(document.body.textContent).toContain('5 renascimentos e 4 ascensões informados');
+    expect(document.body.textContent).toContain('3 renascimentos informados');
+    expect(document.body.textContent).not.toContain('2 renascimentos informados');
+    expect(screen.queryByRole('button', { name: /Desfazer/ })).toBeNull();
   });
 });

@@ -176,6 +176,9 @@ export interface CreateItemConfigDto {
   propriedades?: string | null;
   descricao?: string | null;
   ordemExibicao: number;
+  /** Gravados junto com o item, na mesma transação */
+  efeitos?: ItemEfeitoRequest[];
+  requisitos?: ItemRequisitoRequest[];
 }
 
 /**

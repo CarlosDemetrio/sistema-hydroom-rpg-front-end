@@ -8,7 +8,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { TextareaModule } from 'primeng/textarea';
 import { ConfirmationService } from 'primeng/api';
-import { Observable, tap } from 'rxjs';
+import { Observable, forkJoin, tap } from 'rxjs';
 
 import {
   BaseConfigTableComponent,
@@ -47,6 +47,8 @@ const COM_CUSTO_COM_TAGS = [...COM_CUSTO, COLUNA_TAGS];
  */
 import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
+import { BadalarConfig } from '@core/models/badalar-config.model';
+import { Montagem, montagem, MontarBadalaresComponent } from './montar-badalares.component';
 
 @Component({
   selector: 'app-habilidades-config',
@@ -67,6 +69,7 @@ import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
     RodapeDialogoComponent,
     CampoTagsComponent,
     FiltroTagsComponent,
+    MontarBadalaresComponent,
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
@@ -138,6 +141,11 @@ import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
             }
           </div>
 
+          @if (comBadalares()) {
+            <app-montar-badalares [badalares]="badalares()" [usados]="form.value.badalares ?? []"
+              [comEssencia]="comEssencia()" (usar)="usarMontagem($event)" />
+          }
+
           <div class="flex flex-column gap-2">
             <label for="danoEfeito" class="font-semibold">Dano ou efeito</label>
             <input pInputText id="danoEfeito" formControlName="danoEfeito"
@@ -196,6 +204,7 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
   protected override readonly ordemMinima = 0;
   protected override readonly ordemObrigatoria = true;
   protected readonly mensagemConflito = signal('');
+  private guardados: string[] = [];
   protected readonly erroConflito = computed(() => !!this.mensagemConflito());
 
   /** Sigla do primeiro atributo do jogo, para o exemplo de dano */
@@ -205,10 +214,32 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
     return sigla ? `Ex: 2D6+${sigla} de dano físico` : '';
   });
 
+  protected readonly comBadalares = computed(() => this.partes.ligada('BADALARES', this.currentGameId()));
+  protected readonly badalares = signal<BadalarConfig[]>([]);
+  /** O texto que a última montagem escreveu: montar de novo troca só ele */
+  private textoMontado = '';
+
   protected override dadosDeApoio(jogoId: number) {
-    return this.configApi
+    const atributos = this.configApi
       .listAtributos(jogoId)
       .pipe(tap((atributos) => this.siglaDeExemplo.set(atributos[0]?.abreviacao ?? null)));
+    if (!this.partes.ligada('BADALARES', jogoId)) return atributos;
+    return forkJoin([atributos, this.configApi.listBadalares(jogoId).pipe(tap((lista) => this.badalares.set(lista)))]);
+  }
+
+  /** Preenche e deixa editável; o que a pessoa escreveu fica, com a montagem embaixo */
+  usarMontagem({ nomes, custo, texto }: Montagem): void {
+    const atual: string = this.form.value.descricao ?? '';
+    // Habilidade reaberta: o texto da montagem salva sai dos Badalares que ela guarda
+    const antes = this.textoMontado || montagem(
+      this.badalares().filter((b) => (this.form.value.badalares ?? []).includes(b.nome)), this.comEssencia()).texto;
+    const proprio = (antes ? atual.replace(antes, '') : atual).trim();
+    const junto = [proprio, texto].filter(Boolean).join('\n\n');
+    if (junto.length > 1000) this.toastService.warning('A descrição passou de 1000 letras e foi cortada.', 'Atenção');
+    this.textoMontado = texto.slice(0, 1000);
+    this.form.patchValue({ badalares: nomes, descricao: junto.slice(0, 1000) });
+    if (custo && this.comEssencia()) this.form.patchValue({ custoEssencia: Math.min(999, custo) });
+    this.form.markAsDirty();
   }
 
   protected readonly tagsEscolhidas = signal<string[]>([]);
@@ -222,6 +253,7 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
   protected override limparDadosDeApoio(): void {
     this.tagsEscolhidas.set([]);
     this.siglaDeExemplo.set(null);
+    this.badalares.set([]);
   }
 
   /** Sempre a mesma lista para a mesma situação: a tabela é OnPush */
@@ -267,6 +299,7 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
       descricao: ['', [Validators.maxLength(1000)]],
       custoEssencia: [null],
       tags: [[]],
+      badalares: [[]],
       ordemExibicao: [null, [Validators.min(0)]],
     });
   }
@@ -278,13 +311,16 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
 
   override openDialog(item?: HabilidadeConfig): void {
     this.mensagemConflito.set('');
+    this.textoMontado = '';
     super.openDialog(item);
+    this.guardados = item?.badalares ?? [];
     if (item) {
       this.form.patchValue({
         danoEfeito: item.danoEfeito ?? '',
         descricao: item.descricao ?? '',
         custoEssencia: item.custoEssencia ?? null,
         tags: item.tags ?? [],
+        badalares: item.badalares ?? [],
       });
     }
   }
@@ -303,8 +339,11 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
   protected override montarDados(): Record<string, unknown> {
     const dados = super.montarDados();
     const { nome, danoEfeito, descricao, custoEssencia, tags } = this.form.value;
+    const { badalares, ...resto } = dados as { badalares?: string[] };
     return {
-      ...dados,
+      ...resto,
+      // Só vai quando há o que guardar ou limpar
+      ...(badalares?.length || this.guardados.length ? { badalares: badalares ?? [] } : {}),
       nome: nome.trim(),
       // Texto vazio apaga; nulo o servidor ignora
       danoEfeito: danoEfeito?.trim() ?? '',
