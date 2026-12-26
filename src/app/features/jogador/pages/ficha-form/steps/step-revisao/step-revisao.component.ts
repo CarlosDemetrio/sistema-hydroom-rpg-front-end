@@ -231,9 +231,6 @@ const sobra = (n: number, tipo: string) =>
               <span class="text-color-secondary">Nenhuma vantagem.</span>
             }
           </div>
-          @if (pontosVantagemNaoUsados() > 0) {
-            <p class="mt-2 mb-0 text-color-secondary">{{ saldoVantagem() }}</p>
-          }
         </p-panel>
       </div>
 
@@ -278,6 +275,10 @@ const sobra = (n: number, tipo: string) =>
         </div>
       }
     </div>
+
+    @if (avisoFinalizar()) {
+      <p class="mb-0 text-color-secondary">Ao finalizar, só o Mestre desfaz compras de vantagens.</p>
+    }
   `,
 })
 export class StepRevisaoComponent {
@@ -305,6 +306,8 @@ export class StepRevisaoComponent {
   readonly aparencia = input<Aparencia | null>(null);
   /** "Falta em Quem é: …", vazio quando nada impede concluir */
   readonly pendencias = input('');
+  /** Jogador num rascunho: finalizar tira dele o desfazer */
+  readonly avisoFinalizar = input(false);
   readonly carga = input<Carga | null>(null);
   readonly excessos = input<{ nome: string; passo: number; texto: string }[]>([]);
 
@@ -370,12 +373,9 @@ export class StepRevisaoComponent {
     [
       { tipo: 'atributo', n: this.pontosAtributoNaoUsados(), passo: this.numeracao().atributos },
       { tipo: 'aptidão', n: this.pontosAptidaoNaoUsados(), passo: this.numeracao().aptidoes },
+      { tipo: 'vantagem', n: this.pontosVantagemNaoUsados(), passo: this.numeracao().vantagens },
     ]
       .filter((s) => s.n > 0 && (s.tipo !== 'aptidão' || this.comAptidoes()))
       .map((s) => ({ ...s, texto: sobra(s.n, s.tipo) })),
-  );
-
-  protected readonly saldoVantagem = computed(() =>
-    sobra(this.pontosVantagemNaoUsados(), 'vantagem'),
   );
 }

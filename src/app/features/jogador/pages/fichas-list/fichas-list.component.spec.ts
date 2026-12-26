@@ -170,7 +170,7 @@ describe('FichasListComponent', () => {
   it('rascunho mostra "Continuar", que abre a criação sem abrir a ficha', async () => {
     const tela = await montar({ fichas: [{ ...base, id: 2, status: 'RASCUNHO' }] });
     expect(screen.getByText('Rascunho')).toBeTruthy();
-    expect(screen.getByText('Falta concluir')).toBeTruthy();
+    expect(screen.getByText('Falta finalizar')).toBeTruthy();
 
     tela.tocar('Continuar');
 

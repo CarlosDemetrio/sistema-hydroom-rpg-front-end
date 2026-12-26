@@ -189,6 +189,7 @@ export class FichaHeaderComponent {
   /** No celular, vida e essência no topo; a aba Sessão já mostra grande */
   mostrarVida = input<boolean>(true);
   podeEditar = input<boolean>(false);
+  podeReabrir = input<boolean>(false);
   podeDeletar = input<boolean>(false);
   podeDuplicar = input<boolean>(false);
   mostrarBotaoVisibilidade = input<boolean>(false);
@@ -208,6 +209,7 @@ export class FichaHeaderComponent {
   voltarClick = output<void>();
   vidaClick = output<void>();
   editarClick = output<void>();
+  reabrirClick = output<void>();
   deletarClick = output<void>();
   duplicarClick = output<void>();
   visibilidadeClick = output<void>();
@@ -227,6 +229,7 @@ export class FichaHeaderComponent {
     const recebeXp = !this.companheiro() || this.xpProprio();
     const comuns: MenuItem[] = [
       { visible: this.podeEditar(), label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarClick.emit() },
+      { visible: this.podeReabrir(), label: 'Reabrir criação', icon: 'pi pi-lock-open', command: () => this.reabrirClick.emit() },
       // podeEditar é o dono ou o Mestre do jogo, os mesmos que podem imprimir
       { visible: this.podeEditar(), label: 'Imprimir ou salvar em PDF', icon: 'pi pi-print', command: () => this.router.navigate(['/fichas', this.ficha().id, 'imprimir']) },
       { visible: this.podeDuplicar(), label: 'Duplicar', icon: 'pi pi-copy', command: () => this.duplicarClick.emit() },

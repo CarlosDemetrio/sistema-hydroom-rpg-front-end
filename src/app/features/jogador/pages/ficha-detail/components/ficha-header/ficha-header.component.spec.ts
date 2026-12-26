@@ -136,6 +136,15 @@ describe('FichaHeaderComponent', () => {
     expect(t.rotulos()).toEqual(['Editar', 'Imprimir ou salvar em PDF', '—', 'Marcar como morto', 'Marcar como abandonado', 'Excluir ficha']);
   });
 
+  it('"Reabrir criação" vem depois de "Editar" e avisa quem pediu', async () => {
+    const t = await renderComponent({ podeEditar: true, podeReabrir: true });
+    expect(t.rotulos().slice(0, 2)).toEqual(['Editar', 'Reabrir criação']);
+    const pedir = vi.spyOn(t.component.reabrirClick, 'emit');
+    (t.component as unknown as { itens(): { label?: string; command?: (e: unknown) => void }[] })
+      .itens().find((i) => i.label === 'Reabrir criação')!.command!({});
+    expect(pedir).toHaveBeenCalledOnce();
+  });
+
   it('imprimir é do dono e do Mestre: leva à folha; quem só vê o NPC não tem o item', async () => {
     const t = await renderComponent({ podeEditar: true });
     const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);

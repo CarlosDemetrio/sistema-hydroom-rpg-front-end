@@ -504,7 +504,7 @@ export const AJUDA = {
   },
   'criacao.aparencia': {
     titulo: 'Aparência e origem',
-    texto: 'Como o personagem é e de onde veio. A raça pode limitar altura, idade, peso e cores. Altura, idade, olhos e cabelo são pedidos para concluir.',
+    texto: 'Como o personagem é e de onde veio. A raça pode limitar altura, idade, peso e cores. Altura, idade, olhos e cabelo são pedidos para finalizar.',
     exemplo: '1,72 m, 25 anos, olhos verdes e cabelo preto.',
   },
   'criacao.atributos': {
@@ -534,8 +534,8 @@ export const AJUDA = {
   },
   'criacao.revisao': {
     titulo: 'Revisão',
-    texto: 'Confira tudo antes de concluir. O personagem sai do rascunho e fica pronto para jogar.',
-    exemplo: '2 pontos sobrando não impedem concluir.',
+    texto: 'Confira tudo antes de finalizar. O personagem sai do rascunho e fica pronto para jogar.',
+    exemplo: '2 pontos sobrando não impedem finalizar.',
   },
   'criacao.saldo': {
     titulo: 'Seus pontos',
