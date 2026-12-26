@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 /** Canal de tempo real na casca da ficha: o que chega junto vira uma releitura só. */
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -229,3 +230,17 @@ describe('FichaDetailComponent: o ato que dá para desfazer', () => {
     expect(t.tela['atoDesfazivel']()?.id).toBe(4);
   });
 });
+
+describe('FichaDetailComponent: vindo da busca de anotações', () => {
+  afterEach(() => { TestBed.resetTestingModule(); canais.length = 0; });
+
+  it('o Voltar da ficha volta no histórico, para a busca como estava', () => {
+    const t = montar({ mestreEm: [10] });
+    const voltar = vi.spyOn(TestBed.inject(Location), 'back').mockImplementation(() => {});
+    t.tela['veioDaBusca'] = true;
+    t.tela['voltar']();
+
+    expect(voltar).toHaveBeenCalled();
+  });
+});
+

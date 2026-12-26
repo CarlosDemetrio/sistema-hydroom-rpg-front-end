@@ -17,7 +17,7 @@ import {
 import { MinhaInfluenciaComponent } from './components/minha-influencia.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { NgTemplateOutlet } from '@angular/common';
+import { NgTemplateOutlet, Location } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { Dialog, DialogModule } from 'primeng/dialog';
@@ -489,7 +489,9 @@ const SECOES_DO_DIARIO = [
                       </div>
                       @if (secaoDoDiario() === 'anotacoes') {
                         @defer (on immediate) {
-                          <app-ficha-anotacoes-tab [fichaId]="fichaId()!" [userRole]="userRole()" [userId]="userIdNumber()" />
+                          <app-ficha-anotacoes-tab [fichaId]="fichaId()!" [userRole]="userRole()" [userId]="userIdNumber()"
+                            [pedida]="anotacaoPedida()" [descricaoDaFicha]="ficha()!.descricao"
+                            (pedidaAtendida)="anotacaoPedida.set(null)" />
                         } @placeholder {
                           <p-skeleton height="10rem" />
                         }
@@ -951,6 +953,10 @@ export class FichaDetailComponent implements OnInit {
   /** Muda quando o diálogo salva a visibilidade: o painel lateral se refaz */
   protected versaoVisibilidade = signal(0);
   protected secaoDoDiario = signal<'anotacoes' | 'imagens' | 'mural'>('anotacoes');
+  /** Vindo da busca de anotações: o que abrir, e que o "Voltar" é para lá */
+  private readonly location = inject(Location);
+  protected readonly anotacaoPedida = signal<number | 'descricao' | null>(null);
+  private veioDaBusca = false;
 
   // Diálogos
   protected drawerVisibilidadeAberto = signal(false);
@@ -1246,6 +1252,14 @@ export class FichaDetailComponent implements OnInit {
       this.parte.set(PARTES.find((p) => p.id === parte)?.id ?? 'numeros');
       // Quem veio de "Já renasceu antes" para dar o XP do ciclo atual
       const conceder = primeira && !!this.route.snapshot.queryParamMap.get('conceder');
+      if (primeira) {
+        const anotacao = this.route.snapshot.queryParamMap.get('anotacao');
+        this.anotacaoPedida.set(anotacao === 'descricao' ? anotacao : Number(anotacao) || null);
+        this.veioDaBusca = !!this.route.snapshot.queryParamMap.get('daBusca');
+      } else {
+        this.anotacaoPedida.set(null);
+        this.veioDaBusca = false;
+      }
       primeira = false;
       if (!Number.isInteger(id) || id <= 0) {
         this.erro.set('sem-acesso');
@@ -1807,6 +1821,11 @@ export class FichaDetailComponent implements OnInit {
   }
 
   protected voltar(): void {
+    // A busca guarda o que foi procurado no endereço: voltar no histórico a traz como estava
+    if (this.veioDaBusca) {
+      this.location.back();
+      return;
+    }
     const area = this.area();
     if (this.companheiro()) {
       this.router.navigate([area, 'fichas', this.ficha()!.donoFichaId]);

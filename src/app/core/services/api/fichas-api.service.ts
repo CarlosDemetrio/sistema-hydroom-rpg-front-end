@@ -36,7 +36,7 @@ import {
   DuplicarFichaDto,
   CriarCompanheiroDto,
 } from '@core/models/dtos/ficha.dto';
-import { Anotacao, CriarAnotacaoDto, AtualizarAnotacaoDto } from '@core/models/anotacao.model';
+import { Anotacao, CriarAnotacaoDto, AtualizarAnotacaoDto, BuscaDeAnotacoes, TipoDaBusca } from '@core/models/anotacao.model';
 import { AnotacaoPasta, CriarPastaDto, AtualizarPastaDto } from '@core/models/anotacao-pasta.model';
 import { FichaImagem, UploadImagemDto, AtualizarImagemDto } from '@core/models/ficha-imagem.model';
 import { Aparencia, AparenciaResposta } from '@core/models/aparencia.model';
@@ -473,6 +473,14 @@ export class FichasApiService {
   }
 
   // ==================== ANOTACOES ====================
+
+  /** Só o Mestre. O erro é mostrado na própria tela */
+  buscarAnotacoes(jogoId: number, texto: string, tipo: TipoDaBusca): Observable<BuscaDeAnotacoes> {
+    return this.http.get<BuscaDeAnotacoes>(`${this.baseUrl}/jogos/${jogoId}/anotacoes/busca`, {
+      params: { texto, tipo },
+      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+    });
+  }
 
   /**
    * GET /api/v1/fichas/{fichaId}/anotacoes
