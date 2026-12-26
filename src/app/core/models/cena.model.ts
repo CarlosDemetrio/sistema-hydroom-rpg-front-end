@@ -21,6 +21,17 @@ export interface Cena {
   grupos: GrupoNpc[];
 }
 
+/** Cena separada do grupo; um personagem ou NPC está em no máximo uma */
+export interface CenaDoJogo {
+  id: number;
+  nome: string;
+  fichaIds: number[];
+}
+
+export interface Cenas {
+  cenas: CenaDoJogo[];
+}
+
 export interface GrupoNpcDto {
   nome: string;
   cor: string;

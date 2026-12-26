@@ -12,6 +12,7 @@ import { SessaoApiService } from '@core/services/api/sessao-api.service';
 import { CenaApiService } from '@core/services/api/cena-api.service';
 import { Cena, GrupoNpc } from '@core/models/cena.model';
 import { DashboardMestreComponent } from './dashboard-mestre.component';
+import { BarraDeCenasComponent } from '../../components/cena/barra-de-cenas.component';
 import { PainelLeituraService } from './painel-leitura.service';
 import { FilaSessaoService } from '../../../jogador/pages/ficha-detail/components/ficha-sessao-tab/fila-sessao.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
@@ -40,6 +41,8 @@ import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuar
 import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 
 // JIT: sem isto o pai não passa valores aos input() das peças
+registrarInputs(BarraDeCenasComponent, ['jogoId', 'cenas', 'ativa', 'marcados']);
+for (const nome of ['escolher', 'mudou', 'mover']) Output(nome)(BarraDeCenasComponent.prototype, nome);
 registrarInputs(FotoUsuarioComponent, ['nome', 'foto', 'tamanho']);
 
 
@@ -157,6 +160,7 @@ interface Opcoes {
   emCena?: number[];
   grupos?: GrupoNpc[];
   erroCena?: boolean;
+  cenas?: { id: number; nome: string; fichaIds: number[] }[];
 }
 
 async function montar(opcoes: Opcoes = {}) {
@@ -234,6 +238,8 @@ async function montar(opcoes: Opcoes = {}) {
   });
   const naCena = opcoes.emCena ?? npcs.map((n) => n.id);
   const cenaApi = {
+    cenas: vi.fn((_jogo: number) => of({ cenas: opcoes.cenas ?? [] })),
+    mover: vi.fn((_jogo: number, _ids: number[], _cena: number | null) => of({ cenas: opcoes.cenas ?? [] })),
     ler: vi.fn((): Observable<Cena> => (opcoes.erroCena ? erro(500) : of(montarCena(naCena)))),
     porNpcs: vi.fn((_jogo: number, ids: number[], entra: boolean) =>
       of(montarCena(entra ? [...naCena, ...ids] : naCena.filter((id) => !ids.includes(id))))),
@@ -1662,5 +1668,46 @@ describe('Painel do Mestre: cena e grupos de NPC (FE-193)', () => {
     await t.marcar('Selecionar Bruno');
     await t.tocar('Dano ou cura (2)');
     expect(document.body.textContent).toContain('Dano ou cura em 2');
+  });
+});
+
+describe('Painel do Mestre: cenas separadas (FE-204)', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const cenas = [{ id: 1, nome: 'Torre', fichaIds: [1] }, { id: 2, nome: 'Porão', fichaIds: [2] }];
+  const escolher = async (t: { fixture: { componentInstance: unknown }; assentar(): Promise<void> }, id: number) => {
+    (t.fixture.componentInstance as any).escolherCena(id);
+    await t.assentar();
+  };
+
+  it('com uma cena só, o painel fica como era, com "Nova cena"', async () => {
+    await montar({ cenas: [cenas[0]] });
+    expect(screen.getByRole('button', { name: 'Nova cena' })).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Cena' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ações de Aria' })).toBeNull();
+    expect(screen.getByRole('listitem', { name: 'Bruno' })).toBeTruthy();
+  });
+
+  it('escolhida uma cena, só quem está nela aparece, e a marca não vai junto', async () => {
+    const t = await montar({ cenas });
+    expect(screen.getByRole('combobox', { name: 'Cena' })).toBeTruthy();
+    await t.marcar('Selecionar Bruno');
+    await escolher(t, 1);
+    expect(screen.getByRole('listitem', { name: 'Aria' })).toBeTruthy();
+    expect(screen.queryByRole('listitem', { name: 'Bruno' })).toBeNull();
+    expect((t.fixture.componentInstance as any).selecionados().size).toBe(0);
+  });
+
+  it('o menu do personagem move com um toque', async () => {
+    const t = await montar({ cenas });
+    await t.tocar('Ações de Aria');
+    fireEvent.click(screen.getByText('Mover para Porão'));
+    await t.assentar();
+    expect(t.cenaApi.mover).toHaveBeenCalledWith(10, [1], 2);
   });
 });
