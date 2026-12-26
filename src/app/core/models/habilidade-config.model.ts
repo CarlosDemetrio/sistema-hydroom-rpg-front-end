@@ -17,6 +17,11 @@ export interface HabilidadeConfig {
   tags?: string[];
   /** Nomes dos Badalares usados para montar */
   badalares?: string[];
+  /** Vazio: qualquer classe. Os três: servidor antigo não manda */
+  classeIds?: number[];
+  /** Nulo: fora da progressão */
+  nivelMinimo?: number | null;
+  evoluiDeId?: number | null;
   dataCriacao: string;
   dataUltimaAtualizacao: string;
 }
@@ -31,6 +36,10 @@ export interface CreateHabilidadeConfigDto {
   /** Ausente mantém; [] limpa */
   tags?: string[];
   badalares?: string[];
+  classeIds?: number[];
+  /** No PUT: ausente mantém; 0 e [] limpam */
+  nivelMinimo?: number | null;
+  evoluiDeId?: number | null;
 }
 
 export interface UpdateHabilidadeConfigDto {
@@ -42,4 +51,16 @@ export interface UpdateHabilidadeConfigDto {
   ordemExibicao?: number;
   tags?: string[];
   badalares?: string[];
+  classeIds?: number[];
+  /** No PUT: ausente mantém; 0 e [] limpam */
+  nivelMinimo?: number | null;
+  evoluiDeId?: number | null;
+}
+
+/** Quantas habilidades prontas uma classe do jogo ainda não tem */
+export interface HabilidadesProntas {
+  classeId: number;
+  classe: string;
+  total: number;
+  faltam: number;
 }
