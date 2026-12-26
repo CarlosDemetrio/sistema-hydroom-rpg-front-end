@@ -1633,6 +1633,15 @@ describe('NpcsComponent: valores pela tabela (FE-179)', () => {
     expect(resumo.closest('legend')).toBeNull();
   });
 
+  it('com a parte Ameaça desligada, o resumo mostra só a vida', async () => {
+    const t = await abrir({ partesLigadas: (parte) => parte !== 'AMEACA' });
+
+    t.escolher(20, '5:3');
+
+    expect(document.body.textContent).toContain('Vida 44');
+    expect(document.body.textContent).not.toContain('Ameaça');
+  });
+
   it('mudar Força e trocar o nível pergunta; "Manter os meus" conserva a Força', async () => {
     const t = await abrir();
     t.escolher(20, '5:3');

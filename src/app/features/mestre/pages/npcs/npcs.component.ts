@@ -1025,7 +1025,12 @@ export class NpcsComponent implements OnInit {
     const ameaca = this.nivelEscolhido() + renascimentos + ascensoes;
     const atributo = this.atributos().find((a) => a.id === v.resposta.atributoVidaId);
     const vida = atributo ? ameaca + this.valorDe(atributo) + (this.bonusDaRaca().get(atributo.id) ?? 0) : null;
-    return vida === null ? `Ameaça ${ameaca}` : `Vida ${menos(vida)} · Ameaça ${ameaca}`;
+    return [
+      vida !== null && `Vida ${menos(vida)}`,
+      this.partes.ligada('AMEACA', this.currentGameId()) && `Ameaça ${ameaca}`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
   });
 
   private nivelEscolhido(): number {
