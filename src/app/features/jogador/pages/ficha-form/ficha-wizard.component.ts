@@ -1,3 +1,4 @@
+import { ehCompanheiro } from '@core/models/ficha.model';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -1621,7 +1622,14 @@ export class FichaWizardComponent implements OnInit {
     this.carregandoFicha.set(true);
     this.erroFicha.set(false);
     forkJoin({
-      ficha: this.fichasApi.getFicha(this.fichaId()!),
+      ficha: this.fichasApi.getFicha(this.fichaId()!).pipe(
+        // O assistente pede raça e classe: companheiro volta para a ficha dele
+        tap((ficha) => {
+          if (!ehCompanheiro(ficha)) return;
+          const area = this.ehMestre() ? '/mestre' : '/jogador';
+          void this.router.navigate([area, 'fichas', ficha.id], { replaceUrl: true });
+        }),
+      ),
       aparencia: this.fichasApi.getAparencia(this.fichaId()!),
       kit: this.fichasApi.getKitInicial(this.fichaId()!),
       // Só quando não se sabe onde a pessoa parou
@@ -1632,6 +1640,7 @@ export class FichaWizardComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ({ ficha, aparencia, kit, resumo }) => {
+          if (ehCompanheiro(ficha)) return;
           this.kit.set(kit);
           const gravada = normalizarAparencia(aparencia);
           this.aparenciaSalva = JSON.stringify(gravada);

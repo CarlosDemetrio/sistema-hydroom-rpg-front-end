@@ -1,4 +1,4 @@
-import { FichaResumo } from '@core/models/ficha.model';
+import { FichaResumo, ehCompanheiro } from '@core/models/ficha.model';
 import { Ficha } from '@core/models/ficha.model';
 import { of } from 'rxjs';
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
@@ -178,7 +178,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
         </div>
       } @else {
         <div class="flex align-items-center justify-content-between flex-wrap gap-2">
-          <div data-testid="saldo">
+          <div data-testid="saldo" [hidden]="companheiro()">
             <div class="flex align-items-center gap-2 text-sm text-color-secondary">
               <span>Pontos de vantagem</span>
               <app-ajuda chave="vantagens.saldo" />
@@ -579,6 +579,7 @@ export class FichaVantagensTabComponent {
   private readonly configs = signal<VantagemConfig[]>([]);
   protected readonly saldo = signal(0);
   protected readonly npc = signal(false);
+  protected readonly companheiro = signal(false);
   private readonly fichaNome = signal('');
   private iniciado = false;
 
@@ -715,7 +716,9 @@ export class FichaVantagensTabComponent {
       configs: this.configApi.listVantagens(this.jogoId()),
     }).pipe(
       tap(({ ficha, resumo, compradas, disponiveis, configs }) => {
-        this.npc.set(ficha.isNpc);
+        // Companheiro, como NPC, não tem saldo
+        this.npc.set(ficha.isNpc || ehCompanheiro(ficha));
+        this.companheiro.set(ehCompanheiro(ficha));
         this.rascunho.set(ficha.status === 'RASCUNHO');
         this.fichaNome.set(ficha.nome);
         this.saldo.set(resumo.pontosVantagemDisponiveis);
