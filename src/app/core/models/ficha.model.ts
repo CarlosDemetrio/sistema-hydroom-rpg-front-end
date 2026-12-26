@@ -300,6 +300,20 @@ export interface FichaAptidaoResponse {
   classe: number;
   /** Total calculado pelo backend: base + sorte + classe */
   total: number;
+  /** Precisa cumprir todos; em cada um, basta uma alternativa */
+  requisitos?: RequisitoDaFicha[];
+}
+
+export interface AlternativaDaFicha {
+  texto: string;
+  tem: number | null;
+  atendido: boolean;
+  aptidaoConfigId: number | null;
+  minimo: number | null;
+}
+
+export interface RequisitoDaFicha {
+  alternativas: AlternativaDaFicha[];
 }
 
 // ==================== PROSPECÇÃO ====================

@@ -25,6 +25,11 @@ export const AJUDA = {
     texto: 'São as perícias usadas em testes específicos, como escalar ou mentir. Elas recebem pontos próprios, separados dos pontos de atributo.',
     exemplo: 'o jogador põe 2 pontos em Furtividade e o total dela sobe 2.',
   },
+  'config.aptidao.requisitos': {
+    titulo: 'O que exige',
+    texto: 'Quem não cumpre não põe pontos nesta aptidão. Conta só os pontos distribuídos: raça, vantagens e itens não somam. Você pode passar por cima na ficha.',
+    exemplo: 'Mãos Leves e também Agilidade 10.',
+  },
   'config.bonus.tela': {
     titulo: 'Bônus',
     texto: 'São valores que o sistema calcula sozinho a partir dos atributos, para somar nas jogadas. O jogador não distribui pontos neles.',
