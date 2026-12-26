@@ -315,7 +315,7 @@ describe('LevelUpDialogComponent', () => {
   it('com a vida cortada em zero, a prévia parte do bruto do resumo', async () => {
     const { clicar } = await montar({ vidaBruta: -20 });
     await clicar('Aumentar Atributo 1');
-    expect(screen.getByTestId('efeito').textContent).toContain('Vida máxima 0 → 0');
+    expect(screen.queryByTestId('efeito')?.textContent ?? '').not.toContain('Vida máxima');
   });
 
   it('Voltar e "Salvar e avançar" nos atributos grava as aptidões pendentes e não manda lista vazia', async () => {
@@ -449,7 +449,7 @@ describe('Subir de nível: passos, efeito e recuperação', () => {
 
   it('diz os máximos, e só avisa que o atual não sobe quando algum mudou', async () => {
     const { clicar } = await montar();
-    expect(efeito()).toBe('Vida máxima 16 → 16 · Essência máxima 4 → 4');
+    expect(screen.queryByTestId('efeito')).toBeNull();
     expect(screen.queryByText(NAO_SOBEM)).toBeNull();
     await clicar('Aumentar Atributo 1');
     expect(screen.getByText(NAO_SOBEM)).toBeTruthy();
@@ -521,7 +521,7 @@ describe('Subir de nível: passos, efeito e recuperação', () => {
     ['aptidão', [0, -1, 0] as [number, number, number]],
   ])('com pontos de %s a retirar, não prevê o atual', async (_tipo, pontos) => {
     await montar({ recupera: true, pontos, atual: [10, 4] });
-    expect(screen.getByTestId('efeito')).toBeTruthy();
+    expect(screen.queryByTestId('efeito')).toBeNull();
     expect(screen.queryByText(/^Agora:/)).toBeNull();
     expect(screen.queryByText(/cheias?$/)).toBeNull();
     expect(screen.queryByText(NAO_SOBEM)).toBeNull();
