@@ -113,7 +113,12 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       font-size: 21px;
     }
 
-    .dono { min-height: 44px; min-width: 44px; color: inherit; overflow-wrap: anywhere; }
+    .dono { min-height: 44px; color: inherit; overflow-wrap: anywhere; }
+
+    /* Alvo de toque no celular; no computador sobraria um vão antes do nível */
+    @media (max-width: 767px) {
+      .dono { min-width: 44px; }
+    }
 
     .titulo-ficha {
       font-size: .65em;
