@@ -43,6 +43,8 @@ import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imag
 import { ImagemCadastro } from '@core/models/imagem-cadastro.model';
 import { DecimalPipe } from '@angular/common';
 import { TrazerItensPadraoComponent } from './trazer-itens-padrao/trazer-itens-padrao.component';
+import { AtualizarItensProntosComponent } from './atualizar-itens-prontos/atualizar-itens-prontos.component';
+import { separarEfeitoEspecial } from '@shared/components/efeito-especial/efeito-especial';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { CampoPrecoComponent } from '@shared/preco/campo-preco.component';
 import { PrecoComponent } from '@shared/preco/preco.component';
@@ -135,6 +137,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
     IconeItemComponent,
     DecimalPipe,
     TrazerItensPadraoComponent,
+    AtualizarItensProntosComponent,
     CampoTagsComponent,
     FiltroTagsComponent,
     CabecalhoGrupoComponent,
@@ -213,6 +216,12 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                 (onClick)="trazendo.set(true)"
               />
               <p-button
+                label="Atualizar itens prontos"
+                severity="secondary"
+                [outlined]="true"
+                (onClick)="atualizando.set(true)"
+              />
+              <p-button
                 label="Novo Item"
                 icon="pi pi-plus"
                 (onClick)="openDialog()"
@@ -229,6 +238,15 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
           [jogoId]="jogoId"
           [moedas]="moedas()"
           (trazidos)="aoTrazerItens()"
+        />
+      }
+      @if (atualizando() && currentGameId(); as jogoId) {
+        <app-atualizar-itens-prontos
+          [visivel]="true"
+          (visivelChange)="atualizando.set($event)"
+          [jogoId]="jogoId"
+          (atualizados)="aoTrazerItens()"
+          (trazerNovos)="trazendo.set(true)"
         />
       }
 
@@ -365,6 +383,12 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                   >
                     {{ item.nome }}&nbsp;<i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
                   </button>
+                  @if (efeitoEspecialDe(item.descricao); as especial) {
+                    <span class="efeito-especial block text-sm font-normal">
+                      <i class="pi pi-star-fill" aria-hidden="true"></i>
+                      <span class="p-hidden-accessible">Efeito especial: </span>{{ especial.nome }}
+                    </span>
+                  }
                   @if (item.tags?.length) {
                     <span class="block text-sm font-normal text-color-secondary">{{ textoDasTags(item.tags) }}</span>
                   }
@@ -697,7 +721,9 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     [rows]="3"
                     placeholder="Descrição do item..."
                     [autoResize]="true"
+                    aria-describedby="item-descricao-ajuda"
                   ></textarea>
+                  <small id="item-descricao-ajuda" class="text-color-secondary">Para destacar um efeito, escreva no fim, em um parágrafo só dele: Efeito especial · Nome: o que faz.</small>
                 </div>
 
                 <app-campo-tags inputId="item-tags" formControlName="tags" [sugestoes]="tagsDoJogo()"
@@ -1117,9 +1143,12 @@ export class ItensConfigComponent extends BaseConfigComponent<
 
   /** "Trazer itens do padrão" aberto */
   protected readonly trazendo = signal(false);
+  /** "Atualizar itens prontos" aberto */
+  protected readonly atualizando = signal(false);
 
   protected readonly maisAcoes = computed<AcaoBarra[]>(() => [
     { id: 'trazer-padrao', rotulo: 'Trazer itens do padrão', icone: 'pi pi-download', executar: () => this.trazendo.set(true) },
+    { id: 'atualizar-prontos', rotulo: 'Atualizar itens prontos', icone: 'pi pi-refresh', executar: () => this.atualizando.set(true) },
     ...(this.filtroAtivo()
       ? [{ id: 'limpar-filtros', rotulo: 'Limpar filtros', icone: 'pi pi-times', executar: () => this.limparFiltros() }]
       : []),
@@ -1303,7 +1332,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
   // ---- Options para selects ----
   protected readonly tipoEfeitoOptions = computed<SelectOption[]>(() =>
     (Object.keys(TIPO_EFEITO_LABELS) as TipoItemEfeito[])
-      .filter((k) => !(k === 'BONUS_APTIDAO' && !this.ligada('APTIDOES')) && !(k === 'BONUS_ESSENCIA' && !this.ligada('ESSENCIA')))
+      .filter((k) => !(k === 'BONUS_APTIDAO' && !this.ligada('APTIDOES')) && !(k === 'BONUS_ESSENCIA' && !this.ligada('ESSENCIA'))
+        && !(k === 'BONUS_CARGA' && !this.ligada('PESO_CARGA')))
       .map((k) => ({ label: TIPO_EFEITO_LABELS[k], value: k })));
 
   protected readonly tipoRequisitoOptions: SelectOption[] = (Object.keys(TIPO_REQUISITO_LABELS) as TipoRequisito[])
@@ -2018,8 +2048,12 @@ export class ItensConfigComponent extends BaseConfigComponent<
     return TIPO_REQUISITO_LABELS[tipo] ?? tipo;
   }
 
-  private ligada(parte: 'APTIDOES' | 'ESSENCIA'): boolean {
+  private ligada(parte: 'APTIDOES' | 'ESSENCIA' | 'PESO_CARGA'): boolean {
     return this.partes.ligada(parte, this.currentGameId());
+  }
+
+  protected efeitoEspecialDe(descricao: string | null | undefined) {
+    return separarEfeitoEspecial(descricao).especial;
   }
 
   protected descreverEfeito(efeito: ItemEfeitoResponse): string {
@@ -2030,6 +2064,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   private avisoSemEfeito(e: ItemEfeitoResponse): string {
     if ((e.tipoEfeito === 'BONUS_APTIDAO' || e.aptidaoAlvoId) && !this.ligada('APTIDOES')) return 'sem efeito: aptidões desligadas';
     if ((e.tipoEfeito === 'BONUS_ESSENCIA' || e.alvoFormula === 'ESSENCIA') && !this.ligada('ESSENCIA')) return 'sem efeito: essência desligada';
+    if (e.tipoEfeito === 'BONUS_CARGA' && !this.ligada('PESO_CARGA')) return 'sem efeito: peso e carga desligados';
     return '';
   }
 
@@ -2042,6 +2077,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
     const partes: string[] = [];
     if (efeito.valorFixo != null) partes.push(`${efeito.valorFixo > 0 ? '+' : ''}${menos(efeito.valorFixo)}`);
     if (efeito.formula) partes.push(`fórmula: ${efeito.formula}`);
+    if (efeito.tipoEfeito === 'BONUS_CARGA' && partes.length) return `${partes[0]} kg de carga máxima`;
     return partes.join(', ') || 'Efeito configurado';
   }
 

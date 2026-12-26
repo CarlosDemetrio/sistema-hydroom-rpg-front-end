@@ -173,7 +173,7 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
           @if (d.apoio.length || d.cor) {
             <p class="flex align-items-center gap-2 text-sm text-color-secondary m-0">
               @if (d.cor) {
-                <span class="border-round" aria-hidden="true" style="width: 12px; height: 12px" [style.background]="d.cor"></span>
+                <span class="border-round border-1 surface-border" aria-hidden="true" style="width: 12px; height: 12px" [style.background]="d.cor"></span>
               }
               {{ d.apoio.join(' · ') }}
             </p>
