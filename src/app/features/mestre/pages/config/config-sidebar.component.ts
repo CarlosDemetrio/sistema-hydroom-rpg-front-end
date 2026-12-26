@@ -213,7 +213,7 @@ export class ConfigSidebarComponent {
   }
 
   protected readonly desligadas = computed(() =>
-    PARTES.filter(p => !this.partes.ligada(p.chave)).map(p => p.nome).sort().join(', '));
+    PARTES.filter(p => !p.opcional && !this.partes.ligada(p.chave)).map(p => p.nome).sort().join(', '));
 
   constructor() {
     // Abrir uma tela limpa a busca

@@ -20,7 +20,7 @@ const LISTAS = [
   'listAtributos', 'listTiposAptidao', 'listAptidoes', 'listBonus', 'listMembrosCorpo', 'listGeneros',
   'listIndoles', 'listPresencas', 'listClasses', 'listRacas', 'listNiveis', 'listPontosVantagem',
   'listCategoriasVantagem', 'listVantagens', 'listDadosProspeccao', 'listHabilidades',
-  'listCondicoes', 'listNpcDificuldades', 'listCompanheiroModelos',
+  'listCondicoes', 'listBadalares', 'listNpcDificuldades', 'listCompanheiroModelos',
   'listRaridadesItem', 'listKits', 'listTiposItem', 'listMoedas',
 ] as const;
 

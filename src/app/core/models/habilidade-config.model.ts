@@ -15,6 +15,8 @@ export interface HabilidadeConfig {
   custoEssencia?: number | null;
   ordemExibicao: number;
   tags?: string[];
+  /** Nomes dos Badalares usados para montar */
+  badalares?: string[];
   dataCriacao: string;
   dataUltimaAtualizacao: string;
 }
@@ -28,6 +30,7 @@ export interface CreateHabilidadeConfigDto {
   ordemExibicao: number;
   /** Ausente mantém; [] limpa */
   tags?: string[];
+  badalares?: string[];
 }
 
 export interface UpdateHabilidadeConfigDto {
@@ -38,4 +41,5 @@ export interface UpdateHabilidadeConfigDto {
   custoEssencia?: number | null;
   ordemExibicao?: number;
   tags?: string[];
+  badalares?: string[];
 }

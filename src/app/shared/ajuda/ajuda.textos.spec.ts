@@ -14,6 +14,7 @@ const CHAVES_DO_AJUDA_MD = [
   'config.atributo.formulaImpeto',
   'config.atributo.tela',
   'config.atributo.unidadeImpeto',
+  'config.badalar.tela',
   'config.bonus.formulaBase',
   'config.bonus.tela',
   'config.categoriaVantagem.tela',
