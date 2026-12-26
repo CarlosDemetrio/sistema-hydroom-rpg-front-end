@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PresencaConfigService } from '@core/services/business/config';
+import { mudouPorOutro } from '@core/services/business/config/edicao-atrasada';
 import { RegrasJogoService } from '@core/services/regras/regras-jogo.service';
 import { regrasMudaramInterceptor } from '@core/services/regras/regras-mudaram.interceptor';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
@@ -182,6 +183,15 @@ describe('Dois Mestres na tela (FE-89)', () => {
     const depois = banco; banco = antes; versao--; velha.forEach((s) => s());
     if (!puts.length) banco = depois;
     expect(puts).toEqual([]);
+  });
+
+  it('A6: renomear o atributo exigido não é mudar a aptidão', () => {
+    const r = (atributoNome: string) => ({ requisitos: [{ id: 1, tipo: 'ATRIBUTO', atributoId: 3, atributoNome, valorMinimo: 5 }] });
+    expect(mudouPorOutro(r('Força'), r('Vigor'), { requisitos: [] })).toBe(false);
+  });
+
+  it('A7: vazio e nulo são a mesma coisa', () => {
+    expect(mudouPorOutro({ descricao: null }, { descricao: '' }, { descricao: 'x' })).toBe(false);
   });
 
 });

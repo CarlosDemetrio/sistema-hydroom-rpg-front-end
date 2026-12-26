@@ -1,3 +1,5 @@
+import { paraEnvio } from '@shared/requisitos/requisitos';
+
 /** Dois Mestres: o que se abriu para editar já não é o que está no servidor. */
 export const MUDOU_POR_OUTRO =
   'Outra pessoa mudou este cadastro enquanto você editava. Feche e abra de novo para ver como ficou.';
@@ -13,7 +15,12 @@ type Registro = Record<string, unknown>;
 
 /** O servidor manda `tipo: { id }` onde o formulário manda `tipoId`. */
 function valorDe(item: Registro, campo: string): unknown {
-  if (item[campo] !== undefined || !campo.endsWith('Id')) return item[campo] ?? null;
+  const valor = item[campo];
+  // Da exigência só vale o que vai no envio: os nomes mudam sem ela mudar
+  if (campo === 'requisitos' && Array.isArray(valor)) return paraEnvio(valor);
+  // Vazio e nulo são a mesma coisa
+  if (valor === '') return null;
+  if (valor !== undefined || !campo.endsWith('Id')) return valor ?? null;
   return (item[campo.slice(0, -2)] as { id?: unknown } | undefined)?.id ?? null;
 }
 
