@@ -43,7 +43,7 @@ import {
   FichaItemMotivosComponent,
 } from './ficha-item-card/ficha-item-card.component';
 import { FichaItemDetalheDrawerComponent } from './ficha-item-detalhe-drawer/ficha-item-detalhe-drawer.component';
-import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog/ficha-item-adicionar-dialog.component';
+import { FichaItemAdicionarDialogComponent, KitEscolhido } from './ficha-item-adicionar-dialog/ficha-item-adicionar-dialog.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { CarteiraComponent } from '../carteira/carteira.component';
 
@@ -349,8 +349,11 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
         [jogoId]="jogoId()"
         [isMestre]="isMestre()"
         [salvando]="store.salvando()"
+        [carga]="store.carga()"
+        (adicionarKit)="onAdicionarKit($event)"
         (adicionarItem)="onAdicionarItem($event)"
         (adicionarCustomizado)="onAdicionarCustomizado($event)"
+        (outraTela)="store.deixarEnvio()"
       />
     }
   `,
@@ -516,6 +519,12 @@ export class FichaEquipamentosTabComponent implements OnInit {
   protected onAdicionarCustomizado(request: AdicionarFichaItemCustomizadoRequest): void {
     this.store.adicionarCustomizado(this.fichaId(), request, () =>
       this.gravado('Item adicionado à mochila.'),
+    );
+  }
+
+  protected onAdicionarKit({ kitId, nome, itens }: KitEscolhido): void {
+    this.store.adicionarKit(this.fichaId(), kitId, () =>
+      this.gravado(`${nome} na mochila: ${itens} ${itens === 1 ? 'item' : 'itens'}.`),
     );
   }
 

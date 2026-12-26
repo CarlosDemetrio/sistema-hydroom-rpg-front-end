@@ -262,28 +262,43 @@ export const FichaEquipamentosStore = signalStore(
     const semItem = (lista: FichaItemResponse[], itemId: number) =>
       lista.filter((i) => i.id !== itemId);
 
-    /** Item novo do catálogo ou próprio: o diálogo só fecha quando a gravação dá certo. */
+    /** Item novo do catálogo, próprio ou kit: o diálogo só fecha quando a gravação dá certo. */
     function incluir(
       fichaId: number,
-      pedido: () => Observable<FichaItemResponse>,
+      /** O item novo; o kit devolve vários, alguns somados, e a releitura é que mostra */
+      pedido: () => Observable<FichaItemResponse | FichaItemResponse[]>,
       onSuccess: () => void,
     ): void {
       if (store.salvando()) return;
       const abertura = store.abertura();
       patchState(store, { salvando: true });
+      // Lido antes de enviar: sem conexão agora, o pedido não sai do aparelho
+      const semConexao = navigator.onLine === false;
       pedido().subscribe({
         next: (novoItem) => {
           patchState(store, {
-            inventario: [...store.inventario(), novoItem],
-            ...(store.abertura() === abertura
-              ? { dialogAdicionarAberto: false, salvando: false }
-              : {}),
+            salvando: false,
+            ...(Array.isArray(novoItem) ? {} : { inventario: [...store.inventario(), novoItem] }),
+            ...(store.abertura() === abertura ? { dialogAdicionarAberto: false } : {}),
           });
           onSuccess();
           ler(fichaId, true);
         },
-        error: () => {
-          if (store.abertura() === abertura) patchState(store, { salvando: false });
+        error: (erro: unknown) => {
+          const status = (erro as { status?: number }).status ?? -1;
+          const liberar = () => patchState(store, { salvando: false });
+          // Os outros erros o interceptor já avisou, e nada foi gravado
+          if (status !== 0 && !servidorFora(status)) return liberar();
+          if (semConexao && status === 0) {
+            liberar();
+            injector.get(ToastService).warning('Sem conexão. Nada foi adicionado.');
+            return;
+          }
+          // Pode ter sido gravado: relê antes de liberar, para ninguém repetir sem ver
+          ler(fichaId, true, () => {
+            liberar();
+            injector.get(ToastService).warning('A resposta não chegou. Confira a mochila antes de repetir.');
+          });
         },
       });
     }
@@ -372,6 +387,10 @@ export const FichaEquipamentosStore = signalStore(
         incluir(fichaId, () => service.adicionar(fichaId, request), onSuccess);
       },
 
+      adicionarKit(fichaId: number, kitId: number, onSuccess: () => void): void {
+        incluir(fichaId, () => service.adicionarKit(fichaId, kitId), onSuccess);
+      },
+
       adicionarCustomizado(
         fichaId: number,
         request: AdicionarFichaItemCustomizadoRequest,
@@ -411,15 +430,18 @@ export const FichaEquipamentosStore = signalStore(
       abrirDialogAdicionar(): void {
         patchState(store, {
           dialogAdicionarAberto: true,
-          salvando: false,
           abertura: store.abertura() + 1,
         });
+      },
+
+      /** A janela segue aberta, noutra tela: o envio no ar já não pode fechá-la */
+      deixarEnvio(): void {
+        patchState(store, { abertura: store.abertura() + 1 });
       },
 
       fecharDialogAdicionar(): void {
         patchState(store, {
           dialogAdicionarAberto: false,
-          salvando: false,
           abertura: store.abertura() + 1,
         });
       },

@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -36,6 +37,7 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR');
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    AvisoNaoSalvoComponent,
     ReactiveFormsModule,
     FormsModule,
     ButtonModule,
@@ -195,8 +197,13 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR');
       </form>
 
       <ng-template #footer>
-        <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
-        <p-button [label]="editMode() ? 'Salvar alterações' : 'Criar moeda'" [loading]="salvando()" (onClick)="save()" />
+        <div class="flex flex-column gap-2 w-full">
+          <app-aviso-nao-salvo />
+          <div class="flex justify-content-end gap-2">
+            <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+            <p-button [label]="editMode() ? 'Salvar alterações' : 'Criar moeda'" [loading]="salvando()" (onClick)="save()" />
+          </div>
+        </div>
       </ng-template>
     </p-dialog>
 

@@ -1,4 +1,6 @@
 import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { ItemDoPadrao, ItensDoPadraoResultado } from '@core/models/item-config.model';
+import { CreateKitDto, KitConfig, UpdateKitDto } from '@core/models/kit-config.model';
 import { CompanheiroModeloConfig, CreateCompanheiroModeloDto, UpdateCompanheiroModeloDto } from '@core/models/companheiro-modelo-config.model';
 import { CreateNpcDificuldadeDto, NpcDificuldadeConfig, UpdateNpcDificuldadeDto } from '@core/models/npc-dificuldade-config.model';
 import { ClassePontosConfig, ClassePontosConfigRequest } from '@core/models/classe-pontos-config.model';
@@ -996,6 +998,38 @@ export class ConfigApiService {
 
   deleteCompanheiroModelo(id: number): Observable<void> {
     return this.http.delete<void>(`${this.configUrl}/companheiro-modelos/${id}`);
+  }
+
+  // ===== Itens do catálogo padrão =====
+
+  listItensPadrao(jogoId: number, context?: HttpContext): Observable<ItemDoPadrao[]> {
+    const params = new HttpParams().set('jogoId', jogoId.toString());
+    return this.http.get<ItemDoPadrao[]>(`${this.configUrl}/itens/padrao`, { params, context });
+  }
+
+  trazerItensPadrao(jogoId: number, nomes: string[], context?: HttpContext): Observable<ItensDoPadraoResultado> {
+    const params = new HttpParams().set('jogoId', jogoId.toString());
+    return this.http.post<ItensDoPadraoResultado>(`${this.configUrl}/itens/padrao`, { nomes }, { params, context });
+  }
+
+  // ===== Kits de aventureiro =====
+  // Fora do pacote de regras, como os modelos de companheiro
+
+  listKits(jogoId: number, context?: HttpContext): Observable<KitConfig[]> {
+    const params = new HttpParams().set('jogoId', jogoId.toString());
+    return this.http.get<KitConfig[]>(`${this.configUrl}/kits`, { params, context });
+  }
+
+  createKit(dto: CreateKitDto, context?: HttpContext): Observable<KitConfig> {
+    return this.http.post<KitConfig>(`${this.configUrl}/kits`, dto, { context });
+  }
+
+  updateKit(id: number, dto: UpdateKitDto, context?: HttpContext): Observable<KitConfig> {
+    return this.http.put<KitConfig>(`${this.configUrl}/kits/${id}`, dto, { context });
+  }
+
+  deleteKit(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.configUrl}/kits/${id}`);
   }
 
   // ===== Habilidades =====

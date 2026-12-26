@@ -15,6 +15,7 @@ export * from './membro-corpo-config.service';
 export * from './bonus-config.service';
 export * from './npc-dificuldade-config.service';
 export * from './companheiro-modelo-config.service';
+export * from './kit-config.service';
 
 // Tipo Aptidao Service
 export * from './tipo-aptidao-config.service';

@@ -16,8 +16,19 @@ type Registro = Record<string, unknown>;
 /** O servidor manda `tipo: { id }` onde o formulário manda `tipoId`. */
 function valorDe(item: Registro, campo: string): unknown {
   const valor = item[campo];
+  // Atributo do modelo: o servidor manda nome e sigla junto, em qualquer ordem; zerado é como não ter
+  if (campo === 'valoresAtributo' && Array.isArray(valor)) {
+    return (valor as Registro[])
+      .filter((v) => v['valorBase'] || v['porNivel'])
+      .map((v) => [v['atributoId'], v['valorBase'], v['porNivel']])
+      .sort((a, b) => Number(a[0]) - Number(b[0]));
+  }
   // Da exigência só vale o que vai no envio: os nomes mudam sem ela mudar
   if (campo === 'requisitos' && Array.isArray(valor)) return paraEnvio(valor);
+  // Peça de kit: nome, peso e preço vêm do catálogo; do kit é o item, a quantidade e a ordem
+  if (campo === 'pecas' && Array.isArray(valor)) {
+    return valor.map((p: Registro) => [p['itemConfigId'], p['quantidade']]);
+  }
   // Vazio e nulo são a mesma coisa
   if (valor === '') return null;
   if (valor !== undefined || !campo.endsWith('Id')) return valor ?? null;

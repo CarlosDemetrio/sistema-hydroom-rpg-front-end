@@ -49,6 +49,7 @@ export interface FichaItemResponse {
   /** Vem do cadastro do item; item próprio do personagem não tem */
   descricao?: string | null;
   imagem?: ImagemCadastro | null;
+  icone?: string | null;
 }
 
 export interface ItemEfeitoProprio extends ItemEfeitoProprioDto {

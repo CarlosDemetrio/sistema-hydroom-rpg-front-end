@@ -42,6 +42,8 @@ function envio(t: { http: HttpTestingController }, noServidor: object[] = PADRAO
   return t.http.expectOne(URL);
 }
 
+const pedidoDoPacote = vi.fn(() => of(undefined));
+
 describe('FaixasCargaComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
 
@@ -52,7 +54,7 @@ describe('FaixasCargaComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
-        { provide: ConfigLoaderService, useValue: { carregar: () => of(undefined) } },
+        { provide: ConfigLoaderService, useValue: { carregar: pedidoDoPacote } },
         { provide: ConfigStore, useValue: {
           jogoId: signal(null), atributos: signal(atributos), aptidoes: signal([{ id: 4, nome: 'Furtividade' }]), bonus: signal([]),
         } },
@@ -73,6 +75,12 @@ describe('FaixasCargaComponent', () => {
     const c = view.fixture.componentInstance as unknown as Interno;
     return { ...view, c, http, toast, atualizar, texto };
   }
+
+  it('não pede o pacote de regras: o layout e a tela já pedem', async () => {
+    pedidoDoPacote.mockClear();
+    await montar();
+    expect(pedidoDoPacote).not.toHaveBeenCalled();
+  });
 
   it('lista as faixas e diz que elas não somam', async () => {
     const t = await montar();

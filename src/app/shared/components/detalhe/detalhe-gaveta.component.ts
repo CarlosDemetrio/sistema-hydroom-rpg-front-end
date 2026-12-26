@@ -12,6 +12,7 @@ import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { DadoProspeccaoConfig } from '@core/models/config.models';
 import { HabilidadeConfig } from '@core/models/habilidade-config.model';
 import { ItemConfigResponse, ItemConfigResumo } from '@core/models/item-config.model';
+import { MoedaConfig } from '@core/models/moeda-config.model';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { AberturaDoDetalhe } from './abertura-automatica';
@@ -218,7 +219,7 @@ export class DetalheGavetaComponent {
   podeEditar = input(false);
   /** O diálogo de edição da tela está aberto */
   editando = input(false);
-  moeda = input('');
+  moedas = input<MoedaConfig[]>([]);
   daTela = input<DadosDaTela>();
 
   indiceMudou = output<number>();
@@ -255,7 +256,7 @@ export class DetalheGavetaComponent {
       porNivel: this.partes.modoCusto(jogoId) === 'POR_NIVEL',
       ligada: (parte) => this.partes.ligada(parte, jogoId),
       podeEditar: this.podeEditar(),
-      moeda: this.moeda(),
+      moedas: this.moedas(),
       tela: this.daTela(),
       ...this.extra(),
     };

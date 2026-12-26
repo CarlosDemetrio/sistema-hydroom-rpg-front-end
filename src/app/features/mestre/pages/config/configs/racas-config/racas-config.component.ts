@@ -1,4 +1,5 @@
 import { Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
+import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -90,6 +91,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
   standalone: true,
   imports: [
     VOLTAR_FECHA,
+    AvisoNaoSalvoComponent,
     DetalheGavetaComponent,
     AlturaEmCmDirective,
     DinheiroInicialComponent,
@@ -509,16 +511,19 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       </div>
 
       <ng-template #footer>
-        <!-- No celular, em coluna: Salvar, Salvar e criar outro, Cancelar -->
-        <div class="rodape-form flex flex-column-reverse sm:flex-row justify-content-end gap-2 w-full">
-          <p-button [label]="editMode() ? 'Fechar' : 'Cancelar'" severity="secondary" [outlined]="true" styleClass="w-full"
-            (onClick)="pedirFechar()" />
-          @if (!editMode()) {
-            <p-button label="Salvar e criar outro" severity="secondary" styleClass="w-full"
-              [disabled]="loading()" (onClick)="save(true)" />
-          }
-          <p-button [label]="editMode() ? 'Salvar alterações' : 'Criar Raça'" icon="pi pi-check"
-            styleClass="w-full" [loading]="loading()" (onClick)="save()" />
+        <div class="flex flex-column gap-2 w-full">
+          <app-aviso-nao-salvo />
+          <!-- No celular, em coluna: Salvar, Salvar e criar outro, Cancelar -->
+          <div class="rodape-form flex flex-column-reverse sm:flex-row justify-content-end gap-2 w-full">
+            <p-button [label]="editMode() ? 'Fechar' : 'Cancelar'" severity="secondary" [outlined]="true" styleClass="w-full"
+              (onClick)="pedirFechar()" />
+            @if (!editMode()) {
+              <p-button label="Salvar e criar outro" severity="secondary" styleClass="w-full"
+                [disabled]="loading()" (onClick)="save(true)" />
+            }
+            <p-button [label]="editMode() ? 'Salvar alterações' : 'Criar Raça'" icon="pi pi-check"
+              styleClass="w-full" [loading]="loading()" (onClick)="save()" />
+          </div>
         </div>
       </ng-template>
     </p-dialog>

@@ -38,3 +38,7 @@
 
 /dados-3d/roughness-map/*
   Cache-Control: public, max-age=2592000
+
+# Ícones dos itens, sem hash no nome: 30 dias. A pasta não pode ter o nome de uma rota (ver acima)
+/itens-icones/*
+  Cache-Control: public, max-age=2592000

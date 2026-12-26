@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { SkeletonModule } from 'primeng/skeleton';
 import { DetalheCadastroComponent } from '../detalhe-cadastro/detalhe-cadastro.component';
+import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { Detalhe, Ligacao } from './detalhe.model';
 
 /** Só desenha o detalhe: imagem, descrição e seções. */
@@ -8,7 +9,7 @@ import { Detalhe, Ligacao } from './detalhe.model';
   selector: 'app-detalhe-conteudo',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DetalheCadastroComponent, SkeletonModule],
+  imports: [DetalheCadastroComponent, IconeItemComponent, SkeletonModule],
   styles: `
     :host { display: block; overflow-wrap: anywhere; }
     .ligacao {
@@ -27,6 +28,10 @@ import { Detalhe, Ligacao } from './detalhe.model';
   template: `
     @if (detalhe(); as d) {
       <div class="flex flex-column gap-3">
+        @if (d.desenho && !d.imagem) {
+          <app-icone-item class="align-self-center" style="width: 64px; height: 64px"
+            [icone]="d.desenho.icone" [categoria]="d.desenho.categoria" />
+        }
         <app-detalhe-cadastro [nome]="d.nome" [imagem]="d.imagem" [descricao]="d.descricao" />
 
         @for (secao of d.secoes; track secao.titulo) {

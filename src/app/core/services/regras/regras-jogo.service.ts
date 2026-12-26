@@ -174,12 +174,14 @@ export class RegrasJogoService {
   /**
    * Uma lista do pacote, sempre conferida antes, emitida uma vez. Vai pela `rota` se o jogo não
    * é o do ConfigStore, se a conferência falhou, se o servidor é o antigo ou se não veio a lista.
+   * Com `soNoAr`, não abre pedido do pacote: sem um no ar, confere pela `rota`.
    */
   lista<T>(
     jogoId: number,
     nome: keyof DadosRegras,
     rota: () => Observable<T>,
     escolher: (dados: DadosRegras) => unknown = (dados) => dados[nome],
+    soNoAr = false,
   ): Observable<T> {
     return defer(() => {
       this.conferirDono();
@@ -191,6 +193,7 @@ export class RegrasJogoService {
       const noAr = this.pedidos.get(chave);
       const serve = noAr && this.pedidoApos.get(chave) === this.gravacoes;
       if (serve) this.caladas.add(chave);
+      else if (soNoAr) return rota();
       return (serve ? noAr : this.conferir(jogoId, true)).pipe(
         switchMap(() => {
           // Trocou de conta no meio: nada para entregar
@@ -505,8 +508,10 @@ function regrasDoJogo(injetor: Injector, jogoId: number): RegrasJogoService | nu
 }
 
 /** Sai do pacote conferido; sem jogo carregado, da rota. */
-export function peloPacote<T>(injetor: Injector, jogoId: number, nome: keyof DadosRegras, rota: () => Observable<T>): Observable<T> {
-  return defer(() => regrasDoJogo(injetor, jogoId)?.lista(jogoId, nome, rota) ?? rota());
+export function peloPacote<T>(
+  injetor: Injector, jogoId: number, nome: keyof DadosRegras, rota: () => Observable<T>, soNoAr = false,
+): Observable<T> {
+  return defer(() => regrasDoJogo(injetor, jogoId)?.lista(jogoId, nome, rota, undefined, soNoAr) ?? rota());
 }
 
 /** A próxima lista pede de novo, mesmo com uma conferência no ar (saiu antes do clique). */

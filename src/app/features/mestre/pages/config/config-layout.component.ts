@@ -5,10 +5,10 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { Title } from '@angular/platform-browser';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, NavigationSkipped, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { NavigationEnd, NavigationSkipped, ResolveEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { ButtonProps } from 'primeng/types/button';
-import { EMPTY, filter, fromEvent } from 'rxjs';
+import { BehaviorSubject, EMPTY, filter, fromEvent } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
@@ -18,7 +18,7 @@ import { ConfigSidebarComponent } from './config-sidebar.component';
 import { TELAS_CONFIG } from './config-telas';
 import { esquecerUltimaTela } from '@core/services/ultima-tela';
 import { SidebarComponent } from '@shared/layout/sidebar.component';
-import { ContagensConfig } from './config-contagens.service';
+import { ContagensConfig, JOGO_PREPARADO } from './config-contagens.service';
 import { voltarAoJogo } from './voltar-ao-jogo';
 import { GAVETA } from '@shared/gaveta/gaveta';
 
@@ -34,7 +34,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [VOLTAR_FECHA, VoltarDaTelaDirective, NgTemplateOutlet, RouterLink, RouterOutlet, ButtonModule, GAVETA, HeaderComponent,
     SidebarComponent, ConfigSidebarComponent],
-  providers: [ContagensConfig],
+  providers: [ContagensConfig, { provide: JOGO_PREPARADO, useFactory: () => new BehaviorSubject<number | null>(null) }],
   template: `
     <div class="flex flex-column surface-ground" style="min-height: 100dvh">
       <app-header (menuToggle)="abrirMenu()" />
@@ -133,6 +133,7 @@ export class ConfigLayoutComponent {
   private readonly router = inject(Router);
   private readonly partes = inject(PartesJogoService);
   private readonly regras = inject(ConfigLoaderService);
+  private readonly preparado = inject(JOGO_PREPARADO);
 
   protected readonly alvoDeToque = { minHeight: '44px', minWidth: '44px' };
 
@@ -159,12 +160,29 @@ export class ConfigLayoutComponent {
       if (jogoId !== anterior) esquecerUltimaTela();
       anterior = jogoId;
       if (jogoId !== null) {
-        untracked(() => {
-          this.partes.reler(jogoId);
-          // Antes das telas filhas: as listas e as contagens saem deste pedido só
-          this.regras.preparar(jogoId).subscribe();
-        });
+        untracked(() => this.partes.reler(jogoId));
       }
+    });
+
+    // Antes das telas filhas: as listas e as contagens saem deste pedido só
+    const preparar = (jogoId: number) => {
+      if (jogoId === this.preparado.value) return;
+      this.regras.preparar(jogoId).subscribe();
+      this.preparado.next(jogoId);
+    };
+    effect(() => {
+      const jogoId = this.jogoId();
+      // No computador a entrada só redireciona: pedir aqui faria a tela de destino pedir de novo
+      if (jogoId === null || (this.telaInicial() && this.telaLarga())) return;
+      untracked(() => preparar(jogoId));
+    });
+    // Saindo da entrada, o destino nasce antes do NavigationEnd: o guardado tem de estar lá
+    this.router.events.pipe(
+      filter(e => e instanceof ResolveEnd && e.urlAfterRedirects.startsWith('/mestre/config/')),
+      takeUntilDestroyed(),
+    ).subscribe(() => {
+      const jogoId = this.jogoId();
+      if (jogoId !== null) preparar(jogoId);
     });
 
     this.titularAba();

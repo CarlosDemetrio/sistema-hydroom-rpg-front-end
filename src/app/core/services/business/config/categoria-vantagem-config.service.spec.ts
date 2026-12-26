@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
+import { MessageService } from 'primeng/api';
 
 import { CategoriaVantagemConfigService } from './categoria-vantagem-config.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -17,6 +18,7 @@ describe('CategoriaVantagemConfigService', () => {
   function servico(): CategoriaVantagemConfigService {
     TestBed.configureTestingModule({
       providers: [
+        MessageService,
         { provide: ConfigApiService, useValue: api },
         {
           provide: CurrentGameService,

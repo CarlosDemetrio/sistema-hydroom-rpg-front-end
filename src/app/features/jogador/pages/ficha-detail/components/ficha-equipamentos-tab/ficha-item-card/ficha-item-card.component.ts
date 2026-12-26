@@ -4,6 +4,7 @@ import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 import { MessageModule } from 'primeng/message';
 import { TagModule } from 'primeng/tag';
 import { FichaItemViewModel } from '@core/models/ficha-item.model';
+import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 
 /** "Equipar" ou "Tirar" de um item ("Usar" no consumível); serve à linha do celular e à tabela do computador. */
 @Component({
@@ -115,7 +116,7 @@ export class FichaItemMotivosComponent {
   selector: 'app-ficha-item-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, TagModule, FichaItemAcaoComponent, FichaItemMotivosComponent],
+  imports: [DecimalPipe, IconeItemComponent, TagModule, FichaItemAcaoComponent, FichaItemMotivosComponent],
   styles: `
     .linha {
       min-height: 64px;
@@ -151,6 +152,7 @@ export class FichaItemMotivosComponent {
   template: `
     <div class="border-bottom-1 surface-border">
     <div class="linha flex align-items-center gap-3 py-2">
+      <app-icone-item [imagem]="item().imagem" [icone]="item().icone" [categoria]="item().categoria" />
       <button
         type="button"
         class="abrir flex-1 min-w-0 text-color"

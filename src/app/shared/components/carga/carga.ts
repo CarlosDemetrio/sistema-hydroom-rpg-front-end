@@ -1,6 +1,6 @@
 import { Carga } from '@core/models/carga.model';
 
-const kg = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+export const kg = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 
 export const linhaDoPeso = ({ peso, limite }: Carga) =>
   limite > 0 ? `Peso ${kg(peso)} de ${kg(limite)} kg` : `Peso ${kg(peso)} kg`;

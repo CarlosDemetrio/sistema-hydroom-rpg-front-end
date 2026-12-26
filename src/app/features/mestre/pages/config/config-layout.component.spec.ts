@@ -119,6 +119,31 @@ describe('ConfigLayoutComponent', () => {
     expect(preparar).toHaveBeenCalledWith(1);
   });
 
+  it('na entrada do computador, que só redireciona, o pacote é pedido uma vez, já na tela de destino', async () => {
+    const harness = await abrir();
+    preparar.mockClear();
+    jogoId.set(2);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/mestre/config');
+    harness.detectChanges();
+    expect(preparar).not.toHaveBeenCalled();
+    await router.navigateByUrl('/mestre/config/regras');
+    harness.detectChanges();
+    expect(preparar).toHaveBeenCalledExactlyOnceWith(2);
+    await router.navigateByUrl('/mestre/config/classes');
+    harness.detectChanges();
+    expect(preparar).toHaveBeenCalledTimes(1);
+  });
+
+  it('no celular o menu é uma tela: o pacote sai nela', async () => {
+    const harness = await abrir(undefined, false);
+    preparar.mockClear();
+    await TestBed.inject(Router).navigateByUrl('/mestre/config');
+    jogoId.set(2);
+    harness.detectChanges();
+    expect(preparar).toHaveBeenCalledExactlyOnceWith(2);
+  });
+
   it('sem tela anterior, "Voltar ao jogo" leva ao Painel', async () => {
     expect(await voltar(await abrir())).toBe('/mestre/dashboard');
   });

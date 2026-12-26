@@ -3,6 +3,7 @@ import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
+import { EdicaoAtrasada, mudouPorOutro } from '@core/services/business/config/edicao-atrasada';
 import { CompanheiroModeloConfigService } from '@core/services/business/config';
 import { botao, montarTela, principal, texto } from '@shared/components/config-dialogo/tela.spec-helper';
 import { CompanheiroModelosConfigComponent } from './companheiro-modelos-config.component';
@@ -25,7 +26,18 @@ async function montar({ itens = [] as unknown[], atributos = [FOR, VIG] as unkno
     createCompanheiroModelo: vi.fn((dto: object, _ctx?: HttpContext): Observable<unknown> => of({ id: 9, ...dto })),
     updateCompanheiroModelo: vi.fn((id: number, dto: object, _ctx?: HttpContext): Observable<unknown> => of({ id, ...dto })),
   };
-  return { ...(await montarTela(CompanheiroModelosConfigComponent, CompanheiroModeloConfigService, { itens, api })), api };
+  const tela = await montarTela(CompanheiroModelosConfigComponent, CompanheiroModeloConfigService, { itens, api });
+  // O dublê do serviço confere como o de verdade: compara o aberto, o de agora e o que vai no envio
+  const agora = { modelo: null as object | null };
+  let aberto: object | null = null;
+  Object.assign(tela.service, {
+    abrirEdicao: (modelo: object) => (aberto = modelo),
+    conferindo: (_id: number, dados: object, gravar: () => Observable<unknown>) =>
+      agora.modelo && mudouPorOutro(aberto!, agora.modelo, dados)
+        ? throwError(() => new EdicaoAtrasada('mudou'))
+        : gravar(),
+  });
+  return { ...tela, api, agora };
 }
 
 describe('CompanheiroModelosConfigComponent', () => {
@@ -120,5 +132,41 @@ describe('CompanheiroModelosConfigComponent', () => {
     expect(texto()).toContain('Os atributos vêm antes');
     expect(t.comp.drawerVisible()).toBe(false);
     expect(botao('Criar modelo')).toBeUndefined();
+  });
+
+  describe('dois Mestres', () => {
+    const aberto = lobo({ valoresAtributo: [valor(FOR, 6, 2), valor(VIG, 3, 0)] });
+
+    async function salvando(noServidor: object) {
+      const t = await montar({ itens: [aberto] });
+      await t.abrir(aberto);
+      t.agora.modelo = noServidor;
+      t.comp.form.patchValue({ nome: 'Lobo cinzento' });
+      principal()!.click();
+      await t.atualizar();
+      return t;
+    }
+
+    it('outro mudou um atributo: não envia e guarda o digitado, sem erro de gravação', async () => {
+      const t = await salvando(lobo({ valoresAtributo: [valor(FOR, 9, 2), valor(VIG, 3, 0)] }));
+
+      expect(t.api.updateCompanheiroModelo).not.toHaveBeenCalled();
+      expect(t.comp.drawerVisible()).toBe(true);
+      expect(t.comp.form.value.nome).toBe('Lobo cinzento');
+      expect(texto()).not.toContain('Não foi possível salvar o modelo');
+    });
+
+    it('nada mudou: envia uma vez', async () => {
+      const t = await salvando(aberto);
+
+      expect(t.api.updateCompanheiroModelo).toHaveBeenCalledTimes(1);
+    });
+
+    it('só a ordem dos atributos e um zerado a mais: envia', async () => {
+      const AST = { id: 3, nome: 'Astúcia', abreviacao: 'AST', ordemExibicao: 3 };
+      const t = await salvando(lobo({ valoresAtributo: [valor(AST, 0, 0), valor(VIG, 3, 0), valor(FOR, 6, 2)] }));
+
+      expect(t.api.updateCompanheiroModelo).toHaveBeenCalledTimes(1);
+    });
   });
 });

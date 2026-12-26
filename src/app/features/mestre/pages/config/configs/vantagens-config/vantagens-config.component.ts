@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, Injector, runInInjectionContext, signal, untracked, viewChild } from '@angular/core';
+import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -68,6 +69,7 @@ import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
   standalone: true,
   imports: [
     VOLTAR_FECHA,
+    AvisoNaoSalvoComponent,
     DetalheGavetaComponent,
     FormsModule,
     ReactiveFormsModule,
@@ -622,6 +624,7 @@ import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
 
       <ng-template #footer>
         <div class="flex flex-column w-full gap-2">
+          <app-aviso-nao-salvo />
           @if (errosApi().length) {
             <p-message severity="error" styleClass="w-full">
               <div class="flex flex-column text-left">

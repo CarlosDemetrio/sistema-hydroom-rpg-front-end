@@ -5,9 +5,11 @@ import { MessageService } from 'primeng/api';
  * No computador o rodapé cai no mesmo canto do outro aviso e um cobriria o outro: lá, sem a chave.
  * A consulta é a do CSS do `.toast-rodape`.
  */
+export const avisoCobreATela = (): boolean =>
+  typeof matchMedia !== 'function' || matchMedia('(max-width: 767px), (pointer: coarse)').matches;
+
 function noRodape(key?: 'rodape'): { key?: 'rodape' } {
-  const celular = typeof matchMedia !== 'function' || matchMedia('(max-width: 767px), (pointer: coarse)').matches;
-  return key && celular ? { key } : {};
+  return key && avisoCobreATela() ? { key } : {};
 }
 
 /**

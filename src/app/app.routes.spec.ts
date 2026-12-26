@@ -6,7 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { MessageService } from 'primeng/api';
 import { delay, of, switchMap, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { routes } from './app.routes';
+import { CONFIG_ROUTES, routes } from './app.routes';
 import { UserInfo } from '@services/auth.service';
 
 @Component({ template: 'tela' })
@@ -115,6 +115,12 @@ describe('rotas — abrir direto pelo endereço (F5 ou link)', () => {
     ['endereço antigo de nova ficha', jogador, '/jogador/fichas/nova', '/jogador/fichas/criar'],
   ] as [string, UserInfo | null, string, string][])('%s', async (_caso, usuario, url, esperado) => {
     expect(await abrir(usuario, url)).toBe(esperado);
+  });
+
+  it('o código da tela Regras é buscado antes do ResolveEnd, quando as configurações pedem o pacote', async () => {
+    const regras = CONFIG_ROUTES.find((r) => r.path === 'regras')!;
+    const codigo = regras.resolve!['codigo'] as () => Promise<boolean>;
+    expect(await codigo()).toBe(true);
   });
 
   it('não existe mais rota própria para criar NPC', () => {

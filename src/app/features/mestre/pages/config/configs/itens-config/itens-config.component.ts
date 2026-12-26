@@ -5,6 +5,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
 import { buscaDoEndereco } from '@shared/components/base-config/busca-do-endereco';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { FormsModule } from '@angular/forms';
@@ -38,6 +39,10 @@ import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
 import { achaPorTag, tagsUsadas, temTodas, textoDasTags } from '@shared/tags/tags';
 import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
 import { ImagemCadastro } from '@core/models/imagem-cadastro.model';
+import { DecimalPipe } from '@angular/common';
+import { TrazerItensPadraoComponent } from './trazer-itens-padrao/trazer-itens-padrao.component';
+import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
+import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import {
@@ -93,6 +98,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    AvisoNaoSalvoComponent,
     DetalheGavetaComponent,
     AjudaComponent,
     FormsModule,
@@ -114,6 +120,9 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
     MessageModule,
     RouterLink,
     CampoImagemComponent,
+    IconeItemComponent,
+    DecimalPipe,
+    TrazerItensPadraoComponent,
     CampoTagsComponent,
     FiltroTagsComponent,
     CabecalhoGrupoComponent,
@@ -165,21 +174,39 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       <div class="flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
           <div class="flex align-items-center gap-1">
-            <h2 class="m-0 text-xl font-bold">Catálogo de Itens</h2>
+            <h1 class="text-3xl md:text-4xl font-semibold m-0">Catálogo de Itens</h1>
             <app-ajuda chave="config.item.tela" />
           </div>
           <p class="text-sm text-color-secondary m-0">Os equipamentos que os personagens podem carregar</p>
         </div>
         @if (hasGame()) {
           @if (!tela.celular()) {
-            <p-button
-              label="Novo Item"
-              icon="pi pi-plus"
-              (onClick)="openDialog()"
-            />
+            <div class="flex flex-wrap gap-2">
+              <p-button
+                label="Trazer itens do padrão"
+                severity="secondary"
+                [outlined]="true"
+                (onClick)="trazendo.set(true)"
+              />
+              <p-button
+                label="Novo Item"
+                icon="pi pi-plus"
+                (onClick)="openDialog()"
+              />
+            </div>
           }
         }
       </div>
+
+      @if (trazendo() && currentGameId(); as jogoId) {
+        <app-trazer-itens-padrao
+          [visivel]="true"
+          (visivelChange)="trazendo.set($event)"
+          [jogoId]="jogoId"
+          [moedas]="moedas()"
+          (trazidos)="aoTrazerItens()"
+        />
+      }
 
       <!-- Filtros -->
       @if (hasGame()) {
@@ -302,6 +329,8 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                 </div>
               </td>
               <td class="font-semibold" data-label="Nome">
+                <div class="flex align-items-start min-w-0">
+                <app-icone-item class="mr-2 align-self-start mt-2" [imagem]="item.imagem" [icone]="item.icone" [categoria]="item.categoria" />
                 <div class="flex-1 min-w-0" style="overflow-wrap: anywhere">
                   <button
                     type="button"
@@ -316,6 +345,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     <span class="block text-sm font-normal text-color-secondary">{{ textoDasTags(item.tags) }}</span>
                   }
                 </div>
+                </div>
               </td>
               <td data-label="Tipo">
                 <p-tag
@@ -324,10 +354,10 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                 />
               </td>
               @if (comPeso()) {
-                <td class="text-sm" data-label="Peso">{{ item.peso }} kg</td>
+                <td class="text-sm" data-label="Peso">{{ item.peso | number: '1.0-2' }} kg</td>
               }
               <td class="text-sm text-color-secondary" data-label="Valor">
-                {{ item.valor !== null && item.valor !== undefined ? (nomeMoeda() ? item.valor + ' ' + nomeMoeda() : item.valor) : '—' }}
+                {{ item.valor !== null && item.valor !== undefined ? preco(item.valor) : '—' }}
               </td>
               <td class="text-sm" data-label="Nível mín.">{{ item.nivelMinimo }}</td>
               <td>
@@ -399,7 +429,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
         [itens]="items()"
         [indice]="detalheAberto()?.indice ?? null"
         [podeEditar]="true"
-        [moeda]="nomeMoeda()"
+        [moedas]="moedas()"
         (indiceMudou)="irNoDetalhe($event)"
         (editar)="editItem($event)"
         (fechou)="fecharDetalhe()"
@@ -958,17 +988,22 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       </p-tabs>
 
       <ng-template #footer>
-        @if (activeTab() === 'dados') {
-          <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
-          <p-button
-            [label]="editMode() ? 'Salvar Alterações' : 'Criar Item'"
-            icon="pi pi-check"
-            [loading]="salvando()"
-            (onClick)="save()"
-          />
-        } @else {
-          <p-button label="Fechar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
-        }
+        <div class="flex flex-column gap-2 w-full">
+          <app-aviso-nao-salvo />
+          <div class="flex justify-content-end gap-2">
+            @if (activeTab() === 'dados') {
+              <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+              <p-button
+                [label]="editMode() ? 'Salvar Alterações' : 'Criar Item'"
+                icon="pi pi-check"
+                [loading]="salvando()"
+                (onClick)="save()"
+              />
+            } @else {
+              <p-button label="Fechar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+            }
+          </div>
+        </div>
       </ng-template>
     </p-dialog>
 
@@ -998,11 +1033,25 @@ export class ItensConfigComponent extends BaseConfigComponent<
     executar: () => this.openDialog(),
   };
 
-  protected readonly maisAcoes = computed<AcaoBarra[]>(() =>
-    this.filtroAtivo()
+  /** "Trazer itens do padrão" aberto */
+  protected readonly trazendo = signal(false);
+
+  protected readonly maisAcoes = computed<AcaoBarra[]>(() => [
+    { id: 'trazer-padrao', rotulo: 'Trazer itens do padrão', icone: 'pi pi-download', executar: () => this.trazendo.set(true) },
+    ...(this.filtroAtivo()
       ? [{ id: 'limpar-filtros', rotulo: 'Limpar filtros', icone: 'pi pi-times', executar: () => this.limparFiltros() }]
-      : [],
-  );
+      : []),
+  ]);
+
+  /** Vieram itens e, com eles, talvez tipos e raridades */
+  protected aoTrazerItens(): void {
+    const jogoId = this.currentGameId();
+    if (!jogoId) return;
+    // É o aviso de sucesso que faz o menu recontar o catálogo
+    this.toastService.success('Catálogo atualizado.');
+    this.loadData();
+    this.dadosDeApoio(jogoId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => undefined });
+  }
   private edicaoEmCurso?: Subscription;
 
   // ---- Estado local de loading da tabela ----
@@ -1022,9 +1071,13 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected readonly atributos = signal<AtributoConfig[]>([]);
   protected readonly aptidoes = signal<AptidaoConfig[]>([]);
   protected readonly bonusConfigs = signal<BonusConfig[]>([]);
-  private readonly moedas = signal<MoedaConfig[]>([]);
+  protected readonly moedas = signal<MoedaConfig[]>([]);
   /** Vazio quando o jogo não diz em que moeda está o preço */
   protected readonly nomeMoeda = computed(() => this.moedas().find((m) => m.precoCatalogo)?.nome ?? '');
+
+  protected preco(valor: number): string {
+    return precoEmMoedas(valor, this.moedas());
+  }
 
   /** Só depois da resposta dá para afirmar que um cadastro está vazio */
   private readonly apoioCarregado = signal(false);
@@ -1236,6 +1289,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
       descricao:     ['', [Validators.maxLength(2000)]],
       ordemExibicao: [null, [Validators.min(1)]],
       tags:          [[]],
+      icone:         [null],
     });
   }
 
@@ -1263,6 +1317,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   }
 
   protected override limparDadosDeApoio(): void {
+    this.trazendo.set(false);
     this.edicaoEmCurso?.unsubscribe();
     this.loadingTable.set(false);
     this.apoioCarregado.set(false);
@@ -1359,6 +1414,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
             descricao:     full.descricao,
             ordemExibicao: full.ordemExibicao,
             tags:          full.tags ?? [],
+            icone:         full.icone ?? null,
           });
           this.raridadeSelecionadaId.set(full.raridadeId);
           this.imagemDoItem.set(full.imagem ?? null);
@@ -1395,6 +1451,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
     const jogoId = this.currentGameId()!;
     const data = { ...this.form.value };
     data.ordemExibicao ??= this.proximaOrdem();
+    // Não há escolha de ícone na tela: volta o que veio, e item sem ícone não manda o campo
+    if (!data.icone) delete data.icone;
 
     const operation$ = this.editMode()
       ? this.service.updateItem(this.currentEditId()!, data)
@@ -1423,7 +1481,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   override confirmDelete(id: number): void {
     this.automatico.excluindo(id);
     this.confirmationService.confirm({
-      message: 'Tem certeza que deseja excluir este Item? Esta ação não pode ser desfeita.',
+      message: 'Tem certeza que deseja excluir este Item?',
       header: 'Confirmar Exclusão',
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Sim, excluir',

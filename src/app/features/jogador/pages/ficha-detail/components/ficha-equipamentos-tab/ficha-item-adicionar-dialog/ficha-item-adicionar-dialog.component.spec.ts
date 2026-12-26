@@ -44,7 +44,7 @@ const raridades = [
   { id: 2, nome: 'Rara', cor: '#0070dd', podeJogadorAdicionar: false },
 ];
 
-let api: Record<'listItens' | 'listRaridadesItem', ReturnType<typeof vi.fn>> & { listMoedas?: unknown };
+let api: Record<'listItens' | 'listRaridadesItem' | 'listKits', ReturnType<typeof vi.fn>> & { listMoedas?: unknown };
 
 function definir(componente: unknown, nome: string, valor: unknown): void {
   const no = (componente as any)[nome][SIGNAL_SYM];
@@ -81,6 +81,7 @@ describe('FichaItemAdicionarDialogComponent: limites', () => {
     api = {
       listItens: vi.fn(() => of({ content: [item(1, 'Espada longa')], totalElements: 201 })),
       listRaridadesItem: vi.fn(() => of(raridades)),
+      listKits: vi.fn(() => of([])),
       listMoedas: vi.fn(() => of([])),
     };
     TestBed.configureTestingModule({
@@ -98,9 +99,47 @@ describe('FichaItemAdicionarDialogComponent: limites', () => {
     document.body.innerHTML = '';
   });
 
-  it('avisa quando o catalogo veio cortado', async () => {
+  /** 250 itens em páginas de 200 */
+  const paginas = (falhaNaSegunda: () => boolean) =>
+    vi.fn((_jogo: number, pagina: number) => {
+      if (pagina === 1 && falhaNaSegunda()) return throwError(() => new Error('sem rede'));
+      const [inicio, fim] = pagina === 0 ? [1, 200] : [201, 250];
+      const content = Array.from({ length: fim - inicio + 1 }, (_, i) => item(inicio + i, `Item ${inicio + i}`));
+      return of({ content, totalElements: 250 });
+    });
+  const opcoes = () => document.querySelectorAll('[role="option"]').length;
+
+  it('250 itens em duas páginas aparecem todos', async () => {
+    api.listItens = paginas(() => false);
     await montar();
-    expect(textoDe(conteudo())).toContain('Mostrando 1 de 201 itens do jogo');
+    expect(opcoes()).toBe(250);
+    expect(textoDe(conteudo())).not.toContain('Não foi possível');
+  });
+
+  it('falha na segunda página avisa, e "Tentar de novo" completa a lista', async () => {
+    let falha = true;
+    api.listItens = paginas(() => falha);
+    const { atualizar } = await montar();
+    expect(opcoes()).toBe(200);
+    expect(textoDe(conteudo())).toContain('Não foi possível carregar todos os itens: aparecem 200 de 250');
+
+    falha = false;
+    botao('Tentar de novo', conteudo())!.click();
+    await atualizar();
+    expect(opcoes()).toBe(250);
+    expect(textoDe(conteudo())).not.toContain('Não foi possível');
+  });
+
+  it('o preço aparece dividido nas moedas do jogo', async () => {
+    api.listItens = vi.fn(() => of({ content: [{ ...item(1, 'Espada longa'), valor: 1250 }], totalElements: 1 }));
+    api.listMoedas = vi.fn(() =>
+      of([
+        { nome: 'Prata', valorBase: 1, precoCatalogo: true },
+        { nome: 'Ouro', valorBase: 100, precoCatalogo: false },
+      ]),
+    );
+    await montar();
+    expect(textoDe(opcao('Espada longa'))).toContain('12 Ouro e 50 Prata');
   });
 });
 
@@ -110,6 +149,7 @@ describe('FichaItemAdicionarDialogComponent', () => {
     api = {
       listItens: vi.fn(() => of({ content: [item(1, 'Espada longa'), item(2, 'Lâmina antiga', 2)] })),
       listRaridadesItem: vi.fn(() => of(raridades)),
+      listKits: vi.fn(() => of([])),
       listMoedas: vi.fn(() => of([])),
     };
     TestBed.configureTestingModule({
@@ -145,6 +185,114 @@ describe('FichaItemAdicionarDialogComponent', () => {
     await atualizar();
     expect(textoDe(conteudo())).toContain('Lâmina antiga');
     expect(botao('Adicionar à mochila')).toBeUndefined();
+  });
+
+  it('"Cancelar" na confirmação volta à lista, com a busca e a rolagem (FE-175)', async () => {
+    api.listItens = vi.fn(() => of({
+      content: Array.from({ length: 12 }, (_, i) => item(i + 1, `Item ${i + 1}`)),
+      totalElements: 12,
+    }));
+    const { fixture, atualizar } = await montar();
+    const comp = fixture.componentInstance as any;
+    comp.filtroNome.set('Item 1');
+    await atualizar();
+    conteudo().scrollTop = 120;
+    opcao('Item 11').click();
+    await atualizar();
+    conteudo().scrollTop = 0;
+
+    botao('Cancelar', rodape())!.click();
+    await atualizar();
+
+    expect(comp.visivel()).toBe(true);
+    expect(comp.filtroNome()).toBe('Item 1');
+    expect(opcao('Item 11')).toBeTruthy();
+    expect(conteudo().scrollTop).toBe(120);
+
+    botao('Fechar', rodape())!.click();
+    expect(comp.visivel()).toBe(false);
+  });
+
+  const doze = () => vi.fn(() => of({
+    content: Array.from({ length: 12 }, (_, i) => item(i + 1, `Item ${i + 1}`)),
+    totalElements: 12,
+  }));
+
+  it('"Outro item" volta com a rolagem como estava (FE-175)', async () => {
+    api.listItens = doze();
+    const { atualizar } = await montar();
+    conteudo().scrollTop = 120;
+    opcao('Item 11').click();
+    await atualizar();
+    conteudo().scrollTop = 0;
+
+    botao('Outro item', conteudo())!.click();
+    await atualizar();
+
+    expect(conteudo().scrollTop).toBe(120);
+  });
+
+  it.each(['Cancelar', 'Outro item'])('item próprio: "%s" volta à lista, com a rolagem (FE-175)', async (rotulo) => {
+    api.listItens = doze();
+    const { fixture, atualizar } = await montar(true);
+    conteudo().scrollTop = 40;
+    botao('Criar item só para esta ficha')!.click();
+    await atualizar();
+    conteudo().scrollTop = 0;
+
+    botao(rotulo)!.click();
+    await atualizar();
+
+    expect((fixture.componentInstance as any).visivel()).toBe(true);
+    expect(opcao('Item 11')).toBeTruthy();
+    expect(conteudo().scrollTop).toBe(40);
+  });
+
+  /** Deixa um envio no ar e devolve o que a janela avisa a partir daí */
+  function enviando(componente: FichaItemAdicionarDialogComponent) {
+    const saiu = vi.fn();
+    (componente as any).outraTela?.subscribe(saiu);
+    definir(componente, 'salvando', true);
+    return saiu;
+  }
+
+  it.each(['do catálogo', 'próprio'])('enviando o item %s, "Cancelar" fecha a janela (FE-175)', async (qual) => {
+    const { fixture, atualizar } = await montar(true);
+    if (qual === 'próprio') botao('Criar item só para esta ficha')!.click();
+    else opcao('Espada longa').click();
+    await atualizar();
+    enviando(fixture.componentInstance);
+    await atualizar();
+
+    botao('Cancelar', rodape())!.click();
+
+    expect(fixture.componentInstance.visivel()).toBe(false);
+  });
+
+  it('"Outro item" durante o envio volta à lista e avisa que o envio ficou para trás (FE-175)', async () => {
+    const { fixture, atualizar } = await montar();
+    opcao('Espada longa').click();
+    await atualizar();
+    const saiu = enviando(fixture.componentInstance);
+
+    botao('Outro item', conteudo())!.click();
+    await atualizar();
+
+    expect(saiu).toHaveBeenCalled();
+    expect(fixture.componentInstance.visivel()).toBe(true);
+    expect(opcao('Espada longa')).toBeTruthy();
+  });
+
+  it('sem envio no ar, "Outro item" não avisa nada (FE-175)', async () => {
+    const { fixture, atualizar } = await montar();
+    const saiu = vi.fn();
+    (fixture.componentInstance as any).outraTela?.subscribe(saiu);
+    opcao('Espada longa').click();
+    await atualizar();
+
+    botao('Outro item', conteudo())!.click();
+
+    expect(saiu).not.toHaveBeenCalled();
   });
 
   it('confirmar envia o pedido e não descarta a escolha antes da resposta', async () => {
@@ -240,6 +388,7 @@ describe('FichaItemAdicionarDialogComponent: imagem e descrição', () => {
         }),
       ),
       listRaridadesItem: vi.fn(() => of(raridades)),
+      listKits: vi.fn(() => of([])),
       listMoedas: vi.fn(() => of([])),
     };
     TestBed.configureTestingModule({
@@ -283,6 +432,7 @@ describe('FichaItemAdicionarDialogComponent: detalhe do item', () => {
     api = {
       listItens: vi.fn(() => of({ content: [item(1, 'Espada longa')] })),
       listRaridadesItem: vi.fn(() => of(raridades)),
+      listKits: vi.fn(() => of([])),
       listMoedas: vi.fn(() => of([])),
     };
     TestBed.configureTestingModule({
@@ -310,5 +460,142 @@ describe('FichaItemAdicionarDialogComponent: detalhe do item', () => {
     expect(textoDe(conteudo())).toContain('Não foi possível carregar o que o item faz');
     botao('Adicionar', rodape())!.click();
     expect(adicionar).toHaveBeenCalledWith(expect.objectContaining({ itemConfigId: 1 }));
+  });
+});
+
+describe('FichaItemAdicionarDialogComponent: kits', () => {
+  const kit = (mudanca: object = {}) => ({
+    id: 4, nome: 'Kit do Viajante', descricao: 'Para a estrada', icone: null, pesoTotal: 4.2, valorTotal: null,
+    jogadorPodeAbrir: true,
+    pecas: [{ itemConfigId: 1, nome: 'Espada longa', quantidade: 1 }, { itemConfigId: 2, nome: 'Lâmina antiga', quantidade: 6 }],
+    ...mudanca,
+  });
+  const carga = { peso: 3.1, limite: 8, temFaixas: false, faixa: null, aliviar: null };
+
+  beforeEach(() => {
+    window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as any;
+    api = {
+      listItens: vi.fn(() => of({ content: [item(1, 'Espada longa'), item(2, 'Lâmina antiga', 2)], totalElements: 2 })),
+      listRaridadesItem: vi.fn(() => of(raridades)),
+      listKits: vi.fn(() => of([kit()])),
+      listMoedas: vi.fn(() => of([])),
+    };
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ConfigApiService, useValue: api },
+        { provide: FonteDetalheService, useValue: fonte },
+        { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+    localStorage.clear();
+  });
+
+  async function nosKits(isMestre = false, pesoAgora: unknown = carga) {
+    const tela = await montar(isMestre);
+    definir(tela.fixture.componentInstance, 'carga', pesoAgora);
+    (tela.fixture.componentInstance as any).trocarAba('KITS');
+    (tela.fixture.componentInstance as any).abrirKit(4);
+    await tela.atualizar();
+    return tela;
+  }
+
+  it('jogo sem kit: a janela é a de antes, sem a escolha no topo', async () => {
+    api.listKits = vi.fn(() => of([]));
+    await montar();
+    expect(document.querySelector('p-selectbutton')).toBeNull();
+    expect(opcao('Espada longa')).toBeDefined();
+  });
+
+  it('com kit, abre em Itens', async () => {
+    await montar();
+    expect(document.querySelector('p-selectbutton')).not.toBeNull();
+    expect(opcao('Espada longa')).toBeDefined();
+    expect(textoDe(conteudo())).not.toContain('O kit chega em peças separadas');
+  });
+
+  it('enviando, o segundo toque não manda outro pedido', async () => {
+    const { fixture, atualizar } = await nosKits();
+    const pedidos: unknown[] = [];
+    fixture.componentInstance.adicionarKit.subscribe((pedido) => {
+      pedidos.push(pedido);
+      definir(fixture.componentInstance, 'salvando', true);
+    });
+
+    botao('Adicionar kit')!.click();
+    await atualizar();
+    botao('Adicionar kit')!.click();
+
+    expect(pedidos).toEqual([{ kitId: 4, nome: 'Kit do Viajante', itens: 7 }]);
+  });
+
+  it.each(['trocarAba', 'abrirKit'])('com o kit no ar, %s avisa que o envio ficou para trás (FE-175)', async (gesto) => {
+    const { fixture } = await nosKits();
+    const saiu = vi.fn();
+    (fixture.componentInstance as any).outraTela?.subscribe(saiu);
+    definir(fixture.componentInstance, 'salvando', true);
+
+    (fixture.componentInstance as any)[gesto](gesto === 'trocarAba' ? 'ITENS' : 9);
+
+    expect(saiu).toHaveBeenCalled();
+  });
+
+  it('kit com peça Rara: desligado para o jogador, com o motivo', async () => {
+    api.listKits = vi.fn(() => of([kit({ jogadorPodeAbrir: false })]));
+    await nosKits(false);
+    expect(botao('Adicionar kit')!.disabled).toBe(true);
+    expect(textoDe(conteudo())).toContain('Só o Mestre: Lâmina antiga é Rara.');
+  });
+
+  it('o mesmo kit fica ligado para o Mestre', async () => {
+    api.listKits = vi.fn(() => of([kit({ jogadorPodeAbrir: false })]));
+    await nosKits(true);
+    expect(botao('Adicionar kit')!.disabled).toBe(false);
+    expect(textoDe(conteudo())).not.toContain('Só o Mestre:');
+  });
+
+  it('mostra a conta do peso; passar do limite avisa e deixa seguir', async () => {
+    await nosKits(false, carga);
+    expect(textoDe(conteudo())).toContain('Mochila: 3,1 de 8 kg. Com o kit: 7,3 kg.');
+    expect(conteudo().querySelector('p-message')).toBeNull();
+  });
+
+  it('acima do limite', async () => {
+    await nosKits(false, { ...carga, peso: 5 });
+    expect(textoDe(conteudo())).toContain('Com o kit: 9,2 kg.');
+    expect(textoDe(conteudo())).toContain('Peso 9,2 de 8 kg. Sem penalidade neste jogo.');
+    expect(botao('Adicionar kit')!.disabled).toBe(false);
+  });
+
+  it('no corte exato da faixa não conta como acima (0,82 kg a 150% = 1,23 kg)', async () => {
+    api.listKits = vi.fn(() => of([kit({ pesoTotal: 0.73 })]));
+    const { fixture, atualizar } = await nosKits(false, { peso: 0.5, limite: 0.82, temFaixas: true, faixa: null, aliviar: null });
+    (fixture.componentInstance as any).dadosDoJogo.set({
+      faixasCarga: [{ aPartirDe: 150, penalidades: [{ alvo: 'DESLOCAMENTO', valor: 3 }] }],
+    });
+    await atualizar();
+
+    expect(textoDe(conteudo())).toContain('Com o kit: 1,23 kg.');
+    expect(textoDe(conteudo())).toContain('ainda sem penalidade');
+    expect(textoDe(conteudo())).not.toContain('−3');
+  });
+
+  it('limite 0 é sem limite: não aparece na conta (FE-175)', async () => {
+    await nosKits(false, { ...carga, peso: 14.4, limite: 0, temFaixas: true });
+    expect(textoDe(conteudo())).toContain('Mochila: 14,4 kg. Com o kit: 18,6 kg.');
+    expect(textoDe(conteudo())).not.toContain('de 0');
+  });
+
+  it('com Peso e carga desligada a conta some', async () => {
+    localStorage.setItem('regras:1', JSON.stringify({ desligadas: ['PESO_CARGA'], afetaVida: true }));
+    await nosKits(false, null);
+    expect(textoDe(conteudo())).not.toContain('Com o kit');
+    expect(textoDe(conteudo())).not.toContain('4,2 kg');
   });
 });

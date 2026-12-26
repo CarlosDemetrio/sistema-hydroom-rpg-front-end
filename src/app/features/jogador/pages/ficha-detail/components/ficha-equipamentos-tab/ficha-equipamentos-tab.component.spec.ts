@@ -29,6 +29,10 @@ import { FichaItemAcaoComponent, FichaItemCardComponent, FichaItemMotivosCompone
 import { FichaItemDetalheDrawerComponent } from './ficha-item-detalhe-drawer/ficha-item-detalhe-drawer.component';
 import { FichaItemEfeitoDialogComponent } from './ficha-item-efeito-dialog/ficha-item-efeito-dialog.component';
 import { By } from '@angular/platform-browser';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
+import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
+import { DetalheConteudoComponent } from '@shared/components/detalhe/detalhe-conteudo.component';
+import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog/ficha-item-adicionar-dialog.component';
 
 const ligar = (classe: { prototype: object }, entradas: string[], saidas: string[] = []) => {
   for (const nome of entradas) Input({ isSignal: true, alias: nome } as Input)(classe.prototype, nome);
@@ -45,6 +49,13 @@ Output('visivelChange')(FichaItemDetalheDrawerComponent.prototype, 'visivel');
 ligar(FichaItemAcaoComponent, ['item', 'podeEditar', 'ocupado', 'rascunho', 'idMotivos'], ['equipar', 'desequipar', 'usar']);
 ligar(FichaItemMotivosComponent, ['item', 'idMotivos', 'rascunho']);
 ligar(FichaItemEfeitoDialogComponent, ['fichaId', 'alvos'], ['salvo']);
+ligar(
+  FichaItemAdicionarDialogComponent,
+  ['visivel', 'jogoId', 'isMestre', 'salvando', 'carga'],
+  ['adicionarKit', 'adicionarItem', 'adicionarCustomizado', 'outraTela'],
+);
+Output('visivelChange')(FichaItemAdicionarDialogComponent.prototype, 'visivel');
+ligar(DetalheConteudoComponent, ['detalhe', 'comLigacoes']);
 ligar(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel'], ['action']);
 ligar(AvisoCargaComponent, ['carga', 'comLinha']);
 ligar(BarraAcoesComponent, ['principal', 'secundaria', 'mais', 'rotulo']);
@@ -163,6 +174,80 @@ describe('FichaEquipamentosTabComponent', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     document.body.innerHTML = '';
+  });
+
+  /** Janela e store reais: envia "Cantil", sai por "Outro item" e escolhe "Pederneira", com a resposta presa */
+  async function sairDoEnvio() {
+    const doCatalogo = (id: number, nome: string) => ({
+      id, nome, raridadeId: 1, raridadeNome: 'Comum', raridadeCor: '#9d9d9d',
+      tipoId: 1, tipoNome: 'Aventura', categoria: 'AVENTURA', peso: 1,
+    });
+    const resposta = new Subject<FichaItemResponse>();
+    const adicionar = vi.fn(() => resposta);
+    Object.assign(api, { adicionar });
+    TestBed.overrideProvider(ConfigApiService, { useValue: {
+      listItens: () => of({ content: [doCatalogo(1, 'Cantil'), doCatalogo(2, 'Pederneira')], totalElements: 2 }),
+      listRaridadesItem: () => of([{ id: 1, nome: 'Comum', podeJogadorAdicionar: true }]),
+      listKits: () => of([]),
+      listMoedas: () => of([]),
+    } });
+    TestBed.overrideProvider(FonteDetalheService, { useValue: {
+      regras: () => of(null),
+      item: () => of({ ...doCatalogo(1, 'Cantil'), efeitos: [], requisitos: [] }),
+    } });
+    TestBed.overrideProvider(FichaBusinessService, { useValue: {} });
+    const t = await montar();
+    const escolher = async (nome: string) => {
+      fireEvent.click([...document.querySelectorAll('[role="option"]')].find((o) => textoDe(o).includes(nome))!);
+      await t.atualizar();
+    };
+    (t.fixture.componentInstance as any).store.abrirDialogAdicionar();
+    await t.atualizar();
+
+    await escolher('Cantil');
+    fireEvent.click(botao('Adicionar à mochila'));
+    await t.atualizar();
+    fireEvent.click(botao('Outro item'));
+    await t.atualizar();
+    await escolher('Pederneira');
+    expect(adicionar).toHaveBeenCalledTimes(1);
+    return { ...t, resposta, janela: () => document.querySelector('.p-dialog-content') };
+  }
+
+  it('envio no ar, "Outro item" e nova escolha: a resposta deixa a janela e a escolha (FE-175)', async () => {
+    const t = await sairDoEnvio();
+
+    t.resposta.next(item({ id: 9, nome: 'Cantil' }));
+    await t.atualizar();
+
+    expect(toast.success).toHaveBeenCalledWith('Item adicionado à mochila.');
+    expect(t.janela()).not.toBeNull();
+    expect(textoDe(t.janela()!)).toContain('Pederneira');
+    expect(botao('Adicionar à mochila').disabled).toBe(false);
+  });
+
+  it('resposta perdida depois de sair: relê uma vez e trava o botão até a releitura voltar (FE-175)', async () => {
+    const aviso = vi.fn();
+    Object.assign(toast, { warning: aviso });
+    const t = await sairDoEnvio();
+    const releitura = new Subject<FichaInventarioResponse>();
+    api.listarInventario.mockClear().mockReturnValue(releitura);
+
+    t.resposta.error(new HttpErrorResponse({ status: 0 }));
+    await t.atualizar();
+
+    expect(api.listarInventario).toHaveBeenCalledTimes(1);
+    expect(botao('Adicionar à mochila').disabled).toBe(true);
+    expect(aviso).not.toHaveBeenCalled();
+
+    releitura.next(inventario());
+    releitura.complete();
+    await t.atualizar();
+
+    expect(api.listarInventario).toHaveBeenCalledTimes(1);
+    expect(botao('Adicionar à mochila').disabled).toBe(false);
+    expect(textoDe(t.janela()!)).toContain('Pederneira');
+    expect(aviso).toHaveBeenCalledExactlyOnceWith('A resposta não chegou. Confira a mochila antes de repetir.');
   });
 
   it('a ajuda da carga nomeia o atributo de carga das regras, não a sigla FOR', async () => {

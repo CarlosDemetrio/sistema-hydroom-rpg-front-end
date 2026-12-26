@@ -1,4 +1,5 @@
 import { buscaDoEndereco } from '@shared/components/base-config/busca-do-endereco';
+import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -61,6 +62,7 @@ interface SelectOption<T> {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    AvisoNaoSalvoComponent,
     AjudaComponent,
     ReactiveFormsModule,
     FormsModule,
@@ -118,10 +120,7 @@ interface SelectOption<T> {
       >
         <div class="flex flex-column gap-1">
           <div class="flex align-items-center gap-1">
-            <h2 class="text-2xl font-bold m-0">
-              <i class="pi pi-cog text-primary mr-2"></i>
-              Tipos de Item
-            </h2>
+            <h1 class="text-3xl md:text-4xl font-semibold m-0">Tipos de Item</h1>
             <app-ajuda chave="config.tipoItem.tela" />
           </div>
           <p class="text-color-secondary text-sm m-0">
@@ -426,13 +425,18 @@ interface SelectOption<T> {
       </form>
 
       <ng-template #footer>
-        <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
-        <p-button
-          [label]="editMode() ? 'Salvar Alterações' : 'Criar Tipo'"
-          icon="pi pi-check"
-          [loading]="salvando()"
-          (onClick)="save()"
-        />
+        <div class="flex flex-column gap-2 w-full">
+          <app-aviso-nao-salvo />
+          <div class="flex justify-content-end gap-2">
+            <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+            <p-button
+              [label]="editMode() ? 'Salvar Alterações' : 'Criar Tipo'"
+              icon="pi pi-check"
+              [loading]="salvando()"
+              (onClick)="save()"
+            />
+          </div>
+        </div>
       </ng-template>
     </p-dialog>
 

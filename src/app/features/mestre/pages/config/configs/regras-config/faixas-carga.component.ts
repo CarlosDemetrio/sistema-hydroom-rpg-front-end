@@ -1,4 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
+import { AvisoNaoSalvoService } from '@core/services/aviso-nao-salvo.service';
 import { ChangeDetectionStrategy, Component, Injector, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
@@ -13,7 +15,6 @@ import { catchError, filter, of, switchMap } from 'rxjs';
 import { MUDOU_POR_OUTRO } from '@core/services/business/config/edicao-atrasada';
 import { AlvoEfeito, FaixaCarga, PenalidadeCarga } from '@core/models/carga.model';
 import { FaixasCargaApiService } from '@core/services/api/faixas-carga-api.service';
-import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { comGuardado, peloPacote } from '@core/services/regras/regras-jogo.service';
@@ -63,6 +64,7 @@ const comoVai = (faixas: FaixaCarga[]) => JSON.stringify(
   providers: [ConfirmationService],
   imports: [
     VOLTAR_FECHA,
+    AvisoNaoSalvoComponent,
     FormsModule,
     AjudaComponent,
     ButtonModule,
@@ -171,8 +173,13 @@ const comoVai = (faixas: FaixaCarga[]) => JSON.stringify(
         </div>
       }
       <ng-template #footer>
-        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fechar()" />
-        <p-button label="Salvar faixa" [loading]="gravando()" (onClick)="salvar()" />
+        <div class="flex flex-column gap-2 w-full">
+          <app-aviso-nao-salvo />
+          <div class="flex justify-content-end gap-2">
+            <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fechar()" />
+            <p-button label="Salvar faixa" [loading]="gravando()" (onClick)="salvar()" />
+          </div>
+        </div>
       </ng-template>
     </p-dialog>
 
@@ -186,6 +193,7 @@ export class FaixasCargaComponent {
   private readonly partes = inject(PartesJogoService);
   private readonly confirmacao = inject(ConfirmationService);
   private readonly toast = inject(ToastService);
+  private readonly avisoNaoSalvo = inject(AvisoNaoSalvoService);
   protected readonly tela = inject(TelaCelular);
   /** O layout recria a tela quando o jogo muda */
   private readonly jogoId = inject(CurrentGameService).currentGameId()!;
@@ -224,13 +232,13 @@ export class FaixasCargaComponent {
   });
 
   constructor() {
-    inject(ConfigLoaderService).carregar(this.jogoId).subscribe();
     this.carregar();
   }
 
   protected carregar(): void {
     this.falhou.set(false);
-    const conferidas = peloPacote(this.injetor, this.jogoId, 'faixasCarga', () => this.api.listar(this.jogoId));
+    // Nasce depois do pacote que abriu a tela: não o pede de novo
+    const conferidas = peloPacote(this.injetor, this.jogoId, 'faixasCarga', () => this.api.listar(this.jogoId), true);
     comGuardado(this.injetor, this.jogoId, 'faixasCarga', conferidas)
       // A edição aponta para a faixa pela posição: a lista não troca por baixo dela
       .pipe(filter((faixas) => {
@@ -359,6 +367,7 @@ export class FaixasCargaComponent {
   ): void {
     if (this.gravando()) return;
     this.gravando.set(true);
+    this.avisoNaoSalvo.limpar();
     const naTela = comoVai(this.faixas() ?? []);
     this.api.listar(this.jogoId).pipe(
       // Sem como conferir, grava como sempre
@@ -372,7 +381,7 @@ export class FaixasCargaComponent {
         if (!gravadas) {
           this.gravando.set(false);
           this.atrasada = true;
-          this.toast.warning(MUDOU_POR_OUTRO, 'Não foi salvo');
+          this.avisoNaoSalvo.avisar(MUDOU_POR_OUTRO);
           if (!this.edicao()) this.recarregarAtrasada();
           return;
         }

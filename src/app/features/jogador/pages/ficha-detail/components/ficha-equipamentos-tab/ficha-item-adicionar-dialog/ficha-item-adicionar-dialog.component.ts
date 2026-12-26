@@ -1,8 +1,10 @@
 import {
   ChangeDetectionStrategy,
+  afterNextRender,
   Component,
   computed,
   inject,
+  Injector,
   input,
   model,
   OnInit,
@@ -12,7 +14,8 @@ import {
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Subscription, forkJoin } from 'rxjs';
+import { Observable, Subscription, forkJoin, of } from 'rxjs';
+import { catchError, map, switchMap } from 'rxjs/operators';
 import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -20,6 +23,13 @@ import { InputTextModule } from 'primeng/inputtext';
 import { ListboxModule } from 'primeng/listbox';
 import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
+import { SelectButtonModule } from 'primeng/selectbutton';
+import { HttpContext } from '@angular/common/http';
+import { KitConfig } from '@core/models/kit-config.model';
+import { AlvoEfeito, Carga, FaixaCarga } from '@core/models/carga.model';
+import { Parte } from '@core/services/regras/partes.catalogo';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { avisoDaCarga } from '@shared/components/carga/carga';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ItemConfigResponse, ItemConfigResumo } from '@core/models/item-config.model';
@@ -33,9 +43,27 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { DetalheConteudoComponent } from '@shared/components/detalhe/detalhe-conteudo.component';
 import { detalheItem } from '@shared/components/detalhe/detalhe-item';
+import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
+import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
+import { MoedaConfig } from '@core/models/moeda-config.model';
 import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
 import { DadosRegras } from '@core/services/regras/regras-jogo.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+
+export interface KitEscolhido {
+  kitId: number;
+  nome: string;
+  /** Soma das quantidades, para o aviso */
+  itens: number;
+}
+
+const KG = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+/** Penalidades que não existem com a parte desligada: o mesmo corte do servidor */
+const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
+  APTIDAO: 'APTIDOES',
+  ESSENCIA: 'ESSENCIA',
+  AMEACA: 'AMEACA',
+};
 
 /**
  * Diálogo de adicionar item à mochila (semi-smart): carrega o catálogo e emite o pedido;
@@ -65,6 +93,8 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     SkeletonModule,
     AjudaComponent,
     DetalheConteudoComponent,
+    IconeItemComponent,
+    SelectButtonModule,
   ],
   styles: `
     .opcao {
@@ -105,6 +135,17 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       min-height: 44px;
     }
 
+    .kit {
+      min-height: 44px;
+      padding: 7px 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+
     ::ng-deep .mochila-quantidade .p-inputnumber-button {
       min-width: 44px;
       min-height: 44px;
@@ -138,7 +179,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             <span pButtonLabel>Tentar novamente</span>
           </button>
         } @else if (itemSelecionado(); as item) {
-          <button pButton type="button" class="align-self-start" [text]="true" (click)="itemSelecionado.set(null)">
+          <button pButton type="button" class="align-self-start" [text]="true" (click)="voltarALista()">
             <i pButtonIcon class="pi pi-arrow-left" aria-hidden="true"></i>
             <span pButtonLabel>Outro item</span>
           </button>
@@ -189,7 +230,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             />
           </div>
         } @else if (proprio()) {
-          <button pButton type="button" class="align-self-start" [text]="true" (click)="proprio.set(false)">
+          <button pButton type="button" class="align-self-start" [text]="true" (click)="voltarALista()">
             <i pButtonIcon class="pi pi-arrow-left" aria-hidden="true"></i>
             <span pButtonLabel>Outro item</span>
           </button>
@@ -272,8 +313,67 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             </div>
           }
         } @else {
+          @if (kits().length) {
+            <p-selectbutton
+              ariaLabel="O que adicionar"
+              [options]="abas"
+              optionLabel="rotulo"
+              optionValue="valor"
+              [allowEmpty]="false"
+              [fluid]="true"
+              [ngModel]="aba()"
+              (ngModelChange)="trocarAba($event)"
+            />
+          }
+          @if (aba() === 'KITS' && kits().length) {
+            <p class="m-0 text-sm text-color-secondary">O kit chega em peças separadas. O dinheiro não é descontado.</p>
+            <ul class="list-none p-0 m-0">
+              @for (kit of kitsNaTela(); track kit.id) {
+                <li class="border-bottom-1 surface-border">
+                  <button type="button" class="kit flex align-items-center gap-2 w-full text-color"
+                    [attr.aria-expanded]="kitAberto() === kit.id" (click)="abrirKit(kit.id)">
+                    <app-icone-item [icone]="kit.icone" />
+                    <span class="flex flex-column flex-1 min-w-0">
+                      <span class="text-xl font-semibold">{{ kit.nome }}</span>
+                      @if (kit.descricao) {
+                        <span class="text-sm text-color-secondary">{{ kit.descricao }}</span>
+                      }
+                      <span class="text-sm text-color-secondary">{{ kit.apoio }}</span>
+                      @if (kit.motivo) {
+                        <span class="text-sm"><i class="pi pi-lock" aria-hidden="true"></i> {{ kit.motivo }}</span>
+                      }
+                    </span>
+                    <i [class]="kitAberto() === kit.id ? 'pi pi-chevron-up' : 'pi pi-chevron-down'" aria-hidden="true"></i>
+                  </button>
+                  @if (kitAberto() === kit.id) {
+                    <div class="flex flex-column gap-2 pb-3">
+                      <ul class="list-none p-0 m-0">
+                        @for (peca of kit.pecas; track peca.itemConfigId) {
+                          <li class="flex align-items-center gap-2 py-1">
+                            <app-icone-item [imagem]="peca.imagem" [icone]="peca.icone" />
+                            <span class="flex-1 min-w-0">{{ peca.nome }}</span>
+                            <span class="white-space-nowrap">{{ peca.quantidade }}×</span>
+                          </li>
+                        }
+                      </ul>
+                      @if (kit.mochila) {
+                        <p class="m-0">{{ kit.mochila }}</p>
+                      }
+                      @if (kit.aviso) {
+                        <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ kit.aviso }}</p-message>
+                      }
+                      <button pButton type="button" [disabled]="salvando() || !!kit.motivo" (click)="confirmarKit(kit)">
+                        <i pButtonIcon [class]="salvando() ? 'pi pi-spin pi-spinner' : 'pi pi-check'" aria-hidden="true"></i>
+                        <span pButtonLabel>Adicionar kit</span>
+                      </button>
+                    </div>
+                  }
+                </li>
+              }
+            </ul>
+          } @else {
           @if (isMestre()) {
-            <button pButton type="button" class="align-self-start" [text]="true" (click)="abrirProprio()">
+            <button pButton type="button" class="align-self-start" [text]="true" (click)="abrirProprio($event)">
               <i pButtonIcon class="pi pi-pencil" aria-hidden="true"></i>
               <span pButtonLabel>Criar item só para esta ficha</span>
             </button>
@@ -310,9 +410,15 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             />
             }
             @if (totalNoJogo() > todosItens().length) {
-              <p class="text-sm text-color-secondary m-0">
-                Mostrando {{ todosItens().length }} de {{ totalNoJogo() }} itens do jogo.
-              </p>
+              <div class="flex flex-column align-items-start gap-2" role="alert">
+                <span class="text-sm">
+                  Não foi possível carregar todos os itens: aparecem {{ todosItens().length }} de {{ totalNoJogo() }}.
+                </span>
+                <button pButton type="button" [outlined]="true" (click)="carregar()">
+                  <i pButtonIcon class="pi pi-refresh" aria-hidden="true"></i>
+                  <span pButtonLabel>Tentar de novo</span>
+                </button>
+              </div>
             }
             <p-listbox
               ariaLabel="Itens do jogo"
@@ -322,16 +428,20 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               optionLabel="nome"
               [options]="itensFiltrados()"
               [optionDisabled]="bloqueado"
-              (onChange)="selecionarItem($event.value)"
+              (onChange)="selecionarItem($event.value, $event.originalEvent)"
             >
               <ng-template #item let-item>
                 <span class="opcao">
-                  <span class="flex flex-column">
+                  <app-icone-item [imagem]="item.imagem" [icone]="item.icone" [categoria]="item.categoria" />
+                  <span class="flex flex-column flex-1 min-w-0">
                     <span class="text-xl font-semibold">{{ item.nome }}</span>
                     <span class="text-sm text-color-secondary">
                       <span class="raridade" aria-hidden="true" [style.background-color]="item.raridadeCor"></span>
                       {{ item.raridadeNome }}@if (comPeso()) { · {{ item.peso | number: '1.0-2' }} kg }
                     </span>
+                    @if (item.valor !== null && item.valor !== undefined) {
+                      <span class="text-sm text-color-secondary">{{ preco(item.valor) }}</span>
+                    }
                   </span>
                   @if (podeAdicionarItem(item)) {
                     <i class="pi pi-plus" aria-hidden="true"></i>
@@ -344,6 +454,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               </ng-template>
             </p-listbox>
           }
+          }
         }
       </div>
 
@@ -352,7 +463,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           @if (proprio() && raridades().length > 0 && faltaNoProprio(); as motivo) {
             <span id="motivoProprio" class="motivo text-sm">{{ motivo }}</span>
           }
-          <button pButton type="button" severity="secondary" [text]="true" (click)="visivel.set(false)">
+          <button pButton type="button" severity="secondary" [text]="true" (click)="cancelar()">
             <span pButtonLabel>{{ itemSelecionado() || proprio() ? 'Cancelar' : 'Fechar' }}</span>
           </button>
           @if (itemSelecionado()) {
@@ -389,10 +500,100 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   isMestre = input.required<boolean>();
   salvando = input(false);
 
+  /** Peso e limite de agora; nulo com Peso e carga desligados */
+  carga = input<Carga | null>(null);
+
+  adicionarKit = output<KitEscolhido>();
   adicionarItem = output<AdicionarFichaItemRequest>();
   adicionarCustomizado = output<AdicionarFichaItemCustomizadoRequest>();
+  /** Com um envio no ar, a pessoa foi para outra tela: a resposta não fecha mais a janela */
+  outraTela = output<void>();
 
   private configApi = inject(ConfigApiService);
+
+  protected readonly abas = [
+    { rotulo: 'Itens', valor: 'ITENS' },
+    { rotulo: 'Kits', valor: 'KITS' },
+  ];
+  protected aba = signal<'ITENS' | 'KITS'>('ITENS');
+  private readonly kitsDoJogo = signal<KitConfig[]>([]);
+  protected readonly kits = this.kitsDoJogo.asReadonly();
+  protected kitAberto = signal<number | null>(null);
+
+  /** Cada kit com o que a lista diz dele e, para quem vai receber, a conta do peso */
+  protected kitsNaTela = computed(() => {
+    const porId = new Map(this.todosItens().map((i) => [i.id, i]));
+    const fechadas = new Set(this.raridades().filter((r) => !r.podeJogadorAdicionar).map((r) => r.id));
+    return this.kits().map((kit) => {
+      const trancada = kit.pecas.map((p) => porId.get(p.itemConfigId)).find((i) => i && fechadas.has(i.raridadeId));
+      const motivo = this.isMestre() || kit.jogadorPodeAbrir
+        ? ''
+        : trancada ? `Só o Mestre: ${trancada.nome} é ${trancada.raridadeNome}.` : 'Só o Mestre pode entregar este kit.';
+      const apoio = [
+        this.comPeso() ? `${KG.format(kit.pesoTotal)} kg` : '',
+        kit.valorTotal === null ? '' : this.preco(kit.valorTotal),
+      ].filter(Boolean).join(' · ');
+      return { ...kit, apoio, motivo, ...this.contaDoPeso(kit.pesoTotal) };
+    });
+  });
+
+  private contaDoPeso(pesoDoKit: number): { mochila: string; aviso: string } {
+    const carga = this.carga();
+    if (!carga || !this.comPeso()) return { mochila: '', aviso: '' };
+    const { limite, temFaixas } = carga;
+    const peso = Math.round((carga.peso + pesoDoKit) * 100) / 100;
+    const de = limite > 0 ? ` de ${KG.format(limite)}` : '';
+    const mochila = `Mochila: ${KG.format(carga.peso)}${de} kg. Com o kit: ${KG.format(peso)} kg.`;
+    if (limite <= 0 || peso <= limite) return { mochila, aviso: '' };
+
+    const faixas = this.dadosDoJogo()?.['faixasCarga'] as FaixaCarga[] | undefined;
+    // Sem as faixas não dá para dizer o que cai, só que passou
+    if (temFaixas && !faixas) return { mochila, aviso: 'Com o kit passa do limite.' };
+    const faixa = [...(faixas ?? [])]
+      .sort((a, b) => b.aPartirDe - a.aPartirDe)
+      // Em centésimos inteiros, como o servidor: 0,82 × 150% dá 1,2299… em ponto flutuante
+      .find((f) => Math.round(peso * 100) * 100 > Math.round(limite * 100) * f.aPartirDe);
+    const aviso = avisoDaCarga({
+      peso,
+      limite,
+      temFaixas,
+      faixa: faixa
+        ? {
+            ...faixa,
+            penalidades: faixa.penalidades.filter((p) => {
+              const parte = PARTE_DO_ALVO[p.alvo];
+              return !parte || this.partes.ligada(parte, this.jogoId());
+            }),
+          }
+        : null,
+      aliviar: faixa ? Math.round((peso - (limite * faixa.aPartirDe) / 100) * 100) / 100 : null,
+    });
+    return { mochila, aviso: aviso ?? '' };
+  }
+
+  private deixarEnvioParaTras(): void {
+    if (this.salvando()) this.outraTela.emit();
+  }
+
+  protected trocarAba(aba: 'ITENS' | 'KITS'): void {
+    this.deixarEnvioParaTras();
+    this.aba.set(aba);
+    // As faixas de carga vêm no pacote de regras
+    if (aba === 'KITS') this.carregarApoioDoDetalhe();
+  }
+
+  protected abrirKit(id: number): void {
+    this.deixarEnvioParaTras();
+    this.kitAberto.update((aberto) => (aberto === id ? null : id));
+  }
+
+  protected confirmarKit(kit: KitConfig): void {
+    this.adicionarKit.emit({
+      kitId: kit.id,
+      nome: kit.nome,
+      itens: kit.pecas.reduce((soma, p) => soma + p.quantidade, 0),
+    });
+  }
 
   protected todosItens = signal<ItemConfigResumo[]>([]);
   protected totalNoJogo = signal(0);
@@ -418,7 +619,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   /** `undefined` ainda carrega, `null` falhou */
   protected itemCompleto = signal<ItemConfigResponse | null | undefined>(undefined);
   private readonly dadosDoJogo = signal<DadosRegras | null>(null);
-  private readonly moeda = signal('');
+  private readonly moedas = signal<MoedaConfig[]>([]);
   private leituraDoItem?: Subscription;
   private apoioPedido = false;
 
@@ -432,7 +633,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
       ligada: (parte) => this.partes.ligada(parte, this.jogoId()),
       podeEditar: false,
       jogador: !this.isMestre(),
-      moeda: this.moeda(),
+      moedas: this.moedas(),
       itemCompleto: this.itemCompleto(),
     });
   });
@@ -458,6 +659,16 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
 
   ngOnInit(): void {
     this.carregar();
+    // Sem resposta (ou servidor sem kits) a janela fica como era
+    this.configApi.listKits(this.jogoId(), new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true)).subscribe({
+      next: (kits) => this.kitsDoJogo.set(kits),
+      error: () => this.kitsDoJogo.set([]),
+    });
+    // Sem as moedas os preços saem só com o número
+    this.configApi.listMoedas(this.jogoId()).subscribe({
+      next: (moedas) => this.moedas.set(moedas),
+      error: () => this.moedas.set([]),
+    });
   }
 
   protected carregar(): void {
@@ -466,12 +677,12 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     this.falhou.set(false);
     // Juntos: sem as raridades o jogador veria tudo trancado
     forkJoin([
-      this.configApi.listItens(jogoId, 0, 200),
+      this.catalogo(jogoId),
       this.configApi.listRaridadesItem(jogoId),
     ]).subscribe({
-      next: ([pagina, raridades]) => {
-        this.todosItens.set(pagina.content);
-        this.totalNoJogo.set(pagina.totalElements);
+      next: ([catalogo, raridades]) => {
+        this.todosItens.set(catalogo.itens);
+        this.totalNoJogo.set(catalogo.total);
         this.raridades.set(raridades);
         this.carregando.set(false);
       },
@@ -482,6 +693,27 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     });
   }
 
+  /** O catálogo inteiro, página por página; se uma das seguintes falhar, vem o que já chegou */
+  private catalogo(jogoId: number): Observable<{ itens: ItemConfigResumo[]; total: number }> {
+    const resto = (numero: number, itens: ItemConfigResumo[], total: number): Observable<{ itens: ItemConfigResumo[]; total: number }> =>
+      total > itens.length
+        ? this.configApi.listItens(jogoId, numero, 200).pipe(
+            map((pagina) => pagina.content),
+            catchError(() => of([] as ItemConfigResumo[])),
+            switchMap((novos) =>
+              novos.length ? resto(numero + 1, itens.concat(novos), total) : of({ itens, total }),
+            ),
+          )
+        : of({ itens, total });
+    return this.configApi
+      .listItens(jogoId, 0, 200)
+      .pipe(switchMap((primeira) => resto(1, primeira.content, primeira.totalElements)));
+  }
+
+  protected preco(valor: number): string {
+    return precoEmMoedas(valor, this.moedas());
+  }
+
   protected readonly bloqueado = (item: ItemConfigResumo): boolean => !this.podeAdicionarItem(item);
 
   protected podeAdicionarItem(item: ItemConfigResumo): boolean {
@@ -489,7 +721,36 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     return this.raridades().find((r) => r.id === item.raridadeId)?.podeJogadorAdicionar ?? false;
   }
 
-  protected selecionarItem(item: ItemConfigResumo): void {
+  private readonly injector = inject(Injector);
+  /** O que rola é o miolo do diálogo, que o app anexa ao `body`: vem do próprio toque */
+  private lista: Element | null = null;
+  private rolagemDaLista = 0;
+
+  /** Na confirmação de um item e no item próprio, volta à lista; na lista ou enviando, fecha a janela */
+  protected cancelar(): void {
+    if (!this.salvando() && (this.itemSelecionado() || this.proprio())) this.voltarALista();
+    else this.visivel.set(false);
+  }
+
+  protected voltarALista(): void {
+    this.deixarEnvioParaTras();
+    this.itemSelecionado.set(null);
+    this.proprio.set(false);
+    afterNextRender(
+      () => {
+        if (this.lista) this.lista.scrollTop = this.rolagemDaLista;
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private guardarRolagem(toque?: Event): void {
+    this.lista = (toque?.target as Element | undefined)?.closest('.p-dialog-content') ?? null;
+    this.rolagemDaLista = this.lista?.scrollTop ?? 0;
+  }
+
+  protected selecionarItem(item: ItemConfigResumo, toque: Event): void {
+    this.guardarRolagem(toque);
     this.itemSelecionado.set(item);
     this.quantidade.set(1);
     this.notas.set('');
@@ -506,18 +767,15 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     });
   }
 
-  /** Nomes dos alvos e da moeda: uma vez por abertura, e sem eles o diálogo segue */
+  /** Nomes dos alvos: uma vez por abertura, e sem eles o diálogo segue */
   private carregarApoioDoDetalhe(): void {
     if (this.apoioPedido) return;
     this.apoioPedido = true;
     this.fonte.regras(this.jogoId()).subscribe((dados) => this.dadosDoJogo.set(dados));
-    this.configApi.listMoedas(this.jogoId()).subscribe({
-      next: (moedas) => this.moeda.set(moedas.find((m) => m.precoCatalogo)?.nome ?? ''),
-      error: () => this.moeda.set(''),
-    });
   }
 
-  protected abrirProprio(): void {
+  protected abrirProprio(toque?: Event): void {
+    this.guardarRolagem(toque);
     this.proprio.set(true);
     this.quantidade.set(1);
     this.notas.set('');
