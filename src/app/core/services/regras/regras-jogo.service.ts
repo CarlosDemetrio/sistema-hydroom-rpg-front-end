@@ -503,6 +503,11 @@ export function peloPacote<T>(injetor: Injector, jogoId: number, nome: keyof Dad
   return defer(() => regrasDoJogo(injetor, jogoId)?.lista(jogoId, nome, rota) ?? rota());
 }
 
+/** A próxima lista pede de novo, mesmo com uma conferência no ar (saiu antes do clique). */
+export function pedirDeNovo(injetor: Injector, jogoId: number): void {
+  regrasDoJogo(injetor, jogoId)?.sujar();
+}
+
 /**
  * Para a tela que abre com o que tem: emite o guardado e depois o `conferido`. Se o segundo
  * falhar depois do primeiro, fica o que está na tela.

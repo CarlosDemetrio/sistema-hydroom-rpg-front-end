@@ -5,7 +5,7 @@ import { ToastService } from '@services/toast.service';
 import { EXCLUIDO_POR_OUTRO, EdicaoAtrasada, MUDOU_POR_OUTRO, mudouPorOutro } from './edicao-atrasada';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import { DadosRegras, comGuardado } from '@core/services/regras/regras-jogo.service';
+import { DadosRegras, comGuardado, pedirDeNovo } from '@core/services/regras/regras-jogo.service';
 
 /**
  * Classe abstrata base para todos os Business Services de configuração.
@@ -71,6 +71,7 @@ export abstract class BaseConfigService<T extends { id?: number; jogoId?: number
         error: () => this.desatualizado.update((n) => n + 1),
       }));
       if (!base) return gravando();
+      pedirDeNovo(this.injetor, this.ensureGameSelected());
       return this.buscarAtual(id).pipe(
         emSilencio(),
         catchError((erro: { status?: number }) => of(erro?.status === 404 ? null : undefined)),

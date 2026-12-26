@@ -170,4 +170,18 @@ describe('Dois Mestres na tela (FE-89)', () => {
     expect(puts.length).toBe(2);
   });
 
+  it('A8: conferência que saiu antes da mudança do outro não serve para liberar o PUT', () => {
+    const t = abrirTela();
+    segurar = (_u, m) => m === 'GET';
+    t.loadData();
+    segurar = null;
+    const velha = presos.splice(0); const antes = banco;
+    t.openDrawer(item(t, 2)); outroMestre(2, { nome: 'Do outro' });
+    t.form.patchValue({ descricao: 'minha' }); t.save();
+    // a resposta foi montada antes da mudança do outro e chega agora
+    const depois = banco; banco = antes; versao--; velha.forEach((s) => s());
+    if (!puts.length) banco = depois;
+    expect(puts).toEqual([]);
+  });
+
 });
