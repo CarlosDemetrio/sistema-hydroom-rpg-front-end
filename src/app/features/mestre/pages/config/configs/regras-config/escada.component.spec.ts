@@ -197,7 +197,7 @@ describe('EscadaComponent', () => {
 
     expect(t.texto()).toContain('Com esses números ninguém chega à ascensão sem você passar por cima.');
     // Só avisa: o número vai para o servidor do mesmo jeito
-    t.c.ngOnDestroy();
+    t.fixture.destroy();
     expect(t.enviado().request.body).toEqual({ gloriaParaAscender: 11 });
   });
 
