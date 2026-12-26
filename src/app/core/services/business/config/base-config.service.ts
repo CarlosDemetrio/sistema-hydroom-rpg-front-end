@@ -36,8 +36,17 @@ export abstract class BaseConfigService<T extends { id?: number; jogoId?: number
   /** O registro como a pessoa o abriu para editar */
   private base: { id: number; item: object } | null = null;
 
+  /** Muda a cada abertura: resposta de uma edição anterior não vira base da atual */
+  private abertura = 0;
+
   abrirEdicao(item: object & { id?: number } | null | undefined): void {
+    this.abertura++;
     this.base = item?.id ? { id: item.id, item } : null;
+  }
+
+  private virarBase(abertura: number, salvo: unknown): void {
+    const item = salvo as ({ id?: number } & object) | null | undefined;
+    if (abertura === this.abertura) this.base = item?.id ? { id: item.id, item } : null;
   }
 
   /** O registro como está agora no servidor; nulo se foi excluído. */
@@ -52,7 +61,8 @@ export abstract class BaseConfigService<T extends { id?: number; jogoId?: number
   conferindo<R>(id: number, dados: object, gravar: () => Observable<R>): Observable<R> {
     return defer(() => {
       const base = this.base?.id === id ? this.base.item : null;
-      const gravando = () => gravar().pipe(tap((salvo) => this.abrirEdicao(salvo as { id?: number })));
+      const abertura = this.abertura;
+      const gravando = () => gravar().pipe(tap((salvo) => this.virarBase(abertura, salvo)));
       if (!base) return gravando();
       return this.buscarAtual(id).pipe(
         emSilencio(),
@@ -89,7 +99,8 @@ export abstract class BaseConfigService<T extends { id?: number; jogoId?: number
     const jogoId = this.ensureGameSelected();
     const dataWithJogoId = { ...data, jogoId };
     // Telas que seguem editando o que acabaram de criar
-    return this.getApiCreateMethod()(dataWithJogoId).pipe(tap((criado) => this.abrirEdicao(criado)));
+    const abertura = this.abertura;
+    return this.getApiCreateMethod()(dataWithJogoId).pipe(tap((criado) => this.virarBase(abertura, criado)));
   }
 
   updateItem(id: number, data: Record<string, unknown>): Observable<T> {
