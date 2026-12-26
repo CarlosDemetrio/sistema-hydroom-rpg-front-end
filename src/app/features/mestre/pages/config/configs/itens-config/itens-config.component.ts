@@ -1474,7 +1474,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   override confirmDelete(id: number): void {
     this.automatico.excluindo(id);
     this.confirmationService.confirm({
-      message: 'Tem certeza que deseja excluir este Item? Esta ação não pode ser desfeita.',
+      message: 'Tem certeza que deseja excluir este Item?',
       header: 'Confirmar Exclusão',
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Sim, excluir',

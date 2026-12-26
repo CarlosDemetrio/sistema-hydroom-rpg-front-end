@@ -679,6 +679,17 @@ describe('ItensConfigComponent', () => {
       expect(itemServiceMock.deleteItem).toHaveBeenCalledWith(1);
     });
 
+    it('não promete que a exclusão é definitiva: o item do padrão volta (FE-175)', async () => {
+      const { fixture, confirmationService } = await renderItens();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+      const confirm = vi.spyOn(confirmationService, 'confirm').mockImplementation(() => confirmationService);
+
+      comp.confirmDelete(1);
+
+      expect(confirm.mock.calls[0][0].message).toBe('Tem certeza que deseja excluir este Item?');
+    });
+
     it('deve recarregar lista após exclusão', async () => {
       const { fixture, itemServiceMock, confirmationService } = await renderItens();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
