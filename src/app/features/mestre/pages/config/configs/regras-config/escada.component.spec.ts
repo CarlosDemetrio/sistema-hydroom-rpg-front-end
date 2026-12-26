@@ -195,7 +195,10 @@ describe('EscadaComponent', () => {
     await t.mudar(() => t.c.numero('gloriaParaAscender', 11));
     await t.atualizar();
 
-    expect(t.texto()).toContain('Pede mais Glória do que um ciclo dá. Só passa se você liberar.');
+    expect(t.texto()).toContain('Com esses números ninguém chega à ascensão sem você passar por cima.');
+    // Só avisa: o número vai para o servidor do mesmo jeito
+    t.c.ngOnDestroy();
+    expect(t.enviado().request.body).toEqual({ gloriaParaAscender: 11 });
   });
 
   it('sem ascensão diz isso e some a exigência', async () => {
