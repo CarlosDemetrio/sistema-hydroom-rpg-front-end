@@ -358,7 +358,7 @@ describe('FichaEquipamentosStore', () => {
       mockService.adicionar.mockReturnValue(throwError(() => ({ status: 503 })));
       mockService.listarInventario.mockReturnValue(of(inventarioMock));
       store.abrirDialogAdicionar();
-      store.adicionar(10, { itemConfigId: 1, quantidade: 1 }, vi.fn());
+      store.adicionar(10, { itemConfigId: 1, quantidade: 1, forcarAdicao: false }, vi.fn());
       expect(mockService.listarInventario).toHaveBeenCalledWith(10);
       expect(store.salvando()).toBe(false);
       expect(toast.warning).toHaveBeenCalledWith('A resposta não chegou. Confira a mochila antes de repetir.');
