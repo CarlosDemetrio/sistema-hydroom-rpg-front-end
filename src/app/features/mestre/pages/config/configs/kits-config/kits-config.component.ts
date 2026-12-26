@@ -32,7 +32,7 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
 import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { forcaQueCarrega } from '@shared/kits/forca-que-carrega';
-import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
+import { PrecoComponent } from '@shared/preco/preco.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 const PESO = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
@@ -59,6 +59,7 @@ const MAXIMO_DE_PECAS = 40;
     CampoOrdemComponent,
     RodapeDialogoComponent,
     IconeItemComponent,
+    PrecoComponent,
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
@@ -90,6 +91,8 @@ const MAXIMO_DE_PECAS = 40;
             <app-icone-item [icone]="item.icone" />
             <span style="overflow-wrap: anywhere">{{ item.nome }}</span>
           </span>
+        } @else if (col.field === 'preco' && item.valorTotal !== null) {
+          <app-preco [valor]="item.valorTotal" [moedas]="moedas()" />
         }
       </ng-template>
     </app-base-config-table>
@@ -188,7 +191,11 @@ const MAXIMO_DE_PECAS = 40;
             @if (comPeso()) {
               <span>Peso: {{ pesoTexto(pesoTotal()) }} kg</span>
             }
-            <span>{{ precoTexto() }}</span>
+            @if (semPreco(); as peca) {
+              <span>Preço: falta o valor de {{ peca.nome }}</span>
+            } @else {
+              <span>Preço: <app-preco [valor]="precoTotal()" [moedas]="moedas()" /></span>
+            }
             @if (fraseDeForca(); as frase) {
               <span>{{ frase }}</span>
             }
@@ -220,7 +227,7 @@ export class KitsConfigComponent extends ConfigSimplesBase<KitConfig, KitConfigS
 
   protected readonly itens = signal<ItemConfigResumo[]>([]);
   private readonly raridades = signal<RaridadeItemConfig[]>([]);
-  private readonly moedas = signal<MoedaConfig[]>([]);
+  protected readonly moedas = signal<MoedaConfig[]>([]);
   private readonly atributoCarga = signal<AtributoConfig | null>(null);
   protected readonly pecas = signal<PecaDoKitDto[]>([]);
   private readonly emEdicao = signal<KitConfig | null>(null);
@@ -245,9 +252,8 @@ export class KitsConfigComponent extends ConfigSimplesBase<KitConfig, KitConfigS
         ...k,
         quantas: k.pecas.reduce((soma, p) => soma + p.quantidade, 0),
         peso: `${PESO.format(k.pesoTotal)} kg`,
-        preco: k.valorTotal !== null
-          ? precoEmMoedas(k.valorTotal, this.moedas())
-          : k.pecas.some((p) => p.valor != null) ? 'Incompleto' : '—',
+        // Com total, a célula mostra o preço por moeda
+        preco: k.pecas.some((p) => p.valor != null) ? 'Incompleto' : '—',
       }));
   });
 
@@ -277,13 +283,11 @@ export class KitsConfigComponent extends ConfigSimplesBase<KitConfig, KitConfigS
     this.pecasNaTela().reduce((soma, p) => soma + p.peso * p.quantidade, 0),
   );
 
-  protected readonly precoTexto = computed(() => {
-    const pecas = this.pecasNaTela();
-    const semPreco = pecas.find((p) => p.valor === null);
-    if (semPreco) return `Preço: falta o valor de ${semPreco.nome}`;
-    const total = pecas.reduce((soma, p) => soma + p.valor! * p.quantidade, 0);
-    return `Preço: ${precoEmMoedas(total, this.moedas())}`;
-  });
+  protected readonly semPreco = computed(() => this.pecasNaTela().find((p) => p.valor === null));
+
+  protected readonly precoTotal = computed(() =>
+    this.pecasNaTela().reduce((soma, p) => soma + (p.valor ?? 0) * p.quantidade, 0),
+  );
 
   protected readonly fraseDeForca = computed(() => {
     if (!this.comPeso()) return '';

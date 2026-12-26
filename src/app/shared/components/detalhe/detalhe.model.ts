@@ -10,7 +10,12 @@ export type TipoDetalhe =
   | 'prospeccao' | 'genero' | 'indole' | 'presenca'
   | 'condicao' | 'moeda' | 'npcDificuldade' | 'companheiroModelo' | 'raridade' | 'tipoItem';
 export interface Ligacao { tipo: TipoDetalhe; id: number; }
-export interface LinhaDetalhe { texto: string; ligacao?: Ligacao; }
+export interface LinhaDetalhe {
+  texto: string;
+  ligacao?: Ligacao;
+  /** Desenhado por moeda depois do rótulo, no lugar do `texto` */
+  preco?: { rotulo: string; valor: number; moedas: MoedaConfig[] };
+}
 export interface SecaoDetalhe {
   titulo: string;
   linhas?: LinhaDetalhe[];

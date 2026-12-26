@@ -44,7 +44,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { DetalheConteudoComponent } from '@shared/components/detalhe/detalhe-conteudo.component';
 import { detalheItem } from '@shared/components/detalhe/detalhe-item';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
-import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
+import { PrecoComponent } from '@shared/preco/preco.component';
 import { MoedaConfig } from '@core/models/moeda-config.model';
 import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
 import { DadosRegras } from '@core/services/regras/regras-jogo.service';
@@ -94,6 +94,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
     AjudaComponent,
     DetalheConteudoComponent,
     IconeItemComponent,
+    PrecoComponent,
     SelectButtonModule,
   ],
   styles: `
@@ -338,7 +339,12 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
                       @if (kit.descricao) {
                         <span class="text-sm text-color-secondary">{{ kit.descricao }}</span>
                       }
-                      <span class="text-sm text-color-secondary">{{ kit.apoio }}</span>
+                      @if (comPeso()) {
+                        <span class="text-sm text-color-secondary">{{ kit.pesoTotal | number: '1.0-2' }} kg</span>
+                      }
+                      @if (kit.valorTotal !== null) {
+                        <app-preco class="text-sm" [valor]="kit.valorTotal" [moedas]="moedas()" />
+                      }
                       @if (kit.motivo) {
                         <span class="text-sm"><i class="pi pi-lock" aria-hidden="true"></i> {{ kit.motivo }}</span>
                       }
@@ -440,7 +446,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
                       {{ item.raridadeNome }}@if (comPeso()) { · {{ item.peso | number: '1.0-2' }} kg }
                     </span>
                     @if (item.valor !== null && item.valor !== undefined) {
-                      <span class="text-sm text-color-secondary">{{ preco(item.valor) }}</span>
+                      <app-preco class="text-sm" [valor]="item.valor" [moedas]="moedas()" />
                     }
                   </span>
                   @if (podeAdicionarItem(item)) {
@@ -529,11 +535,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
       const motivo = this.isMestre() || kit.jogadorPodeAbrir
         ? ''
         : trancada ? `Só o Mestre: ${trancada.nome} é ${trancada.raridadeNome}.` : 'Só o Mestre pode entregar este kit.';
-      const apoio = [
-        this.comPeso() ? `${KG.format(kit.pesoTotal)} kg` : '',
-        kit.valorTotal === null ? '' : this.preco(kit.valorTotal),
-      ].filter(Boolean).join(' · ');
-      return { ...kit, apoio, motivo, ...this.contaDoPeso(kit.pesoTotal) };
+      return { ...kit, motivo, ...this.contaDoPeso(kit.pesoTotal) };
     });
   });
 
@@ -619,7 +621,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   /** `undefined` ainda carrega, `null` falhou */
   protected itemCompleto = signal<ItemConfigResponse | null | undefined>(undefined);
   private readonly dadosDoJogo = signal<DadosRegras | null>(null);
-  private readonly moedas = signal<MoedaConfig[]>([]);
+  protected readonly moedas = signal<MoedaConfig[]>([]);
   private leituraDoItem?: Subscription;
   private apoioPedido = false;
 
@@ -708,10 +710,6 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     return this.configApi
       .listItens(jogoId, 0, 200)
       .pipe(switchMap((primeira) => resto(1, primeira.content, primeira.totalElements)));
-  }
-
-  protected preco(valor: number): string {
-    return precoEmMoedas(valor, this.moedas());
   }
 
   protected readonly bloqueado = (item: ItemConfigResumo): boolean => !this.podeAdicionarItem(item);

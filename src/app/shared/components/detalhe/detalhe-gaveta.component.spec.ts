@@ -9,6 +9,9 @@ import { registrarInputs, registrarOutputs, setInput } from '../distribuidor-pon
 import { DetalheConteudoComponent } from './detalhe-conteudo.component';
 import { DetalheGavetaComponent } from './detalhe-gaveta.component';
 import { FonteDetalheService } from './fonte-detalhe.service';
+import { registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
 
 registrarInputs(DetalheCadastroComponent, ['nome', 'imagem', 'descricao']);
 registrarInputs(DetalheConteudoComponent, ['detalhe', 'comLigacoes']);

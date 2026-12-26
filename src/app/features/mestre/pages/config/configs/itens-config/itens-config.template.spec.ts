@@ -23,6 +23,9 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
 import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { AuthService } from '@services/auth.service';
+import { doJogo, registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
 
 registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem', 'entregarDepois']);
 registrarOutputs(CampoImagemComponent, ['mudou']);
@@ -133,11 +136,41 @@ describe('ItensConfigComponent — tela', () => {
       [], false, true, moedas,
     );
     await atualizar();
-    expect(document.querySelector('td[data-label="Valor"]')?.textContent?.trim()).toBe(preco);
+    expect(document.querySelector('td[data-label="Valor"]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(preco);
 
     comp.openDialog();
     await atualizar();
     expect(document.querySelector('label[for="item-valor"]')?.textContent?.trim()).toBe(rotulo);
+  });
+
+  it('preço por moeda no formulário: salvar sem mexer grava o mesmo número, e digitar soma', async () => {
+    const { comp, atualizar, updateItem } = await abrir(undefined, [], false, true, doJogo('Ouro'));
+    comp.editItem({ ...item, valor: 50 });
+    await atualizar();
+    const campo = (nome: string) => screen.queryByLabelText(nome) as HTMLInputElement;
+    expect(campo('Ouro').value).toBe('50');
+    expect(campo('Prata')).toBeNull();
+    comp.save();
+    await atualizar();
+    expect(updateItem).toHaveBeenLastCalledWith(7, expect.objectContaining({ valor: 50 }));
+
+    comp.editItem(item);
+    await atualizar();
+    fireEvent.input(campo('Joia'), { target: { value: '2' } });
+    await atualizar();
+    comp.save();
+    expect(updateItem).toHaveBeenLastCalledWith(7, expect.objectContaining({ valor: 2050 }));
+  });
+
+  it('preço acima do limite não é enviado', async () => {
+    const { comp, atualizar, updateItem } = await abrir(undefined, [], false, true, doJogo('Bronze'));
+    comp.editItem(item);
+    await atualizar();
+    fireEvent.input(screen.getByLabelText('Joia'), { target: { value: '300' } });
+    await atualizar();
+    comp.save();
+    expect(updateItem).not.toHaveBeenCalled();
+    expect(screen.getByText(/O preço máximo é 214 Joia/)).toBeTruthy();
   });
 
   it('o "?" da tela abre o texto pelo toque', async () => {

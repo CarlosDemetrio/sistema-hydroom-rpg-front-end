@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { SkeletonModule } from 'primeng/skeleton';
 import { DetalheCadastroComponent } from '../detalhe-cadastro/detalhe-cadastro.component';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
+import { PrecoComponent } from '@shared/preco/preco.component';
 import { Detalhe, Ligacao } from './detalhe.model';
 
 /** Só desenha o detalhe: imagem, descrição e seções. */
@@ -9,7 +10,7 @@ import { Detalhe, Ligacao } from './detalhe.model';
   selector: 'app-detalhe-conteudo',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DetalheCadastroComponent, IconeItemComponent, SkeletonModule],
+  imports: [DetalheCadastroComponent, IconeItemComponent, PrecoComponent, SkeletonModule],
   styles: `
     :host { display: block; overflow-wrap: anywhere; }
     .ligacao {
@@ -43,6 +44,8 @@ import { Detalhe, Ligacao } from './detalhe.model';
                   <span class="flex-1">{{ linha.texto }}</span>
                   <i class="pi pi-angle-right" aria-hidden="true"></i>
                 </button>
+              } @else if (linha.preco; as preco) {
+                <p class="m-0">{{ preco.rotulo }}: <app-preco [valor]="preco.valor" [moedas]="preco.moedas" /></p>
               } @else {
                 <p class="m-0">{{ linha.texto }}</p>
               }

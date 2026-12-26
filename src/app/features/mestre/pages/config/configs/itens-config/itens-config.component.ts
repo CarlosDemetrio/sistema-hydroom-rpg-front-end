@@ -42,7 +42,8 @@ import { ImagemCadastro } from '@core/models/imagem-cadastro.model';
 import { DecimalPipe } from '@angular/common';
 import { TrazerItensPadraoComponent } from './trazer-itens-padrao/trazer-itens-padrao.component';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
-import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
+import { CampoPrecoComponent } from '@shared/preco/campo-preco.component';
+import { PrecoComponent } from '@shared/preco/preco.component';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import {
@@ -71,7 +72,6 @@ import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { BonusConfig } from '@core/models/config.models';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
-import { CampoQuantiaComponent } from '@shared/components/campo-quantia/campo-quantia.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { menos } from '@shared/sinal-de-menos';
@@ -105,7 +105,8 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
     ReactiveFormsModule,
     BarraAcoesComponent,
     ButtonModule,
-    CampoQuantiaComponent,
+    CampoPrecoComponent,
+    PrecoComponent,
     CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
@@ -148,6 +149,11 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
     @media (max-width: 767px) {
       :host ::ng-deep .p-datatable-tbody > tr > td {
         text-align: left;
+      }
+
+      /* O preço quebra entre moedas; o rótulo dele fica inteiro */
+      :host ::ng-deep .p-datatable-tbody > tr > td[data-label='Valor']::before {
+        flex-shrink: 0;
       }
     }
   `,
@@ -300,12 +306,12 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
           <ng-template #header>
             <tr>
               <th>Raridade</th>
-              <th>Nome</th>
+              <th style="min-width: 8rem">Nome</th>
               <th>Tipo</th>
               @if (comPeso()) {
                 <th style="width: 6rem">Peso</th>
               }
-              <th style="width: 6rem">Valor</th>
+              <th [style.width]="detalheId() !== null && tela.larga() ? '6rem' : '26%'">Valor</th>
               <th style="width: 6rem">Nível mín.</th>
               <th style="width: 8rem">Ações</th>
             </tr>
@@ -356,8 +362,12 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
               @if (comPeso()) {
                 <td class="text-sm" data-label="Peso">{{ item.peso | number: '1.0-2' }} kg</td>
               }
-              <td class="text-sm text-color-secondary" data-label="Valor">
-                {{ item.valor !== null && item.valor !== undefined ? preco(item.valor) : '—' }}
+              <td class="text-sm" data-label="Valor">
+                @if (item.valor !== null && item.valor !== undefined) {
+                  <app-preco [valor]="item.valor" [moedas]="moedas()" />
+                } @else {
+                  —
+                }
               </td>
               <td class="text-sm" data-label="Nível mín.">{{ item.nivelMinimo }}</td>
               <td>
@@ -581,7 +591,9 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                   </div>
                 </div>
 
-                <!-- Linha: Peso + Valor -->
+                <app-campo-preco inputId="item-valor" [moedas]="moedas()" formControlName="valor" />
+
+                <!-- Peso, durabilidade e ordem -->
                 <div class="grid">
                   @if (comPeso()) {
                     <div class="col-12 md:col-6">
@@ -605,16 +617,6 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                       </div>
                     </div>
                   }
-                  <div class="col-12 md:col-6">
-                    <div class="flex flex-column gap-2">
-                      <label for="item-valor" class="font-semibold">{{ nomeMoeda() ? 'Valor (' + nomeMoeda() + ')' : 'Valor' }}</label>
-                      <app-campo-quantia inputId="item-valor" formControlName="valor" />
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Linha: Durabilidade + Ordem -->
-                <div class="grid">
                   @if (comDesgaste()) {
                     <div class="col-12 md:col-6">
                       <div class="flex flex-column gap-2">
@@ -1072,12 +1074,6 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected readonly aptidoes = signal<AptidaoConfig[]>([]);
   protected readonly bonusConfigs = signal<BonusConfig[]>([]);
   protected readonly moedas = signal<MoedaConfig[]>([]);
-  /** Vazio quando o jogo não diz em que moeda está o preço */
-  protected readonly nomeMoeda = computed(() => this.moedas().find((m) => m.precoCatalogo)?.nome ?? '');
-
-  protected preco(valor: number): string {
-    return precoEmMoedas(valor, this.moedas());
-  }
 
   /** Só depois da resposta dá para afirmar que um cadastro está vazio */
   private readonly apoioCarregado = signal(false);

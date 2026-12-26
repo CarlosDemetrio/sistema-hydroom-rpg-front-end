@@ -42,6 +42,9 @@ import { CondicaoConfigService } from '@core/services/business/config/condicao-c
 import { MoedaConfigService } from '@core/services/business/config/moeda-config.service';
 import { RaridadeItemConfigService } from '@core/services/business/config/raridade-item-config.service';
 import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';
+import { registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
 
 registrarInputs(AjudaComponent, ['chave', 'valores']);
 registrarInputs(BaseConfigTableComponent, ['titulo', 'subtitulo', 'ajuda', 'ajudaValores', 'labelNovo', 'items', 'loading',

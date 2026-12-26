@@ -7,9 +7,15 @@ import { ItemConfigService } from '@core/services/business/config/item-config.se
 import { EdicaoAtrasada, mudouPorOutro } from '@core/services/business/config/edicao-atrasada';
 import { KitConfigService } from '@core/services/business/config/kit-config.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
-import { montarTela, principal, texto } from '@shared/components/config-dialogo/tela.spec-helper';
+import { montarTela, principal, texto as textoCru } from '@shared/components/config-dialogo/tela.spec-helper';
 import { TestBed } from '@angular/core/testing';
 import { KitsConfigComponent } from './kits-config.component';
+import { registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
+
+/** O preço usa espaço que não quebra */
+const texto = () => textoCru().replace(/\s+/g, ' ');
 
 const item = (id: number, nome: string, peso: number, valor: number | null, raridadeId = 1) => ({
   id, nome, peso, valor, raridadeId, raridadeNome: raridadeId === 1 ? 'Comum' : 'Rara', categoria: 'AVENTURA',
@@ -76,7 +82,7 @@ describe('KitsConfigComponent', () => {
       ],
     });
 
-    expect(t.comp.linhas().map((l: { preco: string }) => l.preco)).toEqual(['1 Ouro e 4 Prata', 'Incompleto', '—']);
+    expect(t.comp.linhas().map((l: { preco: string }) => l.preco)).toEqual(['Incompleto', 'Incompleto', '—']);
   });
 
   it('os totais mudam com a quantidade, sem ir ao servidor', async () => {

@@ -17,6 +17,9 @@ import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/de
 import { DetalheConteudoComponent } from '@shared/components/detalhe/detalhe-conteudo.component';
 import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
 import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
 
 registrarInputs(DetalheCadastroComponent, ['nome', 'imagem', 'descricao']);
 registrarInputs(DetalheConteudoComponent, ['detalhe', 'comLigacoes']);
