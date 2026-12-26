@@ -70,7 +70,7 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FichaAnotacoesTabComponent } from './components/ficha-anotacoes-tab/ficha-anotacoes-tab.component';
 import { FichaAptidoesTabComponent } from './components/ficha-aptidoes-tab/ficha-aptidoes-tab.component';
 import { FichaAtributosTabComponent } from './components/ficha-atributos-tab/ficha-atributos-tab.component';
-import { alvosDoResumo } from './components/ficha-ajustes/ficha-ajustes.component';
+import { alvosDoResumo, FichaAjustesComponent } from './components/ficha-ajustes/ficha-ajustes.component';
 import { FichaEquipamentosTabComponent } from './components/ficha-equipamentos-tab/ficha-equipamentos-tab.component';
 import { FichaHabilidadesComponent } from './components/ficha-habilidades/ficha-habilidades.component';
 import { FichaGaleriaTabComponent } from './components/ficha-galeria-tab/ficha-galeria-tab.component';
@@ -124,6 +124,7 @@ const SECOES_DO_DIARIO = [
   providers: [ConfirmationService],
   host: { '(document:keydown.escape)': 'aoApertarEscape()' },
   imports: [
+    FichaAjustesComponent,
     VOLTAR_FECHA,
     AvisoMudouForaComponent,
     FormsModule,
@@ -219,6 +220,7 @@ const SECOES_DO_DIARIO = [
         [area]="area()"
         [animandoLevelUp]="fichaHeaderAnimando()"
         (voltarClick)="voltar()"
+        (gloriaClick)="gloriaDe.set(ficha()!.id)"
         (vidaClick)="onTabChange('sessao')"
         (editarClick)="irParaEdicao()"
         [podeReabrir]="podeReabrir()"
@@ -237,6 +239,13 @@ const SECOES_DO_DIARIO = [
         (desfazerClick)="atoADesfazer.set(atoDesfazivel())"
         (marcarClick)="abrirConfirmacaoStatus($event)"
       />
+
+      @if (gloriaDe() === ficha()!.id) {
+        <app-ficha-ajustes [painelGloria]="true" [fichaId]="ficha()!.id" [isMestre]="isMestre()" [alvos]="alvosAjuste()!"
+          [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
+          [gloria]="resumo()!.gloria ?? null" [etapa]="resumo()!.renascimento ?? null" [recarregar]="estadoMudou()"
+          (ajustesAlterados)="aoMudarEstado()" (painelFechado)="gloriaDe.set(null)" />
+      }
 
       <div class="corpo" [class.corpo--com-painel]="mostrarPainelNpc()">
         <div class="min-w-0">
@@ -1004,6 +1013,8 @@ export class FichaDetailComponent implements OnInit {
     return !!f && this.fichaBusinessService.canEdit(f);
   });
   protected companheiro = computed(() => ehCompanheiro(this.ficha()));
+  /** Ficha cujos feitos de Glória estão abertos */
+  protected readonly gloriaDe = signal<number | null>(null);
   /** O Mestre devolve a rascunho a ficha ativa que ainda não renasceu */
   protected podeReabrir = computed(() => {
     const f = this.ficha();

@@ -35,7 +35,7 @@ const ajuste = (p: Partial<FichaAjuste> = {}): FichaAjuste => ({
   categoria: 'OUTROS', criadoPor: 'm@x', criadoEm: '2026-12-24T10:00:00', ...p,
 });
 
-async function montar(o: { mestre?: boolean; lista?: FichaAjuste[]; encerrada?: boolean; falha?: boolean; alvos?: unknown; gloria?: object; etapa?: object } = {}) {
+async function montar(o: { mestre?: boolean; lista?: FichaAjuste[]; encerrada?: boolean; falha?: boolean; alvos?: unknown; gloria?: object; etapa?: object; painel?: boolean } = {}) {
   const view = await render(FichaAjustesComponent, {
     detectChangesOnRender: false,
     providers: [provideNoopAnimations(), provideHttpClient(), provideHttpClientTesting()],
@@ -47,6 +47,7 @@ async function montar(o: { mestre?: boolean; lista?: FichaAjuste[]; encerrada?: 
   setSignalInput(comp, 'encerrada', o.encerrada ?? false);
   if (o.gloria) setSignalInput(comp, 'gloria', o.gloria);
   if (o.etapa) setSignalInput(comp, 'etapa', o.etapa);
+  if (o.painel) setSignalInput(comp, 'painelGloria', true);
   const alterados = vi.fn();
   comp.ajustesAlterados.subscribe(alterados);
   const http = TestBed.inject(HttpTestingController);
@@ -617,5 +618,82 @@ describe('FichaAjustesComponent: companheiro (FE-169)', () => {
 
     expect(t.texto()).not.toContain('Anotar Glória');
     expect(t.comp.categorias().map((c: { id: string }) => c.id)).not.toContain('GLORIA');
+  });
+});
+
+describe('FichaAjustesComponent: feitos pelo alto da ficha (FE-199)', () => {
+  beforeAll(prepararAjuda);
+  afterEach(() => TestBed.resetTestingModule());
+
+  const gloria = { noCiclo: 7, maximo: 10, paraAscender: 0, total: 9 };
+  const etapa = { renascimentos: 2, ascensoes: 0, limiteRenascimentos: 5, limiteAscensoes: 5 };
+  const alvos = { ...ALVOS, bonus: [{ id: 9, nome: 'Bloqueio' }] };
+  const feito = (p: Partial<FichaAjuste>) => ajuste({
+    categoria: 'GLORIA', alvo: 'BONUS', alvoConfigId: 9, alvoNome: 'Bloqueio',
+    cicloRenascimentos: 2, cicloAscensoes: 0, ...p,
+  });
+  const lista = [
+    feito({ id: 1, nome: 'Venceu o dragão', valor: 2 }),
+    feito({ id: 2, nome: 'Feito antigo', valor: 2, cicloRenascimentos: 1 }),
+    ajuste({ id: 3 }),
+  ];
+
+  it('lista só os feitos do ciclo, com quanto, em que bônus e quando; sem os cartões', async () => {
+    const t = await montar({ painel: true, lista, gloria, etapa, alvos });
+    expect(t.texto()).toContain('7 de 10 neste ciclo');
+    expect(t.texto()).toContain('Venceu o dragão');
+    expect(t.texto()).toContain('Bloqueio · 24/12/2026');
+    expect(t.texto()).toContain('+2');
+    expect(t.texto()).not.toContain('Feito antigo');
+    expect(t.texto()).not.toContain('Veneno');
+    expect(t.texto()).not.toContain('Ajustes do Mestre');
+    expect(screen.queryByRole('button', { name: 'Anotar Glória' })).toBeNull();
+  });
+
+  it('ciclo sem feito diz que não há', async () => {
+    const t = await montar({ painel: true, gloria: { ...gloria, noCiclo: 0 }, etapa });
+    expect(t.texto()).toContain('Nenhum feito neste ciclo.');
+  });
+
+  it('Mestre anota ali mesmo; cancelar volta à lista, sem um diálogo sobre o outro', async () => {
+    const t = await montar({ painel: true, mestre: true, lista, gloria, etapa, alvos });
+    await t.clicar('Anotar Glória');
+    expect(t.comp.aberto()).toBe(true);
+    expect(t.comp.listaVisivel()).toBe(false);
+    await t.clicar('Cancelar');
+    expect(t.comp.listaVisivel()).toBe(true);
+  });
+
+  it('salvar volta à lista com o feito novo e avisa a ficha; fechar a lista avisa quem abriu', async () => {
+    const t = await montar({ painel: true, mestre: true, gloria, etapa, alvos });
+    const fechado = vi.fn();
+    t.comp.painelFechado.subscribe(fechado);
+    await t.clicar('Anotar Glória');
+    t.comp.mudar({ alvoConfigId: 9, nome: 'Salvou a vila' });
+    await t.atualizar();
+    await t.clicar('Salvar Glória');
+    t.http.expectOne(URL).flush(feito({ id: 4, nome: 'Salvou a vila', valor: 1 }));
+    await t.atualizar();
+    t.http.expectOne(URL).flush([feito({ id: 4, nome: 'Salvou a vila', valor: 1 })]);
+    await t.atualizar();
+
+    expect(t.alterados).toHaveBeenCalledOnce();
+    expect(t.comp.listaVisivel()).toBe(true);
+    expect(t.texto()).toContain('Salvou a vila');
+    expect(fechado).not.toHaveBeenCalled();
+    fireEvent.click(document.querySelector('.p-dialog-close-button')!);
+    await t.atualizar();
+    expect(fechado).toHaveBeenCalledOnce();
+  });
+
+  it('ficha encerrada só lê', async () => {
+    await montar({ painel: true, mestre: true, encerrada: true, lista, gloria, etapa, alvos });
+    expect(screen.queryByRole('button', { name: 'Anotar Glória' })).toBeNull();
+  });
+
+  it('erro na leitura oferece tentar de novo', async () => {
+    const t = await montar({ painel: true, falha: true, gloria, etapa });
+    expect(t.texto()).toContain('Não foi possível carregar os feitos.');
+    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeTruthy();
   });
 });

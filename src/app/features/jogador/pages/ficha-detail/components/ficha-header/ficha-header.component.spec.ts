@@ -297,3 +297,42 @@ describe('FichaHeaderComponent: companheiro (FE-169)', () => {
     expect(rotulos.includes('Renascimento e ascensão')).toBe(oferece);
   });
 });
+
+describe('FichaHeaderComponent: Glória (FE-199)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const com = (noCiclo: number) => criarResumo({ gloria: { noCiclo, maximo: 10, paraAscender: 0, total: noCiclo } });
+  const botao = (t: { container: Element }) => t.container.querySelector<HTMLButtonElement>('.gloria');
+
+  it.each([false, true])('celular = %s: mostra "Glória 0 de 10" também sem nada anotado', async (celular) => {
+    const t = await renderComponent({ resumo: com(0) }, celular);
+    expect(botao(t)!.textContent!.replace(/\s+/g, ' ')).toContain('Glória 0 de 10');
+    expect(botao(t)!.textContent).not.toContain('completa');
+  });
+
+  it('ciclo completo se diz em palavra, não só na cor', async () => {
+    const t = await renderComponent({ resumo: com(10) }, true);
+    expect(botao(t)!.textContent!.replace(/\s+/g, ' ')).toContain('Glória 10 de 10, completa');
+  });
+
+  it('jogo sem renascimento (sem Glória no resumo) e companheiro não têm', async () => {
+    expect(botao(await renderComponent({ resumo: criarResumo({ gloria: null }) }))).toBeNull();
+    TestBed.resetTestingModule();
+    expect(botao(await renderComponent({ ficha: { ...fichaMock, donoFichaId: 8 }, resumo: com(3) }))).toBeNull();
+  });
+
+  it('no celular vem depois da vida, e continua na aba Sessão', async () => {
+    const t = await renderComponent({ resumo: com(7) }, true);
+    const linha = t.container.querySelector('.linha-vida')!;
+    expect(linha.compareDocumentPosition(botao(t)!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    TestBed.resetTestingModule();
+    expect(botao(await renderComponent({ resumo: com(7), mostrarVida: false }, true))).not.toBeNull();
+  });
+
+  it('tocar pede os feitos', async () => {
+    const t = await renderComponent({ resumo: com(7) });
+    const pedir = vi.spyOn(t.component.gloriaClick, 'emit');
+    fireEvent.click(botao(t)!);
+    expect(pedir).toHaveBeenCalledOnce();
+  });
+});
