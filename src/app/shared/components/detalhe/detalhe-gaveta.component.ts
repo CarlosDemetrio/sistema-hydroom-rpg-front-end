@@ -15,6 +15,7 @@ import { ItemConfigResponse, ItemConfigResumo } from '@core/models/item-config.m
 import { KitConfig } from '@core/models/kit-config.model';
 import { MoedaConfig } from '@core/models/moeda-config.model';
 import { GAVETA } from '@shared/gaveta/gaveta';
+import { passosNoVoltar } from '@shared/voltar-fecha/passos-no-voltar';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { AberturaDoDetalhe } from './abertura-automatica';
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
@@ -307,6 +308,9 @@ export class DetalheGavetaComponent {
   private toqueAtendido = 0;
 
   constructor() {
+    // Ao lado da lista o painel não entra no "voltar"
+    passosNoVoltar(() => (this.aberta() && !this.tela.larga() ? this.pilha().length : 0), () => this.voltar());
+
     // Cada abertura relê: o guardado fica velho logo depois de uma edição
     effect((limpar) => {
       const jogoId = this.jogoId();

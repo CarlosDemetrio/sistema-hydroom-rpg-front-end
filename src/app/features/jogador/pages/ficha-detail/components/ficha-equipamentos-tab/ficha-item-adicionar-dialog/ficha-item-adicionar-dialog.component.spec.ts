@@ -584,6 +584,30 @@ describe('FichaItemAdicionarDialogComponent: kits', () => {
     expect(pedidos).not.toHaveBeenCalled();
   });
 
+  it('o "voltar" do celular vai da peça ao kit, e só depois fecha', async () => {
+    window.history.replaceState(null, '');
+    const { fixture, atualizar } = await nosKits();
+    const assentar = async () => {
+      for (let i = 0; i < 3; i++) {
+        await new Promise((r) => setTimeout(r, 60));
+        await atualizar();
+      }
+    };
+    await assentar();
+    botao('Espada longa')!.click();
+    await assentar();
+    expect(botao('Voltar para Kit do Viajante')).toBeDefined();
+
+    window.history.back();
+    await assentar();
+    expect(fixture.componentInstance.visivel()).toBe(true);
+    expect(botao('Adicionar kit')).toBeDefined();
+
+    window.history.back();
+    await assentar();
+    expect(fixture.componentInstance.visivel()).toBe(false);
+  });
+
   it('peça que não carregou no catálogo aparece, mas não vira botão', async () => {
     api.listItens = vi.fn(() => of({ content: [item(1, 'Espada longa')], totalElements: 1 }));
     await nosKits();

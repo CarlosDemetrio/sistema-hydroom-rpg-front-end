@@ -48,6 +48,7 @@ import { PrecoComponent } from '@shared/preco/preco.component';
 import { MoedaConfig } from '@core/models/moeda-config.model';
 import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
 import { DadosRegras } from '@core/services/regras/regras-jogo.service';
+import { passosNoVoltar } from '@shared/voltar-fecha/passos-no-voltar';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 export interface KitEscolhido {
@@ -674,6 +675,11 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     if (!this.proprioNome().trim()) return 'Dê um nome ao item';
     return this.proprioRaridadeId() == null ? 'Escolha a raridade' : '';
   });
+
+  constructor() {
+    // Da peça se volta ao kit, e não para fora da janela
+    passosNoVoltar(() => (this.visivel() && this.pecaVista() ? 1 : 0), () => this.voltarALista());
+  }
 
   ngOnInit(): void {
     this.carregar();
