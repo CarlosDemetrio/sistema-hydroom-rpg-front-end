@@ -280,13 +280,13 @@ const SECOES_DO_DIARIO = [
                           <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ textoDosPontos() }}</p-message>
                           <app-ajuda chave="ficha.pontos" [valores]="valoresPontos()" />
                           @if (!tela.celular()) {
-                            <p-button [label]="rotuloDosPontos()" (onClick)="levelUpDialogVisivel.set(true)" />
+                            <p-button [label]="rotuloDoBotao()" (onClick)="levelUpDialogVisivel.set(true)" />
                           }
                         </div>
                       }
                       <div #topoDaFicha></div>
                       <ng-template #seletorDeParte>
-                        <div class="px-3 pt-3">
+                        <div class="seletor-parte px-3 pt-3" [class.seletor-preso]="tela.celular()">
                           <p-selectbutton
                             [options]="opcoesDeParte()" optionLabel="rotulo" optionValue="id"
                             [allowEmpty]="false" [fluid]="true" ariaLabel="Parte da ficha"
@@ -663,6 +663,19 @@ const SECOES_DO_DIARIO = [
       }
     }
 
+    /* o cabeçalho rola junto: preso no topo, nada fica por cima do seletor */
+    .seletor-preso {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      padding-bottom: 7px;
+      background: var(--app-fundo);
+    }
+
+    :host ::ng-deep .seletor-parte .p-togglebutton {
+      min-height: 44px;
+    }
+
     .colunas {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -937,6 +950,13 @@ export class FichaDetailComponent implements OnInit {
     this.pontos().some((p) => p.quantos < 0) ? 'Ajustar pontos' : 'Distribuir pontos',
   );
 
+  /** Pontos de tipos diferentes não se somam: a faixa diz quantos há de cada */
+  protected rotuloDoBotao = computed(() => {
+    const [primeiro, ...outros] = this.pontos();
+    const nome = this.rotuloDosPontos();
+    return nome === 'Distribuir pontos' && primeiro && !outros.length ? `${nome} (${primeiro.quantos})` : nome;
+  });
+
   /** A ação fixa no celular; as outras abas têm a própria */
   protected acaoDaTela = computed<AcaoBarra | null>(() => {
     const aba = this.abaAtiva();
@@ -946,11 +966,7 @@ export class FichaDetailComponent implements OnInit {
         : null;
     }
     if (aba !== 'ficha' || !this.mostrarAvisoDePontos()) return null;
-    // Pontos de tipos diferentes não se somam: a faixa diz quantos há de cada
-    const [primeiro, ...outros] = this.pontos();
-    const nome = this.rotuloDosPontos();
-    const rotulo = nome === 'Distribuir pontos' && !outros.length ? `${nome} (${primeiro.quantos})` : nome;
-    return { id: 'distribuir', rotulo, icone: 'pi pi-arrow-circle-up', executar: () => this.levelUpDialogVisivel.set(true) };
+    return { id: 'distribuir', rotulo: this.rotuloDoBotao(), icone: 'pi pi-arrow-circle-up', executar: () => this.levelUpDialogVisivel.set(true) };
   });
 
   protected readonly aparencia = signal<AparenciaResposta | null>(null);

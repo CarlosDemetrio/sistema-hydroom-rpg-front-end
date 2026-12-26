@@ -39,16 +39,18 @@ const semAcento = (texto: string) =>
           Esta ficha ainda não tem aptidões. O Mestre precisa configurar as aptidões do jogo.
         </p>
       } @else {
-        <input
-          pInputText
-          type="search"
-          inputmode="search"
-          class="w-full busca"
-          placeholder="Buscar aptidão"
-          aria-label="Buscar aptidão"
-          [value]="busca()"
-          (input)="busca.set($any($event.target).value)"
-        />
+        @if (comBusca()) {
+          <input
+            pInputText
+            type="search"
+            inputmode="search"
+            class="w-full busca"
+            placeholder="Buscar aptidão"
+            aria-label="Buscar aptidão"
+            [value]="busca()"
+            (input)="busca.set($any($event.target).value)"
+          />
+        }
         @for (grupo of grupos(); track grupo.tipo) {
           @if (grupo.tipo) {
             <h4 class="tipo">{{ grupo.tipo }}</h4>
@@ -60,7 +62,7 @@ const semAcento = (texto: string) =>
                   <span class="nome font-semibold flex-1">{{ a.aptidaoNome }}</span>
                   @if (podeDarSorte()) {
                     <button pButton type="button" class="sorte" severity="secondary" [text]="true"
-                      [attr.aria-label]="'Sorte de ' + a.aptidaoNome" (click)="abrirSorte(a)">Sorte</button>
+                      [attr.aria-label]="'Sorte de ' + a.aptidaoNome" (click)="abrirSorte(a)"><i class="pi pi-pencil" aria-hidden="true"></i>Sorte</button>
                   }
                   <button type="button" class="total tocavel"
                     [attr.aria-label]="a.aptidaoNome + ': total ' + a.total + '. Ver de onde vem'"
@@ -81,7 +83,7 @@ const semAcento = (texto: string) =>
                     </span>
                     @if (podeDarSorte()) {
                       <button pButton type="button" class="sorte" severity="secondary" [text]="true"
-                        [attr.aria-label]="'Sorte de ' + a.aptidaoNome" (click)="abrirSorte(a)">Sorte</button>
+                        [attr.aria-label]="'Sorte de ' + a.aptidaoNome" (click)="abrirSorte(a)"><i class="pi pi-pencil" aria-hidden="true"></i>Sorte</button>
                     }
                   </div>
                 </li>
@@ -284,12 +286,14 @@ export class FichaAptidoesTabComponent {
   }
 
   protected busca = signal('');
+  protected readonly comBusca = computed(() => this.aptidoes().length > 8);
 
   protected grupos = computed(() => {
     // A ficha não traz o tipo; vem das regras do jogo, quando já carregadas.
     const tipos = new Map(this.store.aptidoes().map((c) => [c.id, c.tipoAptidaoNome]));
     const temTipo = this.aptidoes().some((a) => tipos.get(a.aptidaoConfigId));
-    const termo = semAcento(this.busca());
+    // Sem o campo na tela, o que foi digitado não filtra
+    const termo = this.comBusca() ? semAcento(this.busca()) : '';
     const grupos = new Map<string, (FichaAptidaoResponse & { outros: number })[]>();
 
     for (const a of this.aptidoes()) {

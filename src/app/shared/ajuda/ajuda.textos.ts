@@ -510,8 +510,12 @@ export const AJUDA = {
   },
   'ficha.atributos': {
     titulo: 'De onde vem o total',
-    texto: 'Soma os pontos da criação (base), os de nível e "outros" (raça, vantagens e itens).',
-    exemplo: '3 + 1 + 2 = 6.',
+    texto: 'Toque no número para ver a conta.',
+  },
+  'ficha.atributosComImpeto': {
+    titulo: 'Total e ímpeto',
+    texto: 'Toque no número para ver a conta. O ímpeto é o efeito prático do atributo, calculado do total pela fórmula do Mestre.',
+    exemplo: 'Ímpeto: "total * 3" com 15 dá 45.',
   },
   'ficha.impeto': {
     titulo: 'Ímpeto',
@@ -530,8 +534,7 @@ export const AJUDA = {
   },
   'ficha.aptidoes': {
     titulo: 'De onde vem a aptidão',
-    texto: 'Soma seus pontos (base), sorte, classe e outros (vantagens e itens).',
-    exemplo: '2 + 0 + 1 + 0 = 3.',
+    texto: 'Toque no número para ver a conta.',
   },
   'ficha.sorte': {
     titulo: 'Sorte',

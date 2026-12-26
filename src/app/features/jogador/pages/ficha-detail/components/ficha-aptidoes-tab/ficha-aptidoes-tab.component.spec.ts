@@ -62,10 +62,9 @@ async function montar(aptidoes: FichaAptidaoResponse[], configs: unknown[] = [],
 }
 
 describe('FichaAptidoesTabComponent', () => {
-  it('lista e busca à vista, sem sanfona', async () => {
+  it('lista à vista, sem sanfona', async () => {
     const { container } = await montar([aptidao(1, 'Atletismo'), aptidao(2, 'Furtividade')]);
     expect(container.querySelector('p-accordion')).toBeNull();
-    expect(container.querySelector('input[type="search"]')).not.toBeNull();
     expect(container.querySelectorAll('li')).toHaveLength(2);
   });
 
@@ -85,13 +84,28 @@ describe('FichaAptidoesTabComponent', () => {
     expect(texto()).not.toContain('Outras');
   });
 
+  const muitas = (quantas: number) => [
+    aptidao(1, 'Atletismo'), aptidao(2, 'Lábia'),
+    ...Array.from({ length: quantas - 2 }, (_, i) => aptidao(i + 3, `Ofício ${i}`)),
+  ];
+
   it('a busca ignora acento e maiúscula e avisa quando não acha', async () => {
-    const { texto, buscar } = await montar([aptidao(1, 'Atletismo'), aptidao(2, 'Lábia')]);
+    const { texto, buscar } = await montar(muitas(9));
     buscar('labi');
     expect(texto()).toContain('Lábia');
     expect(texto()).not.toContain('Atletismo');
     buscar('zzz');
     expect(texto()).toContain('Nenhuma aptidão com esse nome');
+  });
+
+  it('até 8 não há busca; se a lista cai para 8 com texto digitado, o filtro sai junto', async () => {
+    const { container, fixture, buscar } = await montar(muitas(9));
+    buscar('labi');
+    setSignalInput(fixture.componentInstance, 'aptidoes', muitas(8));
+    fixture.detectChanges();
+
+    expect(container.querySelector('input[type="search"]')).toBeNull();
+    expect(container.querySelectorAll('li')).toHaveLength(8);
   });
 
   it('sem aptidões explica o que falta', async () => {
@@ -189,5 +203,12 @@ describe('FichaAptidoesTabComponent', () => {
     const botoes = [...container.querySelectorAll('li button')].map((b) => b.getAttribute('aria-label'));
     expect(botoes).toEqual(['Sorte de Atletismo', 'Atletismo: total 5. Ver de onde vem']);
     expect(container.querySelector('li .linha-secundaria')).toBeNull();
+  });
+
+  it('o "Sorte" do Mestre tem ícone, para parecer botão', async () => {
+    await montar([aptidao(1, 'Atletismo')], [], true);
+    const botao = document.querySelector('[aria-label="Sorte de Atletismo"]')!;
+    expect(botao.querySelector('i.pi-pencil[aria-hidden="true"]')).not.toBeNull();
+    expect(botao.textContent!.trim()).toBe('Sorte');
   });
 });

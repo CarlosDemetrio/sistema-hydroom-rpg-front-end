@@ -31,13 +31,15 @@ interface Opcoes {
   mestre?: boolean;
   largo?: boolean;
   parte?: string;
+  celular?: boolean;
+  resumo?: Record<string, unknown>;
 }
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
 async function montar(o: Opcoes = {}) {
   const ficha = { id: 1, jogoId: 10, nome: 'Nara', jogadorId: 1, nivel: 1, isNpc: false, status: 'ATIVA', ...o.ficha };
-  const resumo = { pontosAtributoDisponiveis: 0, pontosAptidaoDisponiveis: 0, pontosVantagemDisponiveis: 0 };
+  const resumo = { pontosAtributoDisponiveis: 0, pontosAptidaoDisponiveis: 0, pontosVantagemDisponiveis: 0, ...o.resumo };
   const api = { getAparencia: vi.fn(() => of({})), getFichaResumo: vi.fn(() => of(resumo)) };
 
   TestBed.overrideComponent(FichaDetailComponent, {
@@ -57,7 +59,7 @@ async function montar(o: Opcoes = {}) {
       { provide: ContextService, useValue: { ehMestreAtivo: () => !!o.mestre, contextOptions: () => [], selecionar: vi.fn() } },
       { provide: ToastService, useValue: {} },
       { provide: TelaCelular, useValue: {
-        celular: signal(false), deitado: signal(false), painelAoLado: signal(false), fichaEmColunas: signal(!!o.largo),
+        celular: signal(!!o.celular), deitado: signal(false), painelAoLado: signal(false), fichaEmColunas: signal(!!o.largo),
       } },
       { provide: Router, useValue: { navigate: vi.fn(), url: '/jogador/fichas/1' } },
       { provide: ActivatedRoute, useValue: {
@@ -148,5 +150,18 @@ describe('Aba Ficha em partes (FE-120)', () => {
 
     expect(t.naTela()).toEqual(['resumo']);
     expect(t.seletor()).toBeNull();
+  });
+
+  it('no celular o seletor fica preso no topo; no computador, não', async () => {
+    const t = await montar({ celular: true });
+    expect(t.seletor()!.parentElement!.classList).toContain('seletor-preso');
+    TestBed.resetTestingModule();
+    expect((await montar()).seletor()!.parentElement!.classList).not.toContain('seletor-preso');
+  });
+
+  it('no computador o botão de pontos também diz quantos, quando há um tipo só', async () => {
+    const t = await montar({ resumo: { pontosVantagemDisponiveis: 3 } });
+    const botao = t.el.querySelector('.faixa-estado p-button') as HTMLElement & { label?: string };
+    expect(botao.label).toBe('Distribuir pontos (3)');
   });
 });

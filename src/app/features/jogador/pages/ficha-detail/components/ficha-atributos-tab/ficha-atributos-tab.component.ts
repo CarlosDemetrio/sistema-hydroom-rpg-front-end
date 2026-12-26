@@ -19,10 +19,7 @@ import { menos } from '@shared/sinal-de-menos';
     <div class="p-3 flex flex-column gap-2">
       <div class="flex align-items-center gap-1">
         <h3 class="titulo">Atributos</h3>
-        <app-ajuda chave="ficha.atributos" />
-        @if (origens() && linhas().length) {
-          <app-ajuda chave="ficha.impeto" />
-        }
+        <app-ajuda [chave]="origens() && linhas().length ? 'ficha.atributosComImpeto' : 'ficha.atributos'" />
       </div>
 
       @if (pontosAtributoTotal() > 0) {

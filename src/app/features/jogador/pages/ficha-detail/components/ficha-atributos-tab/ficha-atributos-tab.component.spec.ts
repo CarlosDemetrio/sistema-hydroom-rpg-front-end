@@ -110,11 +110,11 @@ describe('FichaAtributosTabComponent', () => {
     expect(container.querySelectorAll('li')[0].querySelectorAll('.linha-secundaria')).toHaveLength(0);
   });
 
-  it('com as origens, o "?" do ímpeto sobe para o título', async () => {
+  it('com as origens, um "?" só, no título, explica o total e o ímpeto', async () => {
     const { container } = await montar({ atributos: [atributo(1, 'FOR'), atributo(2, 'VIG')], origens: [] });
     expect(container.querySelectorAll('li [data-ajuda]')).toHaveLength(0);
     const chaves = [...container.querySelectorAll('[data-ajuda]')].map((e) => e.getAttribute('data-ajuda'));
-    expect(chaves).toEqual(['ficha.atributos', 'ficha.impeto']);
+    expect(chaves).toEqual(['ficha.atributosComImpeto']);
   });
 });
 
