@@ -45,6 +45,7 @@ registrarTags();
 class PageHeaderStubComponent {
   @Input() title = '';
   @Input() backRoute: string | null = null;
+  @Input() ajuda: string | null = null;
 }
 
 @Component({
@@ -1539,5 +1540,19 @@ describe('NpcsComponent: página válida (FE-178)', () => {
     await t.assentar();
     expect(t.atual()).toBe('2');
     expect(t.ver()[0]).toBe('Guarda 11');
+  });
+});
+
+describe('NpcsComponent — chegar à ficha e ajuda', () => {
+  it('no computador, tocar no nome abre a ficha', async () => {
+    const { navigate } = await renderNpcsComponent({ npcs: [npcMock] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver ficha de Goblin Chefe' }));
+    expect(navigate).toHaveBeenCalledWith(['/mestre/fichas', 1]);
+  });
+
+  it('o título tem o "?" com texto próprio', async () => {
+    const { fixture } = await renderNpcsComponent();
+    const cabecalho = fixture.debugElement.query(By.directive(PageHeaderStubComponent)).componentInstance;
+    expect(cabecalho.ajuda).toBe('npc.tela');
   });
 });

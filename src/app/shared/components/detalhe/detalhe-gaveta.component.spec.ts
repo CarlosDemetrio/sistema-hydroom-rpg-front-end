@@ -111,6 +111,26 @@ describe('DetalheGavetaComponent', () => {
     expect(titulo()).toBe('Viajante');
   });
 
+  it('sobreposta: é gaveta até no computador, com as moedas e o papel de quem lê', () => {
+    const espada = { id: 5, nome: 'Espada', raridadeNome: 'Comum', tipoNome: 'Arma', peso: 1, valor: 250, tags: [] };
+    const requisitos = [{ id: 1, tipo: 'VANTAGEM', alvo: 'Segredo do Mestre' }];
+    TestBed.overrideProvider(FonteDetalheService, { useValue: {
+      regras: () => of({ vantagens: [], moedas: [{ id: 1, nome: 'Prata', valorBase: 1, precoCatalogo: true }, { id: 2, nome: 'Ouro', valorBase: 100 }] }),
+      item: () => of({ ...espada, efeitos: [], requisitos, nivelMinimo: 1 }),
+    } });
+    abrir(0, false);
+    const c = fixture.componentInstance;
+    for (const [nome, valor] of Object.entries({ tipo: 'item', linhas: [espada], itens: [espada], sobreposta: true, jogador: true })) setInput(c, nome, valor);
+    atualizar();
+    expect(tela().querySelector('aside')).toBeNull();
+    const texto = document.querySelector('.p-drawer')!.textContent!.replace(/\s+/g, ' ');
+    expect(texto).toMatch(/2 Ouro/);
+    expect(texto).toMatch(/50 Prata/);
+    expect(texto).toContain('Uma vantagem que só o Mestre concede.');
+    expect(texto).not.toContain('Segredo do Mestre');
+    fixture.destroy();
+  });
+
   describe('o "voltar" do celular', () => {
     const cabeca = () => document.querySelector('.p-drawer h2')?.textContent?.trim();
     const assentar = async () => {

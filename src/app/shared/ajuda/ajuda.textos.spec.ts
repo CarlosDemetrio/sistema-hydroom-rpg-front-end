@@ -129,6 +129,7 @@ const CHAVES_DO_AJUDA_MD = [
   'mochila.raridade',
   'mural.tela',
   'npc.dificuldade',
+  'npc.tela',
   'npc.visivel',
   'painel.dano',
   'painel.encerrarSessao',

@@ -13,6 +13,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { FichaPreview } from '@core/models/ficha.model';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { bonusDoPasso, contaDoBonus } from '../painel-bonus/bonus-do-passo';
@@ -43,6 +44,7 @@ const TEXTO_CURTO = 90;
     AvisoCargaComponent,
     IconeItemComponent,
     ...GAVETA,
+    DetalheGavetaComponent,
     PainelBonusComponent,
     ParcelasComponent,
     NgTemplateOutlet,
@@ -61,6 +63,22 @@ const TEXTO_CURTO = 90;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
       overflow: hidden;
+    }
+
+    .abrir-detalhe {
+      min-height: 44px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .abrir-detalhe:focus-visible {
+      outline: 2px solid var(--p-primary-color);
+      outline-offset: 2px;
     }
 
     .raridade {
@@ -169,7 +187,7 @@ const TEXTO_CURTO = 90;
             @for (item of origem.itens; track item.equipamentoId) {
               <li class="py-2 border-bottom-1 surface-border">
                 <div class="linha flex flex-column justify-content-center">
-                  <ng-container [ngTemplateOutlet]="resumo" [ngTemplateOutletContext]="{ $implicit: item }" />
+                  <ng-container [ngTemplateOutlet]="resumo" [ngTemplateOutletContext]="{ $implicit: item, nomeAbre: true }" />
                 </div>
                 <ng-container [ngTemplateOutlet]="detalhes" [ngTemplateOutletContext]="{ $implicit: item }" />
               </li>
@@ -186,7 +204,8 @@ const TEXTO_CURTO = 90;
           <ul class="list-none p-0 m-0">
             @for (item of grupo.opcoes; track item.equipamentoId) {
               <li class="py-2 border-bottom-1 surface-border">
-                <label class="linha flex align-items-center gap-3 cursor-pointer" [for]="id(item)">
+                <div class="flex align-items-center gap-2">
+                <label class="linha flex flex-1 min-w-0 align-items-center gap-3 cursor-pointer" [for]="id(item)">
                   <p-radiobutton
                     [name]="'kit-' + grupo.origem + grupo.grupo"
                     [inputId]="id(item)"
@@ -198,6 +217,10 @@ const TEXTO_CURTO = 90;
                     <ng-container [ngTemplateOutlet]="resumo" [ngTemplateOutletContext]="{ $implicit: item }" />
                   </span>
                 </label>
+                <!-- Aqui tocar no nome escolhe -->
+                <p-button label="Detalhes" severity="secondary" [text]="true" [style]="{ minHeight: '44px' }"
+                  [ariaLabel]="'Detalhes de ' + item.nome" (onClick)="verItem(item)" />
+                </div>
                 <div class="recuo">
                   <ng-container [ngTemplateOutlet]="detalhes" [ngTemplateOutletContext]="{ $implicit: item }" />
                 </div>
@@ -243,10 +266,18 @@ const TEXTO_CURTO = 90;
       }
     </p-drawer>
 
-    <ng-template #resumo let-item>
+    <ng-template #resumo let-item let-nomeAbre="nomeAbre">
       <span class="flex align-items-center gap-2 font-semibold">
         <app-icone-item [imagem]="item.imagem" [icone]="item.icone" [categoria]="item.categoria" />
-        <span class="min-w-0" style="overflow-wrap: anywhere">{{ titulo(item) }}</span>
+        @if (nomeAbre) {
+          <button type="button" class="abrir-detalhe flex align-items-center gap-2 min-w-0"
+            [attr.aria-label]="'Detalhes de ' + titulo(item)" (click)="verItem(item)">
+            <span class="min-w-0" style="overflow-wrap: anywhere">{{ titulo(item) }}</span>
+            <i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
+          </button>
+        } @else {
+          <span class="min-w-0" style="overflow-wrap: anywhere">{{ titulo(item) }}</span>
+        }
       </span>
       <span class="flex flex-wrap align-items-center column-gap-3 text-sm text-color-secondary">
         @if (item.raridadeNome) {
@@ -305,12 +336,17 @@ const TEXTO_CURTO = 90;
       }
     </ng-template>
 
+    <app-detalhe-gaveta [sobreposta]="true" [jogador]="jogador()" [jogoId]="jogoId()" tipo="item" [linhas]="itens()" [itens]="itens()"
+      [indice]="itemVisto()" (indiceMudou)="itemVisto.set($event)" (fechou)="itemVisto.set(null)" />
+
     <p-confirmdialog key="kit" />
   `,
 })
 export class StepEquipamentosComponent {
   readonly kit = input.required<KitInicial>();
   readonly carga = input<Carga | null>(null);
+  readonly jogoId = input<number | null>(null);
+  readonly jogador = input(false);
   protected readonly dinheiro = computed(() => textoDoDinheiro(this.kit()));
   readonly vitais = input<Vital[]>([]);
   /** A ficha calculada: dela saem os bônus */
@@ -346,6 +382,19 @@ export class StepEquipamentosComponent {
     return id === null ? null : contaDoBonus(this.calculo(), this.formulas(), id);
   });
   private readonly abertos = signal<ReadonlySet<string>>(new Set());
+
+  /** Uma vez cada, na ordem da tela; o resto do item o detalhe lê do servidor */
+  protected readonly itens = computed(() => {
+    const doKit = [...this.origens().flatMap((o) => o.itens), ...this.kit().grupos.flatMap((g) => g.opcoes)];
+    return [...new Map(doKit.map((i) => [i.itemConfigId, {
+      id: i.itemConfigId, nome: i.nome, descricao: i.descricao, propriedades: i.propriedades, peso: i.peso,
+      categoria: i.categoria, raridadeNome: i.raridadeNome, raridadeCor: i.raridadeCor, icone: i.icone, imagem: i.imagem,
+    }])).values()];
+  });
+  protected readonly itemVisto = signal<number | null>(null);
+  protected verItem(item: ItemDoKit): void {
+    this.itemVisto.set(this.itens().findIndex((i) => i.id === item.itemConfigId));
+  }
 
   /** Os fixos, um bloco por classe ou raça */
   protected origens() {

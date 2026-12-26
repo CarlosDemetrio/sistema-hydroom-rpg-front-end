@@ -44,6 +44,7 @@ import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/b
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { descricaoAlemDaConta, efeitosEmTexto } from '@shared/components/desvantagem/desvantagem';
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { Doadores, lerDoadores, quemDeu } from '../../../quem-deu';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
@@ -100,6 +101,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
     TagModule,
     AjudaComponent,
     BarraAcoesComponent,
+    DetalheGavetaComponent,
     EmptyStateComponent,
     StepVantagensComponent,
   ],
@@ -154,9 +156,12 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
     }
 
     .opcao {
+      border-bottom: 1px solid var(--p-content-border-color);
+    }
+
+    .opcao-nome {
       min-height: 56px;
       cursor: pointer;
-      border-bottom: 1px solid var(--p-content-border-color);
     }
   `,
   template: `
@@ -460,7 +465,8 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
             (input)="buscaInsolitus.set($any($event.target).value)"
           />
           @for (v of insolitusFiltrados(); track v.id) {
-            <label class="opcao flex align-items-center gap-3 py-2 quebra" [for]="'insolitus-' + v.id">
+            <div class="opcao flex align-items-center gap-2">
+            <label class="opcao-nome flex flex-1 align-items-center gap-3 py-2 quebra min-w-0" [for]="'insolitus-' + v.id">
               <p-radiobutton
                 name="insolitus"
                 [inputId]="'insolitus-' + v.id"
@@ -475,6 +481,9 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                 }
               </span>
             </label>
+            <p-button label="Detalhes" severity="secondary" [text]="true" [ariaLabel]="'Detalhes de ' + v.nome"
+              (onClick)="verAntes(insolitusFiltrados(), v.id)" />
+            </div>
           } @empty {
             <p class="text-color-secondary m-0 py-2">Nenhum Insólitus com esse nome.</p>
           }
@@ -518,6 +527,8 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
             [ngModel]="escolhida()"
             (ngModelChange)="escolhida.set($event)"
           />
+          <p-button class="align-self-start" [label]="escolhida() === null ? 'Ver as desvantagens' : 'Ver detalhes'"
+            severity="secondary" [text]="true" (onClick)="verAntes(paraDar(), escolhida())" />
         }
       </div>
       <ng-template #footer>
@@ -525,6 +536,9 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
         <p-button label="Dar" ariaLabel="Dar" [disabled]="escolhida() === null" [loading]="dando()" (onClick)="darDesvantagem()" />
       </ng-template>
     </p-dialog>
+
+    <app-detalhe-gaveta [sobreposta]="true" [jogoId]="jogoId()" tipo="vantagem" [linhas]="vistas()" [itens]="vistas()"
+      [indice]="vista()" (indiceMudou)="vista.set($event)" (fechou)="vista.set(null)" />
 
     <p-confirmdialog key="vantagensAba" [style]="{ width: 'min(28rem, 92vw)' }" />
   `,
@@ -578,6 +592,9 @@ export class FichaVantagensTabComponent {
   protected readonly dandoAberto = signal(false);
   protected readonly dando = signal(false);
   protected readonly escolhida = signal<number | null>(null);
+  /** O detalhe visto antes de conceder ou dar: não mexe na escolha */
+  protected readonly vistas = signal<VantagemConfig[]>([]);
+  protected readonly vista = signal<number | null>(null);
   /** Muda ao abrir e ao fechar: resposta de um diálogo já fechado não mexe no atual */
   private sessao = 0;
   private readonly rascunho = signal(false);
@@ -785,6 +802,12 @@ export class FichaVantagensTabComponent {
   /** O Mestre retira qualquer uma; o jogador, no rascunho, a que ele escolheu */
   protected podeRetirar(linha: Linha): boolean {
     return this.isMestre() || (this.podeAumentarNivel() && this.rascunho() && linha.minha.origem === 'JOGADOR');
+  }
+
+  /** Sem escolha, começa pela primeira */
+  protected verAntes(lista: VantagemConfig[], id: number | null): void {
+    this.vistas.set(lista);
+    this.vista.set(Math.max(0, lista.findIndex((v) => v.id === id)));
   }
 
   protected abrirDesvantagem(): void {

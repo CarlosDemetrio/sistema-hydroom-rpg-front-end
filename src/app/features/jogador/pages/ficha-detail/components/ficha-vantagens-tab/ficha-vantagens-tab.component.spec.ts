@@ -11,11 +11,14 @@ import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { registrarInputs, registrarOutputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
+import { gavetaAberta, registrarGaveta } from '@shared/components/detalhe/detalhe.testing';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ToastService } from '@services/toast.service';
 import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
 
+registrarGaveta();
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
 registrarOutputs(EmptyStateComponent, ['action']);
@@ -114,6 +117,7 @@ async function montar(cenario: Cenario = {}) {
           listClasseVantagensPreDefinidas: predefinidas(cenario.daClasse),
         },
       },
+      { provide: FonteDetalheService, useValue: { regras: () => of(null) } },
       { provide: ToastService, useValue: toast },
       { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn() } },
     ],
@@ -245,6 +249,28 @@ describe('FichaVantagensTabComponent', () => {
     await clicar('Conceder');
     expect(fichasApi.concederInsolitus).toHaveBeenCalledWith(42, 9);
     expect(alteradas).toHaveBeenCalled();
+  });
+
+  it('Conceder Insólitus: o detalhe abre por cima e devolve a busca e a escolha', async () => {
+    const insolitus = (id: number, nome: string) => config(id, nome, { tipoVantagem: 'INSOLITUS' });
+    const t = await montar({ mestre: true, configs: [insolitus(8, 'Visão distante'), insolitus(9, 'Visão no escuro'), insolitus(10, 'Voo')] });
+    await t.clicar('Conceder Insólitus');
+    fireEvent.input(screen.getByLabelText('Buscar Insólitus'), { target: { value: 'visao' } });
+    await t.atualizar();
+    fireEvent.click(screen.getByText('Visão distante'));
+    await t.atualizar();
+    await t.clicar('Detalhes de Visão no escuro');
+    await vi.waitFor(() => { t.fixture.detectChanges(); expect(gavetaAberta.titulo()).toBe('Visão no escuro'); });
+    expect(gavetaAberta.texto()).toContain('Descrição de Visão no escuro');
+    expect(gavetaAberta.texto()).toContain('Efeito de Visão no escuro');
+    // Anterior e próximo andam pelo que a busca deixou
+    expect(gavetaAberta.texto()).toContain('2 de 2');
+
+    gavetaAberta.tocar('Fechar');
+    await t.atualizar();
+    expect((screen.getByLabelText('Buscar Insólitus') as HTMLInputElement).value).toBe('visao');
+    await t.clicar('Conceder');
+    expect(t.fichasApi.concederInsolitus).toHaveBeenCalledWith(42, 8);
   });
 
   it('Insólitus aparece à parte, como dado pelo Mestre, sem "Subir"', async () => {
@@ -439,6 +465,26 @@ describe('FichaVantagensTabComponent: desvantagens', () => {
   it('o jogador não vê "Dar desvantagem"', async () => {
     await montar({ configs: [des(5, 'Manco')] });
     expect(screen.queryByRole('button', { name: 'Dar desvantagem' })).toBeNull();
+  });
+
+  it('Dar desvantagem: vê uma a uma antes de escolher, e a escolhida depois', async () => {
+    const t = await montar({ mestre: true, compradas: [], configs: [des(5, 'Manco'), des(6, 'Míope')], disponiveis: [] });
+    const comp = t.comp as unknown as { escolhida: { set(v: number): void; (): number | null } };
+    const abriu = (nome: string) => vi.waitFor(() => { t.fixture.detectChanges(); expect(gavetaAberta.titulo()).toBe(nome); });
+    await t.clicar('Dar desvantagem');
+    await t.clicar('Ver as desvantagens');
+    await abriu('Manco');
+    gavetaAberta.tocar('Próximo');
+    await abriu('Míope');
+    expect(comp.escolhida()).toBeNull();
+    gavetaAberta.tocar('Fechar');
+    await t.atualizar();
+
+    comp.escolhida.set(6);
+    await t.atualizar();
+    await t.clicar('Ver detalhes');
+    await abriu('Míope');
+    expect(comp.escolhida()).toBe(6);
   });
 
   it('o Mestre dá pela compra e a lista é relida', async () => {

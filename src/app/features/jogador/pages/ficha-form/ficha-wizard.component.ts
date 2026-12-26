@@ -585,6 +585,8 @@ const TOQUE_DUPLO_MS = 400;
             @if (chave() === 'equipamentos') {
               <app-step-equipamentos
                 [kit]="kitNaTela()!"
+                [jogoId]="jogoId()"
+                [jogador]="!ehMestre()"
                 [carga]="carga()"
                 [vitais]="vitais()"
                 [calculo]="calculo()"
