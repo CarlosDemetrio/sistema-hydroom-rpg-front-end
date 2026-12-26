@@ -9,6 +9,7 @@ import { vi } from 'vitest';
 import { FichaVantagensTabComponent } from './ficha-vantagens-tab.component';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { registrarProgressao } from '@shared/components/progressao/progressao.testing';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { registrarInputs, registrarOutputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
@@ -20,6 +21,7 @@ import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.mo
 
 registrarGaveta();
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarProgressao();
 registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
 registrarOutputs(EmptyStateComponent, ['action']);
 

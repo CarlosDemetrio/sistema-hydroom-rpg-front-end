@@ -187,6 +187,31 @@ export function mudancasDoNivel({ config, de, para, base, regras, outras, dadosD
   return [...mudadas, ...dadosMudados];
 }
 
+/** O efeito que não soma número, em texto */
+function textoSemNumero(e: VantagemEfeito): string[] {
+  const alvo = e.atributoAlvoNome ?? e.bonusAlvoNome;
+  if (e.formula && alvo) return [`Soma ${e.formula} em ${alvo}`];
+  return e.descricaoEfeito ? [e.descricaoEfeito] : [];
+}
+
+/** O que o próximo nível faz e a tela não sabe contar: vai em texto */
+export function efeitosSemNumero(config: VantagemConfig, base: SnapshotFicha | null, dadosDoJogo: DadosDoJogo): string[] {
+  return efeitosLigados(config, dadosDoJogo)
+    .filter((e) => alvoDoEfeito(e) === null && e.tipoEfeito !== 'DADO_UP' && !formulaPrevista(e, base))
+    .flatMap(textoSemNumero);
+}
+
+/** Há número em algum efeito, mude ele neste nível ou não */
+export function temEfeitoNumerico(config: VantagemConfig, base: SnapshotFicha | null, dadosDoJogo: DadosDoJogo): boolean {
+  return efeitosLigados(config, dadosDoJogo).some((e) =>
+    e.tipoEfeito === 'DADO_UP'
+      ? sequenciaDoDado(e, dadosDoJogo.dadosProspeccao).length > 0
+      : alvoDoEfeito(e) !== null ? !!(e.valorFixo || e.valorPorNivel) : formulaPrevista(e, base));
+}
+
+const formulaPrevista = (e: VantagemEfeito, base: SnapshotFicha | null) =>
+  !!base && formulaEmBonus(e) && valorNoNivel(e.formula!, base.atributos, base.nivel ?? 1, 1) !== null;
+
 /** O que a vantagem dá estando num nível, sem olhar a ficha */
 export function oQueDa(config: VantagemConfig, nivel: number, dadosDoJogo: DadosDoJogo): string[] {
   return efeitosLigados(config, dadosDoJogo).flatMap((e) => {
@@ -199,9 +224,7 @@ export function oQueDa(config: VantagemConfig, nivel: number, dadosDoJogo: Dados
       const texto = textoDoDado(sequenciaDoDado(e, dadosDoJogo.dadosProspeccao), nivel, !!e.dadoReinicia);
       return texto ? [`${e.dadoNome || 'Dado'} ${texto}`] : [];
     }
-    const nomeDoAlvo = e.atributoAlvoNome ?? e.bonusAlvoNome;
-    if (e.formula && nomeDoAlvo) return [`Soma ${e.formula} em ${nomeDoAlvo}`];
-    return e.descricaoEfeito ? [e.descricaoEfeito] : [];
+    return textoSemNumero(e);
   });
 }
 

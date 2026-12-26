@@ -15,7 +15,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { catchError, forkJoin, of } from 'rxjs';
+import { catchError, forkJoin, of, Subscription } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { AccordionModule } from 'primeng/accordion';
 import { ButtonModule } from 'primeng/button';
@@ -31,7 +31,10 @@ import { TagModule } from 'primeng/tag';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { VantagemConfig, VantagemPreRequisito } from '@core/models/vantagem-config.model';
-import { FichaVantagemResponse, VantagemDisponivel, ehCompanheiro } from '@core/models/ficha.model';
+import { Ficha, FichaResumo, FichaVantagemResponse, VantagemDisponivel, ehCompanheiro } from '@core/models/ficha.model';
+import { DadosDoJogo, Outra } from '@core/calculo/progressao-vantagem';
+import { LeituraProgressao, ProgressaoVantagemService } from '@core/services/business/progressao-vantagem.service';
+import { ProgressaoNivelComponent } from '@shared/components/progressao/progressao-nivel.component';
 import { AuthService } from '@services/auth.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
@@ -125,6 +128,7 @@ const ORIGENS: Record<string, string> = {
     SkeletonModule,
     TagModule,
     AjudaComponent,
+    ProgressaoNivelComponent,
   ],
   providers: [ConfirmationService],
   styles: `
@@ -343,6 +347,15 @@ const ORIGENS: Record<string, string> = {
         @for (efeito of efeitos(item); track $index) {
           <span class="font-semibold" [style.color]="efeito.penalidade ? 'var(--app-perda)' : null">{{ efeito.texto }}</span>
         }
+        @if (item.minha && item.config.nivelMaximo > 1) {
+          <app-progressao-nivel
+            [config]="item.config"
+            [nivelAtual]="item.minha.nivelAtual"
+            [leitura]="leitura()"
+            [dadosDoJogo]="dadosDoJogo()"
+            [outras]="vantagensDaFicha()"
+          />
+        }
         @if (textos().get(item.id); as t) {
           @if (t.descricao) {
             <p class="m-0">{{ t.descricao }}</p>
@@ -450,11 +463,19 @@ const ORIGENS: Record<string, string> = {
               </div>
             }
           }
-          @if (t.efeito) {
-            <div class="text-sm">
-              <span class="block text-color-secondary">O que dá</span>
-              <span class="font-semibold">{{ t.efeito }}</span>
-            </div>
+        }
+
+        <app-progressao-nivel
+          [config]="item.config"
+          [nivelAtual]="item.minha?.nivelAtual ?? 0"
+          [custoProximo]="item.situacao?.custoProximoNivel"
+          [leitura]="leitura()"
+          [dadosDoJogo]="dadosDoJogo()"
+          [outras]="vantagensDaFicha()"
+        />
+        @if (textos().get(item.id)?.efeito; as efeito) {
+          @if (descricaoDaConta(item, efeito); as doMestre) {
+            <p class="m-0 text-sm">{{ doMestre }}</p>
           }
         }
 
@@ -535,6 +556,17 @@ const ORIGENS: Record<string, string> = {
           @if (item.config.descricao) {
             <p class="m-0 line-height-3">{{ item.config.descricao }}</p>
           }
+          <app-progressao-nivel
+            [config]="item.config"
+            [nivelAtual]="item.minha?.nivelAtual ?? 0"
+            [custoPago]="item.minha?.custoPago ?? 0"
+            [custoProximo]="item.situacao?.custoProximoNivel"
+            [leitura]="leitura()"
+            [dadosDoJogo]="dadosDoJogo()"
+            [modo]="modoCusto()"
+            [outras]="vantagensDaFicha()"
+            [comEscada]="true"
+          />
           @if (item.config.descricaoEfeito) {
             <div>
               <h4 class="text-sm font-semibold m-0 mb-1">O que dá</h4>
@@ -601,6 +633,26 @@ export class StepVantagensComponent implements OnInit {
       ? ('vantagens.custoPorNivel' as const)
       : ('vantagens.custo' as const),
   );
+
+  private readonly progressao = inject(ProgressaoVantagemService);
+  /** Retrato da ficha para o "de → para"; sem ele a tela mostra só o que o nível soma */
+  protected readonly leitura = signal<LeituraProgressao | null>(null);
+  private lendoProgressao?: Subscription;
+  private ficha: Ficha | null = null;
+  protected readonly modoCusto = computed(() => this.regrasDoJogo.modoCusto(this.jogoId()));
+  protected readonly dadosDoJogo = computed<DadosDoJogo>(
+    () => this.leitura()?.dadosDoJogo ?? {
+      dadosProspeccao: [],
+      ligada: (parte) => this.regrasDoJogo.ligada(parte, this.jogoId()),
+    },
+  );
+  protected readonly vantagensDaFicha = computed<Outra[]>(() => {
+    const configs = new Map(this.configs().map((c) => [c.id, c]));
+    return this.compradas().flatMap((v) => {
+      const config = configs.get(v.vantagemConfigId);
+      return config ? [{ config, nivel: v.nivelAtual }] : [];
+    });
+  });
 
   pontosAtualizados = output<number>();
   /** O assistente só avança depois que a compra em andamento termina */
@@ -844,6 +896,8 @@ export class StepVantagensComponent implements OnInit {
           this.compradas.set(compradas);
           this.disponiveis.set(disponiveis);
           this.carregando.set(false);
+          this.ficha = ficha;
+          this.lerProgressao(resumo);
           if (compradas.some((v) => (v as { origem?: string | null }).origem === 'SISTEMA')) {
             lerDoadores(this.configApi, ficha)
               .pipe(takeUntilDestroyed(this.destroyRef))
@@ -1124,7 +1178,21 @@ export class StepVantagensComponent implements OnInit {
         }
         this.emAndamento.set(null);
         this.comprando.emit(false);
+        this.lerProgressao(resumo);
       });
+  }
+
+  /** À parte: a compra nunca espera por isto */
+  private lerProgressao(resumo: FichaResumo | null): void {
+    this.lendoProgressao?.unsubscribe();
+    if (!this.ficha || !resumo) {
+      this.leitura.set(null);
+      return;
+    }
+    this.lendoProgressao = this.progressao
+      .ler(this.fichaId(), this.jogoId(), this.ficha, resumo)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((leitura) => this.leitura.set(leitura));
   }
 
   private filtrados(itens: Item[]): Item[] {

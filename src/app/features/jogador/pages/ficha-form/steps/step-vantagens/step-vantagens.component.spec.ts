@@ -9,6 +9,7 @@ import { vi } from 'vitest';
 
 import { StepVantagensComponent } from './step-vantagens.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { registrarProgressao } from '@shared/components/progressao/progressao.testing';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { registrarInputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -19,6 +20,7 @@ import { VantagemConfig, VantagemPreRequisito } from '@core/models/vantagem-conf
 import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarProgressao();
 
 const config = (id: number, nome: string, extra: Partial<VantagemConfig> = {}): VantagemConfig => ({
   id,
@@ -730,7 +732,7 @@ describe('StepVantagensComponent', () => {
       });
 
       expect(t.texto()).toContain('Treino com a arma.');
-      expect(t.texto()).toContain('O que dá');
+      expect(t.texto()).toContain('Ao comprar · 4 pontos');
       expect(t.texto()).toContain('+1 Bônus Base de Ataque (B.B.A); some Força (FOR) ao B.B.A');
     });
 

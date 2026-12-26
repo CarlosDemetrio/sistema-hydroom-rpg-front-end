@@ -18,7 +18,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { forkJoin, Observable, tap } from 'rxjs';
+import { forkJoin, Observable, Subscription, tap } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -34,6 +34,9 @@ import { SkeletonModule } from 'primeng/skeleton';
 
 import { DadoVantagem, FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
 import { VantagemConfig } from '@core/models/vantagem-config.model';
+import { DadosDoJogo, Outra } from '@core/calculo/progressao-vantagem';
+import { LeituraProgressao, ProgressaoVantagemService } from '@core/services/business/progressao-vantagem.service';
+import { ProgressaoNivelComponent } from '@shared/components/progressao/progressao-nivel.component';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
@@ -104,6 +107,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
     DetalheGavetaComponent,
     EmptyStateComponent,
     StepVantagensComponent,
+    ProgressaoNivelComponent,
   ],
   providers: [ConfirmationService],
   styles: `
@@ -359,6 +363,20 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
               </p-message>
             }
 
+            @if (linha.config; as config) {
+              <app-progressao-nivel
+                [config]="config"
+                [nivelAtual]="linha.minha.nivelAtual"
+                [custoPago]="linha.minha.custoPago"
+                [custoProximo]="linha.situacao?.custoProximoNivel"
+                [leitura]="leitura()"
+                [dadosDoJogo]="dadosDoJogo()"
+                [modo]="modoCusto()"
+                [outras]="vantagensDaFicha()"
+                [comEscada]="true"
+              />
+            }
+
             @if (podeSubir(linha)) {
               <div class="flex flex-column gap-1">
                 <div class="flex align-items-center gap-1">
@@ -567,6 +585,19 @@ export class FichaVantagensTabComponent {
       ? ('vantagens.custoPorNivel' as const)
       : ('vantagens.custo' as const),
   );
+  private readonly progressao = inject(ProgressaoVantagemService);
+  /** Retrato da ficha para o "de → para"; sem ele a gaveta mostra só o que o nível soma */
+  protected readonly leitura = signal<LeituraProgressao | null>(null);
+  private lendoProgressao?: Subscription;
+  protected readonly modoCusto = computed(() => this.regrasDoJogo.modoCusto(this.jogoId()));
+  protected readonly dadosDoJogo = computed<DadosDoJogo>(
+    () => this.leitura()?.dadosDoJogo ?? {
+      dadosProspeccao: [],
+      ligada: (parte) => this.regrasDoJogo.ligada(parte, this.jogoId()),
+    },
+  );
+  protected readonly vantagensDaFicha = computed<Outra[]>(() =>
+    this.linhas().flatMap((l) => (l.config ? [{ config: l.config, nivel: l.minha.nivelAtual }] : [])));
   isMestre = input(false);
   /** Quem pode editar a ficha compra e sobe de nível */
   podeAumentarNivel = input(false);
@@ -752,6 +783,7 @@ export class FichaVantagensTabComponent {
         this.compradas.set(compradas);
         this.disponiveis.set(disponiveis);
         this.configs.set(configs);
+        this.lerProgressao(ficha, resumo);
         if (!this.leuDoadores && compradas.some((v) => (v as { origem?: string | null }).origem === 'SISTEMA')) {
           this.leuDoadores = true;
           lerDoadores(this.configApi, ficha)
@@ -761,6 +793,15 @@ export class FichaVantagensTabComponent {
       }),
       takeUntilDestroyed(this.destroyRef),
     );
+  }
+
+  /** À parte: a lista nunca espera por isto */
+  private lerProgressao(ficha: Ficha, resumo: FichaResumo): void {
+    this.lendoProgressao?.unsubscribe();
+    this.lendoProgressao = this.progressao
+      .ler(this.fichaId(), this.jogoId(), ficha, resumo)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((leitura) => this.leitura.set(leitura));
   }
 
   /** Relê sem esqueleto: a lista continua na tela */
