@@ -430,8 +430,11 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                     <h3 id="sessao-membros" class="titulo">Membros do corpo</h3>
                     <app-ajuda chave="sessao.membros" />
                   </div>
+                  @if (celular() && !todosOsMembros() && !membrosVisiveis().length) {
+                    <p class="aviso">Nenhum membro ferido.</p>
+                  }
                   <ul class="lista">
-                    @for (m of e.membros; track m.membroCorpoConfigId) {
+                    @for (m of membrosVisiveis(); track m.membroCorpoConfigId) {
                       <li>
                         <button type="button" class="membro" [class.perdido]="m.perdido"
                           [disabled]="somenteLeitura() || parado()" (click)="abrirMembro(m)">
@@ -449,7 +452,14 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                       </li>
                     }
                   </ul>
-                  @if (motivoDosMembrosZerados(); as motivo) {
+                  @if (celular()) {
+                    <button pButton type="button" class="alvo align-self-start" severity="secondary" [text]="true"
+                      [attr.aria-expanded]="todosOsMembros()" (click)="todosOsMembros.set(!todosOsMembros())">
+                      {{ todosOsMembros() ? 'Ver só os feridos'
+                        : e.membros.length === 1 ? 'Ver o membro' : 'Ver os ' + e.membros.length + ' membros' }}
+                    </button>
+                  }
+                  @if ((!celular() || todosOsMembros()) && motivoDosMembrosZerados(); as motivo) {
                     <p class="aviso">{{ motivo }}</p>
                   }
                 </section>
@@ -947,6 +957,13 @@ export class FichaSessaoTabComponent {
   protected readonly atributos = signal<FichaAtributoResponse[]>([]);
   protected readonly erroAtributos = signal(false);
 
+  protected readonly todosOsMembros = signal(false);
+  /** No celular, fechada, só quem tem dano ou está perdido */
+  protected readonly membrosVisiveis = computed(() => {
+    const membros = this.estado()?.membros ?? [];
+    return this.celular() && !this.todosOsMembros() ? membros.filter((m) => m.danoRecebido > 0 || m.perdido) : membros;
+  });
+
   protected readonly membroNaGaveta = computed(() =>
     this.usaMembros()
       ? (this.estado()?.membros.find((m) => m.membroCorpoConfigId === this.membroAberto()) ?? null)
@@ -1123,6 +1140,7 @@ export class FichaSessaoTabComponent {
     this.membroAberto.set(null);
     this.impetosAbertos.set(false);
     this.verTodos.set(false);
+    this.todosOsMembros.set(false);
     this.habilidadeAberta.set(null);
     this.escolhendoCondicao.set(false);
     this.enviandoCondicao.set(false);

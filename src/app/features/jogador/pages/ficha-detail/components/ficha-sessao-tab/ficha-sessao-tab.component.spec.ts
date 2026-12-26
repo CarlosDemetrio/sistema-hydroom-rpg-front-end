@@ -359,6 +359,49 @@ describe('FichaSessaoTabComponent', () => {
     expect(atributos).toHaveBeenCalledTimes(1);
   });
 
+  const membro = (id: number, nome: string, danoRecebido = 0, perdido = false) =>
+    ({ membroCorpoConfigId: id, nome, vida: 9, danoRecebido, vidaRestante: 9 - danoRecebido, perdido });
+  const corpo = (...extra: ReturnType<typeof membro>[]) =>
+    estado({ membros: [membro(1, 'Cabeça'), membro(2, 'Braço direito'), ...extra] });
+  const linhas = (container: Element) =>
+    Array.from(container.querySelectorAll('.membro .nome')).map((n) => n.textContent?.trim());
+
+  it('(FE-121) celular sem ferido: diz isso e abre e fecha a lista', async () => {
+    const t = await montar({ celular: true, inicial: corpo() });
+    expect(t.texto()).toContain('Nenhum membro ferido.');
+    expect(linhas(t.container)).toEqual([]);
+    const botao = () => screen.getByRole('button', { name: /^Ver (os|só)/ });
+    expect(botao().getAttribute('aria-expanded')).toBe('false');
+    t.clicar('Ver os 2 membros');
+    expect(linhas(t.container)).toEqual(['Cabeça', 'Braço direito']);
+    expect(botao().getAttribute('aria-expanded')).toBe('true');
+    expect(t.texto()).not.toContain('Nenhum membro ferido.');
+    t.clicar('Ver só os feridos');
+    expect(linhas(t.container)).toEqual([]);
+  });
+
+  it('(FE-121) celular mostra o ferido e o perdido', async () => {
+    const t = await montar({ celular: true, inicial: corpo(membro(3, 'Perna', 2), membro(4, 'Mão', 0, true)) });
+    expect(linhas(t.container)).toEqual(['Perna', 'Mão']);
+    expect(t.texto()).not.toContain('Nenhum membro ferido.');
+  });
+
+  it('(FE-121) membro que se machuca com a lista fechada entra na hora', async () => {
+    const t = await montar({ celular: true, inicial: corpo() });
+    t.component['membroAberto'].set(2);
+    t.component['aplicarNoMembro'](5);
+    t.atualizar();
+    expect(linhas(t.container)).toEqual(['Braço direito']);
+  });
+
+  it('(FE-121) no celular o motivo do "0 / 0" só com a lista inteira', async () => {
+    const braco = { membroCorpoConfigId: 2, nome: 'Braço direito', vida: 0, danoRecebido: 0, vidaRestante: 0 };
+    const t = await montar({ celular: true, inicial: estado({ vidaAtual: 8, vidaTotal: 8, membros: [braco] }) });
+    expect(t.texto()).not.toContain('cada membro aguenta');
+    t.clicar('Ver o membro');
+    expect(t.texto()).toContain('cada membro aguenta');
+  });
+
   async function montar(opcoes: Opcoes = {}) {
     const { inicial = estado(), isMestre = false, celular = false, deitado = false, status = 'ATIVA', regras, jogoId, semCatalogo = [] } = opcoes;
     const ehCelular = signal(celular);
