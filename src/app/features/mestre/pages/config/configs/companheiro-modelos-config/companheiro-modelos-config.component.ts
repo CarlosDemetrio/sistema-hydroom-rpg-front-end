@@ -20,6 +20,7 @@ import {
 } from '@core/models/companheiro-modelo-config.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CompanheiroModeloConfigService } from '@core/services/business/config';
+import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { AvisoMudouForaComponent } from '@shared/components/aviso-mudou-fora/aviso-mudou-fora.component';
@@ -430,12 +431,16 @@ export class CompanheiroModelosConfigComponent extends ConfigSimplesBase<
     this.erroSalvar.set(null);
     const contexto = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true);
     const dto = dados as unknown as CreateCompanheiroModeloDto;
-    return this.editMode()
-      ? this.configApi.updateCompanheiroModelo(this.currentEditId()!, dto, contexto)
-      : this.configApi.createCompanheiroModelo({ ...dto, jogoId: this.currentGameId()! }, contexto);
+    if (!this.editMode()) {
+      return this.configApi.createCompanheiroModelo({ ...dto, jogoId: this.currentGameId()! }, contexto);
+    }
+    const id = this.currentEditId()!;
+    return this.service.conferindo(id, dados, () => this.configApi.updateCompanheiroModelo(id, dto, contexto));
   }
 
   protected override aoFalhar(erro: unknown, noDialogo: boolean): void {
+    // Quem conferiu já avisou
+    if (erro instanceof EdicaoAtrasada) return;
     const mensagem = (erro as HttpErrorResponse)?.error?.message
       ?? 'Não foi possível salvar o modelo. Tente de novo.';
     if (noDialogo) this.erroSalvar.set(mensagem);
