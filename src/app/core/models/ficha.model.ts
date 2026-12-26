@@ -204,6 +204,8 @@ export interface AtoDeRenascimento {
 export interface FichaResumo {
   /** Nulo com a parte desligada e no NPC visto por jogador; servidor antigo não manda */
   renascimento?: Renascimento | null;
+  /** Teto de atributo da ficha, já somados os renascimentos; nulo é sem limite. Servidor antigo não manda */
+  limitadorAtributo?: number | null;
   numeroSorte?: number | null;
   id: number;
   nome: string;

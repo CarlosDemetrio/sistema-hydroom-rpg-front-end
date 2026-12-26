@@ -972,8 +972,12 @@ export class FichaWizardComponent implements OnInit {
   );
 
   readonly semNiveis = computed(() => this.regrasProntas() && !this.regras.niveis().length);
+  /** Do resumo, com os renascimentos somados; indefinido sem resumo ou em servidor antigo */
+  private readonly tetoDaFicha = signal<number | null | undefined>(undefined);
   readonly limitadorAtributo = computed(() => {
     if (!this.doJogo()) return null;
+    const daFicha = this.tetoDaFicha();
+    if (daFicha !== undefined) return daFicha;
     return this.regras.niveis().find((n) => n.nivel === this.nivelFicha())?.limitadorAtributo ?? null;
   });
 
@@ -2090,6 +2094,7 @@ export class FichaWizardComponent implements OnInit {
       .subscribe({
         next: ({ lista, resumo }) => {
           this.nivelFicha.set(resumo.nivel ?? this.nivelFicha());
+          this.tetoDaFicha.set(resumo.limitadorAtributo);
           this.atributos.receber(lista.map(paraAtributo), resumo.pontosAtributoDisponiveis ?? 0);
           this.recuperarPontos('atributos', this.atributos, (a) => a.atributoConfigId);
         },

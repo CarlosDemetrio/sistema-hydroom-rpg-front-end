@@ -327,7 +327,7 @@ describe('FichaHistoricoXpComponent', () => {
         lancamento({ id: 1 }),
       ],
     });
-    http.expectOne('/api/v1/fichas/7/renascimentos').flush([{ id: 4, tipo: 'RENASCIMENTO', numero: 1, lancamentoXpId: 9 }]);
+    http.expectOne('/api/v1/fichas/7/renascimentos').flush([{ id: 4, tipo: 'RENASCIMENTO', numero: 1, lancamentoXpId: 9, podeDesfazer: true }]);
     atualizar();
 
     expect(document.body.textContent).toContain('1º renascimento');

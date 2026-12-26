@@ -355,7 +355,7 @@ const SECOES_DO_DIARIO = [
                                 [isMestre]="isMestre()"
                                 [atributos]="atributos()"
                                 [origens]="resumo()!.origens?.atributos"
-                                [limitadorAtributo]="nivelAtual()?.limitadorAtributo ?? 0"
+                                [limitadorAtributo]="tetoDeAtributo()"
                                 [pontosAtributoTotal]="pontosAtributo().total"
                                 [pontosAtributoUsados]="pontosAtributo().usados"
                               />
@@ -959,6 +959,11 @@ export class FichaDetailComponent implements OnInit {
   protected dialogXpVisivel = signal(false);
   protected dialogEtapaVisivel = signal(false);
   protected levelUpDialogVisivel = signal(false);
+  /** O do resumo já acumula os renascimentos; 0 não mostra limite */
+  protected tetoDeAtributo(): number {
+    const daFicha = this.resumo()?.limitadorAtributo;
+    return (daFicha === undefined ? this.nivelAtual()?.limitadorAtributo : daFicha) ?? 0;
+  }
   protected dialogRenascerVisivel = signal(false);
   protected atoADesfazer = signal<AtoDeRenascimento | null>(null);
   protected atoDesfazivel = signal<AtoDeRenascimento | null>(null);

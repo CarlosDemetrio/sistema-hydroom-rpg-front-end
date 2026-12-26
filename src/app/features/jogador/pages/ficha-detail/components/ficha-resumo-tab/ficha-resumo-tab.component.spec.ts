@@ -407,3 +407,29 @@ describe('FichaResumoTabComponent: partes (FE-120)', () => {
     });
   });
 });
+
+describe('FichaResumoTabComponent: quando dá para renascer', () => {
+  const etapa = (over: object) => ({
+    renascimentos: 0, ascensoes: 0, limiteRenascimentos: 5, limiteAscensoes: 5,
+    dadoProspeccao: null, dadoAscensao: null, proximo: 'RENASCIMENTO' as const, pode: false, ...over,
+  });
+  const texto = async (nivelAtual: number, over: object, isMestre = false) => {
+    const t = await montar({ resumo: resumo({ nivel: nivelAtual, renascimento: etapa(over) }), isMestre });
+    const lido = t.texto();
+    TestBed.resetTestingModule();
+    return lido;
+  };
+
+  it('a 5 níveis ou menos diz a partir de qual nível', async () => {
+    expect(await texto(26, { abreNoNivel: 31 })).toContain('Renasce a partir do nível 31.');
+    expect(await texto(30, { abreNoNivel: 31 })).toContain('Renasce a partir do nível 31.');
+    expect(await texto(25, { abreNoNivel: 31 })).not.toContain('Renasce a partir');
+    expect(await texto(30, { abreNoNivel: null })).not.toContain('Renasce a partir');
+    expect(await texto(30, { abreNoNivel: 31, proximo: null })).not.toContain('Renasce a partir');
+  });
+
+  it('nível aberto: o jogador sabe que quem faz é o Mestre; o Mestre usa o menu', async () => {
+    expect(await texto(31, { pode: true })).toContain('Já pode renascer. Quem faz isso é o Mestre.');
+    expect(await texto(31, { pode: true }, true)).not.toContain('Já pode renascer');
+  });
+});

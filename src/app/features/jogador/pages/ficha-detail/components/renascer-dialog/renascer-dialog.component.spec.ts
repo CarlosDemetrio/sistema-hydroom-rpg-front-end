@@ -127,4 +127,22 @@ describe('RenascerDialogComponent', () => {
     expect(texto()).toContain('A ficha mudou enquanto você olhava.');
     expect(screen.getByRole('button', { name: 'Renascer Kael' })).toBeTruthy();
   });
+
+  it('sem a Glória da etapa só confirma com a escolha do Mestre, que vai no pedido', async () => {
+    api.renascer.mockReturnValue(of({ ...previa, tipo: 'ASCENSAO', avisos: ['A 1ª ascensão tem 4 de 10 de Glória.'] }));
+    const { c, texto } = await montar();
+
+    expect(texto()).toContain('Ascender mesmo sem a Glória');
+    expect(c['podeConfirmar']()).toBe(false);
+
+    c['aoPassarPorCima'](true);
+    expect(c['podeConfirmar']()).toBe(true);
+    c['confirmar']();
+    expect(api.renascer).toHaveBeenLastCalledWith(3, { tipo: 'RENASCIMENTO', numero: 1, passarPorCima: true });
+  });
+
+  it('diz o máximo de prospecções por sessão', async () => {
+    const { texto } = await montar();
+    expect(texto()).toContain('Até 4 prospecções de d4 por sessão.');
+  });
 });

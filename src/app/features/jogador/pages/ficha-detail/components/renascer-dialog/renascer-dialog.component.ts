@@ -69,9 +69,9 @@ interface LinhaDeOutros {
             @if (p.antes.ameacaTotal !== null) {
               <p class="m-0">Ameaça {{ numero(p.antes.ameacaTotal) }} → {{ numero(p.depois.ameacaTotal ?? 0) }}</p>
             }
-            @if (p.dado) {
+            @if (p.dado && (p.tipo === 'ASCENSAO' || p.prospeccoes)) {
               <p class="m-0">{{ p.tipo === 'ASCENSAO' ? '1 ' + p.dado.nome + ' junto do d20 em toda jogada.'
-                : p.prospeccoes + ' prospecções de ' + p.dado.nome + '.' }}</p>
+                : 'Até ' + p.prospeccoes + ' prospecções de ' + p.dado.nome + ' por sessão.' }}</p>
             }
             @if (p.pontosVantagemGanhos) {
               <p class="m-0">Ganha {{ p.pontosVantagemGanhos }} pontos de vantagem.</p>
@@ -231,7 +231,9 @@ export class RenascerDialogComponent implements OnDestroy {
   protected readonly motivo = signal('');
   protected readonly passarPorCima = signal(false);
   private readonly recusadaPelaGloria = signal(false);
-  protected readonly pedeCaixa = computed(() => this.recusadaPelaGloria() || this.passarPorCima());
+  /** A falta de Glória vem nos avisos da prévia, e o servidor recusa sem a escolha */
+  protected readonly pedeCaixa = computed(() => this.recusadaPelaGloria() || this.passarPorCima()
+    || !!this.previa()?.avisos.some((a) => RECUSA_DE_GLORIA.test(a)));
   private chave = 0;
   private pedido = 0;
   private espera: ReturnType<typeof setTimeout> | null = null;
@@ -251,7 +253,8 @@ export class RenascerDialogComponent implements OnDestroy {
     (this.previa()?.atributos ?? []).filter((a) => !this.ganhos().has(a.atributoConfigId)).map((a) => a.nome).join(', '));
   private readonly passouDoLimite = computed(() => this.usados() > (this.previa()?.pontosOutros ?? 0));
   protected readonly podeConfirmar = computed(() =>
-    !!this.previa() && !this.simulando() && !this.gravando() && !this.passouDoLimite());
+    !!this.previa() && !this.simulando() && !this.gravando() && !this.passouDoLimite()
+      && (!this.pedeCaixa() || this.passarPorCima()));
   private readonly mudou = computed(() =>
     !!(this.bases().size || this.ganhos().size || this.outros().length || this.motivo().trim()));
 
@@ -399,6 +402,7 @@ export class RenascerDialogComponent implements OnDestroy {
       next: () => this.feito.emit(this.tipo()),
       error: (falha: HttpErrorResponse) => {
         this.gravando.set(false);
+        if (RECUSA_DE_GLORIA.test(falha.error?.message ?? '')) this.recusadaPelaGloria.set(true);
         if (falha.status !== 409) {
           this.erro.set(this.mensagem(falha));
           return;

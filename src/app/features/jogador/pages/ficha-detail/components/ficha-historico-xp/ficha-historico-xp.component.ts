@@ -239,13 +239,11 @@ export class FichaHistoricoXpComponent {
   /** Os atos, do mais novo ao mais velho; vazio se não há ou se a leitura falhou */
   private readonly atos = signal<AtoDeRenascimento[]>([]);
 
-  /** Nem a linha de um ato, nem o XP até o último ato que ainda vale */
+  /** Nem a linha de um ato, nem o XP até o último ato que ainda se pode desfazer */
   protected podeSerCorrigido(l: XpLancamento): boolean {
     if (l.tipo === 'CORRECAO' || l.tipo === 'RENASCIMENTO' || l.corrigido) return false;
-    const valendo = new Set(this.atos().filter((a) => !a.desfeitoEm).map((a) => a.lancamentoXpId));
-    const lancamentos = this.historico()?.lancamentos ?? [];
-    const ultimo = lancamentos.findIndex((x) => valendo.has(x.id));
-    return ultimo < 0 || lancamentos.indexOf(l) < ultimo;
+    const ate = this.atos().find((a) => a.podeDesfazer)?.lancamentoXpId;
+    return ate == null || l.id > ate;
   }
 
   protected tituloDoAto(l: XpLancamento): string {
