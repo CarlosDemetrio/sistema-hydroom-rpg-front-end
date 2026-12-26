@@ -35,6 +35,7 @@ import {
   FichaResumo,
   NpcVisibilidadeUpdate,
   npcTravado,
+  ehCompanheiro,
 } from '@models/ficha.model';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { MuralNovosService, avisosNovos } from '@core/services/business/mural-novos.service';
@@ -259,6 +260,7 @@ const SECOES_DO_DIARIO = [
                           [jogoId]="ficha()!.jogoId"
                           [resumo]="resumo()!"
                           [isMestre]="isMestre()"
+                          [companheiro]="companheiro()"
                           [ativa]="abaAtiva() === 'sessao'"
                           (estadoAlterado)="aoMudarEstado()"
                         />
@@ -888,6 +890,7 @@ export class FichaDetailComponent implements OnInit {
     const f = this.ficha();
     return !!f && this.fichaBusinessService.canEdit(f);
   });
+  protected companheiro = computed(() => ehCompanheiro(this.ficha()));
   /** O servidor só apaga NPC */
   protected podeDeletar = computed(() => this.isMestre() && !!this.ficha()?.isNpc);
   protected podeDuplicar = computed(() => this.isMestre() || this.podeEditar());

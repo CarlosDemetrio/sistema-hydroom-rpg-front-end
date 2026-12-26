@@ -41,6 +41,7 @@ import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { contaDoNumero } from '@shared/components/parcelas/parcelas';
+import { CompanheirosComponent } from '../companheiros/companheiros.component';
 import { regraDoBonus } from '../regra-do-bonus';
 import { RegrasJogoService } from '@core/services/regras/regras-jogo.service';
 import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
@@ -124,6 +125,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     AvisoCargaComponent,
     BarraAcoesComponent,
     ButtonModule,
+    CompanheirosComponent,
     ConfirmDialogModule,
     DialogModule,
     GAVETA,
@@ -196,6 +198,12 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
               }
             }
           </section>
+        </ng-template>
+
+        <ng-template #companheiros>
+          @if (!companheiro() && jogoId(); as jogo) {
+            <app-companheiros [donoId]="fichaId()" [jogoId]="jogo" [podeAgir]="!somenteLeitura()" />
+          }
         </ng-template>
 
         <div class="grid m-0 gap-3 lg:gap-0 lg:flex-nowrap">
@@ -341,6 +349,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
             <!-- no DOM, e não por "order": a tela e o leitor seguem a mesma ordem -->
             @if (celular()) {
               <ng-container *ngTemplateOutlet="paraRolar" />
+              <ng-container *ngTemplateOutlet="companheiros" />
             }
 
             @if (temEssencia()) {
@@ -478,6 +487,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
           <div class="col-12 lg:col-6 p-0 lg:pl-2 flex flex-column gap-3">
             @if (!celular()) {
               <ng-container *ngTemplateOutlet="paraRolar" />
+              <ng-container *ngTemplateOutlet="companheiros" />
             }
 
             @if (usaMembros()) {
@@ -912,6 +922,8 @@ export class FichaSessaoTabComponent {
   jogoId = input<number>();
   resumo = input.required<FichaResumo>();
   isMestre = input<boolean>(false);
+  /** A própria ficha é de um companheiro: não tem os dela */
+  companheiro = input(false);
   /** A aba está aberta: só então lê o servidor e monta a barra */
   ativa = input<boolean>(true);
   /** Vida, essência ou membros mudaram no servidor */
