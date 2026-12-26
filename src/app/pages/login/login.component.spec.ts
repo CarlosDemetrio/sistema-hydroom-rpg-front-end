@@ -159,4 +159,25 @@ describe('LoginComponent com o servidor sem responder', () => {
 
     expect(login).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['muitas_tentativas', 'Muitas tentativas de entrar. Espere um minuto e tente de novo.'],
+    ['true', 'Não foi possível entrar.'],
+    ['<b>coisa-do-endereço</b>', 'Não foi possível entrar.'],
+  ])('(FE-172) error=%s no endereço: "%s", sem repetir o que veio nele', (error, frase) => {
+    TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { queryParamMap: convertToParamMap({ error }) } } });
+    TestBed.overrideProvider(ToastService, { useValue: {} });
+    TestBed.overrideComponent(LoginComponent, {
+      set: { templateUrl: undefined, template: readFileSync(resolve(__dirname, 'login.component.html'), 'utf8') },
+    });
+    TestBed.configureTestingModule({
+      providers: [{ provide: ActivatedRoute, useValue: {} }, { provide: ToastService, useValue: {} }],
+    });
+    const fixture = TestBed.createComponent(LoginComponent);
+    fixture.detectChanges();
+    const tela = (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+
+    expect(tela).toContain(frase);
+    if (error !== 'true') expect(tela).not.toContain(error);
+  });
 });
