@@ -47,6 +47,8 @@ import { Detalhe, Ligacao } from './detalhe.model';
                   <span class="flex-1">{{ linha.texto }}</span>
                   <i class="pi pi-angle-right" aria-hidden="true"></i>
                 </button>
+              } @else if (linha.titulo) {
+                <h4 class="text-base font-semibold m-0">{{ linha.texto }}</h4>
               } @else if (linha.preco; as preco) {
                 <p class="m-0">{{ preco.rotulo }}: <app-preco [valor]="preco.valor" [moedas]="preco.moedas" /></p>
               } @else if (linha.desenho; as desenho) {

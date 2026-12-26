@@ -307,3 +307,36 @@ describe('DetalheGavetaComponent', () => {
     expect(titulo()).toBe('Lança');
   });
 });
+
+describe('DetalheGavetaComponent: habilidades da classe', () => {
+  const classes = [{ id: 1, nome: 'Guerreiro' }];
+  const habilidades = [{ id: 9, nome: 'Golpe Firme', classeIds: [1], nivelMinimo: 1, descricao: 'Um golpe.' }];
+
+  it('tocar na habilidade abre o detalhe dela', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: TelaCelular, useValue: { celular: signal(false), larga: signal(true), muitoLarga: signal(false) } },
+        { provide: PartesJogoService, useValue: { modoCusto: () => 'TOTAL', ligada: () => true } },
+        {
+          provide: FonteDetalheService,
+          useValue: { regras: () => of({ classes, habilidades }), comecaCom: () => of([]) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(DetalheGavetaComponent);
+    const atualizar = () => { TestBed.tick(); fixture.detectChanges(); };
+    setInput(fixture.componentInstance, 'jogoId', 1);
+    setInput(fixture.componentInstance, 'tipo', 'classe');
+    setInput(fixture.componentInstance, 'linhas', classes);
+    setInput(fixture.componentInstance, 'itens', classes);
+    setInput(fixture.componentInstance, 'indice', 0);
+    atualizar();
+    const tela = fixture.nativeElement as HTMLElement;
+
+    [...tela.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Golpe Firme')!.click();
+    atualizar();
+
+    expect(tela.querySelector('h2')!.textContent!.trim()).toBe('Golpe Firme');
+    expect(tela.textContent).toContain('Um golpe.');
+  });
+});
