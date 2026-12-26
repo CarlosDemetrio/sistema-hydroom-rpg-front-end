@@ -571,7 +571,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 
       <p-confirmdialog [style]="{ width: '24rem' }" />
 
-      <app-gaveta-da-conta [conta]="bonusNaGaveta()" [daFicha]="daFicha()" (fechar)="bonusAberto.set(null)" />
+      <app-gaveta-da-conta [conta]="bonusNaGaveta()" [daFicha]="daFicha()" [jogoId]="jogoId() ?? null" (fechar)="bonusAberto.set(null)" />
     } @else if (fila()?.erroLeitura()) {
       <div class="sessao">
         <p-message severity="error">Não foi possível carregar vida e essência.</p-message>
