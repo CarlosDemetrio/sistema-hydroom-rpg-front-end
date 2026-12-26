@@ -92,7 +92,8 @@ interface Valores {
         <section class="flex flex-column gap-3" aria-labelledby="ant-atributos">
           <h2 id="ant-atributos" class="text-2xl font-semibold m-0">Atributos</h2>
           <p class="m-0 text-sm text-color-secondary">
-            Base fica para sempre. Nível é o que ganhou no ciclo atual. Outros é o que veio dos renascimentos.
+            Base fica para sempre. Nível é o que ganhou no ciclo atual. Outros já inclui o que vem da raça, dos itens e dos efeitos:
+            some a isso o que veio dos renascimentos.
           </p>
           @for (a of atributos(); track a.atributoConfigId) {
             <div class="linha">
