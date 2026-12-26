@@ -1040,6 +1040,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected aoTrazerItens(): void {
     const jogoId = this.currentGameId();
     if (!jogoId) return;
+    // É o aviso de sucesso que faz o menu recontar o catálogo
+    this.toastService.success('Catálogo atualizado.');
     this.loadData();
     this.dadosDeApoio(jogoId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => undefined });
   }

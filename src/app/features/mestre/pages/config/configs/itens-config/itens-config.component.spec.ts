@@ -980,3 +980,13 @@ describe('ItensConfigComponent — partes desligadas no jogo', () => {
   });
 });
 
+
+describe('ItensConfigComponent: depois de trazer itens do padrão', () => {
+  it('avisa sucesso, que é o que faz o menu recontar', async () => {
+    const { fixture, toastServiceMock } = await renderItens();
+
+    (fixture.componentInstance as any).aoTrazerItens();
+
+    expect(toastServiceMock.success).toHaveBeenCalledWith('Catálogo atualizado.');
+  });
+});
