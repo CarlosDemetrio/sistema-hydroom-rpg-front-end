@@ -10,6 +10,7 @@
   },
   "include": [
     "src/**/*.d.ts",
+    "tipos-de-teste/*.d.ts",
     "src/**/*.spec.ts"
   ]
 }
