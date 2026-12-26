@@ -94,6 +94,11 @@ export const AJUDA = {
     texto: 'É a lista de habilidades do jogo. Cada personagem põe as suas na ficha.',
     exemplo: '"Golpe giratório", dano "2d6".',
   },
+  'config.badalar.tela': {
+    titulo: 'Badalares',
+    texto: 'Badalar não é habilidade: é um fundamento, um ingrediente para criar um poder. Na tela de Habilidades, "Montar com Badalares" soma os custos e junta os efeitos.',
+    exemplo: 'um Badalar de ataque com um de movimento viram um golpe em investida.',
+  },
   'config.raridade.tela': {
     titulo: 'Raridades',
     texto: 'Classificam os itens e decidem quais o jogador pode pegar sozinho. Cadastre antes dos itens.',

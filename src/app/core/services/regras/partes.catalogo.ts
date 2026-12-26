@@ -1,7 +1,7 @@
 /** Partes que o Mestre liga e desliga. A ordem aqui é a da tela "Regras do jogo". */
 export type Parte =
   | 'PESO_CARGA' | 'DURABILIDADE' | 'DANO_MEMBRO' | 'ESSENCIA'
-  | 'AMEACA' | 'PROSPECCAO' | 'APTIDOES' | 'HABILIDADES' | 'CONDICOES' | 'ROLAR_DADOS' | 'RENASCIMENTO' | 'DADO_TESTE' | 'COMPANHEIROS';
+  | 'AMEACA' | 'PROSPECCAO' | 'APTIDOES' | 'HABILIDADES' | 'CONDICOES' | 'ROLAR_DADOS' | 'RENASCIMENTO' | 'DADO_TESTE' | 'COMPANHEIROS' | 'BADALARES';
 
 export interface ItemCatalogo {
   chave: Parte;
@@ -10,6 +10,8 @@ export interface ItemCatalogo {
   grupo: 'Na mesa' | 'Personagem' | 'Itens';
   /** A frase com que o servidor recusa uma ação da parte desligada (`ParteDoJogo`) */
   recusa: string;
+  /** Nasce desligada: não conta como parte que o Mestre desligou */
+  opcional?: boolean;
 }
 
 export const PARTES: ItemCatalogo[] = [
@@ -22,6 +24,7 @@ export const PARTES: ItemCatalogo[] = [
   { chave: 'ROLAR_DADOS', grupo: 'Na mesa', nome: 'Rolar dados no aplicativo', frase: 'A aba Dados e o botão de rolar. A tabela para o dado físico continua.', recusa: 'Rolar dados no aplicativo está desligado neste jogo.' },
   { chave: 'APTIDOES', grupo: 'Personagem', nome: 'Aptidões', frase: 'Testes específicos, separados dos atributos.', recusa: 'As aptidões estão desligadas neste jogo.' },
   { chave: 'HABILIDADES', grupo: 'Personagem', nome: 'Habilidades', frase: 'Ataques, técnicas e manobras.', recusa: 'As habilidades estão desligadas neste jogo.' },
+  { chave: 'BADALARES', grupo: 'Personagem', nome: 'Badalares', frase: 'Ferramenta opcional: fundamentos para montar habilidades.', recusa: 'Os Badalares estão desligados neste jogo.', opcional: true },
   { chave: 'COMPANHEIROS', grupo: 'Personagem', nome: 'Companheiros', frase: 'Águia, lobo, montaria: uma ficha curta ligada ao personagem.', recusa: 'Os companheiros estão desligados neste jogo.' },
   { chave: 'RENASCIMENTO', grupo: 'Personagem', nome: 'Renascimento e ascensão', frase: 'Para campanha longa: o personagem recomeça mais forte e controla melhor a sorte.', recusa: 'Renascimento e ascensão estão desligados neste jogo.' },
   { chave: 'PESO_CARGA', grupo: 'Itens', nome: 'Peso e carga', frase: 'Cada item pesa; passar do limite sobrecarrega.', recusa: 'Peso e carga estão desligados neste jogo.' },

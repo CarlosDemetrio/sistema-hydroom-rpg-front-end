@@ -62,6 +62,7 @@ export const GRUPOS_CONFIG: { nome: string; itens: ItemConfig[] }[] = [
     itens: [
       { rota: 'bonus', palavras: ['fórmula', 'defesa', 'esquiva'], label: 'Bônus', descricao: 'Valores calculados por fórmula', icon: 'pi pi-plus-circle', contar: (api, id) => tamanho(api.listBonus(id, undefined, semAviso)) },
       { rota: 'habilidades', parte: 'HABILIDADES', label: 'Habilidades', descricao: 'Ataques, técnicas e manobras', icon: 'pi pi-bolt', contar: (api, id) => tamanho(api.listHabilidades(id, semAviso)) },
+      { rota: 'badalares', parte: 'BADALARES', label: 'Badalares', descricao: 'Fundamentos para montar habilidades', icon: 'pi pi-clone', contar: (api, id) => tamanho(api.listBadalares(id, semAviso)) },
       { rota: 'condicoes', palavras: ['veneno'], parte: 'CONDICOES', label: 'Condições', descricao: 'Caído, envenenado etc.', icon: 'pi pi-exclamation-circle', contar: (api, id) => tamanho(api.listCondicoes(id, semAviso)) },
       { rota: 'membros-corpo', parte: 'DANO_MEMBRO', label: 'Membros do corpo', descricao: 'Cabeça, Braços, Pernas etc.', icon: 'pi pi-android', contar: (api, id) => tamanho(api.listMembrosCorpo(id, undefined, semAviso)) },
       { rota: 'prospeccao', palavras: ['dados'], parte: 'PROSPECCAO', label: 'Prospecção', descricao: 'Sistema de dados', icon: 'pi pi-box', contar: (api, id) => tamanho(api.listDadosProspeccao(id, semAviso)) },

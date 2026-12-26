@@ -715,3 +715,33 @@ describe('HabilidadesConfigComponent: agrupar por tag', () => {
     ]);
   });
 });
+
+describe('Montar com Badalares', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('preenche custo e texto sem perder o que foi escrito, e manda os nomes', async () => {
+    const { fixture, configApiMock } = await renderHabilidades();
+    const c = fixture.componentInstance;
+    c.openDrawer();
+    c.form.patchValue({ nome: 'Investida', descricao: 'Meu texto.' });
+    c.usarMontagem({ nomes: ['Ferro'], custo: 2, texto: 'Ferro: +1' });
+    c.usarMontagem({ nomes: ['Vento'], custo: 3, texto: 'Vento: empurra' });
+
+    expect(c.form.value.descricao).toBe('Meu texto.\n\nVento: empurra');
+    c.save();
+    expect(configApiMock.createHabilidade).toHaveBeenCalledWith(10,
+      expect.objectContaining({ badalares: ['Vento'], custoEssencia: 3 }), expect.anything());
+  });
+
+  it('com a parte desligada não há botão nem a chave no envio', async () => {
+    const { fixture, configApiMock } = await renderHabilidades();
+    const c = fixture.componentInstance;
+    c.openDrawer();
+    c.form.patchValue({ nome: 'Livre' });
+    fixture.detectChanges();
+
+    expect(screen.queryByText('Montar com Badalares')).toBeNull();
+    c.save();
+    expect(configApiMock.createHabilidade.mock.calls[0][1]).not.toHaveProperty('badalares');
+  });
+});
