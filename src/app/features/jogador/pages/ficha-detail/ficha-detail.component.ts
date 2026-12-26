@@ -199,6 +199,7 @@ const SECOES_DO_DIARIO = [
         [podeConcederXp]="isMestre()"
         [podeMarcar]="podeMarcar()"
         [resetando]="resetando()"
+        [area]="area()"
         [animandoLevelUp]="fichaHeaderAnimando()"
         (voltarClick)="voltar()"
         (vidaClick)="onTabChange('sessao')"
@@ -281,6 +282,9 @@ const SECOES_DO_DIARIO = [
                 <p-tabpanel value="ficha">
                   <ng-template #content>
                     @if (visitadas().has('ficha')) {
+                      @if (numerosSoDoMestre()) {
+                        <p class="m-0 px-3 pt-3 text-sm text-color-secondary">Os números do companheiro são do Mestre.</p>
+                      }
                       @if (mostrarAvisoDePontos()) {
                         <div class="faixa-estado">
                           <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ textoDosPontos() }}</p-message>
@@ -395,12 +399,15 @@ const SECOES_DO_DIARIO = [
 
                 <p-tabpanel value="vantagens" class="px-3">
                   <ng-template #content>
+                    @if (numerosSoDoMestre()) {
+                      <p class="m-0 pt-3 text-sm text-color-secondary">Os números do companheiro são do Mestre.</p>
+                    }
                     @for (g of [geracao()]; track g) {
                       @if (visitadas().has('vantagens')) {
                         <app-ficha-vantagens-tab
                           [fichaId]="fichaId()!"
                           [jogoId]="ficha()!.jogoId"
-                          [podeAumentarNivel]="podeEditar()"
+                          [podeAumentarNivel]="podeEditar() && !numerosSoDoMestre()"
                           [isMestre]="isMestre()"
                           [ativa]="abaAtiva() === 'vantagens'"
                           (vantagensAlteradas)="relerResumo()"
@@ -891,6 +898,8 @@ export class FichaDetailComponent implements OnInit {
     return !!f && this.fichaBusinessService.canEdit(f);
   });
   protected companheiro = computed(() => ehCompanheiro(this.ficha()));
+  /** Sem saldo de pontos, o jogador daria ao companheiro o que quisesse */
+  protected numerosSoDoMestre = computed(() => this.companheiro() && !this.isMestre());
   /** O servidor só apaga NPC */
   protected podeDeletar = computed(() => this.isMestre() && !!this.ficha()?.isNpc);
   protected podeDuplicar = computed(() => this.isMestre() || this.podeEditar());
@@ -936,8 +945,8 @@ export class FichaDetailComponent implements OnInit {
 
   protected pontosAtributo = computed(() => {
     const usados = this.atributos().reduce((soma, a) => soma + a.base + a.nivel, 0);
-    // NPC não tem teto de pontos
-    const total = this.ficha()?.isNpc ? 0 : usados + (this.resumo()?.pontosAtributoDisponiveis ?? 0);
+    // NPC e companheiro não têm teto de pontos
+    const total = this.ficha()?.isNpc || this.companheiro() ? 0 : usados + (this.resumo()?.pontosAtributoDisponiveis ?? 0);
     return { usados, total };
   });
 
@@ -951,7 +960,7 @@ export class FichaDetailComponent implements OnInit {
     ].filter((p) => p.quantos !== 0 && !(this.ficha()?.isNpc && (p.de === 'atributo' || (p.de === 'aptidão' && p.quantos < 0))));
   });
   protected mostrarAvisoDePontos = computed(
-    () => this.pontos().length > 0 && this.podeEditar() && this.ficha()?.status === 'ATIVA',
+    () => !this.companheiro() && this.pontos().length > 0 && this.podeEditar() && this.ficha()?.status === 'ATIVA',
   );
   protected textoDosPontos = computed(() => {
     const frase = (verbo: string, lista: { quantos: number; de: string }[]) => {
@@ -995,6 +1004,8 @@ export class FichaDetailComponent implements OnInit {
 
   /** Sem resposta, o bloco não aparece: o resto da ficha não depende dele */
   private carregarAparencia(id: number, calado = false): void {
+    // Companheiro não tem aparência
+    if (this.companheiro()) return;
     this.fichasApiService.getAparencia(id).pipe(calado ? emSilencio() : identity).subscribe({
       next: (aparencia) => {
         if (id === this.fichaId()) this.aparencia.set(aparencia);
@@ -1558,16 +1569,21 @@ export class FichaDetailComponent implements OnInit {
     this.toastService.levelUp(nivelNovo, nome);
     this.fichaHeaderAnimando.set(true);
     setTimeout(() => this.fichaHeaderAnimando.set(false), 1500);
-    this.levelUpDialogVisivel.set(true);
+    // O companheiro sobe junto com o dono e não distribui pontos
+    if (!this.companheiro()) this.levelUpDialogVisivel.set(true);
   }
 
   /** As telas de navegação seguem o papel no jogo do topo, que é o que as rotas liberam */
-  private area(): '/mestre' | '/jogador' {
+  protected area(): '/mestre' | '/jogador' {
     return this.contextService.ehMestreAtivo() ? '/mestre' : '/jogador';
   }
 
   protected voltar(): void {
     const area = this.area();
+    if (this.companheiro()) {
+      this.router.navigate([area, 'fichas', this.ficha()!.donoFichaId]);
+      return;
+    }
     this.router.navigate([area, area === '/mestre' && this.ficha()?.isNpc ? 'npcs' : area === '/mestre' ? 'dashboard' : 'fichas']);
   }
 

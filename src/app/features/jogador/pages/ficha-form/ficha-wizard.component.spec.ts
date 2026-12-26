@@ -2068,3 +2068,17 @@ describe('aviso de pontos da troca (FE-145)', () => {
     expect({ aviso: t.c.pontosDaTroca(), toast: t.toast.warning.mock.calls }).toEqual({ aviso: null, toast: [] });
   });
 });
+
+describe('FichaWizardComponent: companheiro (FE-140)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it.each([
+    [false, '/jogador'],
+    [true, '/mestre'],
+  ])('pelo endereço de edição, volta para a ficha dele (mestre=%s)', (mestre, area) => {
+    const t = montar({ id: '7', mestre, ficha: { status: 'ATIVA', donoFichaId: 3 } });
+
+    expect(t.navegar).toHaveBeenCalledWith([area, 'fichas', 7], { replaceUrl: true });
+    expect(t.c.formPasso1().nome).toBe('');
+  });
+});
