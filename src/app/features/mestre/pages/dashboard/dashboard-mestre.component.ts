@@ -1,7 +1,7 @@
 import { debounceTime } from 'rxjs';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, EMPTY, forkJoin, merge, of, switchMap } from 'rxjs';
+import { catchError, EMPTY, forkJoin, map, merge, of, switchMap } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -32,6 +32,14 @@ import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
 import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
+import { MenuItem } from 'primeng/api';
+import { MenuModule } from 'primeng/menu';
+import { Cena } from '@core/models/cena.model';
+import { CenaApiService } from '@core/services/api/cena-api.service';
+import { EscolherNpcsComponent } from '../../components/cena/escolher-npcs.component';
+import { GrupoNpcDialogComponent } from '../../components/cena/grupo-npc-dialog.component';
+import { erroDaCena } from '../../components/cena/erro-da-cena';
+import { PainelVidaGrupoComponent } from './painel-vida-grupo.component';
 import { firstValueFrom, Observable } from 'rxjs';
 
 import { Ficha, FichaEstadoCombate, FichaResumo, ProspeccaoUsoResponse, ehCompanheiro } from '@core/models/ficha.model';
@@ -84,11 +92,16 @@ interface Linha {
 }
 
 interface Grupo {
-  id: 'npcs' | 'fora';
+  /** `grupo-<id>`, `npcs` ou `fora` */
+  id: string;
   titulo: string;
   fichas: Ficha[];
   /** Companheiros sem o dono na lista: aparecem, mas não somam no título */
   soltos: Ficha[];
+  /** Só nas faixas de grupo de NPC */
+  grupoId?: number;
+  cor?: string;
+  foraDeCena?: number;
 }
 
 const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -110,6 +123,10 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     InfluenciaNaMesaComponent,
     PainelCondicoesComponent,
     PainelVidaComponent,
+    PainelVidaGrupoComponent,
+    EscolherNpcsComponent,
+    GrupoNpcDialogComponent,
+    MenuModule,
     NgTemplateOutlet,
     FormsModule,
     RouterLink,
@@ -210,6 +227,22 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
       font: inherit;
       text-align: left;
       cursor: pointer;
+    }
+
+    .atalhos {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      max-width: 100%;
+    }
+
+    .atalhos button {
+      flex: none;
+      min-height: 44px;
+    }
+
+    .faixa-npc {
+      scroll-margin-top: var(--topo-altura, 0px);
     }
 
     @media (min-width: 992px) {
@@ -335,6 +368,10 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
             @if (acaoRodada(); as rodada) {
               <p-button [label]="rodada.rotulo" [icon]="rodada.icone" severity="secondary" [outlined]="true"
                 (onClick)="rodada.executar()" />
+            }
+            @if (acaoVidaGrupo(); as vida) {
+              <p-button [label]="vida.rotulo" [icon]="vida.icone" severity="secondary" [outlined]="true"
+                (onClick)="vida.executar()" />
             }
             @if (acaoDinheiro(); as dinheiro) {
               <p-button [label]="dinheiro.rotulo" icon="pi pi-wallet" severity="secondary" [outlined]="true"
@@ -486,38 +523,92 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               />
             }
 
-            <ng-container *ngTemplateOutlet="listas; context: { $implicit: linhasDePersonagem(), podeReceber: true }" />
+            <ng-container *ngTemplateOutlet="listas; context: { $implicit: linhasDePersonagem(), podeReceber: true, faixa: 'p' }" />
 
-            @for (grupo of grupos(); track grupo.id) {
-              <div class="flex flex-wrap align-items-center column-gap-3 mt-3">
+            @if (temNpcs()) {
+              <div class="titulo flex flex-wrap align-items-center gap-2 mt-3">
+                <h2 class="text-2xl font-semibold m-0">NPCs em cena ({{ cena()?.npcs?.length ?? 0 }})</h2>
+                <app-ajuda chave="painel.cena" />
+                <p-button class="ml-auto" label="Escolher NPCs" icon="pi pi-users" severity="secondary" [outlined]="true"
+                  [disabled]="!cena()" [style]="{ 'min-height': '44px' }" (onClick)="escolhendo.set(true)" />
+              </div>
+              @if (!cena()) {
+                <div class="flex flex-wrap align-items-center gap-2" role="alert">
+                  <span>Não foi possível carregar a cena</span>
+                  <p-button label="Tentar novamente" severity="secondary" [outlined]="true"
+                    [style]="{ 'min-height': '44px' }" (onClick)="atualizar()" />
+                </div>
+              } @else if (!cena()!.npcs.length) {
+                <app-empty-state icon="pi pi-users" message="Nenhum NPC em cena"
+                  description="O painel mostra só os que você escolher. Os outros continuam na lista de NPCs."
+                  actionLabel="Escolher NPCs" (action)="escolhendo.set(true)" />
+              }
+              @if (faixasDeNpc().length > 1) {
+                <nav class="atalhos my-2" aria-label="Ir para o grupo">
+                  @for (g of faixasDeNpc(); track g.id) {
+                    <button pButton type="button" severity="secondary" [outlined]="true" class="gap-2"
+                      (click)="irPara(g)">
+                      @if (g.cor) {
+                        <span class="quadrado" [style.background-color]="g.cor" aria-hidden="true"></span>
+                      }
+                      <span>{{ g.titulo }} {{ somas()[g.id].dePe }}/{{ somas()[g.id].total }}</span>
+                    </button>
+                  }
+                </nav>
+              }
+              @if ((cena()?.npcs?.length ?? 0) > 8) {
+                <p-iconfield class="block w-full md:w-20rem my-2">
+                  <p-inputicon class="pi pi-search" />
+                  <input pInputText type="search" class="w-full" aria-label="Buscar NPC" placeholder="Buscar NPC"
+                    autocomplete="off" style="min-height: 44px" [value]="buscaNpc()"
+                    (input)="buscaNpc.set($any($event.target).value)" />
+                </p-iconfield>
+              }
+              @if (buscaSemAchado()) {
+                <div class="flex flex-wrap align-items-center gap-2">
+                  <span role="status">Nenhum NPC com “{{ buscaNpc() }}”</span>
+                  <p-button label="Limpar busca" severity="secondary" [text]="true" [style]="{ 'min-height': '44px' }"
+                    (onClick)="buscaNpc.set('')" />
+                </div>
+              }
+            }
+
+            @for (grupo of faixas(); track grupo.id) {
+              <div class="faixa-npc flex flex-wrap align-items-center column-gap-3 mt-3">
                 <button
                   type="button"
                   class="grupo"
+                  [id]="'faixa-' + grupo.id"
                   [attr.aria-expanded]="abertos().has(grupo.id)"
                   (click)="alternar(grupo)"
                 >
                   <i class="pi" [class.pi-chevron-right]="!abertos().has(grupo.id)" [class.pi-chevron-down]="abertos().has(grupo.id)" aria-hidden="true"></i>
-                  <span class="text-xl font-semibold">{{ grupo.titulo }} ({{ grupo.fichas.length }})</span>
+                  @if (grupo.cor) {
+                    <span class="quadrado" [style.background-color]="grupo.cor" aria-hidden="true"></span>
+                    <span class="text-xl font-semibold" style="overflow-wrap: anywhere">{{ grupo.titulo }}</span>
+                    <span class="text-sm text-color-secondary">{{ somas()[grupo.id].dePe }} de {{ somas()[grupo.id].total }} de pé · Vida {{ somas()[grupo.id].vida }}/{{ somas()[grupo.id].vidaTotal }}@if (grupo.foraDeCena) { · {{ grupo.foraDeCena }} fora de cena}</span>
+                  } @else {
+                    <span class="text-xl font-semibold">{{ grupo.titulo }} ({{ grupo.fichas.length }})</span>
+                  }
                 </button>
-                @if (grupo.id === 'npcs' && grupo.fichas.length > 8 && abertos().has(grupo.id)) {
-                  <p-iconfield class="block w-full md:w-20rem">
-                    <p-inputicon class="pi pi-search" />
-                    <input pInputText type="search" class="w-full" aria-label="Buscar NPC" placeholder="Buscar NPC"
-                      autocomplete="off" style="min-height: 44px" [value]="buscaNpc()"
-                      (input)="buscaNpc.set($any($event.target).value)" />
-                  </p-iconfield>
-                }
               </div>
               @if (abertos().has(grupo.id)) {
-                <ng-container *ngTemplateOutlet="listas; context: {
-                  $implicit: grupo.id === 'npcs' ? linhasDeNpc() : grupo.fichas, podeReceber: grupo.id === 'npcs' }" />
-                @if (grupo.id === 'npcs' && linhasDeNpc().length === 0) {
-                  <div class="flex flex-wrap align-items-center gap-2">
-                    <span role="status">Nenhum NPC com “{{ buscaNpc() }}”</span>
-                    <p-button label="Limpar busca" severity="secondary" [text]="true" [style]="{ 'min-height': '44px' }"
-                      (onClick)="buscaNpc.set('')" />
+                @if (grupo.grupoId) {
+                  <div class="flex align-items-center gap-2">
+                    <label class="alvo gap-2" [for]="'painel-grupo-' + grupo.grupoId">
+                      <p-checkbox [inputId]="'painel-grupo-' + grupo.grupoId" [ariaLabel]="'Marcar todos de ' + grupo.titulo"
+                        [binary]="true" [ngModel]="marcacao()[grupo.id] === 'todos'"
+                        [indeterminate]="marcacao()[grupo.id] === 'parte'"
+                        (ngModelChange)="marcarGrupo(grupo, $event)" />
+                      <span>Marcar todos</span>
+                    </label>
+                    <p-button class="ml-auto" icon="pi pi-ellipsis-v" severity="secondary" [text]="true"
+                      [ariaLabel]="'Ações do grupo ' + grupo.titulo" [style]="{ 'min-width': '44px', 'min-height': '44px' }"
+                      (onClick)="abrirMenuDoGrupo($event, grupo, menu)" />
                   </div>
                 }
+                <ng-container *ngTemplateOutlet="listas; context: {
+                  $implicit: grupo.linhas, podeReceber: grupo.id !== 'fora', faixa: grupo.id }" />
               }
             }
           </section>
@@ -532,32 +623,34 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     </ng-template>
 
     <!-- Mais de 4: duas listas independentes, metade em cada; sem lugar para duas, uma continua a outra -->
-    <ng-template #listas let-fichas let-podeReceber="podeReceber">
+    <p-menu #menu [popup]="true" appendTo="body" [model]="itensDoMenu()" />
+
+    <ng-template #listas let-fichas let-podeReceber="podeReceber" let-faixa="faixa">
       <div class="colunas">
         @for (coluna of colunas(fichas); track $index) {
           <ul class="lista list-none p-0 m-0" appListaEstreita #medida="listaEstreita">
             @for (ficha of coluna; track ficha.id) {
-              <ng-container *ngTemplateOutlet="linha; context: { $implicit: ficha, podeReceber: podeReceber, estreita: medida.estreita() }" />
+              <ng-container *ngTemplateOutlet="linha; context: { $implicit: ficha, faixa: faixa, podeReceber: podeReceber && ficha.status === 'ATIVA', estreita: medida.estreita() }" />
             }
           </ul>
         }
       </div>
     </ng-template>
 
-    <ng-template #linha let-ficha let-podeReceber="podeReceber" let-estreita="estreita">
+    <ng-template #linha let-ficha let-podeReceber="podeReceber" let-estreita="estreita" let-faixa="faixa">
       @let dele = ehCompanheiro(ficha);
       <li
         class="py-1 border-bottom-1 surface-border"
         [attr.aria-label]="ficha.nome"
-        (appLinhaVisivel)="aVista(ficha.id, $event)"
+        (appLinhaVisivel)="aVista(ficha.id, $event, faixa)"
       >
         <!-- O que abrir embaixo da linha entra depois deste bloco, dentro do li -->
         <div class="flex flex-wrap lg:flex-nowrap align-items-center row-gap-1 column-gap-2 lg:column-gap-3">
         <div class="identidade flex flex-wrap flex-1 lg:flex-none align-items-center column-gap-2 min-w-0">
           @if (podeReceber) {
-            <label class="alvo" [for]="'painel-ficha-' + ficha.id">
+            <label class="alvo" [for]="'painel-ficha-' + faixa + '-' + ficha.id">
               <p-checkbox
-                [inputId]="'painel-ficha-' + ficha.id"
+                [inputId]="'painel-ficha-' + faixa + '-' + ficha.id"
                 [ariaLabel]="'Selecionar ' + ficha.nome"
                 [binary]="true"
                 [ngModel]="selecionados().has(ficha.id)"
@@ -692,7 +785,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
           <button pButton type="button" severity="secondary" [text]="true" class="gap-2 mr-auto lg:mr-0"
             style="min-height: 44px" [disabled]="!linhas()[ficha.id]?.resumo"
             [attr.aria-label]="'Bônus de ' + ficha.nome" [attr.aria-expanded]="bonus.abertas().has(ficha.id)"
-            [attr.aria-controls]="'painel-bonus-' + ficha.id" (click)="bonus.alternar(jogoId()!, ficha.id)">
+            [attr.aria-controls]="'painel-bonus-' + faixa + '-' + ficha.id" (click)="bonus.alternar(jogoId()!, ficha.id)">
             <span>Bônus</span>
             <i class="pi" [class.pi-chevron-down]="!bonus.abertas().has(ficha.id)"
               [class.pi-chevron-up]="bonus.abertas().has(ficha.id)" aria-hidden="true"></i>
@@ -731,9 +824,13 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               (onClick)="abrirVida(ficha)"
             />
           }
+          @if (ficha.isNpc && !dele) {
+            <p-button icon="pi pi-ellipsis-v" severity="secondary" [text]="true" [ariaLabel]="'Ações de ' + ficha.nome"
+              [style]="{ 'min-width': '44px', 'min-height': '44px' }" (onClick)="abrirMenuDoNpc($event, ficha, menu)" />
+          }
         </div>
         </div>
-        <div [id]="'painel-bonus-' + ficha.id">
+        <div [id]="'painel-bonus-' + faixa + '-' + ficha.id">
           @if (bonus.abertas().has(ficha.id) && linhas()[ficha.id]?.resumo; as resumo) {
             <div class="py-2">
               <app-bonus-aberto [ficha]="ficha" [jogoId]="jogoId()!" [resumo]="resumo" />
@@ -744,7 +841,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
         @if (companheirosDe().get(ficha.id); as acompanham) {
           <ul class="dele list-none" [attr.aria-label]="'Companheiros de ' + ficha.nome">
             @for (c of acompanham; track c.id) {
-              <ng-container *ngTemplateOutlet="linha; context: { $implicit: c, podeReceber: podeReceber, estreita: estreita }" />
+              <ng-container *ngTemplateOutlet="linha; context: { $implicit: c, faixa: faixa, podeReceber: podeReceber, estreita: estreita }" />
             }
           </ul>
         }
@@ -868,6 +965,16 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
 
     @if (jogoId()) {
       <app-painel-vida [jogoId]="jogoId()!" [mestre]="true" (mudou)="lerLinha($event)" />
+      <app-painel-vida-grupo (mudou)="lerLinha($event)" (resultado)="aoDarVidaEmGrupo($event)" />
+    }
+
+    @if (escolhendo() && cena()) {
+      <app-escolher-npcs [jogoId]="jogoId()!" [npcs]="npcsDoJogo()" [cena]="cena()!" (mudou)="aplicarCena($event)"
+        (fechar)="escolhendo.set(false)" />
+    }
+    @if (grupoEditado(); as alvo) {
+      <app-grupo-npc-dialog [jogoId]="jogoId()!" [npcs]="npcsDoJogo()" [grupo]="alvo" [coresEmUso]="coresEmUso()"
+        (mudou)="aplicarCena($event)" (fechar)="grupoEditado.set(null)" />
     }
 
     <!-- Preso só ao jogo: se a ação piscar numa releitura, o diálogo e o "Desfazer" ficam -->
@@ -959,14 +1066,46 @@ export class DashboardMestreComponent {
     () => this.companheirosAtivos().filter((c) => !this.donosEmJogo().has(c.donoFichaId!)));
   protected readonly linhasDePersonagem = computed(
     () => [...this.emJogo(), ...this.soltos().filter((c) => !c.isNpc)]);
+
+  // ===== Cena =====
+
+  private readonly cenaApi = inject(CenaApiService);
+  /** Nulo: ainda lendo ou a leitura falhou */
+  protected readonly cena = signal<Cena | null>(null);
+  /** Sobe a cada escrita: leitura que saiu antes não passa por cima */
+  private cenaVersao = 0;
+  protected readonly escolhendo = signal(false);
+  protected readonly grupoEditado = signal<Cena['grupos'][number] | null>(null);
+  protected readonly npcsDoJogo = computed(() => this.fichas().filter((f) => f.isNpc));
+  protected readonly temNpcs = computed(() => this.npcsDoJogo().length > 0);
+  protected readonly coresEmUso = computed(() => this.cena()?.grupos.map((g) => g.cor) ?? []);
+  private readonly emCena = computed(() => new Set(this.cena()?.npcs.map((n) => n.fichaId) ?? []));
+
   protected readonly grupos = computed<Grupo[]>(() => {
-    const fichas = this.fichas();
-    const fora = [...fichas, ...this.companheiros()]
-      .filter((f) => f.status !== 'ATIVA')
-      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    const emCena = this.emCena();
+    const porNome = (a: Ficha, b: Ficha) => a.nome.localeCompare(b.nome, 'pt-BR');
+    const npcs = this.npcsDoJogo().filter((f) => emCena.has(f.id));
+    const emGrupo = new Set<number>();
+    const deGrupo: Grupo[] = [...(this.cena()?.grupos ?? [])]
+      .filter((g) => g.emCena)
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+      .map((g) => {
+        const fichas = npcs.filter((f) => g.fichaIds.includes(f.id));
+        fichas.forEach((f) => emGrupo.add(f.id));
+        return { id: `grupo-${g.id}`, grupoId: g.id, cor: g.cor, titulo: g.nome, fichas, soltos: [],
+          foraDeCena: g.fichaIds.length - fichas.length };
+      });
+    // Companheiro de NPC acompanha o dono: fora de cena, os dois saem
+    const dele = (c: Ficha) => !c.isNpc || emCena.has(c.donoFichaId!);
+    const fora = [
+      ...this.fichas().filter((f) => f.status !== 'ATIVA' && (!f.isNpc || (emCena.has(f.id) && !emGrupo.has(f.id)))),
+      ...this.companheiros().filter((c) => c.status !== 'ATIVA' && dele(c)),
+    ].sort(porNome);
     const grupos: Grupo[] = [
-      { id: 'npcs', titulo: 'NPCs', fichas: fichas.filter((f) => f.isNpc && f.status === 'ATIVA'),
-        soltos: this.soltos().filter((c) => c.isNpc) },
+      ...deGrupo,
+      { id: 'npcs', titulo: deGrupo.length ? 'Sem grupo' : 'NPCs',
+        fichas: npcs.filter((f) => f.status === 'ATIVA' && !emGrupo.has(f.id)),
+        soltos: this.soltos().filter((c) => c.isNpc && dele(c)) },
       { id: 'fora', titulo: 'Fora de jogo', fichas: fora, soltos: [] },
     ];
     return grupos.filter((g) => g.fichas.length + g.soltos.length > 0);
@@ -974,22 +1113,121 @@ export class DashboardMestreComponent {
   protected readonly abertos = signal<ReadonlySet<Grupo['id']>>(new Set());
   protected readonly buscaNpc = signal('');
   /** Só muda o que se vê: a seleção e o XP continuam valendo para os escondidos */
-  protected readonly npcsAchados = computed(() => {
-    const npcs = this.grupos().find((g) => g.id === 'npcs')?.fichas ?? [];
-    const busca = semAcento(this.buscaNpc().trim());
+  private readonly buscando = computed(() =>
     // Com 8 ou menos o campo some, e o que ficou escrito não pode esconder ninguém
-    if (npcs.length <= 8 || !busca) return npcs;
+    (this.cena()?.npcs.length ?? 0) > 8 ? semAcento(this.buscaNpc().trim()) : '');
+  protected readonly faixas = computed(() => {
+    const busca = this.buscando();
     // Achar o companheiro é achar o dono: ele vem embaixo da linha
-    return npcs.filter((f) => [f, ...(this.companheirosDe().get(f.id) ?? [])]
-      .some((x) => semAcento(x.nome).includes(busca)));
+    const acha = (f: Ficha) => !busca || [f, ...(this.companheirosDe().get(f.id) ?? [])]
+      .some((x) => semAcento(x.nome).includes(busca));
+    return this.grupos()
+      .map((g) => ({
+        ...g,
+        linhas: g.id === 'fora' ? g.fichas : [...g.fichas.filter(acha), ...g.soltos.filter(acha)],
+      }))
+      .filter((g) => !busca || g.linhas.length > 0);
   });
-  protected readonly linhasDeNpc = computed(() => {
-    const grupo = this.grupos().find((g) => g.id === 'npcs');
-    const busca = semAcento(this.buscaNpc().trim());
-    const soltos = grupo?.soltos ?? [];
-    return [...this.npcsAchados(),
-      ...((grupo?.fichas.length ?? 0) > 8 && busca ? soltos.filter((f) => semAcento(f.nome).includes(busca)) : soltos)];
+  protected readonly buscaSemAchado = computed(
+    () => !!this.buscando() && !this.faixas().some((g) => g.id !== 'fora'));
+  protected readonly faixasDeNpc = computed(() => this.faixas().filter((g) => g.id !== 'fora'));
+  /** De pé e vida somada: da linha já lida; sem ela, do que a cena trouxe */
+  protected readonly somas = computed(() => {
+    const linhas = this.linhas();
+    const naCena = new Map(this.cena()?.npcs.map((n) => [n.fichaId, n]) ?? []);
+    return Object.fromEntries(this.grupos().map((g) => {
+      const soma = { dePe: 0, total: g.fichas.length, vida: 0, vidaTotal: 0 };
+      for (const f of g.fichas) {
+        const v = linhas[f.id]?.resumo ?? naCena.get(f.id);
+        if (!v) continue;
+        soma.vida += v.vidaAtual;
+        soma.vidaTotal += v.vidaTotal;
+        if (f.status === 'ATIVA' && v.vidaAtual > 0) soma.dePe++;
+      }
+      return [g.id, soma];
+    }));
   });
+  protected readonly marcacao = computed(() => {
+    const marcados = this.selecionados();
+    return Object.fromEntries(this.grupos().map((g) => {
+      const ativos = g.fichas.filter((f) => f.status === 'ATIVA');
+      const n = ativos.filter((f) => marcados.has(f.id)).length;
+      return [g.id, n === 0 ? 'nenhum' : n === ativos.length ? 'todos' : 'parte'];
+    }));
+  });
+
+  protected marcarGrupo(grupo: Grupo, marcado: boolean): void {
+    grupo.fichas.filter((f) => f.status === 'ATIVA').forEach((f) => this.marcar(f.id, marcado));
+  }
+
+  protected irPara(grupo: Grupo): void {
+    this.abertos.update((a) => new Set(a).add(grupo.id));
+    const botao = document.getElementById(`faixa-${grupo.id}`);
+    botao?.scrollIntoView?.({ block: 'start' });
+    botao?.focus({ preventScroll: true });
+  }
+
+  protected readonly itensDoMenu = signal<MenuItem[]>([]);
+
+  protected abrirMenuDoNpc(evento: Event, ficha: Ficha, menu: { toggle: (e: Event) => void }): void {
+    this.itensDoMenu.set([
+      { label: 'Tirar de cena', icon: 'pi pi-eye-slash', command: () => this.tirarDeCena(ficha.id) },
+    ]);
+    menu.toggle(evento);
+  }
+
+  protected abrirMenuDoGrupo(evento: Event, grupo: Grupo, menu: { toggle: (e: Event) => void }): void {
+    this.itensDoMenu.set([
+      { label: 'Editar grupo', icon: 'pi pi-pencil',
+        command: () => this.grupoEditado.set(this.cena()?.grupos.find((g) => g.id === grupo.grupoId) ?? null) },
+      { label: 'Tirar grupo de cena', icon: 'pi pi-eye-slash', command: () => this.tirarGrupo(grupo.grupoId!) },
+    ]);
+    menu.toggle(evento);
+  }
+
+  protected tirarDeCena(fichaId: number): void {
+    this.escreverCena(this.cenaApi.porNpcs(this.jogoId()!, [fichaId], false));
+  }
+
+  protected tirarGrupo(grupoId: number): void {
+    this.escreverCena(this.cenaApi.porGrupo(this.jogoId()!, grupoId, false));
+  }
+
+  private escreverCena(pedido: Observable<Cena>): void {
+    const epoca = this.epoca;
+    pedido.subscribe({
+      next: (cena) => epoca === this.epoca && this.aplicarCena(cena),
+      error: (falha) => epoca === this.epoca && this.toast.error(erroDaCena(falha)),
+    });
+  }
+
+  /** Quem saiu de cena sai também da seleção, com o companheiro */
+  protected aplicarCena(cena: Cena): void {
+    this.cenaVersao++;
+    this.cena.set(cena);
+    this.desmarcarForaDeCena();
+  }
+
+  private desmarcarForaDeCena(): void {
+    if (!this.cena()) return;
+    const emCena = this.emCena();
+    const fora = new Set(this.npcsDoJogo().filter((f) => !emCena.has(f.id)).map((f) => f.id));
+    this.companheiros().forEach((c) => fora.has(c.donoFichaId!) && fora.add(c.id));
+    this.selecionados.update((s) => new Set([...s].filter((id) => !fora.has(id))));
+  }
+
+  /** A falha só dela não derruba o painel: fica a da tela, a não ser que o acesso tenha caído */
+  private lerCena(jogoId: number, epoca: number): Observable<{ cena: Cena | null; versao: number }> {
+    const versao = this.cenaVersao;
+    return this.cenaApi.ler(jogoId).pipe(
+      map((cena) => ({ cena: cena as Cena | null, versao })),
+      catchError((erro: { status?: number }) => {
+        this.falhouLeitura(erro, epoca);
+        const semAcesso = erro.status === 403 || erro.status === 404;
+        return of({ cena: semAcesso ? null : this.cena(), versao });
+      }),
+    );
+  }
 
   protected nivelDe(ficha: Ficha): number {
     return this.linhas()[ficha.id]?.resumo?.nivel ?? ficha.nivel;
@@ -1041,6 +1279,23 @@ export class DashboardMestreComponent {
   }
 
   protected readonly selecionados = signal<ReadonlySet<number>>(new Set());
+  protected readonly acaoVidaGrupo = computed<AcaoBarra | null>(() => {
+    const marcados = this.selecionados();
+    if (marcados.size < 2) return null;
+    return {
+      id: 'vida-grupo', rotulo: `Dano ou cura (${marcados.size})`, icone: 'pi pi-heart',
+      executar: () => this.painelVidaGrupo?.abrir(
+        this.todas().filter((f) => marcados.has(f.id)).map(({ id, nome }) => ({ id, nome }))),
+    };
+  });
+
+  @ViewChild(PainelVidaGrupoComponent) private painelVidaGrupo?: PainelVidaGrupoComponent;
+
+  protected aoDarVidaEmGrupo({ entregues, falharam }: { entregues: number[]; falharam: number[] }): void {
+    entregues.forEach((id) => this.marcar(id, false));
+    falharam.forEach((id) => this.marcar(id, true));
+  }
+
   protected readonly todosMarcados = computed(
     () => this.emJogo().length > 0 && this.emJogo().every((f) => this.selecionados().has(f.id)),
   );
@@ -1234,7 +1489,7 @@ export class DashboardMestreComponent {
   protected readonly maisAcoes = computed(() => {
     const naBarra = this.secundaria()?.id;
     // Encerrar a sessão nunca vai para a barra: fica por último no "Mais"
-    return [this.acaoRodada(), this.acaoDinheiro(), this.acaoSessao()]
+    return [this.acaoRodada(), this.acaoVidaGrupo(), this.acaoDinheiro(), this.acaoSessao()]
       .filter((a): a is AcaoBarra => !!a && a.id !== naBarra);
   });
 
@@ -1274,8 +1529,8 @@ export class DashboardMestreComponent {
   private epoca = 0;
   /** Última leitura pedida por ficha: resposta atrasada não passa por cima */
   private readonly leituras = new Map<number, number>();
-  /** Fichas à vista: só delas se lê o detalhe */
-  private readonly visiveis = new Set<number>();
+  /** Fichas à vista, e em que faixas: só delas se lê o detalhe */
+  private readonly visiveis = new Map<number, Set<string>>();
   private readonly lidaEm = new Map<number, number>();
   private ultimoCiclo = 0;
   private ciclo = 0;
@@ -1349,6 +1604,9 @@ export class DashboardMestreComponent {
     this.selecionados.set(new Set());
     this.abertos.set(new Set());
     this.buscaNpc.set('');
+    this.cena.set(null);
+    this.escolhendo.set(false);
+    this.grupoEditado.set(null);
     this.bonus.limpar();
     this.comparado.set(null);
     this.subiu.set({});
@@ -1418,8 +1676,9 @@ export class DashboardMestreComponent {
     // As duas juntas antes de ordenar e de limpar as marcas: sem os NPCs, um marcado se perderia
     forkJoin([
       this.leitura.listFichas(jogoId), this.lerNpcs(jogoId, epoca), this.lerCompanheiros(jogoId, epoca),
+      this.lerCena(jogoId, epoca),
     ]).subscribe({
-      next: ([personagens, npcs, companheiros]) => {
+      next: ([personagens, npcs, companheiros, lida]) => {
         if (epoca !== this.epoca) return;
         const fichas = [...personagens, ...npcs];
         this.fichas.set(fichas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
@@ -1427,6 +1686,8 @@ export class DashboardMestreComponent {
         const todas = [...fichas, ...companheiros];
         const ativos = new Set(todas.filter((f) => f.status === 'ATIVA').map((f) => f.id));
         this.selecionados.update((s) => new Set([...s].filter((id) => ativos.has(id))));
+        if (lida.versao === this.cenaVersao) this.cena.set(lida.cena);
+        this.desmarcarForaDeCena();
         this.erro.set(false);
         this.carregando.set(false);
         this.atualizando.set(false);
@@ -1436,7 +1697,7 @@ export class DashboardMestreComponent {
         this.bonus.manter(existem);
         // Linha aberta fora da vista também atualiza os números
         this.bonus.abertas().forEach((id) => !this.visiveis.has(id) && this.lerLinha(id));
-        this.visiveis.forEach((id) => existem.has(id) && this.lerLinha(id));
+        this.visiveis.forEach((_, id) => existem.has(id) && this.lerLinha(id));
       },
       error: (erro) => {
         if (epoca !== this.epoca) return;
@@ -1450,6 +1711,7 @@ export class DashboardMestreComponent {
           this.linhas.set({});
           this.participantes.set([]);
           this.pendentes.set([]);
+          this.cena.set(null);
         }
         this.erro.set(semAcesso || this.erro() || this.carregando());
         this.carregando.set(false);
@@ -1497,12 +1759,15 @@ export class DashboardMestreComponent {
     }
   }
 
-  protected aVista(fichaId: number, visivel: boolean): void {
+  protected aVista(fichaId: number, visivel: boolean, faixa = 'p'): void {
+    const faixas = this.visiveis.get(fichaId) ?? new Set<string>();
     if (!visivel) {
-      this.visiveis.delete(fichaId);
+      // O NPC em dois grupos só sai da leitura quando nenhuma das linhas está à vista
+      faixas.delete(faixa);
+      if (!faixas.size) this.visiveis.delete(fichaId);
       return;
     }
-    this.visiveis.add(fichaId);
+    this.visiveis.set(fichaId, faixas.add(faixa));
     // Rolar para lá e para cá não relê o que acabou de ser lido
     if (Date.now() - (this.lidaEm.get(fichaId) ?? -INTERVALO) >= INTERVALO) this.lerLinha(fichaId);
   }

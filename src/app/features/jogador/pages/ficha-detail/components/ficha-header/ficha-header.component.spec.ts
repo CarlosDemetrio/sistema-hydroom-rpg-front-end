@@ -336,3 +336,18 @@ describe('FichaHeaderComponent: Glória (FE-199)', () => {
     expect(pedir).toHaveBeenCalledOnce();
   });
 });
+
+describe('FichaHeaderComponent: cena (FE-193)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it.each([[null, []], [false, ['Pôr em cena']], [true, ['Tirar de cena']]])(
+    'emCena %s: o menu do NPC mostra %j', async (emCena, esperado) => {
+      const t = await renderComponent({ mostrarBotaoVisibilidade: true, emCena });
+      expect(t.rotulos().filter((r) => r.includes('cena'))).toEqual(esperado);
+    });
+
+  it('sem o painel do NPC o item não aparece', async () => {
+    const t = await renderComponent({ emCena: true });
+    expect(t.rotulos().some((r) => r.includes('cena'))).toBe(false);
+  });
+});

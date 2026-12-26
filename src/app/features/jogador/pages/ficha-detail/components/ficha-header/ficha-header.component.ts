@@ -236,6 +236,9 @@ export class FichaHeaderComponent {
   /** Regra do jogo: o companheiro recebe XP, em vez de acompanhar o dono */
   xpProprio = input<boolean>(false);
   resetando = input<boolean>(false);
+  /** Nulo: ainda lendo ou falhou, e o item não aparece */
+  emCena = input<boolean | null>(null);
+  cenaClick = output<void>();
   animandoLevelUp = input<boolean>(false);
   /** Para onde leva o nome do dono de um companheiro */
   area = input<'/mestre' | '/jogador'>('/jogador');
@@ -282,6 +285,7 @@ export class FichaHeaderComponent {
       { visible: !this.atoDesfazivel() && this.podeConcederXp() && !!this.resumo().renascimento && !this.ficha().donoFichaId && ['ATIVA', 'RASCUNHO'].includes(this.ficha().status), label: 'Renascimento e ascensão', icon: 'pi pi-star', command: () => this.renascimentoClick.emit() },
       { visible: this.mostrarBotaoVisibilidade(), label: 'Visibilidade do NPC', icon: 'pi pi-eye', command: () => this.visibilidadeClick.emit() },
       { visible: this.mostrarBotaoVisibilidade(), label: 'Tags do NPC', icon: 'pi pi-tag', command: () => this.tagsClick.emit() },
+      { visible: this.mostrarBotaoVisibilidade() && this.emCena() !== null, label: this.emCena() ? 'Tirar de cena' : 'Pôr em cena', icon: this.emCena() ? 'pi pi-eye-slash' : 'pi pi-users', command: () => this.cenaClick.emit() },
       { visible: this.podeResetar(), label: this.resumo().essenciaTotal === null ? 'Restaurar vida' : 'Restaurar vida e essência', icon: 'pi pi-refresh', command: () => this.resetarClick.emit() },
     ].filter((i) => i.visible);
     const desfazer: MenuItem[] = this.atoDesfazivel() && this.podeConcederXp()
