@@ -94,4 +94,36 @@ describe('InfluenciaComponent', () => {
     await t.atualizar();
     expect(t.texto()).toContain('Aldo');
   });
+
+  it('corrige um lançamento com as ações já marcadas', async () => {
+    api.corrigir.mockReturnValue(of(painel));
+    const t = await montar();
+    await t.clicar('Corrigir Aldo de 20/12/2026');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Birra/ }));
+    await t.atualizar();
+    await t.clicar('Salvar lançamento');
+
+    expect(api.corrigir).toHaveBeenCalledWith(10, 9, { acoes: ['Participação ativa', 'Birra'], participou: true });
+  });
+
+  it('desfazer pergunta antes', async () => {
+    api.desfazer.mockReturnValue(of(painel));
+    const t = await montar();
+    await t.clicar('Desfazer Aldo de 20/12/2026');
+    expect(api.desfazer).not.toHaveBeenCalled();
+    await t.clicar('Desfazer');
+
+    expect(api.desfazer).toHaveBeenCalledWith(10, 9);
+  });
+
+  it('liga "jogador vê" nas regras e salva o resto como estava', async () => {
+    api.salvarConfig.mockReturnValue(of(painel));
+    const t = await montar();
+    await t.clicar('Regras');
+    fireEvent.click(screen.getByRole('switch'));
+    await t.atualizar();
+    await t.clicar('Salvar regras');
+
+    expect(api.salvarConfig).toHaveBeenCalledWith(10, { ...config, jogadorVe: true });
+  });
 });
