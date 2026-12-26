@@ -177,6 +177,16 @@ export const routes: Routes = [
   },
   // Fora dos layouts: a folha impressa não tem menu nem topo para esconder
   {
+    path: 'jogos/:jogoId/ficha-vazia',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/jogador/pages/ficha-imprimir/ficha-vazia.component').then(m => m.FichaVaziaComponent)
+  },
+  {
+    path: 'fichas/vazia',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/jogador/pages/ficha-imprimir/ficha-vazia.component').then(m => m.FichaVaziaComponent)
+  },
+  {
     path: 'fichas/:id/imprimir',
     canActivate: [authGuard],
     loadComponent: () => import('./features/jogador/pages/ficha-imprimir/ficha-imprimir.component').then(m => m.FichaImprimirComponent)
@@ -295,6 +305,18 @@ export const routes: Routes = [
             canActivate: [parteGuard],
             data: { parte: 'INFLUENCIA' },
             loadComponent: () => import('./features/mestre/pages/influencia/influencia.component').then(m => m.InfluenciaComponent)
+          },
+          {
+            path: 'conflitos',
+            canActivate: [parteGuard],
+            data: { parte: 'CONFLITO' },
+            loadComponent: () => import('./features/mestre/pages/conflitos/conflitos.component').then(m => m.ConflitosComponent)
+          },
+          {
+            path: 'conflitos/:id',
+            canActivate: [parteGuard],
+            data: { parte: 'CONFLITO' },
+            loadComponent: () => import('./features/mestre/pages/conflitos/conflito.component').then(m => m.ConflitoComponent)
           },
           {
             path: 'prospeccao-pendentes',

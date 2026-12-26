@@ -85,6 +85,8 @@ import { FilaFicha, FilaSessaoService } from './components/ficha-sessao-tab/fila
 import { FichaVantagensTabComponent } from './components/ficha-vantagens-tab/ficha-vantagens-tab.component';
 import { FichaTravadaComponent } from './components/ficha-travada/ficha-travada.component';
 import { NpcTagsComponent } from './components/npc-tags/npc-tags.component';
+import { CenaApiService } from '@core/services/api/cena-api.service';
+import { erroDaCena } from '../../../mestre/components/cena/erro-da-cena';
 import { NpcVisibilidadeComponent } from './components/npc-visibilidade/npc-visibilidade.component';
 import { ProspeccaoComponent } from './components/prospeccao/prospeccao.component';
 import { AnotarRenascimentoDialogComponent } from './components/anotar-renascimento-dialog/anotar-renascimento-dialog.component';
@@ -235,6 +237,8 @@ const SECOES_DO_DIARIO = [
         (novoCompanheiroClick)="dialogoCompanheiro.set('novo')"
         (visibilidadeClick)="drawerVisibilidadeAberto.set(true)"
         (tagsClick)="dialogTagsAberto.set(true)"
+        [emCena]="emCena()"
+        (cenaClick)="alternarCena()"
         (resetarClick)="abrirConfirmacaoReset()"
         (concederXpClick)="dialogXpVisivel.set(true)"
         (renascimentoClick)="dialogEtapaVisivel.set(true)"
@@ -1075,6 +1079,37 @@ export class FichaDetailComponent implements OnInit {
   protected podeResetar = computed(() => this.isMestre());
   protected podeMarcar = computed(() => this.isMestre() && this.ficha()?.status === 'ATIVA');
   protected mostrarPainelNpc = computed(() => !!this.ficha()?.isNpc && this.isMestre());
+  private readonly cenaApi = inject(CenaApiService);
+  /** Nulo: ainda lendo, falhou ou não é o Mestre olhando um NPC */
+  protected readonly emCena = signal<boolean | null>(null);
+  /** Só ficha e jogo: releitura da ficha não repete o pedido */
+  private readonly npcDaCena = computed(() =>
+    this.mostrarPainelNpc() ? `${this.ficha()!.jogoId}:${this.ficha()!.id}` : '');
+  protected readonly lerCena = effect((aoLimpar) => {
+    const chave = this.npcDaCena();
+    this.emCena.set(null);
+    if (!chave) return;
+    const [jogoId, fichaId] = chave.split(':').map(Number);
+    const pedido = untracked(() => this.cenaApi.ler(jogoId).subscribe({
+      next: (cena) => this.emCena.set(cena.npcs.some((n) => n.fichaId === fichaId)),
+      error: () => {},
+    }));
+    aoLimpar(() => pedido.unsubscribe());
+  });
+
+  protected alternarCena(): void {
+    const ficha = this.ficha()!;
+    const entra = !this.emCena();
+    this.cenaApi.porNpcs(ficha.jogoId, [ficha.id], entra).subscribe({
+      next: () => {
+        if (this.ficha()?.id !== ficha.id) return;
+        this.emCena.set(entra);
+        this.toastService.success(`${ficha.nome} ${entra ? 'entrou em cena' : 'saiu de cena'}.`);
+      },
+      error: (falha) => this.toastService.error(erroDaCena(falha)),
+    });
+  }
+
   /** Jogador olhando um NPC liberado: só o resumo */
   protected somenteResumo = linkedSignal<boolean, boolean>({
     source: () => !!this.ficha()?.isNpc && !this.isMestre(),

@@ -69,6 +69,19 @@ describe('(FE-200) paginar', () => {
     expect(repartir(jogar(5) + resto)).toHaveLength(2);
   });
 
+  it('anotações da ficha vazia nunca somem: sem espaço, abrem outra folha', () => {
+    // Folha de 300 px: cabem linhas quando ela está vazia, e não quando já está cheia
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const cheia = this.dataset['corpo'] === undefined && !!this.previousElementSibling;
+      return { bottom: this.dataset['corpo'] !== undefined ? 300 : cheia ? 290 : 20 } as DOMRect;
+    });
+    const anotar = (quando: string) => `<section data-preenche="${quando}"><h2>Anotações</h2></section>`;
+    expect(repartir(secao('História', linhas(3)) + anotar(''))).toHaveLength(1);
+    const folhas = repartir(secao('História', linhas(3)) + anotar('sempre'));
+    expect(folhas).toHaveLength(2);
+    expect(folhas[1].querySelectorAll('section > div').length).toBeGreaterThan(3);
+  });
+
   it('linha maior que a folha, sem texto para partir, não trava', () => {
     const folhas = repartir(secao('X', '<li data-h="500" data-parte-se></li><li data-h="20">fim</li>'));
     expect(folhas.at(-1)!.textContent).toContain('fim');

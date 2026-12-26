@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Subject, map, of, throwError, timer } from 'rxjs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
@@ -13,6 +13,7 @@ import { ConfigStore } from '@core/stores/config.store';
 import { prepararAjuda } from '@shared/ajuda/ajuda.testing';
 import { EscadaComponent } from './escada.component';
 import { FaixasCargaComponent } from './faixas-carga.component';
+import { RegrasConflitoComponent } from './regras-conflito.component';
 import { RegrasConfigComponent } from './regras-config.component';
 
 const TUDO = {
@@ -26,7 +27,24 @@ class FaixasDuble {}
 @Component({ selector: 'app-escada', standalone: true, template: '<div data-testid="escada"></div>' })
 class EscadaDuble {}
 
+@Component({ selector: 'app-regras-conflito', standalone: true, template: '<div data-testid="luta"></div>' })
+class ConflitoDuble {}
+
 describe('RegrasConfigComponent', () => {
+  beforeEach(() => {
+    TestBed.overrideComponent(RegrasConfigComponent, {
+      remove: { imports: [RegrasConflitoComponent] }, add: { imports: [ConflitoDuble] },
+    });
+  });
+
+  it('(FE-194) as regras da luta só aparecem com os conflitos ligados', async () => {
+    const t = await abrir(0, undefined, { CONFLITO: true });
+    expect(screen.getByTestId('luta')).toBeTruthy();
+    fireEvent.click(t.chave('Conflitos'));
+    await t.assentar();
+    expect(screen.queryByTestId('luta')).toBeNull();
+  });
+
   async function abrir(personagens = 0, salvar = vi.fn((_id: number, m: object) => of({ ...TUDO, ...m })), extras = {}, regras = {}) {
     const partes = {
       ler: vi.fn(() => of({ ...TUDO, partes: { ...TUDO.partes, ...extras }, ...regras })),

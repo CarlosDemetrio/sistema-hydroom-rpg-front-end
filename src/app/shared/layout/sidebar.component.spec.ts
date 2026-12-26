@@ -9,6 +9,7 @@ import { of, Subject, throwError } from 'rxjs';
 import { TempoRealService, type Evento } from '@core/services/tempo-real/tempo-real.service';
 import { describe, expect, it, vi } from 'vitest';
 import { SidebarComponent } from './sidebar.component';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { InstalarService } from '@core/services/instalar.service';
 import { AuthService } from '@services/auth.service';
 import { ContextService } from '@core/services/context.service';
@@ -56,6 +57,7 @@ describe('SidebarComponent — menu único por papel', () => {
       ['NPCs', '/mestre/npcs'],
       ['Buscar anotações', '/mestre/anotacoes'],
       ['Mural do grupo', '/mestre/mural'],
+      ['Conflitos', '/mestre/conflitos'],
       ['Prospecções pendentes', '/mestre/prospeccao-pendentes'],
       ['Configurações', '/mestre/config'],
       ['Meus jogos', '/mestre/jogos'],
@@ -187,7 +189,7 @@ describe('SidebarComponent — menu único por papel', () => {
   it('se a contagem falhar, o menu aparece do mesmo jeito', async () => {
     await abrir({ mestre: true, falha: true });
 
-    expect(links()).toHaveLength(9);
+    expect(links()).toHaveLength(10);
     expect(screen.queryByLabelText(/pendente/)).toBeNull();
   });
 
@@ -199,5 +201,14 @@ describe('SidebarComponent — menu único por papel', () => {
     fixture.detectChanges();
 
     expect(screen.getByRole('link', { name: /Administração/ }).textContent).toContain('2');
+  });
+
+  it('(FE-194) Conflitos desligado sai do menu do Mestre', async () => {
+    const { fixture, avisos } = await abrir({ mestre: true });
+    TestBed.inject(HttpTestingController).match(() => true);
+    TestBed.inject(PartesJogoService).aplicar(7, { partes: { CONFLITO: false } });
+    fixture.detectChanges();
+    expect(links().map(([nome]) => nome)).not.toContain('Conflitos');
+    expect(avisos).toBeTruthy();
   });
 });
