@@ -30,7 +30,7 @@ import { TagModule } from 'primeng/tag';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { VantagemConfig, VantagemPreRequisito } from '@core/models/vantagem-config.model';
-import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
+import { FichaVantagemResponse, VantagemDisponivel, ehCompanheiro } from '@core/models/ficha.model';
 import { AuthService } from '@services/auth.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
@@ -39,6 +39,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { descricaoAlemDaConta, efeitosEmTexto, pontosTexto } from '@shared/components/desvantagem/desvantagem';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { quantasVidas } from '@shared/components/detalhe/pre-requisito';
 import { Doadores, lerDoadores, quemDeu } from '../../../quem-deu';
 
 type Aba = 'comprar' | 'aindaNao' | 'minhas';
@@ -186,7 +187,7 @@ const ORIGENS: Record<string, string> = {
         }
       } @else {
         @if (semLimite()) {
-          <p class="m-0 font-semibold" role="status">NPC não tem limite de pontos. Gastos: {{ pontosGastosNoTotal() }}.</p>
+          <p class="m-0 font-semibold" role="status">{{ companheiro() ? 'Companheiro' : 'NPC' }} não tem limite de pontos. Gastos: {{ pontosGastosNoTotal() }}.</p>
         }
 
         @if (desatualizado()) {
@@ -620,6 +621,7 @@ export class StepVantagensComponent implements OnInit {
   /** Custo da compra em andamento, descontado já no toque */
   private readonly pendente = signal(0);
   private readonly npc = signal(false);
+  protected readonly companheiro = signal(false);
   private readonly rascunho = signal(false);
   private readonly desvantagensNoToque = signal<string[]>([]);
   private readonly doadores = signal<Doadores | null>(null);
@@ -806,7 +808,8 @@ export class StepVantagensComponent implements OnInit {
             ...bonus.map((b) => ({ sigla: b.sigla ?? '', nome: b.nome })),
             ...atributos.map((a) => ({ sigla: a.abreviacao, nome: a.nome })),
           ]);
-          this.npc.set(ficha.isNpc);
+          this.npc.set(ficha.isNpc || ehCompanheiro(ficha));
+          this.companheiro.set(ehCompanheiro(ficha));
           this.rascunho.set(ficha.status === 'RASCUNHO');
           if (resumo) this.saldoConfirmado.set(resumo.pontosVantagemDisponiveis);
           this.configs.set(configs);
@@ -1006,6 +1009,9 @@ export class StepVantagensComponent implements OnInit {
         return `${r.aptidaoNome} ${r.valorMinimo}`;
       case 'NIVEL':
         return `Nível ${r.valorMinimo} do personagem`;
+      case 'RENASCIMENTO':
+      case 'ASCENSAO':
+        return quantasVidas(r.tipo, r.valorMinimo);
     }
   }
 

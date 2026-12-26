@@ -12,6 +12,7 @@ import { vi } from 'vitest';
 
 import { FichasListComponent } from './fichas-list.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
+import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { AuthService } from '@services/auth.service';
 import { Ficha } from '@core/models';
@@ -69,6 +70,8 @@ interface Opcoes {
   celular?: boolean;
   tempo?: unknown;
   novos?: number;
+  companheiros?: Ficha[];
+  falhaDosCompanheiros?: boolean;
 }
 
 async function montar(opcoes: Opcoes = {}) {
@@ -82,6 +85,10 @@ async function montar(opcoes: Opcoes = {}) {
   if (opcoes.falhaInicial) {
     fichaService.loadFichas.mockReturnValueOnce(throwError(() => ({ status: 500 })));
   }
+  const api = {
+    listCompanheiros: vi.fn(() =>
+      opcoes.falhaDosCompanheiros ? throwError(() => ({ status: 500 })) : of(opcoes.companheiros ?? [])),
+  };
   const router = { navigate: vi.fn() };
   const contarNovos = vi.fn();
   const currentGameId = signal<number | null>(temJogo ? 10 : null);
@@ -97,6 +104,7 @@ async function montar(opcoes: Opcoes = {}) {
       ...(opcoes.tempo ? [{ provide: TempoRealService, useValue: opcoes.tempo }] : []),
       { provide: TelaCelular, useValue: { celular: signal(!!opcoes.celular), deitado: signal(false) } },
       { provide: FichaBusinessService, useValue: fichaService },
+      { provide: FichasApiService, useValue: api },
       { provide: MuralNovosService, useValue: { novos: () => opcoes.novos ?? 0, carregar: contarNovos } },
       {
         provide: CurrentGameService,
@@ -115,7 +123,7 @@ async function montar(opcoes: Opcoes = {}) {
     fireEvent.click(screen.getByRole('button', { name: nome }));
     atualizar();
   };
-  return { ...resultado, fichaService, router, currentGameId, atualizar, tocar, contarNovos };
+  return { ...resultado, api, fichaService, router, currentGameId, atualizar, tocar, contarNovos };
 }
 
 describe('FichasListComponent', () => {
@@ -421,5 +429,57 @@ describe('título de NPC ao vivo', () => {
     tela.atualizar();
 
     expect(tela.container.textContent).toContain('o Cruel');
+  });
+
+  describe('companheiros', () => {
+    const bicho = (id: number, nome: string, tipo: string, extra: Partial<Ficha> = {}): Ficha =>
+      ({ ...base, id, nome, donoFichaId: 1, donoNome: 'Aria', tipoCompanheiro: tipo, racaNome: null, classeNome: null, ...extra });
+    const dois = [bicho(30, 'Íris', 'Águia'), bicho(31, 'Fenrir', 'Lobo'), bicho(32, 'Bruma', 'Lobo', { status: 'MORTA' })];
+
+    it('uma linha por companheiro em jogo, dentro do cartão do dono, que abre a ficha dele', async () => {
+      const tela = await montar({ companheiros: dois });
+
+      expect(tela.api.listCompanheiros).toHaveBeenCalledWith(10);
+      expect(screen.queryByText(/Bruma/)).toBeNull();
+      const linha = screen.getByRole('button', { name: 'Íris · Águia' });
+      expect(linha.closest('p-card')!.textContent).toContain('Aria');
+      expect(linha.style.minHeight).toBe('44px');
+      tela.tocar('Íris · Águia');
+      expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas', 30]);
+    });
+
+    it('com 2 companheiros continua 1 personagem: um cartão e nenhum a mais', async () => {
+      const tela = await montar({ companheiros: dois, fichas: [base, dois[0]] });
+
+      expect(tela.container.querySelectorAll('p-card')).toHaveLength(1);
+      expect(tela.fixture.componentInstance['fichasProprias']()).toBe(1);
+    });
+
+    it('a busca pelo nome do companheiro mostra o cartão do dono', async () => {
+      const muitas = Array.from({ length: 7 }, (_, i) => ({ ...base, id: i + 1, nome: `Herói ${i + 1}` }));
+      const tela = await montar({ fichas: muitas, companheiros: [bicho(30, 'Íris', 'Águia', { donoFichaId: 3 })] });
+
+      fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar ficha' }), { target: { value: 'íris' } });
+      tela.atualizar();
+
+      expect(screen.getByText('Herói 3')).toBeTruthy();
+      expect(screen.queryByText('Herói 1')).toBeNull();
+    });
+
+    it('relê junto com as fichas', async () => {
+      const tela = await montar({ companheiros: dois });
+
+      tela.fixture.componentInstance.recarregar(true);
+
+      expect(tela.api.listCompanheiros).toHaveBeenCalledTimes(2);
+    });
+
+    it('falha nesta leitura não derruba a lista', async () => {
+      const tela = await montar({ falhaDosCompanheiros: true });
+
+      expect(screen.getByText('Aria')).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(tela.api.listCompanheiros).toHaveBeenCalled();
+    });
   });
 });

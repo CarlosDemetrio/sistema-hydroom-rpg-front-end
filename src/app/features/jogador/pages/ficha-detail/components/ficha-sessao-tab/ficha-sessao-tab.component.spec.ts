@@ -1,3 +1,6 @@
+import { PainelLeituraService } from '../../../../../mestre/pages/dashboard/painel-leitura.service';
+import { ContextService } from '@core/services/context.service';
+import { MessageService } from 'primeng/api';
 /**
  * Aba Sessão. Os inputs são atribuídos direto no sinal porque o Vitest (JIT) não
  * liga input() pelo template; pelo mesmo motivo a barra do celular vira um dublê.
@@ -36,8 +39,8 @@ import { FichaSessaoTabComponent } from './ficha-sessao-tab.component';
 for (const [peca, entradas] of [
   [GavetaDeTestesComponent, ['titulo', 'resumo', 'jogoId', 'comBonus', 'aberta']],
   [NumeroDeTesteComponent, ['nome', 'valor', 'dado', 'compacto']],
-  [GavetaDaContaComponent, ['conta', 'dado', 'de', 'daFicha']], [ContaComDadoComponent, ['conta', 'dado', 'de', 'daFicha']],
-  [TabelaDoDadoComponent, ['bonus', 'faces', 'daFicha', 'chave']], [ParcelasComponent, ['parcelas', 'total']],
+  [GavetaDaContaComponent, ['conta', 'dado', 'de', 'daFicha', 'jogoId']], [ContaComDadoComponent, ['conta', 'dado', 'de', 'daFicha', 'jogoId']],
+  [TabelaDoDadoComponent, ['bonus', 'faces', 'daFicha', 'chave', 'semFrase', 'marcada']], [ParcelasComponent, ['parcelas', 'total']],
 ] as [{ prototype: object }, string[]][]) {
   for (const nome of entradas) Input({ isSignal: true, alias: nome } as Input)(peca.prototype, nome);
 }
@@ -122,6 +125,9 @@ interface Opcoes {
   jogoId?: number;
   /** Ids dos itens sem catálogo na mochila */
   semCatalogo?: number[];
+  companheiros?: object[];
+  /** A própria ficha é um companheiro */
+  companheiro?: boolean;
 }
 
 describe('FichaSessaoTabComponent', () => {
@@ -367,6 +373,21 @@ describe('FichaSessaoTabComponent', () => {
     const t = await montar({ inicial: cheia() });
     expect(titulos(t.container)).toEqual(
       ['Condições', 'Vida', 'Essência', 'Meus dados', 'Habilidades', 'Consumíveis', 'Para rolar', 'Membros do corpo']);
+  });
+
+  const iris = { id: 30, jogoId: 1, nome: 'Íris', nivel: 3, status: 'ATIVA', donoFichaId: 7, tipoCompanheiro: 'Águia' };
+
+  it.each([
+    [true, ['Condições', 'Vida', 'Para rolar', 'Companheiros', 'Essência']],
+    [false, ['Consumíveis', 'Para rolar', 'Companheiros', 'Membros do corpo']],
+  ])('(FE-140) companheiros entram depois de "Para rolar" (celular=%s)', async (celular, trecho) => {
+    const t = await montar({ celular, jogoId: 1, inicial: cheia(), companheiros: [iris] });
+    expect(titulos(t.container).join('|')).toContain(trecho.join('|'));
+  });
+
+  it('(FE-140) ficha de companheiro não tem bloco de companheiros', async () => {
+    const t = await montar({ jogoId: 1, inicial: cheia(), companheiros: [iris], companheiro: true });
+    expect(titulos(t.container)).not.toContain('Companheiros');
   });
 
   it('(FE-121) os "Ímpetos" abertos continuam abertos ao girar o aparelho', async () => {
@@ -722,7 +743,7 @@ describe('FichaSessaoTabComponent', () => {
   });
 
   async function montar(opcoes: Opcoes = {}) {
-    const { inicial = estado(), isMestre = false, celular = false, deitado = false, status = 'ATIVA', regras, jogoId, semCatalogo = [] } = opcoes;
+    const { inicial = estado(), isMestre = false, celular = false, deitado = false, status = 'ATIVA', regras, jogoId, semCatalogo = [], companheiros = [], companheiro = false } = opcoes;
     const ehCelular = signal(celular);
     const view = await render(FichaSessaoTabComponent, {
       detectChangesOnRender: false,
@@ -738,12 +759,16 @@ describe('FichaSessaoTabComponent', () => {
             return canal;
           },
         },
-        { provide: AuthService, useValue: { currentUser: signal({ id: 3 }), expirarSessao: vi.fn() } },
+        { provide: AuthService, useValue: { currentUser: signal({ id: 3 }), expirarSessao: vi.fn(), saiu: signal(false) } },
         { provide: ToastService, useValue: toast },
+        MessageService,
+        { provide: ContextService, useValue: { ehMestreAtivo: () => false } },
+        { provide: PainelLeituraService, useValue: { getEstadoCombate: () => of(estado()) } },
         { provide: FichasApiService, useFactory: () => {
           const http = inject(HttpClient);
           return {
             getAtributos: atributos,
+            listCompanheiros: () => of(companheiros),
             aplicarCondicao: (id: number, dto: object) => http.post(`/api/v1/fichas/${id}/condicoes`, dto),
             retirarCondicao: (id: number, c: number) => http.delete(`/api/v1/fichas/${id}/condicoes/${c}`),
           };
@@ -767,6 +792,7 @@ describe('FichaSessaoTabComponent', () => {
     setSignalInput(component, 'fichaId', 7);
     setSignalInput(component, 'resumo', RESUMO);
     setSignalInput(component, 'isMestre', isMestre);
+    if (companheiro) setSignalInput(component, 'companheiro', true);
     if (jogoId) setSignalInput(component, 'jogoId', jogoId);
     component.estadoAlterado.subscribe(alterado);
     http = TestBed.inject(HttpTestingController);

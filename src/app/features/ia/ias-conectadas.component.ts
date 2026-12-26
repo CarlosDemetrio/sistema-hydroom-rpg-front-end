@@ -152,8 +152,8 @@ export class IasConectadasComponent {
   protected readonly formatoUso = "dd/MM/yyyy 'às' HH:mm";
   protected readonly regras = [
     { titulo: 'Você decide', texto: 'A IA nunca muda o jogo sozinha. Ela propõe, e só você aplica, aqui no site.' },
-    { titulo: 'Uma chave, um jogo', texto: 'A IA só vê o jogo escolhido. Se você deixar de ser Mestre dele, a chave é cancelada de vez.' },
-    { titulo: 'Desconectar vale na hora', texto: 'Se a chave vazar ou você parar de usar a IA, desconecte. Para voltar, crie outra chave.' },
+    { titulo: 'Uma conexão, um jogo', texto: 'A IA só vê o jogo escolhido. Se você deixar de ser Mestre dele, a conexão é cancelada de vez.' },
+    { titulo: 'Desconectar vale na hora', texto: 'Se você parar de usar a IA ou alguém descobrir a chave dela, desconecte. Para voltar, conecte de novo.' },
   ];
 
   protected readonly carregando = signal(true);
@@ -213,7 +213,7 @@ export class IasConectadasComponent {
   protected confirmar(ia: ConexaoIa): void {
     this.confirmacao.confirm({
       header: 'Desconectar IA',
-      message: `Desconectar "${ia.nome}" de "${ia.jogoNome}"? Ela perde o acesso na hora. Para voltar, será preciso criar outra chave.`,
+      message: `Desconectar "${ia.nome}" de "${ia.jogoNome}"? Ela perde o acesso na hora. Para voltar, será preciso conectar de novo.`,
       icon: 'pi pi-exclamation-triangle',
       acceptButtonProps: { label: 'Desconectar', severity: 'danger' },
       rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },

@@ -1,7 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { tap } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Observable, Subscription, tap } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -19,12 +20,16 @@ import {
   ConfigTableColumn,
 } from '@shared/components/base-config/base-config-table.component';
 import { AptidaoConfig, TipoAptidao, ReordenarRequest } from '@core/models';
+import { AptidaoRequisito } from '@core/models/aptidao-config.model';
+import { EditorRequisitosComponent } from '@shared/requisitos/editor-requisitos.component';
+import { AlvosDoJogo, alvoExcluido, fraseCurta, paraEnvio } from '@shared/requisitos/requisitos';
 import { AptidaoConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
 } from '@shared/components/config-dialogo/formulario-config';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 @Component({
@@ -45,6 +50,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     DetalheGavetaComponent,
     RodapeDialogoComponent,
     CampoOrdemComponent,
+    EditorRequisitosComponent,
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
@@ -178,6 +184,22 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             }
           </div>
 
+          @for (abertura of [aberturaDoEditor()]; track abertura) {
+          <app-editor-requisitos [comRenascimento]="comRenascimento()"
+            [(requisitos)]="requisitos"
+            [atributos]="alvos().atributos"
+            [aptidoes]="outrasAptidoes()"
+            [vantagens]="alvos().vantagens"
+            [racas]="alvos().racas"
+            [classes]="alvos().classes"
+            [nivelMaximo]="alvos().nivelMaximo"
+            [carregado]="alvosCarregados()"
+            [falhou]="alvosFalharam()"
+            (pendente)="exigenciaComecada.set($event)"
+            (tentarNovamente)="carregarAlvos(currentGameId()!)"
+          />
+          }
+
           <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" [editando]="editMode()" />
 
         </div>
@@ -198,6 +220,8 @@ export class AptidoesConfigComponent extends ConfigSimplesBase<
 > {
   protected service = inject(AptidaoConfigService);
   private configApi = inject(ConfigApiService);
+  private readonly partes = inject(PartesJogoService);
+  protected readonly comRenascimento = computed(() => this.partes.ligada('RENASCIMENTO', this.currentGameId()));
 
   protected loading = signal(false);
   protected readonly estiloDialogo = DIALOGO_SIMPLES;
@@ -221,16 +245,73 @@ export class AptidoesConfigComponent extends ConfigSimplesBase<
     return this.faltaNaLista(this.form.get('tipoAptidaoId')?.value ?? null);
   }
 
+  protected readonly requisitos = signal<AptidaoRequisito[]>([]);
+  /** Como a aptidão foi aberta: só o que mudou vai no envio */
+  private requisitosAoAbrir = '[]';
+  protected readonly exigenciaComecada = signal(false);
+  protected readonly aberturaDoEditor = signal(0);
+
+  private readonly listasDeAlvo = signal<Partial<AlvosDoJogo & { nivelMaximo: number }>>({});
+  protected readonly alvosFalharam = signal(false);
+  private pedidosDeAlvos: Subscription[] = [];
+  protected readonly alvos = computed(() => ({
+    atributos: [], vantagens: [], racas: [], classes: [], nivelMaximo: 999, ...this.listasDeAlvo(),
+  }) as AlvosDoJogo & { nivelMaximo: number });
+  protected readonly alvosCarregados = computed(
+    () => ['atributos', 'vantagens', 'racas', 'classes', 'nivelMaximo'].every((c) => c in this.listasDeAlvo()),
+  );
+  protected readonly outrasAptidoes = computed(() => this.items().filter((a) => a.id !== this.currentEditId()));
+
+  /** Um pedido por lista: a falha deles não trava o cadastro da aptidão */
+  protected carregarAlvos(jogoId: number): void {
+    this.pedidosDeAlvos.forEach((p) => p.unsubscribe());
+    this.alvosFalharam.set(false);
+    const pedir = <T>(pedido: Observable<T>, guardar: (valor: T) => object) =>
+      pedido.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (valor) => this.listasDeAlvo.update((l) => ({ ...l, ...guardar(valor) })),
+        error: () => this.alvosFalharam.set(true),
+      });
+    this.pedidosDeAlvos = [
+      pedir(this.configApi.listAtributos(jogoId), (atributos) => ({ atributos })),
+      pedir(this.configApi.listVantagens(jogoId), (vantagens) => ({ vantagens })),
+      pedir(this.configApi.listRacas(jogoId), (racas) => ({ racas })),
+      pedir(this.configApi.listClasses(jogoId), (classes) => ({ classes })),
+      pedir(this.configApi.listNiveis(jogoId), (niveis) => ({
+        nivelMaximo: Math.max(1, ...niveis.map((n) => n.nivel)),
+      })),
+    ];
+  }
+
+  /** As exigências mudaram em relação ao gravado */
+  private mudouExigencia(): boolean {
+    return JSON.stringify(paraEnvio(this.requisitos())) !== this.requisitosAoAbrir;
+  }
+
+  protected override montarDados(): Record<string, unknown> {
+    const dados = super.montarDados();
+    return this.mudouExigencia() ? { ...dados, requisitos: paraEnvio(this.requisitos()) } : dados;
+  }
+
   override openDialog(item?: AptidaoConfig): void {
     super.openDialog(item);
+    this.requisitos.set([...(item?.requisitos ?? [])]);
+    this.requisitosAoAbrir = JSON.stringify(paraEnvio(this.requisitos()));
+    this.exigenciaComecada.set(false);
+    this.aberturaDoEditor.update((n) => n + 1);
     this.tipoDoItem.set(item?.tipoAptidaoId ?? null);
   }
   protected semTipos = computed(() => this.tiposCarregados() && this.tiposAptidao().length === 0);
 
-  readonly columns: ConfigTableColumn[] = [
+  private readonly semExigencia: ConfigTableColumn[] = [
     { field: 'nome',             header: 'Nome' },
     { field: 'tipoAptidaoNome',  header: 'Tipo', width: '12rem' },
   ];
+  private readonly comExigencia: ConfigTableColumn[] = [...this.semExigencia, { field: 'exige', header: 'Exige' }];
+
+  /** A coluna só existe quando alguma aptidão exige algo. Mesma lista: a tabela é OnPush */
+  get columns(): ConfigTableColumn[] {
+    return this.items().some((a) => a.requisitos?.length) ? this.comExigencia : this.semExigencia;
+  }
 
   protected filteredItems = computed(() => {
     const q = this.searchQuery().toLowerCase().trim();
@@ -238,6 +319,7 @@ export class AptidoesConfigComponent extends ConfigSimplesBase<
     const linhas = this.items().map((a) => ({
       ...a,
       tipoAptidaoNome: a.tipoAptidaoNome ?? '(excluído)',
+      exige: fraseCurta(a.requisitos) || null,
     }));
     if (!q) return linhas;
     return linhas.filter(
@@ -261,10 +343,14 @@ export class AptidoesConfigComponent extends ConfigSimplesBase<
 
   protected override motivoDoBloqueio(): string | null {
     if (this.semTipos()) return 'Cadastre um tipo de aptidão para salvar.';
+    if (this.exigenciaComecada()) return 'Adicione ou cancele a exigência que você começou.';
+    const alvos = this.alvosCarregados() ? { ...this.alvos(), aptidoes: this.outrasAptidoes() } : null;
+    if (this.requisitos().some((r) => alvoExcluido(r, alvos))) return 'Remova a exigência excluída para salvar.';
     return this.tipoExcluido() ? 'Escolha outro tipo de aptidão para salvar.' : null;
   }
 
   protected override dadosDeApoio(jogoId: number) {
+    this.carregarAlvos(jogoId);
     return this.configApi.listTiposAptidao(jogoId).pipe(
       tap((tipos) => {
         this.tiposAptidao.set(tipos);
@@ -276,6 +362,9 @@ export class AptidoesConfigComponent extends ConfigSimplesBase<
   protected override limparDadosDeApoio(): void {
     this.tiposAptidao.set([]);
     this.tiposCarregados.set(false);
+    this.pedidosDeAlvos.forEach((p) => p.unsubscribe());
+    this.listasDeAlvo.set({});
+    this.alvosFalharam.set(false);
   }
 
   protected override validadoresDoNome(item: AptidaoConfig | undefined): ValidatorFn[] {

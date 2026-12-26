@@ -1,3 +1,4 @@
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
@@ -9,7 +10,7 @@ import { PageHeaderComponent } from '@shared/components/page-header/page-header.
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
-import { vi } from 'vitest';
+import { vi, beforeEach } from 'vitest';
 
 import { JogoDetailComponent } from './jogo-detail.component';
 import { BonusNaLinhaService } from '../../bonus-na-linha/bonus-na-linha.service';
@@ -706,5 +707,54 @@ describe('JogoDetailComponent', () => {
       expect(component.jogoId()).toBe(2);
       expect(participanteServiceMock.loadParticipantes).toHaveBeenLastCalledWith(2);
     });
+  });
+});
+
+describe('JogoDetailComponent: no monitor largo', () => {
+  // As abas do PrimeNG medem a própria largura, e o jsdom não tem o observador
+  beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    TestBed.resetTestingModule();
+  });
+
+  async function montar(largo: ReturnType<typeof signal<boolean>>, aba: string | null = null) {
+    TestBed.overrideProvider(TelaCelular, {
+      useValue: { celular: signal(false), deitado: signal(false), larga: signal(true), duasListas: largo },
+    });
+    const ctx = configurarTestBed(todosParticipantes, aba, 'MESTRE', true);
+    const atualizar = async () => {
+      ctx.fixture.detectChanges();
+      await ctx.fixture.whenStable();
+    };
+    await atualizar();
+    const raiz = ctx.fixture.nativeElement as HTMLElement;
+    const titulos = () => [...raiz.querySelectorAll('h2')].map((h) => h.textContent!.trim());
+    return { ...ctx, atualizar, raiz, titulos };
+  }
+
+  it.each([null, 'fichas'])('com ?aba=%s mostra as duas listas e nenhuma aba', async (aba) => {
+    const t = await montar(signal(true), aba);
+    expect(t.titulos()).toEqual(['Pedidos', 'Participantes', 'Fichas']);
+    expect(t.raiz.querySelector('p-tabs')).toBeNull();
+    const listas = [...t.raiz.querySelectorAll<HTMLElement>('section.col-6')];
+    expect(listas.map((l) => l.style.maxWidth)).toEqual(['40rem', '40rem']);
+    expect(t.raiz.textContent).toContain('Jogador Alpha');
+    expect(t.raiz.textContent).toContain('Ver NPCs deste jogo');
+  });
+
+  it('mudar a largura troca o desenho sem refazer as buscas', async () => {
+    const largo = signal(false);
+    const t = await montar(largo);
+    expect(t.raiz.querySelector('p-tabs')).not.toBeNull();
+    t.jogoFacadeMock.loadJogos.mockClear();
+    t.participanteServiceMock.loadParticipantes.mockClear();
+
+    largo.set(true);
+    await t.atualizar();
+
+    expect(t.raiz.querySelector('p-tabs')).toBeNull();
+    expect(t.jogoFacadeMock.loadJogos).not.toHaveBeenCalled();
+    expect(t.participanteServiceMock.loadParticipantes).not.toHaveBeenCalled();
   });
 });

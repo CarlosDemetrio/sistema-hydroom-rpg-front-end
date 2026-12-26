@@ -1,7 +1,7 @@
 import { KitInicial, SalvarKitDto } from '@core/models/kit-inicial.model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
-import { Observable, timeout } from 'rxjs';
+import { Observable, catchError, of, throwError, timeout } from 'rxjs';
 import {
   Ficha,
   FichaResumo,
@@ -29,6 +29,7 @@ import {
   NpcCreateDto,
   UpdateFichaDto,
   DuplicarFichaDto,
+  CriarCompanheiroDto,
 } from '@core/models/dtos/ficha.dto';
 import { Anotacao, CriarAnotacaoDto, AtualizarAnotacaoDto } from '@core/models/anotacao.model';
 import { AnotacaoPasta, CriarPastaDto, AtualizarPastaDto } from '@core/models/anotacao-pasta.model';
@@ -130,6 +131,19 @@ export class FichasApiService {
   }
 
   /**
+   * GET /api/v1/jogos/{jogoId}/companheiros, com mortos e abandonados.
+   * Servidor antigo não tem a rota (404): é o mesmo que não haver nenhum.
+   */
+  listCompanheiros(jogoId: number, donoId?: number): Observable<Ficha[]> {
+    return this.http
+      .get<Ficha[]>(`${this.baseUrl}/jogos/${jogoId}/companheiros`, {
+        params: donoId === undefined ? {} : { donoId },
+        context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+      })
+      .pipe(catchError((erro: { status?: number }) => (erro.status === 404 ? of([]) : throwError(() => erro))));
+  }
+
+  /**
    * PUT /api/v1/fichas/{id}/tags
    * Troca as tags de um NPC (apenas MESTRE). Lista vazia limpa.
    */
@@ -165,8 +179,13 @@ export class FichasApiService {
    * PUT /api/v1/fichas/{id}
    * Atualiza uma ficha. Mestre pode editar qualquer ficha; Jogador só as próprias.
    */
-  updateFicha(id: number, dto: UpdateFichaDto): Observable<Ficha> {
-    return this.http.put<Ficha>(`${this.baseUrl}/fichas/${id}`, dto);
+  updateFicha(id: number, dto: UpdateFichaDto, context?: HttpContext): Observable<Ficha> {
+    return this.http.put<Ficha>(`${this.baseUrl}/fichas/${id}`, dto, { context });
+  }
+
+  /** POST /api/v1/fichas/{donoId}/companheiros (só o Mestre): já nasce pronto, sem assistente */
+  criarCompanheiro(donoId: number, dto: CriarCompanheiroDto, context?: HttpContext): Observable<Ficha> {
+    return this.http.post<Ficha>(`${this.baseUrl}/fichas/${donoId}/companheiros`, dto, { context });
   }
 
   /**
@@ -331,8 +350,8 @@ export class FichasApiService {
    * Atualiza aptidões da ficha em lote.
    * Mestre pode editar qualquer ficha; Jogador só as próprias.
    */
-  atualizarAptidoes(fichaId: number, dto: AtualizarAptidaoDto[]): Observable<FichaAptidaoResponse[]> {
-    return this.http.put<FichaAptidaoResponse[]>(`${this.baseUrl}/fichas/${fichaId}/aptidoes`, dto);
+  atualizarAptidoes(fichaId: number, dto: AtualizarAptidaoDto[], context?: HttpContext): Observable<FichaAptidaoResponse[]> {
+    return this.http.put<FichaAptidaoResponse[]>(`${this.baseUrl}/fichas/${fichaId}/aptidoes`, dto, { context });
   }
 
   /** Nulo tira o número. O erro fica com quem chamou */

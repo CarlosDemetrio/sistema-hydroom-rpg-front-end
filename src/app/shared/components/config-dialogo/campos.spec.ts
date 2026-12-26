@@ -43,6 +43,10 @@ const api = {
   listAtributos: () => of([]),
   listAptidoes: () => of([]),
   listTiposAptidao: () => of([{ id: 1, nome: 'Física' }]),
+  listVantagens: () => of([]),
+  listRacas: () => of([]),
+  listClasses: () => of([]),
+  listNiveis: () => of([]),
 };
 
 const montar = (nome: string, itens: unknown[] = []) => {

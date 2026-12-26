@@ -102,6 +102,10 @@ describe('rotas — abrir direto pelo endereço (F5 ou link)', () => {
     // FE-86: páginas públicas
     ['sem sessão na privacidade', null, '/privacidade', '/privacidade'],
     ['sem sessão nos termos', null, '/termos', '/termos'],
+    // FE-105: qualquer conta liberada abre; é a tela que diz se há jogo para conectar
+    ['Mestre na autorização da IA', mestre, '/ia/autorizar?client_id=c&state=s', '/ia/autorizar?client_id=c&state=s'],
+    ['Jogador na autorização da IA', jogador, '/ia/autorizar?client_id=c&state=s', '/ia/autorizar?client_id=c&state=s'],
+    ['sem sessão na autorização da IA', null, '/ia/autorizar?client_id=c&state=s', '/login'],
     ['sem sessão na raiz', null, '/', '/login'],
     ['com sessão na raiz', jogador, '/', '/dashboard'],
     // FE-110: link de ficha no papel errado vai para a área certa, sem laço

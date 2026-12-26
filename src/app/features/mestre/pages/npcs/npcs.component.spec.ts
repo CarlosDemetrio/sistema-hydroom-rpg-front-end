@@ -13,6 +13,8 @@ import { PainelLeituraService } from '../dashboard/painel-leitura.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { BonusDaFichaComponent } from '@shared/components/parcelas/bonus-da-ficha.component';
 import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
+import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { EfeitosEscolhaComponent } from '../../../jogador/pages/ficha-form/steps/efeitos-escolha/efeitos-escolha.component';
 import { NpcsComponent } from './npcs.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -168,6 +170,12 @@ function criarConfigApiServiceMock(dificuldades: NpcDificuldadeConfig[] = [dific
     listGeneros:         vi.fn().mockReturnValue(of(generosMock)),
     listIndoles:         vi.fn().mockReturnValue(of(indolesMock)),
     listPresencas:       vi.fn().mockReturnValue(of(presencasMock)),
+    // "Atlas dá:" busca o que não vem na lista
+    listRacaPontosConfig: vi.fn().mockReturnValue(of([])),
+    listClassePontosConfig: vi.fn().mockReturnValue(of([])),
+    listRacaVantagensPreDefinidas: vi.fn().mockReturnValue(of([])),
+    listClasseVantagensPreDefinidas: vi.fn().mockReturnValue(of([])),
+    listVantagens: vi.fn().mockReturnValue(of([])),
   };
 }
 
@@ -210,6 +218,7 @@ async function renderNpcsComponent(overrides: {
   const fichasApi = {
     atualizarAtributos: vi.fn().mockReturnValue(of([])),
     completar: vi.fn().mockReturnValue(of(npcRetornado)),
+    listCompanheiros: vi.fn().mockReturnValue(of([])),
     ...fichasApiOverride,
   };
 
@@ -258,6 +267,9 @@ for (const nome of ['resumo', 'jogoId', 'vantagens']) Input({ isSignal: true, al
 for (const nome of ['nome', 'valor', 'dado', 'compacto']) Input({ isSignal: true, alias: nome } as Input)(NumeroDeTesteComponent.prototype, nome);
 for (const nome of ['abrir', 'lerVantagens']) Output()(BonusDaFichaComponent.prototype, nome);
 Output()(NumeroDeTesteComponent.prototype, 'abrir');
+
+// JIT não descobre signal inputs: sem isto "Atlas dá:" não recebe a raça
+registrarInputs(EfeitosEscolhaComponent, ['raca', 'classe', 'nivelFicha']);
 
 describe('NpcsComponent', () => {
   afterEach(() => {
@@ -864,6 +876,31 @@ describe('NpcsComponent', () => {
       }));
     });
 
+    describe('NPC com companheiros (FE-141)', () => {
+      async function pergunta(listCompanheiros: ReturnType<typeof vi.fn>) {
+        const t = await renderNpcsComponent({ npcs: [npcMock], fichasApiOverride: { listCompanheiros } });
+        t.fixture.detectChanges();
+        const confirm = vi.spyOn(t.confirmationService, 'confirm').mockImplementation((() => {}) as never);
+        t.fixture.componentInstance.confirmarExclusao(npcMock);
+        return (confirm.mock.calls[0][0] as { message: string }).message;
+      }
+
+      it('a pergunta cita os companheiros que vão junto', async () => {
+        const lista = vi.fn(() => of([{ id: 8, nome: 'Fenrir' }]));
+        expect(await pergunta(lista)).toBe('Excluir Goblin Chefe e os companheiros dele (Fenrir)? Não dá para desfazer.');
+        expect(lista).toHaveBeenCalledWith(10, npcMock.id);
+      });
+
+      it('sem companheiro, a pergunta continua a mesma', async () => {
+        expect(await pergunta(vi.fn(() => of([])))).toBe('Excluir o NPC "Goblin Chefe"?');
+      });
+
+      it('se a lista não carrega, avisa que pode haver', async () => {
+        expect(await pergunta(vi.fn(() => throwError(() => ({ status: 500 })))))
+          .toBe('Excluir Goblin Chefe e os companheiros dele, se houver? Não dá para desfazer.');
+      });
+    });
+
     it('não chama deleteFicha antes da confirmação', async () => {
       const { fixture, fichaService, confirmationService } = await renderNpcsComponent({ npcs: [npcMock] });
       fixture.detectChanges();
@@ -1351,5 +1388,75 @@ describe('NpcsComponent: bônus na linha', () => {
     expect(leitura.getFichaResumo).toHaveBeenCalledWith(npcMock.id);
     expect(leitura.listVantagens).toHaveBeenCalledWith(npcMock.id);
     expect(screen.getByRole('button', { name: 'Bloqueio: +5. Ver com o dado' })).toBeTruthy();
+  });
+});
+
+describe('Novo NPC mostra o que a raça dá (FE-162)', () => {
+  const atlas = {
+    id: 8, nome: 'Atlas', classesPermitidas: [],
+    bonusAtributos: [
+      { id: 1, atributoId: 101, atributoNome: 'Força', bonus: 8 },
+      { id: 2, atributoId: 103, atributoNome: 'Inteligência', bonus: -3 },
+    ],
+  };
+  const anao = {
+    id: 9, nome: 'Anão', classesPermitidas: [],
+    bonusAtributos: [{ id: 3, atributoId: 102, atributoNome: 'Agilidade', bonus: 2 }],
+  };
+
+  async function abrir() {
+    const t = await renderNpcsComponent({
+      configApiServiceOverride: { listRacas: vi.fn().mockReturnValue(of([atlas, anao])) },
+    });
+    const comp = t.fixture.componentInstance as NpcsComponent;
+    comp.abrirDrawer();
+    const escolher = async (id: number | null) => {
+      comp.form.controls['racaId'].setValue(id);
+      t.fixture.detectChanges();
+      await t.fixture.whenStable();
+    };
+    const contas = () =>
+      [...document.querySelectorAll('[data-conta]')].map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
+    return { ...t, comp, escolher, contas };
+  }
+
+  it('escolher a raça mostra o bônus, o total e a penalidade', async () => {
+    const t = await abrir();
+
+    await t.escolher(8);
+
+    expect(t.contas()).toEqual(['FOR 1 · Raça +8 = 9', 'INT 1 · Raça −3 = −2']);
+    expect(t.comp['resumoAtributos']()).toBe('FOR 9 · AGI 1 · INT −2');
+    expect(document.body.textContent).toContain('Atlas dá:');
+  });
+
+  it('trocar de raça troca a conta, e tirar volta ao normal', async () => {
+    const t = await abrir();
+    await t.escolher(8);
+
+    await t.escolher(9);
+    expect(t.contas()).toEqual(['AGI 1 · Raça +2 = 3']);
+
+    await t.escolher(null);
+    expect(t.contas()).toEqual([]);
+  });
+
+  it('a conta acompanha o valor digitado e o que é gravado não leva o bônus', async () => {
+    const t = await abrir();
+    await t.escolher(8);
+
+    t.comp.form.controls['atributo_101'].setValue(4);
+    t.fixture.detectChanges();
+
+    expect(t.contas()[0]).toBe('FOR 4 · Raça +8 = 12');
+    expect(t.comp.form.controls['atributo_101'].value).toBe(4);
+  });
+
+  it('as opções de raça dizem o que dão', async () => {
+    const t = await abrir();
+
+    expect(t.comp['racasNaLista']()[0]).toMatchObject({
+      id: 8, nome: 'Atlas', resumo: '+8 Força · −3 Inteligência', leitura: 'Atlas. +8 Força, −3 Inteligência',
+    });
   });
 });

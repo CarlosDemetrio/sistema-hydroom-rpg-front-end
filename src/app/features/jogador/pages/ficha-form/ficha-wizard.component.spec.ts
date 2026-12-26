@@ -2075,6 +2075,20 @@ describe('aviso de pontos da troca (FE-145)', () => {
   });
 });
 
+describe('FichaWizardComponent: companheiro (FE-140)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it.each([
+    [false, '/jogador'],
+    [true, '/mestre'],
+  ])('pelo endereço de edição, volta para a ficha dele (mestre=%s)', (mestre, area) => {
+    const t = montar({ id: '7', mestre, ficha: { status: 'ATIVA', donoFichaId: 3 } });
+
+    expect(t.navegar).toHaveBeenCalledWith([area, 'fichas', 7], { replaceUrl: true });
+    expect(t.c.formPasso1().nome).toBe('');
+  });
+});
+
 describe('retomar no passo em que parou (FE-161)', () => {
   beforeEach(() => sessionStorage.clear());
 
@@ -2294,5 +2308,130 @@ describe('rascunho só com os padrões não é rascunho (FE-161, F1)', () => {
     c.aoMudarPasso1({ ...c.formPasso1(), generoId: 1 });
     TestBed.tick();
     expect(sessionStorage.getItem(CHAVE)).toBeNull();
+  });
+});
+
+describe('Criação: exigência para pôr pontos em aptidão', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  const linha = (id: number, extra: object = {}) => ({
+    id: 90 + id, aptidaoConfigId: id, aptidaoNome: id === 9 ? 'Atletismo' : 'Prestidigitação',
+    base: 0, sorte: 0, classe: 0, ...extra,
+  });
+  const requisitos = [{ alternativas: [{ texto: 'Atletismo 2', tem: 0, atendido: false, aptidaoConfigId: 9, minimo: 2 }] }];
+  const lista = () => of([linha(9), linha(8, { requisitos })]);
+  const noPassoDeAptidoes = (o: Opcoes = {}) => {
+    const tela = montar({ id: '7', api: { getAptidoes: vi.fn(lista) }, ...o });
+    tela.c.irPara(3);
+    TestBed.tick();
+    return tela;
+  };
+  const por = (c: FichaWizardComponent, atletismo: number, prestidigitacao: number) =>
+    c.aptidoes.itens.update((l) =>
+      l.map((a) => ({ ...a, base: a.aptidaoConfigId === 9 ? atletismo : prestidigitacao })),
+    );
+
+  it('baixar a aptidão de que outra depende trava o avanço com a frase', () => {
+    const { c } = noPassoDeAptidoes();
+    por(c, 1, 1);
+
+    c.avancar();
+
+    expect(c.passo()).toBe(3);
+    expect(c.faltando()).toBe(
+      'Prestidigitação: requer Atletismo 2 (tem 1). Tire os pontos ou cumpra a exigência.',
+    );
+  });
+
+  it('o Mestre passa', () => {
+    const { c } = noPassoDeAptidoes({ mestre: true, id: '7', api: { getAptidoes: vi.fn(lista) } });
+    por(c, 0, 1);
+
+    c.avancar();
+
+    expect(c.passo()).not.toBe(3);
+  });
+
+  it('"Dividir" da barra do celular pula a travada', () => {
+    const { c } = noPassoDeAptidoes();
+
+    c.mais().find((a) => a.id === 'dividir')!.executar!();
+
+    const bases = Object.fromEntries(c.aptidoes.itens().map((a) => [a.aptidaoConfigId, a.base]));
+    expect(bases[8]).toBe(0);
+    expect(bases[9]).toBeGreaterThan(0);
+  });
+
+  it('voltar ao passo relê só a exigência: os pontos não salvos ficam', () => {
+    let exigido: unknown = requisitos;
+    const getAptidoes = vi.fn(() => of([linha(9), linha(8, { requisitos: exigido })]));
+    const { c } = noPassoDeAptidoes({ id: '7', api: { getAptidoes } });
+    por(c, 1, 0);
+    exigido = undefined;
+
+    c.irPara(4);
+    TestBed.tick();
+    c.irPara(3);
+    TestBed.tick();
+
+    const [atletismo, prestidigitacao] = c.aptidoes.itens();
+    expect(prestidigitacao.requisitos).toBeUndefined();
+    expect(atletismo.base).toBe(1);
+  });
+});
+
+describe('Criação: exigência recusada se conserta no passo das Aptidões', () => {
+  beforeEach(() => sessionStorage.clear());
+  const linha = (id: number, base = 0, extra: object = {}) => ({
+    id: 90 + id, aptidaoConfigId: id, aptidaoNome: id === 9 ? 'Atletismo' : 'Prestidigitação', base, sorte: 0, classe: 0, ...extra,
+  });
+  const exige = (atendido = false) => [{ alternativas: [{ texto: 'Atletismo 2', tem: 0, atendido, aptidaoConfigId: 9, minimo: 2 }] }];
+  const tela = (atl = 0, pre = 0) => {
+    // Como o servidor: recusa quem sobe sem cumprir, olhando o pedido inteiro
+    const gravado: Record<number, number> = { 9: atl, 8: pre };
+    const atualizarAptidoes = vi.fn((_id: number, pedido: { aptidaoConfigId: number; base: number }[]) => {
+      const novo = { ...gravado, ...Object.fromEntries(pedido.map((x) => [x.aptidaoConfigId, x.base])) };
+      if (novo[8] > gravado[8] && novo[9] < 2) return throwError(() => ({ status: 400, error: { message: 'Prestidigitação requer Atletismo 2 (você tem 0).' } }));
+      Object.assign(gravado, novo);
+      return of([]);
+    });
+    const getAptidoes = vi.fn(() => of([linha(9, gravado[9]), linha(8, gravado[8], { requisitos: exige(gravado[9] >= 2) })]));
+    const getFichaResumo = vi.fn(() =>
+      of({ nivel: 1, pontosAtributoDisponiveis: 7, pontosAptidaoDisponiveis: 3, pontosVantagemDisponiveis: 4 }),
+    );
+    const t = montar({ id: '7', api: { getAptidoes, atualizarAptidoes, getFichaResumo } });
+    t.c.irPara(3); TestBed.tick();
+    return { ...t, gravado };
+  };
+  const por = (c: FichaWizardComponent, a: number, p: number) =>
+    c.aptidoes.itens.update((l) => l.map((x) => ({ ...x, base: x.aptidaoConfigId === 9 ? a : p })));
+
+  it('de Atributos, o Próximo leva às Aptidões', () => {
+    const { c } = tela(); por(c, 0, 1);
+    c.voltar(); TestBed.tick();
+    expect(c.passo()).toBe(2);
+    c.avancar(); TestBed.tick();
+    expect(c.passo()).toBe(3);
+  });
+  it('o toque no nome do passo também leva', () => {
+    const { c } = tela(); por(c, 0, 1);
+    c.voltar(); TestBed.tick();
+    c.irPara(3); TestBed.tick();
+    expect(c.passo()).toBe(3);
+  });
+  it('quem já descumpre com pontos gravados segue, baixa e volta ao gravado', () => {
+    const { c, gravado } = tela(0, 2);
+    c.avancar(); TestBed.tick(); expect(c.passo()).toBe(4);
+    c.irPara(3); TestBed.tick(); por(c, 1, 2); c.avancar(); TestBed.tick(); expect(c.passo()).toBe(4);
+    c.irPara(3); TestBed.tick(); por(c, 1, 1); c.avancar(); TestBed.tick(); expect(c.passo()).toBe(4);
+    expect(gravado).toEqual({ 9: 1, 8: 1 });
+  });
+  it('sobe as duas no mesmo pedido', () => {
+    const { c, gravado } = tela(); por(c, 2, 1);
+    c.avancar(); TestBed.tick(); expect(c.passo()).toBe(4); expect(gravado).toEqual({ 9: 2, 8: 1 });
+  });
+  it('baixar a dependência mantendo a outra passa, como no servidor', () => {
+    const { c, gravado } = tela(2, 1); por(c, 0, 1);
+    c.avancar(); TestBed.tick(); expect(c.passo()).toBe(4); expect(gravado).toEqual({ 9: 0, 8: 1 });
   });
 });

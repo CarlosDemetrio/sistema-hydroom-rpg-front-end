@@ -17,7 +17,7 @@ import { ConexaoIa, CriarChaveIa, NivelConexaoIa } from '@core/models/ia.model';
 import { IaApiService } from '@core/services/api/ia-api.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { CopiavelComponent } from './copiavel.component';
-import { CaminhoGuia, GUIAS, caminhosDe } from './guias-ia';
+import { CaminhoGuia, GUIAS, caminhoPorLogin, caminhosDe } from './guias-ia';
 
 export interface JogoDoMestre {
   id: number;
@@ -25,7 +25,8 @@ export interface JogoDoMestre {
 }
 
 /**
- * Escolhas e, depois de criada a chave, o guia da IA escolhida.
+ * Escolhas e, depois de criada a chave, o guia da IA escolhida. Quem se conecta por login vai direto ao
+ * guia, sem chave: o jogo e o nível são escolhidos na tela de autorização.
  *
  * A chave vive só neste componente: a tela o destrói ao fechar, pelo `visibleChange`. No `onHide` o
  * diálogo já se soltou da máscara, que ficaria na página com a chave dentro. Nunca levar para serviço,
@@ -46,7 +47,7 @@ export interface JogoDoMestre {
     <p-dialog
       [visible]="true"
       (visibleChange)="fechou.emit()"
-      [header]="chave() ? 'Conectar ' + guia().nome : 'Conectar uma IA'"
+      [header]="noGuia() ? 'Conectar ' + guia().nome : 'Conectar uma IA'"
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
@@ -54,20 +55,26 @@ export interface JogoDoMestre {
       [closeOnEscape]="false"
       [style]="{ width: '60rem', maxWidth: '95vw' }"
     >
-      @if (chave(); as segredo) {
+      @if (noGuia()) {
         <div class="flex flex-column gap-4">
-          <section class="flex flex-column gap-2">
-            <h2 #titulo tabindex="-1" class="text-2xl font-semibold m-0" style="outline: 0">Sua chave</h2>
-            <app-copiavel [texto]="segredo" rotulo="chave" />
-            <p-message severity="warn" icon="pi pi-exclamation-triangle">
-              Não será mostrada de novo. Não cole em conversa nem mande a ninguém.
-            </p-message>
-          </section>
+          @if (chave(); as segredo) {
+            <section class="flex flex-column gap-2">
+              <h2 #titulo tabindex="-1" class="text-2xl font-semibold m-0" style="outline: 0">Sua chave</h2>
+              <app-copiavel [texto]="segredo" rotulo="chave" />
+              <p-message severity="warn" icon="pi pi-exclamation-triangle">
+                Não será mostrada de novo. Não cole em conversa nem mande a ninguém.
+              </p-message>
+            </section>
+          }
 
           <section class="flex flex-column gap-3">
-            <h2 class="text-2xl font-semibold m-0">Agora, na sua IA</h2>
+            @if (chave()) {
+              <h2 class="text-2xl font-semibold m-0">Agora, na sua IA</h2>
+            } @else {
+              <h2 #titulo tabindex="-1" class="text-2xl font-semibold m-0" style="outline: 0">Na sua IA</h2>
+            }
             @if (guia().aviso; as aviso) { <p class="m-0">{{ aviso }}</p> }
-            @if (caminhos().length > 1) {
+            @if (chave() && caminhos().length > 1) {
               <div class="flex flex-column align-items-start gap-2">
                 <span id="rotulo-caminho" class="font-semibold">Por onde conectar</span>
                 <p-selectbutton ariaLabelledBy="rotulo-caminho" [options]="caminhos()" optionLabel="nome" [allowEmpty]="false"
@@ -79,9 +86,12 @@ export interface JogoDoMestre {
                 <li>
                   <p class="m-0">{{ passo.texto }}</p>
                   @if (passo.copiar; as copiar) {
-                    <app-copiavel class="block mt-2" [texto]="copiar({ endereco, chave: segredo })" [rotulo]="passo.rotulo ?? 'texto'" />
+                    <app-copiavel class="block mt-2" [texto]="copiar({ endereco, chave: chave() ?? '' })" [rotulo]="passo.rotulo ?? 'texto'" />
                   }
                 </li>
+              }
+              @if (!chave()) {
+                <li>Aqui no site, escolha o jogo e o que ela pode fazer, e toque em Autorizar.</li>
               }
             </ol>
             <p class="text-sm text-color-secondary m-0">
@@ -95,6 +105,7 @@ export interface JogoDoMestre {
           @if (erro()) {
             <div id="ia-erro" class="col-12"><p-message severity="error" icon="pi pi-times-circle">{{ erro() }}</p-message></div>
           }
+          @if (!porLogin()) {
           <div class="col-12 md:col-6 flex flex-column gap-4">
             <div class="flex flex-column gap-2">
               <label for="ia-jogo" class="font-semibold">Jogo</label>
@@ -122,6 +133,7 @@ export interface JogoDoMestre {
                 [allowEmpty]="false" [fluid]="true" [(ngModel)]="dias" />
             </div>
           </div>
+          }
 
           <div class="col-12 md:col-6 flex flex-column gap-4">
             <div class="flex flex-column gap-2" role="radiogroup" aria-labelledby="ia-qual">
@@ -138,22 +150,36 @@ export interface JogoDoMestre {
               }
             </div>
 
-            <div class="flex flex-column gap-2">
-              <label for="ia-nome" class="font-semibold">Nome na sua lista</label>
-              <input id="ia-nome" name="nome" pInputText class="w-full" maxlength="60" autocomplete="off" [(ngModel)]="nome" />
-              @if (faltaNome()) { <small id="ia-falta-nome" class="erro" role="alert">Dê um nome à conexão.</small> }
-            </div>
+            @if (temLogin()) {
+              <div class="flex flex-column align-items-start gap-2">
+                <span id="ia-entrada" class="font-semibold">Como conectar</span>
+                <p-selectbutton name="entrada" ariaLabelledBy="ia-entrada" [options]="entradas" optionLabel="nome" optionValue="login"
+                  [allowEmpty]="false" [ngModel]="querLogin()" (ngModelChange)="querLogin.set($event)" />
+              </div>
+            }
+
+            @if (!porLogin()) {
+              <div class="flex flex-column gap-2">
+                <label for="ia-nome" class="font-semibold">Nome na sua lista</label>
+                <input id="ia-nome" name="nome" pInputText class="w-full" maxlength="60" autocomplete="off" [(ngModel)]="nome" />
+                @if (faltaNome()) { <small id="ia-falta-nome" class="erro" role="alert">Dê um nome à conexão.</small> }
+              </div>
+            }
           </div>
         </form>
       }
 
       <ng-template #footer>
-        @if (chave()) {
+        @if (noGuia()) {
+          @if (!chave()) {
+            <p-button label="Voltar" severity="secondary" [text]="true" [style]="{ minHeight: '44px' }"
+              (onClick)="guiaDoLogin.set(false)" />
+          }
           <p-button label="Concluir" [style]="{ minHeight: '44px' }" (onClick)="fechou.emit()" />
         } @else {
           <p-button label="Cancelar" severity="secondary" [text]="true" [style]="{ minHeight: '44px' }"
             [disabled]="criando()" (onClick)="fechou.emit()" />
-          <p-button label="Criar chave" [style]="{ minHeight: '44px' }" [loading]="criando()"
+          <p-button [label]="porLogin() ? 'Ver os passos' : 'Criar chave'" [style]="{ minHeight: '44px' }" [loading]="criando()"
             (onClick)="criar()" />
         }
       </ng-template>
@@ -185,6 +211,7 @@ export class ConectarIaComponent implements OnInit {
   ];
   protected readonly validades = ([30, 90, 180] as const).map((dias) => ({ dias, nome: `${dias} dias` }));
 
+  protected readonly chave = signal<string | null>(null);
   protected jogoId: number | null = null;
   protected nivel: NivelConexaoIa = 'PROPOR';
   protected dias: CriarChaveIa['dias'] = 90;
@@ -192,7 +219,14 @@ export class ConectarIaComponent implements OnInit {
 
   protected readonly guiaId = signal(GUIAS[0].id);
   protected readonly guia = computed(() => GUIAS.find((g) => g.id === this.guiaId())!);
-  protected readonly caminhos = computed(() => caminhosDe(this.guia()));
+  protected readonly entradas = [{ login: true, nome: 'Com login' }, { login: false, nome: 'Com chave' }];
+  protected readonly querLogin = signal(true);
+  protected readonly temLogin = computed(() => !!caminhoPorLogin(this.guia()));
+  protected readonly porLogin = computed(() => this.temLogin() && this.querLogin());
+  protected readonly guiaDoLogin = signal(false);
+  protected readonly noGuia = computed(() => this.chave() !== null || this.guiaDoLogin());
+  protected readonly caminhos = computed(() =>
+    this.guiaDoLogin() ? [caminhoPorLogin(this.guia())!] : caminhosDe(this.guia(), false));
   protected readonly caminhoEscolhido = signal<CaminhoGuia | null>(null);
   protected readonly caminho = computed(() => this.caminhoEscolhido() ?? this.caminhos()[0]);
 
@@ -200,7 +234,6 @@ export class ConectarIaComponent implements OnInit {
   protected readonly erro = signal('');
   protected readonly faltaJogo = signal(false);
   protected readonly faltaNome = signal(false);
-  protected readonly chave = signal<string | null>(null);
 
   ngOnInit(): void {
     this.jogoId = (this.jogos.find((j) => j.id === this.jogoAtual) ?? (this.jogos.length === 1 ? this.jogos[0] : null))?.id ?? null;
@@ -215,6 +248,10 @@ export class ConectarIaComponent implements OnInit {
 
   protected criar(): void {
     if (this.criando()) return;
+    if (this.porLogin()) {
+      this.guiaDoLogin.set(true);
+      return;
+    }
     const nome = this.nome.trim();
     this.faltaJogo.set(this.jogoId === null);
     this.faltaNome.set(!nome);

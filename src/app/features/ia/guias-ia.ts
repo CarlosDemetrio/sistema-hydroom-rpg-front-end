@@ -19,7 +19,7 @@ export interface PassoGuia {
 
 export interface CaminhoGuia {
   nome: string;
-  /** Só funciona com login, sem chave. Escondido até o BE-72. */
+  /** Funciona com login, sem chave: o jogo e o nível são escolhidos na tela de autorização. */
   exigeLogin?: boolean;
   passos: PassoGuia[];
 }
@@ -36,8 +36,8 @@ export interface GuiaIa {
   testado: boolean;
 }
 
-/** O BE-72 (conexão por login) troca para true. */
-export const LOGIN_DISPONIVEL = false;
+/** Depende da conexão por login no servidor (BE-72). */
+export const LOGIN_DISPONIVEL = true;
 
 const CONFERIDO = '25/12/2026';
 const ENDERECO = (d: DadosConexao) => d.endereco;
@@ -47,11 +47,20 @@ export const GUIAS: GuiaIa[] = [
   {
     id: 'claude',
     nome: 'Claude',
-    resumo: 'Pelo aplicativo ou pelo Claude Code',
+    resumo: 'Pelo aplicativo, com login ou chave, ou pelo Claude Code',
     aviso: 'No plano grátis do Claude cabe um conector só.',
     conferidoEm: CONFERIDO,
     testado: false,
     caminhos: [
+      {
+        nome: 'Aplicativo com login',
+        exigeLogin: true,
+        passos: [
+          { texto: 'No site do Claude, abra Conectores (claude.ai/customize/connectors). Escolha “Add” e depois “Add custom connector”.' },
+          { texto: 'Cole este endereço e continue. Se aparecer “Sign-in method”, deixe em “OAuth”.', copiar: ENDERECO, rotulo: 'endereço' },
+          { texto: 'Toque em “Connect” e entre com a sua conta.' },
+        ],
+      },
       {
         nome: 'Aplicativo',
         passos: [
@@ -76,7 +85,7 @@ export const GUIAS: GuiaIa[] = [
   {
     id: 'chatgpt',
     nome: 'ChatGPT',
-    resumo: 'Pelo Codex',
+    resumo: 'Pelo site, com login, ou pelo Codex',
     aviso: 'O aplicativo do ChatGPT não aceita chave, e a OpenAI só confirma este tipo de conexão nos planos Business, Enterprise e Edu, no site. Com chave, use o Codex.',
     conferidoEm: CONFERIDO,
     testado: false,
@@ -105,7 +114,7 @@ export const GUIAS: GuiaIa[] = [
   {
     id: 'gemini',
     nome: 'Gemini',
-    resumo: 'Pelo Gemini CLI',
+    resumo: 'Pelo Gemini CLI ou, nos Estados Unidos, pelo site',
     aviso: 'O aplicativo do Gemini só aceita este tipo de conexão nos Estados Unidos e em inglês. No Brasil, use o Gemini CLI.',
     conferidoEm: CONFERIDO,
     testado: false,
@@ -132,7 +141,7 @@ export const GUIAS: GuiaIa[] = [
   {
     id: 'muse',
     nome: 'Muse',
-    resumo: 'Pelo Muse Code',
+    resumo: 'Pelo aplicativo, com login, ou pelo Muse Code',
     aviso: 'A Meta não confirma que o aplicativo do Muse aceita este tipo de conexão. Com chave, use o Muse Code.',
     conferidoEm: CONFERIDO,
     testado: false,
@@ -183,6 +192,9 @@ export const GUIAS: GuiaIa[] = [
     ],
   },
 ];
+
+export const caminhoPorLogin = (guia: GuiaIa): CaminhoGuia | undefined =>
+  caminhosDe(guia).find((c) => c.exigeLogin);
 
 export const caminhosDe = (guia: GuiaIa, comLogin = LOGIN_DISPONIVEL): CaminhoGuia[] =>
   guia.caminhos.filter((c) => comLogin || !c.exigeLogin);

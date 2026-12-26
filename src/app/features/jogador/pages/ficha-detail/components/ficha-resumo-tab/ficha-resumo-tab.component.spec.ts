@@ -28,10 +28,11 @@ import { NivelConfig } from '@core/models/config.models';
 Input({ isSignal: true, alias: 'conta' } as Input)(GavetaDaContaComponent.prototype, 'conta');
 Input({ isSignal: true, alias: 'daFicha' } as Input)(GavetaDaContaComponent.prototype, 'daFicha');
 Input({ isSignal: true, alias: 'dado' } as Input)(GavetaDaContaComponent.prototype, 'dado');
+Input({ isSignal: true, alias: 'jogoId' } as Input)(GavetaDaContaComponent.prototype, 'jogoId');
 for (const nome of ['nome', 'valor', 'dado', 'compacto']) Input({ isSignal: true, alias: nome } as Input)(NumeroDeTesteComponent.prototype, nome);
 Output()(NumeroDeTesteComponent.prototype, 'abrir');
-for (const nome of ['bonus', 'faces', 'daFicha']) Input({ isSignal: true, alias: nome } as Input)(TabelaDoDadoComponent.prototype, nome);
-for (const nome of ['conta', 'dado', 'de', 'daFicha']) Input({ isSignal: true, alias: nome } as Input)(ContaComDadoComponent.prototype, nome);
+for (const nome of ['bonus', 'faces', 'daFicha', 'semFrase', 'marcada']) Input({ isSignal: true, alias: nome } as Input)(TabelaDoDadoComponent.prototype, nome);
+for (const nome of ['conta', 'dado', 'de', 'daFicha', 'jogoId']) Input({ isSignal: true, alias: nome } as Input)(ContaComDadoComponent.prototype, nome);
 for (const nome of ['parcelas', 'total']) Input({ isSignal: true, alias: nome } as Input)(ParcelasComponent.prototype, nome);
 
 @Component({ selector: 'app-ajuda', template: '<span [attr.data-ajuda]="chave">{{ valores?.[\'atributoVida\'] }}</span>' })

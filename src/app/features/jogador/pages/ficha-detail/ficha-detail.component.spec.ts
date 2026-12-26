@@ -65,6 +65,7 @@ function montar(o: Opcoes = {}) {
     concederXp: vi.fn(() => of(ficha)),
     resetarEstado: vi.fn(() => of({ ...resumo, vidaAtual: 50 })),
     atualizarStatus: vi.fn(() => of(ficha)),
+    listCompanheiros: vi.fn(() => of([])),
   };
   Object.assign(api, { sondarFicha: vi.fn(() => of(ficha)) });
   const participantes = { meuStatus: vi.fn(() => of(null as { status: string } | null)) };

@@ -393,6 +393,44 @@ describe('RegrasConfigComponent: subir de nível recupera', () => {
     expect(interruptor()).toBeNull();
   });
 
+  it('sem essência some "Atributo da essência", e religar mostra o mesmo', async () => {
+    prepararAjuda();
+    const lido = {
+      ...TUDO, atributoVidaId: 1, atributoEssenciaId: 2, atributoCargaId: 1,
+    };
+    const partes = {
+      ler: vi.fn(() => of(lido)),
+      salvar: vi.fn((_id: number, m: { partes?: object }) => of({ ...lido, partes: { ...lido.partes, ...m.partes } })),
+      efeito: vi.fn(() => of({ parte: 'ESSENCIA', personagens: 0, mensagem: '' })),
+    };
+    const { fixture } = await render(RegrasConfigComponent, {
+      providers: [
+        { provide: PartesJogoService, useValue: partes },
+        { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
+        { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn() } },
+        { provide: ConfigApiService, useValue: { listAtributos: () => of([{ id: 1, nome: 'Vigor' }, { id: 2, nome: 'Sabedoria' }]) } },
+      ],
+    });
+    const assentar = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const essencia = () => screen.getByRole('switch', { name: /^Essência/ });
+    await assentar();
+    expect(screen.queryByText('Atributo da essência')).toBeTruthy();
+
+    fireEvent.click(essencia());
+    await assentar();
+    expect(screen.queryByText('Atributo da essência')).toBeNull();
+
+    fireEvent.click(essencia());
+    await assentar();
+    const titulos = [...document.querySelectorAll('h2')].map((h) => h.textContent!.trim());
+    expect(titulos.at(-1)).toBe('Cálculos da ficha');
+    expect(fixture.nativeElement.textContent).toContain('Sabedoria');
+  });
+
   describe('dado dos testes', () => {
     const comDado = { ...TUDO, partes: { ...TUDO.partes, DADO_TESTE: true }, dadoTeste: 20 };
 

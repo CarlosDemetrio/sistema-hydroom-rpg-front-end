@@ -8,7 +8,7 @@ import { MessageModule } from 'primeng/message';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
 
-import { Ficha, FichaAtributoResponse, FichaResumo } from '@models/ficha.model';
+import { Ficha, FichaAtributoResponse, FichaResumo, ehCompanheiro } from '@models/ficha.model';
 import { NivelConfig } from '@core/models/config.models';
 import { AparenciaResposta } from '@core/models/aparencia.model';
 import { AlvosAjuste, FichaAjustesComponent, alvosDoResumo } from '../ficha-ajustes/ficha-ajustes.component';
@@ -125,7 +125,7 @@ import { menos } from '@shared/sinal-de-menos';
         }
       </section>
 
-      @if (isMestre()) {
+      @if (isMestre() && !companheiro()) {
         <div class="acoes">
           <p-button
             label="Conceder XP"
@@ -140,7 +140,7 @@ import { menos } from '@shared/sinal-de-menos';
       @if (ficha() && !npcDeOutro()) {
         <app-ficha-historico-xp
           [fichaId]="ficha()!.id"
-          [isMestre]="isMestre()"
+          [isMestre]="isMestre() && !companheiro()"
           [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
           [recarregar]="recarregar()"
           (xpCorrigido)="xpCorrigido.emit()"
@@ -262,7 +262,7 @@ import { menos } from '@shared/sinal-de-menos';
       }
     </div>
 
-    <app-gaveta-da-conta [conta]="contaAberta()" [dado]="faces()" [daFicha]="daFicha()" (fechar)="aberto.set(null)" />
+    <app-gaveta-da-conta [conta]="contaAberta()" [dado]="faces()" [daFicha]="daFicha()" [jogoId]="ficha()?.jogoId ?? null" (fechar)="aberto.set(null)" />
   `,
   styles: `
     .identificacao,
@@ -387,6 +387,8 @@ export class FichaResumoTabComponent {
   readonly podeEditar = input(false);
   readonly editarAparencia = output<void>();
 
+  /** O XP dele vem do dono */
+  protected companheiro = computed(() => ehCompanheiro(this.ficha()));
   /** Jogador vendo NPC liberado: só o resumo, sem pedir mais nada ao servidor. */
   protected npcDeOutro = computed(() => !!this.ficha()?.isNpc && !this.isMestre());
 

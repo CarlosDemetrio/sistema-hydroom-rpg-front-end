@@ -19,6 +19,7 @@ import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { ExigirRenascimentoComponent } from './exigir-renascimento.component';
 
 type Lista = 'renascimento' | 'ascensao';
 type Parcial = Partial<Escada>;
@@ -60,7 +61,7 @@ const paraPedido = ({ padrao: _, renascimento, ascensao, ...campos }: Parcial): 
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
   imports: [
-    VOLTAR_FECHA, NgTemplateOutlet, FormsModule, AjudaComponent, ButtonModule, ConfirmDialogModule,
+    VOLTAR_FECHA, NgTemplateOutlet, FormsModule, AjudaComponent, ExigirRenascimentoComponent, ButtonModule, ConfirmDialogModule,
     InputNumberModule, SelectModule, SkeletonModule, ToggleSwitchModule,
   ],
   template: `
@@ -119,6 +120,8 @@ const paraPedido = ({ padrao: _, renascimento, ascensao, ...campos }: Parcial): 
           <p-button class="align-self-start" label="Voltar ao padrão" severity="secondary" [text]="true"
             [disabled]="gravando()" (onClick)="pedirPadrao()" />
         }
+
+        <app-exigir-renascimento />
       } @else if (falhou()) {
         <p class="m-0" role="alert">Não foi possível carregar a escada.</p>
         <p-button label="Tentar novamente" severity="secondary" [outlined]="true" (onClick)="carregar()" />

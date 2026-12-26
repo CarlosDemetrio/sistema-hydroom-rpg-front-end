@@ -11,6 +11,7 @@ import {
 } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { FichaAptidaoEditavel, TipoAptidaoComAptidoes } from '../../ficha-wizard.types';
 import { menos } from '@shared/sinal-de-menos';
+import { travaDe } from '@shared/requisitos/requisitos';
 
 const comSinal = (n: number) => (n > 0 ? `+${n}` : menos(n));
 
@@ -82,6 +83,8 @@ export class StepAptidoesComponent {
   isMestre = input(false);
   semNiveis = input(false);
   semLimite = input(false);
+  /** Base gravada de cada aptidão: quem não cumpre fica travado nela */
+  salvos = input<ReadonlyMap<number, number>>(new Map());
 
   aptidoesChanged = output<FichaAptidaoEditavel[]>();
 
@@ -91,8 +94,9 @@ export class StepAptidoesComponent {
     () => this.pontosDisponiveis() - this.aptidoes().reduce((s, a) => s + a.base, 0),
   );
 
-  protected readonly itens = computed<ItemDistribuivel[]>(() =>
-    this.aptidoesAgrupadas().flatMap((grupo) =>
+  protected readonly itens = computed<ItemDistribuivel[]>(() => {
+    const bases = new Map(this.aptidoes().map((a) => [a.aptidaoConfigId, a.base]));
+    return this.aptidoesAgrupadas().flatMap((grupo) =>
       grupo.aptidoes.map((a) => ({
         id: a.aptidaoConfigId,
         nome: a.aptidaoNome,
@@ -107,9 +111,10 @@ export class StepAptidoesComponent {
         ]
           .filter(Boolean)
           .join(' · '),
+        ...travaDe(a, this.salvos().get(a.aptidaoConfigId) ?? 0, bases, this.isMestre()),
       })),
-    ),
-  );
+    );
+  });
 
   protected aplicar(mudancas: MudancaPontos[]): void {
     const valores = new Map(mudancas.map((m) => [m.id, m.valor]));

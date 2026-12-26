@@ -58,11 +58,20 @@ import { achaPorTag, tagsUsadas, temTodas, textoDasTags } from '@shared/tags/tag
 import { AuthService } from '@services/auth.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { comSinal } from '@core/models/condicao.model';
+import { menos } from '@shared/sinal-de-menos';
+import { EfeitosEscolhaComponent } from '../../../jogador/pages/ficha-form/steps/efeitos-escolha/efeitos-escolha.component';
+import {
+  comLeitura,
+  resumoDaClasse,
+  resumoDaRaca,
+} from '../../../jogador/pages/ficha-form/steps/step-identificacao/resumo-escolha';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { EmblemaComponent } from '@shared/components/tema/emblema.component';
 import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { perguntaComCompanheiros } from '../../../jogador/pages/ficha-detail/components/companheiros/companheiros.textos';
 
 /** Etapa que falhou depois de o NPC já existir: repetir o POST criaria outro */
 interface Pendencia {
@@ -118,6 +127,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
     CampoTagsComponent,
     FiltroTagsComponent,
     CabecalhoGrupoComponent,
+    EfeitosEscolhaComponent,
   ],
   providers: [ConfirmationService, BonusNaLinhaService],
   styles: `
@@ -237,89 +247,91 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
           }
         </div>
       } @else {
-        <p-table
-          [value]="linhas()"
-          [rowTrackBy]="trilhaDaLinha"
-          [rowHover]="true"
-          [paginator]="!agrupado() && npcsFiltrados().length > 10"
-          [rows]="10"
-          [first]="primeiro()"
-          (onPage)="primeiro.set($event.first)"
-          dataKey="id"
-          [expandedRowKeys]="expandidas()"
-        >
-          <ng-template #header>
-            <tr>
-              <th>Nome</th>
-              <th>Raça e classe</th>
-              <th>Situação</th>
-              <th class="text-right">Ações</th>
-            </tr>
-          </ng-template>
-          <ng-template #body let-npc>
-            @if (ehGrupo(npc)) {
+        <div style="max-width: 60rem">
+          <p-table
+            [value]="linhas()"
+            [rowTrackBy]="trilhaDaLinha"
+            [rowHover]="true"
+            [paginator]="!agrupado() && npcsFiltrados().length > 10"
+            [rows]="10"
+            [first]="primeiro()"
+            (onPage)="primeiro.set($event.first)"
+            dataKey="id"
+            [expandedRowKeys]="expandidas()"
+          >
+            <ng-template #header>
               <tr>
-                <td colspan="4">
-                  <app-cabecalho-grupo [grupo]="npc" (alternar)="agrupamento.alternar($event)" />
+                <th>Nome</th>
+                <th>Raça e classe</th>
+                <th>Situação</th>
+                <th class="text-right">Ações</th>
+              </tr>
+            </ng-template>
+            <ng-template #body let-npc>
+              @if (ehGrupo(npc)) {
+                <tr>
+                  <td colspan="4">
+                    <app-cabecalho-grupo [grupo]="npc" (alternar)="agrupamento.alternar($event)" />
+                  </td>
+                </tr>
+              } @else {
+              <tr>
+                <td class="font-semibold">
+                  <div class="flex align-items-center gap-2">
+                    <app-emblema [nome]="npc.nome" [foto]="foto(npc)" />
+                    <span class="flex flex-column" style="overflow-wrap: anywhere">
+                      <span>{{ npc.nome }}</span>
+                      @if (npc.titulo) {
+                        <span class="text-sm font-normal text-color-secondary">{{ npc.titulo }}</span>
+                      }
+                      @if (npc.tags?.length) {
+                        <span class="text-sm font-normal text-color-secondary">{{ textoDasTags(npc.tags) }}</span>
+                      }
+                    </span>
+                  </div>
+                </td>
+                <td>{{ resumoNpc(npc) }}</td>
+                <td>
+                  @if (npc.status === 'RASCUNHO') {
+                    <p-tag value="Rascunho" severity="warn" />
+                  }
+                </td>
+                <td>
+                  <div class="flex justify-content-end gap-2">
+                    @if (npc.status === 'RASCUNHO') {
+                      <p-button label="Continuar" icon="pi pi-pencil" [text]="true" (onClick)="continuar(npc.id)" />
+                    }
+                    <app-bonus-botao [ficha]="npc" [jogoId]="currentGameId()!" />
+                    <p-button label="Ver ficha" icon="pi pi-eye" [text]="true" (onClick)="verFicha(npc.id)" />
+                    <p-button
+                      icon="pi pi-trash"
+                      [text]="true"
+                      severity="danger"
+                      [ariaLabel]="'Excluir NPC ' + npc.nome"
+                      (onClick)="confirmarExclusao(npc)"
+                    />
+                  </div>
                 </td>
               </tr>
-            } @else {
-            <tr>
-              <td class="font-semibold">
-                <div class="flex align-items-center gap-2">
-                  <app-emblema [nome]="npc.nome" [foto]="foto(npc)" />
-                  <span class="flex flex-column" style="overflow-wrap: anywhere">
-                    <span>{{ npc.nome }}</span>
-                    @if (npc.titulo) {
-                      <span class="text-sm font-normal text-color-secondary">{{ npc.titulo }}</span>
-                    }
-                    @if (npc.tags?.length) {
-                      <span class="text-sm font-normal text-color-secondary">{{ textoDasTags(npc.tags) }}</span>
-                    }
-                  </span>
-                </div>
-              </td>
-              <td>{{ resumoNpc(npc) }}</td>
-              <td>
-                @if (npc.status === 'RASCUNHO') {
-                  <p-tag value="Rascunho" severity="warn" />
-                }
-              </td>
-              <td>
-                <div class="flex justify-content-end gap-2">
-                  @if (npc.status === 'RASCUNHO') {
-                    <p-button label="Continuar" icon="pi pi-pencil" [text]="true" (onClick)="continuar(npc.id)" />
-                  }
-                  <app-bonus-botao [ficha]="npc" [jogoId]="currentGameId()!" />
-                  <p-button label="Ver ficha" icon="pi pi-eye" [text]="true" (onClick)="verFicha(npc.id)" />
-                  <p-button
-                    icon="pi pi-trash"
-                    [text]="true"
-                    severity="danger"
-                    [ariaLabel]="'Excluir NPC ' + npc.nome"
-                    (onClick)="confirmarExclusao(npc)"
-                  />
-                </div>
-              </td>
-            </tr>
-            }
-          </ng-template>
-          <ng-template #expandedrow let-npc>
-            <tr>
-              <td colspan="4" [id]="'painel-bonus-' + npc.id">
-                <app-bonus-aberto [ficha]="npc" [jogoId]="currentGameId()!" [resumo]="bonus.resumos()[npc.id]?.resumo"
-                  [falhou]="!!bonus.resumos()[npc.id]?.falhou" />
-              </td>
-            </tr>
-          </ng-template>
-        </p-table>
+              }
+            </ng-template>
+            <ng-template #expandedrow let-npc>
+              <tr>
+                <td colspan="4" [id]="'painel-bonus-' + npc.id">
+                  <app-bonus-aberto [ficha]="npc" [jogoId]="currentGameId()!" [resumo]="bonus.resumos()[npc.id]?.resumo"
+                    [falhou]="!!bonus.resumos()[npc.id]?.falhou" />
+                </td>
+              </tr>
+            </ng-template>
+          </p-table>
+        </div>
       }
     </div>
 
     <p-confirmDialog />
 
     @if (bonus.jaAbriu()) {
-      <app-gaveta-da-conta [conta]="bonus.conta()" [dado]="bonus.dado()" [de]="bonus.de()" [daFicha]="bonus.daFicha()" (fechar)="bonus.fecharConta()" />
+      <app-gaveta-da-conta [conta]="bonus.conta()" [dado]="bonus.dado()" [de]="bonus.de()" [daFicha]="bonus.daFicha()" [jogoId]="bonus.jogoId()" (fechar)="bonus.fecharConta()" />
     }
 
     <p-dialog
@@ -451,15 +463,26 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   formControlName="racaId"
                   class="w-full"
                   appendTo="body"
-                  [options]="racasOptions()"
-                  optionLabel="label"
-                  optionValue="value"
+                  [options]="racasNaLista()"
+                  optionLabel="leitura"
+                  optionValue="id"
                   ariaLabel="Raça do NPC"
                   (onChange)="onRacaChange()"
-                />
+                  [showClear]="true"
+                  scrollHeight="50vh"
+                >
+                  <ng-template #selectedItem let-o>{{ o?.nome }}</ng-template>
+                  <ng-template #item let-o>
+                    <div class="flex flex-column" style="white-space: normal">
+                      <span class="font-semibold">{{ o.nome }}</span>
+                      <span class="text-sm text-color-secondary">{{ o.resumo }}</span>
+                    </div>
+                  </ng-template>
+                </p-select>
                 @if (erroCampos()['racaId']; as mensagem) {
                   <small class="text-red-500">{{ mensagem }}</small>
                 }
+                <app-efeitos-escolha [raca]="racaEscolhida() ?? null" />
               </div>
             } @else if (!carregandoConfig() && !erroConfig()) {
               <small class="text-color-secondary">
@@ -476,14 +499,24 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   formControlName="classeId"
                   class="w-full"
                   appendTo="body"
-                  [options]="classesOptions()"
-                  optionLabel="label"
-                  optionValue="value"
+                  [options]="classesNaLista()"
+                  optionLabel="leitura"
+                  optionValue="id"
                   ariaLabel="Classe do NPC"
-                />
+                  scrollHeight="50vh"
+                >
+                  <ng-template #selectedItem let-o>{{ o?.nome }}</ng-template>
+                  <ng-template #item let-o>
+                    <div class="flex flex-column" style="white-space: normal">
+                      <span class="font-semibold">{{ o.nome }}</span>
+                      <span class="text-sm text-color-secondary">{{ o.resumo }}</span>
+                    </div>
+                  </ng-template>
+                </p-select>
                 @if (erroCampos()['classeId']; as mensagem) {
                   <small class="text-red-500">{{ mensagem }}</small>
                 }
+                <app-efeitos-escolha [classe]="classeEscolhida()" />
               </div>
             } @else if (classes().length > 0) {
               <small class="text-color-secondary">
@@ -513,7 +546,15 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                         <span class="font-medium" style="overflow-wrap: break-word">
                           {{ atributo.nome }} ({{ atributo.abreviacao }})
                         </span>
-                        <small class="text-color-secondary">{{ faixa(atributo) }}</small>
+                        @if (bonusDaRaca().get(atributo.id); as bonus) {
+                          <small data-conta class="text-color-secondary">
+                            {{ atributo.abreviacao }} {{ menos(valorDe(atributo)) }} ·
+                            <span [class.text-red-500]="bonus < 0">Raça {{ comSinal(bonus) }}</span>
+                            = <strong class="text-color text-base">{{ menos(valorDe(atributo) + bonus) }}</strong>
+                          </small>
+                        } @else {
+                          <small class="text-color-secondary">{{ faixa(atributo) }}</small>
+                        }
                         @if (erroCampos()['atributo_' + atributo.id]; as mensagem) {
                           <small class="text-red-500">{{ mensagem }}</small>
                         }
@@ -651,6 +692,7 @@ export class NpcsComponent implements OnInit {
   drawerVisible = signal(false);
   erroSalvar = signal<string | null>(null);
   pendencia = signal<Pendencia | null>(null);
+  private conferindoExclusao = false;
   atributosRecolhidos = signal(false);
   detalhesRecolhidos = signal(true);
   /** Erros do servidor que têm um campo certo na tela */
@@ -720,6 +762,14 @@ export class NpcsComponent implements OnInit {
   });
 
   racasOptions = computed(() => this.racas().map((r) => ({ label: r.nome, value: r.id })));
+  /** As mesmas opções com o que cada uma dá, na tela e no leitor de tela */
+  protected racasNaLista = computed(() => this.racas().map((r) => comLeitura(r, resumoDaRaca(r))));
+  protected classesNaLista = computed(() => {
+    const ids = new Set(this.classesOptions().map((o) => o.value));
+    return this.classes()
+      .filter((c) => ids.has(c.id))
+      .map((c) => comLeitura(c, resumoDaClasse(c)));
+  });
 
   /** Só as classes que a raça escolhida aceita; raça sem restrição aceita todas */
   classesOptions = computed(() => {
@@ -743,6 +793,20 @@ export class NpcsComponent implements OnInit {
   );
 
   racaEscolhida = computed(() => this.racas().find((r) => r.id === this.valores()['racaId']));
+  protected classeEscolhida = computed(
+    () => this.classes().find((c) => c.id === this.valores()['classeId']) ?? null,
+  );
+
+  protected readonly comSinal = comSinal;
+  protected readonly menos = menos;
+  /** Por atributo, só o que muda o valor */
+  protected bonusDaRaca = computed(
+    () => new Map((this.racaEscolhida()?.bonusAtributos ?? []).filter((b) => b.bonus).map((b) => [b.atributoId, b.bonus])),
+  );
+
+  protected valorDe(atributo: AtributoConfig): number {
+    return (this.valores()['atributo_' + atributo.id] as number | null) ?? atributo.valorMinimo ?? 0;
+  }
 
   /** O que o jogo não tem e impede concluir a ficha; `null` quando nada falta */
   faltaParaConcluir = computed(() => {
@@ -769,9 +833,9 @@ export class NpcsComponent implements OnInit {
   });
 
   resumoAtributos = computed(() => {
-    const valores = this.valores();
+    // Recolhido, só a legenda aparece: ela já traz a raça somada
     return this.atributos()
-      .map((a) => `${a.abreviacao} ${valores['atributo_' + a.id] ?? a.valorMinimo ?? 0}`)
+      .map((a) => `${a.abreviacao} ${menos(this.valorDe(a) + (this.bonusDaRaca().get(a.id) ?? 0))}`)
       .join(' · ');
   });
 
@@ -1158,9 +1222,26 @@ export class NpcsComponent implements OnInit {
   }
 
   confirmarExclusao(npc: Ficha): void {
+    // Um segundo toque enquanto a lista vem abriria a pergunta duas vezes
+    if (this.conferindoExclusao) return;
+    this.conferindoExclusao = true;
+    this.fichasApi
+      .listCompanheiros(npc.jogoId, npc.id)
+      .pipe(
+        map((lista) => lista.map((c) => c.nome)),
+        catchError(() => of(null)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((nomes) => {
+        this.conferindoExclusao = false;
+        this.perguntarExclusao(npc, perguntaComCompanheiros(npc.nome, nomes) ?? `Excluir o NPC "${npc.nome}"?`);
+      });
+  }
+
+  private perguntarExclusao(npc: Ficha, message: string): void {
     this.confirmationService.confirm({
       header: 'Excluir NPC',
-      message: `Excluir o NPC "${npc.nome}"?`,
+      message,
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Excluir',
       rejectLabel: 'Cancelar',

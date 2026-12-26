@@ -95,7 +95,7 @@ const ROTULOS: Record<string, string> = {
 
 const ALVOS = {
   ATRIBUTO: 'Atributo', APTIDAO: 'Aptidão', BONUS: 'Bônus', VIDA: 'Vida', ESSENCIA: 'Essência', AMEACA: 'Ameaça',
-  NIVEL: 'Nível', CLASSE: 'Classe', RACA: 'Raça', VANTAGEM: 'Vantagem',
+  NIVEL: 'Nível', RENASCIMENTO: 'Renascimento', ASCENSAO: 'Ascensão', CLASSE: 'Classe', RACA: 'Raça', VANTAGEM: 'Vantagem',
 };
 
 /** Só nestes campos o valor é um código: em qualquer outro é texto do Mestre e fica como está. */

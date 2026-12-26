@@ -8,10 +8,10 @@ import { ParcelasComponent } from './parcelas.component';
 import { TabelaDoDadoComponent } from './tabela-do-dado.component';
 
 // O Vitest daqui não compila input() e output(): o registro é feito à mão
-for (const nome of ['conta', 'dado', 'de', 'daFicha']) Input({ isSignal: true, alias: nome } as Input)(GavetaDaContaComponent.prototype, nome);
-for (const nome of ['conta', 'dado', 'de', 'daFicha']) Input({ isSignal: true, alias: nome } as Input)(ContaComDadoComponent.prototype, nome);
+for (const nome of ['conta', 'dado', 'de', 'daFicha', 'jogoId']) Input({ isSignal: true, alias: nome } as Input)(GavetaDaContaComponent.prototype, nome);
+for (const nome of ['conta', 'dado', 'de', 'daFicha', 'jogoId']) Input({ isSignal: true, alias: nome } as Input)(ContaComDadoComponent.prototype, nome);
 for (const nome of ['parcelas', 'total']) Input({ isSignal: true, alias: nome } as Input)(ParcelasComponent.prototype, nome);
-for (const nome of ['bonus', 'faces', 'daFicha', 'chave']) Input({ isSignal: true, alias: nome } as Input)(TabelaDoDadoComponent.prototype, nome);
+for (const nome of ['bonus', 'faces', 'daFicha', 'chave', 'semFrase', 'marcada']) Input({ isSignal: true, alias: nome } as Input)(TabelaDoDadoComponent.prototype, nome);
 
 const bba = (total: number): ContaAberta => ({ nome: 'B.B.A', total, parcelas: [{ rotulo: 'Atributos', valor: total }] });
 

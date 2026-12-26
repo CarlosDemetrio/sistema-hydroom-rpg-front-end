@@ -6,7 +6,7 @@ import { toObservable } from '@angular/core/rxjs-interop';
 import { EMPTY, merge } from 'rxjs';
 import { Component, inject, signal, computed, OnInit, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
 import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -26,6 +26,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { ParticipanteStatus, Participante, Ficha } from '@core/models';
 import { JogosStore } from '@core/stores/jogos.store';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
@@ -60,6 +61,7 @@ type Aba = (typeof ABAS)[number];
     VOLTAR_FECHA,
     FotoUsuarioComponent,
     DatePipe,
+    NgTemplateOutlet,
     FormsModule,
     ButtonModule,
     BonusAbertoComponent,
@@ -138,6 +140,8 @@ type Aba = (typeof ABAS)[number];
             <p-button label="Ir para a visão de jogador" icon="pi pi-arrow-right" (onClick)="abrirVisaoDeJogador()" />
           </div>
         } @else {
+        <!-- No largo, as duas listas de 40rem e o que vai acima delas ficam juntos, no meio -->
+        <div class="mx-auto" [style.max-width]="tela.duasListas() ? '81rem' : null">
         @if (semJogadorAprovado()) {
           <p-message severity="info" class="block mb-3">
             <div>
@@ -180,115 +184,139 @@ type Aba = (typeof ABAS)[number];
           </section>
         }
 
-        <p-tabs [value]="aba()" [scrollable]="true" (valueChange)="mudarAba($event)">
-          <p-tablist>
-            <p-tab value="participantes">Participantes</p-tab>
-            <p-tab value="fichas">Fichas</p-tab>
-            <p-tab value="sobre">Sobre</p-tab>
-          </p-tablist>
+        @if (tela.duasListas()) {
+          @if (jogo()!.descricao) {
+            <section class="mb-4" aria-labelledby="jogo-sobre">
+              <h2 id="jogo-sobre" class="text-lg font-semibold mt-0 mb-2">Sobre</h2>
+              <ng-container [ngTemplateOutlet]="sobre" />
+            </section>
+          }
+          <div class="grid justify-content-center">
+            <section class="col-6" style="max-width: 40rem" aria-labelledby="jogo-participantes">
+              <h2 id="jogo-participantes" class="text-lg font-semibold mt-0 mb-2">Participantes</h2>
+              <ng-container [ngTemplateOutlet]="listaParticipantes" />
+            </section>
+            <section class="col-6" style="max-width: 40rem" aria-labelledby="jogo-fichas">
+              <h2 id="jogo-fichas" class="text-lg font-semibold mt-0 mb-2">Fichas</h2>
+              <ng-container [ngTemplateOutlet]="listaFichas" />
+            </section>
+          </div>
+        } @else {
+          <p-tabs [value]="aba()" [scrollable]="true" (valueChange)="mudarAba($event)">
+            <p-tablist>
+              <p-tab value="participantes">Participantes</p-tab>
+              <p-tab value="fichas">Fichas</p-tab>
+              <p-tab value="sobre">Sobre</p-tab>
+            </p-tablist>
 
-          <p-tabpanels>
-            <p-tabpanel value="participantes">
-              <div class="flex align-items-center gap-2 mb-2">
-                <p-select
-                  class="flex-1 md:flex-none md:w-15rem"
-                  ariaLabel="Filtrar participantes por situação"
-                  [options]="opcoesFiltro"
-                  [ngModel]="filtroStatus()"
-                  (ngModelChange)="filtroStatus.set($event)"
-                  optionLabel="label"
-                  optionValue="value"
-                />
-                <app-ajuda chave="jogo.participantes" />
-              </div>
+            <p-tabpanels>
+              <p-tabpanel value="participantes"><ng-container [ngTemplateOutlet]="listaParticipantes" /></p-tabpanel>
+              <p-tabpanel value="fichas"><ng-container [ngTemplateOutlet]="listaFichas" /></p-tabpanel>
+              <p-tabpanel value="sobre"><ng-container [ngTemplateOutlet]="sobre" /></p-tabpanel>
+            </p-tabpanels>
+          </p-tabs>
+        }
 
-              @for (participante of participantesNaLista(); track participante.id) {
-                <div class="flex align-items-center gap-2 py-2 border-bottom-1 surface-border">
-                  <app-foto-usuario class="flex-shrink-0" [nome]="participante.nomeUsuario" [foto]="participante.fotoUrl" />
-                  <span class="font-semibold flex-1 min-w-0" style="overflow-wrap: anywhere">
-                    {{ nomeDe(participante) }}
-                  </span>
-                  <p-tag
-                    [value]="getParticipanteStatusLabel(participante.status)"
-                    [severity]="getParticipanteStatusSeverity(participante.status)"
-                  />
-                  @if (acoesDe(participante).length > 0) {
-                    <p-button
-                      label="Ações"
-                      icon="pi pi-ellipsis-v"
-                      severity="secondary"
-                      [text]="true"
-                      [ariaLabel]="'Ações de ' + nomeDe(participante)"
-                      (onClick)="abrirAcoes($event, participante, menuParticipante)"
-                    />
-                  }
-                </div>
-              } @empty {
-                <p class="text-color-secondary">
-                  @if (filtroStatus() !== 'TODOS') {
-                    Ninguém nesta situação.
-                  } @else if (participantesPendentes().length === 0) {
-                    Ninguém pediu para entrar ainda. Peça aos jogadores para abrirem Jogos e tocarem em
-                    "Pedir para entrar".
-                  }
-                </p>
-              }
-              <p-menu #menuParticipante [popup]="true" appendTo="body" styleClass="menu-do-jogo" [model]="acoesDoParticipante()" />
-            </p-tabpanel>
+        <ng-template #listaParticipantes>
+          <div class="flex align-items-center gap-2 mb-2">
+            <p-select
+              class="flex-1 md:flex-none md:w-15rem"
+              ariaLabel="Filtrar participantes por situação"
+              [options]="opcoesFiltro"
+              [ngModel]="filtroStatus()"
+              (ngModelChange)="filtroStatus.set($event)"
+              optionLabel="label"
+              optionValue="value"
+            />
+            <app-ajuda chave="jogo.participantes" />
+          </div>
 
-            <p-tabpanel value="fichas">
-              <p-button
-                label="Ver NPCs deste jogo"
-                icon="pi pi-users"
-                severity="secondary"
-                [outlined]="true"
-                styleClass="mb-2"
-                (onClick)="abrirNpcs()"
+          @for (participante of participantesNaLista(); track participante.id) {
+            <div class="flex align-items-center gap-2 py-2 border-bottom-1 surface-border">
+              <app-foto-usuario class="flex-shrink-0" [nome]="participante.nomeUsuario" [foto]="participante.fotoUrl" />
+              <span class="font-semibold flex-1 min-w-0" style="overflow-wrap: anywhere">
+                {{ nomeDe(participante) }}
+              </span>
+              <p-tag
+                [value]="getParticipanteStatusLabel(participante.status)"
+                [severity]="getParticipanteStatusSeverity(participante.status)"
               />
-              @for (ficha of fichasDoJogo(); track ficha.id) {
-                <div class="border-bottom-1 surface-border">
-                  <div class="flex align-items-center gap-2">
-                    <button
-                      type="button"
-                      class="flex align-items-center gap-2 flex-1 min-w-0 py-3 px-0 bg-transparent border-none cursor-pointer text-left text-color"
-                      (click)="verFicha(ficha.id)"
-                    >
-                      <span class="flex flex-column flex-1 min-w-0">
-                        <span class="font-semibold" style="overflow-wrap: anywhere">{{ ficha.nome }}</span>
-                        @if (ficha.titulo) {
-                          <small class="text-color-secondary" style="overflow-wrap: anywhere">{{ ficha.titulo }}</small>
-                        }
-                        <small class="text-color-secondary">{{ resumoFicha(ficha) }}</small>
-                      </span>
-                      <i class="pi pi-chevron-right" aria-hidden="true"></i>
-                    </button>
-                    <app-bonus-botao [ficha]="ficha" [jogoId]="jogoId()!" />
-                  </div>
-                  <div [id]="'painel-bonus-' + ficha.id">
-                    @if (bonus.abertas().has(ficha.id)) {
-                      <div class="py-2">
-                        <app-bonus-aberto [ficha]="ficha" [jogoId]="jogoId()!" [resumo]="bonus.resumos()[ficha.id]?.resumo"
-                          [falhou]="!!bonus.resumos()[ficha.id]?.falhou" />
-                      </div>
-                    }
-                  </div>
-                </div>
-              } @empty {
-                <app-empty-state
-                  icon="pi pi-id-card"
-                  message="Nenhuma ficha"
-                  description="As fichas dos jogadores deste jogo aparecem aqui. Os NPCs ficam na tela de NPCs."
+              @if (acoesDe(participante).length > 0) {
+                <p-button
+                  label="Ações"
+                  icon="pi pi-ellipsis-v"
+                  severity="secondary"
+                  [text]="true"
+                  [ariaLabel]="'Ações de ' + nomeDe(participante)"
+                  (onClick)="abrirAcoes($event, participante, menuParticipante)"
                 />
               }
-            </p-tabpanel>
+            </div>
+          } @empty {
+            <p class="text-color-secondary">
+              @if (filtroStatus() !== 'TODOS') {
+                Ninguém nesta situação.
+              } @else if (participantesPendentes().length === 0) {
+                Ninguém pediu para entrar ainda. Peça aos jogadores para abrirem Jogos e tocarem em
+                "Pedir para entrar".
+              }
+            </p>
+          }
+          <p-menu #menuParticipante [popup]="true" appendTo="body" styleClass="menu-do-jogo" [model]="acoesDoParticipante()" />
+        </ng-template>
 
-            <p-tabpanel value="sobre">
-              <p class="m-0" style="white-space: pre-line; overflow-wrap: anywhere">
-                {{ jogo()!.descricao || 'Este jogo não tem descrição. Use "Editar" para escrever uma.' }}
-              </p>
-            </p-tabpanel>
-          </p-tabpanels>
-        </p-tabs>
+        <ng-template #listaFichas>
+          <p-button
+            label="Ver NPCs deste jogo"
+            icon="pi pi-users"
+            severity="secondary"
+            [outlined]="true"
+            styleClass="mb-2"
+            (onClick)="abrirNpcs()"
+          />
+          @for (ficha of fichasDoJogo(); track ficha.id) {
+            <div class="border-bottom-1 surface-border">
+              <div class="flex align-items-center gap-2">
+                <button
+                  type="button"
+                  class="flex align-items-center gap-2 flex-1 min-w-0 py-3 px-0 bg-transparent border-none cursor-pointer text-left text-color"
+                  (click)="verFicha(ficha.id)"
+                >
+                  <span class="flex flex-column flex-1 min-w-0">
+                    <span class="font-semibold" style="overflow-wrap: anywhere">{{ ficha.nome }}</span>
+                    @if (ficha.titulo) {
+                      <small class="text-color-secondary" style="overflow-wrap: anywhere">{{ ficha.titulo }}</small>
+                    }
+                    <small class="text-color-secondary">{{ resumoFicha(ficha) }}</small>
+                  </span>
+                  <i class="pi pi-chevron-right" aria-hidden="true"></i>
+                </button>
+                <app-bonus-botao [ficha]="ficha" [jogoId]="jogoId()!" />
+              </div>
+              <div [id]="'painel-bonus-' + ficha.id">
+                @if (bonus.abertas().has(ficha.id)) {
+                  <div class="py-2">
+                    <app-bonus-aberto [ficha]="ficha" [jogoId]="jogoId()!" [resumo]="bonus.resumos()[ficha.id]?.resumo"
+                      [falhou]="!!bonus.resumos()[ficha.id]?.falhou" />
+                  </div>
+                }
+              </div>
+            </div>
+          } @empty {
+            <app-empty-state
+              icon="pi pi-id-card"
+              message="Nenhuma ficha"
+              description="As fichas dos jogadores deste jogo aparecem aqui. Os NPCs ficam na tela de NPCs."
+            />
+          }
+        </ng-template>
+
+        <ng-template #sobre>
+          <p class="m-0" style="white-space: pre-line; overflow-wrap: anywhere">
+            {{ jogo()!.descricao || 'Este jogo não tem descrição. Use "Editar" para escrever uma.' }}
+          </p>
+        </ng-template>
+        </div>
         }
       }
     </div>
@@ -296,7 +324,7 @@ type Aba = (typeof ABAS)[number];
     <p-confirmDialog />
 
     @if (bonus.jaAbriu()) {
-      <app-gaveta-da-conta [conta]="bonus.conta()" [dado]="bonus.dado()" [de]="bonus.de()" [daFicha]="bonus.daFicha()" (fechar)="bonus.fecharConta()" />
+      <app-gaveta-da-conta [conta]="bonus.conta()" [dado]="bonus.dado()" [de]="bonus.de()" [daFicha]="bonus.daFicha()" [jogoId]="bonus.jogoId()" (fechar)="bonus.fecharConta()" />
     }
 
     <p-dialog #janelaDaCopia header="Duplicar jogo" [visible]="copiaAberta()" (visibleChange)="aoMudarCopia($event, janelaDaCopia)"
@@ -332,6 +360,7 @@ type Aba = (typeof ABAS)[number];
 })
 export class JogoDetailComponent implements OnInit {
   private readonly partesJogo = inject(PartesJogoService);
+  protected readonly tela = inject(TelaCelular);
   jogoFacade = inject(JogoManagementFacadeService); // público para template
   private participanteService = inject(ParticipanteBusinessService);
   private fichaService = inject(FichaBusinessService);

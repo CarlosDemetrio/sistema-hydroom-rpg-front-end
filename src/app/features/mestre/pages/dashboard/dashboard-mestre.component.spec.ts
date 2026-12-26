@@ -48,8 +48,8 @@ for (const nome of ['icon', 'message', 'description', 'actionLabel']) {
 // JIT: as peças dos bônus usam input() e output()
 for (const [peca, entradas] of [
   [BonusDaFichaComponent, ['resumo', 'jogoId', 'vantagens']], [NumeroDeTesteComponent, ['nome', 'valor', 'dado', 'compacto']],
-  [VantagensDaFichaComponent, ['lista']], [GavetaDaContaComponent, ['conta', 'dado', 'de', 'daFicha']],
-  [ContaComDadoComponent, ['conta', 'dado', 'de', 'daFicha']], [TabelaDoDadoComponent, ['bonus', 'faces', 'daFicha', 'chave']],
+  [VantagensDaFichaComponent, ['lista']], [GavetaDaContaComponent, ['conta', 'dado', 'de', 'daFicha', 'jogoId']],
+  [ContaComDadoComponent, ['conta', 'dado', 'de', 'daFicha', 'jogoId']], [TabelaDoDadoComponent, ['bonus', 'faces', 'daFicha', 'chave', 'semFrase', 'marcada']],
   [ParcelasComponent, ['parcelas', 'total']],
 ] as [{ prototype: object }, string[]][]) {
   for (const nome of entradas) Input({ isSignal: true, alias: nome } as Input)(peca.prototype, nome);

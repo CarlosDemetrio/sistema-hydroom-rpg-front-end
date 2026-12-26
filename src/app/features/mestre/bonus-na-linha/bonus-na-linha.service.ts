@@ -72,6 +72,7 @@ export class BonusNaLinhaService {
     return aptidao ? contaDoNumero(aptidao) : null;
   });
   readonly de = computed(() => this.escolhido()?.de ?? null);
+  readonly jogoId = computed(() => this.escolhido()?.jogoId ?? null);
   readonly dado = computed(() => {
     const jogoId = this.escolhido()?.jogoId;
     return jogoId ? this.partes.dadoDosTestes(jogoId) : null;

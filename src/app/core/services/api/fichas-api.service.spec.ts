@@ -75,6 +75,45 @@ describe('FichasApiService', () => {
     httpMock.verify();
   });
 
+  describe('listCompanheiros', () => {
+    it('GET com o dono, sem o aviso global', () => {
+      let lidos: Ficha[] | undefined;
+      service.listCompanheiros(10, 1).subscribe((r) => (lidos = r));
+
+      const req = httpMock.expectOne(`${BASE_URL}/jogos/10/companheiros?donoId=1`);
+      expect(req.request.context.get(SKIP_ERROR_INTERCEPTOR)).toBe(true);
+      req.flush([fichaStub]);
+      expect(lidos).toEqual([fichaStub]);
+    });
+
+    it('servidor sem a rota: lista vazia, sem erro', () => {
+      let lidos: Ficha[] | undefined;
+      service.listCompanheiros(10).subscribe((r) => (lidos = r));
+
+      httpMock.expectOne(`${BASE_URL}/jogos/10/companheiros`).flush(null, { status: 404, statusText: 'Not Found' });
+      expect(lidos).toEqual([]);
+    });
+
+    it('outra falha continua sendo erro', () => {
+      const erro = vi.fn();
+      service.listCompanheiros(10).subscribe({ error: erro });
+
+      httpMock.expectOne(`${BASE_URL}/jogos/10/companheiros`).flush(null, { status: 500, statusText: 'Erro' });
+      expect(erro).toHaveBeenCalled();
+    });
+  });
+
+  describe('criarCompanheiro', () => {
+    it('POST na ficha do dono', () => {
+      const dto = { nome: 'Íris', tipo: 'Águia' };
+      service.criarCompanheiro(1, dto).subscribe();
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/1/companheiros`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual(dto);
+      req.flush(fichaStub);
+    });
+  });
+
   // ============================================
   // listFichas
   // ============================================

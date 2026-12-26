@@ -13,7 +13,10 @@ const furtividade = {
 const montar = (tipos: unknown[] = [{ id: 2, nome: 'Física' }]) =>
   montarTela(AptidoesConfigComponent, AptidaoConfigService, {
     itens: [furtividade],
-    api: { listTiposAptidao: vi.fn(() => of(tipos)) },
+    api: {
+      listTiposAptidao: vi.fn(() => of(tipos)),
+      listAtributos: () => of([]), listVantagens: () => of([]), listRacas: () => of([]), listClasses: () => of([]), listNiveis: () => of([]),
+    },
   });
 
 describe('Tela de Aptidões', () => {

@@ -94,7 +94,7 @@ const comQuatro = (modo: ModoCusto) =>
       </div>
     </app-faixa>
 
-    <div style="max-width: 38rem">
+    <div [class.colunas]="!erro()" [style.max-width]="erro() ? '38rem' : null">
       @if (carregando()) {
         <div class="flex flex-column gap-3" aria-busy="true">
           @for (i of [1, 2, 3, 4]; track i) {
@@ -229,6 +229,15 @@ const comQuatro = (modo: ModoCusto) =>
     <p-confirmdialog [style]="{ width: '24rem' }" [position]="tela.celular() ? 'bottom' : 'center'" />
   `,
   styles: [`
+    /* A ordem de leitura e do teclado é a do documento; numa coluna só fica como no celular */
+    .colunas {
+      columns: 26rem 3;
+      column-gap: 2.5rem;
+    }
+    .colunas > section,
+    .colunas > div[aria-busy] {
+      break-inside: avoid;
+    }
     .linha {
       display: flex;
       flex-direction: column;
@@ -261,7 +270,8 @@ export class RegrasConfigComponent {
   protected readonly opcoesDeDado = [4, 6, 8, 10, 12, 20].map((faces) => ({ faces, nome: `d${faces}` }));
   /** Sem peso, o atributo da carga não entra em conta nenhuma */
   protected readonly opcoesDePapel = computed(() =>
-    PAPEIS.filter((p) => p.chave !== 'atributoCargaId' || this.valores().PESO_CARGA !== false));
+    PAPEIS.filter((p) => (p.chave !== 'atributoCargaId' || this.valores().PESO_CARGA !== false)
+      && (p.chave !== 'atributoEssenciaId' || this.valores().ESSENCIA !== false)));
   /** Nulo com servidor sem os papéis: a seção não aparece */
   protected readonly papeis = signal<Papeis | null>(null);
   protected readonly atributos = signal<AtributoConfig[]>([]);

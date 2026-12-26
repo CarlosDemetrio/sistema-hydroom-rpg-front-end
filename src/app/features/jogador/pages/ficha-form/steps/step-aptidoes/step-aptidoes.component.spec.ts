@@ -14,6 +14,7 @@ import { registrarInputs, registrarOutputs, setInput } from '@shared/components/
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarInputs(BarraSaldoComponent, ['restantes', 'total', 'rotulo', 'vitais', 'semLimite']);
 registrarInputs(DistribuidorPontosComponent, ['itens', 'restantes', 'teto', 'semLimite']);
+
 registrarOutputs(DistribuidorPontosComponent, ['mudou']);
 
 const aptidao = (id: number, tipo: string, extra: Partial<FichaAptidaoEditavel> = {}): FichaAptidaoEditavel => ({
@@ -118,5 +119,31 @@ describe('passo de aptidões: o saldo preso no topo', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
 
     expect(css).toMatch(/html:has\(app-step-aptidoes app-barra-saldo\)\s*\{\s*scroll-padding-top:\s*\d+px/);
+  });
+});
+
+describe('StepAptidoesComponent com exigência', () => {
+  const exige = [{ alternativas: [{ texto: 'Aptidão 1 3', tem: 0, atendido: false, aptidaoConfigId: 1, minimo: 3 }] }];
+  const com = (base1: number, base2 = 0): TipoAptidaoComAptidoes[] => [
+    { tipoNome: 'Físicas', aptidoes: [aptidao(1, 'Físicas', { base: base1 }), aptidao(2, 'Físicas', { base: base2, requisitos: exige })] },
+  ];
+
+  it('trava quem não cumpre e libera assim que a outra aptidão chega lá', async () => {
+    const t = await montar({ aptidoesAgrupadas: com(2) });
+    expect(botao('Aumentar Aptidão 2').disabled).toBe(true);
+    expect(t.texto()).toContain('Requer Aptidão 1 3 (tem 2).');
+
+    setInput(t.fixture.componentInstance, 'aptidoesAgrupadas', com(3));
+    t.fixture.detectChanges();
+
+    expect(botao('Aumentar Aptidão 2').disabled).toBe(false);
+    expect(t.texto()).not.toContain('Requer');
+  });
+
+  it('o Mestre passa, com o aviso', async () => {
+    const t = await montar({ aptidoesAgrupadas: com(0), isMestre: true });
+
+    expect(botao('Aumentar Aptidão 2').disabled).toBe(false);
+    expect(t.texto()).toContain('Você pode pôr mesmo assim.');
   });
 });

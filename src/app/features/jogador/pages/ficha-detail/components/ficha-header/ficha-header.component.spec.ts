@@ -5,7 +5,7 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen, fireEvent } from '@testing-library/angular';
 import { signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { vi } from 'vitest';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -210,6 +210,46 @@ describe('índole e presença com rótulo (FE-111)', () => {
     await renderComponent({ ficha: { ...fichaMock, indoleNome: 'Bom', presencaNome: 'Bom' } });
 
     expect(document.body.textContent).toContain('Índole Bom, Presença Bom, nível');
+  });
+
+  describe('companheiro (FE-140)', () => {
+    const iris: Ficha = {
+      ...fichaMock, id: 30, nome: 'Íris', racaNome: null, classeNome: null,
+      donoFichaId: 7, donoNome: 'Kael', tipoCompanheiro: 'Águia',
+    };
+    const comRota = async (entradas: Record<string, unknown>, celular = false) => {
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
+      return renderComponent(entradas, celular);
+    };
+
+    it.each([
+      [false, 'Águia · companheiro de Kael · nível 3'],
+      [true, 'Águia · de Kael'],
+    ])('no lugar de raça e classe, o tipo e o dono (celular=%s)', async (celular, frase) => {
+      const t = await comRota({ ficha: iris, area: '/mestre' }, celular);
+
+      expect(t.container.querySelector('.resumo')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(frase);
+      expect(screen.getByRole('link', { name: 'Kael' }).getAttribute('href')).toBe('/mestre/fichas/7');
+    });
+
+    it('sem o nome do dono, só o tipo', async () => {
+      const t = await comRota({ ficha: { ...iris, donoNome: null } }, true);
+
+      expect(t.container.querySelector('.resumo')!.textContent!.trim()).toBe('Águia');
+      expect(screen.queryByRole('link')).toBeNull();
+    });
+
+    it('(FE-141) edita e duplica quando a tela deixa; XP ele não tem', async () => {
+      const t = await comRota({ ficha: iris, podeEditar: true, podeDuplicar: true, podeConcederXp: true, podeMarcar: true });
+
+      expect(t.rotulos()).toEqual(['Editar', 'Imprimir ou salvar em PDF', 'Duplicar', '—', 'Marcar como morto', 'Marcar como abandonado']);
+    });
+
+    it('(FE-141) "Novo companheiro" só quando a tela deixa', async () => {
+      const t = await comRota({ ficha: { ...fichaMock }, podeEditar: true, podeCriarCompanheiro: true });
+
+      expect(t.rotulos()).toContain('Novo companheiro');
+    });
   });
 });
 

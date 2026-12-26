@@ -28,6 +28,7 @@ import { detalheMoeda } from './detalhe-moeda';
 import { detalheNpcDificuldade } from './detalhe-npc-dificuldade';
 import { detalheRaridade } from './detalhe-raridade';
 import { detalheTipoItem } from './detalhe-tipo-item';
+import { detalheAptidao } from './detalhe-aptidao';
 import { detalheSimples } from './detalhe-simples';
 import { detalheClasse } from './detalhe-classe';
 import { detalheHabilidade } from './detalhe-habilidade';
@@ -58,7 +59,7 @@ const MONTADORES: Partial<Record<TipoDetalhe, Montador>> = {
   moeda: (r) => detalheMoeda(r),
   raridade: (r) => detalheRaridade(r),
   tipoItem: (r) => detalheTipoItem(r),
-  aptidao: (r: AptidaoConfig) => detalheSimples(r, [r.tipoAptidaoNome ?? '(excluído)']),
+  aptidao: (r: AptidaoConfig) => detalheAptidao(r),
   prospeccao: (r: DadoProspeccaoConfig) => detalheSimples(r, [`D${r.numeroFaces}`]),
   genero: (r) => detalheSimples(r),
   indole: (r) => detalheSimples(r),
@@ -98,6 +99,8 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
       flex: 1 0 448px;
       min-width: 0;
       max-width: 720px;
+      /* Par do margin-left da lista estreita: os dois juntos, no meio */
+      margin-right: auto;
       position: sticky;
       top: var(--topo-altura, 0px);
       /* O 1rem é o respiro acima da lista: sem ele o rodapé passava do fim da tela */

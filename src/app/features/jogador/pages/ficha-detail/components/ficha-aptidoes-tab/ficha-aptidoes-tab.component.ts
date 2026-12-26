@@ -17,6 +17,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { menos, soSinalDeMenos } from '@shared/sinal-de-menos';
+import { faltando } from '@shared/requisitos/requisitos';
 
 const semAcento = (texto: string) =>
   texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
@@ -61,7 +62,7 @@ const semAcento = (texto: string) =>
           <ul class="list-none m-0 p-0">
             @for (a of grupo.aptidoes; track a.id) {
               @if (origens()) {
-                <li class="linha linha--conta flex align-items-center gap-3">
+                <li class="linha linha--conta flex align-items-center gap-3" [class.flex-wrap]="!!a.falta">
                   <span class="nome font-semibold flex-1">{{ a.aptidaoNome }}</span>
                   @if (podeDarSorte()) {
                     <button pButton type="button" class="sorte" severity="secondary" [text]="true"
@@ -74,6 +75,9 @@ const semAcento = (texto: string) =>
                     <button type="button" class="total tocavel"
                       [attr.aria-label]="a.aptidaoNome + ': total ' + a.total + '. Ver de onde vem'"
                       (click)="aberta.set(a.aptidaoConfigId)">{{ menos(a.total) }}</button>
+                  }
+                  @if (a.falta) {
+                    <small class="falta secundario flex gap-2"><i class="pi pi-lock" aria-hidden="true"></i><span>{{ a.falta }}</span></small>
                   }
                 </li>
               } @else {
@@ -94,6 +98,9 @@ const semAcento = (texto: string) =>
                         [attr.aria-label]="'Sorte de ' + a.aptidaoNome" (click)="abrirSorte(a)"><i class="pi pi-pencil" aria-hidden="true"></i>Sorte</button>
                     }
                   </div>
+                  @if (a.falta) {
+                    <small class="secundario flex gap-2"><i class="pi pi-lock" aria-hidden="true"></i><span>{{ a.falta }}</span></small>
+                  }
                 </li>
               }
             }
@@ -104,7 +111,7 @@ const semAcento = (texto: string) =>
       }
     </div>
 
-    <app-gaveta-da-conta [conta]="conta()" [dado]="faces()" [daFicha]="daFicha()" (fechar)="aberta.set(null)" />
+    <app-gaveta-da-conta [conta]="conta()" [dado]="faces()" [daFicha]="daFicha()" [jogoId]="jogoId() ?? null" (fechar)="aberta.set(null)" />
 
     @if (podeDarSorte()) {
       <p-drawer
@@ -163,6 +170,11 @@ const semAcento = (texto: string) =>
     .linha--conta {
       min-height: 48px;
       padding: 2px 0;
+    }
+
+    /* a exigência ocupa a linha de baixo inteira */
+    .falta {
+      flex-basis: 100%;
     }
 
     .nome {
@@ -304,14 +316,17 @@ export class FichaAptidoesTabComponent {
     const temTipo = this.aptidoes().some((a) => tipos.get(a.aptidaoConfigId));
     // Sem o campo na tela, o que foi digitado não filtra
     const termo = this.comBusca() ? semAcento(this.busca()) : '';
-    const grupos = new Map<string, (FichaAptidaoResponse & { outros: number })[]>();
+    const grupos = new Map<string, (FichaAptidaoResponse & { outros: number; falta: string })[]>();
+    const bases = new Map(this.aptidoes().map((a) => [a.aptidaoConfigId, a.base]));
 
     for (const a of this.aptidoes()) {
       if (termo && !semAcento(a.aptidaoNome).includes(termo)) continue;
       const tipo = temTipo ? (tipos.get(a.aptidaoConfigId) ?? 'Outras') : '';
       const lista = grupos.get(tipo) ?? [];
       // Só na linha sem a conta: o que falta para ela fechar com o total
-      lista.push({ ...a, outros: a.total - a.base - a.sorte - a.classe });
+      const frases = faltando(a.requisitos, bases).map((frase) => `${frase}.`);
+      if (frases.length && a.base > 0) frases.push('Os pontos ficam, mas não dá para pôr mais.');
+      lista.push({ ...a, outros: a.total - a.base - a.sorte - a.classe, falta: frases.join(' ') });
       grupos.set(tipo, lista);
     }
     return [...grupos].map(([tipo, aptidoes]) => ({ tipo, aptidoes }));

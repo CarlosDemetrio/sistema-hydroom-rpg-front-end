@@ -93,6 +93,7 @@ function casas({ dados }: Rolagem): string[] {
               }
             }
           </div>
+          <p class="m-0 text-center text-sm text-color-secondary">Só para brincar: o resultado não muda nada na ficha.</p>
         </section>
 
         <section class="montar flex flex-column gap-3" aria-label="Montar">

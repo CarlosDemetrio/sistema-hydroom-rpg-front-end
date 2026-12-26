@@ -1823,3 +1823,62 @@ describe('o tipo nunca muda sozinho', () => {
     expect(salvar).toHaveBeenLastCalledWith(21, expect.objectContaining({ tipoVantagem: 'TITULO', formulaCusto: '0' }));
   });
 });
+
+describe('requisito de renascimento e ascensão', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+  });
+
+  async function abrir() {
+    const tela = await renderVantagens({ addPreRequisitoSubject: new Subject<VantagemPreRequisito>() });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = tela.fixture.componentInstance as any;
+    comp.selectedVantagem.set(vantagemTCOMock);
+    return { ...tela, comp };
+  }
+  const escolher = (comp: any, tipo: string) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    comp.novoPreRequisitoTipo.set(tipo);
+    comp.onTipoPreRequisitoChange();
+  };
+  const pr = (tipo: 'RENASCIMENTO' | 'ASCENSAO', valorMinimo: number): VantagemPreRequisito =>
+    ({ id: 9, vantagemId: 10, tipo, valorMinimo });
+
+  it('Renascimento e 2 envia valorMinimo 2 e mostra "2 renascimentos"', async () => {
+    const { comp, configApiMock } = await abrir();
+    expect(comp.tiposPreRequisito.map((t: { label: string }) => t.label)).toEqual(
+      expect.arrayContaining(['Renascimento', 'Ascensão']));
+    escolher(comp, 'RENASCIMENTO');
+    expect(comp.novoPreRequisitoValorMinimo()).toBe(1);
+    comp.novoPreRequisitoValorMinimo.set(2);
+    comp.addPreRequisito();
+    expect(configApiMock.addVantagemPreRequisito).toHaveBeenCalledWith(10, { tipo: 'RENASCIMENTO', valorMinimo: 2 });
+    expect(comp.labelPreRequisito(pr('RENASCIMENTO', 2))).toBe('2 renascimentos');
+  });
+
+  it('os dois tipos, no singular e no plural', async () => {
+    const { comp } = await abrir();
+    expect(comp.labelPreRequisito(pr('RENASCIMENTO', 1))).toBe('1 renascimento');
+    expect(comp.labelPreRequisito(pr('ASCENSAO', 1))).toBe('1 ascensão');
+    expect(comp.labelPreRequisito(pr('ASCENSAO', 3))).toBe('3 ascensões');
+  });
+
+  it('quantos vai de 1 a 20', async () => {
+    const { comp } = await abrir();
+    escolher(comp, 'ASCENSAO');
+    for (const [valor, vale] of [[1, true], [20, true], [0, false], [21, false], [null, false]] as const) {
+      comp.novoPreRequisitoValorMinimo.set(valor);
+      expect(comp.preRequisitoFormValido(), String(valor)).toBe(vale);
+    }
+  });
+
+  it('parte desligada: não se oferecem, e o que já existe continua à vista', async () => {
+    localStorage.setItem('regras:10', JSON.stringify({ desligadas: ['RENASCIMENTO'], afetaVida: true }));
+    const { comp } = await abrir();
+    const tipos = comp.tiposPreRequisito.map((t: { value: string }) => t.value);
+    expect(tipos).not.toContain('RENASCIMENTO');
+    expect(tipos).not.toContain('ASCENSAO');
+    comp.selectedVantagem.set({ ...vantagemTCOMock, preRequisitos: [pr('RENASCIMENTO', 1)] });
+    expect(comp.outrosPreRequisitos()).toHaveLength(1);
+  });
+});

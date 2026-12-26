@@ -8,6 +8,8 @@ import { FisicaGravada } from './fisica-gravada';
 
 const PASTA = '/dados-3d/';
 const SEGUNDOS = 1.5;
+/** Na linha da gaveta: tamanho e duração da demonstração */
+const NA_LINHA = { escala: 58, segundos: 1.05 };
 
 /** Fonte dos números, por tema, em public/fontes */
 const FONTES: Record<TemaId, string> = {
@@ -83,14 +85,14 @@ export class MesaA {
   private vez = 0;
   private pulado = false;
 
-  constructor(private readonly el: HTMLElement) {}
+  constructor(private readonly el: HTMLElement, private readonly naLinha = false) {}
 
   async rolar(dados: DadoRolado[], tema: TemaId, direto: boolean, desenho: Desenho): Promise<void> {
     const vez = ++this.vez;
     this.pulado = direto;
     const lances = lancamentos(dados);
     const { clientWidth: w, clientHeight: h } = this.el;
-    const escala = Math.round(Math.min(h * 0.62, 150, Math.sqrt((w * h) / lances.length) * 0.52));
+    const escala = this.naLinha ? NA_LINHA.escala : Math.round(Math.min(h * 0.62, 150, Math.sqrt((w * h) / lances.length) * 0.52));
     const chave = `${tema} ${escala}`;
     const pintura = JSON.stringify(desenho);
     if (!this.aberta || chave !== this.chave) {
@@ -108,7 +110,9 @@ export class MesaA {
       await this.aberta;
       if (vez !== this.vez || geracao !== this.geracao) return;
       this.fisica!.pulado = this.pulado;
-      this.fisica!.duracao = SEGUNDOS * (lances.length > 5 ? 1.2 : 1);
+      this.fisica!.duracao = this.naLinha ? NA_LINHA.segundos : SEGUNDOS * (lances.length > 5 ? 1.2 : 1);
+      // a 34 px da borda esquerda e 36 do topo; a biblioteca mede em dobro, com o zero no meio
+      this.fisica!.alvo = this.naLinha ? { x: (34 - w / 2) * 2, y: (h / 2 - 36) * 2 } : null;
       this.fisica!.trios = trios(dados);
       await this.box!.roll(lances);
     } catch (erro) {

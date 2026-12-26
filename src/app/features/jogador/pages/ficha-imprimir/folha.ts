@@ -15,6 +15,7 @@ import {
   FichaResumo,
   FichaVantagemResponse,
   OrigemValor,
+  ehCompanheiro,
 } from '@core/models/ficha.model';
 import { VantagemConfig } from '@core/models/vantagem-config.model';
 import { Parte } from '@core/services/regras/partes-jogo.service';
@@ -77,11 +78,16 @@ function contaDoBonus(total: number, origens: OrigemValor[] | undefined): string
 }
 
 export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (parte: Parte) => boolean) {
-  const { ficha, resumo, aparencia: a, estado, inventario } = l;
+  const { ficha, resumo, estado, inventario } = l;
+  const companheiro = ehCompanheiro(ficha);
+  // Companheiro não tem aparência
+  const a: Partial<AparenciaResposta> = companheiro ? {} : l.aparencia;
 
   const dados = (
     [
       ['Jogo', jogo],
+      ['Companheiro de', companheiro ? ficha.donoNome : null],
+      ['Tipo', companheiro ? ficha.tipoCompanheiro : null],
       ['Raça', ficha.racaNome],
       ['Classe', ficha.classeNome],
       ['Gênero', ficha.generoNome],
@@ -91,9 +97,9 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
       ['XP', numero(resumo.xp)],
       ['Renascimento', fraseDaEtapa(resumo.renascimento)],
       ['Ameaça', ligada('AMEACA') && resumo.ameacaTotal !== null ? numero(resumo.ameacaTotal) : null],
-      ['Altura', a.altura === null ? null : escrever(a.altura, 'm')],
-      ['Idade', a.idade === null ? null : idadeEmTexto(a.idade)],
-      ['Peso', a.peso === null ? null : escrever(a.peso, 'kg')],
+      ['Altura', a.altura == null ? null : escrever(a.altura, 'm')],
+      ['Idade', a.idade == null ? null : idadeEmTexto(a.idade)],
+      ['Peso', a.peso == null ? null : escrever(a.peso, 'kg')],
       ['Olhos', a.olhos],
       ['Cabelo', a.cabelo],
       ['Pele', a.pele],

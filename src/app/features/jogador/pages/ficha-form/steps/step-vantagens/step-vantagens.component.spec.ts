@@ -358,6 +358,20 @@ describe('StepVantagensComponent', () => {
     expect(dialogo).toContain('Nível 3 do personagem');
   });
 
+  it('o detalhe diz quantos renascimentos e ascensões a vantagem pede', async () => {
+    const preRequisitos: VantagemPreRequisito[] = [
+      { id: 1, vantagemId: 1, tipo: 'RENASCIMENTO', valorMinimo: 2 },
+      { id: 2, vantagemId: 1, tipo: 'ASCENSAO', valorMinimo: 1 },
+    ];
+    const t = await montar({ configs: [config(1, 'Combate Ofensivo', { preRequisitos })], disponiveis: [disponivel(1)] });
+
+    await t.clicar('Detalhes de Combate Ofensivo');
+
+    const dialogo = screen.getByRole('dialog').textContent ?? '';
+    expect(dialogo).toContain('2 renascimentos');
+    expect(dialogo).toContain('1 ascensão');
+  });
+
   it('aptidões desligadas: o pré-requisito delas não aparece', async () => {
     const preRequisitos: VantagemPreRequisito[] = [
       { id: 1, vantagemId: 1, tipo: 'APTIDAO', aptidaoNome: 'Atletismo', valorMinimo: 2 },

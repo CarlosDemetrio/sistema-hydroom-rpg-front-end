@@ -21,7 +21,7 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { StepperModule } from 'primeng/stepper';
 
 import { aplicarDistribuicao, comBrutos, MudancasDistribuicao, RegrasCalculo, saldoDePontos, SnapshotFicha } from '@core/calculo/calculo-ficha';
-import { Ficha, FichaResumo } from '@core/models/ficha.model';
+import { Ficha, FichaAptidaoResponse, FichaResumo, RequisitoDaFicha } from '@core/models/ficha.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ToastService } from '@services/toast.service';
@@ -38,6 +38,7 @@ import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { menos } from '@shared/sinal-de-menos';
+import { faltando, travaDe } from '@shared/requisitos/requisitos';
 
 type Passo = 'atributos' | 'aptidoes' | 'vantagens';
 
@@ -204,6 +205,9 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
                 <div class="text-5xl md:text-6xl font-bold">{{ menos(saldoAptidoes()) }}</div>
               </div>
             }
+            @for (frase of bloqueio(); track frase) {
+              <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mb-2" role="alert">{{ frase }}</p-message>
+            }
             <app-distribuidor-pontos
               [itens]="itensAptidoes()"
               [restantes]="saldoAptidoes()"
@@ -273,6 +277,8 @@ export class LevelUpDialogComponent implements OnInit {
   fichaNome = input<string>();
   /** Aberto para retirar pontos a mais, e não por subida de nível */
   ajuste = input(false);
+  /** O Mestre passa por cima das exigências */
+  ehMestre = input(false);
 
   fechado = output<void>();
   distribuicaoSalva = output<void>();
@@ -292,6 +298,9 @@ export class LevelUpDialogComponent implements OnInit {
   private readonly snapshot = signal<SnapshotFicha | null>(null);
   private readonly regras = signal<RegrasCalculo | null>(null);
   private readonly tipos = signal<ReadonlyMap<number, string>>(new Map());
+  private readonly exigencias = signal<ReadonlyMap<number, RequisitoDaFicha[] | undefined>>(new Map());
+  /** Frases do que impede gravar o que foi aumentado */
+  protected readonly bloqueio = signal<string[]>([]);
   protected readonly teto = signal<number | null>(null);
   /** Como a ficha estava ao abrir: é o "antes" do que mudou */
   private readonly inicio = signal<{ snapshot: SnapshotFicha; resumo: FichaResumo } | null>(null);
@@ -349,7 +358,10 @@ export class LevelUpDialogComponent implements OnInit {
 
   protected readonly itensAptidoes = computed<ItemDistribuivel[]>(() => {
     const devendo = (this.resumo()?.pontosAptidaoDisponiveis ?? 0) < 0;
-    return (this.snapshot()?.aptidoes ?? []).map((a) => ({
+    const aptidoes = this.snapshot()?.aptidoes ?? [];
+    const bases = this.basesDeAptidao();
+    return aptidoes.map((a) => ({
+      ...travaDe({ requisitos: this.exigencias().get(a.aptidaoConfigId) }, a.base, bases, this.ehMestre()),
       id: a.id,
       nome: a.aptidaoNome,
       grupo: this.tipos().get(a.aptidaoConfigId),
@@ -359,6 +371,15 @@ export class LevelUpDialogComponent implements OnInit {
       detalhe: `era ${a.base}`,
     }));
   });
+
+  private readonly basesDeAptidao = computed<ReadonlyMap<number, number>>(() => {
+    const novas = this.novasAptidoes();
+    return new Map((this.snapshot()?.aptidoes ?? []).map((a) => [a.aptidaoConfigId, novas.get(a.id) ?? a.base]));
+  });
+
+  private guardarExigencias(aptidoes: FichaAptidaoResponse[]): void {
+    this.exigencias.set(new Map(aptidoes.map((a) => [a.aptidaoConfigId, a.requisitos])));
+  }
 
   private readonly mudancas = computed<MudancasDistribuicao>(() => {
     const atributos: MudancasDistribuicao['atributos'] = {};
@@ -572,6 +593,7 @@ export class LevelUpDialogComponent implements OnInit {
     }).pipe(
       tap(({ resumo, previa, aptidoes }) => {
         this.resumo.set(resumo);
+        this.guardarExigencias(aptidoes);
         const base = { ...previa, aptidoes, rascunho: this.ficha()?.status === 'RASCUNHO' } as SnapshotFicha;
         this.snapshot.set(comBrutos(base, resumo));
         if (gravados.has('atributos')) this.novosAtributos.set(new Map());
@@ -587,21 +609,48 @@ export class LevelUpDialogComponent implements OnInit {
 
   protected mudarAptidoes(mudancas: MudancaPontos[]): void {
     this.falhouAoSalvar.set(false);
+    this.bloqueio.set([]);
     this.novasAptidoes.set(new Map(mudancas.map((m) => [m.id, m.valor])));
   }
 
   protected aoComprar(saldo: number): void {
     this.resumo.update((r) => r && { ...r, pontosVantagemDisponiveis: saldo });
     this.distribuicaoSalva.emit();
+    // A vantagem comprada pode liberar uma aptidão; o que não foi salvo fica como está
+    this.fichasApi
+      .getAptidoes(this.fichaId())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: (lista) => this.guardarExigencias(lista), error: () => undefined });
+  }
+
+  /** Aumentadas sem cumprir a exigência, para o jogador */
+  private naoCumpridas(): string[] {
+    if (this.ehMestre()) return [];
+    const novas = this.novasAptidoes();
+    const bases = this.basesDeAptidao();
+    return (this.snapshot()?.aptidoes ?? [])
+      .filter((a) => (novas.get(a.id) ?? a.base) > a.base)
+      .flatMap((a) =>
+        faltando(this.exigencias().get(a.aptidaoConfigId), bases).map(
+          (frase) =>
+            `${a.aptidaoNome}: ${frase.charAt(0).toLowerCase()}${frase.slice(1)}. Tire os pontos ou cumpra a exigência.`,
+        ),
+      );
   }
 
   protected voltar(): void {
     this.falhouAoSalvar.set(false);
+    this.bloqueio.set([]);
     this.indice.update((i) => i - 1);
   }
 
   protected avancar(): void {
-    const gravacoes = this.gravacoes();
+    const impedem = this.naoCumpridas();
+    // Em Atributos segue, sem mandar as aptidões: o conserto está no próximo passo
+    const adiante = this.passos()[this.indice()] === 'atributos';
+    this.bloqueio.set(adiante ? [] : impedem);
+    if (impedem.length && !adiante) return;
+    const gravacoes = this.gravacoes(impedem.length > 0);
     if (!gravacoes.length) {
       this.seguir();
       return;
@@ -645,7 +694,7 @@ export class LevelUpDialogComponent implements OnInit {
    * Tudo o que está pendente, de qualquer passo, e nunca uma lista vazia.
    * Só vai o que a pessoa edita: outros, sorte e classe são calculados ou do Mestre.
    */
-  private gravacoes(): [Passo, Observable<unknown>][] {
+  private gravacoes(semAptidoes = false): [Passo, Observable<unknown>][] {
     const snapshot = this.snapshot();
     if (!snapshot) return [];
     const { atributos, aptidoes } = this.mudancas();
@@ -664,7 +713,7 @@ export class LevelUpDialogComponent implements OnInit {
     if (dtoAtributos.length) {
       gravacoes.push(['atributos', this.fichasApi.atualizarAtributos(this.fichaId(), dtoAtributos)]);
     }
-    if (dtoAptidoes.length) {
+    if (dtoAptidoes.length && !semAptidoes) {
       gravacoes.push(['aptidoes', this.fichasApi.atualizarAptidoes(this.fichaId(), dtoAptidoes)]);
     }
     return gravacoes;
