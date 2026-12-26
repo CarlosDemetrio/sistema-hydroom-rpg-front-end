@@ -181,6 +181,9 @@ const SECOES_DO_DIARIO = [
           <app-empty-state icon="pi pi-lock" message="Ficha indisponível"
             description="Esta ficha não existe ou você não tem acesso."
             actionLabel="Voltar para as fichas" (action)="voltar()" />
+          @if (textoPerdido(); as texto) {
+            <app-texto-nao-salvo [texto]="texto" />
+          }
         } @else {
           <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível abrir a ficha"
             description="Confira sua conexão." actionLabel="Tentar novamente" (action)="recarregar()" />
@@ -1182,7 +1185,9 @@ export class FichaDetailComponent implements OnInit {
         if (this.abaAtiva() === 'ficha') this.gravarNoEndereco('ficha');
       });
     });
-    this.destroyRef.onDestroy(inject(AcessoNegadoService).ouvir((avisar) => this.conferirAcesso(avisar)));
+    const acesso = inject(AcessoNegadoService);
+    this.destroyRef.onDestroy(acesso.ouvir((avisar) => this.conferirAcesso(avisar)));
+    this.destroyRef.onDestroy(acesso.ouvirSumico(() => this.conferirSumico()));
   }
 
   ngOnInit(): void {
@@ -1298,6 +1303,23 @@ export class FichaDetailComponent implements OnInit {
         this.sondando = false;
         this.avisosSegurados = [];
         this.perderAcesso(id);
+      },
+    });
+  }
+
+  /** Uma gravação voltou 404: se foi a ficha que deixou de existir, a tela é a de quem abre o endereço */
+  private conferirSumico(): void {
+    const id = this.fichaId();
+    if (!id || this.erro()) return;
+    this.fichasApiService.sondarFicha(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      error: (erro: { status?: number }) => {
+        if (id !== this.fichaId() || erro.status !== 404 || this.erro()) return;
+        // O que esperava envio não tem mais onde entrar; as filas das outras fichas ficam
+        this.filas.abrir(id).descartar();
+        this.textoPerdido.set(this.diario()?.textoNaoSalvo() ?? null);
+        this.limpar();
+        this.loading.set(false);
+        this.erro.set('sem-acesso');
       },
     });
   }

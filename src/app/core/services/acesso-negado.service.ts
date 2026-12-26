@@ -10,6 +10,7 @@ type Ouvinte = (avisar: () => void) => void;
 @Injectable({ providedIn: 'root' })
 export class AcessoNegadoService {
   private ouvinte: Ouvinte | null = null;
+  private doSumico: (() => void) | null = null;
 
   /** Devolve como parar de ouvir */
   ouvir(ouvinte: Ouvinte): () => void {
@@ -17,6 +18,18 @@ export class AcessoNegadoService {
     return () => {
       if (this.ouvinte === ouvinte) this.ouvinte = null;
     };
+  }
+
+  /** Gravação que volta 404: a tela aberta confere se o que ela mostra ainda existe */
+  ouvirSumico(ouvinte: () => void): () => void {
+    this.doSumico = ouvinte;
+    return () => {
+      if (this.doSumico === ouvinte) this.doSumico = null;
+    };
+  }
+
+  naoAchado(): void {
+    this.doSumico?.();
   }
 
   negado(avisar: () => void): void {

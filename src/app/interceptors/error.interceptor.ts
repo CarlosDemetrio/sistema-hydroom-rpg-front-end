@@ -31,6 +31,17 @@ const ESPERA_DA_TELA_MS = 1500;
 const telaJaDiz = () => [...document.querySelectorAll('button')].some(
   (b) => /^Tentar (novamente|de novo)$/.test(b.textContent?.trim() ?? '') && (b.checkVisibility?.() ?? true));
 
+/** "Ficha não encontrada: 64" → sem o número, que não diz nada a quem lê. */
+function semNumeroInterno(error: HttpErrorResponse): HttpErrorResponse {
+  const message: unknown = error.error?.message;
+  const limpa = typeof message === 'string' ? message.replace(/(não encontrad[oa]s?\b[^:]*): \d+$/, '$1') : message;
+  if (limpa === message) return error;
+  const { headers, status, statusText, url } = error;
+  return new HttpErrorResponse({
+    error: { ...error.error, message: limpa }, headers, status, statusText, url: url ?? undefined,
+  });
+}
+
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const toast = inject(ToastService);
@@ -50,7 +61,10 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         toast.info(fichas === 1 ? '1 ficha foi recalculada' : `${fichas} fichas foram recalculadas`, 'Fichas atualizadas');
       }
     }),
-    catchError((error: HttpErrorResponse) => {
+    catchError((original: HttpErrorResponse) => {
+      // Antes de tudo: também quem mostra o erro na própria tela lê a mensagem limpa
+      const error = original.status === 404 ? semNumeroInterno(original) : original;
+      if (error.status === 404 && req.method !== 'GET') injector.get(AcessoNegadoService).naoAchado();
       // Ação recusada: o Mestre pode ter desligado a parte agora
       if (error.status === 422) injector.get(PartesJogoService).relerLidas();
       // Vale para qualquer chamada, mesmo as que pulam este interceptor, e sem aviso:
