@@ -245,7 +245,7 @@ const TEXTO_CURTO = 90;
 
     <ng-template #resumo let-item>
       <span class="flex align-items-center gap-2 font-semibold">
-        <app-icone-item [icone]="item.icone" [categoria]="item.categoria" />
+        <app-icone-item [imagem]="item.imagem" [icone]="item.icone" [categoria]="item.categoria" />
         <span class="min-w-0" style="overflow-wrap: anywhere">{{ titulo(item) }}</span>
       </span>
       <span class="flex flex-wrap align-items-center column-gap-3 text-sm text-color-secondary">
