@@ -221,6 +221,8 @@ const SECOES_DO_DIARIO = [
         (voltarClick)="voltar()"
         (vidaClick)="onTabChange('sessao')"
         (editarClick)="irParaEdicao()"
+        [podeReabrir]="podeReabrir()"
+        (reabrirClick)="abrirReabertura()"
         (deletarClick)="abrirConfirmacaoDeletar()"
         (duplicarClick)="abrirDuplicar()"
         [podeCriarCompanheiro]="podeCriarCompanheiro()"
@@ -240,7 +242,7 @@ const SECOES_DO_DIARIO = [
         <div class="min-w-0">
           @if (ficha()!.status === 'RASCUNHO' && !somenteResumo()) {
             <div class="faixa-estado">
-              <p-message severity="warn" icon="pi pi-pencil">Rascunho: falta concluir a criação do personagem.</p-message>
+              <p-message severity="warn" icon="pi pi-pencil">Rascunho: falta finalizar a criação do personagem.</p-message>
               <app-ajuda chave="ficha.status" />
               @if (podeEditar() && !tela.celular()) {
                 <p-button label="Continuar no assistente" (onClick)="continuarNoAssistente()" />
@@ -1002,6 +1004,13 @@ export class FichaDetailComponent implements OnInit {
     return !!f && this.fichaBusinessService.canEdit(f);
   });
   protected companheiro = computed(() => ehCompanheiro(this.ficha()));
+  /** O Mestre devolve a rascunho a ficha ativa que ainda não renasceu */
+  protected podeReabrir = computed(() => {
+    const f = this.ficha();
+    const vidas = this.resumo()?.renascimento;
+    return !!f && this.isMestre() && f.status === 'ATIVA' && !f.isNpc && !this.companheiro()
+      && !vidas?.renascimentos && !vidas?.ascensoes;
+  });
   /** Sem saldo de pontos, o jogador daria ao companheiro o que quisesse */
   protected numerosSoDoMestre = computed(() => this.companheiro() && !this.isMestre());
   /** O servidor só apaga NPC */
@@ -1894,6 +1903,22 @@ export class FichaDetailComponent implements OnInit {
       this.perguntarExclusao(
         perguntaComCompanheiros(nome, lista?.map((c) => c.nome) ?? null)
           ?? `Excluir a ficha "${nome}"? Não dá para desfazer.`);
+    });
+  }
+
+  protected abrirReabertura(): void {
+    const ficha = this.ficha();
+    if (!ficha) return;
+    this.confirmationService.confirm({
+      header: 'Reabrir criação',
+      message: `Reabrir a criação de ${ficha.nome}? A ficha volta a rascunho e o jogador pode refazer as compras até finalizar de novo.`,
+      acceptButtonProps: { label: 'Reabrir criação' },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
+      accept: () => this.fichasApiService
+        .reabrirCriacao(ficha.id)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        // o interceptor avisa a recusa
+        .subscribe({ next: () => this.atualizarTudo(), error: () => {} }),
     });
   }
 

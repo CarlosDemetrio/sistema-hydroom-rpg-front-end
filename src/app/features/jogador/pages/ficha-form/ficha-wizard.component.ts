@@ -617,11 +617,12 @@ const TOQUE_DUPLO_MS = 400;
                   [carga]="carga()"
                   [aparencia]="formPasso1().aparencia ?? null"
                   [pendencias]="textoPendencias()"
+                  [avisoFinalizar]="status() === 'RASCUNHO' && !ehMestre() && !ehNpc()"
                   [excessos]="excessos()"
                   (preencher)="irParaAparencia()"
                   (escolher)="irParaEscolha()"
                   (editarPasso)="irPara($event)"
-                  (confirmar)="concluir()"
+                  (confirmar)="pedirFinalizacao()"
                 />
               } @else if (atributos.estado() === 'erro' || (comAptidoes() && aptidoes.estado() === 'erro')) {
                 <div role="alert">
@@ -768,6 +769,7 @@ const TOQUE_DUPLO_MS = 400;
     </p-dialog>
 
     <p-confirmdialog key="troca" />
+    <p-confirmdialog key="finalizar" [style]="{ width: 'min(28rem, 92vw)' }" />
 
     <ng-template #esqueleto>
       <div class="flex flex-column gap-3" aria-busy="true" aria-label="Carregando">
@@ -1285,12 +1287,12 @@ export class FichaWizardComponent implements OnInit {
   readonly principal = computed<AcaoBarra>(() => {
     const ultimo = this.chave() === 'revisao';
     const rascunho = this.status() === 'RASCUNHO';
-    const concluir = rascunho ? `Concluir ${this.ehNpc() ? 'NPC' : 'personagem'}` : 'Salvar alterações';
+    const concluir = rascunho ? `Finalizar ${this.ehNpc() ? 'NPC' : 'personagem'}` : 'Salvar alterações';
     const proximo = ultimo ? '' : `Próximo: ${NOMES[this.chaves()[this.vizinho(1) - 1]]}`;
     // No celular o texto longo quebrava a barra: fica só o verbo, e o nome inteiro para o leitor de tela
     const curto = this.tela.celular();
     const completo = ultimo ? concluir : proximo;
-    const verbo = !ultimo ? 'Próximo' : rascunho ? 'Concluir' : 'Salvar';
+    const verbo = !ultimo ? 'Próximo' : rascunho ? 'Finalizar' : 'Salvar';
     return {
       id: 'principal',
       rotulo: curto ? verbo : completo,
@@ -1798,7 +1800,7 @@ export class FichaWizardComponent implements OnInit {
       return;
     }
     if (this.chave() === 'revisao') {
-      this.concluir();
+      this.pedirFinalizacao();
       return;
     }
     // Falta algo obrigatório da aparência: grava o que há e leva até o campo, sem avançar
@@ -2594,6 +2596,35 @@ export class FichaWizardComponent implements OnInit {
     this.atualizarRetrato();
   }
 
+  /** Finalizar um rascunho é definitivo para o jogador: pergunta antes. O resto só salva. */
+  pedirFinalizacao(): void {
+    if (this.status() !== 'RASCUNHO') {
+      this.concluir();
+      return;
+    }
+    if (this.fichaId() === null || this.ocupado() || this.espera() || this.falta()) return;
+    if (this.pendenciasAparencia().length) {
+      this.irParaAparencia();
+      return;
+    }
+    const sobra = this.semLimite() ? 0 : this.pontosVantagem();
+    const aviso = this.ehMestre() || this.ehNpc()
+      ? 'O personagem sai do rascunho.'
+      : 'Depois de finalizar, só o Mestre desfaz compras de vantagens.';
+    const guardados = sobra <= 0 ? ''
+      : sobra === 1 ? ' Ainda sobra 1 ponto de vantagem. Fica guardado.'
+      : ` Ainda sobram ${sobra} pontos de vantagem. Ficam guardados.`;
+    this.injector.get(ConfirmationService).confirm({
+      key: 'finalizar',
+      header: `Finalizar ${this.formPasso1().nome.trim()}?`,
+      message: aviso + guardados,
+      acceptLabel: 'Finalizar',
+      rejectLabel: 'Continuar montando',
+      rejectButtonProps: { severity: 'secondary', outlined: true },
+      accept: () => this.concluir(),
+    });
+  }
+
   concluir(): void {
     const id = this.fichaId();
     if (id === null || this.ocupado() || this.espera() || this.falta()) return;
@@ -2617,7 +2648,7 @@ export class FichaWizardComponent implements OnInit {
           this.criando.set(false);
           const nome = this.formPasso1().nome.trim();
           this.toastService.success(
-            this.status() === 'RASCUNHO' ? `${nome}: ficha concluída.` : `${nome}: alterações salvas.`,
+            this.status() === 'RASCUNHO' ? `${nome}: criação finalizada.` : `${nome}: alterações salvas.`,
           );
           const area = this.ehMestre() || this.ehNpc() ? '/mestre/fichas' : '/jogador/fichas';
           this.liberado = true;

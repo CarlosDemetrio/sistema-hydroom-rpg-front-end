@@ -173,7 +173,7 @@ const MINIMO_PARA_BUSCA = 6;
 
                 @if (ficha.status === 'RASCUNHO' && !ficha.isNpc) {
                   <div class="flex align-items-center justify-content-between gap-3 mt-3">
-                    <span class="text-sm text-color-secondary">Falta concluir</span>
+                    <span class="text-sm text-color-secondary">Falta finalizar</span>
                     <p-button label="Continuar" severity="secondary" [outlined]="true" (onClick)="retomar(ficha)" />
                   </div>
                 }

@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 /**
  * StepRevisaoComponent: resumo compacto antes de concluir.
  */
@@ -164,6 +165,21 @@ describe('StepRevisaoComponent', () => {
     const botaoUsar = usar.matches('button') ? usar : usar.querySelector('button')!;
     expect(botaoUsar.className).toContain('p-button-secondary');
     expect(botaoUsar.className).not.toContain('p-button-warn');
+  });
+
+  it('a sobra de vantagem também avisa e leva ao passo, uma vez só', async () => {
+    const t = await criarFixture({ pontosVantagemNaoUsados: 2 });
+
+    expect(t.texto().split('Sobram 2 pontos de vantagem. Ficam guardados.')).toHaveLength(2);
+    clicar('Voltar e usar pontos de vantagem');
+    expect(t.emitido).toHaveBeenCalledWith(5);
+  });
+
+  it('avisa que finalizar é definitivo só quando pedem', async () => {
+    expect((await criarFixture()).texto()).not.toContain('Ao finalizar');
+    TestBed.resetTestingModule();
+    const t = await criarFixture({ avisoFinalizar: true });
+    expect(t.texto()).toContain('Ao finalizar, só o Mestre desfaz compras de vantagens.');
   });
 
   it('sem sobra não há aviso', async () => {
