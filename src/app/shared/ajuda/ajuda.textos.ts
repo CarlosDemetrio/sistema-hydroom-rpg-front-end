@@ -251,7 +251,7 @@ export const AJUDA = {
   },
   'config.nivel.renascimento': {
     titulo: 'Permite renascimento',
-    texto: 'Marca os níveis em que o personagem pode renascer, um recurso de fim de jornada. O glossário usa do nível 31 em diante.',
+    texto: 'Marca os níveis em que o Mestre pode fazer o personagem renascer ou ascender. Quantas vezes, em Regras do jogo.',
     exemplo: 'marcado só no 31 ao 35.',
   },
   'config.pontosVantagem.pontos': {

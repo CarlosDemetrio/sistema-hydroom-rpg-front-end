@@ -203,6 +203,24 @@ describe('título junto do nome', () => {
     expect(await tem({ podeConcederXp: true, resumo: criarResumo() })).toBe(false);
     expect(await tem({ podeConcederXp: true, resumo, ficha: { ...fichaMock, status: 'MORTA' } })).toBe(false);
   });
+
+  it('"Renascer" só com o nível aberto; com ato a desfazer, some o anotar', async () => {
+    const base = { renascimentos: 1, ascensoes: 0, limiteRenascimentos: 5, limiteAscensoes: 5, dadoProspeccao: null, dadoAscensao: null };
+    const rotulos = async (entradas: Record<string, unknown>) => {
+      const t = await renderComponent(entradas);
+      const itens = (t.component as unknown as { itens(): { label?: string }[] }).itens().map((i) => i.label);
+      TestBed.resetTestingModule();
+      return itens;
+    };
+    const aberto = criarResumo({ renascimento: { ...base, pode: true, proximo: 'RENASCIMENTO' } });
+
+    expect(await rotulos({ podeConcederXp: true, resumo: aberto })).toContain('Renascer');
+    expect(await rotulos({ podeConcederXp: false, resumo: aberto })).not.toContain('Renascer');
+    expect(await rotulos({ podeConcederXp: true, resumo: criarResumo({ renascimento: base }) })).not.toContain('Renascer');
+    const feito = await rotulos({ podeConcederXp: true, resumo: aberto, atoDesfazivel: { id: 1, tipo: 'RENASCIMENTO', numero: 1 } });
+    expect(feito).toContain('Desfazer renascimento');
+    expect(feito).not.toContain('Renascimento e ascensão');
+  });
 });
 
 describe('índole e presença com rótulo (FE-111)', () => {

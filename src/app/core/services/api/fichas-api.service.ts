@@ -23,6 +23,9 @@ import {
   HistoricoXp,
   CorrecaoXpDto,
   CorrecaoXpResposta,
+  AtoDeRenascimento,
+  RenascerDto,
+  RenascimentoPrevia,
 } from '@core/models/ficha.model';
 import {
   CreateFichaDto,
@@ -84,6 +87,27 @@ export class FichasApiService {
     return this.http.put<FichaResumo>(`${this.baseUrl}/fichas/${fichaId}/renascimentos`, dto, {
       context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
     });
+  }
+
+  /** Do mais novo ao mais velho. O erro é de quem chama. */
+  renascimentos(fichaId: number): Observable<AtoDeRenascimento[]> {
+    return this.http.get<AtoDeRenascimento[]>(`${this.baseUrl}/fichas/${fichaId}/renascimentos`, {
+      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+    });
+  }
+
+  renascer(fichaId: number, dto: RenascerDto): Observable<RenascimentoPrevia> {
+    return this.http.post<RenascimentoPrevia>(`${this.baseUrl}/fichas/${fichaId}/renascimentos`, dto, {
+      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+    });
+  }
+
+  desfazerRenascimento(fichaId: number, atoId: number, simular: boolean): Observable<RenascimentoPrevia> {
+    return this.http.post<RenascimentoPrevia>(
+      `${this.baseUrl}/fichas/${fichaId}/renascimentos/${atoId}/desfazer`,
+      { simular },
+      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) },
+    );
   }
 
   /** GET /api/v1/fichas/{id} sem aviso na tela: só para saber se o acesso continua */

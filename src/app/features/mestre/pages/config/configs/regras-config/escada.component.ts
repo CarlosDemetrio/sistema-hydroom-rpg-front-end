@@ -22,7 +22,14 @@ import { ExigirRenascimentoComponent } from './exigir-renascimento.component';
 
 type Lista = 'renascimento' | 'ascensao';
 type Parcial = Partial<Escada>;
-type CampoNumerico = 'gloriaPorCiclo' | 'gloriaParaAscender';
+type CampoNumerico = 'gloriaPorCiclo' | 'gloriaParaAscender'
+  | 'renascerDadoBase' | 'renascerPontosVantagem' | 'renascerPontosOutros';
+
+const AO_RENASCER = [
+  { campo: 'renascerDadoBase', padrao: 6, maximo: 100, rotulo: 'Dado da base', ajuda: 'Faces do dado rolado na mesa para cada atributo; o resultado soma na base.' },
+  { campo: 'renascerPontosVantagem', padrao: 20, maximo: 999, rotulo: 'Pontos de vantagem', ajuda: 'Somam aos pontos que o personagem já tem.' },
+  { campo: 'renascerPontosOutros', padrao: 20, maximo: 999, rotulo: 'Pontos para Outros', ajuda: 'O Mestre distribui entre atributos e bônus.' },
+] as const;
 
 const ESPERA = 600;
 const MAX_ETAPAS = 20;
@@ -111,6 +118,26 @@ const paraPedido = ({ padrao: _, renascimento, ascensao, ...campos }: Parcial): 
                   Com esses números ninguém chega à ascensão sem você passar por cima.
                 </p>
               }
+            }
+          </section>
+        }
+
+        @if (e.renascerDadoBase !== undefined && e.renascimento.length) {
+          <section aria-labelledby="escada-ao-renascer" class="flex flex-column gap-2">
+            <h3 id="escada-ao-renascer" class="text-xl font-semibold m-0">Ao renascer</h3>
+            <p class="m-0 text-sm text-color-secondary">Zero: não ganha. Ascensão não dá estes ganhos.</p>
+            @for (o of aoRenascer; track o.campo) {
+              <div class="flex flex-column gap-1">
+                <div class="flex align-items-center gap-2">
+                  <label [for]="'escada-' + o.campo" class="flex-1 min-w-0">{{ o.rotulo }}</label>
+                  <p-inputnumber #campo (onBlur)="aoSair(campo, $event.target, o.campo)" [inputId]="'escada-' + o.campo"
+                    styleClass="numero" [showButtons]="true" buttonLayout="horizontal"
+                    incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus" [min]="0" [max]="o.maximo"
+                    [useGrouping]="false" inputmode="numeric" [ngModel]="e[o.campo] ?? o.padrao"
+                    (ngModelChange)="numero(o.campo, $event)" (onInput)="numero(o.campo, $event.value)" />
+                </div>
+                <small class="text-color-secondary">{{ (e[o.campo] ?? o.padrao) === 0 ? 'Não ganha.' : o.ajuda }}</small>
+              </div>
             }
           </section>
         }
@@ -228,6 +255,7 @@ export class EscadaComponent implements OnDestroy {
   });
   protected readonly gravando = computed(() => !!this.enviando() || !!this.pendente());
   protected readonly prospeccao = computed(() => this.partes.ligada('PROSPECCAO', this.jogoId));
+  protected readonly aoRenascer = AO_RENASCER;
   protected readonly opcoesDeProspeccao = [
     { campo: 'ganhaCom20', rotulo: 'Tirar 20 no dado dá uma prospecção' },
     { campo: 'perdeNoFim', rotulo: 'O que sobrar se perde no fim da sessão' },
@@ -296,7 +324,7 @@ export class EscadaComponent implements OnDestroy {
   }
 
   protected numero(campo: CampoNumerico, valor: unknown): void {
-    const n = this.inteiro(valor, 999);
+    const n = this.inteiro(valor, AO_RENASCER.find((o) => o.campo === campo)?.maximo ?? 999);
     if (n !== null && this.escada()![campo] !== n) this.mudar({ [campo]: n });
   }
 

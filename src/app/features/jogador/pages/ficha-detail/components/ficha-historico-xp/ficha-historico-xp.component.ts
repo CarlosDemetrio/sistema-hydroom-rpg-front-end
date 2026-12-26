@@ -23,7 +23,7 @@ import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TextareaModule } from 'primeng/textarea';
 
-import { CorrecaoXpDto, CorrecaoXpResposta, HistoricoXp, XpLancamento } from '@core/models/ficha.model';
+import { AtoDeRenascimento, CorrecaoXpDto, CorrecaoXpResposta, HistoricoXp, XpLancamento } from '@core/models/ficha.model';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { ToastService } from '@services/toast.service';
@@ -66,7 +66,12 @@ import { menos, soSinalDeMenos } from '@shared/sinal-de-menos';
               @for (l of h.lancamentos; track l.id) {
                 <li class="flex align-items-center gap-3 py-2 border-bottom-1 surface-border">
                   <div class="flex-1 min-w-0 quebra">
-                    <span class="block text-3xl font-bold" [class.perda]="l.xp < 0">{{ comSinal(l.xp) }} XP</span>
+                    @if (l.tipo === 'RENASCIMENTO') {
+                      <span class="block text-xl font-semibold">{{ tituloDoAto(l) }}</span>
+                      <span class="block text-sm text-color-secondary">{{ comSinal(l.xp) }} XP</span>
+                    } @else {
+                      <span class="block text-3xl font-bold" [class.perda]="l.xp < 0">{{ comSinal(l.xp) }} XP</span>
+                    }
                     @if (l.tipo === 'CORRECAO') {
                       <span class="block font-semibold">Correção</span>
                     } @else if (l.tipo === 'EDICAO') {
@@ -87,7 +92,7 @@ import { menos, soSinalDeMenos } from '@shared/sinal-de-menos';
                       }
                     </span>
                   </div>
-                  @if (podeCorrigir() && l.tipo !== 'CORRECAO' && !l.corrigido) {
+                  @if (podeCorrigir() && podeSerCorrigido(l)) {
                     <p-button label="Corrigir" severity="secondary" [text]="true"
                       [ariaLabel]="'Corrigir ' + comSinal(l.xp) + ' XP'" (onClick)="abrir(l)" />
                   }
@@ -222,12 +227,33 @@ export class FichaHistoricoXpComponent {
           this.pedido++;
           this.aberto.set(false);
           this.historico.set(null);
+          this.atos.set([]);
           this.descartar();
         } else if (this.aberto()) {
           this.carregar();
         }
       });
     });
+  }
+
+  /** Os atos, do mais novo ao mais velho; vazio se não há ou se a leitura falhou */
+  private readonly atos = signal<AtoDeRenascimento[]>([]);
+
+  /** Nem a linha de um ato, nem o XP até o último ato que ainda vale */
+  protected podeSerCorrigido(l: XpLancamento): boolean {
+    if (l.tipo === 'CORRECAO' || l.tipo === 'RENASCIMENTO' || l.corrigido) return false;
+    const valendo = new Set(this.atos().filter((a) => !a.desfeitoEm).map((a) => a.lancamentoXpId));
+    const lancamentos = this.historico()?.lancamentos ?? [];
+    const ultimo = lancamentos.findIndex((x) => valendo.has(x.id));
+    return ultimo < 0 || lancamentos.indexOf(l) < ultimo;
+  }
+
+  protected tituloDoAto(l: XpLancamento): string {
+    const ato = this.atos().find((a) => a.lancamentoXpId === l.id || a.lancamentoXpDesfeitoId === l.id);
+    if (!ato) return 'Renascimento';
+    const ascensao = ato.tipo === 'ASCENSAO';
+    if (ato.lancamentoXpDesfeitoId === l.id) return ascensao ? 'Ascensão desfeita' : 'Renascimento desfeito';
+    return ascensao ? `${ato.numero}ª ascensão` : `${ato.numero}º renascimento`;
   }
 
   protected numero(n: number): string {
@@ -254,11 +280,21 @@ export class FichaHistoricoXpComponent {
         const antes = this.historico();
         if (antes && antes.xp !== historico.xp) this.previa.set(null);
         this.historico.set(historico);
+        if (historico.lancamentos.some((l) => l.tipo === 'RENASCIMENTO')) this.lerAtos(pedido);
       },
       error: () => {
         // Numa releitura, o que está na tela continua valendo
         if (pedido === this.pedido && this.historico() === null) this.falhou.set(true);
       },
+    });
+  }
+
+  private lerAtos(pedido: number): void {
+    this.api.renascimentos(this.fichaId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (atos) => {
+        if (pedido === this.pedido) this.atos.set(atos);
+      },
+      error: () => {},
     });
   }
 

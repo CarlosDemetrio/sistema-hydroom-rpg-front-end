@@ -79,6 +79,9 @@ import { menos } from '@shared/sinal-de-menos';
         @if (etapaEmTexto(); as frase) {
           <p class="m-0">{{ frase }}</p>
         }
+        @if (avisoDeRenascer(); as aviso) {
+          <p class="m-0 text-sm text-color-secondary">{{ aviso }}</p>
+        }
 
         @if (progresso(); as p) {
           <p-progressbar
@@ -407,6 +410,15 @@ export class FichaResumoTabComponent {
   });
 
   protected readonly etapaEmTexto = computed(() => fraseDaEtapa(this.resumo().renascimento));
+
+  /** Só quem vê o próprio personagem: falta pouco, ou já pode */
+  protected readonly avisoDeRenascer = computed<string | null>(() => {
+    const etapa = this.resumo().renascimento;
+    if (!etapa?.proximo || this.ficha()?.donoFichaId) return null;
+    if (etapa.pode) return this.isMestre() ? null : 'Já pode renascer. Quem faz isso é o Mestre.';
+    const abre = etapa.abreNoNivel;
+    return abre != null && abre - this.resumo().nivel <= 5 ? `Renasce a partir do nível ${abre}.` : null;
+  });
 
   protected progresso = computed<Progresso | null>(() => {
     const { nivel, xp } = this.resumo();

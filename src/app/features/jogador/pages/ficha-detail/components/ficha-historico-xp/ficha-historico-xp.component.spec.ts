@@ -317,4 +317,20 @@ describe('FichaHistoricoXpComponent', () => {
     expect(campo.value).toBe('-50');
     expect(t.c.valor()).toBe(-50);
   });
+
+  it('o ato de renascer tem título próprio, sem "Corrigir" nele nem no XP de antes', async () => {
+    const { abrir, atualizar, http } = await montar({ isMestre: true });
+    abrir({
+      ...HISTORICO,
+      lancamentos: [
+        lancamento({ id: 9, tipo: 'RENASCIMENTO', xp: -1500, nivelAntes: 35, nivelDepois: 1, motivo: null }),
+        lancamento({ id: 1 }),
+      ],
+    });
+    http.expectOne('/api/v1/fichas/7/renascimentos').flush([{ id: 4, tipo: 'RENASCIMENTO', numero: 1, lancamentoXpId: 9 }]);
+    atualizar();
+
+    expect(document.body.textContent).toContain('1º renascimento');
+    expect(screen.queryByRole('button', { name: /^Corrigir/ })).toBeNull();
+  });
 });

@@ -119,6 +119,79 @@ export interface Renascimento {
   limiteAscensoes: number;
   dadoProspeccao: DadoDeRenascimento | null;
   dadoAscensao: DadoDeRenascimento | null;
+  /** Os três: servidor antigo não manda. Nulo no fim da escada */
+  proximo?: TipoRenascimento | null;
+  /** Menor nível que permite, se o atual não permite */
+  abreNoNivel?: number | null;
+  pode?: boolean;
+}
+
+export type TipoRenascimento = 'RENASCIMENTO' | 'ASCENSAO';
+
+export interface RenascerDto {
+  tipo: TipoRenascimento;
+  numero: number;
+  motivo?: string;
+  /** Só os que mudaram */
+  bases?: { atributoConfigId: number; base: number }[];
+  ganhosBase?: { atributoConfigId: number; valor: number }[];
+  outros?: { atributoConfigId?: number; bonusConfigId?: number; valor: number }[];
+  simular?: boolean;
+  /** Ascende mesmo sem a Glória da etapa */
+  passarPorCima?: boolean;
+}
+
+export interface RetratoDoRenascimento {
+  nivel: number;
+  xp: number;
+  vidaTotal: number;
+  essenciaTotal: number | null;
+  ameacaTotal: number | null;
+  pontosAtributo: number;
+  pontosAptidao: number;
+  pontosVantagem: number;
+}
+
+export interface AtributoNoRenascimento {
+  atributoConfigId: number;
+  nome: string;
+  baseAntes: number;
+  nivelAntes: number;
+  baseDepois: number;
+  nivelDepois: number;
+  totalAntes: number;
+  totalDepois: number;
+}
+
+export interface RenascimentoPrevia {
+  tipo: TipoRenascimento;
+  numero: number;
+  limite: number;
+  atoId: number | null;
+  dado: DadoDeRenascimento | null;
+  prospeccoes: number;
+  antes: RetratoDoRenascimento;
+  depois: RetratoDoRenascimento;
+  atributos: AtributoNoRenascimento[];
+  companheiros: string[];
+  encheu: boolean;
+  avisos: string[];
+  /** Os quatro: zero quando o jogo não dá (ou na ascensão) */
+  dadoBase?: number;
+  pontosVantagemGanhos?: number;
+  pontosOutros?: number;
+  pontosOutrosUsados?: number;
+}
+
+export interface AtoDeRenascimento {
+  id: number;
+  tipo: TipoRenascimento;
+  numero: number;
+  desfeitoEm?: string | null;
+  /** A linha dele no histórico de XP, e a de quando foi desfeito */
+  lancamentoXpId?: number | null;
+  lancamentoXpDesfeitoId?: number | null;
+  podeDesfazer?: boolean;
 }
 
 /**
@@ -590,7 +663,7 @@ export const miniaturaDoAvatar = (ficha: Ficha): string | null =>
 export interface XpLancamento {
   id: number;
   /** EDICAO: XP mudado na edição da ficha, sem motivo */
-  tipo: 'CONCESSAO' | 'CORRECAO' | 'EDICAO';
+  tipo: 'CONCESSAO' | 'CORRECAO' | 'EDICAO' | 'RENASCIMENTO';
   xp: number;
   totalDepois: number;
   nivelAntes: number;

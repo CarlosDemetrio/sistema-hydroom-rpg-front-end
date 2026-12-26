@@ -24,6 +24,10 @@ export interface Escada {
   gloriaParaAscender: number;
   ganhaCom20: boolean;
   perdeNoFim: boolean;
+  /** Os três: servidor antigo não manda; nulo é o padrão (6, 20 e 20); zero desliga */
+  renascerDadoBase?: number | null;
+  renascerPontosVantagem?: number | null;
+  renascerPontosOutros?: number | null;
 }
 
 export interface EtapaPedida {
@@ -40,6 +44,9 @@ export interface MudancaEscada {
   gloriaParaAscender?: number;
   ganhaCom20?: boolean;
   perdeNoFim?: boolean;
+  renascerDadoBase?: number | null;
+  renascerPontosVantagem?: number | null;
+  renascerPontosOutros?: number | null;
   voltarAoPadrao?: boolean;
 }
 
