@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { PainelLeituraService } from '../pages/dashboard/painel-leitura.service';
 import { BonusNaLinhaService } from './bonus-na-linha.service';
@@ -25,6 +26,7 @@ function montar() {
   TestBed.configureTestingModule({
     providers: [
       BonusNaLinhaService,
+      { provide: FichaBusinessService, useValue: { ligaNaConfiguracao: (jogoId: number) => jogoId === 10 } },
       { provide: PainelLeituraService, useValue: { getFichaResumo } },
       { provide: PartesJogoService, useValue: { dadoDosTestes: () => 20, reler: vi.fn() } },
     ],
@@ -43,6 +45,17 @@ describe('BonusNaLinhaService', () => {
     expect(bonus.conta()?.total).toBe(2);
     bonus.abrirConta(10, ficha, { tipo: 'BONUS', nome: 'Reflexo', total: 5, origens: [] });
     expect(bonus.conta()?.total).toBe(5);
+  });
+
+  it('(FE-171) a gaveta só liga para o Mestre do jogo da ficha aberta nela', () => {
+    const { bonus } = montar();
+    expect(bonus.comLigacao()).toBe(false);
+    const ficha = { id: 1, nome: 'Aria' };
+
+    bonus.abrirConta(10, ficha, { tipo: 'BONUS', nome: 'Reflexo', total: 5, origens: [] });
+    expect(bonus.comLigacao()).toBe(true);
+    bonus.abrirConta(11, ficha, { tipo: 'BONUS', nome: 'Reflexo', total: 5, origens: [] });
+    expect(bonus.comLigacao()).toBe(false);
   });
 
   it('a resposta vencida não sobrescreve a mais nova', () => {

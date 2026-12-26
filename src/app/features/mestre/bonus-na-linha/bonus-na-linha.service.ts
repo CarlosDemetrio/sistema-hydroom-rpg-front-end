@@ -3,6 +3,7 @@ import { catchError, forkJoin, Observable, of, shareReplay, tap } from 'rxjs';
 
 import { FichaResumo, FichaVantagemResponse } from '@core/models/ficha.model';
 import { VantagemConfig } from '@core/models/vantagem-config.model';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { LeituraDasVantagens, NumeroAberto, VantagemDaLinha } from '@shared/components/parcelas/bonus-da-ficha.component';
 import { ContaAberta } from '@shared/components/parcelas/gaveta-da-conta.component';
@@ -38,6 +39,7 @@ export class BonusNaLinhaService {
   private readonly injetor = inject(Injector);
   private get leitura() { return this.injetor.get(PainelLeituraService); }
   private get partes() { return this.injetor.get(PartesJogoService); }
+  private get fichas() { return this.injetor.get(FichaBusinessService); }
 
   /** Muda na troca de jogo: resposta atrasada não vale */
   private epoca = 0;
@@ -73,6 +75,11 @@ export class BonusNaLinhaService {
   });
   readonly de = computed(() => this.escolhido()?.de ?? null);
   readonly jogoId = computed(() => this.escolhido()?.jogoId ?? null);
+  /** Do número à regra: a ficha aberta na gaveta decide */
+  readonly comLigacao = computed(() => {
+    const jogoId = this.jogoId();
+    return jogoId !== null && this.fichas.ligaNaConfiguracao(jogoId);
+  });
   readonly dado = computed(() => {
     const jogoId = this.escolhido()?.jogoId;
     return jogoId ? this.partes.dadoDosTestes(jogoId) : null;

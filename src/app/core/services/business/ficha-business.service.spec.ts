@@ -321,6 +321,36 @@ describe('FichaBusinessService', () => {
   // canEdit — lógica de autorização
   // ============================================================
 
+  describe('ligaNaConfiguracao (FE-171)', () => {
+    const atual = 10;
+    const dois = [
+      { key: `${atual}-MESTRE`, type: 'MESTRE' },
+      { key: `${atual + 1}-MESTRE`, type: 'MESTRE' },
+    ];
+
+    it('liga a ficha do jogo do seletor, sendo Mestre dele', () => {
+      configurarTestBed(userMestreStub, [], null, true, atual, dois);
+      expect(service.ligaNaConfiguracao(atual)).toBe(true);
+    });
+
+    it('não liga a ficha de outro jogo, mesmo sendo Mestre dele: a configuração abriria o do seletor', () => {
+      configurarTestBed(userMestreStub, [], null, true, atual, dois);
+      expect(service.ehMestreNoJogo(atual + 1)).toBe(true);
+      expect(service.ligaNaConfiguracao(atual + 1)).toBe(false);
+    });
+
+    it('ADMIN sem participação não liga a ficha de outro jogo', () => {
+      configurarTestBed(userMestreStub, [], null, true, atual, [{ key: 'ADMIN', type: 'ADMIN' }]);
+      expect(service.ehMestreNoJogo(atual + 1)).toBe(true);
+      expect(service.ligaNaConfiguracao(atual + 1)).toBe(false);
+    });
+
+    it('não liga no jogo do seletor para quem não é Mestre dele', () => {
+      configurarTestBed(userJogadorStub, [], null, false, atual);
+      expect(service.ligaNaConfiguracao(atual)).toBe(false);
+    });
+  });
+
   describe('canEdit', () => {
     describe('com dois jogos, vale o papel no jogo da ficha', () => {
       const atual = fichaOutroJogadorStub.jogoId;
