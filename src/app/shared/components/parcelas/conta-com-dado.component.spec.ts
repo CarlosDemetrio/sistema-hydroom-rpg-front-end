@@ -1,7 +1,7 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { Input, signal } from '@angular/core';
-import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -55,10 +55,10 @@ describe('rolar o dado na gaveta do bônus', () => {
     return b;
   });
 
-  async function abrir(inputs: Record<string, unknown> = {}) {
+  async function abrir(inputs: Record<string, unknown> = {}, deferBlockBehavior = DeferBlockBehavior.Playthrough) {
     const tela = await render(ContaComDadoComponent, {
       inputs: { conta: bba(6), dado: 20, jogoId: 3, ...inputs },
-      deferBlockBehavior: DeferBlockBehavior.Playthrough,
+      deferBlockBehavior,
       providers: [
         provideHttpClient(), provideHttpClientTesting(),
         { provide: AuthService, useValue: { currentUser: signal({ id: 1 }), saiu: signal(false) } },
@@ -190,6 +190,20 @@ describe('rolar o dado na gaveta do bônus', () => {
     const t = await abrir();
     await t.rolar();
     await vi.waitFor(async () => { await t.esperar(); expect(t.total()).toBe('Total 20'); });
+  });
+
+  it('o bloco do desenho falhou: o segundo toque também mostra o resultado direto', async () => {
+    const t = await abrir({}, DeferBlockBehavior.Manual);
+    await t.rolar();
+    const [bloco] = await t.fixture.getDeferBlocks();
+    await bloco.render(DeferBlockState.Error);
+    await t.esperar();
+    expect(t.total()).toBe('Total 20');
+
+    sempre(3);
+    await t.rolar();
+    expect(t.total()).toBe('Total 9');
+    expect(t.marcadas()).toEqual(['3']);
   });
 
   it('movimento reduzido: linha e casa na hora', async () => {

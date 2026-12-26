@@ -126,8 +126,12 @@ export class ContaComDadoComponent implements OnDestroy {
     this.mesa = mesa;
     if (mesa) this.lancar();
   }
-  @ViewChild('semDesenho') set aFalha(falhou: unknown) {
-    if (falhou) this.terminar();
+  /** O pedaço do @defer não veio: daqui em diante o resultado sai na hora */
+  private falhou = false;
+  @ViewChild('semDesenho') set aFalha(marca: unknown) {
+    if (!marca) return;
+    this.falhou = true;
+    this.terminar();
   }
 
   private vez = 0;
@@ -157,7 +161,7 @@ export class ContaComDadoComponent implements OnDestroy {
     this.vez++;
     this.rolado.set(dado);
     this.registrar(dado);
-    this.rolando.set(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    this.rolando.set(!this.falhou && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     clearTimeout(this.prazo);
     this.prazo = setTimeout(() => this.terminar(), PRAZO_MS);
     // na primeira vez a mesa ainda não existe: quem lança é `aMesa`
