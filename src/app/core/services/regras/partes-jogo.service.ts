@@ -179,6 +179,11 @@ export class PartesJogoService {
     });
   }
 
+  /** Regras lidas por outro caminho (o pacote) valem aqui também */
+  aplicar(jogoId: number, regras: RegrasDoJogo): void {
+    this.gravar(jogoId, regras);
+  }
+
   salvar(
     jogoId: number,
     /** Só o que o Mestre trocou: atributo enviado fica fixado no servidor */

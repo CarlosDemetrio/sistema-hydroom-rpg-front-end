@@ -464,7 +464,7 @@ describe('HeaderComponent', () => {
       ...ctxMestreOpt, key: `${jogoId}-${type}`, jogoId, type, label: 'Mesa de Domingo',
       tagLabel: type === 'MESTRE' ? 'Mestre' : 'Jogador',
     });
-    const admin: ContextOption = { key: 'admin', type: 'ADMIN', label: 'Administrador', tagLabel: 'ADMIN', tagSeverity: 'danger', tagIcon: 'pi pi-shield' };
+    const admin: ContextOption = { key: 'admin', type: 'ADMIN', label: 'Administrador', tagLabel: 'ADMIN', tagSeverity: 'secondary', tagIcon: 'pi pi-shield' };
 
     it.each([
       ['um papel', [mesa(1, 'MESTRE')], false],

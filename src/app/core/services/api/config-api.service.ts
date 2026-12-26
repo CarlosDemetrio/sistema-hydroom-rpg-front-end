@@ -7,7 +7,7 @@ import { CondicaoConfig } from '@core/models/condicao.model';
 import { HabilidadeConfig, CreateHabilidadeConfigDto, UpdateHabilidadeConfigDto } from '@core/models/habilidade-config.model';
 import { Injectable, Injector, inject } from '@angular/core';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
-import { Observable, defer } from 'rxjs';
+import { Observable, defer, map } from 'rxjs';
 import { DadosRegras, RegrasJogoService } from '@core/services/regras/regras-jogo.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { RaridadeItemConfig, CreateRaridadeItemDto, UpdateRaridadeItemDto } from '@core/models/raridade-item-config.model';
@@ -875,6 +875,13 @@ export class ConfigApiService {
     if (raridadeId) params = params.set('raridadeId', raridadeId.toString());
     if (categoriaItem) params = params.set('categoriaItem', categoriaItem);
     return this.http.get<PageResponse<ItemConfigResumo>>(`${this.configUrl}/itens`, { params, context });
+  }
+
+  /** Só o total: do pacote conferido; sem ele, uma página de um item. */
+  contarItens(jogoId: number, context?: HttpContext): Observable<number> {
+    const rota = () =>
+      this.listItens(jogoId, 0, 1, undefined, undefined, undefined, context).pipe(map((p) => p.totalElements));
+    return this.doPacote(jogoId, 'itens', rota, (dados) => (dados.itens as unknown[] | undefined)?.length);
   }
 
   getItem(id: number): Observable<ItemConfigResponse> {

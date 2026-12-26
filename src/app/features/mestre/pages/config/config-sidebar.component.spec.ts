@@ -31,7 +31,7 @@ describe('ConfigSidebarComponent', () => {
     const jogoId = signal<number | null>(jogo);
     const api = {
       ...Object.fromEntries(LISTAS.map(l => [l, vi.fn((..._args: unknown[]): unknown => itens(quantidades[l] ?? 0))])),
-      listItens: vi.fn((..._args: unknown[]): unknown => of({ content: [{}], totalElements: quantidades['listItens'] ?? 0 })),
+      contarItens: vi.fn((..._args: unknown[]): unknown => of(quantidades['contarItens'] ?? 0)),
     } as Record<string, ReturnType<typeof vi.fn>>;
     const { fixture } = await render(ConfigSidebarComponent, {
       providers: [
@@ -111,7 +111,7 @@ describe('ConfigSidebarComponent', () => {
   });
 
   it('conta os itens do jogo atual, inclusive o catálogo paginado', async () => {
-    const { api } = await abrir({ listAtributos: 7, listItens: 42 });
+    const { api } = await abrir({ listAtributos: 7, contarItens: 42 });
 
     expect(api['listAtributos']).toHaveBeenCalledWith(7, undefined, expect.any(HttpContext));
     expect(link('Atributos').querySelector('.total')?.textContent).toContain('7');
@@ -285,7 +285,7 @@ describe('ConfigSidebarComponent', () => {
     class Entrada { readonly mostra = signal(true); }
     const vazia = () => vi.fn((..._args: unknown[]) => itens(3));
     const api = Object.fromEntries(LISTAS.map(l => [l, vazia()]));
-    api['listItens' as never] = vi.fn(() => of({ content: [], totalElements: 0 })) as never;
+    api['contarItens' as never] = vi.fn(() => of(0)) as never;
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]), MessageService,

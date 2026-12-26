@@ -61,7 +61,7 @@ class Tela {
   comLista = signal(false);
   /** Entradas de sobreposição no histórico na hora em que o comando rodou */
   comandos: number[] = [];
-  itens = [{ label: 'Item', command: () => this.comandos.push(window.history.state?.sobreposto ?? 0) }];
+  itens = [{ label: 'Item', command: (): void => void this.comandos.push(window.history.state?.sobreposto ?? 0) }];
   pedidos = 0;
   recusas = 0;
 
@@ -174,7 +174,7 @@ describe('Voltar do celular', () => {
 
   // O PrimeNG só tira o fundo no fim da animação, e a tela que sai antes disso o deixava no body
   it.each([
-    ['pelo X', (t: Tela, g: Drawer) => g.close(new Event('click'))],
+    ['pelo X', (_t: Tela, g: Drawer) => g.close(new Event('click'))],
     ['pela tela', (t: Tela) => t.gaveta.set(false)],
   ])('gaveta fechada %s seguida de troca de tela não deixa o fundo cobrindo a outra', async (_como, fechar) => {
     const { tela, router, abrir, assentar, de, raiz } = await montar();

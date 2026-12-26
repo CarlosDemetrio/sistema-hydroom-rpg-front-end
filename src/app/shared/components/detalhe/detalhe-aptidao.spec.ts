@@ -16,8 +16,8 @@ describe('detalheAptidao', () => {
 
     expect(secao.titulo).toBe('Exige');
     expect(secao.linhas).toHaveLength(2);
-    expect(secao.linhas[0].ligacao).toEqual({ tipo: 'vantagem', id: 3 });
-    expect(secao.linhas[1].ligacao).toBeUndefined();
+    expect(secao.linhas![0].ligacao).toEqual({ tipo: 'vantagem', id: 3 });
+    expect(secao.linhas![1].ligacao).toBeUndefined();
   });
 
   it('sem exigência não há seção', () => {

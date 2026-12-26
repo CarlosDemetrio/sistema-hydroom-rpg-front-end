@@ -3,9 +3,9 @@ import { criarPreset } from './comum';
 
 /** Tema Animus. Baixado só quando escolhido: preset, fontes e desenhos. */
 const CSS = `
-@font-face { font-family: 'Macondo Swash Caps'; font-weight: 400; font-display: swap; src: url('/fontes/macondo-swash-caps-latin-400-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Nunito Sans'; font-weight: 400 500; font-display: swap; src: url('/fontes/nunito-sans-latin-400-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Nunito Sans'; font-weight: 600 900; font-display: swap; src: url('/fontes/nunito-sans-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Macondo Swash Caps'; font-weight: 400; font-display: swap; src: url('/fontes/macondo-swash-caps-latin-400-normal.e46c905c.woff2') format('woff2'); }
+@font-face { font-family: 'Nunito Sans'; font-weight: 400 500; font-display: swap; src: url('/fontes/nunito-sans-latin-400-normal.d9976dd1.woff2') format('woff2'); }
+@font-face { font-family: 'Nunito Sans'; font-weight: 600 900; font-display: swap; src: url('/fontes/nunito-sans-latin-600-normal.e03e312b.woff2') format('woff2'); }
 :root {
   --app-fonte-titulo: 'Macondo Swash Caps', Georgia, serif; --app-peso-titulo: 400; --app-fonte: 'Nunito Sans', system-ui, sans-serif;
   --app-faixa: #38184F; --app-faixa-texto: #F9F2FC; --app-faixa-apoio: #D6BFE3; --app-traco: #F0C987;

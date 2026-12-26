@@ -68,15 +68,15 @@ const fichaResumoStub: FichaResumo = {
 };
 
 const userMestreStub: UserInfo = {
-  id: '1',
-  name: 'Mestre Teste',
+  id: 1,
+  nome: 'Mestre Teste',
   email: 'mestre@teste.com',
   role: 'MESTRE',
 };
 
 const userJogadorStub: UserInfo = {
-  id: '42',
-  name: 'Jogador Teste',
+  id: 42,
+  nome: 'Jogador Teste',
   email: 'jogador@teste.com',
   role: 'JOGADOR',
 };
@@ -371,7 +371,7 @@ describe('FichaBusinessService', () => {
     it('deve retornar true quando JOGADOR é dono da ficha', () => {
       configurarTestBed(userJogadorStub);
 
-      const resultado = service.canEdit(fichaJogadorStub); // jogadorId: 42 == user.id: '42'
+      const resultado = service.canEdit(fichaJogadorStub); // jogadorId: 42 == user.id: 42
 
       expect(resultado).toBe(true);
     });
@@ -379,7 +379,7 @@ describe('FichaBusinessService', () => {
     it('deve retornar false quando JOGADOR não é dono da ficha', () => {
       configurarTestBed(userJogadorStub);
 
-      const resultado = service.canEdit(fichaOutroJogadorStub); // jogadorId: 99 != user.id: '42'
+      const resultado = service.canEdit(fichaOutroJogadorStub); // jogadorId: 99 != user.id: 42
 
       expect(resultado).toBe(false);
     });

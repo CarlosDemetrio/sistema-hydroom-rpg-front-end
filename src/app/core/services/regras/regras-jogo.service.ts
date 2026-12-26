@@ -1,7 +1,7 @@
 import { HttpClient, HttpContext, HttpErrorResponse, HttpParams, HttpResponse } from '@angular/common/http';
-import { Injectable, effect, inject, untracked } from '@angular/core';
+import { Injectable, Injector, effect, inject, untracked } from '@angular/core';
 import { Router } from '@angular/router';
-import { AsyncSubject, EMPTY, Observable, Subscription, catchError, defer, finalize, map, of, shareReplay, switchMap, tap } from 'rxjs';
+import { AsyncSubject, EMPTY, Observable, Subscription, catchError, defer, finalize, map, of, shareReplay, startWith, switchMap, tap, throwError } from 'rxjs';
 
 import { ModoCusto, RegrasCalculo } from '@core/calculo/calculo-ficha';
 import { ClassePontosConfig } from '@core/models/classe-pontos-config.model';
@@ -10,6 +10,7 @@ import { RacaPontosConfig, RacaVantagemPreDefinida } from '@core/models/config.m
 import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { emSilencio, leituraCalada } from '@core/services/tempo-real/leitura-calada';
 import { AuthService, ehContaPendente } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { environment } from '@env/environment';
@@ -148,6 +149,22 @@ export class RegrasJogoService {
     });
   }
 
+  /**
+   * Nas configurações: deixa o pacote à mão para as listas. Sem guardado e sem rede não avisa,
+   * porque o erro que a pessoa vê é o da lista.
+   */
+  preparar(jogoId: number): Observable<void> {
+    return defer(() => {
+      this.conferirDono();
+      return this.ler(jogoId) ? this.carregar(jogoId) : this.conferir(jogoId, true);
+    });
+  }
+
+  pedirDeNovo(jogoId: number): void {
+    this.pedidoApos.delete(this.chave(jogoId));
+    this.descartarAdiantado();
+  }
+
   /** Depois de qualquer gravação de configuração. */
   sujar(): void {
     this.gravacoes++;
@@ -166,22 +183,39 @@ export class RegrasJogoService {
   ): Observable<T> {
     return defer(() => {
       this.conferirDono();
+      // A rota pode sair só depois da conferência: quem pediu calado continua calado
+      const calada = leituraCalada();
+      const pelaRota = () => rota().pipe(emSilencio(calada));
       if (this.store.jogoId() !== jogoId || !this.auth.currentUser() || this.servidorAntigo) return rota();
       const chave = this.chave(jogoId);
       const noAr = this.pedidos.get(chave);
       const serve = noAr && this.pedidoApos.get(chave) === this.gravacoes;
+      if (serve) this.caladas.add(chave);
       return (serve ? noAr : this.conferir(jogoId, true)).pipe(
         switchMap(() => {
           // Trocou de conta no meio: nada para entregar
           if (chave !== this.chave(jogoId)) return EMPTY;
-          if (this.erradas.has(chave)) return rota();
+          if (this.erradas.has(chave)) return pelaRota();
           const guardado = this.ler(jogoId);
           const valor = guardado?.selo ? escolher(guardado.dados) : null;
           // Cópia: quem recebe pode ordenar ou mexer
-          return valor == null ? rota() : of(structuredClone(valor) as T);
+          return valor == null ? pelaRota() : of(structuredClone(valor) as T);
         }),
       );
     });
+  }
+
+  /**
+   * O que já dá para mostrar antes de conferir. Nulo se não há, se gravaram depois, se o jogo
+   * não é o do ConfigStore ou se o servidor é o antigo.
+   */
+  guardada<T>(jogoId: number, nome: keyof DadosRegras): T | null {
+    this.conferirDono();
+    if (this.store.jogoId() !== jogoId || !this.auth.currentUser() || this.servidorAntigo) return null;
+    if (this.sujo(this.chave(jogoId))) return null;
+    const guardado = this.ler(jogoId);
+    const valor = guardado?.selo ? guardado.dados[nome] : null;
+    return valor == null ? null : (structuredClone(valor) as T);
   }
 
   /** Pede o pacote desde já; `carregar` usa a resposta se o jogo se confirmar. */
@@ -461,4 +495,36 @@ export class RegrasJogoService {
       // bloqueado
     }
   }
+}
+
+const semServidor = ({ status }: { status?: number }) => ![401, 403, 404].includes(status ?? 0);
+
+/** O serviço de regras, só quando há jogo carregado e é o pedido. */
+function regrasDoJogo(injetor: Injector, jogoId: number): RegrasJogoService | null {
+  return injetor.get(ConfigStore).jogoId() === jogoId ? injetor.get(RegrasJogoService) : null;
+}
+
+/** Sai do pacote conferido; sem jogo carregado, da rota. */
+export function peloPacote<T>(injetor: Injector, jogoId: number, nome: keyof DadosRegras, rota: () => Observable<T>): Observable<T> {
+  return defer(() => regrasDoJogo(injetor, jogoId)?.lista(jogoId, nome, rota) ?? rota());
+}
+
+/** A próxima lista pede de novo, mesmo com uma conferência no ar (saiu antes do clique). */
+export function pedirDeNovo(injetor: Injector, jogoId: number): void {
+  regrasDoJogo(injetor, jogoId)?.pedirDeNovo(jogoId);
+}
+
+/**
+ * Para a tela que abre com o que tem: emite o guardado e depois o `conferido`. Se o segundo
+ * falhar depois do primeiro, fica o que está na tela.
+ */
+export function comGuardado<T>(injetor: Injector, jogoId: number, nome: keyof DadosRegras, conferido: Observable<T>): Observable<T> {
+  return defer(() => {
+    const guardado = regrasDoJogo(injetor, jogoId)?.guardada<T>(jogoId, nome) ?? null;
+    return guardado === null ? conferido : conferido.pipe(
+      startWith(guardado),
+      // Só rede e servidor: sem acesso, ou excluído, a tela não fica com o guardado
+      catchError((erro: { status?: number }) => (semServidor(erro) ? EMPTY : throwError(() => erro))),
+    );
+  });
 }
