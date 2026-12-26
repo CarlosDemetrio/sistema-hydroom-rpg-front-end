@@ -6,7 +6,7 @@ export const ultimaPagina = (total: number, porPagina: number): number =>
 
 /**
  * Primeira linha de uma lista paginada, sempre numa página que existe (FE-178).
- * Mudou o `recorte` (busca, filtro, tag, agrupamento, ordenação): primeira página.
+ * Mudou o `recorte` (jogo, busca, filtro, tag, agrupamento, ordenação): primeira página.
  * Só o total encolheu: última página que existe. Lista vazia não mexe: pode ser só uma recarga.
  */
 export function primeiraLinhaDaLista(lista: {

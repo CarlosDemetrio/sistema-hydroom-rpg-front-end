@@ -525,6 +525,9 @@ describe('TiposItemConfigComponent: página válida (FE-178)', () => {
   const muitos = (quantos: number) =>
     Array.from({ length: quantos }, (_, i) => ({ ...tipoArmaMock, id: i + 1, nome: `Lamina ${String(i + 1).padStart(2, '0')}` }));
   const montar = async (quantos: number) => {
+    const servico = criarTipoItemServiceMock(muitos(quantos));
+    const jogo = signal(10);
+    Object.assign(servico, { currentGameId: jogo });
     const { fixture } = await render(TiposItemConfigComponent, {
       // Os filhos usam input(), que o JIT não liga; a tabela e o paginador são de verdade
       configureTestBed: (tb) => {
@@ -534,7 +537,7 @@ describe('TiposItemConfigComponent: página válida (FE-178)', () => {
         });
       },
       providers: [
-        { provide: TipoItemConfigService, useValue: criarTipoItemServiceMock(muitos(quantos)) },
+        { provide: TipoItemConfigService, useValue: servico },
         { provide: CurrentGameService,    useValue: criarCurrentGameServiceMock() },
         { provide: ToastService,          useValue: criarToastServiceMock() },
         ConfirmationService,
@@ -544,7 +547,7 @@ describe('TiposItemConfigComponent: página válida (FE-178)', () => {
     await t.assentar();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const comp = fixture.componentInstance as any;
-    return { ...t, comp, ver: () => t.linhas(/Lamina \d\d/), buscar: (q: string) => t.digitar('input[aria-label="Buscar tipos de item"]', q) };
+    return { ...t, comp, jogo, ver: () => t.linhas(/Lamina \d\d/), buscar: (q: string) => t.digitar('input[aria-label="Buscar tipos de item"]', q) };
   };
 
   it('buscar na página 3 volta à primeira, e limpar também', async () => {
@@ -575,5 +578,16 @@ describe('TiposItemConfigComponent: página válida (FE-178)', () => {
     await t.assentar();
     expect(t.atual()).toBe('2');
     expect(t.ver()[0]).toBe('Lamina 11');
+  });
+
+  it('trocar de jogo com a lista aberta volta à primeira', async () => {
+    const t = await montar(30);
+    await t.irPara(3);
+
+    t.jogo.set(11);
+    await t.assentar();
+
+    expect(t.atual()).toBe('1');
+    expect(t.ver()[0]).toBe('Lamina 01');
   });
 });

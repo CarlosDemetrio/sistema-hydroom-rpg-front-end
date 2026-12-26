@@ -226,6 +226,7 @@ export abstract class BaseConfigComponent<
         this.apoioAtual?.unsubscribe();
         this.limparDadosDeApoio();
         this.estadoCarga.limpar();
+        this.estadoCarga.jogoTrocou();
         if (!jogoId) return;
         this.carregarApoio();
         this.loadData();

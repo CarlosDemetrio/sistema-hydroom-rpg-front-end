@@ -575,7 +575,9 @@ export class BaseConfigTableComponent implements OnInit {
   protected primeiraLinha = primeiraLinhaDaLista({
     total: () => this.linhas().length,
     porPagina: () => this.linhasPorPagina(),
-    recorte: () => [this.searchTerm(), this.recorte(), this.grupos() !== null],
+    recorte: () => [
+      this.estadoCarga.trocasDeJogo(), this.searchTerm(), this.recorte(), this.grupos() !== null,
+    ],
   });
   protected idNovo = signal<number | null>(null);
   private idsVistos = new Set<number>();

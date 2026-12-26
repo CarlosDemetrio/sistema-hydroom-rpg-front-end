@@ -1,9 +1,11 @@
 /** FE-178: a lista nunca fica numa página que não existe */
 import { render, fireEvent } from '@testing-library/angular';
+import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA, ɵSIGNAL } from '@angular/core';
 import { MessageService } from 'primeng/api';
 
 import { BaseConfigTableComponent } from './base-config-table.component';
+import { ConfigLoadState } from './config-load-state.service';
 import { registrarTags } from '@shared/tags/tags.testing';
 
 registrarTags();
@@ -134,6 +136,18 @@ describe('BaseConfigTableComponent: página válida (FE-178)', () => {
 
     expect(t.paginaAtual()).toBe('2');
     expect(t.nomes()).toEqual(['Item 11', 'Item 12']);
+  });
+
+  it('trocar de jogo com a lista aberta volta à primeira', async () => {
+    const t = await montar(30);
+    await t.irPara(3);
+
+    TestBed.inject(ConfigLoadState).jogoTrocou();
+    await t.trocar('items', []);
+    await t.trocar('items', itens(30));
+
+    expect(t.paginaAtual()).toBe('1');
+    expect(t.nomes()[0]).toBe('Item 01');
   });
 
   it('recarregar os mesmos dados na página 2 permanece', async () => {

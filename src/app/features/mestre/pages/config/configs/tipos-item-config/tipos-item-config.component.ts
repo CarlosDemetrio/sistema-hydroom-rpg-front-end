@@ -476,7 +476,7 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
   protected readonly primeiraLinha = primeiraLinhaDaLista({
     total: () => this.filteredItems().length,
     porPagina: () => this.linhasPorPagina(),
-    recorte: () => this.searchQuery(),
+    recorte: () => [this.currentGameId(), this.searchQuery()],
   });
 
   /** A tabela agrupa por categoria, mantendo a ordem dentro de cada uma */

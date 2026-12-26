@@ -1368,7 +1368,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected readonly primeiraLinha = primeiraLinhaDaLista({
     total: () => this.itensFiltrados().length,
     porPagina: () => this.linhasPorPagina(),
-    recorte: () => [this.filtrosAplicados(), this.agrupado()],
+    recorte: () => [this.currentGameId(), this.filtrosAplicados(), this.agrupado()],
   });
 
   /** "Próximo" no detalhe atravessa páginas: a lista vai junto */

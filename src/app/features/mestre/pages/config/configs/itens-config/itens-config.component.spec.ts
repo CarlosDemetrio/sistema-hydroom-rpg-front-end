@@ -1022,6 +1022,8 @@ describe('ItensConfigComponent: página válida (FE-178)', () => {
 
   const montar = async (quantos: number) => {
     const servico = criarItemServiceMock(muitos(quantos));
+    const jogo = signal(10);
+    Object.assign(servico, { currentGameId: jogo });
     const { fixture } = await render(ItensConfigComponent, {
       // Os filhos usam input(), que o JIT não liga; a tabela e o paginador são de verdade
       configureTestBed: (tb) => {
@@ -1043,7 +1045,7 @@ describe('ItensConfigComponent: página válida (FE-178)', () => {
     await t.assentar();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const comp = fixture.componentInstance as any;
-    return { ...t, comp, ver: () => t.linhas(/Corda \d\d/), buscar: (q: string) => t.digitar('input[aria-label="Buscar item por nome ou tag"]', q) };
+    return { ...t, comp, jogo, ver: () => t.linhas(/Corda \d\d/), buscar: (q: string) => t.digitar('input[aria-label="Buscar item por nome ou tag"]', q) };
   };
 
   it('buscar na página 3 volta à primeira, e limpar também', async () => {
@@ -1075,5 +1077,16 @@ describe('ItensConfigComponent: página válida (FE-178)', () => {
     await t.assentar();
     expect(t.atual()).toBe('2');
     expect(t.ver()[0]).toBe('Corda 11');
+  });
+
+  it('trocar de jogo com a lista aberta volta à primeira', async () => {
+    const t = await montar(30);
+    await t.irPara(3);
+
+    t.jogo.set(11);
+    await t.assentar();
+
+    expect(t.atual()).toBe('1');
+    expect(t.ver()[0]).toBe('Corda 01');
   });
 });
