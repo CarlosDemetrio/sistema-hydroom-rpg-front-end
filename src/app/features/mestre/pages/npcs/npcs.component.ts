@@ -319,7 +319,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
     <p-confirmDialog />
 
     @if (bonus.jaAbriu()) {
-      <app-gaveta-da-conta [conta]="bonus.conta()" [dado]="bonus.dado()" [de]="bonus.de()" (fechar)="bonus.fecharConta()" />
+      <app-gaveta-da-conta [conta]="bonus.conta()" [dado]="bonus.dado()" [de]="bonus.de()" [daFicha]="bonus.daFicha()" (fechar)="bonus.fecharConta()" />
     }
 
     <p-dialog

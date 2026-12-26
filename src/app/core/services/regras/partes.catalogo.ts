@@ -1,7 +1,7 @@
 /** Partes que o Mestre liga e desliga. A ordem aqui é a da tela "Regras do jogo". */
 export type Parte =
   | 'PESO_CARGA' | 'DURABILIDADE' | 'DANO_MEMBRO' | 'ESSENCIA'
-  | 'AMEACA' | 'PROSPECCAO' | 'APTIDOES' | 'HABILIDADES' | 'CONDICOES' | 'ROLAR_DADOS' | 'DADO_TESTE';
+  | 'AMEACA' | 'PROSPECCAO' | 'APTIDOES' | 'HABILIDADES' | 'CONDICOES' | 'ROLAR_DADOS' | 'RENASCIMENTO' | 'DADO_TESTE';
 
 export interface ItemCatalogo {
   chave: Parte;
@@ -22,6 +22,7 @@ export const PARTES: ItemCatalogo[] = [
   { chave: 'ROLAR_DADOS', grupo: 'Na mesa', nome: 'Rolar dados no aplicativo', frase: 'A aba Dados e o botão de rolar. A tabela para o dado físico continua.', recusa: 'Rolar dados no aplicativo está desligado neste jogo.' },
   { chave: 'APTIDOES', grupo: 'Personagem', nome: 'Aptidões', frase: 'Testes específicos, separados dos atributos.', recusa: 'As aptidões estão desligadas neste jogo.' },
   { chave: 'HABILIDADES', grupo: 'Personagem', nome: 'Habilidades', frase: 'Ataques, técnicas e manobras.', recusa: 'As habilidades estão desligadas neste jogo.' },
+  { chave: 'RENASCIMENTO', grupo: 'Personagem', nome: 'Renascimento e ascensão', frase: 'Para campanha longa: o personagem recomeça mais forte e controla melhor a sorte.', recusa: 'Renascimento e ascensão estão desligados neste jogo.' },
   { chave: 'PESO_CARGA', grupo: 'Itens', nome: 'Peso e carga', frase: 'Cada item pesa; passar do limite sobrecarrega.', recusa: 'Peso e carga estão desligados neste jogo.' },
   { chave: 'DURABILIDADE', grupo: 'Itens', nome: 'Desgaste dos itens', frase: 'Itens perdem durabilidade e quebram.', recusa: 'O desgaste dos itens está desligado neste jogo.' },
 ];

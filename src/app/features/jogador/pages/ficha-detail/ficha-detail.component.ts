@@ -6,6 +6,7 @@ import {
   DestroyRef,
   DOCUMENT,
   effect,
+  ElementRef,
   inject,
   linkedSignal,
   OnInit,
@@ -15,6 +16,7 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
+import { NgTemplateOutlet } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { Dialog, DialogModule } from 'primeng/dialog';
@@ -77,11 +79,19 @@ import { FichaTravadaComponent } from './components/ficha-travada/ficha-travada.
 import { NpcTagsComponent } from './components/npc-tags/npc-tags.component';
 import { NpcVisibilidadeComponent } from './components/npc-visibilidade/npc-visibilidade.component';
 import { ProspeccaoComponent } from './components/prospeccao/prospeccao.component';
+import { AnotarRenascimentoDialogComponent } from './components/anotar-renascimento-dialog/anotar-renascimento-dialog.component';
 import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-dialog.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 
 type Aba = 'sessao' | 'ficha' | 'vantagens' | 'mochila' | 'diario';
+type Parte = 'numeros' | 'aptidoes' | 'personagem';
+
+const PARTES: ReadonlyArray<{ id: Parte; rotulo: string }> = [
+  { id: 'numeros', rotulo: 'Números' },
+  { id: 'aptidoes', rotulo: 'Aptidões' },
+  { id: 'personagem', rotulo: 'Personagem' },
+];
 
 const ABAS: ReadonlyArray<{ id: Aba; rotulo: string; icone: string }> = [
   { id: 'sessao', rotulo: 'Sessão', icone: 'pi pi-heart' },
@@ -107,6 +117,7 @@ const SECOES_DO_DIARIO = [
     VOLTAR_FECHA,
     AvisoMudouForaComponent,
     FormsModule,
+    NgTemplateOutlet,
     ButtonModule,
     ConfirmDialogModule,
     DialogModule,
@@ -138,6 +149,7 @@ const SECOES_DO_DIARIO = [
     FichaTravadaComponent,
     ProspeccaoComponent,
     LevelUpDialogComponent,
+    AnotarRenascimentoDialogComponent,
   ],
   template: `
     <p-confirmdialog />
@@ -196,6 +208,7 @@ const SECOES_DO_DIARIO = [
         (tagsClick)="dialogTagsAberto.set(true)"
         (resetarClick)="abrirConfirmacaoReset()"
         (concederXpClick)="dialogXpVisivel.set(true)"
+        (renascimentoClick)="dialogEtapaVisivel.set(true)"
         (marcarClick)="abrirConfirmacaoStatus($event)"
       />
 
@@ -252,7 +265,8 @@ const SECOES_DO_DIARIO = [
                         @if (comProspeccao()) {
                           @defer (on immediate) {
                             <app-prospeccao [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
-                              [isMestre]="isMestre()" [recarregar]="estadoMudou()" />
+                              [isMestre]="isMestre()" [recarregar]="estadoMudou()" [nome]="ficha()!.nome"
+                              [renascimento]="resumo()!.renascimento ?? null" [status]="ficha()!.status" />
                           } @placeholder {
                             <p-skeleton height="4rem" />
                           }
@@ -270,70 +284,109 @@ const SECOES_DO_DIARIO = [
                           <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ textoDosPontos() }}</p-message>
                           <app-ajuda chave="ficha.pontos" [valores]="valoresPontos()" />
                           @if (!tela.celular()) {
-                            <p-button [label]="rotuloDosPontos()" (onClick)="levelUpDialogVisivel.set(true)" />
+                            <p-button [label]="rotuloDoBotao()" (onClick)="levelUpDialogVisivel.set(true)" />
                           }
                         </div>
                       }
-                      <app-ficha-resumo-tab
-                        [resumo]="resumo()!"
-                        [ficha]="ficha()"
-                        [isMestre]="isMestre()"
-                        [avisarExcesso]="!mostrarAvisoDePontos()"
-                        [aparencia]="aparencia()"
-                        [podeEditar]="podeEditar()"
-                        (editarAparencia)="editarAparencia()"
-                        (abrirDialogXp)="dialogXpVisivel.set(true)"
-                        [recarregar]="estadoMudou()"
-                        (ajustesAlterados)="aoMudarNumeros()"
-                        (xpCorrigido)="aoCorrigirXp()"
-                        (tituloMudou)="aoMudarTitulo($event)"
-                      />
-                      @if (loadingAtributos()) {
-                        <div class="p-3"><p-skeleton height="10rem" /></div>
-                      } @else if (erroAtributos() && !atributos().length) {
-                        <div role="alert" class="p-3">
-                          <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar os atributos"
-                            description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
-                        </div>
-                      } @else {
-                        <app-ficha-atributos-tab
-                          [atributos]="atributos()"
-                          [origens]="resumo()!.origens?.atributos"
-                          [limitadorAtributo]="nivelAtual()?.limitadorAtributo ?? 0"
-                          [pontosAtributoTotal]="pontosAtributo().total"
-                          [pontosAtributoUsados]="pontosAtributo().usados"
-                        />
-                      }
-                      @if (comAptidoes()) {
-                        @if (loadingAptidoes()) {
-                          <div class="p-3"><p-skeleton height="10rem" /></div>
-                        } @else if (erroAptidoes() && !aptidoes().length) {
-                          <div role="alert" class="p-3">
-                            <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar as aptidões"
-                              description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
-                          </div>
-                        } @else {
-                          <app-ficha-aptidoes-tab
-                            [aptidoes]="aptidoes()"
-                            [origens]="resumo()?.origens?.aptidoes"
-                            [fichaId]="fichaId()!"
-                            [isMestre]="isMestre()"
-                            [podeDarSorte]="isMestre() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
-                            (aptidoesAlteradas)="aoMudarNumeros()"
+                      <div #topoDaFicha></div>
+                      <ng-template #seletorDeParte>
+                        <div class="seletor-parte px-3 pt-3" [class.seletor-preso]="tela.celular()">
+                          <p-selectbutton
+                            [options]="opcoesDeParte()" optionLabel="rotulo" optionValue="id"
+                            [allowEmpty]="false" [fluid]="true" ariaLabel="Parte da ficha"
+                            [ngModel]="parteAberta()" (ngModelChange)="trocarParte($event)"
                           />
+                        </div>
+                      </ng-template>
+                      @if (!emColunas()) {
+                        <ng-container [ngTemplateOutlet]="seletorDeParte" />
+                      }
+                      <div [class.colunas]="emColunas()">
+                        <!-- parte já aberta fica montada e só some: trocar não repete pedidos -->
+                        @if (emColunas() || partesVistas().has('numeros')) {
+                          <div class="min-w-0 parte-numeros" [hidden]="!emColunas() && parteAberta() !== 'numeros'">
+                            <app-ficha-resumo-tab
+                              parte="numeros"
+                              [resumo]="resumo()!"
+                              [ficha]="ficha()"
+                              [isMestre]="isMestre()"
+                              [avisarExcesso]="!mostrarAvisoDePontos()"
+                              [recarregar]="estadoMudou()"
+                            />
+                            @if (loadingAtributos()) {
+                              <div class="p-3"><p-skeleton height="10rem" /></div>
+                            } @else if (erroAtributos() && !atributos().length) {
+                              <div role="alert" class="p-3">
+                                <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar os atributos"
+                                  description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
+                              </div>
+                            } @else {
+                              <app-ficha-atributos-tab
+                                [atributos]="atributos()"
+                                [origens]="resumo()!.origens?.atributos"
+                                [limitadorAtributo]="nivelAtual()?.limitadorAtributo ?? 0"
+                                [pontosAtributoTotal]="pontosAtributo().total"
+                                [pontosAtributoUsados]="pontosAtributo().usados"
+                              />
+                            }
+                          </div>
                         }
-                      }
-                      @defer (on immediate) {
-                        <app-ficha-habilidades
-                          [fichaId]="fichaId()!"
-                          [jogoId]="ficha()!.jogoId"
-                          [nome]="ficha()!.nome"
-                          [podeEditar]="podeEditar() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
-                          [recarregar]="estadoMudou()"
-                        />
-                      } @placeholder {
-                        <p-skeleton height="7rem" />
-                      }
+                        <div class="min-w-0" [hidden]="parteAberta() === 'numeros'">
+                          @if (emColunas() && comAptidoes()) {
+                            <ng-container [ngTemplateOutlet]="seletorDeParte" />
+                          }
+                          @if (comAptidoes() && partesVistas().has('aptidoes')) {
+                            <div class="parte-aptidoes" [hidden]="parteAberta() !== 'aptidoes'">
+                              @if (loadingAptidoes()) {
+                                <div class="p-3"><p-skeleton height="10rem" /></div>
+                              } @else if (erroAptidoes() && !aptidoes().length) {
+                                <div role="alert" class="p-3">
+                                  <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar as aptidões"
+                                    description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
+                                </div>
+                              } @else {
+                                <app-ficha-aptidoes-tab
+                                  [aptidoes]="aptidoes()"
+                                  [origens]="resumo()?.origens?.aptidoes"
+                                  [fichaId]="fichaId()!"
+                                  [isMestre]="isMestre()"
+                                  [podeDarSorte]="isMestre() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
+                                  (aptidoesAlteradas)="aoMudarNumeros()"
+                                />
+                              }
+                            </div>
+                          }
+                          @if (partesVistas().has('personagem')) {
+                            <div class="parte-personagem" [hidden]="parteAberta() !== 'personagem'">
+                              <app-ficha-resumo-tab
+                                parte="personagem"
+                                [resumo]="resumo()!"
+                                [ficha]="ficha()"
+                                [isMestre]="isMestre()"
+                                [aparencia]="aparencia()"
+                                [podeEditar]="podeEditar()"
+                                (editarAparencia)="editarAparencia()"
+                                (abrirDialogXp)="dialogXpVisivel.set(true)"
+                                [recarregar]="estadoMudou()"
+                                (ajustesAlterados)="aoMudarNumeros()"
+                                (xpCorrigido)="aoCorrigirXp()"
+                                (tituloMudou)="aoMudarTitulo($event)"
+                              />
+                              @defer (on immediate) {
+                                <app-ficha-habilidades
+                                  [fichaId]="fichaId()!"
+                                  [jogoId]="ficha()!.jogoId"
+                                  [nome]="ficha()!.nome"
+                                  [podeEditar]="podeEditar() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
+                                  [recarregar]="estadoMudou()"
+                                />
+                              } @placeholder {
+                                <p-skeleton height="7rem" />
+                              }
+                            </div>
+                          }
+                        </div>
+                      </div>
                     }
                   </ng-template>
                 </p-tabpanel>
@@ -540,6 +593,16 @@ const SECOES_DO_DIARIO = [
       </p-dialog>
     }
 
+    @if (dialogEtapaVisivel() && resumo()) {
+      <app-anotar-renascimento-dialog
+        [fichaId]="fichaId()!"
+        [jogoId]="ficha()!.jogoId"
+        [nome]="ficha()!.nome"
+        [resumo]="resumo()!"
+        (fechado)="dialogEtapaVisivel.set(false)"
+        (salvo)="aoAnotarEtapa()"
+      />
+    }
     @if (levelUpDialogVisivel() && ficha()) {
       @defer (on immediate) {
         <app-level-up-dialog
@@ -615,6 +678,26 @@ const SECOES_DO_DIARIO = [
       .painel-npc {
         display: block;
       }
+    }
+
+    /* o cabeçalho rola junto: preso no topo, nada fica por cima do seletor */
+    .seletor-preso {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      padding-bottom: 7px;
+      background: var(--app-fundo);
+    }
+
+    :host ::ng-deep .seletor-parte .p-togglebutton {
+      min-height: 44px;
+    }
+
+    .colunas {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      align-items: start;
     }
 
     .faixa-estado {
@@ -767,6 +850,8 @@ export class FichaDetailComponent implements OnInit {
   protected abaAtiva = signal<Aba>('sessao');
   /** Abas já abertas: só elas existem e só elas pedem dados */
   protected visitadas = signal<ReadonlySet<Aba>>(new Set());
+  private readonly parte = signal<Parte>('numeros');
+  private readonly topoDaFicha = viewChild<ElementRef<HTMLElement>>('topoDaFicha');
   /** Muda quando o conteúdo das abas abertas ficou velho */
   protected geracao = signal(0);
   /** A prospecção relê a cada valor novo */
@@ -784,6 +869,7 @@ export class FichaDetailComponent implements OnInit {
   protected resetando = signal(false);
   protected fichaHeaderAnimando = signal(false);
   protected dialogXpVisivel = signal(false);
+  protected dialogEtapaVisivel = signal(false);
   protected levelUpDialogVisivel = signal(false);
   protected quantidadeXp = signal<number | null>(null);
   protected motivoXp = signal('');
@@ -819,6 +905,24 @@ export class FichaDetailComponent implements OnInit {
     const f = this.ficha();
     return !!f && npcTravado(f);
   });
+  protected emColunas = computed(() => this.tela.fichaEmColunas() && !this.mostrarPainelNpc());
+  /** Em colunas, Números está sempre à esquerda e a parte aberta é a da direita */
+  protected parteAberta = computed<Parte>(() => {
+    const parte = this.parte();
+    const aptidoes = this.comAptidoes();
+    if (this.emColunas()) return parte === 'personagem' || !aptidoes ? 'personagem' : 'aptidoes';
+    return parte === 'aptidoes' && !aptidoes ? 'numeros' : parte;
+  });
+  protected opcoesDeParte = computed(() =>
+    PARTES.filter((p) => (p.id !== 'numeros' || !this.emColunas()) && (p.id !== 'aptidoes' || this.comAptidoes())),
+  );
+  /** Partes já abertas desta ficha */
+  protected partesVistas = linkedSignal<{ ficha: number | null; aberta: Parte }, ReadonlySet<Parte>>({
+    source: () => ({ ficha: this.fichaId(), aberta: this.parteAberta() }),
+    computation: ({ ficha, aberta }, antes) =>
+      new Set([...(antes?.source.ficha === ficha ? antes.value : []), aberta]),
+  });
+
   protected abasEmbaixo = computed(() => this.tela.celular() && !this.tela.deitado());
 
   protected nivelAtual = computed(() => {
@@ -865,6 +969,13 @@ export class FichaDetailComponent implements OnInit {
     this.pontos().some((p) => p.quantos < 0) ? 'Ajustar pontos' : 'Distribuir pontos',
   );
 
+  /** Pontos de tipos diferentes não se somam: a faixa diz quantos há de cada */
+  protected rotuloDoBotao = computed(() => {
+    const [primeiro, ...outros] = this.pontos();
+    const nome = this.rotuloDosPontos();
+    return nome === 'Distribuir pontos' && primeiro && !outros.length ? `${nome} (${primeiro.quantos})` : nome;
+  });
+
   /** A ação fixa no celular; as outras abas têm a própria */
   protected acaoDaTela = computed<AcaoBarra | null>(() => {
     const aba = this.abaAtiva();
@@ -874,10 +985,7 @@ export class FichaDetailComponent implements OnInit {
         : null;
     }
     if (aba !== 'ficha' || !this.mostrarAvisoDePontos()) return null;
-    const total = this.pontos().reduce((soma, p) => soma + Math.abs(p.quantos), 0);
-    const nome = this.rotuloDosPontos();
-    const rotulo = nome === 'Distribuir pontos' ? `${nome} (${total})` : nome;
-    return { id: 'distribuir', rotulo, icone: 'pi pi-arrow-circle-up', executar: () => this.levelUpDialogVisivel.set(true) };
+    return { id: 'distribuir', rotulo: this.rotuloDoBotao(), icone: 'pi pi-arrow-circle-up', executar: () => this.levelUpDialogVisivel.set(true) };
   });
 
   protected readonly aparencia = signal<AparenciaResposta | null>(null);
@@ -977,6 +1085,14 @@ export class FichaDetailComponent implements OnInit {
       this.alturaDasAbas(fixa);
     });
     this.destroyRef.onDestroy(() => this.alturaDasAbas(false));
+    // O Mestre desligou as aptidões com elas abertas: volta para Números, no endereço também
+    effect(() => {
+      if (this.comAptidoes() || this.parte() !== 'aptidoes' || !this.ficha()) return;
+      this.parte.set('numeros');
+      untracked(() => {
+        if (this.abaAtiva() === 'ficha') this.gravarNoEndereco('ficha');
+      });
+    });
     this.destroyRef.onDestroy(inject(AcessoNegadoService).ouvir((avisar) => this.conferirAcesso(avisar)));
   }
 
@@ -986,6 +1102,8 @@ export class FichaDetailComponent implements OnInit {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((parametros) => {
       const id = Number(parametros.get('id'));
       const pedida = primeira ? this.route.snapshot.queryParamMap.get('aba') : null;
+      const parte = primeira ? this.route.snapshot.queryParamMap.get('parte') : null;
+      this.parte.set(PARTES.find((p) => p.id === parte)?.id ?? 'numeros');
       primeira = false;
       if (!Number.isInteger(id) || id <= 0) {
         this.erro.set('sem-acesso');
@@ -1025,6 +1143,7 @@ export class FichaDetailComponent implements OnInit {
     this.geracao.update((g) => g + 1);
     this.levelUpDialogVisivel.set(false);
     this.dialogXpVisivel.set(false);
+    this.dialogEtapaVisivel.set(false);
     this.motivoXp.set('');
     this.drawerVisibilidadeAberto.set(false);
     this.dialogTagsAberto.set(false);
@@ -1271,6 +1390,11 @@ export class FichaDetailComponent implements OnInit {
     this.ficha.update((f) => (f && (f.titulo ?? null) !== titulo ? { ...f, titulo } : f));
   }
 
+  protected aoAnotarEtapa(): void {
+    this.dialogEtapaVisivel.set(false);
+    this.atualizarTudo();
+  }
+
   protected aoMudarEstado(): void {
     this.estadoMudou.update((n) => n + 1);
     // Item usado na Sessão muda a mochila que já está montada
@@ -1284,14 +1408,30 @@ export class FichaDetailComponent implements OnInit {
     this.abrirAba(aba);
   }
 
+  protected trocarParte(parte: Parte): void {
+    if (parte === this.parteAberta()) return;
+    this.parte.set(parte);
+    this.gravarNoEndereco('ficha');
+    // Volta ao começo do conteúdo, se a pessoa já tinha descido
+    const topo = this.topoDaFicha()?.nativeElement;
+    if (topo && topo.getBoundingClientRect().top < 0) topo.scrollIntoView({ block: 'start' });
+  }
+
+  /** replaceUrl: o voltar do aparelho sai da ficha e o F5 fica onde estava */
+  private gravarNoEndereco(aba: Aba): void {
+    const parte = this.parte() === 'numeros' ? null : this.parte();
+    // Fora da aba Ficha a parte sai do endereço
+    const queryParams = aba === 'ficha' ? { aba, parte } : parte ? { aba, parte: null } : { aba };
+    this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
   private abrirAba(aba: Aba): void {
     this.abaAtiva.set(aba);
     this.visitadas.update((v) => new Set(v).add(aba));
     const id = this.fichaId();
     // Relê a cada visita: XP, pontos, vantagens e itens mudam estes números
     if (aba === 'ficha' && id) this.carregarListas(id);
-    // replaceUrl: o voltar do aparelho sai da ficha e o F5 fica na aba
-    this.router.navigate([], { relativeTo: this.route, queryParams: { aba }, queryParamsHandling: 'merge', replaceUrl: true });
+    this.gravarNoEndereco(aba);
   }
 
   protected carregarListas(id: number, calada = false): void {

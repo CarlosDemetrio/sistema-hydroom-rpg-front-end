@@ -7,6 +7,7 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { LeituraDasVantagens, NumeroAberto, VantagemDaLinha } from '@shared/components/parcelas/bonus-da-ficha.component';
 import { ContaAberta } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { contaDoNumero } from '@shared/components/parcelas/parcelas';
+import { dadoDaFicha } from '@shared/components/parcelas/dado-da-ficha';
 import { PainelLeituraService } from '../pages/dashboard/painel-leitura.service';
 
 export interface ResumoDaLinha {
@@ -74,6 +75,13 @@ export class BonusNaLinhaService {
   readonly dado = computed(() => {
     const jogoId = this.escolhido()?.jogoId;
     return jogoId ? this.partes.dadoDosTestes(jogoId) : null;
+  });
+
+  /** O que a ficha acrescenta ao dado: ascensão e número da sorte */
+  readonly daFicha = computed(() => {
+    const escolhido = this.escolhido();
+    const resumo = escolhido && this.fonte(escolhido.fichaId);
+    return resumo ? dadoDaFicha(resumo, this.partes.ligada('PROSPECCAO', escolhido.jogoId)) : null;
   });
 
   /** O Painel já lê o resumo de cada linha */

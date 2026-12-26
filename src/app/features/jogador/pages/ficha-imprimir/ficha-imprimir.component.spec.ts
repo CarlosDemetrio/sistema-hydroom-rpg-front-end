@@ -251,4 +251,13 @@ describe('FichaImprimirComponent', () => {
     const desligada = await montar({ prospeccao: dados }, { desligadas: ['PROSPECCAO'] });
     expect(desligada.blocos()).not.toContain('prospeccao');
   });
+
+  it('a folha diz a etapa de quem renasceu; sem renascimento não há a linha', async () => {
+    const renascimento = { renascimentos: 5, ascensoes: 1, limiteRenascimentos: 5, limiteAscensoes: 5, dadoProspeccao: null, dadoAscensao: { id: 1, nome: 'd4', faces: 4 } };
+    const com = await montar({ resumo: of({ ...resumo, renascimento }) });
+    expect(com.texto()).toContain('5 renascimentos e 1 ascensão · rola 1 d4 junto do d20');
+    TestBed.resetTestingModule();
+    const sem = await montar();
+    expect(sem.texto()).not.toContain('Renascimento');
+  });
 });

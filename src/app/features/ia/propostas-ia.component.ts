@@ -18,6 +18,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FaixaComponent } from '@shared/components/tema/faixa.component';
 import { FORMATO_DATA, SITUACOES } from './situacao-proposta';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 const POR_PAGINA = 20;
 
@@ -27,7 +28,7 @@ const POR_PAGINA = 20;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe, ButtonModule, MessageModule, PaginatorModule, SkeletonModule, TableModule, TagModule,
+    VOLTAR_FECHA, DatePipe, ButtonModule, MessageModule, PaginatorModule, SkeletonModule, TableModule, TagModule,
     EmptyStateComponent, FaixaComponent,
   ],
   template: `

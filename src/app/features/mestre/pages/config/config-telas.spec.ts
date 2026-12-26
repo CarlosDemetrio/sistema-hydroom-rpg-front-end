@@ -12,7 +12,8 @@ describe('config-telas', () => {
     expect(GRUPOS_CONFIG.flatMap(g => g.itens.filter(i => !i.endereco).map(i => i.rota)).sort()).toEqual(doRoteador);
   });
 
-  it.each([['peso', 'regras'], ['raca', 'racas'], ['RAÇA', 'racas'], ['dinheiro', 'moedas'], ['veneno', 'condicoes']])(
+  it.each([['peso', 'regras'], ['raca', 'racas'], ['RAÇA', 'racas'], ['dinheiro', 'moedas'], ['veneno', 'condicoes'],
+    ['renascimento', 'regras'], ['ascensao', 'regras'], ['sessão', 'regras'], ['glória', 'regras']])(
     '"%s" acha %s', (texto, rota) => {
       expect(rotas(texto)).toContain(rota);
     });

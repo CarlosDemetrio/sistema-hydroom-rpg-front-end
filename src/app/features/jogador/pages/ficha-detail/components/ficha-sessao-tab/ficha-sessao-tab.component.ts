@@ -32,6 +32,7 @@ import { Ficha, FichaAtributoResponse, FichaResumo, MembroEstado } from '@core/m
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigStore } from '@core/stores/config.store';
+import { dadoDaFicha } from '@shared/components/parcelas/dado-da-ficha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
@@ -577,7 +578,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 
       <p-confirmdialog [style]="{ width: '24rem' }" />
 
-      <app-gaveta-da-conta [conta]="bonusNaGaveta()" (fechar)="bonusAberto.set(null)" />
+      <app-gaveta-da-conta [conta]="bonusNaGaveta()" [daFicha]="daFicha()" (fechar)="bonusAberto.set(null)" />
     } @else if (fila()?.erroLeitura()) {
       <div class="sessao">
         <p-message severity="error">Não foi possível carregar vida e essência.</p-message>
@@ -968,6 +969,10 @@ export class FichaSessaoTabComponent {
       ? contaDoNumero(bonus, () =>
           regraDoBonus(this.injector.get(RegrasJogoService), this.fila()?.ficha()?.jogoId, bonus.configId, this.resumo()))
       : null;
+  });
+  protected readonly daFicha = computed(() => {
+    const jogoId = this.jogoId();
+    return dadoDaFicha(this.resumo(), !!jogoId && this.partes.ligada('PROSPECCAO', jogoId));
   });
   /** Só a conta que fecha com o total que está na tela */
   protected readonly contaDaVida = computed(() => {
