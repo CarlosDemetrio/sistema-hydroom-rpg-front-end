@@ -695,6 +695,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                 </div>
 
                 <app-campo-tags inputId="item-tags" formControlName="tags" [sugestoes]="tagsDoJogo()"
+                  exemplos="Loja de Pedravale, Tesouro do dragão, Clã do Norte."
                   ajudaTexto="Os jogadores também veem. Não escreva segredos." />
 
                 <!-- Imagem: envia na hora, fora do formulário -->

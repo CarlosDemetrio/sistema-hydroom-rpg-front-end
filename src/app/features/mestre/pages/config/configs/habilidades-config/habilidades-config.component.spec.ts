@@ -242,6 +242,15 @@ describe('HabilidadesConfigComponent', () => {
   // ----------------------------------------------------------
 
   describe('openDrawer', () => {
+    it('o campo de tags mostra exemplos', async () => {
+      const { fixture } = await renderHabilidades();
+      fixture.componentInstance.openDrawer();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(document.body.textContent).toContain('Ex.: Clã do Norte, Família Dorn, Ritual antigo.');
+    });
+
     it('deve abrir dialog em modo criação quando chamado sem argumento', async () => {
       const { fixture } = await renderHabilidades();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

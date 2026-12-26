@@ -53,6 +53,9 @@ const SUGESTOES_NA_TELA = 8;
       @if (erro()) {
         <small class="text-red-500" role="alert">{{ erro() }}</small>
       }
+      @if (exemplos()) {
+        <small class="text-color-secondary">Ex.: {{ exemplos() }}</small>
+      }
       @if (ajudaTexto()) {
         <small class="text-color-secondary">{{ ajudaTexto() }}</small>
       }
@@ -82,6 +85,8 @@ export class CampoTagsComponent implements ControlValueAccessor {
 
   inputId = input('tags');
   sugestoes = input<string[]>([]);
+  /** Para que serve, em exemplos: fora do placeholder, que some ao digitar */
+  exemplos = input('');
   ajudaTexto = input('');
 
   protected valor = signal<string[]>([]);
