@@ -13,6 +13,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog.component';
+import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
+import { DetalheConteudoComponent } from '@shared/components/detalhe/detalhe-conteudo.component';
+import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
+import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+
+registrarInputs(DetalheCadastroComponent, ['nome', 'imagem', 'descricao']);
+registrarInputs(DetalheConteudoComponent, ['detalhe', 'comLigacoes']);
+
+/** O detalhe lê o item e as regras pela fonte; `getItem` de cada teste decide o resultado */
+const fonte = {
+  regras: () => of(null),
+  item: vi.fn(() => of({ ...item(1, 'Espada longa'), efeitos: [], requisitos: [] }) as any),
+};
 
 const item = (id: number, nome: string, raridadeId = 1) => ({
   id,
@@ -31,7 +44,7 @@ const raridades = [
   { id: 2, nome: 'Rara', cor: '#0070dd', podeJogadorAdicionar: false },
 ];
 
-let api: { listItens: ReturnType<typeof vi.fn>; listRaridadesItem: ReturnType<typeof vi.fn> };
+let api: Record<'listItens' | 'listRaridadesItem', ReturnType<typeof vi.fn>> & { listMoedas?: unknown };
 
 function definir(componente: unknown, nome: string, valor: unknown): void {
   const no = (componente as any)[nome][SIGNAL_SYM];
@@ -68,11 +81,13 @@ describe('FichaItemAdicionarDialogComponent: limites', () => {
     api = {
       listItens: vi.fn(() => of({ content: [item(1, 'Espada longa')], totalElements: 201 })),
       listRaridadesItem: vi.fn(() => of(raridades)),
+      listMoedas: vi.fn(() => of([])),
     };
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: ConfigApiService, useValue: api },
+        { provide: FonteDetalheService, useValue: fonte },
         { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
       ],
     });
@@ -95,11 +110,13 @@ describe('FichaItemAdicionarDialogComponent', () => {
     api = {
       listItens: vi.fn(() => of({ content: [item(1, 'Espada longa'), item(2, 'Lâmina antiga', 2)] })),
       listRaridadesItem: vi.fn(() => of(raridades)),
+      listMoedas: vi.fn(() => of([])),
     };
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: ConfigApiService, useValue: api },
+        { provide: FonteDetalheService, useValue: fonte },
         { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
       ],
     });
@@ -207,5 +224,91 @@ describe('FichaItemAdicionarDialogComponent', () => {
     fireEvent.click(botao('Tentar novamente')!);
     await atualizar();
     expect(textoDe(conteudo())).toContain('Espada longa');
+  });
+});
+
+describe('FichaItemAdicionarDialogComponent: imagem e descrição', () => {
+  beforeEach(() => {
+    window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as any;
+    api = {
+      listItens: vi.fn(() =>
+        of({
+          content: [
+            { ...item(1, 'Espada longa'), descricao: 'Ferro antigo', imagem: { url: '/img/1', urlMiniatura: '/m' } },
+            item(2, 'Corda'),
+          ],
+        }),
+      ),
+      listRaridadesItem: vi.fn(() => of(raridades)),
+      listMoedas: vi.fn(() => of([])),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ConfigApiService, useValue: api },
+        { provide: FonteDetalheService, useValue: fonte },
+        { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+  });
+
+  it('com imagem: aparece no item escolhido, não na lista', async () => {
+    const { atualizar } = await montar();
+    expect(conteudo().querySelector('img')).toBeNull();
+
+    fireEvent.click(opcao('Espada longa'));
+    await atualizar();
+    expect(conteudo().querySelector('img')!.getAttribute('src')).toBe('/img/1');
+    expect(conteudo().textContent).toContain('Ferro antigo');
+  });
+
+  it('sem imagem nem descrição: nada no lugar', async () => {
+    const { atualizar } = await montar();
+    fireEvent.click(opcao('Corda'));
+    await atualizar();
+    const detalhe = conteudo().querySelector('app-detalhe-cadastro') as HTMLElement;
+    expect(detalhe.style.display).toBe('none');
+    expect(conteudo().querySelector('img')).toBeNull();
+  });
+});
+
+describe('FichaItemAdicionarDialogComponent: detalhe do item', () => {
+  beforeEach(() => {
+    window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as any;
+    api = {
+      listItens: vi.fn(() => of({ content: [item(1, 'Espada longa')] })),
+      listRaridadesItem: vi.fn(() => of(raridades)),
+      listMoedas: vi.fn(() => of([])),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ConfigApiService, useValue: api },
+        { provide: FonteDetalheService, useValue: fonte },
+        { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+  });
+
+  it('se o item inteiro não vier, ainda dá para adicionar', async () => {
+    fonte.item.mockReturnValueOnce(throwError(() => new Error('fora')));
+    const { fixture, atualizar } = await montar();
+    const adicionar = vi.fn();
+    fixture.componentInstance.adicionarItem.subscribe(adicionar);
+    fireEvent.click(opcao('Espada longa'));
+    await atualizar();
+    expect(textoDe(conteudo())).toContain('Não foi possível carregar o que o item faz');
+    botao('Adicionar', rodape())!.click();
+    expect(adicionar).toHaveBeenCalledWith(expect.objectContaining({ itemConfigId: 1 }));
   });
 });

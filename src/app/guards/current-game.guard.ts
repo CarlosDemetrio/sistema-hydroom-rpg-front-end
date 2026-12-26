@@ -34,7 +34,9 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
   const vindoDaHome = router.currentNavigation?.()?.extras.info === 'mesmos-jogos';
   /** Jogo do endereço, nas telas com `data.jogoDoEndereco`; `null` nas outras. */
   const jogoDoEndereco = data['jogoDoEndereco'] ? Number(params['id']) : null;
-  const dispensaJogo = jogoDoEndereco !== null || data['semJogo'];
+  /** A ficha diz o jogo e o papel: a tela acerta o seletor depois de lê-la. */
+  const jogoDaFicha = !!data['jogoDaFicha'];
+  const dispensaJogo = jogoDoEndereco !== null || jogoDaFicha || data['semJogo'];
 
   const listaDeJogos = () =>
     router.createUrlTree([contextService.ehJogadorAtivo() ? '/jogador/jogos' : '/mestre/jogos']);
@@ -49,6 +51,18 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
     if (jogoDoEndereco !== null && authService.currentUser()?.tipoUsuario !== 'ADMIN') {
       return router.createUrlTree(['/unauthorized']);
     }
+    if (jogoDaFicha) {
+      const opcoes = contextService.contextOptions();
+      const papeis = data['roles'] as string[];
+      if (opcoes.some(o => papeis.includes(o.type))) return true;
+      // Sem nenhum jogo aprovado não há ficha para abrir (o ADMIN tem a opção dele, sem jogo)
+      if (!opcoes.length) return listaDeJogos();
+      // Link no papel errado: a mesma ficha na área do papel que a pessoa tem
+      const outra = papeis.includes('MESTRE') ? 'jogador' : 'mestre';
+      if (authService.currentUser()?.tipoUsuario !== 'ADMIN' && opcoes.some(o => o.type === outra.toUpperCase())) {
+        return router.parseUrl(state.url.replace(/^\/(mestre|jogador)\//, `/${outra}/`));
+      }
+    }
     return runInInjectionContext(injector, () => roleGuard(route, state)) as GuardResult;
   };
 
@@ -59,7 +73,9 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
   const desejado = jogoDoEndereco ?? currentGameService.currentGameId();
   const participacoes = authService.currentUser()?.jogos ?? [];
   const aprovado = participacoes.some(j => j.jogoId === desejado && j.statusParticipacao === 'APROVADO');
-  const usuarioEmDia = desejado === null || aprovado
+  // Na ficha sem jogo nenhum aprovado, a aprovação pode ter acabado de sair
+  const semAprovacao = jogoDaFicha && !participacoes.some(j => j.statusParticipacao === 'APROVADO');
+  const usuarioEmDia = !semAprovacao && (desejado === null || aprovado)
     ? of(null)
     : authService.getUserInfo().pipe(catchError(() => of(null)));
 

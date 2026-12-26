@@ -4,17 +4,26 @@ import { Component, Input, Type, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { ItensConfigComponent } from './itens-config.component';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
+import { registrarTags } from '@shared/tags/tags.testing';
 import { AJUDA } from '@shared/ajuda/ajuda.textos';
 import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
+import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { AuthService } from '@services/auth.service';
+
+registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem', 'entregarDepois']);
+registrarOutputs(CampoImagemComponent, ['mudou']);
+registrarTags();
 
 @Component({ selector: 'app-barra-acoes', standalone: true, template: '' })
 class BarraStub {
@@ -24,7 +33,7 @@ class BarraStub {
 
 /** Só o sinal de celular e o dublê da barra: o JIT não liga input() do filho */
 const noCelular = (componente: Type<unknown>) => ({
-  providers: [{ provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } }],
+  providers: [{ provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false), larga: signal(false) } }],
   configureTestBed: (tb: TestBed) =>
     tb.overrideComponent(componente, {
       remove: { imports: [BarraAcoesComponent] },
@@ -76,6 +85,7 @@ async function abrir(
           listMoedas: vi.fn().mockReturnValue(of(moedas)),
         },
       },
+      { provide: AuthService, useValue: { currentUser: () => ({ id: '1' }) } },
       { provide: ToastService, useValue: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } },
     ],
   });
@@ -212,6 +222,8 @@ describe('ItensConfigComponent — tela', () => {
 
     const fora = ['id', 'jogoId', 'efeitos', 'requisitos'];
     const campos = Object.fromEntries(Object.entries(item).filter(([nome]) => !fora.includes(nome)));
+    // As tags vão sempre, mesmo vazias
+    campos['tags'] = [];
     expect(updateItem).toHaveBeenCalledWith(item.id, campos);
   });
 
@@ -297,7 +309,7 @@ describe('ItensConfigComponent — tela', () => {
 
   it('no celular, com filtro, "Limpar filtros" vai para "Mais" e fica no estado vazio', async () => {
     const { fixture } = await abrir(undefined, [], true);
-    fireEvent.input(screen.getByRole('textbox', { name: 'Buscar item por nome' }), { target: { value: 'zzz' } });
+    fireEvent.input(screen.getByRole('textbox', { name: 'Buscar item por nome ou tag' }), { target: { value: 'zzz' } });
     fixture.detectChanges();
 
     // O da linha de filtros desceu para a barra; o do estado vazio é o que resolve ali
@@ -332,3 +344,252 @@ describe('ItensConfigComponent — tela', () => {
   });
 });
 
+
+describe('ItensConfigComponent — imagem', () => {
+  const imagem = { url: '/img/7', urlMiniatura: '/img/7/mini' };
+  const campo = () => document.querySelector('app-campo-imagem');
+  const APOIO = 'Depois de criar, abra o item para pôr uma imagem.';
+
+  beforeAll(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+  beforeAll(prepararAjuda);
+  afterAll(() => vi.unstubAllGlobals());
+
+  it('na criação há só o texto de apoio; o campo aparece na edição', async () => {
+    const { comp, atualizar } = await abrir();
+
+    comp.openDialog();
+    await atualizar();
+    expect(campo()).toBeNull();
+    expect(document.body.textContent).toContain(APOIO);
+
+    comp.editItem(item);
+    await atualizar();
+    expect(campo()?.textContent).toContain('Escolher imagem');
+    expect(document.body.textContent).not.toContain(APOIO);
+  });
+
+  it('pôr imagem atualiza o diálogo e a lista, sem marcar o formulário nem ir no salvar', async () => {
+    const resumo = { ...item, raridadeNome: 'Comum', raridadeCor: '#999999', categoria: 'ARMA' };
+    const { comp, atualizar, updateItem, fixture } = await abrir(vi.fn().mockReturnValue(of([resumo])));
+    comp.editItem(item);
+    await atualizar();
+
+    fixture.debugElement.query(By.directive(CampoImagemComponent)).componentInstance.mudou.emit(imagem);
+    await atualizar();
+
+    expect(campo()!.querySelector('img')?.getAttribute('src')).toBe('/img/7');
+    expect(comp.items()[0].imagem).toEqual(imagem);
+    expect(comp.form.dirty).toBe(false);
+
+    comp.save();
+    expect(updateItem.mock.calls[0][1]).not.toHaveProperty('imagem');
+  });
+
+  it('envio que termina com o diálogo fechado ainda chega à lista', async () => {
+    const resumo = { ...item, raridadeNome: 'Comum', raridadeCor: '#999999', categoria: 'ARMA' };
+    const { comp, atualizar, fixture } = await abrir(vi.fn().mockReturnValue(of([resumo])));
+    comp.editItem(item);
+    await atualizar();
+    const entregar = fixture.debugElement
+      .query(By.directive(CampoImagemComponent))
+      .componentInstance.entregarDepois();
+
+    comp.closeDialog();
+    await atualizar();
+    entregar(7, imagem);
+
+    expect(comp.items()[0].imagem).toEqual(imagem);
+  });
+
+  it.each(['salvar', 'fechar'])(
+    'envio que falha depois de %s o diálogo vira aviso',
+    async (como) => {
+      const resumo = { ...item, raridadeNome: 'Comum', raridadeCor: '#999999', categoria: 'ARMA' };
+      const { comp, atualizar, fixture } = await abrir(vi.fn().mockReturnValue(of([resumo])));
+      const injetor = fixture.debugElement.injector;
+      const resposta = new Subject<unknown>();
+      Object.assign(injetor.get(ConfigApiService), { enviarImagem: () => resposta });
+      comp.editItem(item);
+      await atualizar();
+      const filho = fixture.debugElement.query(By.directive(CampoImagemComponent)).componentInstance;
+      filho.preparar = async (arquivo: File) => ({ arquivo });
+      filho.aoEscolher({ files: [new File(['x'], 'foto.jpg', { type: 'image/jpeg' })] });
+      await atualizar();
+
+      if (como === 'salvar') comp.save();
+      else comp.closeDialog();
+      // O p-dialog só destrói o conteúdo no fim da animação
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(campo()).toBeNull();
+      });
+      resposta.error(new HttpErrorResponse({ status: 0 }));
+
+      expect(injetor.get(ToastService).error).toHaveBeenCalledWith(`${item.nome}: Sem conexão com o servidor.`);
+    },
+  );
+
+  it('abrir um item novo não herda a imagem do anterior', async () => {
+    const { comp, atualizar } = await abrir();
+    comp.editItem(item);
+    await atualizar();
+    comp.aoMudarImagem(7, imagem);
+    comp.openDialog();
+    expect(comp.imagemDoItem()).toBeNull();
+  });
+});
+
+describe('ItensConfigComponent — tags', () => {
+  const resumo = { ...item, raridadeNome: 'Comum', raridadeCor: '#999999', categoria: 'ARMA' };
+  const espada = { ...resumo, tags: ['Cidade X', 'Arma'] };
+  const escudo = { ...resumo, id: 8, nome: 'Escudo', tags: ['Arma'] };
+  const elmo = { ...resumo, id: 9, nome: 'Elmo', tags: [] };
+
+  beforeAll(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+  beforeAll(prepararAjuda);
+  afterAll(() => vi.unstubAllGlobals());
+
+  async function comLista(lista: unknown[] = [espada, escudo, elmo]) {
+    return abrir(vi.fn().mockReturnValue(of(lista)));
+  }
+
+  async function editar(tags: string[]) {
+    const t = await comLista();
+    Object.assign(t.fixture.debugElement.injector.get(ItemConfigService), {
+      getItem: vi.fn().mockReturnValue(of({ ...item, tags })),
+    });
+    t.comp.editItem(espada);
+    await t.atualizar();
+    return t;
+  }
+
+  it('abrir traz as tags e salvar sem mexer manda as mesmas', async () => {
+    const t = await editar(['Cidade X', 'Arma']);
+    expect(document.querySelector('app-campo-tags')?.textContent).toContain('Cidade X');
+    expect(document.querySelector('app-campo-tags')?.textContent).toContain('Os jogadores também veem. Não escreva segredos.');
+    t.comp.save();
+    expect(t.updateItem.mock.calls[0][1].tags).toEqual(['Cidade X', 'Arma']);
+  });
+
+  it('item novo sem tags manda []', async () => {
+    const t = await comLista();
+    const createItem = t.fixture.debugElement.injector.get(ItemConfigService).createItem as ReturnType<typeof vi.fn>;
+    t.comp.openDialog();
+    await t.atualizar();
+    expect(t.comp.form.value.tags).toEqual([]);
+    t.comp.form.patchValue({ nome: 'Lança', raridadeId: 1, tipoId: 1 });
+    t.comp.save();
+    expect(createItem.mock.calls[0][0].tags).toEqual([]);
+  });
+
+  it('apagar todas manda []', async () => {
+    const t = await editar(['Cidade X']);
+    t.comp.form.controls.tags.setValue([]);
+    t.comp.save();
+    expect(t.updateItem.mock.calls[0][1].tags).toEqual([]);
+  });
+
+  it('mostra as tags abaixo do nome e acha pelo texto da tag', async () => {
+    const t = await comLista();
+    expect(document.body.textContent).toContain('Cidade X · Arma');
+    t.comp.filtroBusca = 'cidade';
+    t.comp.aplicarFiltros();
+    expect(t.comp.itensFiltrados().map((i: { nome: string }) => i.nome)).toEqual(['Espada']);
+  });
+
+  it('duas tags no filtro mostram só quem tem as duas, e "Limpar filtros" limpa', async () => {
+    const t = await comLista();
+    t.comp.mudarFiltroTags(['Arma']);
+    expect(t.comp.itensFiltrados().length).toBe(2);
+    t.comp.mudarFiltroTags(['Arma', 'Cidade X']);
+    expect(t.comp.itensFiltrados().map((i: { nome: string }) => i.nome)).toEqual(['Espada']);
+    expect(t.comp.filtroAtivo()).toBe(true);
+    t.comp.limparFiltros();
+    expect(t.comp.itensFiltrados().length).toBe(3);
+    expect(t.comp.filtroTags).toEqual([]);
+  });
+
+  it('o filtro só aparece quando o jogo tem alguma tag', async () => {
+    await comLista([elmo]);
+    expect(document.querySelector('app-filtro-tags p-multiselect')).toBeNull();
+  });
+
+  it('com tag no jogo o filtro aparece', async () => {
+    await comLista();
+    expect(document.querySelector('app-filtro-tags p-multiselect')).not.toBeNull();
+  });
+});
+
+describe('ItensConfigComponent — agrupar por tag', () => {
+  const resumo = { ...item, raridadeNome: 'Comum', raridadeCor: '#999999', categoria: 'ARMA' };
+
+  beforeAll(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterAll(() => vi.unstubAllGlobals());
+  afterEach(() => localStorage.clear());
+
+  it('o botão liga os grupos na tabela, e fechar um grupo esconde os itens dele', async () => {
+    const { comp, atualizar } = await abrir(vi.fn().mockReturnValue(of([{ ...resumo, tags: ['Arma'] }])));
+    document.querySelector<HTMLElement>('app-filtro-tags p-togglebutton')!.click();
+    await atualizar();
+    const grupo = document.querySelector<HTMLButtonElement>('app-cabecalho-grupo button')!;
+    expect(grupo.textContent).toContain('Arma');
+    expect(grupo.getAttribute('aria-expanded')).toBe('true');
+    grupo.click();
+    await atualizar();
+    expect(document.querySelector('[aria-label="Editar Espada"]')).toBeNull();
+    expect(comp.agrupamento.ligado()).toBe(true);
+  });
+
+  it('fechar um grupo pelo teclado deixa o foco no cabeçalho', async () => {
+    const { atualizar } = await abrir(vi.fn().mockReturnValue(of([{ ...resumo, tags: ['Arma'] }])));
+    document.querySelector<HTMLElement>('app-filtro-tags p-togglebutton')!.click();
+    await atualizar();
+    const grupo = document.querySelector<HTMLButtonElement>('app-cabecalho-grupo button')!;
+    grupo.focus();
+    grupo.click();
+    await atualizar();
+    expect(grupo.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(grupo);
+  });
+
+  it('agrupada, tocar no nome abre o detalhe do item tocado', async () => {
+    const lista = [{ ...resumo, tags: ['Arma'] }, { ...resumo, id: 8, nome: 'Escudo', tags: ['Arma', 'Ferro'] }];
+    const { comp, atualizar } = await abrir(vi.fn().mockReturnValue(of(lista)));
+    const abrirDetalhe = vi.spyOn(comp, 'abrirDetalhe').mockImplementation(() => undefined);
+    comp.agrupamento.ligar(true);
+    await atualizar();
+    const botoes = document.querySelectorAll<HTMLButtonElement>('button[aria-label="Detalhes de Escudo"]');
+    expect(botoes).toHaveLength(2);
+    botoes[1].click();
+    const [{ linhas, indice }] = abrirDetalhe.mock.calls[0] as [{ linhas: { id: number }[]; indice: number }];
+    expect(linhas.map((l) => l.id)).toEqual([7, 8]);
+    expect(indice).toBe(1);
+  });
+});

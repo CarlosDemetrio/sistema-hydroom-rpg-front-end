@@ -24,6 +24,7 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService } from '@core/services/context.service';
 import { ToastService } from '@services/toast.service';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { RecargaDeConta } from '@core/services/dono-da-aba';
 
 const item = (id: number, nome: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -399,7 +400,7 @@ describe('Casca da criação de personagem', () => {
 
     it('ficha nova: cria, manda a descrição em seguida e vai para os atributos', () => {
       const { c, api } = montar();
-      c.formPasso1.set({ ...preenchido, descricao: 'Ruiva' });
+      c.formPasso1.set({ ...preenchido, descricao: 'Ruiva', aparencia: aparenciaCompleta });
 
       c.avancar();
 
@@ -876,7 +877,7 @@ describe('Casca da criação de personagem', () => {
 
     it('depois de criar, o endereço leva o número da ficha', () => {
       const { c, historico, api } = montar();
-      c.formPasso1.set({ ...preenchido });
+      c.formPasso1.set({ ...preenchido, aparencia: aparenciaCompleta });
 
       c.avancar();
       expect(historico.path()).toContain('fichaId=7&passo=2');
@@ -995,6 +996,17 @@ describe('Casca da criação de personagem', () => {
       await expect(resposta).resolves.toBe(false);
     });
 
+    it('(FE-110) na recarga por troca de conta, o navegador não pergunta', () => {
+      const { c } = montar({ id: '7' });
+      subir(c, 4);
+      TestBed.inject(RecargaDeConta).emCurso = true;
+      const evento = new Event('beforeunload', { cancelable: true });
+
+      c.aoFechar(evento);
+
+      expect(evento.defaultPrevented).toBe(false);
+    });
+
     it('fechar a aba com ponto não gravado pede confirmação ao navegador', () => {
       const { c } = montar({ id: '7' });
       const fechar = () => {
@@ -1100,7 +1112,7 @@ describe('Casca da criação de personagem', () => {
 
     it('ficha nova: libera até o mais alto alcançado, inclusive ele', () => {
       const { c } = montar();
-      c.formPasso1.set({ ...preenchido });
+      c.formPasso1.set({ ...preenchido, aparencia: aparenciaCompleta });
       c.avancar();
       c.avancar();
       c.irPara(2);
@@ -1588,7 +1600,7 @@ describe('Passo Equipamentos (kit inicial)', () => {
   it('o kit que aparece ao criar a ficha vira o sexto passo', () => {
     const { c, api } = montar({ api: { getKitInicial: vi.fn(() => of(kitDeGuerreiro())) } });
     expect(c.passos()).toHaveLength(5);
-    c.formPasso1.set({ ...preenchido });
+    c.formPasso1.set({ ...preenchido, aparencia: aparenciaCompleta });
 
     c.avancar();
 
@@ -1603,7 +1615,7 @@ describe('Passo Equipamentos (kit inicial)', () => {
       .mockReturnValueOnce(throwError(() => ({ status: 0 })))
       .mockReturnValue(of(kitDeGuerreiro()));
     const { c } = montar({ api: { getKitInicial } });
-    c.formPasso1.set({ ...preenchido });
+    c.formPasso1.set({ ...preenchido, aparencia: aparenciaCompleta });
     c.avancar();
     expect(c.chave()).toBe('quem');
 
@@ -1769,5 +1781,70 @@ describe('FichaWizardComponent: parte mudada com a criação aberta', () => {
     regras({ partes: {} });
     expect(t.c.passos().map((p) => p.id)).toContain(3);
     expect(t.c.aptidoes.itens().map((i) => i.base)).toEqual([4]);
+  });
+});
+
+describe('defeitos do caminho do jogador (FE-111)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  const comAnel = () => {
+    const anel = itemDoKit(3, 'Anel da Força +1', { origem: 'RACA', origemNome: 'Humano' });
+    return { ...SEM_KIT, temKit: true, fixos: [anel] };
+  };
+
+  it('Próximo em Quem é leva ao campo de aparência que falta, sem avançar', () => {
+    const { c } = montar({ id: '7', query: { passo: '1' }, api: { getAparencia: vi.fn(() => of(semAparencia)) } });
+
+    c.avancar();
+
+    expect(c.passo()).toBe(1);
+    expect(c.mostrarErrosAparencia()).toBe(true);
+  });
+
+  it('trocar de raça avisa na hora o que sai; item fixo não pede confirmação', () => {
+    const { c } = montar({ id: '7', query: { passo: '1' }, api: { getKitInicial: vi.fn(() => of(comAnel())) } });
+    c['receberKit'](comAnel());
+
+    c.aoMudarPasso1({ ...c.formPasso1(), racaId: 2, classeId: 2 });
+
+    expect(c.textoDaSaida()).toBe('Sai: Anel da Força +1.');
+    // o aviso fixo fica no alto: quem está em Classe, mais abaixo, vê o flutuante
+    expect(TestBed.inject(ToastService).warning).toHaveBeenCalledWith('Sai: Anel da Força +1.', 'Na troca');
+    expect(c.trocaComPerda()).toBeNull();
+  });
+
+  it('perdendo o que a pessoa escolheu, pergunta; "Manter" volta a raça', () => {
+    const kit = { ...comAnel(), fixos: comAnel().fixos.map((i) => ({ ...i, equipado: true })) };
+    const { c } = montar({ id: '7', query: { passo: '1' } });
+    c['receberKit'](kit);
+
+    c.aoMudarPasso1({ ...c.formPasso1(), racaId: 2 });
+    expect(c.trocaComPerda()).not.toBeNull();
+    c.responderTroca(false);
+
+    expect(c.formPasso1().racaId).toBe(1);
+    expect(c.textoDaSaida()).toBe('');
+  });
+
+  it('rascunho já avançado que ganha o passo Equipamentos continua com a Revisão liberada', () => {
+    const { c } = montar({ id: '7', query: { passo: '1' } });
+    expect(c.passos().at(-1)!.liberado).toBe(true);
+    // a previsão da troca já contou o passo antes de o kit do servidor chegar
+    c['previsto'].set(true);
+
+    c['receberKit'](comAnel());
+
+    expect(c.passos()).toHaveLength(6);
+    expect(c.passos().at(-1)!.liberado).toBe(true);
+  });
+
+  it('com raça e classe escolhidas o total já conta Equipamentos no passo 1', () => {
+    const { c } = montar();
+    expect(c.totalConhecido()).toBe(false);
+
+    c['previsto'].set(true);
+
+    expect(c.totalConhecido()).toBe(true);
+    expect(c.passos().length).toBe(6);
   });
 });

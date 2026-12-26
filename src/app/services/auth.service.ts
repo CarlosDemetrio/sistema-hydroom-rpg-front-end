@@ -1,10 +1,12 @@
 import { apagarRascunhos } from '@core/services/rascunho-criacao';
-import { Injectable, inject, signal, computed } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { catchError, tap } from 'rxjs/operators';
 import { environment } from '@env/environment';
+import { esquecerUltimaTela } from '@core/services/ultima-tela';
+import { CONTA_TROCADA, RecargaDeConta } from '@core/services/dono-da-aba';
 
 export interface JogoMembro {
   jogoId: number;
@@ -34,6 +36,8 @@ interface DestinoGuardado {
 const CHAVE_DESTINO = 'REDIRECT_URL';
 /** De quem são as regras e a fila guardadas no aparelho. */
 const CHAVE_DONO = 'usuarioId';
+/** A conta pendente vem sem id: este valor não é de ninguém e só avisa as outras abas. */
+const DONO_NENHUM = '0';
 
 function chavesDoAparelho(): string[] {
   try {
@@ -43,25 +47,42 @@ function chavesDoAparelho(): string[] {
   }
 }
 
+/** O que é só desta aba: jogo, papel, modo administrador e a volta das configurações. */
+function apagarDaAba(): void {
+  ['currentGameId', 'papelPreferido', 'modoAdmin'].forEach((c) => sessionStorage.removeItem(c));
+  esquecerUltimaTela();
+}
+
 /** Regras guardadas, fichas anotadas e o jogo escolhido. A fila de cada conta fica: a chave dela leva o id. */
 function apagarDoAparelho(): void {
   try {
     chavesDoAparelho().filter((c) => !c.startsWith('sessao:')).forEach((c) => localStorage.removeItem(c));
     localStorage.removeItem('currentGameId');
+    apagarDaAba();
   } catch {
     // bloqueado
   }
 }
 
-/** Antes de qualquer leitura: o que é de outra pessoa não aparece para quem entrou. */
-function conferirDono(id: number): void {
+/**
+ * Antes de qualquer leitura: o que é de outra pessoa não aparece para quem entrou.
+ * A aba guarda o próprio dono: outra aba pode já ter gravado a conta nova no aparelho.
+ * Devolve `true` quando esta aba era de outra conta.
+ */
+function conferirDono(id: number): boolean {
+  let trocou = false;
   try {
+    const daAba = sessionStorage.getItem(CHAVE_DONO);
+    trocou = daAba !== null && daAba !== String(id);
+    if (trocou) apagarDaAba();
+    sessionStorage.setItem(CHAVE_DONO, String(id));
     const dono = localStorage.getItem(CHAVE_DONO);
     if (dono !== null && dono !== String(id)) apagarDoAparelho();
     localStorage.setItem(CHAVE_DONO, String(id));
   } catch {
     // bloqueado
   }
+  return trocou;
 }
 
 /** 403 que o servidor dá a tudo enquanto o administrador não libera a conta. */
@@ -127,9 +148,36 @@ export class AuthService {
   public saiu = this._saiu.asReadonly();
 
   private http = inject(HttpClient);
+  private readonly contaTrocada = inject(CONTA_TROCADA);
+  private readonly recarga = inject(RecargaDeConta);
+  /** Conta que esta página já carregou, só na memória; sessão expirada não a esquece. */
+  private contaDaPagina?: { id?: number; email: string };
+
+  constructor() {
+    // Outra aba entrou: relê na hora, para não seguir mostrando a tela de quem não está mais
+    const outraAba = (e: StorageEvent) => {
+      if (e.key !== CHAVE_DONO || !e.newValue || this.contaDaPagina === undefined
+        || e.newValue === String(this.contaDaPagina.id)) return;
+      // Outro id já diz tudo, mesmo sem rede
+      if (e.newValue !== DONO_NENHUM && this.contaDaPagina.id !== undefined) this.recarga.recarregar();
+      else this.getUserInfo().subscribe({ error: () => {} });
+    };
+    window.addEventListener('storage', outraAba);
+    inject(DestroyRef).onDestroy(() => window.removeEventListener('storage', outraAba));
+  }
 
   setCurrentUser(user: UserInfo | null) {
-    if (user?.id !== undefined) conferirDono(user.id);
+    if (user?.id !== undefined && conferirDono(user.id)) this.contaTrocada.update((n) => n + 1);
+    if (user) {
+      const antes = this.contaDaPagina;
+      // Conta pendente vem sem id: aí quem diz se é outra pessoa é o e-mail
+      const outra = antes !== undefined && (antes.id !== undefined && user.id !== undefined
+        ? antes.id !== user.id
+        : antes.email !== user.email);
+      // A memória ainda é da conta anterior: só recomeçando nada dela sobra
+      if (outra) this.recarga.recarregar();
+      this.contaDaPagina = { id: user.id ?? (outra ? undefined : antes?.id), email: user.email };
+    }
     this.currentUserSignal.set(user);
     if (user) this._saiu.set(false);
     if (user) this._bloqueada.set(false);
@@ -145,8 +193,21 @@ export class AuthService {
       withCredentials: true,
       context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true)
     }).pipe(
-      tap(user => this.setCurrentUser(user))
+      tap(user => {
+        this.avisarContaPendente(user);
+        this.setCurrentUser(user);
+      })
     );
+  }
+
+  /** Só no que vem do servidor: `marcarPendente` é a própria pessoa, que volta sem recarregar. */
+  private avisarContaPendente(user: UserInfo): void {
+    if (user.id !== undefined || user.status !== 'PENDENTE' || this.contaDaPagina?.email === user.email) return;
+    try {
+      localStorage.setItem(CHAVE_DONO, DONO_NENHUM);
+    } catch {
+      // bloqueado
+    }
   }
 
   login() {

@@ -11,7 +11,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { ToastService } from '@services/toast.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FichaImagem } from '@core/models/ficha-imagem.model';
-import { PREPARAR_IMAGEM } from './preparar-imagem';
+import { PREPARAR_IMAGEM } from '@shared/imagem/preparar-imagem';
 import { leituraCalada } from '@core/services/tempo-real/leitura-calada';
 
 @Component({ selector: 'app-imagem-card', standalone: true, template: '<span class="cartao">{{ imagem.id }}</span>' })

@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { CONFIG_ROUTES } from '../../../../app.routes';
+import { GRUPOS_CONFIG, TELAS_CONFIG, acharTelas } from './config-telas';
+
+const rotas = (texto: string) => acharTelas(texto).map(t => t.rota);
+
+describe('config-telas', () => {
+  it('cada uma das 23 rotas das configurações está em um grupo só', () => {
+    const doRoteador = CONFIG_ROUTES.map(r => r.path).filter(Boolean).sort();
+
+    expect(doRoteador).toHaveLength(23);
+    expect(GRUPOS_CONFIG.flatMap(g => g.itens.filter(i => !i.endereco).map(i => i.rota)).sort()).toEqual(doRoteador);
+  });
+
+  it.each([['peso', 'regras'], ['raca', 'racas'], ['RAÇA', 'racas'], ['dinheiro', 'moedas'], ['veneno', 'condicoes']])(
+    '"%s" acha %s', (texto, rota) => {
+      expect(rotas(texto)).toContain(rota);
+    });
+
+  // O nome vem antes da palavra, e a palavra antes da descrição: é o que o Enter abre
+  it.each([['vantagens', 'vantagens'], ['itens', 'itens'], ['habilidades', 'habilidades'], ['nivel', 'niveis'], ['nível', 'niveis']])(
+    'o primeiro resultado de "%s" é %s', (texto, rota) => {
+      expect(rotas(texto)[0]).toBe(rota);
+    });
+
+  it.each(['peso', 'dinheiro'])('"%s" acha uma tela só', (texto) => {
+    expect(rotas(texto)).toHaveLength(1);
+  });
+
+  it('sem texto devolve todas, e texto sem dono não devolve nenhuma', () => {
+    expect(acharTelas('')).toEqual(TELAS_CONFIG);
+    expect(acharTelas('xyz')).toEqual([]);
+  });
+});

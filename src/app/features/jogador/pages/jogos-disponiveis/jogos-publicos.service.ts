@@ -10,6 +10,8 @@ export interface JogoPublico {
   descricao: string | null;
   nomeMestre: string | null;
   totalJogadores: number;
+  /** Falso: conta liberada entra direto. Ausente em servidor antigo. */
+  entradaComAprovacao?: boolean;
 }
 
 /** Jogos em que o usuário ainda não participa e pode pedir para entrar. */

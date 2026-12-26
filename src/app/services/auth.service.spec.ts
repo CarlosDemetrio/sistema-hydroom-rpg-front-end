@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AuthService } from './auth.service';
+import { CONTA_TROCADA, RecargaDeConta } from '@core/services/dono-da-aba';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -97,6 +98,166 @@ describe('AuthService', () => {
       service.expirarSessao('/mestre/jogos');
 
       expect(guardado()).toEqual({ destino: '/mestre/jogos', usuario: 1 });
+    });
+  });
+
+  describe('dono da aba (FE-110)', () => {
+    const DA_ABA = ['currentGameId', 'ultimaTela', 'papelPreferido', 'modoAdmin'];
+    const conta = (id: number) => ({ id, nome: 'C', email: 'c@teste.com' });
+    beforeEach(() => {
+      localStorage.clear();
+      service.setCurrentUser(conta(1));
+      DA_ABA.forEach((c) => sessionStorage.setItem(c, 'da conta 1'));
+    });
+    afterEach(() => localStorage.clear());
+
+    it('outra aba já entrou com a conta nova: esta limpa o que é da conta anterior', () => {
+      localStorage.setItem('usuarioId', '2');
+      localStorage.setItem('currentGameId', '9');
+
+      service.setCurrentUser(conta(2));
+
+      expect(DA_ABA.map((c) => sessionStorage.getItem(c))).toEqual([null, null, null, null]);
+      expect(sessionStorage.getItem('usuarioId')).toBe('2');
+      expect(localStorage.getItem('currentGameId')).toBe('9');
+      expect(TestBed.inject(CONTA_TROCADA)()).toBe(1);
+    });
+
+    it('a mesma conta não perde nada', () => {
+      service.setCurrentUser(conta(1));
+
+      expect(DA_ABA.map((c) => sessionStorage.getItem(c))).toEqual(Array(4).fill('da conta 1'));
+      expect(TestBed.inject(CONTA_TROCADA)()).toBe(0);
+    });
+  });
+
+  describe('outra conta entrou em outra aba (FE-110)', () => {
+    const conta = (id: number) => ({ id, nome: 'C', email: 'c@teste.com' });
+    let recarregar: ReturnType<typeof vi.spyOn>;
+    const outraAbaGravou = (id: string) => window.dispatchEvent(new StorageEvent('storage', { key: 'usuarioId', newValue: id }));
+
+    beforeEach(() => {
+      localStorage.clear();
+      recarregar = vi.spyOn(TestBed.inject(RecargaDeConta), 'recarregar').mockImplementation(() => undefined);
+      service.setCurrentUser(conta(1));
+    });
+    afterEach(() => localStorage.clear());
+
+    it('o aviso já traz outro id: a página recomeça sem perguntar ao servidor', () => {
+      outraAbaGravou('2');
+      httpMock.expectNone('/api/v1/usuarios/me');
+
+      expect(recarregar).toHaveBeenCalledOnce();
+    });
+
+    it('com a sessão expirada aqui, a troca também é percebida', () => {
+      service.expirarSessao('/mestre/npcs');
+      service.setCurrentUser(conta(2));
+
+      expect(recarregar).toHaveBeenCalledOnce();
+    });
+
+    describe('conta pendente, que vem sem id', () => {
+      const pendente = (email: string) => ({ nome: 'P', email, status: 'PENDENTE' as const });
+      const lerDoServidor = (email: string) => {
+        service.getUserInfo().subscribe();
+        httpMock.expectOne('/api/v1/usuarios/me').flush(pendente(email));
+      };
+
+      it('lida do servidor, de outra pessoa: avisa as outras abas com um dono que não é ninguém', () => {
+        lerDoServidor('outra@teste.com');
+
+        expect(localStorage.getItem('usuarioId')).toBe('0');
+      });
+
+      it('lida do servidor em página recém-aberta: avisa do mesmo jeito', () => {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+        httpMock = TestBed.inject(HttpTestingController);
+        service = TestBed.inject(AuthService);
+
+        lerDoServidor('outra@teste.com');
+
+        expect(localStorage.getItem('usuarioId')).toBe('0');
+      });
+
+      it('a própria pessoa que fica pendente não mexe no dono guardado', () => {
+        service.marcarPendente('/mestre/npcs');
+        lerDoServidor('c@teste.com');
+
+        expect(localStorage.getItem('usuarioId')).toBe('1');
+        expect(recarregar).not.toHaveBeenCalled();
+      });
+
+      it('o aviso da conta pendente chega: relê e recomeça', () => {
+        outraAbaGravou('0');
+        httpMock.expectOne('/api/v1/usuarios/me').flush(pendente('outra@teste.com'));
+
+        expect(recarregar).toHaveBeenCalledOnce();
+      });
+
+      it('sair da conta pendente não apaga a fila da conta anterior', () => {
+        localStorage.setItem('sessao:1:9:acao:a', '{}');
+        lerDoServidor('outra@teste.com');
+
+        service.logout().subscribe();
+        httpMock.expectOne('/api/v1/auth/logout').flush(null);
+
+        expect(localStorage.getItem('sessao:1:9:acao:a')).toBe('{}');
+      });
+
+      it('outra pessoa entrou: a página recomeça', () => {
+        service.setCurrentUser(pendente('outra@teste.com'));
+
+        expect(recarregar).toHaveBeenCalledOnce();
+      });
+
+      it('a mesma pessoa, pelo e-mail, não recarrega', () => {
+        service.marcarPendente('/mestre/npcs');
+        service.setCurrentUser(pendente('c@teste.com'));
+        service.setCurrentUser(conta(1));
+
+        expect(recarregar).not.toHaveBeenCalled();
+      });
+
+      it('nesta aba, quando outra pessoa aprovada entra na outra: relê e recomeça', () => {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+        recarregar = vi.spyOn(TestBed.inject(RecargaDeConta), 'recarregar').mockImplementation(() => undefined);
+        httpMock = TestBed.inject(HttpTestingController);
+        TestBed.inject(AuthService).setCurrentUser(pendente('outra@teste.com'));
+
+        outraAbaGravou('2');
+        httpMock.expectOne('/api/v1/usuarios/me').flush({ ...conta(2), email: 'dois@teste.com' });
+
+        expect(recarregar).toHaveBeenCalledOnce();
+      });
+    });
+
+    it('reler a mesma conta não recarrega', () => {
+      outraAbaGravou('1');
+      service.setCurrentUser(conta(1));
+
+      expect(recarregar).not.toHaveBeenCalled();
+    });
+
+    it('sair e entrar com a mesma conta não recarrega', () => {
+      service.logout().subscribe();
+      httpMock.expectOne('/api/v1/auth/logout').flush(null);
+      service.setCurrentUser(conta(1));
+
+      expect(recarregar).not.toHaveBeenCalled();
+    });
+
+    it('aba recém-carregada não tem nada na memória: não recarrega', () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+      const outra = vi.spyOn(TestBed.inject(RecargaDeConta), 'recarregar').mockImplementation(() => undefined);
+      httpMock = TestBed.inject(HttpTestingController);
+
+      TestBed.inject(AuthService).setCurrentUser(conta(2));
+
+      expect(outra).not.toHaveBeenCalled();
     });
   });
 

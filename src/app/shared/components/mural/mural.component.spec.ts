@@ -16,6 +16,13 @@ import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { ToastService } from '@services/toast.service';
 import { Aviso } from '@models/aviso.model';
+import { RecargaDeConta } from '@core/services/dono-da-aba';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
+import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+
+// JIT: sem isto o pai não passa valores aos input() das peças
+registrarInputs(FotoUsuarioComponent, ['nome', 'foto', 'tamanho']);
+
 
 // Ocupa o lugar do editor do PrimeNG.
 @Component({
@@ -300,6 +307,18 @@ describe('Mural do grupo', () => {
     expect(tela.comp['aberto']()).toBe(false);
   });
 
+  it('(FE-110) na recarga por troca de conta, o navegador não pergunta', async () => {
+    const tela = await montar({ escrever: true });
+    tela.tocar('Novo aviso');
+    tela.comp['titulo'].set('Rascunho');
+    TestBed.inject(RecargaDeConta).emCurso = true;
+    const evento = new Event('beforeunload', { cancelable: true });
+
+    window.dispatchEvent(evento);
+
+    expect(evento.defaultPrevented).toBe(false);
+  });
+
   it('Mestre edita, fixa e apaga com confirmação', async () => {
     const tela = await montar({ escrever: true });
     const confirmacao = tela.fixture.debugElement.injector.get(ConfirmationService);
@@ -322,5 +341,13 @@ describe('Mural do grupo', () => {
     expect(tela.api.apagar).not.toHaveBeenCalled();
     (perguntar.mock.calls.at(-1)![0] as Confirmation).accept!();
     expect(tela.api.apagar).toHaveBeenCalledWith(7, 3);
+  });
+
+  it('cada aviso leva o avatar de quem publicou', async () => {
+    const tela = await montar();
+    const avatares = (tela.fixture.nativeElement as HTMLElement).querySelectorAll('app-foto-usuario');
+
+    expect(avatares).toHaveLength(LISTA.length);
+    expect(avatares[0].textContent!.trim()).toBe('G');
   });
 });

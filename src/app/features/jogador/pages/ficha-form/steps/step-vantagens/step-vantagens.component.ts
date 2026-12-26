@@ -39,6 +39,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { descricaoAlemDaConta, efeitosEmTexto, pontosTexto } from '@shared/components/desvantagem/desvantagem';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { Doadores, lerDoadores, quemDeu } from '../../../quem-deu';
 
 type Aba = 'comprar' | 'aindaNao' | 'minhas';
 
@@ -356,7 +357,7 @@ const ORIGENS: Record<string, string> = {
         @if (item.minha?.origem === 'MESTRE') {
           <span class="font-semibold">Dada pelo Mestre</span>
         } @else if (item.minha?.origem === 'SISTEMA') {
-          <span class="font-semibold">Da classe ou raça</span>
+          <span class="font-semibold">{{ deQuem(item) }}</span>
         } @else if (!item.minha && motivos(item); as lista) {
           <p-message severity="secondary" icon="pi pi-lock">
             <ul class="list-none m-0 p-0 text-sm">
@@ -621,6 +622,7 @@ export class StepVantagensComponent implements OnInit {
   private readonly npc = signal(false);
   private readonly rascunho = signal(false);
   private readonly desvantagensNoToque = signal<string[]>([]);
+  private readonly doadores = signal<Doadores | null>(null);
   /** A recarga depois da compra falhou: os custos na tela podem ser os antigos */
   protected readonly desatualizado = signal(false);
 
@@ -811,6 +813,11 @@ export class StepVantagensComponent implements OnInit {
           this.compradas.set(compradas);
           this.disponiveis.set(disponiveis);
           this.carregando.set(false);
+          if (compradas.some((v) => (v as { origem?: string | null }).origem === 'SISTEMA')) {
+            lerDoadores(this.configApi, ficha)
+              .pipe(takeUntilDestroyed(this.destroyRef))
+              .subscribe((doadores) => this.doadores.set(doadores));
+          }
         },
         error: () => {
           this.carregando.set(false);
@@ -941,7 +948,14 @@ export class StepVantagensComponent implements OnInit {
 
   protected origem(item: Item): string | null {
     if (item.config.tipoVantagem === 'INSOLITUS') return 'Dado pelo Mestre';
+    if (item.minha?.origem === 'SISTEMA') return quemDeu(item.id, this.doadores()) ?? ORIGENS['SISTEMA'];
     return ORIGENS[item.minha?.origem ?? ''] ?? null;
+  }
+
+  /** No cartão da desvantagem, a mesma frase com maiúscula */
+  protected deQuem(item: Item): string {
+    const de = quemDeu(item.id, this.doadores()) ?? ORIGENS['SISTEMA'];
+    return de.charAt(0).toUpperCase() + de.slice(1);
   }
 
   protected exclusividade(item: Item): string | null {
@@ -1033,6 +1047,8 @@ export class StepVantagensComponent implements OnInit {
 
     pedido.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
+        // Compra feita: a lista volta às categorias
+        this.busca.set('');
         if (this.ehDesvantagem(item)) {
           this.toastService.success(`${item.nome} assumida.`);
           // O saldo é o que o servidor disser: a tela não soma a devolução

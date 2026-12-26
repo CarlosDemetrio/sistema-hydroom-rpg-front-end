@@ -41,7 +41,7 @@ function montar(o: Opcoes = {}) {
   const jogoAtivo = o.jogoAtivo ?? 10;
   const mestreEm = o.mestreEm ?? [];
   const params = new BehaviorSubject(convertToParamMap({ id: '1' }));
-  const router = { navigate: vi.fn() };
+  const router = { navigate: vi.fn(), url: '/jogador/fichas/1' };
   const toast = { success: vi.fn(), error: vi.fn(), levelUp: vi.fn() };
   const api = {
     getAparencia: vi.fn(() => of({ altura: 172, foraDaRaca: [] })),
@@ -77,7 +77,7 @@ function montar(o: Opcoes = {}) {
       },
       { provide: ToastService, useValue: toast },
       { provide: FABRICA_EVENT_SOURCE, useValue: () => { const c: any = { readyState: 0, close() {} }; canais.push(c); return c; } },
-      { provide: TelaCelular, useValue: { celular: signal(!!o.celular), deitado: signal(false), painelAoLado: signal(false) } },
+      { provide: TelaCelular, useValue: { celular: signal(!!o.celular), deitado: signal(false), painelAoLado: signal(false), fichaEmColunas: signal(false) } },
       { provide: Router, useValue: router },
       {
         provide: ActivatedRoute,

@@ -1,10 +1,11 @@
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
-import { debounceTime, distinctUntilChanged, map, skip } from 'rxjs';
+import { debounceTime, distinctUntilChanged, map, skip, catchError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { EMPTY, merge } from 'rxjs';
 import { Component, inject, signal, computed, OnInit, DestroyRef, ChangeDetectionStrategy } from '@angular/core';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
 import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, ActivatedRoute } from '@angular/router';
@@ -13,7 +14,7 @@ import { Observable, finalize, forkJoin, of, switchMap } from 'rxjs';
 import { ConfirmationService, MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { MenuModule } from 'primeng/menu';
 import { MessageModule } from 'primeng/message';
@@ -25,6 +26,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { ParticipanteStatus, Participante, Ficha } from '@core/models';
 import { JogosStore } from '@core/stores/jogos.store';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
@@ -33,6 +35,10 @@ import { PageHeaderComponent } from '@shared/components/page-header/page-header.
 import { ToastService } from '@services/toast.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { VoltarFechaService } from '@shared/voltar-fecha/voltar-fecha.service';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { BonusAbertoComponent } from '../../bonus-na-linha/bonus-aberto.component';
+import { BonusBotaoComponent } from '../../bonus-na-linha/bonus-botao.component';
+import { BonusNaLinhaService } from '../../bonus-na-linha/bonus-na-linha.service';
 import { servidorFora } from '../../../../interceptors/servidor-fora';
 
 type FiltroStatus = 'TODOS' | 'PENDENTE' | 'APROVADO' | 'REJEITADO' | 'BANIDO';
@@ -52,9 +58,13 @@ type Aba = (typeof ABAS)[number];
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    FotoUsuarioComponent,
     DatePipe,
     FormsModule,
     ButtonModule,
+    BonusAbertoComponent,
+    BonusBotaoComponent,
+    GavetaDaContaComponent,
     ConfirmDialogModule,
     DialogModule,
     InputTextModule,
@@ -68,7 +78,7 @@ type Aba = (typeof ABAS)[number];
     LoadingSpinnerComponent,
     PageHeaderComponent,
   ],
-  providers: [ConfirmationService],
+  providers: [ConfirmationService, BonusNaLinhaService],
   styles: `
     /* Nome sem espaços não pode alargar a página no celular */
     :host ::ng-deep app-page-header h1 {
@@ -146,6 +156,7 @@ type Aba = (typeof ABAS)[number];
             <h2 class="text-lg font-semibold mt-0 mb-2">Pedidos</h2>
             @for (pedido of participantesPendentes(); track pedido.id) {
               <div class="flex flex-wrap align-items-center gap-2 py-2 border-bottom-1 surface-border">
+                <app-foto-usuario class="flex-shrink-0" [nome]="pedido.nomeUsuario" [foto]="pedido.fotoUrl" />
                 <div class="flex flex-column flex-1 min-w-0">
                   <span class="font-semibold" style="overflow-wrap: anywhere">{{ nomeDe(pedido) }}</span>
                   <small class="text-color-secondary">Pediu em {{ pedido.dataCriacao | date: 'dd/MM' }}</small>
@@ -193,6 +204,7 @@ type Aba = (typeof ABAS)[number];
 
               @for (participante of participantesNaLista(); track participante.id) {
                 <div class="flex align-items-center gap-2 py-2 border-bottom-1 surface-border">
+                  <app-foto-usuario class="flex-shrink-0" [nome]="participante.nomeUsuario" [foto]="participante.fotoUrl" />
                   <span class="font-semibold flex-1 min-w-0" style="overflow-wrap: anywhere">
                     {{ nomeDe(participante) }}
                   </span>
@@ -234,20 +246,33 @@ type Aba = (typeof ABAS)[number];
                 (onClick)="abrirNpcs()"
               />
               @for (ficha of fichasDoJogo(); track ficha.id) {
-                <button
-                  type="button"
-                  class="flex align-items-center gap-2 w-full py-3 px-0 bg-transparent border-none border-bottom-1 surface-border cursor-pointer text-left text-color"
-                  (click)="verFicha(ficha.id)"
-                >
-                  <span class="flex flex-column flex-1 min-w-0">
-                    <span class="font-semibold" style="overflow-wrap: anywhere">{{ ficha.nome }}</span>
-                    @if (ficha.titulo) {
-                      <small class="text-color-secondary" style="overflow-wrap: anywhere">{{ ficha.titulo }}</small>
+                <div class="border-bottom-1 surface-border">
+                  <div class="flex align-items-center gap-2">
+                    <button
+                      type="button"
+                      class="flex align-items-center gap-2 flex-1 min-w-0 py-3 px-0 bg-transparent border-none cursor-pointer text-left text-color"
+                      (click)="verFicha(ficha.id)"
+                    >
+                      <span class="flex flex-column flex-1 min-w-0">
+                        <span class="font-semibold" style="overflow-wrap: anywhere">{{ ficha.nome }}</span>
+                        @if (ficha.titulo) {
+                          <small class="text-color-secondary" style="overflow-wrap: anywhere">{{ ficha.titulo }}</small>
+                        }
+                        <small class="text-color-secondary">{{ resumoFicha(ficha) }}</small>
+                      </span>
+                      <i class="pi pi-chevron-right" aria-hidden="true"></i>
+                    </button>
+                    <app-bonus-botao [ficha]="ficha" [jogoId]="jogoId()!" />
+                  </div>
+                  <div [id]="'painel-bonus-' + ficha.id">
+                    @if (bonus.abertas().has(ficha.id)) {
+                      <div class="py-2">
+                        <app-bonus-aberto [ficha]="ficha" [jogoId]="jogoId()!" [resumo]="bonus.resumos()[ficha.id]?.resumo"
+                          [falhou]="!!bonus.resumos()[ficha.id]?.falhou" />
+                      </div>
                     }
-                    <small class="text-color-secondary">{{ resumoFicha(ficha) }}</small>
-                  </span>
-                  <i class="pi pi-chevron-right" aria-hidden="true"></i>
-                </button>
+                  </div>
+                </div>
               } @empty {
                 <app-empty-state
                   icon="pi pi-id-card"
@@ -270,7 +295,11 @@ type Aba = (typeof ABAS)[number];
 
     <p-confirmDialog />
 
-    <p-dialog header="Duplicar jogo" [visible]="copiaAberta()" (visibleChange)="copiaAberta.set($event)"
+    @if (bonus.jaAbriu()) {
+      <app-gaveta-da-conta [conta]="bonus.conta()" [dado]="bonus.dado()" [de]="bonus.de()" [daFicha]="bonus.daFicha()" (fechar)="bonus.fecharConta()" />
+    }
+
+    <p-dialog #janelaDaCopia header="Duplicar jogo" [visible]="copiaAberta()" (visibleChange)="aoMudarCopia($event, janelaDaCopia)"
       [modal]="true" [draggable]="false" [resizable]="false" [closable]="!copiando()" [closeOnEscape]="!copiando()"
       [style]="{ width: '38rem', maxWidth: '95vw' }" (onHide)="aoFecharCopia()">
       <form id="duplicar-jogo" class="flex flex-column gap-3" (ngSubmit)="duplicar()">
@@ -302,6 +331,7 @@ type Aba = (typeof ABAS)[number];
   `
 })
 export class JogoDetailComponent implements OnInit {
+  private readonly partesJogo = inject(PartesJogoService);
   jogoFacade = inject(JogoManagementFacadeService); // público para template
   private participanteService = inject(ParticipanteBusinessService);
   private fichaService = inject(FichaBusinessService);
@@ -313,6 +343,7 @@ export class JogoDetailComponent implements OnInit {
   private toastService = inject(ToastService);
   private destroyRef = inject(DestroyRef);
   private voltar = inject(VoltarFechaService);
+  protected bonus = inject(BonusNaLinhaService);
   /** Para onde ir quando o diálogo da cópia terminar de fechar */
   private depoisDaCopia: unknown[] | null = null;
 
@@ -417,7 +448,11 @@ export class JogoDetailComponent implements OnInit {
         debounceTime(100),
         takeUntilDestroyed(),
       )
-      .subscribe(() => this.carregar(true));
+      .subscribe(() => {
+        this.carregar(true);
+        // Linha aberta continua aberta, com os números novos
+        this.bonus.abertas().forEach((id) => this.bonus.lerResumo(id));
+      });
   }
 
   ngOnInit() {
@@ -428,6 +463,7 @@ export class JogoDetailComponent implements OnInit {
       skip(1),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe((novo) => {
+      this.bonus.limpar();
       this.jogoId.set(novo);
       this.aba.set('participantes');
       this.filtroStatus.set('TODOS');
@@ -461,7 +497,11 @@ export class JogoDetailComponent implements OnInit {
       finalize(() => this.carregando.set(false)),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
-      next: () => this.erroCarga.set(false),
+      next: () => {
+        this.erroCarga.set(false);
+        // Quem saiu da lista fecha, e a gaveta dele também
+        this.bonus.manter(new Set(this.fichasDoJogo().map((f) => f.id)));
+      },
       error: (erro: { status?: number }) => {
         if (!silenciosa || erro.status === 403 || erro.status === 404) this.erroCarga.set(true);
       },
@@ -562,6 +602,12 @@ export class JogoDetailComponent implements OnInit {
     this.copiaAberta.set(true);
   }
 
+  /** O p-dialog liga o Esc só ao abrir, não relê o closeOnEscape e fecha por conta própria: desfaz */
+  protected aoMudarCopia(visivel: boolean, janela: Dialog): void {
+    if (!visivel && this.copiando()) janela.visible = true;
+    else this.copiaAberta.set(visivel);
+  }
+
   duplicar() {
     if (this.copiando() || this.copiaIncerta()) return;
     const novoNome = this.nomeDaCopia().trim();
@@ -652,13 +698,20 @@ export class JogoDetailComponent implements OnInit {
   }
 
   removerParticipante(participanteId: number) {
-    this.confirmarSobre(participanteId, {
+    // Lido na hora: a chave pode ter mudado nas configurações
+    this.partesJogo.ler(this.jogoId()!).pipe(
+      map((regras) => regras.entradaComAprovacao),
+      catchError(() => of(undefined)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe((comAprovacao) => this.confirmarSobre(participanteId, {
       header: 'Remover do jogo',
-      message: (nome) => `Remover ${nome} do jogo? Pode pedir para entrar de novo.`,
+      message: (nome) => comAprovacao === false
+        ? `Remover ${nome} do jogo? Esta pessoa pode entrar de novo. Para impedir, use Banir.`
+        : `Remover ${nome} do jogo? Pode pedir para entrar de novo.`,
       acao: 'Remover',
       executar: () => this.participanteService.removerParticipante(this.jogoId()!, participanteId),
       sucesso: 'Participante removido',
-    });
+    }));
   }
 
   banirParticipante(participanteId: number) {

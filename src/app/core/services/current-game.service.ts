@@ -1,6 +1,8 @@
 import { Injectable, inject, signal, computed, effect, untracked } from '@angular/core';
 import { JogosStore } from '@core/stores/jogos.store';
 import { AuthService } from '@services/auth.service';
+import { esquecerUltimaTela } from './ultima-tela';
+import { CONTA_TROCADA } from './dono-da-aba';
 
 const CHAVE_JOGO = 'currentGameId';
 const CHAVE_MODO_ADMIN = 'modoAdmin';
@@ -10,7 +12,8 @@ const CHAVE_MODO_ADMIN = 'modoAdmin';
  *
  * Única fonte do "jogo atual" do sistema.
  *
- * - O jogo escolhido fica no localStorage e vale para todas as telas.
+ * - O jogo escolhido é da aba (sessionStorage): outra aba trocar não muda esta, nem ao recarregar.
+ *   O localStorage guarda a última escolha, só como ponto de partida de uma aba nova.
  * - O papel e o contexto do cabeçalho são derivados daqui pelo ContextService:
  *   trocar o jogo em qualquer lugar troca também o contexto.
  * - Só entram os jogos em que a participação do usuário está APROVADA.
@@ -23,6 +26,7 @@ const CHAVE_MODO_ADMIN = 'modoAdmin';
 export class CurrentGameService {
   private jogosStore = inject(JogosStore);
   private auth = inject(AuthService);
+  private readonly contaTrocada = inject(CONTA_TROCADA);
 
   /** Jogo escolhido, antes de conferir se ainda é válido. */
   private _currentGameId = signal<number | null>(this.loadFromStorage());
@@ -80,13 +84,23 @@ export class CurrentGameService {
       }
     });
 
-    // Persiste mudanças no localStorage
+    // Guarda na aba o jogo que ela mostra
     effect(() => {
       const id = this._currentGameId();
       if (id !== null) {
-        localStorage.setItem(CHAVE_JOGO, id.toString());
+        sessionStorage.setItem(CHAVE_JOGO, id.toString());
       } else {
-        localStorage.removeItem(CHAVE_JOGO);
+        sessionStorage.removeItem(CHAVE_JOGO);
+      }
+    });
+
+    // A aba passou para outra conta: o que veio da anterior na memória não vale
+    effect(() => {
+      if (this.contaTrocada() > 0) {
+        untracked(() => {
+          this._currentGameId.set(this.loadFromStorage());
+          this.setModoAdmin(null);
+        });
       }
     });
 
@@ -97,6 +111,7 @@ export class CurrentGameService {
         untracked(() => {
           this.clearGame();
           this.setModoAdmin(null);
+          esquecerUltimaTela();
         });
       }
     });
@@ -111,6 +126,7 @@ export class CurrentGameService {
    */
   selectGame(gameId: number) {
     this._currentGameId.set(gameId);
+    localStorage.setItem(CHAVE_JOGO, gameId.toString());
     this.setModoAdmin(false);
   }
 
@@ -119,6 +135,7 @@ export class CurrentGameService {
    */
   clearGame() {
     this._currentGameId.set(null);
+    sessionStorage.removeItem(CHAVE_JOGO);
     localStorage.removeItem(CHAVE_JOGO);
   }
 
@@ -140,7 +157,7 @@ export class CurrentGameService {
   // ============================================
 
   private loadFromStorage(): number | null {
-    const stored = localStorage.getItem(CHAVE_JOGO);
+    const stored = sessionStorage.getItem(CHAVE_JOGO) ?? localStorage.getItem(CHAVE_JOGO);
     return stored ? parseInt(stored, 10) : null;
   }
 
@@ -175,6 +192,7 @@ export class CurrentGameService {
 
     if (games.length === 1) {
       this._currentGameId.set(games[0].id);
+      localStorage.setItem(CHAVE_JOGO, games[0].id.toString());
       return;
     }
 

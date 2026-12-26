@@ -1,171 +1,88 @@
-# 🎲 Ficha Controlador — Frontend
+# Ficha Controlador · telas
 
-Interface web para gerenciamento de fichas de personagens de RPG de mesa, com suporte a configurações totalmente customizáveis pelo Mestre.
+As telas das fichas de RPG de mesa em que o Mestre escolhe as regras.
 
-[![Angular](https://img.shields.io/badge/Angular-21-red)]()
-[![PrimeNG](https://img.shields.io/badge/PrimeNG-21-blue)]()
-[![Firebase](https://img.shields.io/badge/Firebase-Hosting-orange)]()
-[![License](https://img.shields.io/badge/license-MIT-blue)]()
+O jogador usa no celular, na mesa; o Mestre conduz pelo computador ou pelo celular. É um aplicativo Angular com PrimeNG. Os dados e as contas que valem ficam no [servidor](https://github.com/CarlosDemetrio/sistema-hydroom-rpg-back-end).
 
----
+![Tela Meus jogos no celular, nos três temas: Escama em verde, Runa em preto e Animus em roxo](docs/imagens/temas-celular.webp)
+*A mesma tela em Escama, Runa e Animus. Mudam as cores, a letra dos títulos, os cantos e o desenho sob a faixa; o conteúdo fica no lugar.*
 
-## 📋 Índice
+## Rodar na sua máquina
 
-- [Sobre o Projeto](#sobre-o-projeto)
-- [Tecnologias](#tecnologias)
-- [Pré-requisitos](#pré-requisitos)
-- [Instalação](#instalação)
-- [Execução Local](#execução-local)
-- [Testes](#testes)
-- [Estrutura do Projeto](#estrutura-do-projeto)
-- [Deploy (Produção)](#deploy-produção)
+Comece pelo [README do servidor](https://github.com/CarlosDemetrio/sistema-hydroom-rpg-back-end#subir-na-sua-máquina): com Git e Docker, um comando sobe tudo, estas telas inclusive, em http://localhost:4201. O código de `src/` é lido da sua pasta: salve um arquivo e a página se atualiza.
 
----
-
-## 🎯 Sobre o Projeto
-
-Frontend Angular para o sistema **Ficha Controlador**, que permite ao Mestre configurar regras do jogo e aos Jogadores gerenciarem suas fichas de personagem. Autenticação via Google OAuth2.
-
----
-
-## 🛠️ Tecnologias
-
-| Categoria | Tecnologia |
-|-----------|-----------|
-| Framework | Angular 21 (Standalone Components, Signals, Control Flow) |
-| UI | PrimeNG 21 + PrimeFlex + PrimeIcons |
-| State | NgRx Signals Store (`@ngrx/signals`) |
-| Testes | Vitest + @testing-library/angular |
-| Linting | ESLint |
-| Build | Angular CLI 21 |
-| Deploy | Firebase Hosting |
-
----
-
-## ✅ Pré-requisitos
-
-- **Node.js 20+**
-- **npm 10+**
-- Backend rodando (local ou remoto) — ver [ficha-controlador](../ficha-controlador)
-
----
-
-## 🚀 Instalação
+Para rodar as telas fora do Docker, com Node 22 e o servidor já no ar, pare só as telas e suba as suas. O comentário diz em que pasta rodar:
 
 ```bash
-git clone https://github.com/seu-usuario/ficha-controlador-front-end.git
-cd ficha-controlador-front-end
-npm install
-```
-
----
-
-## ▶️ Execução Local
-
-### Com backend local (porta 8081)
-```bash
+docker compose -f compose.yaml -f compose.teste.yaml stop frontend   # na pasta do servidor
+npm ci                                                               # na pasta das telas
 npm run start:local
 ```
 
-### Com backend via Docker Compose
-```bash
-npm start
-```
+O endereço continua http://localhost:4201. Os pedidos de `/api` seguem para o servidor na porta 8081.
 
-A aplicação roda em **http://localhost:4201**. O proxy redireciona `/api`, `/oauth2` e `/login` para o backend.
-
----
-
-## 🧪 Testes
+## Testar
 
 ```bash
-npm test                                   # tudo, uma vez
-npm run test:arquivo -- src/app/x.spec.ts  # um arquivo
-npm run test:alterados                     # afetados pelo que não foi commitado
+export CASOS_CALCULO=../sistema-hydroom-rpg-back-end/src/test/resources/calculos/casos-calculo.json
 
-# Com cobertura
-npm run test:coverage
-
-# Lint (com cache)
-npm run lint       # só os arquivos alterados
-npm run lint:tudo  # todo o src
+npm run test:arquivo -- src/app/theme   # um arquivo ou uma pasta
+npm run test:alterados                  # o que as suas mudanças afetam
+npm test                                # tudo
+npm run lint                            # só os arquivos alterados
+npm run build                           # a versão de publicar
 ```
 
-Um processo de teste ou lint por vez na máquina. `test:alterados` roda tudo se
-`package.json` ou `vitest.config.ts` tiverem mudança sem commit.
+A primeira linha aponta para as contas de exemplo do servidor. A tela e o servidor fazem as mesmas contas, cada um no seu código, e os dois são testados com a mesma lista. Sem ela, um teste falha dizendo que não achou o arquivo.
 
----
+## Mapa do código
 
-## 📁 Estrutura do Projeto
+Tudo em `src/app/`.
 
-```
-src/app/
-├── core/          # Serviços globais, interceptors, guards, estados (Signals)
-├── shared/        # Componentes reutilizáveis (dumb components), pipes, diretivas
-├── features/      # Módulos de funcionalidade
-│   ├── dashboard/ # Dashboard principal
-│   ├── jogador/   # Área do jogador (fichas)
-│   └── mestre/    # Área do mestre (configurações)
-├── pages/         # Páginas de rota
-│   ├── home/
-│   ├── login/
-│   ├── profile/
-│   ├── oauth-callback/
-│   ├── unauthorized/
-│   └── not-found/
-├── models/        # Interfaces e types TypeScript
-├── guards/        # Route guards
-├── interceptors/  # HTTP interceptors
-└── services/      # Serviços de aplicação
-```
+| Quero mexer em | Comece por |
+|---|---|
+| Uma tela do Mestre | `features/mestre/pages/` |
+| Uma tela do jogador | `features/jogador/pages/` |
+| Um cadastro do Mestre (raças, itens, condições) | `features/mestre/pages/config/configs/`; o que é comum está em `shared/components/config-dialogo/` |
+| A conta que aparece antes de salvar | `core/calculo/calculo-ficha.ts` |
+| Um pedido ao servidor | `core/services/api/` |
+| O que se atualiza sozinho quando outra pessoa mexe | `core/services/tempo-real/` |
+| Os textos do botão de ajuda | `shared/ajuda/ajuda.textos.ts` |
+| Um tema | `theme/temas/` |
 
-### Fluxo de dados
-```
-Component → inject(Store) → Signal → computed() → Template
-               ↓
-           Service → HTTP → Backend API
-```
+A conta feita aqui é para responder na hora. Enquanto o jogador distribui pontos, a tela já mostra a vida nova; ao salvar, fica o número que o servidor devolve.
 
-> Cálculos de fórmulas (BBA, Ímpeto, etc.) são feitos no **backend** (fonte da verdade). O frontend pode calcular previews temporários para UX responsiva, mas sempre substitui pelos valores oficiais retornados após salvar.
+## Padrão de telas
 
----
+A regra é usar o PrimeNG como ele vem. Nosso é só a cor, a letra, os cantos e os desenhos do tema. Antes de criar um componente, veja se um destes resolve:
 
-## 🚀 Deploy (Produção)
+| Preciso de | Uso |
+|---|---|
+| Título da tela | `app-faixa`; com botão de voltar, `app-page-header` |
+| Botão principal no celular | `app-barra-acoes`, presa embaixo; no computador, o botão fica na faixa |
+| Saber se é celular | `TelaCelular.celular()`, nunca a largura medida na tela |
+| Lista vazia ou erro ao carregar | `app-empty-state`, com o que fazer em seguida |
+| Formulário de um cadastro | `app-rodape-dialogo` nos botões e `erroDoCampo` no aviso de cada campo |
+| Explicar um termo do jogo | `app-ajuda` |
 
-O frontend é deployado no **Firebase Hosting (CDN Global)** via GitHub Actions.
+E o que conferir antes de dar uma tela por pronta:
 
-| Recurso | Detalhes |
-|---------|----------|
-| Plataforma | Firebase Hosting |
-| Projeto Firebase | `hydroon-rpg-2bedc` |
-| URL | `https://hydroon.com.br` |
-| URL fallback | `https://hydroon-rpg-2bedc.web.app` |
-| CI/CD | `.github/workflows/deploy-firebase.yml` |
-| Trigger | Manual via `workflow_dispatch` (GitHub Actions) |
+- Em 390 px de largura primeiro, depois em 1440 px; no claro e no escuro.
+- Uma ação principal por tela. O botão diz o que faz: "Criar jogo", não "Confirmar".
+- Área de toque de pelo menos 44 px. Nada rola para o lado.
+- Nenhuma cor escrita no componente. Vida é `var(--app-vida)`; cada tema dá o tom dela.
 
-### Secrets (GitHub Actions)
+## Temas
 
-| Secret | Descrição |
-|--------|-----------|
-| `FIREBASE_PROJECT_ID` | ID do projeto Firebase (`hydroon-rpg-2bedc`) |
-| `FIREBASE_SERVICE_ACCOUNT` | JSON da service account com permissão de deploy |
+São três: Escama (o padrão), Runa e Animus. Cada um tem claro e escuro, e a escolha fica guardada no aparelho.
 
-### Deploy manual
-```bash
-npm run build:prod
-firebase deploy --only hosting --project hydroon-rpg-2bedc
-```
+![Meus jogos no computador, no tema Escama escuro](docs/imagens/meus-jogos-escuro.webp)
+*O mesmo tema no escuro. A faixa do topo não muda de cor; o fundo, os cartões e o botão, sim.*
 
-### Rollback
-```bash
-firebase hosting:rollback --project hydroon-rpg-2bedc
-```
+Um tema é um arquivo só, com cores, letras e desenhos. Os testes conferem o contraste de cada um. Os prints saem do [roteiro que fica no servidor](https://github.com/CarlosDemetrio/sistema-hydroom-rpg-back-end/tree/main/scripts/prints).
 
-### API URL em produção
-O `environment.prod.ts` deriva a URL da API dinamicamente do hostname — não há URL hardcoded:
-```
-hydroon.com.br  →  api.hydroon.com.br
-```
+Próximo passo: [mudar ou criar um tema](src/app/theme/README-THEME-COLORS.md).
 
----
+## Licença
 
+Código sob a licença [MIT](LICENSE). As fontes em `public/fontes/` seguem a licença própria de cada uma, no arquivo `LICENCA-*.txt` ao lado delas.

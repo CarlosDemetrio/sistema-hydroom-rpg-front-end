@@ -195,6 +195,7 @@ export class FichaHeaderComponent {
   deletarClick = output<void>();
   duplicarClick = output<void>();
   visibilidadeClick = output<void>();
+  tagsClick = output<void>();
   resetarClick = output<void>();
   concederXpClick = output<void>();
   marcarClick = output<'MORTA' | 'ABANDONADA'>();
@@ -207,6 +208,7 @@ export class FichaHeaderComponent {
       { visible: this.podeDuplicar(), label: 'Duplicar', icon: 'pi pi-copy', command: () => this.duplicarClick.emit() },
       { visible: this.podeConcederXp(), label: 'Conceder XP', icon: 'pi pi-plus', command: () => this.concederXpClick.emit() },
       { visible: this.mostrarBotaoVisibilidade(), label: 'Visibilidade do NPC', icon: 'pi pi-eye', command: () => this.visibilidadeClick.emit() },
+      { visible: this.mostrarBotaoVisibilidade(), label: 'Tags do NPC', icon: 'pi pi-tag', command: () => this.tagsClick.emit() },
       { visible: this.podeResetar(), label: this.resumo().essenciaTotal === null ? 'Restaurar vida' : 'Restaurar vida e essência', icon: 'pi pi-refresh', command: () => this.resetarClick.emit() },
     ].filter((i) => i.visible);
     const perigo: MenuItem[] = [
@@ -230,7 +232,8 @@ export class FichaHeaderComponent {
   /** Raça, classe, índole, presença (o que houver) e nível */
   protected origem = computed(() => {
     const f = this.ficha();
-    return [f.racaNome, f.classeNome, f.indoleNome, f.presencaNome, `nível ${this.resumo().nivel}`]
+    return [f.racaNome, f.classeNome, f.indoleNome && `Índole ${f.indoleNome}`,
+      f.presencaNome && `Presença ${f.presencaNome}`, `nível ${this.resumo().nivel}`]
       .filter(Boolean).join(', ');
   });
 }

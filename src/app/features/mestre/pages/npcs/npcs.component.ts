@@ -35,6 +35,10 @@ import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { BonusAbertoComponent } from '../../bonus-na-linha/bonus-aberto.component';
+import { BonusBotaoComponent } from '../../bonus-na-linha/bonus-botao.component';
+import { BonusNaLinhaService } from '../../bonus-na-linha/bonus-na-linha.service';
 import { AtributoConfig } from '@core/models/atributo-config.model';
 import { Ficha, miniaturaDoAvatar } from '@core/models/ficha.model';
 import { NpcDificuldadeConfig } from '@core/models/npc-dificuldade-config.model';
@@ -45,6 +49,12 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
+import { comparavel } from '@core/calculo/aparencia';
+import { Agrupamento, ehGrupo, trilhaDaLinha } from '@shared/tags/agrupar';
+import { CabecalhoGrupoComponent } from '@shared/tags/cabecalho-grupo.component';
+import { CampoTagsComponent } from '@shared/tags/campo-tags.component';
+import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
+import { achaPorTag, tagsUsadas, temTodas, textoDasTags } from '@shared/tags/tags';
 import { AuthService } from '@services/auth.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
@@ -85,6 +95,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
     VOLTAR_FECHA,
     ReactiveFormsModule,
     ButtonModule,
+    BonusAbertoComponent,
+    BonusBotaoComponent,
+    GavetaDaContaComponent,
     ConfirmDialogModule,
     DialogModule,
     FieldsetModule,
@@ -102,8 +115,11 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
     EmptyStateComponent,
     LoadingSpinnerComponent,
     PageHeaderComponent,
+    CampoTagsComponent,
+    FiltroTagsComponent,
+    CabecalhoGrupoComponent,
   ],
-  providers: [ConfirmationService],
+  providers: [ConfirmationService, BonusNaLinhaService],
   styles: `
     /* Toque: px, porque a fonte raiz é de 14 px */
     :host ::ng-deep .p-fieldset-toggle-button {
@@ -129,6 +145,19 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
         </p>
       }
 
+      @if (hasGame() && !isLoading() && !erroLista() && npcs().length > 0) {
+        <div class="flex flex-wrap gap-2 mb-3">
+          @if (npcs().length > 8 || busca()) {
+            <input pInputText type="search" class="w-full md:w-20rem" style="min-height: 44px; font-size: 16px"
+              placeholder="Buscar por nome ou tag..." aria-label="Buscar NPC por nome ou tag"
+              [value]="busca()" (input)="aoBuscar($event)" />
+          }
+          <app-filtro-tags class="w-full md:w-30rem" [opcoes]="tagsDoJogo()" [selecionadas]="tagsEscolhidas()"
+            (mudou)="filtrarPorTags($event)" [agrupado]="agrupado()" [total]="npcsFiltrados().length"
+            (agrupar)="agrupamento.ligar($event)" />
+        </div>
+      }
+
       @if (!hasGame()) {
         <p-message severity="warn">
           <div>
@@ -145,15 +174,27 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
         </div>
       } @else if (npcs().length === 0) {
         <app-empty-state
+          data-testid="npc-sem-npc"
           icon="pi pi-users"
           message="Nenhum NPC criado"
           description="NPCs são os monstros, aliados e figurantes que você controla na mesa."
           actionLabel="Criar NPC"
           (action)="abrirDrawer()"
         />
+      } @else if (npcsFiltrados().length === 0) {
+        <app-empty-state
+          data-testid="npc-sem-resultado"
+          icon="pi pi-search"
+          message="Nenhum NPC com essa busca"
+          actionLabel="Limpar busca"
+          (action)="limparBusca()"
+        />
       } @else if (celular()) {
         <div class="flex flex-column">
-          @for (npc of npcs(); track npc.id) {
+          @for (npc of linhas(); track $index) {
+            @if (ehGrupo(npc)) {
+              <app-cabecalho-grupo class="border-bottom-1 surface-border" [grupo]="npc" (alternar)="agrupamento.alternar($event)" />
+            } @else {
             <div class="flex flex-column gap-2 py-3 border-bottom-1 surface-border" data-testid="npc-card">
               <div class="flex align-items-center justify-content-between gap-2">
                 <app-emblema [nome]="npc.nome" [foto]="foto(npc)" />
@@ -165,9 +206,13 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
               @if (npc.titulo) {
               <span class="text-sm" style="overflow-wrap: anywhere">{{ npc.titulo }}</span>
             }
+              @if (npc.tags?.length) {
+                <span class="text-sm text-color-secondary" style="overflow-wrap: anywhere">{{ textoDasTags(npc.tags) }}</span>
+              }
             <span class="text-sm text-color-secondary">{{ resumoNpc(npc) }}</span>
               <div class="flex flex-wrap gap-2">
                 <p-button label="Ver ficha" icon="pi pi-eye" [outlined]="true" (onClick)="verFicha(npc.id)" />
+                <app-bonus-botao [ficha]="npc" [jogoId]="currentGameId()!" />
                 @if (npc.status === 'RASCUNHO') {
                   <p-button label="Continuar" icon="pi pi-pencil" (onClick)="continuar(npc.id)" />
                 }
@@ -181,16 +226,27 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   (onClick)="confirmarExclusao(npc)"
                 />
               </div>
+              @if (bonus.abertas().has(npc.id)) {
+                <div [id]="'painel-bonus-' + npc.id">
+                  <app-bonus-aberto [ficha]="npc" [jogoId]="currentGameId()!" [resumo]="bonus.resumos()[npc.id]?.resumo"
+                    [falhou]="!!bonus.resumos()[npc.id]?.falhou" />
+                </div>
+              }
             </div>
+            }
           }
         </div>
       } @else {
         <p-table
-          [value]="npcs()"
+          [value]="linhas()"
+          [rowTrackBy]="trilhaDaLinha"
           [rowHover]="true"
-          [paginator]="npcs().length > 10"
+          [paginator]="!agrupado() && npcsFiltrados().length > 10"
           [rows]="10"
+          [first]="primeiro()"
+          (onPage)="primeiro.set($event.first)"
           dataKey="id"
+          [expandedRowKeys]="expandidas()"
         >
           <ng-template #header>
             <tr>
@@ -201,6 +257,13 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
             </tr>
           </ng-template>
           <ng-template #body let-npc>
+            @if (ehGrupo(npc)) {
+              <tr>
+                <td colspan="4">
+                  <app-cabecalho-grupo [grupo]="npc" (alternar)="agrupamento.alternar($event)" />
+                </td>
+              </tr>
+            } @else {
             <tr>
               <td class="font-semibold">
                 <div class="flex align-items-center gap-2">
@@ -209,6 +272,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                     <span>{{ npc.nome }}</span>
                     @if (npc.titulo) {
                       <span class="text-sm font-normal text-color-secondary">{{ npc.titulo }}</span>
+                    }
+                    @if (npc.tags?.length) {
+                      <span class="text-sm font-normal text-color-secondary">{{ textoDasTags(npc.tags) }}</span>
                     }
                   </span>
                 </div>
@@ -224,6 +290,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   @if (npc.status === 'RASCUNHO') {
                     <p-button label="Continuar" icon="pi pi-pencil" [text]="true" (onClick)="continuar(npc.id)" />
                   }
+                  <app-bonus-botao [ficha]="npc" [jogoId]="currentGameId()!" />
                   <p-button label="Ver ficha" icon="pi pi-eye" [text]="true" (onClick)="verFicha(npc.id)" />
                   <p-button
                     icon="pi pi-trash"
@@ -235,12 +302,25 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                 </div>
               </td>
             </tr>
+            }
+          </ng-template>
+          <ng-template #expandedrow let-npc>
+            <tr>
+              <td colspan="4" [id]="'painel-bonus-' + npc.id">
+                <app-bonus-aberto [ficha]="npc" [jogoId]="currentGameId()!" [resumo]="bonus.resumos()[npc.id]?.resumo"
+                  [falhou]="!!bonus.resumos()[npc.id]?.falhou" />
+              </td>
+            </tr>
           </ng-template>
         </p-table>
       }
     </div>
 
     <p-confirmDialog />
+
+    @if (bonus.jaAbriu()) {
+      <app-gaveta-da-conta [conta]="bonus.conta()" [dado]="bonus.dado()" [de]="bonus.de()" [daFicha]="bonus.daFicha()" (fechar)="bonus.fecharConta()" />
+    }
 
     <p-dialog
       [visible]="drawerVisible()"
@@ -321,6 +401,14 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                 </small>
               }
               @if (erroCampos()['nome']; as mensagem) {
+                <small class="text-red-500">{{ mensagem }}</small>
+              }
+            </div>
+
+            <div class="flex flex-column gap-2">
+              <app-campo-tags inputId="npc-tags" formControlName="tags" [sugestoes]="tagsDoJogo()"
+                ajudaTexto="Só o Mestre vê." />
+              @if (erroCampos()['tags']; as mensagem) {
                 <small class="text-red-500">{{ mensagem }}</small>
               }
             </div>
@@ -548,8 +636,13 @@ export class NpcsComponent implements OnInit {
   private fichasApi = inject(FichasApiService);
   private configApiService = inject(ConfigApiService);
   private currentGameService = inject(CurrentGameService);
+  private readonly authService = inject(AuthService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
+  protected bonus = inject(BonusNaLinhaService);
+  protected expandidas = computed<Record<string, boolean>>(() =>
+    Object.fromEntries([...this.bonus.abertas()].map((id) => [id, true])),
+  );
 
   npcs = signal<Ficha[]>([]);
   isLoading = signal(false);
@@ -575,6 +668,32 @@ export class NpcsComponent implements OnInit {
   indoles = signal<IndoleConfig[]>([]);
   presencas = signal<PresencaConfig[]>([]);
 
+  busca = signal('');
+  tagsEscolhidas = signal<string[]>([]);
+  /** Primeira linha da tabela: filtrar volta ao começo */
+  primeiro = signal(0);
+  tagsDoJogo = computed(() => tagsUsadas(this.npcs()));
+  protected readonly textoDasTags = textoDasTags;
+
+  npcsFiltrados = computed(() => {
+    const busca = comparavel(this.busca());
+    const tags = this.tagsEscolhidas();
+    return this.npcs().filter(
+      (n) =>
+        temTodas(n, tags) &&
+        (!busca ||
+          achaPorTag(n, busca) ||
+          [n.nome, n.titulo, n.racaNome, n.classeNome].some((t) => !!t && comparavel(t).includes(busca))),
+    );
+  });
+
+  protected readonly ehGrupo = ehGrupo;
+  protected readonly trilhaDaLinha = trilhaDaLinha;
+  readonly agrupamento = new Agrupamento('npcs', () => `${this.authService.currentUser()?.id}:${this.currentGameId()}`);
+  /** Lembrado ligado num jogo sem tag não agrupa: não haveria botão para desligar */
+  agrupado = computed(() => this.agrupamento.ligado() && this.tagsDoJogo().length > 0);
+  linhas = computed(() => (this.agrupado() ? this.agrupamento.linhas(this.npcsFiltrados()) : this.npcsFiltrados()));
+
   /** Abaixo de 768 px a lista vira cartões */
   celular = signal(false);
 
@@ -592,6 +711,7 @@ export class NpcsComponent implements OnInit {
     presencaId: new FormControl(null),
     descricao: new FormControl(''),
     visivelGlobalmente: new FormControl(false),
+    tags: new FormControl<string[]>([]),
   });
 
   /** `getRawValue`: campo desabilitado durante o envio continua valendo */
@@ -669,6 +789,21 @@ export class NpcsComponent implements OnInit {
       this.carregarNpcs();
       this.carregarDificuldadesEAtributos();
     }
+  }
+
+  protected aoBuscar(evento: Event): void {
+    this.busca.set((evento.target as HTMLInputElement).value);
+    this.primeiro.set(0);
+  }
+
+  protected filtrarPorTags(tags: string[]): void {
+    this.tagsEscolhidas.set(tags);
+    this.primeiro.set(0);
+  }
+
+  limparBusca(): void {
+    this.busca.set('');
+    this.filtrarPorTags([]);
   }
 
   carregarNpcs(): void {
@@ -783,6 +918,7 @@ export class NpcsComponent implements OnInit {
       presencaId: this.presencas()[0]?.id ?? null,
       descricao: '',
       visivelGlobalmente: false,
+      tags: [],
       ...atributos,
     };
   }
@@ -885,6 +1021,7 @@ export class NpcsComponent implements OnInit {
       presencaId: v['presencaId'] ?? null,
       descricao: v['descricao']?.trim() || undefined,
       visivelGlobalmente: !!v['visivelGlobalmente'],
+      tags: v['tags'] ?? [],
     };
 
     this.iniciarEnvio();
@@ -1040,6 +1177,7 @@ export class NpcsComponent implements OnInit {
       .subscribe({
         next: () => {
           this.npcs.update((lista) => lista.filter((n) => n.id !== npc.id));
+          this.bonus.manter(new Set(this.npcs().map((n) => n.id)));
           this.toastService.success(`NPC "${npc.nome}" excluído.`);
         },
         // A mensagem do servidor (409) já aparece pelo interceptor

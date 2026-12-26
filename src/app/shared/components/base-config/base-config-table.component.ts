@@ -1,3 +1,5 @@
+import { ehGrupo, registrosNaTela, trilhaDaLinha } from '@shared/tags/agrupar';
+import { CabecalhoGrupoComponent } from '@shared/tags/cabecalho-grupo.component';
 import {
   Component,
   input,
@@ -105,6 +107,7 @@ export interface ConfigTableColumn {
   standalone: true,
   imports: [
     VOLTAR_FECHA,
+    CabecalhoGrupoComponent,
     AjudaComponent,
     BarraAcoesComponent,
     EmptyStateComponent,
@@ -120,8 +123,30 @@ export interface ConfigTableColumn {
     TableModule,
     TooltipModule,
   ],
+  // Ao lado do detalhe, a lista fica com o espaço até a largura dela
+  host: {
+    '[style.flex]': "comDetalhe() ? '1000 1 0%' : null",
+    '[style.min-width]': "comDetalhe() ? '0' : null",
+    '[style.max-width]': 'comDetalhe() ? larguraMaxima() : null',
+  },
   // Só função e disposição: a aparência é a do PrimeNG
   styles: `
+    /* Só zera o botão nativo: o texto continua com a cara de antes */
+    .abrir-detalhe {
+      background: none;
+      border: 0;
+      padding: 0;
+      font: inherit;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .abrir-detalhe:focus-visible {
+      outline: 2px solid var(--p-primary-color);
+      outline-offset: 2px;
+    }
+
     /* O template da tela só cobre algumas colunas: nas outras vale o conteúdo padrão */
     .celula-custom:not(:empty) + .celula-padrao {
       display: none;
@@ -216,9 +241,10 @@ export interface ConfigTableColumn {
 
       @if (!carregando() && !estadoCarga.erroItens()) {
         <p-table
-          [value]="linhas()"
+          [value]="grupos() ?? linhas()"
+          [rowTrackBy]="trilhaDaLinha"
           [rowHover]="true"
-          [paginator]="linhas().length > menorPagina()"
+          [paginator]="!grupos() && linhas().length > menorPagina()"
           [rows]="linhasPorPagina()"
           [first]="primeiraLinha()"
           (onPage)="mudarPagina($event)"
@@ -241,34 +267,32 @@ export interface ConfigTableColumn {
           </ng-template>
 
           <ng-template #body let-item let-index="rowIndex">
-            @if (tela.celular()) {
-              <tr [class.linha-nova]="item.id === idNovo()" [class.p-datatable-row-selected]="item.id === idNovo()">
+            @if (ehGrupo(item)) {
+              <tr>
+                <td [attr.colspan]="emptyColspan()">
+                  <app-cabecalho-grupo [grupo]="item" (alternar)="alternarGrupo.emit($event)" />
+                </td>
+              </tr>
+            } @else if (tela.celular()) {
+              <tr [class.linha-nova]="item.id === idNovo()" [class.p-datatable-row-selected]="item.id === idNovo() || aberta(item)" [attr.aria-current]="aberta(item) ? 'true' : null">
                 <td>
                   <div class="flex align-items-center gap-3" style="min-height: 48px">
-                    <div class="flex-1 min-w-0">
-                      @if (colunaTitulo(); as principal) {
-                        <span class="titulo-linha block text-xl font-semibold" style="overflow-wrap: anywhere">
-                          @if (principal.field !== 'nome') {
-                            {{ principal.header }}
-                          }
-                          <ng-container *ngTemplateOutlet="valor; context: { item: item, col: principal }" />
-                        </span>
-                      }
-                      <span class="apoio-linha flex flex-wrap column-gap-3 text-sm text-color-secondary" style="overflow-wrap: anywhere">
-                        @for (col of colunasDeApoio(); track col.field) {
-                          <span class="apoio-item" [class.sem-valor]="semValor(item, col.field)">
-                            @if (isBooleanField(col.field, item)) {
-                              {{ col.header }}
-                            } @else {
-                              @if (levaRotulo(col.field)) {
-                                {{ col.header }}
-                              }
-                              <ng-container *ngTemplateOutlet="valor; context: { item: item, col: col }" />
-                            }
-                          </span>
-                        }
-                      </span>
-                    </div>
+                    @if (comDetalhe()) {
+                      <button
+                        type="button"
+                        class="abrir-detalhe flex-1 min-w-0"
+                        style="min-height: 48px"
+                        [attr.aria-label]="'Detalhes de ' + nomeDe(item)"
+                        [attr.aria-describedby]="colunasDeApoio().length ? idDoApoio(item) : null"
+                        (click)="abrirDetalhe(item)"
+                      >
+                        <ng-container *ngTemplateOutlet="resumoCelular; context: { item: item }" />
+                      </button>
+                    } @else {
+                      <div class="flex-1 min-w-0">
+                        <ng-container *ngTemplateOutlet="resumoCelular; context: { item: item }" />
+                      </div>
+                    }
                     <p-button
                       label="Ações"
                       icon="pi pi-ellipsis-v"
@@ -281,7 +305,7 @@ export interface ConfigTableColumn {
                 </td>
               </tr>
             } @else {
-              <tr [pReorderableRow]="index" [class.linha-nova]="item.id === idNovo()" [class.p-datatable-row-selected]="item.id === idNovo()">
+              <tr [pReorderableRow]="index" [class.linha-nova]="item.id === idNovo()" [class.p-datatable-row-selected]="item.id === idNovo() || aberta(item)" [attr.aria-current]="aberta(item) ? 'true' : null">
                 @if (canReorder()) {
                   <td class="coluna-arraste">
                     @if (searchTerm()) {
@@ -293,7 +317,19 @@ export interface ConfigTableColumn {
                 }
                 @for (col of colunas(); track col.field) {
                   <td [attr.data-label]="col.header" [class]="col === colunaTitulo() ? 'titulo-linha text-xl font-semibold' : ''">
-                    <ng-container *ngTemplateOutlet="valor; context: { item: item, col: col }" />
+                    @if (comDetalhe() && col === colunaTitulo()) {
+                      <button
+                        type="button"
+                        class="abrir-detalhe inline-flex align-items-center gap-2"
+                        [attr.aria-label]="'Detalhes de ' + nomeDe(item)"
+                        (click)="abrirDetalhe(item)"
+                      >
+                        <ng-container *ngTemplateOutlet="valor; context: { item: item, col: col }" />
+                        <i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
+                      </button>
+                    } @else {
+                      <ng-container *ngTemplateOutlet="valor; context: { item: item, col: col }" />
+                    }
                   </td>
                 }
                 <td class="text-right">
@@ -343,6 +379,34 @@ export interface ConfigTableColumn {
 
       <p-menu #menu [popup]="true" appendTo="body" [model]="acoes()" />
     </div>
+
+    <ng-template #resumoCelular let-item="item">
+      @if (colunaTitulo(); as principal) {
+        <span class="titulo-linha block text-xl font-semibold" style="overflow-wrap: anywhere">
+          @if (principal.field !== 'nome') {
+            {{ principal.header }}
+          }
+          <ng-container *ngTemplateOutlet="valor; context: { item: item, col: principal }" />
+        @if (comDetalhe()) {
+          <i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
+        }
+        </span>
+      }
+      <span [id]="idDoApoio(item)" class="apoio-linha flex flex-wrap column-gap-3 text-sm text-color-secondary" style="overflow-wrap: anywhere">
+        @for (col of colunasDeApoio(); track col.field) {
+          <span class="apoio-item" [class.sem-valor]="semValor(item, col.field)">
+            @if (isBooleanField(col.field, item)) {
+              {{ col.header }}
+            } @else {
+              @if (levaRotulo(col.field)) {
+                {{ col.header }}
+              }
+              <ng-container *ngTemplateOutlet="valor; context: { item: item, col: col }" />
+            }
+          </span>
+        }
+      </span>
+    </ng-template>
 
     <ng-template #valor let-item="item" let-col="col">
       @if (customCell(); as celula) {
@@ -398,15 +462,28 @@ export class BaseConfigTableComponent {
   /** A tela filtrou a lista por conta própria: vazio não é "nada cadastrado" */
   filtrado: InputSignal<boolean> = input<boolean>(false);
 
+  /** Lista agrupada, com os cabeçalhos no meio: substitui os itens na tabela, sem paginação */
+  grupos: InputSignal<any[] | null> = input<any[] | null>(null);
+  alternarGrupo: OutputEmitterRef<string> = output<string>();
+
   /** Habilita drag-and-drop para reordenação de linhas */
   canReorder: InputSignal<boolean> = input<boolean>(false);
 
   /** Quantidade de linhas por página */
   rowsPerPage: InputSignal<number> = input<number>(10);
 
+  /** O nome vira botão que abre o detalhe só de leitura */
+  comDetalhe: InputSignal<boolean> = input<boolean>(false);
+
+  /** Linha com o detalhe aberto */
+  abertoId: InputSignal<number | null> = input<number | null>(null);
+
   // ----------------------------------------------------------------
   // Outputs
   // ----------------------------------------------------------------
+
+  /** Toque no nome: a lista como está na tela (filtrada, todas as páginas) e a posição */
+  onDetalhe: OutputEmitterRef<{ linhas: any[]; indice: number }> = output<{ linhas: any[]; indice: number }>();
 
   /** Clique em "+ Novo" */
   onCreate: OutputEmitterRef<void> = output<void>();
@@ -494,6 +571,15 @@ export class BaseConfigTableComponent {
       untracked(() => this.irAoItemCriado(itens));
     });
 
+    // "Próximo" no detalhe atravessa páginas: a lista vai junto. Só reage à troca de linha aberta
+    effect(() => {
+      const id = this.abertoId();
+      untracked(() => {
+        const posicao = this.linhas().findIndex((item) => item.id === id);
+        if (posicao >= 0) this.primeiraLinha.set(posicao - (posicao % this.linhasPorPagina()));
+      });
+    });
+
     // Só depois do desenho a linha existe: a página pode ter acabado de trocar
     afterRenderEffect(() => {
       const id = this.idNovo();
@@ -531,6 +617,8 @@ export class BaseConfigTableComponent {
   );
 
   protected skeletonRows = computed(() => [0, 1, 2]);
+  protected readonly ehGrupo = ehGrupo;
+  protected readonly trilhaDaLinha = trilhaDaLinha;
 
   /** A ordem é a posição na lista, não um texto */
   /** Minúsculas, menos as siglas: "Dificuldades de NPC" não vira "npc" */
@@ -559,6 +647,15 @@ export class BaseConfigTableComponent {
 
   protected acoes = signal<MenuItem[]>([]);
 
+  private static proxima = 0;
+  private readonly prefixo = `apoio-${BaseConfigTableComponent.proxima++}-`;
+
+  /** Agrupada, o mesmo registro aparece mais de uma vez: a chave da linha leva o grupo */
+  protected idDoApoio(item: any): string {
+    // aria-describedby separa ids por espaço, e a tag do grupo pode ter espaço
+    return this.prefixo + String(item.chaveDaLinha ?? item.id).replace(/\s+/g, '-');
+  }
+
   protected nomeDe(item: any): string {
     if (item.nome) return item.nome;
     const coluna = this.colunaTitulo();
@@ -568,6 +665,16 @@ export class BaseConfigTableComponent {
   protected semValor(item: any, campo: string): boolean {
     const valor = item[campo];
     return valor === null || valor === undefined || valor === '' || valor === false;
+  }
+
+  protected abrirDetalhe(item: any): void {
+    const grupos = this.grupos();
+    const linhas = grupos ? registrosNaTela<any>(grupos) : [...this.linhas()];
+    this.onDetalhe.emit({ linhas, indice: linhas.findIndex((linha) => linha.id === item.id) });
+  }
+
+  protected aberta(item: any): boolean {
+    return this.comDetalhe() && item.id === this.abertoId();
   }
 
   protected abrirAcoes(evento: Event, item: any, indice: number, menu: Menu): void {

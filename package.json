@@ -1,6 +1,7 @@
 {
   "name": "ficha-controlador-front-end",
   "version": "0.0.0",
+  "license": "MIT",
   "web-types": "./.idea/primeng-web-types.json",
   "scripts": {
     "ng": "ng",

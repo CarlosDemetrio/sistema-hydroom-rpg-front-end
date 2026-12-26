@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked,
@@ -20,6 +21,7 @@ import {
 } from '@core/models/ficha.model';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { comSinal } from '@shared/components/parcelas/parcelas.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -48,6 +50,7 @@ interface Formulario {
 }
 
 const EM_BRANCO: Formulario = { alvo: null, alvoConfigId: null, valor: null, nome: '', categoria: 'OUTROS' };
+const GLORIA_EM_BRANCO: Formulario = { alvo: 'BONUS', alvoConfigId: null, valor: 1, nome: '', categoria: 'GLORIA' };
 
 /** Os alvos saem do resumo: só o que o jogo tem, sem parte desligada */
 export function alvosDoResumo({ origens, essenciaTotal, ameacaTotal }: FichaResumo): AlvosAjuste {
@@ -74,13 +77,27 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    VOLTAR_FECHA,
+    VOLTAR_FECHA, AjudaComponent, NgTemplateOutlet,
     FormsModule, ButtonModule, CardModule, ConfirmDialogModule, DialogModule, InputNumberModule,
     InputTextModule, MessageModule, SelectModule, SelectButtonModule, SkeletonModule,
   ],
   providers: [ConfirmationService],
   template: `
-    @if (isMestre() || ajustes()?.length || falhou()) {
+    @if (glorias().length) {
+      <p-card class="block mb-3">
+        <div class="flex align-items-center gap-2 mb-2">
+          <h3 class="text-xl font-semibold m-0">Glória</h3>
+          <app-ajuda chave="ficha.gloria" />
+        </div>
+        <ul class="list-none m-0 p-0">
+          @for (a of glorias(); track a.id) {
+            <ng-container *ngTemplateOutlet="linha; context: { $implicit: a }" />
+          }
+        </ul>
+      </p-card>
+    }
+
+    @if (isMestre() || outros().length || falhou()) {
       <p-card>
         <h3 class="text-xl font-semibold mt-0 mb-2">Ajustes do Mestre</h3>
 
@@ -93,27 +110,8 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
           <div aria-busy="true"><p-skeleton height="3rem" /></div>
         } @else {
           <ul class="list-none m-0 p-0">
-            @for (a of ajustes(); track a.id) {
-              <li class="py-2 border-bottom-1 surface-border">
-                <div class="flex align-items-center justify-content-between gap-3">
-                  <span class="min-w-0 quebra">
-                    <span class="block font-semibold">{{ a.nome }}</span>
-                    <span class="block text-sm text-color-secondary">
-                      {{ a.alvoNome }}{{ a.categoria === 'GLORIA' ? ' · Glória' : '' }}
-                    </span>
-                  </span>
-                  <span class="text-2xl font-bold white-space-nowrap"
-                    [style.color]="a.valor < 0 ? 'var(--app-perda)' : null">{{ sinal(a.valor) }}</span>
-                </div>
-                @if (podeMexer()) {
-                  <div class="flex justify-content-end gap-2">
-                    <p-button label="Editar" severity="secondary" [text]="true" [ariaLabel]="'Editar ' + a.nome"
-                      (onClick)="abrir(a)" />
-                    <p-button label="Retirar" severity="secondary" [text]="true" [ariaLabel]="'Retirar ' + a.nome"
-                      [loading]="retirando() === a.id" (onClick)="pedirRetirada(a)" />
-                  </div>
-                }
-              </li>
+            @for (a of outros(); track a.id) {
+              <ng-container *ngTemplateOutlet="linha; context: { $implicit: a }" />
             } @empty {
               <li class="text-color-secondary">Nenhum ajuste. Use para prêmios e castigos sem criar vantagem.</li>
             }
@@ -122,6 +120,10 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
             @if (encerrada()) {
               <p class="mb-0 text-sm text-color-secondary">Personagem encerrado não recebe ajustes.</p>
             } @else {
+              @if (alvos().bonus.length) {
+                <p-button class="block mt-3" label="Anotar Glória" icon="pi pi-star" severity="secondary"
+                  [outlined]="true" [fluid]="true" (onClick)="abrir(null, true)" />
+              }
               <p-button class="block mt-3" label="Dar ajuste" icon="pi pi-plus" severity="secondary"
                 [outlined]="true" [fluid]="true" (onClick)="abrir(null)" />
             }
@@ -130,9 +132,30 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
       </p-card>
     }
 
+    <ng-template #linha let-a>
+      <li class="py-2 border-bottom-1 surface-border">
+        <div class="flex align-items-center justify-content-between gap-3">
+          <span class="min-w-0 quebra">
+            <span class="block font-semibold">{{ a.nome }}</span>
+            <span class="block text-sm text-color-secondary">{{ a.alvoNome }}</span>
+          </span>
+          <span class="text-2xl font-bold white-space-nowrap"
+            [style.color]="a.valor < 0 ? 'var(--app-perda)' : null">{{ sinal(a.valor) }}</span>
+        </div>
+        @if (podeMexer()) {
+          <div class="flex justify-content-end gap-2">
+            <p-button label="Editar" severity="secondary" [text]="true" [ariaLabel]="'Editar ' + a.nome"
+              (onClick)="abrir(a)" />
+            <p-button label="Retirar" severity="secondary" [text]="true" [ariaLabel]="'Retirar ' + a.nome"
+              [loading]="retirando() === a.id" (onClick)="pedirRetirada(a)" />
+          </div>
+        }
+      </li>
+    </ng-template>
+
     @if (isMestre()) {
       <p-dialog
-        [header]="editando() === null ? 'Dar ajuste' : 'Editar ajuste'"
+        [header]="titulo()"
         [visible]="aberto()"
         (visibleChange)="$event || fechar()"
         [modal]="true"
@@ -142,14 +165,16 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
         appendTo="body"
       >
         <div class="flex flex-column gap-3">
-          <div class="flex flex-column gap-2">
-            <label for="ajuste-alvo" class="font-semibold">Em quê</label>
-            <p-select inputId="ajuste-alvo" class="w-full" [options]="tipos()" optionLabel="rotulo" optionValue="id"
-              placeholder="Escolha" appendTo="body" [ngModel]="form().alvo" (ngModelChange)="mudar({ alvo: $event })" />
-          </div>
+          @if (!modoGloria()) {
+            <div class="flex flex-column gap-2">
+              <label for="ajuste-alvo" class="font-semibold">Em quê</label>
+              <p-select inputId="ajuste-alvo" class="w-full" [options]="tipos()" optionLabel="rotulo" optionValue="id"
+                placeholder="Escolha" appendTo="body" [ngModel]="form().alvo" (ngModelChange)="mudar({ alvo: $event })" />
+            </div>
+          }
           @if (opcoes(); as lista) {
             <div class="flex flex-column gap-2">
-              <label for="ajuste-qual" class="font-semibold">Qual</label>
+              <label for="ajuste-qual" class="font-semibold">{{ modoGloria() ? 'Bônus' : 'Qual' }}</label>
               <p-select inputId="ajuste-qual" class="w-full" [options]="lista" optionLabel="nome" optionValue="id"
                 placeholder="Escolha" appendTo="body" [filter]="lista.length > 8"
                 [ngModel]="form().alvoConfigId" (ngModelChange)="mudar({ alvoConfigId: $event })" />
@@ -162,19 +187,24 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
               decrementButtonIcon="pi pi-minus"
               [ngModel]="form().valor"
               (ngModelChange)="digitarValor($event)" (onInput)="digitarValor($event.value)" />
-            <small class="text-color-secondary">Negativo tira, positivo soma.</small>
+            @if (!modoGloria()) {
+              <small class="text-color-secondary">Negativo tira, positivo soma.</small>
+            }
           </div>
           <div class="flex flex-column gap-2">
             <label for="ajuste-nome" class="font-semibold">Motivo (aparece na conta)</label>
             <input id="ajuste-nome" pInputText class="w-full" maxlength="80" autocomplete="off"
+              [placeholder]="modoGloria() ? 'Ex.: venceu o dragão' : ''"
               [value]="form().nome" (input)="mudar({ nome: $any($event.target).value })" />
           </div>
-          <div class="flex flex-column gap-2">
-            <span class="font-semibold" id="ajuste-tipo">Tipo</span>
-            <p-selectbutton ariaLabelledBy="ajuste-tipo" [options]="categorias" optionLabel="rotulo" optionValue="id"
-              [allowEmpty]="false" [fluid]="true" [ngModel]="form().categoria"
-              (ngModelChange)="mudar({ categoria: $event })" />
-          </div>
+          @if (!modoGloria()) {
+            <div class="flex flex-column gap-2">
+              <span class="font-semibold" id="ajuste-tipo">Tipo</span>
+              <p-selectbutton ariaLabelledBy="ajuste-tipo" [options]="categorias" optionLabel="rotulo" optionValue="id"
+                [allowEmpty]="false" [fluid]="true" [ngModel]="form().categoria"
+                (ngModelChange)="mudar({ categoria: $event })" />
+            </div>
+          }
           @if (erro()) {
             <p-message severity="error">{{ erro() }}</p-message>
           }
@@ -184,7 +214,7 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
         </div>
         <ng-template #footer>
           <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fechar()" />
-          <p-button label="Salvar ajuste" [loading]="salvando()" [disabled]="!!falta() || salvando()"
+          <p-button [label]="modoGloria() ? 'Salvar Glória' : 'Salvar ajuste'" [loading]="salvando()" [disabled]="!!falta() || salvando()"
             (onClick)="salvar()" />
         </ng-template>
       </p-dialog>
@@ -226,6 +256,8 @@ export class FichaAjustesComponent {
   protected readonly aberto = signal(false);
   protected readonly editando = signal<number | null>(null);
   protected readonly form = signal<Formulario>(EM_BRANCO);
+  /** Diálogo curto: só bônus, valor e motivo */
+  protected readonly modoGloria = signal(false);
   protected readonly salvando = signal(false);
   protected readonly erro = signal('');
   /** Muda ao abrir e fechar: resposta de outra abertura não mexe no diálogo */
@@ -233,6 +265,12 @@ export class FichaAjustesComponent {
   private leitura = 0;
 
   protected readonly podeMexer = computed(() => this.isMestre() && !this.encerrada());
+  protected readonly glorias = computed(() => this.ajustes()?.filter((a) => a.categoria === 'GLORIA') ?? []);
+  protected readonly outros = computed(() => this.ajustes()?.filter((a) => a.categoria === 'OUTROS') ?? []);
+  protected readonly titulo = computed(() => {
+    if (this.modoGloria()) return this.editando() === null ? 'Anotar Glória' : 'Editar Glória';
+    return this.editando() === null ? 'Dar ajuste' : 'Editar ajuste';
+  });
 
   protected readonly tipos = computed(() => {
     const alvos = this.alvos();
@@ -257,7 +295,10 @@ export class FichaAjustesComponent {
     const f = this.form();
     if (!f.alvo) return 'Escolha em quê o ajuste vale.';
     const opcoes = this.opcoes();
-    if (opcoes && !opcoes.some((o) => o.id === f.alvoConfigId)) return 'Escolha qual.';
+    if (opcoes && !opcoes.some((o) => o.id === f.alvoConfigId)) {
+      return this.modoGloria() ? 'Escolha o bônus.' : 'Escolha qual.';
+    }
+    if (this.modoGloria() && (!f.valor || f.valor < 1 || f.valor > 999)) return 'Informe um valor de 1 a 999.';
     if (!f.valor) return 'Informe um valor diferente de zero.';
     if (Math.abs(f.valor) > 999) return 'O valor vai de −999 a 999.';
     return f.nome.trim() ? '' : 'Escreva o motivo.';
@@ -292,15 +333,19 @@ export class FichaAjustesComponent {
     });
   }
 
-  protected abrir(ajuste: FichaAjuste | null): void {
+  protected abrir(ajuste: FichaAjuste | null, gloria = false): void {
     this.abertura++;
+    // Glória que o diálogo curto não sabe mostrar (fora de bônus ou negativa) abre no completo
+    this.modoGloria.set(ajuste
+      ? ajuste.categoria === 'GLORIA' && ajuste.alvo === 'BONUS' && ajuste.valor > 0
+      : gloria);
     this.editando.set(ajuste?.id ?? null);
     this.form.set(ajuste
       ? {
           alvo: ajuste.alvo, alvoConfigId: ajuste.alvoConfigId, valor: ajuste.valor,
           nome: ajuste.nome, categoria: ajuste.categoria,
         }
-      : EM_BRANCO);
+      : gloria ? GLORIA_EM_BRANCO : EM_BRANCO);
     this.erro.set('');
     this.salvando.set(false);
     this.aberto.set(true);
@@ -362,11 +407,12 @@ export class FichaAjustesComponent {
 
   protected pedirRetirada(a: FichaAjuste): void {
     const volta = a.valor < 0 ? `${a.alvoNome} recupera ${-a.valor}.` : `${a.alvoNome} perde ${a.valor}.`;
+    const retirada = a.categoria === 'GLORIA' ? 'Retirar Glória' : 'Retirar ajuste';
     this.confirmacao.confirm({
       key: 'ajustes',
-      header: 'Retirar ajuste',
+      header: retirada,
       message: `Retirar "${a.nome}"? ${volta}`,
-      acceptButtonProps: { label: 'Retirar ajuste', severity: 'danger' },
+      acceptButtonProps: { label: retirada, severity: 'danger' },
       rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
       accept: () => this.retirar(a.id),
     });

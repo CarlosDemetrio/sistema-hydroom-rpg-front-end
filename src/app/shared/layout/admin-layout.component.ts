@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter, map } from 'rxjs';
+import { TabsModule } from 'primeng/tabs';
 import { ButtonModule } from 'primeng/button';
 import { ContextService } from '@core/services/context.service';
 import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
@@ -15,10 +18,10 @@ import { HeaderComponent } from '@shared/layout/header.component';
   selector: 'app-admin-layout',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VoltarDaTelaDirective, RouterOutlet, ButtonModule, HeaderComponent],
+  imports: [VoltarDaTelaDirective, RouterLink, RouterOutlet, ButtonModule, TabsModule, HeaderComponent],
   template: `
     <div class="surface-ground" style="min-height: 100dvh">
-      <!-- A administração tem uma tela só: não há menu para abrir. -->
+      <!-- As telas da administração estão nas abas: não há menu para abrir. -->
       <app-header [mostrarMenu]="false"></app-header>
 
       <div
@@ -40,6 +43,14 @@ import { HeaderComponent } from '@shared/layout/header.component';
         ></p-button>
       </div>
 
+      <p-tabs [value]="telaAberta()">
+        <p-tablist>
+          @for (tela of telas; track tela.rota) {
+            <p-tab [value]="tela.rota" [routerLink]="tela.rota">{{ tela.nome }}</p-tab>
+          }
+        </p-tablist>
+      </p-tabs>
+
       <main class="p-4">
         <router-outlet></router-outlet>
       </main>
@@ -59,4 +70,18 @@ import { HeaderComponent } from '@shared/layout/header.component';
 })
 export class AdminLayoutComponent {
   protected readonly contexto = inject(ContextService);
+  private readonly router = inject(Router);
+
+  protected readonly telas = [
+    { rota: '/admin/usuarios', nome: 'Usuários' },
+    { rota: '/admin/ia', nome: 'Conexões de IA' },
+  ];
+  protected readonly telaAberta = toSignal(this.router.events.pipe(
+    filter((e) => e instanceof NavigationEnd),
+    map(() => this.enderecoAtual()),
+  ), { initialValue: this.enderecoAtual() });
+
+  private enderecoAtual(): string {
+    return this.router.url.split(/[?#]/)[0];
+  }
 }

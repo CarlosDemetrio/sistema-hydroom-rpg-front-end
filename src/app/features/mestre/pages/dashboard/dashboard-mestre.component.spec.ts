@@ -24,12 +24,38 @@ import { Ficha, FichaEstadoCombate, FichaResumo } from '@core/models';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { BonusDaFichaComponent } from '@shared/components/parcelas/bonus-da-ficha.component';
+import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
+import { VantagensDaFichaComponent } from '@shared/components/parcelas/vantagens-da-ficha.component';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { ContaComDadoComponent } from '@shared/components/parcelas/conta-com-dado.component';
+import { TabelaDoDadoComponent } from '@shared/components/parcelas/tabela-do-dado.component';
+import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 import { prepararAjuda } from '@shared/ajuda/ajuda.testing';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
+import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+
+// JIT: sem isto o pai não passa valores aos input() das peças
+registrarInputs(FotoUsuarioComponent, ['nome', 'foto', 'tamanho']);
+
 
 // JIT não enxerga input(): sem isto o vazio não recebe o texto do pai
 for (const nome of ['icon', 'message', 'description', 'actionLabel']) {
   Input({ isSignal: true, alias: nome } as Input)(EmptyStateComponent.prototype, nome);
 }
+
+// JIT: as peças dos bônus usam input() e output()
+for (const [peca, entradas] of [
+  [BonusDaFichaComponent, ['resumo', 'jogoId', 'vantagens']], [NumeroDeTesteComponent, ['nome', 'valor', 'dado', 'compacto']],
+  [VantagensDaFichaComponent, ['lista']], [GavetaDaContaComponent, ['conta', 'dado', 'de', 'daFicha']],
+  [ContaComDadoComponent, ['conta', 'dado', 'de', 'daFicha']], [TabelaDoDadoComponent, ['bonus', 'faces', 'daFicha', 'chave']],
+  [ParcelasComponent, ['parcelas', 'total']],
+] as [{ prototype: object }, string[]][]) {
+  for (const nome of entradas) Input({ isSignal: true, alias: nome } as Input)(peca.prototype, nome);
+}
+Output()(NumeroDeTesteComponent.prototype, 'abrir');
+for (const nome of ['abrir', 'lerVantagens']) Output()(BonusDaFichaComponent.prototype, nome);
+Output()(GavetaDaContaComponent.prototype, 'fechar');
 
 ligarCarteira();
 for (const nome of ['moedas', 'alvos']) {
@@ -51,7 +77,7 @@ function ficha(id: number, nome: string, extra: Partial<Ficha> = {}): Ficha {
 
 function resumo(id: number, extra: Partial<FichaResumo> = {}): FichaResumo {
   return {
-    id, nivel: 2, xp: 1000, vidaAtual: 14, vidaTotal: 18, essenciaAtual: 3, essenciaTotal: 4,
+    id, nivel: 2, xp: 1000, vidaAtual: 14, vidaTotal: 18, essenciaAtual: 3, essenciaTotal: 4, bonusTotais: {},
     ...extra,
   } as FichaResumo;
 }
@@ -102,16 +128,19 @@ function observador() {
 interface Opcoes {
   moedas?: { id: number; nome: string; cor: string; ordemExibicao: number }[];
   fichas?: Ficha[];
+  npcs?: Ficha[];
   celular?: boolean;
   semJogo?: boolean;
   combate?: Partial<FichaEstadoCombate>;
   ativas?: { fichaId: number; condicoes: object[] }[];
   semCondicoes?: boolean;
+  recupera?: boolean;
 }
 
 async function montar(opcoes: Opcoes = {}) {
   const fichas = opcoes.fichas ?? [ficha(1, 'Aria'), ficha(2, 'Bruno')];
-  const servidor = new Map(fichas.map((f) => [f.id, resumo(f.id)]));
+  const npcs = opcoes.npcs ?? [];
+  const servidor = new Map([...fichas, ...npcs].map((f) => [f.id, resumo(f.id)]));
   const somar = (id: number, xp: number) => {
     const atual = servidor.get(id)!;
     const total = atual.xp + xp;
@@ -121,7 +150,13 @@ async function montar(opcoes: Opcoes = {}) {
   };
 
   const fichasApi = {
+    listVantagens: vi.fn(() => of([
+      { id: 1, vantagemConfigId: 1, nomeVantagem: 'Escudo', nivelAtual: 2, nivelMaximo: 3, tipoVantagem: 'VANTAGEM' },
+      { id: 2, vantagemConfigId: 2, nomeVantagem: 'Rei', nivelAtual: 1, nivelMaximo: 1, tipoVantagem: 'TITULO' },
+    ])),
+    listConfigVantagens: vi.fn(() => of([])),
     listFichas: vi.fn(() => of(fichas)),
+    listNpcs: vi.fn(() => of(npcs)),
     getFichaResumo: vi.fn((id: number) => of(servidor.get(id)!)),
     getEstadoCombate: vi.fn(() => of({ membros: [], ...opcoes.combate } as unknown as FichaEstadoCombate)),
     concederXp: vi.fn(somar),
@@ -172,7 +207,7 @@ async function montar(opcoes: Opcoes = {}) {
       { provide: TelaCelular, useValue: { celular: signal(!!opcoes.celular), deitado: signal(false) } },
       { provide: FichasApiService, useValue: fichasApi },
       { provide: FilaSessaoService, useValue: filas },
-      { provide: PartesJogoService, useValue: { ligada: () => !opcoes.semCondicoes, reler: vi.fn() } },
+      { provide: PartesJogoService, useValue: { ligada: () => !opcoes.semCondicoes, reler: vi.fn(), subirRecupera: () => !!opcoes.recupera, dadoDosTestes: () => 20 } },
       { provide: JogosApiService, useValue: jogosApi },
       { provide: ProspeccaoApiService, useValue: prospeccaoApi },
       { provide: CarteiraApiService, useValue: {
@@ -543,7 +578,7 @@ describe('DashboardMestreComponent', () => {
     expect(t.linha('Aria').textContent).toContain('Subiu para o nível 3');
     expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Dar XP$/ })).toBeNull();
-    expect(screen.getByRole('alert').textContent).toContain('XP entregue a 1 personagem.');
+    expect(screen.getByRole('alert').textContent).toContain('XP entregue a 1 ficha.');
     expect(t.fichasApi.concederXp).toHaveBeenCalledOnce();
   });
 
@@ -570,17 +605,144 @@ describe('DashboardMestreComponent', () => {
 
     expect(t.fichasApi.concederXp).toHaveBeenCalledExactlyOnceWith(1, 100);
     await t.tocar(/Fora de jogo \(1\)/);
-    expect(t.linha('Bruno').textContent).toContain('Morta');
+    expect(t.linha('Bruno').textContent).toContain('Fora de combate: morte');
+  });
+
+  const ogro = () => ficha(9, 'Ogro', { isNpc: true, jogadorId: null });
+
+  it('os NPCs vêm da lista deles e não entram na conta de personagens', async () => {
+    const t = await montar({ npcs: [ogro(), ficha(8, 'Lobo', { isNpc: true, jogadorId: null })] });
+
+    expect(t.fichasApi.listNpcs).toHaveBeenCalledWith(10);
+    expect(screen.getByRole('heading', { name: 'Personagens (2)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /NPCs \(2\)/ }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('jogo só com NPCs continua dizendo que não há personagem', async () => {
+    const t = await montar({ fichas: [], npcs: [ogro()] });
+
+    expect(t.container.textContent).toContain('Nenhum personagem ainda.');
+    expect(screen.getByRole('button', { name: /NPCs \(1\)/ })).toBeTruthy();
+  });
+
+  it('NPC marcado continua marcado depois de reler', async () => {
+    const t = await montar({ npcs: [ogro()] });
+    await t.tocar(/NPCs \(1\)/);
+    await t.marcar('Selecionar Ogro');
+
+    t.fixture.componentInstance['atualizar']();
+    await t.assentar();
+
+    expect(t.fichasApi.listNpcs).toHaveBeenCalledTimes(2);
+    expect((screen.getByRole('checkbox', { name: 'Selecionar Ogro' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('falha só nos NPCs: os que estavam ficam e os personagens são relidos', async () => {
+    const t = await montar({ npcs: [ogro()] });
+    t.fichasApi.listNpcs.mockReturnValue(erro(500));
+    t.fichasApi.listFichas.mockReturnValue(of([ficha(1, 'Aria'), ficha(3, 'Caio')]));
+
+    t.fixture.componentInstance['atualizar']();
+    await t.assentar();
+
+    expect(t.linha('Caio')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /NPCs \(1\)/ })).toBeTruthy();
+  });
+
+  it('falha nos NPCs na primeira leitura não esconde os personagens', async () => {
+    const t = await montar();
+    t.fichasApi.listNpcs.mockReturnValue(erro(500));
+    t.jogoId.set(11);
+    await t.assentar();
+
+    expect(t.linha('Aria')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /NPCs/ })).toBeNull();
+  });
+
+  it.each([403, 404])('sem acesso aos NPCs (%i), eles saem da tela', async (status) => {
+    const t = await montar({ npcs: [ogro()] });
+    t.fichasApi.listNpcs.mockReturnValue(erro(status));
+
+    t.fixture.componentInstance['atualizar']();
+    await t.assentar();
+
+    expect(t.linha('Aria')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /NPCs/ })).toBeNull();
+  });
+
+  it('sem acesso ao jogo, apaga personagens e NPCs', async () => {
+    const t = await montar({ npcs: [ogro()] });
+    t.fichasApi.listFichas.mockReturnValue(erro(403));
+    t.fichasApi.listNpcs.mockReturnValue(erro(403));
+
+    t.fixture.componentInstance['atualizar']();
+    await t.assentar();
+
+    expect(screen.queryByRole('button', { name: /NPCs/ })).toBeNull();
+    expect(screen.queryByRole('listitem', { name: 'Aria' })).toBeNull();
+  });
+
+  it('"Dar XP ao grupo" não inclui NPC', async () => {
+    const t = await montar({ npcs: [ogro()] });
+
+    await t.tocar('Dar XP ao grupo');
+    await t.darXp(100);
+
+    expect(t.fichasApi.concederXp.mock.calls.map(([id]) => id)).toEqual([1, 2]);
+  });
+
+  it('o aviso de XP não chama NPC de personagem', async () => {
+    const t = await montar({ fichas: [ficha(1, 'Aria')], npcs: [ogro()] });
+    await t.tocar(/NPCs \(1\)/);
+    await t.marcar('Selecionar Ogro');
+    await t.marcar('Selecionar Aria');
+    await t.tocar('Dar XP a 2');
+    await t.darXp(100);
+
+    const toast = TestBed.inject(MessageService).add as ReturnType<typeof vi.fn>;
+    expect(JSON.stringify(toast.mock.calls)).toContain('XP entregue a 2 fichas.');
+  });
+
+  const ouro = [{ id: 3, nome: 'Ouro', cor: '#fc0', ordemExibicao: 1 }];
+
+  it('"Dinheiro (N)" conta só quem vai receber: o NPC marcado fica de fora', async () => {
+    const t = await montar({ moedas: ouro, npcs: [ogro()] });
+    await t.tocar(/NPCs \(1\)/);
+    await t.marcar('Selecionar Ogro');
+    await t.marcar('Selecionar Aria');
+
+    expect(t.fixture.componentInstance['acaoDinheiro']()?.rotulo).toBe('Dinheiro (1)');
+  });
+
+  it('só com NPC marcado, o motivo diz que NPC não recebe dinheiro', async () => {
+    const t = await montar({ moedas: ouro, npcs: [ogro()], celular: true, semCondicoes: true });
+    await t.tocar(/NPCs \(1\)/);
+    await t.marcar('Selecionar Ogro');
+
+    const dinheiro = t.fixture.componentInstance['acaoDinheiro']()!;
+    expect(dinheiro.rotulo).toBe('Dinheiro (0)');
+    expect(dinheiro.desabilitada).toBe('NPC não entra');
   });
 
   it('NPCs ficam recolhidos e só são lidos ao abrir', async () => {
-    const t = await montar({ fichas: [ficha(1, 'Aria'), ficha(2, 'Ogro', { isNpc: true, jogadorId: null })] });
+    const t = await montar({ fichas: [ficha(1, 'Aria')], npcs: [ficha(2, 'Ogro', { isNpc: true, jogadorId: null })] });
 
     expect(t.fichasApi.getFichaResumo).not.toHaveBeenCalledWith(2);
     await t.tocar(/NPCs \(1\)/);
 
     expect(t.fichasApi.getFichaResumo).toHaveBeenCalledWith(2);
     expect(t.linha('Ogro').textContent).toContain('14/18');
+  });
+
+  it('quem pede para entrar aparece com a foto', async () => {
+    const t = await montar();
+    t.jogosApi.listParticipantes.mockReturnValue(of([
+      { id: 5, usuarioId: 99, nomeUsuario: 'Ana', role: 'JOGADOR', status: 'PENDENTE', fotoUrl: '/api/v1/usuarios/99/foto/arquivo?v=1' },
+    ]) as never);
+    await t.tocar('Atualizar');
+
+    const linha = screen.getByText('Ana quer entrar').closest('li')!;
+    expect(linha.querySelector('app-foto-usuario img')?.getAttribute('src')).toBe('/api/v1/usuarios/99/foto/arquivo?v=1');
   });
 
   it('aprovar tira a linha, e a leitura que saiu antes não a traz de volta', async () => {
@@ -784,7 +946,7 @@ describe('DashboardMestreComponent', () => {
 
   it('NPC recolhido de novo deixa de ser lido', async () => {
     const r = relogio();
-    const t = await montar({ fichas: [ficha(1, 'Aria'), ficha(2, 'Ogro', { isNpc: true, jogadorId: null })] });
+    const t = await montar({ fichas: [ficha(1, 'Aria')], npcs: [ficha(2, 'Ogro', { isNpc: true, jogadorId: null })] });
     await t.tocar(/NPCs \(1\)/);
     await t.tocar(/NPCs \(1\)/);
     t.fichasApi.getFichaResumo.mockClear();
@@ -900,5 +1062,174 @@ describe('Painel do Mestre: dano e cura', () => {
 
     expect(t.fichaItens.agir).toHaveBeenCalledExactlyOnceWith(1, expect.objectContaining({ tipo: 'VIDA', valor: -5 }));
     expect(t.fichasApi.getFichaResumo.mock.calls).toEqual([[1]]);
+  });
+});
+describe('Dar XP: aviso de que subir enche', () => {
+  const FRASE = 'Quem subir de nível recupera vida e essência.';
+  it.each([true, false])('regra ligada = %s', async (recupera) => {
+    const t = await montar({ recupera });
+    await t.tocar('Dar XP a Aria');
+    expect(document.body.textContent!.includes(FRASE)).toBe(recupera);
+  });
+});
+
+describe('Painel do Mestre: espaço e estados da linha', () => {
+  beforeEach(() => localStorage.clear());
+
+  const goblins = (n: number) =>
+    Array.from({ length: n }, (_, i) => ficha(100 + i, `Goblin ${i + 1}`, { isNpc: true }));
+
+  it('busca por nome nos NPCs só com mais de 8, sem acento nem caixa', async () => {
+    const poucos = await montar({ npcs: goblins(8) });
+    await poucos.tocar(/NPCs/);
+    expect(screen.queryByRole('searchbox', { name: 'Buscar NPC' })).toBeNull();
+
+    TestBed.resetTestingModule();
+    const t = await montar({ npcs: [...goblins(8), ficha(200, 'Capitão', { isNpc: true })] });
+    await t.tocar(/NPCs/);
+    const busca = async (valor: string) => {
+      fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar NPC' }), { target: { value: valor } });
+      await t.assentar();
+    };
+    await busca('capitao');
+    expect(t.linha('Capitão')).toBeTruthy();
+    expect(screen.queryByRole('listitem', { name: 'Goblin 1' })).toBeNull();
+
+    await busca('zzz');
+    expect(document.body.textContent).toContain('Nenhum NPC com “zzz”');
+    await t.tocar('Limpar busca');
+    expect(t.linha('Goblin 1')).toBeTruthy();
+  });
+
+  it('grupo de até 4 numa lista; mais que isso, metade em cada uma', async () => {
+    const t = await montar({ fichas: [1, 2, 3, 4].map((i) => ficha(i, `P${i}`)), npcs: goblins(5) });
+    await t.tocar(/NPCs/);
+    const tamanhos = [...t.container.querySelectorAll('ul.lista')].map((ul) => ul.children.length);
+    expect(tamanhos).toEqual([4, 3, 2]);
+  });
+
+  it('vida 0 diz "Caído" ao lado do nível', async () => {
+    const t = await montar();
+    expect(t.linha('Aria').textContent).not.toContain('Caído');
+    t.servidor.set(1, resumo(1, { vidaAtual: 0 }));
+    await t.tocar('Atualizar');
+    t.fixture.componentInstance['lerLinha'](1);
+    await t.assentar();
+    expect(t.linha('Aria').textContent).toContain('Caído');
+  });
+
+  it('quem morreu: gênero só quando a ficha tem, e nenhuma barra cheia', async () => {
+    const morto = (id: number, nome: string, generoNome: string | null) =>
+      ficha(id, nome, { isNpc: true, status: 'MORTA', generoNome });
+    const t = await montar({
+      npcs: [morto(100, 'Velha', 'Feminino'), morto(101, 'Sal', 'Masculino'), morto(102, 'Sombra', null)],
+    });
+    await t.tocar(/Fora de jogo/);
+
+    expect(t.linha('Velha').textContent).toContain('Morta');
+    expect(t.linha('Sal').textContent).toContain('Morto');
+    expect(t.linha('Sombra').textContent).toContain('Fora de combate: morte');
+    expect(t.linha('Sal').querySelector('p-progressbar')).toBeNull();
+  });
+
+  it('só NPC escolhido: Dinheiro diz por quê e o XP não fala em histórico do jogador', async () => {
+    const t = await montar({
+      npcs: goblins(1),
+      moedas: [{ id: 3, nome: 'Ouro', cor: '#fc0', ordemExibicao: 1 }],
+    });
+    await t.tocar(/NPCs/);
+    await t.marcar('Selecionar Goblin 1');
+    expect(document.body.textContent).toContain('NPC não entra');
+
+    await t.tocar('Dar XP a 1');
+    expect(document.body.textContent).not.toContain('histórico do jogador');
+    expect(document.body.textContent).toContain('Aparece no histórico de XP.');
+  });
+});
+
+describe('Painel do Mestre: bônus na linha', () => {
+  beforeEach(() => localStorage.clear());
+
+  const comBonus = async () => {
+    const t = await montar({ npcs: [ficha(100, 'Goblin', { isNpc: true })] });
+    t.servidor.set(100, resumo(100, { bonusTotais: { Bloqueio: 5 } }));
+    await t.tocar(/NPCs/);
+    t.fixture.componentInstance['lerLinha'](100);
+    await t.assentar();
+    return t;
+  };
+  const botao = () => screen.getByRole('button', { name: 'Bônus de Goblin' });
+
+  it('abre "Bônus", toca no número: 20 casas, o 1 dá 6', async () => {
+    const t = await comBonus();
+    expect(t.linha('Goblin').textContent).not.toContain('Bloqueio');
+    await t.tocar('Bônus de Goblin');
+    expect(botao().getAttribute('aria-expanded')).toBe('true');
+    await t.tocar('Bloqueio: +5. Ver com o dado');
+
+    expect(document.body.textContent).toContain('Bloqueio +5');
+    expect(document.body.textContent).toContain('Dado 1, total 6');
+    expect(document.body.textContent).toContain('Dado 20, total 25');
+  });
+
+  it('a conta de quem ascendeu pede o dado da ascensão', async () => {
+    const t = await comBonus();
+    t.servidor.set(100, resumo(100, {
+      bonusTotais: { Bloqueio: 5 },
+      renascimento: {
+        renascimentos: 1, ascensoes: 1, limiteRenascimentos: 3, limiteAscensoes: 3,
+        dadoProspeccao: null, dadoAscensao: { id: 1, nome: 'd4', faces: 4 },
+      },
+    }));
+    t.fixture.componentInstance['lerLinha'](100);
+    await t.assentar();
+    await t.tocar('Bônus de Goblin');
+    await t.tocar('Bloqueio: +5. Ver com o dado');
+
+    expect(document.body.textContent).toContain('Quanto saiu no d4?');
+  });
+
+  it('a releitura não fecha e muda o número; a troca de jogo fecha', async () => {
+    const t = await comBonus();
+    await t.tocar('Bônus de Goblin');
+    t.servidor.set(100, resumo(100, { bonusTotais: { Bloqueio: 7 } }));
+    await t.tocar('Atualizar');
+    t.fixture.componentInstance['lerLinha'](100);
+    await t.assentar();
+    expect(t.linha('Goblin').textContent).toContain('+7');
+
+    t.jogoId.set(11);
+    await t.assentar();
+    await t.tocar(/NPCs/);
+    expect(botao().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('vantagens: lidas só ao abrir, a configuração uma vez por jogo, e título não aparece', async () => {
+    const t = await comBonus();
+    expect(t.fichasApi.listVantagens).not.toHaveBeenCalled();
+    await t.tocar('Bônus de Goblin');
+    await t.tocar('Bônus de Aria');
+    expect(t.fichasApi.listVantagens).toHaveBeenCalledTimes(2);
+    expect(t.fichasApi.listConfigVantagens).toHaveBeenCalledTimes(1);
+    expect(t.linha('Goblin').textContent).toContain('Vantagens (1)');
+    expect(screen.getByRole('button', { name: 'Fechar os 2 abertos' })).toBeTruthy();
+  });
+
+  it('falha nas vantagens não esconde os bônus', async () => {
+    const t = await comBonus();
+    t.fichasApi.listVantagens.mockReturnValue(erro());
+    await t.tocar('Bônus de Goblin');
+    expect(t.linha('Goblin').textContent).toContain('Vantagens não carregaram');
+    expect(t.linha('Goblin').textContent).toContain('Bloqueio');
+  });
+
+  it('"Mostrar em todos" põe o número nas linhas lidas e some na troca de jogo', async () => {
+    const t = await comBonus();
+    t.fixture.componentInstance['comparado'].set('b:Bloqueio');
+    await t.assentar();
+    expect(t.linha('Goblin').textContent).toContain('+5');
+    t.jogoId.set(11);
+    await t.assentar();
+    expect(t.fixture.componentInstance['comparado']()).toBeNull();
   });
 });
