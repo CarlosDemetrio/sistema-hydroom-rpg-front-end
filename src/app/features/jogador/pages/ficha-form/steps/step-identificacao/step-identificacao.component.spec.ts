@@ -630,3 +630,39 @@ describe('StepIdentificacaoComponent: avisa o que preencheu sozinho (FE-161, F1)
     expect(padroes).toHaveBeenCalledWith(expect.objectContaining({ generoId: expect.any(Number), indoleId: 1 }));
   });
 });
+
+describe('StepIdentificacaoComponent: classe da raça e insólita (FE-203)', () => {
+  const com = (extra: Record<number, Record<string, unknown>>) => classes.map((c) => ({ ...c, ...extra[c.id] }));
+
+  it('trocar a raça solta a classe exclusiva e avisa', async () => {
+    const t = await montar({
+      classesFiltradas: com({ 1: { racaIds: [1] } }),
+      dadosIniciais: { ...vazio, racaId: 1, classeId: 1 },
+    });
+
+    t.comp.onRacaChange(2);
+
+    expect(t.ultimo().classeId).toBeNull();
+  });
+
+  it('insólita que a ficha já tem não sai quando o jogador abre', async () => {
+    const t = await montar({
+      classesFiltradas: com({ 1: { insolita: true } }),
+      dadosIniciais: { ...vazio, racaId: 1, classeId: 1 },
+    });
+
+    expect(t.emitido).not.toHaveBeenCalled();
+    expect(t.texto()).not.toContain('não é permitida');
+  });
+
+  it('o preenchimento automático não pega insólita, nem em NPC', async () => {
+    const t = await montar({
+      isMestre: true,
+      aplicarPadroes: true,
+      classesFiltradas: com({ 1: { insolita: true } }),
+      dadosIniciais: { ...vazio, isNpc: true },
+    });
+
+    expect(t.ultimo().classeId).toBe(2);
+  });
+});

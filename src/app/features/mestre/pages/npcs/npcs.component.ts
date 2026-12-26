@@ -17,6 +17,7 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
+import { classesParaEscolher } from '@core/calculo/classe-da-raca';
 import { BaixarFichaVaziaComponent } from '@shared/components/baixar-ficha-vazia.component';
 import { HttpContext } from '@angular/common/http';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -1045,20 +1046,18 @@ export class NpcsComponent implements OnInit {
   /** As mesmas opções com o que cada uma dá, na tela e no leitor de tela */
   protected racasNaLista = computed(() => this.racas().map((r) => comLeitura(r, resumoDaRaca(r))));
   protected classesNaLista = computed(() => {
-    const ids = new Set(this.classesOptions().map((o) => o.value));
-    return this.classes()
-      .filter((c) => ids.has(c.id))
-      .map((c) => comLeitura(c, resumoDaClasse(c)));
+    const porId = new Map(this.classes().map((c) => [c.id, c]));
+    return this.classesOptions().map((o) => {
+      const classe = porId.get(o.value)!;
+      return comLeitura(classe, resumoDaClasse(classe));
+    });
   });
 
-  /** Só as classes que a raça escolhida aceita; raça sem restrição aceita todas */
+  /** As que servem à raça escolhida, insólitas inclusive: quem cria NPC é o Mestre */
   classesOptions = computed(() => {
     const racaId = this.valores()['racaId'];
-    const permitidas = this.racas().find((r) => r.id === racaId)?.classesPermitidas ?? [];
-    const ids = new Set(permitidas.map((p) => p.classeId));
-    return this.classes()
-      .filter((c) => ids.size === 0 || ids.has(c.id))
-      .map((c) => ({ label: c.nome, value: c.id }));
+    const raca = this.racas().find((r) => r.id === racaId);
+    return classesParaEscolher(this.classes(), raca, true, null).map((c) => ({ label: c.nome, value: c.id }));
   });
 
   generosOptions = computed(() => this.generos().map((g) => ({ label: g.nome, value: g.id })));
@@ -1426,7 +1425,9 @@ export class NpcsComponent implements OnInit {
     const opcoes = this.classesOptions();
     const atual = this.form.controls['classeId'].value;
     if (!opcoes.some((o) => o.value === atual)) {
-      this.form.controls['classeId'].setValue(opcoes[0]?.value ?? null);
+      // A tela nunca escolhe uma insólita sozinha
+      const comum = opcoes.find((o) => !this.classes().find((c) => c.id === o.value)?.insolita);
+      this.form.controls['classeId'].setValue(comum?.value ?? null);
     }
   }
 

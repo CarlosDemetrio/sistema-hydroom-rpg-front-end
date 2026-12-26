@@ -6,7 +6,7 @@ import { pontosAMais, vantagensDadas } from './detalhe-raca';
 export function detalheClasse(classe: ClassePersonagem, { dados, comecaCom }: ContextoDetalhe): Detalhe {
   return {
     nome: classe.nome,
-    apoio: [],
+    apoio: classe.insolita ? ['Insólita: só o Mestre concede'] : [],
     descricao: classe.descricao,
     secoes: secoesComConteudo([
       {
@@ -29,6 +29,12 @@ export function detalheClasse(classe: ClassePersonagem, { dados, comecaCom }: Co
         titulo: 'Raças que limitam as classes e aceitam esta',
         linhas: (dados?.racas ?? [])
           .filter((r) => r.classesPermitidas?.some((c) => c.classeId === classe.id))
+          .map((r) => ({ texto: r.nome, ligacao: { tipo: 'raca' as const, id: r.id } })),
+      },
+      {
+        titulo: 'Só para as raças',
+        linhas: (dados?.racas ?? [])
+          .filter((r) => classe.racaIds?.includes(r.id))
           .map((r) => ({ texto: r.nome, ligacao: { tipo: 'raca' as const, id: r.id } })),
       },
       { titulo: 'Começa com', linhas: linhas(...(comecaCom ?? [])) },
