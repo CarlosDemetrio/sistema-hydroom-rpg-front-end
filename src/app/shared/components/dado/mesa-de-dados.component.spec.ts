@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 
 import type { DadoRolado } from '@core/calculo/sorteio';
 import { ThemeService } from '@services/theme.service';
+import { AparenciaDoDado, PADRAO, desenhoDe } from './aparencia-do-dado';
 import { MesaDeDadosComponent } from './mesa-de-dados.component';
 
 const falso = vi.hoisted(() => ({
@@ -34,6 +35,7 @@ describe('MesaDeDadosComponent', () => {
   let fixture: ComponentFixture<MesaDeDadosComponent>;
   let mesa: MesaDeDadosComponent;
   const temaId = signal('escama');
+  const escolha = signal(PADRAO);
   let reduzido = false;
   const vibrar = vi.fn();
 
@@ -43,10 +45,14 @@ describe('MesaDeDadosComponent', () => {
     falso.rolar.mockResolvedValue(undefined);
     reduzido = false;
     temaId.set('escama');
+    escolha.set(PADRAO);
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduzido && q.includes('reduced-motion') }));
     Object.defineProperty(navigator, 'vibrate', { value: vibrar, configurable: true });
     TestBed.configureTestingModule({
-      providers: [{ provide: ThemeService, useValue: { temaId, isDarkMode: signal(true) } }],
+      providers: [
+        { provide: ThemeService, useValue: { temaId, isDarkMode: signal(true) } },
+        { provide: AparenciaDoDado, useValue: { escolha } },
+      ],
     });
     fixture = TestBed.createComponent(MesaDeDadosComponent);
     fixture.detectChanges();
@@ -61,7 +67,7 @@ describe('MesaDeDadosComponent', () => {
   it('passa os números exatamente como foram sorteados e vibra no fim', async () => {
     const dados = [dado(20, 17), dado(100, 100), dado(10, 10)];
     await mesa.rolar(dados);
-    expect(falso.rolar).toHaveBeenCalledWith(dados, 'escama', false);
+    expect(falso.rolar).toHaveBeenCalledWith(dados, 'escama', false, desenhoDe(PADRAO));
     expect(vibrar).toHaveBeenCalledWith(12);
     expect(mesa.rolando).toBe(false);
   });
@@ -160,6 +166,55 @@ describe('MesaDeDadosComponent', () => {
     temaId.set('runa');
     fixture.detectChanges();
     await vi.waitFor(() => expect(falso.rolar).toHaveBeenCalledTimes(2));
-    expect(falso.rolar.mock.calls[1]).toEqual([dados, 'runa', true]);
+    expect(falso.rolar.mock.calls[1]).toEqual([dados, 'runa', true, desenhoDe(PADRAO)]);
+  });
+
+  it('trocar a cor redesenha parado, com o mesmo número', async () => {
+    const dados = [dado(20, 7)];
+    await mesa.rolar(dados);
+    const noite = { modelo: 'noite' as const, corDado: '#151a3a', corNumero: '#cfe0ff' };
+    escolha.set(noite);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(falso.rolar).toHaveBeenCalledTimes(2));
+    expect(falso.rolar.mock.calls[1]).toEqual([dados, 'escama', true, desenhoDe(noite)]);
+  });
+
+  it('a prévia mostra um d20 parado e depois devolve o que estava na mesa', async () => {
+    const dados = [dado(6, 3), dado(8, 5)];
+    await mesa.rolar(dados);
+    mesa.previa(true);
+    await vi.waitFor(() => expect(falso.rolar).toHaveBeenCalledTimes(2));
+    expect(falso.rolar.mock.calls[1][0]).toEqual([{ faces: 20, valor: 20, fora: false }]);
+    expect(falso.rolar.mock.calls[1][2]).toBe(true);
+    mesa.previa(false);
+    await vi.waitFor(() => expect(falso.rolar).toHaveBeenCalledTimes(3));
+    expect(falso.rolar.mock.calls[2][0]).toEqual(dados);
+  });
+
+  it('fechar a prévia com a mesa vazia deixa a mesa vazia', async () => {
+    mesa.previa(true);
+    await vi.waitFor(() => expect(falso.rolar).toHaveBeenCalledTimes(1));
+    mesa.previa(false);
+    expect(falso.fecha).toHaveBeenCalled();
+    expect(falso.rolar).toHaveBeenCalledTimes(1);
+  });
+
+  it('o d1000 são três peças no limite da mesa', async () => {
+    const seis = (n: number) => Array.from({ length: n }, () => dado(6));
+    await mesa.rolar([...seis(10), dado(1000, 347)]);
+    expect(falso.rolar).not.toHaveBeenCalled();
+    await mesa.rolar([...seis(9), dado(1000, 347)]);
+    expect(falso.rolar).toHaveBeenCalledTimes(1);
+  });
+
+  it('abrir a cor antes de o 3D carregar: ao fechar volta o dado rolado', async () => {
+    const dados = [dado(6, 3)];
+    const rolagem = mesa.rolar(dados);
+    mesa.previa(true);
+    await rolagem;
+    await vi.waitFor(() => expect(falso.rolar).toHaveBeenCalled());
+    mesa.previa(false);
+    await vi.waitFor(() => expect(falso.rolar.mock.calls.at(-1)![0]).toEqual(dados));
+    expect(falso.fecha).not.toHaveBeenCalled();
   });
 });

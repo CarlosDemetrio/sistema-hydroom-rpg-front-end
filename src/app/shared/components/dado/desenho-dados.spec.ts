@@ -17,4 +17,14 @@ describe('lancamentos', () => {
     expect(d100(47)).toEqual([40, 7]);
     expect(um(100, 47)[0].faces).toEqual({ kind: 'percentile' });
   });
+
+  it('o d1000 vira três d10: centena, dezena e unidade', () => {
+    const d1000 = (valor: number) => um(1000, valor).map((l) => l.results[0]);
+    // a face "0" do d10 é o resultado 10, e o "00" da dezena é o 100
+    expect(d1000(347)).toEqual([3, 40, 7]);
+    expect(d1000(5)).toEqual([10, 100, 5]);
+    expect(d1000(100)).toEqual([1, 100, 10]);
+    expect(d1000(1000)).toEqual([10, 100, 10]);
+    expect(um(1000, 347).map((l) => l.faces)).toEqual([10, { kind: 'percentile' }, 10]);
+  });
 });
