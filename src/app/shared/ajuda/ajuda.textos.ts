@@ -464,6 +464,11 @@ export const AJUDA = {
     texto: 'São estados passageiros, como caído ou envenenado, que mudam os números do personagem. Aplique na Sessão de cada um ou no painel, para vários de uma vez.',
     exemplo: '"Envenenado": Vigor −5 e 1 de dano por rodada, durante 3 rodadas.',
   },
+  'influencia.tela': {
+    titulo: 'Influência',
+    texto: 'Mede como o mundo trata cada personagem, de 1 a 10, e não muda ficha, XP nem preço. No fim do jogo, feche a sessão e marque o que cada um fez.',
+    exemplo: 'quem começa no 5 e soma +3 passa ao 6.',
+  },
   'painel.encerrarSessao': {
     titulo: 'Encerrar sessão',
     texto: 'Toque aqui quando o jogo do dia acabar. As prospecções ganhas com o 20 valem só até lá.',

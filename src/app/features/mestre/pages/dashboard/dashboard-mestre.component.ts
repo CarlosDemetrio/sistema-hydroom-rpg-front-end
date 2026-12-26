@@ -59,6 +59,7 @@ import { Moeda } from '@core/models/carteira.model';
 import { CarteiraApiService } from '@core/services/api/carteira-api.service';
 import { PainelDinheiroComponent } from './painel-dinheiro.component';
 import { PainelSessaoComponent } from './painel-sessao.component';
+import { InfluenciaNaMesaComponent } from '../influencia/influencia-na-mesa.component';
 import { PainelCondicoesComponent } from './painel-condicoes.component';
 import { PainelVidaComponent } from './painel-vida.component';
 import { FichaCondicao, ateQuando } from '@core/models/condicao.model';
@@ -106,6 +107,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     FotoUsuarioComponent,
     PainelDinheiroComponent,
     PainelSessaoComponent,
+    InfluenciaNaMesaComponent,
     PainelCondicoesComponent,
     PainelVidaComponent,
     NgTemplateOutlet,
@@ -320,6 +322,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
             [loading]="atualizando()"
             (onClick)="atualizar()"
           />
+          <app-influencia-na-mesa [jogoId]="jogoId()!" />
           @if (!tela.celular() && pronto()) {
             @if (acaoSessao(); as sessao) {
               <p-button [label]="sessao.rotulo" [icon]="sessao.icone" severity="secondary" [text]="true"

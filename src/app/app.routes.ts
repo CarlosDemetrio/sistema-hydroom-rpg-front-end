@@ -280,6 +280,12 @@ export const routes: Routes = [
             loadComponent: () => import('./features/mestre/pages/npcs/npcs.component').then(m => m.NpcsComponent)
           },
           {
+            path: 'influencia',
+            canActivate: [parteGuard],
+            data: { parte: 'INFLUENCIA' },
+            loadComponent: () => import('./features/mestre/pages/influencia/influencia.component').then(m => m.InfluenciaComponent)
+          },
+          {
             path: 'prospeccao-pendentes',
             canActivate: [parteGuard],
             data: { parte: 'PROSPECCAO' },

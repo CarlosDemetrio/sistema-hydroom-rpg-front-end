@@ -49,6 +49,16 @@ describe('PartesJogoService', () => {
 
   afterEach(() => http.verify());
 
+  it('(FE-184) a Influência, ao contrário das outras, só liga se o servidor disser', () => {
+    const partes = servico();
+    expect(partes.ligada('INFLUENCIA', 1)).toBe(false);
+    ler(partes, {});
+    expect(partes.ligada('INFLUENCIA', 1)).toBe(false);
+    ler(partes, { partes: { INFLUENCIA: true } });
+    expect(partes.ligada('INFLUENCIA', 1)).toBe(true);
+    expect(servico().ligada('INFLUENCIA', 1)).toBe(true);
+  });
+
   it('guarda o modo de custo das vantagens; sem o campo, é o total', () => {
     const partes = servico();
     expect(partes.modoCusto(1)).toBe('TOTAL');
