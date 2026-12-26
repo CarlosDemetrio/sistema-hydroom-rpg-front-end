@@ -2182,3 +2182,30 @@ describe('o que o teste de uso achou (FE-161)', () => {
     expect(listarInventario).not.toHaveBeenCalled();
   });
 });
+
+describe('o quadro da troca sem janela entra na vista (FE-161)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  const trocar = (kitDaFicha: object) => {
+    const t = montar({ id: '7', query: { passo: '1' }, api: { getKitInicial: vi.fn(() => of(kitDaFicha)) } });
+    const rolar = vi.spyOn(t.c as unknown as { rolarAte: (s: string, b?: string) => void }, 'rolarAte');
+    t.c.aoMudarPasso1({ ...t.c.formPasso1(), racaId: 2, classeId: 2 });
+    return { ...t, rolar };
+  };
+  const kit = (equipado: boolean) => ({
+    ...SEM_KIT,
+    temKit: true,
+    fixos: [itemDoKit(1, 'Anel', { equipado })],
+  });
+
+  it('item não escolhido: rola até o quadro, o mínimo', () => {
+    expect(trocar(kit(false)).rolar).toHaveBeenCalledWith('[data-aviso-troca]', 'nearest');
+  });
+
+  it('com janela de confirmação não rola', () => {
+    const { rolar, confirmacao } = trocar(kit(true));
+
+    expect(confirmacao.confirm).toHaveBeenCalled();
+    expect(rolar).not.toHaveBeenCalled();
+  });
+});

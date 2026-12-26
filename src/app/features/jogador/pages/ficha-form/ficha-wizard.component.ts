@@ -438,7 +438,8 @@ const TOQUE_DUPLO_MS = 400;
               </p-message>
             }
             @if (chave() === 'quem' && !trocaComPerda() && (textoDaSaida() || pontosDaTroca())) {
-              <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="w-full mb-3" role="status">
+              <p-message data-aviso-troca severity="warn" icon="pi pi-exclamation-triangle" styleClass="w-full mb-3" role="status"
+                [style]="{ display: 'block', 'scroll-margin': '5rem 0' }">
                 <div class="flex flex-column align-items-start gap-2">
                   @if (textoDaSaida(); as sai) {
                     <span>{{ sai }}</span>
@@ -825,6 +826,8 @@ export class FichaWizardComponent implements OnInit {
   private leituraDaCarga = 0;
   /** Limites de pontos que a troca de raça ou classe muda, antes de gravar */
   readonly pontosDaTroca = signal<{ linhas: string[]; retirar: Excesso[] } | null>(null);
+  /** A última troca não abriu janela: só o quadro conta o que mudou */
+  private trocaSemJanela = false;
   /** O formulário de antes da troca que tiraria algo escolhido */
   readonly trocaComPerda = signal<FormPasso1 | null>(null);
   private readonly chaves = computed(() => (this.temKit() ? COM_KIT_PASSOS : SEM_KIT_PASSOS));
@@ -2255,13 +2258,18 @@ export class FichaWizardComponent implements OnInit {
     this.rolarAte('[data-falha]');
   }
 
-  private rolarAte(seletor: string): void {
+  /** Rola só se o quadro estiver fora da tela; o foco fica no campo */
+  private mostrarAvisoDaTroca(): void {
+    this.rolarAte('[data-aviso-troca]', 'nearest');
+  }
+
+  private rolarAte(seletor: string, bloco: ScrollLogicalPosition = 'center'): void {
     // Depois da animação de abertura da mensagem: antes disso ela ainda não tem altura
     setTimeout(
       () =>
         this.elemento?.nativeElement
           .querySelector(seletor)
-          ?.scrollIntoView?.({ block: 'center' }),
+          ?.scrollIntoView?.({ block: bloco }),
       350,
     );
   }
@@ -2541,11 +2549,14 @@ export class FichaWizardComponent implements OnInit {
     this.formPasso1.set(novo);
     if (!mudou || this.status() !== 'RASCUNHO') return;
     const perde = this.saida(novo);
-    if (perde.perdeEscolha && perde.texto !== this.saida(antes).texto) {
+    this.trocaSemJanela = !(perde.perdeEscolha && perde.texto !== this.saida(antes).texto);
+    if (!this.trocaSemJanela) {
       if (!this.trocaComPerda()) {
         this.trocaComPerda.set(antes);
         this.perguntarTroca(perde.texto);
       }
+    } else if (perde.texto && perde.texto !== this.saida(antes).texto) {
+      this.mostrarAvisoDaTroca();
     }
     this.preverKit(novo);
     this.preverPontos(novo);
@@ -2620,6 +2631,7 @@ export class FichaWizardComponent implements OnInit {
             vantagens.reduce((s, v) => s + v.custoPago, 0), 'pontosVantagem');
           if (!linhas.length) return;
           this.pontosDaTroca.set({ linhas, retirar });
+          if (this.trocaSemJanela) this.mostrarAvisoDaTroca();
         },
         // Sem a prévia, a recusa ao gravar continua valendo
         error: () => undefined,
