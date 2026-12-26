@@ -34,7 +34,12 @@ const telaJaDiz = () => [...document.querySelectorAll('button')].some(
 /** "Ficha não encontrada: 64" → sem o número, que não diz nada a quem lê. */
 function semNumeroInterno(error: HttpErrorResponse): HttpErrorResponse {
   const message: unknown = error.error?.message;
-  const limpa = typeof message === 'string' ? message.replace(/(não encontrad[oa]s?\b[^:]*): \d+$/, '$1') : message;
+  const limpa = typeof message === 'string'
+    ? message
+      .replace(/(não encontrad[oa]s?\b[^:]*): \d+$/, '$1')
+      .replace(/ com ID \d+(?= não encontrad)/, '')
+      .replace(/(não encontrada) para ficha \d+ e dado(?: de prospecção)? \d+$/, '$1')
+    : message;
   if (limpa === message) return error;
   const { headers, status, statusText, url } = error;
   return new HttpErrorResponse({

@@ -274,6 +274,17 @@ describe('errorInterceptor', () => {
       expect(toastService.warning).toHaveBeenCalledExactlyOnceWith('Jogo não encontrado');
     });
 
+    it.each([
+      ['Item com ID 5 não encontrado', 'Item não encontrado'],
+      ['Prospecção não encontrada para ficha 64 e dado 3', 'Prospecção não encontrada'],
+      ['Prospecção não encontrada para ficha 64 e dado de prospecção 3', 'Prospecção não encontrada'],
+    ])('o número no meio da frase também não chega: %s', (doServidor, lida) => {
+      http.get('/api/v1/itens/5').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/itens/5').flush({ message: doServidor }, { status: 404, statusText: 'Not Found' });
+
+      expect(toastService.warning).toHaveBeenCalledExactlyOnceWith(lida);
+    });
+
     it('o aviso de 404 de uma ficha passa pela tela aberta; o de outra coisa sai direto', () => {
       const ouvinte = vi.fn();
       TestBed.inject(AcessoNegadoService).ouvirFichaNaoAchada(ouvinte);
