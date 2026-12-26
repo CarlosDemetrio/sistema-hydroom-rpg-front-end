@@ -454,6 +454,19 @@ describe('FichaItemAdicionarDialogComponent: kits', () => {
     expect(botao('Adicionar kit')!.disabled).toBe(false);
   });
 
+  it('no corte exato da faixa não conta como acima (0,82 kg a 150% = 1,23 kg)', async () => {
+    api.listKits = vi.fn(() => of([kit({ pesoTotal: 0.73 })]));
+    const { fixture, atualizar } = await nosKits(false, { peso: 0.5, limite: 0.82, temFaixas: true, faixa: null, aliviar: null });
+    (fixture.componentInstance as any).dadosDoJogo.set({
+      faixasCarga: [{ aPartirDe: 150, penalidades: [{ alvo: 'DESLOCAMENTO', valor: 3 }] }],
+    });
+    await atualizar();
+
+    expect(textoDe(conteudo())).toContain('Com o kit: 1,23 kg.');
+    expect(textoDe(conteudo())).toContain('ainda sem penalidade');
+    expect(textoDe(conteudo())).not.toContain('−3');
+  });
+
   it('com Peso e carga desligada a conta some', async () => {
     localStorage.setItem('regras:1', JSON.stringify({ desligadas: ['PESO_CARGA'], afetaVida: true }));
     await nosKits(false, null);

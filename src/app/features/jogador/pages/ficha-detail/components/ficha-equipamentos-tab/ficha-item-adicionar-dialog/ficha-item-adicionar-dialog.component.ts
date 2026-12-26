@@ -547,7 +547,8 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     if (temFaixas && !faixas) return { mochila, aviso: 'Com o kit passa do limite.' };
     const faixa = [...(faixas ?? [])]
       .sort((a, b) => b.aPartirDe - a.aPartirDe)
-      .find((f) => peso > (limite * f.aPartirDe) / 100);
+      // Em centésimos inteiros, como o servidor: 0,82 × 150% dá 1,2299… em ponto flutuante
+      .find((f) => Math.round(peso * 100) * 100 > Math.round(limite * 100) * f.aPartirDe);
     const aviso = avisoDaCarga({
       peso,
       limite,
