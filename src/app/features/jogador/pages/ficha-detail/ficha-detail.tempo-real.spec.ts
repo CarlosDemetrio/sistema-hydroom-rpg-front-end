@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { FichaDetailComponent } from './ficha-detail.component';
@@ -50,6 +50,7 @@ function montar(o: Opcoes = {}) {
     resetarEstado: vi.fn(() => of({ ...resumo, vidaAtual: 50 })),
     atualizarStatus: vi.fn(() => of(ficha)),
     sondarFicha: vi.fn(() => of(ficha)),
+    renascimentos: vi.fn((): import('rxjs').Observable<unknown[]> => of([])),
   };
   const participantes = { meuStatus: vi.fn(() => of(null)) };
   const loader = { carregar: vi.fn(() => of(undefined)), recarregar: vi.fn(() => of(undefined)), adiantar: vi.fn(), descartarAdiantado: vi.fn() };
@@ -206,5 +207,25 @@ describe('FichaDetailComponent: quem já renasceu antes', () => {
     expect(t.tela['dialogEtapaVisivel']()).toBe(false);
     expect(t.router.navigate).toHaveBeenCalledWith(
       ['/mestre/fichas', 1, 'renascimentos-anteriores'], { queryParams: { r: 5, a: 4 } });
+  });
+});
+
+describe('FichaDetailComponent: o ato que dá para desfazer', () => {
+  afterEach(() => { TestBed.resetTestingModule(); canais.length = 0; });
+
+  it('reler o resumo com a lista no ar não perde o "Desfazer"', () => {
+    const resposta = new Subject<unknown[]>();
+    const renascimento = { renascimentos: 1, ascensoes: 0, limiteRenascimentos: 5, limiteAscensoes: 5 };
+    const t = montar({ mestreEm: [10], resumo: { renascimento } });
+    t.api.renascimentos.mockReturnValue(resposta);
+    t.tela['chaveDosAtos'] = '';
+    t.tela['resumo'].set({ ...t.tela['resumo'](), renascimento: { ...renascimento } });
+    TestBed.tick();
+
+    t.tela['resumo'].set({ ...t.tela['resumo'](), vidaAtual: 3 });
+    TestBed.tick();
+    resposta.next([{ id: 4, tipo: 'RENASCIMENTO', podeDesfazer: true }]);
+
+    expect(t.tela['atoDesfazivel']()?.id).toBe(4);
   });
 });

@@ -145,4 +145,32 @@ describe('RenascerDialogComponent', () => {
     const { texto } = await montar();
     expect(texto()).toContain('Até 4 prospecções de d4 por sessão.');
   });
+
+  it('linha de Outros sem alvo não conta e trava até escolher ou tirar', async () => {
+    const { c, atualizar, texto } = await montar();
+    c['novaLinha']();
+    await atualizar();
+
+    expect(texto()).toContain('Usados 0 de 20');
+    expect(texto()).toContain('Escolha onde entram os pontos');
+    expect(c['podeConfirmar']()).toBe(false);
+
+    c['tirarOutros'](1);
+    api.renascer.mockClear();
+    await new Promise((r) => setTimeout(r, 450));
+    expect(c['podeConfirmar']()).toBe(true);
+  });
+
+  it('recusa ao conferir mantém a prévia e o digitado, com o erro junto', async () => {
+    const { c, atualizar, texto } = await montar();
+    c['anotarDado'](7, 4);
+    api.renascer.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'Base alta demais.' } })));
+    c['simular']();
+    await atualizar();
+
+    expect(texto()).toContain('Base alta demais.');
+    expect(texto()).toContain('Base que fica');
+    expect(c['ganhos']().get(7)).toBe(4);
+    expect(c['podeConfirmar']()).toBe(false);
+  });
 });

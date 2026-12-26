@@ -83,14 +83,15 @@ export class DesfazerRenascimentoDialogComponent implements OnInit {
       next: () => this.feito.emit(),
       error: (falha: HttpErrorResponse) => {
         this.gravando.set(false);
-        this.falhar(falha);
+        if (falha.status === 0) this.erro.set('Sem resposta. Confira a ficha antes de tentar de novo.');
+        else this.falhar(falha);
       },
     });
   }
 
   private falhar(falha: HttpErrorResponse): void {
     this.erro.set(falha.status === 0
-      ? 'Sem conexão. Nada foi enviado; tente de novo.'
+      ? 'Sem conexão. Tente de novo.'
       : falha.error?.message ?? 'Não foi possível desfazer. Tente de novo.');
   }
 }

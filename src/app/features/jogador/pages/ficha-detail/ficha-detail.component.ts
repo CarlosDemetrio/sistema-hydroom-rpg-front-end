@@ -1609,7 +1609,7 @@ export class FichaDetailComponent implements OnInit {
   }
 
   /** Só o Mestre, e só em quem já renasceu ou ascendeu: ficha nova não pede nada */
-  protected readonly lerAtosDaFicha = effect((aoSair) => {
+  protected readonly lerAtosDaFicha = effect(() => {
     const id = this.fichaId();
     const etapa = this.resumo()?.renascimento;
     const feitos = (etapa?.renascimentos ?? 0) + (etapa?.ascensoes ?? 0);
@@ -1619,14 +1619,14 @@ export class FichaDetailComponent implements OnInit {
       this.chaveDosAtos = chave;
       this.atoDesfazivel.set(null);
       if (!chave) return;
-      const pedido = this.fichasApiService.renascimentos(id!).subscribe({
+      // Sem cancelar na releitura do resumo: a chave não muda e o pedido não seria refeito
+      this.fichasApiService.renascimentos(id!).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: (atos) => {
           if (chave === this.chaveDosAtos) this.atoDesfazivel.set(atos.find((a) => a.podeDesfazer) ?? null);
         },
         // Servidor antigo não tem a rota
         error: () => {},
       });
-      aoSair(() => pedido.unsubscribe());
     });
   });
   private chaveDosAtos = '';

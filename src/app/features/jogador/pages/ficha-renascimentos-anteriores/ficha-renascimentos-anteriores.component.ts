@@ -472,13 +472,13 @@ export class FichaRenascimentosAnterioresComponent implements OnInit {
       },
       error: (falha: HttpErrorResponse) => {
         this.gravando.set(false);
-        this.erro.set(this.mensagem(falha));
+        this.erro.set(falha.status === 0 ? 'Sem resposta. Confira a ficha antes de tentar de novo.' : this.mensagem(falha));
       },
     });
   }
 
   private mensagem(falha: HttpErrorResponse): string {
-    if (falha.status === 0) return 'Sem conexão. Nada foi enviado; tente de novo.';
+    if (falha.status === 0) return 'Sem conexão. Tente de novo.';
     return falha.error?.message ?? 'Não foi possível conferir. Tente de novo.';
   }
 
