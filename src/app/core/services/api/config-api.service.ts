@@ -1,4 +1,5 @@
 import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { CompanheiroModeloConfig, CreateCompanheiroModeloDto, UpdateCompanheiroModeloDto } from '@core/models/companheiro-modelo-config.model';
 import { CreateNpcDificuldadeDto, NpcDificuldadeConfig, UpdateNpcDificuldadeDto } from '@core/models/npc-dificuldade-config.model';
 import { ClassePontosConfig, ClassePontosConfigRequest } from '@core/models/classe-pontos-config.model';
 import { ClasseVantagemPreDefinida, ClasseVantagemPreDefinidaRequest } from '@core/models/classe-vantagem-predefinida.model';
@@ -967,6 +968,27 @@ export class ConfigApiService {
 
   deleteNpcDificuldade(id: number): Observable<void> {
     return this.http.delete<void>(`${this.configUrl}/npc-dificuldades/${id}`);
+  }
+
+  // ===== Modelos de companheiro =====
+  // Base: /api/v1/configuracoes/companheiro-modelos?jogoId={jogoId}
+  // Fora do pacote de regras: o servidor não os manda nele
+
+  listCompanheiroModelos(jogoId: number, context?: HttpContext): Observable<CompanheiroModeloConfig[]> {
+    const params = new HttpParams().set('jogoId', jogoId.toString());
+    return this.http.get<CompanheiroModeloConfig[]>(`${this.configUrl}/companheiro-modelos`, { params, context });
+  }
+
+  createCompanheiroModelo(dto: CreateCompanheiroModeloDto, context?: HttpContext): Observable<CompanheiroModeloConfig> {
+    return this.http.post<CompanheiroModeloConfig>(`${this.configUrl}/companheiro-modelos`, dto, { context });
+  }
+
+  updateCompanheiroModelo(id: number, dto: UpdateCompanheiroModeloDto, context?: HttpContext): Observable<CompanheiroModeloConfig> {
+    return this.http.put<CompanheiroModeloConfig>(`${this.configUrl}/companheiro-modelos/${id}`, dto, { context });
+  }
+
+  deleteCompanheiroModelo(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.configUrl}/companheiro-modelos/${id}`);
   }
 
   // ===== Habilidades =====

@@ -367,8 +367,8 @@ export interface ConfigTableColumn {
                   />
                 } @else {
                   <app-empty-state
-                    [message]="'Nenhum registro cadastrado em ' + titulo()"
-                    [description]="subtitulo()"
+                    [message]="mensagemVazio() || 'Nenhum registro cadastrado em ' + titulo()"
+                    [description]="apoioVazio() || subtitulo()"
                     [actionLabel]="tela.celular() ? '' : labelNovo()"
                     (action)="onCreate.emit()"
                   />
@@ -451,6 +451,10 @@ export class BaseConfigTableComponent {
 
   /** Label do botão "+ Novo" (padrão = titulo sem "s" final) */
   labelNovo: InputSignal<string> = input<string>('Novo');
+
+  /** Texto próprio para a lista sem registros; sem isto, o de sempre */
+  mensagemVazio: InputSignal<string> = input<string>('');
+  apoioVazio: InputSignal<string> = input<string>('');
 
   /** Lista de itens a exibir na tabela */
   items: InputSignal<any[]> = input.required<any[]>();
