@@ -7,6 +7,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { MessageModule } from 'primeng/message';
 import { TooltipModule } from 'primeng/tooltip';
 
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
@@ -36,6 +37,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     MessageModule,
     TooltipModule,
     BaseConfigTableComponent,
+    DetalheGavetaComponent,
     RodapeDialogoComponent,
   ],
   providers: [ConfirmationService],
@@ -61,7 +63,11 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         Só os níveis cadastrados aqui dão pontos de vantagem. Os demais dão 0.
       </p-message>
 
+      <div class="flex align-items-start">
       <app-base-config-table
+        [comDetalhe]="true"
+        [abertoId]="detalheId()"
+        (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Pontos de Vantagem por Nível'"
         [subtitulo]="'Configure quantos pontos de vantagem os personagens ganham ao atingir cada nível'"
         [labelNovo]="'Novo Nível'"
@@ -89,6 +95,20 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           }
         </ng-template>
       </app-base-config-table>
+
+      <app-detalhe-gaveta
+        [editando]="drawerVisible()"
+        tipo="pontosVantagem"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="comAcumulado()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDrawer($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
 
     <!-- DIALOG -->
@@ -178,6 +198,11 @@ export class PontosVantagemConfigComponent extends ConfigSimplesBase<
     }
     return mapa;
   });
+
+  /** Para o detalhe: cada nível com o total até ele */
+  protected comAcumulado = computed(() =>
+    this.items().map((p) => ({ ...p, acumulado: this.acumuladoPorNivel().get(p.nivel) })),
+  );
 
   /** Detecta lacunas na sequência de níveis cadastrados */
   protected lacunasNaSequencia = computed(() => {
