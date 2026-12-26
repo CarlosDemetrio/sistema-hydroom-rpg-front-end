@@ -9,6 +9,7 @@ import { MessageModule } from 'primeng/message';
 import { TextareaModule } from 'primeng/textarea';
 import { ConfirmationService } from 'primeng/api';
 
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
   BaseConfigTableComponent,
@@ -40,6 +41,7 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
     MessageModule,
     TextareaModule,
     BaseConfigTableComponent,
+    DetalheGavetaComponent,
     CampoOrdemComponent,
     RodapeDialogoComponent,
   ],
@@ -52,7 +54,11 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
         </p-message>
       }
 
+      <div class="flex align-items-start">
       <app-base-config-table
+        [comDetalhe]="true"
+        [abertoId]="detalheId()"
+        (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Dados de Prospecção'"
         ajuda="config.prospeccao.tela"
         [subtitulo]="'Dados extras e raros que o Mestre entrega ao jogador para uma jogada importante.'"
@@ -67,6 +73,20 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
         (onReorder)="handleReorder($event)"
         (onSearch)="searchQuery.set($event)"
       />
+
+      <app-detalhe-gaveta
+        [editando]="drawerVisible()"
+        tipo="prospeccao"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDrawer($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
     <p-dialog
       [visible]="drawerVisible()"

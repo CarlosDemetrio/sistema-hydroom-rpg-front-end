@@ -16,6 +16,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { TextareaModule } from 'primeng/textarea';
 import { TooltipModule } from 'primeng/tooltip';
 
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
@@ -80,6 +81,7 @@ function resumoDoAtributo(a: AtributoConfig): string {
     TextareaModule,
     TooltipModule,
     BaseConfigTableComponent,
+    DetalheGavetaComponent,
     RodapeDialogoComponent,
     CampoOrdemComponent,
     FormulaEditorComponent,
@@ -103,7 +105,11 @@ function resumoDoAtributo(a: AtributoConfig): string {
       }
 
       <!-- Tabela genérica -->
+      <div class="flex align-items-start">
       <app-base-config-table
+        [comDetalhe]="true"
+        [abertoId]="detalheId()"
+        (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Atributos'"
         [subtitulo]="'Características base dos personagens. Os bônus e outros cálculos partem deles.'"
         [labelNovo]="'Novo Atributo'"
@@ -119,6 +125,20 @@ function resumoDoAtributo(a: AtributoConfig): string {
         (onReorder)="handleReorder($event)"
         (onSearch)="searchQuery.set($event)"
       />
+
+      <app-detalhe-gaveta
+        [editando]="drawerVisible()"
+        tipo="atributo"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDrawer($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
 
     <!-- ============================================================
