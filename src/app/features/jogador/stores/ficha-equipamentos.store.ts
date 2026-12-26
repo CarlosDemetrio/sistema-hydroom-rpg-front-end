@@ -272,6 +272,8 @@ export const FichaEquipamentosStore = signalStore(
       if (store.salvando()) return;
       const abertura = store.abertura();
       patchState(store, { salvando: true });
+      // Lido antes de enviar: sem conexão agora, o pedido não sai do aparelho
+      const semConexao = navigator.onLine === false;
       pedido().subscribe({
         next: (novoItem) => {
           patchState(store, {
@@ -287,6 +289,11 @@ export const FichaEquipamentosStore = signalStore(
           const liberar = () => patchState(store, { salvando: false });
           // Os outros erros o interceptor já avisou, e nada foi gravado
           if (status !== 0 && !servidorFora(status)) return liberar();
+          if (semConexao && status === 0) {
+            liberar();
+            injector.get(ToastService).warning('Sem conexão. Nada foi adicionado.');
+            return;
+          }
           // Pode ter sido gravado: relê antes de liberar, para ninguém repetir sem ver
           ler(fichaId, true, () => {
             liberar();

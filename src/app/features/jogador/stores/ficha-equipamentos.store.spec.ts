@@ -354,6 +354,30 @@ describe('FichaEquipamentosStore', () => {
       expect(toast.warning).toHaveBeenCalledWith('A resposta não chegou. Confira a mochila antes de repetir.');
     });
 
+    it('sem conexão antes de enviar: nada saiu, e é isso que diz (FE-175)', () => {
+      const rede = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      mockService.adicionarKit.mockReturnValue(throwError(() => ({ status: 0 })));
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, vi.fn());
+      expect(store.salvando()).toBe(false);
+      expect(store.dialogAdicionarAberto()).toBe(true);
+      expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Sem conexão. Nada foi adicionado.');
+      rede.mockRestore();
+    });
+
+    it('rede caiu depois de enviar: continua mandando conferir (FE-175)', () => {
+      const rede = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+      mockService.adicionarKit.mockImplementation(() => {
+        rede.mockReturnValue(false);
+        return throwError(() => ({ status: 0 }));
+      });
+      mockService.listarInventario.mockReturnValue(of(inventarioMock));
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, vi.fn());
+      expect(toast.warning).toHaveBeenCalledExactlyOnceWith('A resposta não chegou. Confira a mochila antes de repetir.');
+      rede.mockRestore();
+    });
+
     it('item avulso com o servidor fora: relê e pede para conferir', () => {
       mockService.adicionar.mockReturnValue(throwError(() => ({ status: 503 })));
       mockService.listarInventario.mockReturnValue(of(inventarioMock));
