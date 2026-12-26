@@ -5,7 +5,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { Title } from '@angular/platform-browser';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, NavigationSkipped, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { NavigationEnd, NavigationSkipped, ResolveEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { ButtonProps } from 'primeng/types/button';
 import { EMPTY, filter, fromEvent } from 'rxjs';
@@ -164,13 +164,25 @@ export class ConfigLayoutComponent {
     });
 
     let preparado: number | null = null;
+    // Antes das telas filhas: as listas e as contagens saem deste pedido só
+    const preparar = (jogoId: number) => {
+      if (jogoId === preparado) return;
+      preparado = jogoId;
+      this.regras.preparar(jogoId).subscribe();
+    };
     effect(() => {
       const jogoId = this.jogoId();
       // No computador a entrada só redireciona: pedir aqui faria a tela de destino pedir de novo
-      if (jogoId === null || jogoId === preparado || (this.telaInicial() && this.telaLarga())) return;
-      preparado = jogoId;
-      // Antes das telas filhas: as listas e as contagens saem deste pedido só
-      untracked(() => this.regras.preparar(jogoId).subscribe());
+      if (jogoId === null || (this.telaInicial() && this.telaLarga())) return;
+      untracked(() => preparar(jogoId));
+    });
+    // Saindo da entrada, o destino nasce antes do NavigationEnd: o guardado tem de estar lá
+    this.router.events.pipe(
+      filter(e => e instanceof ResolveEnd && e.urlAfterRedirects.startsWith('/mestre/config/')),
+      takeUntilDestroyed(),
+    ).subscribe(() => {
+      const jogoId = this.jogoId();
+      if (jogoId !== null) preparar(jogoId);
     });
 
     this.titularAba();
