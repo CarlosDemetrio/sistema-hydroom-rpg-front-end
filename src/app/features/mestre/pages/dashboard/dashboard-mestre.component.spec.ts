@@ -47,8 +47,8 @@ for (const nome of ['icon', 'message', 'description', 'actionLabel']) {
 // JIT: as peças dos bônus usam input() e output()
 for (const [peca, entradas] of [
   [BonusDaFichaComponent, ['resumo', 'jogoId', 'vantagens']], [NumeroDeTesteComponent, ['nome', 'valor', 'dado', 'compacto']],
-  [VantagensDaFichaComponent, ['lista']], [GavetaDaContaComponent, ['conta', 'dado', 'de']],
-  [ContaComDadoComponent, ['conta', 'dado', 'de']], [TabelaDoDadoComponent, ['bonus', 'faces']],
+  [VantagensDaFichaComponent, ['lista']], [GavetaDaContaComponent, ['conta', 'dado', 'de', 'daFicha']],
+  [ContaComDadoComponent, ['conta', 'dado', 'de', 'daFicha']], [TabelaDoDadoComponent, ['bonus', 'faces', 'daFicha', 'chave']],
   [ParcelasComponent, ['parcelas', 'total']],
 ] as [{ prototype: object }, string[]][]) {
   for (const nome of entradas) Input({ isSignal: true, alias: nome } as Input)(peca.prototype, nome);
@@ -1170,6 +1170,23 @@ describe('Painel do Mestre: bônus na linha', () => {
     expect(document.body.textContent).toContain('Bloqueio +5');
     expect(document.body.textContent).toContain('Dado 1, total 6');
     expect(document.body.textContent).toContain('Dado 20, total 25');
+  });
+
+  it('a conta de quem ascendeu pede o dado da ascensão', async () => {
+    const t = await comBonus();
+    t.servidor.set(100, resumo(100, {
+      bonusTotais: { Bloqueio: 5 },
+      renascimento: {
+        renascimentos: 1, ascensoes: 1, limiteRenascimentos: 3, limiteAscensoes: 3,
+        dadoProspeccao: null, dadoAscensao: { id: 1, nome: 'd4', faces: 4 },
+      },
+    }));
+    t.fixture.componentInstance['lerLinha'](100);
+    await t.assentar();
+    await t.tocar('Bônus de Goblin');
+    await t.tocar('Bloqueio: +5. Ver com o dado');
+
+    expect(document.body.textContent).toContain('Quanto saiu no d4?');
   });
 
   it('a releitura não fecha e muda o número; a troca de jogo fecha', async () => {

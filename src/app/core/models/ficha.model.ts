@@ -97,6 +97,21 @@ export interface Ficha {
   titulo?: string | null;
 }
 
+export interface DadoDeRenascimento {
+  id: number;
+  nome: string;
+  faces: number;
+}
+
+export interface Renascimento {
+  renascimentos: number;
+  ascensoes: number;
+  limiteRenascimentos: number;
+  limiteAscensoes: number;
+  dadoProspeccao: DadoDeRenascimento | null;
+  dadoAscensao: DadoDeRenascimento | null;
+}
+
 /**
  * Resumo calculado de uma ficha (GET /api/v1/fichas/{id}/resumo)
  *
@@ -105,6 +120,9 @@ export interface Ficha {
  * vida/essência cheia, o backend retorna o mesmo valor que vidaTotal/essenciaTotal.
  */
 export interface FichaResumo {
+  /** Nulo com a parte desligada e no NPC visto por jogador; servidor antigo não manda */
+  renascimento?: Renascimento | null;
+  numeroSorte?: number | null;
   id: number;
   nome: string;
   nivel: number;

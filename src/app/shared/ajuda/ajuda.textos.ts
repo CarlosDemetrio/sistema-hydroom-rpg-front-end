@@ -515,8 +515,12 @@ export const AJUDA = {
   },
   'ficha.atributos': {
     titulo: 'De onde vem o total',
-    texto: 'Soma os pontos da criação (base), os de nível e "outros" (raça, vantagens e itens).',
-    exemplo: '3 + 1 + 2 = 6.',
+    texto: 'Toque no número para ver a conta.',
+  },
+  'ficha.atributosComImpeto': {
+    titulo: 'Total e ímpeto',
+    texto: 'Toque no número para ver a conta. O ímpeto é o efeito prático do atributo, calculado do total pela fórmula do Mestre.',
+    exemplo: 'Ímpeto: "total * 3" com 15 dá 45.',
   },
   'ficha.impeto': {
     titulo: 'Ímpeto',
@@ -535,13 +539,17 @@ export const AJUDA = {
   },
   'ficha.aptidoes': {
     titulo: 'De onde vem a aptidão',
-    texto: 'Soma seus pontos (base), sorte, classe e outros (vantagens e itens).',
-    exemplo: '2 + 0 + 1 + 0 = 3.',
+    texto: 'Toque no número para ver a conta.',
   },
   'ficha.sorte': {
     titulo: 'Sorte',
     texto: 'É um bônus de talento ou favor anotado na aptidão.',
     exemplo: '+1 em Furtividade.',
+  },
+  'ficha.numeroSorte': {
+    titulo: 'Número da sorte',
+    texto: 'Quando ele sai no d20, acontece um milagre. O Mestre conta qual.',
+    exemplo: 'Com o 8 escolhido, tirar 8 no d20.',
   },
   'ficha.vida': {
     titulo: 'De onde vem a vida',
