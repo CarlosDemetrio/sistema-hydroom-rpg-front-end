@@ -91,7 +91,7 @@ export const AJUDA = {
   },
   'config.habilidade.tela': {
     titulo: 'Habilidades',
-    texto: 'É a lista de habilidades do jogo. Cada personagem põe as suas na ficha.',
+    texto: 'É a lista de habilidades do jogo. Diga de que classe é, em que nível chega e de qual evolui; sem nível, ela fica fora da progressão.',
     exemplo: '"Golpe giratório", dano "2d6".',
   },
   'config.badalar.tela': {
@@ -554,7 +554,7 @@ export const AJUDA = {
   },
   'ficha.habilidades': {
     titulo: 'Habilidades',
-    texto: 'Habilidade é o que o personagem faz na vez dele; pode gastar essência. Vantagem é comprada com pontos e muda os números.',
+    texto: 'Habilidade é o que o personagem faz na vez dele; pode gastar essência. Novas chegam com o nível, sem gastar pontos, e a que evolui entra no lugar da anterior.',
     exemplo: '"Golpe giratório", dano "2D6+FOR".',
   },
   'ficha.titulos': {

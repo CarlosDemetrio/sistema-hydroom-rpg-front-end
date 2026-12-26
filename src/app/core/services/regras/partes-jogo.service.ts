@@ -1,3 +1,4 @@
+import { EntregaHabilidade } from '@core/models/ficha-habilidade.model';
 /**
  * Único ponto que sabe quais partes o Mestre desligou em cada jogo.
  *
@@ -38,6 +39,8 @@ export interface RegrasDoJogo {
   limiteCompanheiros?: number | null;
   /** Ligado, o Mestre aprova quem entra; ausente em servidor antigo */
   entradaComAprovacao?: boolean;
+  /** Quem põe a habilidade na ficha; servidor antigo não manda */
+  entregaHabilidade?: EntregaHabilidade;
 }
 
 export interface EfeitoParte {
