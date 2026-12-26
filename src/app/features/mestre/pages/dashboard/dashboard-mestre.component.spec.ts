@@ -141,6 +141,7 @@ interface Opcoes {
   companheiros?: Ficha[];
   /** Status com que a leitura dos companheiros falha */
   erroCompanheiros?: number;
+  xpProprio?: boolean;
   celular?: boolean;
   semJogo?: boolean;
   combate?: Partial<FichaEstadoCombate>;
@@ -229,7 +230,7 @@ async function montar(opcoes: Opcoes = {}) {
       { provide: TelaCelular, useValue: { celular: signal(!!opcoes.celular), deitado: signal(false) } },
       { provide: FichasApiService, useValue: fichasApi },
       { provide: FilaSessaoService, useValue: filas },
-      { provide: PartesJogoService, useValue: { ligada: (p: string) => !opcoes.semCondicoes && !opcoes.desligadas?.includes(p), reler: vi.fn(), subirRecupera: () => !!opcoes.recupera, dadoDosTestes: () => 20 } },
+      { provide: PartesJogoService, useValue: { ligada: (p: string) => !opcoes.semCondicoes && !opcoes.desligadas?.includes(p), reler: vi.fn(), subirRecupera: () => !!opcoes.recupera, dadoDosTestes: () => 20, evolucaoCompanheiro: () => (opcoes.xpProprio ? 'XP_PROPRIO' : 'NIVEL_DO_DONO') } },
       { provide: JogosApiService, useValue: jogosApi },
       { provide: ProspeccaoApiService, useValue: prospeccaoApi },
       { provide: CarteiraApiService, useValue: {
@@ -1476,6 +1477,26 @@ describe('Painel do Mestre: companheiros (FE-142)', () => {
     expect(itens('Fenrir')).toHaveLength(1);
     expect(t.linha('Goblin 0').contains(t.linha('Fenrir'))).toBe(true);
     expect(itens('Goblin 1')).toHaveLength(0);
+  });
+
+  it('(FE-143) parte desligada: nem pede a lista nem mostra', async () => {
+    const t = await com({ desligadas: ['COMPANHEIROS'] });
+    expect(t.fichasApi.listCompanheiros).not.toHaveBeenCalled();
+    expect(itens('Íris')).toHaveLength(0);
+  });
+
+  it('(FE-143) XP próprio: a linha ganha "XP" e o marcado recebe; o grupo segue sem ela', async () => {
+    const t = await com({ xpProprio: true });
+    expect(botao('Dar XP a Íris')).not.toBeNull();
+    await t.tocar('Dar XP ao grupo');
+    await t.darXp(100);
+    expect(t.fichasApi.concederXp).toHaveBeenCalledExactlyOnceWith(1, 100);
+
+    t.fichasApi.concederXp.mockClear();
+    await t.marcar('Selecionar Íris');
+    await t.tocar('Dar XP a 1');
+    await t.darXp(50);
+    expect(t.fichasApi.concederXp).toHaveBeenCalledExactlyOnceWith(9, 50);
   });
 
   it('trocar de jogo limpa', async () => {

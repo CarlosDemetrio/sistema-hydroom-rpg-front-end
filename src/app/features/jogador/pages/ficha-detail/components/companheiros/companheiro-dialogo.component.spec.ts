@@ -36,6 +36,8 @@ interface Opcoes {
   ficha?: Ficha | null;
   mestre?: boolean;
   aptidoesLigadas?: boolean;
+  limite?: number;
+  companheiros?: unknown[];
 }
 
 async function montar(o: Opcoes = {}) {
@@ -46,7 +48,7 @@ async function montar(o: Opcoes = {}) {
     getAtributos: vi.fn(() => of(DA_FICHA)),
     getAptidoes: vi.fn(() => of(APTIDOES)),
     atualizarAptidoes: vi.fn(() => of([])),
-    listCompanheiros: vi.fn(() => of([] as unknown[])),
+    listCompanheiros: vi.fn(() => of(o.companheiros ?? [] as unknown[])),
   };
   const config = { listAtributos: vi.fn(() => of(CONFIGS)) };
   TestBed.configureTestingModule({
@@ -54,7 +56,7 @@ async function montar(o: Opcoes = {}) {
     providers: [
       { provide: FichasApiService, useValue: api },
       { provide: ConfigApiService, useValue: config },
-      { provide: PartesJogoService, useValue: { ligada: () => o.aptidoesLigadas ?? true } },
+      { provide: PartesJogoService, useValue: { ligada: () => o.aptidoesLigadas ?? true, limiteCompanheiros: () => o.limite ?? null } },
       { provide: AuthService, useValue: { expirarSessao: vi.fn() } },
       { provide: ToastService, useValue: { success: vi.fn(), info: vi.fn() } },
       { provide: Router, useValue: { navigate: vi.fn(), url: '/mestre/fichas/1' } },
@@ -284,5 +286,29 @@ describe('CompanheiroDialogo — aptidões (só o Mestre, na edição)', () => {
     await t.tocar('Salvar');
     expect(t.api.atualizarAptidoes).toHaveBeenCalledTimes(1);
     expect(t.salvo).toHaveBeenCalled();
+  });
+});
+
+describe('CompanheiroDialogoComponent: limite (FE-143)', () => {
+  const vivo = { nome: 'Fenrir', status: 'ATIVA' };
+  const morto = { nome: 'Bruma', status: 'MORTA' };
+
+  it('no limite, a janela diz e não mostra o formulário', async () => {
+    const t = await montar({ limite: 2, companheiros: [vivo, { ...vivo, status: 'RASCUNHO' }] });
+    expect(t.corpo().textContent).toContain('Kael já tem o máximo de companheiros (2).');
+    expect(t.corpo().querySelector('#companheiro-nome')).toBeNull();
+    expect(t.corpo().textContent).not.toContain('Salvar');
+    expect(t.corpo().textContent).not.toContain('Criar');
+  });
+
+  it('mortos não contam: o formulário aparece', async () => {
+    const t = await montar({ limite: 2, companheiros: [vivo, morto] });
+    expect(t.corpo().querySelector('#companheiro-nome')).not.toBeNull();
+    expect(t.corpo().textContent).not.toContain('máximo');
+  });
+
+  it('sem limite, não pede a lista', async () => {
+    const t = await montar();
+    expect(t.api.listCompanheiros).not.toHaveBeenCalled();
   });
 });

@@ -326,7 +326,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
                 <span class="text-sm text-color-secondary">{{ dinheiro.desabilitada }}</span>
               }
             }
-            @if (soCompanheirosMarcados()) {
+            @if (soCompanheirosMarcados() && acaoXp().desabilitada) {
               <span class="text-sm text-color-secondary">{{ acaoXp().desabilitada }}</span>
             }
             <p-button
@@ -681,7 +681,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               [class.pi-chevron-up]="bonus.abertas().has(ficha.id)" aria-hidden="true"></i>
           </button>
           }
-          @if (podeReceber && !dele) {
+          @if (podeReceber && !semXp().has(ficha.id)) {
             <p-button
               label="XP"
               [icon]="estreita ? '' : 'pi pi-plus'"
@@ -874,7 +874,18 @@ export class DashboardMestreComponent {
 
   protected readonly fichas = signal<Ficha[]>([]);
   /** Fora de `fichas`: senão contariam no grupo e receberiam o XP dele */
-  private readonly companheiros = signal<Ficha[]>([]);
+  private readonly lidosCompanheiros = signal<Ficha[]>([]);
+  /** Com a parte desligada somem da tela; continuam guardados no servidor */
+  private readonly companheiros = computed(() => {
+    const jogoId = this.jogoId();
+    return jogoId && this.partes.ligada('COMPANHEIROS', jogoId) ? this.lidosCompanheiros() : [];
+  });
+  /** Quem não ganha XP por conta própria: com XP próprio nas regras, ninguém */
+  protected readonly semXp = computed(() => {
+    const jogoId = this.jogoId();
+    const proprio = !!jogoId && this.partes.evolucaoCompanheiro(jogoId) === 'XP_PROPRIO';
+    return new Set(proprio ? [] : this.companheiros().map((c) => c.id));
+  });
   protected readonly todas = computed(() => [...this.fichas(), ...this.companheiros()]);
   protected readonly ehCompanheiro = ehCompanheiro;
   protected readonly linhas = signal<Record<number, Linha>>({});
@@ -1040,9 +1051,8 @@ export class DashboardMestreComponent {
 
   protected readonly acaoXp = computed<AcaoBarra>(() => {
     const marcados = [...this.selecionados()];
-    const ids = new Set(this.companheiros().map((c) => c.id));
     const alvos = marcados.length > 0
-      ? marcados.filter((id) => !ids.has(id))
+      ? marcados.filter((id) => !this.semXp().has(id))
       : this.emJogo().map((f) => f.id);
     return {
       id: 'dar-xp',
@@ -1301,7 +1311,7 @@ export class DashboardMestreComponent {
     this.leituras.clear();
     this.semConfirmacao.clear();
     this.fichas.set([]);
-    this.companheiros.set([]);
+    this.lidosCompanheiros.set([]);
     this.linhas.set({});
     this.participantes.set([]);
     this.pendentes.set([]);
@@ -1384,7 +1394,7 @@ export class DashboardMestreComponent {
         if (epoca !== this.epoca) return;
         const fichas = [...personagens, ...npcs];
         this.fichas.set(fichas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
-        this.companheiros.set(companheiros);
+        this.lidosCompanheiros.set(companheiros);
         const todas = [...fichas, ...companheiros];
         const ativos = new Set(todas.filter((f) => f.status === 'ATIVA').map((f) => f.id));
         this.selecionados.update((s) => new Set([...s].filter((id) => ativos.has(id))));
@@ -1407,7 +1417,7 @@ export class DashboardMestreComponent {
         const semAcesso = erro.status === 403 || erro.status === 404;
         if (semAcesso) {
           this.fichas.set([]);
-          this.companheiros.set([]);
+          this.lidosCompanheiros.set([]);
           this.linhas.set({});
           this.participantes.set([]);
           this.pendentes.set([]);
@@ -1432,11 +1442,12 @@ export class DashboardMestreComponent {
 
   /** 404 é servidor sem companheiros: nem aviso. Outra falha deixa os da tela. */
   private lerCompanheiros(jogoId: number, epoca: number): Observable<Ficha[]> {
+    if (!this.partes.ligada('COMPANHEIROS', jogoId)) return of([]);
     return this.leitura.listCompanheiros(jogoId).pipe(
       catchError((erro: { status?: number }) => {
         if (erro.status === 404) return of([]);
         this.falhouLeitura(erro, epoca);
-        return of(erro.status === 403 ? [] : this.companheiros());
+        return of(erro.status === 403 ? [] : this.lidosCompanheiros());
       }),
     );
   }

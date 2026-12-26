@@ -222,7 +222,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
         </ng-template>
 
         <ng-template #companheiros>
-          @if (!companheiro() && jogoId(); as jogo) {
+          @if (!companheiro() && companheirosLigados() && jogoId(); as jogo) {
             <app-companheiros [donoId]="fichaId()" [jogoId]="jogo" [podeAgir]="!somenteLeitura()" />
           }
         </ng-template>
@@ -999,6 +999,8 @@ export class FichaSessaoTabComponent {
       : '');
 
   private readonly partes = inject(PartesJogoService);
+  /** Desligada no jogo da ficha, o bloco nem existe e a lista não é pedida */
+  protected companheirosLigados = computed(() => this.partes.ligada('COMPANHEIROS', this.jogoId()));
   /** O estado guardado no aparelho pode ser de antes de o Mestre desligar a parte */
   protected readonly habilidades = computed(() => {
     const jogoId = this.fila()?.ficha()?.jogoId;

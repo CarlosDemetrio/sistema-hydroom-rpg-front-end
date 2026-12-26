@@ -245,6 +245,12 @@ describe('índole e presença com rótulo (FE-111)', () => {
       expect(t.rotulos()).toEqual(['Editar', 'Imprimir ou salvar em PDF', 'Duplicar', '—', 'Marcar como morto', 'Marcar como abandonado']);
     });
 
+    it('(FE-143) com XP próprio, "Conceder XP" volta ao menu', async () => {
+      const t = await comRota({ ficha: iris, podeConcederXp: true, xpProprio: true });
+
+      expect(t.rotulos()).toContain('Conceder XP');
+    });
+
     it('(FE-141) "Novo companheiro" só quando a tela deixa', async () => {
       const t = await comRota({ ficha: { ...fichaMock }, podeEditar: true, podeCriarCompanheiro: true });
 

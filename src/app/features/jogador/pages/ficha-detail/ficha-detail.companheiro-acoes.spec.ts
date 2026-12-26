@@ -127,6 +127,24 @@ describe('Novo companheiro e Editar (FE-141)', () => {
   });
 
   it.each([
+    ['desligada', (p: string) => p !== 'COMPANHEIROS', false],
+    ['ligada', () => true, true],
+  ])('(FE-143) parte %s: o companheiro pode ser duplicado = %#', async (_caso, ligada, pode) => {
+    const espia = vi.spyOn(PartesJogoService.prototype, 'ligada').mockImplementation(ligada);
+    const t = await acoes({ mestre: true, ficha: IRIS });
+    expect(t.cabecalho()['podeDuplicar']).toBe(pode);
+    espia.mockRestore();
+  });
+
+  it.each([['XP_PROPRIO', true], ['NIVEL_DO_DONO', false]] as const)(
+    '(FE-143) evolução %s: o cabeçalho sabe que o companheiro recebe XP = %s', async (evolucao, recebe) => {
+      const espia = vi.spyOn(PartesJogoService.prototype, 'evolucaoCompanheiro').mockReturnValue(evolucao);
+      const t = await acoes({ mestre: true, ficha: IRIS });
+      expect(t.cabecalho()['xpProprio']).toBe(recebe);
+      espia.mockRestore();
+    });
+
+  it.each([
     ['jogador', { mestre: false }],
     ['rascunho', { mestre: true, ficha: { status: 'RASCUNHO' } }],
     ['ficha morta', { mestre: true, ficha: { status: 'MORTA' } }],
