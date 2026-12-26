@@ -105,12 +105,14 @@ interface Pendencia {
   etapa: 'xp' | 'renascimentos' | 'atributos' | 'gloria' | 'completar';
 }
 
-const O_QUE_FALTOU: Record<Pendencia['etapa'], string> = {
-  xp: 'o nível não foi gravado.',
-  renascimentos: 'a etapa não foi gravada.',
-  atributos: 'os atributos não foram gravados.',
-  gloria: 'a Glória não foi gravada.',
-  completar: 'não foi concluído.',
+/** Na ordem em que são enviados */
+const PASSOS: Pendencia['etapa'][] = ['xp', 'renascimentos', 'atributos', 'gloria', 'completar'];
+
+const O_QUE_FALTOU: Record<Exclude<Pendencia['etapa'], 'completar'>, { nome: string; sozinho: string }> = {
+  xp: { nome: 'o nível', sozinho: 'o nível não foi gravado' },
+  renascimentos: { nome: 'a etapa', sozinho: 'a etapa não foi gravada' },
+  atributos: { nome: 'os atributos', sozinho: 'os atributos não foram gravados' },
+  gloria: { nome: 'a Glória', sozinho: 'a Glória não foi gravada' },
 };
 
 const GLORIA_INICIAL = 'Glória inicial';
@@ -399,7 +401,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
         @if (pendencia(); as p) {
           <p-message severity="warn" class="block mb-3">
             O NPC foi criado, mas
-            {{ oQueFaltou[p.etapa] }}
+            {{ oQueFaltou() }}
             {{ erroSalvar() }}
           </p-message>
         } @else if (erroSalvar()) {
@@ -863,7 +865,30 @@ export class NpcsComponent implements OnInit {
   /** Os últimos valores preenchidos: campo diferente disto foi o Mestre que mudou */
   private preenchidos: Record<string, number> = {};
   private readonly gloriaGravada = new Set<number>();
-  protected readonly oQueFaltou = O_QUE_FALTOU;
+  /** Tudo o que não chegou ao servidor: o passo que falhou e os que viriam depois */
+  protected oQueFaltou = computed(() => {
+    const pendencia = this.pendencia();
+    if (!pendencia) return '';
+    this.valores();
+    const v = this.form.getRawValue();
+    const { renascimentos, ascensoes } = this.etapaEscolhida();
+    const vai: Record<Pendencia['etapa'], boolean> = {
+      xp: !!this.tabela() && this.nivelEscolhido() > 1,
+      renascimentos: !!this.tabela() && renascimentos + ascensoes > 0,
+      atributos: this.atributos().length > 0,
+      gloria: this.comGloria() && this.bonusConfigs().some((b) => Number(v[`gloria_${b.id}`]) > 0),
+      completar: CAMPOS_PARA_CONCLUIR.every((campo) => v[campo] != null),
+    };
+    const faltam = PASSOS.slice(PASSOS.indexOf(pendencia.etapa)).filter(
+      (passo) => passo !== 'completar' && (vai[passo] || passo === pendencia.etapa),
+    ) as (keyof typeof O_QUE_FALTOU)[];
+    if (faltam.length === 0) return 'não foi concluído.';
+    const texto =
+      faltam.length === 1
+        ? O_QUE_FALTOU[faltam[0]].sozinho
+        : `não foram gravados ${this.listar(faltam.map((passo) => O_QUE_FALTOU[passo].nome))}`;
+    return vai.completar ? `${texto}. Ele também não foi concluído.` : `${texto}.`;
+  });
 
   busca = signal('');
   tagsEscolhidas = signal<string[]>([]);

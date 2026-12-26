@@ -1848,6 +1848,22 @@ describe('NpcsComponent: valores pela tabela (FE-179)', () => {
     expect(t.comp.drawerVisible()).toBe(false);
   });
 
+  it('falha no XP diz tudo o que não foi gravado, só o que se aplica', async () => {
+    const concederXp = vi.fn(() => throwError(() => ({ status: 0 })));
+    const t = await abrir({ fichasApiOverride: { concederXp } });
+    t.escolher(20, '5:3');
+    for (const [campo, id] of [['racaId', 1], ['classeId', 1], ['generoId', 1], ['indoleId', 1], ['presencaId', 1]] as const) {
+      t.comp.form.controls[campo].setValue(id);
+    }
+
+    t.comp.salvar();
+    t.ver();
+
+    expect(document.body.textContent!.replace(/\s+/g, ' ')).toContain(
+      'O NPC foi criado, mas não foram gravados o nível, a etapa, os atributos e a Glória. Ele também não foi concluído.',
+    );
+  });
+
   it.each([
     ['já gravado não soma de novo', 19000, []],
     ['gravado pela metade manda o que falta', 9000, [10000]],
@@ -1859,7 +1875,7 @@ describe('NpcsComponent: valores pela tabela (FE-179)', () => {
 
     t.comp.salvar();
     t.ver();
-    expect(document.body.textContent).toContain('o nível não foi gravado');
+    expect(document.body.textContent).toContain('não foram gravados o nível, os atributos e a Glória.');
     t.comp.salvar();
 
     expect(concederXp.mock.calls.slice(1).map((c) => c[1])).toEqual(enviado);
