@@ -15,6 +15,7 @@ import { BaseConfigService } from './base-config.service';
  */
 @Injectable({ providedIn: 'root' })
 export class PontosVantagemConfigService extends BaseConfigService<PontosVantagemConfig> {
+  protected override readonly noPacote = 'pontosVantagem';
 
   protected getEndpointName(): string {
     return 'Pontos de Vantagem';

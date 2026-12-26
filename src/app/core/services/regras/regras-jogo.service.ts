@@ -1,7 +1,7 @@
 import { HttpClient, HttpContext, HttpErrorResponse, HttpParams, HttpResponse } from '@angular/common/http';
-import { Injectable, effect, inject, untracked } from '@angular/core';
+import { Injectable, Injector, effect, inject, untracked } from '@angular/core';
 import { Router } from '@angular/router';
-import { AsyncSubject, EMPTY, Observable, Subscription, catchError, defer, finalize, map, of, shareReplay, switchMap, tap } from 'rxjs';
+import { AsyncSubject, EMPTY, Observable, Subscription, catchError, defer, finalize, map, of, shareReplay, startWith, switchMap, tap } from 'rxjs';
 
 import { ModoCusto, RegrasCalculo } from '@core/calculo/calculo-ficha';
 import { ClassePontosConfig } from '@core/models/classe-pontos-config.model';
@@ -182,6 +182,19 @@ export class RegrasJogoService {
         }),
       );
     });
+  }
+
+  /**
+   * O que já dá para mostrar antes de conferir. Nulo se não há, se gravaram depois, se o jogo
+   * não é o do ConfigStore ou se o servidor é o antigo.
+   */
+  guardada<T>(jogoId: number, nome: keyof DadosRegras): T | null {
+    this.conferirDono();
+    if (this.store.jogoId() !== jogoId || !this.auth.currentUser() || this.servidorAntigo) return null;
+    if (this.sujo(this.chave(jogoId))) return null;
+    const guardado = this.ler(jogoId);
+    const valor = guardado?.selo ? guardado.dados[nome] : null;
+    return valor == null ? null : (structuredClone(valor) as T);
   }
 
   /** Pede o pacote desde já; `carregar` usa a resposta se o jogo se confirmar. */
@@ -461,4 +474,25 @@ export class RegrasJogoService {
       // bloqueado
     }
   }
+}
+
+/** O serviço de regras, só quando há jogo carregado e é o pedido. */
+function regrasDoJogo(injetor: Injector, jogoId: number): RegrasJogoService | null {
+  return injetor.get(ConfigStore).jogoId() === jogoId ? injetor.get(RegrasJogoService) : null;
+}
+
+/** Sai do pacote conferido; sem jogo carregado, da rota. */
+export function peloPacote<T>(injetor: Injector, jogoId: number, nome: keyof DadosRegras, rota: () => Observable<T>): Observable<T> {
+  return defer(() => regrasDoJogo(injetor, jogoId)?.lista(jogoId, nome, rota) ?? rota());
+}
+
+/**
+ * Para a tela que abre com o que tem: emite o guardado e depois o `conferido`. Se o segundo
+ * falhar depois do primeiro, fica o que está na tela.
+ */
+export function comGuardado<T>(injetor: Injector, jogoId: number, nome: keyof DadosRegras, conferido: Observable<T>): Observable<T> {
+  return defer(() => {
+    const guardado = regrasDoJogo(injetor, jogoId)?.guardada<T>(jogoId, nome) ?? null;
+    return guardado === null ? conferido : conferido.pipe(startWith(guardado), catchError(() => EMPTY));
+  });
 }

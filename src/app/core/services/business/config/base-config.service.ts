@@ -1,7 +1,8 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, Injector, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { DadosRegras, comGuardado } from '@core/services/regras/regras-jogo.service';
 
 /**
  * Classe abstrata base para todos os Business Services de configuração.
@@ -14,6 +15,10 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 export abstract class BaseConfigService<T extends { id?: number; jogoId?: number }> {
   protected currentGameService = inject(CurrentGameService);
   protected configApi = inject(ConfigApiService);
+  protected injetor = inject(Injector);
+
+  /** Nome da lista no pacote de regras; sem ele, só a rota. */
+  protected readonly noPacote?: keyof DadosRegras;
 
   currentGameId = this.currentGameService.currentGameId;
   hasCurrentGame = this.currentGameService.hasCurrentGame;
@@ -35,9 +40,11 @@ export abstract class BaseConfigService<T extends { id?: number; jogoId?: number
     return jogoId;
   }
 
+  /** Com o pacote guardado, emite duas vezes: o do aparelho e o conferido com o servidor. */
   loadItems(): Observable<T[]> {
     const jogoId = this.ensureGameSelected();
-    return this.getApiListMethod()(jogoId);
+    const conferido = this.getApiListMethod()(jogoId);
+    return this.noPacote ? comGuardado(this.injetor, jogoId, this.noPacote, conferido) : conferido;
   }
 
   createItem(data: Record<string, unknown>): Observable<T> {

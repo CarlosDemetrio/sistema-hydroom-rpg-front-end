@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -8,12 +8,14 @@ import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
+import { filter } from 'rxjs';
 
 import { AlvoEfeito, FaixaCarga, PenalidadeCarga } from '@core/models/carga.model';
 import { FaixasCargaApiService } from '@core/services/api/faixas-carga-api.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { comGuardado, peloPacote } from '@core/services/regras/regras-jogo.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
@@ -171,6 +173,7 @@ const chaveDe = (p: PenalidadeCarga) => `${p.alvo}:${p.alvoConfigId ?? ''}`;
 })
 export class FaixasCargaComponent {
   private readonly api = inject(FaixasCargaApiService);
+  private readonly injetor = inject(Injector);
   private readonly config = inject(ConfigStore);
   private readonly partes = inject(PartesJogoService);
   private readonly confirmacao = inject(ConfirmationService);
@@ -219,7 +222,11 @@ export class FaixasCargaComponent {
 
   protected carregar(): void {
     this.falhou.set(false);
-    this.api.listar(this.jogoId).subscribe({
+    const conferidas = peloPacote(this.injetor, this.jogoId, 'faixasCarga', () => this.api.listar(this.jogoId));
+    comGuardado(this.injetor, this.jogoId, 'faixasCarga', conferidas)
+      // A edição aponta para a faixa pela posição: a lista não troca por baixo dela
+      .pipe(filter(() => !this.faixas() || (!this.edicao() && !this.gravando())))
+      .subscribe({
       next: (faixas) => this.faixas.set(faixas),
       error: () => this.falhou.set(true),
     });

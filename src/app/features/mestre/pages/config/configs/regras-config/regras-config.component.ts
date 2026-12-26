@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -9,7 +9,7 @@ import { SelectModule } from 'primeng/select';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
-import { map, of, switchMap } from 'rxjs';
+import { filter, map, of, switchMap, tap } from 'rxjs';
 
 import { ModoCusto, custoVantagem } from '@core/calculo/calculo-ficha';
 import { AtributoConfig } from '@core/models/atributo-config.model';
@@ -17,6 +17,7 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { EvolucaoCompanheiro, PartesJogoService, RegrasDoJogo } from '@core/services/regras/partes-jogo.service';
 import { ItemCatalogo, PARTES, Parte } from '@core/services/regras/partes.catalogo';
+import { comGuardado, peloPacote } from '@core/services/regras/regras-jogo.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -278,6 +279,7 @@ export class RegrasConfigComponent {
   private readonly confirmacao = inject(ConfirmationService);
   private readonly toast = inject(ToastService);
   private readonly configApi = inject(ConfigApiService);
+  private readonly injetor = inject(Injector);
   protected readonly tela = inject(TelaCelular);
   /** O layout recria a tela quando o jogo muda */
   private readonly jogoId = inject(CurrentGameService).currentGameId()!;
@@ -329,10 +331,16 @@ export class RegrasConfigComponent {
   protected carregar(): void {
     this.carregando.set(true);
     this.erro.set(false);
-    this.partes.ler(this.jogoId).pipe(
+    const conferidas = peloPacote<RegrasDoJogo>(this.injetor, this.jogoId, 'regras', () => this.partes.ler(this.jogoId))
+      // Menu e ficha acompanham o que esta tela mostra
+      .pipe(tap((r) => this.partes.aplicar?.(this.jogoId, r)));
+    comGuardado(this.injetor, this.jogoId, 'regras', conferidas).pipe(
       switchMap((r) => 'atributoVidaId' in r
-        ? this.configApi.listAtributos(this.jogoId).pipe(map((atributos) => ({ r, atributos })))
+        ? comGuardado(this.injetor, this.jogoId, 'atributos', this.configApi.listAtributos(this.jogoId))
+          .pipe(map((atributos) => ({ r, atributos })))
         : of({ r, atributos: null })),
+      // O conferido não passa por cima do que o Mestre está gravando
+      filter(() => this.carregando() || (!this.gravando().size && !this.perguntando())),
     ).subscribe({
       next: ({ r, atributos }) => {
         if (atributos) {

@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import '@shared/ajuda/ajuda.testing';
@@ -13,6 +13,7 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
+import { RegrasJogoService } from '@core/services/regras/regras-jogo.service';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { FaixasCargaComponent } from './faixas-carga.component';
 
@@ -45,7 +46,7 @@ describe('FaixasCargaComponent', () => {
         { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
         { provide: ConfigLoaderService, useValue: { carregar: () => of(undefined) } },
         { provide: ConfigStore, useValue: {
-          atributos: signal(atributos), aptidoes: signal([{ id: 4, nome: 'Furtividade' }]), bonus: signal([]),
+          jogoId: signal(null), atributos: signal(atributos), aptidoes: signal([{ id: 4, nome: 'Furtividade' }]), bonus: signal([]),
         } },
         { provide: PartesJogoService, useValue: { ligada: (parte: string) => !desligadas.includes(parte) } },
         { provide: ToastService, useValue: toast },
@@ -197,5 +198,58 @@ describe('FaixasCargaComponent', () => {
 
     expect(campo.value).toBe('-50');
     expect((t.c as any).edicao().quedas[0].valor).toBe(-50);
+  });
+});
+
+describe('FaixasCargaComponent: abre com o guardado', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function abrir() {
+    const conferido = new Subject<object[]>();
+    const view = await render(FaixasCargaComponent, {
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
+        { provide: ConfigLoaderService, useValue: { carregar: () => of(undefined) } },
+        { provide: ConfigStore, useValue: {
+          jogoId: signal(7), atributos: signal([]), aptidoes: signal([]), bonus: signal([]),
+        } },
+        { provide: RegrasJogoService, useValue: { guardada: () => PADRAO, lista: () => conferido } },
+        { provide: PartesJogoService, useValue: { ligada: () => true } },
+        { provide: ToastService, useValue: { error: vi.fn() } },
+        { provide: TelaCelular, useValue: { celular: signal(false) } },
+      ],
+    });
+    const assentar = async () => {
+      view.fixture.detectChanges();
+      await view.fixture.whenStable();
+      view.fixture.detectChanges();
+    };
+    await assentar();
+    const texto = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
+    const c = view.fixture.componentInstance as unknown as Interno;
+    return { c, conferido, assentar, texto };
+  }
+
+  it('mostra o guardado na hora e troca pelo conferido', async () => {
+    const t = await abrir();
+    expect(t.texto()).toContain('Acima de 150% do limite');
+
+    t.conferido.next([PADRAO[0]]);
+    await t.assentar();
+
+    expect(t.texto()).not.toContain('Acima de 150% do limite');
+  });
+
+  it('com uma faixa em edição, a lista não troca por baixo', async () => {
+    const t = await abrir();
+    t.c.abrir(1);
+    await t.assentar();
+
+    t.conferido.next([PADRAO[0]]);
+    await t.assentar();
+
+    expect(t.texto()).toContain('Acima de 150% do limite');
   });
 });

@@ -8,6 +8,8 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { type EfeitoParte, PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
+import { RegrasJogoService } from '@core/services/regras/regras-jogo.service';
+import { ConfigStore } from '@core/stores/config.store';
 import { prepararAjuda } from '@shared/ajuda/ajuda.testing';
 import { EscadaComponent } from './escada.component';
 import { FaixasCargaComponent } from './faixas-carga.component';
@@ -582,5 +584,57 @@ describe('RegrasConfigComponent: subir de nível recupera', () => {
       const { seletor } = await abrirDado({ ...comDado, dadoTeste: undefined });
       expect(seletor()).toBeNull();
     });
+  });
+});
+
+describe('RegrasConfigComponent: abre com o guardado', () => {
+  async function abrir() {
+    prepararAjuda();
+    const conferido = new Subject<object>();
+    const gravacao = new Subject<object>();
+    const partes = { ler: vi.fn(() => conferido), salvar: vi.fn(() => gravacao), aplicar: vi.fn(), efeito: vi.fn(() => new Subject()) };
+    const { fixture } = await render(RegrasConfigComponent, {
+      providers: [
+        { provide: PartesJogoService, useValue: partes },
+        { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
+        { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn() } },
+        { provide: ConfigStore, useValue: { jogoId: signal(7) } },
+        { provide: RegrasJogoService, useValue: {
+          guardada: () => ({ ...TUDO }),
+          lista: (_id: number, _nome: string, rota: () => unknown) => rota(),
+        } },
+      ],
+    });
+    const chave = () => screen.getByRole('switch', { name: /^Essência/ }) as HTMLInputElement;
+    const assentar = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    await assentar();
+    return { partes, conferido, chave, assentar };
+  }
+
+  it('mostra o guardado na hora e troca pelo conferido', async () => {
+    const t = await abrir();
+    expect(t.chave().checked).toBe(true);
+    expect(t.partes.aplicar).not.toHaveBeenCalled();
+
+    t.conferido.next({ ...TUDO, partes: { ...TUDO.partes, ESSENCIA: false } });
+    await t.assentar();
+
+    expect(t.chave().checked).toBe(false);
+    expect(t.partes.aplicar).toHaveBeenCalledTimes(1);
+  });
+
+  it('o conferido não passa por cima do que está sendo gravado', async () => {
+    const t = await abrir();
+    fireEvent.click(screen.getByRole('switch', { name: /^Dano por membro/ }));
+    await t.assentar();
+
+    t.conferido.next({ ...TUDO, partes: { ...TUDO.partes, ESSENCIA: false } });
+    await t.assentar();
+
+    expect(t.chave().checked).toBe(true);
   });
 });
