@@ -85,7 +85,8 @@ describe('TrazerItensPadraoComponent', () => {
   it('avisos de preço e de efeito aparecem na linha antes de enviar', async () => {
     await montar();
 
-    expect(texto()).toContain('Preço arredondado para 1250 Prata.');
+    expect(texto()).toContain('Preço arredondado para 12 Ouro e 50 Prata.');
+    expect(texto()).not.toContain('1250 Prata');
     expect(texto()).toContain('Sem efeito: não há o bônus no jogo.');
     expect(texto()).toContain('Aventura · Comum · 12 Ouro e 50 Prata');
     expect(texto()).toContain('Você apagou este. Marcar traz de volta como estava.');

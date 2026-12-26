@@ -21,6 +21,8 @@ const ESPERA_ANTES_DE_LIBERAR_MS = 20_000;
 const semAviso = () => new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
 const doServidor = (erro: unknown, sem: string) => (erro as HttpErrorResponse)?.error?.message ?? sem;
 const quantos = (n: number) => `${n} ${n === 1 ? 'item' : 'itens'}`;
+/** O aviso do servidor traz o preço cru, na moeda dos preços; com ou sem "Nome: " na frente */
+const PRECO_ARREDONDADO = /Preço arredondado para (\d+) .*\.$/;
 
 /** O Mestre escolhe itens do catálogo padrão que faltam no jogo. Nada vem marcado. */
 @Component({
@@ -62,7 +64,7 @@ const quantos = (n: number) => `${n} ${n === 1 ? 'item' : 'itens'}`;
           @if (r.avisos.length) {
             <ul class="m-0 pl-3">
               @for (aviso of r.avisos; track $index) {
-                <li>{{ aviso }}</li>
+                <li>{{ legivel(aviso) }}</li>
               }
             </ul>
           }
@@ -110,7 +112,7 @@ const quantos = (n: number) => `${n} ${n === 1 ? 'item' : 'itens'}`;
                             <span class="text-sm">Você apagou este. Marcar traz de volta como estava.</span>
                           }
                           @for (aviso of item.avisos; track $index) {
-                            <span class="text-sm"><i class="pi pi-info-circle" aria-hidden="true"></i> {{ aviso }}</span>
+                            <span class="text-sm"><i class="pi pi-info-circle" aria-hidden="true"></i> {{ legivel(aviso) }}</span>
                           }
                         </span>
                       </label>
@@ -223,6 +225,13 @@ export class TrazerItensPadraoComponent implements OnInit {
   protected apoio(item: ItemDoPadrao): string {
     const preco = item.preco === null ? '' : precoEmMoedas(item.preco, this.moedas());
     return [item.tipo, item.raridade, preco].filter(Boolean).join(' · ');
+  }
+
+  protected legivel(aviso: string): string {
+    return aviso.replace(
+      PRECO_ARREDONDADO,
+      (_, valor) => `Preço arredondado para ${precoEmMoedas(Number(valor), this.moedas())}.`,
+    );
   }
 
   protected marcar(nome: string, sim: boolean): void {
