@@ -244,7 +244,9 @@ export class KitsConfigComponent extends ConfigSimplesBase<KitConfig, KitConfigS
         ...k,
         quantas: k.pecas.reduce((soma, p) => soma + p.quantidade, 0),
         peso: `${PESO.format(k.pesoTotal)} kg`,
-        preco: k.valorTotal === null ? '—' : precoEmMoedas(k.valorTotal, this.moedas()),
+        preco: k.valorTotal !== null
+          ? precoEmMoedas(k.valorTotal, this.moedas())
+          : k.pecas.some((p) => p.valor != null) ? 'Incompleto' : '—',
       }));
   });
 

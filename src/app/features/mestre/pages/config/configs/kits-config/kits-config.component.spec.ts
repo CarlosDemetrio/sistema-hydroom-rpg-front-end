@@ -54,6 +54,19 @@ describe('KitsConfigComponent', () => {
     expect(document.querySelector('app-base-config-table')!.getAttribute('labelNovo')).toBe('Criar kit');
   });
 
+  it('preço na lista: total, "Incompleto" se só parte das peças tem, e traço se nenhuma tem', async () => {
+    const peca = (itemConfigId: number, valor: number | null) => ({ itemConfigId, nome: `P${itemConfigId}`, quantidade: 1, peso: 1, valor });
+    const t = await montar({
+      itens: [
+        kit({ id: 1, nome: 'Cheio' }),
+        kit({ id: 2, nome: 'Parcial', valorTotal: null, pecas: [peca(1, 100), peca(4, null)] }),
+        kit({ id: 3, nome: 'Vazio', valorTotal: null, pecas: [peca(4, null)] }),
+      ],
+    });
+
+    expect(t.comp.linhas().map((l: { preco: string }) => l.preco)).toEqual(['1 Ouro e 4 Prata', 'Incompleto', '—']);
+  });
+
   it('os totais mudam com a quantidade, sem ir ao servidor', async () => {
     const t = await montar();
     await t.abrir();
