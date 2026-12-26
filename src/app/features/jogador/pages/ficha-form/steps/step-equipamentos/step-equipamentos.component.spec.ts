@@ -6,6 +6,10 @@ import { KitInicial } from '@core/models/kit-inicial.model';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
+import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
+import { gavetaAberta, registrarGaveta } from '@shared/components/detalhe/detalhe.testing';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { of } from 'rxjs';
 import { registrarInputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { itemDoKit, kitDeGuerreiro } from '../../kit-inicial.testing';
 import { StepEquipamentosComponent } from './step-equipamentos.component';
@@ -13,6 +17,7 @@ import { FichaPreview } from '@core/models/ficha.model';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 
+registrarGaveta();
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarInputs(AvisoCargaComponent, ['carga', 'comLinha']);
 registrarInputs(IconeItemComponent, ['imagem', 'icone', 'categoria']);
@@ -30,7 +35,14 @@ const calculo = (defesa: number): FichaPreview =>
 async function montar(kit: KitInicial, inputs: Record<string, unknown> = {}, celular = false) {
   const r = await render(StepEquipamentosComponent, {
     detectChangesOnRender: false,
-    providers: [{ provide: TelaCelular, useValue: { celular: () => celular, deitado: () => false } }],
+    providers: [
+      { provide: TelaCelular, useValue: { celular: () => celular, deitado: () => false, larga: () => !celular } },
+      { provide: PartesJogoService, useValue: { ligada: () => true, modoCusto: () => 'TOTAL' } },
+      { provide: FonteDetalheService, useValue: {
+        regras: () => of(null),
+        item: (_jogo: number, id: number) => of({ id, nivelMinimo: 1, efeitos: [], requisitos: [], descricao: `Do servidor, ${id}` }),
+      } },
+    ],
   });
   const comp = r.fixture.componentInstance;
   const emitido = { escolher: vi.fn(), equipar: vi.fn(), pular: vi.fn() };
@@ -58,6 +70,21 @@ describe('StepEquipamentosComponent', () => {
     await montar(kitDeGuerreiro({ fixos: [{ ...itemDoKit(1, 'Lâmina'), imagem }] }));
 
     expect(document.querySelector('app-icone-item img')?.getAttribute('src')).toBe('/espada-mini.webp');
+  });
+
+  it('tocar no nome do que vem abre o detalhe do item', async () => {
+    const t = await montar(kitDeGuerreiro({ fixos: [itemDoKit(1, 'Couro Batido', { quantidade: 2 })] }), { jogoId: 7 });
+    fireEvent.click(screen.getByRole('button', { name: 'Detalhes de Couro Batido' }));
+    await vi.waitFor(() => { t.fixture.detectChanges(); expect(gavetaAberta.titulo()).toBe('Couro Batido'); });
+    expect(gavetaAberta.texto()).toContain('Do servidor, 101');
+    expect(gavetaAberta.texto()).toContain('1 de 3');
+  });
+
+  it('na escolha, "Detalhes" abre o item sem escolher', async () => {
+    const t = await montar(kitDeGuerreiro(), { jogoId: 7 });
+    fireEvent.click(screen.getByRole('button', { name: 'Detalhes de Machado' }));
+    await vi.waitFor(() => { t.fixture.detectChanges(); expect(gavetaAberta.titulo()).toBe('Machado'); });
+    expect(t.emitido.escolher).not.toHaveBeenCalled();
   });
 
   it('tocar na linha da opção escolhe', async () => {
