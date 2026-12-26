@@ -33,7 +33,8 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 const ESPERA = 400;
 /** A recusa do servidor por Glória que falta */
 const RECUSA_DE_GLORIA = / de Glória\.$/;
-const SEM_REDE = 'Sem conexão. Nada foi enviado; tente de novo.';
+const SEM_REDE = 'Sem conexão. Tente de novo.';
+const SEM_RESPOSTA = 'Sem resposta. Confira a ficha antes de tentar de novo.';
 
 /** `alvo` é "a:id" (atributo) ou "b:id" (bônus) */
 interface LinhaDeOutros {
@@ -137,6 +138,9 @@ interface LinhaDeOutros {
               <p-button class="align-self-start" label="Escolher onde" icon="pi pi-plus" severity="secondary" [outlined]="true"
                 [disabled]="gravando() || usados() >= p.pontosOutros" (onClick)="novaLinha()" />
               <p class="m-0" role="status">Usados {{ usados() }} de {{ p.pontosOutros }}.</p>
+              @if (semAlvo()) {
+                <p-message severity="warn" icon="pi pi-exclamation-triangle">Escolha onde entram os pontos, ou tire a linha.</p-message>
+              }
               @if (usados() > p.pontosOutros) {
                 <p-message severity="warn" icon="pi pi-exclamation-triangle">Passou do limite. Baixe algum valor.</p-message>
               }
@@ -248,13 +252,17 @@ export class RenascerDialogComponent implements OnDestroy {
     if (this.simulando()) return 'Conferindo...';
     return this.tipo() === 'ASCENSAO' ? `Fazer ${this.nome()} ascender` : `Renascer ${this.nome()}`;
   });
-  protected readonly usados = computed(() => this.outros().reduce((s, l) => s + (l.valor ?? 0), 0));
+  /** Só o que vai no pedido: linha sem alvo não usa ponto */
+  protected readonly usados = computed(() => this.outros().reduce((s, l) => s + (l.alvo ? (l.valor ?? 0) : 0), 0));
+  protected readonly semAlvo = computed(() => this.outros().some((l) => !l.alvo && !!l.valor));
+  /** A última conferência falhou: o que está na tela não é o que foi digitado */
+  private readonly desatualizada = signal(false);
   protected readonly dadosQueFaltam = computed(() =>
     (this.previa()?.atributos ?? []).filter((a) => !this.ganhos().has(a.atributoConfigId)).map((a) => a.nome).join(', '));
   private readonly passouDoLimite = computed(() => this.usados() > (this.previa()?.pontosOutros ?? 0));
   protected readonly podeConfirmar = computed(() =>
     !!this.previa() && !this.simulando() && !this.gravando() && !this.passouDoLimite()
-      && (!this.pedeCaixa() || this.passarPorCima()));
+      && (!this.pedeCaixa() || this.passarPorCima()) && !this.semAlvo() && !this.desatualizada());
   private readonly mudou = computed(() =>
     !!(this.bases().size || this.ganhos().size || this.outros().length || this.motivo().trim()));
 
@@ -381,12 +389,14 @@ export class RenascerDialogComponent implements OnDestroy {
       next: (previa) => {
         if (pedido !== this.pedido) return;
         this.simulando.set(false);
+        this.desatualizada.set(false);
         this.previa.set(previa);
       },
       error: (falha: HttpErrorResponse) => {
         if (pedido !== this.pedido) return;
         this.simulando.set(false);
-        this.previa.set(null);
+        // A prévia anterior fica: é nela que se corrige o que o servidor recusou
+        this.desatualizada.set(true);
         this.erro.set(this.mensagem(falha));
         this.recusadaPelaGloria.set(RECUSA_DE_GLORIA.test(falha.error?.message ?? ''));
         if (falha.status === 409) this.fichaMudou.emit();
@@ -404,7 +414,8 @@ export class RenascerDialogComponent implements OnDestroy {
         this.gravando.set(false);
         if (RECUSA_DE_GLORIA.test(falha.error?.message ?? '')) this.recusadaPelaGloria.set(true);
         if (falha.status !== 409) {
-          this.erro.set(this.mensagem(falha));
+          // Sem resposta, o servidor pode ter gravado
+          this.erro.set(falha.status === 0 ? SEM_RESPOSTA : this.mensagem(falha));
           return;
         }
         this.fichaMudou.emit();
