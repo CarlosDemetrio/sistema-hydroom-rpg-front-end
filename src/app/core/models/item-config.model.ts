@@ -125,6 +125,8 @@ export interface ItemConfigResumo {
   ordemExibicao: number;
   descricao?: string | null;
   imagem?: ImagemCadastro | null;
+  /** "autor/nome" do desenho do item */
+  icone?: string | null;
 }
 
 /**
@@ -154,6 +156,7 @@ export interface ItemConfigResponse {
   dataCriacao: string;
   dataUltimaAtualizacao: string;
   imagem?: ImagemCadastro | null;
+  icone?: string | null;
 }
 
 /**
@@ -191,6 +194,8 @@ export interface UpdateItemConfigDto {
   propriedades?: string | null;
   descricao?: string | null;
   ordemExibicao?: number;
+  /** Ausente ou nulo mantém o gravado */
+  icone?: string | null;
 }
 
 /**
@@ -202,4 +207,27 @@ export interface PageResponse<T> {
   totalPages: number;
   size: number;
   number: number;
+}
+
+/** Item do catálogo padrão visto de um jogo: GET /configuracoes/itens/padrao */
+export interface ItemDoPadrao {
+  nome: string;
+  tipo: string;
+  raridade: string;
+  descricao?: string | null;
+  icone?: string | null;
+  peso: number | null;
+  /** Já na moeda dos preços do jogo */
+  preco: number | null;
+  moeda: string | null;
+  situacao: 'NOVO' | 'JA_EXISTE' | 'APAGADO';
+  /** Só vêm em item NOVO */
+  avisos: string[];
+}
+
+export interface ItensDoPadraoResultado {
+  criados: number;
+  restaurados: number;
+  ignorados: number;
+  avisos: string[];
 }

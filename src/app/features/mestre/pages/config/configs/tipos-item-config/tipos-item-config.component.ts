@@ -120,10 +120,7 @@ interface SelectOption<T> {
       >
         <div class="flex flex-column gap-1">
           <div class="flex align-items-center gap-1">
-            <h2 class="text-2xl font-bold m-0">
-              <i class="pi pi-cog text-primary mr-2"></i>
-              Tipos de Item
-            </h2>
+            <h1 class="text-3xl md:text-4xl font-semibold m-0">Tipos de Item</h1>
             <app-ajuda chave="config.tipoItem.tela" />
           </div>
           <p class="text-color-secondary text-sm m-0">

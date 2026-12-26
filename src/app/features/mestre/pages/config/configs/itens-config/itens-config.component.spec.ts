@@ -401,6 +401,35 @@ describe('ItensConfigComponent', () => {
       );
     });
 
+    it('editar o nome mantém o ícone', async () => {
+      const { fixture, itemServiceMock } = await renderItens();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+      itemServiceMock.getItem.mockReturnValue(of({ ...itemFullMock, icone: 'lorc/broadsword' }));
+
+      comp.editItem(itemResumoMock);
+      await fixture.whenStable();
+      comp.form.patchValue({ nome: 'Espada Bastarda' });
+      comp.save();
+
+      expect(itemServiceMock.updateItem).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ nome: 'Espada Bastarda', icone: 'lorc/broadsword' }),
+      );
+    });
+
+    it('item sem ícone não manda o campo', async () => {
+      const { fixture, itemServiceMock } = await renderItens();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      comp.editItem(itemResumoMock);
+      await fixture.whenStable();
+      comp.save();
+
+      expect(itemServiceMock.updateItem.mock.calls[0][1]).not.toHaveProperty('icone');
+    });
+
     it('com peso e desgaste desligados, os campos somem e o gravado continua no salvar', async () => {
       localStorage.setItem('regras:10', JSON.stringify({ desligadas: ['PESO_CARGA', 'DURABILIDADE'], afetaVida: true }));
       const { fixture, itemServiceMock } = await renderItens();
@@ -648,6 +677,17 @@ describe('ItensConfigComponent', () => {
       comp.confirmDelete(1);
 
       expect(itemServiceMock.deleteItem).toHaveBeenCalledWith(1);
+    });
+
+    it('não promete que a exclusão é definitiva: o item do padrão volta (FE-175)', async () => {
+      const { fixture, confirmationService } = await renderItens();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+      const confirm = vi.spyOn(confirmationService, 'confirm').mockImplementation(() => confirmationService);
+
+      comp.confirmDelete(1);
+
+      expect(confirm.mock.calls[0][0].message).toBe('Tem certeza que deseja excluir este Item?');
     });
 
     it('deve recarregar lista após exclusão', async () => {
@@ -951,3 +991,13 @@ describe('ItensConfigComponent — partes desligadas no jogo', () => {
   });
 });
 
+
+describe('ItensConfigComponent: depois de trazer itens do padrão', () => {
+  it('avisa sucesso, que é o que faz o menu recontar', async () => {
+    const { fixture, toastServiceMock } = await renderItens();
+
+    (fixture.componentInstance as any).aoTrazerItens();
+
+    expect(toastServiceMock.success).toHaveBeenCalledWith('Catálogo atualizado.');
+  });
+});

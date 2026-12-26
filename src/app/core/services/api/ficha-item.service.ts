@@ -42,7 +42,7 @@ export class FichaItemService {
     fichaId: number,
     request: AdicionarFichaItemRequest,
   ): Observable<FichaItemResponse> {
-    return this.http.post<FichaItemResponse>(this.base(fichaId), request);
+    return this.http.post<FichaItemResponse>(this.base(fichaId), request, this.semAvisoDeRede());
   }
 
   /**
@@ -55,8 +55,15 @@ export class FichaItemService {
   ): Observable<FichaItemResponse> {
     return this.http.post<FichaItemResponse>(
       `${this.base(fichaId)}/customizado`,
-      request,
-    );
+      request, this.semAvisoDeRede());
+  }
+
+  /**
+   * POST /api/v1/fichas/{fichaId}/itens/kit
+   * Entrega as peças do kit separadas; devolve os itens criados ou somados.
+   */
+  adicionarKit(fichaId: number, kitId: number): Observable<FichaItemResponse[]> {
+    return this.http.post<FichaItemResponse[]>(`${this.base(fichaId)}/kit`, { kitId }, this.semAvisoDeRede());
   }
 
   /**
@@ -132,5 +139,10 @@ export class FichaItemService {
   /** Quem chamou mostra o erro no lugar; sessão vencida segue levando ao login */
   private semAviso() {
     return { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true) };
+  }
+
+  /** Sem resposta, quem avisa é o store, depois de reler a mochila */
+  private semAvisoDeRede() {
+    return { context: new HttpContext().set(SEM_AVISO_DE_REDE, true) };
   }
 }

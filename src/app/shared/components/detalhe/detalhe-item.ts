@@ -1,5 +1,7 @@
+import { kg } from '../carga/carga';
 import { ItemConfigResponse, ItemConfigResumo, ItemEfeitoResponse, ItemRequisitoResponse } from '@core/models/item-config.model';
 import { Parte } from '@core/services/regras/partes.catalogo';
+import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
 import { comSinal } from '../parcelas/parcelas.component';
 import { ContextoDetalhe, Detalhe, LinhaDetalhe, SecaoDetalhe, linhas, secoesComConteudo } from './detalhe.model';
 
@@ -109,17 +111,18 @@ export function detalheItem(resumo: ItemConfigResumo | ItemConfigResponse, conte
   const item = { ...resumo, ...contexto.itemCompleto };
   return {
     nome: item.nome,
-    apoio: [item.raridadeNome, item.tipoNome, contexto.ligada('PESO_CARGA') && item.peso ? `${item.peso} kg` : '']
+    apoio: [item.raridadeNome, item.tipoNome, contexto.ligada('PESO_CARGA') && item.peso ? `${kg(item.peso)} kg` : '']
       .filter((t): t is string => !!t),
     cor: item.raridadeCor,
     imagem: item.imagem,
+    desenho: { icone: item.icone, categoria: item.categoria },
     descricao: item.descricao,
     secoes: secoesComConteudo([
       ...doServidor(contexto),
       {
         titulo: 'Preço e duração',
         linhas: linhas(
-          item.valor != null && `Preço: ${item.valor}${contexto.moeda ? ` ${contexto.moeda}` : ''}`,
+          item.valor != null && `Preço: ${precoEmMoedas(item.valor, contexto.moedas ?? [])}`,
           contexto.ligada('DURABILIDADE') && !!contexto.itemCompleto?.duracaoPadrao
             && `Durabilidade: ${contexto.itemCompleto.duracaoPadrao}`,
         ),

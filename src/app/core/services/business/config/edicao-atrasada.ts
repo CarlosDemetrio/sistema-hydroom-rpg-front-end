@@ -25,6 +25,10 @@ function valorDe(item: Registro, campo: string): unknown {
   }
   // Da exigência só vale o que vai no envio: os nomes mudam sem ela mudar
   if (campo === 'requisitos' && Array.isArray(valor)) return paraEnvio(valor);
+  // Peça de kit: nome, peso e preço vêm do catálogo; do kit é o item, a quantidade e a ordem
+  if (campo === 'pecas' && Array.isArray(valor)) {
+    return valor.map((p: Registro) => [p['itemConfigId'], p['quantidade']]);
+  }
   // Vazio e nulo são a mesma coisa
   if (valor === '') return null;
   if (valor !== undefined || !campo.endsWith('Id')) return valor ?? null;

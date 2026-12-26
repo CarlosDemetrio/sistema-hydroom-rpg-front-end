@@ -20,6 +20,7 @@ import { PainelBonusComponent } from '../painel-bonus/painel-bonus.component';
 import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
 import { CATEGORIA_LABELS, CategoriaItem } from '@core/models/tipo-item-config.model';
 import { Carga } from '@core/models/carga.model';
+import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 
 export interface EscolhaNoKit {
@@ -40,6 +41,7 @@ const TEXTO_CURTO = 90;
   imports: [
     VOLTAR_FECHA,
     AvisoCargaComponent,
+    IconeItemComponent,
     ...GAVETA,
     PainelBonusComponent,
     ParcelasComponent,
@@ -242,7 +244,10 @@ const TEXTO_CURTO = 90;
     </p-drawer>
 
     <ng-template #resumo let-item>
-      <span class="block font-semibold" style="overflow-wrap: anywhere">{{ titulo(item) }}</span>
+      <span class="flex align-items-center gap-2 font-semibold">
+        <app-icone-item [imagem]="item.imagem" [icone]="item.icone" [categoria]="item.categoria" />
+        <span class="min-w-0" style="overflow-wrap: anywhere">{{ titulo(item) }}</span>
+      </span>
       <span class="flex flex-wrap align-items-center column-gap-3 text-sm text-color-secondary">
         @if (item.raridadeNome) {
           <span class="flex align-items-center gap-2">

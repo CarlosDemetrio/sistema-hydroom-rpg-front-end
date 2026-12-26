@@ -1,4 +1,7 @@
 /** Template de verdade: o spec principal usa um stub e não enxerga a tela. */
+import { registerLocaleData } from '@angular/common';
+import localePt from '@angular/common/locales/pt';
+import { LOCALE_ID } from '@angular/core';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Component, Input, Type, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -47,6 +50,8 @@ const item = {
   efeitos: [], requisitos: [],
 };
 
+registerLocaleData(localePt, 'pt-BR');
+
 async function abrir(
   loadItems = vi.fn().mockReturnValue(of([])),
   raridades: unknown[] = [],
@@ -61,6 +66,7 @@ async function abrir(
     configureTestBed: extra?.configureTestBed,
     providers: [
       ...(extra?.providers ?? []),
+      { provide: LOCALE_ID, useValue: 'pt-BR' },
       provideRouter([]),
       {
         provide: ItemConfigService,
@@ -138,6 +144,20 @@ describe('ItensConfigComponent — tela', () => {
     const { atualizar } = await abrir();
 
     expect(await tocarNaAjuda('config.item.tela', atualizar)).toContain(AJUDA['config.item.tela'].texto);
+  });
+
+  it('o peso aparece com vírgula', async () => {
+    await abrir(vi.fn().mockReturnValue(of([item])));
+
+    expect(document.body.textContent).toContain('1,5 kg');
+    expect(document.body.textContent).not.toContain('1.5 kg');
+  });
+
+  it('o título é o das outras telas de configuração', async () => {
+    await abrir();
+
+    const titulo = screen.getByRole('heading', { level: 1, name: 'Catálogo de Itens' });
+    expect(titulo.className).toBe('text-3xl md:text-4xl font-semibold m-0');
   });
 
   it.each(['config.item.peso', 'config.item.durabilidade', 'config.item.efeitos'] as const)(
@@ -301,7 +321,7 @@ describe('ItensConfigComponent — tela', () => {
     expect(barras(fixture)).toHaveLength(1);
     const barra: BarraStub = barras(fixture)[0].componentInstance;
     expect(barra.principal.rotulo).toBe('Novo Item');
-    expect(barra.mais).toEqual([]);
+    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Trazer itens do padrão']);
     barra.principal.executar();
     fixture.detectChanges();
     expect((fixture.componentInstance as any).dialogVisible()).toBe(true);
@@ -316,10 +336,10 @@ describe('ItensConfigComponent — tela', () => {
     const noVazio = screen.getByRole('button', { name: /Limpar filtros/ });
     expect(noVazio.closest('.rpg-empty-state')).toBeTruthy();
     const barra: BarraStub = barras(fixture)[0].componentInstance;
-    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Limpar filtros']);
-    barra.mais[0].executar();
+    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Trazer itens do padrão', 'Limpar filtros']);
+    barra.mais[1].executar();
     fixture.detectChanges();
-    expect(barra.mais).toEqual([]);
+    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Trazer itens do padrão']);
   });
 
   it.each([

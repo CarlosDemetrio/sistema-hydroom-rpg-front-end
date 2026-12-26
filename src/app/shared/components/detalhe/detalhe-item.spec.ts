@@ -1,4 +1,5 @@
 import { ItemConfigResponse } from '@core/models/item-config.model';
+import { MoedaConfig } from '@core/models/moeda-config.model';
 import { detalheItem } from './detalhe-item';
 import { ContextoDetalhe, DadosDetalhe } from './detalhe.model';
 
@@ -10,7 +11,7 @@ const item = {
 const dados = { atributos: [{ id: 1, nome: 'Força' }], aptidoes: [], bonus: [], vantagens: [], racas: [], classes: [] } as unknown as DadosDetalhe;
 
 const contexto = (itemCompleto: Partial<ItemConfigResponse>, extra: Partial<ContextoDetalhe> = {}): ContextoDetalhe => ({
-  dados, porNivel: false, ligada: () => true, podeEditar: false, moeda: 'Ouro',
+  dados, porNivel: false, ligada: () => true, podeEditar: false, moedas: [{ nome: 'Ouro', valorBase: 1, precoCatalogo: true } as MoedaConfig],
   itemCompleto: { ...item, ...itemCompleto } as ItemConfigResponse, ...extra,
 });
 
@@ -23,6 +24,10 @@ describe('detalheItem', () => {
     expect(d.apoio).toEqual(['Raro', 'Arma', '2 kg']);
     expect(d.secoes.map((s) => s.titulo)).toEqual(['Preço e duração']);
     expect(textos(contexto({}), 'Preço e duração')).toEqual(['Preço: 10 Ouro']);
+  });
+
+  it('peso quebrado sai com vírgula', () => {
+    expect(detalheItem({ ...item, peso: 1.5 }, contexto({ peso: 1.5 })).apoio).toContain('1,5 kg');
   });
 
   it('jogador não vê o nome de um Insólitus exigido', () => {

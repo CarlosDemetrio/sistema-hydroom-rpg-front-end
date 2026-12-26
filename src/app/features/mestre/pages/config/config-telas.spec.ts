@@ -5,10 +5,10 @@ import { GRUPOS_CONFIG, TELAS_CONFIG, acharTelas } from './config-telas';
 const rotas = (texto: string) => acharTelas(texto).map(t => t.rota);
 
 describe('config-telas', () => {
-  it('cada uma das 24 rotas das configurações está em um grupo só', () => {
+  it('cada uma das 25 rotas das configurações está em um grupo só', () => {
     const doRoteador = CONFIG_ROUTES.map(r => r.path).filter(Boolean).sort();
 
-    expect(doRoteador).toHaveLength(24);
+    expect(doRoteador).toHaveLength(25);
     expect(GRUPOS_CONFIG.flatMap(g => g.itens.filter(i => !i.endereco).map(i => i.rota)).sort()).toEqual(doRoteador);
   });
 

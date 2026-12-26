@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 import { KitInicial } from '@core/models/kit-inicial.model';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
+import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { registrarInputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { itemDoKit, kitDeGuerreiro } from '../../kit-inicial.testing';
 import { StepEquipamentosComponent } from './step-equipamentos.component';
@@ -14,6 +15,7 @@ import { ParcelasComponent } from '@shared/components/parcelas/parcelas.componen
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarInputs(AvisoCargaComponent, ['carga', 'comLinha']);
+registrarInputs(IconeItemComponent, ['imagem', 'icone', 'categoria']);
 registrarInputs(ParcelasComponent, ['parcelas', 'total', 'numero', 'comLigacao']);
 
 const calculo = (defesa: number): FichaPreview =>
@@ -49,6 +51,13 @@ describe('StepEquipamentosComponent', () => {
     expect(screen.getByText('Escolha 1 · Arma · Guerreiro')).toBeTruthy();
     expect(screen.getByText('+2 Defesa')).toBeTruthy();
     expect(screen.getAllByText(/1,36 kg/).length).toBe(3);
+  });
+
+  it('a foto do Mestre vence o ícone também aqui', async () => {
+    const imagem = { url: '/espada.webp', urlMiniatura: '/espada-mini.webp' };
+    await montar(kitDeGuerreiro({ fixos: [{ ...itemDoKit(1, 'Lâmina'), imagem }] }));
+
+    expect(document.querySelector('app-icone-item img')?.getAttribute('src')).toBe('/espada-mini.webp');
   });
 
   it('tocar na linha da opção escolhe', async () => {
@@ -162,6 +171,21 @@ describe('StepEquipamentosComponent: equipar tudo (FE-123)', () => {
     fireEvent.click(botao()!);
 
     expect(emitido).toHaveBeenCalledTimes(1);
+  });
+
+  it('só conta o que se veste ou empunha, pela categoria (FE-175)', async () => {
+    const t = await montar(kitDeGuerreiro({
+      fixos: [
+        itemDoKit(1, 'Escudo', { categoria: 'ARMADURA' }),
+        itemDoKit(2, 'Anel', { categoria: 'ACESSORIO' }),
+        itemDoKit(3, 'Cantil', { categoria: 'AVENTURA' }),
+        itemDoKit(6, 'Gazua', { categoria: 'FERRAMENTA' }),
+      ],
+      grupos: grupo(4),
+    }));
+
+    expect(botao()!.textContent).toContain('Equipar tudo o que dá (3)');
+    expect(t).toBeTruthy();
   });
 
   it('com menos de 2 some', async () => {

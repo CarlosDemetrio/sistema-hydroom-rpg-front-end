@@ -72,6 +72,7 @@ export const GRUPOS_CONFIG: { nome: string; itens: ItemConfig[] }[] = [
     nome: 'Itens e dinheiro',
     itens: [
       { rota: 'itens', label: 'Catálogo de itens', descricao: 'Itens disponíveis no jogo', icon: 'pi pi-box', contar: (api, id) => api.contarItens(id, semAviso) },
+      { rota: 'kits', palavras: ['equipamento', 'mochila'], label: 'Kits de aventureiro', descricao: 'Conjuntos de itens prontos', icon: 'pi pi-briefcase', contar: (api, id) => tamanho(api.listKits(id, semAviso)) },
       { rota: 'tipos-item', palavras: ['arma', 'armadura'], label: 'Tipos de item', descricao: 'Espada, Armadura, Poção etc.', icon: 'pi pi-tag', contar: (api, id) => tamanho(api.listTiposItem(id, semAviso)) },
       { rota: 'raridades-item', label: 'Raridades', descricao: 'Comum, Raro, Épico etc.', icon: 'pi pi-star', contar: (api, id) => tamanho(api.listRaridadesItem(id, semAviso)) },
       { rota: 'moedas', palavras: ['dinheiro', 'preço'], label: 'Moedas', descricao: 'O dinheiro do jogo', icon: 'pi pi-wallet', contar: (api, id) => tamanho(api.listMoedas(id, semAviso)) },

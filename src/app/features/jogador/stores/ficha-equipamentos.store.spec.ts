@@ -76,12 +76,15 @@ describe('FichaEquipamentosStore', () => {
     remover: ReturnType<typeof vi.fn>;
     adicionar: ReturnType<typeof vi.fn>;
     adicionarCustomizado: ReturnType<typeof vi.fn>;
+    adicionarKit: ReturnType<typeof vi.fn>;
     alterarDurabilidade: ReturnType<typeof vi.fn>;
   };
 
   const toast = { error: vi.fn(), warning: vi.fn() };
 
   beforeEach(() => {
+    toast.error.mockClear();
+    toast.warning.mockClear();
     mockService = {
       listarInventario: vi.fn(),
       equipar: vi.fn(),
@@ -89,6 +92,7 @@ describe('FichaEquipamentosStore', () => {
       remover: vi.fn(),
       adicionar: vi.fn(),
       adicionarCustomizado: vi.fn(),
+      adicionarKit: vi.fn(),
       alterarDurabilidade: vi.fn(),
     };
     // Toda gravação relê o inventário; aqui a releitura não responde.
@@ -306,6 +310,107 @@ describe('FichaEquipamentosStore', () => {
 
     const vm = store.inventarioViewModel()[0];
     expect(vm.estaQuebrado).toBe(true);
+  });
+
+  describe('kit', () => {
+    it('dois toques mandam um pedido só', () => {
+      mockService.adicionarKit.mockReturnValue(NEVER);
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, vi.fn());
+      store.adicionarKit(10, 4, vi.fn());
+      expect(mockService.adicionarKit).toHaveBeenCalledTimes(1);
+    });
+
+    it('deu certo: fecha, avisa e relê a mochila', () => {
+      mockService.adicionarKit.mockReturnValue(of([makeItem({ id: 9 })]));
+      const onSuccess = vi.fn();
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, onSuccess);
+      expect(store.dialogAdicionarAberto()).toBe(false);
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+      expect(mockService.listarInventario).toHaveBeenCalledWith(10);
+    });
+
+    it('recusado (403): a janela continua aberta e destravada; a mensagem é a do interceptor', () => {
+      mockService.adicionarKit.mockReturnValue(throwError(() => ({ status: 403 })));
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, vi.fn());
+      expect(store.dialogAdicionarAberto()).toBe(true);
+      expect(store.salvando()).toBe(false);
+    });
+
+    it('resposta perdida: relê a mochila antes de liberar o botão', () => {
+      const releitura = new Subject<FichaInventarioResponse>();
+      mockService.adicionarKit.mockReturnValue(throwError(() => ({ status: 0 })));
+      mockService.listarInventario.mockReturnValue(releitura);
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, vi.fn());
+      expect(store.salvando()).toBe(true);
+      expect(toast.warning).not.toHaveBeenCalled();
+
+      releitura.next(inventarioMock);
+
+      expect(store.salvando()).toBe(false);
+      expect(toast.warning).toHaveBeenCalledWith('A resposta não chegou. Confira a mochila antes de repetir.');
+    });
+
+    it('sem conexão antes de enviar: nada saiu, e é isso que diz (FE-175)', () => {
+      const rede = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      mockService.adicionarKit.mockReturnValue(throwError(() => ({ status: 0 })));
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, vi.fn());
+      expect(store.salvando()).toBe(false);
+      expect(store.dialogAdicionarAberto()).toBe(true);
+      expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Sem conexão. Nada foi adicionado.');
+      rede.mockRestore();
+    });
+
+    it('rede caiu depois de enviar: continua mandando conferir (FE-175)', () => {
+      const rede = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+      mockService.adicionarKit.mockImplementation(() => {
+        rede.mockReturnValue(false);
+        return throwError(() => ({ status: 0 }));
+      });
+      mockService.listarInventario.mockReturnValue(of(inventarioMock));
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, vi.fn());
+      expect(toast.warning).toHaveBeenCalledExactlyOnceWith('A resposta não chegou. Confira a mochila antes de repetir.');
+      rede.mockRestore();
+    });
+
+    it('quem saiu da tela do envio não tem a janela fechada pela resposta (FE-175)', () => {
+      const resposta = new Subject<FichaItemResponse[]>();
+      mockService.adicionarKit.mockReturnValue(resposta);
+      const onSuccess = vi.fn();
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, onSuccess);
+      (store as any).deixarEnvio?.();
+      resposta.next([makeItem({ id: 9 })]);
+      expect(store.dialogAdicionarAberto()).toBe(true);
+      expect(store.salvando()).toBe(false);
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+    });
+
+    it('item avulso com o servidor fora: relê e pede para conferir', () => {
+      mockService.adicionar.mockReturnValue(throwError(() => ({ status: 503 })));
+      mockService.listarInventario.mockReturnValue(of(inventarioMock));
+      store.abrirDialogAdicionar();
+      store.adicionar(10, { itemConfigId: 1, quantidade: 1, forcarAdicao: false }, vi.fn());
+      expect(mockService.listarInventario).toHaveBeenCalledWith(10);
+      expect(store.salvando()).toBe(false);
+      expect(toast.warning).toHaveBeenCalledWith('A resposta não chegou. Confira a mochila antes de repetir.');
+    });
+
+    it('fechar e reabrir com o envio no ar não manda outro', () => {
+      mockService.adicionarKit.mockReturnValue(NEVER);
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, vi.fn());
+      store.fecharDialogAdicionar();
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, vi.fn());
+      expect(mockService.adicionarKit).toHaveBeenCalledTimes(1);
+      expect(store.salvando()).toBe(true);
+    });
   });
 
   // --- Releitura depois de gravar (J48) ---

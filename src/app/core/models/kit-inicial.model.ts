@@ -1,3 +1,5 @@
+import { ImagemCadastro } from './imagem-cadastro.model';
+
 /** Kit inicial da classe e da raça: espelho de GET/PUT /api/v1/fichas/{id}/kit-inicial */
 export type OrigemKit = 'CLASSE' | 'RACA';
 
@@ -21,6 +23,8 @@ export interface ItemDoKit {
   podeEquipar: boolean;
   motivos: string[];
   equipado: boolean;
+  icone?: string | null;
+  imagem?: ImagemCadastro | null;
 }
 
 export interface GrupoDoKit {
