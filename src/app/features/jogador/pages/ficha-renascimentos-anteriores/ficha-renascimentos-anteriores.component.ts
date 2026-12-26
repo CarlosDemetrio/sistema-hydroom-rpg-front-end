@@ -9,7 +9,7 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
-import { forkJoin, switchMap } from 'rxjs';
+import { catchError, forkJoin, of, switchMap } from 'rxjs';
 
 import {
   AnterioresDto, AnterioresResposta, Ficha, FichaPreview, FichaResumo,
@@ -103,7 +103,8 @@ interface Valores {
               @for (campo of campos; track campo.id) {
                 <div class="flex flex-column gap-1">
                   <label [for]="'ant-' + campo.id + '-' + a.atributoConfigId" class="text-sm text-color-secondary">{{ campo.rotulo }}</label>
-                  <p-inputnumber [inputId]="'ant-' + campo.id + '-' + a.atributoConfigId" styleClass="curto" [min]="0"
+                  <p-inputnumber [inputId]="'ant-' + campo.id + '-' + a.atributoConfigId" styleClass="curto"
+                    [min]="campo.id === 'outros' ? deFora(a) : 0"
                     [useGrouping]="false" inputmode="numeric" [ngModel]="valoresDe(a)[campo.id]"
                     (ngModelChange)="mudarAtributo(a, campo.id, $event)" (onInput)="mudarAtributo(a, campo.id, $event.value)" />
                 </div>
@@ -124,7 +125,7 @@ interface Valores {
             @for (b of bonus(); track b.bonusConfigId) {
               <div class="flex align-items-center gap-2">
                 <label [for]="'ant-bonus-' + b.bonusConfigId" class="flex-1 min-w-0">{{ b.nome }}</label>
-                <p-inputnumber [inputId]="'ant-bonus-' + b.bonusConfigId" styleClass="curto" [useGrouping]="false" [min]="0"
+                <p-inputnumber [inputId]="'ant-bonus-' + b.bonusConfigId" styleClass="curto" [useGrouping]="false"
                   inputmode="numeric" [ngModel]="outrosDoBonus(b)" (ngModelChange)="mudarBonus(b, $event)"
                   (onInput)="mudarBonus(b, $event.value)" />
               </div>
@@ -132,7 +133,9 @@ interface Valores {
           </section>
         }
 
-        <p class="m-0" role="status">Outros: {{ outrosDigitados() }} · esperado {{ outrosEsperados() }}</p>
+        <p class="m-0 text-sm text-color-secondary">
+          Outros esperado dos renascimentos: {{ outrosEsperados() }}, sem contar raça, itens e efeitos.
+        </p>
 
         @if (resumo()!.gloria; as g) {
           <section class="flex flex-column gap-2" aria-labelledby="ant-gloria">
@@ -282,9 +285,6 @@ export class FichaRenascimentosAnterioresComponent implements OnInit {
   protected readonly limiteAscensoes = computed(() => this.escada()?.ascensao.length ?? 0);
   protected readonly comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.ficha()?.jogoId ?? 0));
   protected readonly outrosEsperados = computed(() => (this.escada()?.renascerPontosOutros ?? 20) * this.renascimentos());
-  protected readonly outrosDigitados = computed(() =>
-    this.atributos().reduce((s, a) => s + this.valoresDe(a).outros, 0)
-    + this.bonus().reduce((s, b) => s + this.outrosDoBonus(b), 0));
   protected readonly pontosDeNivel = computed(() => {
     const previa = this.previa();
     if (!previa || this.ficha()?.isNpc) return null;
@@ -314,10 +314,15 @@ export class FichaRenascimentosAnterioresComponent implements OnInit {
         escada: this.escadaApi.buscar(ficha.jogoId),
         niveis: this.configApi.listNiveis(ficha.jogoId),
         papeis: this.partes.ler(ficha.jogoId),
+        // Servidor antigo não tem a rota
+        atos: this.api.renascimentos(this.fichaId).pipe(catchError(() => of([]))),
       }).pipe(switchMap((dados) => [{ ficha, ...dados }]))),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
-      next: ({ ficha, resumo, atual, escada, niveis }) => {
+      next: ({ ficha, resumo, atual, escada, niveis, atos }) => {
+        const informado = atos.find((x) => x.informado && !x.desfeitoEm);
+        this.aptidao.set(informado?.pontosAptidaoDigitados ?? null);
+        this.vantagem.set(informado?.pontosVantagemDigitados ?? null);
         const pedidos = this.route.snapshot.queryParamMap;
         const vezes = (chave: string, hoje: number) => (pedidos.has(chave) ? Number(pedidos.get(chave)) || 0 : hoje);
         this.renascimentos.set(vezes('r', resumo.renascimento?.renascimentos ?? 0));
@@ -329,7 +334,7 @@ export class FichaRenascimentosAnterioresComponent implements OnInit {
         this.ficha.set(ficha);
         // Os números que vieram do diálogo ainda não estão gravados
         this.inicial = this.assinatura(resumo.renascimento?.renascimentos ?? 0, resumo.renascimento?.ascensoes ?? 0);
-        this.simular();
+        this.simular(true);
       },
       error: () => this.falhou.set(true),
     });
@@ -341,6 +346,13 @@ export class FichaRenascimentosAnterioresComponent implements OnInit {
 
   protected valoresDe(a: FichaPreview['atributos'][number]): Valores {
     return this.mudados().get(a.atributoConfigId) ?? { base: a.base, nivel: a.nivel, outros: a.outros };
+  }
+
+  /** O que vem da raça, dos itens e dos efeitos: Outros não fica abaixo disso */
+  protected deFora(a: FichaPreview['atributos'][number]): number {
+    const origens = this.resumo()?.origens?.atributos.find((o) => o.configId === a.atributoConfigId)?.origens ?? [];
+    const guardados = origens.filter((o) => o.origem === 'OUTROS').reduce((s, o) => s + o.valor, 0);
+    return a.outros - guardados;
   }
 
   /** O total de hoje mais o que mudou: raça e outras parcelas continuam dentro */
@@ -355,6 +367,8 @@ export class FichaRenascimentosAnterioresComponent implements OnInit {
 
   protected mudarAtributo(a: FichaPreview['atributos'][number], campo: keyof Valores, valor: unknown): void {
     if (typeof valor !== 'number' || valor === this.valoresDe(a)[campo]) return;
+    // Digitando, o número passa por valores menores: o servidor só recebe do mínimo para cima
+    if (campo === 'outros' && valor < this.deFora(a)) return;
     const novo = { ...this.valoresDe(a), [campo]: valor };
     this.mudados.update((m) => {
       const mapa = new Map(m);
@@ -436,7 +450,8 @@ export class FichaRenascimentosAnterioresComponent implements OnInit {
     this.espera = setTimeout(() => this.simular(), ESPERA);
   }
 
-  protected simular(): void {
+  /** `aoAbrir`: o que o Mestre tinha digitado volta, para não ser recalculado por cima */
+  protected simular(aoAbrir = false): void {
     this.pararEspera();
     const pedido = ++this.pedido;
     this.simulando.set(true);
@@ -447,6 +462,15 @@ export class FichaRenascimentosAnterioresComponent implements OnInit {
           if (pedido !== this.pedido) return;
           this.simulando.set(false);
           this.previa.set(previa);
+          if (!aoAbrir) return;
+          const aptidao = this.aptidao() ?? previa.pontosAptidaoDigitados ?? null;
+          const vantagem = this.vantagem() ?? previa.pontosVantagemDigitados ?? null;
+          const voltou = aptidao !== this.aptidao() || vantagem !== this.vantagem();
+          this.aptidao.set(aptidao);
+          this.vantagem.set(vantagem);
+          this.inicial = this.assinatura(this.resumo()?.renascimento?.renascimentos ?? 0,
+            this.resumo()?.renascimento?.ascensoes ?? 0);
+          if (voltou) this.simular();
         },
         error: (falha: HttpErrorResponse) => {
           if (pedido !== this.pedido) return;

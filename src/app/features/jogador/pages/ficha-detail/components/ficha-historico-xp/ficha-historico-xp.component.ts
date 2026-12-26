@@ -59,6 +59,14 @@ import { menos, soSinalDeMenos } from '@shared/sinal-de-menos';
             <p-button label="Tentar novamente" severity="secondary" [outlined]="true" (onClick)="carregar()" />
           </div>
         } @else if (historico(); as h) {
+          @for (ato of informados(); track ato.id) {
+            <div class="py-2 border-bottom-1 surface-border">
+              <span class="block text-xl font-semibold">{{ fraseDoInformado(ato) }}</span>
+              @if (ato.autorNome) {
+                <span class="block text-sm text-color-secondary">por {{ ato.autorNome }} · {{ ato.criadoEm | date: 'dd/MM HH:mm' }}</span>
+              }
+            </div>
+          }
           @if (h.lancamentos.length === 0 && h.xpSemRegistro <= 0) {
             <p class="m-0 text-color-secondary">Nenhum XP registrado ainda.</p>
           } @else {
@@ -184,6 +192,8 @@ export class FichaHistoricoXpComponent {
   protected readonly tela = inject(TelaCelular);
 
   readonly fichaId = input(0);
+  /** Há renascimento ou ascensão na ficha: o informado não tem linha de XP */
+  readonly temEtapas = input(false);
   readonly isMestre = input(false);
   /** Morta ou abandonada: não se corrige */
   readonly encerrada = input(false);
@@ -239,6 +249,14 @@ export class FichaHistoricoXpComponent {
   /** Os atos, do mais novo ao mais velho; vazio se não há ou se a leitura falhou */
   private readonly atos = signal<AtoDeRenascimento[]>([]);
 
+  protected readonly informados = computed(() => this.atos().filter((a) => a.informado && !a.desfeitoEm));
+
+  protected fraseDoInformado(ato: AtoDeRenascimento): string {
+    const um = ato.numero === 1;
+    if (ato.tipo === 'ASCENSAO') return `${ato.numero} ${um ? 'ascensão informada' : 'ascensões informadas'}`;
+    return `${ato.numero} ${um ? 'renascimento informado' : 'renascimentos informados'}`;
+  }
+
   /** Nem a linha de um ato, nem o XP até o último ato que ainda se pode desfazer */
   protected podeSerCorrigido(l: XpLancamento): boolean {
     if (l.tipo === 'CORRECAO' || l.tipo === 'RENASCIMENTO' || l.corrigido) return false;
@@ -278,7 +296,7 @@ export class FichaHistoricoXpComponent {
         const antes = this.historico();
         if (antes && antes.xp !== historico.xp) this.previa.set(null);
         this.historico.set(historico);
-        if (historico.lancamentos.some((l) => l.tipo === 'RENASCIMENTO')) this.lerAtos(pedido);
+        if (this.temEtapas() || historico.lancamentos.some((l) => l.tipo === 'RENASCIMENTO')) this.lerAtos(pedido);
       },
       error: () => {
         // Numa releitura, o que está na tela continua valendo

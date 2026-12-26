@@ -99,6 +99,7 @@ class TitulosStub {
 @Component({ selector: 'app-ficha-historico-xp', template: '' })
 class HistoricoStub {
   @Input() fichaId?: number;
+  @Input() temEtapas?: boolean;
   @Input() isMestre?: boolean;
   @Input() encerrada?: boolean;
   @Input() recarregar?: number;

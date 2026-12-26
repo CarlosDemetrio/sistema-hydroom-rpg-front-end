@@ -33,16 +33,17 @@ class CabecalhoDuble {
 }
 
 describe('FichaRenascimentosAnterioresComponent', () => {
-  const api = { getFicha: vi.fn(), getFichaResumo: vi.fn(), previewFicha: vi.fn(), renascimentosAnteriores: vi.fn() };
+  const api = { getFicha: vi.fn(), getFichaResumo: vi.fn(), previewFicha: vi.fn(), renascimentosAnteriores: vi.fn(), renascimentos: vi.fn() };
   const router = { navigate: vi.fn(() => Promise.resolve(true)) };
 
   beforeEach(() => vi.resetAllMocks());
   afterEach(() => vi.useRealTimers());
 
-  async function montar(o: { isNpc?: boolean; ascensao?: typeof etapas; nivel?: number; comTela?: boolean } = {}) {
+  async function montar(o: { isNpc?: boolean; ascensao?: typeof etapas; nivel?: number; comTela?: boolean; atos?: unknown[] } = {}) {
     api.getFicha.mockReturnValue(of({ id: 3, jogoId: 5, nome: 'Kael', nivel: o.nivel ?? 20, xp: 0, isNpc: !!o.isNpc }));
     api.getFichaResumo.mockReturnValue(of({ renascimento: { renascimentos: 0, ascensoes: 0 }, gloria: null }));
     api.previewFicha.mockReturnValue(of(atual));
+    api.renascimentos.mockReturnValue(of(o.atos ?? []));
     api.renascimentosAnteriores.mockReturnValue(of(previa));
     router.navigate.mockReturnValue(Promise.resolve(true));
     const view = await render(FichaRenascimentosAnterioresComponent, {
@@ -149,7 +150,7 @@ describe('FichaRenascimentosAnterioresComponent', () => {
     await new Promise((r) => setTimeout(r));
     expect(texto()).toContain('calculado: 105');
     expect(texto()).toContain('calculado: 159');
-    expect(texto()).toContain('esperado 60');
+    expect(texto()).toContain('Outros esperado dos renascimentos: 60');
     expect(texto()).toContain('Aviso do servidor.');
     expect(texto()).toContain('Salvar renascimentos');
   });
@@ -159,5 +160,26 @@ describe('FichaRenascimentosAnterioresComponent', () => {
     await new Promise((r) => setTimeout(r));
     expect(texto()).not.toContain('Pontos de ciclos anteriores');
     expect(texto()).not.toContain('Ascensões');
+  });
+
+  it('abre com o que o Mestre tinha digitado no informe anterior', async () => {
+    const c = await montar({ atos: [{ id: 9, informado: true, pontosAptidaoDigitados: 150, pontosVantagemDigitados: null }] });
+
+    expect(c.aptidao()).toBe(150);
+    expect(ultimo().pontosAptidao).toBe(150);
+    expect(ultimo().pontosVantagem).toBeNull();
+  });
+
+  it('Outros não desce do que vem de fora', async () => {
+    const c = await montar();
+    c.resumo.set({ origens: { atributos: [{ configId: 7, origens: [{ origem: 'OUTROS', valor: 3 }] }] } });
+    const vigor = { ...atual.atributos[0], outros: 5 };
+    vi.useFakeTimers();
+
+    expect(c.deFora(vigor)).toBe(2);
+    c.mudarAtributo(vigor, 'outros', 1);
+    expect(c.valoresDe(vigor).outros).toBe(5);
+    c.mudarAtributo(vigor, 'outros', 2);
+    expect(c.valoresDe(vigor).outros).toBe(2);
   });
 });
