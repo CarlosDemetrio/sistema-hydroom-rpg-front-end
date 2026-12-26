@@ -128,8 +128,8 @@ const SECOES_DO_DIARIO = [
   providers: [ConfirmationService],
   host: { '(document:keydown.escape)': 'aoApertarEscape()' },
   imports: [
-    FichaAjustesComponent,
     VOLTAR_FECHA,
+    FichaAjustesComponent,
     AvisoMudouForaComponent,
     FormsModule,
     NgTemplateOutlet,
