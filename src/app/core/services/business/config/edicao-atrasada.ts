@@ -19,8 +19,11 @@ function valorDe(item: Registro, campo: string): unknown {
 
 /** Só os campos que vão ser gravados: o resto o envio não apaga. */
 export function mudouPorOutro(base: object, atual: object, dados: object): boolean {
-  return Object.keys(dados).some(
-    (campo) => !NAO_CONTA.has(campo)
-      && JSON.stringify(valorDe(base as Registro, campo)) !== JSON.stringify(valorDe(atual as Registro, campo)),
-  );
+  return Object.keys(dados).some((campo) => {
+    if (NAO_CONTA.has(campo)) return false;
+    const agora = JSON.stringify(valorDe(atual as Registro, campo));
+    // Já está como se quer gravar: é a própria gravação cuja resposta se perdeu
+    return JSON.stringify(valorDe(base as Registro, campo)) !== agora
+      && JSON.stringify(valorDe(dados as Registro, campo)) !== agora;
+  });
 }

@@ -110,6 +110,15 @@ describe('Dois Mestres na tela (FE-89)', () => {
     expect(puts).toEqual(['2:Do outro']);
   });
 
+  it('A3: gravou mas a resposta se perdeu: salvar de novo não acusa outra pessoa', () => {
+    const t = abrirTela();
+    t.openDrawer(item(t, 2)); t.form.patchValue({ descricao: 'minha' });
+    perder = true; t.save(); perder = false;
+    expect(banco[1].descricao).toBe('minha');
+    t.save();
+    expect(aviso).not.toHaveBeenCalled();
+  });
+
   it('controle A2: com o aviso em tempo real, fechar e abrir mostra o novo e salva', () => {
     const t = abrirTela();
     t.openDrawer(item(t, 2)); outroMestre(2, { nome: 'Do outro' });
@@ -126,6 +135,15 @@ describe('Dois Mestres na tela (FE-89)', () => {
     t.save(); t.closeDrawer(); TestBed.tick();
     expect(aviso).toHaveBeenCalledTimes(1);
     expect(item(t, 2)).toBeUndefined();
+  });
+
+  it('A3x: resposta perdida, fechar e abrir de novo deixa salvar outra mudança', () => {
+    const t = abrirTela();
+    t.openDrawer(item(t, 2)); t.form.patchValue({ descricao: 'minha' });
+    perder = true; t.save(); perder = false;
+    t.closeDrawer(); TestBed.tick();
+    t.openDrawer(item(t, 2)); t.form.patchValue({ nome: 'Outro nome' }); t.save();
+    expect(puts.length).toBe(2);
   });
 
 });
