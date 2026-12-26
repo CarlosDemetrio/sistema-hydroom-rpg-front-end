@@ -44,6 +44,7 @@ import { TrazerItensPadraoComponent } from './trazer-itens-padrao/trazer-itens-p
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { CampoPrecoComponent } from '@shared/preco/campo-preco.component';
 import { PrecoComponent } from '@shared/preco/preco.component';
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { comparavel } from '@core/calculo/aparencia';
 import { KitsLidosService } from '@core/services/regras/kits-lidos.service';
 import { TELAS_CONFIG } from '../../config-telas';
@@ -1089,6 +1090,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected readonly aptidoes = signal<AptidaoConfig[]>([]);
   protected readonly bonusConfigs = signal<BonusConfig[]>([]);
   protected readonly moedas = signal<MoedaConfig[]>([]);
+  private leituraDasMoedas?: Subscription;
 
   /** Só depois da resposta dá para afirmar que um cadastro está vazio */
   private readonly apoioCarregado = signal(false);
@@ -1350,7 +1352,23 @@ export class ItensConfigComponent extends BaseConfigComponent<
     );
   }
 
+  /** Ao abrir o formulário: a relação antiga gravaria outro preço. Sem resposta, fica a que está. */
+  private relerMoedas(): void {
+    const jogoId = this.currentGameId();
+    if (!jogoId) return;
+    this.leituraDasMoedas?.unsubscribe();
+    this.leituraDasMoedas = this.configApi.listMoedas(jogoId)
+      .pipe(emSilencio(), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (moedas) => {
+          if (JSON.stringify(moedas) !== JSON.stringify(this.moedas())) this.moedas.set(moedas);
+        },
+        error: () => undefined,
+      });
+  }
+
   protected override limparDadosDeApoio(): void {
+    this.leituraDasMoedas?.unsubscribe();
     this.trazendo.set(false);
     this.edicaoEmCurso?.unsubscribe();
     this.loadingTable.set(false);
@@ -1383,6 +1401,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   // ---- openDialog ----
 
   override openDialog(): void {
+    this.relerMoedas();
     this.service.abrirEdicao?.(null);
     this.form = this.buildForm();
     this.editMode.set(false);
@@ -1423,6 +1442,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
 
   protected editItem(item: ItemConfigResumo): void {
     this.loadingTable.set(true);
+    this.relerMoedas();
     this.edicaoEmCurso?.unsubscribe();
     this.edicaoEmCurso = this.service.getItem(item.id)
       .pipe(takeUntilDestroyed(this.destroyRef))

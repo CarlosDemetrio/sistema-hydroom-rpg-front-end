@@ -174,6 +174,33 @@ describe('ItensConfigComponent — tela', () => {
     expect(screen.getByText(/O preço máximo é 214 Joia/)).toBeTruthy();
   });
 
+  describe('moedas relidas ao abrir o formulário', () => {
+    const moedas = (ouro: number) => [
+      { id: 1, nome: 'Prata', cor: '#c0c0c0', valorBase: 1, precoCatalogo: true },
+      { id: 2, nome: 'Ouro', cor: '#d4af37', valorBase: ouro },
+    ];
+    const ouro = () => document.querySelector<HTMLInputElement>('#item-valor-2')!;
+
+    // Editando, os 50 Prata gravados continuam no campo deles
+    it.each([['criar', 'openDialog', 2000], ['editar', 'editItem', 2050]])('%s lê as moedas de novo', async (_nome, metodo, esperado) => {
+      const t = await abrir(vi.fn().mockReturnValue(of([item])), [], false, true, moedas(100));
+      TestBed.inject(ConfigApiService).listMoedas = vi.fn(() => of(moedas(1000))) as never;
+      t.comp[metodo](item);
+      await t.atualizar();
+      fireEvent.input(ouro(), { target: { value: '2' } });
+      expect(t.comp.form.value.valor).toBe(esperado);
+    });
+
+    it('se a releitura falhar, o formulário abre com as moedas de antes', async () => {
+      const t = await abrir(vi.fn().mockReturnValue(of([item])), [], false, true, moedas(100));
+      TestBed.inject(ConfigApiService).listMoedas = vi.fn(() => throwError(() => ({ status: 0 }))) as never;
+      t.comp.openDialog();
+      await t.atualizar();
+      fireEvent.input(ouro(), { target: { value: '2' } });
+      expect(t.comp.form.value.valor).toBe(200);
+    });
+  });
+
   describe('atalho para Kits', () => {
     const atalho = () => screen.getByRole('link', { name: /Kits de aventureiro/ });
     const buscar = async (t: Awaited<ReturnType<typeof abrir>>, texto: string) => {

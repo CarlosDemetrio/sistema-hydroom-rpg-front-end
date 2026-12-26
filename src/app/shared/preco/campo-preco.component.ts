@@ -99,11 +99,19 @@ export class CampoPrecoComponent implements ControlValueAccessor, Validator {
 
   /** O último preço válido, na moeda do catálogo; `escrito` só avisa que veio um novo do formulário */
   private atual: number | null = null;
+  private digitado = false;
   private readonly escrito = signal({});
   /** Muda com o item ou com as moedas; o que se digita fica como foi digitado */
   protected readonly textos = linkedSignal<{ campos: CampoDeMoeda[]; escrito: object }, string[]>({
     source: () => ({ campos: this.campos(), escrito: this.escrito() }),
-    computation: ({ campos }) => this.dividir(campos),
+    computation: ({ campos, escrito }, antes) => {
+      // As moedas chegaram com o preço já mexido: fica o que a pessoa escreveu
+      if (antes && this.digitado && antes.source.escrito === escrito) {
+        const textos = new Map(antes.source.campos.map((c, i) => [c.id, antes.value[i]]));
+        if (campos.some((c) => textos.has(c.id))) return campos.map((c) => textos.get(c.id) ?? '');
+      }
+      return this.dividir(campos);
+    },
   });
 
   private readonly quantias = computed(() => this.textos().map((t) => lerQuantia(t, Infinity)));
@@ -121,15 +129,20 @@ export class CampoPrecoComponent implements ControlValueAccessor, Validator {
   private revalidar: () => void = () => {};
 
   constructor() {
-    // Texto trocado por fora (outro item, moedas que chegaram): o formulário confere de novo
+    // Trocado por fora (outro item, moedas que chegaram): o formulário recebe o valor e confere de novo
     effect(() => {
       this.erro();
-      untracked(() => this.revalidar());
+      this.soma();
+      untracked(() => {
+        if (this.digitado) this.entregar();
+        this.revalidar();
+      });
     });
   }
 
   writeValue(valor: number | null | undefined): void {
     this.atual = valor ?? null;
+    this.digitado = false;
     this.escrito.set({});
   }
 
@@ -157,12 +170,17 @@ export class CampoPrecoComponent implements ControlValueAccessor, Validator {
 
   protected digitar(i: number, texto: string): void {
     this.textos.update((textos) => textos.map((t, j) => (j === i ? texto : t)));
-    if (this.erro()) {
-      this.revalidar();
-      return;
-    }
-    this.atual = this.textos().some((t) => t.trim()) ? this.soma() : null;
-    this.mudou(this.atual);
+    this.digitado = true;
+    if (this.erro()) this.revalidar();
+    else this.entregar(true);
+  }
+
+  private entregar(sempre = false): void {
+    if (this.erro()) return;
+    const valor = this.textos().some((t) => t.trim()) ? this.soma() : null;
+    if (!sempre && valor === this.atual) return;
+    this.atual = valor;
+    this.mudou(valor);
   }
 
   private dividir(campos: CampoDeMoeda[]): string[] {

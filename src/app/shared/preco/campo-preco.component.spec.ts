@@ -147,6 +147,39 @@ describe('CampoPrecoComponent', () => {
     expect(controle.valid).toBe(true);
   });
 
+  describe('moedas relidas com o formulário aberto', () => {
+    /** 1 Ouro passa de 100 para 1000 Prata */
+    const antes = () => [moeda(1, 'Prata', 1, true), moeda(2, 'Ouro', 100)];
+    const depois = () => [moeda(1, 'Prata', 1, true), moeda(2, 'Ouro', 1000)];
+
+    it('o que já foi digitado fica e vale pela relação nova', async () => {
+      const { tela, controle, campos, digitar, atualizar } = await abrir(null, antes());
+      await digitar('Ouro', '2');
+      tela.moedas = depois();
+      await atualizar();
+      expect(campos()).toEqual({ Ouro: '2', Prata: '' });
+      expect(controle.value).toBe(2000);
+    });
+
+    it('texto recusado continua na tela e o formulário, inválido', async () => {
+      const { tela, controle, campos, digitar, atualizar } = await abrir(50, antes());
+      await digitar('Ouro', '1,5');
+      tela.moedas = depois();
+      await atualizar();
+      expect(campos()['Ouro']).toBe('1,5');
+      expect(controle.invalid).toBe(true);
+    });
+
+    it('sem ter digitado, o preço gravado é o mesmo número', async () => {
+      const { tela, controle, campos, atualizar } = await abrir(1250, antes());
+      tela.moedas = depois();
+      await atualizar();
+      expect(campos()).toEqual({ Ouro: '1', Prata: '250' });
+      expect(controle.value).toBe(1250);
+      expect(controle.dirty).toBe(false);
+    });
+  });
+
   it('teclado numérico em todos os campos, num grupo com nome', async () => {
     const { el } = await abrir(null, doJogo('Bronze'));
     expect([...el.querySelectorAll('input')].map((i) => i.inputMode || i.getAttribute('inputmode'))).toEqual(Array(4).fill('numeric'));
