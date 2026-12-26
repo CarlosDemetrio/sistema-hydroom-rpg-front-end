@@ -159,6 +159,7 @@ describe('Autorizar uma IA', () => {
     escolha.flush(null, { status: 204, statusText: 'No Content' });
     const resposta = daResposta(http);
     expect(resposta.request.headers.get('Accept')).toBe('application/json');
+    expect(resposta.request.headers.get('Content-Type')).toBe('application/x-www-form-urlencoded');
     expect(campos(resposta)).toEqual([['client_id', 'cliente-1'], ['state', 'estado-1'],
       ['scope', 'jogo:ler'], ['scope', 'jogo:propor'], ['scope', 'offline_access']]);
     expect(irPara).not.toHaveBeenCalled();

@@ -64,7 +64,9 @@ export class IaApiService {
     const corpo = new URLSearchParams({ client_id: clienteId, state });
     escopos.forEach((escopo) => corpo.append('scope', escopo));
     return this.http.post<{ destino: string }>('/oauth2/authorize', corpo, {
-      ...erroNaTela(), headers: { Accept: 'application/json' },
+      ...erroNaTela(),
+      // Sem dizer, o Angular manda URLSearchParams como JSON, e o servidor recusa
+      headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
     });
   }
 
