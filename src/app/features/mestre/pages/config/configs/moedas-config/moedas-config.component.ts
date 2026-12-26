@@ -36,8 +36,8 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR');
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    AvisoNaoSalvoComponent,
     VOLTAR_FECHA,
+    AvisoNaoSalvoComponent,
     ReactiveFormsModule,
     FormsModule,
     ButtonModule,

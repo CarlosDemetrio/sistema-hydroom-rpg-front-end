@@ -63,8 +63,8 @@ const comoVai = (faixas: FaixaCarga[]) => JSON.stringify(
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
   imports: [
-    AvisoNaoSalvoComponent,
     VOLTAR_FECHA,
+    AvisoNaoSalvoComponent,
     FormsModule,
     AjudaComponent,
     ButtonModule,

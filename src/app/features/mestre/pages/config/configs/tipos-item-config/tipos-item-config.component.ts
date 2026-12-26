@@ -61,8 +61,8 @@ interface SelectOption<T> {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    AvisoNaoSalvoComponent,
     VOLTAR_FECHA,
+    AvisoNaoSalvoComponent,
     AjudaComponent,
     ReactiveFormsModule,
     FormsModule,

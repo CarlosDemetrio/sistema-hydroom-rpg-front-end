@@ -68,8 +68,8 @@ import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
   selector: 'app-vantagens-config',
   standalone: true,
   imports: [
-    AvisoNaoSalvoComponent,
     VOLTAR_FECHA,
+    AvisoNaoSalvoComponent,
     DetalheGavetaComponent,
     FormsModule,
     ReactiveFormsModule,

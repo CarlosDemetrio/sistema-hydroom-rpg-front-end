@@ -38,8 +38,8 @@ import { menos } from '@shared/sinal-de-menos';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    AvisoNaoSalvoComponent,
     VOLTAR_FECHA,
+    AvisoNaoSalvoComponent,
     AjudaComponent,
     ReactiveFormsModule,
     FormsModule,

@@ -93,8 +93,8 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    AvisoNaoSalvoComponent,
     VOLTAR_FECHA,
+    AvisoNaoSalvoComponent,
     DetalheGavetaComponent,
     AjudaComponent,
     FormsModule,

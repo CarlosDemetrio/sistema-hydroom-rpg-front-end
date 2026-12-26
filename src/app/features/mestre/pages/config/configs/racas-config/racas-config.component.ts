@@ -90,8 +90,8 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
   selector: 'app-racas-config',
   standalone: true,
   imports: [
-    AvisoNaoSalvoComponent,
     VOLTAR_FECHA,
+    AvisoNaoSalvoComponent,
     DetalheGavetaComponent,
     AlturaEmCmDirective,
     DinheiroInicialComponent,
