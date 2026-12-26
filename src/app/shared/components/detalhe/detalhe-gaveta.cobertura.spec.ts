@@ -9,7 +9,11 @@ describe('app-detalhe-gaveta nas telas', () => {
     const telas = (readdirSync(raiz, { recursive: true }) as string[])
       .filter((f) => f.endsWith('.component.ts'))
       .flatMap((f) => readFileSync(join(raiz, f), 'utf8').match(/<app-detalhe-gaveta[\s\S]*?\/>/g) ?? []);
-    expect(telas.length).toBe(24);
-    for (const tela of telas) expect(tela).toMatch(/\[editando\]="(drawer|dialog)Visible\(\)"/);
+    // Fora das configurações é só leitura, por cima do que está aberto: não há edição a avisar
+    const [soLeitura, comEdicao] = [true, false].map((s) => telas.filter((t) => t.includes('[sobreposta]="true"') === s));
+    expect(comEdicao.length).toBe(24);
+    for (const tela of comEdicao) expect(tela).toMatch(/\[editando\]="(drawer|dialog)Visible\(\)"/);
+    expect(soLeitura.length).toBe(1);
+    for (const tela of soLeitura) expect(tela).not.toContain('podeEditar');
   });
 });
