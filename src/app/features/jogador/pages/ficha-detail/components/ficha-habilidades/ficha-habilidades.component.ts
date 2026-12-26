@@ -27,7 +27,7 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { TextareaModule } from 'primeng/textarea';
 
 import { FichaHabilidade, HabilidadePropriaDto, ProgressaoHabilidades } from '@core/models/ficha-habilidade.model';
-import { escadaDe } from '@core/calculo/escada-habilidade';
+import { classesDe, escadaDe } from '@core/calculo/escada-habilidade';
 import { HabilidadeConfig } from '@core/models/habilidade-config.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichaHabilidadeService } from '@core/services/api/ficha-habilidade.service';
@@ -563,9 +563,7 @@ export class FichaHabilidadesComponent {
   }
 
   protected deQuem(h: HabilidadeConfig): string {
-    const [primeira, ...outras] = (h.classeIds ?? []).map((id) => this.classes().get(id) ?? 'Classe excluída');
-    const classe = primeira && (outras.length ? `${primeira} e mais ${outras.length}` : primeira);
-    return [classe, h.nivelMinimo && `nível ${h.nivelMinimo}`].filter(Boolean).join(' · ');
+    return [classesDe(h.classeIds, this.classes()), h.nivelMinimo && `nível ${h.nivelMinimo}`].filter(Boolean).join(' · ');
   }
 
   protected custoDo(h: HabilidadeConfig): number {

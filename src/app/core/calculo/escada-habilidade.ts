@@ -22,3 +22,10 @@ export function escadaDe(id: number, todas: HabilidadeConfig[]): HabilidadeConfi
   }
   return escada;
 }
+
+/** "Guerreiro", "Guerreiro e mais 2" ou vazio (qualquer classe) */
+export function classesDe(ids: number[] | undefined, nomes: ReadonlyMap<number, string>): string {
+  const [primeira, ...outras] = (ids ?? []).map((id) => nomes.get(id) ?? 'Classe excluída');
+  if (!primeira) return '';
+  return outras.length ? `${primeira} e mais ${outras.length}` : primeira;
+}
