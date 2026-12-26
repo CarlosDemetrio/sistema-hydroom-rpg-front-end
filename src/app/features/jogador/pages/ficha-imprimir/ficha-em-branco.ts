@@ -11,8 +11,10 @@ export interface FichaEmBranco {
   bonus: { nome: string; formula?: string | null }[];
   partesDoCorpo: { nome: string; posicao?: PosicaoNoCorpo }[];
   moedas: string[];
-  /** Com nome impresso, por tipo; sem nenhum, linhas em branco; nulo, o jogo não usa aptidões */
+  /** Com nome impresso, por tipo; nulo, o jogo não usa aptidões */
   aptidoes: { tipo: string; nomes: string[] }[] | null;
+  /** Linhas sem nome depois delas, para as inventadas */
+  aptidoesLivres: number;
   comEssencia: boolean;
   comHabilidades: boolean;
   comPeso: boolean;
@@ -40,7 +42,23 @@ export const MODELO: FichaEmBranco = {
     { nome: 'Sangue', posicao: 'FORA' },
   ],
   moedas: ['Bronze', 'Prata', 'Ouro', 'Joia'],
-  aptidoes: [],
+  aptidoes: [
+    {
+      tipo: 'Físicas',
+      nomes: [
+        'Acrobacia', 'Guarda', 'Aparar', 'Atletismo', 'Resvalar', 'Resistência', 'Perseguição', 'Natação', 'Furtividade',
+        'Prestidigitação', 'Conduzir', 'Arte da Fuga',
+      ],
+    },
+    {
+      tipo: 'Mentais',
+      nomes: [
+        'Idiomas', 'Observação', 'Falsificar', 'Prontidão', 'Auto Controle', 'Sentir Motivação', 'Sobrevivência', 'Investigar',
+        'Blefar', 'Atuação', 'Diplomacia', 'Operação de Mecanismos',
+      ],
+    },
+  ],
+  aptidoesLivres: 6,
   comEssencia: true,
   comHabilidades: true,
   comPeso: true,
@@ -66,6 +84,8 @@ export function emBrancoDoJogo(c: ConfigDoJogo, ligada: (parte: Parte) => boolea
     partesDoCorpo: ligada('DANO_MEMBRO') ? naOrdem(c.membros).map((m) => ({ nome: m.nome, posicao: m.posicao })) : [],
     moedas: naOrdem(c.moedas).map((m) => m.nome),
     aptidoes: ligada('APTIDOES') ? [...porTipo].map(([tipo, nomes]) => ({ tipo, nomes })) : null,
+    // Jogo que usa aptidões e ainda não cadastrou nenhuma: tudo para escrever
+    aptidoesLivres: porTipo.size ? 0 : 30,
     comEssencia: ligada('ESSENCIA'),
     comHabilidades: ligada('HABILIDADES'),
     comPeso: ligada('PESO_CARGA'),

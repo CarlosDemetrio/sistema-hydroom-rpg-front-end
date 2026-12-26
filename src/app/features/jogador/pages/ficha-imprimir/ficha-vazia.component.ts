@@ -175,8 +175,10 @@ const linhas = (quantas: number) => Array.from({ length: quantas }, (_, i) => i)
                 @for (grupo of grupos; track grupo.tipo) {
                   <li class="tipo" data-prende>{{ grupo.tipo }}</li>
                   @for (nome of grupo.nomes; track nome) { <li><span>{{ nome }}</span><div class="lapis"></div></li> }
-                } @empty {
-                  @for (l of linhas(30); track l) { <li><span></span><div class="lapis"></div></li> }
+                }
+                @if (f.aptidoesLivres) {
+                  @if (grupos.length) { <li class="tipo" data-prende>Outras</li> }
+                  @for (l of linhas(f.aptidoesLivres); track l) { <li><span></span><div class="lapis"></div></li> }
                 }
               </ul>
             </section>
@@ -184,7 +186,7 @@ const linhas = (quantas: number) => Array.from({ length: quantas }, (_, i) => i)
 
           <section class="bloco" data-bloco="vantagens" data-nova-folha>
             <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Vantagens' }" />
-            <ng-container *ngTemplateOutlet="tabela; context: { colunas: ['Vantagem', 'Nível', 'O que faz'], quantas: 14, classe: 'vantagem' }" />
+            <ng-container *ngTemplateOutlet="tabela; context: { colunas: ['Vantagem', 'Nível', 'O que faz'], quantas: 13, classe: 'vantagem' }" />
           </section>
 
           @if (f.comHabilidades) {

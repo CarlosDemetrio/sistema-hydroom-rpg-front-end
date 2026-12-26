@@ -63,6 +63,10 @@ describe('(FE-200) FichaVaziaComponent', () => {
     for (const nome of ['Força', 'Intuição', 'FOR · ímpeto']) expect(t.bloco('atributos')).toContain(nome);
     for (const nome of ['Cabeça', 'Sangue', 'Vida', 'Essência']) expect(t.bloco('vida')).toContain(nome);
     for (const nome of ['Bronze', 'Joia']) expect(t.bloco('dinheiro')).toContain(nome);
+    expect(t.bloco('aptidoes')).toMatch(/Físicas.*Acrobacia.*Arte da Fuga.*Mentais.*Idiomas.*Operação de Mecanismos.*Outras/s);
+    const aptidoes = [...t.papel()!.querySelectorAll('[data-bloco="aptidoes"] li:not(.tipo) span')].map((s) => s.textContent);
+    expect(aptidoes.filter(Boolean)).toHaveLength(24);
+    expect(aptidoes.filter((nome) => !nome).length).toBeGreaterThan(2);
     const semRodape = t.papel()!.cloneNode(true) as HTMLElement;
     semRodape.querySelectorAll('.rodape').forEach((r) => r.remove());
     expect(semRodape.textContent).not.toMatch(/\d/);
@@ -77,6 +81,7 @@ describe('(FE-200) FichaVaziaComponent', () => {
     expect(t.bloco('bonus')).toMatch(/Mira.*GAR \/ 3/s);
     expect(t.bloco('vida')).toContain('Cauda');
     expect(t.bloco('aptidoes')).toMatch(/Físicas.*Nadar.*Mentais.*Ler runas/s);
+    expect(t.bloco('aptidoes')).not.toMatch(/Acrobacia|Outras/);
     expect(t.bloco('dinheiro')).toContain('Coroa');
     expect(t.papel()!.querySelector('.rodape')!.textContent).toContain('Mesa de Sexta');
   });
