@@ -28,6 +28,8 @@ export interface Escada {
   renascerDadoBase?: number | null;
   renascerPontosVantagem?: number | null;
   renascerPontosOutros?: number | null;
+  /** Por cento a mais de XP por renascimento; vazio ou zero não muda nada. Servidor antigo não manda */
+  renascerXpAMais?: number | null;
 }
 
 export interface EtapaPedida {
@@ -47,6 +49,7 @@ export interface MudancaEscada {
   renascerDadoBase?: number | null;
   renascerPontosVantagem?: number | null;
   renascerPontosOutros?: number | null;
+  renascerXpAMais?: number | null;
   voltarAoPadrao?: boolean;
 }
 

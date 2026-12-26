@@ -433,3 +433,19 @@ describe('FichaResumoTabComponent: quando dá para renascer', () => {
     expect(await texto(31, { pode: true }, true)).not.toContain('Já pode renascer');
   });
 });
+
+describe('FichaResumoTabComponent: XP com os renascimentos', () => {
+  it('usa o XP do servidor na barra e no texto', async () => {
+    const t = await montar({ resumo: resumo({ nivel: 2, xp: 6750, xpNivelAtual: 4500, xpProximoNivel: 9000 }) });
+    expect(t.texto()).toContain('Faltam 2.250 XP para o nível 3');
+    expect(barra(t.container)).toBe('50');
+  });
+});
+
+describe('FichaResumoTabComponent: regra ligada depois', () => {
+  it('XP menor que o do nível atual deixa a barra em 0, nunca negativa', async () => {
+    const t = await montar({ resumo: resumo({ nivel: 2, xp: 3000, xpNivelAtual: 4500, xpProximoNivel: 9000 }) });
+    expect(barra(t.container)).toBe('0');
+    expect(t.texto()).toContain('Faltam 6.000 XP para o nível 3');
+  });
+});

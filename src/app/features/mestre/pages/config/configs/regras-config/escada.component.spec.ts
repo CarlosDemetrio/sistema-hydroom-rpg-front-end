@@ -328,3 +328,30 @@ describe('EscadaComponent: ao renascer', () => {
     expect(t.texto()).not.toContain('Ao renascer');
   });
 });
+
+describe('EscadaComponent: XP a mais por renascimento', () => {
+  beforeAll(prepararAjuda);
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  const com = (renascerXpAMais?: number) => ({
+    ...escadaBase(), renascerDadoBase: 6, renascerPontosVantagem: 20, renascerPontosOutros: 20,
+    ...(renascerXpAMais === undefined ? {} : { renascerXpAMais }),
+  });
+
+  it('grava o valor; zero diz que está desligado', async () => {
+    const t = await montarEscada(com(0));
+    expect(t.texto()).toContain('XP a mais por renascimento');
+    expect(t.texto()).toContain('Desligado: a XP é a da tabela.');
+
+    await t.mudar(() => t.c.numero('renascerXpAMais', 10));
+    expect(t.enviado().request.body).toEqual({ renascerXpAMais: 10 });
+  });
+
+  it('sem o campo do servidor, como hoje', async () => {
+    const t = await montarEscada(com());
+    expect(t.texto()).not.toContain('XP a mais por renascimento');
+  });
+});

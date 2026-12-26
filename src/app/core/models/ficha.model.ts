@@ -206,6 +206,9 @@ export interface FichaResumo {
   renascimento?: Renascimento | null;
   /** Teto de atributo da ficha, já somados os renascimentos; nulo é sem limite. Servidor antigo não manda */
   limitadorAtributo?: number | null;
+  /** XP do nível atual e do próximo já com o que os renascimentos pedem a mais. Sem eles, vale a tabela */
+  xpNivelAtual?: number | null;
+  xpProximoNivel?: number | null;
   numeroSorte?: number | null;
   id: number;
   nome: string;

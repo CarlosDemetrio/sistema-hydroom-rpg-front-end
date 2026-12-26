@@ -23,12 +23,14 @@ import { ExigirRenascimentoComponent } from './exigir-renascimento.component';
 type Lista = 'renascimento' | 'ascensao';
 type Parcial = Partial<Escada>;
 type CampoNumerico = 'gloriaPorCiclo' | 'gloriaParaAscender'
-  | 'renascerDadoBase' | 'renascerPontosVantagem' | 'renascerPontosOutros';
+  | 'renascerDadoBase' | 'renascerPontosVantagem' | 'renascerPontosOutros' | 'renascerXpAMais';
 
 const AO_RENASCER = [
-  { campo: 'renascerDadoBase', padrao: 6, maximo: 100, rotulo: 'Dado da base', ajuda: 'Faces do dado rolado na mesa para cada atributo; o resultado soma na base.' },
-  { campo: 'renascerPontosVantagem', padrao: 20, maximo: 999, rotulo: 'Pontos de vantagem', ajuda: 'Somam aos pontos que o personagem já tem.' },
-  { campo: 'renascerPontosOutros', padrao: 20, maximo: 999, rotulo: 'Pontos para Outros', ajuda: 'O Mestre distribui entre atributos e bônus.' },
+  { campo: 'renascerDadoBase', padrao: 6, maximo: 100, rotulo: 'Dado da base', zero: 'Não ganha.', ajuda: 'Faces do dado rolado na mesa para cada atributo; o resultado soma na base.' },
+  { campo: 'renascerPontosVantagem', padrao: 20, maximo: 999, rotulo: 'Pontos de vantagem', zero: 'Não ganha.', ajuda: 'Somam aos pontos que o personagem já tem.' },
+  { campo: 'renascerPontosOutros', padrao: 20, maximo: 999, rotulo: 'Pontos para Outros', zero: 'Não ganha.', ajuda: 'O Mestre distribui entre atributos e bônus.' },
+  { campo: 'renascerXpAMais', padrao: 0, maximo: 999, rotulo: 'XP a mais por renascimento (%)', zero: 'Desligado: a XP é a da tabela.',
+    ajuda: 'Cada renascimento soma este tanto ao XP de cada nível: com 10, cinco renascimentos pedem 50% a mais. Ascensão não soma, e ninguém perde nível.' },
 ] as const;
 
 const ESPERA = 600;
@@ -125,8 +127,9 @@ const paraPedido = ({ padrao: _, renascimento, ascensao, ...campos }: Parcial): 
         @if (e.renascerDadoBase !== undefined && e.renascimento.length) {
           <section aria-labelledby="escada-ao-renascer" class="flex flex-column gap-2">
             <h3 id="escada-ao-renascer" class="text-xl font-semibold m-0">Ao renascer</h3>
-            <p class="m-0 text-sm text-color-secondary">Zero: não ganha. Ascensão não dá estes ganhos.</p>
+            <p class="m-0 text-sm text-color-secondary">Zero desliga. Ascensão não conta.</p>
             @for (o of aoRenascer; track o.campo) {
+              @if (e[o.campo] !== undefined) {
               <div class="flex flex-column gap-1">
                 <div class="flex align-items-center gap-2">
                   <label [for]="'escada-' + o.campo" class="flex-1 min-w-0">{{ o.rotulo }}</label>
@@ -136,8 +139,9 @@ const paraPedido = ({ padrao: _, renascimento, ascensao, ...campos }: Parcial): 
                     [useGrouping]="false" inputmode="numeric" [ngModel]="e[o.campo] ?? o.padrao"
                     (ngModelChange)="numero(o.campo, $event)" (onInput)="numero(o.campo, $event.value)" />
                 </div>
-                <small class="text-color-secondary">{{ (e[o.campo] ?? o.padrao) === 0 ? 'Não ganha.' : o.ajuda }}</small>
+                <small class="text-color-secondary">{{ (e[o.campo] ?? o.padrao) === 0 ? o.zero : o.ajuda }}</small>
               </div>
+              }
             }
           </section>
         }
