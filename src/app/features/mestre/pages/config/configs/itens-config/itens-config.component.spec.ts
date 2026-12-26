@@ -125,6 +125,11 @@ function criarConfigApiMock() {
     listAptidoes:        vi.fn().mockReturnValue(of([])),
     listMoedas: vi.fn().mockReturnValue(of([])),
     listBonus:           vi.fn().mockReturnValue(of([])),
+    listRacas:           vi.fn().mockReturnValue(of([])),
+    listClasses:         vi.fn().mockReturnValue(of([])),
+    listVantagens:       vi.fn().mockReturnValue(of([])),
+    updateItemEfeito:    vi.fn().mockReturnValue(of(efeitoMock)),
+    updateItemRequisito: vi.fn().mockReturnValue(of(requisitoMock)),
     addItemEfeito:       vi.fn().mockReturnValue(of(efeitoMock)),
     removeItemEfeito:    vi.fn().mockReturnValue(of(void 0)),
     addItemRequisito:    vi.fn().mockReturnValue(of(requisitoMock)),
@@ -1093,3 +1098,158 @@ describe('ItensConfigComponent: página válida (FE-178)', () => {
     expect(t.ver()[0]).toBe('Corda 01');
   });
 });
+
+describe('ItensConfigComponent — tudo de uma vez', () => {
+  async function montar(cadastros: { racas?: unknown[]; vantagens?: unknown[]; atributos?: unknown[] } = {}) {
+    const r = await renderItens();
+    const c = r.fixture.componentInstance as any;
+    c.racas.set(cadastros.racas ?? [{ nome: 'Elfo' }, { nome: 'Anão' }]);
+    c.vantagens.set(cadastros.vantagens ?? []);
+    c.atributos.set(cadastros.atributos ?? [{ id: 1, nome: 'Força', abreviacao: 'FOR' }]);
+    return { ...r, c };
+  }
+
+  const preencherEfeito = (c: any, valor = 2) => {
+    c.novoEfeitoTipo.set('BONUS_ATRIBUTO');
+    c.novoEfeitoAtributoId.set(1);
+    c.novoEfeitoValorFixo.set(valor);
+  };
+
+  it('requisito: a lista é a do tipo, e Adicionar diz o que falta', async () => {
+    const { c } = await montar();
+    c.openDialog();
+    c.mudarTipoRequisito('RACA');
+
+    expect(c.opcoesDoRequisito().map((o: any) => o.value)).toEqual(['Elfo', 'Anão']);
+    expect(c.faltaNoRequisito()).toBe('Escolha a raça.');
+    c.novoRequisitoAlvo.set('Elfo');
+    expect(c.faltaNoRequisito()).toBe('');
+
+    c.mudarTipoRequisito('ATRIBUTO');
+    expect(c.novoRequisitoAlvo()).toBe('');
+    c.novoRequisitoAlvo.set('Força');
+    expect(c.faltaNoRequisito()).toContain('valor mínimo');
+  });
+
+  it('raça vai sem valor mínimo; vantagem de nome longo vai pela sigla ou fica desligada', async () => {
+    const longo = 'x'.repeat(51);
+    const { c } = await montar({ vantagens: [{ nome: longo, sigla: 'VXL' }, { nome: longo + 'y' }] });
+    c.openDialog();
+    c.mudarTipoRequisito('VANTAGEM');
+    expect(c.opcoesDoRequisito()[0]).toMatchObject({ value: 'VXL', disabled: false });
+    expect(c.opcoesDoRequisito()[1].disabled).toBe(true);
+    expect(c.opcoesDoRequisito()[1].label).toContain('sem sigla');
+
+    c.mudarTipoRequisito('RACA');
+    c.novoRequisitoAlvo.set('Elfo');
+    c.adicionarRequisito();
+    expect(c.requisitos()[0]).toMatchObject({ tipo: 'RACA', alvo: 'Elfo', valorMinimo: null });
+  });
+
+  it('item novo: efeito e requisito vão junto no Salvar, sem id', async () => {
+    const { c, itemServiceMock, configApiMock } = await montar();
+    c.openDialog();
+    preencherEfeito(c);
+    c.adicionarEfeito();
+    c.mudarTipoRequisito('NIVEL');
+    c.novoRequisitoValorMinimo.set(3);
+    c.adicionarRequisito();
+    c.form.patchValue({ nome: 'Anel', raridadeId: 1, tipoId: 1 });
+    c.save();
+
+    expect(configApiMock.addItemEfeito).not.toHaveBeenCalled();
+    const [pedido] = itemServiceMock.createItem.mock.calls[0] as any[];
+    expect(pedido.efeitos).toEqual([expect.objectContaining({ tipoEfeito: 'BONUS_ATRIBUTO', valorFixo: 2 })]);
+    expect(pedido.efeitos[0].id).toBeUndefined();
+    expect(pedido.requisitos).toEqual([{ tipo: 'NIVEL', alvo: null, valorMinimo: 3 }]);
+  });
+
+  it('item novo: recusa do servidor mantém o que foi posto e mostra o motivo', async () => {
+    const { c, itemServiceMock } = await montar();
+    itemServiceMock.createItem.mockReturnValue(throwError(() => ({ error: { message: 'Fórmula inválida.' } })));
+    c.openDialog();
+    preencherEfeito(c);
+    c.adicionarEfeito();
+    c.form.patchValue({ nome: 'Anel', raridadeId: 1, tipoId: 1 });
+    c.save();
+
+    expect(c.erroSalvar()).toBe('Fórmula inválida.');
+    expect(c.dialogVisible()).toBe(true);
+    expect(c.efeitos().length).toBe(1);
+  });
+
+  it('item novo: efeito começado e não adicionado não se perde no Salvar', async () => {
+    const { c, itemServiceMock } = await montar();
+    c.openDialog();
+    preencherEfeito(c);
+    c.form.patchValue({ nome: 'Anel', raridadeId: 1, tipoId: 1 });
+    c.save();
+
+    expect(itemServiceMock.createItem).not.toHaveBeenCalled();
+    expect(c.activeTab()).toBe('efeitos');
+  });
+
+  it('fechar item novo com efeito pergunta antes; vazio fecha direto', async () => {
+    const { c, fixture } = await montar();
+    const confirmar = vi.spyOn(fixture.debugElement.injector.get(ConfirmationService), 'confirm');
+    c.openDialog();
+    c.pedirParaFechar();
+    expect(confirmar).not.toHaveBeenCalled();
+
+    c.openDialog();
+    preencherEfeito(c);
+    c.adicionarEfeito();
+    c.pedirParaFechar();
+    expect(confirmar).toHaveBeenCalled();
+    expect(c.dialogVisible()).toBe(true);
+  });
+
+  it('item novo: editar preenche os mesmos campos e Salvar troca o da lista', async () => {
+    const { c } = await montar();
+    c.openDialog();
+    preencherEfeito(c);
+    c.adicionarEfeito();
+
+    c.editarEfeito(c.efeitos()[0]);
+    expect(c.novoEfeitoValorFixo()).toBe(2);
+    c.novoEfeitoValorFixo.set(5);
+    c.adicionarEfeito();
+
+    expect(c.efeitos().length).toBe(1);
+    expect(c.efeitos()[0].valorFixo).toBe(5);
+    expect(c.editandoEfeito()).toBeNull();
+  });
+
+  it('item salvo: editar efeito e requisito grava com PUT', async () => {
+    const { c, configApiMock } = await montar();
+    c.editItem(itemResumoMock);
+
+    c.editarEfeito(efeitoMock);
+    c.novoEfeitoValorFixo.set(4);
+    c.adicionarEfeito();
+    expect(configApiMock.updateItemEfeito).toHaveBeenCalledWith(1, efeitoMock.id,
+      expect.objectContaining({ valorFixo: 4 }));
+
+    c.editarRequisito({ id: 9, tipo: 'RACA', alvo: 'anao', valorMinimo: null });
+    expect(c.novoRequisitoAlvo()).toBe('Anão');
+    c.adicionarRequisito();
+    expect(configApiMock.updateItemRequisito).toHaveBeenCalledWith(1, 9, { tipo: 'RACA', alvo: 'Anão', valorMinimo: null });
+  });
+
+  it('alvo que não existe mais aparece como excluído e pede troca', async () => {
+    const { c } = await montar();
+    c.editItem(itemResumoMock);
+    c.apoioCarregado.set(true);
+    const req = { id: 9, tipo: 'RACA', alvo: 'Orc', valorMinimo: null };
+
+    expect(c.alvoExcluido(req)).toBe(true);
+    c.editarRequisito(req);
+    expect(c.alvoDoRequisitoSumiu()).toBe('Orc');
+    expect(c.faltaNoRequisito()).toBe('Escolha a raça.');
+
+    c.editarEfeito({ id: 3, tipoEfeito: 'BONUS_ATRIBUTO', atributoAlvoId: 99, valorFixo: 1 });
+    expect(c.alvoDoEfeitoSumiu()).toBe(true);
+    expect(c.podeAdicionarEfeito()).toBe(false);
+  });
+});
+

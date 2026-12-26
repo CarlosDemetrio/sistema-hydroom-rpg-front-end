@@ -918,7 +918,8 @@ export class ConfigApiService {
   }
 
   updateItemEfeito(itemId: number, efeitoId: number, dto: ItemEfeitoRequest): Observable<ItemEfeitoResponse> {
-    return this.http.put<ItemEfeitoResponse>(`${this.configUrl}/itens/${itemId}/efeitos/${efeitoId}`, dto);
+    return this.http.put<ItemEfeitoResponse>(`${this.configUrl}/itens/${itemId}/efeitos/${efeitoId}`, dto,
+      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true) });
   }
 
   removeItemEfeito(itemId: number, efeitoId: number): Observable<void> {
@@ -932,7 +933,13 @@ export class ConfigApiService {
   }
 
   addItemRequisito(itemId: number, dto: ItemRequisitoRequest): Observable<ItemRequisitoResponse> {
-    return this.http.post<ItemRequisitoResponse>(`${this.configUrl}/itens/${itemId}/requisitos`, dto);
+    return this.http.post<ItemRequisitoResponse>(`${this.configUrl}/itens/${itemId}/requisitos`, dto,
+      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true) });
+  }
+
+  updateItemRequisito(itemId: number, requisitoId: number, dto: ItemRequisitoRequest): Observable<ItemRequisitoResponse> {
+    return this.http.put<ItemRequisitoResponse>(`${this.configUrl}/itens/${itemId}/requisitos/${requisitoId}`, dto,
+      { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true) });
   }
 
   removeItemRequisito(itemId: number, requisitoId: number): Observable<void> {
