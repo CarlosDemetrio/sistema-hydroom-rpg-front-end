@@ -253,6 +253,8 @@ export class TrazerItensPadraoComponent implements OnInit {
   }
 
   protected legivel(aviso: string): string {
+    // Sem a moeda dos preços sobraria o número sem nome: fica a frase do servidor
+    if (!this.moedas().some((m) => m.precoCatalogo)) return aviso;
     return aviso.replace(
       PRECO_ARREDONDADO,
       (_, valor) => `Preço arredondado para ${precoEmMoedas(Number(valor), this.moedas())}.`,

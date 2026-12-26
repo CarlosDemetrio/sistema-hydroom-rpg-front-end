@@ -144,6 +144,15 @@ describe('TrazerItensPadraoComponent', () => {
     expect(botao('Esconder os preços').getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('sem as moedas, a frase do preço fica como o servidor mandou (FE-175)', async () => {
+    const t = await montar();
+    const no = t.comp.moedas[SIGNAL];
+    no.applyValueToInputSignal(no, []);
+    await t.atualizar();
+
+    expect(texto()).toContain('Preço arredondado para 1250 Prata.');
+  });
+
   it('jogo com tudo: diz que já tem todos os itens', async () => {
     await montar([item('Espada', 'JA_EXISTE')]);
 
