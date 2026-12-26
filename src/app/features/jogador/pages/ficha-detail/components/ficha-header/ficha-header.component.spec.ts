@@ -239,10 +239,16 @@ describe('índole e presença com rótulo (FE-111)', () => {
       expect(screen.queryByRole('link')).toBeNull();
     });
 
-    it('o menu não oferece editar, duplicar nem conceder XP', async () => {
+    it('(FE-141) edita e duplica quando a tela deixa; XP ele não tem', async () => {
       const t = await comRota({ ficha: iris, podeEditar: true, podeDuplicar: true, podeConcederXp: true, podeMarcar: true });
 
-      expect(t.rotulos()).toEqual(['Imprimir ou salvar em PDF', '—', 'Marcar como morto', 'Marcar como abandonado']);
+      expect(t.rotulos()).toEqual(['Editar', 'Imprimir ou salvar em PDF', 'Duplicar', '—', 'Marcar como morto', 'Marcar como abandonado']);
+    });
+
+    it('(FE-141) "Novo companheiro" só quando a tela deixa', async () => {
+      const t = await comRota({ ficha: { ...fichaMock }, podeEditar: true, podeCriarCompanheiro: true });
+
+      expect(t.rotulos()).toContain('Novo companheiro');
     });
   });
 });

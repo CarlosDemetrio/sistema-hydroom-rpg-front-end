@@ -1,0 +1,444 @@
+import { HttpContext } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, Injector, Input, OnInit, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl, FormGroup, FormRecord, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router } from '@angular/router';
+import { Observable } from 'rxjs';
+import { ButtonModule } from 'primeng/button';
+import { DialogModule } from 'primeng/dialog';
+import { InputNumberModule } from 'primeng/inputnumber';
+import { InputTextModule } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
+import { TextareaModule } from 'primeng/textarea';
+
+import { ConfigApiService } from '@core/services/api/config-api.service';
+import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { Ficha } from '@models/ficha.model';
+import { AuthService } from '@services/auth.service';
+import { ToastService } from '@services/toast.service';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+
+interface Atributo {
+  id: number;
+  nome: string;
+  sigla: string;
+}
+
+interface ErroApi {
+  status?: number;
+  error?: { message?: string; errors?: Record<string, string> | null };
+}
+
+/** O erro aparece dentro do diálogo; o toast do interceptor seria um segundo aviso */
+const semToast = () => new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
+
+const preenchido = (controle: { value: string }) => (controle.value.trim() ? null : { obrigatorio: true });
+
+/**
+ * Criar e editar companheiro, sem o assistente. Quem abre cria o componente com `@if` e o destrói
+ * em `fechou`, `criado` ou `salvo`.
+ */
+@Component({
+  selector: 'app-companheiro-dialogo',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    VOLTAR_FECHA, ReactiveFormsModule, ButtonModule, DialogModule, InputNumberModule, InputTextModule,
+    MessageModule, TextareaModule,
+  ],
+  template: `
+    <p-dialog
+      [header]="ficha ? 'Editar companheiro' : 'Novo companheiro'"
+      [visible]="true"
+      (visibleChange)="fechar()"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      [closable]="!enviando()"
+      [style]="{ width: '38rem', maxWidth: '95vw' }"
+    >
+      <form [formGroup]="form" novalidate class="flex flex-column gap-3">
+        @if (metadeSalva(); as metade) {
+          <p-message severity="warn">{{ metade.aviso }} {{ erro() }}</p-message>
+        } @else if (erro()) {
+          <p-message severity="error">{{ erro() }}</p-message>
+        }
+        @if (jaCriados(); as lista) {
+          <p class="m-0">
+            @if (lista.length) {
+              Companheiros de {{ donoNome }} agora: {{ lista.join(', ') }}.
+            } @else {
+              {{ donoNome }} ainda não tem companheiro.
+            }
+          </p>
+        }
+
+        <div class="flex flex-column gap-2">
+          <label for="companheiro-nome" class="font-semibold">Nome *</label>
+          <input pInputText id="companheiro-nome" formControlName="nome" maxlength="100" autocomplete="off" class="w-full" (keydown.enter)="$event.preventDefault(); enviar()"
+                 [attr.aria-invalid]="!!erroDe('nome')" aria-describedby="companheiro-nome-erro" />
+          @if (erroDe('nome'); as texto) {
+            <small id="companheiro-nome-erro" class="p-error">{{ texto }}</small>
+          }
+        </div>
+
+        <div class="flex flex-column gap-2">
+          <label for="companheiro-tipo" class="font-semibold">Tipo *</label>
+          <input pInputText id="companheiro-tipo" formControlName="tipo" maxlength="40" autocomplete="off" class="w-full" (keydown.enter)="$event.preventDefault(); enviar()"
+                 [attr.aria-invalid]="!!erroDe('tipo')" aria-describedby="companheiro-tipo-apoio companheiro-tipo-erro" />
+          <small id="companheiro-tipo-apoio" class="text-color-secondary">O que ele é. Ex.: Águia, Lobo, Cavalo</small>
+          @if (erroDe('tipo'); as texto) {
+            <small id="companheiro-tipo-erro" class="p-error">{{ texto }}</small>
+          }
+        </div>
+
+        <div class="flex flex-column gap-2">
+          <label for="companheiro-descricao" class="font-semibold">Descrição</label>
+          <textarea pTextarea id="companheiro-descricao" formControlName="descricao" rows="3" maxlength="2000"
+                    class="w-full"></textarea>
+          @if (erroDe('descricao'); as texto) {
+            <small class="p-error">{{ texto }}</small>
+          }
+        </div>
+
+        @if (mestre) {
+          <fieldset class="border-none p-0 m-0">
+            <legend class="font-semibold p-0 mb-2">Atributos</legend>
+            @if (falhaAtributos()) {
+              <div class="flex flex-wrap align-items-center gap-2">
+                <p-message severity="error">Não foi possível carregar os atributos.</p-message>
+                <p-button label="Tentar novamente" [text]="true" (onClick)="carregarAtributos()" />
+              </div>
+            }
+            <div class="grid" formGroupName="atributos">
+              @for (a of lista(); track a.id) {
+                <div class="col-6 flex flex-column gap-2">
+                  <label [for]="'companheiro-attr-' + a.id">{{ a.nome }} ({{ a.sigla }})</label>
+                  <p-inputnumber [inputId]="'companheiro-attr-' + a.id" [formControlName]="'' + a.id"
+                                 [min]="0" [max]="999" [useGrouping]="false" styleClass="w-full" inputStyleClass="w-full" />
+                </div>
+              }
+            </div>
+          </fieldset>
+        }
+
+        @if (comAptidoes) {
+          <fieldset class="border-none p-0 m-0">
+            <legend class="font-semibold p-0 mb-2">Aptidões</legend>
+            @if (falhaAptidoes()) {
+              <div class="flex flex-wrap align-items-center gap-2">
+                <p-message severity="error">Não foi possível carregar as aptidões.</p-message>
+                <p-button label="Tentar novamente" [text]="true" (onClick)="carregarAptidoes()" />
+              </div>
+            }
+            <div class="grid" formGroupName="aptidoes">
+              @for (a of listaAptidoes(); track a.id) {
+                <div class="col-6 flex flex-column justify-content-between gap-2">
+                  <label [for]="'companheiro-apt-' + a.id">{{ a.nome }}</label>
+                  <p-inputnumber [inputId]="'companheiro-apt-' + a.id" [formControlName]="'' + a.id"
+                                 [min]="0" [max]="999" [useGrouping]="false" styleClass="w-full" inputStyleClass="w-full" />
+                </div>
+              }
+            </div>
+          </fieldset>
+        }
+
+        @if (!ficha) {
+          <p class="m-0 text-color-secondary">Nasce no nível {{ nivel }}, o mesmo de {{ donoNome }}, com a vida cheia.</p>
+        }
+      </form>
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [outlined]="true" [disabled]="enviando()" (onClick)="fechar()" />
+        <p-button [label]="ficha ? 'Salvar' : 'Criar companheiro'" [loading]="enviando()"
+                  (onClick)="enviar()" />
+      </ng-template>
+    </p-dialog>
+  `,
+  styles: [`
+    :host ::ng-deep p-inputnumber,
+    :host ::ng-deep .p-inputnumber { width: 100%; }
+    input, :host ::ng-deep p-inputnumber input { min-height: 44px; }
+  `],
+})
+export class CompanheiroDialogoComponent implements OnInit {
+  private readonly api = inject(FichasApiService);
+  private readonly configApi = inject(ConfigApiService);
+  private readonly toast = inject(ToastService);
+  private readonly partes = inject(PartesJogoService);
+  private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+
+  @Input() jogoId!: number;
+  @Input() donoId!: number;
+  @Input() donoNome = '';
+  @Input() nivel = 1;
+  /** O companheiro em edição; nulo cria um novo */
+  @Input() ficha: Ficha | null = null;
+  /** Só o Mestre mexe nos atributos */
+  @Input() mestre = false;
+
+  criado = output<number>();
+  salvo = output<void>();
+  fechou = output<void>();
+
+  protected atributos = new FormRecord<FormControl<number | null>>({});
+  protected aptidoes = new FormRecord<FormControl<number | null>>({});
+  protected form = new FormGroup({
+    nome: new FormControl('', { nonNullable: true, validators: [preenchido, Validators.maxLength(100)] }),
+    tipo: new FormControl('', { nonNullable: true, validators: [preenchido, Validators.maxLength(40)] }),
+    descricao: new FormControl('', { nonNullable: true }),
+    atributos: this.atributos,
+    aptidoes: this.aptidoes,
+  });
+
+  protected lista = signal<Atributo[]>([]);
+  protected enviando = signal(false);
+  protected tentou = signal(false);
+  protected erro = signal<string | null>(null);
+  protected errosDeCampo = signal<Record<string, string>>({});
+  protected falhaAtributos = signal(false);
+  protected listaAptidoes = signal<{ id: number; nome: string }[]>([]);
+  protected falhaAptidoes = signal(false);
+  /** Parte dos pedidos passou e o da etapa não: repetir começa por ela */
+  protected metadeSalva = signal<{ etapa: 'atributos' | 'aptidoes'; aviso: string } | null>(null);
+  /** Depois de um POST sem resposta: o que o servidor já tem */
+  protected jaCriados = signal<string[] | null>(null);
+
+  /** O que os atributos valiam ao abrir; na criação, tudo zero */
+  private antes: Record<string, number> = {};
+  private aptidoesAntes: Record<string, number> = {};
+  private gravouAtributos = false;
+  /** Só na edição e do Mestre: é a única entrada para as aptidões de um companheiro */
+  protected comAptidoes = false;
+
+  ngOnInit(): void {
+    if (this.ficha) {
+      this.form.patchValue({
+        nome: this.ficha.nome,
+        tipo: this.ficha.tipoCompanheiro ?? '',
+        descricao: this.ficha.descricao ?? '',
+      });
+    }
+    if (this.mestre) this.carregarAtributos();
+    this.comAptidoes = !!this.ficha && this.mestre && this.partes.ligada('APTIDOES', this.jogoId);
+    if (this.comAptidoes) this.carregarAptidoes();
+  }
+
+  protected carregarAptidoes(): void {
+    this.falhaAptidoes.set(false);
+    this.api
+      .getAptidoes(this.ficha!.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (lista) => {
+          for (const a of lista) {
+            this.aptidoesAntes[a.aptidaoConfigId] = a.base;
+            this.aptidoes.addControl(String(a.aptidaoConfigId), new FormControl<number | null>(a.base));
+          }
+          this.listaAptidoes.set(lista.map((a) => ({ id: a.aptidaoConfigId, nome: a.aptidaoNome })));
+        },
+        error: () => this.falhaAptidoes.set(true),
+      });
+  }
+
+  protected carregarAtributos(): void {
+    this.falhaAtributos.set(false);
+    // Na edição os valores vêm da ficha; na criação, só os nomes vêm da configuração
+    const pedido: Observable<object[]> = this.ficha
+      ? this.api.getAtributos(this.ficha.id)
+      : this.configApi.listAtributos(this.jogoId);
+    pedido.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (resposta) => {
+        const lista = (resposta as Record<string, unknown>[]).map((a) => ({
+          id: (a['atributoConfigId'] ?? a['id']) as number,
+          nome: (a['atributoNome'] ?? a['nome']) as string,
+          sigla: (a['atributoAbreviacao'] ?? a['abreviacao']) as string,
+          base: (a['base'] as number | undefined) ?? 0,
+        }));
+        for (const a of lista) {
+          this.antes[a.id] = a.base;
+          this.atributos.addControl(String(a.id), new FormControl<number | null>(a.base));
+        }
+        this.lista.set(lista);
+      },
+      error: () => this.falhaAtributos.set(true),
+    });
+  }
+
+  protected erroDe(campo: 'nome' | 'tipo' | 'descricao'): string | null {
+    const doServidor = this.errosDeCampo()[campo];
+    if (doServidor) return doServidor;
+    if (!this.tentou() || campo === 'descricao' || this.form.controls[campo].disabled) return null;
+    return this.form.controls[campo].errors ? `Informe o ${campo}.` : null;
+  }
+
+  protected enviar(): void {
+    // Marcado na hora: o segundo toque de um toque duplo chega antes de a tela redesenhar
+    if (this.enviando()) return;
+    this.tentou.set(true);
+    if (!this.metadeSalva() && this.form.invalid) {
+      document.getElementById(this.form.controls.nome.invalid ? 'companheiro-nome' : 'companheiro-tipo')?.focus();
+      return;
+    }
+    this.erro.set(null);
+    this.errosDeCampo.set({});
+    this.jaCriados.set(null);
+    this.enviando.set(true);
+
+    const etapa = this.metadeSalva()?.etapa;
+    if (!this.ficha) this.criar();
+    else if (etapa === 'atributos') this.gravarAtributos(this.ficha.id);
+    else if (etapa === 'aptidoes') this.gravarAptidoes(this.ficha.id);
+    else this.salvar(this.ficha.id);
+  }
+
+  protected fechar(): void {
+    if (this.enviando()) return;
+    if (this.metadeSalva()) this.salvo.emit();
+    else this.fechou.emit();
+  }
+
+  private mudados(): { atributoConfigId: number; base: number }[] {
+    return this.lista()
+      .map((a) => ({ atributoConfigId: a.id, base: this.atributos.controls[String(a.id)].value ?? 0 }))
+      .filter((a) => a.base !== this.antes[a.atributoConfigId]);
+  }
+
+  private aptidoesMudadas(): { aptidaoConfigId: number; base: number }[] {
+    return this.listaAptidoes()
+      .map((a) => ({ aptidaoConfigId: a.id, base: this.aptidoes.controls[String(a.id)].value ?? 0 }))
+      .filter((a) => a.base !== this.aptidoesAntes[a.aptidaoConfigId]);
+  }
+
+  private textos() {
+    const { nome, tipo, descricao } = this.form.getRawValue();
+    return { nome: nome.trim(), tipo: tipo.trim(), descricao: descricao.trim() };
+  }
+
+  private criar(): void {
+    const { nome, tipo, descricao } = this.textos();
+    const atributos = this.mudados();
+    this.api
+      .criarCompanheiro(this.donoId, {
+        nome,
+        tipo,
+        ...(descricao && { descricao }),
+        ...(atributos.length && { atributos }),
+      }, semToast())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (ficha) => {
+          this.enviando.set(false);
+          this.toast.success(`${nome} criado.`);
+          this.criado.emit(ficha.id);
+        },
+        error: (erro: ErroApi) => {
+          this.falhou(erro);
+          if (!erro.status || erro.status === 504) this.conferir();
+        },
+      });
+  }
+
+  /** Sem resposta não se repete o POST: ele pode ter chegado, e repetir criaria outro */
+  private conferir(): void {
+    this.erro.set('Sem resposta. Confira se ele já foi criado.');
+    this.api
+      .listCompanheiros(this.jogoId, this.donoId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (lista) => this.jaCriados.set(lista.map((c) => `${c.nome} · ${c.tipoCompanheiro}`)),
+        error: () => undefined,
+      });
+  }
+
+  private salvar(id: number): void {
+    const { nome, tipo, descricao } = this.textos();
+    this.api
+      .updateFicha(id, { nome, tipoCompanheiro: tipo, descricao }, semToast())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.gravarAtributos(id),
+        error: (erro) => this.falhou(erro),
+      });
+  }
+
+  private gravarAtributos(id: number): void {
+    const atributos = this.mestre ? this.mudados() : [];
+    if (!atributos.length) {
+      this.gravarAptidoes(id);
+      return;
+    }
+    this.api
+      .atualizarAtributos(id, atributos, semToast())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.gravouAtributos = true;
+          this.gravarAptidoes(id);
+        },
+        error: (erro) => this.parou(erro, 'atributos',
+          'Nome, tipo e descrição foram salvos. '
+          + (this.aptidoesMudadas().length ? 'Os atributos e as aptidões não.' : 'Os atributos não.')),
+      });
+  }
+
+  private gravarAptidoes(id: number): void {
+    const aptidoes = this.aptidoesMudadas();
+    if (!aptidoes.length) {
+      this.terminar();
+      return;
+    }
+    this.api
+      .atualizarAptidoes(id, aptidoes, semToast())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.terminar(),
+        error: (erro) => this.parou(erro, 'aptidoes',
+          (this.gravouAtributos ? 'Nome, tipo, descrição e atributos' : 'Nome, tipo e descrição')
+          + ' foram salvos. As aptidões não.'),
+      });
+  }
+
+  /** Os textos já foram gravados: os campos deles travam */
+  private parou(erro: ErroApi, etapa: 'atributos' | 'aptidoes', aviso: string): void {
+    this.metadeSalva.set({ etapa, aviso });
+    for (const campo of ['nome', 'tipo', 'descricao'] as const) this.form.controls[campo].disable();
+    this.falhou(erro);
+  }
+
+  private terminar(): void {
+    this.enviando.set(false);
+    this.toast.success('Companheiro salvo.');
+    this.salvo.emit();
+  }
+
+  private falhou(erro: ErroApi): void {
+    this.enviando.set(false);
+    // Sem o interceptor, a sessão expirada é tratada aqui, do mesmo jeito que lá
+    if (erro.status === 401) {
+      this.injector.get(AuthService).expirarSessao(this.router.url);
+      this.toast.info('Sua sessão expirou. Faça login novamente.');
+      this.router.navigate(['/login']);
+      return;
+    }
+    const doServidor = erro.error?.errors ?? {};
+    const campos: Record<string, string> = {};
+    const semCampo: string[] = [];
+    for (const [campo, texto] of Object.entries(doServidor)) {
+      const nome = campo === 'tipoCompanheiro' ? 'tipo' : campo;
+      if (['nome', 'tipo', 'descricao'].includes(nome)) campos[nome] = texto;
+      else semCampo.push(texto);
+    }
+    this.errosDeCampo.set(campos);
+    if (Object.keys(campos).length && !semCampo.length) return;
+    this.erro.set(
+      semCampo.join('; ') ||
+      (erro.status === 0
+        ? 'Sem conexão com o servidor. Verifique sua internet.'
+        : (erro.error?.message ?? 'Não foi possível salvar. Tente de novo.')),
+    );
+  }
+}

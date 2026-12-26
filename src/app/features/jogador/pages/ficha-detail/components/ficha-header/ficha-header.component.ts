@@ -195,6 +195,7 @@ export class FichaHeaderComponent {
   podeResetar = input<boolean>(false);
   podeConcederXp = input<boolean>(false);
   podeMarcar = input<boolean>(false);
+  podeCriarCompanheiro = input<boolean>(false);
   resetando = input<boolean>(false);
   animandoLevelUp = input<boolean>(false);
   /** Para onde leva o nome do dono de um companheiro */
@@ -213,15 +214,17 @@ export class FichaHeaderComponent {
   concederXpClick = output<void>();
   renascimentoClick = output<void>();
   marcarClick = output<'MORTA' | 'ABANDONADA'>();
+  novoCompanheiroClick = output<void>();
 
   protected itens = computed<MenuItem[]>(() => {
-    // O assistente pede raça e classe, e o XP vem do dono: nada disso serve a um companheiro
+    // O XP de um companheiro vem do dono
     const personagem = !this.companheiro();
     const comuns: MenuItem[] = [
-      { visible: personagem && this.podeEditar(), label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarClick.emit() },
+      { visible: this.podeEditar(), label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarClick.emit() },
       // podeEditar é o dono ou o Mestre do jogo, os mesmos que podem imprimir
       { visible: this.podeEditar(), label: 'Imprimir ou salvar em PDF', icon: 'pi pi-print', command: () => this.router.navigate(['/fichas', this.ficha().id, 'imprimir']) },
-      { visible: personagem && this.podeDuplicar(), label: 'Duplicar', icon: 'pi pi-copy', command: () => this.duplicarClick.emit() },
+      { visible: this.podeDuplicar(), label: 'Duplicar', icon: 'pi pi-copy', command: () => this.duplicarClick.emit() },
+      { visible: this.podeCriarCompanheiro(), label: 'Novo companheiro', icon: 'pi pi-user-plus', command: () => this.novoCompanheiroClick.emit() },
       { visible: personagem && this.podeConcederXp(), label: 'Conceder XP', icon: 'pi pi-plus', command: () => this.concederXpClick.emit() },
       { visible: this.podeConcederXp() && !!this.resumo().renascimento && !this.ficha().donoFichaId && ['ATIVA', 'RASCUNHO'].includes(this.ficha().status), label: 'Renascimento e ascensão', icon: 'pi pi-star', command: () => this.renascimentoClick.emit() },
       { visible: this.mostrarBotaoVisibilidade(), label: 'Visibilidade do NPC', icon: 'pi pi-eye', command: () => this.visibilidadeClick.emit() },

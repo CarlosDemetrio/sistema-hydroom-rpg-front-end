@@ -218,6 +218,7 @@ async function renderNpcsComponent(overrides: {
   const fichasApi = {
     atualizarAtributos: vi.fn().mockReturnValue(of([])),
     completar: vi.fn().mockReturnValue(of(npcRetornado)),
+    listCompanheiros: vi.fn().mockReturnValue(of([])),
     ...fichasApiOverride,
   };
 
@@ -873,6 +874,31 @@ describe('NpcsComponent', () => {
       expect(confirmSpy).toHaveBeenCalledWith(expect.objectContaining({
         message: expect.stringContaining('Goblin Chefe'),
       }));
+    });
+
+    describe('NPC com companheiros (FE-141)', () => {
+      async function pergunta(listCompanheiros: ReturnType<typeof vi.fn>) {
+        const t = await renderNpcsComponent({ npcs: [npcMock], fichasApiOverride: { listCompanheiros } });
+        t.fixture.detectChanges();
+        const confirm = vi.spyOn(t.confirmationService, 'confirm').mockImplementation((() => {}) as never);
+        t.fixture.componentInstance.confirmarExclusao(npcMock);
+        return (confirm.mock.calls[0][0] as { message: string }).message;
+      }
+
+      it('a pergunta cita os companheiros que vão junto', async () => {
+        const lista = vi.fn(() => of([{ id: 8, nome: 'Fenrir' }]));
+        expect(await pergunta(lista)).toBe('Excluir Goblin Chefe e os companheiros dele (Fenrir)? Não dá para desfazer.');
+        expect(lista).toHaveBeenCalledWith(10, npcMock.id);
+      });
+
+      it('sem companheiro, a pergunta continua a mesma', async () => {
+        expect(await pergunta(vi.fn(() => of([])))).toBe('Excluir o NPC "Goblin Chefe"?');
+      });
+
+      it('se a lista não carrega, avisa que pode haver', async () => {
+        expect(await pergunta(vi.fn(() => throwError(() => ({ status: 500 })))))
+          .toBe('Excluir Goblin Chefe e os companheiros dele, se houver? Não dá para desfazer.');
+      });
     });
 
     it('não chama deleteFicha antes da confirmação', async () => {
