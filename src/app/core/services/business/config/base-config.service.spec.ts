@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router } from '@angular/router';
-import { Subject } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AtributoConfigService } from './atributo-config.service';
@@ -27,7 +27,7 @@ describe('BaseConfigService.loadItems com o pacote guardado', () => {
 
   const chamada = () => http.expectOne((r) => r.url.endsWith('/pacote-regras'));
   const responder = (nome: string, selo: string) => chamada().flush(pacote(nome), { headers: { 'X-Selo': selo } });
-  const abrir = (servico: { loadItems: AtributoConfigService['loadItems'] | ItemConfigService['loadItems'] }) => {
+  const abrir = (servico: { loadItems: () => Observable<object[]> }) => {
     emitidos = [];
     erros = 0;
     terminou = false;
