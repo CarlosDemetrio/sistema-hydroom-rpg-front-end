@@ -8,7 +8,7 @@ import { InfluenciaApiService, PainelInfluencia } from '@core/services/api/influ
 import { CurrentGameService } from '@core/services/current-game.service';
 import { prepararAjuda } from '@shared/ajuda/ajuda.testing';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
-import { somaLimitada } from './influencia.textos';
+import { hoje, somaLimitada } from './influencia.textos';
 import { InfluenciaComponent } from './influencia.component';
 
 const config = {
@@ -125,5 +125,54 @@ describe('InfluenciaComponent', () => {
     await t.clicar('Salvar regras');
 
     expect(api.salvarConfig).toHaveBeenCalledWith(10, { ...config, jogadorVe: true });
+  });
+
+  it('abrir e trocar para uma data já fechada traz o salvo; salvar não apaga', async () => {
+    api.fecharSessao.mockReturnValue(of(painel));
+    const t = await montar();
+    await t.clicar('Fechar sessão');
+    const data = screen.getByLabelText('Data da sessão *') as HTMLInputElement;
+    const marcada = (nome: RegExp) => (screen.getByRole('checkbox', { name: nome }) as HTMLInputElement).checked;
+    expect(marcada(/Participação ativa/)).toBe(false);
+
+    fireEvent.input(data, { target: { value: '2026-12-20' } });
+    await t.atualizar();
+    expect(t.texto()).toContain('Essa data já foi fechada');
+    expect(marcada(/Participação ativa/)).toBe(true);
+    await t.clicar('Salvar sessão');
+
+    expect(api.fecharSessao).toHaveBeenCalledWith(10, {
+      data: '2026-12-20', personagens: [{ fichaId: 1, acoes: ['Participação ativa'], participou: true }],
+    });
+  });
+
+  it('ao abrir numa data já fechada, o salvo já vem marcado', async () => {
+    api.painel.mockReturnValue(of({ ...painel, lancamentos: [{ ...painel.lancamentos[0], data: hoje() }] }));
+    const t = await montar();
+    await t.clicar('Fechar sessão');
+
+    expect((screen.getByRole('checkbox', { name: /Participação ativa/ }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('cancelar depois de marcar pergunta antes de descartar', async () => {
+    const t = await montar();
+    await t.clicar('Fechar sessão');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Birra/ }));
+    await t.atualizar();
+    await t.clicar('Cancelar');
+    expect(t.texto()).toContain('Descartar o que mudou?');
+
+    await t.clicar('Continuar');
+    expect((screen.getByRole('checkbox', { name: /Birra/ }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('falha ao desfazer avisa e mantém a tela', async () => {
+    api.desfazer.mockReturnValue(throwError(() => ({})));
+    const t = await montar();
+    await t.clicar('Desfazer Aldo de 20/12/2026');
+    await t.clicar('Desfazer');
+
+    expect(t.texto()).toContain('Não foi possível desfazer');
+    expect(t.texto()).toContain('Grupo: nível 6');
   });
 });

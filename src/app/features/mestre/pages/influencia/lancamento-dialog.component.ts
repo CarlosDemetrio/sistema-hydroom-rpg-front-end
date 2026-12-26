@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { CheckboxModule } from 'primeng/checkbox';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { Observable } from 'rxjs';
 
@@ -26,9 +28,11 @@ interface Linha {
   selector: 'app-lancamento-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VOLTAR_FECHA, FormsModule, ButtonModule, CheckboxModule, DialogModule, InputTextModule],
+  providers: [ConfirmationService],
+  imports: [VOLTAR_FECHA, FormsModule, ButtonModule, ConfirmDialogModule, CheckboxModule, DialogModule, InputTextModule],
   template: `
-    <p-dialog [visible]="true" (visibleChange)="$event || fechou.emit()" [modal]="true" [draggable]="false"
+    <p-confirmdialog key="lancamento" [style]="{ width: 'min(28rem, 92vw)' }" />
+    <p-dialog #dialogo [visible]="aberto()" (visibleChange)="$event || aoEsconder(dialogo)" [modal]="true" [draggable]="false"
       [resizable]="false" [style]="{ width: '38rem' }"
       [header]="lancamento ? 'Corrigir lançamento' : 'Fechar sessão'">
       <div class="flex flex-column gap-3">
@@ -38,8 +42,11 @@ interface Linha {
           <div class="flex flex-column gap-2">
             <label for="influencia-data" class="font-semibold">Data da sessão *</label>
             <input id="influencia-data" pInputText type="date" class="w-full" [max]="hoje"
-              [ngModel]="data()" (ngModelChange)="data.set($event)" />
+              [ngModel]="data()" (ngModelChange)="trocarData($event)" />
           </div>
+          @if (jaFechada()) {
+            <p class="m-0" role="status">Essa data já foi fechada: você está corrigindo o que foi salvo.</p>
+          }
         }
 
         @for (linha of linhas(); track linha.fichaId) {
@@ -76,7 +83,7 @@ interface Linha {
         }
       </div>
       <ng-template #footer>
-        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fechou.emit()" />
+        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="tentarFechar()" />
         <p-button [label]="lancamento ? 'Salvar lançamento' : 'Salvar sessão'" [loading]="salvando()"
           (onClick)="salvar()" />
       </ng-template>
@@ -98,6 +105,9 @@ export class LancamentoDialogComponent {
   @Output() readonly fechou = new EventEmitter<void>();
 
   private readonly api = inject(InfluenciaApiService);
+  private readonly confirmacao = inject(ConfirmationService);
+  protected readonly aberto = signal(true);
+  private mexeu = false;
   private atual?: PainelInfluencia;
   protected lancamento: LancamentoInfluencia | null = null;
 
@@ -106,6 +116,8 @@ export class LancamentoDialogComponent {
   protected readonly comSinal = sinal;
   protected readonly data = signal(this.hoje);
   protected readonly linhas = signal<Linha[]>([]);
+  /** A data escolhida já tem lançamento: as linhas vêm do que está salvo */
+  protected readonly jaFechada = signal(false);
   protected readonly salvando = signal(false);
   protected readonly erro = signal('');
 
@@ -114,34 +126,84 @@ export class LancamentoDialogComponent {
     if (!painel) return;
     const l = this.lancamento;
     if (l) {
-      // A ação que já saiu das regras continua no lançamento
-      const fora = l.acoes.filter((a) => !painel.config.acoes.some((c) => c.nome === a.nome));
-      this.linhas.set([{
-        fichaId: l.fichaId, nome: l.nome, participou: l.participou, marcadas: l.acoes.map((a) => a.nome),
-        acoes: [...painel.config.acoes, ...fora], aberta: true,
-      }]);
+      this.linhas.set([this.doSalvo(l, painel, true)]);
       return;
     }
-    this.linhas.set(painel.personagens.map((p, i) => ({
-      fichaId: p.fichaId, nome: p.nome, participou: true, marcadas: [], acoes: painel.config.acoes,
-      aberta: i === 0,
-    })));
+    // O servidor corrige o lançamento da data: sem trazer o salvo, fechar de novo apagaria tudo
+    const salvos = painel.lancamentos.filter((x) => !x.desfeito && x.data === this.data());
+    this.jaFechada.set(salvos.length > 0);
+    this.linhas.set(painel.personagens.map((p, i) => {
+      const salvo = salvos.find((x) => x.fichaId === p.fichaId);
+      return salvo
+        ? this.doSalvo(salvo, painel, i === 0)
+        : {
+            fichaId: p.fichaId, nome: p.nome, participou: salvos.length === 0, marcadas: [],
+            acoes: painel.config.acoes, aberta: i === 0,
+          };
+    }));
+  }
+
+  private doSalvo(l: LancamentoInfluencia, painel: PainelInfluencia, aberta: boolean): Linha {
+    // Os pontos são os gravados; a ação que já saiu das regras continua no lançamento
+    const daRegra = painel.config.acoes.map((c) => l.acoes.find((a) => a.nome === c.nome) ?? c);
+    const fora = l.acoes.filter((a) => !painel.config.acoes.some((c) => c.nome === a.nome));
+    return {
+      fichaId: l.fichaId, nome: l.nome, participou: l.participou, marcadas: l.acoes.map((a) => a.nome),
+      acoes: [...daRegra, ...fora], aberta,
+    };
+  }
+
+  protected trocarData(data: string): void {
+    const vinhaDoSalvo = this.jaFechada();
+    this.data.set(data);
+    const temSalvo = !!this.atual?.lancamentos.some((x) => !x.desfeito && x.data === data);
+    // Entre datas em branco, o que já foi marcado fica
+    if (data && (temSalvo || vinhaDoSalvo)) {
+      this.montar();
+      this.mexeu = false;
+    }
   }
 
   protected soma(linha: Linha): string {
-    const doLancamento = this.lancamento?.acoes ?? [];
-    const acoes = linha.marcadas.map((nome) =>
-      doLancamento.find((a) => a.nome === nome) ?? linha.acoes.find((a) => a.nome === nome)!);
+    const acoes = linha.marcadas.map((nome) => linha.acoes.find((a) => a.nome === nome)!);
     return sinal(somaLimitada(acoes, this.atual!.config));
   }
 
   protected mudar(linha: Linha, mudanca: Partial<Linha>): void {
+    if (mudanca.marcadas || mudanca.participou !== undefined) this.mexeu = true;
     this.linhas.update((linhas) => linhas.map((x) => (x.fichaId === linha.fichaId ? { ...x, ...mudanca } : x)));
   }
 
   protected marcar(linha: Linha, nome: string, marcada: boolean): void {
     this.mudar(linha, {
       marcadas: marcada ? [...linha.marcadas, nome] : linha.marcadas.filter((n) => n !== nome),
+    });
+  }
+
+  /** X, Esc e Voltar: o p-dialog já se fechou por dentro, espelha para poder reabrir */
+  protected aoEsconder(dialogo: Dialog): void {
+    if (this.salvando()) {
+      dialogo.visible = true;
+      return;
+    }
+    this.tentarFechar();
+  }
+
+  protected tentarFechar(): void {
+    if (!this.mexeu) {
+      this.fechou.emit();
+      return;
+    }
+    this.aberto.set(false);
+    this.confirmacao.confirm({
+      key: 'lancamento',
+      header: 'Descartar o que mudou?',
+      message: 'O que você marcou e não salvou será perdido.',
+      acceptLabel: 'Descartar',
+      rejectLabel: 'Continuar',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
+      accept: () => this.fechou.emit(),
+      reject: () => this.aberto.set(true),
     });
   }
 

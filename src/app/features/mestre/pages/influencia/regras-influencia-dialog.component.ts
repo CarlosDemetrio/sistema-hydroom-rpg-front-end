@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { DialogModule } from 'primeng/dialog';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
@@ -15,10 +17,12 @@ type Numero = 'maximoGanho' | 'maximoPerda' | 'pontosPorNivel' | 'nivelInicial';
   selector: 'app-regras-influencia-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VOLTAR_FECHA, FormsModule, ButtonModule, DialogModule, InputNumberModule, InputTextModule,
+  providers: [ConfirmationService],
+  imports: [VOLTAR_FECHA, FormsModule, ButtonModule, ConfirmDialogModule, DialogModule, InputNumberModule, InputTextModule,
     ToggleSwitchModule],
   template: `
-    <p-dialog [visible]="true" (visibleChange)="$event || fechou.emit()" [modal]="true" [draggable]="false"
+    <p-confirmdialog key="regrasInfluencia" [style]="{ width: 'min(28rem, 92vw)' }" />
+    <p-dialog #dialogo [visible]="aberto()" (visibleChange)="$event || aoEsconder(dialogo)" [modal]="true" [draggable]="false"
       [resizable]="false" [style]="{ width: '38rem' }" header="Regras da Influência">
       @if (regras(); as r) {
         <div class="flex flex-column gap-3">
@@ -57,7 +61,7 @@ type Numero = 'maximoGanho' | 'maximoPerda' | 'pontosPorNivel' | 'nivelInicial';
         </div>
       }
       <ng-template #footer>
-        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fechou.emit()" />
+        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="tentarFechar()" />
         <p-button label="Salvar regras" [loading]="salvando()" (onClick)="salvar()" />
       </ng-template>
     </p-dialog>
@@ -72,6 +76,9 @@ export class RegrasInfluenciaDialogComponent {
   @Output() readonly fechou = new EventEmitter<void>();
 
   private readonly api = inject(InfluenciaApiService);
+  private readonly confirmacao = inject(ConfirmationService);
+  protected readonly aberto = signal(true);
+  private mexeu = false;
   protected readonly regras = signal<ConfigInfluencia | null>(null);
   protected readonly salvando = signal(false);
   protected readonly erro = signal('');
@@ -83,6 +90,7 @@ export class RegrasInfluenciaDialogComponent {
   ];
 
   protected mudar(mudanca: Partial<ConfigInfluencia>): void {
+    this.mexeu = true;
     this.regras.update((r) => r && { ...r, ...mudanca });
   }
 
@@ -101,6 +109,33 @@ export class RegrasInfluenciaDialogComponent {
 
   protected nova(): void {
     this.mudar({ acoes: [...this.regras()!.acoes, { nome: '', pontos: 1 }] });
+  }
+
+  /** X, Esc e Voltar: o p-dialog já se fechou por dentro, espelha para poder reabrir */
+  protected aoEsconder(dialogo: Dialog): void {
+    if (this.salvando()) {
+      dialogo.visible = true;
+      return;
+    }
+    this.tentarFechar();
+  }
+
+  protected tentarFechar(): void {
+    if (!this.mexeu) {
+      this.fechou.emit();
+      return;
+    }
+    this.aberto.set(false);
+    this.confirmacao.confirm({
+      key: 'regrasInfluencia',
+      header: 'Descartar o que mudou?',
+      message: 'O que você mudou e não salvou será perdido.',
+      acceptLabel: 'Descartar',
+      rejectLabel: 'Continuar',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
+      accept: () => this.fechou.emit(),
+      reject: () => this.aberto.set(true),
+    });
   }
 
   protected salvar(): void {

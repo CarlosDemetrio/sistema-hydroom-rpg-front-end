@@ -61,6 +61,9 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
           @for (i of [1, 2, 3]; track i) { <p-skeleton height="4rem" /> }
         </div>
       } @else {
+        @if (aviso()) {
+          <p class="mt-0" role="alert" style="color: var(--app-perda)">{{ aviso() }}</p>
+        }
         @if (painel()!.grupo; as g) {
           <section class="mb-4" aria-label="Grupo">
             <h2 class="text-2xl font-semibold m-0">Grupo: nível {{ g.nivel }}</h2>
@@ -168,6 +171,8 @@ export class InfluenciaComponent {
 
   protected readonly painel = signal<PainelInfluencia | null>(null);
   protected readonly erro = signal('');
+  /** Falha de uma ação: a tela continua */
+  protected readonly aviso = signal('');
   protected readonly busca = signal('');
   protected readonly aberto = signal<number | null>(null);
   protected readonly noLancamento = signal<{ lancamento: LancamentoInfluencia | null } | null>(null);
@@ -191,6 +196,7 @@ export class InfluenciaComponent {
       untracked(() => {
         // Trocou de jogo: nada do anterior fica na tela
         this.painel.set(null);
+        this.aviso.set('');
         this.aberto.set(null);
         this.noLancamento.set(null);
         this.nasRegras.set(false);
@@ -228,6 +234,7 @@ export class InfluenciaComponent {
 
   protected aoSalvar(painel: PainelInfluencia): void {
     this.painel.set(painel);
+    this.aviso.set('');
     this.noLancamento.set(null);
     this.nasRegras.set(false);
   }
@@ -242,9 +249,10 @@ export class InfluenciaComponent {
       rejectButtonStyleClass: 'p-button-outlined p-button-secondary',
       accept: () => {
         const jogoId = this.jogoId()!;
+        this.aviso.set('');
         this.api.desfazer(jogoId, l.id).subscribe({
           next: (painel) => jogoId === this.jogoId() && this.painel.set(painel),
-          error: () => this.erro.set('Não foi possível desfazer. Tente de novo.'),
+          error: () => jogoId === this.jogoId() && this.aviso.set('Não foi possível desfazer. Tente de novo.'),
         });
       },
     });
