@@ -114,7 +114,7 @@ const CODIGOS: Record<string, Record<string, string>> = {
   tipoEfeito: {
     BONUS_ATRIBUTO: 'Bônus em atributo', BONUS_APTIDAO: 'Bônus em aptidão', BONUS_DERIVADO: 'Bônus calculado',
     BONUS_VIDA: 'Vida', BONUS_VIDA_MEMBRO: 'Vida de um membro', BONUS_ESSENCIA: 'Essência',
-    DADO_UP: 'Avanço de dado', FORMULA_CUSTOMIZADA: 'Fórmula', EFEITO_DADO: 'Dado próprio do item',
+    BONUS_CARGA: 'Carga máxima (kg)', DADO_UP: 'Avanço de dado', FORMULA_CUSTOMIZADA: 'Fórmula', EFEITO_DADO: 'Dado próprio do item',
   },
 };
 

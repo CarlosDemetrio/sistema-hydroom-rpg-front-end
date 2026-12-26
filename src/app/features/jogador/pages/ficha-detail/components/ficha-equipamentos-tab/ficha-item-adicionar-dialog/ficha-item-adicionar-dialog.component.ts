@@ -43,6 +43,7 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { DetalheConteudoComponent } from '@shared/components/detalhe/detalhe-conteudo.component';
 import { detalheItem } from '@shared/components/detalhe/detalhe-item';
+import { separarEfeitoEspecial } from '@shared/components/efeito-especial/efeito-especial';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { PrecoComponent } from '@shared/preco/preco.component';
 import { MoedaConfig } from '@core/models/moeda-config.model';
@@ -454,6 +455,12 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
                   <app-icone-item [imagem]="item.imagem" [icone]="item.icone" [categoria]="item.categoria" />
                   <span class="flex flex-column flex-1 min-w-0">
                     <span class="text-xl font-semibold">{{ item.nome }}</span>
+                    @if (efeitoEspecialDe(item.descricao); as especial) {
+                      <span class="text-sm">
+                        <i class="pi pi-star-fill" aria-hidden="true"></i>
+                        <span class="p-hidden-accessible">Efeito especial: </span>{{ especial.nome }}
+                      </span>
+                    }
                     <span class="text-sm text-color-secondary">
                       <span class="raridade" aria-hidden="true" [style.background-color]="item.raridadeCor"></span>
                       {{ item.raridadeNome }}@if (comPeso()) { · {{ item.peso | number: '1.0-2' }} kg }
@@ -509,6 +516,9 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
 })
 export class FichaItemAdicionarDialogComponent implements OnInit {
   private readonly configuracao = inject(FichaBusinessService);
+  protected efeitoEspecialDe(descricao: string | null | undefined) {
+    return separarEfeitoEspecial(descricao).especial;
+  }
   /** A configuração abre no jogo do topo, que pode não ser o da ficha */
   protected irParaOJogoDaFicha(): void {
     this.configuracao.irParaConfiguracaoDoJogo(this.jogoId());

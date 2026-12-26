@@ -47,6 +47,13 @@ describe('detalheItem', () => {
     expect(textos(c, 'O que faz')).toEqual(['+2 Força', '−1 (excluído)', '2D6 Fogo']);
   });
 
+  it('carga máxima: diz os quilos; com peso desligado, avisa que não vale', () => {
+    const c = contexto({ efeitos: [{ id: 1, tipoEfeito: 'BONUS_CARGA', valorFixo: 20 }] });
+    expect(textos(c, 'O que faz')).toEqual(['+20 kg de carga máxima']);
+    expect(textos({ ...c, ligada: () => false }, 'O que faz'))
+      .toEqual(['+20 kg de carga máxima (sem efeito: peso e carga desligados)']);
+  });
+
   it('enquanto o item não chega, as duas seções mostram o esqueleto', () => {
     const d = detalheItem(item, { ...contexto({}), itemCompleto: undefined });
     expect(d.secoes.filter((s) => s.carregando).map((s) => s.titulo)).toEqual(['O que faz', 'Requisitos']);
