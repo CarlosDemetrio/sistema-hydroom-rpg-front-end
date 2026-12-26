@@ -16,6 +16,7 @@ import { JogoBusinessService } from '@core/services/business/jogo-business.servi
 import { of } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ToastService } from '@services/toast.service';
 import { guardarUltimaTela } from '@core/services/ultima-tela';
 
@@ -34,6 +35,8 @@ class TelaStub implements OnInit {
 const opcao = (id: number, type: 'MESTRE' | 'JOGADOR') =>
   ({ key: `${id}-${type}`, type, jogoId: id, label: `Campanha ${id}`, tagLabel: type, tagSeverity: 'info', tagIcon: '' });
 
+const preparar = vi.fn(() => of(undefined));
+
 describe('ConfigLayoutComponent', () => {
   const selecionar = vi.fn((o: { jogoId: number }) => jogoId.set(o.jogoId));
 
@@ -41,6 +44,7 @@ describe('ConfigLayoutComponent', () => {
 
   beforeEach(() => {
     abertas.length = 0;
+    preparar.mockClear();
     jogoId.set(1);
     selecionar.mockClear();
     switchContext.mockClear();
@@ -80,6 +84,7 @@ describe('ConfigLayoutComponent', () => {
         { provide: AuthService, useValue: {
           isAuthenticated: signal(true), currentUser: signal({ nome: 'Ana Lima', role: 'MESTRE' }),
         } },
+        { provide: ConfigLoaderService, useValue: { preparar } },
         { provide: PartesJogoService, useValue: { ligada: (_: string, id: number) => id === 1, reler: vi.fn() } },
         { provide: ToastService, useValue: { warning: vi.fn() } },
         { provide: JogoBusinessService, useValue: { loadJogos: () => of([]) } },
@@ -108,6 +113,11 @@ describe('ConfigLayoutComponent', () => {
 
       expect(await voltar(await abrir())).toBe(url);
     });
+
+  it('ao entrar, pede o pacote do jogo para as telas abrirem com o guardado', async () => {
+    await abrir();
+    expect(preparar).toHaveBeenCalledWith(1);
+  });
 
   it('sem tela anterior, "Voltar ao jogo" leva ao Painel', async () => {
     expect(await voltar(await abrir())).toBe('/mestre/dashboard');

@@ -1195,6 +1195,40 @@ describe('BaseConfigTableComponent: detalhe pelo nome', () => {
       expect(t.passos.at(-1)).toBeNull();
     });
 
+    it.each([
+      ['entre 1440 e 1599', false],
+      ['no monitor grande', true],
+    ])('mudar de página leva o painel ao primeiro da página nova, sem puxar o foco (%s)', (_, grande) => {
+      muitoLarga.set(grande);
+      const t = abrir();
+      const seis = [1, 2, 3, 4, 5, 6].map((id) => ({ id, nome: `Item ${id}` }));
+      setInput(t.comp, 'rowsPerPage', 5);
+      t.itens(seis);
+      t.botoes()[1].click();
+      t.atualizar();
+      const tabela = t.comp as unknown as { mudarPagina(e: { first: number; rows: number }): void };
+
+      tabela.mudarPagina({ first: 5, rows: 5 });
+      t.atualizar();
+      expect(t.passos.at(-1)).toBe(6);
+      expect(TestBed.inject(AberturaDoDetalhe).semFoco).toBe(true);
+
+      tabela.mudarPagina({ first: 0, rows: 5 });
+      t.atualizar();
+      expect(t.passos.at(-1)).toBe(1);
+    });
+
+    it('mudar o tamanho da página com o aberto ainda nela não troca o painel', () => {
+      const t = abrir();
+      t.botoes()[1].click();
+      t.atualizar();
+      const antes = t.passos.length;
+
+      (t.comp as unknown as { mudarPagina(e: object): void }).mudarPagina({ first: 0, rows: 10 });
+
+      expect(t.passos.length).toBe(antes);
+    });
+
     it('excluir o aberto vai ao seguinte', () => {
       const t = abrir();
       t.botoes()[1].click();

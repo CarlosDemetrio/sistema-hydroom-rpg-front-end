@@ -11,6 +11,7 @@ import { ButtonProps } from 'primeng/types/button';
 import { EMPTY, filter, fromEvent } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { vigiarParteDaRota } from '../../../../guards/parte.guard';
 import { HeaderComponent } from '@shared/layout/header.component';
 import { ConfigSidebarComponent } from './config-sidebar.component';
@@ -131,6 +132,7 @@ export class ConfigLayoutComponent {
   private readonly currentGameService = inject(CurrentGameService);
   private readonly router = inject(Router);
   private readonly partes = inject(PartesJogoService);
+  private readonly regras = inject(ConfigLoaderService);
 
   protected readonly alvoDeToque = { minHeight: '44px', minWidth: '44px' };
 
@@ -156,7 +158,13 @@ export class ConfigLayoutComponent {
       // Trocou de jogo aqui dentro: a tela de onde se veio não serve mais
       if (jogoId !== anterior) esquecerUltimaTela();
       anterior = jogoId;
-      if (jogoId !== null) untracked(() => this.partes.reler(jogoId));
+      if (jogoId !== null) {
+        untracked(() => {
+          this.partes.reler(jogoId);
+          // Antes das telas filhas: as listas e as contagens saem deste pedido só
+          this.regras.preparar(jogoId).subscribe();
+        });
+      }
     });
 
     this.titularAba();

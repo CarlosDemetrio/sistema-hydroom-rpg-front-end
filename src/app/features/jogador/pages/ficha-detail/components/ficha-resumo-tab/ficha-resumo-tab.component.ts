@@ -154,7 +154,7 @@ import { menos } from '@shared/sinal-de-menos';
           <span class="secundario">Vida</span>
           <div class="flex flex-wrap align-items-center justify-content-between">
             <span class="numero">{{ resumo().vidaTotal }}</span>
-            <app-ajuda chave="ficha.vida" [valores]="valoresAtributos()" [conta]="contaDaVida()" [comLigacao]="isMestre()" />
+            <app-ajuda chave="ficha.vida" [valores]="valoresAtributos()" [conta]="contaDaVida()" [comLigacao]="comLigacao()" />
           </div>
         </div>
         @if (resumo().essenciaTotal !== null) {
@@ -262,7 +262,7 @@ import { menos } from '@shared/sinal-de-menos';
       }
     </div>
 
-    <app-gaveta-da-conta [comLigacao]="isMestre()" [conta]="contaAberta()" [dado]="faces()" [daFicha]="daFicha()" [jogoId]="ficha()?.jogoId ?? null" (fechar)="aberto.set(null)" />
+    <app-gaveta-da-conta [comLigacao]="comLigacao()" [conta]="contaAberta()" [dado]="faces()" [daFicha]="daFicha()" [jogoId]="ficha()?.jogoId ?? null" (fechar)="aberto.set(null)" />
   `,
   styles: `
     .identificacao,
@@ -371,6 +371,8 @@ export class FichaResumoTabComponent {
   /** Os atributos ficam na aba de atributos; mantido enquanto o pai ainda o envia. */
   atributos = input<FichaAtributoResponse[]>([]);
   isMestre = input<boolean>(false);
+  /** Parcela que leva à configuração: só a ficha sabe de que jogo é */
+  comLigacao = input(false);
   /** false quando a tela já diz, com o botão, que há pontos a retirar */
   avisarExcesso = input(true);
   /** Sem isto, usa os níveis do jogo da ficha. */

@@ -129,7 +129,11 @@ describe('Mural do grupo', () => {
     expect(titulos).toEqual(['Fixado antigo', 'Recente', 'Velho']);
     expect(screen.getAllByText('Novo')).toHaveLength(1);
     expect(screen.getByText('Novo').closest('li')?.textContent).toContain('Recente');
-    expect(screen.getByText(/Fixado ·/).closest('li')?.textContent).toContain('Fixado antigo');
+    const fixado = screen.getByText('Fixado');
+    expect(fixado.closest('li')?.textContent).toContain('Fixado antigo');
+    // FE-172: o ponto entre os dois é desenhado, e só quando dividem a linha
+    expect(fixado.closest('li')?.textContent).not.toContain('·');
+    expect(fixado.closest('.assinatura')?.textContent).toContain(', 10/12');
   });
 
   it('marca lido com o maior publicadoEm, zera o número e mantém as etiquetas', async () => {

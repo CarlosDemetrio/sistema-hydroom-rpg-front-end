@@ -111,7 +111,7 @@ const semAcento = (texto: string) =>
       }
     </div>
 
-    <app-gaveta-da-conta [comLigacao]="isMestre()" [conta]="conta()" [dado]="faces()" [daFicha]="daFicha()" [jogoId]="jogoId() ?? null" (fechar)="aberta.set(null)" />
+    <app-gaveta-da-conta [comLigacao]="comLigacao()" [conta]="conta()" [dado]="faces()" [daFicha]="daFicha()" [jogoId]="jogoId() ?? null" (fechar)="aberta.set(null)" />
 
     @if (podeDarSorte()) {
       <p-drawer
@@ -222,6 +222,8 @@ export class FichaAptidoesTabComponent {
   aptidoes = input.required<FichaAptidaoResponse[]>();
   fichaId = input<number>(0);
   isMestre = input(false);
+  /** Parcela que leva à configuração: só a ficha sabe de que jogo é */
+  comLigacao = input(false);
   podeDarSorte = input(false);
   aptidoesAlteradas = output<void>();
   /** De onde vem cada total; sem isso o número não abre */

@@ -28,4 +28,11 @@ describe('Rolar na gaveta: cobertura', () => {
 
     expect(todos.filter(({ tag }) => !/\s\[?jogoId\]?=/.test(tag)).map(({ nome }) => nome)).toEqual([]);
   });
+
+  it('(FE-171) toda gaveta das telas do Mestre leva do número à regra', () => {
+    const doMestre = usos().filter(({ nome }) => nome.startsWith('features/mestre/'));
+
+    expect(doMestre).toHaveLength(3);
+    expect(doMestre.filter(({ tag }) => !tag.includes('[comLigacao]="bonus.comLigacao()"')).map(({ nome }) => nome)).toEqual([]);
+  });
 });

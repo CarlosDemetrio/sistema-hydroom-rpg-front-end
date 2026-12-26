@@ -61,6 +61,7 @@ interface TipoPreRequisitoOpcao {
 }
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { menos } from '@shared/sinal-de-menos';
+import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
 
 @Component({
   selector: 'app-vantagens-config',
@@ -1154,6 +1155,8 @@ export class VantagensConfigComponent extends BaseConfigComponent<
         },
         // o toast vem do interceptor; aqui só os erros de cada campo e o que ficou salvo
         error: (e: { error?: { errors?: Record<string, string> } }) => {
+          // Outra pessoa mudou: nada foi gravado, e o digitado fica
+          if (e instanceof EdicaoAtrasada) return;
           if (!vale()) {
             this.loadData();
             return;

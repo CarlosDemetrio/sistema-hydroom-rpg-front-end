@@ -28,6 +28,7 @@ export async function montarTela<C>(
     createItem: vi.fn((dados: object) => of({ id: 99, ...dados })),
     updateItem: vi.fn(() => of({})),
     deleteItem: vi.fn(() => of(void 0)),
+    abrirEdicao: vi.fn(),
     currentGameId: () => jogo(),
     hasCurrentGame: () => jogo() !== null,
     currentGame: () => ({ id: 10, nome: 'Campanha' }),

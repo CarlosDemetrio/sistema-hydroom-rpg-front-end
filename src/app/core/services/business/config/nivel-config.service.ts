@@ -9,6 +9,7 @@ import { BaseConfigService } from './base-config.service';
  */
 @Injectable({ providedIn: 'root' })
 export class NivelConfigService extends BaseConfigService<NivelConfig> {
+  protected override readonly noPacote = 'niveis';
 
   protected getEndpointName(): string {
     return 'Níveis';

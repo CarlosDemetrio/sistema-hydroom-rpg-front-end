@@ -10,7 +10,7 @@ import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
 import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
-import { ConfirmationService } from 'primeng/api';
+import { Confirmation, ConfirmationService } from 'primeng/api';
 
 import { TiposItemConfigComponent } from './tipos-item-config.component';
 import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';
@@ -364,8 +364,9 @@ describe('TiposItemConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }: { accept?: () => void }) => {
-        accept?.();
+      vi.spyOn(confirmationService, 'confirm').mockImplementation((pedido: Confirmation) => {
+        pedido.accept?.();
+        return confirmationService;
       });
 
       comp.confirmDelete(1);

@@ -10,7 +10,7 @@ import { render, screen } from '@testing-library/angular';
 import { signal } from '@angular/core';
 import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
-import { ConfirmationService } from 'primeng/api';
+import { Confirmation, ConfirmationService } from 'primeng/api';
 
 import { RaridadesItemConfigComponent } from './raridades-item-config.component';
 import { RaridadeItemConfigService } from '@core/services/business/config/raridade-item-config.service';
@@ -423,8 +423,9 @@ describe('RaridadesItemConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }: { accept?: () => void }) => {
-        accept?.();
+      vi.spyOn(confirmationService, 'confirm').mockImplementation((pedido: Confirmation) => {
+        pedido.accept?.();
+        return confirmationService;
       });
 
       comp.confirmDelete(1);
@@ -438,8 +439,9 @@ describe('RaridadesItemConfigComponent', () => {
       const comp = fixture.componentInstance as any;
       const callCountBefore = raridadeServiceMock.loadItems.mock.calls.length;
 
-      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }: { accept?: () => void }) => {
-        accept?.();
+      vi.spyOn(confirmationService, 'confirm').mockImplementation((pedido: Confirmation) => {
+        pedido.accept?.();
+        return confirmationService;
       });
 
       comp.confirmDelete(1);

@@ -180,10 +180,10 @@ describe('título junto do nome', () => {
 
   it('"Tags do NPC" vai junto com "Visibilidade do NPC"; quem não a vê, não vê as tags', async () => {
     const sem = await renderComponent();
-    expect((sem.component as any)['itens']().find((i) => i.label === 'Tags do NPC')?.visible).toBeFalsy();
+    expect(sem.component['itens']().find((i) => i.label === 'Tags do NPC')?.visible).toBeFalsy();
     TestBed.resetTestingModule();
     const com = await renderComponent({ mostrarBotaoVisibilidade: true });
-    expect((com.component as any)['itens']().find((i) => i.label === 'Tags do NPC')?.visible).toBe(true);
+    expect(com.component['itens']().find((i) => i.label === 'Tags do NPC')?.visible).toBe(true);
   });
 
   it('"Renascimento e ascensão" é do Mestre, com a parte ligada e a ficha aberta', async () => {
@@ -263,7 +263,7 @@ describe('FichaHeaderComponent: companheiro (FE-169)', () => {
   it.each([[null, true], [8, false]])('donoFichaId %s: oferece renascimento = %s', async (donoFichaId, oferece) => {
     const { component } = await renderComponent({
       ficha: { ...fichaMock, donoFichaId },
-      resumo: criarResumo({ renascimento: { renascimentos: 0, ascensoes: 0, limiteRenascimentos: 5, limiteAscensoes: 5 } }),
+      resumo: criarResumo({ renascimento: { renascimentos: 0, ascensoes: 0, limiteRenascimentos: 5, limiteAscensoes: 5, dadoProspeccao: null, dadoAscensao: null } }),
       podeConcederXp: true,
     });
     const rotulos = component['itens']().map((i) => i.label);

@@ -28,6 +28,7 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { BonusDaFichaComponent } from '@shared/components/parcelas/bonus-da-ficha.component';
 import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
 import { VantagensDaFichaComponent } from '@shared/components/parcelas/vantagens-da-ficha.component';
+import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { ContaComDadoComponent } from '@shared/components/parcelas/conta-com-dado.component';
 import { TabelaDoDadoComponent } from '@shared/components/parcelas/tabela-do-dado.component';
@@ -48,7 +49,7 @@ for (const nome of ['icon', 'message', 'description', 'actionLabel']) {
 // JIT: as peças dos bônus usam input() e output()
 for (const [peca, entradas] of [
   [BonusDaFichaComponent, ['resumo', 'jogoId', 'vantagens']], [NumeroDeTesteComponent, ['nome', 'valor', 'dado', 'compacto']],
-  [VantagensDaFichaComponent, ['lista']], [GavetaDaContaComponent, ['conta', 'dado', 'de', 'daFicha', 'jogoId']],
+  [VantagensDaFichaComponent, ['lista']], [GavetaDaContaComponent, ['conta', 'dado', 'de', 'daFicha', 'jogoId', 'comLigacao']],
   [ContaComDadoComponent, ['conta', 'dado', 'de', 'daFicha', 'jogoId']], [TabelaDoDadoComponent, ['bonus', 'faces', 'daFicha', 'chave', 'semFrase', 'marcada']],
   [ParcelasComponent, ['parcelas', 'total']],
 ] as [{ prototype: object }, string[]][]) {
@@ -144,6 +145,8 @@ interface Opcoes {
   xpProprio?: boolean;
   celular?: boolean;
   semJogo?: boolean;
+  /** Quem abre a tela é o Mestre do jogo da ficha */
+  mestre?: boolean;
   combate?: Partial<FichaEstadoCombate>;
   ativas?: { fichaId: number; condicoes: object[] }[];
   semCondicoes?: boolean;
@@ -256,6 +259,7 @@ async function montar(opcoes: Opcoes = {}) {
       { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn(), messageObserver: EMPTY, clearObserver: EMPTY } },
       { provide: FichaItemService, useValue: fichaItens },
       { provide: SessaoApiService, useValue: sessaoApi },
+      { provide: FichaBusinessService, useValue: { ligaNaConfiguracao: () => opcoes.mestre ?? true } },
     ],
   });
 
@@ -304,6 +308,15 @@ describe('DashboardMestreComponent', () => {
     expect(t.linha('Aria').textContent).toContain('Subiu para o nível 3');
     expect(t.linha('Aria').textContent).toContain('Nv 3');
     expect(t.linha('Bruno').textContent).toContain('Nv 2');
+  });
+
+  it.each([true, false])('(FE-171) a gaveta do bônus recebe se é Mestre do jogo: %s', async (mestre) => {
+    const t = await montar({ mestre });
+    t.fixture.componentInstance['bonus'].abrirConta(10, { id: 1, nome: 'Aria' }, { tipo: 'BONUS', nome: 'Bloqueio', total: 5, origens: [] });
+    await t.assentar();
+
+    const gaveta = t.fixture.debugElement.query(By.directive(GavetaDaContaComponent)).componentInstance as GavetaDaContaComponent;
+    expect(gaveta.comLigacao()).toBe(mestre);
   });
 
   const veneno = (fichaId: number) => ({

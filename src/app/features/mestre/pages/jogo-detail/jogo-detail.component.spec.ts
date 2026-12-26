@@ -1,3 +1,4 @@
+import { Input, Output } from '@angular/core';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
@@ -25,10 +26,14 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 
 // JIT: sem isto o pai não passa valores aos input() das peças
 registrarInputs(FotoUsuarioComponent, ['nome', 'foto', 'tamanho']);
+// Pelo decorator: o TestBed recompila a gaveta, e o registro direto nos inputs se perde
+for (const nome of ['conta', 'dado', 'de', 'daFicha', 'jogoId', 'comLigacao']) Input({ isSignal: true, alias: nome } as Input)(GavetaDaContaComponent.prototype, nome);
+Output()(GavetaDaContaComponent.prototype, 'fechar');
 
 
 // ============================================================
@@ -417,7 +422,7 @@ describe('JogoDetailComponent', () => {
 
       const chamadas = routerMock.navigate.mock.calls;
       const navegouParaJogador = chamadas.some(
-        ([rota]: [unknown[]]) => Array.isArray(rota) && rota[0] === '/jogador/fichas'
+        (chamada: unknown[]) => Array.isArray(chamada[0]) && chamada[0][0] === '/jogador/fichas'
       );
       expect(navegouParaJogador).toBe(false);
     });
@@ -758,5 +763,27 @@ describe('JogoDetailComponent: no monitor largo', () => {
     expect(t.raiz.querySelector('p-tabs')).toBeNull();
     expect(t.jogoFacadeMock.loadJogos).not.toHaveBeenCalled();
     expect(t.participanteServiceMock.loadParticipantes).not.toHaveBeenCalled();
+  });
+});
+
+describe('JogoDetailComponent — gaveta do bônus (FE-171)', () => {
+  // As abas medem a própria largura; o jsdom não tem o observador
+  beforeAll(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
+  afterAll(() => vi.unstubAllGlobals());
+  afterEach(() => TestBed.resetTestingModule());
+
+  it.each([true, false])('recebe se é Mestre do jogo: %s', (mestre) => {
+    const ligaNaConfiguracao = vi.fn(() => mestre);
+    const ctx = configurarTestBed(todosParticipantes, null, 'MESTRE', true);
+    Object.assign(TestBed.inject(FichaBusinessService), { ligaNaConfiguracao });
+    Object.assign(ctx.partesMock, { dadoDosTestes: () => 20, ligada: () => true });
+    // A primeira detecção lê o jogo e limpa os bônus: a gaveta abre depois dela
+    ctx.fixture.detectChanges();
+    ctx.component['bonus'].abrirConta(1, { id: 1, nome: 'Aria' }, { tipo: 'BONUS', nome: 'Bloqueio', total: 5, origens: [] });
+    ctx.fixture.detectChanges();
+
+    const gaveta = ctx.fixture.debugElement.query(By.directive(GavetaDaContaComponent)).componentInstance as GavetaDaContaComponent;
+    expect(gaveta.comLigacao()).toBe(mestre);
+    expect(ligaNaConfiguracao).toHaveBeenCalledWith(1);
   });
 });

@@ -13,9 +13,9 @@ const NA_LINHA = { escala: 58, segundos: 1.05 };
 
 /** Fonte dos números, por tema, em public/fontes */
 const FONTES: Record<TemaId, string> = {
-  escama: 'almendra-latin-700-normal',
-  runa: 'grenze-latin-700-normal',
-  animus: 'macondo-swash-caps-latin-400-normal',
+  escama: 'almendra-latin-700-normal.2a702770',
+  runa: 'grenze-latin-700-normal.389cf92f',
+  animus: 'macondo-swash-caps-latin-400-normal.e46c905c',
 };
 
 const de1a = (n: number) => Array.from({ length: n }, (_, i) => String(i + 1));

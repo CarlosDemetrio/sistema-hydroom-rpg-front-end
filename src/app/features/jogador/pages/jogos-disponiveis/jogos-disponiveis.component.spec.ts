@@ -258,6 +258,17 @@ describe('JogosDisponiveisComponent', () => {
     expect(screen.getByText(texto)).toBeTruthy();
   });
 
+  it.each([
+    ['aberto', true, `Você ainda não entrou em ${meuJogo.nome}. Toque em "Entrar no jogo".`],
+    ['desativado', false, `Sua entrada em ${meuJogo.nome} está aguardando o Mestre.`],
+  ])('(FE-172) entrada direta e pedido antigo, jogo %s: diz o mesmo que o cartão', async (_caso, ativo, texto) => {
+    await montar({
+      meus: [{ ...meuJogo, ativo, entradaComAprovacao: false }], status: 'PENDENTE', perdido: meuJogo.id,
+    });
+
+    expect(screen.getByText(texto)).toBeTruthy();
+  });
+
   it('(FE-57) removido do jogo escolhido: explica; jogo só desativado não', async () => {
     await montar({ perdido: 999 });
     expect(screen.getByText('Você não participa mais do jogo que estava aberto.')).toBeTruthy();

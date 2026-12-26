@@ -46,6 +46,7 @@ const COM_CUSTO_COM_TAGS = [...COM_CUSTO, COLUNA_TAGS];
  * de nome dentro do formulário.
  */
 import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
+import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
 
 @Component({
   selector: 'app-habilidades-config',
@@ -318,12 +319,13 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
     const jogoId = this.currentGameId()!;
     const dto = dados as unknown as Parameters<ConfigApiService['createHabilidade']>[1];
     const semInterceptor = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
-    return this.editMode()
-      ? this.configApi.updateHabilidade(jogoId, this.currentEditId()!, dto, semInterceptor)
-      : this.configApi.createHabilidade(jogoId, dto, semInterceptor);
+    if (!this.editMode()) return this.configApi.createHabilidade(jogoId, dto, semInterceptor);
+    const id = this.currentEditId()!;
+    return this.service.conferindo(id, dados, () => this.configApi.updateHabilidade(jogoId, id, dto, semInterceptor));
   }
 
   protected override aoFalhar(erro: unknown, noDialogo: boolean): void {
+    if (erro instanceof EdicaoAtrasada) return;
     const { status, error } = (erro ?? {}) as { status?: number; error?: { message?: string } };
     if (status === 409 && noDialogo) {
       this.mensagemConflito.set(error?.message ?? 'Já existe uma habilidade com este nome neste jogo.');

@@ -10,6 +10,7 @@ import { BaseConfigService } from './base-config.service';
  */
 @Injectable({ providedIn: 'root' })
 export class HabilidadeConfigService extends BaseConfigService<HabilidadeConfig> {
+  protected override readonly noPacote = 'habilidades';
 
   protected getEndpointName(): string {
     return 'Habilidades';

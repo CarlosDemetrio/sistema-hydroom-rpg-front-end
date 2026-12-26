@@ -1,7 +1,7 @@
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { vi } from 'vitest';
+import { Mock, vi } from 'vitest';
 
 import { ConfigLoadState } from './config-load-state.service';
 import { reordenacaoInterceptor } from './reordenacao.interceptor';
@@ -9,7 +9,7 @@ import { reordenacaoInterceptor } from './reordenacao.interceptor';
 describe('reordenacaoInterceptor', () => {
   let http: HttpClient;
   let servidor: HttpTestingController;
-  let recusas: ReturnType<typeof vi.fn>;
+  let recusas: Mock<(jogoId: number) => void>;
 
   beforeEach(() => {
     TestBed.configureTestingModule({

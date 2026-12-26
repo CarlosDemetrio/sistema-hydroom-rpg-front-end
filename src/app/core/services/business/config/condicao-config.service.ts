@@ -6,6 +6,7 @@ import { BaseConfigService } from './base-config.service';
 
 @Injectable({ providedIn: 'root' })
 export class CondicaoConfigService extends BaseConfigService<CondicaoConfig> {
+  protected override readonly noPacote = 'condicoes';
   protected getEndpointName(): string {
     return 'Condições';
   }

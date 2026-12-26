@@ -29,6 +29,12 @@ describe('config-telas', () => {
     expect(rotas(texto)).toHaveLength(1);
   });
 
+  it('(FE-171) Modelos de companheiro não repete o ícone de Raças', () => {
+    const icone = (rota: string) => TELAS_CONFIG.find((t) => t.rota === rota)!.icon;
+
+    expect(icone('companheiro-modelos')).not.toBe(icone('racas'));
+  });
+
   it('sem texto devolve todas, e texto sem dono não devolve nenhuma', () => {
     expect(acharTelas('')).toEqual(TELAS_CONFIG);
     expect(acharTelas('xyz')).toEqual([]);

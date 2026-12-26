@@ -88,7 +88,7 @@ import { menos } from '@shared/sinal-de-menos';
       (visibleChange)="$event || aberto.set(null)"
     >
       @if (conta(); as c) {
-        <app-parcelas [parcelas]="c.parcelas" [total]="c.total" [numero]="c.nome" [comLigacao]="isMestre()" />
+        <app-parcelas [parcelas]="c.parcelas" [total]="c.total" [numero]="c.nome" [comLigacao]="comLigacao()" />
       }
     </p-drawer>
   `,
@@ -147,6 +147,8 @@ export class FichaAtributosTabComponent {
   limitadorAtributo = input<number>(0);
   /** Mestre do jogo da ficha: a conta leva às configurações */
   isMestre = input(false);
+  /** Parcela que leva à configuração: só a ficha sabe de que jogo é */
+  comLigacao = input(false);
   pontosAtributoTotal = input<number>(0);
   pontosAtributoUsados = input<number>(0);
   /** De onde vem cada total; sem isso o número não abre */

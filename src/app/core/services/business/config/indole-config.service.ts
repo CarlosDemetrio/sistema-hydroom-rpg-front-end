@@ -9,6 +9,7 @@ import { BaseConfigService } from './base-config.service';
  */
 @Injectable({ providedIn: 'root' })
 export class IndoleConfigService extends BaseConfigService<IndoleConfig> {
+  protected override readonly noPacote = 'indoles';
 
   protected getEndpointName(): string {
     return 'Índoles';

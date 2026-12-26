@@ -335,6 +335,8 @@ export class NpcDificuldadesConfigComponent extends ConfigSimplesBase<
     super.openDrawer(item);
   }
 
+  protected override readonly recarregaComMudancaDeFora = false;
+
   override openDialog(item?: NpcDificuldadeConfig): void {
     this.aplicarDeFora();
     super.openDialog(item);

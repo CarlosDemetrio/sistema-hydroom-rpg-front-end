@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 import { JogoScopedConfig } from '@core/models/config-base.model';
 import { BaseConfigService } from '@core/services/business/config/base-config.service';
 import { ToastService } from '@services/toast.service';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { BaseConfigComponent } from './base-config.component';
 import { ConfigLoadState } from './config-load-state.service';
 
@@ -23,6 +24,7 @@ const loadItems = vi.fn<() => Observable<Nivel[]>>();
 let nomeDaEntidade = 'Nível';
 const listarTipos = vi.fn<(jogoId: number) => Observable<string[]>>();
 const aviso = vi.fn();
+const deFora = new Subject<unknown>();
 
 @Directive()
 class TelaDeTeste extends BaseConfigComponent<Nivel, BaseConfigService<Nivel>> {
@@ -73,8 +75,43 @@ describe('BaseConfigComponent', () => {
     loadItems.mockReset().mockReturnValue(of([item]));
     listarTipos.mockReset().mockImplementation((jogoId) => of([`tipo do jogo ${jogoId}`]));
     TestBed.configureTestingModule({
-      providers: [{ provide: ToastService, useValue: { warning: vi.fn(), success: aviso } }],
+      providers: [
+        { provide: ToastService, useValue: { warning: vi.fn(), success: aviso } },
+        { provide: TempoRealService, useValue: { versoesDasRegras: () => deFora } },
+      ],
     });
+  });
+
+  it('mudança de outro aparelho: relê com o diálogo fechado', () => {
+    const tela = criar();
+    loadItems.mockReturnValue(of([{ ...item, nome: 'Novo nome' }]));
+
+    deFora.next({ tipo: 'regras', jogoId: 1, v: 2 });
+    TestBed.tick();
+
+    expect(tela.items()[0].nome).toBe('Novo nome');
+  });
+
+  it('mudança de outro aparelho com o diálogo aberto: só ao fechar', () => {
+    const tela = criar();
+    tela.openDialog(item);
+    loadItems.mockReturnValue(of([{ ...item, nome: 'Novo nome' }]));
+
+    deFora.next({ tipo: 'regras', jogoId: 1, v: 2 });
+    TestBed.tick();
+    expect(tela.items()[0].nome).toBe('Antigo');
+    expect(tela.form.getRawValue().nome).toBe('Antigo');
+
+    tela.closeDialog();
+    TestBed.tick();
+    expect(tela.items()[0].nome).toBe('Novo nome');
+  });
+
+  it('mudança de outro jogo não relê', () => {
+    criar();
+    deFora.next({ tipo: 'regras', jogoId: 9, v: 2 });
+    TestBed.tick();
+    expect(loadItems).toHaveBeenCalledTimes(1);
   });
 
   it('FM-04: "Novo" mantém os valores padrão do formulário', () => {

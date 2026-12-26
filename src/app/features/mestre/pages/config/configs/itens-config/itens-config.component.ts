@@ -1294,6 +1294,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   // ---- openDialog ----
 
   override openDialog(): void {
+    this.service.abrirEdicao?.(null);
     this.form = this.buildForm();
     this.editMode.set(false);
     this.currentEditId.set(null);
@@ -1342,6 +1343,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
           this.editMode.set(true);
           this.currentEditId.set(full.id);
           this.activeTab.set('dados');
+          this.service.abrirEdicao?.(full);
           this.efeitos.set(full.efeitos ?? []);
           this.requisitos.set(full.requisitos ?? []);
           this.form = this.buildForm();

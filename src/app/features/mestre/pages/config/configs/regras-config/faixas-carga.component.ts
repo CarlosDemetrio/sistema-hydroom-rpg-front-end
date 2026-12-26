@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -8,12 +8,15 @@ import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
+import { catchError, filter, of, switchMap } from 'rxjs';
 
+import { MUDOU_POR_OUTRO } from '@core/services/business/config/edicao-atrasada';
 import { AlvoEfeito, FaixaCarga, PenalidadeCarga } from '@core/models/carga.model';
 import { FaixasCargaApiService } from '@core/services/api/faixas-carga-api.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { comGuardado, peloPacote } from '@core/services/regras/regras-jogo.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
@@ -46,6 +49,13 @@ const SEM_REDE = 'Não foi possível gravar. Confira a conexão.';
 const chaveDe = (p: PenalidadeCarga) => `${p.alvo}:${p.alvoConfigId ?? ''}`;
 
 /** As faixas de penalidade por excesso de peso, dentro de "Regras do jogo". */
+/** A ordem e os nomes não contam: o que se compara é o que o envio grava */
+const comoVai = (faixas: FaixaCarga[]) => JSON.stringify(
+  [...faixas]
+    .sort((a, b) => a.aPartirDe - b.aPartirDe)
+    .map((f) => [f.aPartirDe, f.penalidades.map((p) => `${p.alvo}:${p.alvoConfigId ?? ''}:${p.valor}`).sort()]),
+);
+
 @Component({
   selector: 'app-faixas-carga',
   standalone: true,
@@ -171,6 +181,7 @@ const chaveDe = (p: PenalidadeCarga) => `${p.alvo}:${p.alvoConfigId ?? ''}`;
 })
 export class FaixasCargaComponent {
   private readonly api = inject(FaixasCargaApiService);
+  private readonly injetor = inject(Injector);
   private readonly config = inject(ConfigStore);
   private readonly partes = inject(PartesJogoService);
   private readonly confirmacao = inject(ConfirmationService);
@@ -219,7 +230,15 @@ export class FaixasCargaComponent {
 
   protected carregar(): void {
     this.falhou.set(false);
-    this.api.listar(this.jogoId).subscribe({
+    const conferidas = peloPacote(this.injetor, this.jogoId, 'faixasCarga', () => this.api.listar(this.jogoId));
+    comGuardado(this.injetor, this.jogoId, 'faixasCarga', conferidas)
+      // A edição aponta para a faixa pela posição: a lista não troca por baixo dela
+      .pipe(filter((faixas) => {
+        if (!this.faixas() || (!this.edicao() && !this.gravando())) return true;
+        this.adiada = faixas;
+        return false;
+      }))
+      .subscribe({
       next: (faixas) => this.faixas.set(faixas),
       error: () => this.falhou.set(true),
     });
@@ -245,6 +264,26 @@ export class FaixasCargaComponent {
 
   protected fechar(): void {
     this.edicao.set(null);
+    this.aplicarAdiada();
+    this.recarregarAtrasada();
+  }
+
+  /** O conferido que chegou durante uma edição ou gravação */
+  private adiada: FaixaCarga[] | null = null;
+
+  private aplicarAdiada(): void {
+    if (this.adiada && !this.edicao()) this.faixas.set(this.adiada);
+    this.adiada = null;
+  }
+
+  /** Recusado por mudança de outro: a lista nova entra quando não há faixa aberta */
+  private atrasada = false;
+
+  private recarregarAtrasada(): void {
+    if (!this.atrasada) return;
+    this.atrasada = false;
+    this.faixas.set(null);
+    this.carregar();
   }
 
   protected mudar(campo: 'aPartirDe', valor: number | null): void {
@@ -320,15 +359,33 @@ export class FaixasCargaComponent {
   ): void {
     if (this.gravando()) return;
     this.gravando.set(true);
-    this.api.salvar(this.jogoId, faixas).subscribe({
+    const naTela = comoVai(this.faixas() ?? []);
+    this.api.listar(this.jogoId).pipe(
+      // Sem como conferir, grava como sempre
+      catchError(() => of(null)),
+      switchMap((agora) => {
+        if (agora && comoVai(agora) !== naTela) return of(null);
+        return this.api.salvar(this.jogoId, faixas);
+      }),
+    ).subscribe({
       next: (gravadas) => {
+        if (!gravadas) {
+          this.gravando.set(false);
+          this.atrasada = true;
+          this.toast.warning(MUDOU_POR_OUTRO, 'Não foi salvo');
+          if (!this.edicao()) this.recarregarAtrasada();
+          return;
+        }
         this.gravando.set(false);
         this.faixas.set(gravadas);
+        // O gravado é mais novo que o que ficou esperando
+        this.adiada = null;
         aoGravar();
       },
       error: (erro: HttpErrorResponse) => {
         this.gravando.set(false);
         aoFalhar(erro);
+        if (!this.edicao()) this.aplicarAdiada();
       },
     });
   }

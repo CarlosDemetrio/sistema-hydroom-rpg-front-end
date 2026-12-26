@@ -644,6 +644,7 @@ export class BaseConfigTableComponent implements OnInit {
   protected mudarPagina(evento: { first: number; rows: number }): void {
     this.primeiraLinha.set(evento.first);
     this.linhasPorPagina.set(evento.rows);
+    this.automatico.mudouDePagina(evento.first, evento.rows);
   }
 
   protected opcoesDeLinhas = computed(() =>

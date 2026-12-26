@@ -67,7 +67,10 @@ interface Lido {
               <app-icone-dado [faces]="faces" /><span>Rolar</span>
             </button>
           </div>
-          <p class="p-hidden-accessible" role="status" data-total>{{ resultado() ? 'Total ' + resultado()!.total : '' }}</p>
+          @if (milagre()) {
+            <p class="mt-0 mb-2 font-semibold" aria-hidden="true">Número da sorte!</p>
+          }
+          <p class="p-hidden-accessible" role="status" data-total>{{ resultado() ? 'Total ' + resultado()!.total + (milagre() ? '. Número da sorte!' : '') : '' }}</p>
         }
         <app-tabela-do-dado [bonus]="conta().total" [faces]="faces" [daFicha]="daFicha()" [chave]="quem()"
           [semFrase]="podeRolar()" [marcada]="resultado() ? rolado()!.valor : null" />
@@ -151,6 +154,12 @@ export class ContaComDadoComponent implements OnDestroy {
     };
   });
 
+  /** O dado do teste deu o número da sorte da ficha */
+  protected readonly milagre = computed(() => !!this.resultado() && this.rolado()!.valor === this.daFicha()?.sorte);
+
+  /** O que saiu no dado da ascensão, à espera de o dado parar */
+  private pendente: { qual: string; valor: number } | null = null;
+
   protected tocar(): void {
     // no meio, ou enquanto o dado ainda baixa, o toque só pula para o fim
     if (this.rolando()) {
@@ -159,14 +168,26 @@ export class ContaComDadoComponent implements OnDestroy {
     }
     const faces = this.dado()!;
     const dado: DadoRolado = { faces, valor: sortear(faces), fora: false };
+    // Só o dado do teste vai à mesa: dois não cabem na linha sem cobrir a conta
+    const nDados = this.daFicha()?.ascensao?.faces;
+    const ascensao: DadoRolado | null = nDados ? { faces: nDados, valor: sortear(nDados), fora: false } : null;
+    if (ascensao) this.tabela()?.escolha.set(null);
+    this.pendente = ascensao && { qual: this.qual(), valor: ascensao.valor };
     this.vez++;
     this.rolado.set(dado);
-    this.registrar(dado);
+    this.registrar(dado, ascensao);
     this.rolando.set(!this.falhou && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     clearTimeout(this.prazo);
     this.prazo = setTimeout(() => this.terminar(), PRAZO_MS);
     // na primeira vez a mesa ainda não existe: quem lança é `aMesa`
     if (this.mesa) this.lancar();
+    if (!this.rolando()) this.escolherAscensao();
+  }
+
+  private escolherAscensao(): void {
+    const saiu = this.pendente;
+    this.pendente = null;
+    if (saiu && saiu.qual === this.qual()) this.tabela()?.escolha.set(saiu.valor);
   }
 
   private lancar(): void {
@@ -183,14 +204,17 @@ export class ContaComDadoComponent implements OnDestroy {
   private terminar(): void {
     clearTimeout(this.prazo);
     this.rolando.set(false);
+    this.escolherAscensao();
   }
 
-  private registrar(dado: DadoRolado): void {
-    const somas = [this.daAscensao(), this.conta().total].filter((n): n is number => !!n);
+  private registrar(dado: DadoRolado, ascensao: DadoRolado | null): void {
+    const dados = ascensao ? [dado, ascensao] : [dado];
+    // Sem rolar a ascensão, o número escolhido à mão na tabela entra como parcela fixa
+    const somas = [ascensao ? null : this.daAscensao(), this.conta().total].filter((n): n is number => !!n);
     const soma = somas.reduce((s, n) => s + n, 0);
     this.rolagens.registrar(
-      [`${this.conta().nome}: 1d${dado.faces}`, ...somas.map(somando)].join(' '),
-      { dados: [dado], soma, total: dado.valor + soma },
+      [`${this.conta().nome}: 1d${dado.faces}`, ...(ascensao ? [`+ 1d${ascensao.faces}`] : []), ...somas.map(somando)].join(' '),
+      { dados, soma, total: dados.reduce((s, d) => s + d.valor, soma) },
     );
   }
 

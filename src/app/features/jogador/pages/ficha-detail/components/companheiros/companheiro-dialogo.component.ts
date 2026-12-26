@@ -227,6 +227,8 @@ export class CompanheiroDialogoComponent implements OnInit {
   private modelos: CompanheiroModeloConfig[] = [];
   protected opcoes = signal<{ id: number | null; nome: string }[]>([]);
   protected modeloId = signal<number | null>(null);
+  /** O tipo que um modelo escreveu; o digitado à mão não se troca */
+  private tipoDoModelo: string | null = null;
 
   /** Preenchido quando o dono já está no limite: não há o que preencher */
   protected maximo = signal<number | null>(null);
@@ -322,14 +324,14 @@ export class CompanheiroDialogoComponent implements OnInit {
     });
   }
 
-  /** O nome fica; o tipo e os atributos passam a ser os do modelo */
+  /** O nome fica; os atributos passam a ser os do modelo, e o tipo se ninguém o digitou */
   private usarModelo(id: number | null): void {
-    const anterior = this.modelo?.nome;
     this.modeloId.set(id);
     const tipo = this.form.controls.tipo;
-    const novo = this.modelo?.nome;
-    if (novo) tipo.setValue(novo);
-    else if (tipo.value === anterior) tipo.setValue('');
+    if (!tipo.value.trim() || tipo.value === this.tipoDoModelo) {
+      this.tipoDoModelo = this.modelo?.nome ?? null;
+      tipo.setValue(this.tipoDoModelo ?? '');
+    }
     this.preencherAtributos();
   }
 

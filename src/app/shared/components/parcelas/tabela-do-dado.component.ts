@@ -22,7 +22,7 @@ import { DadoDaFicha } from './dado-da-ficha';
         @if (a.faces <= 12) {
           <div class="faces">
             @for (n of opcoes(); track n) {
-              <button pButton type="button" severity="secondary" [outlined]="escolha() !== n"
+              <button pButton type="button" [severity]="escolha() === n ? null : 'secondary'" [class.p-button-outlined]="escolha() !== n"
                 class="justify-content-center px-0" style="height: 44px" [attr.aria-pressed]="escolha() === n"
                 (click)="tocar(n)">{{ n }}</button>
             }
@@ -63,7 +63,8 @@ import { DadoDaFicha } from './dado-da-ficha';
     li { border: 1px solid var(--p-content-border-color); }
     li.sorte { border: 2px solid var(--p-primary-color); }
     .dado { background: var(--app-apoio); }
-    li.marcada { outline: 2px solid var(--p-focus-ring-color); }
+    li.marcada,
+    .faces button[aria-pressed='true'] { outline: 2px solid var(--p-focus-ring-color); }
     li.marcada .dado { background: var(--p-primary-color); color: var(--p-primary-contrast-color); }
     .faces { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
   `,

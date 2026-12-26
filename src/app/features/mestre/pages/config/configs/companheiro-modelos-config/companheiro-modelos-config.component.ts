@@ -245,10 +245,11 @@ export class CompanheiroModelosConfigComponent extends ConfigSimplesBase<
       .filter((d) => !busca || d.nome.toLowerCase().includes(busca))
       .map((d) => ({
         ...d,
-        atributos: [...d.valoresAtributo]
+        atributos: d.valoresAtributo
+          .filter((v) => v.valorBase || v.porNivel)
           .sort((a, b) => (posicao.get(a.atributoId) ?? 999) - (posicao.get(b.atributoId) ?? 999))
           .map((v) => `${v.atributoAbreviacao} ${v.valorBase}${v.porNivel ? ` (+${v.porNivel})` : ''}`)
-          .join(', '),
+          .join(', ') || 'Sem atributos',
       }));
   });
 

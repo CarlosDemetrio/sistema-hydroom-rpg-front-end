@@ -5,7 +5,7 @@ import { vi } from 'vitest';
 
 import {
   AptidaoConfigService,
-  DadoProspeccaoConfigService,
+  ProspeccaoConfigService,
   ItemConfigService,
   MembroCorpoConfigService,
   NivelConfigService,
@@ -46,7 +46,7 @@ const TELAS: [string, Type<unknown>, Type<unknown>, Record<string, string>][] = 
   ['Membros do corpo', MembrosCorpoConfigComponent, MembroCorpoConfigService, { porcentagemVida: 'porcentagemVida' }],
   ['Pontos de vantagem', PontosVantagemConfigComponent, PontosVantagemConfigService,
     { nivel: 'nivel', pontosGanhos: 'pontosGanhos' }],
-  ['Prospecção', ProspeccaoConfigComponent, DadoProspeccaoConfigService, { numeroFaces: 'numeroFaces' }],
+  ['Prospecção', ProspeccaoConfigComponent, ProspeccaoConfigService, { numeroFaces: 'numeroFaces' }],
 ];
 
 describe.each(TELAS)('Tela de %s: campo obrigatório de escolha ou número', (_nome, tela, servico, campos) => {
@@ -61,7 +61,9 @@ describe.each(TELAS)('Tela de %s: campo obrigatório de escolha ou número', (_n
   it('fica com a borda de erro só depois de tentar salvar vazio', async () => {
     // o "?" dos componentes filhos não recebe input em JIT
     TestBed.overrideComponent(AjudaComponent, { set: { template: '' } });
-    const { abrir, atualizar, comp } = await montarTela(tela, servico, { api });
+    const { abrir, atualizar, comp, service } = await montarTela(tela, servico, { api });
+    // a tela tem de falar com o dublê, não com o serviço de verdade
+    expect(service.loadItems).toHaveBeenCalled();
     // as telas maiores não passam pela base de diálogo simples
     if (comp.openDrawer) await abrir();
     else comp.openDialog();

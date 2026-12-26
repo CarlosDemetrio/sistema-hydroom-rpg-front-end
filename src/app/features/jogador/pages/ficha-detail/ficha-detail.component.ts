@@ -87,6 +87,7 @@ import { CompanheiroDialogoComponent } from './components/companheiros/companhei
 import { perguntaComCompanheiros } from './components/companheiros/companheiros.textos';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { dadoDaFicha } from '@shared/components/parcelas/dado-da-ficha';
+import { RolagensService } from '@core/services/rolagens.service';
 
 type Aba = 'sessao' | 'ficha' | 'vantagens' | 'mochila' | 'diario';
 type Parte = 'numeros' | 'aptidoes' | 'personagem';
@@ -264,6 +265,7 @@ const SECOES_DO_DIARIO = [
                     @for (g of [geracao()]; track g) {
                       @if (visitadas().has('sessao')) {
                         <app-ficha-sessao-tab
+                          [comLigacao]="comLigacao()"
                           [fichaId]="fichaId()!"
                           [jogoId]="ficha()!.jogoId"
                           [resumo]="resumo()!"
@@ -320,6 +322,7 @@ const SECOES_DO_DIARIO = [
                         @if (emColunas() || partesVistas().has('numeros')) {
                           <div class="min-w-0 parte-numeros" [hidden]="!emColunas() && parteAberta() !== 'numeros'">
                             <app-ficha-resumo-tab
+                              [comLigacao]="comLigacao()"
                               parte="numeros"
                               [resumo]="resumo()!"
                               [ficha]="ficha()"
@@ -336,6 +339,7 @@ const SECOES_DO_DIARIO = [
                               </div>
                             } @else {
                               <app-ficha-atributos-tab
+                                [comLigacao]="comLigacao()"
                                 [isMestre]="isMestre()"
                                 [atributos]="atributos()"
                                 [origens]="resumo()!.origens?.atributos"
@@ -361,6 +365,7 @@ const SECOES_DO_DIARIO = [
                                 </div>
                               } @else {
                                 <app-ficha-aptidoes-tab
+                                  [comLigacao]="comLigacao()"
                                   [aptidoes]="aptidoes()"
                                   [origens]="resumo()?.origens?.aptidoes"
                                   [jogoId]="ficha()!.jogoId"
@@ -376,6 +381,7 @@ const SECOES_DO_DIARIO = [
                           @if (partesVistas().has('personagem')) {
                             <div class="parte-personagem" [hidden]="parteAberta() !== 'personagem'">
                               <app-ficha-resumo-tab
+                                [comLigacao]="comLigacao()"
                                 parte="personagem"
                                 [resumo]="resumo()!"
                                 [ficha]="ficha()"
@@ -828,6 +834,7 @@ export class FichaDetailComponent implements OnInit {
     const jogoId = this.ficha()?.jogoId;
     return dadoDaFicha(this.resumo(), !!jogoId && this.partes.ligada('PROSPECCAO', jogoId));
   });
+  private readonly rolagens = inject(RolagensService);
   /** O que um efeito próprio de item pode mudar */
   protected readonly alvosAjuste = computed(() => {
     const resumo = this.resumo();
@@ -930,6 +937,10 @@ export class FichaDetailComponent implements OnInit {
   protected isMestre = computed(() => {
     const f = this.ficha();
     return !!f && this.fichaBusinessService.ehMestreNoJogo(f.jogoId);
+  });
+  protected comLigacao = computed(() => {
+    const f = this.ficha();
+    return !!f && this.fichaBusinessService.ligaNaConfiguracao(f.jogoId);
   });
   protected userIdNumber = computed(() => Number(this.authService.currentUser()?.id ?? 0));
   protected userRole = computed<'MESTRE' | 'JOGADOR'>(() => (this.isMestre() ? 'MESTRE' : 'JOGADOR'));
@@ -1134,9 +1145,24 @@ export class FichaDetailComponent implements OnInit {
       .subscribe(() => this.conferirAcesso(() => {}));
   }
 
+  /** A aba Dados não conhece ficha: o personagem aberto deixa lá o dado dele */
+  private anotarAtalhoDosDados(): void {
+    effect(() => {
+      const ficha = this.ficha();
+      if (!ficha) return;
+      const daFicha = this.daFicha();
+      const dado = this.partes.dadoDosTestes(ficha.jogoId);
+      const personagem = !ficha.isNpc && !this.companheiro();
+      untracked(() => (personagem && daFicha && dado
+        ? this.rolagens.guardarAtalho({ fichaId: ficha.id, nome: ficha.nome, dado, daFicha })
+        : this.rolagens.soltarAtalho(ficha.id)));
+    });
+  }
+
   constructor() {
     this.ouvirEstado();
     this.ouvirParticipacao();
+    this.anotarAtalhoDosDados();
     const jogoDaFicha = computed(() => this.ficha()?.jogoId);
     effect(() => {
       const jogoId = jogoDaFicha();

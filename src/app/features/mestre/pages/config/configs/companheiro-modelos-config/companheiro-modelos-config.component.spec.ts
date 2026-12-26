@@ -104,6 +104,15 @@ describe('CompanheiroModelosConfigComponent', () => {
     expect(t.comp.linhas()[0].atributos).toBe('FOR 6 (+2), VIG 5');
   });
 
+  it('(FE-171) a lista mostra só os diferentes de zero; todos zero, "Sem atributos"', async () => {
+    const t = await montar({ itens: [
+      lobo({ valoresAtributo: [valor(FOR, 0, 0), valor(VIG, 0, 1)] }),
+      lobo({ id: 6, nome: 'Pombo', valoresAtributo: [valor(FOR, 0, 0), valor(VIG, 0, 0)] }),
+    ] });
+
+    expect(t.comp.linhas().map((l: { atributos: string }) => l.atributos)).toEqual(['VIG 0 (+1)', 'Sem atributos']);
+  });
+
   it('jogo sem atributos avisa com o link e o diálogo não abre', async () => {
     const t = await montar({ atributos: [] });
     await t.abrir();

@@ -38,6 +38,7 @@ import {
   emMaiusculas,
 } from '@shared/components/config-dialogo/formulario-config';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
 
 /**
  * BUG-008 FIX: o save() usa SKIP_ERROR_INTERCEPTOR + error handler manual.
@@ -321,12 +322,13 @@ export class BonusConfigComponent extends ConfigSimplesBase<
   protected override enviar(dados: Record<string, unknown>): Observable<BonusConfig> {
     const ctx = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
     const bonus = dados as unknown as Parameters<ConfigApiService['createBonus']>[0];
-    return this.editMode()
-      ? this.configApi.updateBonus(this.currentEditId()!, bonus, ctx)
-      : this.configApi.createBonus({ ...bonus, jogoId: this.currentGameId()! }, ctx);
+    if (!this.editMode()) return this.configApi.createBonus({ ...bonus, jogoId: this.currentGameId()! }, ctx);
+    const id = this.currentEditId()!;
+    return this.service.conferindo(id, dados, () => this.configApi.updateBonus(id, bonus, ctx));
   }
 
   protected override aoFalhar(erro: unknown): void {
+    if (erro instanceof EdicaoAtrasada) return;
     const { status, error } = (erro ?? {}) as {
       status?: number;
       error?: { message?: string; error?: string };

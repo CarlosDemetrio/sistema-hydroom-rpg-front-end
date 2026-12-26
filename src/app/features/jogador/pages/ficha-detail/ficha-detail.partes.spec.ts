@@ -1,3 +1,5 @@
+import { Directive } from '@angular/core';
+import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 /**
  * A aba Ficha em partes, com o template de verdade. Os filhos ficam como
  * elementos desconhecidos: aqui só importa quem está na tela, e em que ordem.
@@ -37,13 +39,24 @@ interface Opcoes {
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
+/** O campo de XP que só o Mestre tem, sem o PrimeNG dele */
+@Directive({
+  selector: 'p-inputnumber, textarea',
+  providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: CampoDeXpDeMentira, multi: true }],
+})
+class CampoDeXpDeMentira implements ControlValueAccessor {
+  writeValue(): void {}
+  registerOnChange(): void {}
+  registerOnTouched(): void {}
+}
+
 async function montar(o: Opcoes = {}) {
   const ficha = { id: 1, jogoId: 10, nome: 'Nara', jogadorId: 1, nivel: 1, isNpc: false, status: 'ATIVA', ...o.ficha };
   const resumo = { pontosAtributoDisponiveis: 0, pontosAptidaoDisponiveis: 0, pontosVantagemDisponiveis: 0, ...o.resumo };
   const api = { getAparencia: vi.fn(() => of({})), getFichaResumo: vi.fn(() => of(resumo)) };
 
   TestBed.overrideComponent(FichaDetailComponent, {
-    set: { imports: [FormsModule, NgTemplateOutlet, SelectButtonModule, TabsModule], schemas: [NO_ERRORS_SCHEMA] },
+    set: { imports: [FormsModule, NgTemplateOutlet, SelectButtonModule, TabsModule, CampoDeXpDeMentira], schemas: [NO_ERRORS_SCHEMA] },
   });
   TestBed.configureTestingModule({
     imports: [FichaDetailComponent],
@@ -163,5 +176,24 @@ describe('Aba Ficha em partes (FE-120)', () => {
     const t = await montar({ resumo: { pontosVantagemDisponiveis: 3 } });
     const botao = t.el.querySelector('.faixa-estado p-button') as HTMLElement & { label?: string };
     expect(botao.label).toBe('Distribuir pontos (3)');
+  });
+});
+
+describe('Do número à configuração, na ficha (FE-171)', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+  });
+
+  const ligacoes = (el: HTMLElement) => [...el.querySelectorAll('app-ficha-resumo-tab, app-ficha-atributos-tab, app-ficha-aptidoes-tab')]
+    .map((e) => (e as unknown as { comLigacao?: boolean }).comLigacao);
+
+  it.each([
+    ['ficha do jogo do seletor: liga', 10, true],
+    ['ficha de outro jogo, mesmo sendo Mestre dele: não liga', 11, false],
+  ])('%s', async (_caso, jogoId, liga) => {
+    const t = await montar({ mestre: true, largo: true, ficha: { jogoId } });
+
+    expect(ligacoes(t.el)).toEqual([liga, liga, liga]);
   });
 });

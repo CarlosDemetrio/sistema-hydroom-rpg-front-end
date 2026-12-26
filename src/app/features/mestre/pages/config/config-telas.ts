@@ -45,7 +45,7 @@ export const GRUPOS_CONFIG: { nome: string; itens: ItemConfig[] }[] = [
       { rota: 'generos', label: 'Gêneros', descricao: 'Masculino, Feminino etc.', icon: 'pi pi-user', obrigatorio: true, contar: (api, id) => tamanho(api.listGeneros(id, undefined, semAviso)) },
       { rota: 'indoles', label: 'Índoles', descricao: 'Alinhamentos de personagem', icon: 'pi pi-heart', obrigatorio: true, contar: (api, id) => tamanho(api.listIndoles(id, undefined, semAviso)) },
       { rota: 'presencas', label: 'Presenças', descricao: 'Como o personagem se impõe', icon: 'pi pi-sparkles', obrigatorio: true, contar: (api, id) => tamanho(api.listPresencas(id, undefined, semAviso)) },
-      { rota: 'companheiro-modelos', palavras: ['águia', 'lobo', 'montaria', 'invocação', 'capanga', 'pet'], parte: 'COMPANHEIROS', label: 'Modelos de companheiro', descricao: 'Animais e capangas prontos', icon: 'pi pi-users', contar: (api, id) => tamanho(api.listCompanheiroModelos(id, semAviso)) },
+      { rota: 'companheiro-modelos', palavras: ['águia', 'lobo', 'montaria', 'invocação', 'capanga', 'pet'], parte: 'COMPANHEIROS', label: 'Modelos de companheiro', descricao: 'Animais e capangas prontos', icon: 'pi pi-id-card', contar: (api, id) => tamanho(api.listCompanheiroModelos(id, semAviso)) },
     ],
   },
   {
@@ -71,8 +71,7 @@ export const GRUPOS_CONFIG: { nome: string; itens: ItemConfig[] }[] = [
   {
     nome: 'Itens e dinheiro',
     itens: [
-      // Lista paginada: basta o total.
-      { rota: 'itens', label: 'Catálogo de itens', descricao: 'Itens disponíveis no jogo', icon: 'pi pi-box', contar: (api, id) => api.listItens(id, 0, 1, undefined, undefined, undefined, semAviso).pipe(map(p => p.totalElements)) },
+      { rota: 'itens', label: 'Catálogo de itens', descricao: 'Itens disponíveis no jogo', icon: 'pi pi-box', contar: (api, id) => api.contarItens(id, semAviso) },
       { rota: 'tipos-item', palavras: ['arma', 'armadura'], label: 'Tipos de item', descricao: 'Espada, Armadura, Poção etc.', icon: 'pi pi-tag', contar: (api, id) => tamanho(api.listTiposItem(id, semAviso)) },
       { rota: 'raridades-item', label: 'Raridades', descricao: 'Comum, Raro, Épico etc.', icon: 'pi pi-star', contar: (api, id) => tamanho(api.listRaridadesItem(id, semAviso)) },
       { rota: 'moedas', palavras: ['dinheiro', 'preço'], label: 'Moedas', descricao: 'O dinheiro do jogo', icon: 'pi pi-wallet', contar: (api, id) => tamanho(api.listMoedas(id, semAviso)) },

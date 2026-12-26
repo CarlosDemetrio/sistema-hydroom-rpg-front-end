@@ -16,6 +16,11 @@ export class ConfigLoaderService {
     return this.regras.carregar(jogoId);
   }
 
+  /** Telas de configuração: o pacote guardado entra já e é conferido. */
+  preparar(jogoId: number): Observable<void> {
+    return this.regras.preparar(jogoId);
+  }
+
   /** Começa a buscar antes de confirmar o jogo; `carregar` aproveita. */
   adiantar(jogoId: number): void {
     this.regras.adiantar(jogoId);

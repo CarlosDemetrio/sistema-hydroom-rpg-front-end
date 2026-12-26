@@ -2390,7 +2390,7 @@ describe('Criação: exigência recusada se conserta no passo das Aptidões', ()
     // Como o servidor: recusa quem sobe sem cumprir, olhando o pedido inteiro
     const gravado: Record<number, number> = { 9: atl, 8: pre };
     const atualizarAptidoes = vi.fn((_id: number, pedido: { aptidaoConfigId: number; base: number }[]) => {
-      const novo = { ...gravado, ...Object.fromEntries(pedido.map((x) => [x.aptidaoConfigId, x.base])) };
+      const novo: Record<number, number> = { ...gravado, ...Object.fromEntries(pedido.map((x) => [x.aptidaoConfigId, x.base])) };
       if (novo[8] > gravado[8] && novo[9] < 2) return throwError(() => ({ status: 400, error: { message: 'Prestidigitação requer Atletismo 2 (você tem 0).' } }));
       Object.assign(gravado, novo);
       return of([]);

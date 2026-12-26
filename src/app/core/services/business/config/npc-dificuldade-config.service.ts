@@ -6,6 +6,7 @@ import { BaseConfigService } from './base-config.service';
 /** Business Service das dificuldades de NPC */
 @Injectable({ providedIn: 'root' })
 export class NpcDificuldadeConfigService extends BaseConfigService<NpcDificuldadeConfig> {
+  protected override readonly noPacote = 'npcDificuldades';
 
   protected getEndpointName(): string {
     return 'Dificuldades de NPC';

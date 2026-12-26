@@ -2,9 +2,7 @@
  * Casos compartilhados com o back (casos-calculo.json, lido pelo CasosCalculoTest).
  * O caminho vem de CASOS_CALCULO ou do repositório do back ao lado deste.
  */
-// @ts-expect-error: o projeto não instala @types/node; o Vitest roda no Node.
 import { existsSync, readFileSync } from 'node:fs';
-// @ts-expect-error: idem
 import { resolve } from 'node:path';
 import {
   ameacaTotal,

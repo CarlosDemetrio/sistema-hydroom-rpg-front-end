@@ -200,7 +200,7 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
           <p-button icon="pi pi-angle-right" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Próximo"
             [disabled]="indice() === linhas().length - 1" (onClick)="passo(1)" />
           @if (podeEditar()) {
-            <p-button label="Editar" icon="pi pi-pencil" class="ml-auto" severity="secondary" [outlined]="true" (onClick)="pedirEdicao()" />
+            <p-button label="Editar" icon="pi pi-pencil" class="ml-auto" severity="secondary" [outlined]="true" (onClick)="pedirEdicao($event)" />
           }
         </div>
       }
@@ -295,6 +295,10 @@ export class DetalheGavetaComponent {
   private readonly cabeca = viewChild<ElementRef<HTMLElement>>('cabeca');
   private readonly miolo = viewChild<ElementRef<HTMLElement>>('miolo');
   private mostrado = '';
+  /** O "Editar" do painel que abriu o diálogo */
+  private botaoEditar: HTMLElement | null = null;
+  /** Lido no toque: se o botão sumir, já não se chega ao painel por ele */
+  private painel: Element | null = null;
   private toqueAtendido = 0;
 
   constructor() {
@@ -318,7 +322,10 @@ export class DetalheGavetaComponent {
     let editava = false;
     effect(() => {
       const editando = this.editando();
-      if (editava && !editando) untracked(() => this.tentarDeNovo());
+      if (editava && !editando) {
+        untracked(() => this.tentarDeNovo());
+        this.devolverFocoDaEdicao();
+      }
       editava = editando;
     });
 
@@ -406,14 +413,29 @@ export class DetalheGavetaComponent {
     this.indiceMudou.emit(this.indice()! + passo);
   }
 
+  /** Depois de o diálogo sair; quem já foi para outro lugar fica nele */
+  private devolverFocoDaEdicao(): void {
+    const botao = this.botaoEditar;
+    if (!botao) return;
+    this.botaoEditar = null;
+    const painel = this.painel;
+    setTimeout(() => {
+      const ativo = this.document.activeElement;
+      if (ativo && ativo !== this.document.body && !ativo.closest('.p-dialog')) return;
+      (botao.isConnected ? botao : painel?.querySelector('h2'))?.focus({ preventScroll: true });
+    });
+  }
+
   protected tentarDeNovo(): void {
     this.tentativa.update((n) => n + 1);
   }
 
   /** A gaveta fecha antes, para o diálogo não abrir por cima; o painel ao lado fica */
-  protected pedirEdicao(): void {
+  protected pedirEdicao(evento?: Event): void {
     const registro = this.raiz();
     if (this.tela.larga()) {
+      this.botaoEditar = (evento?.target as Element | undefined)?.closest('button') ?? null;
+      this.painel = this.botaoEditar?.closest('aside') ?? null;
       this.editar.emit(registro);
       return;
     }

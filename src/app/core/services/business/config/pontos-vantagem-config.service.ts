@@ -15,6 +15,7 @@ import { BaseConfigService } from './base-config.service';
  */
 @Injectable({ providedIn: 'root' })
 export class PontosVantagemConfigService extends BaseConfigService<PontosVantagemConfig> {
+  protected override readonly noPacote = 'pontosVantagem';
 
   protected getEndpointName(): string {
     return 'Pontos de Vantagem';
@@ -55,10 +56,10 @@ export class PontosVantagemConfigService extends BaseConfigService<PontosVantage
    */
   override updateItem(id: number, data: Record<string, unknown>): Observable<PontosVantagemConfig> {
     const jogoId = this.ensureGameSelected();
-    return this.configApi.updatePontosVantagem(jogoId, id, {
+    return this.conferindo(id, data, () => this.configApi.updatePontosVantagem(jogoId, id, {
       nivel: data['nivel'] as number | undefined,
       pontosGanhos: data['pontosGanhos'] as number | undefined,
-    });
+    }));
   }
 
   /**

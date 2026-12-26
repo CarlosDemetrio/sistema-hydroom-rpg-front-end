@@ -10,6 +10,7 @@ import { BaseConfigService } from './base-config.service';
  */
 @Injectable({ providedIn: 'root' })
 export class TipoItemConfigService extends BaseConfigService<TipoItemConfig> {
+  protected override readonly noPacote = 'tiposItem';
 
   protected getEndpointName(): string {
     return 'Tipos de Item';

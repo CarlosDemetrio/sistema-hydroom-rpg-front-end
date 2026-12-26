@@ -101,6 +101,40 @@ describe('DetalheGavetaComponent', () => {
     fixture.destroy();
   });
 
+  describe('fechar o "Editar" aberto pelo painel', () => {
+    const editando = (v: boolean) => { setInput(fixture.componentInstance, 'editando', v); atualizar(); };
+
+    function editarEFechar(antesDeFechar = () => {}) {
+      vi.useFakeTimers();
+      abrir(2);
+      document.body.appendChild(tela());
+      botao('Editar')!.click();
+      editando(true);
+      (document.activeElement as HTMLElement | null)?.blur();
+      antesDeFechar();
+      editando(false);
+      vi.runAllTimers();
+    }
+    afterEach(() => { vi.useRealTimers(); tela().remove(); });
+
+    it('devolve o foco ao botão Editar', () => {
+      editarEFechar();
+      expect(document.activeElement).toBe(botao('Editar'));
+    });
+
+    it('sem o botão, o foco vai ao título do painel', () => {
+      editarEFechar(() => { setInput(fixture.componentInstance, 'podeEditar', false); atualizar(); });
+      expect(document.activeElement).toBe(tela().querySelector('h2'));
+    });
+
+    it('quem já foi para outro campo fica nele', () => {
+      const campo = document.body.appendChild(document.createElement('input'));
+      editarEFechar(() => campo.focus());
+      expect(document.activeElement).toBe(campo);
+      campo.remove();
+    });
+  });
+
   it('quem não pode editar não vê Editar', () => {
     abrir(0, false);
     expect(botao('Editar')).toBeUndefined();

@@ -35,7 +35,7 @@ describe('CategoriaVantagemConfigService', () => {
   });
 
   it('atualiza com a ordem informada', () => {
-    servico().updateItem(3, dados);
+    servico().updateItem(3, dados).subscribe();
     expect(api.updateCategoriaVantagem).toHaveBeenCalledWith(10, 3, dados);
   });
 });

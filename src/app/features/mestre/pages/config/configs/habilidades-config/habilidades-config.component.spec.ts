@@ -8,7 +8,7 @@
 import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@testing-library/angular';
 import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
-import { MessageService } from 'primeng/api';
+import { Confirmation, MessageService } from 'primeng/api';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { CampoOrdemComponent } from '@shared/components/config-dialogo/dialogo.components';
@@ -77,6 +77,7 @@ function criarHabilidadeServiceMock(
     loadItems:      vi.fn().mockReturnValue(of(habilidades)),
     createItem:     vi.fn().mockReturnValue(of(golpeBrutalMock)),
     updateItem:     vi.fn().mockReturnValue(of(golpeBrutalMock)),
+    conferindo: (_id: number, _dados: object, gravar: () => unknown) => gravar(),
     deleteItem:     vi.fn().mockReturnValue(of(void 0)),
     currentGameId:  () => (temJogo ? 10 : null),
     hasCurrentGame: () => temJogo,
@@ -423,8 +424,9 @@ describe('HabilidadesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }: { accept?: () => void }) => {
-        accept?.();
+      vi.spyOn(confirmationService, 'confirm').mockImplementation((pedido: Confirmation) => {
+        pedido.accept?.();
+        return confirmationService;
       });
 
       comp.confirmDelete(1);

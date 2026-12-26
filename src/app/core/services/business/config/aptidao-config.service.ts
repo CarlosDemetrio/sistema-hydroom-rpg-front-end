@@ -9,6 +9,7 @@ import { BaseConfigService } from './base-config.service';
  */
 @Injectable({ providedIn: 'root' })
 export class AptidaoConfigService extends BaseConfigService<AptidaoConfig> {
+  protected override readonly noPacote = 'aptidoes';
 
   protected getEndpointName(): string {
     return 'Aptidões';

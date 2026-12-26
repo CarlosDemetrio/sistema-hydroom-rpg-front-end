@@ -9,6 +9,7 @@ import { BaseConfigService } from './base-config.service';
  */
 @Injectable({ providedIn: 'root' })
 export class RacaConfigService extends BaseConfigService<Raca> {
+  protected override readonly noPacote = 'racas';
 
   protected getEndpointName(): string {
     return 'Raças';

@@ -54,6 +54,12 @@ describe('TabelaDoDadoComponent com o que a ficha acrescenta', () => {
     expect(casa(1)).toBe('Dado 1, mais 3 do d4, total 10');
     expect(aviso()).toBe('Já com os 3 do d4.');
     expect(screen.getByRole('button', { name: '3' }).getAttribute('aria-pressed')).toBe('true');
+    // FE-172: o escolhido é o único cheio, como a casa marcada do dado
+    const cheios = () => ['1', '2', '3', '4'].filter((n) => {
+      const b = screen.getByRole('button', { name: n });
+      return !b.classList.contains('p-button-outlined') && !b.classList.contains('p-button-secondary');
+    });
+    expect(cheios()).toEqual(['3']);
     tocar('3');
     expect(casa(12)).toBe('Dado 12, total 18');
   });

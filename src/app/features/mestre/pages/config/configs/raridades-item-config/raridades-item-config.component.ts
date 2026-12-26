@@ -409,6 +409,7 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
   // ---- Dialog ----
 
   override openDialog(item?: RaridadeItemConfig): void {
+    this.service.abrirEdicao?.(item);
     this.form = this.buildForm();
     if (item) {
       this.editMode.set(true);

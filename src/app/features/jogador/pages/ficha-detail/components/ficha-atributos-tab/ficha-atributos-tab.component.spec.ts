@@ -131,7 +131,7 @@ describe('FichaAtributosTabComponent: penalidade', () => {
 
   it.each([[false, 0], [true, 1]])('Mestre do jogo: %s, ligações para a configuração: %i (FE-99)', async (isMestre, quantas) => {
     const t = await montar({
-      atributos: [atributo(1, 'AGI')], isMestre,
+      atributos: [atributo(1, 'AGI')], comLigacao: isMestre,
       origens: [{ id: 1, configId: 1, nome: 'Atributo AGI', total: 4, origens: [
         { origem: 'RACA', nome: 'Serra', valor: 4, insolitus: false, formula: null, atributos: null },
       ] }],

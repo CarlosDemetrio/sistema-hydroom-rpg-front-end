@@ -10,6 +10,7 @@ import { BaseConfigService } from './base-config.service';
  */
 @Injectable({ providedIn: 'root' })
 export class RaridadeItemConfigService extends BaseConfigService<RaridadeItemConfig> {
+  protected override readonly noPacote = 'raridadesItem';
 
   protected getEndpointName(): string {
     return 'Raridades de Item';

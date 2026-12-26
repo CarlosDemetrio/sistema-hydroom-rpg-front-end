@@ -397,7 +397,12 @@ export class JogosDisponiveisComponent implements OnInit {
     const status = this.statusDe(id);
     if (meu && (meu.meuRole === 'MESTRE' || status === undefined || status === 'APROVADO')) return null;
     const nome = meu?.nome ?? this.abertos().find((j) => j.id === id)?.nome ?? 'o jogo que estava aberto';
-    if (status === 'PENDENTE') return `Sua entrada em ${nome} está aguardando o Mestre.`;
+    if (status === 'PENDENTE') {
+      // O pedido ficou de antes de o jogo abrir a porta: o cartão já oferece entrar
+      return meu?.ativo && this.entradaDireta(meu)
+        ? `Você ainda não entrou em ${nome}. Toque em "Entrar no jogo".`
+        : `Sua entrada em ${nome} está aguardando o Mestre.`;
+    }
     const em = meu || this.abertos().some((j) => j.id === id) ? `de ${nome}` : 'do jogo que estava aberto';
     const motivo = status === 'BANIDO' ? ' O Mestre não permite mais sua entrada.' : '';
     return `Você não participa mais ${em}.${motivo}`;

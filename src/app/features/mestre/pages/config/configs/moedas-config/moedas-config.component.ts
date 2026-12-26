@@ -287,6 +287,7 @@ export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, Moed
     if (moeda) {
       this.form.patchValue({ ...moeda, temValor: moeda.valorBase != null });
     }
+    this.service.abrirEdicao?.(moeda);
     this.corDigitada.set(moeda?.cor ?? COR_PADRAO);
     this.salvando.set(false);
     this.dialogVisible.set(true);

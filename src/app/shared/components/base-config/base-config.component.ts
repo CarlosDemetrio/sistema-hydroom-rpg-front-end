@@ -1,7 +1,9 @@
-import { Directive, DestroyRef, Injector, OnInit, WritableSignal, inject, signal, computed } from '@angular/core';
+import { Directive, DestroyRef, Injector, OnInit, WritableSignal, inject, signal, computed, effect, untracked } from '@angular/core';
 import { FormBuilder, FormGroup } from '@angular/forms';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { Observable, Subscription, filter, tap } from 'rxjs';
+import { Observable, Subscription, filter, last, tap } from 'rxjs';
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { JogoScopedConfig } from '@core/models/config-base.model';
 import { BaseConfigService } from '@core/services/business/config/base-config.service';
 import { IConfigComponent } from '@shared/interfaces/config-component.interface';
@@ -42,6 +44,7 @@ export abstract class BaseConfigComponent<
   private estadoCarga = inject(ConfigLoadState);
   private cargaAtual?: Subscription;
   private apoioAtual?: Subscription;
+  private releitura?: Subscription;
 
   // Service específico (cada subclasse injeta o seu)
   protected abstract service: S;
@@ -59,6 +62,9 @@ export abstract class BaseConfigComponent<
   });
   editMode = signal(false);
   currentEditId = signal<number | null>(null);
+
+  /** Falso na tela que já trata mudança de fora do jeito dela */
+  protected readonly recarregaComMudancaDeFora: boolean = true;
 
   // Referências do jogo
   hasGame = computed(() => this.service.hasCurrentGame());
@@ -92,6 +98,7 @@ export abstract class BaseConfigComponent<
     this.destroyRef.onDestroy(() => this.estadoCarga.limpar());
     this.observarTrocaDeJogo();
     this.observarOrdemRecusada();
+    this.observarMudancaDeFora();
 
     if (!this.hasGame()) {
       this.toastService.warning(
@@ -144,6 +151,61 @@ export abstract class BaseConfigComponent<
       });
   }
 
+  /** Regra mudada em outro aparelho: a lista acompanha, mas nunca por baixo do diálogo */
+  private observarMudancaDeFora(): void {
+    if (!this.recarregaComMudancaDeFora) return;
+    const pendente = signal(false);
+    // Buscado aqui: sem jogo carregado não há o que ouvir
+    this.injetorDaBase.get(TempoRealService)
+      .versoesDasRegras()
+      .pipe(
+        filter((evento) => evento === 'tudo' || evento.jogoId === this.currentGameId()),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => pendente.set(true));
+    const gaveta = this as unknown as { drawerVisible?: WritableSignal<boolean> };
+    let vistas = this.service.desatualizado?.() ?? 0;
+    effect(() => {
+      // Recusa ou gravação sem resposta: sem o aviso em tempo real, só a releitura resolve
+      const agora = this.service.desatualizado?.() ?? 0;
+      if (agora > vistas) {
+        vistas = agora;
+        pendente.set(true);
+      }
+      if (!pendente() || this.dialogVisible() || gaveta.drawerVisible?.()) return;
+      untracked(() => {
+        pendente.set(false);
+        this.atualizarCalado();
+      });
+    }, { injector: this.injetorDaBase });
+  }
+
+  /** Sem esqueleto e sem toast: se falhar, fica o que está na tela */
+  private atualizarCalado(): void {
+    const jogoId = this.currentGameId();
+    if (!jogoId || !this.listaCarregada()) return;
+    this.releitura?.unsubscribe();
+    this.releitura = this.service.loadItems()
+      .pipe(emSilencio(), last(), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (itens) => {
+          if (this.currentGameId() === jogoId) this.items.set(itens);
+        },
+        error: (erro) => {
+          this.esvaziarSemAcesso(erro);
+          if (!this.listaCarregada()) this.estadoCarga.falhou(() => this.loadData());
+        },
+      });
+  }
+
+  /** Perdeu o acesso: o que estava na tela sai */
+  private esvaziarSemAcesso(erro: { status?: number } | null | undefined): void {
+    if (![401, 403, 404].includes(erro?.status ?? 0)) return;
+    this.items.set([]);
+    this.listaCarregada.set(false);
+    this.fecharDetalhe();
+  }
+
   private observarTrocaDeJogo(): void {
     let jogoCarregado = this.currentGameId();
     toObservable(this.currentGameId, { injector: this.injetorDaBase })
@@ -155,6 +217,7 @@ export abstract class BaseConfigComponent<
       .subscribe((jogoId) => {
         // Nada do jogo anterior pode sobrar na tela: um "Salvar" gravaria no jogo errado
         this.cargaAtual?.unsubscribe();
+        this.releitura?.unsubscribe();
         this.closeDialog();
         this.fecharGaveta();
         this.fecharDetalhe();
@@ -196,6 +259,8 @@ export abstract class BaseConfigComponent<
    */
   loadData(): void {
     this.cargaAtual?.unsubscribe();
+    // A releitura calada saiu antes: não passa por cima desta
+    this.releitura?.unsubscribe();
     this.estadoCarga.iniciou();
     this.cargaAtual = this.service.loadItems()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -205,7 +270,8 @@ export abstract class BaseConfigComponent<
           this.listaCarregada.set(true);
           this.estadoCarga.terminou();
         },
-        error: () => {
+        error: (erro) => {
+          this.esvaziarSemAcesso(erro);
           this.estadoCarga.falhou(() => this.loadData());
         },
       });
@@ -216,6 +282,7 @@ export abstract class BaseConfigComponent<
    * @param item Item a ser editado (opcional)
    */
   openDialog(item?: T): void {
+    this.service.abrirEdicao?.(item);
     if (item?.id) {
       this.editMode.set(true);
       this.currentEditId.set(item.id);
