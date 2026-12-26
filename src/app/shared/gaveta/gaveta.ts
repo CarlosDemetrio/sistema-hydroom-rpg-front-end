@@ -1,4 +1,4 @@
-import { DOCUMENT, Directive, DoCheck, OnDestroy, inject } from '@angular/core';
+import { DOCUMENT, Directive, DoCheck, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Drawer, DrawerModule } from 'primeng/drawer';
 import { fromEvent } from 'rxjs';
@@ -9,8 +9,6 @@ const zIndex = (elemento: Element) => parseInt((elemento as HTMLElement).style.z
 /**
  * Completa o Drawer do PrimeNG 21.1.1:
  *
- * - destruído no meio do fechamento, ele deixaria a máscara e a trava de rolagem por cima da
- *   tela seguinte, porque só limpa se ainda estiver aberto;
  * - o foco entra na gaveta ao abrir e volta a quem abriu ao fechar, ou ao conteúdo da tela
  *   se quem abriu sumiu;
  * - o Esc fecha a gaveta onde quer que o foco esteja.
@@ -20,7 +18,7 @@ const zIndex = (elemento: Element) => parseInt((elemento as HTMLElement).style.z
   // eslint-disable-next-line @angular-eslint/directive-selector
   selector: 'p-drawer',
 })
-export class GavetaDirective implements DoCheck, OnDestroy {
+export class GavetaDirective implements DoCheck {
   private readonly gaveta = inject(Drawer, { self: true });
   private readonly document = inject(DOCUMENT);
 
@@ -51,13 +49,6 @@ export class GavetaDirective implements DoCheck, OnDestroy {
     } else {
       setTimeout(() => this.devolverFoco());
     }
-  }
-
-  ngOnDestroy(): void {
-    if (this.gaveta.visible || !this.gaveta.mask) return;
-    // Um diálogo aberto também trava a rolagem, e é ele quem a solta
-    if (this.document.querySelector('[data-p-scrollblocker-active="true"]')) this.gaveta.blockScroll = false;
-    this.gaveta.destroyModal();
   }
 
   private aoTeclar(evento: KeyboardEvent): void {
