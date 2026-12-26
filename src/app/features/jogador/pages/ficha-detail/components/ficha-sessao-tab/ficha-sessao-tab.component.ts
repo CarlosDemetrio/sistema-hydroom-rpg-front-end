@@ -157,6 +157,40 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
           </p-message>
         }
 
+        <ng-template #paraRolar>
+          <section class="cartao" aria-labelledby="sessao-rolar">
+            <div class="flex align-items-center gap-1">
+              <h3 id="sessao-rolar" class="titulo">Para rolar</h3>
+              <app-ajuda chave="sessao.combate" />
+            </div>
+            @if (bonus().length) {
+              <dl class="para-rolar">
+                @for (b of bonus(); track b.nome) {
+                  <div><dd [class.negativo]="b.valor < 0">@if (origensDosBonus().has(b.nome)) {<button type="button" class="tocavel"
+                    [attr.aria-label]="b.nome + ': ' + b.texto + '. Ver de onde vem'" (click)="bonusAberto.set(b.nome)">{{ b.texto }}</button>} @else {{{ b.texto }}}</dd><dt>{{ b.nome }}</dt></div>
+                }
+              </dl>
+            }
+            <button type="button" class="abre" [attr.aria-expanded]="impetosAbertos()" (click)="alternarImpetos()">
+              <i [class]="impetosAbertos() ? 'pi pi-chevron-down' : 'pi pi-chevron-right'" aria-hidden="true"></i>
+              <span>Ímpetos</span>
+            </button>
+            @if (impetosAbertos()) {
+              <dl class="impetos">
+                @for (a of atributos(); track a.id) {
+                  <div><dt>Ímpeto de {{ a.atributoNome }} ({{ a.atributoAbreviacao }})</dt>
+                    <dd>{{ menos(a.impeto.toLocaleString('pt-BR')) }}</dd></div>
+                }
+              </dl>
+              @if (erroAtributos()) {
+                <button pButton type="button" class="alvo align-self-start" severity="secondary" (click)="carregarAtributos()">
+                  Tentar novamente
+                </button>
+              }
+            }
+          </section>
+        </ng-template>
+
         <div class="grid m-0 gap-3 lg:gap-0 lg:flex-nowrap">
           <div class="col-12 lg:col-6 p-0 lg:pr-2 flex flex-column gap-3">
             @if (condicoes().length) {
@@ -259,6 +293,11 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                   <ng-container *ngTemplateOutlet="passos; context: { recurso: 'essencia', nome: 'essência' }" />
                 }
               </section>
+            }
+
+            <!-- no DOM, e não por "order": a tela e o leitor seguem a mesma ordem -->
+            @if (celular()) {
+              <ng-container *ngTemplateOutlet="paraRolar" />
             }
 
             @if (e.dados?.length) {
@@ -380,37 +419,9 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
           </div>
 
           <div class="col-12 lg:col-6 p-0 lg:pl-2 flex flex-column gap-3">
-            <section class="cartao" aria-labelledby="sessao-rolar">
-              <div class="flex align-items-center gap-1">
-                <h3 id="sessao-rolar" class="titulo">Para rolar</h3>
-                <app-ajuda chave="sessao.combate" />
-              </div>
-              @if (bonus().length) {
-                <dl class="para-rolar">
-                  @for (b of bonus(); track b.nome) {
-                    <div><dd [class.negativo]="b.valor < 0">@if (origensDosBonus().has(b.nome)) {<button type="button" class="tocavel"
-                      [attr.aria-label]="b.nome + ': ' + b.texto + '. Ver de onde vem'" (click)="bonusAberto.set(b.nome)">{{ b.texto }}</button>} @else {{{ b.texto }}}</dd><dt>{{ b.nome }}</dt></div>
-                  }
-                </dl>
-              }
-              <button type="button" class="abre" [attr.aria-expanded]="impetosAbertos()" (click)="alternarImpetos()">
-                <i [class]="impetosAbertos() ? 'pi pi-chevron-down' : 'pi pi-chevron-right'" aria-hidden="true"></i>
-                <span>Ímpetos</span>
-              </button>
-              @if (impetosAbertos()) {
-                <dl class="impetos">
-                  @for (a of atributos(); track a.id) {
-                    <div><dt>Ímpeto de {{ a.atributoNome }} ({{ a.atributoAbreviacao }})</dt>
-                      <dd>{{ menos(a.impeto.toLocaleString('pt-BR')) }}</dd></div>
-                  }
-                </dl>
-                @if (erroAtributos()) {
-                  <button pButton type="button" class="alvo align-self-start" severity="secondary" (click)="carregarAtributos()">
-                    Tentar novamente
-                  </button>
-                }
-              }
-            </section>
+            @if (!celular()) {
+              <ng-container *ngTemplateOutlet="paraRolar" />
+            }
 
             @if (usaMembros()) {
               @if (e.membros.length) {

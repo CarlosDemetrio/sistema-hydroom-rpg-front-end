@@ -330,8 +330,38 @@ describe('FichaSessaoTabComponent', () => {
     expect(!!(frase.compareDocumentPosition(botao) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(antes);
   });
 
+  const titulos = (container: Element) =>
+    Array.from(container.querySelectorAll('h3')).map((h) => h.textContent?.trim());
+  const cheia = () => estado({
+    condicoes: [envenenado], habilidades,
+    dados: [{ nome: 'Fogo', dado: '2D6', proximoDado: null, proximoNivel: null, proximaVantagem: null }],
+    itens: [{ id: 2, nome: 'Flecha', quantidade: 20 }],
+  });
+
+  it('(FE-121) no celular "Para rolar" vem logo depois da essência', async () => {
+    const t = await montar({ celular: true, inicial: cheia() });
+    expect(titulos(t.container)).toEqual(
+      ['Condições', 'Vida', 'Essência', 'Para rolar', 'Meus dados', 'Habilidades', 'Consumíveis', 'Membros do corpo']);
+  });
+
+  it('(FE-121) no computador a ordem é a de sempre', async () => {
+    const t = await montar({ inicial: cheia() });
+    expect(titulos(t.container)).toEqual(
+      ['Condições', 'Vida', 'Essência', 'Meus dados', 'Habilidades', 'Consumíveis', 'Para rolar', 'Membros do corpo']);
+  });
+
+  it('(FE-121) os "Ímpetos" abertos continuam abertos ao girar o aparelho', async () => {
+    const t = await montar({ celular: true });
+    t.clicar('Ímpetos');
+    t.celular.set(false);
+    t.atualizar();
+    expect(t.texto()).toContain('Força (FOR)');
+    expect(atributos).toHaveBeenCalledTimes(1);
+  });
+
   async function montar(opcoes: Opcoes = {}) {
     const { inicial = estado(), isMestre = false, celular = false, deitado = false, status = 'ATIVA', regras, jogoId, semCatalogo = [] } = opcoes;
+    const ehCelular = signal(celular);
     const view = await render(FichaSessaoTabComponent, {
       detectChangesOnRender: false,
       providers: [
@@ -361,7 +391,7 @@ describe('FichaSessaoTabComponent', () => {
           atributos: signal([{ id: 1, abreviacao: 'VIG', nome: 'Vigor' }, { id: 2, abreviacao: 'CON', nome: 'Constituição' }]),
           atributoVidaId: signal(2),
         } },
-        { provide: TelaCelular, useValue: { celular: signal(celular), deitado: signal(deitado) } },
+        { provide: TelaCelular, useValue: { celular: ehCelular, deitado: signal(deitado) } },
       ],
       configureTestBed: (tb) => {
         tb.overrideComponent(FichaSessaoTabComponent, {
@@ -417,7 +447,7 @@ describe('FichaSessaoTabComponent', () => {
       atualizar();
       return acoes.map(({ id: _id, ...resto }) => resto);
     };
-    return { ...view, component, atualizar, passar, clicar, ler, texto, enviado, mochila };
+    return { ...view, component, celular: ehCelular, atualizar, passar, clicar, ler, texto, enviado, mochila };
   }
 
   it('essência desligada ou religada: a regra nova relê o estado-combate sozinha', async () => {
