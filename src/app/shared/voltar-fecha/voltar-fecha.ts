@@ -68,6 +68,15 @@ export class VoltarFechaGaveta extends VoltarFecha {
     return !!this.gaveta.visible;
   }
 
+  /**
+   * O fundo é posto no `body` e só sai no fim da animação. Tela destruída no meio dela deixava o
+   * fundo, transparente, cobrindo a seguinte: o PrimeNG só o tira se a gaveta ainda está visível.
+   */
+  override ngOnDestroy(): void {
+    super.ngOnDestroy();
+    if (this.gaveta.mask) this.gaveta.destroyModal();
+  }
+
   fechar(): void {
     // Sem o X a gaveta está ocupada (enviando): fica, com o fundo
     if (this.gaveta.closable) this.gaveta.close(new Event('voltar'));

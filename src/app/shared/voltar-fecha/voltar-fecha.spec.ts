@@ -172,6 +172,36 @@ describe('Voltar do celular', () => {
     expect(router.url).toBe('/tela');
   });
 
+  // O PrimeNG só tira o fundo no fim da animação, e a tela que sai antes disso o deixava no body
+  it.each([
+    ['pelo X', (t: Tela, g: Drawer) => g.close(new Event('click'))],
+    ['pela tela', (t: Tela) => t.gaveta.set(false)],
+  ])('gaveta fechada %s seguida de troca de tela não deixa o fundo cobrindo a outra', async (_como, fechar) => {
+    const { tela, router, abrir, assentar, de, raiz } = await montar();
+    await abrir(() => tela.gaveta.set(true));
+    expect(document.querySelector('.p-drawer-mask')).not.toBeNull();
+
+    fechar(tela, de(Drawer));
+    raiz.detectChanges();
+    await router.navigateByUrl('/outra');
+    await assentar();
+
+    expect(document.querySelector('.p-drawer-mask')).toBeNull();
+  });
+
+  it('diálogo fechado seguido de troca de tela também não deixa fundo', async () => {
+    const { tela, router, abrir, assentar, raiz } = await montar();
+    await abrir(() => tela.um.set(true));
+    expect(document.querySelector('.p-dialog-mask')).not.toBeNull();
+
+    tela.um.set(false);
+    raiz.detectChanges();
+    await router.navigateByUrl('/outra');
+    await assentar();
+
+    expect(document.querySelector('.p-dialog-mask')).toBeNull();
+  });
+
   it('gaveta sem X (enviando) não fecha no voltar e mantém o fundo', async () => {
     const { tela, router, voltar, abrir } = await montar();
     await abrir(() => tela.enviando.set(true));
