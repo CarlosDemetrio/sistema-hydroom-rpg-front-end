@@ -162,6 +162,7 @@ export class SidebarComponent {
       },
       { label: 'NPCs', icon: 'pi pi-id-card', rota: '/mestre/npcs' },
       { label: 'Mural do grupo', icon: 'pi pi-megaphone', rota: '/mestre/mural' },
+      { label: 'Influência', icon: 'pi pi-globe', rota: '/mestre/influencia', parte: 'INFLUENCIA' },
       // Fica no menu até o Painel ganhar o bloco de prospecções.
       { label: 'Prospecções pendentes', icon: 'pi pi-clock', rota: '/mestre/prospeccao-pendentes', parte: 'PROSPECCAO' },
       { label: 'Configurações', icon: 'pi pi-cog', rota: '/mestre/config' },

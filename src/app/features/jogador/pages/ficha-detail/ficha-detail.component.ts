@@ -14,6 +14,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { MinhaInfluenciaComponent } from './components/minha-influencia.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { NgTemplateOutlet } from '@angular/common';
@@ -152,6 +153,7 @@ const SECOES_DO_DIARIO = [
     FichaHabilidadesComponent,
     FichaHeaderComponent,
     FichaResumoTabComponent,
+    MinhaInfluenciaComponent,
     FichaSessaoTabComponent,
     FichaVantagensTabComponent,
     NpcVisibilidadeComponent,
@@ -253,6 +255,7 @@ const SECOES_DO_DIARIO = [
           }
 
           @if (somenteResumo()) {
+            <app-minha-influencia [fichaId]="ficha()!.id" [jogoId]="ficha()!.jogoId" />
             <app-ficha-resumo-tab [resumo]="resumo()!" [ficha]="ficha()" [isMestre]="false" [recarregar]="estadoMudou()"
               (tituloMudou)="aoMudarTitulo($event)" />
           } @else {
@@ -392,6 +395,9 @@ const SECOES_DO_DIARIO = [
                           }
                           @if (partesVistas().has('personagem')) {
                             <div class="parte-personagem" [hidden]="parteAberta() !== 'personagem'">
+                              @if (!isMestre()) {
+                                <app-minha-influencia [fichaId]="ficha()!.id" [jogoId]="ficha()!.jogoId" />
+                              }
                               <app-ficha-resumo-tab
                                 [comLigacao]="comLigacao()"
                                 parte="personagem"
