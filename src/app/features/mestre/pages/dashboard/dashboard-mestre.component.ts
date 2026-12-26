@@ -215,6 +215,11 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
         width: 14rem;
       }
 
+      /* Desconta o recuo: as barras do companheiro começam onde as do dono começam */
+      .dele .identidade {
+        width: calc(14rem - 44px);
+      }
+
       .pedidos {
         flex: none;
         width: 20rem;
@@ -250,6 +255,15 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     @container lista (max-width: 700px) {
       .identidade {
         width: 10rem;
+      }
+
+      .dele .identidade {
+        width: calc(10rem - 44px);
+      }
+
+      .dele .nome {
+        min-width: 0;
+        overflow-wrap: anywhere;
       }
 
       /* Nome em duas linhas sem a linha passar de 74 px */
@@ -680,6 +694,11 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
             <i class="pi" [class.pi-chevron-down]="!bonus.abertas().has(ficha.id)"
               [class.pi-chevron-up]="bonus.abertas().has(ficha.id)" aria-hidden="true"></i>
           </button>
+          } @else {
+            <!-- Lugar vazio do botão que ele não tem: as barras terminam junto das do dono -->
+            <span class="p-button p-component p-button-text gap-2 hidden lg:inline-flex" style="visibility: hidden" aria-hidden="true">
+              <span>Bônus</span><i class="pi pi-chevron-down"></i>
+            </span>
           }
           @if (podeReceber && !semXp().has(ficha.id)) {
             <p-button
@@ -691,6 +710,13 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               [style]="{ 'min-height': '44px' }"
               (onClick)="abrirXp([ficha.id])"
             />
+          } @else if (podeReceber && dele) {
+            <span class="p-button p-component p-button-text hidden lg:inline-flex" style="visibility: hidden" aria-hidden="true">
+              @if (!estreita) {
+                <i class="p-button-icon p-button-icon-left pi pi-plus"></i>
+              }
+              <span class="p-button-label">XP</span>
+            </span>
           }
           @if (podeReceber) {
             <p-button
