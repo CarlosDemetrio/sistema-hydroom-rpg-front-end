@@ -23,6 +23,7 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
 import { HabilidadeConfig } from '@core/models/habilidade-config.model';
+import { AuthService } from '@services/auth.service';
 
 registrarTags();
 
@@ -144,6 +145,7 @@ async function renderHabilidades(
       { provide: HabilidadeConfigService, useValue: habilidadeServiceMock },
       { provide: ConfigApiService,        useValue: configApiMock },
       { provide: CurrentGameService,      useValue: currentGameServiceMock },
+      { provide: AuthService, useValue: { currentUser: () => ({ id: '1' }) } },
       { provide: ToastService,            useValue: toastServiceMock },
       MessageService,
       ConfirmationService,
@@ -360,6 +362,7 @@ describe('HabilidadesConfigComponent', () => {
           { provide: HabilidadeConfigService, useValue: criarHabilidadeServiceMock([golpeBrutalMock]) },
           { provide: ConfigApiService,        useValue: configApiMock },
           { provide: CurrentGameService,      useValue: criarCurrentGameServiceMock() },
+          { provide: AuthService, useValue: { currentUser: () => ({ id: '1' }) } },
           { provide: ToastService,            useValue: criarToastServiceMock() },
           MessageService,
           ConfirmationService,
@@ -564,6 +567,7 @@ describe('HabilidadesConfigComponent', () => {
           { provide: HabilidadeConfigService, useValue: criarHabilidadeServiceMock() },
           { provide: ConfigApiService, useValue: api },
           { provide: CurrentGameService, useValue: criarCurrentGameServiceMock() },
+          { provide: AuthService, useValue: { currentUser: () => ({ id: '1' }) } },
           { provide: ToastService, useValue: criarToastServiceMock() },
           MessageService,
           ConfirmationService,

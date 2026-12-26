@@ -102,6 +102,7 @@ import { StepVantagensComponent } from './steps/step-vantagens/step-vantagens.co
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { ConfirmationService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { RecargaDeConta } from '@core/services/dono-da-aba';
 
 type ChavePasso = 'quem' | 'atributos' | 'aptidoes' | 'vantagens' | 'equipamentos' | 'revisao';
 const NOMES: Record<ChavePasso, string> = {
@@ -759,6 +760,7 @@ const TOQUE_DUPLO_MS = 400;
   `,
 })
 export class FichaWizardComponent implements OnInit {
+  private readonly recarga = inject(RecargaDeConta);
   private readonly fichasApi = inject(FichasApiService);
   private readonly configLoader = inject(ConfigLoaderService);
   private readonly regras = inject(ConfigStore);
@@ -1739,7 +1741,7 @@ export class FichaWizardComponent implements OnInit {
   }
 
   aoFechar(evento: Event): void {
-    if (!this.liberado && (this.temPendencia() || this.semNomeParaGuardar())) {
+    if (!this.recarga.emCurso && !this.liberado && (this.temPendencia() || this.semNomeParaGuardar())) {
       evento.preventDefault();
     }
   }

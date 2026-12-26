@@ -10,6 +10,8 @@ const semAviso = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
 
 export interface ItemConfig {
   rota: string;
+  /** Endereço inteiro, para a tela que mora fora das configurações. */
+  endereco?: string;
   label: string;
   descricao: string;
   icon: string;
@@ -19,6 +21,8 @@ export interface ItemConfig {
   obrigatorio?: boolean;
   /** Some do menu quando o Mestre desliga a parte. */
   parte?: Parte;
+  /** Só com as conexões de IA ligadas. */
+  ia?: boolean;
   contar?: (api: ConfigApiService, jogoId: number) => Observable<number>;
 }
 
@@ -71,6 +75,12 @@ export const GRUPOS_CONFIG: { nome: string; itens: ItemConfig[] }[] = [
       { rota: 'tipos-item', palavras: ['arma', 'armadura'], label: 'Tipos de item', descricao: 'Espada, Armadura, Poção etc.', icon: 'pi pi-tag', contar: (api, id) => tamanho(api.listTiposItem(id, semAviso)) },
       { rota: 'raridades-item', label: 'Raridades', descricao: 'Comum, Raro, Épico etc.', icon: 'pi pi-star', contar: (api, id) => tamanho(api.listRaridadesItem(id, semAviso)) },
       { rota: 'moedas', palavras: ['dinheiro', 'preço'], label: 'Moedas', descricao: 'O dinheiro do jogo', icon: 'pi pi-wallet', contar: (api, id) => tamanho(api.listMoedas(id, semAviso)) },
+    ],
+  },
+  {
+    nome: 'Inteligência artificial',
+    itens: [
+      { rota: 'propostas-ia', endereco: '/ia/propostas', ia: true, palavras: ['IA', 'Claude', 'ChatGPT', 'Gemini'], label: 'Propostas da IA', descricao: 'Conferir, aplicar e desfazer', icon: 'pi pi-sparkles' },
     ],
   },
 ];

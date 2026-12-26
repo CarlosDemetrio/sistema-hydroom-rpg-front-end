@@ -8,6 +8,9 @@ import { AuthService } from '@services/auth.service';
 import { MesaDeDadosComponent } from '@shared/components/dado/mesa-de-dados.component';
 import { DadosComponent } from './dados.component';
 
+// Sem 3D: a mesa carrega o desenho por import() e responde sem animar
+vi.mock('@shared/components/dado/desenho-dados', () => ({ TEM_3D: false }));
+
 describe('DadosComponent', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -54,7 +57,7 @@ describe('DadosComponent', () => {
 
   it('junta, soma ao total e mostra o resultado direto, com a conta e a última', async () => {
     sempreMaximo();
-    const { tocar, total, servico } = await abrir();
+    const { tocar, total, servico, esperar } = await abrir();
     await tocar('Juntar um d8');
     await tocar('Juntar um d6');
     await tocar('Juntar um d6');
@@ -62,14 +65,14 @@ describe('DadosComponent', () => {
     await tocar('Menos 1');
     await tocar('Rolar 2d6 + 1d8 + 4');
 
-    expect(total()).toBe('Total 24');
+    await vi.waitFor(async () => { await esperar(); expect(total()).toBe('Total 24'); });
     expect(document.querySelector('.conta')?.textContent).toBe('d6: 6, 6 · d8: 8 · +4');
     expect(servico.ultimas().map((u) => u.texto)).toEqual(['2d6 + 1d8 + 4']);
   });
 
   it('"O que vale" só com dois dados ou mais', async () => {
     sempreMaximo();
-    const { tocar, total } = await abrir();
+    const { tocar, total, esperar } = await abrir();
     await tocar('Juntar um d6');
     expect(screen.queryByText('Só o maior')).toBeNull();
 
@@ -77,7 +80,7 @@ describe('DadosComponent', () => {
     await tocar('Só o maior');
     await tocar('Rolar 2d6, só o maior');
 
-    expect(total()).toBe('Total 6');
+    await vi.waitFor(async () => { await esperar(); expect(total()).toBe('Total 6'); });
     expect(document.querySelectorAll('.conta .line-through')).toHaveLength(1);
   });
 

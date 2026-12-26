@@ -16,6 +16,7 @@ import { ToastService } from '@services/toast.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { Anotacao } from '@models/anotacao.model';
 import { AnotacaoPasta } from '@models/anotacao-pasta.model';
+import { RecargaDeConta } from '@core/services/dono-da-aba';
 
 @Component({ selector: 'app-anotacao-card', standalone: true, template: '{{ anotacao.titulo }}' })
 class CartaoDuble {
@@ -411,6 +412,18 @@ describe('FichaAnotacoesTabComponent', () => {
       expect(sair()).toBe(false);
       c['dialogTitulo'].set('Carta');
       expect(sair()).toBe(true);
+    });
+
+    it('(FE-110) na recarga por troca de conta, o navegador nao pergunta', () => {
+      const { c } = montar();
+      c['abrirDialogCriar']();
+      c['dialogTitulo'].set('Carta');
+      TestBed.inject(RecargaDeConta).emCurso = true;
+      const evento = new Event('beforeunload', { cancelable: true });
+
+      window.dispatchEvent(evento);
+
+      expect(evento.defaultPrevented).toBe(false);
     });
 
     it('fechar com texto digitado pergunta antes; sem mudanca fecha direto', () => {

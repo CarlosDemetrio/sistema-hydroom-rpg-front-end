@@ -24,12 +24,13 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { FaixasCargaComponent } from './faixas-carga.component';
 
 const AFETA = 'AFETA';
+const RECUPERA = 'RECUPERA';
 
 /** "desligado", no gênero e número do nome de cada parte */
 const DESLIGADA: Record<Parte, string> = {
   ESSENCIA: 'desligada', DANO_MEMBRO: 'desligado', AMEACA: 'desligada', CONDICOES: 'desligadas',
   PROSPECCAO: 'desligados', APTIDOES: 'desligadas', HABILIDADES: 'desligadas',
-  PESO_CARGA: 'desligados', DURABILIDADE: 'desligado', ROLAR_DADOS: 'desligado',
+  PESO_CARGA: 'desligados', DURABILIDADE: 'desligado', ROLAR_DADOS: 'desligado', DADO_TESTE: 'desligado',
 };
 
 /** Qual atributo entra em cada conta da ficha */
@@ -56,7 +57,7 @@ const PAPEIS = [
 
 type Papel = (typeof PAPEIS)[number];
 type Papeis = Record<Papel['chave'], number | null>;
-type Chave = Parte | typeof AFETA | 'CUSTO' | Papel['chave'];
+type Chave = Parte | typeof AFETA | typeof RECUPERA | 'CUSTO' | 'ENTRADA' | Papel['chave'];
 
 /** A mesma fórmula fixa nos dois modos, para comparar */
 const comQuatro = (modo: ModoCusto) =>
@@ -132,7 +133,35 @@ const comQuatro = (modo: ModoCusto) =>
                   </li>
                 }
               }
+              @if (grupo.nome === 'Na mesa' && valores().RECUPERA !== undefined) {
+                <li class="flex align-items-center gap-3 border-bottom-1 surface-border">
+                  <label for="parte-RECUPERA" class="linha flex-1 min-w-0 py-2 cursor-pointer">
+                    <span class="text-xl font-semibold">Subir de nível recupera vida e essência</span>
+                    <span class="text-sm text-color-secondary">Quem sobe fica cheio. Pontos distribuídos depois da subida somam na vida atual.</span>
+                  </label>
+                  <p-toggleswitch inputId="parte-RECUPERA" [ngModel]="valores().RECUPERA"
+                    (ngModelChange)="trocarRecupera($event)" [disabled]="gravando().has('RECUPERA') || !!perguntando()" />
+                </li>
+              }
             </ul>
+          </section>
+        }
+        @if (valores().ENTRADA !== undefined) {
+          <section class="mb-4">
+            <h2 class="text-2xl font-semibold m-0 mb-2">Quem entra</h2>
+            <div class="flex align-items-center gap-3 border-bottom-1 surface-border">
+              <div class="flex-1 min-w-0">
+                <span class="flex align-items-center gap-1">
+                  <label for="parte-ENTRADA" class="text-xl font-semibold cursor-pointer">Aprovar quem entra</label>
+                  <app-ajuda chave="config.regras.entradaComAprovacao" />
+                </span>
+                <p class="text-sm text-color-secondary mt-0 mb-2">
+                  Desligado, qualquer conta liberada pelo administrador entra direto. Para tirar alguém de vez, use Banir.
+                </p>
+              </div>
+              <p-toggleswitch inputId="parte-ENTRADA" [ngModel]="valores().ENTRADA"
+                (ngModelChange)="trocarEntrada($event)" [disabled]="gravando().has('ENTRADA') || !!perguntando()" />
+            </div>
           </section>
         }
         @if (papeis(); as escolhidos) {
@@ -250,7 +279,14 @@ export class RegrasConfigComponent {
             atributoCargaId: r.atributoCargaId ?? null,
           });
         }
-        this.valores.set({ ...r.partes, AFETA: r.danoMembroAfetaVidaTotal !== false });
+        this.valores.set({
+          ...r.partes,
+          AFETA: r.danoMembroAfetaVidaTotal !== false,
+          // Servidor antigo não tem a regra: o interruptor não aparece
+          ...(r.subirNivelRecupera === undefined ? {} : { RECUPERA: r.subirNivelRecupera }),
+          // Servidor antigo não manda o campo: a seção não aparece
+          ...(r.entradaComAprovacao === undefined ? {} : { ENTRADA: r.entradaComAprovacao === true }),
+        });
         this.modoCusto.set(r.modoCustoVantagem ?? null);
         this.carregando.set(false);
       },
@@ -307,6 +343,14 @@ export class RegrasConfigComponent {
 
   protected trocarAfeta(ligar: boolean): void {
     if (this.comecar(AFETA, ligar)) this.gravar(AFETA, ligar, { danoMembroAfetaVidaTotal: ligar });
+  }
+
+  protected trocarRecupera(ligar: boolean): void {
+    if (this.comecar(RECUPERA, ligar)) this.gravar(RECUPERA, ligar, { subirNivelRecupera: ligar });
+  }
+
+  protected trocarEntrada(ligar: boolean): void {
+    if (this.comecar('ENTRADA', ligar)) this.gravar('ENTRADA', ligar, { entradaComAprovacao: ligar });
   }
 
   protected trocarModo(modo: ModoCusto): void {

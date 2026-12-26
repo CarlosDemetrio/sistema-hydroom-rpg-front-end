@@ -30,6 +30,7 @@ import { JogoBusinessService } from '@core/services/business/jogo-business.servi
 import { JogosApiService } from '@core/services/api/jogos-api.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { ContextService } from '@core/services/context.service';
 import { JogoResumo } from '@core/models/jogo.model';
 import { StatusParticipante } from '@core/models/participante.model';
 import { ToastService } from '@services/toast.service';
@@ -196,7 +197,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                         }
                       }
                       @case ('PENDENTE') {
-                        <ng-container *ngTemplateOutlet="aguardando; context: { id: jogo.id }" />
+                        <ng-container *ngTemplateOutlet="aguardando; context: { id: jogo.id, direta: entradaDireta(jogo), ativo: jogo.ativo }" />
                       }
                       @case ('BANIDO') {
                         <div class="flex flex-column align-items-start gap-2">
@@ -209,15 +210,17 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                           <div>
                             @if (statusDe(jogo.id) === 'REJEITADO') {
                               <p-tag severity="danger" icon="pi pi-times" value="Pedido recusado" />
-                              <p class="apoio text-sm mt-1 mb-0">Fale com o Mestre e peça de novo.</p>
+                              @if (!entradaDireta(jogo)) {
+                                <p class="apoio text-sm mt-1 mb-0">Fale com o Mestre e peça de novo.</p>
+                              }
                             } @else {
                               <p-tag severity="secondary" value="Sem participação" />
                             }
                           </div>
                           @if (jogo.ativo) {
                             <p-button
-                              [label]="statusDe(jogo.id) === 'REJEITADO' ? 'Pedir de novo' : 'Pedir para entrar'"
-                              icon="pi pi-send"
+                              [label]="entradaDireta(jogo) ? 'Entrar no jogo' : statusDe(jogo.id) === 'REJEITADO' ? 'Pedir de novo' : 'Pedir para entrar'"
+                              [icon]="entradaDireta(jogo) ? 'pi pi-play' : 'pi pi-send'"
                               class="block"
                               [style]="toque"
                               [fluid]="true"
@@ -275,12 +278,12 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                       }
                     </div>
                     @if (statusDe(jogo.id) === 'PENDENTE') {
-                      <ng-container *ngTemplateOutlet="aguardando; context: { id: jogo.id }" />
+                      <ng-container *ngTemplateOutlet="aguardando; context: { id: jogo.id, direta: entradaDireta(jogo), ativo: true }" />
                     } @else {
                       <div class="flex flex-column sm:flex-row justify-content-end gap-2">
                         <p-button
-                          label="Pedir para entrar"
-                          icon="pi pi-send"
+                          [label]="entradaDireta(jogo) ? 'Entrar no jogo' : 'Pedir para entrar'"
+                          [icon]="entradaDireta(jogo) ? 'pi pi-play' : 'pi pi-send'"
                           class="block"
                           [style]="toque"
                           [fluid]="true"
@@ -299,12 +302,14 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       }
     </div>
 
-    <ng-template #aguardando let-id="id">
+    <ng-template #aguardando let-id="id" let-direta="direta" let-ativo="ativo">
       <div class="flex flex-column sm:flex-row sm:align-items-center justify-content-between gap-2">
-        <div role="status">
-          <p-tag severity="warn" icon="pi pi-clock" value="Aguardando o Mestre" />
-          <p class="apoio text-sm mt-1 mb-0">Quando o Mestre aprovar, o botão Entrar aparece aqui.</p>
-        </div>
+        @if (!direta || !ativo) {
+          <div role="status">
+            <p-tag severity="warn" icon="pi pi-clock" value="Aguardando o Mestre" />
+            <p class="apoio text-sm mt-1 mb-0">Quando o Mestre aprovar, o botão Entrar aparece aqui.</p>
+          </div>
+        }
         <p-button
           label="Cancelar pedido"
           class="block"
@@ -315,6 +320,18 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           [disabled]="!online()"
           (onClick)="confirmarCancelamento(id)"
         />
+        @if (direta && ativo) {
+          <p-button
+            label="Entrar no jogo"
+            icon="pi pi-play"
+            class="block"
+            [style]="toque"
+            [fluid]="true"
+            [loading]="solicitando().has(id)"
+            [disabled]="!online()"
+            (onClick)="solicitarEntrada(id)"
+          />
+        }
       </div>
     </ng-template>
 
@@ -328,6 +345,7 @@ export class JogosDisponiveisComponent implements OnInit {
   private jogoService = inject(JogoBusinessService);
   private publicosApi = inject(JogosPublicosService);
   private participanteService = inject(ParticipanteBusinessService);
+  private contextService = inject(ContextService);
   private currentGameService = inject(CurrentGameService);
   private confirmationService = inject(ConfirmationService);
   private toastService = inject(ToastService);
@@ -484,19 +502,28 @@ export class JogosDisponiveisComponent implements OnInit {
     this.busca.set((evento.target as HTMLInputElement).value);
   }
 
+  /** Só com o `false` do servidor: sem o campo, é o pedido de sempre. */
+  protected entradaDireta(jogo: { entradaComAprovacao?: boolean }): boolean {
+    return jogo.entradaComAprovacao === false;
+  }
+
   protected solicitarEntrada(jogoId: number): void {
+    if (this.solicitando().has(jogoId)) return;
     this.marcarSolicitando(jogoId, true);
     this.participanteService
       .solicitarParticipacao(jogoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => {
+        // Quem decide é a resposta, não a chave que a tela leu antes
+        next: (participante) => {
+          if (participante?.status === 'APROVADO') {
+            this.entrar(jogoId);
+            return;
+          }
           this.marcarSolicitando(jogoId, false);
           const mestre = this.mestres.get(jogoId);
           const para = mestre ? `ao Mestre ${mestre}` : 'ao Mestre';
-          this.toastService.success(
-            `Pedido enviado ${para}. O jogo agora está em Meus jogos, no alto da tela.`,
-          );
+          this.toastService.success(`Pedido enviado ${para}.`, undefined, undefined, 'rodape');
           this.busca.set('');
           this.irPara.set(jogoId);
           this.relerDepoisDaAcao(jogoId, 'PENDENTE');
@@ -506,6 +533,20 @@ export class JogosDisponiveisComponent implements OnInit {
           this.marcarSolicitando(jogoId, false);
           this.relerDepoisDaAcao(jogoId);
         },
+      });
+  }
+
+  /** Os jogos da pessoa e o seletor do cabeçalho primeiro: sem eles o guard não deixa abrir. */
+  private entrar(jogoId: number): void {
+    this.jogoService
+      .recarregar()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.marcarSolicitando(jogoId, false);
+        const opcao = this.contextService.contextOptions().find((o) => o.key === `${jogoId}-JOGADOR`);
+        if (opcao) this.contextService.selecionar(opcao);
+        else this.currentGameService.selectGame(jogoId);
+        this.router.navigate(['/jogador/fichas']);
       });
   }
 

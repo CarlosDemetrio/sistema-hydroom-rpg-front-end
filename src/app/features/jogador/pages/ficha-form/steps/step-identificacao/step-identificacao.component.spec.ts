@@ -592,3 +592,17 @@ describe('StepIdentificacaoComponent: gênero, índole e presença numa linha (F
     expect(mudar(el)).toBeNull();
   });
 });
+
+describe('StepIdentificacaoComponent: descrição da classe', () => {
+  const comDescricao = classes.map((c) => (c.id === 1 ? { ...c, descricao: 'Luta de perto.' } : c));
+
+  it('classe com descrição mostra; sem descrição não ocupa espaço', async () => {
+    const t = await montar({ classesFiltradas: comDescricao, dadosIniciais: { ...vazio, racaId: 1, classeId: 1 } });
+    const detalhes = () => [...t.fixture.nativeElement.querySelectorAll('app-detalhe-cadastro')] as HTMLElement[];
+    expect(t.texto()).toContain('Luta de perto.');
+    t.comp.onClasseChange(3);
+    await t.atualizar({});
+    expect(t.texto()).not.toContain('Luta de perto.');
+    expect(detalhes().every((d) => d.style.display === 'none')).toBe(true);
+  });
+});

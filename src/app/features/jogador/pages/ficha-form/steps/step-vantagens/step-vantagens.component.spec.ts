@@ -1,3 +1,5 @@
+import { HttpContext } from '@angular/common/http';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { provideRouter } from '@angular/router';
@@ -76,7 +78,14 @@ interface Cenario {
   /** As categorias nascem fechadas; os testes do que está dentro abrem todas antes */
   fechado?: boolean;
   celular?: boolean;
+  /** Ids que a raça e a classe da ficha dão; 'erro' falha a leitura */
+  daRaca?: number[] | 'erro';
+  daClasse?: number[] | 'erro';
 }
+
+const predefinidas = (ids: number[] | 'erro' = []) =>
+  vi.fn(() => (ids === 'erro' ? throwError(() => new Error('falhou')) : of(ids.map((vantagemConfigId) => ({ vantagemConfigId })))));
+const RACA_E_CLASSE = { racaId: 3, racaNome: 'Atlas', classeId: 4, classeNome: 'Guerreiro' };
 
 async function montar(cenario: Cenario = {}) {
   const configs = cenario.configs ?? [config(1, 'Combate Ofensivo'), config(2, 'Ataque Poderoso')];
@@ -89,7 +98,7 @@ async function montar(cenario: Cenario = {}) {
     listarVantagensDisponiveis: vi.fn(cenario.carga ?? (() => of(disponiveis))),
     comprarVantagem: vi.fn(cenario.compra ?? (() => of(comprada(1, 'Combate Ofensivo')))),
     aumentarNivelVantagem: vi.fn(() => of(comprada(1, 'Combate Ofensivo', { nivelAtual: 2 }))),
-    getFicha: vi.fn(() => of({ isNpc: cenario.npc ?? false, status: cenario.status ?? 'RASCUNHO' })),
+    getFicha: vi.fn(() => of({ ...RACA_E_CLASSE, isNpc: cenario.npc ?? false, status: cenario.status ?? 'RASCUNHO' })),
     revogarVantagem: vi.fn(() => of(undefined)),
     getFichaResumo: vi.fn(() => of({ pontosVantagemDisponiveis: 2 })),
   };
@@ -98,6 +107,10 @@ async function montar(cenario: Cenario = {}) {
     of({ pontosVantagemDisponiveis: cenario.saldoDoResumo ?? cenario.saldo ?? 6 }),
   );
   const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
+  const doadores = {
+    listRacaVantagensPreDefinidas: predefinidas(cenario.daRaca),
+    listClasseVantagensPreDefinidas: predefinidas(cenario.daClasse),
+  };
 
   const resultado = await render(StepVantagensComponent, {
     detectChangesOnRender: false,
@@ -106,6 +119,7 @@ async function montar(cenario: Cenario = {}) {
       {
         provide: ConfigApiService,
         useValue: {
+          ...doadores,
           listVantagens: vi.fn(() => of(configs)),
           listBonus: vi.fn(() => of([{ nome: 'Bônus Base de Ataque', sigla: 'B.B.A' }])),
           listAtributos: vi.fn(() => of([{ nome: 'Força', abreviacao: 'FOR' }])),
@@ -166,7 +180,7 @@ async function montar(cenario: Cenario = {}) {
     await atualizar();
   };
 
-  return { ...resultado, comp, fichasApi, toast, emitido, confirmacoes, texto, clicar, aceitar, atualizar };
+  return { ...resultado, comp, fichasApi, toast, emitido, confirmacoes, texto, clicar, aceitar, atualizar, doadores };
 }
 
 const aba = /Ainda não/;
@@ -871,5 +885,53 @@ describe('título fora da criação', () => {
     expect(t.texto()).toContain('Combate Ofensivo');
     expect(t.texto()).not.toContain('o Teimoso');
     expect((t.fixture.componentInstance as unknown as { itens(): unknown[] }).itens()).toHaveLength(1);
+  });
+});
+
+describe('Vantagens: busca depois da compra e de quem veio', () => {
+  const busca = () => document.querySelector('input[type="search"], input[pInputText]') as HTMLInputElement;
+  const comprar = async (compra?: Cenario['compra']) => {
+    const t = await montar(compra ? { compra } : {});
+    fireEvent.input(busca(), { target: { value: 'Combate' } });
+    await t.atualizar();
+    await t.clicar(/^Assumir Combate|^Comprar Combate/);
+    await t.aceitar();
+    return t;
+  };
+
+  it('compra feita limpa a busca', async () => {
+    await comprar();
+    expect(busca().value).toBe('');
+  });
+
+  it('compra recusada mantém a busca', async () => {
+    await comprar(() => throwError(() => new Error('recusada')));
+    expect(busca().value).toBe('Combate');
+  });
+
+  const doSistema = [comprada(1, 'Combate Ofensivo', { origem: 'SISTEMA' })];
+
+  it.each([
+    ['da raça', { daRaca: [1] }, 'da raça Atlas'],
+    ['da classe', { daClasse: [1] }, 'da classe Guerreiro'],
+    ['das duas', { daRaca: [1], daClasse: [1] }, 'da raça Atlas e da classe Guerreiro'],
+    ['de nenhuma', {}, 'da classe ou raça'],
+    ['com a leitura falhando', { daRaca: [1], daClasse: 'erro' as const }, 'da classe ou raça'],
+  ])('em "Minhas", vantagem %s', async (_caso, doadores, texto) => {
+    const t = await montar({ compradas: doSistema, ...doadores });
+    await t.clicar(/Minhas/);
+    expect(t.texto()).toContain(`· ${texto}`);
+    expect(t.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('lê uma vez, calado, e nada sem vantagem de SISTEMA', async () => {
+    const sem = await montar({ compradas: [comprada(1, 'Combate Ofensivo', { origem: 'JOGADOR' })] });
+    expect(sem.doadores.listRacaVantagensPreDefinidas).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+    const com = await montar({ compradas: doSistema });
+    expect(com.doadores.listRacaVantagensPreDefinidas).toHaveBeenCalledTimes(1);
+    const [id, contexto] = com.doadores.listClasseVantagensPreDefinidas.mock.calls[0] as unknown as [number, HttpContext];
+    expect(id).toBe(4);
+    expect(contexto.get(SKIP_ERROR_INTERCEPTOR)).toBe(true);
   });
 });

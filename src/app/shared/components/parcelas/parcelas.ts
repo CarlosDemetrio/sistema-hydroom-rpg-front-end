@@ -86,7 +86,10 @@ export function parcelasDe({ origens, total, pontos, nivel, formula, trocar }: E
 }
 
 /** A conta de um número do resumo, pronta para a gaveta */
-export function contaDoNumero(n: OrigensDeUmNumero, regra?: () => RegraDoBonus | null) {
+export function contaDoNumero(
+  n: Pick<OrigensDeUmNumero, 'nome' | 'total' | 'origens'>,
+  regra?: () => RegraDoBonus | null,
+) {
   return {
     nome: n.nome,
     total: n.total,

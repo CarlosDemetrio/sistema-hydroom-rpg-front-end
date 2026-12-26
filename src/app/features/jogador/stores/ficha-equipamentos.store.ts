@@ -205,7 +205,7 @@ export const FichaEquipamentosStore = signalStore(
         if (agora != null && agora !== antes) {
           toast.warning(`A resposta não chegou, mas a durabilidade mudou: agora é ${agora}. Não repita.`);
         } else if (status === 0) {
-          toast.error('', 'Sem conexão', 4000);
+          toast.error('', 'Sem conexão', 4000, 'rodape');
         } else {
           toast.error('O servidor não respondeu. Confira antes de repetir.');
         }

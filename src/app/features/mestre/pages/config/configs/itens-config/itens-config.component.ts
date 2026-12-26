@@ -29,7 +29,8 @@ import { BaseConfigComponent } from '@shared/components/base-config/base-config.
 import { ConfigLoadState } from '@shared/components/base-config/config-load-state.service';
 import { TABELA_EM_CARTOES } from '@shared/styles/tabela-em-cartoes.styles';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { Agrupamento, ehGrupo } from '@shared/tags/agrupar';
+import { AuthService } from '@services/auth.service';
+import { Agrupamento, ehGrupo, registrosNaTela, trilhaDaLinha } from '@shared/tags/agrupar';
 import { CabecalhoGrupoComponent } from '@shared/tags/cabecalho-grupo.component';
 import { CampoTagsComponent } from '@shared/tags/campo-tags.component';
 import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
@@ -82,12 +83,15 @@ interface SelectOption {
  *
  * Endpoint: /api/v1/configuracoes/itens
  */
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
+
 @Component({
   selector: 'app-itens-config',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    DetalheGavetaComponent,
     AjudaComponent,
     FormsModule,
     ReactiveFormsModule,
@@ -138,6 +142,8 @@ interface SelectOption {
   `,
   ],
   template: `
+      <div class="flex align-items-start">
+      <div class="min-w-0" style="flex: 1000 1 0%">
 
 
       @if (!hasGame()) {
@@ -252,9 +258,12 @@ interface SelectOption {
       @if (!carga.erro()) {
         <p-table
           [value]="linhas()"
+          [rowTrackBy]="trilhaDaLinha"
           [loading]="loadingTable() || carga.carregando()"
           [paginator]="!agrupado() && itensFiltrados().length > 10"
-          [rows]="10"
+          [rows]="linhasPorPagina()"
+          [first]="primeiraLinha()"
+          (onPage)="primeiraLinha.set($event.first); linhasPorPagina.set($event.rows)"
           [rowsPerPageOptions]="[10, 25, 50]"
           styleClass="p-datatable-sm"
         >
@@ -279,7 +288,7 @@ interface SelectOption {
                 </td>
               </tr>
             } @else {
-            <tr>
+            <tr [class.p-datatable-row-selected]="item.id === detalheId()" [attr.aria-current]="item.id === detalheId() ? 'true' : null">
               <td data-label="Raridade">
                 <div class="flex align-items-center gap-2">
                   <div
@@ -291,7 +300,15 @@ interface SelectOption {
               </td>
               <td class="font-semibold" data-label="Nome">
                 <div class="flex-1 min-w-0" style="overflow-wrap: anywhere">
-                  <span class="block">{{ item.nome }}</span>
+                  <button
+                    type="button"
+                    class="block w-full bg-transparent border-none p-0 text-left cursor-pointer"
+                    style="font: inherit; color: inherit; min-height: 48px"
+                    [attr.aria-label]="'Detalhes de ' + item.nome"
+                    (click)="abrirDetalheDoItem(item)"
+                  >
+                    {{ item.nome }}&nbsp;<i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
+                  </button>
                   @if (item.tags?.length) {
                     <span class="block text-sm font-normal text-color-secondary">{{ textoDasTags(item.tags) }}</span>
                   }
@@ -369,6 +386,22 @@ interface SelectOption {
         </p-table>
       }
 
+
+      </div>
+      <app-detalhe-gaveta
+        [editando]="dialogVisible()"
+        tipo="item"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        [moeda]="nomeMoeda()"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="editItem($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
     @if (tela.celular() && hasGame() && !carga.erro()) {
       <app-barra-acoes [principal]="acaoNovo" [mais]="maisAcoes()" />
@@ -946,6 +979,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected override service = inject(ItemConfigService);
   private readonly configApi = inject(ConfigApiService);
   private readonly partes = inject(PartesJogoService);
+  private readonly authService = inject(AuthService);
   /** Campo escondido continua no formulário: salvar mantém o valor gravado */
   protected comPeso = computed(() => this.partes.ligada('PESO_CARGA', this.currentGameId()));
   protected comDesgaste = computed(() => this.partes.ligada('DURABILIDADE', this.currentGameId()));
@@ -1031,7 +1065,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected filtroTags: string[] = [];
   protected readonly textoDasTags = textoDasTags;
   protected readonly ehGrupo = ehGrupo;
-  readonly agrupamento = new Agrupamento('itens');
+  readonly agrupamento = new Agrupamento('itens', () => `${this.authService.currentUser()?.id}:${this.currentGameId()}`);
   protected readonly tagsDoJogo = computed(() => tagsUsadas(this.items()));
   protected readonly filtrosAplicados = signal<{
     raridadeId: number | null;
@@ -1151,6 +1185,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
     });
   });
 
+  protected readonly trilhaDaLinha = trilhaDaLinha;
   protected readonly agrupado = computed(() => this.agrupamento.ligado() && this.tagsDoJogo().length > 0);
   protected readonly linhas = computed(() =>
     this.agrupado() ? this.agrupamento.linhas(this.itensFiltrados()) : this.itensFiltrados(),
@@ -1265,6 +1300,21 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.imagemDoItem.set(null);
     this.nomeDoItem.set('');
     this.dialogVisible.set(true);
+  }
+
+  protected readonly linhasPorPagina = signal(10);
+  protected readonly primeiraLinha = signal(0);
+
+  /** "Próximo" no detalhe atravessa páginas: a lista vai junto */
+  override irNoDetalhe(indice: number): void {
+    super.irNoDetalhe(indice);
+    const posicao = this.itensFiltrados().findIndex((item) => item.id === this.detalheId());
+    if (posicao >= 0) this.primeiraLinha.set(posicao - (posicao % this.linhasPorPagina()));
+  }
+
+  protected abrirDetalheDoItem(item: ItemConfigResumo): void {
+    const linhas = this.agrupado() ? registrosNaTela<ItemConfigResumo>(this.linhas()) : [...this.itensFiltrados()];
+    this.abrirDetalhe({ linhas, indice: linhas.findIndex((linha) => linha.id === item.id) });
   }
 
   protected editItem(item: ItemConfigResumo): void {

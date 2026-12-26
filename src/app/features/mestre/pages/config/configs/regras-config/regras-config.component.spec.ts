@@ -293,4 +293,82 @@ describe('RegrasConfigComponent', () => {
       expect(screen.getByText('Atributo da vida')).toBeTruthy();
       expect(!!screen.queryByText('Atributo da carga')).toBe(aparece);
     });
+
+  describe('quem entra (FE-160)', () => {
+    async function comChave(entradaComAprovacao: boolean | undefined, salvar = vi.fn((_id: number, m: object) => of({ ...TUDO, ...m }))) {
+      prepararAjuda();
+      const partes = { ler: vi.fn(() => of({ ...TUDO, entradaComAprovacao })), salvar, efeito: vi.fn() };
+      const toast = { error: vi.fn(), success: vi.fn() };
+      const { fixture } = await render(RegrasConfigComponent, {
+        providers: [
+          { provide: PartesJogoService, useValue: partes },
+          { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
+          { provide: ToastService, useValue: toast },
+        ],
+      });
+      const assentar = async () => { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); };
+      await assentar();
+      const chave = () => screen.queryByRole('switch', { name: /^Aprovar quem entra/ }) as HTMLInputElement | null;
+      return { salvar, toast, assentar, chave };
+    }
+
+    it('vem desligado, com a frase, e ligar grava só ele', async () => {
+      const { salvar, assentar, chave } = await comChave(false);
+      expect(chave()!.checked).toBe(false);
+      expect(screen.getByText('Desligado, qualquer conta liberada pelo administrador entra direto. Para tirar alguém de vez, use Banir.')).toBeTruthy();
+
+      fireEvent.click(chave()!);
+      await assentar();
+
+      expect(salvar).toHaveBeenCalledExactlyOnceWith(7, { entradaComAprovacao: true });
+    });
+
+    it('se não gravar, o interruptor volta', async () => {
+      const falha = vi.fn(() => timer(5).pipe(map(() => { throw new Error('rede'); })));
+      const { toast, assentar, chave } = await comChave(false, falha as never);
+
+      fireEvent.click(chave()!);
+      await new Promise((r) => setTimeout(r, 20));
+      await assentar();
+
+      expect(chave()!.checked).toBe(false);
+      expect(toast.error).toHaveBeenCalled();
+    });
+
+    it('servidor antigo, sem o campo: não há a seção', async () => {
+      const { chave } = await comChave(undefined);
+
+      expect(chave()).toBeNull();
+    });
+  });
+});
+
+describe('RegrasConfigComponent: subir de nível recupera', () => {
+  async function abrir(extra: object) {
+    const salvar = vi.fn((_id: number, m: object) => of(m));
+    const partes = { ler: vi.fn(() => of({ partes: { ESSENCIA: true }, ...extra })), salvar, efeito: vi.fn() };
+    const { fixture } = await render(RegrasConfigComponent, {
+      providers: [
+        { provide: PartesJogoService, useValue: partes },
+        { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
+        { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn() } },
+      ],
+    });
+    fixture.detectChanges();
+    return { fixture, salvar };
+  }
+  const interruptor = () => screen.queryByRole('switch', { name: /Subir de nível recupera vida e essência/ });
+
+  it('mostra o interruptor, avisa dos pontos dados depois e grava no toque', async () => {
+    const { salvar } = await abrir({ subirNivelRecupera: true });
+    expect(screen.getByText(/Pontos distribuídos depois da subida somam na vida atual/)).toBeTruthy();
+    expect((interruptor() as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(interruptor()!);
+    expect(salvar).toHaveBeenCalledWith(7, { subirNivelRecupera: false });
+  });
+
+  it('servidor sem a regra: não mostra', async () => {
+    await abrir({});
+    expect(interruptor()).toBeNull();
+  });
 });
