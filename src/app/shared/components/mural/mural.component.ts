@@ -93,13 +93,17 @@ const ESPERA_DO_ENVIO_MS = 20_000;
                       @if (novos().has(aviso.id)) {
                         <p-tag value="Novo" severity="warn" />
                       }
-                      @if (aviso.fixado) {
-                        <span><i class="pi pi-thumbtack" aria-hidden="true"></i> Fixado ·</span>
-                      }
-                      <span class="flex align-items-center gap-2">
-                        <app-foto-usuario [nome]="aviso.autorNome" />
-                        {{ aviso.autorNome }}, {{ aviso.publicadoEm | date: 'dd/MM' }}
-                      </span>
+                      <div class="corte">
+                        <div class="assinatura">
+                          @if (aviso.fixado) {
+                            <span><i class="pi pi-thumbtack" aria-hidden="true"></i> Fixado</span>
+                          }
+                          <span class="flex align-items-center gap-2">
+                            <app-foto-usuario [nome]="aviso.autorNome" />
+                            {{ aviso.autorNome }}, {{ aviso.publicadoEm | date: 'dd/MM' }}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   </div>
                   @if (podeEscrever) {
@@ -200,6 +204,11 @@ const ESPERA_DO_ENVIO_MS = 20_000;
       :host { display: block; }
       .mural { max-width: 736px; }
       .titulo { overflow-wrap: anywhere; }
+      /* O ponto fica no recuo de cada item; o primeiro de cada linha cai fora do corte */
+      .corte { overflow: hidden; }
+      .assinatura { display: flex; flex-wrap: wrap; align-items: center; row-gap: 0.5rem; margin-left: -1rem; }
+      .assinatura > span { position: relative; padding-left: 1rem; }
+      .assinatura > span + span::before { content: '·' / ''; position: absolute; left: 0.375rem; }
       /* oito linhas de 1,5 */
       .cortado { max-height: 12em; overflow: hidden; }
       .linha-toque { min-height: 44px; }
