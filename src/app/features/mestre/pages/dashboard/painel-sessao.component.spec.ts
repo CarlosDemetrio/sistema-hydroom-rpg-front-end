@@ -147,4 +147,37 @@ describe('PainelSessaoComponent', () => {
     expect(t.c['aberto']()).toBe(false);
     expect(t.texto()).not.toContain('Sessão encerrada.');
   });
+
+  it('resposta que não avançou não é sucesso: mostra a sessão nova, sem "Desfazer" no aviso', async () => {
+    api.encerrar.mockReturnValue(of(sessao({ atual: 3, ultima: { ...ultima, id: 3 }, sobras: [sobra(2, 'Lia', 'd4', 1)] })));
+    const t = await montar();
+    await t.clicar('Encerrar sessão');
+
+    expect(t.texto()).toContain('A sessão mudou em outro aparelho. Confira e encerre de novo.');
+    expect(t.texto()).toContain('Lia');
+    expect(t.texto()).not.toContain('Sessão encerrada.');
+    expect(t.c['aberto']()).toBe(true);
+  });
+
+  it('falha depois de "Cancelar" aparece no aviso', async () => {
+    const resposta = new Subject<SessaoDoJogo>();
+    api.encerrar.mockReturnValue(resposta);
+    const t = await montar();
+    t.c['encerrar']();
+    t.c['fechar']();
+    resposta.error({ status: 500 });
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Não foi possível encerrar. Tente de novo.');
+  });
+
+  it('recusa ao reabrir pelo diálogo relê a sessão', async () => {
+    api.reabrir.mockReturnValue(throwError(() => ({ error: { message: 'Só dá para desfazer a última sessão encerrada.' } })));
+    const t = await montar(sessao({ ultima }));
+    t.c['reabrir'](4);
+    await t.atualizar();
+
+    expect(api.buscar).toHaveBeenCalledTimes(2);
+    expect(t.texto()).toContain('Só dá para desfazer a última sessão encerrada.');
+  });
 });

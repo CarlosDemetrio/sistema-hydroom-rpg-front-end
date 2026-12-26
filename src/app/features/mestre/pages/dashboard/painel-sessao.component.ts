@@ -202,13 +202,19 @@ export class PainelSessaoComponent implements OnChanges {
       next: (resposta) => {
         if (abertura !== this.abertura) return;
         this.enviando.set(false);
+        // Os ids só crescem: sem um maior, outro aparelho desfez a última e nada foi encerrado
+        if (resposta.atual <= sessao.atual) {
+          this.sessao.set(resposta);
+          this.recusar('A sessão mudou em outro aparelho. Confira e encerre de novo.');
+          return;
+        }
         this.aberto.set(false);
         this.avisar({ texto: 'Sessão encerrada.', id: resposta.ultima?.id ?? null });
       },
       error: (falha: Falha) => {
         if (abertura !== this.abertura) return;
         this.enviando.set(false);
-        this.erro.set(falha.error?.message ?? 'Não foi possível encerrar. Tente de novo.');
+        this.recusar(falha.error?.message ?? 'Não foi possível encerrar. Tente de novo.');
       },
     });
   }
@@ -240,10 +246,9 @@ export class PainelSessaoComponent implements OnChanges {
       error: (falha: Falha) => {
         if (abertura !== this.abertura) return;
         this.enviando.set(false);
-        const mensagem = falha.error?.message ?? 'Não foi possível reabrir. Tente de novo.';
-        this.erro.set(mensagem);
-        // Vindo do aviso, o diálogo está fechado: a recusa aparece no próprio aviso
-        if (!this.aberto()) this.avisar({ texto: mensagem, id: null });
+        this.recusar(falha.error?.message ?? 'Não foi possível reabrir. Tente de novo.');
+        // "Última encerrada" pode ter ficado velha
+        if (this.aberto()) this.ler();
       },
     });
   }
@@ -254,8 +259,14 @@ export class PainelSessaoComponent implements OnChanges {
     return `${dia} ${data.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
   }
 
-  private avisar(data: Aviso): void {
+  /** Com o diálogo fechado, a falha não pode ficar muda: vai para o aviso */
+  private recusar(mensagem: string): void {
+    this.erro.set(mensagem);
+    if (!this.aberto()) this.avisar({ texto: mensagem, id: null }, 'error');
+  }
+
+  private avisar(data: Aviso, severity: 'success' | 'error' = 'success'): void {
     this.mensagens.clear(CHAVE);
-    this.mensagens.add({ key: CHAVE, severity: 'success', life: 10_000, data });
+    this.mensagens.add({ key: CHAVE, severity, life: 10_000, data });
   }
 }
