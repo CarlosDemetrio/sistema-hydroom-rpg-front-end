@@ -2472,7 +2472,8 @@ export class FichaWizardComponent implements OnInit {
         // Raça trocada: o servidor derrubou a exceção do Mestre
         if (this.trocouRaca(f.racaId)) this.esquecerExcecaoSalva();
         this.passo1Salvo = marca;
-        this.kitVelho = true;
+        // Fora do rascunho o kit não é refeito: marcado, a gravação se repetiria sem fim
+        this.kitVelho = this.status() === 'RASCUNHO';
         this.conferirPerfil(`${f.racaId}/${f.classeId}`);
       }),
       // Depois da ficha: a raça nova já vale, e uma falha aqui repete só isto

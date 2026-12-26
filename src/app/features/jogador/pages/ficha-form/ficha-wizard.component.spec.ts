@@ -1767,6 +1767,17 @@ describe('Passo Equipamentos (kit inicial)', () => {
     expect(c.avisoDoKit()).toBe('');
   });
 
+  it('trocar de classe em ficha já finalizada grava uma vez e segue', () => {
+    const { c, api } = montar({ id: '7', ficha: { status: 'ATIVA' } });
+    c.irPara(1);
+    c.formPasso1.update((f) => ({ ...f, classeId: 2 }));
+
+    c.avancar();
+
+    expect(api.updateFicha).toHaveBeenCalledTimes(1);
+    expect(c.passo()).toBe(2);
+  });
+
   it('ficha que já não é rascunho não tem o passo', () => {
     const { c } = comKit(undefined, { ficha: { status: 'ATIVA' } });
 
