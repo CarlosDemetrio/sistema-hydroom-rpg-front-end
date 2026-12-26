@@ -29,6 +29,7 @@ import {
   DIALOGO_SIMPLES,
   ESTILOS_FORMULARIO,
 } from '@shared/components/config-dialogo/formulario-config';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 @Component({
@@ -184,7 +185,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           </div>
 
           @for (abertura of [aberturaDoEditor()]; track abertura) {
-          <app-editor-requisitos
+          <app-editor-requisitos [comRenascimento]="comRenascimento()"
             [(requisitos)]="requisitos"
             [atributos]="alvos().atributos"
             [aptidoes]="outrasAptidoes()"
@@ -219,6 +220,8 @@ export class AptidoesConfigComponent extends ConfigSimplesBase<
 > {
   protected service = inject(AptidaoConfigService);
   private configApi = inject(ConfigApiService);
+  private readonly partes = inject(PartesJogoService);
+  protected readonly comRenascimento = computed(() => this.partes.ligada('RENASCIMENTO', this.currentGameId()));
 
   protected loading = signal(false);
   protected readonly estiloDialogo = DIALOGO_SIMPLES;

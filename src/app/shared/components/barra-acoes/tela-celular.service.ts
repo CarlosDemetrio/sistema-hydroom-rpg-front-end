@@ -20,6 +20,8 @@ export class TelaCelular {
   readonly fichaEmColunas = consulta('(min-width: 1200px)');
   /** Cabem a lista e o detalhe lado a lado */
   readonly larga = consulta('(min-width: 1440px)');
+  /** A lista já abre com o detalhe ao lado */
+  readonly muitoLarga = consulta('(min-width: 1600px)');
   /** Cabem duas listas lado a lado */
   readonly duasListas = consulta('(min-width: 1280px)');
 }

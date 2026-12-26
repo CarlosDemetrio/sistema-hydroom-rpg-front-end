@@ -47,11 +47,12 @@ describe('detalheVantagem', () => {
     expect(d.apoio).toEqual(['Sentidos', 'até nível 3']);
   });
 
-  it('custo em tabela; nível máximo 1 em uma frase; fórmula que não fecha aparece escrita', () => {
-    expect(secao(vantagem(), 'Custo')?.tabela).toEqual({
+  it('custo que varia em tabela; igual ou de um nível em uma frase; fórmula que não fecha aparece escrita', () => {
+    expect(secao(vantagem({ formulaCusto: 'nivel * 2' }), 'Custo')?.tabela).toEqual({
       colunas: ['Nível', 'Paga', 'No total'],
-      valores: [['1', '2', '2'], ['2', '2', '4'], ['3', '2', '6']],
+      valores: [['1', '2', '2'], ['2', '4', '6'], ['3', '6', '12']],
     });
+    expect(textos(vantagem(), 'Custo')).toEqual(['2 pontos por nível, até o nível 3; 6 no total.']);
     expect(textos(vantagem({ nivelMaximo: 1 }), 'Custo')).toEqual(['Custa 2.']);
     expect(textos(vantagem({ formulaCusto: 'custo_base' }), 'Custo')).toEqual(['custo_base']);
   });
