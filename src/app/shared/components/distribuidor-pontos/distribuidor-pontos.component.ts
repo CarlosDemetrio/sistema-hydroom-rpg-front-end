@@ -33,6 +33,10 @@ export interface ItemDistribuivel {
   /** Pontos já presos no item (nível): contam no teto, não são editáveis */
   fixo: number;
   detalhe?: string;
+  /** Máximo de `valor` neste item (exigência não cumprida) */
+  teto?: number;
+  /** Ditos embaixo do item, em linha inteira */
+  avisos?: string[];
 }
 
 export interface MudancaPontos {
@@ -244,11 +248,18 @@ let proximoId = 0;
                   [outlined]="true"
                   [style]="{ width: '44px', height: '44px' }"
                   [ariaLabel]="'Aumentar ' + item.nome"
-                  [disabled]="!semLimite() && item.valor >= maximo(item)"
+                  [pt]="item.avisos?.length ? { root: { 'aria-describedby': idDoAviso(item) } } : undefined"
+                  [disabled]="item.valor >= maximo(item)"
                   (onClick)="somar(item, 1)"
                 />
               </div>
             </div>
+            @if (item.avisos?.length) {
+              <small class="flex gap-2 text-color-secondary mt-1" [id]="idDoAviso(item)">
+                <i class="pi pi-lock" aria-hidden="true"></i>
+                <span class="nome">{{ item.avisos.join(' ') }}</span>
+              </small>
+            }
             @if (rodape) {
               <ng-container [ngTemplateOutlet]="rodape" [ngTemplateOutletContext]="{ $implicit: item }" />
             }
@@ -289,8 +300,12 @@ export class DistribuidorPontosComponent {
   protected readonly motivoSemDividir = computed(() => {
     if (this.restantes() <= 0) return 'Não há pontos sobrando para dividir.';
     const teto = this.semLimite() ? null : this.teto();
-    const todosNoTeto = teto !== null && this.itens().every((i) => i.fixo + i.valor >= teto);
-    return todosNoTeto ? 'Todos já estão no limite.' : null;
+    const noLimite = (i: ItemDistribuivel) => teto !== null && i.fixo + i.valor >= teto;
+    const travado = (i: ItemDistribuivel) => i.teto !== undefined && i.valor >= i.teto;
+    if (!this.itens().every((i) => noLimite(i) || travado(i))) return null;
+    return this.itens().some((i) => travado(i) && !noLimite(i))
+      ? 'As que faltam têm exigência não cumprida.'
+      : 'Todos já estão no limite.';
   });
 
   protected readonly visiveis = computed(() => {
@@ -323,13 +338,18 @@ export class DistribuidorPontosComponent {
     if (!this.busca()) this.abertosPelaPessoa.set(valor as string[]);
   }
 
+  protected idDoAviso(item: ItemDistribuivel): string {
+    return `${this.idBase}-aviso-${item.id}`;
+  }
+
   /** Nunca menor que o valor atual: quem já passou do teto não perde ponto sozinho */
   protected maximo(item: ItemDistribuivel): number {
-    if (this.semLimite()) return Number.MAX_SAFE_INTEGER;
+    const doItem = item.teto ?? Number.MAX_SAFE_INTEGER;
+    if (this.semLimite()) return Math.max(item.valor, doItem);
     const teto = this.teto();
     const peloSaldo = item.valor + Math.max(0, this.restantes());
     const peloTeto = teto === null ? peloSaldo : teto - item.fixo;
-    return Math.max(item.valor, Math.min(peloSaldo, peloTeto));
+    return Math.max(item.valor, Math.min(peloSaldo, peloTeto, doItem));
   }
 
   protected somar(item: ItemDistribuivel, passo: number): void {
@@ -382,6 +402,7 @@ export class DistribuidorPontosComponent {
       for (const item of this.itens()) {
         const valor = valores.get(item.id)!;
         if (sobra === 0 || (teto !== null && item.fixo + valor >= teto)) continue;
+        if (item.teto !== undefined && valor >= item.teto) continue;
         valores.set(item.id, valor + 1);
         sobra--;
         andou = true;

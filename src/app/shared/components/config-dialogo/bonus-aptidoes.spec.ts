@@ -98,7 +98,10 @@ describe('Aptidão com tipo excluído', () => {
   const item = { id: 1, jogoId: 10, nome: 'Escalar', tipoAptidaoId: 99, descricao: '', ordemExibicao: 1 };
   const montar = () =>
     montarTela(AptidoesConfigComponent, AptidaoConfigService, {
-      api: { listTiposAptidao: () => of([{ id: 1, nome: 'Física' }]) },
+      api: {
+        listTiposAptidao: () => of([{ id: 1, nome: 'Física' }]),
+        listAtributos: () => of([]), listVantagens: () => of([]), listRacas: () => of([]), listClasses: () => of([]), listNiveis: () => of([]),
+      },
     });
 
   it('o select mostra "(excluído)" e pede outro tipo', async () => {
