@@ -76,6 +76,7 @@ describe('FichaEquipamentosStore', () => {
     remover: ReturnType<typeof vi.fn>;
     adicionar: ReturnType<typeof vi.fn>;
     adicionarCustomizado: ReturnType<typeof vi.fn>;
+    adicionarKit: ReturnType<typeof vi.fn>;
     alterarDurabilidade: ReturnType<typeof vi.fn>;
   };
 
@@ -89,6 +90,7 @@ describe('FichaEquipamentosStore', () => {
       remover: vi.fn(),
       adicionar: vi.fn(),
       adicionarCustomizado: vi.fn(),
+      adicionarKit: vi.fn(),
       alterarDurabilidade: vi.fn(),
     };
     // Toda gravação relê o inventário; aqui a releitura não responde.
@@ -306,6 +308,34 @@ describe('FichaEquipamentosStore', () => {
 
     const vm = store.inventarioViewModel()[0];
     expect(vm.estaQuebrado).toBe(true);
+  });
+
+  describe('kit', () => {
+    it('dois toques mandam um pedido só', () => {
+      mockService.adicionarKit.mockReturnValue(NEVER);
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, vi.fn());
+      store.adicionarKit(10, 4, vi.fn());
+      expect(mockService.adicionarKit).toHaveBeenCalledTimes(1);
+    });
+
+    it('deu certo: fecha, avisa e relê a mochila', () => {
+      mockService.adicionarKit.mockReturnValue(of([makeItem({ id: 9 })]));
+      const onSuccess = vi.fn();
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, onSuccess);
+      expect(store.dialogAdicionarAberto()).toBe(false);
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+      expect(mockService.listarInventario).toHaveBeenCalledWith(10);
+    });
+
+    it('recusado (403): a janela continua aberta e destravada; a mensagem é a do interceptor', () => {
+      mockService.adicionarKit.mockReturnValue(throwError(() => ({ status: 403 })));
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, vi.fn());
+      expect(store.dialogAdicionarAberto()).toBe(true);
+      expect(store.salvando()).toBe(false);
+    });
   });
 
   // --- Releitura depois de gravar (J48) ---

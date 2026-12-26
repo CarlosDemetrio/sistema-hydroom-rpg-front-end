@@ -60,6 +60,14 @@ export class FichaItemService {
   }
 
   /**
+   * POST /api/v1/fichas/{fichaId}/itens/kit
+   * Entrega as peças do kit separadas; devolve os itens criados ou somados.
+   */
+  adicionarKit(fichaId: number, kitId: number): Observable<FichaItemResponse[]> {
+    return this.http.post<FichaItemResponse[]>(`${this.base(fichaId)}/kit`, { kitId });
+  }
+
+  /**
    * PATCH /api/v1/fichas/{fichaId}/itens/{itemId}/equipar
    * Marca o item como equipado.
    */

@@ -265,7 +265,8 @@ export const FichaEquipamentosStore = signalStore(
     /** Item novo do catálogo ou próprio: o diálogo só fecha quando a gravação dá certo. */
     function incluir(
       fichaId: number,
-      pedido: () => Observable<FichaItemResponse>,
+      /** O item novo; o kit devolve vários, alguns somados, e a releitura é que mostra */
+      pedido: () => Observable<FichaItemResponse | FichaItemResponse[]>,
       onSuccess: () => void,
     ): void {
       if (store.salvando()) return;
@@ -274,7 +275,7 @@ export const FichaEquipamentosStore = signalStore(
       pedido().subscribe({
         next: (novoItem) => {
           patchState(store, {
-            inventario: [...store.inventario(), novoItem],
+            ...(Array.isArray(novoItem) ? {} : { inventario: [...store.inventario(), novoItem] }),
             ...(store.abertura() === abertura
               ? { dialogAdicionarAberto: false, salvando: false }
               : {}),
@@ -370,6 +371,10 @@ export const FichaEquipamentosStore = signalStore(
 
       adicionar(fichaId: number, request: AdicionarFichaItemRequest, onSuccess: () => void): void {
         incluir(fichaId, () => service.adicionar(fichaId, request), onSuccess);
+      },
+
+      adicionarKit(fichaId: number, kitId: number, onSuccess: () => void): void {
+        incluir(fichaId, () => service.adicionarKit(fichaId, kitId), onSuccess);
       },
 
       adicionarCustomizado(

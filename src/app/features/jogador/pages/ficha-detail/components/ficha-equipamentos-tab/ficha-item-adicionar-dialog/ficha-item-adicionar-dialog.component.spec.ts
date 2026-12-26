@@ -44,7 +44,7 @@ const raridades = [
   { id: 2, nome: 'Rara', cor: '#0070dd', podeJogadorAdicionar: false },
 ];
 
-let api: Record<'listItens' | 'listRaridadesItem', ReturnType<typeof vi.fn>> & { listMoedas?: unknown };
+let api: Record<'listItens' | 'listRaridadesItem' | 'listKits', ReturnType<typeof vi.fn>> & { listMoedas?: unknown };
 
 function definir(componente: unknown, nome: string, valor: unknown): void {
   const no = (componente as any)[nome][SIGNAL_SYM];
@@ -81,6 +81,7 @@ describe('FichaItemAdicionarDialogComponent: limites', () => {
     api = {
       listItens: vi.fn(() => of({ content: [item(1, 'Espada longa')], totalElements: 201 })),
       listRaridadesItem: vi.fn(() => of(raridades)),
+      listKits: vi.fn(() => of([])),
       listMoedas: vi.fn(() => of([])),
     };
     TestBed.configureTestingModule({
@@ -148,6 +149,7 @@ describe('FichaItemAdicionarDialogComponent', () => {
     api = {
       listItens: vi.fn(() => of({ content: [item(1, 'Espada longa'), item(2, 'Lâmina antiga', 2)] })),
       listRaridadesItem: vi.fn(() => of(raridades)),
+      listKits: vi.fn(() => of([])),
       listMoedas: vi.fn(() => of([])),
     };
     TestBed.configureTestingModule({
@@ -278,6 +280,7 @@ describe('FichaItemAdicionarDialogComponent: imagem e descrição', () => {
         }),
       ),
       listRaridadesItem: vi.fn(() => of(raridades)),
+      listKits: vi.fn(() => of([])),
       listMoedas: vi.fn(() => of([])),
     };
     TestBed.configureTestingModule({
@@ -321,6 +324,7 @@ describe('FichaItemAdicionarDialogComponent: detalhe do item', () => {
     api = {
       listItens: vi.fn(() => of({ content: [item(1, 'Espada longa')] })),
       listRaridadesItem: vi.fn(() => of(raridades)),
+      listKits: vi.fn(() => of([])),
       listMoedas: vi.fn(() => of([])),
     };
     TestBed.configureTestingModule({
@@ -348,5 +352,112 @@ describe('FichaItemAdicionarDialogComponent: detalhe do item', () => {
     expect(textoDe(conteudo())).toContain('Não foi possível carregar o que o item faz');
     botao('Adicionar', rodape())!.click();
     expect(adicionar).toHaveBeenCalledWith(expect.objectContaining({ itemConfigId: 1 }));
+  });
+});
+
+describe('FichaItemAdicionarDialogComponent: kits', () => {
+  const kit = (mudanca: object = {}) => ({
+    id: 4, nome: 'Kit do Viajante', descricao: 'Para a estrada', icone: null, pesoTotal: 4.2, valorTotal: null,
+    jogadorPodeAbrir: true,
+    pecas: [{ itemConfigId: 1, nome: 'Espada longa', quantidade: 1 }, { itemConfigId: 2, nome: 'Lâmina antiga', quantidade: 6 }],
+    ...mudanca,
+  });
+  const carga = { peso: 3.1, limite: 8, temFaixas: false, faixa: null, aliviar: null };
+
+  beforeEach(() => {
+    window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as any;
+    api = {
+      listItens: vi.fn(() => of({ content: [item(1, 'Espada longa'), item(2, 'Lâmina antiga', 2)], totalElements: 2 })),
+      listRaridadesItem: vi.fn(() => of(raridades)),
+      listKits: vi.fn(() => of([kit()])),
+      listMoedas: vi.fn(() => of([])),
+    };
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ConfigApiService, useValue: api },
+        { provide: FonteDetalheService, useValue: fonte },
+        { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+    localStorage.clear();
+  });
+
+  async function nosKits(isMestre = false, pesoAgora: unknown = carga) {
+    const tela = await montar(isMestre);
+    definir(tela.fixture.componentInstance, 'carga', pesoAgora);
+    (tela.fixture.componentInstance as any).trocarAba('KITS');
+    (tela.fixture.componentInstance as any).abrirKit(4);
+    await tela.atualizar();
+    return tela;
+  }
+
+  it('jogo sem kit: a janela é a de antes, sem a escolha no topo', async () => {
+    api.listKits = vi.fn(() => of([]));
+    await montar();
+    expect(document.querySelector('p-selectbutton')).toBeNull();
+    expect(opcao('Espada longa')).toBeDefined();
+  });
+
+  it('com kit, abre em Itens', async () => {
+    await montar();
+    expect(document.querySelector('p-selectbutton')).not.toBeNull();
+    expect(opcao('Espada longa')).toBeDefined();
+    expect(textoDe(conteudo())).not.toContain('O kit chega em peças separadas');
+  });
+
+  it('enviando, o segundo toque não manda outro pedido', async () => {
+    const { fixture, atualizar } = await nosKits();
+    const pedidos: unknown[] = [];
+    fixture.componentInstance.adicionarKit.subscribe((pedido) => {
+      pedidos.push(pedido);
+      definir(fixture.componentInstance, 'salvando', true);
+    });
+
+    botao('Adicionar kit')!.click();
+    await atualizar();
+    botao('Adicionar kit')!.click();
+
+    expect(pedidos).toEqual([{ kitId: 4, nome: 'Kit do Viajante', itens: 7 }]);
+  });
+
+  it('kit com peça Rara: desligado para o jogador, com o motivo', async () => {
+    api.listKits = vi.fn(() => of([kit({ jogadorPodeAbrir: false })]));
+    await nosKits(false);
+    expect(botao('Adicionar kit')!.disabled).toBe(true);
+    expect(textoDe(conteudo())).toContain('Só o Mestre: Lâmina antiga é Rara.');
+  });
+
+  it('o mesmo kit fica ligado para o Mestre', async () => {
+    api.listKits = vi.fn(() => of([kit({ jogadorPodeAbrir: false })]));
+    await nosKits(true);
+    expect(botao('Adicionar kit')!.disabled).toBe(false);
+    expect(textoDe(conteudo())).not.toContain('Só o Mestre:');
+  });
+
+  it('mostra a conta do peso; passar do limite avisa e deixa seguir', async () => {
+    await nosKits(false, carga);
+    expect(textoDe(conteudo())).toContain('Mochila: 3,1 de 8 kg. Com o kit: 7,3 kg.');
+    expect(conteudo().querySelector('p-message')).toBeNull();
+  });
+
+  it('acima do limite', async () => {
+    await nosKits(false, { ...carga, peso: 5 });
+    expect(textoDe(conteudo())).toContain('Com o kit: 9,2 kg.');
+    expect(textoDe(conteudo())).toContain('Peso 9,2 de 8 kg. Sem penalidade neste jogo.');
+    expect(botao('Adicionar kit')!.disabled).toBe(false);
+  });
+
+  it('com Peso e carga desligada a conta some', async () => {
+    localStorage.setItem('regras:1', JSON.stringify({ desligadas: ['PESO_CARGA'], afetaVida: true }));
+    await nosKits(false, null);
+    expect(textoDe(conteudo())).not.toContain('Com o kit');
+    expect(textoDe(conteudo())).not.toContain('4,2 kg');
   });
 });
