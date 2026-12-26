@@ -32,6 +32,10 @@ export class LoginComponent implements OnInit, OnDestroy {
   protected readonly codigo =
     this.parametros?.get('codigo')?.match(/^[A-Za-z0-9]{4,16}$/)?.[0] ?? null;
   protected readonly naoEntrou = this.motivo !== null;
+  /** O que o endereço diz só escolhe a frase: nunca vai para a tela */
+  protected readonly recusa = this.motivo === 'muitas_tentativas'
+    ? 'Muitas tentativas de entrar. Espere um minuto e tente de novo.'
+    : 'Não foi possível entrar.';
   /** Vem no endereço (login recusado) ou do 401 no meio do uso */
   protected readonly bloqueada = computed(
     () => this.motivo === 'conta_banida' || !!this.authService.bloqueada?.());
