@@ -1,7 +1,7 @@
 import { KitInicial, SalvarKitDto } from '@core/models/kit-inicial.model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
-import { Observable, timeout } from 'rxjs';
+import { Observable, catchError, of, throwError, timeout } from 'rxjs';
 import {
   Ficha,
   FichaResumo,
@@ -127,6 +127,19 @@ export class FichasApiService {
    */
   listNpcs(jogoId: number): Observable<Ficha[]> {
     return this.http.get<Ficha[]>(`${this.baseUrl}/jogos/${jogoId}/npcs`);
+  }
+
+  /**
+   * GET /api/v1/jogos/{jogoId}/companheiros, com mortos e abandonados.
+   * Servidor antigo não tem a rota (404): é o mesmo que não haver nenhum.
+   */
+  listCompanheiros(jogoId: number, donoId?: number): Observable<Ficha[]> {
+    return this.http
+      .get<Ficha[]>(`${this.baseUrl}/jogos/${jogoId}/companheiros`, {
+        params: donoId === undefined ? {} : { donoId },
+        context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+      })
+      .pipe(catchError((erro: { status?: number }) => (erro.status === 404 ? of([]) : throwError(() => erro))));
   }
 
   /**

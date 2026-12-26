@@ -95,7 +95,13 @@ export interface Ficha {
   avatarImagemId?: number | null;
   /** Título que aparece junto do nome; vem também no NPC travado */
   titulo?: string | null;
+  /** Os três só em companheiro; de um NPC, só o Mestre recebe. Servidor antigo não manda */
+  donoFichaId?: number | null;
+  donoNome?: string | null;
+  tipoCompanheiro?: string | null;
 }
+
+export const ehCompanheiro = (ficha: Ficha | null | undefined): boolean => ficha?.donoFichaId != null;
 
 export interface DadoDeRenascimento {
   id: number;
