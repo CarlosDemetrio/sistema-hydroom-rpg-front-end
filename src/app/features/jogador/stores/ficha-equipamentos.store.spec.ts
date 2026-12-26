@@ -378,6 +378,19 @@ describe('FichaEquipamentosStore', () => {
       rede.mockRestore();
     });
 
+    it('quem saiu da tela do envio não tem a janela fechada pela resposta (FE-175)', () => {
+      const resposta = new Subject<FichaItemResponse[]>();
+      mockService.adicionarKit.mockReturnValue(resposta);
+      const onSuccess = vi.fn();
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, onSuccess);
+      (store as any).deixarEnvio?.();
+      resposta.next([makeItem({ id: 9 })]);
+      expect(store.dialogAdicionarAberto()).toBe(true);
+      expect(store.salvando()).toBe(false);
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+    });
+
     it('item avulso com o servidor fora: relê e pede para conferir', () => {
       mockService.adicionar.mockReturnValue(throwError(() => ({ status: 503 })));
       mockService.listarInventario.mockReturnValue(of(inventarioMock));

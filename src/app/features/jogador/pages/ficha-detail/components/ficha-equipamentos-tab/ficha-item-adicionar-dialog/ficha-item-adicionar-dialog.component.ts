@@ -506,6 +506,8 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   adicionarKit = output<KitEscolhido>();
   adicionarItem = output<AdicionarFichaItemRequest>();
   adicionarCustomizado = output<AdicionarFichaItemCustomizadoRequest>();
+  /** Com um envio no ar, a pessoa foi para outra tela: a resposta não fecha mais a janela */
+  outraTela = output<void>();
 
   private configApi = inject(ConfigApiService);
 
@@ -569,13 +571,19 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     return { mochila, aviso: aviso ?? '' };
   }
 
+  private deixarEnvioParaTras(): void {
+    if (this.salvando()) this.outraTela.emit();
+  }
+
   protected trocarAba(aba: 'ITENS' | 'KITS'): void {
+    this.deixarEnvioParaTras();
     this.aba.set(aba);
     // As faixas de carga vêm no pacote de regras
     if (aba === 'KITS') this.carregarApoioDoDetalhe();
   }
 
   protected abrirKit(id: number): void {
+    this.deixarEnvioParaTras();
     this.kitAberto.update((aberto) => (aberto === id ? null : id));
   }
 
@@ -718,13 +726,14 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   private lista: Element | null = null;
   private rolagemDaLista = 0;
 
-  /** Na confirmação de um item e no item próprio, volta à lista; na lista, fecha a janela */
+  /** Na confirmação de um item e no item próprio, volta à lista; na lista ou enviando, fecha a janela */
   protected cancelar(): void {
-    if (this.itemSelecionado() || this.proprio()) this.voltarALista();
+    if (!this.salvando() && (this.itemSelecionado() || this.proprio())) this.voltarALista();
     else this.visivel.set(false);
   }
 
   protected voltarALista(): void {
+    this.deixarEnvioParaTras();
     this.itemSelecionado.set(null);
     this.proprio.set(false);
     afterNextRender(

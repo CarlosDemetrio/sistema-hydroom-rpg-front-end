@@ -434,6 +434,11 @@ export const FichaEquipamentosStore = signalStore(
         });
       },
 
+      /** A janela segue aberta, noutra tela: o envio no ar já não pode fechá-la */
+      deixarEnvio(): void {
+        patchState(store, { abertura: store.abertura() + 1 });
+      },
+
       fecharDialogAdicionar(): void {
         patchState(store, {
           dialogAdicionarAberto: false,

@@ -353,6 +353,7 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
         (adicionarKit)="onAdicionarKit($event)"
         (adicionarItem)="onAdicionarItem($event)"
         (adicionarCustomizado)="onAdicionarCustomizado($event)"
+        (outraTela)="store.deixarEnvio()"
       />
     }
   `,

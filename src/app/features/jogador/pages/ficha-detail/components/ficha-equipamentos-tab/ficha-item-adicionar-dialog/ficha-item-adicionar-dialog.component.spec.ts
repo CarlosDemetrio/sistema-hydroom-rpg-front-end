@@ -248,6 +248,53 @@ describe('FichaItemAdicionarDialogComponent', () => {
     expect(conteudo().scrollTop).toBe(40);
   });
 
+  /** Deixa um envio no ar e devolve o que a janela avisa a partir daí */
+  function enviando(componente: FichaItemAdicionarDialogComponent) {
+    const saiu = vi.fn();
+    (componente as any).outraTela?.subscribe(saiu);
+    definir(componente, 'salvando', true);
+    return saiu;
+  }
+
+  it.each(['do catálogo', 'próprio'])('enviando o item %s, "Cancelar" fecha a janela (FE-175)', async (qual) => {
+    const { fixture, atualizar } = await montar(true);
+    if (qual === 'próprio') botao('Criar item só para esta ficha')!.click();
+    else opcao('Espada longa').click();
+    await atualizar();
+    enviando(fixture.componentInstance);
+    await atualizar();
+
+    botao('Cancelar', rodape())!.click();
+
+    expect(fixture.componentInstance.visivel()).toBe(false);
+  });
+
+  it('"Outro item" durante o envio volta à lista e avisa que o envio ficou para trás (FE-175)', async () => {
+    const { fixture, atualizar } = await montar();
+    opcao('Espada longa').click();
+    await atualizar();
+    const saiu = enviando(fixture.componentInstance);
+
+    botao('Outro item', conteudo())!.click();
+    await atualizar();
+
+    expect(saiu).toHaveBeenCalled();
+    expect(fixture.componentInstance.visivel()).toBe(true);
+    expect(opcao('Espada longa')).toBeTruthy();
+  });
+
+  it('sem envio no ar, "Outro item" não avisa nada (FE-175)', async () => {
+    const { fixture, atualizar } = await montar();
+    const saiu = vi.fn();
+    (fixture.componentInstance as any).outraTela?.subscribe(saiu);
+    opcao('Espada longa').click();
+    await atualizar();
+
+    botao('Outro item', conteudo())!.click();
+
+    expect(saiu).not.toHaveBeenCalled();
+  });
+
   it('confirmar envia o pedido e não descarta a escolha antes da resposta', async () => {
     const { fixture, atualizar } = await montar();
     const spy = vi.fn();
@@ -486,6 +533,17 @@ describe('FichaItemAdicionarDialogComponent: kits', () => {
     botao('Adicionar kit')!.click();
 
     expect(pedidos).toEqual([{ kitId: 4, nome: 'Kit do Viajante', itens: 7 }]);
+  });
+
+  it.each(['trocarAba', 'abrirKit'])('com o kit no ar, %s avisa que o envio ficou para trás (FE-175)', async (gesto) => {
+    const { fixture } = await nosKits();
+    const saiu = vi.fn();
+    (fixture.componentInstance as any).outraTela?.subscribe(saiu);
+    definir(fixture.componentInstance, 'salvando', true);
+
+    (fixture.componentInstance as any)[gesto](gesto === 'trocarAba' ? 'ITENS' : 9);
+
+    expect(saiu).toHaveBeenCalled();
   });
 
   it('kit com peça Rara: desligado para o jogador, com o motivo', async () => {
