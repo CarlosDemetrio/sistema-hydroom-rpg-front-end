@@ -57,6 +57,25 @@ describe('PartesJogoService', () => {
     expect(servico().modoCusto(1)).toBe('POR_NIVEL');
   });
 
+  it('(FE-143) guarda a evolução e o limite dos companheiros, só do jogo lido', () => {
+    const partes = servico();
+    ler(partes, { evolucaoCompanheiro: 'XP_PROPRIO', limiteCompanheiros: 2 });
+
+    expect(partes.evolucaoCompanheiro(1)).toBe('XP_PROPRIO');
+    expect(partes.limiteCompanheiros(1)).toBe(2);
+    expect(partes.evolucaoCompanheiro(2)).toBe('NIVEL_DO_DONO');
+    expect(partes.limiteCompanheiros(2)).toBeNull();
+    expect(servico().limiteCompanheiros(1)).toBe(2);
+  });
+
+  it('(FE-143) o que o aparelho guardou antes, sem os campos, usa os padrões', () => {
+    localStorage.setItem('regras:1', JSON.stringify({ desligadas: [], afetaVida: true }));
+    const partes = servico();
+
+    expect(partes.evolucaoCompanheiro(1)).toBe('NIVEL_DO_DONO');
+    expect(partes.limiteCompanheiros(1)).toBeNull();
+  });
+
   it('guarda se subir de nível recupera; sem o campo (servidor antigo), não', () => {
     const partes = servico();
     expect(partes.subirRecupera(1)).toBe(false);

@@ -24,7 +24,7 @@ const atributo = (id: number, sigla: string): FichaAtributoResponse => ({
   base: 3, nivel: 1, outros: 0, total: 4, impeto: 2,
 });
 
-for (const nome of ['parcelas', 'total']) {
+for (const nome of ['parcelas', 'total', 'numero', 'comLigacao']) {
   Input({ isSignal: true, alias: nome } as Input)(ParcelasComponent.prototype, nome);
 }
 
@@ -127,5 +127,19 @@ describe('FichaAtributosTabComponent: penalidade', () => {
 
     expect(total.textContent?.trim()).toBe('−2');
     expect(total.style.color).toBe('var(--app-perda)');
+  });
+
+  it.each([[false, 0], [true, 1]])('Mestre do jogo: %s, ligações para a configuração: %i (FE-99)', async (isMestre, quantas) => {
+    const t = await montar({
+      atributos: [atributo(1, 'AGI')], isMestre,
+      origens: [{ id: 1, configId: 1, nome: 'Atributo AGI', total: 4, origens: [
+        { origem: 'RACA', nome: 'Serra', valor: 4, insolitus: false, formula: null, atributos: null },
+      ] }],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Atributo AGI: total 4. Ver de onde vem' }));
+    t.fixture.detectChanges();
+
+    expect(screen.queryAllByRole('link', { name: 'Raça: Serra, +4. Abrir em Configurações' })).toHaveLength(quantas);
   });
 });

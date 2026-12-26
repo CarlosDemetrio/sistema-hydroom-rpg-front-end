@@ -34,6 +34,9 @@ const efeito = (valor: number, resto: string) => ({
   penalidade: valor < 0,
 });
 const plural = (n: number) => (n === 1 ? 'ponto' : 'pontos');
+/** O servidor não garante ordem: do maior para o menor, empate pelo nome, como no resumo da lista */
+const emOrdem = <T>(lista: T[] | undefined, valor: (x: T) => number, nome: (x: T) => string) =>
+  [...(lista ?? [])].sort((a, b) => valor(b) - valor(a) || nome(a).localeCompare(nome(b), 'pt-BR'));
 
 /**
  * "Humano dá: ...": o que a raça ou a classe escolhida muda na ficha.
@@ -93,13 +96,13 @@ export class EfeitosEscolhaComponent {
     const lista: { texto: string; penalidade: boolean }[] = [];
     const ganho = (texto: string) => ({ texto, penalidade: false });
 
-    for (const b of raca?.bonusAtributos ?? []) {
+    for (const b of emOrdem(raca?.bonusAtributos, (x) => x.bonus, (x) => x.atributoNome)) {
       if (b.bonus) lista.push(efeito(b.bonus, b.atributoNome));
     }
-    for (const b of classe?.bonusConfig ?? []) {
+    for (const b of emOrdem(classe?.bonusConfig, (x) => x.valorPorNivel, (x) => x.bonusNome)) {
       if (b.valorPorNivel) lista.push(efeito(b.valorPorNivel, `${b.bonusNome} por nível`));
     }
-    for (const b of classe?.aptidaoBonus ?? []) {
+    for (const b of emOrdem(classe?.aptidaoBonus, (x) => x.bonus, (x) => x.aptidaoNome)) {
       if (b.bonus) lista.push(efeito(b.bonus, b.aptidaoNome));
     }
 
@@ -109,7 +112,8 @@ export class EfeitosEscolhaComponent {
     if (atributo) lista.push(ganho(`${atributo} ${plural(atributo)} de atributo`));
     if (vantagem) lista.push(ganho(`${vantagem} ${plural(vantagem)} de vantagem`));
 
-    const iniciais = (extras?.vantagens ?? []).filter((v) => v.nivel <= nivel);
+    const iniciais = emOrdem(extras?.vantagens, (v) => -v.nivel, (v) => v.vantagemConfigNome)
+      .filter((v) => v.nivel <= nivel);
     const comeca = iniciais.map((v) =>
       extras!.titulos.has(v.vantagemConfigId) ? `o título ${v.vantagemConfigNome}` : v.vantagemConfigNome,
     );

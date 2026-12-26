@@ -25,9 +25,9 @@ class FaixasDuble {}
 class EscadaDuble {}
 
 describe('RegrasConfigComponent', () => {
-  async function abrir(personagens = 0, salvar = vi.fn((_id: number, m: object) => of({ ...TUDO, ...m })), extras = {}) {
+  async function abrir(personagens = 0, salvar = vi.fn((_id: number, m: object) => of({ ...TUDO, ...m })), extras = {}, regras = {}) {
     const partes = {
-      ler: vi.fn(() => of({ ...TUDO, partes: { ...TUDO.partes, ...extras } })),
+      ler: vi.fn(() => of({ ...TUDO, partes: { ...TUDO.partes, ...extras }, ...regras })),
       salvar,
       efeito: vi.fn(() => of({ parte: 'ESSENCIA', personagens, mensagem: `${personagens} personagens usam.` })),
     };
@@ -276,6 +276,93 @@ describe('RegrasConfigComponent', () => {
 
       expect(screen.queryAllByTestId('escada')).toHaveLength(quantas);
     });
+
+  it('(FE-142) com a chave do servidor, aparece o interruptor dos companheiros', async () => {
+    const { chave } = await abrir(0, undefined, { COMPANHEIROS: true });
+
+    expect(chave('Companheiros').checked).toBe(true);
+  });
+
+  describe('(FE-143) opções dos companheiros', () => {
+    const gravar = () => vi.fn((_id: number, m: object) => of({ ...TUDO, ...m }));
+    const aberto = async (regras: object = { evolucaoCompanheiro: 'NIVEL_DO_DONO', limiteCompanheiros: 2 },
+      ligada = true, personagens = 0, salvar = gravar()) => {
+      prepararAjuda();
+      const t = await abrir(personagens, salvar, { COMPANHEIROS: ligada }, regras);
+      const limite = () => screen.queryByRole('spinbutton', { name: 'Limite por personagem' }) as HTMLInputElement | null;
+      const escrever = async (valor: string) => {
+        fireEvent.change(limite()!, { target: { value: valor } });
+        await t.assentar();
+      };
+      const escolher = async (nome: string) => {
+        fireEvent.click(screen.getByRole('button', { name: nome }));
+        await t.assentar();
+      };
+      return { ...t, salvar, limite, escrever, escolher };
+    };
+
+    it('com a parte ligada aparecem as duas, e apagar o limite envia 0', async () => {
+      const t = await aberto();
+      expect(screen.getByRole('button', { name: 'Junto com o dono' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'XP próprio' })).toBeTruthy();
+      expect(t.limite()!.value).toBe('2');
+      expect(document.body.textContent).toContain('Vazio: sem limite. Mortos não contam.');
+
+      await t.escrever('');
+      expect(t.salvar).toHaveBeenCalledExactlyOnceWith(7, { limiteCompanheiros: 0 });
+    });
+
+    it.each(['21', '0', '1.5'])('limite %s não é enviado e diz por quê', async (valor) => {
+      const t = await aberto();
+      await t.escrever(valor);
+      expect(t.salvar).not.toHaveBeenCalled();
+      expect(document.body.textContent).toContain('Escolha um número de 1 a 20.');
+    });
+
+    it('escolher XP próprio grava direto e muda o apoio', async () => {
+      const t = await aberto();
+      expect(document.body.textContent).toContain('Junto com o dono: sobe quando ele sobe.');
+      await t.escolher('XP próprio');
+      expect(t.salvar).toHaveBeenCalledExactlyOnceWith(7, { evolucaoCompanheiro: 'XP_PROPRIO' });
+      expect(document.body.textContent).toContain('XP próprio: só cresce com o XP que você der.');
+    });
+
+    it('voltar para o nível do dono pergunta que o XP se perde; manter não grava', async () => {
+      const t = await aberto({ evolucaoCompanheiro: 'XP_PROPRIO', limiteCompanheiros: null });
+      expect(t.limite()!.value).toBe('');
+      await t.escolher('Junto com o dono');
+      expect(document.body.textContent).toContain(
+        'Os companheiros voltam ao nível do dono e perdem o XP próprio. Não dá para desfazer.');
+      await t.escolher('Manter XP próprio');
+      expect(t.salvar).not.toHaveBeenCalled();
+
+      await t.escolher('Junto com o dono');
+      await t.escolher('Voltar ao nível do dono');
+      expect(t.salvar).toHaveBeenCalledExactlyOnceWith(7, { evolucaoCompanheiro: 'NIVEL_DO_DONO' });
+    });
+
+    it('parte desligada não mostra as opções; com companheiros em jogo, desligar pergunta', async () => {
+      const t = await aberto(undefined, true, 3);
+      fireEvent.click(t.chave('Companheiros'));
+      await t.assentar();
+      expect(await screen.findByText('Desligar Companheiros?')).toBeTruthy();
+      await t.escolher('Desligar');
+      expect(t.limite()).toBeNull();
+      expect(screen.queryByRole('button', { name: 'XP próprio' })).toBeNull();
+    });
+
+    it('servidor antigo, sem os campos: só o interruptor', async () => {
+      const t = await aberto({});
+      expect(t.chave('Companheiros').checked).toBe(true);
+      expect(t.limite()).toBeNull();
+      expect(screen.queryByRole('button', { name: 'XP próprio' })).toBeNull();
+    });
+
+    it('a frase do interruptor é a do pacote', async () => {
+      await aberto();
+      expect(document.body.textContent).toContain('Águia, lobo, montaria: uma ficha curta ligada ao personagem.');
+    });
+  });
 
   it('servidor sem a parte do renascimento não mostra nada dela', async () => {
     await abrir();

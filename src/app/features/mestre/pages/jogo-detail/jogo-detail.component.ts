@@ -140,8 +140,8 @@ type Aba = (typeof ABAS)[number];
             <p-button label="Ir para a visão de jogador" icon="pi pi-arrow-right" (onClick)="abrirVisaoDeJogador()" />
           </div>
         } @else {
-        <!-- No largo, as duas listas de 40rem e o que vai acima delas ficam juntos, no meio -->
-        <div class="mx-auto" [style.max-width]="tela.duasListas() ? '81rem' : null">
+        <!-- No largo, as duas listas de 40rem e o que vai acima delas ficam juntos, sob o título -->
+        <div [style.max-width]="tela.duasListas() ? '81rem' : null">
         @if (semJogadorAprovado()) {
           <p-message severity="info" class="block mb-3">
             <div>
@@ -191,7 +191,7 @@ type Aba = (typeof ABAS)[number];
               <ng-container [ngTemplateOutlet]="sobre" />
             </section>
           }
-          <div class="grid justify-content-center">
+          <div class="grid">
             <section class="col-6" style="max-width: 40rem" aria-labelledby="jogo-participantes">
               <h2 id="jogo-participantes" class="text-lg font-semibold mt-0 mb-2">Participantes</h2>
               <ng-container [ngTemplateOutlet]="listaParticipantes" />

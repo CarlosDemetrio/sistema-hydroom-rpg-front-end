@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { render } from '@testing-library/angular';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
@@ -59,6 +60,28 @@ async function montar(inputs: Record<string, unknown>, servico = api()) {
 }
 
 describe('EfeitosEscolhaComponent', () => {
+  it('a ordem das etiquetas não muda com a ordem que o servidor manda', async () => {
+    const cheia = {
+      id: 2, nome: 'Guerreiro',
+      bonusConfig: [{ bonusNome: 'B.B.M', valorPorNivel: -1 }, { bonusNome: 'B.B.A', valorPorNivel: 2 }],
+      aptidaoBonus: [{ aptidaoNome: 'Escalada', bonus: 1 }, { aptidaoNome: 'Atletismo', bonus: 1 }, { aptidaoNome: 'Aparar', bonus: 8 }],
+    };
+    const inversa = { ...cheia, bonusConfig: [...cheia.bonusConfig].reverse(), aptidaoBonus: [...cheia.aptidaoBonus].reverse() };
+    const vantagens = [{ nivel: 1, vantagemConfigNome: 'Riqueza' }, { nivel: 1, vantagemConfigNome: 'Ambidestria' }];
+    const esperado = '+2 B.B.A por nível|Penalidade: \u22121 B.B.M por nível|+8 Aparar|+1 Atletismo|+1 Escalada|'
+      + '2 pontos de vantagem|começa com Ambidestria|começa com Riqueza';
+
+    for (const [escolhida, lista] of [[cheia, vantagens], [inversa, [...vantagens].reverse()]] as const) {
+      const texto = await montar({ classe: escolhida },
+        api({ listClasseVantagensPreDefinidas: vi.fn(() => of(lista)) }));
+      const posicoes = esperado.split('|').map((t) => texto().indexOf(t));
+
+      expect(posicoes.every((p) => p >= 0)).toBe(true);
+      expect(posicoes).toEqual([...posicoes].sort((a, b) => a - b));
+      TestBed.resetTestingModule();
+    }
+  });
+
   it('mostra o que a classe dá até o nível da ficha', async () => {
     const texto = await montar({ classe });
 

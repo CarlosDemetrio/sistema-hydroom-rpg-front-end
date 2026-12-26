@@ -1,0 +1,115 @@
+/** Modelos de companheiro (FE-144): o Mestre cadastra "Lobo" uma vez. */
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { Observable, of, throwError } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+
+import { CompanheiroModeloConfigService } from '@core/services/business/config';
+import { botao, montarTela, principal, texto } from '@shared/components/config-dialogo/tela.spec-helper';
+import { CompanheiroModelosConfigComponent } from './companheiro-modelos-config.component';
+
+const FOR = { id: 1, nome: 'Força', abreviacao: 'FOR', ordemExibicao: 1 };
+const VIG = { id: 2, nome: 'Vigor', abreviacao: 'VIG', ordemExibicao: 2 };
+
+const valor = (atributo: typeof FOR, valorBase: number, porNivel: number) => ({
+  atributoId: atributo.id, atributoNome: atributo.nome, atributoAbreviacao: atributo.abreviacao, valorBase, porNivel,
+});
+
+const lobo = (mudanca: object = {}) => ({
+  id: 5, jogoId: 10, nome: 'Lobo', descricao: null, ordemExibicao: 3,
+  valoresAtributo: [valor(FOR, 6, 2)], dataUltimaAtualizacao: '2026-12-01T10:00:00', ...mudanca,
+});
+
+async function montar({ itens = [] as unknown[], atributos = [FOR, VIG] as unknown[] } = {}) {
+  const api = {
+    listAtributos: vi.fn(() => of(atributos)),
+    createCompanheiroModelo: vi.fn((dto: object, _ctx?: HttpContext): Observable<unknown> => of({ id: 9, ...dto })),
+    updateCompanheiroModelo: vi.fn((id: number, dto: object, _ctx?: HttpContext): Observable<unknown> => of({ id, ...dto })),
+  };
+  return { ...(await montarTela(CompanheiroModelosConfigComponent, CompanheiroModeloConfigService, { itens, api })), api };
+}
+
+describe('CompanheiroModelosConfigComponent', () => {
+  it('cria "Lobo" levando cada atributo com o valor e o que cresce por nível', async () => {
+    const t = await montar();
+    await t.abrir();
+    t.comp.form.patchValue({ nome: '  Lobo  ', valores: { 1: { valorBase: 6, porNivel: 2 } } });
+    principal()!.click();
+
+    expect(t.api.createCompanheiroModelo).toHaveBeenCalledExactlyOnceWith({
+      jogoId: 10, nome: 'Lobo', descricao: '', ordemExibicao: 1,
+      valoresAtributo: [{ atributoId: 1, valorBase: 6, porNivel: 2 }, { atributoId: 2, valorBase: 0, porNivel: 0 }],
+    }, expect.any(HttpContext));
+  });
+
+  it('mostra como fica no nível 5, já enquanto se digita', async () => {
+    const t = await montar();
+    await t.abrir();
+    expect(texto()).not.toContain('No nível 5');
+
+    t.comp.aoDigitar(1, 'valorBase', 6);
+    t.comp.aoDigitar(1, 'porNivel', 2);
+    t.comp.aoDigitar(2, 'valorBase', 9);
+    await t.atualizar();
+
+    expect(texto()).toContain('No nível 5: Força 14, Vigor 9.');
+  });
+
+  it('edita: avisa que só muda os próximos e grava o modelo inteiro', async () => {
+    const t = await montar({ itens: [lobo()] });
+    await t.abrir(lobo());
+
+    expect(texto()).toContain('Muda os próximos. Quem já está em jogo fica como está.');
+    t.comp.save();
+    expect(t.api.updateCompanheiroModelo).toHaveBeenCalledExactlyOnceWith(5, {
+      nome: 'Lobo', descricao: '', ordemExibicao: 3,
+      valoresAtributo: [{ atributoId: 1, valorBase: 6, porNivel: 2 }, { atributoId: 2, valorBase: 0, porNivel: 0 }],
+    }, expect.any(HttpContext));
+  });
+
+  it('na criação não há o aviso de edição', async () => {
+    const t = await montar();
+    await t.abrir();
+
+    expect(texto()).not.toContain('Muda os próximos');
+  });
+
+  it('exclui depois de confirmar, dizendo que quem já existe fica', async () => {
+    const t = await montar({ itens: [lobo()] });
+    const confirm = vi.spyOn(t.confirmacao, 'confirm');
+    t.comp.confirmDelete(5);
+    const pergunta = confirm.mock.calls[0][0];
+    expect(pergunta.message).toContain('excluir o modelo Lobo? Quem já está em jogo fica como está.');
+
+    pergunta.accept!();
+    expect(t.service.deleteItem).toHaveBeenCalledWith(5);
+  });
+
+  it('nome repetido: o motivo do servidor aparece no diálogo, que fica aberto', async () => {
+    const t = await montar();
+    const motivo = "Já existe um modelo de companheiro com o nome 'Lobo' neste jogo";
+    t.api.createCompanheiroModelo.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 409, error: { message: motivo } })));
+    await t.abrir();
+    t.comp.form.patchValue({ nome: 'Lobo' });
+    t.comp.save();
+    await t.atualizar();
+
+    expect(texto()).toContain(motivo);
+    expect(t.comp.drawerVisible()).toBe(true);
+  });
+
+  it('lista os atributos com o crescimento', async () => {
+    const t = await montar({ itens: [lobo({ valoresAtributo: [valor(VIG, 5, 0), valor(FOR, 6, 2)] })] });
+
+    expect(t.comp.linhas()[0].atributos).toBe('FOR 6 (+2), VIG 5');
+  });
+
+  it('jogo sem atributos avisa com o link e o diálogo não abre', async () => {
+    const t = await montar({ atributos: [] });
+    await t.abrir();
+
+    expect(texto()).toContain('Os atributos vêm antes');
+    expect(t.comp.drawerVisible()).toBe(false);
+    expect(botao('Criar modelo')).toBeUndefined();
+  });
+});

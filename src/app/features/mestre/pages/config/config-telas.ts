@@ -45,6 +45,7 @@ export const GRUPOS_CONFIG: { nome: string; itens: ItemConfig[] }[] = [
       { rota: 'generos', label: 'Gêneros', descricao: 'Masculino, Feminino etc.', icon: 'pi pi-user', obrigatorio: true, contar: (api, id) => tamanho(api.listGeneros(id, undefined, semAviso)) },
       { rota: 'indoles', label: 'Índoles', descricao: 'Alinhamentos de personagem', icon: 'pi pi-heart', obrigatorio: true, contar: (api, id) => tamanho(api.listIndoles(id, undefined, semAviso)) },
       { rota: 'presencas', label: 'Presenças', descricao: 'Como o personagem se impõe', icon: 'pi pi-sparkles', obrigatorio: true, contar: (api, id) => tamanho(api.listPresencas(id, undefined, semAviso)) },
+      { rota: 'companheiro-modelos', palavras: ['águia', 'lobo', 'montaria', 'invocação', 'capanga', 'pet'], parte: 'COMPANHEIROS', label: 'Modelos de companheiro', descricao: 'Animais e capangas prontos', icon: 'pi pi-users', contar: (api, id) => tamanho(api.listCompanheiroModelos(id, semAviso)) },
     ],
   },
   {

@@ -126,7 +126,7 @@ let fecharAberta: (() => void) | null = null;
             <p class="font-semibold mt-0 mb-2">{{ tituloFinal() }}</p>
             <p class="m-0">{{ texto() }}</p>
             @if (conta(); as c) {
-              <app-parcelas [parcelas]="c.parcelas" [total]="c.total" />
+              <app-parcelas [parcelas]="c.parcelas" [total]="c.total" [numero]="c.nome ?? ''" [comLigacao]="comLigacao()" />
             } @else if (exemplo(); as ex) {
               <p class="ajuda-exemplo">Ex.: {{ ex }}</p>
             }
@@ -162,7 +162,7 @@ let fecharAberta: (() => void) | null = null;
           >
             <p class="m-0">{{ texto() }}</p>
             @if (conta(); as c) {
-              <app-parcelas [parcelas]="c.parcelas" [total]="c.total" />
+              <app-parcelas [parcelas]="c.parcelas" [total]="c.total" [numero]="c.nome ?? ''" [comLigacao]="comLigacao()" />
             } @else if (exemplo(); as ex) {
               <p class="ajuda-exemplo">Ex.: {{ ex }}</p>
             }
@@ -182,7 +182,9 @@ export class AjudaComponent implements OnDestroy {
   /** Nomes e valores que a tela já carregou */
   valores = input<AjudaValores>({});
   /** A conta deste personagem; com ela o exemplo genérico não aparece */
-  conta = input<{ parcelas: Parcela[] | null; total: number } | null>(null);
+  conta = input<{ nome?: string; parcelas: Parcela[] | null; total: number } | null>(null);
+  /** Na conta: cada parcela leva à configuração dela. Só para o Mestre do jogo */
+  comLigacao = input(false);
 
   protected aberto = signal(false);
   protected modo = signal<'popover' | 'drawer' | null>(null);

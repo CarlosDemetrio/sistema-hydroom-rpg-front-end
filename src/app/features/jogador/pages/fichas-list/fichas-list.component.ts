@@ -1,4 +1,5 @@
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { debounceTime, merge } from 'rxjs';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { MuralNovosService, avisosNovos } from '@core/services/business/mural-novos.service';
@@ -251,13 +252,14 @@ export class FichasListComponent {
   private carga?: Subscription;
   private readonly fichasApi = inject(FichasApiService);
   private cargaDosCompanheiros?: Subscription;
+  private readonly partes = inject(PartesJogoService);
   private readonly companheiros = signal<Ficha[]>([]);
   /** Só os que estão em jogo, pelo dono */
   protected readonly companheirosDe = computed(() => {
     const jogoId = this.currentGameService.currentGameId();
     const porDono = new Map<number, Ficha[]>();
     for (const c of this.companheiros()) {
-      if (c.jogoId !== jogoId || c.status !== 'ATIVA') continue;
+      if (c.jogoId !== jogoId || c.status !== 'ATIVA' || !this.partes.ligada('COMPANHEIROS', jogoId)) continue;
       porDono.set(c.donoFichaId!, [...(porDono.get(c.donoFichaId!) ?? []), c]);
     }
     return porDono;
@@ -330,10 +332,12 @@ export class FichasListComponent {
     this.cargaDosCompanheiros?.unsubscribe();
     if (!gameId) return;
     // À parte: falhar aqui não derruba a lista, e o que já estava na tela fica
-    this.cargaDosCompanheiros = this.fichasApi
-      .listCompanheiros(gameId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (lidos) => this.companheiros.set(lidos), error: () => {} });
+    if (this.partes.ligada('COMPANHEIROS', gameId)) {
+      this.cargaDosCompanheiros = this.fichasApi
+        .listCompanheiros(gameId)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({ next: (lidos) => this.companheiros.set(lidos), error: () => {} });
+    }
     this.mural.carregar(gameId);
     if (!silenciosa) {
       this.carregando.set(true);

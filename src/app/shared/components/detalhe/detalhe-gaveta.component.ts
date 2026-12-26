@@ -14,6 +14,7 @@ import { HabilidadeConfig } from '@core/models/habilidade-config.model';
 import { ItemConfigResponse, ItemConfigResumo } from '@core/models/item-config.model';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { AberturaDoDetalhe } from './abertura-automatica';
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { DetalheConteudoComponent } from './detalhe-conteudo.component';
 import { detalheAtributo } from './detalhe-atributo';
@@ -26,6 +27,7 @@ import { detalheMembro } from './detalhe-membro';
 import { detalheCondicao } from './detalhe-condicao';
 import { detalheMoeda } from './detalhe-moeda';
 import { detalheNpcDificuldade } from './detalhe-npc-dificuldade';
+import { detalheCompanheiroModelo } from './detalhe-companheiro-modelo';
 import { detalheRaridade } from './detalhe-raridade';
 import { detalheTipoItem } from './detalhe-tipo-item';
 import { detalheAptidao } from './detalhe-aptidao';
@@ -54,6 +56,7 @@ const MONTADORES: Partial<Record<TipoDetalhe, Montador>> = {
   categoria: (r, c) => detalheCategoria(r, c),
   condicao: (r, c) => detalheCondicao(r, c),
   npcDificuldade: (r, c) => detalheNpcDificuldade(r, c),
+  companheiroModelo: (r, c) => detalheCompanheiroModelo(r, c),
   pontosVantagem: (r) => detalhePontosVantagem(r),
   membro: (r) => detalheMembro(r),
   moeda: (r) => detalheMoeda(r),
@@ -94,6 +97,8 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
   imports: [VOLTAR_FECHA, GAVETA, ButtonModule, NgTemplateOutlet, DetalheConteudoComponent],
   styles: `
     :host { display: contents; }
+    /* Ao lado da lista a imagem acompanha o texto; nos outros lugares continua centrada */
+    .painel ::ng-deep app-detalhe-cadastro img { margin-inline: 0; }
     /* Cresce só com o que a lista não usa (ela tem prioridade no flex): sem buraco entre as duas */
     .painel {
       flex: 1 0 448px;
@@ -101,6 +106,8 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
       max-width: 720px;
       /* Par do margin-left da lista estreita: os dois juntos, no meio */
       margin-right: auto;
+      /* A mesma superfície de cartão da lista ao lado */
+      background: var(--app-surface-card);
       position: sticky;
       top: var(--topo-altura, 0px);
       /* O 1rem é o respiro acima da lista: sem ele o rodapé passava do fim da tela */
@@ -110,6 +117,8 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
   `,
   template: `
     @if (!tela.larga()) {
+      <!-- Encolheu com o que abriu sozinho: fecha sem passar pela gaveta -->
+      @if (!abertura.sozinho()) {
       <p-drawer
         [position]="tela.celular() ? 'bottom' : 'right'"
         [style]="tela.celular() ? { height: 'auto', maxHeight: '85dvh' } : { width: '448px' }"
@@ -123,18 +132,22 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
         <ng-container *ngTemplateOutlet="corpo" />
         <ng-template #footer><ng-container *ngTemplateOutlet="rodape" /></ng-template>
       </p-drawer>
+      }
     } @else if (aberta()) {
-      <aside class="painel flex flex-column ml-3 pl-3 border-left-1 surface-border" aria-label="Detalhe">
+      <aside class="painel flex flex-column ml-3 px-3 border-1 surface-border border-round" aria-label="Detalhe">
         <div class="flex align-items-start gap-2 py-3">
           <ng-container *ngTemplateOutlet="titulo" />
-          <p-button
-            icon="pi pi-times"
-            severity="secondary"
-            [text]="true"
-            [rounded]="true"
-            ariaLabel="Fechar"
-            (onClick)="fecharPainel()"
-          />
+          <!-- No monitor grande ele reabriria sozinho -->
+          @if (!tela.muitoLarga()) {
+            <p-button
+              icon="pi pi-times"
+              severity="secondary"
+              [text]="true"
+              [rounded]="true"
+              ariaLabel="Fechar"
+              (onClick)="fecharPainel()"
+            />
+          }
         </div>
         <div class="rolagem-detalhe flex-1 overflow-y-auto pb-3"><ng-container *ngTemplateOutlet="corpo" /></div>
         <div class="py-3 border-top-1 surface-border"><ng-container *ngTemplateOutlet="rodape" /></div>
@@ -213,6 +226,7 @@ export class DetalheGavetaComponent {
   fechou = output<void>();
 
   protected readonly tela = inject(TelaCelular);
+  protected readonly abertura = inject(AberturaDoDetalhe);
   private readonly document = inject(DOCUMENT);
   private readonly fonte = inject(FonteDetalheService);
   private readonly partes = inject(PartesJogoService);
@@ -281,6 +295,7 @@ export class DetalheGavetaComponent {
   private readonly cabeca = viewChild<ElementRef<HTMLElement>>('cabeca');
   private readonly miolo = viewChild<ElementRef<HTMLElement>>('miolo');
   private mostrado = '';
+  private toqueAtendido = 0;
 
   constructor() {
     // Cada abertura relê: o guardado fica velho logo depois de uma edição
@@ -346,11 +361,18 @@ export class DetalheGavetaComponent {
         ? [this.idDaLinha(), ...this.pilha().map((l) => `${l.tipo}:${l.id}`)].join('/')
         : '';
       const cabeca = this.cabeca()?.nativeElement;
-      if (chave === this.mostrado || (chave && !cabeca)) return;
+      const toque = this.abertura.toques();
+      const mesmo = chave === this.mostrado;
+      if ((mesmo && toque === this.toqueAtendido) || (chave && !cabeca)) return;
       this.mostrado = chave;
+      this.toqueAtendido = toque;
       if (!chave) return;
       const rolagem = this.miolo()?.nativeElement.closest('.p-drawer-content, .rolagem-detalhe');
-      if (rolagem) rolagem.scrollTop = 0;
+      if (rolagem && !mesmo) rolagem.scrollTop = 0;
+      if (this.abertura.semFoco) {
+        this.abertura.semFoco = false;
+        return;
+      }
       cabeca!.focus({ preventScroll: true });
     });
   }

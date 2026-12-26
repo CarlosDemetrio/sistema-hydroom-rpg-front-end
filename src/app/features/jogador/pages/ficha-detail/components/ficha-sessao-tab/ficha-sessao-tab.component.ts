@@ -222,7 +222,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
         </ng-template>
 
         <ng-template #companheiros>
-          @if (!companheiro() && jogoId(); as jogo) {
+          @if (!companheiro() && companheirosLigados() && jogoId(); as jogo) {
             <app-companheiros [donoId]="fichaId()" [jogoId]="jogo" [podeAgir]="!somenteLeitura()" />
           }
         </ng-template>
@@ -689,11 +689,11 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 
       <p-confirmdialog [style]="{ width: '24rem' }" />
 
-      <app-gaveta-da-conta [conta]="contaNaGaveta()" [dado]="faces()"
+      <app-gaveta-da-conta [comLigacao]="isMestre()" [conta]="contaNaGaveta()" [dado]="faces()"
         [daFicha]="daFicha()" [jogoId]="jogoDaFicha() ?? null" (fechar)="fecharConta()" />
 
       @if (aptidoes().length) {
-        <app-gaveta-de-testes titulo="Aptidões" [resumo]="resumo()" [jogoId]="jogoDaFicha()!" [aberta]="testesAbertos()"
+        <app-gaveta-de-testes [comLigacao]="isMestre()" titulo="Aptidões" [resumo]="resumo()" [jogoId]="jogoDaFicha()!" [aberta]="testesAbertos()"
           (usou)="usarAptidao($event)" (fechar)="fecharTestes()" />
       }
     } @else if (fila()?.erroLeitura()) {
@@ -719,7 +719,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
             <small class="atualizando">Atualizando…</small>
           }
           @if (recurso === 'vida') {
-            <app-ajuda chave="sessao.vida" [valores]="valoresAjuda()" [conta]="contaDaVida()" />
+            <app-ajuda chave="sessao.vida" [valores]="valoresAjuda()" [conta]="contaDaVida()" [comLigacao]="isMestre()" />
           } @else {
             <app-ajuda chave="sessao.essencia" />
           }
@@ -999,6 +999,8 @@ export class FichaSessaoTabComponent {
       : '');
 
   private readonly partes = inject(PartesJogoService);
+  /** Desligada no jogo da ficha, o bloco nem existe e a lista não é pedida */
+  protected companheirosLigados = computed(() => this.partes.ligada('COMPANHEIROS', this.jogoId()));
   /** O estado guardado no aparelho pode ser de antes de o Mestre desligar a parte */
   protected readonly habilidades = computed(() => {
     const jogoId = this.fila()?.ficha()?.jogoId;

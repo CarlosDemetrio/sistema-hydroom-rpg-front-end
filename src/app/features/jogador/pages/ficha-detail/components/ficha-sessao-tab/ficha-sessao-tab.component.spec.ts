@@ -390,6 +390,11 @@ describe('FichaSessaoTabComponent', () => {
     expect(titulos(t.container)).not.toContain('Companheiros');
   });
 
+  it('(FE-143) parte desligada no jogo da ficha: sem o bloco de companheiros', async () => {
+    const t = await montar({ jogoId: 1, inicial: cheia(), companheiros: [iris], regras: { partes: { COMPANHEIROS: false } } });
+    expect(titulos(t.container)).not.toContain('Companheiros');
+  });
+
   it('(FE-121) os "Ímpetos" abertos continuam abertos ao girar o aparelho', async () => {
     const t = await montar({ celular: true });
     t.clicar('Ímpetos');

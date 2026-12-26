@@ -26,7 +26,7 @@ export type { ContaAberta } from './conta-com-dado.component';
       (visibleChange)="$event || fechar.emit()"
     >
       @if (conta(); as c) {
-        <app-conta-com-dado [conta]="c" [dado]="dado()" [de]="de()" [daFicha]="daFicha()" [jogoId]="jogoId()" />
+        <app-conta-com-dado [conta]="c" [dado]="dado()" [de]="de()" [daFicha]="daFicha()" [jogoId]="jogoId()" [comLigacao]="comLigacao()" />
       }
     </p-drawer>
   `,
@@ -40,6 +40,8 @@ export class GavetaDaContaComponent {
   readonly daFicha = input<DadoDaFicha | null>(null);
   /** O jogo da ficha, para saber se dá para rolar o dado aqui */
   readonly jogoId = input<number | null>(null);
+  /** Só para o Mestre do jogo da ficha */
+  readonly comLigacao = input(false);
   readonly fechar = output<void>();
   protected readonly tela = inject(TelaCelular);
   protected readonly titulo = computed(() => {

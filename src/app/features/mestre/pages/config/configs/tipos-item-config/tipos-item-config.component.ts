@@ -1,3 +1,4 @@
+import { buscaDoEndereco } from '@shared/components/base-config/busca-do-endereco';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -37,6 +38,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { detalheAutomatico } from '@shared/components/detalhe/abertura-automatica';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 interface SelectOption<T> {
@@ -136,7 +138,7 @@ interface SelectOption<T> {
               type="text"
               placeholder="Buscar tipos de item..."
               [(ngModel)]="searchTermLocal"
-              (ngModelChange)="searchQuery.set($event)"
+              (ngModelChange)="buscar($event)"
               aria-label="Buscar tipos de item"
               class="w-full md:w-14rem"
             />
@@ -456,8 +458,14 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
 
   // ---- Estado específico desta tela ----
   protected readonly loading = signal(false);
-  protected readonly searchQuery = signal('');
-  protected searchTermLocal = '';
+  private readonly endereco = buscaDoEndereco();
+  protected readonly searchQuery = signal(this.endereco.termo());
+  protected searchTermLocal = this.endereco.termo();
+
+  protected buscar(termo: string): void {
+    this.endereco.mudou(termo);
+    this.searchQuery.set(termo);
+  }
 
   protected readonly linhasPorPagina = signal(10);
   protected readonly primeiraLinha = signal(0);
@@ -467,7 +475,16 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
     return [...this.filteredItems()].sort((a, b) => a.categoria.localeCompare(b.categoria));
   }
 
+  private readonly automatico = detalheAutomatico({
+    temDetalhe: () => true,
+    pronta: () => !this.loading() && !this.carga.carregando() && !this.carga.erro(),
+    registros: () => this.naOrdemDaTela(),
+    abertoId: () => this.detalheId(),
+    abrir: (detalhe) => this.abrirDetalhe(detalhe),
+  });
+
   protected abrirDetalheDoTipo(tipo: TipoItemConfig): void {
+    this.automatico.tocou();
     const linhas = this.naOrdemDaTela();
     this.abrirDetalhe({ linhas, indice: linhas.findIndex((linha) => linha.id === tipo.id) });
   }
@@ -613,6 +630,7 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
   // ---- Sobrescreve confirmDelete para usar ConfirmationService ----
 
   override confirmDelete(id: number): void {
+    this.automatico.excluindo(id);
     this.confirmationService.confirm({
       message: 'Tem certeza que deseja excluir este Tipo de Item? Esta ação não pode ser desfeita.',
       header: 'Confirmar Exclusão',

@@ -10,6 +10,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { requisitoPorCumprir } from '@shared/requisitos/irregular';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -199,7 +200,7 @@ const ORIGENS: Record<string, string> = {
           [options]="abas()"
           optionValue="valor"
           optionLabel="rotulo"
-          [ngModel]="aba()"
+          [ngModel]="abaVista()"
           (ngModelChange)="trocarAba($event)"
           [allowEmpty]="false"
           [fluid]="true"
@@ -242,13 +243,13 @@ const ORIGENS: Record<string, string> = {
           }
         </div>
 
-        @if (aba() === 'comprar' && semPontos()) {
+        @if (abaVista() === 'comprar' && semPontos()) {
           <p-message severity="info">
             Você não tem pontos de vantagem agora. Eles chegam ao subir de nível.
           </p-message>
         }
 
-        @if (aba() === 'minhas' && gastos() > 0) {
+        @if (abaVista() === 'minhas' && gastos() > 0) {
           <div class="flex align-items-center gap-1 text-color-secondary">
             <span>Pontos gastos: {{ gastos() }}</span>
             <app-ajuda chave="vantagens.saldo" />
@@ -256,10 +257,10 @@ const ORIGENS: Record<string, string> = {
         }
 
         @if (grupos().length === 0) {
-          @if (!(aba() === 'comprar' && semPontos() && !filtrando())) {
+          @if (!(abaVista() === 'comprar' && semPontos() && !filtrando())) {
             <p class="text-color-secondary text-center m-0 py-4">{{ textoVazio() }}</p>
           }
-        } @else if (aba() === 'minhas') {
+        } @else if (abaVista() === 'minhas') {
           @for (grupo of grupos(); track grupo.titulo) {
             <section>
               <h4 class="text-base font-semibold m-0">{{ grupo.titulo }} ({{ grupo.itens.length }})</h4>
@@ -282,14 +283,16 @@ const ORIGENS: Record<string, string> = {
           </p-accordion>
         }
 
-        @if (aba() === 'aindaNao' && deOutroPerfil().length > 0) {
-          <p-button
-            [label]="(verOutras() ? 'Esconder' : 'Ver') + ' as de outras raças e classes (' + deOutroPerfil().length + ')'"
-            [text]="true"
-            [fluid]="true"
-            (onClick)="verOutras.set(!verOutras())"
-          />
-          @if (verOutras()) {
+        @if (abaVista() === 'aindaNao' && deOutroPerfil().length > 0) {
+          @if (!busca().trim()) {
+            <p-button
+              [label]="(verOutras() ? 'Esconder' : 'Ver') + ' as de outras raças e classes (' + deOutroPerfil().length + ')'"
+              [text]="true"
+              [fluid]="true"
+              (onClick)="verOutras.set(!verOutras())"
+            />
+          }
+          @if (verOutras() || busca().trim()) {
             <ng-container *ngTemplateOutlet="linhas; context: { $implicit: deOutroPerfil() }" />
           }
         }
@@ -351,7 +354,11 @@ const ORIGENS: Record<string, string> = {
 
         @if (item.situacao?.irregular) {
           <p-message severity="warn">
-            Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la.
+            @if (requisitoPorCumprir(item.situacao); as falta) {
+              {{ falta }}
+            } @else {
+              Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la.
+            }
           </p-message>
         }
 
@@ -453,8 +460,12 @@ const ORIGENS: Record<string, string> = {
 
         @if (item.situacao?.irregular) {
           <p-message severity="warn">
-            Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la, ou volte à raça
-            ou classe anterior.
+            @if (requisitoPorCumprir(item.situacao); as falta) {
+              {{ falta }}
+            } @else {
+              Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la, ou volte à raça
+              ou classe anterior.
+            }
           </p-message>
         }
 
@@ -610,6 +621,7 @@ export class StepVantagensComponent implements OnInit {
   protected readonly carregando = signal(true);
   protected readonly falhou = signal(false);
   protected readonly emAndamento = signal<number | null>(null);
+  protected readonly requisitoPorCumprir = requisitoPorCumprir;
   protected readonly aba = signal<Aba>('comprar');
   protected readonly busca = signal('');
   protected readonly categoria = signal(TODAS);
@@ -711,14 +723,30 @@ export class StepVantagensComponent implements OnInit {
     this.filtrados(this.semDesvantagens().filter((i) => !i.minha && i.situacao?.foraDoPerfil)),
   );
 
-  private readonly daAba = computed(() => this.filtrados(this.porAba()[this.aba()]));
+  /**
+   * A aba na tela. Buscando sem resultado na escolhida, vai para a que tem; tocar numa aba durante
+   * a busca vale até o texto mudar.
+   */
+  private readonly abaTocadaNaBusca = linkedSignal<string, Aba | null>({ source: () => this.busca(), computation: () => null });
+  protected readonly abaVista = computed<Aba>(() => {
+    const escolhida = this.aba();
+    const tocada = this.abaTocadaNaBusca();
+    if (tocada || !this.busca().trim()) return tocada ?? escolhida;
+    const tem = (aba: Aba) => this.filtrados(this.porAba()[aba]).length > 0
+      || (aba === 'aindaNao' && this.deOutroPerfil().length > 0);
+    // Desvantagem aparece em todas as abas: achou nela, não há para onde ir
+    if (tem(escolhida) || this.desvantagens().length) return escolhida;
+    return (['comprar', 'aindaNao', 'minhas'] as Aba[]).find(tem) ?? escolhida;
+  });
+
+  private readonly daAba = computed(() => this.filtrados(this.porAba()[this.abaVista()]));
 
   /**
    * "Posso comprar" por categoria, com as exclusivas primeiro; "Ainda não" pelo motivo;
    * "Minhas" por quem deu.
    */
   protected readonly grupos = computed(() => {
-    const aba = this.aba();
+    const aba = this.abaVista();
     const titulo = (i: Item) => {
       if (aba === 'aindaNao') return this.motivoDoGrupo(i);
       if (aba === 'minhas') {
@@ -739,7 +767,7 @@ export class StepVantagensComponent implements OnInit {
 
   /** Na busca abrem as que têm resultado; o que for fechado ali só vale para aquela busca */
   private readonly fechadosNaBusca = linkedSignal<string, string[]>({
-    source: () => `${this.aba()}|${this.categoria()}|${this.busca()}`,
+    source: () => `${this.abaVista()}|${this.categoria()}|${this.busca()}`,
     computation: () => [],
   });
 
@@ -775,8 +803,8 @@ export class StepVantagensComponent implements OnInit {
 
   protected readonly textoVazio = computed(() => {
     if (this.filtrando()) return 'Nenhuma vantagem encontrada com essa busca.';
-    if (this.aba() === 'minhas') return 'Você ainda não tem vantagens.';
-    if (this.aba() === 'aindaNao') return 'Não há vantagens bloqueadas para este personagem.';
+    if (this.abaVista() === 'minhas') return 'Você ainda não tem vantagens.';
+    if (this.abaVista() === 'aindaNao') return 'Não há vantagens bloqueadas para este personagem.';
     if (this.semLimite()) return "Nada para comprar agora. Veja em 'Ainda não' o que falta.";
     return `Nada para comprar com ${pontos(Math.max(0, this.saldo()))}. Veja em 'Ainda não' o que falta.`;
   });
@@ -831,6 +859,7 @@ export class StepVantagensComponent implements OnInit {
 
   protected trocarAba(aba: Aba): void {
     this.aba.set(aba);
+    if (this.busca().trim()) this.abaTocadaNaBusca.set(aba);
   }
 
   protected buscar(termo: string): void {

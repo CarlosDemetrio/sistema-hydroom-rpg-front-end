@@ -109,6 +109,11 @@ export const AJUDA = {
     texto: 'É o catálogo que alimenta a mochila dos personagens. Um item equipado pode somar em valores da ficha.',
     exemplo: 'um anel de +1 em Força leva Força de 10 para 11.',
   },
+  'config.companheiroModelo.tela': {
+    titulo: 'Modelos de companheiro',
+    texto: 'Cadastre um animal ou capanga uma vez e crie quantos quiser. Mudar o modelo vale para os próximos.',
+    exemplo: '"Lobo" com Força 6 e 2 por nível nasce com Força 10 para um dono no nível 3.',
+  },
   'config.npcDificuldade.tela': {
     titulo: 'Dificuldades de NPC',
     texto: 'São modelos prontos de atributos para criar NPCs depressa. Ao escolher um, os valores são preenchidos e você ainda pode mudar.',

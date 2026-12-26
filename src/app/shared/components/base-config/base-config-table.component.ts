@@ -17,6 +17,7 @@ import {
   TemplateRef,
   InputSignal,
   OutputEmitterRef,
+  OnInit,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -40,7 +41,9 @@ import { AjudaChave, AjudaValores } from '../../ajuda/ajuda.textos';
 import { AcaoBarra, BarraAcoesComponent } from '../barra-acoes/barra-acoes.component';
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { detalheAutomatico } from '../detalhe/abertura-automatica';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { buscaDoEndereco } from './busca-do-endereco';
 
 /** Ordem aplicada na tela e ainda não refletida em `items()` */
 interface OrdemNaTela {
@@ -366,8 +369,8 @@ export interface ConfigTableColumn {
                   />
                 } @else {
                   <app-empty-state
-                    [message]="'Nenhum registro cadastrado em ' + titulo()"
-                    [description]="subtitulo()"
+                    [message]="mensagemVazio() || 'Nenhum registro cadastrado em ' + titulo()"
+                    [description]="apoioVazio() || subtitulo()"
                     [actionLabel]="tela.celular() ? '' : labelNovo()"
                     (action)="onCreate.emit()"
                   />
@@ -433,7 +436,7 @@ export interface ConfigTableColumn {
     }
   `,
 })
-export class BaseConfigTableComponent {
+export class BaseConfigTableComponent implements OnInit {
   // ----------------------------------------------------------------
   // Inputs
   // ----------------------------------------------------------------
@@ -450,6 +453,10 @@ export class BaseConfigTableComponent {
 
   /** Label do botão "+ Novo" (padrão = titulo sem "s" final) */
   labelNovo: InputSignal<string> = input<string>('Novo');
+
+  /** Texto próprio para a lista sem registros; sem isto, o de sempre */
+  mensagemVazio: InputSignal<string> = input<string>('');
+  apoioVazio: InputSignal<string> = input<string>('');
 
   /** Lista de itens a exibir na tabela */
   items: InputSignal<any[]> = input.required<any[]>();
@@ -509,6 +516,7 @@ export class BaseConfigTableComponent {
   // Estado interno
   // ----------------------------------------------------------------
 
+  private readonly endereco = buscaDoEndereco();
   protected searchTerm = signal('');
   protected estadoCarga = inject(ConfigLoadState);
 
@@ -566,6 +574,23 @@ export class BaseConfigTableComponent {
   private idRolado: number | null = null;
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
+  private readonly automatico = detalheAutomatico({
+    temDetalhe: () => this.comDetalhe(),
+    pronta: () => !this.carregando() && !this.estadoCarga.erroItens(),
+    registros: () => {
+      const grupos = this.grupos();
+      return grupos ? registrosNaTela<any>(grupos) : this.linhas();
+    },
+    abertoId: () => this.abertoId(),
+    abrir: (detalhe) => this.onDetalhe.emit(detalhe),
+  });
+
+  /** Quem a pessoa mandou excluir: aberto, o detalhe passa ao seguinte */
+  excluindo(item: { id?: number | null }): void {
+    this.automatico.excluindo(item.id);
+    this.onDelete.emit(item);
+  }
+
   constructor() {
     effect(() => {
       const itens = this.items();
@@ -594,6 +619,14 @@ export class BaseConfigTableComponent {
       const semMovimento = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       linha.scrollIntoView?.({ block: 'center', behavior: semMovimento ? 'auto' : 'smooth' });
     });
+  }
+
+  /** Quem veio por um link com `?busca=` já chega filtrando; no `ngOnInit`, o pai já escuta */
+  ngOnInit(): void {
+    const termo = this.endereco.termo();
+    if (!termo) return;
+    this.searchTerm.set(termo);
+    this.onSearch.emit(termo);
   }
 
   /** Um único id nunca visto, depois da primeira carga, é o item que acabou de ser criado */
@@ -628,7 +661,12 @@ export class BaseConfigTableComponent {
     .map((palavra) => (/\p{Lu}.*\p{Lu}/u.test(palavra) ? palavra : palavra.toLowerCase()))
     .join(' '));
 
-  protected colunas = computed(() => this.columns().filter((c) => c.field !== 'ordemExibicao'));
+  private todasColunas = computed(() => this.columns().filter((c) => c.field !== 'ordemExibicao'));
+  /** De 1440 a 1599 px o painel já diz o que o Resumo diria */
+  protected colunas = computed(() =>
+    this.aoLado() && !this.tela.muitoLarga()
+      ? this.todasColunas().filter((c) => c.header !== 'Resumo')
+      : this.todasColunas());
   protected colunaTitulo = computed(
     () => this.colunas().find((c) => c.field === 'nome') ?? this.colunas()[0],
   );
@@ -637,7 +675,7 @@ export class BaseConfigTableComponent {
   /** Com poucas colunas, a tela não se estica e deixa um vazio no meio */
   private larguraMaxima = computed(() => (this.estreita() ? '720px' : '1280px'));
   private aoLado = computed(() => this.comDetalhe() && this.abertoId() !== null && this.tela.larga());
-  private estreita = computed(() => this.colunas().length <= 2);
+  private estreita = computed(() => this.todasColunas().length <= 2);
   /** Com o detalhe ao lado, a lista larga ocupa o que sobra; a estreita mantém o teto para não abrir vão */
   protected teto = computed(() => (this.aoLado() && !this.estreita() ? null : this.larguraMaxima()));
   /** A sobra da estreita se divide: metade antes dela, metade depois do painel */
@@ -675,6 +713,7 @@ export class BaseConfigTableComponent {
   }
 
   protected abrirDetalhe(item: any): void {
+    this.automatico.tocou();
     const grupos = this.grupos();
     const linhas = grupos ? registrosNaTela<any>(grupos) : [...this.linhas()];
     this.onDetalhe.emit({ linhas, indice: linhas.findIndex((linha) => linha.id === item.id) });
@@ -701,7 +740,7 @@ export class BaseConfigTableComponent {
       { label: 'Editar', icon: 'pi pi-pencil', command: () => this.onEdit.emit(item) },
       ...mover,
       { separator: true },
-      { label: 'Excluir', icon: 'pi pi-trash', command: () => this.onDelete.emit(item) },
+      { label: 'Excluir', icon: 'pi pi-trash', command: () => this.excluindo(item) },
     ]);
     menu.toggle(evento);
   }
@@ -716,6 +755,7 @@ export class BaseConfigTableComponent {
   // ----------------------------------------------------------------
 
   protected onSearchChange(term: string): void {
+    this.endereco.mudou(term);
     this.onSearch.emit(term);
   }
 

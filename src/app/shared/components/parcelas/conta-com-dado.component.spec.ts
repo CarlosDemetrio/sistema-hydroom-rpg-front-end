@@ -15,7 +15,7 @@ import { TabelaDoDadoComponent } from './tabela-do-dado.component';
 
 // O Vitest daqui não compila input() e output(): o registro é feito à mão
 for (const nome of ['conta', 'dado', 'de', 'daFicha', 'jogoId']) Input({ isSignal: true, alias: nome } as Input)(ContaComDadoComponent.prototype, nome);
-for (const nome of ['parcelas', 'total']) Input({ isSignal: true, alias: nome } as Input)(ParcelasComponent.prototype, nome);
+for (const nome of ['parcelas', 'total', 'numero', 'comLigacao']) Input({ isSignal: true, alias: nome } as Input)(ParcelasComponent.prototype, nome);
 for (const nome of ['bonus', 'faces', 'daFicha', 'chave', 'semFrase', 'marcada']) Input({ isSignal: true, alias: nome } as Input)(TabelaDoDadoComponent.prototype, nome);
 
 const falso = vi.hoisted(() => ({ semArquivo: false, mesas: 0, rolar: vi.fn(), pular: vi.fn(), fecha: vi.fn() }));

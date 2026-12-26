@@ -23,6 +23,7 @@ const CHAVES_DO_AJUDA_MD = [
   'config.classe.pontos',
   'config.classe.tela',
   'config.classe.vantagens',
+  'config.companheiroModelo.tela',
   'config.condicao.tela',
   'config.genero.tela',
   'config.habilidade.tela',

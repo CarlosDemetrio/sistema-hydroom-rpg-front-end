@@ -53,7 +53,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
       </ng-template>
       <ng-template #content>
         @if (conta(); as c) {
-          <app-conta-com-dado [conta]="c" [dado]="faces()" [daFicha]="daFicha()" [jogoId]="jogoId()" />
+          <app-conta-com-dado [conta]="c" [dado]="faces()" [daFicha]="daFicha()" [jogoId]="jogoId()" [comLigacao]="comLigacao()" />
         } @else {
           <div class="flex flex-column gap-3">
             @if (comBonus() && bonus().length) {
@@ -102,6 +102,7 @@ export class GavetaDeTestesComponent {
   readonly resumo = input.required<FichaResumo>();
   /** O jogo da ficha, não o do topo */
   readonly jogoId = input.required<number>();
+  readonly comLigacao = input(false);
   readonly comBonus = input(false);
   readonly aberta = input(false);
   readonly fechar = output<void>();

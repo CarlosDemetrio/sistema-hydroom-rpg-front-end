@@ -1,5 +1,5 @@
 /** Criar e editar companheiro (FE-141): um diálogo só, sem o assistente. */
-import { HttpContext } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
@@ -36,6 +36,9 @@ interface Opcoes {
   ficha?: Ficha | null;
   mestre?: boolean;
   aptidoesLigadas?: boolean;
+  limite?: number;
+  companheiros?: unknown[];
+  modelos?: unknown[] | 'falha';
 }
 
 async function montar(o: Opcoes = {}) {
@@ -46,15 +49,19 @@ async function montar(o: Opcoes = {}) {
     getAtributos: vi.fn(() => of(DA_FICHA)),
     getAptidoes: vi.fn(() => of(APTIDOES)),
     atualizarAptidoes: vi.fn(() => of([])),
-    listCompanheiros: vi.fn(() => of([] as unknown[])),
+    listCompanheiros: vi.fn(() => of(o.companheiros ?? [] as unknown[])),
   };
-  const config = { listAtributos: vi.fn(() => of(CONFIGS)) };
+  const config = {
+    listAtributos: vi.fn(() => of(CONFIGS)),
+    listCompanheiroModelos: vi.fn(() =>
+      o.modelos === 'falha' ? throwError(() => new HttpErrorResponse({ status: 500 })) : of(o.modelos ?? [])),
+  };
   TestBed.configureTestingModule({
     imports: [CompanheiroDialogoComponent],
     providers: [
       { provide: FichasApiService, useValue: api },
       { provide: ConfigApiService, useValue: config },
-      { provide: PartesJogoService, useValue: { ligada: () => o.aptidoesLigadas ?? true } },
+      { provide: PartesJogoService, useValue: { ligada: () => o.aptidoesLigadas ?? true, limiteCompanheiros: () => o.limite ?? null } },
       { provide: AuthService, useValue: { expirarSessao: vi.fn() } },
       { provide: ToastService, useValue: { success: vi.fn(), info: vi.fn() } },
       { provide: Router, useValue: { navigate: vi.fn(), url: '/mestre/fichas/1' } },
@@ -284,5 +291,152 @@ describe('CompanheiroDialogo — aptidões (só o Mestre, na edição)', () => {
     await t.tocar('Salvar');
     expect(t.api.atualizarAptidoes).toHaveBeenCalledTimes(1);
     expect(t.salvo).toHaveBeenCalled();
+  });
+});
+
+describe('CompanheiroDialogoComponent: limite (FE-143)', () => {
+  const vivo = { nome: 'Fenrir', status: 'ATIVA' };
+  const morto = { nome: 'Bruma', status: 'MORTA' };
+
+  it('no limite, a janela diz e não mostra o formulário', async () => {
+    const t = await montar({ limite: 2, companheiros: [vivo, { ...vivo, status: 'RASCUNHO' }] });
+    expect(t.corpo().textContent).toContain('Kael já tem o máximo de companheiros (2).');
+    expect(t.corpo().querySelector('#companheiro-nome')).toBeNull();
+    expect(t.corpo().textContent).not.toContain('Salvar');
+    expect(t.corpo().textContent).not.toContain('Criar');
+  });
+
+  it('mortos não contam: o formulário aparece', async () => {
+    const t = await montar({ limite: 2, companheiros: [vivo, morto] });
+    expect(t.corpo().querySelector('#companheiro-nome')).not.toBeNull();
+    expect(t.corpo().textContent).not.toContain('máximo');
+  });
+
+  it('sem limite, não pede a lista', async () => {
+    const t = await montar();
+    expect(t.api.listCompanheiros).not.toHaveBeenCalled();
+  });
+});
+
+const LOBO = {
+  id: 4, nome: 'Lobo',
+  valoresAtributo: [{ atributoId: 1, valorBase: 6, porNivel: 2 }],
+};
+const URSO = {
+  id: 8, nome: 'Urso',
+  valoresAtributo: [{ atributoId: 3, valorBase: 9, porNivel: 1 }],
+};
+
+describe('CompanheiroDialogo — a partir de um modelo (FE-144)', () => {
+  type Tela = Awaited<ReturnType<typeof montar>>;
+  const valorDe = (t: Tela, id: number) => t.corpo().querySelector<HTMLInputElement>(`#companheiro-attr-${id}`)!.value;
+  const campo = (t: Tela, id: string) => t.corpo().querySelector<HTMLInputElement>(`#${id}`)!.value;
+  const escolher = async (t: Tela, id: number | null) => {
+    t.tela['escolherModelo'](id);
+    await t.assentar();
+  };
+  const enviado = (t: Tela) => (t.api.criarCompanheiro.mock.calls[0] as unknown[])[1];
+
+  it('jogo sem modelo não mostra o campo', async () => {
+    const t = await montar();
+
+    expect(t.corpo().textContent).not.toContain('A partir de');
+  });
+
+  it('havendo modelo, "A partir de" é o primeiro campo e começa em "Do zero"', async () => {
+    const t = await montar({ modelos: [LOBO] });
+
+    const rotulos = Array.from(t.corpo().querySelectorAll('form label')).map((l) => l.textContent?.trim());
+    expect(rotulos[0]).toBe('A partir de');
+    expect(t.corpo().textContent).toContain('Do zero');
+  });
+
+  it('Lobo com Força 6, +2 por nível, dono no 3: mostra 10; sem mexer, envia só nome e modeloId', async () => {
+    const t = await montar({ modelos: [LOBO] });
+    await t.escrever('companheiro-nome', 'Presa');
+    await escolher(t, 4);
+
+    expect(valorDe(t, 1)).toBe('10');
+    expect(campo(t, 'companheiro-tipo')).toBe('Lobo');
+    await t.tocar('Criar companheiro');
+    expect(enviado(t)).toEqual({ nome: 'Presa', modeloId: 4 });
+  });
+
+  it('mudar o total para 12 envia base 8, e o tipo mudado vai junto', async () => {
+    const t = await montar({ modelos: [LOBO] });
+    await t.escrever('companheiro-nome', 'Presa');
+    await escolher(t, 4);
+    await t.escrever('companheiro-tipo', 'Lobo branco');
+    t.atributo(1, 12);
+    await t.tocar('Criar companheiro');
+
+    expect(enviado(t)).toEqual({
+      nome: 'Presa', modeloId: 4, tipo: 'Lobo branco', atributos: [{ atributoConfigId: 1, base: 8 }],
+    });
+  });
+
+  it('menos que o crescimento: avisa quanto o modelo já dá e envia base 0', async () => {
+    const t = await montar({ modelos: [LOBO] });
+    await t.escrever('companheiro-nome', 'Presa');
+    await escolher(t, 4);
+    t.atributo(1, 2);
+    await t.assentar();
+
+    expect(t.corpo().textContent).toContain('No nível 3 o modelo já dá 4.');
+    await t.tocar('Criar companheiro');
+    expect(enviado(t)).toMatchObject({ atributos: [{ atributoConfigId: 1, base: 0 }] });
+  });
+
+  it('trocar de modelo depois de mexer nos números pergunta antes', async () => {
+    const t = await montar({ modelos: [LOBO, URSO] });
+    await escolher(t, 4);
+    t.atributo(1, 12);
+    await escolher(t, 8);
+
+    expect(t.corpo().textContent).toContain('os números que você mudou se perdem');
+    expect(valorDe(t, 1)).toBe('12');
+    await t.tocar('Manter os meus');
+    expect(t.tela['modeloId']()).toBe(4);
+    expect(valorDe(t, 1)).toBe('12');
+
+    await escolher(t, 8);
+    await t.tocar('Trocar');
+    expect(t.tela['modeloId']()).toBe(8);
+    expect(valorDe(t, 1)).toBe('0');
+    expect(valorDe(t, 3)).toBe('11');
+    expect(campo(t, 'companheiro-tipo')).toBe('Urso');
+  });
+
+  it('sem ter mexido, troca direto; voltar a "Do zero" zera e limpa o tipo do modelo', async () => {
+    const t = await montar({ modelos: [LOBO] });
+    await t.escrever('companheiro-nome', 'Presa');
+    await escolher(t, 4);
+    await escolher(t, null);
+
+    expect(valorDe(t, 1)).toBe('0');
+    expect(campo(t, 'companheiro-tipo')).toBe('');
+    await t.escrever('companheiro-tipo', 'Águia');
+    await t.tocar('Criar companheiro');
+    expect(enviado(t)).toEqual({ nome: 'Presa', tipo: 'Águia' });
+  });
+
+  it('a leitura dos modelos falhou: o diálogo segue "Do zero"', async () => {
+    const t = await montar({ modelos: 'falha' });
+
+    expect(t.corpo().textContent).not.toContain('A partir de');
+    await t.escrever('companheiro-nome', 'Íris');
+    await t.escrever('companheiro-tipo', 'Águia');
+    await t.tocar('Criar companheiro');
+    expect(enviado(t)).toEqual({ nome: 'Íris', tipo: 'Águia' });
+  });
+
+  it('jogador não lê os modelos (só o Mestre pode) e editar também não', async () => {
+    const jogador = await montar({ mestre: false, modelos: [LOBO] });
+    expect(jogador.config.listCompanheiroModelos).not.toHaveBeenCalled();
+
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+    const edicao = await montar({ ficha: IRIS, modelos: [LOBO] });
+    expect(edicao.config.listCompanheiroModelos).not.toHaveBeenCalled();
   });
 });

@@ -46,6 +46,10 @@ export const CONFIG_ROUTES: Routes = [
     loadComponent: () => import('./features/mestre/pages/config/configs/niveis-config/niveis-config.component').then(m => m.NiveisConfigComponent)
   },
   {
+    path: 'companheiro-modelos',
+    loadComponent: () => import('./features/mestre/pages/config/configs/companheiro-modelos-config/companheiro-modelos-config.component').then(m => m.CompanheiroModelosConfigComponent)
+  },
+  {
     path: 'npc-dificuldades',
     loadComponent: () => import('./features/mestre/pages/config/configs/npc-dificuldades-config/npc-dificuldades-config.component').then(m => m.NpcDificuldadesConfigComponent)
   },

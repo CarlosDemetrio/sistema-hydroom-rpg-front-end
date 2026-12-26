@@ -34,9 +34,10 @@ import { PresencasConfigComponent } from './configs/presencas-config/presencas-c
 import { CondicoesConfigComponent } from './configs/condicoes-config/condicoes-config.component';
 import { MoedasConfigComponent } from './configs/moedas-config/moedas-config.component';
 import { NpcDificuldadesConfigComponent } from './configs/npc-dificuldades-config/npc-dificuldades-config.component';
+import { CompanheiroModelosConfigComponent } from './configs/companheiro-modelos-config/companheiro-modelos-config.component';
 import { RaridadesItemConfigComponent } from './configs/raridades-item-config/raridades-item-config.component';
 import { TiposItemConfigComponent } from './configs/tipos-item-config/tipos-item-config.component';
-import { AtributoConfigService, AptidaoConfigService, TipoAptidaoConfigService, BonusConfigService, NivelConfigService, PontosVantagemConfigService, CategoriaVantagemConfigService, MembroCorpoConfigService, ProspeccaoConfigService, GeneroConfigService, IndoleConfigService, PresencaConfigService, NpcDificuldadeConfigService } from '@core/services/business/config';
+import { AtributoConfigService, AptidaoConfigService, TipoAptidaoConfigService, BonusConfigService, NivelConfigService, PontosVantagemConfigService, CategoriaVantagemConfigService, MembroCorpoConfigService, ProspeccaoConfigService, GeneroConfigService, IndoleConfigService, PresencaConfigService, NpcDificuldadeConfigService, CompanheiroModeloConfigService } from '@core/services/business/config';
 import { CondicaoConfigService } from '@core/services/business/config/condicao-config.service';
 import { MoedaConfigService } from '@core/services/business/config/moeda-config.service';
 import { RaridadeItemConfigService } from '@core/services/business/config/raridade-item-config.service';
@@ -52,7 +53,9 @@ registrarInputs(DetalheConteudoComponent, ['detalhe', 'comLigacoes']);
 registrarOutputs(DetalheConteudoComponent, ['abrir']);
 registrarInputs(DetalheCadastroComponent, ['nome', 'imagem', 'descricao']);
 
-async function abrir(tela: Type<unknown>, servico: Type<unknown>, registros: object[]) {
+const janela = () => ({ larga: signal(true), muitoLarga: signal(false) });
+
+async function abrir(tela: Type<unknown>, servico: Type<unknown>, registros: object[], medidas = janela()) {
   const vazio = () => of([]);
   const r = await render(tela, {
     providers: [
@@ -62,7 +65,7 @@ async function abrir(tela: Type<unknown>, servico: Type<unknown>, registros: obj
         currentGameId: () => 1, hasCurrentGame: () => true, currentGame: () => ({ nome: 'Campanha' }),
       } },
       { provide: ConfigApiService, useValue: new Proxy({}, { get: (_, k) => (k === 'then' ? undefined : vazio) }) },
-      { provide: TelaCelular, useValue: { celular: signal(false), deitado: signal(false), larga: signal(true) } },
+      { provide: TelaCelular, useValue: { celular: signal(false), deitado: signal(false), ...medidas } },
       { provide: PartesJogoService, useValue: { modoCusto: () => 'TOTAL', ligada: () => true } },
       { provide: TempoRealService, useValue: { versoesDasRegras: () => new Subject() } },
       { provide: FonteDetalheService, useValue: { regras: () => of({}) } },
@@ -108,6 +111,7 @@ describe('detalhe nas listas de configuração', () => {
     ['condicao', CondicoesConfigComponent, CondicaoConfigService, { nome: 'Caído', cor: '#00ff00', duracaoTipo: 'ATE_RETIRAR', efeitos: [] }, 'Caído'],
     ['moeda', MoedasConfigComponent, MoedaConfigService, { nome: 'Ouro', cor: '#ffd700', valorBase: 1, relacao: null }, 'Ouro'],
     ['npcDificuldade', NpcDificuldadesConfigComponent, NpcDificuldadeConfigService, { nome: 'Chefe', foco: 'FISICO', valoresAtributo: [] }, 'Chefe'],
+    ['companheiroModelo', CompanheiroModelosConfigComponent, CompanheiroModeloConfigService, { nome: 'Lobo', valoresAtributo: [] }, 'Lobo'],
     ['raridade', RaridadesItemConfigComponent, RaridadeItemConfigService, { nome: 'Raro', cor: '#0000ff' }, 'Raro'],
     ['tipoItem', TiposItemConfigComponent, TipoItemConfigService, { nome: 'Espada', categoria: 'ARMA' }, 'Espada'],
   ])('%s: tocar no nome abre e Editar abre o diálogo daquele registro', async (_tipo, tela, servico, registro, titulo) => {
@@ -151,5 +155,35 @@ describe('detalhe nas listas de configuração', () => {
     ]);
     await t.atualizar();
     expect(t.el.querySelector('aside')!.textContent).toContain('É a menor moeda');
+  });
+
+  it('encolher abaixo de 1440 com o que abriu sozinho: nenhuma gaveta chega a ser criada', async () => {
+    const medidas = janela();
+    medidas.muitoLarga.set(true);
+    const t = await abrir(AtributosConfigComponent, AtributoConfigService, [{ nome: 'Força', abreviacao: 'FOR' }], medidas);
+    await t.atualizar();
+    expect(t.titulo()).toBe('Força');
+    const gavetas: Element[] = [];
+    const vigia = new MutationObserver((mudancas) => mudancas.forEach((m) => m.addedNodes.forEach((n) => {
+      const painel = '.p-drawer, .p-drawer-mask';
+      if (n instanceof Element && (n.matches(painel) || n.querySelector(painel))) gavetas.push(n);
+    })));
+    vigia.observe(document.body, { childList: true, subtree: true });
+
+    medidas.muitoLarga.set(false);
+    medidas.larga.set(false);
+    await t.atualizar();
+    await t.atualizar();
+    await Promise.resolve();
+    vigia.disconnect();
+
+    expect(gavetas).toEqual([]);
+    expect(t.titulo()).toBeUndefined();
+    // O toque seguinte volta a abrir a gaveta, como sempre
+    t.nomes()[0].click();
+    await t.atualizar();
+    expect(document.querySelector('.p-drawer')).not.toBeNull();
+    t.comp.fecharDetalhe();
+    await t.atualizar();
   });
 });

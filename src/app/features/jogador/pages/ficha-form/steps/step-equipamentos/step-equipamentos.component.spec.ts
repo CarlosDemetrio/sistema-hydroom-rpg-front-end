@@ -14,7 +14,7 @@ import { ParcelasComponent } from '@shared/components/parcelas/parcelas.componen
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarInputs(AvisoCargaComponent, ['carga', 'comLinha']);
-registrarInputs(ParcelasComponent, ['parcelas', 'total']);
+registrarInputs(ParcelasComponent, ['parcelas', 'total', 'numero', 'comLigacao']);
 
 const calculo = (defesa: number): FichaPreview =>
   ({

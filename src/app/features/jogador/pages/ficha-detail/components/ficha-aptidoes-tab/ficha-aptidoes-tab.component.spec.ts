@@ -30,7 +30,7 @@ function setSignalInput(component: unknown, nome: string, valor: unknown): void 
   no.applyValueToInputSignal(no, valor);
 }
 
-for (const nome of ['parcelas', 'total']) {
+for (const nome of ['parcelas', 'total', 'numero', 'comLigacao']) {
   Input({ isSignal: true, alias: nome } as Input)(ParcelasComponent.prototype, nome);
 }
 Input({ isSignal: true, alias: 'conta' } as Input)(GavetaDaContaComponent.prototype, 'conta');

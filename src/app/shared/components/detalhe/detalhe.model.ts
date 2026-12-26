@@ -7,7 +7,7 @@ export type TipoDetalhe =
   | 'vantagem' | 'raca' | 'classe' | 'item' | 'habilidade'
   | 'atributo' | 'aptidao' | 'tipoAptidao' | 'bonus' | 'nivel' | 'pontosVantagem' | 'categoria' | 'membro'
   | 'prospeccao' | 'genero' | 'indole' | 'presenca'
-  | 'condicao' | 'moeda' | 'npcDificuldade' | 'raridade' | 'tipoItem';
+  | 'condicao' | 'moeda' | 'npcDificuldade' | 'companheiroModelo' | 'raridade' | 'tipoItem';
 export interface Ligacao { tipo: TipoDetalhe; id: number; }
 export interface LinhaDetalhe { texto: string; ligacao?: Ligacao; }
 export interface SecaoDetalhe {

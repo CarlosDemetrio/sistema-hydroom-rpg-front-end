@@ -739,6 +739,8 @@ describe('JogoDetailComponent: no monitor largo', () => {
     expect(t.raiz.querySelector('p-tabs')).toBeNull();
     const listas = [...t.raiz.querySelectorAll<HTMLElement>('section.col-6')];
     expect(listas.map((l) => l.style.maxWidth)).toEqual(['40rem', '40rem']);
+    // Em 1920 o conjunto começa onde o título começa (FE-97)
+    expect(t.raiz.querySelector('.mx-auto:has(section.col-6), .justify-content-center:has(> section.col-6)')).toBeNull();
     expect(t.raiz.textContent).toContain('Jogador Alpha');
     expect(t.raiz.textContent).toContain('Ver NPCs deste jogo');
   });

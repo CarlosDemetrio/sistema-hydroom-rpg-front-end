@@ -201,6 +201,7 @@ const SECOES_DO_DIARIO = [
         [mostrarBotaoVisibilidade]="mostrarPainelNpc() && !tela.painelAoLado()"
         [podeResetar]="podeResetar()"
         [podeConcederXp]="isMestre()"
+        [xpProprio]="xpProprio()"
         [podeMarcar]="podeMarcar()"
         [resetando]="resetando()"
         [area]="area()"
@@ -335,6 +336,7 @@ const SECOES_DO_DIARIO = [
                               </div>
                             } @else {
                               <app-ficha-atributos-tab
+                                [isMestre]="isMestre()"
                                 [atributos]="atributos()"
                                 [origens]="resumo()!.origens?.atributos"
                                 [limitadorAtributo]="nivelAtual()?.limitadorAtributo ?? 0"
@@ -942,9 +944,14 @@ export class FichaDetailComponent implements OnInit {
   /** O servidor só apaga NPC */
   protected podeDeletar = computed(() => this.isMestre() && !!this.ficha()?.isNpc);
   /** Companheiro, só o Mestre duplica */
-  protected podeDuplicar = computed(() => this.isMestre() || (this.podeEditar() && !this.companheiro()));
+  protected podeDuplicar = computed(() => this.companheiro()
+    ? this.isMestre() && this.partes.ligada('COMPANHEIROS', this.ficha()?.jogoId)
+    : this.isMestre() || this.podeEditar());
+  protected xpProprio = computed(() => this.companheiro()
+    && this.partes.evolucaoCompanheiro(this.ficha()?.jogoId) === 'XP_PROPRIO');
   protected podeCriarCompanheiro = computed(
-    () => this.isMestre() && this.ficha()?.status === 'ATIVA' && !this.companheiro());
+    () => this.isMestre() && this.ficha()?.status === 'ATIVA' && !this.companheiro()
+      && this.partes.ligada('COMPANHEIROS', this.ficha()?.jogoId));
   protected podeResetar = computed(() => this.isMestre());
   protected podeMarcar = computed(() => this.isMestre() && this.ficha()?.status === 'ATIVA');
   protected mostrarPainelNpc = computed(() => !!this.ficha()?.isNpc && this.isMestre());

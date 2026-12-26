@@ -88,7 +88,7 @@ import { menos } from '@shared/sinal-de-menos';
       (visibleChange)="$event || aberto.set(null)"
     >
       @if (conta(); as c) {
-        <app-parcelas [parcelas]="c.parcelas" [total]="c.total" />
+        <app-parcelas [parcelas]="c.parcelas" [total]="c.total" [numero]="c.nome" [comLigacao]="isMestre()" />
       }
     </p-drawer>
   `,
@@ -145,6 +145,8 @@ export class FichaAtributosTabComponent {
   protected readonly menos = menos;
   atributos = input.required<FichaAtributoResponse[]>();
   limitadorAtributo = input<number>(0);
+  /** Mestre do jogo da ficha: a conta leva às configurações */
+  isMestre = input(false);
   pontosAtributoTotal = input<number>(0);
   pontosAtributoUsados = input<number>(0);
   /** De onde vem cada total; sem isso o número não abre */

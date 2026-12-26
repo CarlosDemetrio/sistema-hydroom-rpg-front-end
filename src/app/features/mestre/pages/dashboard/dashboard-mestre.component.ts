@@ -34,7 +34,7 @@ import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
 import { firstValueFrom, Observable } from 'rxjs';
 
-import { Ficha, FichaEstadoCombate, FichaResumo, ProspeccaoUsoResponse } from '@core/models/ficha.model';
+import { Ficha, FichaEstadoCombate, FichaResumo, ProspeccaoUsoResponse, ehCompanheiro } from '@core/models/ficha.model';
 import { Participante } from '@core/models/participante.model';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { JogosApiService } from '@core/services/api/jogos-api.service';
@@ -51,7 +51,7 @@ import { PainelLeituraService } from './painel-leitura.service';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
 import { NumeroAberto } from '@shared/components/parcelas/bonus-da-ficha.component';
-import { ListaEstreitaDirective } from './lista-estreita.directive';
+import { CORTE_DA_LISTA_ESTREITA, ListaEstreitaDirective } from './lista-estreita.directive';
 import { BonusAbertoComponent } from '../../bonus-na-linha/bonus-aberto.component';
 import { BonusNaLinhaService } from '../../bonus-na-linha/bonus-na-linha.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -86,6 +86,8 @@ interface Grupo {
   id: 'npcs' | 'fora';
   titulo: string;
   fichas: Ficha[];
+  /** Companheiros sem o dono na lista: aparecem, mas não somam no título */
+  soltos: Ficha[];
 }
 
 const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -155,6 +157,16 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
       min-height: 44px;
     }
 
+    /* A largura da caixa de seleção */
+    .dele {
+      margin: 0;
+      padding: 0 0 0 44px;
+    }
+
+    .dele > li:last-child {
+      border-bottom-width: 0 !important;
+    }
+
     .quadrado {
       width: 12px;
       height: 12px;
@@ -203,6 +215,11 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
         width: 14rem;
       }
 
+      /* Desconta o recuo: as barras do companheiro começam onde as do dono começam */
+      .dele .identidade {
+        width: calc(14rem - 44px);
+      }
+
       .pedidos {
         flex: none;
         width: 20rem;
@@ -235,9 +252,18 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     }
 
     /* Lista estreita (duas ao lado dos pedidos): sobra barra */
-    @container lista (max-width: 700px) {
+    @container lista (max-width: ${CORTE_DA_LISTA_ESTREITA}px) {
       .identidade {
         width: 10rem;
+      }
+
+      .dele .identidade {
+        width: calc(10rem - 44px);
+      }
+
+      .dele .nome {
+        min-width: 0;
+        overflow-wrap: anywhere;
       }
 
       /* Nome em duas linhas sem a linha passar de 74 px */
@@ -313,6 +339,9 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               @if (dinheiro.desabilitada) {
                 <span class="text-sm text-color-secondary">{{ dinheiro.desabilitada }}</span>
               }
+            }
+            @if (soCompanheirosMarcados() && acaoXp().desabilitada) {
+              <span class="text-sm text-color-secondary">{{ acaoXp().desabilitada }}</span>
             }
             <p-button
               [label]="acaoXp().rotulo"
@@ -454,7 +483,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               />
             }
 
-            <ng-container *ngTemplateOutlet="listas; context: { $implicit: emJogo(), podeReceber: true }" />
+            <ng-container *ngTemplateOutlet="listas; context: { $implicit: linhasDePersonagem(), podeReceber: true }" />
 
             @for (grupo of grupos(); track grupo.id) {
               <div class="flex flex-wrap align-items-center column-gap-3 mt-3">
@@ -478,8 +507,8 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               </div>
               @if (abertos().has(grupo.id)) {
                 <ng-container *ngTemplateOutlet="listas; context: {
-                  $implicit: grupo.id === 'npcs' ? npcsAchados() : grupo.fichas, podeReceber: grupo.id === 'npcs' }" />
-                @if (grupo.id === 'npcs' && npcsAchados().length === 0) {
+                  $implicit: grupo.id === 'npcs' ? linhasDeNpc() : grupo.fichas, podeReceber: grupo.id === 'npcs' }" />
+                @if (grupo.id === 'npcs' && linhasDeNpc().length === 0) {
                   <div class="flex flex-wrap align-items-center gap-2">
                     <span role="status">Nenhum NPC com “{{ buscaNpc() }}”</span>
                     <p-button label="Limpar busca" severity="secondary" [text]="true" [style]="{ 'min-height': '44px' }"
@@ -513,6 +542,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     </ng-template>
 
     <ng-template #linha let-ficha let-podeReceber="podeReceber" let-estreita="estreita">
+      @let dele = ehCompanheiro(ficha);
       <li
         class="py-1 border-bottom-1 surface-border"
         [attr.aria-label]="ficha.nome"
@@ -533,14 +563,24 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
             </label>
           }
           <a class="nome flex-1 no-underline text-color" [routerLink]="['/mestre/fichas', ficha.id]">
-            <span class="text-xl font-semibold line-height-2">{{ ficha.nome }}</span>
+            <span class="font-semibold line-height-2" [class.text-xl]="!dele" [class.text-base]="dele">{{ ficha.nome }}</span>
             @if (ficha.titulo) {
               <span class="block text-sm text-color-secondary" style="overflow-wrap: anywhere">{{ ficha.titulo }}</span>
             }
             <span class="text-sm text-color-secondary line-height-2">
-              Nv {{ linhas()[ficha.id]?.resumo?.nivel ?? ficha.nivel }}
-              @if (jogadores().get(ficha.jogadorId); as jogador) {
-                · {{ jogador }}
+              @if (dele) {
+                {{ ficha.tipoCompanheiro }}
+                @if (nivelDe(ficha) !== nivelDoDono(ficha)) {
+                  · Nv {{ nivelDe(ficha) }}
+                }
+                @if (!aninhados().has(ficha.id) && ficha.donoNome) {
+                  · Companheiro de {{ ficha.donoNome }}
+                }
+              } @else {
+                Nv {{ nivelDe(ficha) }}
+                @if (jogadores().get(ficha.jogadorId); as jogador) {
+                  · {{ jogador }}
+                }
               }
               @if (caido(ficha)) {
                 · <span class="font-semibold" style="color: var(--app-perda)">Caído</span>
@@ -645,6 +685,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
         </div>
 
         <div class="acoes flex w-full lg:w-auto justify-content-end gap-2 flex-order-3">
+          @if (!dele) {
           <button pButton type="button" severity="secondary" [text]="true" class="gap-2 mr-auto lg:mr-0"
             style="min-height: 44px" [disabled]="!linhas()[ficha.id]?.resumo"
             [attr.aria-label]="'Bônus de ' + ficha.nome" [attr.aria-expanded]="bonus.abertas().has(ficha.id)"
@@ -653,7 +694,13 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
             <i class="pi" [class.pi-chevron-down]="!bonus.abertas().has(ficha.id)"
               [class.pi-chevron-up]="bonus.abertas().has(ficha.id)" aria-hidden="true"></i>
           </button>
-          @if (podeReceber) {
+          } @else {
+            <!-- Lugar vazio do botão que ele não tem: as barras terminam junto das do dono -->
+            <span class="p-button p-component p-button-text gap-2 hidden lg:inline-flex" style="visibility: hidden" aria-hidden="true">
+              <span>Bônus</span><i class="pi pi-chevron-down"></i>
+            </span>
+          }
+          @if (podeReceber && !semXp().has(ficha.id)) {
             <p-button
               label="XP"
               [icon]="estreita ? '' : 'pi pi-plus'"
@@ -663,6 +710,15 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               [style]="{ 'min-height': '44px' }"
               (onClick)="abrirXp([ficha.id])"
             />
+          } @else if (podeReceber && dele) {
+            <span class="p-button p-component p-button-text hidden lg:inline-flex" style="visibility: hidden" aria-hidden="true">
+              @if (!estreita) {
+                <i class="p-button-icon p-button-icon-left pi pi-plus"></i>
+              }
+              <span class="p-button-label">XP</span>
+            </span>
+          }
+          @if (podeReceber) {
             <p-button
               label="Dano ou cura"
               [icon]="estreita ? '' : 'pi pi-heart'"
@@ -681,6 +737,14 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
             </div>
           }
         </div>
+        <!-- Dentro do li do dono: a grade não separa os dois -->
+        @if (companheirosDe().get(ficha.id); as acompanham) {
+          <ul class="dele list-none" [attr.aria-label]="'Companheiros de ' + ficha.nome">
+            @for (c of acompanham; track c.id) {
+              <ng-container *ngTemplateOutlet="linha; context: { $implicit: c, podeReceber: podeReceber, estreita: estreita }" />
+            }
+          </ul>
+        }
       </li>
     </ng-template>
 
@@ -795,7 +859,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     }
 
     @if (condicoesLigadas() && jogoId()) {
-      <app-painel-condicoes [jogoId]="jogoId()!" [fichas]="fichas()" (mudou)="lerCondicoes()" (danoGravado)="lerLinha($event)"
+      <app-painel-condicoes [jogoId]="jogoId()!" [fichas]="todas()" (mudou)="lerCondicoes()" (danoGravado)="lerLinha($event)"
         (aplicou)="aoAplicarCondicao($event)" />
     }
 
@@ -835,6 +899,21 @@ export class DashboardMestreComponent {
   protected readonly pronto = computed(() => !this.carregando() && !this.erro());
 
   protected readonly fichas = signal<Ficha[]>([]);
+  /** Fora de `fichas`: senão contariam no grupo e receberiam o XP dele */
+  private readonly lidosCompanheiros = signal<Ficha[]>([]);
+  /** Com a parte desligada somem da tela; continuam guardados no servidor */
+  private readonly companheiros = computed(() => {
+    const jogoId = this.jogoId();
+    return jogoId && this.partes.ligada('COMPANHEIROS', jogoId) ? this.lidosCompanheiros() : [];
+  });
+  /** Quem não ganha XP por conta própria: com XP próprio nas regras, ninguém */
+  protected readonly semXp = computed(() => {
+    const jogoId = this.jogoId();
+    const proprio = !!jogoId && this.partes.evolucaoCompanheiro(jogoId) === 'XP_PROPRIO';
+    return new Set(proprio ? [] : this.companheiros().map((c) => c.id));
+  });
+  protected readonly todas = computed(() => [...this.fichas(), ...this.companheiros()]);
+  protected readonly ehCompanheiro = ehCompanheiro;
   protected readonly linhas = signal<Record<number, Linha>>({});
   private readonly participantes = signal<Participante[]>([]);
   private readonly pendentes = signal<ProspeccaoUsoResponse[]>([]);
@@ -856,13 +935,38 @@ export class DashboardMestreComponent {
   );
 
   protected readonly emJogo = computed(() => this.fichas().filter((f) => !f.isNpc && f.status === 'ATIVA'));
+  private readonly donosEmJogo = computed(
+    () => new Set(this.fichas().filter((f) => f.status === 'ATIVA').map((f) => f.id)));
+  private readonly companheirosAtivos = computed(() => this.companheiros()
+    .filter((c) => c.status === 'ATIVA')
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
+  /** Só os de quem está em jogo: vêm embaixo da linha do dono */
+  protected readonly companheirosDe = computed(() => {
+    const porDono = new Map<number, Ficha[]>();
+    for (const c of this.companheirosAtivos()) {
+      const dono = c.donoFichaId!;
+      if (this.donosEmJogo().has(dono)) porDono.set(dono, [...(porDono.get(dono) ?? []), c]);
+    }
+    return porDono;
+  });
+  protected readonly aninhados = computed(
+    () => new Set([...this.companheirosDe().values()].flat().map((c) => c.id)));
+  /** Dono fora de jogo ou fora da lista: o companheiro não some, ganha linha própria */
+  private readonly soltos = computed(
+    () => this.companheirosAtivos().filter((c) => !this.donosEmJogo().has(c.donoFichaId!)));
+  protected readonly linhasDePersonagem = computed(
+    () => [...this.emJogo(), ...this.soltos().filter((c) => !c.isNpc)]);
   protected readonly grupos = computed<Grupo[]>(() => {
     const fichas = this.fichas();
+    const fora = [...fichas, ...this.companheiros()]
+      .filter((f) => f.status !== 'ATIVA')
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     const grupos: Grupo[] = [
-      { id: 'npcs', titulo: 'NPCs', fichas: fichas.filter((f) => f.isNpc && f.status === 'ATIVA') },
-      { id: 'fora', titulo: 'Fora de jogo', fichas: fichas.filter((f) => f.status !== 'ATIVA') },
+      { id: 'npcs', titulo: 'NPCs', fichas: fichas.filter((f) => f.isNpc && f.status === 'ATIVA'),
+        soltos: this.soltos().filter((c) => c.isNpc) },
+      { id: 'fora', titulo: 'Fora de jogo', fichas: fora, soltos: [] },
     ];
-    return grupos.filter((g) => g.fichas.length > 0);
+    return grupos.filter((g) => g.fichas.length + g.soltos.length > 0);
   });
   protected readonly abertos = signal<ReadonlySet<Grupo['id']>>(new Set());
   protected readonly buscaNpc = signal('');
@@ -871,8 +975,28 @@ export class DashboardMestreComponent {
     const npcs = this.grupos().find((g) => g.id === 'npcs')?.fichas ?? [];
     const busca = semAcento(this.buscaNpc().trim());
     // Com 8 ou menos o campo some, e o que ficou escrito não pode esconder ninguém
-    return npcs.length > 8 && busca ? npcs.filter((f) => semAcento(f.nome).includes(busca)) : npcs;
+    if (npcs.length <= 8 || !busca) return npcs;
+    // Achar o companheiro é achar o dono: ele vem embaixo da linha
+    return npcs.filter((f) => [f, ...(this.companheirosDe().get(f.id) ?? [])]
+      .some((x) => semAcento(x.nome).includes(busca)));
   });
+  protected readonly linhasDeNpc = computed(() => {
+    const grupo = this.grupos().find((g) => g.id === 'npcs');
+    const busca = semAcento(this.buscaNpc().trim());
+    const soltos = grupo?.soltos ?? [];
+    return [...this.npcsAchados(),
+      ...((grupo?.fichas.length ?? 0) > 8 && busca ? soltos.filter((f) => semAcento(f.nome).includes(busca)) : soltos)];
+  });
+
+  protected nivelDe(ficha: Ficha): number {
+    return this.linhas()[ficha.id]?.resumo?.nivel ?? ficha.nivel;
+  }
+
+  /** Sem o dono na lista não há com que comparar: o nível aparece */
+  protected nivelDoDono(companheiro: Ficha): number | null {
+    const dono = this.fichas().find((f) => f.id === companheiro.donoFichaId);
+    return dono ? this.nivelDe(dono) : null;
+  }
 
   /** Um bônus ou aptidão à vista em todas as linhas: `b:nome` ou `a:nome` */
   protected readonly comparado = signal<string | null>(null);
@@ -944,14 +1068,24 @@ export class DashboardMestreComponent {
   /** XP de antes de um envio sem confirmação: ao repetir, só reenvia se não subiu */
   private readonly semConfirmacao = new Map<number, { xp: number; nivel: number; valor: number }>();
 
+  /** Há marcados, e nenhum deles ganha XP nem dinheiro por conta própria */
+  protected readonly soCompanheirosMarcados = computed(() => {
+    const marcados = [...this.selecionados()];
+    const ids = new Set(this.companheiros().map((c) => c.id));
+    return marcados.length > 0 && marcados.every((id) => ids.has(id));
+  });
+
   protected readonly acaoXp = computed<AcaoBarra>(() => {
     const marcados = [...this.selecionados()];
-    const alvos = marcados.length > 0 ? marcados : this.emJogo().map((f) => f.id);
+    const alvos = marcados.length > 0
+      ? marcados.filter((id) => !this.semXp().has(id))
+      : this.emJogo().map((f) => f.id);
     return {
       id: 'dar-xp',
-      rotulo: marcados.length > 0 ? `Dar XP a ${marcados.length}` : 'Dar XP ao grupo',
+      rotulo: marcados.length === 0 ? 'Dar XP ao grupo' : alvos.length > 0 ? `Dar XP a ${alvos.length}` : 'Dar XP',
       icone: 'pi pi-star',
-      desabilitada: alvos.length > 0 ? undefined : 'Nenhum personagem em jogo',
+      desabilitada: alvos.length > 0 ? undefined
+        : marcados.length > 0 ? 'Companheiro acompanha o nível do dono' : 'Nenhum personagem em jogo',
       executar: () => this.abrirXp(alvos),
     };
   });
@@ -971,6 +1105,7 @@ export class DashboardMestreComponent {
       rotulo: marcados.size > 0 ? `Dinheiro (${alvos.length})` : 'Dinheiro',
       icone: 'pi pi-wallet',
       desabilitada: alvos.length > 0 ? undefined
+        : this.soCompanheirosMarcados() ? 'Companheiro não recebe'
         : soNpcs ? 'NPC não entra' : 'Nenhum personagem em jogo',
       executar: () => this.alvosDoDinheiro.set(alvos.map(({ id, nome }) => ({ id, nome }))),
     };
@@ -1023,10 +1158,14 @@ export class DashboardMestreComponent {
   }
 
   /** Quem a rodada muda: condição contada em rodadas ou com dano a avisar */
-  private readonly naRodada = computed(() =>
-    Object.entries(this.ativas())
-      .filter(([, condicoes]) => condicoes.some((c) => c.duracaoTipo === 'RODADAS' || !!c.danoPorRodada))
-      .map(([id]) => Number(id)));
+  private readonly naRodada = computed(() => {
+    // As condições vêm de todos em jogo; quem está escondido (parte desligada) não entra
+    const naTela = new Set(this.todas().map((f) => f.id));
+    return Object.entries(this.ativas())
+      .filter(([id, condicoes]) => naTela.has(Number(id))
+        && condicoes.some((c) => c.duracaoTipo === 'RODADAS' || !!c.danoPorRodada))
+      .map(([id]) => Number(id));
+  });
 
   protected readonly acaoRodada = computed<AcaoBarra | null>(() => {
     const alvos = this.naRodada();
@@ -1198,6 +1337,7 @@ export class DashboardMestreComponent {
     this.leituras.clear();
     this.semConfirmacao.clear();
     this.fichas.set([]);
+    this.lidosCompanheiros.set([]);
     this.linhas.set({});
     this.participantes.set([]);
     this.pendentes.set([]);
@@ -1273,19 +1413,23 @@ export class DashboardMestreComponent {
       error: (erro) => this.falhouLeitura(erro, epoca),
     });
     // As duas juntas antes de ordenar e de limpar as marcas: sem os NPCs, um marcado se perderia
-    forkJoin([this.leitura.listFichas(jogoId), this.lerNpcs(jogoId, epoca)]).subscribe({
-      next: ([personagens, npcs]) => {
+    forkJoin([
+      this.leitura.listFichas(jogoId), this.lerNpcs(jogoId, epoca), this.lerCompanheiros(jogoId, epoca),
+    ]).subscribe({
+      next: ([personagens, npcs, companheiros]) => {
         if (epoca !== this.epoca) return;
         const fichas = [...personagens, ...npcs];
         this.fichas.set(fichas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
-        const ativos = new Set(fichas.filter((f) => f.status === 'ATIVA').map((f) => f.id));
+        this.lidosCompanheiros.set(companheiros);
+        const todas = [...fichas, ...companheiros];
+        const ativos = new Set(todas.filter((f) => f.status === 'ATIVA').map((f) => f.id));
         this.selecionados.update((s) => new Set([...s].filter((id) => ativos.has(id))));
         this.erro.set(false);
         this.carregando.set(false);
         this.atualizando.set(false);
         this.ultimaLeitura.set(new Date(Date.now()).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
         if (this.cicloComFalha !== ciclo) this.semConexao.set(false);
-        const existem = new Set(fichas.map((f) => f.id));
+        const existem = new Set(todas.map((f) => f.id));
         this.bonus.manter(existem);
         // Linha aberta fora da vista também atualiza os números
         this.bonus.abertas().forEach((id) => !this.visiveis.has(id) && this.lerLinha(id));
@@ -1299,6 +1443,7 @@ export class DashboardMestreComponent {
         const semAcesso = erro.status === 403 || erro.status === 404;
         if (semAcesso) {
           this.fichas.set([]);
+          this.lidosCompanheiros.set([]);
           this.linhas.set({});
           this.participantes.set([]);
           this.pendentes.set([]);
@@ -1317,6 +1462,18 @@ export class DashboardMestreComponent {
         this.falhouLeitura(erro, epoca);
         const semAcesso = erro.status === 403 || erro.status === 404;
         return of(semAcesso ? [] : this.fichas().filter((f) => f.isNpc));
+      }),
+    );
+  }
+
+  /** 404 é servidor sem companheiros: nem aviso. Outra falha deixa os da tela. */
+  private lerCompanheiros(jogoId: number, epoca: number): Observable<Ficha[]> {
+    if (!this.partes.ligada('COMPANHEIROS', jogoId)) return of([]);
+    return this.leitura.listCompanheiros(jogoId).pipe(
+      catchError((erro: { status?: number }) => {
+        if (erro.status === 404) return of([]);
+        this.falhouLeitura(erro, epoca);
+        return of(erro.status === 403 ? [] : this.lidosCompanheiros());
       }),
     );
   }
@@ -1379,6 +1536,11 @@ export class DashboardMestreComponent {
   }
 
   private mudarLinha(fichaId: number, mudanca: Linha): void {
+    const nivelAntes = this.linhas()[fichaId]?.resumo?.nivel;
+    // O companheiro sobe junto: sem reler, mostraria o nível velho até o próximo ciclo
+    if (mudanca.resumo && nivelAntes !== undefined && mudanca.resumo.nivel !== nivelAntes) {
+      this.companheirosDe().get(fichaId)?.forEach((c) => this.lerLinha(c.id));
+    }
     this.linhas.update((l) => ({ ...l, [fichaId]: { ...l[fichaId], ...mudanca } }));
     if (mudanca.resumo) this.conferirEnvio(fichaId, mudanca.resumo);
   }
@@ -1657,7 +1819,7 @@ export class DashboardMestreComponent {
   }
 
   protected nomes(ids: number[]): string {
-    const porId = new Map(this.fichas().map((f) => [f.id, f.nome]));
+    const porId = new Map(this.todas().map((f) => [f.id, f.nome]));
     return ids.map((id) => porId.get(id)).join(', ');
   }
 

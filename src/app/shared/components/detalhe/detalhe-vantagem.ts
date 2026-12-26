@@ -64,6 +64,11 @@ function custo(v: VantagemConfig, contexto: ContextoDetalhe): Omit<SecaoDetalhe,
   const custos = custosPorNivel(v.formulaCusto, v.nivelMaximo, contexto.porNivel);
   if (!custos) return { linhas: linhas(v.formulaCusto?.trim()) };
   if (custos.length === 1) return { linhas: linhas(`Custa ${custos[0].paga}.`) };
+  const { paga } = custos[0];
+  if (paga > 0 && custos.every((c) => c.paga === paga)) {
+    const pontos = paga === 1 ? 'ponto' : 'pontos';
+    return { linhas: linhas(`${paga} ${pontos} por nível, até o nível ${custos.length}; ${custos.at(-1)!.total} no total.`) };
+  }
   return {
     tabela: {
       colunas: ['Nível', 'Paga', 'No total'],

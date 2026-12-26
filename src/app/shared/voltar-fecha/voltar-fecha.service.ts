@@ -86,6 +86,14 @@ export class VoltarFechaService {
     this.agendar();
   }
 
+  /** Fecha tudo, do topo para baixo, para sair da tela; quem recusar ou perguntar fica */
+  fecharTudo(): void {
+    for (const item of [...this.pilha].reverse()) {
+      if (item.aberta()) item.fechar();
+      if (!item.aberta()) this.fechou(item);
+    }
+  }
+
   /**
    * Roda com o histórico já acertado. Comando que navega ou grava no histórico com a entrada do
    * menu ainda ali escreve por cima dela, e o que vem depois se perde.

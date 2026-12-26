@@ -5,6 +5,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { buscaDoEndereco } from '@shared/components/base-config/busca-do-endereco';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -83,6 +84,7 @@ interface SelectOption {
  *
  * Endpoint: /api/v1/configuracoes/itens
  */
+import { detalheAutomatico } from '@shared/components/detalhe/abertura-automatica';
 import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 
 @Component({
@@ -1062,7 +1064,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
   // ---- Filtros ----
   protected filtroRaridadeId: number | null = null;
   protected filtroCategoria: CategoriaItem | null = null;
-  protected filtroBusca = '';
+  private readonly endereco = buscaDoEndereco();
+  protected filtroBusca = this.endereco.termo();
   protected filtroTags: string[] = [];
   protected readonly textoDasTags = textoDasTags;
   protected readonly ehGrupo = ehGrupo;
@@ -1073,7 +1076,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
     categoria: CategoriaItem | null;
     busca: string;
     tags: string[];
-  }>({ raridadeId: null, categoria: null, busca: '', tags: [] });
+  }>({ raridadeId: null, categoria: null, busca: this.filtroBusca, tags: [] });
 
   // ---- Formulário de novo efeito ----
   protected novoEfeitoTipo = signal<TipoItemEfeito | null>(null);
@@ -1271,7 +1274,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.moedas.set([]);
     this.efeitos.set([]);
     this.requisitos.set([]);
-    this.limparFiltros();
+    // Roda também na primeira carga: a busca do endereço continua
+    this.reiniciarFiltros(this.endereco.termo());
   }
 
   protected readonly imagemDoItem = signal<ImagemCadastro | null>(null);
@@ -1313,7 +1317,16 @@ export class ItensConfigComponent extends BaseConfigComponent<
     if (posicao >= 0) this.primeiraLinha.set(posicao - (posicao % this.linhasPorPagina()));
   }
 
+  private readonly automatico = detalheAutomatico({
+    temDetalhe: () => true,
+    pronta: () => !this.loadingTable() && !this.carga.carregando() && !this.carga.erro(),
+    registros: () => this.agrupado() ? registrosNaTela<ItemConfigResumo>(this.linhas()) : this.itensFiltrados(),
+    abertoId: () => this.detalheId(),
+    abrir: (detalhe) => this.abrirDetalhe(detalhe),
+  });
+
   protected abrirDetalheDoItem(item: ItemConfigResumo): void {
+    this.automatico.tocou();
     const linhas = this.agrupado() ? registrosNaTela<ItemConfigResumo>(this.linhas()) : [...this.itensFiltrados()];
     this.abrirDetalhe({ linhas, indice: linhas.findIndex((linha) => linha.id === item.id) });
   }
@@ -1406,6 +1419,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   // ---- Sobrescreve confirmDelete para usar ConfirmationService ----
 
   override confirmDelete(id: number): void {
+    this.automatico.excluindo(id);
     this.confirmationService.confirm({
       message: 'Tem certeza que deseja excluir este Item? Esta ação não pode ser desfeita.',
       header: 'Confirmar Exclusão',
@@ -1589,6 +1603,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   // ===== Filtros =====
 
   protected aplicarFiltros(): void {
+    this.endereco.mudou(this.filtroBusca);
     this.filtrosAplicados.set({
       raridadeId: this.filtroRaridadeId,
       categoria:  this.filtroCategoria,
@@ -1603,11 +1618,16 @@ export class ItensConfigComponent extends BaseConfigComponent<
   }
 
   protected limparFiltros(): void {
+    this.endereco.mudou('');
+    this.reiniciarFiltros('');
+  }
+
+  private reiniciarFiltros(busca: string): void {
     this.filtroRaridadeId = null;
     this.filtroCategoria = null;
-    this.filtroBusca = '';
+    this.filtroBusca = busca;
     this.filtroTags = [];
-    this.filtrosAplicados.set({ raridadeId: null, categoria: null, busca: '', tags: [] });
+    this.filtrosAplicados.set({ raridadeId: null, categoria: null, busca, tags: [] });
   }
 
   // ===== Helpers de display =====

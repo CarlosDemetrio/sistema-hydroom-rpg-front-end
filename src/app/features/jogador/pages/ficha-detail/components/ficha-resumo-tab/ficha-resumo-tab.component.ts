@@ -125,7 +125,7 @@ import { menos } from '@shared/sinal-de-menos';
         }
       </section>
 
-      @if (isMestre() && !companheiro()) {
+      @if (isMestre() && !xpDoDono()) {
         <div class="acoes">
           <p-button
             label="Conceder XP"
@@ -140,7 +140,7 @@ import { menos } from '@shared/sinal-de-menos';
       @if (ficha() && !npcDeOutro()) {
         <app-ficha-historico-xp
           [fichaId]="ficha()!.id"
-          [isMestre]="isMestre() && !companheiro()"
+          [isMestre]="isMestre() && !xpDoDono()"
           [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
           [recarregar]="recarregar()"
           (xpCorrigido)="xpCorrigido.emit()"
@@ -154,7 +154,7 @@ import { menos } from '@shared/sinal-de-menos';
           <span class="secundario">Vida</span>
           <div class="flex flex-wrap align-items-center justify-content-between">
             <span class="numero">{{ resumo().vidaTotal }}</span>
-            <app-ajuda chave="ficha.vida" [valores]="valoresAtributos()" [conta]="contaDaVida()" />
+            <app-ajuda chave="ficha.vida" [valores]="valoresAtributos()" [conta]="contaDaVida()" [comLigacao]="isMestre()" />
           </div>
         </div>
         @if (resumo().essenciaTotal !== null) {
@@ -262,7 +262,7 @@ import { menos } from '@shared/sinal-de-menos';
       }
     </div>
 
-    <app-gaveta-da-conta [conta]="contaAberta()" [dado]="faces()" [daFicha]="daFicha()" [jogoId]="ficha()?.jogoId ?? null" (fechar)="aberto.set(null)" />
+    <app-gaveta-da-conta [comLigacao]="isMestre()" [conta]="contaAberta()" [dado]="faces()" [daFicha]="daFicha()" [jogoId]="ficha()?.jogoId ?? null" (fechar)="aberto.set(null)" />
   `,
   styles: `
     .identificacao,
@@ -389,6 +389,8 @@ export class FichaResumoTabComponent {
 
   /** O XP dele vem do dono */
   protected companheiro = computed(() => ehCompanheiro(this.ficha()));
+  protected xpDoDono = computed(() => this.companheiro()
+    && this.injector.get(PartesJogoService).evolucaoCompanheiro(this.ficha()?.jogoId) !== 'XP_PROPRIO');
   /** Jogador vendo NPC liberado: só o resumo, sem pedir mais nada ao servidor. */
   protected npcDeOutro = computed(() => !!this.ficha()?.isNpc && !this.isMestre());
 

@@ -138,6 +138,10 @@ interface Opcoes {
   moedas?: { id: number; nome: string; cor: string; ordemExibicao: number }[];
   fichas?: Ficha[];
   npcs?: Ficha[];
+  companheiros?: Ficha[];
+  /** Status com que a leitura dos companheiros falha */
+  erroCompanheiros?: number;
+  xpProprio?: boolean;
   celular?: boolean;
   semJogo?: boolean;
   combate?: Partial<FichaEstadoCombate>;
@@ -149,7 +153,8 @@ interface Opcoes {
 async function montar(opcoes: Opcoes = {}) {
   const fichas = opcoes.fichas ?? [ficha(1, 'Aria'), ficha(2, 'Bruno')];
   const npcs = opcoes.npcs ?? [];
-  const servidor = new Map([...fichas, ...npcs].map((f) => [f.id, resumo(f.id)]));
+  const companheiros = opcoes.companheiros ?? [];
+  const servidor = new Map([...fichas, ...npcs, ...companheiros].map((f) => [f.id, resumo(f.id)]));
   for (const id of opcoes.renascidos ?? []) {
     servidor.set(id, { ...servidor.get(id)!, renascimento: {
       renascimentos: 1, ascensoes: 0, limiteRenascimentos: 5, limiteAscensoes: 5, dadoProspeccao: null, dadoAscensao: null,
@@ -171,6 +176,8 @@ async function montar(opcoes: Opcoes = {}) {
     listConfigVantagens: vi.fn(() => of([])),
     listFichas: vi.fn(() => of(fichas)),
     listNpcs: vi.fn(() => of(npcs)),
+    listCompanheiros: vi.fn((_jogo: number): Observable<Ficha[]> =>
+      opcoes.erroCompanheiros === undefined ? of(companheiros) : erro(opcoes.erroCompanheiros)),
     getFichaResumo: vi.fn((id: number) => of(servidor.get(id)!)),
     getEstadoCombate: vi.fn(() => of({ membros: [], ...opcoes.combate } as unknown as FichaEstadoCombate)),
     concederXp: vi.fn(somar),
@@ -223,7 +230,7 @@ async function montar(opcoes: Opcoes = {}) {
       { provide: TelaCelular, useValue: { celular: signal(!!opcoes.celular), deitado: signal(false) } },
       { provide: FichasApiService, useValue: fichasApi },
       { provide: FilaSessaoService, useValue: filas },
-      { provide: PartesJogoService, useValue: { ligada: (p: string) => !opcoes.semCondicoes && !opcoes.desligadas?.includes(p), reler: vi.fn(), subirRecupera: () => !!opcoes.recupera, dadoDosTestes: () => 20 } },
+      { provide: PartesJogoService, useValue: { ligada: (p: string) => !opcoes.semCondicoes && !opcoes.desligadas?.includes(p), reler: vi.fn(), subirRecupera: () => !!opcoes.recupera, dadoDosTestes: () => 20, evolucaoCompanheiro: () => (opcoes.xpProprio ? 'XP_PROPRIO' : 'NIVEL_DO_DONO') } },
       { provide: JogosApiService, useValue: jogosApi },
       { provide: ProspeccaoApiService, useValue: prospeccaoApi },
       { provide: CarteiraApiService, useValue: {
@@ -1311,5 +1318,193 @@ describe('Painel do Mestre: bônus na linha', () => {
   it('com o renascimento desligado não lê a sessão', async () => {
     const t = await montar({ desligadas: ['RENASCIMENTO'] });
     expect(t.sessaoApi.buscar).not.toHaveBeenCalled();
+  });
+});
+
+describe('Painel do Mestre: companheiros (FE-142)', () => {
+  beforeAll(() => prepararAjuda());
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
+
+  const kael = ficha(1, 'Kael');
+  const companheiro = (id: number, nome: string, donoFichaId: number, extra: Partial<Ficha> = {}) =>
+    ficha(id, nome, { donoFichaId, donoNome: 'Kael', tipoCompanheiro: 'Águia', jogadorId: 41, ...extra });
+  const iris = companheiro(9, 'Íris', 1);
+  const com = (extra: Opcoes = {}) => montar({ fichas: [kael], companheiros: [iris], ...extra });
+  const itens = (nome: string) => screen.queryAllByRole('listitem', { name: nome });
+  const titulo = (texto: string) => screen.getByRole('heading', { name: texto });
+  const botao = (nome: string | RegExp) => screen.queryByRole('button', { name: nome }) as HTMLButtonElement | null;
+
+  it('a águia fica dentro do item do dono, não conta e não recebe o XP do grupo', async () => {
+    const t = await com();
+    expect(titulo('Personagens (1)')).toBeTruthy();
+    expect(t.linha('Kael').contains(t.linha('Íris'))).toBe(true);
+    expect(t.linha('Íris').textContent).toContain('Águia');
+    expect(t.linha('Íris').textContent).not.toContain('Nv ');
+    expect(botao('Dar XP a Íris')).toBeNull();
+    expect(botao('Dano ou cura em Íris')).not.toBeNull();
+
+    await t.tocar('Dar XP ao grupo');
+    await t.darXp(100);
+    expect(t.fichasApi.concederXp).toHaveBeenCalledExactlyOnceWith(1, 100);
+  });
+
+  it('o nível só aparece quando é diferente do dono', async () => {
+    const t = await com();
+    t.servidor.set(9, resumo(9, { nivel: 3 }));
+    await t.tocar('Atualizar');
+    t.fixture.componentInstance['lerLinha'](9);
+    await t.assentar();
+    expect(t.linha('Íris').textContent).toContain('Nv 3');
+  });
+
+  it('os dois marcados: XP só a 1, condição nos dois', async () => {
+    const t = await com();
+    await t.marcar('Selecionar Kael');
+    await t.marcar('Selecionar Íris');
+    expect(botao('Dar XP a 1')).not.toBeNull();
+    await t.tocar('Aplicar condição');
+    await t.tocar(/^Caído/);
+    await t.tocar('Aplicar a 2');
+    expect(t.fichasApi.aplicarCondicaoEmLote.mock.calls[0][1].fichaIds.sort()).toEqual([1, 9]);
+  });
+
+  it('só ela marcada: XP e dinheiro desabilitados com o motivo, nunca "ao grupo"', async () => {
+    const t = await com({ moedas: [{ id: 3, nome: 'Ouro', cor: '#fc0', ordemExibicao: 1 }] });
+    await t.marcar('Selecionar Íris');
+    expect(botao('Dar XP')!.disabled).toBe(true);
+    expect(botao('Dar XP ao grupo')).toBeNull();
+    expect(document.body.textContent).toContain('Companheiro acompanha o nível do dono');
+    expect(botao(/^Dinheiro/)!.disabled).toBe(true);
+    expect(document.body.textContent).toContain('Companheiro não recebe');
+  });
+
+  it('a marca sobrevive à releitura, e a vida dela atualiza', async () => {
+    const t = await com();
+    await t.marcar('Selecionar Íris');
+    t.servidor.set(9, resumo(9, { vidaAtual: 5 }));
+    t.fichasApi.getFichaResumo.mockClear();
+    t.fixture.componentInstance['aVista'](9, true);
+    await t.tocar('Atualizar');
+    expect((screen.getByRole('checkbox', { name: 'Selecionar Íris' }) as HTMLInputElement).checked).toBe(true);
+    expect(t.linha('Íris').textContent).toContain('Vida 5/18');
+  });
+
+  it('"Todos" não marca a águia', async () => {
+    const t = await com();
+    await t.marcar('Selecionar todos');
+    expect((screen.getByRole('checkbox', { name: 'Selecionar Íris' }) as HTMLInputElement).checked).toBe(false);
+    expect(botao('Dar XP a 1')).not.toBeNull();
+  });
+
+  it('"Avançar rodada" leva a águia com condição', async () => {
+    const t = await com({ ativas: [{ fichaId: 9, condicoes: [{
+      id: 1, condicaoId: 1, nome: 'Envenenado', cor: '#2E7D32', duracaoTipo: 'RODADAS', rodadasRestantes: 2,
+      acumulos: 1, efeitos: [], danoPorRodada: 1, podeRemover: true,
+    }] }] });
+    t.fichasApi.avancarRodada.mockReturnValue(of([]));
+    await t.tocar('Avançar rodada');
+    expect(t.fichasApi.avancarRodada.mock.calls[0][1]).toMatchObject({ fichaIds: [9] });
+    expect(t.linha('Íris').textContent).toContain('Envenenado');
+  });
+
+  it('dono morto: a águia vem em linha própria, sem somar no título', async () => {
+    const t = await montar({ fichas: [ficha(1, 'Kael', { status: 'MORTA' }), ficha(2, 'Bruno')], companheiros: [iris] });
+    expect(titulo('Personagens (1)')).toBeTruthy();
+    expect(t.linha('Íris').textContent).toContain('Companheiro de Kael');
+    expect(t.linha('Íris').parentElement!.closest('li')).toBeNull();
+  });
+
+  it('o de um NPC fica dentro de "NPCs", embaixo dele', async () => {
+    const t = await com({
+      npcs: [ficha(5, 'Ogro', { isNpc: true, jogadorId: null })],
+      companheiros: [companheiro(8, 'Fenrir', 5, { isNpc: true, donoNome: 'Ogro', tipoCompanheiro: 'Lobo' })],
+    });
+    expect(itens('Fenrir')).toHaveLength(0);
+    await t.tocar('NPCs (1)');
+    expect(t.linha('Ogro').contains(t.linha('Fenrir'))).toBe(true);
+  });
+
+  it('morta vai para "Fora de jogo"', async () => {
+    const t = await com({ companheiros: [companheiro(9, 'Íris', 1, { status: 'MORTA' })] });
+    expect(itens('Íris')).toHaveLength(0);
+    await t.tocar('Fora de jogo (1)');
+    expect(t.linha('Íris').textContent).toContain('Companheiro de Kael');
+    expect(t.linha('Kael').contains(t.linha('Íris'))).toBe(false);
+  });
+
+  it('servidor antigo (404): sem companheiros e sem aviso', async () => {
+    const t = await com({ erroCompanheiros: 404 });
+    expect(itens('Íris')).toHaveLength(0);
+    expect(document.body.textContent).not.toContain('Sem conexão');
+    expect(t.linha('Kael')).toBeTruthy();
+  });
+
+  it('erro 500 só nesta leitura: ficam os da tela e o painel segue', async () => {
+    const t = await com();
+    t.fichasApi.listCompanheiros.mockReturnValue(erro(500));
+    await t.tocar('Atualizar');
+    expect(t.linha('Íris')).toBeTruthy();
+    expect(t.linha('Kael')).toBeTruthy();
+  });
+
+  it('parte desligada: condição de quem está escondido não traz "Avançar rodada"', async () => {
+    await montar({ fichas: [kael], desligadas: ['COMPANHEIROS'], ativas: [{ fichaId: 9, condicoes: [{
+      id: 1, condicaoId: 1, nome: 'Envenenado', cor: '#2E7D32', duracaoTipo: 'RODADAS', rodadasRestantes: 2,
+      acumulos: 1, efeitos: [], danoPorRodada: 1, podeRemover: true,
+    }] }] });
+    expect(botao('Avançar rodada')).toBeNull();
+  });
+
+  it('o dono sobe de nível: o companheiro é relido na hora', async () => {
+    const t = await com();
+    t.fixture.componentInstance['lerLinha'](1);
+    t.fixture.componentInstance['lerLinha'](9);
+    await t.assentar();
+    t.servidor.set(9, resumo(9, { nivel: 3 }));
+    await t.tocar('Dar XP ao grupo');
+    await t.darXp(100);
+    expect(t.linha('Kael').textContent).toContain('Nv 3');
+    expect(t.linha('Íris').textContent).not.toContain('Nv 2');
+  });
+
+  it('com mais de 8 NPCs, buscar o companheiro acha o dono com ele embaixo', async () => {
+    const npcs = Array.from({ length: 9 }, (_, i) => ficha(20 + i, `Goblin ${i}`, { isNpc: true, jogadorId: null }));
+    const t = await com({ npcs, companheiros: [companheiro(8, 'Fenrir', 20, { isNpc: true })] });
+    await t.tocar('NPCs (9)');
+    t.fixture.componentInstance['buscaNpc'].set('fenrir');
+    await t.assentar();
+    expect(itens('Fenrir')).toHaveLength(1);
+    expect(t.linha('Goblin 0').contains(t.linha('Fenrir'))).toBe(true);
+    expect(itens('Goblin 1')).toHaveLength(0);
+  });
+
+  it('(FE-143) parte desligada: nem pede a lista nem mostra', async () => {
+    const t = await com({ desligadas: ['COMPANHEIROS'] });
+    expect(t.fichasApi.listCompanheiros).not.toHaveBeenCalled();
+    expect(itens('Íris')).toHaveLength(0);
+  });
+
+  it('(FE-143) XP próprio: a linha ganha "XP" e o marcado recebe; o grupo segue sem ela', async () => {
+    const t = await com({ xpProprio: true });
+    expect(botao('Dar XP a Íris')).not.toBeNull();
+    await t.tocar('Dar XP ao grupo');
+    await t.darXp(100);
+    expect(t.fichasApi.concederXp).toHaveBeenCalledExactlyOnceWith(1, 100);
+
+    t.fichasApi.concederXp.mockClear();
+    await t.marcar('Selecionar Íris');
+    await t.tocar('Dar XP a 1');
+    await t.darXp(50);
+    expect(t.fichasApi.concederXp).toHaveBeenCalledExactlyOnceWith(9, 50);
+  });
+
+  it('trocar de jogo limpa', async () => {
+    const t = await com();
+    t.fichasApi.listFichas.mockReturnValue(of([ficha(3, 'Outra')]));
+    t.fichasApi.listCompanheiros.mockReturnValue(of([]));
+    t.jogoId.set(11);
+    await t.assentar();
+    expect(itens('Íris')).toHaveLength(0);
   });
 });
