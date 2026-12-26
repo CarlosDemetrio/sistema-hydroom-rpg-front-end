@@ -10,6 +10,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { requisitoPorCumprir } from '@shared/requisitos/irregular';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -351,7 +352,11 @@ const ORIGENS: Record<string, string> = {
 
         @if (item.situacao?.irregular) {
           <p-message severity="warn">
-            Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la.
+            @if (requisitoPorCumprir(item.situacao); as falta) {
+              {{ falta }}
+            } @else {
+              Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la.
+            }
           </p-message>
         }
 
@@ -453,8 +458,12 @@ const ORIGENS: Record<string, string> = {
 
         @if (item.situacao?.irregular) {
           <p-message severity="warn">
-            Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la, ou volte à raça
-            ou classe anterior.
+            @if (requisitoPorCumprir(item.situacao); as falta) {
+              {{ falta }}
+            } @else {
+              Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la, ou volte à raça
+              ou classe anterior.
+            }
           </p-message>
         }
 
@@ -612,6 +621,7 @@ export class StepVantagensComponent implements OnInit {
   protected readonly emAndamento = signal<number | null>(null);
   protected readonly aba = signal<Aba>('comprar');
   protected readonly busca = signal('');
+  protected readonly requisitoPorCumprir = requisitoPorCumprir;
   protected readonly categoria = signal(TODAS);
   protected readonly verOutras = signal(false);
   protected readonly detalhe = signal<Item | null>(null);

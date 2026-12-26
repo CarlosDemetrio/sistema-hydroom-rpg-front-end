@@ -268,10 +268,20 @@ describe('FichaVantagensTabComponent', () => {
 
   it('mostra a exclusividade e avisa quando saiu do perfil', async () => {
     await montar({
-      disponiveis: [situacao(1, { exclusivaDe: { racas: ['Elfo'], classes: ['Mago'] }, irregular: true })],
+      disponiveis: [situacao(1, { exclusivaDe: { racas: ['Elfo'], classes: ['Mago'] }, irregular: true, foraDoPerfil: true })],
     });
     expect(screen.getByText(/Exclusiva: Elfo \+ Mago/)).toBeTruthy();
     expect(screen.getByText(/Saiu do perfil do personagem/)).toBeTruthy();
+  });
+
+  it('irregular por requisito diz o que falta, sem falar em concluir nem em remover', async () => {
+    const t = await montar({
+      disponiveis: [situacao(1, { irregular: true, foraDoPerfil: false, motivos: ['Requer 1 ascensão (você tem 0)'] })],
+    });
+    const frase = 'Requer 1 ascensão (você tem 0). Você continua com ela, mas não sobe de nível até cumprir.';
+    expect(screen.getByText(frase)).toBeTruthy();
+    expect(screen.queryByText(/impede a conclusão/)).toBeNull();
+    expect(t.fixture).toBeTruthy();
   });
 
   it('vazio e erro', async () => {

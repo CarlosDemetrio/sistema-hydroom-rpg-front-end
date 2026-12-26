@@ -1,3 +1,4 @@
+import { requisitoPorCumprir } from '@shared/requisitos/irregular';
 import { FichaResumo, ehCompanheiro } from '@core/models/ficha.model';
 import { Ficha } from '@core/models/ficha.model';
 import { of } from 'rxjs';
@@ -273,7 +274,11 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                         }
                         @if (linha.situacao?.irregular) {
                           <p-message severity="warn" icon="pi pi-exclamation-triangle">
-                            Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la.
+                            @if (requisitoPorCumprir(linha.situacao); as falta) {
+                              {{ falta }}
+                            } @else {
+                              Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la.
+                            }
                           </p-message>
                         }
                       </span>
@@ -340,8 +345,12 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
             }
             @if (linha.situacao?.irregular) {
               <p-message severity="warn">
-                Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la, ou volte à raça ou
-                classe anterior.
+                @if (requisitoPorCumprir(linha.situacao); as falta) {
+                  {{ falta }}
+                } @else {
+                  Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la, ou volte à raça ou
+                  classe anterior.
+                }
               </p-message>
             }
 
@@ -555,6 +564,7 @@ export class FichaVantagensTabComponent {
 
   protected readonly carregando = signal(true);
   protected readonly falhou = signal(false);
+  protected readonly requisitoPorCumprir = requisitoPorCumprir;
   protected readonly busca = signal('');
   protected readonly selecionada = signal<number | null>(null);
   protected readonly emAndamento = signal<number | null>(null);

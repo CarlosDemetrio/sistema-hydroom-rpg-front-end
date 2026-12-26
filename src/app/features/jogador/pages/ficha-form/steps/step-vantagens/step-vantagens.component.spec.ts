@@ -301,13 +301,28 @@ describe('StepVantagensComponent', () => {
   it('vantagem irregular avisa o que fazer', async () => {
     const t = await montar({
       compradas: [comprada(1, 'Combate Ofensivo')],
-      disponiveis: [disponivel(1, { nivelAtual: 1, irregular: true, podeComprar: false, motivos: ['Exclusiva da raça Elfo (a ficha é Humano)'] })],
+      disponiveis: [disponivel(1, { nivelAtual: 1, irregular: true, foraDoPerfil: true, podeComprar: false, motivos: ['Exclusiva da raça Elfo (a ficha é Humano)'] })],
     });
 
     await t.clicar(/Minhas/);
 
     expect(t.texto()).toContain('Peça ao Mestre');
     expect(t.texto()).toContain('Exclusiva da raça Elfo');
+  });
+
+  it('irregular por requisito diz o que falta, sem falar em concluir nem em remover', async () => {
+    const t = await montar({
+      compradas: [comprada(1, 'Combate Ofensivo')],
+      disponiveis: [disponivel(1, { nivelAtual: 1, irregular: true, podeComprar: false,
+        motivos: ['Requer 1 renascimento (você tem 0)', 'Faltam 2 pontos'] })],
+    });
+
+    await t.clicar(/Minhas/);
+
+    expect(t.texto()).toContain('Requer 1 renascimento (você tem 0). Você continua com ela, mas não sobe de nível até cumprir.');
+    expect(t.texto()).not.toContain('impede a conclusão');
+    expect(t.texto()).not.toContain('removê-la');
+    expect(t.texto()).not.toContain('Saiu do perfil');
   });
 
   it('as exclusivas do personagem vêm primeiro e com etiqueta', async () => {
