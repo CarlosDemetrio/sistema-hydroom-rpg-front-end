@@ -6,9 +6,11 @@ import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import {
   ChangeDetectionStrategy,
   Component,
+  afterNextRender,
   computed,
   DestroyRef,
   effect,
+  Injector,
   inject,
   input,
   output,
@@ -36,6 +38,8 @@ import { DadoVantagem, FichaVantagemResponse, VantagemDisponivel } from '@core/m
 import { VantagemConfig } from '@core/models/vantagem-config.model';
 import { DadosDoJogo, Outra } from '@core/calculo/progressao-vantagem';
 import { LeituraProgressao, ProgressaoVantagemService } from '@core/services/business/progressao-vantagem.service';
+import { NgTemplateOutlet } from '@angular/common';
+import { cartaoDe, devolverFoco } from '@shared/components/progressao/devolver-foco';
 import { ProgressaoNivelComponent } from '@shared/components/progressao/progressao-nivel.component';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
@@ -89,6 +93,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
   imports: [
     VOLTAR_FECHA,
     FormsModule,
+    NgTemplateOutlet,
     RouterLink,
     ButtonModule,
     ConfirmDialogModule,
@@ -161,6 +166,10 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
 
     .opcao {
       border-bottom: 1px solid var(--p-content-border-color);
+    }
+
+    :host ::ng-deep .nivel .p-button {
+      min-width: 44px;
     }
 
     .opcao-nome {
@@ -321,7 +330,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
     >
       <ng-template #content>
         @if (detalhe(); as linha) {
-          <div class="flex flex-column gap-3 quebra">
+          <div class="flex flex-column gap-3 quebra" tabindex="-1">
             <div class="flex flex-wrap align-items-center column-gap-3">
               <span>Nível {{ linha.minha.nivelAtual }} de {{ linha.minha.nivelMaximo }}</span>
               @if (linha.desvantagem) {
@@ -377,26 +386,58 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
               />
             }
 
-            @if (podeSubir(linha)) {
-              <div class="flex flex-column gap-1">
-                <div class="flex align-items-center gap-1">
-                  <p-button
-                    class="flex-1"
-                    [fluid]="true"
-                    icon="pi pi-arrow-up"
-                    [label]="rotuloSubir(linha)"
-                    [loading]="emAndamento() === linha.id"
-                    [disabled]="emAndamento() !== null || !!motivoSemSubir(linha).length"
-                    (onClick)="pedirSubida(linha)"
-                  />
-                  @if (!linha.desvantagem) {
-                    <app-ajuda [chave]="chaveDoCusto()" />
+            @if (rascunho() && comControles(linha)) {
+              <div class="nivel flex flex-column gap-1">
+                <div class="flex align-items-center gap-2">
+                  @if (podeBaixar(linha)) {
+                    <ng-container *ngTemplateOutlet="baixarBotao; context: { $implicit: linha }" />
+                  }
+                  <span class="font-semibold white-space-nowrap">Nível {{ linha.minha.nivelAtual }} de {{ linha.minha.nivelMaximo }}</span>
+                  @if (podeAumentarNivel()) {
+                    <p-button
+                      icon="pi pi-plus"
+                      data-acao="mais"
+                      [outlined]="true"
+                      [ariaLabel]="'Subir ' + linha.nome + ' para o nível ' + (linha.minha.nivelAtual + 1)"
+                      [loading]="fazendo(linha, 'mais')"
+                      [disabled]="emAndamento() !== null || !podeSubir(linha) || !!motivoSemSubir(linha).length"
+                      (onClick)="pedirSubida(linha, $event)"
+                    />
                   }
                 </div>
-                @for (motivo of motivoSemSubir(linha); track motivo) {
-                  <small class="text-color-secondary">{{ motivo }}</small>
+                @if (podeSubir(linha)) {
+                  @for (motivo of motivoSemSubir(linha); track motivo) {
+                    <small class="text-color-secondary">{{ motivo }}</small>
+                  }
                 }
               </div>
+            } @else {
+              @if (podeSubir(linha)) {
+                <div class="flex flex-column gap-1">
+                  <div class="flex align-items-center gap-1">
+                    <p-button
+                      class="flex-1"
+                      [fluid]="true"
+                      icon="pi pi-arrow-up"
+                      [label]="rotuloSubir(linha)"
+                      [loading]="emAndamento() === linha.id"
+                      [disabled]="emAndamento() !== null || !!motivoSemSubir(linha).length"
+                      (onClick)="pedirSubida(linha)"
+                    />
+                    @if (!linha.desvantagem) {
+                      <app-ajuda [chave]="chaveDoCusto()" />
+                    }
+                  </div>
+                  @for (motivo of motivoSemSubir(linha); track motivo) {
+                    <small class="text-color-secondary">{{ motivo }}</small>
+                  }
+                </div>
+              }
+              @if (isMestre() && comControles(linha)) {
+                <div class="nivel flex">
+                  <ng-container *ngTemplateOutlet="baixarBotao; context: { $implicit: linha }" />
+                </div>
+              }
             }
             @if (linha.desvantagem) {
               @if (podeRetirar(linha)) {
@@ -409,6 +450,15 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                   (onClick)="pedirRevogacao(linha)"
                 />
               }
+            } @else if (!isMestre() && rascunho() && podeRetirar(linha)) {
+              <p-button
+                label="Retirar"
+                severity="secondary"
+                [text]="true"
+                [fluid]="true"
+                [loading]="revogando()"
+                (onClick)="pedirRevogacao(linha)"
+              />
             } @else if (isMestre()) {
               <p-button
                 label="Revogar"
@@ -424,6 +474,19 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
         }
       </ng-template>
     </p-drawer>
+
+    <ng-template #baixarBotao let-linha>
+      <p-button
+        icon="pi pi-minus"
+        data-acao="menos"
+        severity="secondary"
+        [outlined]="true"
+        [ariaLabel]="'Baixar ' + linha.nome + ' para o nível ' + (linha.minha.nivelAtual - 1)"
+        [loading]="fazendo(linha, 'menos')"
+        [disabled]="emAndamento() !== null || linha.minha.nivelAtual <= 1"
+        (onClick)="pedirBaixa(linha, $event)"
+      />
+    </ng-template>
 
     <p-dialog
       #compra
@@ -628,7 +691,9 @@ export class FichaVantagensTabComponent {
   protected readonly vista = signal<number | null>(null);
   /** Muda ao abrir e ao fechar: resposta de um diálogo já fechado não mexe no atual */
   private sessao = 0;
-  private readonly rascunho = signal(false);
+  protected readonly rascunho = signal(false);
+  private readonly acao = signal<'mais' | 'menos'>('mais');
+  private readonly injector = inject(Injector);
   private readonly doadores = signal<Doadores | null>(null);
   private leuDoadores = false;
 
@@ -933,7 +998,45 @@ export class FichaVantagensTabComponent {
     return linha.situacao?.podeComprar ? [] : ['Indisponível no momento.'];
   }
 
-  protected pedirSubida(linha: Linha): void {
+  protected comControles(linha: Linha): boolean {
+    return !linha.insolitus && linha.config !== null && (this.isMestre() || (this.rascunho() && this.podeAumentarNivel()));
+  }
+
+  /** O Mestre baixa qualquer uma; o jogador, no rascunho, o que comprou ou subiu */
+  protected podeBaixar(linha: Linha): boolean {
+    return this.isMestre() || linha.minha.origem === 'JOGADOR' || linha.minha.origem === 'SISTEMA';
+  }
+
+  protected fazendo(linha: Linha, acao: 'mais' | 'menos'): boolean {
+    return this.emAndamento() === linha.id && this.acao() === acao;
+  }
+
+  protected pedirBaixa(linha: Linha, evento?: Event): void {
+    if (this.rascunho()) {
+      this.baixar(linha, evento);
+      return;
+    }
+    this.confirmationService.confirm({
+      key: 'vantagensAba',
+      header: 'Baixar nível',
+      message: `Baixar ${linha.nome} para o nível ${linha.minha.nivelAtual - 1}? Devolve os pontos desse nível.`,
+      acceptLabel: 'Baixar',
+      rejectLabel: 'Cancelar',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
+      accept: () => this.baixar(linha),
+    });
+  }
+
+  private baixar(linha: Linha, evento?: Event): void {
+    this.mudarNivel(linha, 'menos', () => this.fichasApi.baixarNivelVantagem(this.fichaId(), linha.id), '', evento);
+  }
+
+  protected pedirSubida(linha: Linha, evento?: Event): void {
+    // Na criação tudo se desfaz: age no toque
+    if (this.rascunho()) {
+      this.subir(linha, evento);
+      return;
+    }
     const custo = this.custo(linha) ?? 0;
     const depois = this.saldo() - custo;
     const preco = custo === 0 ? 'sem gastar pontos' : `por ${pontos(custo)}`;
@@ -952,24 +1055,46 @@ export class FichaVantagensTabComponent {
     });
   }
 
-  private subir(linha: Linha): void {
+  private subir(linha: Linha, evento?: Event): void {
+    const aviso = this.rascunho() ? '' : `${linha.nome} subiu de nível.`;
+    this.mudarNivel(linha, 'mais', () => this.fichasApi.aumentarNivelVantagem(this.fichaId(), linha.id), aviso, evento);
+  }
+
+  private mudarNivel(
+    linha: Linha, acao: 'mais' | 'menos', pedido: () => Observable<unknown>, aviso: string, evento?: Event,
+  ): void {
     if (this.emAndamento() !== null) return;
+    this.acao.set(acao);
     this.emAndamento.set(linha.id);
-    this.fichasApi
-      .aumentarNivelVantagem(this.fichaId(), linha.id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        // O botão só libera depois da releitura: antes dela o rótulo e o custo são os velhos
-        next: () => {
-          this.toastService.success(`${linha.nome} subiu de nível.`);
-          this.mudou(() => this.emAndamento.set(null));
-        },
-        // Recusa: o que a tela mostrava pode estar velho
-        error: () => this.reler(() => this.emAndamento.set(null)),
-      });
+    const area = cartaoDe(evento);
+    const liberar = () => {
+      this.emAndamento.set(null);
+      afterNextRender(() => devolverFoco(area, acao), { injector: this.injector });
+    };
+    pedido().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      // O botão só libera depois da releitura: antes dela o rótulo e o custo são os velhos
+      next: () => {
+        if (aviso) this.toastService.success(aviso);
+        this.mudou(liberar);
+      },
+      // Recusa: o que a tela mostrava pode estar velho
+      error: () => this.reler(liberar),
+    });
+  }
+
+  /** Na criação, o que o jogador escolheu sai no toque */
+  private saiNoToque(linha: Linha): boolean {
+    if (!this.rascunho() || linha.minha.origem !== 'JOGADOR') return false;
+    // Do Mestre ficam a confirmação do "Revogar" e a do saldo que fica negativo
+    if (!this.isMestre()) return true;
+    return linha.desvantagem && (this.npc() || (linha.minha.pontosDevolvidos ?? 0) <= this.saldo());
   }
 
   protected pedirRevogacao(linha: Linha): void {
+    if (this.saiNoToque(linha)) {
+      this.revogar(linha);
+      return;
+    }
     const verbo = linha.desvantagem ? 'Retirar' : 'Revogar';
     // Só o Mestre passa daqui com saldo negativo: ao jogador o servidor recusa. NPC não tem saldo.
     const fica =
@@ -987,6 +1112,7 @@ export class FichaVantagensTabComponent {
   }
 
   private revogar(linha: Linha): void {
+    const noToque = this.saiNoToque(linha);
     this.revogando.set(true);
     this.fichasApi
       .revogarVantagem(this.fichaId(), linha.id)
@@ -995,7 +1121,7 @@ export class FichaVantagensTabComponent {
         next: () => {
           this.revogando.set(false);
           this.selecionada.set(null);
-          this.toastService.success(`${linha.nome} foi ${linha.desvantagem ? 'retirada' : 'revogada'}.`);
+          if (!noToque) this.toastService.success(`${linha.nome} foi ${linha.desvantagem ? 'retirada' : 'revogada'}.`);
           this.mudou();
         },
         error: () => this.revogando.set(false),

@@ -319,12 +319,23 @@ export class FichasApiService {
 
   /**
    * DELETE /api/v1/fichas/{fichaId}/vantagens/{fichaVantagemId}
-   * Revoga uma vantagem (inclusive Insolitus) de uma ficha (Mestre only).
+   * Tira uma vantagem da ficha. O Mestre tira qualquer uma (inclusive Insólitus);
+   * o dono, a que comprou, enquanto a ficha é rascunho.
    */
   revogarVantagem(fichaId: number, fichaVantagemId: number): Observable<void> {
     return this.http.delete<void>(
       `${this.baseUrl}/fichas/${fichaId}/vantagens/${fichaVantagemId}`
     );
+  }
+
+  /** POST /api/v1/fichas/{id}/vantagens/{vid}/baixar — tira um nível e devolve o custo dele. */
+  baixarNivelVantagem(id: number, vid: number): Observable<FichaVantagemResponse> {
+    return this.http.post<FichaVantagemResponse>(`${this.baseUrl}/fichas/${id}/vantagens/${vid}/baixar`, {});
+  }
+
+  /** POST /api/v1/fichas/{id}/reabrir-criacao — a ficha ativa volta a rascunho (Mestre). */
+  reabrirCriacao(id: number): Observable<Ficha> {
+    return this.http.post<Ficha>(`${this.baseUrl}/fichas/${id}/reabrir-criacao`, {});
   }
 
   // ==================== TÍTULOS ====================

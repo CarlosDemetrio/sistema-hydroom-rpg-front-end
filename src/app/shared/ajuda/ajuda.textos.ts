@@ -524,7 +524,7 @@ export const AJUDA = {
   },
   'criacao.vantagens': {
     titulo: 'Vantagens',
-    texto: 'Compre poderes com os pontos de vantagem. O que sobrar fica guardado, e só o Mestre desfaz uma compra.',
+    texto: 'Compre poderes com os pontos de vantagem. Até finalizar o personagem, dá para baixar o nível ou retirar. Depois, só o Mestre desfaz.',
     exemplo: 'com 6 pontos, uma de 4 deixa 2.',
   },
   'criacao.equipamentos': {
