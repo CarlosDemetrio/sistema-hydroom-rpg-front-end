@@ -163,7 +163,6 @@ export class MesaA {
     const box = this.box;
     if (!box || geracao !== this.geracao) return;
     box.clear();
-    (box as unknown as { diceFactory: { disposeMaterialCaches(): void } }).diceFactory.disposeMaterialCaches();
     // a luz só vai quando muda: mandar de novo recarrega o ambiente
     const luz = desenho.luz === this.luz ? {} : { environmentIntensity: (this.luz = desenho.luz) };
     await box.configure({ customColorset: this.colorset(familia, desenho), ...luz });

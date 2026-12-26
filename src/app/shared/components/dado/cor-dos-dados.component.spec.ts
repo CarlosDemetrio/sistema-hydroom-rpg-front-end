@@ -71,4 +71,12 @@ describe('CorDosDadosComponent', () => {
     await esperar();
     expect(servico.escolha()).toEqual(PADRAO);
   });
+
+  it('fechar logo depois de mexer no seletor não perde a cor', async () => {
+    const { servico, fixture } = await abrir();
+    servico.escolher({ modelo: 'minha', corDado: '#111111', corNumero: '#ffffff' });
+    (fixture.componentInstance as unknown as { pintar(campo: string, valor: string): void }).pintar('corDado', '#00ff00');
+    fixture.destroy();
+    expect(servico.escolha().corDado).toBe('#00ff00');
+  });
 });

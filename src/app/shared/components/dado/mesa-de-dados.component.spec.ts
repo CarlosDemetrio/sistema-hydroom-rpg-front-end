@@ -206,4 +206,15 @@ describe('MesaDeDadosComponent', () => {
     await mesa.rolar([...seis(9), dado(1000, 347)]);
     expect(falso.rolar).toHaveBeenCalledTimes(1);
   });
+
+  it('abrir a cor antes de o 3D carregar: ao fechar volta o dado rolado', async () => {
+    const dados = [dado(6, 3)];
+    const rolagem = mesa.rolar(dados);
+    mesa.previa(true);
+    await rolagem;
+    await vi.waitFor(() => expect(falso.rolar).toHaveBeenCalled());
+    mesa.previa(false);
+    await vi.waitFor(() => expect(falso.rolar.mock.calls.at(-1)![0]).toEqual(dados));
+    expect(falso.fecha).not.toHaveBeenCalled();
+  });
 });

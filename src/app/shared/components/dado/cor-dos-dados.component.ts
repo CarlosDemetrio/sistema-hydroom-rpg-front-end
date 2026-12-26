@@ -6,7 +6,7 @@ import { DrawerModule } from 'primeng/drawer';
 import { RadioButtonModule } from 'primeng/radiobutton';
 
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
-import { AparenciaDoDado, MODELOS, ModeloId, contraste, numeroLegivel } from './aparencia-do-dado';
+import { AparenciaDoDado, MODELOS, ModeloId, contrasteNaTela, numeroLegivel } from './aparencia-do-dado';
 
 const ESPERA_DA_COR_MS = 150;
 
@@ -72,23 +72,24 @@ export class CorDosDadosComponent implements OnDestroy {
 
   private readonly servico = inject(AparenciaDoDado);
   private espera?: ReturnType<typeof setTimeout>;
+  /** A cor escolhida no seletor que ainda não foi gravada */
+  private pendente?: () => void;
   protected readonly celular = window.matchMedia?.('(max-width: 767px)').matches ?? false;
   protected readonly escolha = this.servico.escolha;
   protected readonly opcoes = computed(() => [
     ...MODELOS,
     { id: 'minha' as ModeloId, nome: 'Minha cor', amostra: 'conic-gradient(red, yellow, lime, aqua, blue, magenta, red)' },
   ]);
-  protected readonly ilegivel = computed(() => contraste(this.escolha().corDado, this.escolha().corNumero) < 3);
+  protected readonly ilegivel = computed(() => contrasteNaTela(this.escolha().corDado, this.escolha().corNumero) < 3);
 
   protected usar(id: ModeloId): void {
-    clearTimeout(this.espera);
+    this.esquecerPendente();
     const pronto = MODELOS.find((m) => m.id === id);
-    // "Minha cor" começa das cores que se veem no dado de agora
+    // "Minha cor" começa das cores do dado de agora
     const atual = this.escolha();
-    const visivel = MODELOS.find((m) => m.id === atual.modelo)?.amostra ?? atual.corDado;
     this.servico.escolher(pronto
       ? { modelo: pronto.id, corDado: pronto.corDado, corNumero: pronto.corNumero }
-      : { modelo: 'minha', corDado: visivel, corNumero: atual.corNumero });
+      : { modelo: 'minha', corDado: atual.corDado, corNumero: atual.corNumero });
   }
 
   /** O seletor manda uma cor a cada movimento: redesenha só quando o dedo para */
@@ -96,7 +97,16 @@ export class CorDosDadosComponent implements OnDestroy {
     if (!valor) return;
     clearTimeout(this.espera);
     const cor = `#${valor.replace('#', '').toLowerCase()}`;
-    this.espera = setTimeout(() => this.servico.escolher({ ...this.escolha(), modelo: 'minha', [campo]: cor }), ESPERA_DA_COR_MS);
+    this.pendente = () => {
+      this.pendente = undefined;
+      this.servico.escolher({ ...this.escolha(), modelo: 'minha', [campo]: cor });
+    };
+    this.espera = setTimeout(() => this.pendente?.(), ESPERA_DA_COR_MS);
+  }
+
+  private esquecerPendente(): void {
+    clearTimeout(this.espera);
+    this.pendente = undefined;
   }
 
   protected ajustar(): void {
@@ -104,11 +114,13 @@ export class CorDosDadosComponent implements OnDestroy {
   }
 
   protected voltar(): void {
-    clearTimeout(this.espera);
+    this.esquecerPendente();
     this.servico.voltarAoPadrao();
   }
 
+  /** Fechar antes da hora não perde a última cor */
   ngOnDestroy(): void {
     clearTimeout(this.espera);
+    this.pendente?.();
   }
 }

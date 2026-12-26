@@ -121,7 +121,8 @@ export class MesaDeDadosComponent implements OnInit, OnDestroy {
     this.pular();
     this.emPrevia = ligada;
     if (ligada) {
-      this.antesDaPrevia = this.naMesa;
+      // o que foi rolado, mesmo que o 3D ainda esteja baixando
+      this.antesDaPrevia = this.lance?.dados ?? this.naMesa;
       this.parado(AMOSTRA);
     } else if (this.antesDaPrevia) {
       this.parado(this.antesDaPrevia);
