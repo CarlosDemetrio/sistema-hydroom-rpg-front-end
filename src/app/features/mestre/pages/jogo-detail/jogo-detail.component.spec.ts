@@ -737,6 +737,8 @@ describe('JogoDetailComponent: no monitor largo', () => {
     const t = await montar(signal(true), aba);
     expect(t.titulos()).toEqual(['Pedidos', 'Participantes', 'Fichas']);
     expect(t.raiz.querySelector('p-tabs')).toBeNull();
+    const listas = [...t.raiz.querySelectorAll<HTMLElement>('section.col-6')];
+    expect(listas.map((l) => l.style.maxWidth)).toEqual(['40rem', '40rem']);
     expect(t.raiz.textContent).toContain('Jogador Alpha');
     expect(t.raiz.textContent).toContain('Ver NPCs deste jogo');
   });

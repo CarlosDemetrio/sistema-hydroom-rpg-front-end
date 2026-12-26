@@ -140,6 +140,8 @@ type Aba = (typeof ABAS)[number];
             <p-button label="Ir para a visão de jogador" icon="pi pi-arrow-right" (onClick)="abrirVisaoDeJogador()" />
           </div>
         } @else {
+        <!-- No largo, as duas listas de 40rem e o que vai acima delas ficam juntos, no meio -->
+        <div class="mx-auto" [style.max-width]="tela.duasListas() ? '81rem' : null">
         @if (semJogadorAprovado()) {
           <p-message severity="info" class="block mb-3">
             <div>
@@ -189,12 +191,12 @@ type Aba = (typeof ABAS)[number];
               <ng-container [ngTemplateOutlet]="sobre" />
             </section>
           }
-          <div class="grid">
-            <section class="col-6" aria-labelledby="jogo-participantes">
+          <div class="grid justify-content-center">
+            <section class="col-6" style="max-width: 40rem" aria-labelledby="jogo-participantes">
               <h2 id="jogo-participantes" class="text-lg font-semibold mt-0 mb-2">Participantes</h2>
               <ng-container [ngTemplateOutlet]="listaParticipantes" />
             </section>
-            <section class="col-6" aria-labelledby="jogo-fichas">
+            <section class="col-6" style="max-width: 40rem" aria-labelledby="jogo-fichas">
               <h2 id="jogo-fichas" class="text-lg font-semibold mt-0 mb-2">Fichas</h2>
               <ng-container [ngTemplateOutlet]="listaFichas" />
             </section>
@@ -314,6 +316,7 @@ type Aba = (typeof ABAS)[number];
             {{ jogo()!.descricao || 'Este jogo não tem descrição. Use "Editar" para escrever uma.' }}
           </p>
         </ng-template>
+        </div>
         }
       }
     </div>
