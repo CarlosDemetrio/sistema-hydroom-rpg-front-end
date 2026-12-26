@@ -436,6 +436,28 @@ describe('FichaDetailComponent', () => {
       expect(leitura(2)).toHaveBeenCalledTimes(1);
     });
 
+    it('conferência que falha por outro motivo: os avisos saem e a ficha fica', () => {
+      const t = montar();
+      const sonda = new Subject<never>();
+      t.api.sondarFicha.mockReturnValue(sonda);
+      const avisos = [leitura(), leitura()];
+      sonda.error({ status: 500 });
+      avisos.forEach((a) => expect(a).toHaveBeenCalledTimes(1));
+      expect(t.tela['erro']()).toBeNull();
+    });
+
+    it('gravação e leitura recusadas juntas: uma conferência só', () => {
+      const t = montar();
+      const sonda = new Subject<never>();
+      t.api.sondarFicha.mockReturnValue(sonda);
+      gravacaoRecusada();
+      const avisar = leitura();
+      sonda.error({ status: 404 });
+      expect(t.api.sondarFicha).toHaveBeenCalledTimes(1);
+      expect(avisar).not.toHaveBeenCalled();
+      expect(t.tela['erro']()).toBe('sem-acesso');
+    });
+
     it('texto do Diário em edição continua à vista', () => {
       const t = montar({ aba: 'diario' });
       t.tela['diario'] = () => ({ textoNaoSalvo: () => 'A chave está no poço' });
