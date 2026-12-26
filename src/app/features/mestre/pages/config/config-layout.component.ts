@@ -159,12 +159,18 @@ export class ConfigLayoutComponent {
       if (jogoId !== anterior) esquecerUltimaTela();
       anterior = jogoId;
       if (jogoId !== null) {
-        untracked(() => {
-          this.partes.reler(jogoId);
-          // Antes das telas filhas: as listas e as contagens saem deste pedido só
-          this.regras.preparar(jogoId).subscribe();
-        });
+        untracked(() => this.partes.reler(jogoId));
       }
+    });
+
+    let preparado: number | null = null;
+    effect(() => {
+      const jogoId = this.jogoId();
+      // No computador a entrada só redireciona: pedir aqui faria a tela de destino pedir de novo
+      if (jogoId === null || jogoId === preparado || (this.telaInicial() && this.telaLarga())) return;
+      preparado = jogoId;
+      // Antes das telas filhas: as listas e as contagens saem deste pedido só
+      untracked(() => this.regras.preparar(jogoId).subscribe());
     });
 
     this.titularAba();

@@ -13,7 +13,6 @@ import { catchError, filter, of, switchMap } from 'rxjs';
 import { MUDOU_POR_OUTRO } from '@core/services/business/config/edicao-atrasada';
 import { AlvoEfeito, FaixaCarga, PenalidadeCarga } from '@core/models/carga.model';
 import { FaixasCargaApiService } from '@core/services/api/faixas-carga-api.service';
-import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { comGuardado, peloPacote } from '@core/services/regras/regras-jogo.service';
@@ -224,13 +223,13 @@ export class FaixasCargaComponent {
   });
 
   constructor() {
-    inject(ConfigLoaderService).carregar(this.jogoId).subscribe();
     this.carregar();
   }
 
   protected carregar(): void {
     this.falhou.set(false);
-    const conferidas = peloPacote(this.injetor, this.jogoId, 'faixasCarga', () => this.api.listar(this.jogoId));
+    // Nasce depois do pacote que abriu a tela: não o pede de novo
+    const conferidas = peloPacote(this.injetor, this.jogoId, 'faixasCarga', () => this.api.listar(this.jogoId), true);
     comGuardado(this.injetor, this.jogoId, 'faixasCarga', conferidas)
       // A edição aponta para a faixa pela posição: a lista não troca por baixo dela
       .pipe(filter((faixas) => {
