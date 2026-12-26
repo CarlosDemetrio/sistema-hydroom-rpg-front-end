@@ -1,11 +1,18 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, InjectionToken, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { MessageService } from 'primeng/api';
-import { EMPTY, Observable, catchError, filter, map, merge, switchMap } from 'rxjs';
+import { BehaviorSubject, EMPTY, Observable, catchError, filter, map, merge, switchMap } from 'rxjs';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { TELAS_CONFIG, type ItemConfig } from './config-telas';
+
+/**
+ * Jogo cujo pacote o layout acabou de pedir. As contagens saem na mesma hora: antes dele cada uma
+ * vai pela própria rota, e um ciclo depois a resposta já pode ter chegado, o que o pede de novo.
+ * Sem quem forneça, vale o jogo atual.
+ */
+export const JOGO_PREPARADO = new InjectionToken<BehaviorSubject<number | null>>('JOGO_PREPARADO');
 
 /**
  * Quantidade por tela do jogo atual. O layout das configurações fornece a sua: as buscas
@@ -22,7 +29,8 @@ export class ContagensConfig {
   readonly porTela = this.valores.asReadonly();
 
   constructor() {
-    toObservable(this.currentGameService.currentGameId).pipe(
+    const jogo = inject(JOGO_PREPARADO, { optional: true }) ?? toObservable(this.currentGameService.currentGameId);
+    jogo.pipe(
       switchMap(jogoId => {
         this.valores.set({});
         return jogoId === null ? EMPTY : merge(...TELAS_CONFIG.map(item => this.contar(item, jogoId)));

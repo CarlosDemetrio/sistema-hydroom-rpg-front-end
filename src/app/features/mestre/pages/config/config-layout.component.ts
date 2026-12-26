@@ -8,7 +8,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, NavigationSkipped, ResolveEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { ButtonProps } from 'primeng/types/button';
-import { EMPTY, filter, fromEvent } from 'rxjs';
+import { BehaviorSubject, EMPTY, filter, fromEvent } from 'rxjs';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
@@ -18,7 +18,7 @@ import { ConfigSidebarComponent } from './config-sidebar.component';
 import { TELAS_CONFIG } from './config-telas';
 import { esquecerUltimaTela } from '@core/services/ultima-tela';
 import { SidebarComponent } from '@shared/layout/sidebar.component';
-import { ContagensConfig } from './config-contagens.service';
+import { ContagensConfig, JOGO_PREPARADO } from './config-contagens.service';
 import { voltarAoJogo } from './voltar-ao-jogo';
 import { GAVETA } from '@shared/gaveta/gaveta';
 
@@ -34,7 +34,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [VOLTAR_FECHA, VoltarDaTelaDirective, NgTemplateOutlet, RouterLink, RouterOutlet, ButtonModule, GAVETA, HeaderComponent,
     SidebarComponent, ConfigSidebarComponent],
-  providers: [ContagensConfig],
+  providers: [ContagensConfig, { provide: JOGO_PREPARADO, useFactory: () => new BehaviorSubject<number | null>(null) }],
   template: `
     <div class="flex flex-column surface-ground" style="min-height: 100dvh">
       <app-header (menuToggle)="abrirMenu()" />
@@ -133,6 +133,7 @@ export class ConfigLayoutComponent {
   private readonly router = inject(Router);
   private readonly partes = inject(PartesJogoService);
   private readonly regras = inject(ConfigLoaderService);
+  private readonly preparado = inject(JOGO_PREPARADO);
 
   protected readonly alvoDeToque = { minHeight: '44px', minWidth: '44px' };
 
@@ -163,12 +164,11 @@ export class ConfigLayoutComponent {
       }
     });
 
-    let preparado: number | null = null;
     // Antes das telas filhas: as listas e as contagens saem deste pedido só
     const preparar = (jogoId: number) => {
-      if (jogoId === preparado) return;
-      preparado = jogoId;
+      if (jogoId === this.preparado.value) return;
       this.regras.preparar(jogoId).subscribe();
+      this.preparado.next(jogoId);
     };
     effect(() => {
       const jogoId = this.jogoId();

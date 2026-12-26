@@ -20,6 +20,8 @@ import type { FichaDetailComponent } from './features/jogador/pages/ficha-detail
 const sairDaFicha = (tela: FichaDetailComponent) => tela.podeSair();
 const sairDoMural = (tela: MuralPaginaComponent) => tela.podeSair();
 
+const telaRegras = () => import('./features/mestre/pages/config/configs/regras-config/regras-config.component').then(m => m.RegrasConfigComponent);
+
 /** Rotas filhas do ConfigLayoutComponent — reutilizadas na entrada raiz independente */
 export const CONFIG_ROUTES: Routes = [
   {
@@ -29,7 +31,9 @@ export const CONFIG_ROUTES: Routes = [
   },
   {
     path: 'regras',
-    loadComponent: () => import('./features/mestre/pages/config/configs/regras-config/regras-config.component').then(m => m.RegrasConfigComponent)
+    // O código chega antes do ResolveEnd, quando o layout pede o pacote: a tela nasce com o pedido no ar
+    resolve: { codigo: () => telaRegras().then(() => true) },
+    loadComponent: telaRegras
   },
   {
     path: 'atributos',
