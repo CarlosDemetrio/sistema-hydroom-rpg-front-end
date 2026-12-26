@@ -6,6 +6,7 @@ import { fireEvent, render, screen } from '@testing-library/angular';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { RolagensService } from '@core/services/rolagens.service';
+import { CurrentGameService } from '@core/services/current-game.service';
 import { AuthService } from '@services/auth.service';
 import { MesaDeDadosComponent } from '@shared/components/dado/mesa-de-dados.component';
 import { DadosComponent } from './dados.component';
@@ -16,11 +17,17 @@ vi.mock('@shared/components/dado/desenho-dados', () => ({ TEM_3D: false }));
 describe('DadosComponent', () => {
   afterEach(() => vi.restoreAllMocks());
 
+  const usuario = signal<{ id: number } | null>({ id: 1 });
+  const jogo = signal<number | null>(10);
+
   async function abrir() {
+    usuario.set({ id: 1 });
+    jogo.set(10);
     const tela = await render(DadosComponent, {
       providers: [
         provideHttpClient(), provideHttpClientTesting(),
-        { provide: AuthService, useValue: { currentUser: signal({ id: 1 }), saiu: signal(false) } },
+        { provide: AuthService, useValue: { currentUser: usuario, saiu: signal(false) } },
+        { provide: CurrentGameService, useValue: { currentGameId: jogo } },
       ],
     });
     const servico = TestBed.inject(RolagensService);
@@ -210,5 +217,88 @@ describe('DadosComponent', () => {
     await tocar('Rolar 1d6');
     await vi.waitFor(async () => { await esperar(); expect(total()).toContain('Total'); });
     expect(TestBed.inject(HttpTestingController).match(() => true)).toEqual([]);
+  });
+
+  describe('atalho do dado da ascensão', () => {
+    const kael = (faces: number | null, sorte: number | null = null, dado = 20) => ({
+      fichaId: 5, nome: 'Kael', dado,
+      daFicha: { ascensao: faces ? { nome: `d${faces}`, faces } : null, anulaCom: null, sorte },
+    });
+    async function comAtalho(a: ReturnType<typeof kael>) {
+      const t = await abrir();
+      t.servico.guardarAtalho(a);
+      await t.esperar();
+      return t;
+    }
+    const emOrdem = (...valores: number[]) => {
+      let i = 0;
+      vi.spyOn(crypto, 'getRandomValues').mockImplementation((b) => {
+        (b as Uint32Array)[0] = valores[i++ % valores.length] - 1;
+        return b;
+      });
+    };
+    const botao = () => screen.queryByRole('button', { name: /· Kael$/ });
+    const frase = () => screen.queryByText('Número da sorte de Kael!');
+
+    it('sem atalho a tela é a de sempre', async () => {
+      await abrir();
+      expect(botao()).toBeNull();
+    });
+
+    it('monta a mão e não rola sozinho', async () => {
+      const t = await comAtalho(kael(4));
+      await t.tocar('Juntar um d8');
+      await t.tocar('Mais 5');
+      await t.tocar('d20 + d4 · Kael');
+      expect(screen.getByRole('button', { name: 'Rolar 1d4 + 1d20' })).toBeTruthy();
+      expect(t.servico.ultimas()).toEqual([]);
+    });
+
+    it('com número da sorte e sem ascensão: só o d20', async () => {
+      const t = await comAtalho(kael(null, 7));
+      await t.tocar('d20 · Kael');
+      expect(screen.getByRole('button', { name: 'Rolar 1d20' })).toBeTruthy();
+    });
+
+    it('rolou essa mão e o d20 deu o número da sorte', async () => {
+      // d4 primeiro (3), d20 depois (7)
+      emOrdem(3, 7);
+      const t = await comAtalho(kael(4, 7));
+      await t.tocar('d20 + d4 · Kael');
+      await t.tocar('Rolar 1d4 + 1d20');
+      await vi.waitFor(async () => { await t.esperar(); expect(frase()).toBeTruthy(); });
+    });
+
+    it('outra mão, mesmo com o número no d20: nada', async () => {
+      emOrdem(7);
+      const t = await comAtalho(kael(4, 7));
+      await t.tocar('Juntar um d20');
+      await t.tocar('Rolar 1d20');
+      await vi.waitFor(async () => { await t.esperar(); expect(t.servico.ultimas()).toHaveLength(1); });
+      expect(frase()).toBeNull();
+    });
+
+    it('ascensão d20: dois dados de 20, sem marcar sorte', async () => {
+      emOrdem(7);
+      const t = await comAtalho(kael(20, 7));
+      await t.tocar('d20 + d20 · Kael');
+      await t.tocar('Rolar 2d20');
+      await vi.waitFor(async () => { await t.esperar(); expect(t.servico.ultimas()).toHaveLength(1); });
+      expect(frase()).toBeNull();
+    });
+
+    it('trocar de jogo apaga; sair também', async () => {
+      const t = await comAtalho(kael(4));
+      jogo.set(11);
+      await t.esperar();
+      expect(botao()).toBeNull();
+
+      t.servico.guardarAtalho(kael(4));
+      await t.esperar();
+      expect(botao()).toBeTruthy();
+      usuario.set({ id: 2 });
+      await t.esperar();
+      expect(botao()).toBeNull();
+    });
   });
 });
