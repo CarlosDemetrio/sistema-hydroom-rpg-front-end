@@ -53,7 +53,7 @@ import {
 import { Aparencia, CampoAparencia } from '@core/models/aparencia.model';
 import { CreateFichaDto, UpdateFichaDto } from '@core/models/dtos/ficha.dto';
 import { ItemDoKit, KitInicial, SalvarKitDto } from '@core/models/kit-inicial.model';
-import { dtoDoKit, kitComMudanca, saidaNaTroca, textoDoQueFalta, textoDoQueSaiu } from './kit-inicial';
+import { itensParaEquipar, dtoDoKit, kitComMudanca, saidaNaTroca, textoDoQueFalta, textoDoQueSaiu } from './kit-inicial';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import {
   EscolhaNoKit,
@@ -100,6 +100,8 @@ import {
 } from './steps/step-revisao/step-revisao.component';
 import { StepVantagensComponent } from './steps/step-vantagens/step-vantagens.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { ConfirmationService } from 'primeng/api';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { RecargaDeConta } from '@core/services/dono-da-aba';
 
 type ChavePasso = 'quem' | 'atributos' | 'aptidoes' | 'vantagens' | 'equipamentos' | 'revisao';
@@ -179,6 +181,13 @@ const ESCOLHAS_DO_CATALOGO: (keyof FormPasso1)[] = [
   'presencaId',
 ];
 
+/** Um saldo estourado e o passo (número) em que se retira */
+interface Excesso {
+  nome: string;
+  passo: number;
+  texto: string;
+}
+
 const SEM_NOME = 'Sem um nome, este personagem não é guardado.';
 const NAO_CRIADO = 'Este personagem ainda não foi guardado.';
 const NAO_SALVOU = 'O que você fez por último não foi salvo.';
@@ -227,11 +236,13 @@ const TOQUE_DUPLO_MS = 400;
 
 @Component({
   selector: 'app-ficha-wizard',
+  providers: [ConfirmationService],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(window:beforeunload)': 'aoFechar($event)' },
   imports: [
     VOLTAR_FECHA,
+    ConfirmDialogModule,
     VoltarDaTelaDirective,
     NgTemplateOutlet,
     ButtonDirective,
@@ -318,9 +329,36 @@ const TOQUE_DUPLO_MS = 400;
     <app-faixa>
       <div titulo>
         <h1>{{ titulo() }}</h1>
-        <p class="resumo">
-          {{ currentGame()?.nome }}
-        </p>
+        @if (!tela.celular()) {
+          <p class="resumo">
+            {{ currentGame()?.nome }}
+          </p>
+        } @else if (!erroFicha() && !carregandoFicha()) {
+          <!-- O nome do jogo já está no seletor logo acima: aqui fica o passo -->
+          <div class="flex align-items-center gap-3 -mb-2">
+            <button
+              pButton
+              type="button"
+              severity="secondary"
+              [text]="true"
+              aria-haspopup="menu"
+              class="-ml-2"
+              style="min-height: 44px"
+              (click)="menu.toggle($event)"
+            >
+              <span pButtonLabel>Passo {{ posicao() }}{{ totalConhecido() ? ' de ' + passos().length : '' }}: {{ nomeDoPasso() }}</span>
+              <i pButtonIcon class="pi pi-chevron-down" aria-hidden="true"></i>
+            </button>
+            <p-progressbar
+              class="flex-1"
+              [value]="(posicao() * 100) / passos().length"
+              [showValue]="false"
+              [style]="{ height: '6px' }"
+              aria-hidden="true"
+            />
+            <p-menu #menu [popup]="true" appendTo="body" [model]="menuDePassos()" />
+          </div>
+        }
       </div>
       @if (!tela.celular()) {
         <p-button
@@ -336,7 +374,7 @@ const TOQUE_DUPLO_MS = 400;
       }
     </app-faixa>
 
-    <div class="casca p-3 md:p-5">
+    <div class="casca p-3 md:p-5" [class.pt-1]="tela.celular()">
       @if (erroFicha()) {
         <div class="flex flex-column align-items-center" role="alert">
           <app-empty-state
@@ -357,29 +395,7 @@ const TOQUE_DUPLO_MS = 400;
       } @else if (carregandoFicha()) {
         <ng-container [ngTemplateOutlet]="esqueleto" />
       } @else {
-        @if (tela.celular()) {
-          <div class="flex align-items-center gap-3 mb-2">
-            <button
-              pButton
-              type="button"
-              [text]="true"
-              aria-haspopup="menu"
-              style="min-height: 44px"
-              (click)="menu.toggle($event)"
-            >
-              <span pButtonLabel>Passo {{ posicao() }}{{ totalConhecido() ? ' de ' + passos().length : '' }}: {{ nomeDoPasso() }}</span>
-              <i pButtonIcon class="pi pi-chevron-down" aria-hidden="true"></i>
-            </button>
-            <p-progressbar
-              class="flex-1"
-              [value]="(posicao() * 100) / passos().length"
-              [showValue]="false"
-              [style]="{ height: '6px' }"
-              aria-hidden="true"
-            />
-            <p-menu #menu [popup]="true" appendTo="body" [model]="menuDePassos()" />
-          </div>
-        } @else {
+        @if (!tela.celular()) {
           <p-stepper #stepper [value]="passo()" [linear]="false" (valueChange)="tocarNoPasso($event, stepper)">
             <p-step-list>
               @for (p of passos(); track p.id) {
@@ -417,9 +433,23 @@ const TOQUE_DUPLO_MS = 400;
                 {{ avisoDoKit() }}
               </p-message>
             }
-            @if (chave() === 'quem' && textoDaSaida(); as sai) {
+            @if (chave() === 'quem' && (textoDaSaida() || pontosDaTroca())) {
               <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="w-full mb-3" role="status">
-                {{ sai }}
+                <div class="flex flex-column align-items-start gap-2">
+                  @if (textoDaSaida(); as sai) {
+                    <span>{{ sai }}</span>
+                  }
+                  @if (pontosDaTroca(); as troca) {
+                    @for (linha of troca.linhas; track linha) {
+                      <span>{{ linha }}</span>
+                    }
+                    @for (r of troca.retirar; track r.nome) {
+                      <span>{{ r.texto }}</span>
+                      <p-button [label]="'Ir para ' + r.nome" severity="secondary" [outlined]="true"
+                        [style]="{ minHeight: '44px' }" (onClick)="irPara(r.passo)" />
+                    }
+                  }
+                </div>
               </p-message>
             }
 
@@ -545,6 +575,7 @@ const TOQUE_DUPLO_MS = 400;
                 [formulas]="formulasBonus()"
                 (escolher)="escolherNoKit($event)"
                 (equipar)="equiparNoKit($event)"
+                (equiparTudo)="equiparTudoNoKit()"
                 (pular)="pularKit($event)"
               />
             }
@@ -567,7 +598,9 @@ const TOQUE_DUPLO_MS = 400;
                   [kit]="kitNaTela()"
                   [aparencia]="formPasso1().aparencia ?? null"
                   [pendencias]="textoPendencias()"
+                  [excessos]="excessos()"
                   (preencher)="irParaAparencia()"
+                  (escolher)="irParaEscolha()"
                   (editarPasso)="irPara($event)"
                   (confirmar)="concluir()"
                 />
@@ -715,21 +748,7 @@ const TOQUE_DUPLO_MS = 400;
       </ng-template>
     </p-dialog>
 
-    <p-dialog
-      header="Trocar mesmo assim?"
-      [visible]="!!trocaComPerda()"
-      (visibleChange)="responderTroca(false)"
-      [modal]="true"
-      [draggable]="false"
-      [resizable]="false"
-      [style]="{ width: '28rem' }"
-    >
-      <p class="m-0">{{ textoDaSaida() }} Você tinha escolhido ou equipado isso.</p>
-      <ng-template #footer>
-        <p-button label="Trocar" severity="danger" [outlined]="true" [style]="{ minHeight: '44px' }" (onClick)="responderTroca(true)" />
-        <p-button label="Manter como estava" severity="secondary" [outlined]="true" [style]="{ minHeight: '44px' }" (onClick)="responderTroca(false)" />
-      </ng-template>
-    </p-dialog>
+    <p-confirmdialog key="troca" />
 
     <ng-template #esqueleto>
       <div class="flex flex-column gap-3" aria-busy="true" aria-label="Carregando">
@@ -793,6 +812,8 @@ export class FichaWizardComponent implements OnInit {
   readonly totalConhecido = computed(
     () => this.status() !== 'RASCUNHO' || this.kit() !== null || this.previsto() !== null);
   private readonly injector = inject(Injector);
+  /** Limites de pontos que a troca de raça ou classe muda, antes de gravar */
+  readonly pontosDaTroca = signal<{ linhas: string[]; retirar: Excesso[] } | null>(null);
   /** O formulário de antes da troca que tiraria algo escolhido */
   readonly trocaComPerda = signal<FormPasso1 | null>(null);
   private readonly chaves = computed(() => (this.temKit() ? COM_KIT_PASSOS : SEM_KIT_PASSOS));
@@ -1005,11 +1026,14 @@ export class FichaWizardComponent implements OnInit {
   readonly passos = computed(() => {
     const ficha =
       this.fichaId() !== null && (this.passo1Completo() || this.status() !== 'RASCUNHO');
-    return this.chaves()
+    const lista = this.chaves()
       .map((chave, i) => ({ id: i + 1, nome: NOMES[chave] }))
-      .filter((p) => this.existe(p.id))
+      .filter((p) => this.existe(p.id));
+    return lista
       .map((p, i) => {
-        const liberado = p.id === 1 || (ficha && p.id <= this.maiorVisto());
+        // Quem chegou ao passo antes da Revisão já vai a ela pelo "Próximo": o menu também leva
+        const alcancado = i === lista.length - 1 ? lista[i - 1].id : p.id;
+        const liberado = p.id === 1 || (ficha && alcancado <= this.maiorVisto());
         return { ...p, numero: i + 1, liberado, feito: liberado && p.id < this.maiorVisto() };
       });
   });
@@ -1139,6 +1163,23 @@ export class FichaWizardComponent implements OnInit {
 
   readonly ocupado = computed(() => this.estadoSalvamento() === 'salvando' || this.criando());
 
+  /** Pontos gastos acima do limite: a Revisão diz antes do toque e não deixa concluir */
+  readonly excessos = computed<Excesso[]>(() => {
+    if (this.semLimite()) return [];
+    const sobras: [string, ChavePasso, number][] = [
+      ['Atributos', 'atributos', this.atributos.restantes()],
+      ['Aptidões', 'aptidoes', this.comAptidoes() ? this.aptidoes.restantes() : 0],
+      ['Vantagens', 'vantagens', this.pontosVantagem()],
+    ];
+    return sobras
+      .filter(([, , sobra]) => sobra < 0)
+      .map(([nome, passo, sobra]) => ({
+        nome,
+        passo: this.chaves().indexOf(passo) + 1,
+        texto: `${nome}: ${-sobra} ${sobra === -1 ? 'ponto' : 'pontos'} a mais. Retire ${-sobra}.`,
+      }));
+  });
+
   /** Por que não dá para seguir. Campo faltando não entra aqui: mostra erro ao tocar. */
   /** Só enquanto se espera o botão fica desligado */
   private readonly espera = computed<string | undefined>(() => {
@@ -1149,6 +1190,7 @@ export class FichaWizardComponent implements OnInit {
     if (passo === 'atributos' && this.atributos.estado() === 'carregando') return 'Carregando os atributos.';
     if (passo === 'aptidoes' && this.aptidoes.estado() === 'carregando') return 'Carregando as aptidões.';
     if (passo === 'revisao' && !this.revisaoPronta()) return 'A revisão ainda não carregou.';
+    if (passo === 'revisao' && this.excessos().length) return this.excessos()[0].texto;
     // O NPC conclui mesmo sem escolher
     if (passo === 'revisao' && !this.ehNpc()) return textoDoQueFalta(this.kitNaTela()) || undefined;
     return undefined;
@@ -1164,21 +1206,11 @@ export class FichaWizardComponent implements OnInit {
         .map((l) => l.nome);
       return faltam.length ? `Falta cadastrar: ${juntar(faltam)}.` : undefined;
     }
-    if (passo === 'revisao' && !this.semLimite()) return this.pontosAMais();
     return undefined;
   });
 
   private readonly tocouSemPoder = signal(false);
   readonly faltando = computed(() => (this.tocouSemPoder() ? this.falta() : undefined));
-
-  private pontosAMais(): string | undefined {
-    const falta = (nome: string, restantes: number) =>
-      restantes < 0 ? `${nome}: ${-restantes} pontos a mais. Retire ${-restantes}.` : undefined;
-    return (
-      falta('Atributos', this.atributos.restantes()) ??
-      (this.comAptidoes() ? falta('Aptidões', this.aptidoes.restantes()) : undefined)
-    );
-  }
 
   private trocouDePassoEm = 0;
 
@@ -1564,6 +1596,7 @@ export class FichaWizardComponent implements OnInit {
           this.status.set(ficha.status);
           this.nivelFicha.set(ficha.nivel ?? 1);
           this.perfilSalvo = `${ficha.racaId}/${ficha.classeId}`;
+          this.pontosDaTroca.set(null);
           this.passo1Salvo = JSON.stringify(escolhasDoPasso1(this.formPasso1()));
           const guardado = this.aRecuperar;
           let conflito = false;
@@ -1995,6 +2028,18 @@ export class FichaWizardComponent implements OnInit {
     }));
   }
 
+  /** Um pedido só: o servidor decide, e o que ele recusar volta desligado com o motivo */
+  equiparTudoNoKit(): void {
+    const chaves = new Set(itensParaEquipar(this.kitNaTela()!).map((i) => `${i.origem}/${i.equipamentoId}`));
+    const marcar = (i: ItemDoKit) =>
+      chaves.has(`${i.origem}/${i.equipamentoId}`) ? { ...i, equipado: true } : i;
+    this.mudarKit((kit) => ({
+      ...kit,
+      fixos: kit.fixos.map(marcar),
+      grupos: kit.grupos.map((g) => ({ ...g, opcoes: g.opcoes.map(marcar) })),
+    }));
+  }
+
   pularKit(pular: boolean): void {
     this.desejadoNoKit.set({ ...this.desejadoNoKit(), pular });
     this.enfileirarNoKit({ pular });
@@ -2327,6 +2372,8 @@ export class FichaWizardComponent implements OnInit {
       this.atributos.esquecer();
       this.aptidoes.esquecer();
       this.aRecuperar = null;
+      // A prévia da troca já foi gravada: o que sobrar a mais, a Revisão cobra
+      this.pontosDaTroca.set(null);
     }
     this.perfilSalvo = perfil;
   }
@@ -2440,12 +2487,30 @@ export class FichaWizardComponent implements OnInit {
     if (!mudou || this.status() !== 'RASCUNHO') return;
     const perde = this.saida(novo);
     if (perde.perdeEscolha && perde.texto !== this.saida(antes).texto) {
-      this.trocaComPerda.update((guardado) => guardado ?? antes);
+      if (!this.trocaComPerda()) {
+        this.trocaComPerda.set(antes);
+        this.perguntarTroca(perde.texto);
+      }
     } else if (perde.texto && perde.texto !== this.saida(antes).texto) {
       // O aviso fixo fica no alto do passo, fora da tela de quem está no campo Classe
       this.toastService.warning(perde.texto, 'Na troca');
     }
     this.preverKit(novo);
+    this.preverPontos(novo);
+  }
+
+  private perguntarTroca(sai: string): void {
+    this.injector.get(ConfirmationService).confirm({
+      key: 'troca',
+      header: 'Trocar mesmo assim?',
+      message: `${sai} Você tinha escolhido ou equipado isso.`,
+      acceptLabel: 'Trocar',
+      rejectLabel: 'Manter como estava',
+      acceptButtonProps: { severity: 'danger', outlined: true },
+      rejectButtonProps: { severity: 'secondary', outlined: true },
+      accept: () => this.responderTroca(true),
+      reject: () => this.responderTroca(false),
+    });
   }
 
   responderTroca(trocar: boolean): void {
@@ -2455,9 +2520,61 @@ export class FichaWizardComponent implements OnInit {
     if (trocar) return;
     this.formPasso1.set({ ...antes });
     this.preverKit(antes);
+    this.preverPontos(antes);
   }
 
   /** Só para o contador: com falha na consulta vale o que o servidor disser ao gravar */
+  private preverPontos({ racaId, classeId }: FormPasso1): void {
+    this.pontosDaTroca.set(null);
+    const id = this.fichaId();
+    if (id === null || this.semLimite() || racaId === null || classeId === null) return;
+    if (!this.perfilSalvo || this.perfilSalvo === `${racaId}/${classeId}`) return;
+    const [raca, classe] = this.perfilSalvo.split('/').map(Number);
+    const api = this.injector.get(ConfigApiService);
+    const pontos = (r: number, c: number) => forkJoin([api.listRacaPontosConfig(r), api.listClassePontosConfig(c)]);
+    forkJoin({
+      resumo: this.fichasApi.getFichaResumo(id),
+      atributos: this.fichasApi.getAtributos(id),
+      vantagens: this.fichasApi.listVantagens(id),
+      antes: pontos(raca, classe),
+      depois: pontos(racaId, classeId),
+    })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ resumo, atributos, vantagens, antes, depois }) => {
+          const f = this.formPasso1();
+          if (f.racaId !== racaId || f.classeId !== classeId || !this.trocouPerfil()) return;
+          const nivel = resumo.nivel ?? this.nivelFicha();
+          const soma = (listas: typeof antes, campo: 'pontosAtributo' | 'pontosVantagem') =>
+            listas.flat().filter((p) => p.nivel <= nivel).reduce((s, p) => s + (p[campo] ?? 0), 0);
+          const linhas: string[] = [];
+          const retirar: Excesso[] = [];
+          const comparar = (
+            tipo: string, nome: string, passo: ChavePasso, sobra: number, gasto: number,
+            campo: 'pontosAtributo' | 'pontosVantagem',
+          ) => {
+            const muda = soma(depois, campo) - soma(antes, campo);
+            if (!muda) return;
+            linhas.push(`Pontos de ${tipo}: ${sobra + gasto} → ${sobra + gasto + muda}`);
+            const n = -(sobra + muda);
+            if (n > 0) {
+              const texto = `Retire ${n} ${n === 1 ? 'ponto' : 'pontos'} de ${tipo}.`;
+              retirar.push({ texto, nome, passo: this.chaves().indexOf(passo) + 1 });
+            }
+          };
+          comparar('atributo', 'Atributos', 'atributos', resumo.pontosAtributoDisponiveis ?? 0,
+            atributos.reduce((s, a) => s + a.base + (a.nivel ?? 0), 0), 'pontosAtributo');
+          comparar('vantagem', 'Vantagens', 'vantagens', resumo.pontosVantagemDisponiveis ?? 0,
+            vantagens.reduce((s, v) => s + v.custoPago, 0), 'pontosVantagem');
+          if (!linhas.length) return;
+          this.pontosDaTroca.set({ linhas, retirar });
+          this.toastService.warning(linhas.join('. '), 'Na troca');
+        },
+        // Sem a prévia, a recusa ao gravar continua valendo
+        error: () => undefined,
+      });
+  }
+
   private preverKit({ racaId, classeId }: FormPasso1): void {
     this.previsto.set(null);
     if (racaId === null || classeId === null || this.perfilSalvo === `${racaId}/${classeId}`) return;
@@ -2476,6 +2593,17 @@ export class FichaWizardComponent implements OnInit {
         },
         error: () => undefined,
       });
+  }
+
+  /** Abre Equipamentos já no grupo que falta escolher */
+  irParaEscolha(): void {
+    this.irPara(this.numeracao().equipamentos!);
+    // Espera o passo pintar antes de rolar e focar
+    setTimeout(() => {
+      const grupo = document.querySelector('[data-grupo-pendente]');
+      grupo?.scrollIntoView({ block: 'center' });
+      grupo?.querySelector('input')?.focus({ preventScroll: true });
+    }, 350);
   }
 
   /** Abre "Quem é" no primeiro campo que falta, com os avisos ligados */

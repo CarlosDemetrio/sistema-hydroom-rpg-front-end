@@ -3,7 +3,11 @@ import { ImagemCadastro } from '@core/models/imagem-cadastro.model';
 import { DadosRegras } from '@core/services/regras/regras-jogo.service';
 import { Parte } from '@core/services/regras/partes.catalogo';
 
-export type TipoDetalhe = 'vantagem' | 'raca' | 'classe' | 'item' | 'habilidade';
+export type TipoDetalhe =
+  | 'vantagem' | 'raca' | 'classe' | 'item' | 'habilidade'
+  | 'atributo' | 'aptidao' | 'tipoAptidao' | 'bonus' | 'nivel' | 'pontosVantagem' | 'categoria' | 'membro'
+  | 'prospeccao' | 'genero' | 'indole' | 'presenca'
+  | 'condicao' | 'moeda' | 'npcDificuldade' | 'raridade' | 'tipoItem';
 export interface Ligacao { tipo: TipoDetalhe; id: number; }
 export interface LinhaDetalhe { texto: string; ligacao?: Ligacao; }
 export interface SecaoDetalhe {
@@ -24,6 +28,12 @@ export interface Detalhe {
 
 export type DadosDetalhe = DadosRegras;
 
+/** O que só a tela carregou e o pacote de regras não traz */
+export interface DadosDaTela {
+  atributos?: { id: number; nome: string }[];
+  listas?: Record<'ATRIBUTO' | 'APTIDAO' | 'BONUS', { id: number; nome: string }[]>;
+}
+
 /** O que as funções que montam o detalhe precisam além do próprio registro */
 export interface ContextoDetalhe {
   dados: DadosDetalhe | null;
@@ -38,6 +48,7 @@ export interface ContextoDetalhe {
   itemCompleto?: ItemConfigResponse | null;
   /** Dinheiro e itens com que raça ou classe começam */
   comecaCom?: string[];
+  tela?: DadosDaTela;
 }
 
 /** Seção ou linha sem valor não aparece: o corte é só aqui */
@@ -46,3 +57,13 @@ export const secoesComConteudo = (secoes: SecaoDetalhe[]): SecaoDetalhe[] =>
 
 export const linhas = (...textos: (string | null | undefined | false)[]): LinhaDetalhe[] =>
   textos.filter((t): t is string => !!t).map((texto) => ({ texto }));
+
+/** Registro com quase nada: a gaveta diz que não há descrição, para não abrir em branco */
+export const comFraseDeVazio = (detalhe: Detalhe): Detalhe =>
+  detalhe.descricao || detalhe.imagem || detalhe.secoes.length
+    ? detalhe
+    : { ...detalhe, descricao: 'Sem descrição ainda.' };
+
+/** Monta o detalhe de um cadastro: corta o que está vazio */
+export const montarDetalhe = ({ secoes = [], apoio = [], ...resto }: Partial<Detalhe> & { nome: string }): Detalhe =>
+  comFraseDeVazio({ ...resto, apoio, secoes: secoesComConteudo(secoes) });

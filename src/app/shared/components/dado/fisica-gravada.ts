@@ -75,6 +75,8 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
   #passo = 1;
   duracao = 1.6;
   pulado = false;
+  /** Dados de um mesmo d1000: têm de parar em ordem, centena, dezena e unidade, da esquerda para a direita */
+  trios: number[][] = [];
   /** Milissegundos para procurar uma jogada que pare bem */
   orcamento = 40;
 
@@ -207,7 +209,8 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
       if (!melhor || nota < melhor.nota) melhor = { nota, F, R };
     } while (melhor.nota > 0.8 && n < 60 && performance.now() - t0 < this.orcamento);
 
-    const { F, R } = melhor;
+    const { F } = melhor;
+    const R = this.#enfileirar(F, melhor.R);
     const fim = F[F.length - 1], N = Math.min(F.length, 44);
     while (F.length < 60) F.push(fim);
     for (let i = F.length - N; i < F.length; i++) {
@@ -232,6 +235,22 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
     this.#pos = 0;
     this.#passo = Math.min(2.2, Math.max(0.75, F.length / 120 / this.duracao));
     return { states: F[F.length - 1], allAsleep: true, collideEvents: [] };
+  }
+
+  // Os três dados têm a mesma forma: basta trocar quem segue qual trajetória. A biblioteca põe o número em quem chega.
+  #enfileirar(F: BodyState[][], R: Repouso[]): Repouso[] {
+    const segue = R.map((_, i) => i);
+    for (const trio of this.trios) {
+      const daEsquerda = [...trio].sort((a, b) => R[a].x - R[b].x);
+      trio.forEach((dado, k) => (segue[dado] = daEsquerda[k]));
+    }
+    const fila = segue.map((i) => ({ ...R[i] }));
+    for (let i = 0; i < F.length; i++) F[i] = F[i].map((e, k) => ({ ...F[i][segue[k]], index: e.index }));
+    // sozinho na mesa, o d1000 para numa linha só
+    if (this.trios.length === 1 && fila.length === 3) {
+      fila.forEach((r, k) => Object.assign(r, { x: (k - 1) * r.f.raio * 2.25, y: 0 }));
+    }
+    return fila;
   }
 
   #sacudir(): void {
