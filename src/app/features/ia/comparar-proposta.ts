@@ -72,6 +72,7 @@ const ROTULOS: Record<string, string> = {
   cor: 'Cor', coresCabelo: 'Cores de cabelo', coresOlhos: 'Cores de olhos', coresPele: 'Cores de pele',
   custoEssencia: 'Custo em essência', dadoFaces: 'Faces do dado', dadoNome: 'Dado', dadoQuantidade: 'Quantidade de dados',
   dadoReinicia: 'Dado recomeça', danoEfeito: 'Dano ou efeito', danoMembroAfetaVidaTotal: 'Dano no membro tira da vida total',
+  danoExcedenteContinua: 'Dano que passa do membro continua na vida',
   danoPorRodada: 'Dano por rodada', descricao: 'Descrição', descricaoEfeito: 'Descrição do efeito',
   descricaoImpeto: 'Descrição do ímpeto', dinheiroInicial: 'Dinheiro inicial', duracaoPadrao: 'Durabilidade',
   duracaoRodadas: 'Duração em rodadas', duracaoTipo: 'Duração', efeitos: 'Efeitos',

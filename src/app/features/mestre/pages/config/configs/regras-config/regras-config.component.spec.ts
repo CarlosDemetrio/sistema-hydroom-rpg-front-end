@@ -52,6 +52,24 @@ describe('RegrasConfigComponent', () => {
     return { partes, toast, chave, assentar, componente };
   }
 
+  it('(FE-192) o que passa do membro: só com o dano tirando da vida e com o campo no servidor', async () => {
+    const nome = /^O dano que passa do membro continua na vida/;
+    const t = await abrir(0, undefined, {}, { danoExcedenteContinua: false });
+    expect((screen.getByRole('switch', { name: nome }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole('switch', { name: nome }));
+    await t.assentar();
+    expect(t.partes.salvar).toHaveBeenCalledWith(7, { danoExcedenteContinua: true });
+
+    fireEvent.click(screen.getByRole('switch', { name: /^Dano no membro também tira/ }));
+    await t.assentar();
+    expect(screen.queryByRole('switch', { name: nome })).toBeNull();
+  });
+
+  it('(FE-192) servidor antigo não manda o campo: sem o interruptor', async () => {
+    await abrir();
+    expect(screen.queryByRole('switch', { name: /^O dano que passa do membro/ })).toBeNull();
+  });
+
   it('custo das vantagens: escolher grava só o modo, com o exemplo de cada um', async () => {
     prepararAjuda();
     const salvar = vi.fn((_id: number, m: object) => of({ ...TUDO, ...m }));
@@ -647,4 +665,5 @@ describe('RegrasConfigComponent: abre com o guardado', () => {
     expect(t.partes.aplicar).toHaveBeenCalledTimes(1);
     expect(t.chave().checked).toBe(false);
   });
+
 });

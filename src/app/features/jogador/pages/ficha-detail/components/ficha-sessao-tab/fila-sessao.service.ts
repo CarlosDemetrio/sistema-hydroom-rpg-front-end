@@ -12,7 +12,7 @@ import { VersaoNovaService } from '@core/services/versao-nova.service';
 import { Router } from '@angular/router';
 import { Observable, map, timeout } from 'rxjs';
 
-import { membroPerdido, vidaAtualAposGravar } from '@core/calculo/calculo-ficha';
+import { golpeNoMembro, membroPerdido, vidaAtualAposGravar } from '@core/calculo/calculo-ficha';
 import {
   AcaoSessao, AcoesSessaoResposta, Ficha, FichaEstadoCombate, MembroEstado, ResultadoAcaoSessao,
 } from '@core/models/ficha.model';
@@ -25,6 +25,8 @@ import { ToastService } from '@services/toast.service';
 export interface RegrasSessao {
   usaDanoPorMembro: boolean;
   danoMembroAfetaVidaTotal: boolean;
+  /** O que passa do membro continua na vida; ausente = falso */
+  danoExcedenteContinua?: boolean;
 }
 
 export const REGRAS_PADRAO: RegrasSessao = { usaDanoPorMembro: true, danoMembroAfetaVidaTotal: true };
@@ -44,6 +46,8 @@ export interface Toque {
   item?: { id: number; quantidade: number };
   /** usar uma habilidade: gasta o custo dela */
   habilidade?: { id: number };
+  /** enche a vida e cura todas as partes */
+  curarTudo?: true;
 }
 
 /** A ação como fica no aparelho; `nome` é só para o texto e não vai no envio */
@@ -71,6 +75,10 @@ export interface Efeito {
   nome?: string;
   /** Uso de habilidade: `nome` é o dela */
   habilidade?: boolean;
+  /** Ver `ResultadoAcaoSessao` */
+  membroGuardado?: number;
+  membros?: { membroId: number; valor: number }[];
+  curarTudo?: boolean;
 }
 
 /** Toque que ainda pode ser desfeito; `efeito` é o do servidor, quando já veio */
@@ -110,6 +118,8 @@ const LOTE = 50;
 const PILHA = 20;
 /** Acima disso o servidor recusa o lote inteiro */
 const MAXIMO = 100_000;
+/** "Zerar a vida": o maior golpe que o servidor aceita */
+export const ZERAR_VIDA = -MAXIMO;
 
 const limitar = (valor: number, maximo: number) => Math.max(0, Math.min(valor, maximo));
 const silencioso = () => ({ context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) });
@@ -147,16 +157,20 @@ export function pedido(a: Acao): Efeito {
     ...(a.tipo === 'HABILIDADE' && { habilidade: true }),
     membro: a.tipo === 'MEMBRO' ? valor : 0,
     ...(a.tipo === 'ITEM' && { item: valor, itemId: a.itemId }),
+    ...(a.tipo === 'CURAR_TUDO' && { curarTudo: true }),
     nome: a.nome,
   };
 }
 
 const semEfeito = (e: Efeito) =>
-  !e.vida && !e.essencia && !e.vidaGuardada && !e.essenciaGuardada && !e.membro && !e.item;
+  !e.vida && !e.essencia && !e.vidaGuardada && !e.essenciaGuardada && !e.membro && !e.item
+  && !e.membroGuardado && !e.membros?.length;
 
-const guardados = ({ vidaGuardada, essenciaGuardada }: ResultadoAcaoSessao) => ({
+const guardados = ({ vidaGuardada, essenciaGuardada, membroGuardado, membros }: ResultadoAcaoSessao) => ({
   ...(vidaGuardada !== undefined && { vidaGuardada }),
   ...(essenciaGuardada !== undefined && { essenciaGuardada }),
+  ...(membroGuardado !== undefined && { membroGuardado }),
+  ...(membros !== undefined && { membros }),
 });
 
 /**
@@ -220,6 +234,16 @@ function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao)
     return mudou;
   };
 
+  /** A conta do servidor para um golpe ou cura numa parte; nulo se a parte não existe mais */
+  const golpear = (id: number | undefined, valor: number) => {
+    const alvo = membros.find((m) => m.membroCorpoConfigId === id);
+    if (!alvo) return null;
+    const continua = !!regras.danoExcedenteContinua && regras.danoMembroAfetaVidaTotal;
+    const golpe = golpeNoMembro(alvo.vida, alvo.danoRecebido, valor, continua);
+    membros = membros.map((m) => (m === alvo ? membroCom(m, golpe.danoNovo) : m));
+    return { ...golpe, guardado: alvo.danoRecebido - golpe.danoNovo };
+  };
+
   const mudarItem = (id: number | undefined, valor: number) => {
     let mudou = 0;
     itens = itens?.map((i) => {
@@ -242,9 +266,23 @@ function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao)
       if (essencia !== null && custo <= essencia) efeito.essencia = mudarEssencia(-custo);
     }
     else if (a.tipo === 'MEMBRO') {
-      if (regras.usaDanoPorMembro) efeito.membro = mudarMembro(a.membroId, a.valor!);
-      const naVida = regras.usaDanoPorMembro ? efeito.membro : a.valor!;
+      let naVida = a.valor!;
+      if (regras.usaDanoPorMembro) {
+        const golpe = golpear(a.membroId, a.valor!);
+        naVida = golpe?.naVida ?? 0;
+        efeito.membro = golpe?.membro ?? 0;
+        if (golpe && golpe.guardado !== golpe.membro) efeito.membroGuardado = golpe.guardado;
+      }
       if (regras.danoMembroAfetaVidaTotal) efeito.vida = mudarVida(naVida);
+    } else if (a.tipo === 'CURAR_TUDO') {
+      efeito.curarTudo = true;
+      efeito.vida = mudarVida(visto.vidaTotal + Math.abs(vida));
+      if (regras.usaDanoPorMembro) {
+        const curados = membros.filter((m) => m.danoRecebido > 0)
+          .map((m) => ({ membroId: m.membroCorpoConfigId, valor: m.danoRecebido }));
+        curados.forEach((c) => mudarMembro(c.membroId, c.valor));
+        if (curados.length) efeito.membros = curados;
+      }
     } else if (a.tipo === 'ITEM') {
       efeito.itemId = a.itemId;
       efeito.item = mudarItem(a.itemId, a.valor!);
@@ -253,7 +291,10 @@ function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao)
       if (real) {
         efeito.vida = desfazerVida(real);
         efeito.essencia = desfazerEssencia(real);
-        if (regras.usaDanoPorMembro) efeito.membro = mudarMembro(a.membroId, -real.membro);
+        if (regras.usaDanoPorMembro) {
+          efeito.membro = mudarMembro(a.membroId, -(real.membroGuardado ?? real.membro));
+          real.membros?.forEach((m) => mudarMembro(m.membroId, -m.valor));
+        }
         if (real.item) mudarItem(real.itemId, -real.item);
       }
     }
@@ -265,7 +306,7 @@ function simular(visto: FichaEstadoCombate, acoes: Acao[], regras: RegrasSessao)
 /** Só o que o contrato aceita */
 function paraEnvio({ id, tipo, valor, membroId, itemId, habilidadeId, alvo }: Acao): AcaoSessao {
   if (tipo === 'DESFAZER') return { id, tipo, alvo };
-  if (tipo === 'RESTAURAR') return { id, tipo };
+  if (tipo === 'RESTAURAR' || tipo === 'CURAR_TUDO') return { id, tipo };
   if (tipo === 'HABILIDADE') return { id, tipo, habilidadeId };
   return { id, tipo, valor, ...(tipo === 'MEMBRO' && { membroId }), ...(tipo === 'ITEM' && { itemId }) };
 }
@@ -372,7 +413,11 @@ export class FilaFicha {
       if (item && toque.item.quantidade && (item.quantidade > 0 || toque.item.quantidade > 0)) {
         acao = { id: novoId(), tipo: 'ITEM', itemId: item.id, valor: toque.item.quantidade, nome: item.nome };
       }
+    } else if (toque.curarTudo) {
+      acao = { id: novoId(), tipo: 'CURAR_TUDO' };
     } else if (toque.membro && membro && toque.membro.dano) {
+      // Parte sem vida restante não toma dano, a não ser que ele continue na vida
+      if (toque.membro.dano > 0 && this.parteBloqueada(membro)) return null;
       acao = { id: novoId(), tipo: 'MEMBRO', membroId: membro.membroCorpoConfigId, valor: noMaximo(-toque.membro.dano), nome: membro.nome };
     } else if (toque.vida) acao = { id: novoId(), tipo: 'VIDA', valor: noMaximo(toque.vida) };
     else if (toque.essencia) acao = { id: novoId(), tipo: 'ESSENCIA', valor: noMaximo(toque.essencia) };
@@ -383,6 +428,12 @@ export class FilaFicha {
 
     const depois = membro && this.estado()?.membros.find((m) => m.membroCorpoConfigId === membro.membroCorpoConfigId);
     return depois?.perdido && !membro!.perdido ? membro!.nome : null;
+  }
+
+  private parteBloqueada(m: MembroEstado): boolean {
+    const regras = this._regras();
+    return regras.usaDanoPorMembro && !(regras.danoExcedenteContinua && regras.danoMembroAfetaVidaTotal)
+      && Math.max(0, m.danoRecebido) >= Math.max(0, m.vida);
   }
 
   desfazer(): void {
@@ -397,7 +448,8 @@ export class FilaFicha {
   definirRegras(regras: RegrasSessao): void {
     const atual = this._regras();
     if (atual.usaDanoPorMembro === regras.usaDanoPorMembro
-      && atual.danoMembroAfetaVidaTotal === regras.danoMembroAfetaVidaTotal) return;
+      && atual.danoMembroAfetaVidaTotal === regras.danoMembroAfetaVidaTotal
+      && !!atual.danoExcedenteContinua === !!regras.danoExcedenteContinua) return;
     this._regras.set(regras);
     this.salvar();
   }
@@ -408,6 +460,7 @@ export class FilaFicha {
       next: () => this.definirRegras({
         usaDanoPorMembro: this.partes.ligada('DANO_MEMBRO', jogoId),
         danoMembroAfetaVidaTotal: this.partes.danoMembroAfetaVidaTotal(jogoId),
+        danoExcedenteContinua: this.partes.danoExcedenteContinua(jogoId),
       }),
       error: () => undefined,
     });
@@ -601,6 +654,7 @@ export class FilaFicha {
         ...guardados(r),
         ...(r.item && { item: r.item, itemId: d.acao.itemId }),
         ...(d.acao.tipo === 'HABILIDADE' && { habilidade: true }),
+        ...(d.acao.tipo === 'CURAR_TUDO' && { curarTudo: true }),
       };
       return semEfeito(efeito) ? [] : [{ ...d, efeito, restauracaoId: r.restauracaoId }];
     }));
@@ -608,7 +662,8 @@ export class FilaFicha {
     const recusas = acoes.flatMap((acao) => {
       const r = porId.get(acao.id);
       if (!r?.motivo) return [];
-      const entrou = r.vida || r.essencia || r.vidaGuardada || r.essenciaGuardada || r.membro || r.item;
+      const entrou = r.vida || r.essencia || r.vidaGuardada || r.essenciaGuardada || r.membro || r.item
+        || r.membroGuardado || r.membros?.length;
       return [{ acao, motivo: r.motivo, parcial: !!entrou }];
     });
     if (recusas.length) this.recusas.update((antes) => [...antes, ...recusas]);
@@ -621,6 +676,7 @@ export class FilaFicha {
           vida: r.vida, essencia: r.essencia, membro: r.membro,
           ...guardados(r),
           ...(r.item && { item: r.item, itemId: a.itemId }),
+          ...(acoes.some((x) => x.id === a.alvo && x.tipo === 'CURAR_TUDO') && { curarTudo: true }),
         } });
       }
     });
