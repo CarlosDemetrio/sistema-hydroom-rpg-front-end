@@ -271,7 +271,60 @@ describe('errorInterceptor', () => {
         { status: 404, statusText: 'Not Found' },
       );
 
-      expect(toastService.warning).toHaveBeenCalledExactlyOnceWith('Jogo não encontrado: 999');
+      expect(toastService.warning).toHaveBeenCalledExactlyOnceWith('Jogo não encontrado');
+    });
+
+    it.each([
+      ['Item com ID 5 não encontrado', 'Item não encontrado'],
+      ['Prospecção não encontrada para ficha 64 e dado 3', 'Prospecção não encontrada'],
+      ['Prospecção não encontrada para ficha 64 e dado de prospecção 3', 'Prospecção não encontrada'],
+    ])('o número no meio da frase também não chega: %s', (doServidor, lida) => {
+      http.get('/api/v1/itens/5').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/itens/5').flush({ message: doServidor }, { status: 404, statusText: 'Not Found' });
+
+      expect(toastService.warning).toHaveBeenCalledExactlyOnceWith(lida);
+    });
+
+    it('o aviso de 404 de uma ficha passa pela tela aberta; o de outra coisa sai direto', () => {
+      const ouvinte = vi.fn();
+      TestBed.inject(AcessoNegadoService).ouvirFichaNaoAchada(ouvinte);
+      const nada = { status: 404, statusText: 'Not Found' };
+      http.get('/api/v1/fichas/64/prospeccao/usos').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/fichas/64/prospeccao/usos').flush({ message: 'Ficha não encontrada: 64' }, nada);
+      expect(ouvinte).toHaveBeenCalledExactlyOnceWith(64, expect.any(Function));
+      expect(toastService.warning).not.toHaveBeenCalled();
+      ouvinte.mock.lastCall![1]();
+      expect(toastService.warning).toHaveBeenCalledExactlyOnceWith('Ficha não encontrada');
+
+      http.get('/api/v1/jogos/999').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/jogos/999').flush(null, nada);
+      expect(ouvinte).toHaveBeenCalledTimes(1);
+      expect(toastService.warning).toHaveBeenCalledTimes(2);
+    });
+
+    it('o número interno não chega a quem lê, nem pela mensagem devolvida à tela', () => {
+      let lida = '';
+      http.get('/api/v1/fichas/64').subscribe({ error: (e) => { lida = e.error.message; } });
+      httpMock.expectOne('/api/v1/fichas/64').flush(
+        { message: 'Dados de vida não encontrados para ficha: 64' },
+        { status: 404, statusText: 'Not Found' },
+      );
+
+      expect(lida).toBe('Dados de vida não encontrados para ficha');
+    });
+
+    it('gravação recusada com 404 avisa a tela aberta, mesmo pulando o interceptor; leitura não', () => {
+      const sumiu = vi.fn();
+      TestBed.inject(AcessoNegadoService).ouvirSumico(sumiu);
+      const nada = { status: 404, statusText: 'Not Found' };
+      http.get('/api/v1/fichas/64').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/fichas/64').flush(null, nada);
+      expect(sumiu).not.toHaveBeenCalled();
+
+      const context = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
+      http.post('/api/v1/fichas/64/sessao/acoes', {}, { context }).subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/fichas/64/sessao/acoes').flush(null, nada);
+      expect(sumiu).toHaveBeenCalledTimes(1);
     });
   });
 

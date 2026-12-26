@@ -1,6 +1,7 @@
 import { Injectable, Injector, inject, signal } from '@angular/core';
 import { Observable, catchError, defer, map, of, switchMap, tap, throwError } from 'rxjs';
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
+import { AvisoNaoSalvoService } from '@core/services/aviso-nao-salvo.service';
 import { ToastService } from '@services/toast.service';
 import { EXCLUIDO_POR_OUTRO, EdicaoAtrasada, MUDOU_POR_OUTRO, mudouPorOutro } from './edicao-atrasada';
 import { CurrentGameService } from '@core/services/current-game.service';
@@ -58,6 +59,17 @@ export abstract class BaseConfigService<T extends { id?: number; jogoId?: number
   }
 
   /**
+   * Quem não mexeu na ordem não a devolve velha: vai a do servidor (`dados` é o corpo que `gravar` envia).
+   * Devolve a ordem que continua no formulário, para a próxima gravação comparar com ela.
+   */
+  private atualizarOrdem(dados: object, base: object, atual: object | null | undefined): { ordemExibicao?: number } {
+    const [meu, antes, agora] = [dados, base, atual].map((r) => (r as { ordemExibicao?: number } | null | undefined)?.ordemExibicao);
+    if (agora === undefined || agora === null || !('ordemExibicao' in dados) || meu !== antes) return {};
+    Object.assign(dados, { ordemExibicao: agora });
+    return { ordemExibicao: meu };
+  }
+
+  /**
    * Só grava se ninguém mudou o registro desde que foi aberto. Sem como conferir, grava.
    * Fica ainda o tempo de uma ida ao servidor entre conferir e gravar.
    */
@@ -65,8 +77,11 @@ export abstract class BaseConfigService<T extends { id?: number; jogoId?: number
     return defer(() => {
       const base = this.base?.id === id ? this.base.item : null;
       const abertura = this.abertura;
+      const naJanela = this.injetor.get(AvisoNaoSalvoService);
+      naJanela.limpar();
+      let noFormulario: { ordemExibicao?: number } = {};
       const gravando = () => gravar().pipe(tap({
-        next: (salvo) => this.virarBase(abertura, salvo),
+        next: (salvo) => this.virarBase(abertura, salvo && { ...(salvo as object), ...noFormulario }),
         // A resposta pode ter se perdido com o servidor já gravado
         error: () => this.desatualizado.update((n) => n + 1),
       }));
@@ -78,8 +93,13 @@ export abstract class BaseConfigService<T extends { id?: number; jogoId?: number
         switchMap((atual) => {
           if (atual === undefined) return gravando();
           const aviso = atual === null ? EXCLUIDO_POR_OUTRO : mudouPorOutro(base, atual, dados) ? MUDOU_POR_OUTRO : null;
-          if (!aviso) return gravando();
-          this.injetor.get(ToastService).warning(aviso, 'Não foi salvo');
+          if (!aviso) {
+            noFormulario = this.atualizarOrdem(dados, base, atual);
+            return gravando();
+          }
+          // Já se abriu outro cadastro: na janela dele o aviso seria falso
+          if (abertura === this.abertura) naJanela.avisar(aviso);
+          else this.injetor.get(ToastService).warning(aviso, 'Não foi salvo');
           this.desatualizado.update((n) => n + 1);
           return throwError(() => new EdicaoAtrasada(aviso));
         }),

@@ -37,6 +37,8 @@ interface Interno {
   escada(): ReturnType<typeof escada>;
 }
 
+const pedidoDoPacote = vi.fn(() => of(undefined));
+
 describe('EscadaComponent', () => {
   beforeAll(prepararAjuda);
   afterEach(() => {
@@ -51,7 +53,7 @@ describe('EscadaComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
-        { provide: ConfigLoaderService, useValue: { carregar: () => of(undefined) } },
+        { provide: ConfigLoaderService, useValue: { carregar: pedidoDoPacote } },
         { provide: ConfigStore, useValue: {
           dadosProspeccao: signal(FACES.map((f) => ({ id: f, nome: `d${f}`, numeroFaces: f }))),
         } },
@@ -84,6 +86,12 @@ describe('EscadaComponent', () => {
     };
     return { ...view, c, http, toast, atualizar, texto, mudar, enviado };
   }
+
+  it('não pede o pacote de regras: o layout e a tela já pedem', async () => {
+    pedidoDoPacote.mockClear();
+    await montar();
+    expect(pedidoDoPacote).not.toHaveBeenCalled();
+  });
 
   it('trocar o 2º renascimento para d8 envia 5 etapas, com máximo nulo, e nada das ascensões', async () => {
     const t = await montar();

@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { Type } from '@angular/core';
-import { Observable, firstValueFrom, of, throwError } from 'rxjs';
+import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AvisoNaoSalvoService } from '@core/services/aviso-nao-salvo.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
@@ -104,6 +105,49 @@ describe.each(SERVICOS.map((s) => [s.name, s] as const))('Dois Mestres: %s', (_n
     agora = () => of([{ ...ABERTO, ordemExibicao: 9 }]);
     await salvar();
     expect(gravar).toHaveBeenCalledTimes(1);
+  });
+
+  // O corpo enviado: último argumento objeto da chamada ao servidor
+  const enviado = () => gravar.mock.lastCall!.filter((a) => a && typeof a === 'object').at(-1) as Registro;
+
+  it('outro reordenou e eu não mexi na ordem: não levo a ordem velha', async () => {
+    agora = () => of([{ ...ABERTO, ordemExibicao: 9 }]);
+    const dados: Registro = { nome: 'Meu', tipoId: 2, ordemExibicao: 1 };
+    await firstValueFrom(servico.updateItem(5, dados));
+    if (enviado() && 'ordemExibicao' in enviado()) expect(enviado()['ordemExibicao']).toBe(9);
+    expect(dados['ordemExibicao']).toBe(9);
+  });
+
+  it('gravei duas vezes sem mexer na ordem: a segunda também não leva a velha', async () => {
+    agora = () => of([{ ...ABERTO, ordemExibicao: 9 }]);
+    gravar.mockImplementation(() => of({ ...ABERTO, nome: 'Meu', ordemExibicao: 9 }));
+    await salvar();
+    agora = () => of([{ ...ABERTO, nome: 'Meu', ordemExibicao: 9 }]);
+    const dados: Registro = { nome: 'Meu', tipoId: 2, ordemExibicao: 1 };
+    await firstValueFrom(servico.updateItem(5, dados));
+    expect(dados['ordemExibicao']).toBe(9);
+  });
+
+  it('eu mexi na ordem: vale a minha', async () => {
+    agora = () => of([{ ...ABERTO, ordemExibicao: 9 }]);
+    const dados: Registro = { nome: 'Meu', tipoId: 2, ordemExibicao: 3 };
+    await firstValueFrom(servico.updateItem(5, dados));
+    expect(dados['ordemExibicao']).toBe(3);
+  });
+
+  it('abri outro cadastro com a conferência no ar: a recusa não aparece na janela dele', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const janela = TestBed.inject(AvisoNaoSalvoService);
+    const resposta = new Subject<Registro[]>();
+    agora = () => resposta;
+    const salvando = salvar();
+    janela.abrirJanela();
+    servico.abrirEdicao({ ...ABERTO, id: 6 });
+    resposta.next([{ ...ABERTO, nome: 'Do outro' }]);
+    await expect(salvando).rejects.toBeInstanceOf(EdicaoAtrasada);
+    expect(janela.texto()).toBe('');
+    expect(aviso).toHaveBeenCalledWith(MUDOU_POR_OUTRO, 'Não foi salvo');
+    vi.unstubAllGlobals();
   });
 
   it('sem como conferir: grava como sempre', async () => {

@@ -11,7 +11,6 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 
 import { DadoEtapa, Escada, EscadaApiService, Etapa, MudancaEscada } from '@core/services/api/escada-api.service';
-import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -245,7 +244,6 @@ export class EscadaComponent implements OnDestroy {
   });
 
   constructor() {
-    inject(ConfigLoaderService).carregar(this.jogoId).subscribe();
     this.carregar();
   }
 

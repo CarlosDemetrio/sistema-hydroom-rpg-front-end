@@ -21,6 +21,7 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ContextService } from '@core/services/context.service';
 import { TextoPreservadoService } from '@core/services/texto-preservado.service';
 import { AcessoNegadoService } from '@core/services/acesso-negado.service';
+import { FilaSessaoService } from './components/ficha-sessao-tab/fila-sessao.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -363,6 +364,114 @@ describe('FichaDetailComponent', () => {
       const avisar = negar();
       expect(t.tela['erro']()).toBeNull();
       expect(avisar).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('ficha excluída com a tela aberta (FE-174)', () => {
+    const sumiu = () => throwError(() => ({ status: 404, error: { message: 'Ficha não encontrada' } }));
+    const gravacaoRecusada = () => TestBed.inject(AcessoNegadoService).naoAchado();
+
+    it('gravação recusada com 404 e a ficha também: tela de ficha indisponível, sem "Tentar de novo"', () => {
+      const t = montar();
+      const fila = TestBed.inject(FilaSessaoService).abrir(1);
+      const descartar = vi.spyOn(fila, 'descartar');
+      t.api.sondarFicha.mockReturnValue(sumiu());
+      gravacaoRecusada();
+      expect(t.tela['erro']()).toBe('sem-acesso');
+      expect(t.tela['ficha']()).toBeNull();
+      expect(descartar).toHaveBeenCalledTimes(1);
+    });
+
+    it('não mexe na fila de outra ficha', () => {
+      const t = montar();
+      const outra = vi.spyOn(TestBed.inject(FilaSessaoService).abrir(2), 'descartar');
+      t.api.sondarFicha.mockReturnValue(sumiu());
+      gravacaoRecusada();
+      expect(outra).not.toHaveBeenCalled();
+    });
+
+    it('404 de outra coisa: a ficha fica', () => {
+      const t = montar();
+      gravacaoRecusada();
+      expect(t.tela['erro']()).toBeNull();
+      expect(t.tela['ficha']()).not.toBeNull();
+    });
+
+    const leitura = (fichaId = 1) => {
+      const avisar = vi.fn();
+      TestBed.inject(AcessoNegadoService).fichaNaoAchada(fichaId, avisar);
+      return avisar;
+    };
+
+    it('leitura dela com 404: a tela diz, o aviso não sai por cima', () => {
+      const t = montar();
+      t.api.sondarFicha.mockReturnValue(sumiu());
+      const avisar = leitura();
+      const atrasada = leitura();
+      expect(t.tela['erro']()).toBe('sem-acesso');
+      expect(avisar).not.toHaveBeenCalled();
+      expect(atrasada).not.toHaveBeenCalled();
+    });
+
+    it('leituras que chegam antes da resposta da conferência também esperam', () => {
+      const t = montar();
+      const sonda = new Subject<never>();
+      t.api.sondarFicha.mockReturnValue(sonda);
+      const avisos = [leitura(), leitura()];
+      avisos.forEach((a) => expect(a).not.toHaveBeenCalled());
+      sonda.error({ status: 404 });
+      avisos.forEach((a) => expect(a).not.toHaveBeenCalled());
+      expect(t.api.sondarFicha).toHaveBeenCalledTimes(1);
+    });
+
+    it('404 de outra coisa dentro da ficha: avisa como sempre', () => {
+      montar();
+      expect(leitura()).toHaveBeenCalledTimes(1);
+    });
+
+    it('404 de outra ficha continua avisando, mesmo com esta indisponível', () => {
+      const t = montar();
+      t.api.sondarFicha.mockReturnValue(sumiu());
+      leitura();
+      expect(leitura(2)).toHaveBeenCalledTimes(1);
+    });
+
+    it('conferência que falha por outro motivo: os avisos saem e a ficha fica', () => {
+      const t = montar();
+      const sonda = new Subject<never>();
+      t.api.sondarFicha.mockReturnValue(sonda);
+      const avisos = [leitura(), leitura()];
+      sonda.error({ status: 500 });
+      avisos.forEach((a) => expect(a).toHaveBeenCalledTimes(1));
+      expect(t.tela['erro']()).toBeNull();
+    });
+
+    it('gravação e leitura recusadas juntas: uma conferência só', () => {
+      const t = montar();
+      const sonda = new Subject<never>();
+      t.api.sondarFicha.mockReturnValue(sonda);
+      gravacaoRecusada();
+      const avisar = leitura();
+      sonda.error({ status: 404 });
+      expect(t.api.sondarFicha).toHaveBeenCalledTimes(1);
+      expect(avisar).not.toHaveBeenCalled();
+      expect(t.tela['erro']()).toBe('sem-acesso');
+    });
+
+    it('sair da tela com a conferência no ar solta os avisos segurados, uma vez', () => {
+      const t = montar();
+      t.api.sondarFicha.mockReturnValue(new Subject<never>());
+      const avisos = [leitura(), leitura()];
+      t.fixture.destroy();
+      avisos.forEach((a) => expect(a).toHaveBeenCalledTimes(1));
+    });
+
+    it('texto do Diário em edição continua à vista', () => {
+      const t = montar({ aba: 'diario' });
+      t.tela['diario'] = () => ({ textoNaoSalvo: () => 'A chave está no poço' });
+      t.api.sondarFicha.mockReturnValue(sumiu());
+      gravacaoRecusada();
+      expect(t.tela['textoPerdido']()).toBe('A chave está no poço');
     });
   });
 

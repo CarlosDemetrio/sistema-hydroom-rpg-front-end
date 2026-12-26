@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router } from '@angular/router';
-import { Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { afterEach, beforeEach, vi } from 'vitest';
 
 import { ConfigStore } from '@core/stores/config.store';
@@ -210,6 +210,25 @@ describe('RegrasJogoService: menos esperas', () => {
   });
 
   afterEach(() => http.verify());
+
+  it('lista de quem nasce depois do pacote: sem pedido no ar, vai pela rota e não pede o pacote de novo', () => {
+    regras.carregar(7).subscribe();
+    chamada().flush(pacote(1), selo('s1'));
+    let lido: unknown;
+    regras.lista(7, 'faixasCarga', () => of(['da rota']), undefined, true).subscribe((v) => (lido = v));
+    nenhuma();
+    expect(lido).toEqual(['da rota']);
+  });
+
+  it('lista de quem nasce com o pacote no ar: aproveita o mesmo pedido', () => {
+    regras.carregar(7).subscribe();
+    const req = chamada();
+    let lido: unknown;
+    regras.lista(7, 'faixasCarga', () => of(['da rota']), undefined, true).subscribe((v) => (lido = v));
+    nenhuma();
+    req.flush(pacote(1, { faixasCarga: ['do pacote'] }), selo('s1'));
+    expect(lido).toEqual(['do pacote']);
+  });
 
   it('o adiantado não toca no store até ser usado, e é um pedido só', () => {
     regras.adiantar(7);

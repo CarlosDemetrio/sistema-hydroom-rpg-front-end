@@ -5,6 +5,7 @@ import { FieldsetModule } from 'primeng/fieldset';
 import { InputNumberModule } from 'primeng/inputnumber';
 
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
 import { ESTILOS_FORMULARIO, erroDoCampo } from './formulario-config';
 
 // @Input em vez de input(): o JIT dos testes não liga inputs de signal em componente filho
@@ -17,10 +18,11 @@ import { ESTILOS_FORMULARIO, erroDoCampo } from './formulario-config';
   selector: 'app-rodape-dialogo',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule],
+  imports: [ButtonModule, AvisoNaoSalvoComponent],
   styles: ESTILOS_FORMULARIO,
   template: `
     <div class="flex flex-column gap-2 w-full">
+      <app-aviso-nao-salvo />
       @if (bloqueio) {
         <small class="erro-campo" role="alert">{{ bloqueio }}</small>
       }

@@ -181,6 +181,9 @@ const SECOES_DO_DIARIO = [
           <app-empty-state icon="pi pi-lock" message="Ficha indisponível"
             description="Esta ficha não existe ou você não tem acesso."
             actionLabel="Voltar para as fichas" (action)="voltar()" />
+          @if (textoPerdido(); as texto) {
+            <app-texto-nao-salvo [texto]="texto" />
+          }
         } @else {
           <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível abrir a ficha"
             description="Confira sua conexão." actionLabel="Tentar novamente" (action)="recarregar()" />
@@ -1082,6 +1085,7 @@ export class FichaDetailComponent implements OnInit {
 
   private readonly filas = inject(FilaSessaoService);
   private readonly participantes = inject(ParticipanteBusinessService);
+  private conferenciaDeSumico: { id: number; avisos: (() => void)[] } | null = null;
   /** Avisos de 403 à espera de saber se a pessoa saiu do jogo */
   private avisosSegurados: (() => void)[] = [];
   private sondando = false;
@@ -1182,7 +1186,11 @@ export class FichaDetailComponent implements OnInit {
         if (this.abaAtiva() === 'ficha') this.gravarNoEndereco('ficha');
       });
     });
-    this.destroyRef.onDestroy(inject(AcessoNegadoService).ouvir((avisar) => this.conferirAcesso(avisar)));
+    const acesso = inject(AcessoNegadoService);
+    this.destroyRef.onDestroy(acesso.ouvir((avisar) => this.conferirAcesso(avisar)));
+    this.destroyRef.onDestroy(acesso.ouvirSumico(() => this.conferirSumico()));
+    this.destroyRef.onDestroy(acesso.ouvirFichaNaoAchada(
+      (fichaId, avisar) => (fichaId === this.fichaId() ? this.conferirSumico(avisar) : avisar())));
   }
 
   ngOnInit(): void {
@@ -1298,6 +1306,47 @@ export class FichaDetailComponent implements OnInit {
         this.sondando = false;
         this.avisosSegurados = [];
         this.perderAcesso(id);
+      },
+    });
+  }
+
+  /**
+   * Gravação ou leitura da ficha voltou 404: se ela deixou de existir, a tela é a de quem abre o
+   * endereço, e os avisos de "não encontrada" não saem por cima. Se existe, saem como sempre.
+   */
+  private conferirSumico(avisar?: () => void): void {
+    const id = this.fichaId();
+    // A tela já diz que ela não está disponível
+    if (this.erro() === 'sem-acesso') return;
+    if (!id || this.erro()) return avisar?.();
+    const noAr = this.conferenciaDeSumico?.id === id;
+    const conferencia = noAr ? this.conferenciaDeSumico! : { id, avisos: [] as (() => void)[] };
+    if (avisar) conferencia.avisos.push(avisar);
+    if (noAr) return;
+    this.conferenciaDeSumico = conferencia;
+    const soltar = () => {
+      this.conferenciaDeSumico = null;
+      conferencia.avisos.splice(0).forEach((a) => a());
+    };
+    // Saindo da tela a conferência é cortada sem resposta: o que esperava por ela sai
+    const esquecer = this.destroyRef.onDestroy(soltar);
+    this.fichasApiService.sondarFicha(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        esquecer();
+        soltar();
+      },
+      error: (erro: { status?: number }) => {
+        esquecer();
+        if (id !== this.fichaId() || erro.status !== 404) return soltar();
+        this.conferenciaDeSumico = null;
+        // A própria abertura da ficha pode já ter mostrado a tela
+        if (this.erro()) return;
+        // O que esperava envio não tem mais onde entrar; as filas das outras fichas ficam
+        this.filas.abrir(id).descartar();
+        this.textoPerdido.set(this.diario()?.textoNaoSalvo() ?? null);
+        this.limpar();
+        this.loading.set(false);
+        this.erro.set('sem-acesso');
       },
     });
   }
