@@ -394,6 +394,17 @@ describe('FichaSessaoTabComponent', () => {
     expect(linhas(t.container)).toEqual(['Braço direito']);
   });
 
+  it('(revisão) curar o último ferido com a lista fechada leva o foco a "Ver os membros"', async () => {
+    const t = await montar({ celular: true, inicial: corpo(membro(3, 'Perna', 2)) });
+    t.clicar(/^Perna/);
+    t.component['aplicarNoMembro'](-2);
+    t.atualizar();
+    t.component['fecharMembro']();
+    t.atualizar();
+    expect(linhas(t.container)).toEqual([]);
+    expect(document.activeElement?.textContent).toContain('Ver os 3 membros');
+  });
+
   it('(FE-121) no celular o motivo do "0 / 0" só com a lista inteira', async () => {
     const braco = { membroCorpoConfigId: 2, nome: 'Braço direito', vida: 0, danoRecebido: 0, vidaRestante: 0 };
     const t = await montar({ celular: true, inicial: estado({ vidaAtual: 8, vidaTotal: 8, membros: [braco] }) });
@@ -433,7 +444,9 @@ describe('FichaSessaoTabComponent', () => {
   });
 
   describe('(FE-121) linha de baixo', () => {
-    let avisar: (vista: Record<string, boolean>) => void;
+    /** Por seção: inteiro, fora, ou a fração do número à vista */
+    let avisar: (vista: Record<string, boolean | number>) => void;
+    let observados: Element[] = [];
     const margens: (string | undefined)[] = [];
 
     function comObservador() {
@@ -441,9 +454,11 @@ describe('FichaSessaoTabComponent', () => {
         private readonly alvos: Element[] = [];
         constructor(aoMudar: IntersectionObserverCallback, opcoes?: IntersectionObserverInit) {
           margens.push(opcoes?.rootMargin);
-          avisar = (vista) => aoMudar(this.alvos.map((target) => ({
-            target, isIntersecting: vista[target.getAttribute('aria-labelledby')!],
-          })) as IntersectionObserverEntry[], this as unknown as IntersectionObserver);
+          observados = this.alvos;
+          avisar = (vista) => aoMudar(this.alvos.map((target) => {
+            const fracao = Number(vista[target.closest('section')!.getAttribute('aria-labelledby')!]);
+            return { target, isIntersecting: fracao > 0, intersectionRatio: fracao };
+          }) as IntersectionObserverEntry[], this as unknown as IntersectionObserver);
         }
         observe(alvo: Element) { this.alvos.push(alvo); }
         disconnect() { this.alvos.length = 0; }
@@ -464,6 +479,34 @@ describe('FichaSessaoTabComponent', () => {
       expect(escondidos(t.container)).toEqual([false, true]);
       expect(t.container.querySelector('.resumo')!.textContent).toContain('4/4');
       expect(margens.at(-1)).toMatch(/^0px 0px -\d+px 0px$/);
+    });
+
+    it('olha o número, e cortado ainda conta como fora', async () => {
+      comObservador();
+      const t = await montar({ celular: true });
+      expect(observados.map((o) => o.textContent?.trim())).toEqual(['18 / 18', '4 / 4']);
+      avisar({ 'sessao-vida': 0.5, 'sessao-essencia': true });
+      t.atualizar();
+      expect(escondidos(t.container)).toEqual([false, true]);
+    });
+
+    it('(revisão) de só leitura para editável: o observador se refaz', async () => {
+      comObservador();
+      const t = await montar({ celular: true, inicial: estado({ podeEditar: false }) });
+      const antes = margens.length;
+      t.passar(30_000);
+      http.expectOne(URL_REGRAS).flush({});
+      t.ler(estado());
+      expect(margens.length).toBeGreaterThan(antes);
+    });
+
+    it('(revisão) no resize a altura coberta é medida de novo', async () => {
+      comObservador();
+      const t = await montar({ celular: true });
+      const antes = margens.length;
+      window.dispatchEvent(new Event('resize'));
+      t.atualizar();
+      expect(margens.length).toBe(antes + 1);
     });
 
     it('sem IntersectionObserver mostra sempre os dois', async () => {

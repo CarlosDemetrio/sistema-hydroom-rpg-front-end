@@ -468,7 +468,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                     }
                   </ul>
                   @if (celular()) {
-                    <button pButton type="button" class="alvo align-self-start" severity="secondary" [text]="true"
+                    <button #verMembros pButton type="button" class="alvo align-self-start" severity="secondary" [text]="true"
                       [attr.aria-expanded]="todosOsMembros()" (click)="todosOsMembros.set(!todosOsMembros())">
                       {{ todosOsMembros() ? 'Ver só os feridos'
                         : e.membros.length === 1 ? 'Ver o membro' : 'Ver os ' + e.membros.length + ' membros' }}
@@ -555,7 +555,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
       <p-drawer position="bottom" appendTo="body" ariaCloseLabel="Fechar"
         [header]="membroNaGaveta()?.nome ?? ''" [style]="{ height: 'auto', maxHeight: '80dvh' }"
         [modal]="true" [dismissible]="true" [blockScroll]="true"
-        [visible]="!!membroNaGaveta()" (visibleChange)="$event || membroAberto.set(null)">
+        [visible]="!!membroNaGaveta()" (visibleChange)="$event || fecharMembro()">
         <ng-template #content>
           @if (membroNaGaveta(); as m) {
             <div class="flex flex-column gap-2">
@@ -1087,25 +1087,36 @@ export class FichaSessaoTabComponent {
   @ViewChild('cartaoEssencia') set aoDesenharEssencia(ref: ElementRef<Element> | undefined) {
     this.cartaoDaEssencia.set(ref?.nativeElement);
   }
+  private readonly redimensoes = signal(0);
   protected readonly vidaAVista = signal(false);
   protected readonly essenciaAVista = signal(false);
 
   /** Sem o observador, a linha mostra sempre os dois */
   private observarCartoes(aoSair: (limpar: () => void) => void): void {
-    const vida = this.cartaoDaVida();
-    const essencia = this.cartaoDaEssencia();
+    // A barra nasce e morre com a só leitura, e a altura coberta muda junto
+    this.somenteLeitura();
+    this.redimensoes();
+    // O número, e não o cartão: com só os botões na tela ele não estaria em lugar nenhum
+    const vida = this.cartaoDaVida()?.querySelector('.grande');
+    const essencia = this.cartaoDaEssencia()?.querySelector('.grande');
     if (typeof IntersectionObserver !== 'function' || !this.celular() || !this.ativa() || !vida) return;
     // O que o rodapé cobre não conta como à vista
     const barra = this.elemento.nativeElement.querySelector('app-barra-acoes .barra, app-barra-acoes > div');
     const coberto = barra ? Math.max(0, Math.round(window.innerHeight - barra.getBoundingClientRect().top)) : 0;
     const observador = new IntersectionObserver((entradas) => {
       for (const entrada of entradas) {
-        (entrada.target === vida ? this.vidaAVista : this.essenciaAVista).set(entrada.isIntersecting);
+        // Cortado pela metade não se lê: só conta inteiro
+        (entrada.target === vida ? this.vidaAVista : this.essenciaAVista).set(entrada.intersectionRatio >= 0.99);
       }
-    }, { rootMargin: `0px 0px -${coberto}px 0px` });
+    }, { rootMargin: `0px 0px -${coberto}px 0px`, threshold: 0.99 });
     observador.observe(vida);
     if (essencia) observador.observe(essencia);
-    aoSair(() => observador.disconnect());
+    const refazer = () => this.redimensoes.update((n) => n + 1);
+    window.addEventListener('resize', refazer);
+    aoSair(() => {
+      observador.disconnect();
+      window.removeEventListener('resize', refazer);
+    });
   }
 
   private versaoVista = 0;
@@ -1366,6 +1377,19 @@ export class FichaSessaoTabComponent {
     this.membroAberto.set(membro.membroCorpoConfigId);
   }
 
+  @ViewChild('verMembros') private verMembros?: ElementRef<HTMLButtonElement>;
+
+  protected fecharMembro(): void {
+    const id = this.membroAberto();
+    this.membroAberto.set(null);
+    this.guardarFoco(id);
+  }
+
+  /** Curado com a lista fechada, o botão do membro some: o foco vai para o "Ver os membros" */
+  private guardarFoco(id: number | null): void {
+    if (id && !this.membrosVisiveis().some((m) => m.membroCorpoConfigId === id)) this.verMembros?.nativeElement.focus();
+  }
+
   protected aplicarNoMembro(dano: number): void {
     const id = this.membroAberto();
     if (id !== null) this.ferir(id, dano);
@@ -1394,9 +1418,12 @@ export class FichaSessaoTabComponent {
     const valor = this.valor();
     if (!dialogo || !valor || valor < 1) return;
     const delta = somar ? valor : -valor;
-    if (dialogo.recurso === 'vida' && this.usaMembros() && this.onde()) this.ferir(this.onde(), -delta);
+    const membro = dialogo.recurso === 'vida' && this.usaMembros() ? this.onde() : 0;
+    if (membro) this.ferir(membro, -delta);
     else this.tocar(dialogo.recurso, delta);
     this.dialogo.set(null);
+    // Depois de o diálogo sair, que leva o foco junto
+    if (membro) setTimeout(() => this.guardarFoco(membro));
   }
 
   protected pedirRestauracao(): void {
