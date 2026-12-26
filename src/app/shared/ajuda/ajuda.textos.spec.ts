@@ -140,6 +140,7 @@ const CHAVES_DO_AJUDA_MD = [
   'npc.tela',
   'npc.visivel',
   'painel.cena',
+  'painel.cenas',
   'painel.dano',
   'painel.encerrarSessao',
   'painel.rodada',

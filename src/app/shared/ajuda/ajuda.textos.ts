@@ -503,6 +503,11 @@ export const AJUDA = {
     texto: 'Só os NPCs em cena aparecem no painel. Tirar de cena não apaga nem muda a ficha.',
     exemplo: '3 guardas em cena; os outros 20 continuam na lista de NPCs.',
   },
+  'painel.cenas': {
+    titulo: 'Cenas',
+    texto: 'Quando o grupo se separa, cada cena mostra quem está nela. Um personagem ou NPC fica numa cena por vez; quem não está em nenhuma aparece em "Todos". Só o Mestre vê as cenas.',
+    exemplo: 'Dois na torre e três no porão: duas cenas, e o painel troca entre elas.',
+  },
   'npc.grupos': {
     titulo: 'Grupos de NPC',
     texto: 'Junta NPCs para achar e agir em todos de uma vez. O mesmo NPC pode estar em mais de um grupo. As tags continuam servindo para busca.',
