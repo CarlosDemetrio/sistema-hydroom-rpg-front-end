@@ -24,20 +24,28 @@ describe('resumo da raça e da classe na lista (FE-122)', () => {
     expect(resumoDaClasse(classe([['Bloqueio', 2]]))).toBe('+2 Bloqueio por nível');
   });
 
-  it('a classe diz o bônus por nível antes da aptidão', () => {
+  it('na classe, o maior vem primeiro, seja bônus por nível ou aptidão', () => {
     expect(resumoDaClasse(classe([['Bloqueio', 2]], [['Aparar', 3]]))).toBe(
-      '+2 Bloqueio por nível · +3 Aparar',
+      '+3 Aparar · +2 Bloqueio por nível',
     );
+  });
+
+  it('a ordem não depende de como o servidor devolve: maior primeiro, empate pelo nome', () => {
+    const lista: [string, number][] = [['Vigor', 3], ['Força', 8], ['Agilidade', 3]];
+    const esperado = '+8 Força · +3 Agilidade · +3 Vigor';
+
+    expect(resumoDaRaca(raca(lista))).toBe(esperado);
+    expect(resumoDaRaca(raca([...lista].reverse()))).toBe(esperado);
   });
 
   it('cinco efeitos: mostra três e conta o resto', () => {
     const cinco: [string, number][] = [['A', 1], ['B', 2], ['C', 3], ['D', 4], ['E', 5]];
-    expect(resumoDaRaca(raca(cinco))).toBe('+1 A · +2 B · +3 C · mais 2');
+    expect(resumoDaRaca(raca(cinco))).toBe('+5 E · +4 D · +3 C · mais 2');
   });
 
   it('penalidade no fim da lista entra antes do corte', () => {
     const lista: [string, number][] = [['A', 1], ['B', 2], ['C', 3], ['D', 4], ['E', -5]];
-    expect(resumoDaRaca(raca(lista))).toBe('+1 A · +2 B · −5 E · mais 2');
+    expect(resumoDaRaca(raca(lista))).toBe('+4 D · +3 C · −5 E · mais 2');
   });
 
   it('com mais de três penalidades, nenhuma fica escondida', () => {

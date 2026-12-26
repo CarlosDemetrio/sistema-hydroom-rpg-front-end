@@ -5,12 +5,18 @@ const MAXIMO = 3;
 
 interface Efeito {
   valor: number;
+  nome: string;
   texto: string;
 }
 
-/** Até três partes, na ordem do cadastro. A penalidade entra antes do corte. */
+/**
+ * Até três partes, do maior para o menor, empate pelo nome: o servidor não
+ * garante ordem. A penalidade entra antes do corte.
+ */
 function resumir(efeitos: Efeito[], nenhum: string): string {
-  const validos = efeitos.filter((e) => e.valor);
+  const validos = efeitos
+    .filter((e) => e.valor)
+    .sort((a, b) => b.valor - a.valor || a.nome.localeCompare(b.nome, 'pt-BR'));
   if (!validos.length) return nenhum;
   let vagas = MAXIMO - validos.filter((e) => e.valor < 0).length;
   const partes = validos.filter((e) => e.valor < 0 || vagas-- > 0).map((e) => e.texto);
@@ -21,6 +27,7 @@ function resumir(efeitos: Efeito[], nenhum: string): string {
 
 const efeito = (valor: number, nome: string, complemento = ''): Efeito => ({
   valor,
+  nome,
   texto: `${comSinal(valor)} ${nome}${complemento}`,
 });
 
