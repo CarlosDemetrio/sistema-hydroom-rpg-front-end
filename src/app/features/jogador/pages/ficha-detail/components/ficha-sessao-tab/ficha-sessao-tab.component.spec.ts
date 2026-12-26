@@ -645,6 +645,16 @@ describe('FichaSessaoTabComponent', () => {
       expect(titulos(t.container)).toContain('Para rolar');
     });
 
+    it('no celular são duas, e a usada pela lista toma o lugar da de menor total', async () => {
+      const t = await comAptidoes({ celular: true });
+      expect(linhas(t.container)).toEqual(NOMES.slice(0, 2));
+      t.clicar('Ver as 6 aptidões');
+      tocar(t, '[data-teste="aptidao-16"] button');
+      t.component['fecharTestes']();
+      t.atualizar();
+      expect(linhas(t.container)).toEqual(['Acrobacia', 'Sobrevivência']);
+    });
+
     it('com uma só, o botão fala no singular', async () => {
       await comAptidoes({}, resumo(['Acrobacia']));
       expect(screen.getByRole('button', { name: 'Ver a aptidão' })).toBeTruthy();

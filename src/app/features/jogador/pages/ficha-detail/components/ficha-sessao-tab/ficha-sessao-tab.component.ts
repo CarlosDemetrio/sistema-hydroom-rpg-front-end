@@ -1147,12 +1147,15 @@ export class FichaSessaoTabComponent {
   private readonly porTotal = computed(() =>
     [...this.aptidoes()].sort((a, b) => b.total - a.total).map((a) => a.configId!));
 
+  /** No celular duas, para a Essência não descer tanto */
+  private readonly lugaresDeAptidao = computed(() => (this.celular() ? 2 : 4));
+
   /** As linhas só mudam depois que a gaveta fecha */
   private readonly usos = signal(0);
   protected readonly ultimas = computed(() => {
     this.usos();
     const porId = new Map(this.aptidoes().map((a) => [a.configId, a]));
-    return this.ultimasUsadas.ids(this.fichaId(), this.porTotal()).map((id) => porId.get(id)!);
+    return this.ultimasUsadas.ids(this.fichaId(), this.porTotal(), this.lugaresDeAptidao()).map((id) => porId.get(id)!);
   });
 
   protected readonly testesAbertos = signal(false);
@@ -1164,7 +1167,7 @@ export class FichaSessaoTabComponent {
   });
 
   protected usarAptidao(id: number): void {
-    this.ultimasUsadas.usar(this.fichaId(), id, this.porTotal());
+    this.ultimasUsadas.usar(this.fichaId(), id, this.porTotal(), this.lugaresDeAptidao());
   }
 
   protected abrirAptidao(id: number): void {

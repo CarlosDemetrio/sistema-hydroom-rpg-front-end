@@ -70,6 +70,16 @@ describe('UltimasAptidoesService', () => {
     expect(s.ids(7, TODAS)).toEqual([A, B, D, E]);
   });
 
+  it('com dois lugares a nova ocupa o da mais antiga, e as outras guardadas ficam', () => {
+    const s = servico();
+    for (const id of [A, B, C, D]) usar(s, id);
+    expect(s.ids(7, TODAS, 2)).toEqual([A, B]);
+    vi.setSystemTime(++agora * 1000);
+    s.usar(7, E, TODAS, 2);
+    expect(s.ids(7, TODAS, 2)).toEqual([E, B]);
+    expect(s.ids(7, TODAS)).toEqual([E, B, C, D]);
+  });
+
   it('outra ficha e outro usuário têm listas próprias', () => {
     const s = servico();
     usar(s, E);
