@@ -15,11 +15,11 @@ export interface Montagem {
 export function montagem(escolhidos: BadalarConfig[], comEssencia: boolean): Montagem & { porTurno: number } {
   const custo = escolhidos.reduce((s, b) => s + (b.custoAtivacao ?? 0), 0);
   const porTurno = escolhidos.reduce((s, b) => s + (b.custoTurno ?? 0), 0);
+  // O jogador lê este texto: a contramedida fica só no cadastro, que é do Mestre
   const efeitos = escolhidos.map((b) => {
     const partes = [
       b.bonusConcedido,
       b.efeitoEscala && `Escala: ${b.efeitoEscala}`,
-      b.contramedida && `Contramedida: ${b.contramedida}`,
     ].filter(Boolean).join(' · ');
     return `${b.nome}: ${partes || b.descricao || ''}`.trim();
   });
