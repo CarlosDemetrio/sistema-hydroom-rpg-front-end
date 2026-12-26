@@ -186,10 +186,12 @@ export class AnotarRenascimentoDialogComponent implements OnInit {
     const nome = this.nome();
     const escada = this.escada();
     const gloria = this.antes().gloria;
-    if (this.deltaRenascimentos() > 0 && gloria && gloria.noCiclo < gloria.maximo) {
-      const ganhas = gloria.noCiclo === 0 ? ''
-        : gloria.noCiclo === 1 ? ' A 1 ganha continua.' : ` As ${gloria.noCiclo} ganhas continuam.`;
-      frases.push(`Ficam para trás ${gloria.maximo - gloria.noCiclo} de Glória deste ciclo.${ganhas}`);
+    // Sem Glória no ciclo e sem renascimento anterior, o jogo não está usando essa parte
+    const usaGloria = !!gloria && (gloria.noCiclo > 0 || (this.antes().renascimento?.renascimentos ?? 0) > 0);
+    const faltaram = gloria ? gloria.maximo - gloria.noCiclo : 0;
+    if (this.deltaRenascimentos() > 0 && usaGloria && faltaram > 0) {
+      const [verbo, resto] = faltaram === 1 ? ['Faltou', 'Ele não volta'] : ['Faltaram', 'Eles não voltam'];
+      frases.push(`${verbo} ${faltaram} de Glória neste ciclo. ${resto}; o que já ganhou continua.`);
     }
     if (this.deltaAscensoes() !== 0) {
       const dado = escada?.ascensao[this.ascensoes() - 1]?.dado;
