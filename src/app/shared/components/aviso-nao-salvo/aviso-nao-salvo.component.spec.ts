@@ -35,6 +35,14 @@ describe('"Não foi salvo" com a janela aberta (FE-174)', () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
+  it('o leitor de tela anuncia uma vez só', () => {
+    celular(true);
+    const janela = abrirJanela();
+    avisar();
+    janela.detectChanges();
+    expect((janela.nativeElement as HTMLElement).querySelectorAll('[role="alert"]')).toHaveLength(1);
+  });
+
   it('sem janela aberta, o aviso de sempre', () => {
     celular(true);
     avisar();

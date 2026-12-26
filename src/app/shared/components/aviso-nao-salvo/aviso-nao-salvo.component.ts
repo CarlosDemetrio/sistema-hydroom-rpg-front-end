@@ -12,7 +12,7 @@ import { AvisoNaoSalvoService } from '@core/services/aviso-nao-salvo.service';
   template: `
     @if (aviso.texto(); as texto) {
       <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="w-full">
-        <div class="flex flex-column text-left" role="alert">
+        <div class="flex flex-column text-left">
           <span class="font-semibold">Não foi salvo</span>
           <span>{{ texto }}</span>
         </div>
