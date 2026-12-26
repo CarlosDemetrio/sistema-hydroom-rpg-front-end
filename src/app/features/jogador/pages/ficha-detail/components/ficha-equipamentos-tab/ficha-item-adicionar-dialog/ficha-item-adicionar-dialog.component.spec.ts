@@ -272,6 +272,36 @@ describe('FichaItemAdicionarDialogComponent', () => {
     expect(fixture.componentInstance.visivel()).toBe(false);
   });
 
+  it.each([['com um item escolhido', false], ['em item próprio', true]])('o "voltar" do celular, %s, volta à lista e só depois fecha', async (_nome, proprio) => {
+    window.history.replaceState(null, '');
+    const { fixture, atualizar } = await montar(true);
+    const comp = fixture.componentInstance as any;
+    const assentar = async () => {
+      for (let i = 0; i < 3; i++) {
+        await new Promise((r) => setTimeout(r, 60));
+        await atualizar();
+      }
+    };
+    await assentar();
+    if (proprio) {
+      comp.abrirProprio();
+      comp.proprioNome.set('Lanterna torta');
+    } else opcao('Espada longa').click();
+    await assentar();
+    expect(botao('Outro item', conteudo())).toBeDefined();
+
+    window.history.back();
+    await assentar();
+    expect(comp.visivel()).toBe(true);
+    expect(opcao('Espada longa')).toBeDefined();
+    // Quem voltou sem querer não perde o que escreveu
+    if (proprio) expect(comp.proprioNome()).toBe('Lanterna torta');
+
+    window.history.back();
+    await assentar();
+    expect(comp.visivel()).toBe(false);
+  });
+
   it('"Outro item" durante o envio volta à lista e avisa que o envio ficou para trás (FE-175)', async () => {
     const { fixture, atualizar } = await montar();
     opcao('Espada longa').click();

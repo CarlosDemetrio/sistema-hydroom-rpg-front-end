@@ -677,8 +677,9 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   });
 
   constructor() {
-    // Da peça se volta ao kit, e não para fora da janela
-    passosNoVoltar(() => (this.visivel() && this.pecaVista() ? 1 : 0), () => this.voltarALista());
+    // Do item escolhido, do item próprio e da peça do kit se volta à lista, e não para fora da janela
+    const foraDaLista = () => !!this.itemSelecionado() || this.proprio() || !!this.pecaVista();
+    passosNoVoltar(() => (this.visivel() && foraDaLista() ? 1 : 0), () => this.voltarALista());
   }
 
   ngOnInit(): void {
