@@ -338,10 +338,10 @@ describe('FichaSessaoTabComponent', () => {
     itens: [{ id: 2, nome: 'Flecha', quantidade: 20 }],
   });
 
-  it('(FE-121) no celular "Para rolar" vem logo depois da essência', async () => {
+  it('(FE-164) no celular "Para rolar" vem logo depois da vida, antes da essência', async () => {
     const t = await montar({ celular: true, inicial: cheia() });
     expect(titulos(t.container)).toEqual(
-      ['Condições', 'Vida', 'Essência', 'Para rolar', 'Meus dados', 'Habilidades', 'Consumíveis', 'Membros do corpo']);
+      ['Condições', 'Vida', 'Para rolar', 'Essência', 'Meus dados', 'Habilidades', 'Consumíveis', 'Membros do corpo']);
   });
 
   it('(FE-121) no computador a ordem é a de sempre', async () => {
@@ -550,6 +550,30 @@ describe('FichaSessaoTabComponent', () => {
       expect(screen.getByRole('button', { name: 'Retirar Envenenado' })).toBeTruthy();
     });
 
+    it('só leitura sem descrição: a linha não vira botão', async () => {
+      const seca = { ...doMestre, descricao: null as unknown as string };
+      const t = await montar({ celular: true, status: 'MORTA', inicial: estado({ podeEditar: false, condicoes: [seca] }) });
+      expect(t.texto()).toContain('Envenenado ×2 · faltam 3 rodadas');
+      expect(t.container.querySelector('.curta button')).toBeNull();
+      expect(t.container.querySelector('.curta i')).toBeNull();
+    });
+
+    const outra = { ...envenenado, id: 39, nome: 'Caído', acumulos: 1 };
+    it.each([
+      [[envenenado, outra], [outra], 'sessao-condicoes'],
+      [[envenenado], [], 'sessao-vida'],
+    ])('retirada a condição que tinha o foco, ele vai para um título (%#)', async (antes, depois, titulo) => {
+      const t = await montar({ celular: true, inicial: estado({ condicoes: antes, aplicaveis: [] }) });
+      t.clicar(/Envenenado/);
+      screen.getByRole('button', { name: 'Retirar Envenenado' }).focus();
+      t.clicar('Retirar Envenenado');
+      http.expectOne(`${URL_CONDICOES}/38`).flush(null);
+      t.atualizar();
+      t.ler(estado({ condicoes: depois, aplicaveis: [] }));
+      t.passar(10);
+      expect(document.activeElement?.id).toBe(titulo);
+    });
+
     const aplicaveis = [{ condicaoId: 2, nome: 'Caído' }];
     it.each([[[]], [[envenenado]]])('no celular "Adicionar condição" fica em "Mais" (%#)', async (condicoes) => {
       const t = await montar({ celular: true, inicial: estado({ condicoes, aplicaveis }) });
@@ -567,7 +591,7 @@ describe('FichaSessaoTabComponent', () => {
     it('item usado diz o que houve, o desfazer diz o quê, e o aviso some na ação seguinte', async () => {
       const t = await montar({ celular: true, inicial: estado({ itens: [{ id: 2, nome: 'Poção de Cura', quantidade: 2 }] }) });
       t.clicar('Usar Poção de Cura');
-      expect(t.texto()).toContain('Usou 1 Poção de Cura. A vida não muda sozinha: use Curar.');
+      expect(t.texto()).toContain('Usou 1 Poção de Cura. O efeito não é aplicado sozinho.');
       expect(screen.getByRole('button', { name: 'Desfazer usar 1 Poção de Cura' }).textContent).toContain('−1 Poção de Cura');
       t.clicar('Perder 1 de vida');
       expect(t.texto()).not.toContain('Usou 1');
@@ -1108,14 +1132,6 @@ describe('FichaSessaoTabComponent', () => {
 
       expect(screen.getByRole('button', { name: 'Desfazer +3 de vida' })).toBeTruthy();
       expect(t.texto()).toContain('O número sobe só 1: a penalidade está segurando o resto.');
-    });
-
-    it('(FE-164) no dano que desce menos, o número "baixa"', async () => {
-      const t = await montar({ inicial: cheia() });
-      t.clicar('Perder 5 de vida');
-      t.passar();
-      t.enviado(estado({ vidaAtual: 9, vidaTotal: 12 }), [{ vida: -3, vidaGuardada: -5 }]);
-      expect(t.texto()).toContain('O número baixa só 3: a penalidade está segurando o resto.');
     });
 
     it('(FE-164) a frase some na ação seguinte e não volta ao desfazer', async () => {

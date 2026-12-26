@@ -96,12 +96,8 @@ function descrever(e: Efeito): { curto: string; longo: string } {
 const oQueVolta = (mostrado: number, guardado = 0) =>
   guardado && (mostrado === 0 || (mostrado > 0 && guardado > mostrado)) ? guardado : mostrado;
 
-/**
- * Na cura, só enquanto o número segue cheio: depois de outra perda o desfazer tira o valor
- * inteiro. No dano, quando o número desceu menos do que o servidor tirou.
- */
+/** Só enquanto o número segue cheio: depois de outra perda o desfazer tira o valor inteiro */
 function porqueDaPenalidade(atual: number, total: number, mostrado: number, guardado = 0): string {
-  if (mostrado < 0 && guardado < mostrado) return `O número baixa só ${-mostrado}: a penalidade está segurando o resto.`;
   if (atual < total || mostrado < 0 || guardado <= mostrado) return '';
   return mostrado
     ? `O número sobe só ${mostrado}: a penalidade está segurando o resto.`
@@ -202,10 +198,11 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
         <div class="grid m-0 gap-3 lg:gap-0 lg:flex-nowrap">
           <div class="col-12 lg:col-6 p-0 lg:pr-2 flex flex-column gap-3">
             @if (condicoes().length) {
-              <section class="cartao" aria-labelledby="sessao-condicoes">
+              <section class="cartao" aria-labelledby="sessao-condicoes"
+                (focusin)="focoNasCondicoes = true" (focusout)="aoSairDasCondicoes($event)">
                 <div class="flex flex-wrap align-items-center justify-content-between gap-2">
                   <div class="flex align-items-center gap-1">
-                    <h3 id="sessao-condicoes" class="titulo">Condições</h3>
+                    <h3 id="sessao-condicoes" class="titulo" tabindex="-1">Condições</h3>
                     <app-ajuda chave="sessao.condicoes" />
                   </div>
                 </div>
@@ -217,11 +214,18 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                     @if (celular()) {
                     @let aberta = descricoesAbertas().has(c.id);
                     <li class="curta">
+                      @if (c.descricao || c.podeRemover || !somenteLeitura()) {
                       <button type="button" class="abre-condicao" [attr.aria-expanded]="aberta" (click)="alternarDescricao(c.id)">
                         <span class="quadrado" [style.background-color]="c.cor" aria-hidden="true"></span>
                         <span class="nome"><strong>{{ c.titulo }}</strong> · {{ c.quando.toLowerCase() }}</span>
                         <i [class]="aberta ? 'pi pi-chevron-up' : 'pi pi-chevron-down'" aria-hidden="true"></i>
                       </button>
+                      } @else {
+                        <span class="abre-condicao parada">
+                        <span class="quadrado" [style.background-color]="c.cor" aria-hidden="true"></span>
+                        <span class="nome"><strong>{{ c.titulo }}</strong> · {{ c.quando.toLowerCase() }}</span>
+                        </span>
+                      }
                       @if (c.efeitos.length || c.danoPorRodada) {
                         <span class="efeitos">
                           @for (ef of c.efeitos; track $index) {
@@ -331,6 +335,11 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
               }
             </section>
 
+            <!-- no DOM, e não por "order": a tela e o leitor seguem a mesma ordem -->
+            @if (celular()) {
+              <ng-container *ngTemplateOutlet="paraRolar" />
+            }
+
             @if (temEssencia()) {
               <section #cartaoEssencia class="cartao" aria-labelledby="sessao-essencia">
                 <ng-container *ngTemplateOutlet="cabecalho; context: {
@@ -343,11 +352,6 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                   <ng-container *ngTemplateOutlet="passos; context: { recurso: 'essencia', nome: 'essência' }" />
                 }
               </section>
-            }
-
-            <!-- no DOM, e não por "order": a tela e o leitor seguem a mesma ordem -->
-            @if (celular()) {
-              <ng-container *ngTemplateOutlet="paraRolar" />
             }
 
             @if (e.dados?.length) {
@@ -666,7 +670,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     <ng-template #cabecalho let-recurso="recurso" let-titulo="titulo" let-atual="atual" let-total="total" let-outro="outro">
       <div class="flex align-items-center justify-content-between gap-2">
         <div class="flex align-items-center gap-1 nome-recurso">
-          <h3 class="titulo" [id]="'sessao-' + recurso">{{ titulo }}</h3>
+          <h3 class="titulo" tabindex="-1" [id]="'sessao-' + recurso">{{ titulo }}</h3>
           @if (atualizando()) {
             <small class="atualizando">Atualizando…</small>
           }
@@ -829,6 +833,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
       display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 44px; padding: 0;
       border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
     }
+    .abre-condicao.parada { cursor: default; }
     .abre-condicao .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
     .curta .efeitos { font-size: 0.875rem; }
     .quadrado { width: 12px; height: 12px; flex: none; border: 1px solid var(--p-text-color); }
@@ -975,6 +980,23 @@ export class FichaSessaoTabComponent {
       .map((c) => c.nome)
       .join(', ');
   });
+  protected focoNasCondicoes = false;
+  private condicoesVistas: number[] = [];
+
+  protected aoSairDasCondicoes(evento: FocusEvent): void {
+    const para = evento.relatedTarget as Node | null;
+    if (para && !(evento.currentTarget as Node).contains(para)) this.focoNasCondicoes = false;
+  }
+
+  /** O botão que tinha o foco saiu com a condição: vai para o título, ou para o da Vida */
+  private devolverFocoDasCondicoes(): void {
+    const ativo = document.activeElement;
+    if (ativo && ativo !== document.body) return;
+    const titulo = this.elemento.nativeElement.querySelector<HTMLElement>('#sessao-condicoes')
+      ?? this.elemento.nativeElement.querySelector<HTMLElement>('#sessao-vida');
+    titulo?.focus({ preventScroll: true });
+  }
+
   protected readonly descricoesAbertas = signal<ReadonlySet<number>>(new Set());
   protected alternarDescricao(id: number): void {
     this.descricoesAbertas.update((abertas) => {
@@ -1183,6 +1205,13 @@ export class FichaSessaoTabComponent {
 
   constructor() {
     this.ouvirCanal();
+    // Retirada aqui ou por outra pessoa: o foco não fica no corpo da página
+    effect(() => {
+      const ids = this.condicoes().map((c) => c.id);
+      const saiu = this.condicoesVistas.some((id) => !ids.includes(id));
+      this.condicoesVistas = ids;
+      if (saiu && this.focoNasCondicoes) setTimeout(() => this.devolverFocoDasCondicoes());
+    });
     afterRenderEffect((aoSair) => this.observarCartoes(aoSair));
 
     effect(() => {
@@ -1275,6 +1304,7 @@ export class FichaSessaoTabComponent {
     this.todosOsMembros.set(false);
     this.descricoesAbertas.set(new Set());
     this.novaAcao(false);
+    this.focoNasCondicoes = false;
     this.habilidadeAberta.set(null);
     this.escolhendoCondicao.set(false);
     this.enviandoCondicao.set(false);
@@ -1390,7 +1420,7 @@ export class FichaSessaoTabComponent {
     this.novaAcao();
     const item = this.itens().find((i) => i.id === id);
     this.fila()?.aplicar({ item: { id, quantidade: -1 } });
-    if (item && !this.parado()) this.usado.set(`Usou 1 ${item.nome}. A vida não muda sozinha: use Curar.`);
+    if (item && !this.parado()) this.usado.set(`Usou 1 ${item.nome}. O efeito não é aplicado sozinho.`);
   }
 
   protected usarHabilidade(id: number): void {
