@@ -212,3 +212,15 @@ describe('índole e presença com rótulo (FE-111)', () => {
     expect(document.body.textContent).toContain('Índole Bom, Presença Bom, nível');
   });
 });
+
+describe('FichaHeaderComponent: companheiro (FE-169)', () => {
+  it.each([[null, true], [8, false]])('donoFichaId %s: oferece renascimento = %s', async (donoFichaId, oferece) => {
+    const { component } = await renderComponent({
+      ficha: { ...fichaMock, donoFichaId },
+      resumo: criarResumo({ renascimento: { renascimentos: 0, ascensoes: 0, limiteRenascimentos: 5, limiteAscensoes: 5 } }),
+      podeConcederXp: true,
+    });
+    const rotulos = component['itens']().map((i) => i.label);
+    expect(rotulos.includes('Renascimento e ascensão')).toBe(oferece);
+  });
+});

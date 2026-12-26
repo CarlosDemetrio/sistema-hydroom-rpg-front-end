@@ -1,12 +1,14 @@
-import { ChangeDetectionStrategy, Component, Input, OnChanges, SimpleChanges, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, Input, OnChanges, SimpleChanges, computed, inject, signal } from '@angular/core';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ToastModule } from 'primeng/toast';
+import { Subscription } from 'rxjs';
 
 import { SessaoApiService, SessaoDoJogo } from '@core/services/api/sessao-api.service';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -144,6 +146,15 @@ export class PainelSessaoComponent implements OnChanges {
   protected readonly online = signal(navigator.onLine);
   /** Muda a cada abertura e troca de jogo: resposta atrasada não mexe no diálogo de outro */
   private abertura = 0;
+  /** Só a última leitura vale: a anterior pode chegar depois */
+  private pedido = 0;
+  private readonly tempo = inject(TempoRealService);
+  /** Ligado só com o diálogo aberto */
+  private canal?: Subscription;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.canal?.unsubscribe());
+  }
 
   /** Uma linha por personagem: "1 d4 e 1 d6" */
   protected readonly sobras = computed(() => {
@@ -163,7 +174,7 @@ export class PainelSessaoComponent implements OnChanges {
   ngOnChanges(mudancas: SimpleChanges): void {
     if (!mudancas['jogoId'] || mudancas['jogoId'].firstChange) return;
     this.abertura++;
-    this.aberto.set(false);
+    this.fechar();
     this.enviando.set(false);
     this.confirmacao.close();
     this.mensagens.clear(CHAVE);
@@ -176,18 +187,25 @@ export class PainelSessaoComponent implements OnChanges {
     this.enviando.set(false);
     this.aberto.set(true);
     this.ler();
+    this.canal?.unsubscribe();
+    // Um 20 ganho ou usado na mesa muda o que se perde
+    this.canal = this.tempo.fichasDoJogo(this.jogoId).subscribe(() => this.ler());
   }
 
   protected fechar(): void {
+    this.canal?.unsubscribe();
     this.aberto.set(false);
   }
 
   protected ler(): void {
     const abertura = this.abertura;
+    const pedido = ++this.pedido;
+    const vale = () => abertura === this.abertura && pedido === this.pedido;
     this.falhou.set(false);
     this.api.buscar(this.jogoId).subscribe({
-      next: (s) => abertura === this.abertura && this.sessao.set(s),
-      error: () => abertura === this.abertura && this.falhou.set(true),
+      next: (s) => vale() && this.sessao.set(s),
+      // Releitura que falha deixa à vista o que já tinha
+      error: () => vale() && !this.sessao() && this.falhou.set(true),
     });
   }
 
@@ -208,7 +226,7 @@ export class PainelSessaoComponent implements OnChanges {
           this.recusar('A sessão mudou em outro aparelho. Confira e encerre de novo.');
           return;
         }
-        this.aberto.set(false);
+        this.fechar();
         this.avisar({ texto: 'Sessão encerrada.', id: resposta.ultima?.id ?? null });
       },
       error: (falha: Falha) => {

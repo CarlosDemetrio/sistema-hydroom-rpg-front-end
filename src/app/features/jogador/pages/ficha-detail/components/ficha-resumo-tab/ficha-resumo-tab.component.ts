@@ -188,6 +188,7 @@ import { menos } from '@shared/sinal-de-menos';
           [recarregar]="recarregar()"
           [gloria]="resumo().gloria ?? null"
           [etapa]="resumo().renascimento ?? null"
+          [companheiro]="!!ficha()?.donoFichaId"
           (ajustesAlterados)="ajustesAlterados.emit()"
         />
       }

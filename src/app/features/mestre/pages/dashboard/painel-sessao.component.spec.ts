@@ -5,6 +5,7 @@ import { Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SessaoApiService, SessaoDoJogo } from '@core/services/api/sessao-api.service';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { prepararAjuda } from '@shared/ajuda/ajuda.testing';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { PainelSessaoComponent } from './painel-sessao.component';
@@ -18,10 +19,12 @@ const ultima = { id: 4, criadoEm: '2026-12-18T23:40:00' };
 
 describe('PainelSessaoComponent', () => {
   const api = { buscar: vi.fn(), encerrar: vi.fn(), reabrir: vi.fn() };
+  let canal = new Subject<void>();
 
   beforeAll(() => prepararAjuda());
   beforeEach(() => {
     vi.resetAllMocks();
+    canal = new Subject<void>();
     api.encerrar.mockReturnValue(of(sessao({ atual: 5, sobras: [], ultima: { ...ultima, id: 5 } })));
     api.reabrir.mockReturnValue(of(sessao()));
   });
@@ -33,6 +36,7 @@ describe('PainelSessaoComponent', () => {
       detectChangesOnRender: false,
       providers: [
         { provide: SessaoApiService, useValue: api },
+        { provide: TempoRealService, useValue: { fichasDoJogo: () => canal } },
         MessageService,
         { provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } },
       ],
@@ -67,6 +71,25 @@ describe('PainelSessaoComponent', () => {
 
     expect(api.encerrar).toHaveBeenCalledExactlyOnceWith(10, 4);
     expect(t.texto()).toContain('Sessão encerrada.');
+  });
+
+  it('relê quando chega mudança pelo tempo real, e só com o diálogo aberto', async () => {
+    const t = await montar();
+    api.buscar.mockReturnValue(of(sessao({ sobras: [sobra(1, 'Kael', 'd6', 3)] })));
+
+    canal.next();
+    await t.atualizar();
+    expect(t.texto()).toContain('3 d6');
+
+    api.buscar.mockReturnValue(throwError(() => ({ status: 500 })));
+    canal.next();
+    await t.atualizar();
+    expect(t.texto()).toContain('3 d6');
+
+    await t.clicar('Cancelar');
+    api.buscar.mockClear();
+    canal.next();
+    expect(api.buscar).not.toHaveBeenCalled();
   });
 
   it('mais de um dado por pessoa vira uma linha', async () => {

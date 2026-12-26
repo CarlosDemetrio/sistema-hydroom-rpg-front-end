@@ -430,4 +430,70 @@ describe('RegrasConfigComponent: subir de nível recupera', () => {
     expect(titulos.at(-1)).toBe('Cálculos da ficha');
     expect(fixture.nativeElement.textContent).toContain('Sabedoria');
   });
+
+  describe('dado dos testes', () => {
+    const comDado = { ...TUDO, partes: { ...TUDO.partes, DADO_TESTE: true }, dadoTeste: 20 };
+
+    async function abrirDado(regras: object = comDado, salvar = vi.fn((_id: number, m: object) => of({ ...comDado, ...m }))) {
+      prepararAjuda();
+      const partes = {
+        ler: vi.fn(() => of(regras)), salvar,
+        efeito: vi.fn(() => of({ parte: 'DADO_TESTE', personagens: 0, mensagem: '' })),
+      };
+      const toast = { error: vi.fn(), success: vi.fn() };
+      const { fixture } = await render(RegrasConfigComponent, {
+        providers: [
+          { provide: PartesJogoService, useValue: partes },
+          { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
+          { provide: ToastService, useValue: toast },
+        ],
+      });
+      const assentar = async () => {
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+      };
+      await assentar();
+      const seletor = () => screen.queryByRole('combobox', { name: 'Dado do teste' });
+      const escolher = async (dado: string) => {
+        fireEvent.click(seletor()!);
+        await assentar();
+        fireEvent.click(screen.getByRole('option', { name: dado, hidden: true }));
+        await assentar();
+      };
+      return { partes, toast, assentar, seletor, escolher };
+    }
+
+    it('escolher outro dado grava só ele, sem pergunta', async () => {
+      const { partes, seletor, escolher } = await abrirDado();
+      expect(seletor()!.textContent).toContain('d20');
+      await escolher('d12');
+      expect(partes.salvar).toHaveBeenCalledExactlyOnceWith(7, { dadoTeste: 12 });
+      expect(seletor()!.textContent).toContain('d12');
+    });
+
+    it('com erro volta ao anterior e avisa', async () => {
+      const falha = vi.fn(() => timer(5).pipe(map((): never => { throw {}; })));
+      const { toast, seletor, escolher, assentar } = await abrirDado(comDado, falha as never);
+      await escolher('d12');
+      await new Promise((r) => setTimeout(r, 20));
+      await assentar();
+      expect(seletor()!.textContent).toContain('d20');
+      expect(toast.error).toHaveBeenCalledWith('Não foi possível gravar. Confira a conexão.');
+    });
+
+    it('desligar não pergunta e esconde o seletor', async () => {
+      const { partes, seletor, assentar } = await abrirDado();
+      fireEvent.click(screen.getByRole('switch', { name: /^Dado nos testes/ }));
+      await assentar();
+      expect(partes.salvar).toHaveBeenCalledWith(7, { partes: { DADO_TESTE: false } });
+      expect(screen.queryByRole('button', { name: 'Desligar' })).toBeNull();
+      expect(seletor()).toBeNull();
+    });
+
+    it('servidor antigo não mostra a linha', async () => {
+      const { seletor } = await abrirDado({ ...comDado, dadoTeste: undefined });
+      expect(seletor()).toBeNull();
+    });
+  });
 });

@@ -21,6 +21,8 @@ import {
   FichaAtributoEditavel,
   TipoAptidaoComAptidoes,
 } from '../../ficha-wizard.types';
+import { Carga } from '@core/models/carga.model';
+import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 
 /**
  * Versao de FormPasso1 usada na revisao — inclui os nomes resolvidos
@@ -54,7 +56,8 @@ const sobra = (n: number, tipo: string) =>
   selector: 'app-step-revisao',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, MessageModule, PanelModule, TagModule, AjudaComponent],
+  imports: [
+    AvisoCargaComponent,ButtonModule, MessageModule, PanelModule, TagModule, AjudaComponent],
   template: `
     <div class="flex align-items-center gap-1">
       <h2 class="text-xl font-bold my-2">Revisão</h2>
@@ -86,6 +89,8 @@ const sobra = (n: number, tipo: string) =>
         </div>
       </p-message>
     }
+
+    <app-aviso-carga class="block mt-2" [carga]="carga()" [comLinha]="true" />
 
     @for (e of excessos(); track e.nome) {
       <p-message severity="warn" styleClass="w-full mt-2">
@@ -300,6 +305,7 @@ export class StepRevisaoComponent {
   readonly aparencia = input<Aparencia | null>(null);
   /** "Falta em Quem é: …", vazio quando nada impede concluir */
   readonly pendencias = input('');
+  readonly carga = input<Carga | null>(null);
   readonly excessos = input<{ nome: string; passo: number; texto: string }[]>([]);
 
   readonly preencher = output<void>();

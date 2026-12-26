@@ -133,7 +133,7 @@ const doCicloAtual = (a: FichaAjuste, etapa: Renascimento) => etapa.ascensoes > 
             @if (encerrada()) {
               <p class="mb-0 text-sm text-color-secondary">Personagem encerrado não recebe ajustes.</p>
             } @else {
-              @if (alvos().bonus.length) {
+              @if (alvos().bonus.length && !companheiro()) {
                 <p-button class="block mt-3" label="Anotar Glória" icon="pi pi-star" severity="secondary"
                   [outlined]="true" [fluid]="true" (onClick)="abrir(null, true)" />
               }
@@ -220,7 +220,7 @@ const doCicloAtual = (a: FichaAjuste, etapa: Renascimento) => etapa.ascensoes > 
           @if (!modoGloria()) {
             <div class="flex flex-column gap-2">
               <span class="font-semibold" id="ajuste-tipo">Tipo</span>
-              <p-selectbutton ariaLabelledBy="ajuste-tipo" [options]="categorias" optionLabel="rotulo" optionValue="id"
+              <p-selectbutton ariaLabelledBy="ajuste-tipo" [options]="categorias()" optionLabel="rotulo" optionValue="id"
                 [allowEmpty]="false" [fluid]="true" [ngModel]="form().categoria"
                 (ngModelChange)="mudar({ categoria: $event })" />
             </div>
@@ -273,13 +273,15 @@ export class FichaAjustesComponent {
   /** Nulo com a parte desligada ou servidor antigo: sem ciclo nem máximo */
   gloria = input<FichaResumo['gloria']>(null);
   etapa = input<FichaResumo['renascimento']>(null);
+  /** O servidor não aceita Glória em companheiro */
+  companheiro = input(false);
 
   ajustesAlterados = output<void>();
 
-  protected readonly categorias = [
+  protected readonly categorias = computed(() => [
     { id: 'OUTROS', rotulo: 'Outros' },
-    { id: 'GLORIA', rotulo: 'Glória' },
-  ];
+    ...(this.companheiro() ? [] : [{ id: 'GLORIA', rotulo: 'Glória' }]),
+  ]);
   protected readonly sinal = comSinal;
 
   /** Nulo enquanto a primeira leitura não volta */

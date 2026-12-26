@@ -42,6 +42,10 @@ interface ConfigState {
   atributoVidaId: number | null;
   atributoEssenciaId: number | null;
   atributoCargaId: number | null;
+  subirNivelRecupera: boolean;
+  evolucaoCompanheiro: 'NIVEL_DO_DONO' | 'XP_PROPRIO';
+  /** Nulo é sem limite */
+  limiteCompanheiros: number | null;
   loading: boolean;
   error: string | null;
 }
@@ -69,6 +73,9 @@ const initialState: ConfigState = {
   atributoVidaId: null,
   atributoEssenciaId: null,
   atributoCargaId: null,
+  subirNivelRecupera: true,
+  evolucaoCompanheiro: 'NIVEL_DO_DONO',
+  limiteCompanheiros: null,
   loading: false,
   error: null
 };
