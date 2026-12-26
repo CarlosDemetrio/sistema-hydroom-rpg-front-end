@@ -1,6 +1,6 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { vi } from 'vitest';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
@@ -25,6 +25,7 @@ const itens = [vantagem(1, 'Visão', [2, 'Fúria']), vantagem(2, 'Fúria', [1, '
 describe('DetalheGavetaComponent', () => {
   let fixture: ComponentFixture<DetalheGavetaComponent>;
   const larga = signal(true);
+  const muitoLarga = signal(false);
 
   function abrir(indice: number, podeEditar = true) {
     fixture = TestBed.createComponent(DetalheGavetaComponent);
@@ -46,9 +47,10 @@ describe('DetalheGavetaComponent', () => {
 
   beforeEach(() => {
     larga.set(true);
+    muitoLarga.set(false);
     TestBed.configureTestingModule({
       providers: [
-        { provide: TelaCelular, useValue: { celular: signal(false), larga } },
+        { provide: TelaCelular, useValue: { celular: signal(false), larga, muitoLarga } },
         { provide: PartesJogoService, useValue: { modoCusto: () => 'TOTAL', ligada: () => true } },
         { provide: FonteDetalheService, useValue: { regras: () => of({ vantagens: itens }) } },
       ],
@@ -124,5 +126,38 @@ describe('DetalheGavetaComponent', () => {
     setInput(fixture.componentInstance, 'itens', itens.slice(0, 2));
     atualizar();
     expect(fechou).toHaveBeenCalled();
+  });
+
+  it('de 1600 px em diante não há "Fechar": ele reabriria sozinho', () => {
+    abrir(0);
+    expect(botao('Fechar')).toBeDefined();
+    muitoLarga.set(true);
+    atualizar();
+    expect(botao('Fechar')).toBeUndefined();
+  });
+
+  it('três itens tocados depressa: mostra o terceiro, e os pedidos anteriores são cancelados', () => {
+    const pedidos = new Map<number, Subject<unknown>>();
+    TestBed.overrideProvider(FonteDetalheService, {
+      useValue: {
+        regras: () => of({}),
+        item: (_jogo: number, id: number) => {
+          pedidos.set(id, new Subject());
+          return pedidos.get(id)!;
+        },
+      },
+    });
+    const tres = ['Adaga', 'Arco', 'Lança'].map((nome, i) => ({ id: i + 1, nome }));
+    fixture = TestBed.createComponent(DetalheGavetaComponent);
+    setInput(fixture.componentInstance, 'jogoId', 1);
+    setInput(fixture.componentInstance, 'tipo', 'item');
+    setInput(fixture.componentInstance, 'linhas', tres);
+    setInput(fixture.componentInstance, 'itens', tres);
+    for (const indice of [0, 1, 2]) {
+      setInput(fixture.componentInstance, 'indice', indice);
+      atualizar();
+    }
+    expect([pedidos.get(1)!.observed, pedidos.get(2)!.observed, pedidos.get(3)!.observed]).toEqual([false, false, true]);
+    expect(titulo()).toBe('Lança');
   });
 });

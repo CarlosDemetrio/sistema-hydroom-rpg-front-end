@@ -37,6 +37,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { detalheAutomatico } from '@shared/components/detalhe/abertura-automatica';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 interface SelectOption<T> {
@@ -467,7 +468,16 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
     return [...this.filteredItems()].sort((a, b) => a.categoria.localeCompare(b.categoria));
   }
 
+  private readonly automatico = detalheAutomatico({
+    temDetalhe: () => true,
+    pronta: () => !this.loading() && !this.carga.carregando() && !this.carga.erro(),
+    registros: () => this.naOrdemDaTela(),
+    abertoId: () => this.detalheId(),
+    abrir: (detalhe) => this.abrirDetalhe(detalhe),
+  });
+
   protected abrirDetalheDoTipo(tipo: TipoItemConfig): void {
+    this.automatico.tocou();
     const linhas = this.naOrdemDaTela();
     this.abrirDetalhe({ linhas, indice: linhas.findIndex((linha) => linha.id === tipo.id) });
   }
@@ -613,6 +623,7 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
   // ---- Sobrescreve confirmDelete para usar ConfirmationService ----
 
   override confirmDelete(id: number): void {
+    this.automatico.excluindo(id);
     this.confirmationService.confirm({
       message: 'Tem certeza que deseja excluir este Tipo de Item? Esta ação não pode ser desfeita.',
       header: 'Confirmar Exclusão',
