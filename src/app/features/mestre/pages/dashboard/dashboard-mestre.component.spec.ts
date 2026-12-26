@@ -126,6 +126,7 @@ function observador() {
 }
 
 interface Opcoes {
+  devolve?: boolean;
   moedas?: { id: number; nome: string; cor: string; ordemExibicao: number }[];
   fichas?: Ficha[];
   npcs?: Ficha[];
@@ -185,7 +186,7 @@ async function montar(opcoes: Opcoes = {}) {
   };
   const prospeccaoApi = {
     listarPendentesJogo: vi.fn(() =>
-      of([{ usoId: 7, fichaId: 1, personagemNome: 'Aria', dadoNome: '1 d6' }]),
+      of([{ usoId: 7, fichaId: 1, personagemNome: 'Aria', dadoNome: '1 d6', devolve: opcoes.devolve }]),
     ),
     confirmar: vi.fn(() => of({})),
     reverter: vi.fn(() => of({})),
@@ -781,6 +782,11 @@ describe('DashboardMestreComponent', () => {
     await t.tocar('Recusar pedido');
     expect(t.jogosApi.rejeitarParticipante).toHaveBeenCalledWith(10, 5);
     expect(screen.queryByText('Ana quer entrar')).toBeNull();
+  });
+
+  it('dado de sessão encerrada: o Painel avisa que ele não volta', async () => {
+    await montar({ devolve: false });
+    expect(screen.getByText('A sessão desse dado já acabou: ele não volta.')).toBeTruthy();
   });
 
   it('confirma e devolve o uso de prospecção sem abrir a ficha', async () => {

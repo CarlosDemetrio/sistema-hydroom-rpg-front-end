@@ -209,4 +209,10 @@ describe('AnotarRenascimentoDialogComponent', () => {
     pergunta.atual!.accept!();
     expect(t.fechado).toHaveBeenCalled();
   });
+
+  it('não foca o campo ao abrir: no celular subiria o teclado', async () => {
+    const t = await montar();
+    const dialogo = t.view.fixture.debugElement.query((e) => e.name === 'p-dialog');
+    expect(dialogo.componentInstance.focusOnShow).toBe(false);
+  });
 });

@@ -251,6 +251,15 @@ describe('FichaResumoTabComponent', () => {
     expect(screen.getByText('−1').style.color).toBe('var(--app-perda)');
     expect(screen.getByText('+6').style.color).toBe('');
   });
+
+  it('diz a etapa de quem renasceu; quem nunca renasceu não vê nada', async () => {
+    const renascimento = { renascimentos: 5, ascensoes: 1, limiteRenascimentos: 5, limiteAscensoes: 5, dadoProspeccao: null, dadoAscensao: { id: 1, nome: 'd4', faces: 4 } };
+    const com = await montar({ resumo: resumo({ renascimento }) });
+    expect(com.texto()).toContain('5 renascimentos e 1 ascensão · rola 1 d4 junto do d20');
+    TestBed.resetTestingModule();
+    const sem = await montar({ resumo: resumo() });
+    expect(sem.texto()).not.toContain('renascimento');
+  });
 });
 
 describe('de onde vêm os bônus e a vida (FE-111)', () => {

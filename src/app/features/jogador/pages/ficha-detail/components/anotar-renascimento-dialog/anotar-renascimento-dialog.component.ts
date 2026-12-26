@@ -48,7 +48,7 @@ const RECUSA_DE_GLORIA = / de Glória\.$/;
     <p-confirmdialog key="etapa" [style]="{ width: 'min(28rem, 92vw)' }" />
 
     <p-dialog #dialogo header="Renascimento e ascensão" [visible]="aberto()"
-      (visibleChange)="aoMudarVisibilidade($event, dialogo)" [modal]="true" [draggable]="false" [resizable]="false"
+      (visibleChange)="aoMudarVisibilidade($event, dialogo)" [modal]="true" [draggable]="false" [resizable]="false" [focusOnShow]="false"
       [closable]="!enviando()" [closeOnEscape]="!enviando()"
       [style]="celular() ? { width: '100vw', height: '100dvh', maxHeight: '100dvh', margin: '0' } : { width: '30rem' }">
       <div class="flex flex-column gap-3">
