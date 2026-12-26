@@ -57,6 +57,17 @@ describe('PartesJogoService', () => {
     expect(servico().modoCusto(1)).toBe('POR_NIVEL');
   });
 
+  it('guarda se subir de nível recupera; sem o campo (servidor antigo), não', () => {
+    const partes = servico();
+    expect(partes.subirRecupera(1)).toBe(false);
+    ler(partes, { subirNivelRecupera: true });
+    expect(partes.subirRecupera(1)).toBe(true);
+    ler(partes, {});
+    expect(partes.subirRecupera(1)).toBe(false);
+    ler(partes, { subirNivelRecupera: true });
+    expect(servico().subirRecupera(1)).toBe(true);
+  });
+
   it('pedidos ao mesmo tempo viram um só; depois de respondido, pede de novo', () => {
     const partes = servico();
     let respostas = 0;

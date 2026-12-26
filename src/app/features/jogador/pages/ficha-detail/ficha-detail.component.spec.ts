@@ -41,6 +41,8 @@ interface Opcoes {
   /** É Mestre no jogo, mas está no papel de Jogador */
   modoJogador?: boolean;
   celular?: boolean;
+  largo?: boolean;
+  parte?: string;
   erro?: number;
   /** A ficha e o resumo ainda não responderam */
   pendente?: boolean;
@@ -98,11 +100,11 @@ function montar(o: Opcoes = {}) {
         },
       },
       { provide: ToastService, useValue: toast },
-      { provide: TelaCelular, useValue: { celular: signal(!!o.celular), deitado: signal(false), painelAoLado: signal(false) } },
+      { provide: TelaCelular, useValue: { celular: signal(!!o.celular), deitado: signal(false), painelAoLado: signal(false), fichaEmColunas: signal(!!o.largo) } },
       { provide: Router, useValue: router },
       {
         provide: ActivatedRoute,
-        useValue: { paramMap: params, snapshot: { queryParamMap: convertToParamMap(o.aba ? { aba: o.aba } : {}) } },
+        useValue: { paramMap: params, snapshot: { queryParamMap: convertToParamMap({ ...(o.aba && { aba: o.aba }), ...(o.parte && { parte: o.parte }) }) } },
       },
     ],
   });
@@ -400,6 +402,87 @@ describe('FichaDetailComponent', () => {
     });
   });
 
+  describe('partes da aba Ficha (FE-120)', () => {
+    afterEach(() => localStorage.clear());
+
+    const desligarAptidoes = () =>
+      localStorage.setItem('regras:10', JSON.stringify({ desligadas: ['APTIDOES'], afetaVida: true }));
+    const rotulos = (t: ReturnType<typeof montar>) => t.tela['opcoesDeParte']().map((o: { rotulo: string }) => o.rotulo);
+
+    it('abre em Números, com as três partes', () => {
+      const t = montar({ aba: 'ficha' });
+      expect(t.tela['parteAberta']()).toBe('numeros');
+      expect(rotulos(t)).toEqual(['Números', 'Aptidões', 'Personagem']);
+    });
+
+    it('?parte=aptidoes abre direto', () => {
+      const t = montar({ aba: 'ficha', parte: 'aptidoes' });
+      expect(t.tela['parteAberta']()).toBe('aptidoes');
+    });
+
+    it('endereço ruim cai em Números', () => {
+      const t = montar({ aba: 'ficha', parte: 'xyz' });
+      expect(t.tela['parteAberta']()).toBe('numeros');
+    });
+
+    it('trocar de parte grava no endereço sem criar histórico, e não repete as listas', () => {
+      const t = montar({ aba: 'ficha' });
+
+      t.tela['trocarParte']('personagem');
+
+      expect(t.router.navigate).toHaveBeenLastCalledWith([], expect.objectContaining({
+        queryParams: { aba: 'ficha', parte: 'personagem' }, replaceUrl: true,
+      }));
+      expect(t.atributos).toHaveBeenCalledTimes(1);
+      expect(t.aptidoes).toHaveBeenCalledTimes(1);
+    });
+
+    it('sair da aba Ficha tira a parte do endereço, e voltar a põe de novo', () => {
+      const t = montar({ aba: 'ficha', parte: 'personagem' });
+
+      t.tela['onTabChange']('diario');
+      expect(t.router.navigate).toHaveBeenLastCalledWith([], expect.objectContaining({
+        queryParams: { aba: 'diario', parte: null },
+      }));
+      t.tela['onTabChange']('ficha');
+      expect(t.router.navigate).toHaveBeenLastCalledWith([], expect.objectContaining({
+        queryParams: { aba: 'ficha', parte: 'personagem' },
+      }));
+    });
+
+    it('aptidões desligadas com a parte pedida: vai para Números e a opção não existe', () => {
+      desligarAptidoes();
+      const t = montar({ aba: 'ficha', parte: 'aptidoes' });
+      TestBed.tick();
+
+      expect(t.tela['parteAberta']()).toBe('numeros');
+      expect(rotulos(t)).toEqual(['Números', 'Personagem']);
+      expect(t.router.navigate).toHaveBeenLastCalledWith([], expect.objectContaining({
+        queryParams: { aba: 'ficha', parte: null },
+      }));
+    });
+
+    it('largo: Números fica à parte e o seletor abre em Aptidões, mesmo com ?parte=numeros', () => {
+      const t = montar({ aba: 'ficha', parte: 'numeros', largo: true });
+      expect(t.tela['emColunas']()).toBe(true);
+      expect(t.tela['parteAberta']()).toBe('aptidoes');
+      expect(rotulos(t)).toEqual(['Aptidões', 'Personagem']);
+    });
+
+    it('largo sem aptidões no jogo: Personagem', () => {
+      desligarAptidoes();
+      const t = montar({ aba: 'ficha', largo: true });
+      expect(t.tela['parteAberta']()).toBe('personagem');
+      expect(rotulos(t)).toEqual(['Personagem']);
+    });
+
+    it('largo com o painel de NPC: uma coluna só', () => {
+      const t = montar({ aba: 'ficha', largo: true, mestreEm: [10], ficha: { isNpc: true } });
+      expect(t.tela['emColunas']()).toBe(false);
+      expect(rotulos(t)).toEqual(['Números', 'Aptidões', 'Personagem']);
+    });
+  });
+
   describe('regras pedidas junto com a ficha', () => {
     afterEach(() => localStorage.clear());
 
@@ -533,7 +616,13 @@ describe('FichaDetailComponent', () => {
       expect(t.tela['textoDosPontos']()).toBe('Você tem 1 ponto de atributo, 2 de aptidão e 1 de vantagem para usar.');
       expect(t.tela['acaoDaTela']()).toBeNull();
       t.tela['onTabChange']('ficha');
-      expect(t.tela['acaoDaTela']().rotulo).toBe('Distribuir pontos (4)');
+      expect(t.tela['acaoDaTela']().rotulo).toBe('Distribuir pontos');
+    });
+
+    it('um tipo só de ponto: o botão diz quantos', () => {
+      const t = montar({ resumo: { pontosAptidaoDisponiveis: 3 }, celular: true });
+      t.tela['onTabChange']('ficha');
+      expect(t.tela['acaoDaTela']().rotulo).toBe('Distribuir pontos (3)');
     });
 
     it('saldo negativo pede para retirar', () => {

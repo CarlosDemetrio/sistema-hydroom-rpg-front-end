@@ -120,6 +120,9 @@ export interface Renascimento {
  * vida/essência cheia, o backend retorna o mesmo valor que vidaTotal/essenciaTotal.
  */
 export interface FichaResumo {
+  /** Nulo com a parte desligada e no NPC visto por jogador; servidor antigo não manda */
+  renascimento?: Renascimento | null;
+  numeroSorte?: number | null;
   id: number;
   nome: string;
   nivel: number;
@@ -138,6 +141,8 @@ export interface FichaResumo {
   /** Totais antes do corte em zero; servidor antigo não manda */
   vidaBruta?: number;
   essenciaBruta?: number | null;
+  /** Os próximos pontos distribuídos entram no atual; servidor antigo não manda */
+  pontosSomamNoAtual?: boolean | null;
   /** Pontos de vantagem disponíveis para gastar. Calculado pelo backend (Spec 012/T5). */
   pontosVantagemDisponiveis: number;
   /** Pontos de atributo disponíveis para distribuir. Calculado pelo backend (Spec 012/T5). */
@@ -145,8 +150,7 @@ export interface FichaResumo {
   /** Pontos de aptidão disponíveis para distribuir. Calculado pelo backend (Spec 012/T5). */
   pontosAptidaoDisponiveis: number;
   titulo?: string | null;
-  /** Nulos com a parte do renascimento desligada e no NPC visto por jogador; servidor antigo não manda */
-  renascimento?: Renascimento | null;
+  /** Como `renascimento` */
   gloria?: GloriaDaFicha | null;
   /** De onde vem cada número; só o GET do resumo manda */
   origens?: {

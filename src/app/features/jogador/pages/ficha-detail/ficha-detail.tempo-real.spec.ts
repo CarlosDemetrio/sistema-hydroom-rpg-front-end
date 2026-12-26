@@ -77,7 +77,7 @@ function montar(o: Opcoes = {}) {
       },
       { provide: ToastService, useValue: toast },
       { provide: FABRICA_EVENT_SOURCE, useValue: () => { const c: any = { readyState: 0, close() {} }; canais.push(c); return c; } },
-      { provide: TelaCelular, useValue: { celular: signal(!!o.celular), deitado: signal(false), painelAoLado: signal(false) } },
+      { provide: TelaCelular, useValue: { celular: signal(!!o.celular), deitado: signal(false), painelAoLado: signal(false), fichaEmColunas: signal(false) } },
       { provide: Router, useValue: router },
       {
         provide: ActivatedRoute,

@@ -3,6 +3,7 @@ import { DrawerModule } from 'primeng/drawer';
 
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { DadoDaFicha } from './dado-da-ficha';
 import { ContaAberta, ContaComDadoComponent } from './conta-com-dado.component';
 import { comSinal } from './parcelas.component';
 
@@ -25,7 +26,7 @@ export type { ContaAberta } from './conta-com-dado.component';
       (visibleChange)="$event || fechar.emit()"
     >
       @if (conta(); as c) {
-        <app-conta-com-dado [conta]="c" [dado]="dado()" [de]="de()" />
+        <app-conta-com-dado [conta]="c" [dado]="dado()" [de]="de()" [daFicha]="daFicha()" />
       }
     </p-drawer>
   `,
@@ -36,6 +37,7 @@ export class GavetaDaContaComponent {
   readonly dado = input<number | null>(null);
   /** De quem é o número, quando a tela tem várias fichas */
   readonly de = input<string | null>(null);
+  readonly daFicha = input<DadoDaFicha | null>(null);
   readonly fechar = output<void>();
   protected readonly tela = inject(TelaCelular);
   protected readonly titulo = computed(() => {

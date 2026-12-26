@@ -25,6 +25,7 @@ import { EscadaComponent } from './escada.component';
 import { FaixasCargaComponent } from './faixas-carga.component';
 
 const AFETA = 'AFETA';
+const RECUPERA = 'RECUPERA';
 
 /** "desligado", no gênero e número do nome de cada parte */
 const DESLIGADA: Record<Parte, string> = {
@@ -58,7 +59,7 @@ const PAPEIS = [
 
 type Papel = (typeof PAPEIS)[number];
 type Papeis = Record<Papel['chave'], number | null>;
-type Chave = Parte | typeof AFETA | 'CUSTO' | 'ENTRADA' | Papel['chave'];
+type Chave = Parte | typeof AFETA | typeof RECUPERA | 'CUSTO' | 'ENTRADA' | Papel['chave'];
 
 /** A mesma fórmula fixa nos dois modos, para comparar */
 const comQuatro = (modo: ModoCusto) =>
@@ -139,6 +140,16 @@ const comQuatro = (modo: ModoCusto) =>
                       (ngModelChange)="trocarAfeta($event)" [disabled]="gravando().has('AFETA') || !!perguntando()" />
                   </li>
                 }
+              }
+              @if (grupo.nome === 'Na mesa' && valores().RECUPERA !== undefined) {
+                <li class="flex align-items-center gap-3 border-bottom-1 surface-border">
+                  <label for="parte-RECUPERA" class="linha flex-1 min-w-0 py-2 cursor-pointer">
+                    <span class="text-xl font-semibold">Subir de nível recupera vida e essência</span>
+                    <span class="text-sm text-color-secondary">Quem sobe fica cheio. Pontos distribuídos depois da subida somam na vida atual.</span>
+                  </label>
+                  <p-toggleswitch inputId="parte-RECUPERA" [ngModel]="valores().RECUPERA"
+                    (ngModelChange)="trocarRecupera($event)" [disabled]="gravando().has('RECUPERA') || !!perguntando()" />
+                </li>
               }
             </ul>
           </section>
@@ -279,6 +290,8 @@ export class RegrasConfigComponent {
         this.valores.set({
           ...r.partes,
           AFETA: r.danoMembroAfetaVidaTotal !== false,
+          // Servidor antigo não tem a regra: o interruptor não aparece
+          ...(r.subirNivelRecupera === undefined ? {} : { RECUPERA: r.subirNivelRecupera }),
           // Servidor antigo não manda o campo: a seção não aparece
           ...(r.entradaComAprovacao === undefined ? {} : { ENTRADA: r.entradaComAprovacao === true }),
         });
@@ -338,6 +351,10 @@ export class RegrasConfigComponent {
 
   protected trocarAfeta(ligar: boolean): void {
     if (this.comecar(AFETA, ligar)) this.gravar(AFETA, ligar, { danoMembroAfetaVidaTotal: ligar });
+  }
+
+  protected trocarRecupera(ligar: boolean): void {
+    if (this.comecar(RECUPERA, ligar)) this.gravar(RECUPERA, ligar, { subirNivelRecupera: ligar });
   }
 
   protected trocarEntrada(ligar: boolean): void {
