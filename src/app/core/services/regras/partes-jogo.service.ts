@@ -54,6 +54,9 @@ interface Guardado {
   dado?: number;
   xpProprio?: boolean;
   limite?: number;
+  /** Ao contrário das outras, só está ligada se o servidor disser */
+  influencia?: boolean;
+  badalares?: boolean;
 }
 
 const PREFIXO = 'regras:';
@@ -85,6 +88,9 @@ export class PartesJogoService {
   }
 
   ligada(parte: Parte, jogoId?: number | null): boolean {
+    if (parte === 'INFLUENCIA') return this.doJogo(jogoId).influencia === true;
+    // Opcional: só vale ligada quando o servidor disse que está
+    if (parte === 'BADALARES') return this.doJogo(jogoId).badalares === true;
     return !this.doJogo(jogoId).desligadas.includes(parte);
   }
 
@@ -226,6 +232,8 @@ export class PartesJogoService {
       dado: r.dadoTeste ?? undefined,
       xpProprio: r.evolucaoCompanheiro === 'XP_PROPRIO',
       limite: r.limiteCompanheiros ?? undefined,
+      influencia: r.partes?.INFLUENCIA === true ? true : undefined,
+      badalares: r.partes?.BADALARES === true ? true : undefined,
     };
     this.lidas.update((antes) => ({ ...antes, [jogoId]: guardado }));
     try {

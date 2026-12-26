@@ -11,7 +11,7 @@ import { MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { MenuModule } from 'primeng/menu';
 import { TagModule } from 'primeng/tag';
-import { Ficha, FichaResumo, ehCompanheiro } from '@models/ficha.model';
+import { AtoDeRenascimento, Ficha, FichaResumo, ehCompanheiro } from '@models/ficha.model';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { FaixaComponent } from '../../../../../../shared/components/tema/faixa.component';
 import { EmblemaComponent } from '../../../../../../shared/components/tema/emblema.component';
@@ -215,6 +215,10 @@ export class FichaHeaderComponent {
   resetarClick = output<void>();
   concederXpClick = output<void>();
   renascimentoClick = output<void>();
+  renascerClick = output<void>();
+  desfazerClick = output<void>();
+  /** O ato mais novo feito no aplicativo e ainda não desfeito */
+  atoDesfazivel = input<AtoDeRenascimento | null>(null);
   marcarClick = output<'MORTA' | 'ABANDONADA'>();
   novoCompanheiroClick = output<void>();
 
@@ -228,17 +232,23 @@ export class FichaHeaderComponent {
       { visible: this.podeDuplicar(), label: 'Duplicar', icon: 'pi pi-copy', command: () => this.duplicarClick.emit() },
       { visible: this.podeCriarCompanheiro(), label: 'Novo companheiro', icon: 'pi pi-user-plus', command: () => this.novoCompanheiroClick.emit() },
       { visible: recebeXp && this.podeConcederXp(), label: 'Conceder XP', icon: 'pi pi-plus', command: () => this.concederXpClick.emit() },
-      { visible: this.podeConcederXp() && !!this.resumo().renascimento && !this.ficha().donoFichaId && ['ATIVA', 'RASCUNHO'].includes(this.ficha().status), label: 'Renascimento e ascensão', icon: 'pi pi-star', command: () => this.renascimentoClick.emit() },
+      { visible: this.podeConcederXp() && !!this.resumo().renascimento?.pode && !this.ficha().donoFichaId, label: this.resumo().renascimento?.proximo === 'ASCENSAO' ? 'Fazer ascender' : 'Renascer', icon: 'pi pi-sync', command: () => this.renascerClick.emit() },
+      { visible: !this.atoDesfazivel() && this.podeConcederXp() && !!this.resumo().renascimento && !this.ficha().donoFichaId && ['ATIVA', 'RASCUNHO'].includes(this.ficha().status), label: 'Renascimento e ascensão', icon: 'pi pi-star', command: () => this.renascimentoClick.emit() },
       { visible: this.mostrarBotaoVisibilidade(), label: 'Visibilidade do NPC', icon: 'pi pi-eye', command: () => this.visibilidadeClick.emit() },
       { visible: this.mostrarBotaoVisibilidade(), label: 'Tags do NPC', icon: 'pi pi-tag', command: () => this.tagsClick.emit() },
       { visible: this.podeResetar(), label: this.resumo().essenciaTotal === null ? 'Restaurar vida' : 'Restaurar vida e essência', icon: 'pi pi-refresh', command: () => this.resetarClick.emit() },
     ].filter((i) => i.visible);
+    const desfazer: MenuItem[] = this.atoDesfazivel() && this.podeConcederXp()
+      ? [{ label: this.atoDesfazivel()!.tipo === 'ASCENSAO' ? 'Desfazer ascensão' : 'Desfazer renascimento', icon: 'pi pi-undo', command: () => this.desfazerClick.emit() }]
+      : [];
     const perigo: MenuItem[] = [
       { visible: this.podeMarcar(), label: 'Marcar como morto', icon: 'pi pi-times-circle', command: () => this.marcarClick.emit('MORTA') },
       { visible: this.podeMarcar(), label: 'Marcar como abandonado', icon: 'pi pi-sign-out', command: () => this.marcarClick.emit('ABANDONADA') },
       { visible: this.podeDeletar(), label: 'Excluir ficha', icon: 'pi pi-trash', command: () => this.deletarClick.emit() },
     ].filter((i) => i.visible);
-    return comuns.length && perigo.length ? [...comuns, { separator: true }, ...perigo] : [...comuns, ...perigo];
+    return [comuns, desfazer, perigo]
+      .filter((grupo) => grupo.length)
+      .flatMap((grupo, i) => (i ? [{ separator: true }, ...grupo] : grupo));
   });
 
   /** Ativa não leva etiqueta */

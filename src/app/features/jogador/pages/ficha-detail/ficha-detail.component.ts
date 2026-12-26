@@ -14,9 +14,10 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { MinhaInfluenciaComponent } from './components/minha-influencia.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { NgTemplateOutlet } from '@angular/common';
+import { NgTemplateOutlet, Location } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { Dialog, DialogModule } from 'primeng/dialog';
@@ -36,6 +37,8 @@ import {
   NpcVisibilidadeUpdate,
   npcTravado,
   ehCompanheiro,
+  AtoDeRenascimento,
+  TipoRenascimento,
 } from '@models/ficha.model';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { MuralNovosService, avisosNovos } from '@core/services/business/mural-novos.service';
@@ -81,6 +84,8 @@ import { NpcTagsComponent } from './components/npc-tags/npc-tags.component';
 import { NpcVisibilidadeComponent } from './components/npc-visibilidade/npc-visibilidade.component';
 import { ProspeccaoComponent } from './components/prospeccao/prospeccao.component';
 import { AnotarRenascimentoDialogComponent } from './components/anotar-renascimento-dialog/anotar-renascimento-dialog.component';
+import { RenascerDialogComponent } from './components/renascer-dialog/renascer-dialog.component';
+import { DesfazerRenascimentoDialogComponent } from './components/renascer-dialog/desfazer-renascimento-dialog.component';
 import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-dialog.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { CompanheiroDialogoComponent } from './components/companheiros/companheiro-dialogo.component';
@@ -148,6 +153,7 @@ const SECOES_DO_DIARIO = [
     FichaHabilidadesComponent,
     FichaHeaderComponent,
     FichaResumoTabComponent,
+    MinhaInfluenciaComponent,
     FichaSessaoTabComponent,
     FichaVantagensTabComponent,
     NpcVisibilidadeComponent,
@@ -156,6 +162,8 @@ const SECOES_DO_DIARIO = [
     ProspeccaoComponent,
     LevelUpDialogComponent,
     AnotarRenascimentoDialogComponent,
+    RenascerDialogComponent,
+    DesfazerRenascimentoDialogComponent,
   ],
   template: `
     <p-confirmdialog />
@@ -222,6 +230,9 @@ const SECOES_DO_DIARIO = [
         (resetarClick)="abrirConfirmacaoReset()"
         (concederXpClick)="dialogXpVisivel.set(true)"
         (renascimentoClick)="dialogEtapaVisivel.set(true)"
+        [atoDesfazivel]="atoDesfazivel()"
+        (renascerClick)="dialogRenascerVisivel.set(true)"
+        (desfazerClick)="atoADesfazer.set(atoDesfazivel())"
         (marcarClick)="abrirConfirmacaoStatus($event)"
       />
 
@@ -244,6 +255,7 @@ const SECOES_DO_DIARIO = [
           }
 
           @if (somenteResumo()) {
+            <app-minha-influencia [fichaId]="ficha()!.id" [jogoId]="ficha()!.jogoId" />
             <app-ficha-resumo-tab [resumo]="resumo()!" [ficha]="ficha()" [isMestre]="false" [recarregar]="estadoMudou()"
               (tituloMudou)="aoMudarTitulo($event)" />
           } @else {
@@ -346,7 +358,7 @@ const SECOES_DO_DIARIO = [
                                 [isMestre]="isMestre()"
                                 [atributos]="atributos()"
                                 [origens]="resumo()!.origens?.atributos"
-                                [limitadorAtributo]="nivelAtual()?.limitadorAtributo ?? 0"
+                                [limitadorAtributo]="tetoDeAtributo()"
                                 [pontosAtributoTotal]="pontosAtributo().total"
                                 [pontosAtributoUsados]="pontosAtributo().usados"
                               />
@@ -383,6 +395,9 @@ const SECOES_DO_DIARIO = [
                           }
                           @if (partesVistas().has('personagem')) {
                             <div class="parte-personagem" [hidden]="parteAberta() !== 'personagem'">
+                              @if (!isMestre()) {
+                                <app-minha-influencia [fichaId]="ficha()!.id" [jogoId]="ficha()!.jogoId" />
+                              }
                               <app-ficha-resumo-tab
                                 [comLigacao]="comLigacao()"
                                 parte="personagem"
@@ -474,7 +489,9 @@ const SECOES_DO_DIARIO = [
                       </div>
                       @if (secaoDoDiario() === 'anotacoes') {
                         @defer (on immediate) {
-                          <app-ficha-anotacoes-tab [fichaId]="fichaId()!" [userRole]="userRole()" [userId]="userIdNumber()" />
+                          <app-ficha-anotacoes-tab [fichaId]="fichaId()!" [userRole]="userRole()" [userId]="userIdNumber()"
+                            [pedida]="anotacaoPedida()" [descricaoDaFicha]="ficha()!.descricao"
+                            (pedidaAtendida)="anotacaoPedida.set(null)" />
                         } @placeholder {
                           <p-skeleton height="10rem" />
                         }
@@ -630,6 +647,26 @@ const SECOES_DO_DIARIO = [
         [resumo]="resumo()!"
         (fechado)="dialogEtapaVisivel.set(false)"
         (salvo)="aoAnotarEtapa()"
+        (acertar)="acertarAnteriores($event)"
+      />
+    }
+    @if (dialogRenascerVisivel() && ficha() && resumo()) {
+      <app-renascer-dialog
+        [fichaId]="fichaId()!"
+        [nome]="ficha()!.nome"
+        [resumo]="resumo()!"
+        [isNpc]="ficha()!.isNpc"
+        (fechado)="dialogRenascerVisivel.set(false)"
+        (fichaMudou)="relerResumo(true)"
+        (feito)="aoRenascer($event)"
+      />
+    }
+    @if (atoADesfazer(); as ato) {
+      <app-desfazer-renascimento-dialog
+        [fichaId]="fichaId()!"
+        [ato]="ato"
+        (fechado)="atoADesfazer.set(null)"
+        (feito)="aoDesfazer()"
       />
     }
     @if (levelUpDialogVisivel() && ficha()) {
@@ -916,6 +953,10 @@ export class FichaDetailComponent implements OnInit {
   /** Muda quando o diálogo salva a visibilidade: o painel lateral se refaz */
   protected versaoVisibilidade = signal(0);
   protected secaoDoDiario = signal<'anotacoes' | 'imagens' | 'mural'>('anotacoes');
+  /** Vindo da busca de anotações: o que abrir, e que o "Voltar" é para lá */
+  private readonly location = inject(Location);
+  protected readonly anotacaoPedida = signal<number | 'descricao' | null>(null);
+  private veioDaBusca = false;
 
   // Diálogos
   protected drawerVisibilidadeAberto = signal(false);
@@ -931,6 +972,14 @@ export class FichaDetailComponent implements OnInit {
   protected dialogXpVisivel = signal(false);
   protected dialogEtapaVisivel = signal(false);
   protected levelUpDialogVisivel = signal(false);
+  /** O do resumo já acumula os renascimentos; 0 não mostra limite */
+  protected tetoDeAtributo(): number {
+    const daFicha = this.resumo()?.limitadorAtributo;
+    return (daFicha === undefined ? this.nivelAtual()?.limitadorAtributo : daFicha) ?? 0;
+  }
+  protected dialogRenascerVisivel = signal(false);
+  protected atoADesfazer = signal<AtoDeRenascimento | null>(null);
+  protected atoDesfazivel = signal<AtoDeRenascimento | null>(null);
   protected quantidadeXp = signal<number | null>(null);
   protected motivoXp = signal('');
   private readonly dialogoXp = viewChild<Dialog>('dialogoXp');
@@ -1201,6 +1250,16 @@ export class FichaDetailComponent implements OnInit {
       const pedida = primeira ? this.route.snapshot.queryParamMap.get('aba') : null;
       const parte = primeira ? this.route.snapshot.queryParamMap.get('parte') : null;
       this.parte.set(PARTES.find((p) => p.id === parte)?.id ?? 'numeros');
+      // Quem veio de "Já renasceu antes" para dar o XP do ciclo atual
+      const conceder = primeira && !!this.route.snapshot.queryParamMap.get('conceder');
+      if (primeira) {
+        const anotacao = this.route.snapshot.queryParamMap.get('anotacao');
+        this.anotacaoPedida.set(anotacao === 'descricao' ? anotacao : Number(anotacao) || null);
+        this.veioDaBusca = !!this.route.snapshot.queryParamMap.get('daBusca');
+      } else {
+        this.anotacaoPedida.set(null);
+        this.veioDaBusca = false;
+      }
       primeira = false;
       if (!Number.isInteger(id) || id <= 0) {
         this.erro.set('sem-acesso');
@@ -1210,6 +1269,7 @@ export class FichaDetailComponent implements OnInit {
       this.fichaId.set(id);
       this.limpar();
       this.carregarFicha(id, pedida);
+      if (conceder) this.dialogXpVisivel.set(true);
     });
   }
 
@@ -1241,6 +1301,8 @@ export class FichaDetailComponent implements OnInit {
     this.levelUpDialogVisivel.set(false);
     this.dialogXpVisivel.set(false);
     this.dialogEtapaVisivel.set(false);
+    this.dialogRenascerVisivel.set(false);
+    this.atoADesfazer.set(null);
     this.motivoXp.set('');
     this.drawerVisibilidadeAberto.set(false);
     this.dialogTagsAberto.set(false);
@@ -1482,6 +1544,7 @@ export class FichaDetailComponent implements OnInit {
     this.lerFicha(id).pipe(emSilencio()).subscribe({
       next: ({ ficha, resumo }) => {
         if (id !== this.fichaId()) return;
+        this.avisarQueRenasceu(resumo);
         this.ficha.set(ficha);
         this.pedidoResumo++;
         this.resumo.set(resumo);
@@ -1534,6 +1597,59 @@ export class FichaDetailComponent implements OnInit {
     this.dialogEtapaVisivel.set(false);
     this.atualizarTudo();
   }
+
+  protected acertarAnteriores(vezes: { r: number; a: number }): void {
+    this.dialogEtapaVisivel.set(false);
+    void this.router.navigate(['/mestre/fichas', this.fichaId(), 'renascimentos-anteriores'], { queryParams: vezes });
+  }
+
+  protected aoRenascer(tipo: TipoRenascimento): void {
+    this.dialogRenascerVisivel.set(false);
+    this.toastService.success(`${this.ficha()!.nome} ${tipo === 'ASCENSAO' ? 'ascendeu' : 'renasceu'}.`);
+    this.atualizarTudo();
+  }
+
+  protected aoDesfazer(): void {
+    this.atoADesfazer.set(null);
+    this.atoDesfazivel.set(null);
+    this.toastService.success('Desfeito.');
+    this.atualizarTudo();
+  }
+
+  /** Quem olha a própria ficha fica sabendo quando o Mestre faz o ato */
+  private avisarQueRenasceu(novo: FichaResumo | null): void {
+    const antes = this.resumo()?.renascimento;
+    const depois = novo?.renascimento;
+    if (this.isMestre() || !antes || !depois) return;
+    const ascendeu = depois.ascensoes > antes.ascensoes;
+    if (!ascendeu && depois.renascimentos <= antes.renascimentos) return;
+    const cheio = novo!.vidaAtual >= novo!.vidaTotal;
+    const oque = novo!.essenciaTotal === null ? ' Vida cheia.' : ' Vida e essência cheias.';
+    this.toastService.success(`${this.ficha()!.nome} ${ascendeu ? 'ascendeu' : 'renasceu'}.${cheio ? oque : ''}`);
+  }
+
+  /** Só o Mestre, e só em quem já renasceu ou ascendeu: ficha nova não pede nada */
+  protected readonly lerAtosDaFicha = effect(() => {
+    const id = this.fichaId();
+    const etapa = this.resumo()?.renascimento;
+    const feitos = (etapa?.renascimentos ?? 0) + (etapa?.ascensoes ?? 0);
+    const chave = id && this.isMestre() && etapa && feitos > 0 ? `${id}:${etapa.renascimentos}:${etapa.ascensoes}` : '';
+    untracked(() => {
+      if (chave === this.chaveDosAtos) return;
+      this.chaveDosAtos = chave;
+      this.atoDesfazivel.set(null);
+      if (!chave) return;
+      // Sem cancelar na releitura do resumo: a chave não muda e o pedido não seria refeito
+      this.fichasApiService.renascimentos(id!).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (atos) => {
+          if (chave === this.chaveDosAtos) this.atoDesfazivel.set(atos.find((a) => a.podeDesfazer) ?? null);
+        },
+        // Servidor antigo não tem a rota
+        error: () => {},
+      });
+    });
+  });
+  private chaveDosAtos = '';
 
   protected aoMudarEstado(): void {
     this.estadoMudou.update((n) => n + 1);
@@ -1705,6 +1821,11 @@ export class FichaDetailComponent implements OnInit {
   }
 
   protected voltar(): void {
+    // A busca guarda o que foi procurado no endereço: voltar no histórico a traz como estava
+    if (this.veioDaBusca) {
+      this.location.back();
+      return;
+    }
     const area = this.area();
     if (this.companheiro()) {
       this.router.navigate([area, 'fichas', this.ficha()!.donoFichaId]);

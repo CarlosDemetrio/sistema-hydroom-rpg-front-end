@@ -21,6 +21,7 @@ import { AberturaDoDetalhe } from './abertura-automatica';
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { DetalheConteudoComponent } from './detalhe-conteudo.component';
 import { detalheAtributo } from './detalhe-atributo';
+import { detalheBadalar } from './detalhe-badalar';
 import { detalheTipoAptidao } from './detalhe-tipo-aptidao';
 import { detalheBonus } from './detalhe-bonus';
 import { detalheNivel } from './detalhe-nivel';
@@ -54,6 +55,7 @@ const MONTADORES: Partial<Record<TipoDetalhe, Montador>> = {
   item: (r: ItemConfigResumo, c) => detalheItem(r, c),
   kit: (r: KitConfig, c) => detalheKit(r, c),
   habilidade: (r: HabilidadeConfig, c) => detalheHabilidade(r, c),
+  badalar: (r, c) => detalheBadalar(r, c),
   atributo: (r, c) => detalheAtributo(r, c),
   tipoAptidao: (r, c) => detalheTipoAptidao(r, c),
   bonus: (r, c) => detalheBonus(r, c),
@@ -82,6 +84,7 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
   // Só estes são alvo de ligação
   const listas: Partial<Record<TipoDetalhe, { id: number; nome: string }[] | undefined>> = {
     vantagem: dados?.vantagens,
+    badalar: dados?.badalares as { id: number; nome: string }[] | undefined,
     raca: dados?.racas,
     classe: dados?.classes,
     aptidao: dados?.aptidoes,

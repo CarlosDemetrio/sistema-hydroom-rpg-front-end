@@ -1,10 +1,11 @@
+import { Location } from '@angular/common';
 /** Canal de tempo real na casca da ficha: o que chega junto vira uma releitura só. */
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { FichaDetailComponent } from './ficha-detail.component';
@@ -50,6 +51,7 @@ function montar(o: Opcoes = {}) {
     resetarEstado: vi.fn(() => of({ ...resumo, vidaAtual: 50 })),
     atualizarStatus: vi.fn(() => of(ficha)),
     sondarFicha: vi.fn(() => of(ficha)),
+    renascimentos: vi.fn((): import('rxjs').Observable<unknown[]> => of([])),
   };
   const participantes = { meuStatus: vi.fn(() => of(null)) };
   const loader = { carregar: vi.fn(() => of(undefined)), recarregar: vi.fn(() => of(undefined)), adiantar: vi.fn(), descartarAdiantado: vi.fn() };
@@ -146,3 +148,99 @@ describe('FichaDetailComponent: uma rajada, uma releitura', () => {
     expect(t.carga.mock.calls.length).toBe(1);
   });
 });
+
+describe('FichaDetailComponent: o Mestre faz renascer com o jogador na tela', () => {
+  afterEach(() => { vi.useRealTimers(); TestBed.resetTestingModule(); canais.length = 0; });
+
+  const etapa = (renascimentos: number) =>
+    ({ renascimentos, ascensoes: 0, limiteRenascimentos: 5, limiteAscensoes: 5, dadoProspeccao: null, dadoAscensao: null });
+
+  function renascer(essencia: number | null) {
+    vi.useFakeTimers();
+    const antes = { nivel: 35, renascimento: etapa(0), vidaAtual: 40, vidaTotal: 89, essenciaTotal: essencia };
+    const t = montar({ ficha: { nivel: 35 }, resumo: antes });
+    TestBed.inject(TempoRealService).ligar();
+    canais.at(-1).onopen();
+    TestBed.tick();
+    t.carga.mockReturnValue(of({
+      ficha: { id: 1, jogoId: 10, nome: 'Aldric', jogadorId: 1, nivel: 1, isNpc: false, status: 'ATIVA' },
+      resumo: { ...antes, nivel: 1, renascimento: etapa(1), vidaAtual: 16, vidaTotal: 16 },
+    }) as never);
+    canais.at(-1).onmessage({ data: JSON.stringify({ tipo: 'ficha', fichaId: 1, jogoId: 10, parte: 'ficha' }) });
+    vi.advanceTimersByTime(1000);
+    return t;
+  }
+
+  it.each([
+    [4, 'Aldric renasceu. Vida e essência cheias.'],
+    [null, 'Aldric renasceu. Vida cheia.'],
+  ])('essência %s: avisa sem animar subida de nível', (essencia, aviso) => {
+    const t = renascer(essencia);
+
+    expect(t.toast.success).toHaveBeenCalledWith(aviso);
+    expect(t.tela['fichaHeaderAnimando']()).toBe(false);
+    expect(t.toast.levelUp).not.toHaveBeenCalled();
+    expect(t.tela['levelUpDialogVisivel']()).toBe(false);
+  });
+});
+
+describe('FichaDetailComponent: teto de atributo', () => {
+  afterEach(() => { TestBed.resetTestingModule(); canais.length = 0; });
+
+  it.each([
+    [120, 120],
+    [null, 0],
+    [undefined, 0],
+  ])('resumo com limitadorAtributo %s mostra %s', (doResumo, esperado) => {
+    const t = montar({ resumo: { limitadorAtributo: doResumo } });
+    expect(t.tela['tetoDeAtributo']()).toBe(esperado);
+  });
+});
+
+describe('FichaDetailComponent: quem já renasceu antes', () => {
+  afterEach(() => { TestBed.resetTestingModule(); canais.length = 0; });
+
+  it('o diálogo leva à tela dos pontos com os números escolhidos', () => {
+    const t = montar();
+    t.tela['dialogEtapaVisivel'].set(true);
+    t.tela['acertarAnteriores']({ r: 5, a: 4 });
+
+    expect(t.tela['dialogEtapaVisivel']()).toBe(false);
+    expect(t.router.navigate).toHaveBeenCalledWith(
+      ['/mestre/fichas', 1, 'renascimentos-anteriores'], { queryParams: { r: 5, a: 4 } });
+  });
+});
+
+describe('FichaDetailComponent: o ato que dá para desfazer', () => {
+  afterEach(() => { TestBed.resetTestingModule(); canais.length = 0; });
+
+  it('reler o resumo com a lista no ar não perde o "Desfazer"', () => {
+    const resposta = new Subject<unknown[]>();
+    const renascimento = { renascimentos: 1, ascensoes: 0, limiteRenascimentos: 5, limiteAscensoes: 5 };
+    const t = montar({ mestreEm: [10], resumo: { renascimento } });
+    t.api.renascimentos.mockReturnValue(resposta);
+    t.tela['chaveDosAtos'] = '';
+    t.tela['resumo'].set({ ...t.tela['resumo'](), renascimento: { ...renascimento } });
+    TestBed.tick();
+
+    t.tela['resumo'].set({ ...t.tela['resumo'](), vidaAtual: 3 });
+    TestBed.tick();
+    resposta.next([{ id: 4, tipo: 'RENASCIMENTO', podeDesfazer: true }]);
+
+    expect(t.tela['atoDesfazivel']()?.id).toBe(4);
+  });
+});
+
+describe('FichaDetailComponent: vindo da busca de anotações', () => {
+  afterEach(() => { TestBed.resetTestingModule(); canais.length = 0; });
+
+  it('o Voltar da ficha volta no histórico, para a busca como estava', () => {
+    const t = montar({ mestreEm: [10] });
+    const voltar = vi.spyOn(TestBed.inject(Location), 'back').mockImplementation(() => {});
+    t.tela['veioDaBusca'] = true;
+    t.tela['voltar']();
+
+    expect(voltar).toHaveBeenCalled();
+  });
+});
+

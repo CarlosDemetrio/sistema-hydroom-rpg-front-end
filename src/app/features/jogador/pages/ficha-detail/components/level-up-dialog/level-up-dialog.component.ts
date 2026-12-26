@@ -564,6 +564,8 @@ export class LevelUpDialogComponent implements OnInit {
       .subscribe({
         next: () => {
           const resumo = this.resumo()!;
+          // O do resumo já acumula os renascimentos
+          if (resumo.limitadorAtributo !== undefined) this.teto.set(resumo.limitadorAtributo);
           this.inicio.set({ snapshot: this.snapshot()!, resumo });
           const com: [Passo, boolean][] = [
             ['atributos', resumo.pontosAtributoDisponiveis !== 0],

@@ -66,6 +66,7 @@ function montar(o: Opcoes = {}) {
     getAparencia: vi.fn(() => of({ altura: 172, foraDaRaca: [] })),
     getFichaResumo: vi.fn(() => of(resumo)),
     concederXp: vi.fn(() => of(ficha)),
+    renascimentos: vi.fn(() => of([])),
     resetarEstado: vi.fn(() => of({ ...resumo, vidaAtual: 50 })),
     atualizarStatus: vi.fn(() => of(ficha)),
     listCompanheiros: vi.fn(() => of([])),

@@ -17,6 +17,7 @@ import { AdminLayoutComponent } from './shared/layout/admin-layout.component';
 import { sairDaCriacaoGuard } from './features/jogador/pages/ficha-form/sair-da-criacao.guard';
 import type { FichaDetailComponent } from './features/jogador/pages/ficha-detail/ficha-detail.component';
 
+import type { FichaRenascimentosAnterioresComponent } from './features/jogador/pages/ficha-renascimentos-anteriores/ficha-renascimentos-anteriores.component';
 const sairDaFicha = (tela: FichaDetailComponent) => tela.podeSair();
 const sairDoMural = (tela: MuralPaginaComponent) => tela.podeSair();
 
@@ -136,6 +137,12 @@ export const CONFIG_ROUTES: Routes = [
     canActivate: [parteGuard],
     data: { parte: 'HABILIDADES' },
     loadComponent: () => import('./features/mestre/pages/config/configs/habilidades-config/habilidades-config.component').then(m => m.HabilidadesConfigComponent)
+  },
+  {
+    path: 'badalares',
+    canActivate: [parteGuard],
+    data: { parte: 'BADALARES' },
+    loadComponent: () => import('./features/mestre/pages/config/configs/badalares-config/badalares-config.component').then(m => m.BadalaresConfigComponent)
   },
   {
     path: 'condicoes',
@@ -280,6 +287,16 @@ export const routes: Routes = [
             loadComponent: () => import('./features/mestre/pages/npcs/npcs.component').then(m => m.NpcsComponent)
           },
           {
+            path: 'anotacoes',
+            loadComponent: () => import('./features/mestre/pages/busca-anotacoes/busca-anotacoes.component').then(m => m.BuscaAnotacoesComponent)
+          },
+          {
+            path: 'influencia',
+            canActivate: [parteGuard],
+            data: { parte: 'INFLUENCIA' },
+            loadComponent: () => import('./features/mestre/pages/influencia/influencia.component').then(m => m.InfluenciaComponent)
+          },
+          {
             path: 'prospeccao-pendentes',
             canActivate: [parteGuard],
             data: { parte: 'PROSPECCAO' },
@@ -289,6 +306,12 @@ export const routes: Routes = [
             path: 'fichas/criar',
             canDeactivate: [sairDaCriacaoGuard],
             loadComponent: () => import('./features/jogador/pages/ficha-form/ficha-wizard.component').then(m => m.FichaWizardComponent)
+          },
+          {
+            path: 'fichas/:id/renascimentos-anteriores',
+            data: { jogoDaFicha: true },
+            canDeactivate: [(tela: FichaRenascimentosAnterioresComponent) => tela.podeSair()],
+            loadComponent: () => import('./features/jogador/pages/ficha-renascimentos-anteriores/ficha-renascimentos-anteriores.component').then(m => m.FichaRenascimentosAnterioresComponent)
           },
           {
             path: 'fichas/:id',

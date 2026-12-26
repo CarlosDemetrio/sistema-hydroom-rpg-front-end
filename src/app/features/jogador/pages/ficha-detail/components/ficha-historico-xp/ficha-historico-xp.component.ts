@@ -23,7 +23,7 @@ import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TextareaModule } from 'primeng/textarea';
 
-import { CorrecaoXpDto, CorrecaoXpResposta, HistoricoXp, XpLancamento } from '@core/models/ficha.model';
+import { AtoDeRenascimento, CorrecaoXpDto, CorrecaoXpResposta, HistoricoXp, XpLancamento } from '@core/models/ficha.model';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { ToastService } from '@services/toast.service';
@@ -59,6 +59,14 @@ import { menos, soSinalDeMenos } from '@shared/sinal-de-menos';
             <p-button label="Tentar novamente" severity="secondary" [outlined]="true" (onClick)="carregar()" />
           </div>
         } @else if (historico(); as h) {
+          @for (ato of informados(); track ato.id) {
+            <div class="py-2 border-bottom-1 surface-border">
+              <span class="block text-xl font-semibold">{{ fraseDoInformado(ato) }}</span>
+              @if (ato.autorNome) {
+                <span class="block text-sm text-color-secondary">por {{ ato.autorNome }} · {{ ato.criadoEm | date: 'dd/MM HH:mm' }}</span>
+              }
+            </div>
+          }
           @if (h.lancamentos.length === 0 && h.xpSemRegistro <= 0) {
             <p class="m-0 text-color-secondary">Nenhum XP registrado ainda.</p>
           } @else {
@@ -66,7 +74,12 @@ import { menos, soSinalDeMenos } from '@shared/sinal-de-menos';
               @for (l of h.lancamentos; track l.id) {
                 <li class="flex align-items-center gap-3 py-2 border-bottom-1 surface-border">
                   <div class="flex-1 min-w-0 quebra">
-                    <span class="block text-3xl font-bold" [class.perda]="l.xp < 0">{{ comSinal(l.xp) }} XP</span>
+                    @if (l.tipo === 'RENASCIMENTO') {
+                      <span class="block text-xl font-semibold">{{ tituloDoAto(l) }}</span>
+                      <span class="block text-sm text-color-secondary">{{ comSinal(l.xp) }} XP</span>
+                    } @else {
+                      <span class="block text-3xl font-bold" [class.perda]="l.xp < 0">{{ comSinal(l.xp) }} XP</span>
+                    }
                     @if (l.tipo === 'CORRECAO') {
                       <span class="block font-semibold">Correção</span>
                     } @else if (l.tipo === 'EDICAO') {
@@ -87,7 +100,7 @@ import { menos, soSinalDeMenos } from '@shared/sinal-de-menos';
                       }
                     </span>
                   </div>
-                  @if (podeCorrigir() && l.tipo !== 'CORRECAO' && !l.corrigido) {
+                  @if (podeCorrigir() && podeSerCorrigido(l)) {
                     <p-button label="Corrigir" severity="secondary" [text]="true"
                       [ariaLabel]="'Corrigir ' + comSinal(l.xp) + ' XP'" (onClick)="abrir(l)" />
                   }
@@ -179,6 +192,8 @@ export class FichaHistoricoXpComponent {
   protected readonly tela = inject(TelaCelular);
 
   readonly fichaId = input(0);
+  /** Há renascimento ou ascensão na ficha: o informado não tem linha de XP */
+  readonly temEtapas = input(false);
   readonly isMestre = input(false);
   /** Morta ou abandonada: não se corrige */
   readonly encerrada = input(false);
@@ -222,12 +237,42 @@ export class FichaHistoricoXpComponent {
           this.pedido++;
           this.aberto.set(false);
           this.historico.set(null);
+          this.atos.set([]);
           this.descartar();
         } else if (this.aberto()) {
           this.carregar();
         }
       });
     });
+  }
+
+  /** Os atos, do mais novo ao mais velho; vazio se não há ou se a leitura falhou */
+  private readonly atos = signal<AtoDeRenascimento[]>([]);
+
+  protected readonly informados = computed(() => this.atos().filter((a) => a.informado && !a.desfeitoEm));
+
+  protected fraseDoInformado(ato: AtoDeRenascimento): string {
+    const nascidos = (n: number) => `${n} ${n === 1 ? 'renascimento' : 'renascimentos'}`;
+    const ascendidos = (n: number) => `${n} ${n === 1 ? 'ascensão' : 'ascensões'}`;
+    const { renascimentos: r, ascensoes: a } = ato;
+    if (r && a) return `${nascidos(r)} e ${ascendidos(a)} informados`;
+    if (ato.tipo === 'ASCENSAO') return `${ascendidos(ato.numero)} ${ato.numero === 1 ? 'informada' : 'informadas'}`;
+    return `${nascidos(ato.numero)} ${ato.numero === 1 ? 'informado' : 'informados'}`;
+  }
+
+  /** Nem a linha de um ato, nem o XP até o último ato que ainda se pode desfazer */
+  protected podeSerCorrigido(l: XpLancamento): boolean {
+    if (l.tipo === 'CORRECAO' || l.tipo === 'RENASCIMENTO' || l.corrigido) return false;
+    const ate = this.atos().find((a) => a.podeDesfazer)?.lancamentoXpId;
+    return ate == null || l.id > ate;
+  }
+
+  protected tituloDoAto(l: XpLancamento): string {
+    const ato = this.atos().find((a) => a.lancamentoXpId === l.id || a.lancamentoXpDesfeitoId === l.id);
+    if (!ato) return 'Renascimento';
+    const ascensao = ato.tipo === 'ASCENSAO';
+    if (ato.lancamentoXpDesfeitoId === l.id) return ascensao ? 'Ascensão desfeita' : 'Renascimento desfeito';
+    return ascensao ? `${ato.numero}ª ascensão` : `${ato.numero}º renascimento`;
   }
 
   protected numero(n: number): string {
@@ -254,11 +299,21 @@ export class FichaHistoricoXpComponent {
         const antes = this.historico();
         if (antes && antes.xp !== historico.xp) this.previa.set(null);
         this.historico.set(historico);
+        if (this.temEtapas() || historico.lancamentos.some((l) => l.tipo === 'RENASCIMENTO')) this.lerAtos(pedido);
       },
       error: () => {
         // Numa releitura, o que está na tela continua valendo
         if (pedido === this.pedido && this.historico() === null) this.falhou.set(true);
       },
+    });
+  }
+
+  private lerAtos(pedido: number): void {
+    this.api.renascimentos(this.fichaId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (atos) => {
+        if (pedido === this.pedido) this.atos.set(atos);
+      },
+      error: () => {},
     });
   }
 

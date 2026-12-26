@@ -230,3 +230,52 @@ describe('AnotarRenascimentoDialogComponent', () => {
     expect(dialogo.componentInstance.focusOnShow).toBe(false);
   });
 });
+
+describe('AnotarRenascimentoDialogComponent: ciclos passados', () => {
+  it('"Acertar também os pontos" leva os números escolhidos', async () => {
+    const view = await render(AnotarRenascimentoDialogComponent, {
+      detectChangesOnRender: false,
+      providers: [
+        { provide: FichasApiService, useValue: {} },
+        { provide: EscadaApiService, useValue: { buscar: () => of(escada) } },
+        { provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } },
+      ],
+    });
+    const c = view.fixture.componentInstance;
+    setSignalInput(c, 'fichaId', 3);
+    setSignalInput(c, 'jogoId', 5);
+    setSignalInput(c, 'nome', 'Kael');
+    setSignalInput(c, 'resumo', { renascimento: { renascimentos: 3, ascensoes: 0, limiteRenascimentos: 5, limiteAscensoes: 5 } });
+    view.fixture.detectChanges();
+    const acertar = vi.fn();
+    c.acertar.subscribe(acertar);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Acertar também os pontos dos ciclos passados' }));
+
+    expect(acertar).toHaveBeenCalledWith({ r: 3, a: 0 });
+  });
+});
+
+describe('AnotarRenascimentoDialogComponent: 409', () => {
+  it('a recusa por conflito destaca o caminho da tela dos pontos', async () => {
+    const api = { anotarRenascimentos: () => throwError(() => ({ status: 409, error: { message: 'Já renasceu aqui.' } })) };
+    const view = await render(AnotarRenascimentoDialogComponent, {
+      detectChangesOnRender: false,
+      providers: [
+        { provide: FichasApiService, useValue: api },
+        { provide: EscadaApiService, useValue: { buscar: () => of(escada) } },
+        { provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } },
+      ],
+    });
+    const c = view.fixture.componentInstance;
+    setSignalInput(c, 'fichaId', 3);
+    setSignalInput(c, 'jogoId', 5);
+    setSignalInput(c, 'nome', 'Kael');
+    setSignalInput(c, 'resumo', { renascimento: { renascimentos: 3, ascensoes: 0, limiteRenascimentos: 5, limiteAscensoes: 5 } });
+    view.fixture.detectChanges();
+    c['mudar']('renascimentos', 4);
+    c['salvar']();
+
+    expect(c['conflito']()).toBe(true);
+  });
+});

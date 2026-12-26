@@ -17,7 +17,7 @@ import { environment } from '@env/environment';
 
 /** Do pacote, mas fora do ConfigStore. Ausentes no servidor antigo. */
 const FORA_DO_STORE = [
-  'habilidades', 'modoCustoVantagem', 'itens', 'raridadesItem', 'tiposItem', 'moedas', 'condicoes', 'npcDificuldades',
+  'habilidades', 'modoCustoVantagem', 'itens', 'raridadesItem', 'tiposItem', 'moedas', 'condicoes', 'npcDificuldades', 'badalares',
   'classeEquipamentos', 'racaEquipamentos', 'classeDinheiro', 'racaDinheiro', 'regras', 'faixasCarga',
   'racaVantagens', 'classeVantagens', 'racaPontos', 'classePontos',
 ] as const;

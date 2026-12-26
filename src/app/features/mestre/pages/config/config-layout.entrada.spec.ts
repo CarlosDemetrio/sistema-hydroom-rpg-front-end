@@ -127,7 +127,7 @@ describe('ConfigLayoutComponent: entrada do computador (FE-174)', () => {
     const { harness, rede } = await abrir(true, jogoCarregado);
     const caminhos: string[] = [];
     const listas = Object.fromEntries([
-      'aptidoes', 'atributos', 'bonus', 'categoriasVantagem', 'classes', 'condicoes', 'dadosProspeccao', 'generos',
+      'aptidoes', 'atributos', 'badalares', 'bonus', 'categoriasVantagem', 'classes', 'condicoes', 'dadosProspeccao', 'generos',
       'habilidades', 'indoles', 'itens', 'membrosCorpo', 'moedas', 'niveis', 'npcDificuldades', 'pontosVantagem',
       'presencas', 'racas', 'raridadesItem', 'tiposAptidao', 'tiposItem', 'vantagens',
     ].map((nome) => [nome, [{ id: 1 }]]));

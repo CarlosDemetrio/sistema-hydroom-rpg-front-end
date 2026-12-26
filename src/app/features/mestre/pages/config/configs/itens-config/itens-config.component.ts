@@ -4,6 +4,7 @@ import {
   computed,
   inject,
   signal,
+  WritableSignal,
 } from '@angular/core';
 import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
 import { primeiraLinhaDaLista } from '@shared/paginacao/primeira-linha';
@@ -49,6 +50,7 @@ import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { comparavel } from '@core/calculo/aparencia';
 import { KitsLidosService } from '@core/services/regras/kits-lidos.service';
 import { TELAS_CONFIG } from '../../config-telas';
+import { acharAlvo, Alvo, CADASTRO_DO_REQUISITO, OpcaoDeAlvo, opcoesDeAlvo, pedeValor, TipoComAlvo } from './requisito-item';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import {
@@ -80,6 +82,10 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { menos } from '@shared/sinal-de-menos';
+
+/** Motivo da recusa do servidor */
+type Recusa = { error?: { message?: string } };
+const FALHA_AO_SALVAR = 'Não foi possível salvar. Confira a conexão e tente de novo.';
 
 interface SelectOption {
   label: string;
@@ -480,13 +486,13 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       <p-tabs [(value)]="activeTab">
         <p-tablist>
           <p-tab value="dados">Dados Básicos</p-tab>
-          <p-tab value="efeitos" [disabled]="!editMode()">
+          <p-tab value="efeitos">
             Efeitos
             @if (efeitos().length) {
               <span class="ml-1 badge-atributo">{{ efeitos().length }}</span>
             }
           </p-tab>
-          <p-tab value="requisitos" [disabled]="!editMode()">
+          <p-tab value="requisitos">
             Requisitos
             @if (requisitos().length) {
               <span class="ml-1 badge-atributo">{{ requisitos().length }}</span>
@@ -739,22 +745,27 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                         </span>
                         @if (efeito.problema) {
                           <p-message severity="warn" icon="pi pi-exclamation-triangle">
-                            {{ efeito.problema }} Remova e crie de novo.
+                            {{ efeito.problema }} Edite ou remova.
                           </p-message>
                         }
                         @if (efeito.descricaoEfeito) {
                           <span class="text-xs text-color-secondary font-italic">{{ efeito.descricaoEfeito }}</span>
                         }
                       </div>
-                      <p-button
-                        icon="pi pi-trash"
-                        [rounded]="true"
-                        [text]="true"
-                        severity="danger"
-                        (onClick)="confirmRemoveEfeito(efeito.id)"
-                        ariaLabel="Remover efeito"
-                        pTooltip="Remover efeito"
-                      />
+                      <div class="flex flex-shrink-0">
+                        <p-button icon="pi pi-pencil" [rounded]="true" [text]="true" severity="secondary"
+                          [style]="alvoDeToque" (onClick)="editarEfeito(efeito)" ariaLabel="Editar efeito" />
+                        <p-button
+                          icon="pi pi-trash"
+                          [rounded]="true"
+                          [text]="true"
+                          severity="danger"
+                          [style]="alvoDeToque"
+                          (onClick)="confirmRemoveEfeito(efeito.id)"
+                          ariaLabel="Remover efeito"
+                          pTooltip="Remover efeito"
+                        />
+                      </div>
                     </div>
                   }
                 </div>
@@ -767,7 +778,12 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
 
               <!-- Formulário de novo efeito -->
               <div class="flex flex-column gap-3 border-top-1 surface-border pt-3 mt-2">
-                <div class="text-sm font-semibold text-color-secondary">Adicionar Efeito</div>
+                <div class="text-sm font-semibold text-color-secondary">
+                  {{ editandoEfeito() === null ? 'Adicionar Efeito' : 'Editar Efeito' }}
+                </div>
+                @if (alvoDoEfeitoSumiu()) {
+                  <p-message severity="warn" icon="pi pi-exclamation-triangle">O alvo anterior foi excluído. Escolha outro.</p-message>
+                }
 
                 <div class="flex flex-column gap-2">
                   <label class="font-semibold text-sm">Tipo de Efeito <span class="text-red-400">*</span></label>
@@ -859,13 +875,13 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
 
                   @if (novoEfeitoTipo() === 'EFEITO_DADO') {
                     <div class="grid">
-                      <div class="col-6 flex flex-column gap-2">
+                      <div class="col-12 md:col-6 flex flex-column gap-2">
                         <label for="dado-quantidade" class="font-semibold text-sm">Quantos dados <span class="text-red-400">*</span></label>
                         <p-input-number inputId="dado-quantidade" inputmode="numeric" [fluid]="true"
                           [min]="1" [max]="20" [maxFractionDigits]="0" [(ngModel)]="novoDadoQuantidade"
                           (onInput)="novoDadoQuantidade.set(inteiro($event.value))" />
                       </div>
-                      <div class="col-6 flex flex-column gap-2">
+                      <div class="col-12 md:col-6 flex flex-column gap-2">
                         <label for="dado-faces" class="font-semibold text-sm">Faces <span class="text-red-400">*</span></label>
                         <p-input-number inputId="dado-faces" inputmode="numeric" [fluid]="true"
                           [min]="2" [max]="100" [maxFractionDigits]="0" placeholder="Ex: 6" [(ngModel)]="novoDadoFaces"
@@ -912,12 +928,17 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     <p-message severity="error">{{ erroEfeito() }}</p-message>
                   }
 
-                  <p-button
-                    icon="pi pi-plus"
-                    label="Adicionar Efeito"
-                    [disabled]="!podeAdicionarEfeito()"
-                    (onClick)="adicionarEfeito()"
-                  />
+                  <div class="flex flex-column md:flex-row gap-2">
+                    <p-button
+                      [icon]="editandoEfeito() === null ? 'pi pi-plus' : 'pi pi-check'"
+                      [label]="editandoEfeito() === null ? 'Adicionar Efeito' : 'Salvar efeito'"
+                      [style]="alvoDeToque"
+                      [disabled]="!podeAdicionarEfeito()"
+                      (onClick)="adicionarEfeito()"
+                    />
+                    <p-button label="Cancelar efeito" severity="secondary" [text]="true" [style]="alvoDeToque"
+                      (onClick)="resetEfeitoForm()" />
+                  </div>
                 }
               </div>
             </div>
@@ -936,20 +957,28 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                         <p-tag [value]="getTipoRequisitoLabel(req.tipo)" severity="secondary" />
                         @if (req.alvo) {
                           <span class="font-semibold text-sm">{{ req.alvo }}</span>
+                          @if (alvoExcluido(req)) {
+                            <p-tag value="excluído" severity="warn" />
+                          }
                         }
                         @if (req.valorMinimo !== null && req.valorMinimo !== undefined) {
                           <span class="text-sm text-color-secondary">&#8805; {{ req.valorMinimo }}</span>
                         }
                       </div>
-                      <p-button
-                        icon="pi pi-trash"
-                        [rounded]="true"
-                        [text]="true"
-                        severity="danger"
-                        (onClick)="confirmRemoveRequisito(req.id)"
-                        ariaLabel="Remover requisito"
-                        pTooltip="Remover requisito"
-                      />
+                      <div class="flex flex-shrink-0">
+                        <p-button icon="pi pi-pencil" [rounded]="true" [text]="true" severity="secondary"
+                          [style]="alvoDeToque" (onClick)="editarRequisito(req)" ariaLabel="Editar requisito" />
+                        <p-button
+                          icon="pi pi-trash"
+                          [rounded]="true"
+                          [text]="true"
+                          severity="danger"
+                          [style]="alvoDeToque"
+                          (onClick)="confirmRemoveRequisito(req.id)"
+                          ariaLabel="Remover requisito"
+                          pTooltip="Remover requisito"
+                        />
+                      </div>
                     </div>
                   }
                 </div>
@@ -960,46 +989,76 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                 </div>
               }
 
-              <!-- Formulário de novo requisito -->
-              <div class="flex flex-column gap-3 border-top-1 surface-border pt-3 mt-2">
-                <div class="text-sm font-semibold text-color-secondary">Adicionar Requisito</div>
+              @if (falaDeUmaDestas()) {
+                <p class="m-0 text-sm text-color-secondary">Várias raças (ou classes) valem como "uma destas": basta a ficha ter uma.</p>
+              }
 
-                <div class="flex gap-2 flex-wrap align-items-end">
-                  <div class="flex flex-column gap-1 w-full md:w-auto">
-                    <label class="text-xs font-semibold">Tipo <span class="text-red-400">*</span></label>
-                    <p-select
-                      [options]="tipoRequisitoOptions"
-                      [(ngModel)]="novoRequisitoTipo"
-                      optionLabel="label"
-                      optionValue="value"
-                      placeholder="Tipo..."
-                      appendTo="body"
-                      class="w-full md:w-12rem"
-                    />
+              <!-- Formulário de requisito -->
+              <div class="flex flex-column gap-3 border-top-1 surface-border pt-3 mt-2">
+                <div class="text-sm font-semibold text-color-secondary">
+                  {{ editandoRequisito() === null ? 'Adicionar Requisito' : 'Editar Requisito' }}
+                </div>
+
+                <div class="flex flex-column gap-2">
+                  <label for="req-tipo" class="font-semibold text-sm">Tipo <span class="text-red-400">*</span></label>
+                  <p-select inputId="req-tipo" appendTo="body" [fluid]="true" [options]="tipoRequisitoOptions"
+                    [ngModel]="novoRequisitoTipo()" (ngModelChange)="mudarTipoRequisito($event)"
+                    optionLabel="label" optionValue="value" placeholder="Tipo..." />
+                </div>
+
+                @if (cadastroDoAlvo(); as cadastro) {
+                  @if (alvoDoRequisitoSumiu()) {
+                    <p-message severity="warn" icon="pi pi-exclamation-triangle">
+                      {{ alvoDoRequisitoSumiu() }} (excluído). Escolha outro.
+                    </p-message>
+                  }
+                  <div class="flex flex-column gap-2">
+                    <label for="req-alvo" class="font-semibold text-sm">{{ cadastro.rotulo }} <span class="text-red-400">*</span></label>
+                    <p-select inputId="req-alvo" appendTo="body" [fluid]="true" [options]="opcoesDoRequisito()"
+                      [filter]="opcoesDoRequisito().length > 8" emptyFilterMessage="Nada encontrado"
+                      [ngModel]="novoRequisitoAlvo() || null" (ngModelChange)="novoRequisitoAlvo.set($event ?? '')"
+                      optionLabel="label" optionValue="value" optionDisabled="disabled" placeholder="Escolha" />
                   </div>
-                  <div class="flex flex-column gap-1 flex-1">
-                    <label class="text-xs font-semibold">Alvo (opcional)</label>
-                    <input
-                      pInputText
-                      [(ngModel)]="novoRequisitoAlvo"
-                      placeholder="Ex: Guerreiro, Força..."
-                    />
+                  @if (cadastroVazio()) {
+                    <p-message severity="warn" styleClass="w-full">
+                      <span>
+                        Falta cadastrar {{ cadastro.oQue }}.
+                        <a [routerLink]="cadastro.rota" class="text-primary font-semibold">Ir para {{ cadastro.tela }}</a>
+                      </span>
+                    </p-message>
+                  }
+                }
+
+                @if (novoRequisitoTipo() && pedeValor(novoRequisitoTipo()!)) {
+                  <div class="flex flex-column gap-2">
+                    <label for="req-valor" class="font-semibold text-sm">
+                      {{ novoRequisitoTipo() === 'NIVEL' ? 'Nível' : 'Valor mínimo' }} <span class="text-red-400">*</span>
+                    </label>
+                    <p-input-number inputId="req-valor" inputmode="numeric" [fluid]="true" [min]="1" [maxFractionDigits]="0"
+                      [ngModel]="novoRequisitoValorMinimo()" (ngModelChange)="novoRequisitoValorMinimo.set($event)"
+                      (onInput)="novoRequisitoValorMinimo.set(inteiro($event.value))" />
                   </div>
-                  <div class="flex flex-column gap-1">
-                    <label class="text-xs font-semibold">Valor Mínimo</label>
-                    <p-input-number
-                        [fluid]="true"
-                      [(ngModel)]="novoRequisitoValorMinimo"
-                      [maxFractionDigits]="0"
-                      [min]="0"
-                    />
-                  </div>
+                }
+
+                @if (erroRequisito()) {
+                  <p-message severity="error">{{ erroRequisito() }}</p-message>
+                }
+                @if (faltaNoRequisito(); as falta) {
+                  <small class="text-color-secondary" role="status">{{ falta }}</small>
+                }
+
+                <div class="flex flex-column md:flex-row gap-2">
                   <p-button
-                    icon="pi pi-plus"
-                    label="Adicionar"
-                    [disabled]="!novoRequisitoTipo()"
+                    [icon]="editandoRequisito() === null ? 'pi pi-plus' : 'pi pi-check'"
+                    [label]="editandoRequisito() === null ? 'Adicionar' : 'Salvar requisito'"
+                    [style]="alvoDeToque"
+                    [disabled]="!!faltaNoRequisito()"
                     (onClick)="adicionarRequisito()"
                   />
+                  @if (novoRequisitoTipo()) {
+                    <p-button label="Cancelar requisito" severity="secondary" [text]="true" [style]="alvoDeToque"
+                      (onClick)="resetRequisitoForm()" />
+                  }
                 </div>
               </div>
             </div>
@@ -1010,9 +1069,12 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       <ng-template #footer>
         <div class="flex flex-column gap-2 w-full">
           <app-aviso-nao-salvo />
+          @if (erroSalvar()) {
+            <p-message severity="error" styleClass="w-full">{{ erroSalvar() }}</p-message>
+          }
           <div class="flex justify-content-end gap-2">
-            @if (activeTab() === 'dados') {
-              <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+            @if (activeTab() === 'dados' || !editMode()) {
+              <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="pedirParaFechar()" />
               <p-button
                 [label]="editMode() ? 'Salvar Alterações' : 'Criar Item'"
                 icon="pi pi-check"
@@ -1020,7 +1082,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                 (onClick)="save()"
               />
             } @else {
-              <p-button label="Fechar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+              <p-button label="Fechar" severity="secondary" [outlined]="true" (onClick)="pedirParaFechar()" />
             }
           </div>
         </div>
@@ -1091,6 +1153,9 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected readonly atributos = signal<AtributoConfig[]>([]);
   protected readonly aptidoes = signal<AptidaoConfig[]>([]);
   protected readonly bonusConfigs = signal<BonusConfig[]>([]);
+  private readonly racas = signal<Alvo[]>([]);
+  private readonly classes = signal<Alvo[]>([]);
+  private readonly vantagens = signal<Alvo[]>([]);
   protected readonly moedas = signal<MoedaConfig[]>([]);
   private leituraDasMoedas?: Subscription;
 
@@ -1188,6 +1253,52 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected novoRequisitoTipo = signal<TipoRequisito | null>(null);
   protected novoRequisitoAlvo = signal<string>('');
   protected novoRequisitoValorMinimo = signal<number | null>(null);
+
+  protected readonly editandoEfeito = signal<number | null>(null);
+  protected readonly editandoRequisito = signal<number | null>(null);
+  /** Alvo gravado que não está mais no cadastro, do que está sendo editado */
+  protected readonly alvoDoEfeitoSumiu = signal(false);
+  protected readonly alvoDoRequisitoSumiu = signal('');
+  protected readonly erroRequisito = signal('');
+  protected readonly erroSalvar = signal('');
+  /** Efeito e requisito de item novo ainda não têm id no servidor */
+  private idLocal = 0;
+
+  protected readonly alvoDeToque = { 'min-height': '44px', 'min-width': '44px' };
+  protected readonly pedeValor = pedeValor;
+
+  private readonly alvosPorTipo = computed<Record<TipoComAlvo, OpcaoDeAlvo[]>>(() => ({
+    ATRIBUTO: opcoesDeAlvo(this.atributos().map((a) => ({ nome: a.nome, sigla: a.abreviacao }))),
+    BONUS: opcoesDeAlvo(this.bonusConfigs()),
+    APTIDAO: opcoesDeAlvo(this.aptidoes()),
+    VANTAGEM: opcoesDeAlvo(this.vantagens()),
+    CLASSE: opcoesDeAlvo(this.classes()),
+    RACA: opcoesDeAlvo(this.racas()),
+  }));
+
+  protected readonly cadastroDoAlvo = computed(() => {
+    const tipo = this.novoRequisitoTipo();
+    return tipo && tipo !== 'NIVEL' ? CADASTRO_DO_REQUISITO[tipo] : null;
+  });
+
+  protected readonly opcoesDoRequisito = computed(() => {
+    const tipo = this.novoRequisitoTipo();
+    return tipo && tipo !== 'NIVEL' ? this.alvosPorTipo()[tipo] : [];
+  });
+
+  protected readonly cadastroVazio = computed(() => this.apoioCarregado() && !this.opcoesDoRequisito().length);
+
+  protected readonly faltaNoRequisito = computed(() => {
+    const tipo = this.novoRequisitoTipo();
+    if (!tipo) return 'Escolha o tipo.';
+    const cadastro = this.cadastroDoAlvo();
+    if (cadastro && !this.novoRequisitoAlvo()) return `Escolha ${cadastro.escolha}.`;
+    if (!pedeValor(tipo) || (this.novoRequisitoValorMinimo() ?? 0) >= 1) return '';
+    return tipo === 'NIVEL' ? 'Informe o nível.' : 'Informe o valor mínimo, a partir de 1.';
+  });
+
+  protected readonly falaDeUmaDestas = computed(() => [this.novoRequisitoTipo(), ...this.requisitos().map((r) => r.tipo)]
+    .some((t) => t === 'RACA' || t === 'CLASSE'));
 
   // ---- Options para selects ----
   protected readonly tipoEfeitoOptions = computed<SelectOption[]>(() =>
@@ -1341,6 +1452,9 @@ export class ItensConfigComponent extends BaseConfigComponent<
       aptidoes: this.configApi.listAptidoes(jogoId),
       bonus: this.configApi.listBonus(jogoId),
       moedas: this.configApi.listMoedas(jogoId),
+      racas: this.configApi.listRacas(jogoId),
+      classes: this.configApi.listClasses(jogoId),
+      vantagens: this.configApi.listVantagens(jogoId),
     }).pipe(
       tap((r) => {
         this.raridades.set(r.raridades);
@@ -1349,6 +1463,9 @@ export class ItensConfigComponent extends BaseConfigComponent<
         this.aptidoes.set(r.aptidoes);
         this.bonusConfigs.set(r.bonus);
         this.moedas.set(r.moedas);
+        this.racas.set(r.racas);
+        this.classes.set(r.classes);
+        this.vantagens.set(r.vantagens);
         this.apoioCarregado.set(true);
       }),
     );
@@ -1381,6 +1498,9 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.aptidoes.set([]);
     this.bonusConfigs.set([]);
     this.moedas.set([]);
+    this.racas.set([]);
+    this.classes.set([]);
+    this.vantagens.set([]);
     this.efeitos.set([]);
     this.requisitos.set([]);
     // Roda também na primeira carga: a busca do endereço continua
@@ -1411,6 +1531,9 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.activeTab.set('dados');
     this.efeitos.set([]);
     this.requisitos.set([]);
+    this.resetEfeitoForm();
+    this.resetRequisitoForm();
+    this.erroSalvar.set('');
     this.form.reset({ nivelMinimo: 1, peso: 0, ordemExibicao: this.proximaOrdem(), tags: [] });
     this.raridadeSelecionadaId.set(null);
     this.imagemDoItem.set(null);
@@ -1458,6 +1581,9 @@ export class ItensConfigComponent extends BaseConfigComponent<
           this.editMode.set(true);
           this.currentEditId.set(full.id);
           this.activeTab.set('dados');
+          this.resetEfeitoForm();
+          this.resetRequisitoForm();
+          this.erroSalvar.set('');
           this.service.abrirEdicao?.(full);
           this.efeitos.set(full.efeitos ?? []);
           this.requisitos.set(full.requisitos ?? []);
@@ -1493,7 +1619,28 @@ export class ItensConfigComponent extends BaseConfigComponent<
   }
 
   protected onDialogVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDialog();
+    if (!visible) this.pedirParaFechar();
+  }
+
+  /** Item novo só existe no diálogo: o que foi posto não se perde sem perguntar */
+  protected pedirParaFechar(): void {
+    const temOQuePerder = !this.editMode()
+      && (this.form.dirty || this.efeitos().length > 0 || this.requisitos().length > 0
+        || !!this.novoEfeitoTipo() || !!this.novoRequisitoTipo());
+    if (!temOQuePerder) {
+      this.closeDialog();
+      return;
+    }
+    // Enviando, "Descartar" enganaria: o item seria gravado do mesmo jeito
+    if (this.salvando()) return;
+    this.confirmationService.confirm({
+      header: 'Descartar as alterações?',
+      message: 'O item ainda não foi salvo. Os dados, efeitos e requisitos postos serão perdidos.',
+      icon: 'pi pi-exclamation-triangle',
+      acceptButtonProps: { label: 'Descartar', severity: 'danger' },
+      rejectButtonProps: { label: 'Continuar editando', severity: 'secondary', outlined: true },
+      accept: () => this.closeDialog(),
+    });
   }
 
   protected readonly salvando = signal(false);
@@ -1504,7 +1651,16 @@ export class ItensConfigComponent extends BaseConfigComponent<
     if (this.salvando()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.activeTab.set('dados');
       this.toastService.warning('Confira os campos marcados', 'Atenção');
+      return;
+    }
+
+    // Começado e não adicionado iria embora sem aviso
+    const comecado = this.editMode() ? null : this.novoEfeitoTipo() ? 'efeito' : this.novoRequisitoTipo() ? 'requisito' : null;
+    if (comecado) {
+      this.activeTab.set(comecado === 'efeito' ? 'efeitos' : 'requisitos');
+      this.erroSalvar.set(`Há um ${comecado} começado. Adicione ou cancele antes de criar o item.`);
       return;
     }
 
@@ -1516,8 +1672,9 @@ export class ItensConfigComponent extends BaseConfigComponent<
 
     const operation$ = this.editMode()
       ? this.service.updateItem(this.currentEditId()!, data)
-      : this.service.createItem({ ...data, jogoId });
+      : this.service.createItem({ ...data, jogoId, ...this.postosNoItemNovo() });
 
+    this.erroSalvar.set('');
     this.salvando.set(true);
     this.loadingTable.set(true);
     operation$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -1529,11 +1686,20 @@ export class ItensConfigComponent extends BaseConfigComponent<
         this.closeDialog();
         this.loadData();
       },
-      error: () => {
+      // O diálogo fica como está, com o motivo
+      error: (erro: Recusa) => {
         this.salvando.set(false);
         this.loadingTable.set(false);
+        this.erroSalvar.set(erro.error?.message ?? FALHA_AO_SALVAR);
       },
     });
+  }
+
+  /** Ausentes quando vazios: o pedido fica como sempre foi */
+  private postosNoItemNovo() {
+    const efeitos = this.efeitos().map(({ id: _id, problema: _problema, ...pedido }) => pedido);
+    const requisitos = this.requisitos().map(({ id: _id, ...pedido }) => pedido);
+    return { ...(efeitos.length && { efeitos }), ...(requisitos.length && { requisitos }) };
   }
 
   // ---- Sobrescreve confirmDelete para usar ConfirmationService ----
@@ -1626,30 +1792,72 @@ export class ItensConfigComponent extends BaseConfigComponent<
     };
   }
 
+  /** Também salva o que está em edição; no item novo, fica no diálogo */
   protected adicionarEfeito(): void {
     const itemId = this.currentEditId();
-    if (!itemId) return;
-
+    const editando = this.editandoEfeito();
     const dto = this.pedidoDoEfeito();
     this.erroEfeito.set('');
 
-    this.configApi.addItemEfeito(itemId, dto)
+    if (!itemId) {
+      this.porNaLista(this.efeitos, editando, { ...dto, id: editando ?? --this.idLocal });
+      this.resetEfeitoForm();
+      return;
+    }
+
+    const pedido$ = editando === null
+      ? this.configApi.addItemEfeito(itemId, dto)
+      : this.configApi.updateItemEfeito(itemId, editando, dto);
+    pedido$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (novo) => {
-          this.efeitos.set([...this.efeitos(), novo]);
+        next: (gravado) => {
+          this.porNaLista(this.efeitos, editando, gravado);
           this.resetEfeitoForm();
-          this.toastService.success('Efeito adicionado', 'Sucesso');
+          this.toastService.success(editando === null ? 'Efeito adicionado' : 'Efeito salvo', 'Sucesso');
         },
-        error: (erro: { error?: { message?: string } }) =>
-          this.erroEfeito.set(erro.error?.message ?? 'Não foi possível salvar. Confira a conexão e tente de novo.'),
+        error: (erro: Recusa) => this.erroEfeito.set(erro.error?.message ?? FALHA_AO_SALVAR),
       });
+  }
+
+  private porNaLista<T extends { id: number }>(lista: WritableSignal<T[]>, editando: number | null, novo: T): void {
+    lista.update((atual) => editando === null ? [...atual, novo] : atual.map((x) => (x.id === editando ? novo : x)));
+  }
+
+  /** Os mesmos campos, preenchidos */
+  protected editarEfeito(efeito: ItemEfeitoResponse): void {
+    this.resetEfeitoForm();
+    this.editandoEfeito.set(efeito.id);
+    this.novoEfeitoTipo.set(efeito.tipoEfeito);
+    const existe = (lista: { id: number }[], id: number | null | undefined) =>
+      lista.some((x) => x.id === id) ? id! : null;
+    this.novoEfeitoAtributoId.set(existe(this.atributos(), efeito.atributoAlvoId));
+    this.novoEfeitoAptidaoId.set(existe(this.aptidoes(), efeito.aptidaoAlvoId));
+    this.novoEfeitoBonusId.set(existe(this.bonusConfigs(), efeito.bonusAlvoId));
+    this.novoEfeitoValorFixo.set(efeito.valorFixo ?? null);
+    this.novoEfeitoFormula.set(efeito.formula ?? '');
+    this.novoEfeitoDescricao.set(efeito.descricaoEfeito ?? '');
+    this.novoDadoQuantidade.set(efeito.dadoQuantidade ?? 1);
+    this.novoDadoFaces.set(efeito.dadoFaces ?? null);
+    this.novoDadoNome.set(efeito.dadoNome ?? '');
+
+    const ids = { atributoAlvoId: this.novoEfeitoAtributoId(), aptidaoAlvoId: this.novoEfeitoAptidaoId(), bonusAlvoId: this.novoEfeitoBonusId() };
+    const gravado = (['atributoAlvoId', 'aptidaoAlvoId', 'bonusAlvoId'] as const).find((campo) => efeito[campo]);
+    this.alvoDoEfeitoSumiu.set(!!gravado && ids[gravado] === null);
+    if (efeito.tipoEfeito === 'FORMULA_CUSTOMIZADA') {
+      this.novoEfeitoOndeSoma.set(efeito.alvoFormula ? `alvoFormula:${efeito.alvoFormula}`
+        : gravado && ids[gravado] !== null ? `${gravado}:${ids[gravado]}` : null);
+    }
   }
 
   protected confirmRemoveEfeito(efeitoId: number): void {
     const itemId = this.currentEditId();
-    if (!itemId) return;
-    this.confirmarRemocao('efeito', () => this.removerEfeito(itemId, efeitoId));
+    this.confirmarRemocao('efeito', () => itemId ? this.removerEfeito(itemId, efeitoId) : this.tirarEfeito(efeitoId));
+  }
+
+  private tirarEfeito(efeitoId: number): void {
+    this.efeitos.update((lista) => lista.filter((e) => e.id !== efeitoId));
+    if (this.editandoEfeito() === efeitoId) this.resetEfeitoForm();
   }
 
   private removerEfeito(itemId: number, efeitoId: number): void {
@@ -1657,13 +1865,15 @@ export class ItensConfigComponent extends BaseConfigComponent<
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.efeitos.set(this.efeitos().filter((e) => e.id !== efeitoId));
+          this.tirarEfeito(efeitoId);
           this.toastService.success('Efeito removido', 'Sucesso');
         },
       });
   }
 
-  private resetEfeitoForm(): void {
+  protected resetEfeitoForm(): void {
+    this.editandoEfeito.set(null);
+    this.alvoDoEfeitoSumiu.set(false);
     this.novoEfeitoTipo.set(null);
     this.novoEfeitoAtributoId.set(null);
     this.novoEfeitoAptidaoId.set(null);
@@ -1676,31 +1886,72 @@ export class ItensConfigComponent extends BaseConfigComponent<
 
   // ===== Requisitos =====
 
-  protected adicionarRequisito(): void {
-    const itemId = this.currentEditId();
-    if (!itemId || !this.novoRequisitoTipo()) return;
+  protected mudarTipoRequisito(tipo: TipoRequisito | null): void {
+    this.novoRequisitoTipo.set(tipo);
+    this.novoRequisitoAlvo.set('');
+    this.novoRequisitoValorMinimo.set(null);
+    this.alvoDoRequisitoSumiu.set('');
+    this.erroRequisito.set('');
+    this.erroSalvar.set('');
+  }
 
+  /** Sem as listas carregadas, nada se afirma */
+  protected alvoExcluido(req: ItemRequisitoResponse): boolean {
+    return this.apoioCarregado() && req.tipo !== 'NIVEL' && !acharAlvo(this.alvosPorTipo()[req.tipo], req.alvo);
+  }
+
+  protected editarRequisito(req: ItemRequisitoResponse): void {
+    this.mudarTipoRequisito(req.tipo);
+    this.editandoRequisito.set(req.id);
+    this.novoRequisitoValorMinimo.set(req.valorMinimo ?? null);
+    if (req.tipo === 'NIVEL') return;
+    const opcao = acharAlvo(this.alvosPorTipo()[req.tipo], req.alvo);
+    this.novoRequisitoAlvo.set(opcao && !opcao.disabled ? opcao.value : '');
+    this.alvoDoRequisitoSumiu.set(opcao ? '' : (req.alvo ?? ''));
+  }
+
+  protected adicionarRequisito(): void {
+    if (this.faltaNoRequisito()) return;
+    const itemId = this.currentEditId();
+    const editando = this.editandoRequisito();
+    const tipo = this.novoRequisitoTipo()!;
     const dto: ItemRequisitoRequest = {
-      tipo:         this.novoRequisitoTipo()!,
-      alvo:         this.novoRequisitoAlvo() || null,
-      valorMinimo:  this.novoRequisitoValorMinimo(),
+      tipo,
+      alvo: tipo === 'NIVEL' ? null : this.novoRequisitoAlvo(),
+      valorMinimo: pedeValor(tipo) ? this.novoRequisitoValorMinimo() : null,
     };
 
-    this.configApi.addItemRequisito(itemId, dto)
+    if (!itemId) {
+      this.porNaLista(this.requisitos, editando, { ...dto, id: editando ?? --this.idLocal });
+      this.resetRequisitoForm();
+      return;
+    }
+
+    this.erroRequisito.set('');
+    const pedido$ = editando === null
+      ? this.configApi.addItemRequisito(itemId, dto)
+      : this.configApi.updateItemRequisito(itemId, editando, dto);
+    pedido$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (novo) => {
-          this.requisitos.set([...this.requisitos(), novo]);
+        next: (gravado) => {
+          this.porNaLista(this.requisitos, editando, gravado);
           this.resetRequisitoForm();
-          this.toastService.success('Requisito adicionado', 'Sucesso');
+          this.toastService.success(editando === null ? 'Requisito adicionado' : 'Requisito salvo', 'Sucesso');
         },
+        error: (erro: Recusa) => this.erroRequisito.set(erro.error?.message ?? FALHA_AO_SALVAR),
       });
   }
 
   protected confirmRemoveRequisito(requisitoId: number): void {
     const itemId = this.currentEditId();
-    if (!itemId) return;
-    this.confirmarRemocao('requisito', () => this.removerRequisito(itemId, requisitoId));
+    this.confirmarRemocao('requisito', () =>
+      itemId ? this.removerRequisito(itemId, requisitoId) : this.tirarRequisito(requisitoId));
+  }
+
+  private tirarRequisito(requisitoId: number): void {
+    this.requisitos.update((lista) => lista.filter((r) => r.id !== requisitoId));
+    if (this.editandoRequisito() === requisitoId) this.resetRequisitoForm();
   }
 
   private removerRequisito(itemId: number, requisitoId: number): void {
@@ -1708,16 +1959,15 @@ export class ItensConfigComponent extends BaseConfigComponent<
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.requisitos.set(this.requisitos().filter((r) => r.id !== requisitoId));
+          this.tirarRequisito(requisitoId);
           this.toastService.success('Requisito removido', 'Sucesso');
         },
       });
   }
 
-  private resetRequisitoForm(): void {
-    this.novoRequisitoTipo.set(null);
-    this.novoRequisitoAlvo.set('');
-    this.novoRequisitoValorMinimo.set(null);
+  protected resetRequisitoForm(): void {
+    this.editandoRequisito.set(null);
+    this.mudarTipoRequisito(null);
   }
 
   // ===== Filtros =====
