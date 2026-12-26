@@ -6,12 +6,12 @@ import {
   input,
   output,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { MenuModule } from 'primeng/menu';
 import { TagModule } from 'primeng/tag';
-import { Ficha, FichaResumo } from '@models/ficha.model';
+import { Ficha, FichaResumo, ehCompanheiro } from '@models/ficha.model';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { FaixaComponent } from '../../../../../../shared/components/tema/faixa.component';
 import { EmblemaComponent } from '../../../../../../shared/components/tema/emblema.component';
@@ -23,7 +23,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.deitado]': 'tela.deitado()' },
-  imports: [VOLTAR_FECHA, VoltarDaTelaDirective, FaixaComponent, EmblemaComponent, ButtonModule, MenuModule, TagModule],
+  imports: [VOLTAR_FECHA, RouterLink, VoltarDaTelaDirective, FaixaComponent, EmblemaComponent, ButtonModule, MenuModule, TagModule],
   template: `
     <app-faixa [class.level-up-animating]="animandoLevelUp()">
       <p-button antes appVoltarDaTela icon="pi pi-arrow-left" severity="secondary" [text]="true" [rounded]="true"
@@ -33,7 +33,9 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       }
       <div titulo>
         <h1 [title]="ficha().titulo ? ficha().nome + ', ' + ficha().titulo : ficha().nome">{{ ficha().nome }}@if (ficha().titulo; as titulo) {<span class="titulo-ficha">, {{ titulo }}</span>}</h1>
-        @if (!tela.celular()) {
+        @if (companheiro()) {
+          <p class="resumo">{{ ficha().tipoCompanheiro }}@if (ficha().donoNome; as dono) {&ngsp;· {{ tela.celular() ? 'de' : 'companheiro de' }}&ngsp;<a class="dono inline-flex align-items-center font-semibold" [routerLink]="[area(), 'fichas', ficha().donoFichaId]">{{ dono }}</a>}@if (!tela.celular()) {&ngsp;· nível {{ resumo().nivel }}}</p>
+        } @else if (!tela.celular()) {
           <p class="resumo">{{ origem() }}</p>
         }
         @if (ficha().status !== 'ATIVA' || ficha().isNpc) {
@@ -111,6 +113,13 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       font-size: 21px;
     }
 
+    .dono { min-height: 44px; color: inherit; overflow-wrap: anywhere; }
+
+    /* Alvo de toque no celular; no computador sobraria um vão antes do nível */
+    @media (max-width: 767px) {
+      .dono { min-width: 44px; }
+    }
+
     .titulo-ficha {
       font-size: .65em;
       font-weight: 400;
@@ -186,8 +195,13 @@ export class FichaHeaderComponent {
   podeResetar = input<boolean>(false);
   podeConcederXp = input<boolean>(false);
   podeMarcar = input<boolean>(false);
+  podeCriarCompanheiro = input<boolean>(false);
   resetando = input<boolean>(false);
   animandoLevelUp = input<boolean>(false);
+  /** Para onde leva o nome do dono de um companheiro */
+  area = input<'/mestre' | '/jogador'>('/jogador');
+
+  protected companheiro = computed(() => ehCompanheiro(this.ficha()));
 
   voltarClick = output<void>();
   vidaClick = output<void>();
@@ -200,14 +214,18 @@ export class FichaHeaderComponent {
   concederXpClick = output<void>();
   renascimentoClick = output<void>();
   marcarClick = output<'MORTA' | 'ABANDONADA'>();
+  novoCompanheiroClick = output<void>();
 
   protected itens = computed<MenuItem[]>(() => {
+    // O XP de um companheiro vem do dono
+    const personagem = !this.companheiro();
     const comuns: MenuItem[] = [
       { visible: this.podeEditar(), label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarClick.emit() },
       // podeEditar é o dono ou o Mestre do jogo, os mesmos que podem imprimir
       { visible: this.podeEditar(), label: 'Imprimir ou salvar em PDF', icon: 'pi pi-print', command: () => this.router.navigate(['/fichas', this.ficha().id, 'imprimir']) },
       { visible: this.podeDuplicar(), label: 'Duplicar', icon: 'pi pi-copy', command: () => this.duplicarClick.emit() },
-      { visible: this.podeConcederXp(), label: 'Conceder XP', icon: 'pi pi-plus', command: () => this.concederXpClick.emit() },
+      { visible: this.podeCriarCompanheiro(), label: 'Novo companheiro', icon: 'pi pi-user-plus', command: () => this.novoCompanheiroClick.emit() },
+      { visible: personagem && this.podeConcederXp(), label: 'Conceder XP', icon: 'pi pi-plus', command: () => this.concederXpClick.emit() },
       { visible: this.podeConcederXp() && !!this.resumo().renascimento && !this.ficha().donoFichaId && ['ATIVA', 'RASCUNHO'].includes(this.ficha().status), label: 'Renascimento e ascensão', icon: 'pi pi-star', command: () => this.renascimentoClick.emit() },
       { visible: this.mostrarBotaoVisibilidade(), label: 'Visibilidade do NPC', icon: 'pi pi-eye', command: () => this.visibilidadeClick.emit() },
       { visible: this.mostrarBotaoVisibilidade(), label: 'Tags do NPC', icon: 'pi pi-tag', command: () => this.tagsClick.emit() },

@@ -139,6 +139,15 @@ describe('FichaImprimirComponent', () => {
     expect(texto).not.toContain('Herói');
   });
 
+  it('(FE-140) companheiro: de quem é e o tipo no lugar de raça e classe, sem aparência', async () => {
+    const t = await montar({ ficha: of({ ...ficha, racaNome: null, classeNome: null, donoFichaId: 7, donoNome: 'Kael', tipoCompanheiro: 'Águia' }) });
+    const identidade = t.container.querySelector('[data-bloco="identidade"]')!.textContent!.replace(/\s+/g, ' ');
+
+    expect(identidade).toContain('Companheiro deKael');
+    expect(identidade).toContain('TipoÁguia');
+    for (const fora of ['Humano', 'Guerreiro', '1,72 m', '25 anos', 'Vila do Norte']) expect(identidade, fora).not.toContain(fora);
+  });
+
   it('diz em uma linha as condições que estão valendo', async () => {
     const t = await montar();
     expect(t.texto()).toContain('Condições valendo: Envenenado (×2), Caído. Os números desta folha já contam com elas.');

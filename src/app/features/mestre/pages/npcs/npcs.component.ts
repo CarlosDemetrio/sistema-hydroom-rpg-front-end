@@ -71,6 +71,7 @@ import { EmblemaComponent } from '@shared/components/tema/emblema.component';
 import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { perguntaComCompanheiros } from '../../../jogador/pages/ficha-detail/components/companheiros/companheiros.textos';
 
 /** Etapa que falhou depois de o NPC já existir: repetir o POST criaria outro */
 interface Pendencia {
@@ -691,6 +692,7 @@ export class NpcsComponent implements OnInit {
   drawerVisible = signal(false);
   erroSalvar = signal<string | null>(null);
   pendencia = signal<Pendencia | null>(null);
+  private conferindoExclusao = false;
   atributosRecolhidos = signal(false);
   detalhesRecolhidos = signal(true);
   /** Erros do servidor que têm um campo certo na tela */
@@ -1220,9 +1222,26 @@ export class NpcsComponent implements OnInit {
   }
 
   confirmarExclusao(npc: Ficha): void {
+    // Um segundo toque enquanto a lista vem abriria a pergunta duas vezes
+    if (this.conferindoExclusao) return;
+    this.conferindoExclusao = true;
+    this.fichasApi
+      .listCompanheiros(npc.jogoId, npc.id)
+      .pipe(
+        map((lista) => lista.map((c) => c.nome)),
+        catchError(() => of(null)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((nomes) => {
+        this.conferindoExclusao = false;
+        this.perguntarExclusao(npc, perguntaComCompanheiros(npc.nome, nomes) ?? `Excluir o NPC "${npc.nome}"?`);
+      });
+  }
+
+  private perguntarExclusao(npc: Ficha, message: string): void {
     this.confirmationService.confirm({
       header: 'Excluir NPC',
-      message: `Excluir o NPC "${npc.nome}"?`,
+      message,
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'Excluir',
       rejectLabel: 'Cancelar',
