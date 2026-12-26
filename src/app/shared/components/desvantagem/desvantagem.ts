@@ -18,6 +18,8 @@ interface Parcela {
 
 const parcelas = (efeitos: VantagemEfeito[] | undefined): Parcela[] =>
   (efeitos ?? []).flatMap((e) => {
+    // O servidor não soma o valor fixo nem o por nível numa fórmula
+    if (e.tipoEfeito === 'FORMULA_CUSTOMIZADA') return [];
     const alvo =
       e.atributoAlvoNome ??
       e.aptidaoAlvoNome ??

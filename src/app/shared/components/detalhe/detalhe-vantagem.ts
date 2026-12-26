@@ -4,7 +4,7 @@ import { Parte } from '@core/services/regras/partes.catalogo';
 import { fraseQuemPode } from '../../../features/mestre/pages/config/configs/vantagens-config/quem-pode';
 import { descricaoAlemDaConta, efeitosEmTexto } from '../desvantagem/desvantagem';
 import { custosPorNivel } from './custo';
-import { textoDoDado } from './dado-up';
+import { sequenciaDoDado, textoDoDado } from './dado-up';
 import { ContextoDetalhe, Detalhe, LinhaDetalhe, SecaoDetalhe, linhas, secoesComConteudo } from './detalhe.model';
 import { textoDoPreRequisito } from './pre-requisito';
 
@@ -34,10 +34,7 @@ function linhasDoEfeito(bruto: VantagemEfeito, nivelMaximo: number, contexto: Co
     if (alvo && efeito.formula) textos.push(`Soma ${efeito.formula} em ${alvo}`);
   }
   if (efeito.tipoEfeito === 'DADO_UP') {
-    const proprias = (efeito.dadoFaces ?? '').split(',').map(Number).filter((f) => f > 0);
-    const sequencia = proprias.length
-      ? proprias.map((numeroFaces) => ({ numeroFaces }))
-      : [...(contexto.dados?.dadosProspeccao ?? [])].sort((a, b) => (a.ordemExibicao ?? 0) - (b.ordemExibicao ?? 0));
+    const sequencia = sequenciaDoDado(efeito, contexto.dados?.dadosProspeccao);
     const porNivel = Array.from({ length: nivelMaximo }, (_, i) =>
       textoDoDado(sequencia, i + 1, !!efeito.dadoReinicia),
     ).filter(Boolean);

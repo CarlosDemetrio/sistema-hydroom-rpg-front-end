@@ -21,7 +21,7 @@ export function custosPorNivel(
   if (!valores) return null;
   let soma = 0;
   return valores.map((valor, i) => {
-    const paga = porNivel ? valor : valor - (valores[i - 1] ?? 0);
+    const paga = porNivel ? valor : Math.max(0, valor - soma);
     soma += paga;
     return { nivel: i + 1, paga, total: soma };
   });
