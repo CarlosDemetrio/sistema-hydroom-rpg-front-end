@@ -1,4 +1,4 @@
-import { Injectable, Injector, inject } from '@angular/core';
+import { Injectable, Injector, inject, signal } from '@angular/core';
 import { Observable, catchError, defer, map, of, switchMap, tap, throwError } from 'rxjs';
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { ToastService } from '@services/toast.service';
@@ -39,6 +39,9 @@ export abstract class BaseConfigService<T extends { id?: number; jogoId?: number
   /** Muda a cada abertura: resposta de uma edição anterior não vira base da atual */
   private abertura = 0;
 
+  /** Sobe quando a lista da tela pode estar velha (recusa ou gravação sem resposta): releia ao fechar */
+  readonly desatualizado = signal(0);
+
   abrirEdicao(item: object & { id?: number } | null | undefined): void {
     this.abertura++;
     this.base = item?.id ? { id: item.id, item } : null;
@@ -62,7 +65,11 @@ export abstract class BaseConfigService<T extends { id?: number; jogoId?: number
     return defer(() => {
       const base = this.base?.id === id ? this.base.item : null;
       const abertura = this.abertura;
-      const gravando = () => gravar().pipe(tap((salvo) => this.virarBase(abertura, salvo)));
+      const gravando = () => gravar().pipe(tap({
+        next: (salvo) => this.virarBase(abertura, salvo),
+        // A resposta pode ter se perdido com o servidor já gravado
+        error: () => this.desatualizado.update((n) => n + 1),
+      }));
       if (!base) return gravando();
       return this.buscarAtual(id).pipe(
         emSilencio(),
@@ -72,6 +79,7 @@ export abstract class BaseConfigService<T extends { id?: number; jogoId?: number
           const aviso = atual === null ? EXCLUIDO_POR_OUTRO : mudouPorOutro(base, atual, dados) ? MUDOU_POR_OUTRO : null;
           if (!aviso) return gravando();
           this.injetor.get(ToastService).warning(aviso, 'Não foi salvo');
+          this.desatualizado.update((n) => n + 1);
           return throwError(() => new EdicaoAtrasada(aviso));
         }),
       );

@@ -163,7 +163,14 @@ export abstract class BaseConfigComponent<
       )
       .subscribe(() => pendente.set(true));
     const gaveta = this as unknown as { drawerVisible?: WritableSignal<boolean> };
+    let vistas = this.service.desatualizado?.() ?? 0;
     effect(() => {
+      // Recusa ou gravação sem resposta: sem o aviso em tempo real, só a releitura resolve
+      const agora = this.service.desatualizado?.() ?? 0;
+      if (agora > vistas) {
+        vistas = agora;
+        pendente.set(true);
+      }
       if (!pendente() || this.dialogVisible() || gaveta.drawerVisible?.()) return;
       untracked(() => {
         pendente.set(false);

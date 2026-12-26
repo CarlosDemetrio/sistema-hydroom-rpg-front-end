@@ -99,4 +99,33 @@ describe('Dois Mestres na tela (FE-89)', () => {
     expect(banco[1].nome).toBe('Do outro');
   });
 
+  it('A2: sem aviso em tempo real, fechar e abrir de novo mostra o novo e deixa salvar', () => {
+    const t = abrirTela();
+    t.openDrawer(item(t, 2)); outroMestre(2, { nome: 'Do outro' });
+    t.form.patchValue({ descricao: 'minha' }); t.save();
+    t.closeDrawer(); TestBed.tick();
+    t.openDrawer(item(t, 2));
+    expect.soft(t.form.value.nome).toBe('Do outro');
+    t.form.patchValue({ descricao: 'minha' }); t.save();
+    expect(puts).toEqual(['2:Do outro']);
+  });
+
+  it('controle A2: com o aviso em tempo real, fechar e abrir mostra o novo e salva', () => {
+    const t = abrirTela();
+    t.openDrawer(item(t, 2)); outroMestre(2, { nome: 'Do outro' });
+    deFora.next({ tipo: 'regras', jogoId: 7, v: versao }); TestBed.tick();
+    t.form.patchValue({ descricao: 'minha' }); t.save();
+    t.closeDrawer(); TestBed.tick();
+    t.openDrawer(item(t, 2)); t.form.patchValue({ descricao: 'minha' }); t.save();
+    expect(puts).toEqual(['2:Do outro']);
+  });
+
+  it('A2x: excluído por outro, sem aviso: some da lista ao fechar', () => {
+    const t = abrirTela();
+    t.openDrawer(item(t, 2)); banco = banco.slice(0, 1); versao++;
+    t.save(); t.closeDrawer(); TestBed.tick();
+    expect(aviso).toHaveBeenCalledTimes(1);
+    expect(item(t, 2)).toBeUndefined();
+  });
+
 });
