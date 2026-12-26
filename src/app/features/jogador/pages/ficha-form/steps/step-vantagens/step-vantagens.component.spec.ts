@@ -871,6 +871,19 @@ describe('StepVantagensComponent: desvantagens', () => {
     expect(t.emitido).toHaveBeenCalledWith(2);
   });
 
+  it('a da classe ou raça não tem [−]: só o Mestre baixa, pela ficha', async () => {
+    const t = await montar({
+      configs: [des(5, 'Manco')],
+      disponiveis: [disponivel(5, { nivelAtual: 2 })],
+      compradas: [{ ...minha(5, 'Manco', 'SISTEMA'), nivelAtual: 2 }],
+    });
+    await abrir(t);
+
+    expect(screen.queryByRole('button', { name: /^Baixar Manco/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Subir Manco para o nível 3' })).toBeTruthy();
+    expect(t.texto()).not.toContain('Nível 2 → 3 · Devolve');
+  });
+
   it('a que o Mestre deu aparece como "Dada pelo Mestre", sem botão de retirar', async () => {
     const t = await montar({
       configs: [des(5, 'Manco', { permiteEscolhaJogador: false })],
@@ -1069,7 +1082,7 @@ describe('Vantagens: criação livre', () => {
   it('a da classe no nível 1 tem o [−] desligado e não sai', async () => {
     const t = await comUma({ origem: 'SISTEMA' });
     await t.clicar(/Minhas/);
-    expect(botao('Baixar Combate Ofensivo para o nível 0')!.disabled).toBe(true);
+    expect(botao('Baixar Combate Ofensivo')!.disabled).toBe(true);
     expect(botao('Retirar Combate Ofensivo')).toBeNull();
   });
 

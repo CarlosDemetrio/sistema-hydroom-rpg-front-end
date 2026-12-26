@@ -80,7 +80,7 @@ function valorNoNivel(
     nivel: nivelPersonagem,
     nivel_vantagem: nivelVantagem,
   };
-  const { resultado } = executar(compilarFormula(formula, Object.keys(valores)), valores, true);
+  const { resultado } = executar(compilarFormula(formula, Object.keys(valores)), valores);
   return resultado === undefined ? null : Math.round(resultado);
 }
 

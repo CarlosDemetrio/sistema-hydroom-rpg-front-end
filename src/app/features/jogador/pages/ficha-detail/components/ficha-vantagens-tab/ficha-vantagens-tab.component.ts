@@ -377,6 +377,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                 [config]="config"
                 [nivelAtual]="linha.minha.nivelAtual"
                 [custoPago]="linha.minha.custoPago"
+                [origem]="linha.minha.origem"
                 [custoProximo]="linha.situacao?.custoProximoNivel"
                 [leitura]="leitura()"
                 [dadosDoJogo]="dadosDoJogo()"
@@ -481,7 +482,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
         data-acao="menos"
         severity="secondary"
         [outlined]="true"
-        [ariaLabel]="'Baixar ' + linha.nome + ' para o nível ' + (linha.minha.nivelAtual - 1)"
+        [ariaLabel]="'Baixar ' + linha.nome + (linha.minha.nivelAtual > 1 ? ' para o nível ' + (linha.minha.nivelAtual - 1) : '')"
         [loading]="fazendo(linha, 'menos')"
         [disabled]="emAndamento() !== null || linha.minha.nivelAtual <= 1"
         (onClick)="pedirBaixa(linha, $event)"
@@ -1004,7 +1005,8 @@ export class FichaVantagensTabComponent {
 
   /** O Mestre baixa qualquer uma; o jogador, no rascunho, o que comprou ou subiu */
   protected podeBaixar(linha: Linha): boolean {
-    return this.isMestre() || linha.minha.origem === 'JOGADOR' || linha.minha.origem === 'SISTEMA';
+    return this.isMestre() || linha.minha.origem === 'JOGADOR'
+      || (linha.minha.origem === 'SISTEMA' && !linha.desvantagem);
   }
 
   protected fazendo(linha: Linha, acao: 'mais' | 'menos'): boolean {
@@ -1012,14 +1014,22 @@ export class FichaVantagensTabComponent {
   }
 
   protected pedirBaixa(linha: Linha, evento?: Event): void {
-    if (this.rascunho()) {
+    const nivel = linha.minha.nivelAtual - 1;
+    // Baixar desvantagem tira pontos; a da classe ou raça não tinha devolvido nenhum
+    const saem = linha.desvantagem
+      ? Math.max(0, (linha.minha.pontosDevolvidos ?? 0) - (linha.config?.pontosDevolvidos ?? 0) * nivel)
+      : 0;
+    const fica = this.isMestre() && !this.npc() && saem > 0 && saem > this.saldo();
+    if (this.rascunho() && !fica) {
       this.baixar(linha, evento);
       return;
     }
+    const efeito = !linha.desvantagem ? ' Devolve os pontos desse nível.'
+      : saem ? ` ${saem === 1 ? 'Sai' : 'Saem'} ${pontos(saem)}.` : '';
     this.confirmationService.confirm({
       key: 'vantagensAba',
       header: 'Baixar nível',
-      message: `Baixar ${linha.nome} para o nível ${linha.minha.nivelAtual - 1}? Devolve os pontos desse nível.`,
+      message: `Baixar ${linha.nome} para o nível ${nivel}?${efeito}${fica ? ' O saldo de pontos de vantagem ficará negativo.' : ''}`,
       acceptLabel: 'Baixar',
       rejectLabel: 'Cancelar',
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',

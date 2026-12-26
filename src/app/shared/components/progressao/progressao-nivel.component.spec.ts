@@ -58,6 +58,17 @@ describe('ProgressaoNivelComponent', () => {
     expect(texto()).toContain('Ao comprar · Devolve 2 pontos');
   });
 
+  it('desvantagem da classe ou raça não promete ponto em lugar nenhum', async () => {
+    const texto = await montar({
+      config: config({ tipoVantagem: 'DESVANTAGEM', pontosDevolvidos: 2 }),
+      nivelAtual: 1, comEscada: true, origem: 'SISTEMA',
+    });
+    expect(texto()).toContain('Nível 1 → 2');
+    expect(texto()).toContain('Todos os níveis');
+    expect(texto()).not.toMatch(/devolve/i);
+    expect(texto()).not.toContain('Do seu nível ao máximo');
+  });
+
   it('Insólitus não tem próximo nível nem escada', async () => {
     const texto = await montar({ config: config({ tipoVantagem: 'INSOLITUS' }), nivelAtual: 1, comEscada: true });
     expect(texto()).toContain('Hoje dá');

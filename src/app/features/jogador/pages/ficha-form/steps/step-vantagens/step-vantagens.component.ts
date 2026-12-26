@@ -361,6 +361,7 @@ const ORIGENS: Record<string, string> = {
           <app-progressao-nivel
             [config]="item.config"
             [nivelAtual]="item.minha.nivelAtual"
+            [origem]="item.minha.origem"
             [leitura]="leitura()"
             [dadosDoJogo]="dadosDoJogo()"
             [outras]="vantagensDaFicha()"
@@ -436,7 +437,7 @@ const ORIGENS: Record<string, string> = {
               data-acao="menos"
               severity="secondary"
               [outlined]="true"
-              [ariaLabel]="'Baixar ' + item.nome + ' para o nível ' + (minha.nivelAtual - 1)"
+              [ariaLabel]="'Baixar ' + item.nome + (minha.nivelAtual > 1 ? ' para o nível ' + (minha.nivelAtual - 1) : '')"
               [loading]="fazendo(item, 'menos')"
               [disabled]="emAndamento() !== null || desatualizado() || minha.nivelAtual <= 1"
               (onClick)="baixar(item, $event)"
@@ -515,6 +516,7 @@ const ORIGENS: Record<string, string> = {
         <app-progressao-nivel
           [config]="item.config"
           [nivelAtual]="item.minha?.nivelAtual ?? 0"
+          [origem]="item.minha?.origem"
           [custoProximo]="item.situacao?.custoProximoNivel"
           [leitura]="leitura()"
           [dadosDoJogo]="dadosDoJogo()"
@@ -610,6 +612,7 @@ const ORIGENS: Record<string, string> = {
             [config]="item.config"
             [nivelAtual]="item.minha?.nivelAtual ?? 0"
             [custoPago]="item.minha?.custoPago ?? 0"
+            [origem]="item.minha?.origem"
             [custoProximo]="item.situacao?.custoProximoNivel"
             [leitura]="leitura()"
             [dadosDoJogo]="dadosDoJogo()"
@@ -1024,9 +1027,12 @@ export class StepVantagensComponent implements OnInit {
     return this.rascunho() && !!item.minha && item.config.tipoVantagem !== 'INSOLITUS';
   }
 
-  /** Baixa o que comprou ou o que subiu do que a classe ou raça deu */
+  /**
+   * Baixa o que comprou ou o que subiu do que a classe ou raça deu. A desvantagem da
+   * classe ou raça só o Mestre baixa, pela ficha.
+   */
   protected podeBaixar(item: Item): boolean {
-    return item.minha?.origem === 'JOGADOR' || item.minha?.origem === 'SISTEMA';
+    return item.minha?.origem === 'JOGADOR' || (item.minha?.origem === 'SISTEMA' && !this.ehDesvantagem(item));
   }
 
   protected fazendo(item: Item, acao: Acao): boolean {

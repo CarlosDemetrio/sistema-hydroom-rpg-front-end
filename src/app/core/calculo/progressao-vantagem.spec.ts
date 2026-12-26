@@ -123,6 +123,12 @@ describe('mudancasDoNivel', () => {
     expect(mudancas(c, 1, 2)).toEqual([{ nome: 'B.B.A', de: 12, para: 15, piora: false }]);
   });
 
+  it('a fórmula arredonda como o servidor, não para cima como o custo', () => {
+    const c = config([efeito({ tipoEfeito: 'FORMULA_CUSTOMIZADA', bonusAlvoId: 10, bonusAlvoNome: 'B.B.A', formula: 'FOR * nivel_vantagem / 4' })]);
+    // FOR 9 no nível 1: 2,25, que o servidor soma como 2
+    expect(mudancas(c, 0, 1)).toEqual([{ nome: 'B.B.A', de: 12, para: 14, piora: false }]);
+  });
+
   it('fórmula sem alvo ou com alvo em atributo não gera número', () => {
     const semAlvo = config([efeito({ tipoEfeito: 'FORMULA_CUSTOMIZADA', formula: 'nivel_vantagem * 2' })]);
     const noAtributo = config([efeito({ tipoEfeito: 'FORMULA_CUSTOMIZADA', atributoAlvoId: 1, formula: '2' })]);

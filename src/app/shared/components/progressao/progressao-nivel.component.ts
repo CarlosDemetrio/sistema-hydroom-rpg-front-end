@@ -87,6 +87,8 @@ export class ProgressaoNivelComponent {
   /** 0 para quem ainda não tem */
   readonly nivelAtual = input.required<number>();
   readonly custoPago = input(0);
+  /** De quem veio; a desvantagem da classe ou raça não devolve ponto */
+  readonly origem = input<string | null | undefined>(null);
   /** O preço do próximo nível, como o servidor mandou */
   readonly custoProximo = input<number | null | undefined>(null);
   readonly leitura = input<LeituraProgressao | null>(null);
@@ -99,13 +101,15 @@ export class ProgressaoNivelComponent {
   protected readonly insolitus = computed(() => this.config().tipoVantagem === 'INSOLITUS');
   private readonly desvantagem = computed(() => this.config().tipoVantagem === 'DESVANTAGEM');
   protected readonly noMaximo = computed(() => this.nivelAtual() >= this.config().nivelMaximo);
+  /** Pontos que cada nível da desvantagem devolve */
+  private readonly devolve = computed(() => (this.origem() === 'SISTEMA' ? 0 : this.config().pontosDevolvidos ?? 0));
   protected readonly hoje = computed(() => oQueDa(this.config(), Math.max(1, this.nivelAtual()), this.dadosDoJogo()));
 
   protected readonly titulo = computed(() => {
     if (this.noMaximo()) return 'Nível máximo';
     const atual = this.nivelAtual();
     const onde = atual ? `Nível ${atual} → ${atual + 1}` : 'Ao comprar';
-    const devolve = this.config().pontosDevolvidos;
+    const devolve = this.devolve();
     if (this.desvantagem()) return devolve ? `${onde} · Devolve ${pontosTexto(devolve)}` : onde;
     const custo = this.custoProximo();
     return custo === null || custo === undefined ? onde : `${onde} · ${this.preco(custo)}`;
@@ -143,7 +147,7 @@ export class ProgressaoNivelComponent {
   protected readonly ateOMaximo = computed(() => {
     const faltam = this.degraus().filter((d) => d.nivel > this.nivelAtual());
     if (!faltam.length) return null;
-    const devolve = this.config().pontosDevolvidos;
+    const devolve = this.devolve();
     if (this.desvantagem()) return devolve ? `devolve ${pontosTexto(devolve * faltam.length)}` : null;
     if (faltam.some((d) => d.paga === null)) return null;
     return pontosTexto(faltam.reduce((s, d) => s + d.paga!, 0));
@@ -156,7 +160,7 @@ export class ProgressaoNivelComponent {
   protected aoLado(nivel: number, paga: number | null): string {
     if (nivel === this.nivelAtual()) return ' · você está aqui';
     if (nivel < this.nivelAtual()) return '';
-    const devolve = this.config().pontosDevolvidos;
+    const devolve = this.devolve();
     if (this.desvantagem()) return devolve ? ` · Devolve ${pontosTexto(devolve)}` : '';
     return paga === null ? '' : ` · ${this.preco(paga)}`;
   }

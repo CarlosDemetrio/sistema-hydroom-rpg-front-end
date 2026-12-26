@@ -677,6 +677,39 @@ describe('FichaVantagensTabComponent: criação livre', () => {
     expect(t.fichasApi.baixarNivelVantagem).toHaveBeenCalledWith(42, 101);
   });
 
+  const manco = (extra: Record<string, unknown> = {}) =>
+    [minha(5, 'Manco', { tipoVantagem: 'DESVANTAGEM', origem: 'MESTRE', nivelAtual: 2, custoPago: 0, pontosDevolvidos: 4, ...extra })];
+  const desManco = [config(5, 'Manco', { tipoVantagem: 'DESVANTAGEM', pontosDevolvidos: 2, efeitos: [] })];
+
+  it.each([
+    [4, {}, 'Baixar Manco para o nível 1? Saem 2 pontos.'],
+    [1, {}, 'Baixar Manco para o nível 1? Saem 2 pontos. O saldo de pontos de vantagem ficará negativo.'],
+    [0, { origem: 'SISTEMA', pontosDevolvidos: 0 }, 'Baixar Manco para o nível 1?'],
+  ])('o Mestre baixando desvantagem com saldo %i sabe o que sai', async (saldo, extra, mensagem) => {
+    const t = await montar({ mestre: true, saldo, compradas: manco(extra), configs: desManco, disponiveis: [situacao(5)] });
+    await t.clicar(/Manco/);
+    await t.clicar('Baixar Manco para o nível 1');
+    expect(t.confirmacoes.at(-1)?.message).toBe(mensagem);
+  });
+
+  it('no rascunho o Mestre só é perguntado quando o saldo vai ficar negativo', async () => {
+    const t = await montar({ mestre: true, status: 'RASCUNHO', saldo: 0, compradas: manco(), configs: desManco, disponiveis: [situacao(5)] });
+    await t.clicar(/Manco/);
+    await t.clicar('Baixar Manco para o nível 1');
+    expect(t.fichasApi.baixarNivelVantagem).not.toHaveBeenCalled();
+    expect(t.confirmacoes.at(-1)?.message).toContain('ficará negativo');
+  });
+
+  it('a desvantagem da classe ou raça não tem [−] para o jogador, e no nível 1 ele lê só "Baixar"', async () => {
+    await abrir({ status: 'RASCUNHO', compradas: uma({ nivelAtual: 1 }) });
+    expect((screen.getByRole('button', { name: 'Baixar Combate Ofensivo' }) as HTMLButtonElement).disabled).toBe(true);
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+    const t = await montar({ status: 'RASCUNHO', compradas: manco({ origem: 'SISTEMA', pontosDevolvidos: 0 }), configs: desManco, disponiveis: [situacao(5)] });
+    await t.clicar(/Manco/);
+    expect(screen.queryByRole('button', { name: /^Baixar/ })).toBeNull();
+  });
+
   it('o jogador em ficha pronta não tem [−] nem "Retirar"', async () => {
     await abrir({ compradas: uma() });
     expect(screen.queryByRole('button', { name: /^Baixar/ })).toBeNull();
