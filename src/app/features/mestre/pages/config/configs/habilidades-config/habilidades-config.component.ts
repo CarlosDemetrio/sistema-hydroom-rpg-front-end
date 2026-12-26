@@ -96,6 +96,7 @@ import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
         (onCreate)="openDrawer()"
         (onEdit)="openDrawer($event)"
         (onDelete)="confirmDelete($event.id!)"
+        [recorte]="tagsEscolhidas()"
         (onSearch)="searchQuery.set($event)"
       >
         <app-filtro-tags filtros [opcoes]="tagsDoJogo()" [selecionadas]="tagsAtivas()"

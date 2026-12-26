@@ -19,6 +19,7 @@ import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FaixaComponent } from '@shared/components/tema/faixa.component';
 import { FORMATO_DATA, SITUACOES } from './situacao-proposta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { ultimaPagina } from '@shared/paginacao/primeira-linha';
 
 const POR_PAGINA = 20;
 
@@ -167,8 +168,13 @@ export class PropostasIaComponent {
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: ({ content, totalElements }) => {
-        this.propostas.set(content);
         this.total.set(totalElements);
+        // A lista encolheu e a página pedida deixou de existir: pede a última que existe
+        if (!content.length && this.pagina() > ultimaPagina(totalElements, POR_PAGINA)) {
+          this.irPara(ultimaPagina(totalElements, POR_PAGINA));
+          return;
+        }
+        this.propostas.set(content);
       },
       error: () => this.falhouCarga.set(true),
     });

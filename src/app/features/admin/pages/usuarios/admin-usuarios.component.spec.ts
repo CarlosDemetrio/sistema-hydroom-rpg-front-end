@@ -10,6 +10,9 @@ import { signal } from '@angular/core';
 import { vi, describe, it, expect, afterEach } from 'vitest';
 import { Subject, of, throwError } from 'rxjs';
 
+import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { paginador } from '@shared/paginacao/paginador.testing';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
 import { AdminUsuariosComponent } from './admin-usuarios.component';
 import { AdminApiService, UsuarioAdmin, PageResponse } from '@core/services/api/admin-api.service';
 import { AuthService } from '@services/auth.service';
@@ -684,5 +687,76 @@ describe('AdminUsuariosComponent', () => {
       confirmationMock.confirm.mock.calls[0][0].accept();
       expect(adminApiMock.alterarStatus).toHaveBeenCalledExactlyOnceWith(9, 'BANIDO');
     });
+  });
+});
+
+describe('AdminUsuariosComponent: página válida (FE-178)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  /** Servidor de mentira: corta `total` usuários em páginas */
+  async function montar() {
+    let total = 40;
+    const listar = vi.fn((pagina: number, tamanho: number) =>
+      of({
+        ...pageStub,
+        totalElements: total,
+        content: Array.from({ length: total }, (_, i) => ({ ...usuarioNormalStub, id: i + 1, nome: `Pessoa ${String(i + 1).padStart(2, '0')}` }))
+          .slice(pagina * tamanho, (pagina + 1) * tamanho),
+      }));
+    const { fixture } = await render(AdminUsuariosComponent, {
+      providers: [
+        { provide: AdminApiService, useValue: { ...criarAdminApiMock(), listar } },
+        { provide: AuthService, useValue: criarAuthServiceMock() },
+      ],
+      configureTestBed: (tb) => {
+        tb.overrideComponent(AdminUsuariosComponent, {
+          remove: { imports: [FotoUsuarioComponent] },
+          add: { schemas: [NO_ERRORS_SCHEMA] },
+        });
+      },
+    });
+    const t = paginador(fixture);
+    fixture.componentInstance.onLazyLoad({ first: 0, rows: 10 });
+    await t.assentar();
+    const ver = () => [...(fixture.nativeElement as HTMLElement).textContent!.matchAll(/Pessoa \d\d/g)].map((m) => m[0]);
+    return { ...t, comp: fixture.componentInstance, listar, ver, encolher: (n: number) => (total = n) };
+  }
+
+  it('a lista encolheu várias páginas: vai para a última que existe', async () => {
+    const t = await montar();
+    await t.irPara(4);
+    t.encolher(12);
+
+    t.comp.carregarUsuarios();
+    await t.assentar();
+
+    expect(t.atual()).toBe('2');
+    expect(t.ver()).toEqual(['Pessoa 11', 'Pessoa 12']);
+  });
+
+  it('o único da última página sumiu: vai para a anterior', async () => {
+    const t = await montar();
+    t.encolher(21);
+    t.comp.carregarUsuarios();
+    await t.assentar();
+    await t.irPara(3);
+    t.encolher(20);
+
+    t.comp.carregarUsuarios();
+    await t.assentar();
+
+    expect(t.atual()).toBe('2');
+    expect(t.ver()[0]).toBe('Pessoa 11');
+  });
+
+  it('recarregar na página 2 permanece', async () => {
+    const t = await montar();
+    await t.irPara(2);
+
+    t.comp.carregarUsuarios();
+    await t.assentar();
+
+    expect(t.atual()).toBe('2');
+    expect(t.ver()[0]).toBe('Pessoa 11');
   });
 });

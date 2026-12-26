@@ -146,6 +146,7 @@ import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
         (onEdit)="openDrawer($event)"
         (onDelete)="confirmDelete($event.id!)"
         (onReorder)="handleReorder($event)"
+        [recorte]="[filtroRaca(), filtroClasse()]"
         (onSearch)="searchQuery.set($event)"
       >
         <div filtros>

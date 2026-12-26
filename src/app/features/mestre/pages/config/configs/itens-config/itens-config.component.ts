@@ -6,6 +6,7 @@ import {
   signal,
 } from '@angular/core';
 import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
+import { primeiraLinhaDaLista } from '@shared/paginacao/primeira-linha';
 import { buscaDoEndereco } from '@shared/components/base-config/busca-do-endereco';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { FormsModule } from '@angular/forms';
@@ -1364,7 +1365,11 @@ export class ItensConfigComponent extends BaseConfigComponent<
   }
 
   protected readonly linhasPorPagina = signal(10);
-  protected readonly primeiraLinha = signal(0);
+  protected readonly primeiraLinha = primeiraLinhaDaLista({
+    total: () => this.itensFiltrados().length,
+    porPagina: () => this.linhasPorPagina(),
+    recorte: () => [this.filtrosAplicados(), this.agrupado()],
+  });
 
   /** "Próximo" no detalhe atravessa páginas: a lista vai junto */
   override irNoDetalhe(indice: number): void {
