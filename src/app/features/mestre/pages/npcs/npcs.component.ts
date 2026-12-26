@@ -562,14 +562,14 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
           <div class="col-12 lg:col-7">
             @if (atributos().length > 0) {
               <p-fieldset
-                [legend]="'Atributos · ' + resumoAtributos()"
+                legend="Atributos"
                 [toggleable]="true"
                 [collapsed]="atributosRecolhidos()"
                 (collapsedChange)="atributosRecolhidos.set($event)"
               >
                 <div class="grid">
                   @for (atributo of atributos(); track atributo.id) {
-                    <div class="col-12 flex align-items-center justify-content-between gap-2">
+                    <div class="col-12 md:col-6 flex md:flex-column align-items-center md:align-items-start justify-content-between gap-2">
                       <label [for]="'npc-attr-' + atributo.id" class="flex flex-column flex-1 min-w-0">
                         <span class="font-medium" style="overflow-wrap: break-word">
                           {{ atributo.nome }} ({{ atributo.abreviacao }})
@@ -604,6 +604,10 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   }
                 </div>
               </p-fieldset>
+              <!-- Fora da legenda, que não quebra linha bem no celular -->
+              @if (atributosRecolhidos()) {
+                <p data-resumo class="text-sm text-color-secondary mt-1 mb-2">{{ resumoAtributos() }}</p>
+              }
             } @else if (!carregandoConfig() && !erroConfig()) {
               <small class="text-color-secondary">
                 Este jogo ainda não tem atributos.
@@ -620,7 +624,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
               >
                 <div class="grid">
                   @for (b of bonusConfigs(); track b.id) {
-                    <div class="col-12 flex align-items-center justify-content-between gap-2">
+                    <div class="col-12 md:col-6 flex md:flex-column align-items-center md:align-items-start justify-content-between gap-2">
                       <label [for]="'npc-gloria-' + b.id" class="font-medium flex-1 min-w-0" style="overflow-wrap: break-word">
                         {{ b.nome }}
                       </label>
@@ -1044,7 +1048,7 @@ export class NpcsComponent implements OnInit {
   });
 
   resumoAtributos = computed(() => {
-    // Recolhido, só a legenda aparece: ela já traz a raça somada
+    // É o que se lê com o quadro recolhido: já traz a raça somada
     return this.atributos()
       .map((a) => `${a.abreviacao} ${menos(this.valorDe(a) + (this.bonusDaRaca().get(a.id) ?? 0))}`)
       .join(' · ');
@@ -1164,7 +1168,8 @@ export class NpcsComponent implements OnInit {
   onDificuldadeChange(dificuldadeId: number | null): void {
     const dificuldade = this.dificuldades().find((d) => d.id === dificuldadeId) ?? null;
     this.dificuldadeSelecionada.set(dificuldade);
-    this.atributosRecolhidos.set(dificuldade !== null);
+    // No celular o formulário fica curto; no computador o Mestre vê e muda os valores
+    this.atributosRecolhidos.set(dificuldade !== null && this.celular());
 
     if (this.tabela()) {
       this.pedirValores();
@@ -1194,6 +1199,8 @@ export class NpcsComponent implements OnInit {
     const aplicar = () => {
       for (const [campo, valor] of Object.entries(novos)) this.form.controls[campo].setValue(valor);
       this.preenchidos = novos;
+      const temGloria = Object.entries(novos).some(([campo, valor]) => campo.startsWith('gloria_') && valor > 0);
+      this.gloriaRecolhida.set(this.celular() || !temGloria);
     };
     const padroes = this.padroes('');
     const perde = Object.entries(novos).some(([campo, novo]) => {

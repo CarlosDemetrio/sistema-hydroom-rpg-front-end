@@ -1601,6 +1601,38 @@ describe('NpcsComponent: valores pela tabela (FE-179)', () => {
     expect(t.perguntar).not.toHaveBeenCalled();
   });
 
+  it('no computador, Atributos e Glória nascem abertos e o título é só "Atributos"', async () => {
+    const t = await abrir();
+
+    t.escolher(20, '5:3');
+
+    expect(t.comp.atributosRecolhidos()).toBe(false);
+    expect(t.comp.gloriaRecolhida()).toBe(false);
+    expect(screen.getByText('Atributos', { selector: 'legend *' })).toBeTruthy();
+    expect(document.querySelector('[data-resumo]')).toBeNull();
+  });
+
+  it('etapa sem Glória deixa o quadro da Glória fechado', async () => {
+    const t = await abrir({ tabelaApi: { valores: vi.fn(() => of(resposta({ gloria: [] }))) } });
+
+    t.escolher(1, '0:0');
+
+    expect(t.comp.atributosRecolhidos()).toBe(false);
+    expect(t.comp.gloriaRecolhida()).toBe(true);
+  });
+
+  it('no celular ficam fechados, com o resumo numa linha abaixo do título', async () => {
+    const t = await abrir();
+    t.comp.celular.set(true);
+
+    t.escolher(20, '5:3');
+
+    expect(t.comp.gloriaRecolhida()).toBe(true);
+    const resumo = document.querySelector('[data-resumo]')!;
+    expect(resumo.textContent).toContain('17');
+    expect(resumo.closest('legend')).toBeNull();
+  });
+
   it('mudar Força e trocar o nível pergunta; "Manter os meus" conserva a Força', async () => {
     const t = await abrir();
     t.escolher(20, '5:3');
