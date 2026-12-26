@@ -377,6 +377,13 @@ describe('ProspeccaoComponent', () => {
       expect(t.botao('Tirei 20')).toBeTruthy();
     });
 
+    it('companheiro não mostra "Tirei 20" (FE-169)', async () => {
+      const t = await montar({ saldo: [vinte(0)] });
+      setSignalInput(t.component, 'companheiro', true);
+      t.atualizar();
+      expect(screen.queryByRole('button', { name: 'Tirei 20' })).toBeNull();
+    });
+
     it('sem resposta: tentar de novo usa a mesma chave', async () => {
       extras.vinte.mockReturnValueOnce(throwError(() => ({ status: 0 }))).mockReturnValue(of([vinte(1)]));
       const t = await montar({ saldo: [vinte(0)] });
