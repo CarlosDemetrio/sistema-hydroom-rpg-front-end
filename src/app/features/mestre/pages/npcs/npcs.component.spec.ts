@@ -1880,6 +1880,27 @@ describe('NpcsComponent: valores pela tabela (FE-179)', () => {
     expect(t.tabelaApi['valores']).toHaveBeenLastCalledWith(10, expect.objectContaining({ nivel: 1 }));
   });
 
+  it('com outra confirmação aberta, a pergunta de troca não toma o lugar dela', async () => {
+    const t = await abrir();
+    t.escolher(20, '5:3');
+    t.comp.form.controls['atributo_101'].setValue(25);
+    t.comp.form.markAsDirty();
+    const resposta21 = new Subject<ValoresNpc>();
+    t.tabelaApi['valores'].mockReturnValue(resposta21);
+    t.mudarNivel(21);
+    t.perguntar.mockRestore();
+    const perguntar = vi.spyOn(t.confirmationService, 'confirm');
+    t.comp.tentarFechar();
+    t.ver();
+    expect(document.querySelector('.p-dialog.p-confirmdialog')?.textContent).toContain('Descartar');
+
+    resposta21.next(resposta());
+    t.ver();
+
+    expect(perguntar).toHaveBeenCalledTimes(1);
+    expect(t.atributos()).toEqual([25, 16, 10]);
+  });
+
   it.each([
     ['já gravado não soma de novo', 19000, []],
     ['gravado pela metade manda o que falta', 9000, [10000]],

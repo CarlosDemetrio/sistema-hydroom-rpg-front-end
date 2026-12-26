@@ -115,6 +115,7 @@ const O_QUE_FALTOU: Record<Exclude<Pendencia['etapa'], 'completar'>, { nome: str
   gloria: { nome: 'a Glória', sozinho: 'a Glória não foi gravada' },
 };
 
+const PERGUNTA_DE_TROCA = 'Trocar os valores?';
 const GLORIA_INICIAL = 'Glória inicial';
 const ETAPA_INICIAL = '0:0';
 const ESPERA_DOS_VALORES = 300;
@@ -1242,8 +1243,13 @@ export class NpcsComponent implements OnInit {
       aplicar();
       return;
     }
+    // O diálogo é um só: tomar o lugar de outra pergunta faria o toque dela cair aqui. Ficam os do Mestre
+    const outraAberta = [...document.querySelectorAll('.p-dialog.p-confirmdialog')].some(
+      (dialogo) => !dialogo.textContent?.includes(PERGUNTA_DE_TROCA),
+    );
+    if (outraAberta) return;
     this.confirmationService.confirm({
-      header: 'Trocar os valores?',
+      header: PERGUNTA_DE_TROCA,
       message: 'Você mudou alguns valores. Trocar pelos da tabela?',
       acceptLabel: 'Trocar os valores',
       rejectLabel: 'Manter os meus',
