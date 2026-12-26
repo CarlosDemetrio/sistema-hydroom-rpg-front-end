@@ -4,6 +4,8 @@ import {
   Component,
   OnDestroy,
   computed,
+  DestroyRef,
+  ElementRef,
   effect,
   inject,
   output,
@@ -86,6 +88,7 @@ function juntar(antes: Mexidas | null, novas: Iterable<Mexida>): Map<string, Mex
           <h2 id="tabela-npc" class="text-2xl font-semibold m-0">Tabela por nível e etapa</h2>
           <app-ajuda chave="config.npcDificuldade.tabela" />
         </div>
+        <p class="m-0 text-color-secondary">Total de pontos de atributo de um NPC Médio. Toque num valor para mudar.</p>
 
         @if (vista(); as t) {
           @if (t.linhas.length === 0) {
@@ -131,10 +134,17 @@ function juntar(antes: Mexidas | null, novas: Iterable<Mexida>): Map<string, Mex
               }
             </ul>
           } @else {
-            @if (comRenascimento()) {
-              <p-selectbutton [options]="campos()" optionLabel="label" optionValue="value" [allowEmpty]="false"
-                [ngModel]="campo()" (ngModelChange)="campo.set($event)" ariaLabel="O que a tabela mostra" />
-            }
+            <div class="flex align-items-center justify-content-between gap-3">
+              @if (comRenascimento()) {
+                <p-selectbutton [options]="campos()" optionLabel="label" optionValue="value" [allowEmpty]="false"
+                  [ngModel]="campo()" (ngModelChange)="campo.set($event)" ariaLabel="O que a tabela mostra" />
+              }
+              @if (maisADireita()) {
+                <span data-mais class="ml-auto text-sm text-color-secondary">
+                  Mais etapas à direita <i class="pi pi-arrow-right text-xs" aria-hidden="true"></i>
+                </span>
+              }
+            </div>
             <p-table [value]="t.linhas" [rowTrackBy]="trilha" [scrollable]="true" scrollHeight="60vh">
               <ng-template #header>
                 <tr>
@@ -168,7 +178,7 @@ function juntar(antes: Mexidas | null, novas: Iterable<Mexida>): Map<string, Mex
                             (keydown.escape)="desistir($event.target, linha.nivel, i, campo())" />
                         </ng-template>
                         <ng-template #output>
-                          <span [class.font-bold]="mudou">{{ celula[campo()] }}</span>
+                          <span class="valor border-1 surface-border border-round" [class.font-bold]="mudou">{{ celula[campo()] }}</span>
                         </ng-template>
                       </p-cellEditor>
                     </td>
@@ -223,6 +233,9 @@ function juntar(antes: Mexidas | null, novas: Iterable<Mexida>): Map<string, Mex
     .acoes { width: 44px; flex: none; }
     .coluna-nivel { width: 7rem; min-width: 7rem; }
     .coluna-etapa { min-width: 8rem; }
+    /* Parece campo: é onde se toca para mudar */
+    .valor { display: flex; align-items: center; min-height: 44px; min-width: 4rem; max-width: 6rem; padding: 0 0.75rem; }
+    td:hover .valor, td:focus-visible .valor { border-color: var(--p-primary-color) !important; }
     /* Toque: px, porque a fonte raiz é de 14 px */
     :host ::ng-deep .p-button { min-height: 44px; min-width: 44px; }
     :host ::ng-deep input.p-inputtext { min-height: 44px; min-width: 0; }
@@ -253,6 +266,8 @@ export class TabelaNpcComponent implements OnDestroy {
   protected readonly acoes = signal<MenuItem[]>([]);
   protected readonly nivelDaSoma = signal<number | null>(null);
   protected readonly soma = signal<number | null>(null);
+  /** A grade rola para o lado, e a barra pode nem aparecer */
+  protected readonly maisADireita = signal(false);
 
   protected readonly comRenascimento = computed(() => this.partes.ligada('RENASCIMENTO', this.jogoId));
   protected readonly campos = computed<{ label: string; value: Campo }[]>(() => [
@@ -293,9 +308,26 @@ export class TabelaNpcComponent implements OnDestroy {
 
   constructor() {
     this.carregar();
+    this.vigiarRolagem();
     effect(() => {
       const tabela = this.vista();
       if (tabela) this.mudou.emit(tabela);
+    });
+  }
+
+  private vigiarRolagem(): void {
+    const tela = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const medir = () => {
+      const grade = tela.querySelector('.p-datatable-table-container');
+      this.maisADireita.set(!!grade && grade.scrollWidth - grade.clientWidth - grade.scrollLeft > 1);
+    };
+    // Na captura: rolagem não sobe até aqui
+    tela.addEventListener('scroll', medir, true);
+    const tamanho = typeof ResizeObserver === 'function' ? new ResizeObserver(medir) : null;
+    tamanho?.observe(tela);
+    inject(DestroyRef).onDestroy(() => {
+      tela.removeEventListener('scroll', medir, true);
+      tamanho?.disconnect();
     });
   }
 

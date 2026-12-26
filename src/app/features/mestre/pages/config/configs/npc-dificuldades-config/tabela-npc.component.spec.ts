@@ -248,6 +248,31 @@ describe('TabelaNpcComponent', () => {
     expect(document.querySelector('p-selectbutton')).not.toBeNull();
   });
 
+  it('diz o que a tabela é e que o valor muda ao toque; o número tem cara de campo', async () => {
+    const t = await montar({ celular: false });
+    t.ver();
+
+    expect(screen.getByText('Total de pontos de atributo de um NPC Médio. Toque num valor para mudar.')).toBeTruthy();
+    expect(document.querySelector('td .valor.border-1')).not.toBeNull();
+  });
+
+  it('avisa que há mais etapas à direita, e o aviso sai no fim da rolagem', async () => {
+    const t = await montar({ celular: false });
+    t.ver();
+    const grade = document.querySelector<HTMLElement>('.p-datatable-table-container')!;
+    Object.defineProperties(grade, { scrollWidth: { value: 900 }, clientWidth: { value: 500 } });
+    const rolar = (ate: number) => {
+      grade.scrollLeft = ate;
+      fireEvent.scroll(grade);
+      t.ver();
+    };
+
+    rolar(0);
+    expect(document.querySelector('[data-mais]')!.textContent).toContain('Mais etapas à direita');
+    rolar(400);
+    expect(document.querySelector('[data-mais]')).toBeNull();
+  });
+
   it('o "?" do título tem o texto da tabela', async () => {
     await montar();
 
