@@ -41,8 +41,8 @@ import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuar
 import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 
 // JIT: sem isto o pai não passa valores aos input() das peças
-registrarInputs(BarraDeCenasComponent, ['jogoId', 'cenas', 'ativa', 'marcados']);
 for (const nome of ['escolher', 'mudou', 'mover']) Output(nome)(BarraDeCenasComponent.prototype, nome);
+registrarInputs(BarraDeCenasComponent, ['jogoId', 'cenas', 'ativa', 'marcados']);
 registrarInputs(FotoUsuarioComponent, ['nome', 'foto', 'tamanho']);
 
 
@@ -239,6 +239,7 @@ async function montar(opcoes: Opcoes = {}) {
   const naCena = opcoes.emCena ?? npcs.map((n) => n.id);
   const cenaApi = {
     cenas: vi.fn((_jogo: number) => of({ cenas: opcoes.cenas ?? [] })),
+    criarCena: vi.fn((_jogo: number, _nome: string) => of({ cenas: opcoes.cenas ?? [] })),
     mover: vi.fn((_jogo: number, _ids: number[], _cena: number | null) => of({ cenas: opcoes.cenas ?? [] })),
     ler: vi.fn((): Observable<Cena> => (opcoes.erroCena ? erro(500) : of(montarCena(naCena)))),
     porNpcs: vi.fn((_jogo: number, ids: number[], entra: boolean) =>
@@ -1709,5 +1710,24 @@ describe('Painel do Mestre: cenas separadas (FE-204)', () => {
     fireEvent.click(screen.getByText('Mover para Porão'));
     await t.assentar();
     expect(t.cenaApi.mover).toHaveBeenCalledWith(10, [1], 2);
+  });
+
+  it('"Nova cena" cria com o nome digitado', async () => {
+    const t = await montar();
+    await t.tocar('Nova cena');
+    fireEvent.input(screen.getByRole('textbox', { name: 'Nome *' }), { target: { value: ' Torre ' } });
+    await t.assentar();
+    await t.tocar('Criar cena');
+    expect(t.cenaApi.criarCena).toHaveBeenCalledWith(10, 'Torre');
+  });
+
+  it('com marcados, "Mover" leva todos de uma vez', async () => {
+    const t = await montar({ cenas });
+    await t.marcar('Selecionar Aria');
+    await t.marcar('Selecionar Bruno');
+    await t.tocar('Mover (2)');
+    fireEvent.click(screen.getByText('Mover para Porão'));
+    await t.assentar();
+    expect(t.cenaApi.mover).toHaveBeenCalledWith(10, [1, 2], 2);
   });
 });
