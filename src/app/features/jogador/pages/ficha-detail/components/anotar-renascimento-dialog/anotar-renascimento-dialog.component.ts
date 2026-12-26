@@ -95,6 +95,10 @@ const RECUSA_DE_GLORIA = / de Glória\.$/;
           </ul>
         }
 
+        <p-button class="align-self-start" label="Acertar também os pontos dos ciclos passados" severity="secondary"
+          [text]="true" [disabled]="enviando()"
+          (onClick)="acertar.emit({ r: renascimentos(), a: ascensoes() })" />
+
         @if (!online()) {
           <p-message severity="warn">Sem conexão. Conecte para salvar.</p-message>
         }
@@ -133,6 +137,8 @@ export class AnotarRenascimentoDialogComponent implements OnInit {
 
   fechado = output<void>();
   salvo = output<void>();
+  /** Abrir a tela dos pontos com os números escolhidos */
+  acertar = output<{ r: number; a: number }>();
 
   private readonly api = inject(FichasApiService);
   private readonly escadaApi = inject(EscadaApiService);

@@ -701,3 +701,29 @@ export interface CorrecaoXpResposta {
   avisos: string[];
   lancamento: XpLancamento | null;
 }
+
+/** PUT /fichas/{id}/renascimentos/anteriores. `outros` e `bonus` são proposta da tela */
+export interface AnterioresDto {
+  renascimentos: number;
+  ascensoes: number;
+  /** Os três: nulo usa o da tabela */
+  nivelDosCiclos: number | null;
+  pontosAptidao: number | null;
+  pontosVantagem: number | null;
+  /** Só os que mudaram */
+  atributos?: { atributoConfigId: number; base: number; nivel: number; outros: number }[];
+  bonus?: { bonusConfigId: number; outros: number }[];
+  simular?: boolean;
+}
+
+export interface AnterioresResposta {
+  pontosAptidaoCalculados: number;
+  pontosVantagemCalculados: number;
+  pontosAtributoLivres: number;
+  pontosAptidaoLivres: number;
+  pontosVantagemLivres: number;
+  vidaTotal: number;
+  essenciaTotal: number | null;
+  ameacaTotal: number | null;
+  avisos: string[];
+}

@@ -26,6 +26,8 @@ import {
   AtoDeRenascimento,
   RenascerDto,
   RenascimentoPrevia,
+  AnterioresDto,
+  AnterioresResposta,
 } from '@core/models/ficha.model';
 import {
   CreateFichaDto,
@@ -92,6 +94,12 @@ export class FichasApiService {
   /** Do mais novo ao mais velho. O erro é de quem chama. */
   renascimentos(fichaId: number): Observable<AtoDeRenascimento[]> {
     return this.http.get<AtoDeRenascimento[]>(`${this.baseUrl}/fichas/${fichaId}/renascimentos`, {
+      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+    });
+  }
+
+  renascimentosAnteriores(fichaId: number, dto: AnterioresDto): Observable<AnterioresResposta> {
+    return this.http.put<AnterioresResposta>(`${this.baseUrl}/fichas/${fichaId}/renascimentos/anteriores`, dto, {
       context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
     });
   }

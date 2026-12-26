@@ -639,6 +639,7 @@ const SECOES_DO_DIARIO = [
         [resumo]="resumo()!"
         (fechado)="dialogEtapaVisivel.set(false)"
         (salvo)="aoAnotarEtapa()"
+        (acertar)="acertarAnteriores($event)"
       />
     }
     @if (dialogRenascerVisivel() && ficha() && resumo()) {
@@ -1237,6 +1238,8 @@ export class FichaDetailComponent implements OnInit {
       const pedida = primeira ? this.route.snapshot.queryParamMap.get('aba') : null;
       const parte = primeira ? this.route.snapshot.queryParamMap.get('parte') : null;
       this.parte.set(PARTES.find((p) => p.id === parte)?.id ?? 'numeros');
+      // Quem veio de "Já renasceu antes" para dar o XP do ciclo atual
+      const conceder = primeira && !!this.route.snapshot.queryParamMap.get('conceder');
       primeira = false;
       if (!Number.isInteger(id) || id <= 0) {
         this.erro.set('sem-acesso');
@@ -1246,6 +1249,7 @@ export class FichaDetailComponent implements OnInit {
       this.fichaId.set(id);
       this.limpar();
       this.carregarFicha(id, pedida);
+      if (conceder) this.dialogXpVisivel.set(true);
     });
   }
 
@@ -1572,6 +1576,11 @@ export class FichaDetailComponent implements OnInit {
   protected aoAnotarEtapa(): void {
     this.dialogEtapaVisivel.set(false);
     this.atualizarTudo();
+  }
+
+  protected acertarAnteriores(vezes: { r: number; a: number }): void {
+    this.dialogEtapaVisivel.set(false);
+    void this.router.navigate(['/mestre/fichas', this.fichaId(), 'renascimentos-anteriores'], { queryParams: vezes });
   }
 
   protected aoRenascer(tipo: TipoRenascimento): void {
