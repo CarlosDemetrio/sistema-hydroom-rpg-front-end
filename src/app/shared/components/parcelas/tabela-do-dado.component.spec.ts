@@ -6,7 +6,7 @@ import { DadoDaFicha } from './dado-da-ficha';
 import { TabelaDoDadoComponent } from './tabela-do-dado.component';
 
 // O Vitest daqui não compila input() e output(): o registro é feito à mão
-for (const nome of ['bonus', 'faces', 'daFicha', 'chave']) Input({ isSignal: true, alias: nome } as Input)(TabelaDoDadoComponent.prototype, nome);
+for (const nome of ['bonus', 'faces', 'daFicha', 'chave', 'semFrase', 'marcada']) Input({ isSignal: true, alias: nome } as Input)(TabelaDoDadoComponent.prototype, nome);
 
 const montar = async (bonus: number, faces: number) => {
   await render(TabelaDoDadoComponent, { inputs: { bonus, faces } });

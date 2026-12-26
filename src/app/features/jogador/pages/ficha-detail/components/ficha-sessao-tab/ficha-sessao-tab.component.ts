@@ -679,7 +679,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
       <p-confirmdialog [style]="{ width: '24rem' }" />
 
       <app-gaveta-da-conta [conta]="contaNaGaveta()" [dado]="aptidaoAberta() !== null ? faces() : null"
-        [daFicha]="daFicha()" (fechar)="fecharConta()" />
+        [daFicha]="daFicha()" [jogoId]="jogoDaFicha() ?? null" (fechar)="fecharConta()" />
 
       @if (aptidoes().length) {
         <app-gaveta-de-testes titulo="Aptidões" [resumo]="resumo()" [jogoId]="jogoDaFicha()!" [aberta]="testesAbertos()"

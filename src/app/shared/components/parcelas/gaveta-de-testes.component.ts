@@ -53,7 +53,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
       </ng-template>
       <ng-template #content>
         @if (conta(); as c) {
-          <app-conta-com-dado [conta]="c" [dado]="faces()" [daFicha]="daFicha()" />
+          <app-conta-com-dado [conta]="c" [dado]="faces()" [daFicha]="daFicha()" [jogoId]="jogoId()" />
         } @else {
           <div class="flex flex-column gap-3">
             @if (comBonus() && bonus().length) {
