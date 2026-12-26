@@ -24,10 +24,10 @@ describe('resumo da raça e da classe na lista (FE-122)', () => {
     expect(resumoDaClasse(classe([['Bloqueio', 2]]))).toBe('+2 Bloqueio por nível');
   });
 
-  it('na classe, o maior vem primeiro, seja bônus por nível ou aptidão', () => {
-    expect(resumoDaClasse(classe([['Bloqueio', 2]], [['Aparar', 3]]))).toBe(
-      '+3 Aparar · +2 Bloqueio por nível',
-    );
+  it('na classe, as aptidões vêm antes dos bônus por nível e do "mais N"', () => {
+    expect(
+      resumoDaClasse(classe([['Bloqueio', 9], ['Defesa', 9], ['Ímpeto', 9]], [['Aparar', 1]])),
+    ).toBe('+1 Aparar · +9 Bloqueio por nível · +9 Defesa por nível · mais 1');
   });
 
   it('a ordem não depende de como o servidor devolve: maior primeiro, empate pelo nome', () => {

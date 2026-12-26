@@ -1,6 +1,6 @@
 import { digitarPorCima } from '@shared/digitar-numero.testing';
 import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
-import { Component, Input, signal, ɵSIGNAL as SIGNAL } from '@angular/core';
+import { Component, Input, Output, signal, ɵSIGNAL as SIGNAL } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { fireEvent, render, screen } from '@testing-library/angular';
@@ -11,6 +11,11 @@ import { FichaAptidoesTabComponent } from './ficha-aptidoes-tab.component';
 import { AjudaComponent } from '@shared/ajuda';
 import { ConfigStore } from '@core/stores/config.store';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { TabelaDoDadoComponent } from '@shared/components/parcelas/tabela-do-dado.component';
+import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { ContaComDadoComponent } from '@shared/components/parcelas/conta-com-dado.component';
 import { FichaAptidaoResponse } from '@core/models/ficha.model';
 
 @Component({ selector: 'app-ajuda', template: '<span [attr.data-ajuda]="chave"></span>' })
@@ -27,6 +32,13 @@ function setSignalInput(component: unknown, nome: string, valor: unknown): void 
 for (const nome of ['parcelas', 'total']) {
   Input({ isSignal: true, alias: nome } as Input)(ParcelasComponent.prototype, nome);
 }
+Input({ isSignal: true, alias: 'conta' } as Input)(GavetaDaContaComponent.prototype, 'conta');
+Input({ isSignal: true, alias: 'daFicha' } as Input)(GavetaDaContaComponent.prototype, 'daFicha');
+Input({ isSignal: true, alias: 'dado' } as Input)(GavetaDaContaComponent.prototype, 'dado');
+for (const nome of ['nome', 'valor', 'dado', 'compacto']) Input({ isSignal: true, alias: nome } as Input)(NumeroDeTesteComponent.prototype, nome);
+Output()(NumeroDeTesteComponent.prototype, 'abrir');
+for (const nome of ['bonus', 'faces', 'daFicha']) Input({ isSignal: true, alias: nome } as Input)(TabelaDoDadoComponent.prototype, nome);
+for (const nome of ['conta', 'dado', 'de', 'daFicha']) Input({ isSignal: true, alias: nome } as Input)(ContaComDadoComponent.prototype, nome);
 
 const aptidao = (id: number, nome: string, total = 3): FichaAptidaoResponse => ({
   id, aptidaoConfigId: id, aptidaoNome: nome, base: 2, sorte: 0, classe: 1, total,
@@ -44,6 +56,7 @@ async function montar(aptidoes: FichaAptidaoResponse[], configs: unknown[] = [],
     detectChangesOnRender: false,
     providers: [
       provideNoopAnimations(),
+      { provide: PartesJogoService, useValue: { dadoDosTestes: (jogoId: number) => (jogoId === 10 ? 20 : null) } },
       { provide: ConfigStore, useValue: { aptidoes: signal(configs) } },
       { provide: FichasApiService, useValue: { atualizarAptidoes } },
     ],
@@ -210,5 +223,15 @@ describe('FichaAptidoesTabComponent', () => {
     const botao = document.querySelector('[aria-label="Sorte de Atletismo"]')!;
     expect(botao.querySelector('i.pi-pencil[aria-hidden="true"]')).not.toBeNull();
     expect(botao.textContent!.trim()).toBe('Sorte');
+  });
+
+  it('com o dado do jogo da ficha, o total vira botão e a gaveta traz a tabela', async () => {
+    const r = await montar([aptidao(1, 'Atletismo', 5)]);
+    setSignalInput(r.fixture.componentInstance, 'jogoId', 10);
+    setSignalInput(r.fixture.componentInstance, 'origens', [{ configId: 1, nome: 'Atletismo', total: 5, origens: [] }]);
+    r.fixture.detectChanges();
+    fireEvent.click(screen.getByRole('button', { name: 'Atletismo: +5. Ver com o dado' }));
+    r.fixture.detectChanges();
+    expect(document.body.textContent).toContain('Ache o número do d20');
   });
 });

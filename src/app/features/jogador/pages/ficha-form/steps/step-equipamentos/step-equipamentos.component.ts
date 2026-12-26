@@ -19,6 +19,8 @@ import { bonusDoPasso, contaDoBonus } from '../painel-bonus/bonus-do-passo';
 import { PainelBonusComponent } from '../painel-bonus/painel-bonus.component';
 import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
 import { CATEGORIA_LABELS, CategoriaItem } from '@core/models/tipo-item-config.model';
+import { Carga } from '@core/models/carga.model';
+import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 
 export interface EscolhaNoKit {
   origem: OrigemKit;
@@ -37,6 +39,7 @@ const TEXTO_CURTO = 90;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    AvisoCargaComponent,
     ...GAVETA,
     PainelBonusComponent,
     ParcelasComponent,
@@ -140,6 +143,8 @@ const TEXTO_CURTO = 90;
           }
         </div>
       }
+
+      <app-aviso-carga class="block mb-3" [carga]="carga()" [comLinha]="true" />
 
       <div class="corpo" [class.com-painel]="!tela.celular() && bonus().length">
       <div>
@@ -277,7 +282,7 @@ const TEXTO_CURTO = 90;
               (ngModelChange)="equipar.emit({ item, equipado: $event })"
             />
             <label class="linha flex align-items-center" [for]="id(item) + '-equipado'">
-              Começa equipado
+              {{ item.equipado ? 'Equipado' : 'Na mochila' }}
             </label>
           </div>
           @if (!item.podeEquipar) {
@@ -300,6 +305,7 @@ const TEXTO_CURTO = 90;
 })
 export class StepEquipamentosComponent {
   readonly kit = input.required<KitInicial>();
+  readonly carga = input<Carga | null>(null);
   protected readonly dinheiro = computed(() => textoDoDinheiro(this.kit()));
   readonly vitais = input<Vital[]>([]);
   /** A ficha calculada: dela saem os bônus */

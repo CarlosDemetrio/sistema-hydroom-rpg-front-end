@@ -385,3 +385,18 @@ describe('ConfigStore', () => {
     });
   });
 });
+
+describe('ConfigStore: regras da mesa no estado inicial (FE-169)', () => {
+  it('declara as três com o padrão do servidor e aceita o que chega', () => {
+    TestBed.configureTestingModule({});
+    const store = TestBed.inject(ConfigStore) as unknown as Record<string, () => unknown> & {
+      aplicarRegras(r: object, erro: string | null): void;
+    };
+    expect([store['subirNivelRecupera'](), store['evolucaoCompanheiro'](), store['limiteCompanheiros']()])
+      .toEqual([true, 'NIVEL_DO_DONO', null]);
+
+    store.aplicarRegras({ subirNivelRecupera: false, limiteCompanheiros: 2 }, null);
+
+    expect([store['subirNivelRecupera'](), store['limiteCompanheiros']()]).toEqual([false, 2]);
+  });
+});

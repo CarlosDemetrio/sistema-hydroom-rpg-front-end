@@ -308,6 +308,8 @@ export class ProspeccaoComponent {
   /** Nome do personagem, para o leitor de tela do Mestre */
   nome = input<string>('');
   renascimento = input<FichaResumo['renascimento']>(null);
+  /** O servidor não registra 20 de companheiro */
+  companheiro = input(false);
   status = input<FichaStatus | null>(null);
 
   private readonly api = inject(ProspeccaoApiService);
@@ -442,7 +444,8 @@ export class ProspeccaoComponent {
   }
 
   /** Rascunho, morta e abandonada não ganham com o 20 */
-  protected readonly registra = computed(() => !['RASCUNHO', 'MORTA', 'ABANDONADA'].includes(this.status() ?? ''));
+  protected readonly registra = computed(
+    () => !this.companheiro() && !['RASCUNHO', 'MORTA', 'ABANDONADA'].includes(this.status() ?? ''));
 
   protected noMaximo(d: ProspeccaoSaldo): boolean {
     return !!d.maximoNaSessao && (d.ganhasNaSessao ?? 0) >= d.maximoNaSessao;
