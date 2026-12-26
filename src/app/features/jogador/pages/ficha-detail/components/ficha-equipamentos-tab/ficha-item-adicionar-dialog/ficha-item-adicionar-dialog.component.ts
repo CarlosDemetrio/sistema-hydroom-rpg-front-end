@@ -1,8 +1,10 @@
 import {
   ChangeDetectionStrategy,
+  afterNextRender,
   Component,
   computed,
   inject,
+  Injector,
   input,
   model,
   OnInit,
@@ -426,7 +428,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
               optionLabel="nome"
               [options]="itensFiltrados()"
               [optionDisabled]="bloqueado"
-              (onChange)="selecionarItem($event.value)"
+              (onChange)="selecionarItem($event.value, $event.originalEvent)"
             >
               <ng-template #item let-item>
                 <span class="opcao">
@@ -461,7 +463,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
           @if (proprio() && raridades().length > 0 && faltaNoProprio(); as motivo) {
             <span id="motivoProprio" class="motivo text-sm">{{ motivo }}</span>
           }
-          <button pButton type="button" severity="secondary" [text]="true" (click)="visivel.set(false)">
+          <button pButton type="button" severity="secondary" [text]="true" (click)="cancelar()">
             <span pButtonLabel>{{ itemSelecionado() || proprio() ? 'Cancelar' : 'Fechar' }}</span>
           </button>
           @if (itemSelecionado()) {
@@ -710,7 +712,29 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     return this.raridades().find((r) => r.id === item.raridadeId)?.podeJogadorAdicionar ?? false;
   }
 
-  protected selecionarItem(item: ItemConfigResumo): void {
+  private readonly injector = inject(Injector);
+  /** O que rola é o miolo do diálogo, que o app anexa ao `body`: vem do próprio toque */
+  private lista: Element | null = null;
+  private rolagemDaLista = 0;
+
+  /** Na confirmação de um item, volta à lista; no resto, fecha a janela */
+  protected cancelar(): void {
+    if (!this.itemSelecionado()) {
+      this.visivel.set(false);
+      return;
+    }
+    this.itemSelecionado.set(null);
+    afterNextRender(
+      () => {
+        if (this.lista) this.lista.scrollTop = this.rolagemDaLista;
+      },
+      { injector: this.injector },
+    );
+  }
+
+  protected selecionarItem(item: ItemConfigResumo, toque: Event): void {
+    this.lista = (toque.target as Element).closest('.p-dialog-content');
+    this.rolagemDaLista = this.lista?.scrollTop ?? 0;
     this.itemSelecionado.set(item);
     this.quantidade.set(1);
     this.notas.set('');

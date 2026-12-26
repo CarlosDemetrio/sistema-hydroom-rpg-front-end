@@ -187,6 +187,32 @@ describe('FichaItemAdicionarDialogComponent', () => {
     expect(botao('Adicionar à mochila')).toBeUndefined();
   });
 
+  it('"Cancelar" na confirmação volta à lista, com a busca e a rolagem (FE-175)', async () => {
+    api.listItens = vi.fn(() => of({
+      content: Array.from({ length: 12 }, (_, i) => item(i + 1, `Item ${i + 1}`)),
+      totalElements: 12,
+    }));
+    const { fixture, atualizar } = await montar();
+    const comp = fixture.componentInstance as any;
+    comp.filtroNome.set('Item 1');
+    await atualizar();
+    conteudo().scrollTop = 120;
+    opcao('Item 11').click();
+    await atualizar();
+    conteudo().scrollTop = 0;
+
+    botao('Cancelar', rodape())!.click();
+    await atualizar();
+
+    expect(comp.visivel()).toBe(true);
+    expect(comp.filtroNome()).toBe('Item 1');
+    expect(opcao('Item 11')).toBeTruthy();
+    expect(conteudo().scrollTop).toBe(120);
+
+    botao('Fechar', rodape())!.click();
+    expect(comp.visivel()).toBe(false);
+  });
+
   it('confirmar envia o pedido e não descarta a escolha antes da resposta', async () => {
     const { fixture, atualizar } = await montar();
     const spy = vi.fn();
