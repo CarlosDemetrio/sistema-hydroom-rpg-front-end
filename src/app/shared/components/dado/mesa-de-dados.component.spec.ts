@@ -198,4 +198,12 @@ describe('MesaDeDadosComponent', () => {
     expect(falso.fecha).toHaveBeenCalled();
     expect(falso.rolar).toHaveBeenCalledTimes(1);
   });
+
+  it('o d1000 são três peças no limite da mesa', async () => {
+    const seis = (n: number) => Array.from({ length: n }, () => dado(6));
+    await mesa.rolar([...seis(10), dado(1000, 347)]);
+    expect(falso.rolar).not.toHaveBeenCalled();
+    await mesa.rolar([...seis(9), dado(1000, 347)]);
+    expect(falso.rolar).toHaveBeenCalledTimes(1);
+  });
 });

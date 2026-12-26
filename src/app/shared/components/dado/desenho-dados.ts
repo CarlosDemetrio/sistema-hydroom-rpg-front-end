@@ -34,12 +34,23 @@ export const TEM_3D = (() => {
 
 /** O que a biblioteca recebe: o d100 vira dois dados, dezena e unidade */
 export function lancamentos(dados: DadoRolado[]) {
-  return dados.flatMap(({ faces, valor }) => (faces === 100
-    ? [
-        { faces: { kind: 'percentile' as const }, results: [Math.floor((valor % 100) / 10) * 10 || 100] },
-        { faces: 10, results: [valor % 10 || 10] },
-      ]
-    : [{ faces, results: [valor] }]));
+  return dados.flatMap(({ faces, valor }) => {
+    if (faces !== 100 && faces !== 1000) return [{ faces, results: [valor] }];
+    const dezena = { faces: { kind: 'percentile' as const }, results: [Math.floor((valor % 100) / 10) * 10 || 100] };
+    const unidade = { faces: 10, results: [valor % 10 || 10] };
+    // a biblioteca não tem face de centena: é um d10 comum, o primeiro da fila
+    return faces === 100 ? [dezena, unidade] : [{ faces: 10, results: [Math.floor((valor % 1000) / 100) || 10] }, dezena, unidade];
+  });
+}
+
+/** Em que posições da mesa estão os três dados de cada d1000 */
+function trios(dados: DadoRolado[]): number[][] {
+  let i = 0;
+  return dados.flatMap(({ faces }) => {
+    const n = faces === 1000 ? 3 : faces === 100 ? 2 : 1;
+    i += n;
+    return n === 3 ? [[i - 3, i - 2, i - 1]] : [];
+  });
 }
 
 const fontes = new Map<TemaId, Promise<string>>();
@@ -98,6 +109,7 @@ export class MesaA {
       if (vez !== this.vez || geracao !== this.geracao) return;
       this.fisica!.pulado = this.pulado;
       this.fisica!.duracao = SEGUNDOS * (lances.length > 5 ? 1.2 : 1);
+      this.fisica!.trios = trios(dados);
       await this.box!.roll(lances);
     } catch (erro) {
       if ((erro as { code?: string }).code === 'ROLL_CANCELLED' || geracao !== this.geracao) return;

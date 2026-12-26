@@ -185,4 +185,16 @@ describe('DadosComponent', () => {
     expect(total()).toBe(antes);
     expect(servico.ultimas()).toHaveLength(1);
   });
+
+  it.each([[347, '300 + 40 + 7 = 347'], [5, '0 + 0 + 5 = 5'], [1000, '000 vale 1000']])(
+    'o d1000 mostra a conta das três casas: %i', async (valor, conta) => {
+      vi.spyOn(crypto, 'getRandomValues').mockImplementation((b) => { (b as Uint32Array)[0] = valor - 1; return b; });
+      const { tocar, esperar } = await abrir();
+      await tocar('Outro dado');
+      fireEvent.input(screen.getByLabelText('Quantos lados'), { target: { value: '1000' } });
+      await esperar();
+      await tocar('Juntar');
+      await tocar('Rolar 1d1000');
+      await vi.waitFor(async () => { await esperar(); expect(screen.getByText(conta)).toBeTruthy(); });
+    });
 });
