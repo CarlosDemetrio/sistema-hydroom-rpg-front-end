@@ -70,6 +70,10 @@ export interface ClassePersonagem {
   aptidaoBonus: ClasseAptidaoBonus[];
   pontosConfig: ClassePontosConfig[];
   vantagensPreDefinidas: ClasseVantagemPreDefinida[];
+  /** Só destas raças; vazio ou ausente serve a todas */
+  racaIds?: number[];
+  /** Só o Mestre concede */
+  insolita?: boolean | null;
   dataCriacao: string;
   dataUltimaAtualizacao: string;
 }

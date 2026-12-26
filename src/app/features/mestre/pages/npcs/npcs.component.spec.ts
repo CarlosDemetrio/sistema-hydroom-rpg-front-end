@@ -477,6 +477,23 @@ describe('NpcsComponent', () => {
     });
   });
 
+  it('(FE-203) classes da raça primeiro, insólitas à vista e nunca escolhidas sozinhas', async () => {
+    const listClasses = vi.fn().mockReturnValue(of([
+      { id: 3, nome: 'Guerreiro' },
+      { id: 4, nome: 'Xamã', racaIds: [2], insolita: true },
+      { id: 5, nome: 'Bruto', racaIds: [3] },
+    ]));
+    const { fixture } = await renderNpcsComponent({ configApiServiceOverride: { listClasses } });
+    const comp = fixture.componentInstance as NpcsComponent;
+    comp.form.controls['racaId'].setValue(2);
+    comp.form.controls['classeId'].setValue(null);
+    comp.onRacaChange();
+
+    expect(comp.classesOptions().map((o) => o.value)).toEqual([4, 3]);
+    expect(comp['classesNaLista']().map((c) => c.id)).toEqual([4, 3]);
+    expect(comp.form.controls['classeId'].value).toBe(3);
+  });
+
   describe('drawer de criação', () => {
     it('abre o drawer ao clicar em "Novo NPC"', async () => {
       await renderNpcsComponent({ npcs: [] });

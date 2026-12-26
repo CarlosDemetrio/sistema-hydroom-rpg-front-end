@@ -32,6 +32,7 @@ import {
   Raca,
 } from '@core/models/config.models';
 import { APARENCIA_VAZIA } from '@core/calculo/aparencia';
+import { classeServe, classesParaEscolher } from '@core/calculo/classe-da-raca';
 import { Aparencia, CampoAparencia } from '@core/models/aparencia.model';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -488,11 +489,9 @@ export class StepIdentificacaoComponent {
   );
 
   /** O filtro do assistente chega um ciclo depois da troca: a raça filtra aqui também */
-  protected readonly permitidas = computed(() => {
-    const ids = new Set(this.racaEscolhida()?.classesPermitidas?.map((c) => c.classeId));
-    const classes = this.classesFiltradas();
-    return ids.size ? classes.filter((c) => ids.has(c.id)) : classes;
-  });
+  protected readonly permitidas = computed(() =>
+    classesParaEscolher(this.classesFiltradas(), this.racaEscolhida(), this.isMestre(), this.classeIdLocal()),
+  );
 
   protected readonly classeEscolhida = computed(
     () => this.classesFiltradas().find((c) => c.id === this.classeIdLocal()) ?? null,
@@ -565,9 +564,8 @@ export class StepIdentificacaoComponent {
 
     const raca = this.racaEscolhida();
     const classe = this.classesFiltradas().find((c) => c.id === this.classeIdLocal());
-    const ids = raca?.classesPermitidas?.map((c) => c.classeId) ?? [];
     // Sai antes de emitir: o assistente não pode receber de volta a classe proibida
-    if (raca && classe && ids.length && !ids.includes(classe.id)) {
+    if (raca && classe && !classeServe(classe, raca)) {
       this.classeIdLocal.set(null);
       this.classeRecusada.set(classe.nome);
       this.avisoTroca.set(`${classe.nome} não é permitido para ${raca.nome}. Escolha outra classe.`);
@@ -656,8 +654,10 @@ export class StepIdentificacaoComponent {
   private soltarClasseProibida(): void {
     const raca = this.racaEscolhida();
     const id = this.classeIdLocal();
-    const ids = raca?.classesPermitidas?.map((c) => c.classeId) ?? [];
-    if (!raca || id === null || !ids.length || ids.includes(id)) return;
+    if (!raca || id === null) return;
+    // O assistente já tira da lista o que a raça não aceita: aí só resta conferir a lista da raça
+    const classe = this.classesFiltradas().find((c) => c.id === id) ?? ({ id } as ClassePersonagem);
+    if (classeServe(classe, raca)) return;
 
     untracked(() => {
       this.classeIdLocal.set(null);
@@ -666,9 +666,14 @@ export class StepIdentificacaoComponent {
     });
   }
 
+  /** A tela nunca escolhe uma insólita sozinha */
+  private semInsolitas(): ClassePersonagem[] {
+    return this.permitidas().filter((c) => !c.insolita);
+  }
+
   private substituirClasse(): void {
     const recusada = this.classeRecusada();
-    const opcoes = porOrdem(this.permitidas());
+    const opcoes = porOrdem(this.semInsolitas());
     const npc = this.isNpcLocal();
     if (recusada === null || !opcoes.length) return;
 
@@ -695,7 +700,7 @@ export class StepIdentificacaoComponent {
     const novos: [WritableSignal<number | null>, Opcao | undefined, Referencia][] = [];
     if (vago('raca', this.racaIdLocal)) novos.push([this.racaIdLocal, unica(this.racas()), 'raca']);
     if (this.racaIdLocal() !== null && this.classeRecusada() === null && vago('classe', this.classeIdLocal)) {
-      novos.push([this.classeIdLocal, unica(this.permitidas()), 'classe']);
+      novos.push([this.classeIdLocal, unica(this.semInsolitas()), 'classe']);
     }
     if (vago('genero', this.generoIdLocal)) novos.push([this.generoIdLocal, primeira(this.generos()), 'genero']);
     if (vago('indole', this.indoleIdLocal)) novos.push([this.indoleIdLocal, primeira(this.indoles()), 'indole']);
