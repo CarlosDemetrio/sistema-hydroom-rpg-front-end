@@ -16,6 +16,8 @@ import { ClassesConfigComponent } from './classes-config.component';
 import { ClasseEquipInicialComponent } from './classe-equipamento-inicial/classe-equip-inicial.component';
 import { DinheiroInicialComponent } from '../dinheiro-inicial/dinheiro-inicial.component';
 import { PontosNivelComponent } from './pontos-nivel/pontos-nivel.component';
+import { ClasseHabilidadesComponent } from './classe-habilidades/classe-habilidades.component';
+import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
 import { ClasseConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -38,6 +40,9 @@ globalThis.ResizeObserver ??= class {
   disconnect(): void {}
 };
 
+registrarInputs(ClasseHabilidadesComponent, ['classeId', 'jogoId', 'classes']);
+registrarOutputs(ClasseHabilidadesComponent, ['totalMudou']);
+
 async function montar(apoio: { bonus?: unknown[] } = {}) {
   const service = {
     loadItems: vi.fn().mockReturnValue(of([classe])),
@@ -52,6 +57,7 @@ async function montar(apoio: { bonus?: unknown[] } = {}) {
     listBonus: vi.fn().mockReturnValue(of(apoio.bonus ?? [])),
     listAptidoes: vi.fn().mockReturnValue(of([])),
     listVantagens: vi.fn().mockReturnValue(of([])),
+    listHabilidades: vi.fn().mockReturnValue(of([])),
     listClassePontosConfig: vi.fn().mockReturnValue(of([])),
     listClasseVantagensPreDefinidas: vi.fn().mockReturnValue(of([])),
     listEquipamentosIniciais: vi.fn().mockReturnValue(of([])),
@@ -151,7 +157,8 @@ describe('Tela de Classes', () => {
     expect(texto()).toContain('Aptidões (0): sem bônus em aptidões');
     expect(texto()).toContain('Pontos por nível (0): só os da tabela de níveis');
     expect(texto()).toContain('Vantagens iniciais (0): nenhuma de graça');
-    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(7);
+    expect(texto()).toContain('Habilidades (0): nenhuma só desta classe');
+    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(8);
     expect(document.querySelector('app-classe-equip-inicial')).toBeNull();
   });
 
@@ -515,5 +522,27 @@ describe('mínimo do nome, igual ao do servidor', () => {
 
     expect(service.createItem).toHaveBeenCalledTimes(1);
     expect(comp.loading()).toBe(true);
+  });
+});
+
+describe('habilidades na tela de Classes', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('classe nova pede para salvar antes', async () => {
+    const t = await montar();
+    t.comp.openDrawer();
+    await t.atualizar();
+
+    expect(texto()).toContain('Salve a classe primeiro');
+  });
+
+  it('classe salva mostra a seção com as habilidades dela', async () => {
+    const t = await montar();
+    t.api.listHabilidades.mockReturnValue(of([{ id: 5, nome: 'Golpe Firme', classeIds: [1], nivelMinimo: 1 }]));
+    await t.abrir('habilidades');
+
+    expect(t.api.listHabilidades).toHaveBeenCalledWith(10);
+    expect(texto()).toContain('Habilidades (1)');
+    expect(texto()).toContain('Golpe Firme');
   });
 });
