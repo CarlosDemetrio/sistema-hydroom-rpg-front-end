@@ -29,6 +29,19 @@ const INTEIRO: Partial<Record<Desenhada, { ponta: Desenhada; forma: ReturnType<t
   PERNA_ESQUERDA: { ponta: 'PE_ESQUERDO', forma: parte(94, 160, 44, 144, 18) },
 };
 
+/** Cada parte com a forma dela no desenho; duas na mesma posição, só a primeira */
+export function formasDoCorpo(membros: MembroEstado[]) {
+  const porPosicao = new Map<Desenhada, MembroEstado>();
+  for (const m of membros) {
+    const posicao = m.posicao;
+    if (posicao && posicao !== 'FORA' && !porPosicao.has(posicao)) porPosicao.set(posicao, m);
+  }
+  return [...porPosicao].map(([posicao, membro]) => {
+    const inteiro = INTEIRO[posicao];
+    return { membro, forma: inteiro && !porPosicao.has(inteiro.ponta) ? inteiro.forma : DESENHO[posicao] };
+  });
+}
+
 type Gravidade = 'inteira' | 'ferida' | 'grave' | 'perdida' | 'sem-vida';
 const PALAVRA: Record<Gravidade, string> = {
   inteira: '', ferida: 'Ferido', grave: 'Grave', perdida: 'Perdido', 'sem-vida': 'Sem vida própria',
@@ -127,14 +140,7 @@ export class CorpoComponent implements OnChanges {
   protected itens: { id: number; nome: string; apoio: string }[] = [];
 
   ngOnChanges(): void {
-    const porPosicao = new Map<Desenhada, MembroEstado>();
-    for (const m of this.membros) {
-      const posicao = m.posicao;
-      if (posicao && posicao !== 'FORA' && !porPosicao.has(posicao)) porPosicao.set(posicao, m);
-    }
-    this.partes = [...porPosicao].map(([posicao, m]) => {
-      const inteiro = INTEIRO[posicao];
-      const forma = inteiro && !porPosicao.has(inteiro.ponta) ? inteiro.forma : DESENHO[posicao];
+    this.partes = formasDoCorpo(this.membros).map(({ membro: m, forma }) => {
       const restante = restanteDaParte(m);
       const { cx, cy } = forma;
       return {
