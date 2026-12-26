@@ -628,6 +628,7 @@ const SECOES_DO_DIARIO = [
           [nivelNovo]="ficha()!.nivel"
           [fichaNome]="ficha()!.nome"
           [ajuste]="rotuloDosPontos() === 'Ajustar pontos'"
+          [ehMestre]="isMestre()"
           (fechado)="levelUpDialogVisivel.set(false)"
           (distribuicaoSalva)="atualizarTudo()"
           (navegarParaVantagens)="onTabChange('vantagens')"
