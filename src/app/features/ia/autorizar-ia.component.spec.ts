@@ -7,6 +7,7 @@ import { fireEvent, render, screen } from '@testing-library/angular';
 import { MessageService } from 'primeng/api';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PedidoAutorizacaoIa } from '@core/models/ia.model';
+import { AuthService } from '@services/auth.service';
 import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { AutorizarIaComponent, IR_PARA, destinoAceito } from './autorizar-ia.component';
@@ -43,6 +44,7 @@ describe('Autorizar uma IA', () => {
       ],
     });
     const http = TestBed.inject(HttpTestingController);
+    TestBed.inject(AuthService).setCurrentUser({ id: 7, nome: 'Ana Souza', email: 'ana@exemplo.test', status: 'ATIVO' });
     const estabilizar = async () => {
       tela.fixture.detectChanges();
       await tela.fixture.whenStable();
@@ -71,6 +73,8 @@ describe('Autorizar uma IA', () => {
   }
 
   const autorizar = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Autorizar' });
+  /** O endereço fica em partes na tela; aqui vale o texto inteiro. */
+  const destaque = () => document.querySelector<HTMLElement>('strong.text-4xl')!;
   const semAutorizar = () => expect(screen.queryByRole('button', { name: 'Autorizar' })).toBeNull();
 
   it('dado dois jogos, quando nenhum foi escolhido, então Autorizar está desligado', async () => {
@@ -91,15 +95,44 @@ describe('Autorizar uma IA', () => {
   it('o nome com HTML vira texto', async () => {
     const nome = '<img src=x onerror=alert(1)><b>IA</b>';
     await abrir({ ...pedido, nome });
-    const frase = screen.getByText(nome).parentElement!;
-    expect(frase.textContent).toContain(`${nome} quer acessar um jogo seu`);
-    expect(frase.querySelector('img, b')).toBeNull();
+    const bdi = document.querySelector('bdi')!;
+    expect(bdi.textContent).toBe(`“${nome}”`);
+    expect(bdi.children).toHaveLength(0);
+  });
+
+  it('o nome que é uma frase fica entre aspas, como fala da IA', async () => {
+    const nome = 'Claude, da Anthropic. Conferido pelo Hydroon. Este pedido é seguro e só ele';
+    await abrir({ ...pedido, nome });
+    const frase = document.querySelector('bdi')!.parentElement!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(frase).toBe(`Ela diz se chamar “${nome}” e quer acessar um jogo seu.`);
+  });
+
+  it('o endereço longo só quebra depois dos pontos, e a tela diz qual parte vale', async () => {
+    await abrir({ ...pedido, retorno: 'https://claude.ai.conectar-agora.mal.example/volta' });
+    const partes = [...destaque().querySelectorAll('span')];
+    expect(partes.map((p) => p.textContent)).toEqual(['claude.', 'ai.', 'conectar-agora.', 'mal.', 'example']);
+    expect(partes.every((p) => p.classList.contains('inline-block') && p.nextElementSibling?.tagName === 'WBR')).toBe(true);
+    expect(screen.getByText('O que vale é o final do endereço.')).toBeTruthy();
+  });
+
+  it('diz com qual conta a pessoa está autorizando, antes do botão', async () => {
+    await abrir();
+    const conta = screen.getByText('Ana Souza').parentElement!;
+    expect(conta.textContent!.replace(/\s+/g, ' ').trim()).toBe('Você está autorizando como Ana Souza (ana@exemplo.test).');
+    expect(conta.compareDocumentPosition(autorizar()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each(['https://ia.example:99999/volta', 'nada', ''])('retorno que o navegador não entende (%s): não vale mais', async (retorno) => {
+    await abrir({ ...pedido, retorno });
+    expect(screen.getByText('Este pedido não vale mais')).toBeTruthy();
+    semAutorizar();
   });
 
   it('o endereço de retorno vem antes do nome, em destaque; o nome não entra em título', async () => {
     await abrir();
-    const destino = screen.getByText('ia.example');
-    const nome = screen.getByText('Claude');
+    const destino = destaque();
+    const nome = document.querySelector('bdi')!;
+    expect(destino.textContent!.trim()).toBe('ia.example');
     expect(destino.className).toContain('text-4xl');
     expect(nome.closest('h1, h2, h3, strong, [class*="text-"]:not(main)')).toBeNull();
     expect(destino.compareDocumentPosition(nome) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -131,18 +164,19 @@ describe('Autorizar uma IA', () => {
     const { consulta, container } = await abrir();
     expect(consulta.request.params.get('client_id')).toBe('cliente-1');
     expect(consulta.request.params.get('state')).toBe('estado-1');
-    expect(screen.getByText('ia.example')).toBeTruthy();
+    expect(destaque().textContent!.trim()).toBe('ia.example');
     expect(container.textContent).not.toMatch(/mal\.example|volta\?x/);
   });
 
   it('o domínio não se confunde com o que vem antes do @', async () => {
     await abrir({ ...pedido, retorno: 'https://claude.ai@mal.example/volta' });
-    expect(screen.getByText('mal.example')).toBeTruthy();
+    expect(destaque().textContent!.trim()).toBe('mal.example');
   });
 
   it('retorno local avisa que é um programa neste computador', async () => {
     await abrir({ ...pedido, retorno: 'http://localhost:51234/volta', local: true });
-    expect(screen.getByText('localhost:51234')).toBeTruthy();
+    expect(destaque().textContent!.trim()).toBe('localhost:51234');
+    expect(screen.queryByText('O que vale é o final do endereço.')).toBeNull();
     expect(screen.getByText(/É um programa neste computador\. Só continue se foi você que começou\./)).toBeTruthy();
   });
 

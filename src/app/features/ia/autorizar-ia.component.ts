@@ -11,6 +11,7 @@ import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { NivelConexaoIa, PedidoAutorizacaoIa } from '@core/models/ia.model';
 import { IaApiService } from '@core/services/api/ia-api.service';
+import { AuthService } from '@services/auth.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FaixaComponent } from '@shared/components/tema/faixa.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -88,18 +89,30 @@ export function destinoAceito(destino: unknown): destino is string {
             } @else {
               <div class="flex flex-column gap-4">
                 <!-- O destino vem antes e maior que o nome: só ele foi conferido, o nome é o que a IA disse de si -->
-                <p class="m-0">
-                  Depois de autorizar, você volta para
-                  <strong class="block text-4xl md:text-5xl font-bold" style="overflow-wrap: anywhere">{{ dominio() }}</strong>
-                </p>
+                <div>
+                  <p class="m-0">
+                    Depois de autorizar, você volta para
+                    <!-- Cada parte fica inteira na linha: partida no meio, um site falso pareceria outro.
+                         Só a parte maior que a tela se parte -->
+                    <strong class="block text-4xl md:text-5xl font-bold" style="overflow-wrap: anywhere">
+                      @for (parte of partesDoDominio(); track $index) {<span class="inline-block max-w-full">{{ parte }}</span><wbr>}
+                    </strong>
+                  </p>
+                  @if (!pedido()!.local) {
+                    <p class="m-0 text-sm text-color-secondary">O que vale é o final do endereço.</p>
+                  }
+                </div>
                 @if (pedido()!.local) {
                   <p-message severity="warn" icon="pi pi-desktop">
                     É um programa neste computador. Só continue se foi você que começou.
                   </p-message>
                 }
                 <div>
-                  <!-- bdi: um nome com sinais de escrita invertida não embaralha a frase -->
-                  <p class="m-0" style="overflow-wrap: anywhere"><bdi>{{ pedido()!.nome }}</bdi> quer acessar um jogo seu.</p>
+                  <!-- Aspas: o nome pode ser uma frase, e não pode parecer nossa.
+                       bdi: um nome com sinais de escrita invertida não embaralha o resto -->
+                  <p class="m-0" style="overflow-wrap: anywhere">
+                    Ela diz se chamar <bdi>“{{ pedido()!.nome }}”</bdi> e quer acessar um jogo seu.
+                  </p>
                   <p class="m-0 text-sm text-color-secondary">Este nome foi informado por ela, não conferido por nós.</p>
                 </div>
 
@@ -161,6 +174,11 @@ export function destinoAceito(destino: unknown): destino is string {
                 }
 
                 <div class="flex flex-column gap-2">
+                  @if (conta(); as pessoa) {
+                    <p class="m-0" style="overflow-wrap: anywhere">
+                      Você está autorizando como <strong>{{ pessoa.nome }}</strong> ({{ pessoa.email }}).
+                    </p>
+                  }
                   <p class="m-0 font-semibold">Só autorize se foi você quem começou a conexão agora.</p>
                   @if (jogoId() === null) {
                     <span id="autorizar-falta" class="text-sm text-color-secondary">Escolha o jogo para autorizar.</span>
@@ -206,7 +224,8 @@ export class AutorizarIaComponent {
 
   protected readonly podePropor = computed(() => !!this.pedido()?.escopos.includes('jogo:propor'));
   /** Pelo URL, e não por recorte do texto: em https://claude.ai@outro.site o destino é outro.site. */
-  protected readonly dominio = computed(() => new URL(this.pedido()!.retorno).host);
+  protected readonly partesDoDominio = computed(() => new URL(this.pedido()!.retorno).host.split(/(?<=\.)/));
+  protected readonly conta = inject(AuthService).currentUser;
 
   constructor() {
     this.carregar();
@@ -223,6 +242,11 @@ export class AutorizarIaComponent {
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: (pedido) => {
+        // O servidor aceita retorno que o navegador não abre, como o de porta impossível
+        if (pedido && !URL.canParse(pedido.retorno)) {
+          this.situacao.set('vencido');
+          return;
+        }
         this.pedido.set(pedido);
         this.jogoId.set(pedido?.jogos.length === 1 ? pedido.jogos[0].id : null);
         this.situacao.set(pedido ? 'pronto' : 'desligado');
