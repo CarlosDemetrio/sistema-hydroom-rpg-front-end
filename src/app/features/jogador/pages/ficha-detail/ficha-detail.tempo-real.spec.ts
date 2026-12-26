@@ -194,3 +194,17 @@ describe('FichaDetailComponent: teto de atributo', () => {
     expect(t.tela['tetoDeAtributo']()).toBe(esperado);
   });
 });
+
+describe('FichaDetailComponent: quem já renasceu antes', () => {
+  afterEach(() => { TestBed.resetTestingModule(); canais.length = 0; });
+
+  it('o diálogo leva à tela dos pontos com os números escolhidos', () => {
+    const t = montar();
+    t.tela['dialogEtapaVisivel'].set(true);
+    t.tela['acertarAnteriores']({ r: 5, a: 4 });
+
+    expect(t.tela['dialogEtapaVisivel']()).toBe(false);
+    expect(t.router.navigate).toHaveBeenCalledWith(
+      ['/mestre/fichas', 1, 'renascimentos-anteriores'], { queryParams: { r: 5, a: 4 } });
+  });
+});
