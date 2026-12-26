@@ -479,6 +479,7 @@ const TOQUE_DUPLO_MS = 400;
                 [errosAparencia]="errosAparencia()"
                 [voltarAparencia]="voltarAparencia()"
                 (formChanged)="aoMudarPasso1($event)"
+                (padroesAplicados)="aoAplicarPadroes($event)"
                 (recarregar)="recarregarRegras()"
               />
             }
@@ -921,6 +922,8 @@ export class FichaWizardComponent implements OnInit {
   readonly semCalculo = signal(false);
   /** O passo 1 como está no servidor: sem mudança, não há o que mandar */
   private passo1Salvo = '';
+  /** Em ficha nova, o que a tela escolheu sozinha */
+  private padroes: Partial<FormPasso1> = {};
   private aparenciaSalva = SEM_APARENCIA;
   private readonly pedirRetrato$ = new Subject<number>();
   private readonly conferido = signal<{ chave: string; ficha: FichaPreview | null } | null>(null);
@@ -1222,8 +1225,17 @@ export class FichaWizardComponent implements OnInit {
         .map((l) => l.nome);
       return faltam.length ? `Falta cadastrar: ${juntar(faltam)}.` : undefined;
     }
-    return this.excessos().find((e) => e.passo === this.passo())?.texto;
+    const excesso = this.excessos().find((e) => e.passo === this.passo());
+    return excesso && this.daParaRetirarAqui(passo) ? excesso.texto : undefined;
   });
+
+  /** Só segura quem consegue resolver ali: o que veio do Mestre ou de vantagem não sai neste passo */
+  private daParaRetirarAqui(passo: ChavePasso): boolean {
+    const distribuido = (itens: { base: number }[]) => itens.reduce((soma, i) => soma + i.base, 0);
+    if (passo === 'atributos') return distribuido(this.atributos.itens()) >= -this.atributos.restantes();
+    if (passo === 'aptidoes') return distribuido(this.aptidoes.itens()) >= -this.aptidoes.restantes();
+    return false;
+  }
 
   private readonly tocouSemPoder = signal(false);
   readonly faltando = computed(() => (this.tocouSemPoder() ? this.falta() : undefined));
@@ -1504,6 +1516,22 @@ export class FichaWizardComponent implements OnInit {
     );
   }
 
+  aoAplicarPadroes(novos: Partial<FormPasso1>): void {
+    this.padroes = { ...this.padroes, ...novos };
+  }
+
+  /** Ficha nova: algo que a pessoa escreveu ou escolheu diferente do que a tela já traz */
+  private preencheuAlgo(): boolean {
+    const f = this.formPasso1();
+    return !!(
+      f.nome.trim() ||
+      f.descricao ||
+      f.isNpc !== this.npcRota() ||
+      this.mudouAparencia() ||
+      ESCOLHAS_DO_CATALOGO.some((c) => f[c as keyof FormPasso1] && f[c as keyof FormPasso1] !== this.padroes[c as keyof FormPasso1])
+    );
+  }
+
   /** Só o que ainda não está no servidor; sem nada pendente, apaga */
   private guardarNaAba(): void {
     if (!this.guardando() || this.liberado || this.carregandoFicha() || this.erroFicha()) return;
@@ -1512,7 +1540,7 @@ export class FichaWizardComponent implements OnInit {
     const f = this.formPasso1();
     const mudouPasso1 =
       id === null
-        ? this.temAlgoEscrito() || !!(f.generoId || f.indoleId || f.presencaId)
+        ? this.preencheuAlgo()
         : JSON.stringify(escolhasDoPasso1(f)) !== this.passo1Salvo || this.mudouAparencia();
     const pontos = <T extends { base: number; nivel?: number }>(
       lista: ReturnType<typeof criarDistribuicao<T>>,
@@ -1668,7 +1696,7 @@ export class FichaWizardComponent implements OnInit {
       : {
           atributos: resumo.pontosAtributoDisponiveis,
           aptidoes: this.comAptidoes() ? resumo.pontosAptidaoDisponiveis : 0,
-          vantagens: resumo.pontosVantagemDisponiveis,
+          // Ponto de vantagem se guarda de propósito: não é pendência
         };
     const indice = this.chaves().findIndex((c) =>
       // Ponto a mais também é coisa por fazer
@@ -1987,6 +2015,8 @@ export class FichaWizardComponent implements OnInit {
     if (revisao) {
       this.carregarSaldo(id);
       this.carregarVantagens(id);
+      // Quem chega sem passar pelos Equipamentos pode ter mudado a Força
+      this.lerCarga();
     }
   }
 

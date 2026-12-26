@@ -44,3 +44,10 @@ export function resumoDaClasse(classe: ClassePersonagem): string {
   const porNivel = (classe.bonusConfig ?? []).map((b) => efeito(b.valorPorNivel, b.bonusNome, ' por nível'));
   return resumir([aptidoes, porNivel], 'Sem bônus');
 }
+
+/** O leitor de tela fala o rótulo da opção: ele leva o nome e o que a escolha dá */
+export const comLeitura = <T extends { nome: string }>(item: T, resumo: string) => ({
+  ...item,
+  resumo,
+  leitura: `${item.nome}. ${resumo.replaceAll(' · ', ', ')}`,
+});

@@ -38,7 +38,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EfeitosEscolhaComponent } from '../efeitos-escolha/efeitos-escolha.component';
 import { FormPasso1 } from '../../ficha-wizard.types';
 import { AparenciaCamposComponent } from './aparencia-campos.component';
-import { resumoDaClasse, resumoDaRaca } from './resumo-escolha';
+import { comLeitura, resumoDaClasse, resumoDaRaca } from './resumo-escolha';
 import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
@@ -67,11 +67,6 @@ const juntar = (nomes: string[]) =>
  * Passo "Quem é" do assistente de ficha (dumb): nome, raça, classe, gênero,
  * índole, presença e a descrição. O assistente guarda e grava o que sai daqui.
  */
-const comLeitura = <T extends { nome: string }>(item: T, resumo: string) => ({
-  ...item,
-  leitura: `${item.nome}. ${resumo.replaceAll(' · ', ', ')}`,
-});
-
 @Component({
   selector: 'app-step-identificacao',
   standalone: true,
@@ -441,6 +436,8 @@ export class StepIdentificacaoComponent {
 
   formChanged = output<FormPasso1>();
   racaSelecionada = output<number | null>();
+  /** O que a tela preencheu sozinha: não conta como preenchido pela pessoa */
+  padroesAplicados = output<Partial<FormPasso1>>();
   recarregar = output<void>();
 
   nomeLocal = signal('');
@@ -714,6 +711,9 @@ export class StepIdentificacaoComponent {
         alvo.set(opcao!.id);
         if (campo === 'raca') this.racaSelecionada.emit(opcao!.id);
       }
+      this.padroesAplicados.emit(
+        Object.fromEntries(aplicaveis.map(([, opcao, campo]) => [`${campo}Id`, opcao!.id])),
+      );
       this.emitirFormChanged();
     });
   }

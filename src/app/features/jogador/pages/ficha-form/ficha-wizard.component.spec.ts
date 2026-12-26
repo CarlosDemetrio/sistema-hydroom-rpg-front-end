@@ -2209,3 +2209,90 @@ describe('o quadro da troca sem janela entra na vista (FE-161)', () => {
     expect(rolar).not.toHaveBeenCalled();
   });
 });
+
+describe('só segura o que se resolve ali (FE-161)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  const saldo = (atributo: number, vantagem: number) =>
+    vi.fn(() => of({ nivel: 1, pontosAtributoDisponiveis: atributo, pontosAptidaoDisponiveis: 0, pontosVantagemDisponiveis: vantagem }));
+
+  it('ponto de vantagem a menos não segura o Próximo', () => {
+    const { c } = montar({ id: '7', query: { passo: '4' }, api: { getFichaResumo: saldo(0, -1) } });
+    expect(c.chave()).toBe('vantagens');
+
+    c.avancar();
+
+    expect(c.passo()).toBe(5);
+  });
+
+  it('atributo a mais que não sai do que foi distribuído também não segura', () => {
+    const { c } = montar({ id: '7', query: { passo: '2' }, api: { getFichaResumo: saldo(-20, 0) } });
+    expect(c.excessos()).toHaveLength(1);
+
+    c.avancar();
+
+    expect(c.passo()).toBe(3);
+  });
+
+  it.each([3, -1])('retomada: saldo de vantagem %s não é pendência', (vantagem) => {
+    const { c } = montar({ id: '7', api: { getFichaResumo: saldo(0, vantagem) } });
+
+    expect(c.chave()).toBe('revisao');
+  });
+
+  it('entrar na Revisão relê a carga', () => {
+    const listarInventario = vi.fn(() => of({ carga: null }));
+    const comKit = { ...SEM_KIT, temKit: true, fixos: [itemDoKit(1, 'Couro')] };
+    const { c } = montar({ id: '7', query: { passo: '1' }, api: { listarInventario, getKitInicial: vi.fn(() => of(comKit)) } });
+    listarInventario.mockClear();
+
+    c.irPara(6);
+
+    expect(c.chave()).toBe('revisao');
+    expect(listarInventario).toHaveBeenCalled();
+  });
+});
+
+describe('rascunho só com os padrões não é rascunho (FE-161, F1)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  const CHAVE = 'CRIACAO_RASCUNHO:10:false:nova';
+  const padroes = { generoId: 1, indoleId: 1, presencaId: 1 };
+  const comPadroes = () => {
+    const t = montar();
+    t.c.aoAplicarPadroes(padroes);
+    t.c.aoMudarPasso1({ ...t.c.formPasso1(), ...padroes });
+    TestBed.tick();
+    return t;
+  };
+
+  it('só com o que a tela preencheu não grava, e ao voltar não avisa', () => {
+    comPadroes();
+    expect(sessionStorage.getItem(CHAVE)).toBeNull();
+
+    TestBed.resetTestingModule();
+
+    expect(montar().toast.info).not.toHaveBeenCalled();
+  });
+
+  it('o nome digitado grava', () => {
+    const { c } = comPadroes();
+
+    c.aoMudarPasso1({ ...c.formPasso1(), nome: 'Dora' });
+    TestBed.tick();
+
+    expect(sessionStorage.getItem(CHAVE)).toContain('Dora');
+  });
+
+  it('trocar um padrão grava; voltar a ele apaga', () => {
+    const { c } = comPadroes();
+
+    c.aoMudarPasso1({ ...c.formPasso1(), generoId: 2 });
+    TestBed.tick();
+    expect(sessionStorage.getItem(CHAVE)).not.toBeNull();
+
+    c.aoMudarPasso1({ ...c.formPasso1(), generoId: 1 });
+    TestBed.tick();
+    expect(sessionStorage.getItem(CHAVE)).toBeNull();
+  });
+});

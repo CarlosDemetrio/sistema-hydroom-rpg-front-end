@@ -41,7 +41,7 @@ registrarInputs(StepIdentificacaoComponent, [
   'mostrarErrosAparencia',
   'errosAparencia',
 ]);
-registrarOutputs(StepIdentificacaoComponent, ['formChanged', 'racaSelecionada', 'recarregar']);
+registrarOutputs(StepIdentificacaoComponent, ['formChanged', 'racaSelecionada', 'recarregar', 'padroesAplicados']);
 
 const item = (id: number, nome: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -615,5 +615,17 @@ describe('StepIdentificacaoComponent: descrição da classe', () => {
     await t.atualizar({});
     expect(t.texto()).not.toContain('Luta de perto.');
     expect(detalhes().every((d) => d.style.display === 'none')).toBe(true);
+  });
+});
+
+describe('StepIdentificacaoComponent: avisa o que preencheu sozinho (FE-161, F1)', () => {
+  it('em ficha nova diz quais escolhas são padrão', async () => {
+    const t = await montar({ aplicarPadroes: false, dadosIniciais: vazio });
+    const padroes = vi.fn();
+    t.comp.padroesAplicados.subscribe(padroes);
+
+    await t.atualizar({ aplicarPadroes: true });
+
+    expect(padroes).toHaveBeenCalledWith(expect.objectContaining({ generoId: expect.any(Number), indoleId: 1 }));
   });
 });
