@@ -4,7 +4,7 @@
  */
 import { HttpClient, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, Input, inject, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
+import { Component, Input, Output, inject, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
@@ -24,7 +24,26 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { FABRICA_EVENT_SOURCE, TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import '@shared/ajuda/ajuda.testing';
 import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
+import { ContaComDadoComponent } from '@shared/components/parcelas/conta-com-dado.component';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { GavetaDeTestesComponent } from '@shared/components/parcelas/gaveta-de-testes.component';
+import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
+import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
+import { TabelaDoDadoComponent } from '@shared/components/parcelas/tabela-do-dado.component';
 import { FichaSessaoTabComponent } from './ficha-sessao-tab.component';
+
+// JIT: as peças das aptidões usam input() e output()
+for (const [peca, entradas] of [
+  [GavetaDeTestesComponent, ['titulo', 'resumo', 'jogoId', 'comBonus', 'aberta']],
+  [NumeroDeTesteComponent, ['nome', 'valor', 'dado', 'compacto']],
+  [GavetaDaContaComponent, ['conta', 'dado', 'de', 'daFicha']], [ContaComDadoComponent, ['conta', 'dado', 'de', 'daFicha']],
+  [TabelaDoDadoComponent, ['bonus', 'faces', 'daFicha', 'chave']], [ParcelasComponent, ['parcelas', 'total']],
+] as [{ prototype: object }, string[]][]) {
+  for (const nome of entradas) Input({ isSignal: true, alias: nome } as Input)(peca.prototype, nome);
+}
+Output()(NumeroDeTesteComponent.prototype, 'abrir');
+for (const nome of ['fechar', 'usou']) Output()(GavetaDeTestesComponent.prototype, nome);
+Output()(GavetaDaContaComponent.prototype, 'fechar');
 
 for (const nome of ['carga', 'comLinha']) {
   Input({ isSignal: true, alias: nome } as Input)(AvisoCargaComponent.prototype, nome);
@@ -330,8 +349,381 @@ describe('FichaSessaoTabComponent', () => {
     expect(!!(frase.compareDocumentPosition(botao) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(antes);
   });
 
+  const titulos = (container: Element) =>
+    Array.from(container.querySelectorAll('h3')).map((h) => h.textContent?.trim());
+  const cheia = () => estado({
+    condicoes: [envenenado], habilidades,
+    dados: [{ nome: 'Fogo', dado: '2D6', proximoDado: null, proximoNivel: null, proximaVantagem: null }],
+    itens: [{ id: 2, nome: 'Flecha', quantidade: 20 }],
+  });
+
+  it('(FE-164) no celular "Para rolar" vem logo depois da vida, antes da essência', async () => {
+    const t = await montar({ celular: true, inicial: cheia() });
+    expect(titulos(t.container)).toEqual(
+      ['Condições', 'Vida', 'Para rolar', 'Essência', 'Meus dados', 'Habilidades', 'Consumíveis', 'Membros do corpo']);
+  });
+
+  it('(FE-121) no computador a ordem é a de sempre', async () => {
+    const t = await montar({ inicial: cheia() });
+    expect(titulos(t.container)).toEqual(
+      ['Condições', 'Vida', 'Essência', 'Meus dados', 'Habilidades', 'Consumíveis', 'Para rolar', 'Membros do corpo']);
+  });
+
+  it('(FE-121) os "Ímpetos" abertos continuam abertos ao girar o aparelho', async () => {
+    const t = await montar({ celular: true });
+    t.clicar('Ímpetos');
+    t.celular.set(false);
+    t.atualizar();
+    expect(t.texto()).toContain('Força (FOR)');
+    expect(atributos).toHaveBeenCalledTimes(1);
+  });
+
+  const membro = (id: number, nome: string, danoRecebido = 0, perdido = false) =>
+    ({ membroCorpoConfigId: id, nome, vida: 9, danoRecebido, vidaRestante: 9 - danoRecebido, perdido });
+  const corpo = (...extra: ReturnType<typeof membro>[]) =>
+    estado({ membros: [membro(1, 'Cabeça'), membro(2, 'Braço direito'), ...extra] });
+  const linhas = (container: Element) =>
+    Array.from(container.querySelectorAll('.membro .nome')).map((n) => n.textContent?.trim());
+
+  it('(FE-121) celular sem ferido: diz isso e abre e fecha a lista', async () => {
+    const t = await montar({ celular: true, inicial: corpo() });
+    expect(t.texto()).toContain('Nenhum membro ferido.');
+    expect(linhas(t.container)).toEqual([]);
+    const botao = () => screen.getByRole('button', { name: /^Ver (os|só)/ });
+    expect(botao().getAttribute('aria-expanded')).toBe('false');
+    t.clicar('Ver os 2 membros');
+    expect(linhas(t.container)).toEqual(['Cabeça', 'Braço direito']);
+    expect(botao().getAttribute('aria-expanded')).toBe('true');
+    expect(t.texto()).not.toContain('Nenhum membro ferido.');
+    t.clicar('Ver só os feridos');
+    expect(linhas(t.container)).toEqual([]);
+  });
+
+  it('(FE-121) celular mostra o ferido e o perdido', async () => {
+    const t = await montar({ celular: true, inicial: corpo(membro(3, 'Perna', 2), membro(4, 'Mão', 0, true)) });
+    expect(linhas(t.container)).toEqual(['Perna', 'Mão']);
+    expect(t.texto()).not.toContain('Nenhum membro ferido.');
+  });
+
+  it('(FE-121) membro que se machuca com a lista fechada entra na hora', async () => {
+    const t = await montar({ celular: true, inicial: corpo() });
+    t.component['membroAberto'].set(2);
+    t.component['aplicarNoMembro'](5);
+    t.atualizar();
+    expect(linhas(t.container)).toEqual(['Braço direito']);
+  });
+
+  it('(revisão) curar o último ferido com a lista fechada leva o foco a "Ver os membros"', async () => {
+    const t = await montar({ celular: true, inicial: corpo(membro(3, 'Perna', 2)) });
+    t.clicar(/^Perna/);
+    t.component['aplicarNoMembro'](-2);
+    t.atualizar();
+    t.component['fecharMembro']();
+    t.atualizar();
+    expect(linhas(t.container)).toEqual([]);
+    expect(document.activeElement?.textContent).toContain('Ver os 3 membros');
+  });
+
+  it('(FE-121) no celular o motivo do "0 / 0" só com a lista inteira', async () => {
+    const braco = { membroCorpoConfigId: 2, nome: 'Braço direito', vida: 0, danoRecebido: 0, vidaRestante: 0 };
+    const t = await montar({ celular: true, inicial: estado({ vidaAtual: 8, vidaTotal: 8, membros: [braco] }) });
+    expect(t.texto()).not.toContain('cada membro aguenta');
+    t.clicar('Ver o membro');
+    expect(t.texto()).toContain('cada membro aguenta');
+  });
+
+  it('(FE-121) a descrição aparece mesmo com efeitos e dano; curta, sem "Ler tudo"', async () => {
+    const t = await montar({ inicial: estado({ condicoes: [envenenado] }) });
+    expect(t.texto()).toContain('O veneno corrói o vigor.');
+    expect(screen.queryByRole('button', { name: /^Ler tudo/ })).toBeNull();
+    expect(t.texto()).not.toContain('Só o Mestre retira.');
+  });
+
+  it('(FE-121) descrição longa vem em duas linhas e abre', async () => {
+    const descricao = 'Veneno. '.repeat(20).trim();
+    const t = await montar({ inicial: estado({ condicoes: [{ ...envenenado, descricao }] }) });
+    const texto = () => screen.getByText(descricao);
+    expect(texto().classList).toContain('cortado');
+    t.clicar('Ler tudo sobre Envenenado');
+    expect(texto().classList).not.toContain('cortado');
+    t.clicar('Ler menos sobre Envenenado');
+    expect(texto().classList).toContain('cortado');
+  });
+
+  it('(FE-121) condição do Mestre: sem "Retirar" e com a frase', async () => {
+    const t = await montar({ inicial: estado({ condicoes: [{ ...envenenado, podeRemover: false }] }) });
+    expect(screen.queryByRole('button', { name: 'Retirar Envenenado' })).toBeNull();
+    expect(t.texto()).toContain('Só o Mestre retira.');
+  });
+
+  it('(FE-121) ficha encerrada não diz quem retira', async () => {
+    const t = await montar({ status: 'MORTA', inicial: estado({ podeEditar: false, condicoes: [{ ...envenenado, podeRemover: false }] }) });
+    expect(t.texto()).toContain('Envenenado');
+    expect(t.texto()).not.toContain('Só o Mestre retira.');
+  });
+
+  describe('(FE-121) linha de baixo', () => {
+    /** Por seção: inteiro, fora, ou a fração do número à vista */
+    let avisar: (vista: Record<string, boolean | number>) => void;
+    let observados: Element[] = [];
+    const margens: (string | undefined)[] = [];
+
+    function comObservador() {
+      vi.stubGlobal('IntersectionObserver', class {
+        private readonly alvos: Element[] = [];
+        constructor(aoMudar: IntersectionObserverCallback, opcoes?: IntersectionObserverInit) {
+          margens.push(opcoes?.rootMargin);
+          observados = this.alvos;
+          avisar = (vista) => aoMudar(this.alvos.map((target) => {
+            const fracao = Number(vista[target.closest('section')!.getAttribute('aria-labelledby')!]);
+            return { target, isIntersecting: fracao > 0, intersectionRatio: fracao };
+          }) as IntersectionObserverEntry[], this as unknown as IntersectionObserver);
+        }
+        observe(alvo: Element) { this.alvos.push(alvo); }
+        disconnect() { this.alvos.length = 0; }
+      });
+    }
+
+    const escondidos = (container: Element) => Array.from(container.querySelectorAll('.resumo > span'))
+      .map((s) => s.classList.contains('no-cartao'));
+
+    it('repete só o que saiu da vista, sem tirar nada do lugar', async () => {
+      comObservador();
+      const t = await montar({ celular: true });
+      avisar({ 'sessao-vida': true, 'sessao-essencia': true });
+      t.atualizar();
+      expect(escondidos(t.container)).toEqual([true, true]);
+      avisar({ 'sessao-vida': false, 'sessao-essencia': true });
+      t.atualizar();
+      expect(escondidos(t.container)).toEqual([false, true]);
+      expect(t.container.querySelector('.resumo')!.textContent).toContain('4/4');
+      expect(margens.at(-1)).toMatch(/^0px 0px -\d+px 0px$/);
+    });
+
+    it('olha o número, e cortado ainda conta como fora', async () => {
+      comObservador();
+      const t = await montar({ celular: true });
+      expect(observados.map((o) => o.textContent?.trim())).toEqual(['18 / 18', '4 / 4']);
+      avisar({ 'sessao-vida': 0.5, 'sessao-essencia': true });
+      t.atualizar();
+      expect(escondidos(t.container)).toEqual([false, true]);
+    });
+
+    it('(revisão) de só leitura para editável: o observador se refaz', async () => {
+      comObservador();
+      const t = await montar({ celular: true, inicial: estado({ podeEditar: false }) });
+      const antes = margens.length;
+      t.passar(30_000);
+      http.expectOne(URL_REGRAS).flush({});
+      t.ler(estado());
+      expect(margens.length).toBeGreaterThan(antes);
+    });
+
+    it('(revisão) no resize a altura coberta é medida de novo', async () => {
+      comObservador();
+      const t = await montar({ celular: true });
+      const antes = margens.length;
+      window.dispatchEvent(new Event('resize'));
+      t.atualizar();
+      expect(margens.length).toBe(antes + 1);
+    });
+
+    it('sem IntersectionObserver mostra sempre os dois', async () => {
+      const t = await montar({ celular: true });
+      expect(escondidos(t.container)).toEqual([false, false]);
+    });
+
+    it('jogo sem essência: só a vida', async () => {
+      comObservador();
+      const t = await montar({ celular: true, inicial: estado({ essenciaAtual: null, essenciaTotal: null }) });
+      expect(escondidos(t.container)).toEqual([false]);
+      avisar({ 'sessao-vida': true });
+      t.atualizar();
+      expect(escondidos(t.container)).toEqual([true]);
+    });
+  });
+
+  describe('(FE-164) combate', () => {
+    const doMestre = { ...envenenado, podeRemover: false };
+
+    it('no celular a condição fechada mostra efeitos e dano, sem descrição', async () => {
+      const t = await montar({ celular: true, inicial: estado({ condicoes: [doMestre] }) });
+      const linha = screen.getByRole('button', { name: /Envenenado ×2 · faltam 3 rodadas/ });
+      expect(linha.getAttribute('aria-expanded')).toBe('false');
+      expect(t.texto()).toContain('Vigor −5');
+      expect(t.texto()).toContain('1 de dano por rodada');
+      expect(t.texto()).not.toContain('O veneno corrói o vigor.');
+      expect(t.texto()).not.toContain('Só o Mestre retira.');
+      fireEvent.click(linha);
+      t.atualizar();
+      expect(t.texto()).toContain('O veneno corrói o vigor.');
+      expect(t.texto()).toContain('Só o Mestre retira.');
+      expect(screen.queryByRole('button', { name: 'Retirar Envenenado' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Ler tudo/ })).toBeNull();
+    });
+
+    it('aberta, "Retirar" aparece para quem pode', async () => {
+      const t = await montar({ celular: true, inicial: estado({ condicoes: [envenenado] }) });
+      expect(screen.queryByRole('button', { name: 'Retirar Envenenado' })).toBeNull();
+      t.clicar(/Envenenado/);
+      expect(screen.getByRole('button', { name: 'Retirar Envenenado' })).toBeTruthy();
+    });
+
+    it('só leitura sem descrição: a linha não vira botão', async () => {
+      const seca = { ...doMestre, descricao: null as unknown as string };
+      const t = await montar({ celular: true, status: 'MORTA', inicial: estado({ podeEditar: false, condicoes: [seca] }) });
+      expect(t.texto()).toContain('Envenenado ×2 · faltam 3 rodadas');
+      expect(t.container.querySelector('.curta button')).toBeNull();
+      expect(t.container.querySelector('.curta i')).toBeNull();
+    });
+
+    const outra = { ...envenenado, id: 39, nome: 'Caído', acumulos: 1 };
+    it.each([
+      [[envenenado, outra], [outra], 'sessao-condicoes'],
+      [[envenenado], [], 'sessao-vida'],
+    ])('retirada a condição que tinha o foco, ele vai para um título (%#)', async (antes, depois, titulo) => {
+      const t = await montar({ celular: true, inicial: estado({ condicoes: antes, aplicaveis: [] }) });
+      t.clicar(/Envenenado/);
+      screen.getByRole('button', { name: 'Retirar Envenenado' }).focus();
+      t.clicar('Retirar Envenenado');
+      http.expectOne(`${URL_CONDICOES}/38`).flush(null);
+      t.atualizar();
+      t.ler(estado({ condicoes: depois, aplicaveis: [] }));
+      t.passar(10);
+      expect(document.activeElement?.id).toBe(titulo);
+    });
+
+    const aplicaveis = [{ condicaoId: 2, nome: 'Caído' }];
+    it.each([[[]], [[envenenado]]])('no celular "Adicionar condição" fica em "Mais" (%#)', async (condicoes) => {
+      const t = await montar({ celular: true, inicial: estado({ condicoes, aplicaveis }) });
+      expect(screen.getAllByRole('button', { name: 'Adicionar condição' })).toHaveLength(1);
+      expect(t.component['mais']().some((a) => a.id === 'condicao')).toBe(true);
+      expect(t.container.querySelector('[aria-labelledby="sessao-condicoes"]')?.textContent ?? '').not.toContain('Adicionar');
+    });
+
+    it.each([[[]], [[envenenado]]])('no computador fica fora do quadro (%#)', async (condicoes) => {
+      const t = await montar({ inicial: estado({ condicoes, aplicaveis }) });
+      expect(screen.getAllByRole('button', { name: 'Adicionar condição' })).toHaveLength(1);
+      expect(t.container.querySelector('[aria-labelledby="sessao-condicoes"]')?.textContent ?? '').not.toContain('Adicionar');
+    });
+
+    it('item usado diz o que houve, o desfazer diz o quê, e o aviso some na ação seguinte', async () => {
+      const t = await montar({ celular: true, inicial: estado({ itens: [{ id: 2, nome: 'Poção de Cura', quantidade: 2 }] }) });
+      t.clicar('Usar Poção de Cura');
+      expect(t.texto()).toContain('Usou 1 Poção de Cura. O efeito não é aplicado sozinho.');
+      expect(screen.getByRole('button', { name: 'Desfazer usar 1 Poção de Cura' }).textContent).toContain('−1 Poção de Cura');
+      t.clicar('Perder 1 de vida');
+      expect(t.texto()).not.toContain('Usou 1');
+    });
+  });
+
+  describe('(FE-113) aptidões em "Para rolar"', () => {
+    const NOMES = ['Acrobacia', 'Atletismo', 'Furtividade', 'Iniciativa', 'Percepção', 'Sobrevivência'];
+    const resumo = (nomes = NOMES) => ({
+      ...RESUMO,
+      origens: { atributos: [], aptidoes: nomes.map((nome, i) => ({ id: i, configId: 11 + i, nome, total: 9 - i, origens: [] })) },
+    }) as unknown as FichaResumo;
+
+    async function comAptidoes(opcoes: Opcoes = {}, dados = resumo()) {
+      const t = await montar(opcoes);
+      setSignalInput(t.component, 'resumo', dados);
+      t.atualizar();
+      return t;
+    }
+    const linhas = (container: Element) =>
+      Array.from(container.querySelectorAll('.aptidao .nome')).map((n) => n.textContent?.trim());
+    const gaveta = () => document.body.querySelector('.p-drawer')?.textContent?.replace(/\s+/g, ' ') ?? '';
+    const tocar = (t: Awaited<ReturnType<typeof montar>>, seletor: string) => {
+      fireEvent.click(document.body.querySelector(seletor)!);
+      t.passar(10);
+    };
+
+    it('sem nenhuma usada, as quatro de maior total e o botão da lista', async () => {
+      const t = await comAptidoes();
+      expect(linhas(t.container)).toEqual(NOMES.slice(0, 4));
+      expect(screen.getByRole('button', { name: 'Ver as 6 aptidões' })).toBeTruthy();
+      expect(titulos(t.container)).toContain('Para rolar');
+    });
+
+    it('no celular são duas, e a usada pela lista toma o lugar da de menor total', async () => {
+      const t = await comAptidoes({ celular: true });
+      expect(linhas(t.container)).toEqual(NOMES.slice(0, 2));
+      t.clicar('Ver as 6 aptidões');
+      tocar(t, '[data-teste="aptidao-16"] button');
+      t.component['fecharTestes']();
+      t.atualizar();
+      expect(linhas(t.container)).toEqual(['Acrobacia', 'Sobrevivência']);
+    });
+
+    it('com uma só, o botão fala no singular', async () => {
+      await comAptidoes({}, resumo(['Acrobacia']));
+      expect(screen.getByRole('button', { name: 'Ver a aptidão' })).toBeTruthy();
+    });
+
+    it('aptidões desligadas: a parte some', async () => {
+      const t = await comAptidoes({ regras: { partes: { APTIDOES: false } } });
+      expect(t.texto()).not.toContain('Aptidões');
+      expect(screen.queryByRole('button', { name: 'Ver as 6 aptidões' })).toBeNull();
+    });
+
+    it('abrir pela lista e voltar mantém a busca; a linha só muda ao fechar', async () => {
+      const t = await comAptidoes();
+      t.clicar('Ver as 6 aptidões');
+      const busca = () => document.body.querySelector<HTMLInputElement>('input[aria-label="Buscar aptidão"]')!;
+      expect(document.activeElement).not.toBe(busca());
+      fireEvent.input(busca(), { target: { value: 'sobreviv' } });
+      t.passar(10);
+      tocar(t, '[data-teste="aptidao-16"] button');
+      expect(gaveta()).toContain('Sobrevivência +4');
+      expect(gaveta()).toContain('De onde vem o +4');
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Voltar às aptidões');
+      expect(linhas(t.container)).toEqual(NOMES.slice(0, 4));
+
+      tocar(t, '[aria-label="Voltar às aptidões"]');
+      expect(busca().value).toBe('sobreviv');
+      expect(document.activeElement?.getAttribute('aria-label')).toContain('Sobrevivência');
+
+      t.component['fecharTestes']();
+      t.atualizar();
+      expect(linhas(t.container)).toEqual(['Acrobacia', 'Atletismo', 'Furtividade', 'Sobrevivência']);
+    });
+
+    it('resumo novo atualiza a conta aberta; aptidão apagada volta para a lista', async () => {
+      const t = await comAptidoes();
+      t.clicar('Ver as 6 aptidões');
+      tocar(t, '[data-teste="aptidao-11"] button');
+      const novo = resumo();
+      novo.origens!.aptidoes![0].total = 2;
+      setSignalInput(t.component, 'resumo', novo);
+      t.atualizar();
+      expect(gaveta()).toContain('Mudou agora: era +9, ficou +2.');
+
+      const semAPrimeira = resumo();
+      semAPrimeira.origens!.aptidoes!.shift();
+      setSignalInput(t.component, 'resumo', semAPrimeira);
+      t.atualizar();
+      expect(gaveta()).not.toContain('De onde vem');
+      expect(document.body.querySelector('input[aria-label="Buscar aptidão"]')).not.toBeNull();
+    });
+
+    it('tocar na linha abre a conta com o dado e conta como uso', async () => {
+      const t = await comAptidoes();
+      tocar(t, '.aptidao button');
+      expect(gaveta()).toContain('Acrobacia +9');
+      expect(JSON.parse(localStorage.getItem('testes:3:7')!)[0].em).toBeGreaterThan(0);
+    });
+  });
+
+  it('o bônus de "Para rolar" abre a tabela do dado, com o total do botão', async () => {
+    const t = await montar();
+    t.clicar('BBA: +6. Ver com o dado');
+    expect(document.body.textContent).toContain('Ache o número do d20');
+    expect(document.body.textContent).toContain('BBA +6');
+  });
+
   async function montar(opcoes: Opcoes = {}) {
     const { inicial = estado(), isMestre = false, celular = false, deitado = false, status = 'ATIVA', regras, jogoId, semCatalogo = [] } = opcoes;
+    const ehCelular = signal(celular);
     const view = await render(FichaSessaoTabComponent, {
       detectChangesOnRender: false,
       providers: [
@@ -360,8 +752,9 @@ describe('FichaSessaoTabComponent', () => {
         { provide: ConfigStore, useValue: {
           atributos: signal([{ id: 1, abreviacao: 'VIG', nome: 'Vigor' }, { id: 2, abreviacao: 'CON', nome: 'Constituição' }]),
           atributoVidaId: signal(2),
+          aptidoes: signal([{ id: 11, tipoAptidaoNome: 'Física' }]),
         } },
-        { provide: TelaCelular, useValue: { celular: signal(celular), deitado: signal(deitado) } },
+        { provide: TelaCelular, useValue: { celular: ehCelular, deitado: signal(deitado) } },
       ],
       configureTestBed: (tb) => {
         tb.overrideComponent(FichaSessaoTabComponent, {
@@ -417,7 +810,7 @@ describe('FichaSessaoTabComponent', () => {
       atualizar();
       return acoes.map(({ id: _id, ...resto }) => resto);
     };
-    return { ...view, component, atualizar, passar, clicar, ler, texto, enviado, mochila };
+    return { ...view, component, celular: ehCelular, atualizar, passar, clicar, ler, texto, enviado, mochila };
   }
 
   it('essência desligada ou religada: a regra nova relê o estado-combate sozinha', async () => {
@@ -862,7 +1255,23 @@ describe('FichaSessaoTabComponent', () => {
       const t = await curar({ vida: 1, vidaGuardada: 3 });
 
       expect(screen.getByRole('button', { name: 'Desfazer +3 de vida' })).toBeTruthy();
-      expect(t.texto()).toContain('O número baixa só 1: a penalidade está segurando o resto.');
+      expect(t.texto()).toContain('O número sobe só 1: a penalidade está segurando o resto.');
+    });
+
+    it('(FE-164) a frase some na ação seguinte e não volta ao desfazer', async () => {
+      const t = await curar({ vida: 1, vidaGuardada: 3 });
+      t.clicar('Perder 1 de essência');
+      expect(t.texto()).not.toContain('penalidade');
+      t.clicar(/^Desfazer/);
+      expect(t.texto()).not.toContain('penalidade');
+    });
+
+    it('(FE-164) ao abrir de novo a tela a frase não volta', async () => {
+      await curar({ vida: 1, vidaGuardada: 3 });
+      TestBed.resetTestingModule();
+      const t = await montar({ inicial: cheia() });
+      expect(screen.getByRole('button', { name: 'Desfazer +3 de vida' })).toBeTruthy();
+      expect(t.texto()).not.toContain('penalidade');
     });
 
     it('sem os campos, o botão fica como era e não há frase', async () => {
@@ -878,5 +1287,19 @@ describe('FichaSessaoTabComponent', () => {
     const t = await montar({ inicial: estado({ vidaAtual: 8, vidaTotal: 8, membros: [braco] }) });
 
     expect(t.texto()).toContain('Braço direito: cada membro aguenta uma parte da vida máxima (8), arredondada para baixo.');
+  });
+
+  it('gaveta do membro 0 / 0 repete o motivo e não oferece Dano nem Curar (FE-145)', async () => {
+    const braco = { membroCorpoConfigId: 2, nome: 'Braço direito', vida: 0, danoRecebido: 0, vidaRestante: 0 };
+    const t = await montar({ inicial: estado({ vidaAtual: 8, vidaTotal: 8, membros: [braco] }) });
+
+    t.component['membroAberto'].set(2);
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+
+    const gaveta = document.querySelector('.p-drawer')?.textContent ?? '';
+    expect(gaveta).toContain('arredondada para baixo');
+    expect(gaveta).not.toContain('Dano 1');
+    expect(gaveta).not.toContain('Curar');
   });
 });

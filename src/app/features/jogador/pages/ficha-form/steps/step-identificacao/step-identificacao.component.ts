@@ -1,8 +1,12 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   effect,
+  ElementRef,
+  inject,
+  Injector,
   input,
   output,
   signal,
@@ -30,9 +34,11 @@ import {
 import { APARENCIA_VAZIA } from '@core/calculo/aparencia';
 import { Aparencia, CampoAparencia } from '@core/models/aparencia.model';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EfeitosEscolhaComponent } from '../efeitos-escolha/efeitos-escolha.component';
 import { FormPasso1 } from '../../ficha-wizard.types';
 import { AparenciaCamposComponent } from './aparencia-campos.component';
+import { comLeitura, resumoDaClasse, resumoDaRaca } from './resumo-escolha';
 import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
@@ -189,7 +195,8 @@ const juntar = (nomes: string[]) =>
           <label for="raca" class="block font-semibold mb-2">Raça *</label>
           <p-select
             inputId="raca"
-            optionLabel="nome"
+            optionLabel="leitura"
+            filterBy="nome"
             optionValue="id"
             placeholder="Escolha a raça"
             emptyMessage="Nenhuma raça cadastrada"
@@ -197,11 +204,20 @@ const juntar = (nomes: string[]) =>
             [fluid]="true"
             [filter]="racas().length > 8"
             [showClear]="true"
-            [options]="racas()"
+            [options]="racasNaLista()"
             [invalid]="mostrarErros() && racaIdLocal() === null"
             [ngModel]="racaIdLocal()"
             (ngModelChange)="onRacaChange($event)"
-          />
+            scrollHeight="50vh"
+          >
+            <ng-template #selectedItem let-r>{{ r?.nome }}</ng-template>
+            <ng-template #item let-r>
+              <div class="flex flex-column" style="white-space: normal">
+                <span class="font-semibold">{{ r.nome }}</span>
+                <span class="text-sm text-color-secondary">{{ resumoRaca(r) }}</span>
+              </div>
+            </ng-template>
+          </p-select>
           @if (mostrarErros() && racaIdLocal() === null) {
             <p-message severity="error" variant="simple" size="small" data-erro>Escolha a raça.</p-message>
           }
@@ -218,7 +234,8 @@ const juntar = (nomes: string[]) =>
           <label for="classe" class="block font-semibold mb-2">Classe *</label>
           <p-select
             inputId="classe"
-            optionLabel="nome"
+            optionLabel="leitura"
+            filterBy="nome"
             optionValue="id"
             placeholder="Escolha a classe"
             emptyMessage="Nenhuma classe disponível"
@@ -227,12 +244,21 @@ const juntar = (nomes: string[]) =>
             [filter]="permitidas().length > 8"
             [showClear]="true"
             [disabled]="!racaIdLocal()"
-            [options]="permitidas()"
+            [options]="classesNaLista()"
             [invalid]="mostrarErros() && classeIdLocal() === null"
             [ngModel]="classeIdLocal()"
             (ngModelChange)="onClasseChange($event)"
-          />
-          @if (mostrarErros() && classeIdLocal() === null) {
+            scrollHeight="50vh"
+          >
+            <ng-template #selectedItem let-c>{{ c?.nome }}</ng-template>
+            <ng-template #item let-c>
+              <div class="flex flex-column" style="white-space: normal">
+                <span class="font-semibold">{{ c.nome }}</span>
+                <span class="text-sm text-color-secondary">{{ resumoClasse(c) }}</span>
+              </div>
+            </ng-template>
+          </p-select>
+          @if (mostrarErros() && classeIdLocal() === null && racaIdLocal()) {
             <p-message severity="error" variant="simple" size="small" data-erro>Escolha a classe.</p-message>
           }
           @if (avisoTroca(); as aviso) {
@@ -255,80 +281,94 @@ const juntar = (nomes: string[]) =>
           <app-efeitos-escolha [classe]="classeEscolhida()" [nivelFicha]="nivelFicha()" />
         </div>
 
-        <div class="col-12 md:col-4">
-          <label for="genero" class="block font-semibold mb-2">Gênero *</label>
-          <p-select
-            inputId="genero"
-            optionLabel="nome"
-            optionValue="id"
-            placeholder="Escolha o gênero"
-            emptyMessage="Nenhum gênero cadastrado"
-            emptyFilterMessage="Nada encontrado"
-            [fluid]="true"
-            [filter]="generos().length > 8"
-            [showClear]="true"
-            [options]="generos()"
-            [invalid]="mostrarErros() && generoIdLocal() === null"
-            [ngModel]="generoIdLocal()"
-            (ngModelChange)="onGeneroChange($event)"
-          />
-          @if (mostrarErros() && generoIdLocal() === null) {
-            <p-message severity="error" variant="simple" size="small" data-erro>Escolha o gênero.</p-message>
-          }
-          @if (excluidos().has('genero')) {
-            <p-message severity="warn" variant="simple" size="small">{{ avisos.genero }}</p-message>
-          }
-        </div>
+        @if (trioResumido(); as resumo) {
+          <div class="col-12 flex align-items-center justify-content-between gap-2">
+            <span class="min-w-0 text-sm">{{ resumo }}</span>
+            <p-button
+              class="flex-shrink-0"
+              label="Mudar"
+              ariaLabel="Mudar gênero, índole e presença"
+              [text]="true"
+              [style]="{ 'min-height': '44px' }"
+              (onClick)="abrirTrio()"
+            />
+          </div>
+        } @else {
+          <div class="col-12 md:col-4">
+            <label for="genero" class="block font-semibold mb-2">Gênero *</label>
+            <p-select
+              inputId="genero"
+              optionLabel="nome"
+              optionValue="id"
+              placeholder="Escolha o gênero"
+              emptyMessage="Nenhum gênero cadastrado"
+              emptyFilterMessage="Nada encontrado"
+              [fluid]="true"
+              [filter]="generos().length > 8"
+              [showClear]="true"
+              [options]="generos()"
+              [invalid]="mostrarErros() && generoIdLocal() === null"
+              [ngModel]="generoIdLocal()"
+              (ngModelChange)="onGeneroChange($event)"
+            />
+            @if (mostrarErros() && generoIdLocal() === null) {
+              <p-message severity="error" variant="simple" size="small" data-erro>Escolha o gênero.</p-message>
+            }
+            @if (excluidos().has('genero')) {
+              <p-message severity="warn" variant="simple" size="small">{{ avisos.genero }}</p-message>
+            }
+          </div>
 
-        <div class="col-12 md:col-4">
-          <label for="indole" class="block font-semibold mb-2">Índole *</label>
-          <p-select
-            inputId="indole"
-            optionLabel="nome"
-            optionValue="id"
-            placeholder="Escolha a índole"
-            emptyMessage="Nenhuma índole cadastrada"
-            emptyFilterMessage="Nada encontrado"
-            [fluid]="true"
-            [filter]="indoles().length > 8"
-            [showClear]="true"
-            [options]="indoles()"
-            [invalid]="mostrarErros() && indoleIdLocal() === null"
-            [ngModel]="indoleIdLocal()"
-            (ngModelChange)="onIndoleChange($event)"
-          />
-          @if (mostrarErros() && indoleIdLocal() === null) {
-            <p-message severity="error" variant="simple" size="small" data-erro>Escolha a índole.</p-message>
-          }
-          @if (excluidos().has('indole')) {
-            <p-message severity="warn" variant="simple" size="small">{{ avisos.indole }}</p-message>
-          }
-        </div>
+          <div class="col-12 md:col-4">
+            <label for="indole" class="block font-semibold mb-2">Índole *</label>
+            <p-select
+              inputId="indole"
+              optionLabel="nome"
+              optionValue="id"
+              placeholder="Escolha a índole"
+              emptyMessage="Nenhuma índole cadastrada"
+              emptyFilterMessage="Nada encontrado"
+              [fluid]="true"
+              [filter]="indoles().length > 8"
+              [showClear]="true"
+              [options]="indoles()"
+              [invalid]="mostrarErros() && indoleIdLocal() === null"
+              [ngModel]="indoleIdLocal()"
+              (ngModelChange)="onIndoleChange($event)"
+            />
+            @if (mostrarErros() && indoleIdLocal() === null) {
+              <p-message severity="error" variant="simple" size="small" data-erro>Escolha a índole.</p-message>
+            }
+            @if (excluidos().has('indole')) {
+              <p-message severity="warn" variant="simple" size="small">{{ avisos.indole }}</p-message>
+            }
+          </div>
 
-        <div class="col-12 md:col-4">
-          <label for="presenca" class="block font-semibold mb-2">Presença *</label>
-          <p-select
-            inputId="presenca"
-            optionLabel="nome"
-            optionValue="id"
-            placeholder="Escolha a presença"
-            emptyMessage="Nenhuma presença cadastrada"
-            emptyFilterMessage="Nada encontrado"
-            [fluid]="true"
-            [filter]="presencas().length > 8"
-            [showClear]="true"
-            [options]="presencas()"
-            [invalid]="mostrarErros() && presencaIdLocal() === null"
-            [ngModel]="presencaIdLocal()"
-            (ngModelChange)="onPresencaChange($event)"
-          />
-          @if (mostrarErros() && presencaIdLocal() === null) {
-            <p-message severity="error" variant="simple" size="small" data-erro>Escolha a presença.</p-message>
-          }
-          @if (excluidos().has('presenca')) {
-            <p-message severity="warn" variant="simple" size="small">{{ avisos.presenca }}</p-message>
-          }
-        </div>
+          <div class="col-12 md:col-4">
+            <label for="presenca" class="block font-semibold mb-2">Presença *</label>
+            <p-select
+              inputId="presenca"
+              optionLabel="nome"
+              optionValue="id"
+              placeholder="Escolha a presença"
+              emptyMessage="Nenhuma presença cadastrada"
+              emptyFilterMessage="Nada encontrado"
+              [fluid]="true"
+              [filter]="presencas().length > 8"
+              [showClear]="true"
+              [options]="presencas()"
+              [invalid]="mostrarErros() && presencaIdLocal() === null"
+              [ngModel]="presencaIdLocal()"
+              (ngModelChange)="onPresencaChange($event)"
+            />
+            @if (mostrarErros() && presencaIdLocal() === null) {
+              <p-message severity="error" variant="simple" size="small" data-erro>Escolha a presença.</p-message>
+            }
+            @if (excluidos().has('presenca')) {
+              <p-message severity="warn" variant="simple" size="small">{{ avisos.presenca }}</p-message>
+            }
+          </div>
+        }
 
         <div class="col-12">
           <app-aparencia-campos
@@ -396,6 +436,8 @@ export class StepIdentificacaoComponent {
 
   formChanged = output<FormPasso1>();
   racaSelecionada = output<number | null>();
+  /** O que a tela preencheu sozinha: não conta como preenchido pela pessoa */
+  padroesAplicados = output<Partial<FormPasso1>>();
   recarregar = output<void>();
 
   nomeLocal = signal('');
@@ -408,6 +450,11 @@ export class StepIdentificacaoComponent {
   descricaoLocal = signal<string | null>(null);
   aparenciaLocal = signal<Aparencia>(APARENCIA_VAZIA);
 
+  protected readonly resumoRaca = resumoDaRaca;
+  protected readonly resumoClasse = resumoDaClasse;
+  /** O leitor de tela fala o rótulo da opção: ele leva junto o que ela dá */
+  protected readonly racasNaLista = computed(() => this.racas().map((r) => comLeitura(r, resumoDaRaca(r))));
+  protected readonly classesNaLista = computed(() => this.permitidas().map((c) => comLeitura(c, resumoDaClasse(c))));
   protected readonly avisos = AVISO_EXCLUIDO;
   protected readonly excluidos = signal<ReadonlySet<Referencia>>(new Set());
   protected readonly avisoTroca = signal<string | null>(null);
@@ -415,6 +462,26 @@ export class StepIdentificacaoComponent {
   /** Classe que saiu na troca de raça, à espera das opções da raça nova */
   private readonly classeRecusada = signal<string | null>(null);
   private readonly tocados = new Set<Referencia>();
+  private readonly tela = inject(TelaCelular);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  /** Aberto a pedido, ou porque a pessoa mexeu num dos três: não recolhe mais neste passo */
+  private readonly trioAberto = signal(false);
+
+  /** No celular, gênero, índole e presença já resolvidos cabem numa linha */
+  protected readonly trioResumido = computed(() => {
+    if (!this.tela.celular() || this.trioAberto()) return null;
+    const excluidos = this.excluidos();
+    if (excluidos.has('genero') || excluidos.has('indole') || excluidos.has('presenca')) return null;
+    const nome = (lista: { id: number; nome: string }[], id: number | null) =>
+      lista.find((o) => o.id === id)?.nome;
+    const genero = nome(this.generos(), this.generoIdLocal());
+    const indole = nome(this.indoles(), this.indoleIdLocal());
+    const presenca = nome(this.presencas(), this.presencaIdLocal());
+    return genero && indole && presenca
+      ? `${genero} · Índole ${indole} · Presença ${presenca}`
+      : null;
+  });
 
   protected readonly racaEscolhida = computed(
     () => this.racas().find((r) => r.id === this.racaIdLocal()) ?? null,
@@ -482,6 +549,7 @@ export class StepIdentificacaoComponent {
   }
 
   onGeneroChange(id: number | null): void {
+    this.trioAberto.set(true);
     this.escolher('genero', this.generoIdLocal, id);
     this.emitirFormChanged();
   }
@@ -517,13 +585,22 @@ export class StepIdentificacaoComponent {
   }
 
   onIndoleChange(id: number | null): void {
+    this.trioAberto.set(true);
     this.escolher('indole', this.indoleIdLocal, id);
     this.emitirFormChanged();
   }
 
   onPresencaChange(id: number | null): void {
+    this.trioAberto.set(true);
     this.escolher('presenca', this.presencaIdLocal, id);
     this.emitirFormChanged();
+  }
+
+  protected abrirTrio(): void {
+    this.trioAberto.set(true);
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('#genero')?.focus(), {
+      injector: this.injector,
+    });
   }
 
   onIsNpcChange(valor: boolean): void {
@@ -634,6 +711,9 @@ export class StepIdentificacaoComponent {
         alvo.set(opcao!.id);
         if (campo === 'raca') this.racaSelecionada.emit(opcao!.id);
       }
+      this.padroesAplicados.emit(
+        Object.fromEntries(aplicaveis.map(([, opcao, campo]) => [`${campo}Id`, opcao!.id])),
+      );
       this.emitirFormChanged();
     });
   }

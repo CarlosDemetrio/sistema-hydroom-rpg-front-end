@@ -6,6 +6,7 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 
 import { Mao, Rolagem, rolar } from '@core/calculo/sorteio';
 import { RolagensService } from '@core/services/rolagens.service';
+import { CorDosDadosComponent } from '@shared/components/dado/cor-dos-dados.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { IconeDadoComponent } from '@shared/components/dado/icone-dado.component';
@@ -40,12 +41,19 @@ function conta({ dados, soma }: Rolagem): { texto: string; fora: boolean }[] {
   return soma ? [...partes, solto(` · ${comSinal(soma)}`)] : partes;
 }
 
+/** Como ler os três dados de cada d1000 */
+function casas({ dados }: Rolagem): string[] {
+  return dados.filter((d) => d.faces === 1000).map(({ valor }) => (valor === 1000
+    ? '000 vale 1000'
+    : `${Math.floor(valor / 100) * 100} + ${Math.floor((valor % 100) / 10) * 10} + ${valor % 10} = ${valor}`));
+}
+
 /** Juntar dados de qualquer tipo, rolar e ver o total. Sem rede e sem mexer em nada do jogo. */
 @Component({
   selector: 'app-dados',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ButtonModule, InputTextModule, SelectButtonModule, BarraAcoesComponent, FaixaComponent, IconeDadoComponent, MesaDeDadosComponent],
+  imports: [FormsModule, ButtonModule, InputTextModule, SelectButtonModule, BarraAcoesComponent, FaixaComponent, IconeDadoComponent, MesaDeDadosComponent, CorDosDadosComponent],
   styles: `
     .tela { display: flex; flex-direction: column; gap: 14px; }
     .resultado { min-height: 100px; }
@@ -68,6 +76,9 @@ function conta({ dados, soma }: Rolagem): { texto: string; fora: boolean }[] {
       <div class="tela">
         <section class="palco" #palco aria-label="Resultado">
           <app-mesa-de-dados (click)="pular()" />
+          <div class="flex justify-content-end">
+            <p-button label="Cor dos dados" icon="pi pi-palette" severity="secondary" [text]="true" (onClick)="escolherCor(true)" />
+          </div>
           @if (!quantos()) {
             <p class="m-0 text-center text-color-secondary">Toque nos dados para juntar e depois em Rolar.</p>
           }
@@ -77,6 +88,9 @@ function conta({ dados, soma }: Rolagem): { texto: string; fora: boolean }[] {
             </div>
             @if (resultado(); as r) {
               <div class="conta text-color-secondary">@for (p of r.conta; track $index) {<span [class.line-through]="p.fora">{{ p.texto }}</span>}</div>
+              @for (linha of r.casas; track $index) {
+                <div class="text-lg">{{ linha }}</div>
+              }
             }
           </div>
         </section>
@@ -162,6 +176,9 @@ function conta({ dados, soma }: Rolagem): { texto: string; fora: boolean }[] {
       </div>
     </div>
 
+    @if (escolhendo()) {
+      <app-cor-dos-dados (fechar)="escolherCor(false)" />
+    }
     @if (tela.celular()) { <app-barra-acoes [principal]="acaoRolar()" /> }
   `,
 })
@@ -182,6 +199,7 @@ export class DadosComponent {
 
   protected readonly mao = this.rolagens.mao.asReadonly();
   protected readonly outro = signal(false);
+  protected readonly escolhendo = signal(false);
   protected readonly lados = signal('');
   protected readonly erro = signal('');
   private readonly animando = signal(false);
@@ -200,7 +218,7 @@ export class DadosComponent {
   protected readonly resultado = computed(() => {
     const ultima = this.rolagens.ultima();
     if (!ultima || this.animando()) return null;
-    return { total: menos(ultima.rolagem.total), conta: conta(ultima.rolagem) };
+    return { total: menos(ultima.rolagem.total), conta: conta(ultima.rolagem), casas: casas(ultima.rolagem) };
   });
   protected readonly ultimas = computed(() => this.rolagens.ultimas().map((entrada) => ({
     entrada,
@@ -221,6 +239,12 @@ export class DadosComponent {
     this.palco.nativeElement.scrollIntoView?.({ block: 'nearest' });
     await mesa.rolar(rolagem.dados);
     this.animando.set(false);
+  }
+
+  protected escolherCor(aberto: boolean): void {
+    this.escolhendo.set(aberto);
+    this.mesa.previa(aberto);
+    if (aberto) this.palco.nativeElement.scrollIntoView?.({ block: 'start' });
   }
 
   protected pular(): void {

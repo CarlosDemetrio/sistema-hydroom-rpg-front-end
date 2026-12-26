@@ -102,6 +102,33 @@ export function violacoes(raca: RegrasDaRaca | null, a: Aparencia): ViolacaoApar
   return lista;
 }
 
+/**
+ * Preenche só os obrigatórios vazios, com o que a raça permite. Nunca mexe no
+ * que já está preenchido nem na exceção do Mestre.
+ */
+export function sugerirAparencia(
+  raca: RegrasDaRaca | null,
+  atual: Aparencia,
+  sorteio: () => number = Math.random,
+): Aparencia {
+  const novo = { ...atual };
+  if (!raca) return novo;
+  const numero = (minimo: number | null | undefined, maximo: number | null | undefined) => {
+    if (minimo == null || maximo == null) return null;
+    const de = Math.ceil(minimo);
+    const ate = Math.floor(maximo);
+    return ate < de ? null : de + Math.floor(sorteio() * (ate - de + 1));
+  };
+  const daLista = (lista?: string[]) =>
+    lista?.length ? lista[Math.floor(sorteio() * lista.length)] : null;
+
+  novo.altura ??= numero(raca.alturaMin, raca.alturaMax);
+  novo.idade ??= numero(raca.idadeMin, raca.idadeMax);
+  if (!novo.olhos?.trim()) novo.olhos = daLista(raca.coresOlhos) ?? novo.olhos;
+  if (!novo.cabelo?.trim()) novo.cabelo = daLista(raca.coresCabelo) ?? novo.cabelo;
+  return novo;
+}
+
 export function idadeEmTexto(idade: number): string {
   return idade === 1 ? '1 ano' : `${idade} anos`;
 }

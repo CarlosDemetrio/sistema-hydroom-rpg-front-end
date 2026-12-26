@@ -21,6 +21,8 @@ import {
   FichaAtributoEditavel,
   TipoAptidaoComAptidoes,
 } from '../../ficha-wizard.types';
+import { Carga } from '@core/models/carga.model';
+import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 
 /**
  * Versao de FormPasso1 usada na revisao — inclui os nomes resolvidos
@@ -54,7 +56,8 @@ const sobra = (n: number, tipo: string) =>
   selector: 'app-step-revisao',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonModule, MessageModule, PanelModule, TagModule, AjudaComponent],
+  imports: [
+    AvisoCargaComponent,ButtonModule, MessageModule, PanelModule, TagModule, AjudaComponent],
   template: `
     <div class="flex align-items-center gap-1">
       <h2 class="text-xl font-bold my-2">Revisão</h2>
@@ -87,6 +90,18 @@ const sobra = (n: number, tipo: string) =>
       </p-message>
     }
 
+    <app-aviso-carga class="block mt-2" [carga]="carga()" [comLinha]="true" />
+
+    @for (e of excessos(); track e.nome) {
+      <p-message severity="warn" styleClass="w-full mt-2">
+        <div class="flex flex-wrap align-items-center gap-2">
+          <span>{{ e.texto }}</span>
+          <p-button [label]="'Ir para ' + e.nome" severity="secondary" [outlined]="true"
+            [style]="{ minHeight: '44px' }" (onClick)="editarPasso.emit(e.passo)" />
+        </div>
+      </p-message>
+    }
+
     @if (faltaNoKit()) {
       <p-message severity="warn" styleClass="w-full mt-2">
         <div class="flex flex-wrap align-items-center gap-2">
@@ -95,7 +110,7 @@ const sobra = (n: number, tipo: string) =>
             label="Voltar e escolher"
             severity="secondary"
             [outlined]="true"
-            (onClick)="editarPasso.emit(numeracao().equipamentos!)"
+            (onClick)="escolher.emit()"
           />
         </div>
       </p-message>
@@ -237,6 +252,9 @@ const sobra = (n: number, tipo: string) =>
             @if (dinheiro(); as texto) {
               <p class="mt-0">{{ texto }}</p>
             }
+            @if (nadaEquipado()) {
+              <p class="mt-0">Nada começa equipado.</p>
+            }
             <ul class="list-none p-0 m-0 flex flex-column gap-2">
               @for (item of itensEntregues(); track item.origem + item.equipamentoId) {
                 <li class="flex flex-wrap align-items-center gap-2">
@@ -287,9 +305,12 @@ export class StepRevisaoComponent {
   readonly aparencia = input<Aparencia | null>(null);
   /** "Falta em Quem é: …", vazio quando nada impede concluir */
   readonly pendencias = input('');
+  readonly carga = input<Carga | null>(null);
+  readonly excessos = input<{ nome: string; passo: number; texto: string }[]>([]);
 
   readonly preencher = output<void>();
   readonly editarPasso = output<number>();
+  readonly escolher = output<void>();
   readonly confirmar = output<void>();
 
   protected readonly verTodos = signal(false);
@@ -300,6 +321,14 @@ export class StepRevisaoComponent {
   protected readonly itensEntregues = computed(() => {
     const kit = this.kit();
     return kit ? itensDoPersonagem(kit).filter((i) => i.fichaItemId !== null) : [];
+  });
+  /** Só quando havia o que vestir */
+  protected readonly nadaEquipado = computed(() => {
+    const itens = this.itensEntregues();
+    return (
+      !itens.some((i) => i.equipado && i.podeEquipar) &&
+      itens.some((i) => i.equipavel && i.podeEquipar)
+    );
   });
 
   protected readonly cabecalho = computed(() => {

@@ -19,6 +19,7 @@ import { TextareaModule } from 'primeng/textarea';
 import { TooltipModule } from 'primeng/tooltip';
 import { FormsModule } from '@angular/forms';
 
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
 import {
   TipoItemConfig,
@@ -64,6 +65,7 @@ interface SelectOption<T> {
     BadgeModule,
     BarraAcoesComponent,
     ButtonModule,
+    DetalheGavetaComponent,
     CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
@@ -104,6 +106,8 @@ interface SelectOption<T> {
         </div>
       }
 
+      <div class="flex align-items-start">
+      <div class="min-w-0" style="flex: 1000 1 0%">
       <!-- Header: título + busca + botão Novo -->
       <div
         class="flex flex-column md:flex-row align-items-start md:align-items-center
@@ -170,7 +174,9 @@ interface SelectOption<T> {
           [value]="filteredItems()"
           [loading]="loading() || carga.carregando()"
           [paginator]="filteredItems().length > 10"
-          [rows]="10"
+          [rows]="linhasPorPagina()"
+          [first]="primeiraLinha()"
+          (onPage)="primeiraLinha.set($event.first); linhasPorPagina.set($event.rows)"
           [rowsPerPageOptions]="[10, 25, 50]"
           styleClass="p-datatable-sm"
           [rowGroupMode]="'subheader'"
@@ -206,8 +212,18 @@ interface SelectOption<T> {
           </ng-template>
 
           <ng-template #body let-tipo>
-            <tr>
-              <td class="font-semibold" data-label="Nome">{{ tipo.nome }}</td>
+            <tr [class.p-datatable-row-selected]="tipo.id === detalheId()" [attr.aria-current]="tipo.id === detalheId() ? 'true' : null">
+              <td class="font-semibold" data-label="Nome">
+                <button
+                  type="button"
+                  class="bg-transparent border-none p-0 text-left cursor-pointer"
+                  style="font: inherit; color: inherit; min-height: 48px"
+                  [attr.aria-label]="'Detalhes de ' + tipo.nome"
+                  (click)="abrirDetalheDoTipo(tipo)"
+                >
+                  {{ tipo.nome }}&nbsp;<i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
+                </button>
+              </td>
               <td data-label="Categoria">
                 <p-tag
                   [value]="getCategoriaLabel(tipo.categoria)"
@@ -275,6 +291,21 @@ interface SelectOption<T> {
           </ng-template>
         </p-table>
       }
+      </div>
+
+      <app-detalhe-gaveta
+        [editando]="dialogVisible()"
+        tipo="tipoItem"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDialog($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
 
     @if (tela.celular() && hasGame() && !carga.erro()) {
@@ -426,6 +457,26 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
   protected readonly loading = signal(false);
   protected readonly searchQuery = signal('');
   protected searchTermLocal = '';
+
+  protected readonly linhasPorPagina = signal(10);
+  protected readonly primeiraLinha = signal(0);
+
+  /** A tabela agrupa por categoria, mantendo a ordem dentro de cada uma */
+  private naOrdemDaTela(): TipoItemConfig[] {
+    return [...this.filteredItems()].sort((a, b) => a.categoria.localeCompare(b.categoria));
+  }
+
+  protected abrirDetalheDoTipo(tipo: TipoItemConfig): void {
+    const linhas = this.naOrdemDaTela();
+    this.abrirDetalhe({ linhas, indice: linhas.findIndex((linha) => linha.id === tipo.id) });
+  }
+
+  /** "Próximo" no detalhe atravessa páginas: a lista vai junto */
+  override irNoDetalhe(indice: number): void {
+    super.irNoDetalhe(indice);
+    const posicao = this.naOrdemDaTela().findIndex((tipo) => tipo.id === this.detalheId());
+    if (posicao >= 0) this.primeiraLinha.set(posicao - (posicao % this.linhasPorPagina()));
+  }
 
   // ---- Opções de categoria/subcategoria ----
   protected readonly categoriaOptions: SelectOption<CategoriaItem>[] = (

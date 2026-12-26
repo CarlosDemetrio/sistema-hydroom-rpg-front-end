@@ -10,6 +10,7 @@ import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
 import {
   BaseConfigTableComponent,
@@ -45,6 +46,7 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR');
     InputTextModule,
     ToggleSwitchModule,
     BaseConfigTableComponent,
+    DetalheGavetaComponent,
   ],
   providers: [ConfirmationService],
   template: `
@@ -63,7 +65,11 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR');
         </div>
       </div>
     } @else {
+      <div class="flex align-items-start">
       <app-base-config-table
+        [comDetalhe]="true"
+        [abertoId]="detalheId()"
+        (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Moedas'"
         [subtitulo]="'O dinheiro do jogo e quanto cada moeda vale.'"
         [labelNovo]="'Nova moeda'"
@@ -102,6 +108,20 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR');
           }
         </ng-template>
       </app-base-config-table>
+
+      <app-detalhe-gaveta
+        [editando]="dialogVisible()"
+        tipo="moeda"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="comTexto()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDialog($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
     }
 
     <p-dialog
@@ -201,11 +221,11 @@ export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, Moed
 
   protected readonly vazia = computed(() => this.listaCarregada() && this.items().length === 0);
 
-  /** Cada moeda com o que ela vale, escrito */
-  protected readonly linhas = computed(() => {
+  /** Cada moeda com o que ela vale, escrito. A lista toda: o detalhe lê daqui, mesmo com busca */
+  protected readonly comTexto = computed(() => {
     let anterior: MoedaConfig | undefined;
     let menor: MoedaConfig | undefined;
-    const linhas = this.items().map((moeda) => {
+    return this.items().map((moeda) => {
       let resumo = 'Sem valor fixo';
       let totalTexto = '';
       if (moeda.valorBase != null) {
@@ -221,8 +241,11 @@ export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, Moed
       }
       return { ...moeda, resumo, totalTexto };
     });
+  });
+
+  protected readonly linhas = computed(() => {
     const busca = this.busca().toLowerCase().trim();
-    return busca ? linhas.filter((m) => m.nome.toLowerCase().includes(busca)) : linhas;
+    return busca ? this.comTexto().filter((m) => m.nome.toLowerCase().includes(busca)) : this.comTexto();
   });
 
   /** A moeda com valor logo abaixo da que está no diálogo */

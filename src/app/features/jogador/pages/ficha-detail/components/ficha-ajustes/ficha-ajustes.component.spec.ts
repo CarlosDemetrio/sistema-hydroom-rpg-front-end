@@ -35,7 +35,7 @@ const ajuste = (p: Partial<FichaAjuste> = {}): FichaAjuste => ({
   categoria: 'OUTROS', criadoPor: 'm@x', criadoEm: '2026-12-24T10:00:00', ...p,
 });
 
-async function montar(o: { mestre?: boolean; lista?: FichaAjuste[]; encerrada?: boolean; falha?: boolean; alvos?: unknown } = {}) {
+async function montar(o: { mestre?: boolean; lista?: FichaAjuste[]; encerrada?: boolean; falha?: boolean; alvos?: unknown; gloria?: object; etapa?: object } = {}) {
   const view = await render(FichaAjustesComponent, {
     detectChangesOnRender: false,
     providers: [provideNoopAnimations(), provideHttpClient(), provideHttpClientTesting()],
@@ -45,6 +45,8 @@ async function montar(o: { mestre?: boolean; lista?: FichaAjuste[]; encerrada?: 
   setSignalInput(comp, 'isMestre', o.mestre ?? false);
   setSignalInput(comp, 'alvos', o.alvos ?? ALVOS);
   setSignalInput(comp, 'encerrada', o.encerrada ?? false);
+  if (o.gloria) setSignalInput(comp, 'gloria', o.gloria);
+  if (o.etapa) setSignalInput(comp, 'etapa', o.etapa);
   const alterados = vi.fn();
   comp.ajustesAlterados.subscribe(alterados);
   const http = TestBed.inject(HttpTestingController);
@@ -409,5 +411,211 @@ describe('FichaAjustesComponent: Glória', () => {
     expect(texto()).toContain('Ficha encerrada.');
     expect(comp.aberto()).toBe(true);
     expect(comp.form().nome).toBe('Dragão');
+  });
+});
+
+const ciclo = (noCiclo: number, p: object = {}) => ({ noCiclo, maximo: 10, paraAscender: 10, total: noCiclo, ...p });
+const etapa = (renascimentos: number, ascensoes: number, p: object = {}) =>
+  ({ renascimentos, ascensoes, limiteRenascimentos: 5, limiteAscensoes: 5, ...p });
+
+describe('FichaAjustesComponent: Glória do ciclo', () => {
+  beforeAll(prepararAjuda);
+  afterEach(() => TestBed.resetTestingModule());
+
+  const salvar = () => screen.getByRole('button', { name: /^Salvar (Glória|ajuste)$/ }) as HTMLButtonElement;
+  const caixa = () => document.querySelector<HTMLInputElement>('#ajuste-passar');
+
+  async function anotando(valor: number, noCiclo = 8) {
+    const t = await montar({ mestre: true, alvos: COM_BONUS, gloria: ciclo(noCiclo), etapa: etapa(2, 0) });
+    await t.clicar('Anotar Glória');
+    t.comp.mudar({ alvoConfigId: 9, nome: 'Dragão' });
+    t.comp.mudar({ valor });
+    await t.atualizar();
+    return t;
+  }
+
+  it('passar do máximo desliga o salvar até marcar, e envia passarPorCima', async () => {
+    const t = await anotando(3);
+    expect(t.texto()).toContain('Este ciclo vai a 11 de 10.');
+    expect(salvar().disabled).toBe(true);
+    t.comp.salvar();
+    t.http.expectNone(URL);
+
+    fireEvent.click(caixa()!);
+    await t.atualizar();
+    await t.clicar('Salvar Glória');
+
+    expect(t.http.expectOne(URL).request.body).toEqual({
+      alvo: 'BONUS', alvoConfigId: 9, valor: 3, nome: 'Dragão', categoria: 'GLORIA', passarPorCima: true,
+    });
+  });
+
+  it('dentro do máximo salva direto, sem o campo', async () => {
+    const t = await anotando(2);
+    expect(t.texto()).toContain('Este ciclo tem 8 de 10.');
+    expect(caixa()).toBeNull();
+    await t.clicar('Salvar Glória');
+
+    expect(t.http.expectOne(URL).request.body).not.toHaveProperty('passarPorCima');
+  });
+
+  it('mudar o valor desmarca a caixa', async () => {
+    const t = await anotando(3);
+    fireEvent.click(caixa()!);
+    await t.atualizar();
+    t.comp.mudar({ valor: 4 });
+    await t.atualizar();
+
+    expect(t.comp.passarPorCima()).toBe(false);
+    expect(salvar().disabled).toBe(true);
+  });
+
+  it.each([
+    ['com total diferente', ciclo(4, { total: 14 }), etapa(2, 0), '4 de 10 neste ciclo · 14 no total'],
+    ['com ascensão', ciclo(0), etapa(5, 1), '0 de 10 neste ciclo. Faltam 10 para a próxima ascensão.'],
+    ['fechada', ciclo(10), etapa(5, 1), '10 de 10. Pode passar para a próxima ascensão.'],
+  ])('frase %s', async (_, gloriaDoCiclo, daFicha, frase) => {
+    const t = await montar({ gloria: gloriaDoCiclo, etapa: daFicha, lista: [gloria()] });
+
+    expect(t.texto()).toContain(frase);
+  });
+
+  it('na última ascensão não fala da próxima', async () => {
+    const t = await montar({ gloria: ciclo(4), etapa: etapa(5, 5) });
+
+    expect(t.texto()).toContain('4 de 10 neste ciclo');
+    expect(t.texto()).not.toContain('próxima');
+  });
+
+  it('com ascensão, o cartão aparece sem nenhuma Glória; o jogador só lê', async () => {
+    const t = await montar({ gloria: ciclo(0), etapa: etapa(5, 1) });
+
+    expect(t.texto()).toContain('Faltam 10 para a próxima ascensão.');
+    expect(t.container.querySelector('button:not(.ajuda-gatilho)')).toBeNull();
+  });
+
+  it.each([
+    ['sem ascensão', ciclo(0), etapa(2, 0)],
+    ['sem exigência', ciclo(0, { paraAscender: 0 }), etapa(5, 1)],
+  ])('%s e sem Glória não há cartão', async (_, gloriaDoCiclo, daFicha) => {
+    const t = await montar({ gloria: gloriaDoCiclo, etapa: daFicha });
+
+    expect(t.container.querySelector('p-card')).toBeNull();
+  });
+
+  it.each([
+    ['2º renascimento', { cicloRenascimentos: 2, cicloAscensoes: 0 }, 'B.B.A · 2º renascimento'],
+    ['1ª ascensão', { cicloRenascimentos: 5, cicloAscensoes: 1 }, 'B.B.A · 1ª ascensão'],
+  ])('etiqueta do ciclo: %s', async (_, doCiclo, etiqueta) => {
+    const t = await montar({ gloria: ciclo(2), etapa: etapa(2, 0), lista: [gloria(doCiclo)] });
+
+    expect(t.texto()).toContain(etiqueta);
+  });
+
+  async function editando(doCiclo: object, valor: number, noCiclo = 9) {
+    const t = await montar({
+      mestre: true, alvos: COM_BONUS, gloria: ciclo(noCiclo), etapa: etapa(2, 0), lista: [gloria(doCiclo)],
+    });
+    await t.clicar('Editar Dragão');
+    t.comp.mudar({ valor });
+    await t.atualizar();
+    return t;
+  }
+  const ATUAL = { cicloRenascimentos: 2, cicloAscensoes: 0 };
+
+  it('editar para mais conta a diferença', async () => {
+    const t = await editando(ATUAL, 4);
+
+    expect(t.texto()).toContain('Este ciclo vai a 11 de 10.');
+    expect(salvar().disabled).toBe(true);
+  });
+
+  it('editar para menos nunca avisa', async () => {
+    await editando(ATUAL, 1, 12);
+
+    expect(caixa()).toBeNull();
+    expect(salvar().disabled).toBe(false);
+  });
+
+  it('editar Glória de ciclo passado salva direto', async () => {
+    const t = await editando({ cicloRenascimentos: 1, cicloAscensoes: 0 }, 50);
+
+    expect(t.texto()).not.toContain('Este ciclo');
+    expect(salvar().disabled).toBe(false);
+  });
+
+  it('"Dar ajuste" com Tipo Glória tem a mesma caixa', async () => {
+    const t = await montar({ mestre: true, alvos: COM_BONUS, gloria: ciclo(8), etapa: etapa(2, 0) });
+    await t.clicar('Dar ajuste');
+    t.comp.mudar({ alvo: 'VIDA', valor: 3, nome: 'x', categoria: 'GLORIA' });
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Este ciclo vai a 11 de 10.');
+    expect(caixa()).not.toBeNull();
+  });
+
+  it('recusa do máximo mostra a mensagem e a caixa', async () => {
+    const t = await anotando(2);
+    await t.clicar('Salvar Glória');
+    t.http.expectOne(URL).flush(
+      { message: 'Este ciclo já tem 10 de 10 de Glória.' }, { status: 422, statusText: 'x' });
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Este ciclo já tem 10 de 10 de Glória.');
+    expect(salvar().disabled).toBe(true);
+    fireEvent.click(caixa()!);
+    await t.atualizar();
+    await t.clicar('Salvar Glória');
+    expect(t.http.expectOne(URL).request.body.passarPorCima).toBe(true);
+  });
+
+  it('falha que não é do ciclo desmarca a caixa', async () => {
+    const t = await anotando(3);
+    fireEvent.click(caixa()!);
+    await t.atualizar();
+    await t.clicar('Salvar Glória');
+    t.http.expectOne(URL).error(new ProgressEvent('error'));
+    await t.atualizar();
+
+    expect(t.comp.passarPorCima()).toBe(false);
+    expect(salvar().disabled).toBe(true);
+  });
+
+  it('depois da recusa do ciclo não mostra a conta velha e pede o resumo de novo', async () => {
+    const t = await anotando(2);
+    const releu = vi.fn();
+    t.comp.ajustesAlterados.subscribe(releu);
+    await t.clicar('Salvar Glória');
+    t.http.expectOne(URL).flush(
+      { message: 'Este ciclo já tem 10 de 10 de Glória.' }, { status: 422, statusText: 'x' });
+    await t.atualizar();
+
+    expect(t.texto()).not.toContain('Este ciclo tem 8 de 10.');
+    expect(releu).toHaveBeenCalled();
+  });
+
+  it('outra recusa não ganha a caixa', async () => {
+    const t = await anotando(2);
+    await t.clicar('Salvar Glória');
+    t.http.expectOne(URL).flush({ message: 'Ficha encerrada.' }, { status: 422, statusText: 'x' });
+    await t.atualizar();
+
+    expect(caixa()).toBeNull();
+  });
+});
+
+describe('FichaAjustesComponent: companheiro (FE-169)', () => {
+  beforeAll(prepararAjuda);
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('não oferece Glória', async () => {
+    const t = await montar({ mestre: true, alvos: { ...ALVOS, bonus: [{ id: 1, nome: 'B.B.A' }] } });
+    expect(t.texto()).toContain('Anotar Glória');
+
+    setSignalInput(t.comp, 'companheiro', true);
+    await t.atualizar();
+
+    expect(t.texto()).not.toContain('Anotar Glória');
+    expect(t.comp.categorias().map((c: { id: string }) => c.id)).not.toContain('GLORIA');
   });
 });

@@ -9,6 +9,7 @@ import { TextareaModule } from 'primeng/textarea';
 import { ConfirmationService } from 'primeng/api';
 import { tap } from 'rxjs';
 
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import {
   BaseConfigTableComponent,
   ConfigTableColumn,
@@ -38,6 +39,7 @@ const COR_PADRAO = '#6c757d';
     MessageModule,
     TextareaModule,
     BaseConfigTableComponent,
+    DetalheGavetaComponent,
     CampoOrdemComponent,
     RodapeDialogoComponent,
   ],
@@ -56,7 +58,11 @@ const COR_PADRAO = '#6c757d';
         </p-message>
       }
 
+      <div class="flex align-items-start">
       <app-base-config-table
+        [comDetalhe]="true"
+        [abertoId]="detalheId()"
+        (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Categorias de Vantagem'"
         ajuda="config.categoriaVantagem.tela"
         [subtitulo]="'Grupos como Combate ou Magia, para achar vantagens mais rápido.'"
@@ -78,6 +84,20 @@ const COR_PADRAO = '#6c757d';
           }
         </ng-template>
       </app-base-config-table>
+
+      <app-detalhe-gaveta
+        [editando]="drawerVisible()"
+        tipo="categoria"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDrawer($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
     <p-dialog
       [visible]="drawerVisible()"

@@ -185,6 +185,24 @@ describe('título junto do nome', () => {
     const com = await renderComponent({ mostrarBotaoVisibilidade: true });
     expect((com.component as any)['itens']().find((i) => i.label === 'Tags do NPC')?.visible).toBe(true);
   });
+
+  it('"Renascimento e ascensão" é do Mestre, com a parte ligada e a ficha aberta', async () => {
+    const renascimento = { renascimentos: 5, ascensoes: 1, limiteRenascimentos: 5, limiteAscensoes: 5, dadoProspeccao: null, dadoAscensao: { id: 1, nome: 'd4', faces: 4 } };
+    const tem = async (entradas: Record<string, unknown>) => {
+      const t = await renderComponent(entradas);
+      const item = (t.component as unknown as { itens(): { label?: string; visible?: boolean }[] }).itens()
+        .find((i) => i.label === 'Renascimento e ascensão');
+      TestBed.resetTestingModule();
+      return !!item?.visible;
+    };
+    const resumo = criarResumo({ renascimento });
+
+    expect(await tem({ podeConcederXp: true, resumo })).toBe(true);
+    expect(await tem({ podeConcederXp: true, resumo, ficha: { ...fichaMock, status: 'RASCUNHO' } })).toBe(true);
+    expect(await tem({ podeConcederXp: false, resumo })).toBe(false);
+    expect(await tem({ podeConcederXp: true, resumo: criarResumo() })).toBe(false);
+    expect(await tem({ podeConcederXp: true, resumo, ficha: { ...fichaMock, status: 'MORTA' } })).toBe(false);
+  });
 });
 
 describe('índole e presença com rótulo (FE-111)', () => {
@@ -192,5 +210,17 @@ describe('índole e presença com rótulo (FE-111)', () => {
     await renderComponent({ ficha: { ...fichaMock, indoleNome: 'Bom', presencaNome: 'Bom' } });
 
     expect(document.body.textContent).toContain('Índole Bom, Presença Bom, nível');
+  });
+});
+
+describe('FichaHeaderComponent: companheiro (FE-169)', () => {
+  it.each([[null, true], [8, false]])('donoFichaId %s: oferece renascimento = %s', async (donoFichaId, oferece) => {
+    const { component } = await renderComponent({
+      ficha: { ...fichaMock, donoFichaId },
+      resumo: criarResumo({ renascimento: { renascimentos: 0, ascensoes: 0, limiteRenascimentos: 5, limiteAscensoes: 5 } }),
+      podeConcederXp: true,
+    });
+    const rotulos = component['itens']().map((i) => i.label);
+    expect(rotulos.includes('Renascimento e ascensão')).toBe(oferece);
   });
 });

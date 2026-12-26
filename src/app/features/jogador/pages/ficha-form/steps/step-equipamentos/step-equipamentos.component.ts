@@ -8,7 +8,7 @@ import { MessageModule } from 'primeng/message';
 import { RadioButtonModule } from 'primeng/radiobutton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { GrupoDoKit, ItemDoKit, KitInicial, OrigemKit } from '@core/models/kit-inicial.model';
-import { textoDoDinheiro } from '../../kit-inicial';
+import { itensParaEquipar, textoDoDinheiro } from '../../kit-inicial';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { FichaPreview } from '@core/models/ficha.model';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -18,6 +18,9 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { bonusDoPasso, contaDoBonus } from '../painel-bonus/bonus-do-passo';
 import { PainelBonusComponent } from '../painel-bonus/painel-bonus.component';
 import { Vital } from '@shared/components/barra-saldo/barra-saldo.component';
+import { CATEGORIA_LABELS, CategoriaItem } from '@core/models/tipo-item-config.model';
+import { Carga } from '@core/models/carga.model';
+import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 
 export interface EscolhaNoKit {
   origem: OrigemKit;
@@ -36,6 +39,7 @@ const TEXTO_CURTO = 90;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    AvisoCargaComponent,
     ...GAVETA,
     PainelBonusComponent,
     ParcelasComponent,
@@ -140,8 +144,20 @@ const TEXTO_CURTO = 90;
         </div>
       }
 
+      <app-aviso-carga class="block mb-3" [carga]="carga()" [comLinha]="true" />
+
       <div class="corpo" [class.com-painel]="!tela.celular() && bonus().length">
       <div>
+      @if (paraEquipar() >= 2) {
+        <p-button
+          class="block mb-3"
+          [label]="'Equipar tudo o que dá (' + paraEquipar() + ')'"
+          severity="secondary"
+          [outlined]="true"
+          [style]="{ minHeight: '44px' }"
+          (onClick)="equiparTudo.emit()"
+        />
+      }
       @for (origem of origens(); track origem.origem) {
         <section class="mb-4">
           <h3 class="text-xl font-semibold mt-0 mb-2">
@@ -161,8 +177,9 @@ const TEXTO_CURTO = 90;
       }
 
       @for (grupo of kit().grupos; track grupo.origem + grupo.grupo) {
-        <section class="mb-4" role="radiogroup" [attr.aria-label]="'Escolha 1 de ' + grupo.origemNome">
-          <h3 class="text-xl font-semibold mt-0 mb-1">Escolha 1</h3>
+        <section class="mb-4" role="radiogroup" [attr.aria-label]="tituloDoGrupo(grupo)"
+          [attr.data-grupo-pendente]="grupo.escolhidoId === null ? '' : null">
+          <h3 class="text-xl font-semibold mt-0 mb-1">{{ tituloDoGrupo(grupo) }}</h3>
           <p class="text-sm text-color-secondary mt-0 mb-2">Grupo {{ grupo.grupo }} de {{ grupo.origemNome }}</p>
           <ul class="list-none p-0 m-0">
             @for (item of grupo.opcoes; track item.equipamentoId) {
@@ -265,12 +282,16 @@ const TEXTO_CURTO = 90;
               (ngModelChange)="equipar.emit({ item, equipado: $event })"
             />
             <label class="linha flex align-items-center" [for]="id(item) + '-equipado'">
-              Começa equipado
+              {{ item.equipado ? 'Equipado' : 'Na mochila' }}
             </label>
           </div>
           @if (!item.podeEquipar) {
             @for (motivo of item.motivos; track $index) {
-              <p class="text-sm m-0" style="color: var(--app-perda)">{{ motivo }}</p>
+              @if (nivelDoMotivo(motivo); as nivel) {
+                <p class="text-sm text-color-secondary m-0">Fica na mochila. Dá para equipar no nível {{ nivel }}.</p>
+              } @else {
+                <p class="text-sm m-0" style="color: var(--app-perda)">{{ motivo }}</p>
+              }
             }
           }
         } @else {
@@ -284,6 +305,7 @@ const TEXTO_CURTO = 90;
 })
 export class StepEquipamentosComponent {
   readonly kit = input.required<KitInicial>();
+  readonly carga = input<Carga | null>(null);
   protected readonly dinheiro = computed(() => textoDoDinheiro(this.kit()));
   readonly vitais = input<Vital[]>([]);
   /** A ficha calculada: dela saem os bônus */
@@ -293,9 +315,21 @@ export class StepEquipamentosComponent {
   readonly escolher = output<EscolhaNoKit>();
   readonly equipar = output<{ item: ItemDoKit; equipado: boolean }>();
   readonly pular = output<boolean>();
+  readonly equiparTudo = output<void>();
+  protected readonly paraEquipar = computed(() => itensParaEquipar(this.kit()).length);
 
   protected readonly tela = inject(TelaCelular);
   private readonly confirmacao = inject(ConfirmationService);
+
+  protected tituloDoGrupo(grupo: KitInicial['grupos'][number]): string {
+    const categorias = new Set(grupo.opcoes.map((o) => o.categoria));
+    const tipo = categorias.size === 1 ? CATEGORIA_LABELS[grupo.opcoes[0].categoria as CategoriaItem] : undefined;
+    return `Escolha 1 · ${tipo ?? 'Item'} · ${grupo.origemNome}`;
+  }
+
+  protected nivelDoMotivo(motivo: string): string | undefined {
+    return /^Precisa do nível (\d+)/.exec(motivo)?.[1];
+  }
   private readonly doPasso = bonusDoPasso(this.calculo);
   protected readonly bonus = this.doPasso.linhas;
   protected readonly colunas = this.doPasso.colunas;

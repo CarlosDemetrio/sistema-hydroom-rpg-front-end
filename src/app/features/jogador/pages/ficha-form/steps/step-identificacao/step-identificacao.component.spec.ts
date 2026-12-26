@@ -16,9 +16,10 @@ import { FormPasso1 } from '../../ficha-wizard.types';
 import { StepIdentificacaoComponent } from './step-identificacao.component';
 import { AparenciaCamposComponent } from './aparencia-campos.component';
 import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
-registrarInputs(AparenciaCamposComponent, ['valor', 'raca', 'isMestre', 'mostrarErros', 'isNpc', 'errosServidor']);
+registrarInputs(AparenciaCamposComponent, ['valor', 'raca', 'isMestre', 'mostrarErros', 'isNpc', 'errosServidor', 'voltarPara']);
 registrarOutputs(AparenciaCamposComponent, ['mudou']);
 registrarInputs(EfeitosEscolhaComponent, ['raca', 'classe', 'nivelFicha']);
 registrarInputs(DetalheCadastroComponent, ['nome', 'imagem', 'descricao']);
@@ -40,7 +41,7 @@ registrarInputs(StepIdentificacaoComponent, [
   'mostrarErrosAparencia',
   'errosAparencia',
 ]);
-registrarOutputs(StepIdentificacaoComponent, ['formChanged', 'racaSelecionada', 'recarregar']);
+registrarOutputs(StepIdentificacaoComponent, ['formChanged', 'racaSelecionada', 'recarregar', 'padroesAplicados']);
 
 const item = (id: number, nome: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -74,12 +75,13 @@ const vazio: FormPasso1 = {
   descricao: null,
 };
 
-async function montar(inputs: Record<string, unknown> = {}) {
+async function montar(inputs: Record<string, unknown> = {}, celular = false) {
   const lista = vi.fn(() => of([]));
   const r = await render(StepIdentificacaoComponent, {
     detectChangesOnRender: false,
     providers: [
       provideRouter([]),
+      { provide: TelaCelular, useValue: { celular: () => celular } },
       {
         provide: ConfigApiService,
         useValue: {
@@ -360,6 +362,13 @@ describe('StepIdentificacaoComponent: erros ao tentar avançar', () => {
   const erros = (el: HTMLElement) =>
     [...el.querySelectorAll('[data-erro]')].map((e) => e.textContent?.trim());
 
+  it('sem raça, a Classe diz só "Escolha a raça primeiro." (FE-145)', async () => {
+    const t = await montar({ mostrarErros: true });
+
+    expect(t.texto()).toContain('Escolha a raça primeiro.');
+    expect(t.texto()).not.toContain('Escolha a classe.');
+  });
+
   it('sem tentativa de avançar não acusa campo vazio', async () => {
     const { fixture } = await montar();
 
@@ -388,7 +397,6 @@ describe('StepIdentificacaoComponent: erros ao tentar avançar', () => {
     expect(erros(r.fixture.nativeElement)).toEqual([
       'Escreva o nome do personagem.',
       'Escolha a raça.',
-      'Escolha a classe.',
       'Escolha o gênero.',
       'Escolha a índole.',
       'Escolha a presença.',
@@ -486,6 +494,116 @@ describe('StepIdentificacaoComponent: imagem e descrição da raça', () => {
   });
 });
 
+describe('StepIdentificacaoComponent: a lista diz o que cada uma dá (FE-122)', () => {
+  // O jsdom não tem matchMedia e o painel do p-select pergunta por ele ao abrir
+  // Fica até o fim do bloco: o painel ainda pergunta por ele ao ser destruído
+  beforeAll(() => {
+    Object.defineProperty(document.defaultView, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    });
+  });
+  afterAll(() => {
+    delete (document.defaultView as { matchMedia?: unknown }).matchMedia;
+  });
+
+  const abrir = (t: Awaited<ReturnType<typeof montar>>, id: string) => {
+    (t.fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(`#${id}`)!.click();
+    t.fixture.detectChanges();
+    return [...document.querySelectorAll('[role=option]')].map((o) =>
+      [...o.querySelectorAll('.flex-column > span')].map((e) => e.textContent!.trim()).join(' | '),
+    );
+  };
+
+  it('raça: nome e bônus de atributo em cada linha', async () => {
+    const forte = item(1, 'Forte', {
+      bonusAtributos: [{ atributoNome: 'Força', bonus: 8 }],
+      classesPermitidas: [],
+    });
+    const t = await montar({ racas: [forte, racas[0]] });
+
+    expect(abrir(t, 'raca')).toEqual(['Forte | +8 Força', 'Humano | Sem bônus de atributo']);
+  });
+
+  it('o leitor de tela ouve o nome e o que a raça dá (FE-161)', async () => {
+    const forte = item(1, 'Forte', {
+      bonusAtributos: [{ atributoNome: 'Força', bonus: 8 }, { atributoNome: 'Vigor', bonus: 2 }],
+      classesPermitidas: [],
+    });
+    const t = await montar({ racas: [forte] });
+    abrir(t, 'raca');
+
+    expect(document.querySelector('[role=option]')!.getAttribute('aria-label')).toBe('Forte. +8 Força, +2 Vigor');
+  });
+
+  it('classe: nome e bônus em cada linha', async () => {
+    const guardiao = item(1, 'Guardião', {
+      bonusConfig: [{ bonusNome: 'Bloqueio', valorPorNivel: 2 }],
+      aptidaoBonus: [],
+    });
+    const t = await montar({
+      classesFiltradas: [guardiao],
+      dadosIniciais: { ...vazio, racaId: 1 },
+    });
+
+    expect(abrir(t, 'classe')).toEqual(['Guardião | +2 Bloqueio por nível']);
+  });
+});
+
+describe('StepIdentificacaoComponent: gênero, índole e presença numa linha (FE-122)', () => {
+  const preenchido = { ...vazio, generoId: 2, indoleId: 1, presencaId: 1 };
+  const campos = (el: HTMLElement) => el.querySelectorAll('#genero, #indole, #presenca').length;
+  const mudar = (el: HTMLElement) =>
+    el.querySelector<HTMLButtonElement>('button[aria-label="Mudar gênero, índole e presença"]');
+
+  it('no celular, com os três preenchidos, é uma linha só', async () => {
+    const t = await montar({ dadosIniciais: preenchido }, true);
+    const el = t.fixture.nativeElement as HTMLElement;
+
+    expect(t.texto()).toContain('Masculino · Índole Bom · Presença Boa');
+    expect(campos(el)).toBe(0);
+  });
+
+  it('"Mudar" abre os três, foca o primeiro e eles ficam abertos', async () => {
+    const t = await montar({ dadosIniciais: preenchido }, true);
+    const el = t.fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+
+    mudar(el)!.click();
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+
+    expect(campos(el)).toBe(3);
+    expect(document.activeElement?.id).toBe('genero');
+  });
+
+  it('faltando um, vêm abertos; ao escolher o que falta não recolhem', async () => {
+    const t = await montar({ dadosIniciais: { ...preenchido, indoleId: null } }, true);
+    const el = t.fixture.nativeElement as HTMLElement;
+    expect(campos(el)).toBe(3);
+
+    t.comp.onIndoleChange(2);
+    t.fixture.detectChanges();
+
+    expect(campos(el)).toBe(3);
+  });
+
+  it('índole excluída pelo Mestre abre os três', async () => {
+    const t = await montar({ dadosIniciais: { ...preenchido, indoleId: 99 } }, true);
+
+    expect(campos(t.fixture.nativeElement)).toBe(3);
+    expect(t.texto()).toContain('A índole anterior foi excluída pelo Mestre.');
+  });
+
+  it('no computador os três continuam abertos', async () => {
+    const t = await montar({ dadosIniciais: preenchido });
+    const el = t.fixture.nativeElement as HTMLElement;
+
+    expect(campos(el)).toBe(3);
+    expect(mudar(el)).toBeNull();
+  });
+});
+
 describe('StepIdentificacaoComponent: descrição da classe', () => {
   const comDescricao = classes.map((c) => (c.id === 1 ? { ...c, descricao: 'Luta de perto.' } : c));
 
@@ -497,5 +615,17 @@ describe('StepIdentificacaoComponent: descrição da classe', () => {
     await t.atualizar({});
     expect(t.texto()).not.toContain('Luta de perto.');
     expect(detalhes().every((d) => d.style.display === 'none')).toBe(true);
+  });
+});
+
+describe('StepIdentificacaoComponent: avisa o que preencheu sozinho (FE-161, F1)', () => {
+  it('em ficha nova diz quais escolhas são padrão', async () => {
+    const t = await montar({ aplicarPadroes: false, dadosIniciais: vazio });
+    const padroes = vi.fn();
+    t.comp.padroesAplicados.subscribe(padroes);
+
+    await t.atualizar({ aplicarPadroes: true });
+
+    expect(padroes).toHaveBeenCalledWith(expect.objectContaining({ generoId: expect.any(Number), indoleId: 1 }));
   });
 });

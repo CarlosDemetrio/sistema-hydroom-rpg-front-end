@@ -75,6 +75,16 @@ export class FichasApiService {
   private http = inject(HttpClient);
   private baseUrl = environment.apiUrl;
 
+  /** PUT /api/v1/fichas/{id}/renascimentos (só MESTRE). O erro é de quem chama. */
+  anotarRenascimentos(
+    fichaId: number,
+    dto: { renascimentos: number; ascensoes: number; passarPorCima?: boolean },
+  ): Observable<FichaResumo> {
+    return this.http.put<FichaResumo>(`${this.baseUrl}/fichas/${fichaId}/renascimentos`, dto, {
+      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+    });
+  }
+
   /** GET /api/v1/fichas/{id} sem aviso na tela: só para saber se o acesso continua */
   sondarFicha(id: number): Observable<Ficha> {
     return this.http.get<Ficha>(`${this.baseUrl}/fichas/${id}`, {

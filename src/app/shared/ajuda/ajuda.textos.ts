@@ -384,6 +384,11 @@ export const AJUDA = {
     texto: 'Quem passa do limite de carga perde os números da faixa mais alta que alcançou; as faixas não somam. Carregar exatamente o limite não tira nada.',
     exemplo: 'com limite de 32 kg, a faixa de 150% vale acima de 48 kg.',
   },
+  'config.regras.escada': {
+    titulo: 'Renascimento e ascensão',
+    texto: 'Cada renascimento troca o dado de prospecção por um maior. Depois do último vêm as ascensões, que só avançam com a Glória do ciclo.',
+    exemplo: '2º renascimento: até 6 prospecções de d6 por sessão.',
+  },
   'config.regras.modoCusto': {
     titulo: 'Custo de vantagem',
     texto: '"Total": a fórmula dá o custo de chegar ao nível. "Por nível": cada nível é pago à parte e somado.',
@@ -423,6 +428,10 @@ export const AJUDA = {
     titulo: 'Condições',
     texto: 'São estados passageiros, como caído ou envenenado, que mudam os números do personagem. Aplique na Sessão de cada um ou no painel, para vários de uma vez.',
     exemplo: '"Envenenado": Vigor −5 e 1 de dano por rodada, durante 3 rodadas.',
+  },
+  'painel.encerrarSessao': {
+    titulo: 'Encerrar sessão',
+    texto: 'Toque aqui quando o jogo do dia acabar. As prospecções ganhas com o 20 valem só até lá.',
   },
   'painel.rodada': {
     titulo: 'Avançar rodada',
@@ -534,7 +543,7 @@ export const AJUDA = {
   },
   'ficha.gloria': {
     titulo: 'Glória',
-    texto: 'Bônus por feitos do personagem. O Mestre anota o valor e o motivo.',
+    texto: 'Bônus por feitos do personagem, à escolha do Mestre. Cada ciclo dá até um máximo; o que você não ganhar fica para trás ao renascer, e o que ganhou continua.',
     exemplo: '+2 por um feito marcante.',
   },
   'ficha.aptidoes': {
@@ -593,12 +602,12 @@ export const AJUDA = {
   },
   'sessao.prospeccao': {
     titulo: 'Dados de prospecção',
-    texto: 'São dados extras e raros que o Mestre entrega. Ao usar um, some o resultado à jogada e o Mestre confirma.',
+    texto: 'São dados extras e raros que o Mestre entrega. Ao usar um, some o resultado à jogada e o Mestre confirma. Quem renasceu toca em "Tirei 20" quando tirar 20 no dado da mesa (o do aplicativo não conta) e ganha uma, que pode se perder no fim da sessão.',
     exemplo: 'você tem 2 d6; usando 1, sobra 1.',
   },
   'sessao.combate': {
-    titulo: 'Números de combate',
-    texto: 'São seus bônus e ímpetos, para somar nas jogadas.',
+    titulo: 'Para rolar',
+    texto: 'Toque num bônus para ver o total de cada número do dado.',
     exemplo: 'bônus 6 com 12 no dado dá 18.',
   },
   'vantagens.saldo': {

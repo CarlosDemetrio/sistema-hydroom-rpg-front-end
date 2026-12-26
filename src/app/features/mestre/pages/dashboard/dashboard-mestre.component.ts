@@ -38,6 +38,7 @@ import { Ficha, FichaEstadoCombate, FichaResumo, ProspeccaoUsoResponse } from '@
 import { Participante } from '@core/models/participante.model';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { JogosApiService } from '@core/services/api/jogos-api.service';
+import { SessaoApiService } from '@core/services/api/sessao-api.service';
 import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
@@ -57,10 +58,12 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { Moeda } from '@core/models/carteira.model';
 import { CarteiraApiService } from '@core/services/api/carteira-api.service';
 import { PainelDinheiroComponent } from './painel-dinheiro.component';
+import { PainelSessaoComponent } from './painel-sessao.component';
 import { PainelCondicoesComponent } from './painel-condicoes.component';
 import { PainelVidaComponent } from './painel-vida.component';
 import { FichaCondicao, ateQuando } from '@core/models/condicao.model';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { SESSAO_ACABOU } from '@features/jogador/pages/ficha-detail/components/prospeccao/prospeccao.textos';
 
 /** Leitura do servidor enquanto não há o canal de tempo real */
 const INTERVALO = 30_000;
@@ -100,6 +103,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     VOLTAR_FECHA,
     FotoUsuarioComponent,
     PainelDinheiroComponent,
+    PainelSessaoComponent,
     PainelCondicoesComponent,
     PainelVidaComponent,
     NgTemplateOutlet,
@@ -291,6 +295,10 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
             (onClick)="atualizar()"
           />
           @if (!tela.celular() && pronto()) {
+            @if (acaoSessao(); as sessao) {
+              <p-button [label]="sessao.rotulo" [icon]="sessao.icone" severity="secondary" [text]="true"
+                (onClick)="sessao.executar()" />
+            }
             @if (acaoAplicar(); as aplicar) {
               <p-button [label]="aplicar.rotulo" [icon]="aplicar.icone" severity="secondary" [outlined]="true"
                 (onClick)="aplicar.executar()" />
@@ -381,6 +389,9 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
                 @for (uso of usos(); track uso.usoId) {
                   <li class="flex flex-wrap align-items-center gap-2 py-2 border-bottom-1 surface-border">
                     <span class="flex-1 font-semibold" style="min-width: 10rem; overflow-wrap: anywhere">{{ uso.personagemNome }} usou {{ uso.dadoNome }}</span>
+                    @if (uso.devolve === false) {
+                      <span class="w-full text-sm text-color-secondary">{{ sessaoAcabou }}</span>
+                    }
                     <p-button
                       label="Confirmar"
                       severity="secondary"
@@ -792,6 +803,11 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
       <app-painel-vida [jogoId]="jogoId()!" (mudou)="lerLinha($event)" />
     }
 
+    <!-- Preso só ao jogo: se a ação piscar numa releitura, o diálogo e o "Desfazer" ficam -->
+    @if (jogoId()) {
+      <app-painel-sessao [jogoId]="jogoId()!" />
+    }
+
     @if (tela.celular() && jogoId() && pronto()) {
       <app-barra-acoes [principal]="principalNaBarra()" [secundaria]="secundaria()" [mais]="maisAcoes()" />
     }
@@ -984,6 +1000,7 @@ export class DashboardMestreComponent {
     const jogoId = this.jogoId();
     return !!jogoId && this.partes.subirRecupera(jogoId);
   });
+  @ViewChild(PainelSessaoComponent) private painelSessao?: PainelSessaoComponent;
   @ViewChild(PainelCondicoesComponent) private painelCondicoes?: PainelCondicoesComponent;
   protected readonly condicoesLigadas = computed(() => {
     const jogoId = this.jogoId();
@@ -1029,6 +1046,43 @@ export class DashboardMestreComponent {
     };
   });
 
+  private readonly sessaoApi = inject(SessaoApiService);
+  /** O que a leitura da sessão disse deste jogo; sem resposta, não há a ação */
+  private readonly sessaoLida = signal<{ jogoId: number; temRenascido?: boolean } | null>(null);
+  private sessaoPedida: number | null = null;
+
+  private readonly comSessao = computed(() => {
+    const jogoId = this.jogoId();
+    return !!jogoId && this.partes.ligada('RENASCIMENTO', jogoId) && this.partes.ligada('PROSPECCAO', jogoId);
+  });
+
+  /** Uma vez ao abrir o Painel: as linhas só leem o que está à vista, e o renascido pode estar no fim */
+  private lerSessao(jogoId: number): void {
+    if (this.sessaoPedida === jogoId) return;
+    this.sessaoPedida = jogoId;
+    this.sessaoApi.buscar(jogoId).subscribe({
+      next: ({ temRenascido }) => this.sessaoPedida === jogoId && this.sessaoLida.set({ jogoId, temRenascido }),
+      error: () => {
+        // Sem a ação e sem erro na tela
+      },
+    });
+  }
+
+  /** Só com o 20 em jogo e alguém que já renasceu: sem isso o Painel fica como sempre */
+  protected readonly acaoSessao = computed<AcaoBarra | null>(() => {
+    const lida = this.sessaoLida();
+    if (!this.comSessao() || lida?.jogoId !== this.jogoId()) return null;
+    // Servidor sem o campo: vale o que as linhas lidas mostram
+    const linhas = this.linhas();
+    const tem = lida?.temRenascido
+      ?? this.emJogo().some((f) => (linhas[f.id]?.resumo?.renascimento?.renascimentos ?? 0) > 0);
+    if (!tem) return null;
+    return {
+      id: 'sessao', rotulo: 'Encerrar sessão', icone: 'pi pi-flag',
+      executar: () => this.painelSessao?.abrir(),
+    };
+  });
+
   /** Com alguém escolhido, aplicar; sem, avançar a rodada; sem condições, fica o dinheiro */
   protected readonly secundaria = computed(() =>
     this.selecionados().size > 0
@@ -1037,13 +1091,16 @@ export class DashboardMestreComponent {
 
   protected readonly maisAcoes = computed(() => {
     const naBarra = this.secundaria()?.id;
-    return [this.acaoRodada(), this.acaoDinheiro()].filter((a): a is AcaoBarra => !!a && a.id !== naBarra);
+    // Encerrar a sessão nunca vai para a barra: fica por último no "Mais"
+    return [this.acaoRodada(), this.acaoDinheiro(), this.acaoSessao()]
+      .filter((a): a is AcaoBarra => !!a && a.id !== naBarra);
   });
 
   /** Com "Mais" ao lado, os três só cabem numa linha a 390 px com o texto curto */
   protected readonly principalNaBarra = computed<AcaoBarra>(() => {
     const xp = this.acaoXp();
-    const apertado = this.maisAcoes().length > 0 && this.secundaria()?.id !== 'dinheiro';
+    // Com o "Mais" que a sessão traz, "Dar XP ao grupo" ao lado do dinheiro quebra a linha a 360 px
+    const apertado = this.maisAcoes().length > 0 && (this.secundaria()?.id !== 'dinheiro' || !!this.acaoSessao());
     return apertado ? { ...xp, rotulo: 'Dar XP', descricao: xp.rotulo } : xp;
   });
 
@@ -1098,6 +1155,10 @@ export class DashboardMestreComponent {
     effect(() => {
       const jogoId = this.jogoId();
       untracked(() => this.trocarDeJogo(jogoId));
+    });
+    effect(() => {
+      const jogoId = this.jogoId();
+      if (this.comSessao()) untracked(() => this.lerSessao(jogoId!));
     });
 
     const visivel = () => document.visibilityState === 'visible';
@@ -1424,6 +1485,8 @@ export class DashboardMestreComponent {
       accept: () => this.responder('p' + pedido.id, this.jogosApi.rejeitarParticipante(jogoId, pedido.id)),
     });
   }
+
+  protected readonly sessaoAcabou = SESSAO_ACABOU;
 
   protected resolverUso(uso: ProspeccaoUsoResponse, acao: 'confirmar' | 'reverter'): void {
     this.responder('u' + uso.usoId, this.prospeccaoApi[acao](uso.fichaId, uso.usoId));

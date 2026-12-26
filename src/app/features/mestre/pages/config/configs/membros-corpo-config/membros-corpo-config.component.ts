@@ -7,6 +7,8 @@ import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
+import { porcentagemDeVida } from '@shared/components/detalhe/detalhe-membro';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
@@ -23,12 +25,6 @@ import {
 } from '@shared/components/config-dialogo/formulario-config';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
-/** Formata porcentagem como "75%" */
-function formatPorcentagem(v: number | null): string {
-  if (v == null) return '—';
-  return `${Math.round(v * 100)}% da vida`;
-}
-
 @Component({
   selector: 'app-membros-corpo-config',
   standalone: true,
@@ -42,6 +38,7 @@ function formatPorcentagem(v: number | null): string {
     InputTextModule,
     MessageModule,
     BaseConfigTableComponent,
+    DetalheGavetaComponent,
     RodapeDialogoComponent,
     CampoOrdemComponent,
   ],
@@ -56,7 +53,11 @@ function formatPorcentagem(v: number | null): string {
         </p-message>
       }
 
+      <div class="flex align-items-start">
       <app-base-config-table
+        [comDetalhe]="true"
+        [abertoId]="detalheId()"
+        (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Membros do Corpo'"
         [subtitulo]="'Partes do corpo para anotar dano. Cada uma aguenta uma parte da vida total.'"
         [labelNovo]="'Novo Membro'"
@@ -72,6 +73,20 @@ function formatPorcentagem(v: number | null): string {
         (onReorder)="handleReorder($event)"
         (onSearch)="searchQuery.set($event)"
       />
+
+      <app-detalhe-gaveta
+        [editando]="drawerVisible()"
+        tipo="membro"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDrawerByFormatted($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
 
     <p-dialog
@@ -152,7 +167,7 @@ export class MembrosCorpoConfigComponent extends ConfigSimplesBase<MembroCorpoCo
     const q = this.searchQuery().toLowerCase().trim();
     const mapped = this.items().map((m) => ({
       ...m,
-      porcentagemFormatada: formatPorcentagem(m.porcentagemVida),
+      porcentagemFormatada: porcentagemDeVida(m.porcentagemVida) || '—',
     }));
     if (!q) return mapped;
     return mapped.filter((m) => m.nome?.toLowerCase().includes(q));

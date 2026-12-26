@@ -7,6 +7,7 @@ import { FormsModule } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
+import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -17,7 +18,8 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 
 import {
-  AlvoAjuste, CategoriaAjuste, FichaAjuste, FichaAjusteDto, FichaResumo, OrigensDeUmNumero,
+  AlvoAjuste, CategoriaAjuste, Renascimento, FichaAjuste, FichaAjusteDto, FichaResumo, GloriaDaFicha,
+  OrigensDeUmNumero,
 } from '@core/models/ficha.model';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
@@ -71,6 +73,14 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
   BONUS: 'bonus',
 };
 
+/** Como o servidor termina a recusa do máximo do ciclo */
+const RECUSA_DO_CICLO = / de Glória\.$/;
+
+/** Com ascensão, o ciclo é só ela; sem, são os renascimentos. A Glória antiga não é de nenhum. */
+const doCicloAtual = (a: FichaAjuste, etapa: Renascimento) => etapa.ascensoes > 0
+  ? a.cicloAscensoes === etapa.ascensoes
+  : a.cicloAscensoes === 0 && a.cicloRenascimentos === etapa.renascimentos;
+
 /** Ajustes do Mestre: somam ou tiram de um número da ficha, com o motivo à vista. */
 @Component({
   selector: 'app-ficha-ajustes',
@@ -79,16 +89,19 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
   imports: [
     VOLTAR_FECHA, AjudaComponent, NgTemplateOutlet,
     FormsModule, ButtonModule, CardModule, ConfirmDialogModule, DialogModule, InputNumberModule,
-    InputTextModule, MessageModule, SelectModule, SelectButtonModule, SkeletonModule,
+    CheckboxModule, InputTextModule, MessageModule, SelectModule, SelectButtonModule, SkeletonModule,
   ],
   providers: [ConfirmationService],
   template: `
-    @if (glorias().length) {
+    @if (mostrarGloria()) {
       <p-card class="block mb-3">
         <div class="flex align-items-center gap-2 mb-2">
           <h3 class="text-xl font-semibold m-0">Glória</h3>
           <app-ajuda chave="ficha.gloria" />
         </div>
+        @if (contaDoCiclo(); as conta) {
+          <p class="mt-0 mb-2">{{ conta }}</p>
+        }
         <ul class="list-none m-0 p-0">
           @for (a of glorias(); track a.id) {
             <ng-container *ngTemplateOutlet="linha; context: { $implicit: a }" />
@@ -120,7 +133,7 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
             @if (encerrada()) {
               <p class="mb-0 text-sm text-color-secondary">Personagem encerrado não recebe ajustes.</p>
             } @else {
-              @if (alvos().bonus.length) {
+              @if (alvos().bonus.length && !companheiro()) {
                 <p-button class="block mt-3" label="Anotar Glória" icon="pi pi-star" severity="secondary"
                   [outlined]="true" [fluid]="true" (onClick)="abrir(null, true)" />
               }
@@ -137,7 +150,7 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
         <div class="flex align-items-center justify-content-between gap-3">
           <span class="min-w-0 quebra">
             <span class="block font-semibold">{{ a.nome }}</span>
-            <span class="block text-sm text-color-secondary">{{ a.alvoNome }}</span>
+            <span class="block text-sm text-color-secondary">{{ a.alvoNome }}{{ cicloDe(a) }}</span>
           </span>
           <span class="text-2xl font-bold white-space-nowrap"
             [style.color]="a.valor < 0 ? 'var(--app-perda)' : null">{{ sinal(a.valor) }}</span>
@@ -190,6 +203,13 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
             @if (!modoGloria()) {
               <small class="text-color-secondary">Negativo tira, positivo soma.</small>
             }
+            @if (passaDoMaximo()) {
+              <p-message severity="warn">Este ciclo vai a {{ somaDoCiclo() }} de {{ gloria()!.maximo }}.</p-message>
+            } @else if (somaDoCiclo() !== null && !recusada()) {
+              <small class="text-color-secondary">
+                Este ciclo tem {{ gloria()!.noCiclo }} de {{ gloria()!.maximo }}.
+              </small>
+            }
           </div>
           <div class="flex flex-column gap-2">
             <label for="ajuste-nome" class="font-semibold">Motivo (aparece na conta)</label>
@@ -200,7 +220,7 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
           @if (!modoGloria()) {
             <div class="flex flex-column gap-2">
               <span class="font-semibold" id="ajuste-tipo">Tipo</span>
-              <p-selectbutton ariaLabelledBy="ajuste-tipo" [options]="categorias" optionLabel="rotulo" optionValue="id"
+              <p-selectbutton ariaLabelledBy="ajuste-tipo" [options]="categorias()" optionLabel="rotulo" optionValue="id"
                 [allowEmpty]="false" [fluid]="true" [ngModel]="form().categoria"
                 (ngModelChange)="mudar({ categoria: $event })" />
             </div>
@@ -208,13 +228,22 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
           @if (erro()) {
             <p-message severity="error">{{ erro() }}</p-message>
           }
+          @if (pedeConfirmacao()) {
+            <div class="flex align-items-center gap-2 marcar">
+              <p-checkbox inputId="ajuste-passar" [binary]="true" [ngModel]="passarPorCima()"
+                (ngModelChange)="passarPorCima.set($event)" />
+              <label for="ajuste-passar" class="flex-1 align-self-stretch flex align-items-center cursor-pointer">
+                Dar mesmo assim
+              </label>
+            </div>
+          }
           @if (falta()) {
             <small class="text-color-secondary">{{ falta() }}</small>
           }
         </div>
         <ng-template #footer>
           <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fechar()" />
-          <p-button [label]="modoGloria() ? 'Salvar Glória' : 'Salvar ajuste'" [loading]="salvando()" [disabled]="!!falta() || salvando()"
+          <p-button [label]="modoGloria() ? 'Salvar Glória' : 'Salvar ajuste'" [loading]="salvando()" [disabled]="travado()"
             (onClick)="salvar()" />
         </ng-template>
       </p-dialog>
@@ -226,6 +255,7 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
     :host { display: block; max-width: 720px; }
     :host:empty { display: none; }
     .quebra { overflow-wrap: anywhere; }
+    .marcar { min-height: 44px; }
     :host ::ng-deep .p-button { min-height: 44px; }
   `,
 })
@@ -240,13 +270,18 @@ export class FichaAjustesComponent {
   encerrada = input(false);
   /** Muda quando outra pessoa mexe na ficha */
   recarregar = input(0);
+  /** Nulo com a parte desligada ou servidor antigo: sem ciclo nem máximo */
+  gloria = input<FichaResumo['gloria']>(null);
+  etapa = input<FichaResumo['renascimento']>(null);
+  /** O servidor não aceita Glória em companheiro */
+  companheiro = input(false);
 
   ajustesAlterados = output<void>();
 
-  protected readonly categorias = [
+  protected readonly categorias = computed(() => [
     { id: 'OUTROS', rotulo: 'Outros' },
-    { id: 'GLORIA', rotulo: 'Glória' },
-  ];
+    ...(this.companheiro() ? [] : [{ id: 'GLORIA', rotulo: 'Glória' }]),
+  ]);
   protected readonly sinal = comSinal;
 
   /** Nulo enquanto a primeira leitura não volta */
@@ -260,6 +295,11 @@ export class FichaAjustesComponent {
   protected readonly modoGloria = signal(false);
   protected readonly salvando = signal(false);
   protected readonly erro = signal('');
+  protected readonly passarPorCima = signal(false);
+  /** O servidor recusou pelo máximo, mesmo a conta daqui dizendo que cabia */
+  protected readonly recusada = signal(false);
+  /** Como o ajuste em edição estava antes */
+  private readonly original = signal<FichaAjuste | null>(null);
   /** Muda ao abrir e fechar: resposta de outra abertura não mexe no diálogo */
   private abertura = 0;
   private leitura = 0;
@@ -267,6 +307,48 @@ export class FichaAjustesComponent {
   protected readonly podeMexer = computed(() => this.isMestre() && !this.encerrada());
   protected readonly glorias = computed(() => this.ajustes()?.filter((a) => a.categoria === 'GLORIA') ?? []);
   protected readonly outros = computed(() => this.ajustes()?.filter((a) => a.categoria === 'OUTROS') ?? []);
+  protected readonly mostrarGloria = computed(() => {
+    if (this.glorias().length) return true;
+    const gloria: GloriaDaFicha | null | undefined = this.gloria();
+    return this.ajustes() !== null && !!gloria?.paraAscender && !!this.etapa()?.ascensoes;
+  });
+
+  protected readonly contaDoCiclo = computed(() => {
+    const gloria = this.gloria();
+    if (!gloria) return null;
+    const { noCiclo, maximo, paraAscender, total } = gloria;
+    const noTotal = total !== noCiclo ? ` · ${total} no total` : '';
+    const conta = `${noCiclo} de ${maximo} neste ciclo${noTotal}`;
+    const etapa = this.etapa();
+    // Só quem já ascendeu precisa de Glória para a etapa seguinte, se houver uma
+    if (!paraAscender || !etapa?.ascensoes || etapa.ascensoes >= etapa.limiteAscensoes) return conta;
+    const falta = paraAscender - noCiclo;
+    return falta > 0
+      ? `${conta}. ${falta === 1 ? 'Falta' : 'Faltam'} ${falta} para a próxima ascensão.`
+      : `${noCiclo} de ${maximo}${noTotal}. Pode passar para a próxima ascensão.`;
+  });
+
+  /** Quanto o ciclo fica depois de salvar; nulo quando a tela não sabe ou não é Glória */
+  protected readonly somaDoCiclo = computed(() => {
+    const gloria = this.gloria();
+    const { categoria, valor } = this.form();
+    if (!gloria || categoria !== 'GLORIA') return null;
+    const antes = this.original();
+    if (antes?.categoria !== 'GLORIA') return gloria.noCiclo + (valor ?? 0);
+    const etapa = this.etapa();
+    if (!etapa || !doCicloAtual(antes, etapa)) return null;
+    return gloria.noCiclo - antes.valor + (valor ?? 0);
+  });
+
+  /** Só o que aumenta a soma avisa */
+  protected readonly passaDoMaximo = computed(() => {
+    const soma = this.somaDoCiclo();
+    const gloria = this.gloria();
+    return soma !== null && !!gloria && soma > gloria.maximo && soma > gloria.noCiclo;
+  });
+
+  protected readonly pedeConfirmacao = computed(() => this.passaDoMaximo() || this.recusada());
+
   protected readonly titulo = computed(() => {
     if (this.modoGloria()) return this.editando() === null ? 'Anotar Glória' : 'Editar Glória';
     return this.editando() === null ? 'Dar ajuste' : 'Editar ajuste';
@@ -304,6 +386,15 @@ export class FichaAjustesComponent {
     return f.nome.trim() ? '' : 'Escreva o motivo.';
   });
 
+  protected readonly travado = computed(
+    () => !!this.falta() || this.salvando() || (this.pedeConfirmacao() && !this.passarPorCima()));
+
+  protected cicloDe(a: FichaAjuste): string {
+    if (!this.gloria()) return '';
+    if (a.cicloAscensoes) return ` · ${a.cicloAscensoes}ª ascensão`;
+    return a.cicloRenascimentos ? ` · ${a.cicloRenascimentos}º renascimento` : '';
+  }
+
   constructor() {
     effect(() => {
       this.fichaId();
@@ -340,6 +431,9 @@ export class FichaAjustesComponent {
       ? ajuste.categoria === 'GLORIA' && ajuste.alvo === 'BONUS' && ajuste.valor > 0
       : gloria);
     this.editando.set(ajuste?.id ?? null);
+    this.original.set(ajuste);
+    this.passarPorCima.set(false);
+    this.recusada.set(false);
     this.form.set(ajuste
       ? {
           alvo: ajuste.alvo, alvoConfigId: ajuste.alvoConfigId, valor: ajuste.valor,
@@ -358,12 +452,19 @@ export class FichaAjustesComponent {
   }
 
   protected mudar(parte: Partial<Formulario>): void {
+    const antes = this.form();
+    const mudouAConta = (['valor', 'categoria'] as const).some((k) => k in parte && parte[k] !== antes[k]);
+    if (mudouAConta) {
+      this.passarPorCima.set(false);
+      this.recusada.set(false);
+    }
     this.form.update((f) => ({
       ...f,
       ...(parte.alvo && parte.alvo !== f.alvo ? { alvoConfigId: null } : {}),
       ...parte,
     }));
-    this.erro.set('');
+    // A recusa do ciclo continua explicando a caixa enquanto a conta não muda
+    if (!this.recusada()) this.erro.set('');
   }
 
   protected digitarValor(valor: unknown): void {
@@ -376,7 +477,7 @@ export class FichaAjustesComponent {
   }
 
   protected salvar(): void {
-    if (this.falta() || this.salvando()) return;
+    if (this.travado()) return;
     const f = this.form();
     const dto: FichaAjusteDto = {
       alvo: f.alvo!,
@@ -384,6 +485,7 @@ export class FichaAjustesComponent {
       valor: f.valor!,
       nome: f.nome.trim(),
       categoria: f.categoria,
+      ...(this.pedeConfirmacao() ? { passarPorCima: true } : {}),
     };
     const semAviso = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
     const id = this.editando();
@@ -400,7 +502,13 @@ export class FichaAjustesComponent {
       error: (resposta: HttpErrorResponse) => {
         if (n !== this.abertura) return;
         this.salvando.set(false);
-        this.erro.set(resposta.error?.message ?? 'Não foi possível salvar. Confira a conexão e tente de novo.');
+        const mensagem: string | undefined = resposta.error?.message;
+        const doCiclo = !!mensagem && RECUSA_DO_CICLO.test(mensagem);
+        this.recusada.set(doCiclo);
+        // Outro Mestre mexeu: a Glória à vista está velha. Outra falha não herda a caixa marcada
+        if (doCiclo) this.ajustesAlterados.emit();
+        else this.passarPorCima.set(false);
+        this.erro.set(mensagem ?? 'Não foi possível salvar. Confira a conexão e tente de novo.');
       },
     });
   }

@@ -1,11 +1,12 @@
 import { ChangeDetectorRef } from '@angular/core';
-import { Component, Input, signal, ɵSIGNAL as SIGNAL } from '@angular/core';
+import { Component, Input, Output, signal, ɵSIGNAL as SIGNAL } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 
+import { RegrasJogoService } from '@core/services/regras/regras-jogo.service';
 import { FichaResumoTabComponent } from './ficha-resumo-tab.component';
 import { AjudaComponent } from '@shared/ajuda';
 import { ContaComDadoComponent } from '@shared/components/parcelas/conta-com-dado.component';
@@ -18,11 +19,19 @@ import { FichaNumeroSorteComponent } from '../ficha-numero-sorte/ficha-numero-so
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore } from '@core/stores/config.store';
+import { TabelaDoDadoComponent } from '@shared/components/parcelas/tabela-do-dado.component';
+import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { Ficha, FichaResumo } from '@core/models/ficha.model';
 import { NivelConfig } from '@core/models/config.models';
 
 Input({ isSignal: true, alias: 'conta' } as Input)(GavetaDaContaComponent.prototype, 'conta');
-for (const nome of ['conta', 'dado', 'de']) Input({ isSignal: true, alias: nome } as Input)(ContaComDadoComponent.prototype, nome);
+Input({ isSignal: true, alias: 'daFicha' } as Input)(GavetaDaContaComponent.prototype, 'daFicha');
+Input({ isSignal: true, alias: 'dado' } as Input)(GavetaDaContaComponent.prototype, 'dado');
+for (const nome of ['nome', 'valor', 'dado', 'compacto']) Input({ isSignal: true, alias: nome } as Input)(NumeroDeTesteComponent.prototype, nome);
+Output()(NumeroDeTesteComponent.prototype, 'abrir');
+for (const nome of ['bonus', 'faces', 'daFicha']) Input({ isSignal: true, alias: nome } as Input)(TabelaDoDadoComponent.prototype, nome);
+for (const nome of ['conta', 'dado', 'de', 'daFicha']) Input({ isSignal: true, alias: nome } as Input)(ContaComDadoComponent.prototype, nome);
 for (const nome of ['parcelas', 'total']) Input({ isSignal: true, alias: nome } as Input)(ParcelasComponent.prototype, nome);
 
 @Component({ selector: 'app-ajuda', template: '<span [attr.data-ajuda]="chave">{{ valores?.[\'atributoVida\'] }}</span>' })
@@ -60,6 +69,8 @@ interface Opcoes {
   isMestre?: boolean;
   podeEditar?: boolean;
   parte?: 'tudo' | 'numeros' | 'personagem';
+  /** Faces do dado dos testes; sem isso o jogo não usa dado */
+  dado?: number;
   store?: { jogoId?: number | null; loading?: boolean; error?: string | null; niveis?: NivelConfig[] };
 }
 
@@ -71,6 +82,8 @@ class AjustesStub {
   @Input() alvos?: unknown;
   @Input() encerrada?: boolean;
   @Input() recarregar?: number;
+  @Input() gloria?: unknown;
+  @Input() etapa?: unknown;
 }
 
 @Component({ selector: 'app-ficha-titulos', template: '' })
@@ -109,7 +122,11 @@ async function montar(o: Opcoes = {}) {
     detectChangesOnRender: false,
     providers: [
       provideRouter([]),
+      { provide: PartesJogoService, useValue: {
+        dadoDosTestes: (jogoId: number) => (jogoId === 10 ? (o.dado ?? null) : null), ligada: () => false,
+      } },
       { provide: ConfigLoaderService, useValue: { carregar } },
+      { provide: RegrasJogoService, useValue: { regrasDeCalculo: () => ({ formulasBonus: { 3: '(VIG + SAB) / 5' } }) } },
       { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
       {
         provide: ConfigStore,
@@ -262,6 +279,15 @@ describe('FichaResumoTabComponent', () => {
     expect(screen.getByText('−1').style.color).toBe('var(--app-perda)');
     expect(screen.getByText('+6').style.color).toBe('');
   });
+
+  it('diz a etapa de quem renasceu; quem nunca renasceu não vê nada', async () => {
+    const renascimento = { renascimentos: 5, ascensoes: 1, limiteRenascimentos: 5, limiteAscensoes: 5, dadoProspeccao: null, dadoAscensao: { id: 1, nome: 'd4', faces: 4 } };
+    const com = await montar({ resumo: resumo({ renascimento }) });
+    expect(com.texto()).toContain('5 renascimentos e 1 ascensão · rola 1 d4 junto do d20');
+    TestBed.resetTestingModule();
+    const sem = await montar({ resumo: resumo() });
+    expect(sem.texto()).not.toContain('renascimento');
+  });
 });
 
 describe('de onde vêm os bônus e a vida (FE-111)', () => {
@@ -282,6 +308,16 @@ describe('de onde vêm os bônus e a vida (FE-111)', () => {
     expect(document.body.textContent).toContain('(FOR + AGI) / 2 = (6 + 4) / 2');
     expect(document.body.textContent).toContain('Equipamento: Anel');
     expect(screen.queryByRole('button', { name: /^Defesa/ })).toBeNull();
+  });
+
+  it('bônus zerado abre a fórmula do jogo com os valores (FE-145)', async () => {
+    const zerado = { atributos: [], bonus: [{ id: 3, configId: 3, nome: 'Defesa', total: 0, origens: [] }] };
+    const r = await montar({ resumo: resumo({ origens: zerado, bonusTotais: { Defesa: 0 }, atributosTotais: { VIG: 1, SAB: 0 } }) });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Defesa/ }));
+    r.fixture.detectChanges();
+
+    expect(document.body.textContent).toContain('(VIG + SAB) / 5 = (1 + 0) / 5');
   });
 
   it('índole tem rótulo na linha de identificação', async () => {
@@ -340,5 +376,33 @@ describe('FichaResumoTabComponent: partes (FE-120)', () => {
     expect(texto()).not.toContain('Ameaça');
     expect(texto()).not.toContain('Bônus');
     expect(blocos(container)).toEqual({ historico: true, ajustes: true, titulos: true, sorte: true });
+  });
+
+  describe('com o dado dos testes', () => {
+    const botao = (nome: string) => screen.getByRole('button', { name: nome });
+
+    it('o bônus vira botão e a gaveta traz a tabela do dado, mesmo sem origem no servidor', async () => {
+      const { fixture } = await montar({ dado: 20 });
+      fireEvent.click(botao('B.B.A: +6. Ver com o dado'));
+      fixture.detectChanges();
+      expect(document.body.textContent).toContain('Ache o número do d20');
+      expect(document.body.textContent).toContain('Sem detalhes desta conta');
+    });
+
+    it('vida e essência não ganham dado', async () => {
+      const { container } = await montar({ dado: 20 });
+      expect(container.querySelectorAll('app-numero-de-teste')).toHaveLength(2);
+    });
+
+    it('jogador vendo NPC não ganha botão', async () => {
+      const { container } = await montar({ dado: 20, ficha: { ...ficha, isNpc: true } });
+      expect(container.querySelector('app-numero-de-teste')).toBeNull();
+      expect(screen.queryByRole('button', { name: /Ver com o dado/ })).toBeNull();
+    });
+
+    it('sem dado continua como antes: sem origem, o número não se toca', async () => {
+      await montar();
+      expect(screen.queryByRole('button', { name: /B\.B\.A/ })).toBeNull();
+    });
   });
 });

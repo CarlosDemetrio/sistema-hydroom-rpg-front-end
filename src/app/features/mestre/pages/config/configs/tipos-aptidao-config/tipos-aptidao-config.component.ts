@@ -10,6 +10,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { TextareaModule } from 'primeng/textarea';
 
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
@@ -39,6 +40,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     MessageModule,
     TextareaModule,
     BaseConfigTableComponent,
+    DetalheGavetaComponent,
     RodapeDialogoComponent,
     CampoOrdemComponent,
   ],
@@ -53,7 +55,11 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         </p-message>
       }
 
+      <div class="flex align-items-start">
       <app-base-config-table
+        [comDetalhe]="true"
+        [abertoId]="detalheId()"
+        (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Tipos de Aptidão'"
         [subtitulo]="'Grupos que organizam as aptidões na ficha. Cadastre os tipos antes das aptidões.'"
         [labelNovo]="'Novo Tipo'"
@@ -69,6 +75,20 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         (onReorder)="handleReorder($event)"
         (onSearch)="searchQuery.set($event)"
       />
+
+      <app-detalhe-gaveta
+        [editando]="drawerVisible()"
+        tipo="tipoAptidao"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDrawer($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
 
     <p-dialog

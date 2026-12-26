@@ -15,12 +15,13 @@ import { TextareaModule } from 'primeng/textarea';
 import { Observable, forkJoin, tap } from 'rxjs';
 
 import {
-  AlvoCondicao, CondicaoConfig, DURACOES, EfeitoCondicaoConfig, comSinal,
+  AlvoCondicao, CondicaoConfig, DURACOES, EfeitoCondicaoConfig,
 } from '@core/models/condicao.model';
 import { ReordenarRequest } from '@core/models';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CondicaoConfigService } from '@core/services/business/config/condicao-config.service';
-import { PartesJogoService, Parte } from '@core/services/regras/partes-jogo.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import {
   BaseConfigTableComponent, ConfigTableColumn,
 } from '@shared/components/base-config/base-config-table.component';
@@ -29,24 +30,14 @@ import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/
 import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { soSinalDeMenos } from '@shared/sinal-de-menos';
+import { ALVOS, ListaDeAlvo, duracaoEmTexto, mudancasDaCondicao, temLista } from '@shared/components/detalhe/detalhe-condicao';
 
 const COR_INICIAL = '#8D6E63';
 
 /** Efeito ainda sendo preenchido */
 type Linha = { alvo: AlvoCondicao; alvoConfigId: number | null; valor: number | null };
 
-const ALVOS: { valor: AlvoCondicao; rotulo: string; parte?: Parte }[] = [
-  { valor: 'ATRIBUTO', rotulo: 'Atributo' },
-  { valor: 'APTIDAO', rotulo: 'Aptidão', parte: 'APTIDOES' },
-  { valor: 'BONUS', rotulo: 'Bônus' },
-  { valor: 'VIDA', rotulo: 'Vida total' },
-  { valor: 'ESSENCIA', rotulo: 'Essência total', parte: 'ESSENCIA' },
-  { valor: 'AMEACA', rotulo: 'Ameaça', parte: 'AMEACA' },
-];
 
-type ListaDeAlvo = 'ATRIBUTO' | 'APTIDAO' | 'BONUS';
-const temLista = (alvo: AlvoCondicao): alvo is ListaDeAlvo =>
-  alvo === 'ATRIBUTO' || alvo === 'APTIDAO' || alvo === 'BONUS';
 
 /** Cadastro das condições temporárias do jogo (Mestre). */
 @Component({
@@ -68,6 +59,7 @@ const temLista = (alvo: AlvoCondicao): alvo is ListaDeAlvo =>
     SelectModule,
     TextareaModule,
     BaseConfigTableComponent,
+    DetalheGavetaComponent,
     CampoOrdemComponent,
     RodapeDialogoComponent,
   ],
@@ -87,7 +79,11 @@ const temLista = (alvo: AlvoCondicao): alvo is ListaDeAlvo =>
         [style]="{ minHeight: '44px' }" [loading]="criandoPadrao()" (onClick)="criarPadrao()" />
     }
 
+    <div class="flex align-items-start">
     <app-base-config-table
+      [comDetalhe]="true"
+      [abertoId]="detalheId()"
+      (onDetalhe)="abrirDetalhe($event)"
       [titulo]="'Condições'"
       ajuda="config.condicao.tela"
       [subtitulo]="'Estados passageiros que mudam os números do personagem, como caído ou envenenado.'"
@@ -111,6 +107,21 @@ const temLista = (alvo: AlvoCondicao): alvo is ListaDeAlvo =>
         }
       </ng-template>
     </app-base-config-table>
+
+    <app-detalhe-gaveta
+      [editando]="drawerVisible()"
+      tipo="condicao"
+      [jogoId]="currentGameId()"
+      [linhas]="detalheAberto()?.linhas ?? []"
+      [itens]="items()"
+      [daTela]="{ listas: listas() }"
+      [indice]="detalheAberto()?.indice ?? null"
+      [podeEditar]="true"
+      (indiceMudou)="irNoDetalhe($event)"
+      (editar)="openDrawer($event)"
+      (fechou)="fecharDetalhe()"
+    />
+    </div>
 
     <p-dialog
       #dialogo
@@ -242,7 +253,7 @@ export class CondicoesConfigComponent extends ConfigSimplesBase<CondicaoConfig, 
 
   protected readonly efeitos = signal<Linha[]>([]);
   protected readonly criandoPadrao = signal(false);
-  private readonly listas = signal<Record<ListaDeAlvo, { id: number; nome: string }[]>>(
+  protected readonly listas = signal<Record<ListaDeAlvo, { id: number; nome: string }[]>>(
     { ATRIBUTO: [], APTIDAO: [], BONUS: [] });
 
   protected readonly columns: ConfigTableColumn[] = [
@@ -256,7 +267,7 @@ export class CondicoesConfigComponent extends ConfigSimplesBase<CondicaoConfig, 
     const busca = this.searchQuery().toLowerCase().trim();
     return this.items()
       .filter((c) => !busca || c.nome.toLowerCase().includes(busca))
-      .map((c) => ({ ...c, duracao: this.duracaoEmTexto(c), muda: this.efeitosEmTexto(c), quemAplica: c.jogadorPodeAplicar ? 'Também o jogador' : 'Só o Mestre' }));
+      .map((c) => ({ ...c, duracao: duracaoEmTexto(c), muda: mudancasDaCondicao(c, this.listas()).join(' · ') || null, quemAplica: c.jogadorPodeAplicar ? 'Também o jogador' : 'Só o Mestre' }));
   });
 
   protected override dadosDeApoio(jogoId: number) {
@@ -422,19 +433,4 @@ export class CondicoesConfigComponent extends ConfigSimplesBase<CondicaoConfig, 
     return valor === null || valor === undefined || valor === '' || Number.isNaN(Number(valor)) ? null : Number(valor);
   }
 
-  private duracaoEmTexto(c: CondicaoConfig): string {
-    if (c.duracaoTipo === 'RODADAS') return c.duracaoRodadas === 1 ? '1 rodada' : `${c.duracaoRodadas} rodadas`;
-    return c.duracaoTipo === 'ATE_DESCANSAR' ? 'Até descansar' : 'Até retirar';
-  }
-
-  private efeitosEmTexto(c: CondicaoConfig): string | null {
-    const nomes = (c.efeitos ?? []).map((e) => {
-      const nome = temLista(e.alvo)
-        ? this.listas()[e.alvo].find((o) => o.id === e.alvoConfigId)?.nome
-        : ALVOS.find((a) => a.valor === e.alvo)?.rotulo;
-      return `${nome ?? '…'} ${comSinal(e.valor)}`;
-    });
-    if (c.danoPorRodada) nomes.push(`${c.danoPorRodada} de dano por rodada`);
-    return nomes.join(' · ') || null;
-  }
 }

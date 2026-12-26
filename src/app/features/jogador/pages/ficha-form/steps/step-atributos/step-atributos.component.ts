@@ -54,16 +54,24 @@ const TIPOS: [OrigemValor['origem'], string][] = [
 ];
 
 /** "Raça +24 · Vantagens +2": o que veio além dos pontos da pessoa */
-function resumoDoQueVeio(a: FichaAtributoEditavel, origens: OrigemValor[] | undefined): string {
+function resumoDoQueVeio(
+  a: FichaAtributoEditavel,
+  origens: OrigemValor[] | undefined,
+  itensDoKit: boolean,
+): string {
   const partes: [string, number][] = origens?.length
     ? TIPOS.map(([tipo, nome]) => [
         nome,
         origens.filter((o) => o.origem === tipo).reduce((s, o) => s + o.valor, 0),
       ])
     : [['Nível', a.nivel ?? 0], ['Outros', a.outros]];
+  // Condição diz o próprio nome: "Excesso de peso −2"
+  for (const o of origens ?? []) if (o.origem === 'CONDICAO') partes.push([o.nome, o.valor]);
   return partes
     .filter(([, valor]) => valor !== 0)
-    .map(([nome, valor]) => `${nome} ${comSinal(valor)}`)
+    // Na criação o peso só pode vir do kit, escolhido dois passos adiante
+    .map(([nome, valor]) =>
+      `${nome} ${comSinal(valor)}${itensDoKit && nome === 'Excesso de peso' ? ' (dos itens iniciais)' : ''}`)
     .join(' · ');
 }
 
@@ -277,6 +285,8 @@ function resumoDoQueVeio(a: FichaAtributoEditavel, origens: OrigemValor[] | unde
   `,
 })
 export class StepAtributosComponent {
+  /** Ficha em rascunho: o que pesa são os itens iniciais */
+  readonly itensDoKit = input(false);
   atributos = input.required<FichaAtributoEditavel[]>();
   /** Total de pontos do passo, incluindo os já gastos */
   pontosDisponiveis = input.required<number>();
@@ -337,7 +347,7 @@ export class StepAtributosComponent {
         a.atributoConfigId,
         {
           total,
-          veio: resumoDoQueVeio(a, calculados.get(a.atributoConfigId)?.origens),
+          veio: resumoDoQueVeio(a, calculados.get(a.atributoConfigId)?.origens, this.itensDoKit()),
           perde: veio < 0,
           contaEm: juntar(
             bonus

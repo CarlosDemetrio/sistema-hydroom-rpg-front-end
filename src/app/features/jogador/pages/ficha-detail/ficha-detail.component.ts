@@ -79,9 +79,11 @@ import { FichaTravadaComponent } from './components/ficha-travada/ficha-travada.
 import { NpcTagsComponent } from './components/npc-tags/npc-tags.component';
 import { NpcVisibilidadeComponent } from './components/npc-visibilidade/npc-visibilidade.component';
 import { ProspeccaoComponent } from './components/prospeccao/prospeccao.component';
+import { AnotarRenascimentoDialogComponent } from './components/anotar-renascimento-dialog/anotar-renascimento-dialog.component';
 import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-dialog.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { dadoDaFicha } from '@shared/components/parcelas/dado-da-ficha';
 
 type Aba = 'sessao' | 'ficha' | 'vantagens' | 'mochila' | 'diario';
 type Parte = 'numeros' | 'aptidoes' | 'personagem';
@@ -148,6 +150,7 @@ const SECOES_DO_DIARIO = [
     FichaTravadaComponent,
     ProspeccaoComponent,
     LevelUpDialogComponent,
+    AnotarRenascimentoDialogComponent,
   ],
   template: `
     <p-confirmdialog />
@@ -206,6 +209,7 @@ const SECOES_DO_DIARIO = [
         (tagsClick)="dialogTagsAberto.set(true)"
         (resetarClick)="abrirConfirmacaoReset()"
         (concederXpClick)="dialogXpVisivel.set(true)"
+        (renascimentoClick)="dialogEtapaVisivel.set(true)"
         (marcarClick)="abrirConfirmacaoStatus($event)"
       />
 
@@ -262,7 +266,9 @@ const SECOES_DO_DIARIO = [
                         @if (comProspeccao()) {
                           @defer (on immediate) {
                             <app-prospeccao [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
-                              [isMestre]="isMestre()" [recarregar]="estadoMudou()" />
+                              [isMestre]="isMestre()" [recarregar]="estadoMudou()" [nome]="ficha()!.nome"
+                              [renascimento]="resumo()!.renascimento ?? null" [status]="ficha()!.status"
+                              [companheiro]="!!ficha()!.donoFichaId" />
                           } @placeholder {
                             <p-skeleton height="4rem" />
                           }
@@ -344,6 +350,8 @@ const SECOES_DO_DIARIO = [
                                 <app-ficha-aptidoes-tab
                                   [aptidoes]="aptidoes()"
                                   [origens]="resumo()?.origens?.aptidoes"
+                                  [jogoId]="ficha()!.jogoId"
+                                  [daFicha]="daFicha()"
                                   [fichaId]="fichaId()!"
                                   [isMestre]="isMestre()"
                                   [podeDarSorte]="isMestre() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
@@ -589,6 +597,16 @@ const SECOES_DO_DIARIO = [
       </p-dialog>
     }
 
+    @if (dialogEtapaVisivel() && resumo()) {
+      <app-anotar-renascimento-dialog
+        [fichaId]="fichaId()!"
+        [jogoId]="ficha()!.jogoId"
+        [nome]="ficha()!.nome"
+        [resumo]="resumo()!"
+        (fechado)="dialogEtapaVisivel.set(false)"
+        (salvo)="aoAnotarEtapa()"
+      />
+    }
     @if (levelUpDialogVisivel() && ficha()) {
       @defer (on immediate) {
         <app-level-up-dialog
@@ -767,6 +785,11 @@ export class FichaDetailComponent implements OnInit {
 
   protected readonly abas = ABAS;
   private readonly partes = inject(PartesJogoService);
+  /** O que a ficha acrescenta à tabela do dado */
+  protected readonly daFicha = computed(() => {
+    const jogoId = this.ficha()?.jogoId;
+    return dadoDaFicha(this.resumo(), !!jogoId && this.partes.ligada('PROSPECCAO', jogoId));
+  });
   /** O que um efeito próprio de item pode mudar */
   protected readonly alvosAjuste = computed(() => {
     const resumo = this.resumo();
@@ -855,6 +878,7 @@ export class FichaDetailComponent implements OnInit {
   protected resetando = signal(false);
   protected fichaHeaderAnimando = signal(false);
   protected dialogXpVisivel = signal(false);
+  protected dialogEtapaVisivel = signal(false);
   protected levelUpDialogVisivel = signal(false);
   protected quantidadeXp = signal<number | null>(null);
   protected motivoXp = signal('');
@@ -1128,6 +1152,7 @@ export class FichaDetailComponent implements OnInit {
     this.geracao.update((g) => g + 1);
     this.levelUpDialogVisivel.set(false);
     this.dialogXpVisivel.set(false);
+    this.dialogEtapaVisivel.set(false);
     this.motivoXp.set('');
     this.drawerVisibilidadeAberto.set(false);
     this.dialogTagsAberto.set(false);
@@ -1372,6 +1397,11 @@ export class FichaDetailComponent implements OnInit {
   /** O topo muda na hora, sem reler a ficha */
   protected aoMudarTitulo(titulo: string | null): void {
     this.ficha.update((f) => (f && (f.titulo ?? null) !== titulo ? { ...f, titulo } : f));
+  }
+
+  protected aoAnotarEtapa(): void {
+    this.dialogEtapaVisivel.set(false);
+    this.atualizarTudo();
   }
 
   protected aoMudarEstado(): void {

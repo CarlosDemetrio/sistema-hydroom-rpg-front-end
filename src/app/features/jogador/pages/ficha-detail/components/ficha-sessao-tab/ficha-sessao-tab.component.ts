@@ -3,8 +3,11 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { filter, map, merge, switchMap } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
+  afterRenderEffect,
+  Injector,
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   computed,
   effect,
   inject,
@@ -12,6 +15,7 @@ import {
   output,
   signal,
   untracked,
+  ViewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -27,7 +31,7 @@ import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 
-import { Ficha, FichaAtributoResponse, FichaResumo, MembroEstado } from '@core/models/ficha.model';
+import { Ficha, FichaAtributoResponse, FichaResumo, MembroEstado, OrigensDeUmNumero } from '@core/models/ficha.model';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -35,8 +39,13 @@ import { dadoDaFicha } from '@shared/components/parcelas/dado-da-ficha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { GavetaDeTestesComponent } from '@shared/components/parcelas/gaveta-de-testes.component';
+import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
+import { UltimasAptidoesService } from '@core/services/ultimas-aptidoes.service';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { contaDoNumero } from '@shared/components/parcelas/parcelas';
+import { regraDoBonus } from '../regra-do-bonus';
+import { RegrasJogoService } from '@core/services/regras/regras-jogo.service';
 import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -72,17 +81,18 @@ const comSinal = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 /** "−5 de vida", "dano de 9 em Braço direito" */
 function descrever(e: Efeito): { curto: string; longo: string } {
   if (e.habilidade && e.essencia < 0) {
-    return { curto: comSinal(e.essencia), longo: `usar ${e.nome} (${-e.essencia} de essência)` };
+    return { curto: `${comSinal(e.essencia)} ${e.nome}`, longo: `usar ${e.nome} (${-e.essencia} de essência)` };
   }
   if (e.item) {
-    return { curto: comSinal(e.item), longo: `${e.item < 0 ? 'usar' : 'repor'} ${Math.abs(e.item)} ${e.nome}` };
+    return { curto: `${comSinal(e.item)} ${e.nome}`, longo: `${e.item < 0 ? 'usar' : 'repor'} ${Math.abs(e.item)} ${e.nome}` };
   }
   if (e.membro && e.nome) {
     const n = Math.abs(e.membro);
-    return { curto: comSinal(e.membro), longo: `${e.membro < 0 ? 'dano' : 'cura'} de ${n} em ${e.nome}` };
+    return { curto: `${comSinal(e.membro)} ${e.nome}`, longo: `${e.membro < 0 ? 'dano' : 'cura'} de ${n} em ${e.nome}` };
   }
   const n = e.vida || e.essencia;
-  return { curto: comSinal(n), longo: `${comSinal(n)} de ${e.vida ? 'vida' : 'essência'}` };
+  const o = e.vida ? 'vida' : 'essência';
+  return { curto: `${comSinal(n)} ${o}`, longo: `${comSinal(n)} de ${o}` };
 }
 
 /**
@@ -96,7 +106,7 @@ const oQueVolta = (mostrado: number, guardado = 0) =>
 function porqueDaPenalidade(atual: number, total: number, mostrado: number, guardado = 0): string {
   if (atual < total || mostrado < 0 || guardado <= mostrado) return '';
   return mostrado
-    ? `O número baixa só ${mostrado}: a penalidade está segurando o resto.`
+    ? `O número sobe só ${mostrado}: a penalidade está segurando o resto.`
     : 'O número não muda: a penalidade está segurando essa cura.';
 }
 
@@ -109,6 +119,8 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
   imports: [
     VOLTAR_FECHA,
     GavetaDaContaComponent,
+    GavetaDeTestesComponent,
+    NumeroDeTesteComponent,
     NgTemplateOutlet,
     FormsModule,
     RouterLink,
@@ -157,26 +169,113 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
           </p-message>
         }
 
+        <ng-template #paraRolar>
+          <section class="cartao" aria-labelledby="sessao-rolar">
+            <div class="flex align-items-center gap-1">
+              <h3 id="sessao-rolar" class="titulo">Para rolar</h3>
+              <app-ajuda chave="sessao.combate" />
+            </div>
+            @if (bonus().length) {
+              <dl class="para-rolar">
+                @for (b of bonus(); track b.nome) {
+                  <div><dd [class.negativo]="b.valor < 0">@if (faces()) {<app-numero-de-teste [nome]="b.nome" [valor]="b.valor"
+                      [dado]="faces()" (abrir)="bonusAberto.set(b.nome)" />} @else if (origensDosBonus().has(b.nome)) {<button type="button" class="tocavel"
+                    [attr.aria-label]="b.nome + ': ' + b.texto + '. Ver de onde vem'" (click)="bonusAberto.set(b.nome)">{{ b.texto }}</button>} @else {{{ b.texto }}}</dd><dt>{{ b.nome }}</dt></div>
+                }
+              </dl>
+            }
+            @if (aptidoes().length) {
+              <h4 class="subtitulo">Aptidões</h4>
+              <ul class="lista">
+                @for (a of ultimas(); track a.configId) {
+                  <li class="aptidao">
+                    <span class="nome">{{ a.nome }}</span>
+                    <app-numero-de-teste [nome]="a.nome" [valor]="a.total" [dado]="faces()" [compacto]="true"
+                      (abrir)="abrirAptidao(a.configId!)" />
+                  </li>
+                }
+              </ul>
+              <button pButton type="button" class="alvo" severity="secondary" [outlined]="true" (click)="testesAbertos.set(true)">
+                {{ aptidoes().length === 1 ? 'Ver a aptidão' : 'Ver as ' + aptidoes().length + ' aptidões' }}
+              </button>
+            }
+            <button type="button" class="abre" [attr.aria-expanded]="impetosAbertos()" (click)="alternarImpetos()">
+              <i [class]="impetosAbertos() ? 'pi pi-chevron-down' : 'pi pi-chevron-right'" aria-hidden="true"></i>
+              <span>Ímpetos</span>
+            </button>
+            @if (impetosAbertos()) {
+              <dl class="impetos">
+                @for (a of atributos(); track a.id) {
+                  <div><dt>Ímpeto de {{ a.atributoNome }} ({{ a.atributoAbreviacao }})</dt>
+                    <dd>{{ menos(a.impeto.toLocaleString('pt-BR')) }}</dd></div>
+                }
+              </dl>
+              @if (erroAtributos()) {
+                <button pButton type="button" class="alvo align-self-start" severity="secondary" (click)="carregarAtributos()">
+                  Tentar novamente
+                </button>
+              }
+            }
+          </section>
+        </ng-template>
+
         <div class="grid m-0 gap-3 lg:gap-0 lg:flex-nowrap">
           <div class="col-12 lg:col-6 p-0 lg:pr-2 flex flex-column gap-3">
             @if (condicoes().length) {
-              <section class="cartao" aria-labelledby="sessao-condicoes">
+              <section class="cartao" aria-labelledby="sessao-condicoes"
+                (focusin)="focoNasCondicoes = true" (focusout)="aoSairDasCondicoes($event)">
                 <div class="flex flex-wrap align-items-center justify-content-between gap-2">
                   <div class="flex align-items-center gap-1">
-                    <h3 id="sessao-condicoes" class="titulo">Condições</h3>
+                    <h3 id="sessao-condicoes" class="titulo" tabindex="-1">Condições</h3>
                     <app-ajuda chave="sessao.condicoes" />
                   </div>
-                  @if (podeAdicionar()) {
-                    <button pButton type="button" class="alvo" severity="secondary" [text]="true" (click)="abrirCondicoes()">
-                      Adicionar condição
-                    </button>
-                  }
                 </div>
                 @if (erroCondicao() && !escolhendoCondicao()) {
                   <p class="perdidos" role="alert">{{ erroCondicao() }}</p>
                 }
                 <ul class="lista">
                   @for (c of condicoes(); track c.id) {
+                    @if (celular()) {
+                    @let aberta = descricoesAbertas().has(c.id);
+                    <li class="curta">
+                      @if (c.descricao || c.podeRemover || !somenteLeitura()) {
+                      <button type="button" class="abre-condicao" [attr.aria-expanded]="aberta" (click)="alternarDescricao(c.id)">
+                        <span class="quadrado" [style.background-color]="c.cor" aria-hidden="true"></span>
+                        <span class="nome"><strong>{{ c.titulo }}</strong> · {{ c.quando.toLowerCase() }}</span>
+                        <i [class]="aberta ? 'pi pi-chevron-up' : 'pi pi-chevron-down'" aria-hidden="true"></i>
+                      </button>
+                      } @else {
+                        <span class="abre-condicao parada">
+                        <span class="quadrado" [style.background-color]="c.cor" aria-hidden="true"></span>
+                        <span class="nome"><strong>{{ c.titulo }}</strong> · {{ c.quando.toLowerCase() }}</span>
+                        </span>
+                      }
+                      @if (c.efeitos.length || c.danoPorRodada) {
+                        <span class="efeitos">
+                          @for (ef of c.efeitos; track $index) {
+                            <span [class.perda]="ef.valor < 0" [class.ganho]="ef.valor > 0">{{ ef.texto }}</span>
+                          }
+                          @if (c.danoPorRodada) {
+                            <span class="perda">{{ c.danoPorRodada }} de dano por rodada</span>
+                          }
+                        </span>
+                      }
+                      @if (aberta) {
+                        @if (c.descricao) {
+                          <p class="m-0 text-sm text-color-secondary">{{ c.descricao }}</p>
+                        }
+                        @if (c.podeRemover) {
+                          <button pButton type="button" class="alvo align-self-start" severity="secondary" [outlined]="true"
+                            [attr.aria-label]="'Retirar ' + c.nome" [disabled]="enviandoCondicao()"
+                            (click)="retirarCondicao(c.id)">
+                            Retirar
+                          </button>
+                        } @else if (!somenteLeitura()) {
+                          <span class="block text-sm text-color-secondary">Só o Mestre retira.</span>
+                        }
+                      }
+                    </li>
+                    } @else {
                     <li class="condicao">
                       <div class="nome">
                         <span class="flex align-items-center gap-2">
@@ -194,8 +293,20 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                         @if (c.danoPorRodada) {
                           <span class="block font-semibold perda">{{ c.danoPorRodada }} de dano por rodada</span>
                         }
-                        @if (!c.efeitos.length && !c.danoPorRodada && c.descricao) {
-                          <span class="block text-sm text-color-secondary">{{ c.descricao }}</span>
+                        @if (c.descricao) {
+                          @let longa = c.descricao.length > 90;
+                          @let aberta = descricoesAbertas().has(c.id);
+                          <p class="m-0 text-sm text-color-secondary" [class.cortado]="longa && !aberta">{{ c.descricao }}</p>
+                          @if (longa) {
+                            <button pButton type="button" class="alvo" severity="secondary" [text]="true"
+                              [attr.aria-expanded]="aberta" [attr.aria-label]="(aberta ? 'Ler menos sobre ' : 'Ler tudo sobre ') + c.nome"
+                              (click)="alternarDescricao(c.id)">
+                              {{ aberta ? 'Ler menos' : 'Ler tudo' }}
+                            </button>
+                          }
+                        }
+                        @if (!c.podeRemover && !somenteLeitura()) {
+                          <span class="block text-sm text-color-secondary">Só o Mestre retira.</span>
                         }
                       </div>
                       @if (c.podeRemover) {
@@ -206,12 +317,13 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                         </button>
                       }
                     </li>
+                    }
                   }
                 </ul>
               </section>
             }
 
-            <section class="cartao" aria-labelledby="sessao-vida">
+            <section #cartaoVida class="cartao" aria-labelledby="sessao-vida">
               <ng-container *ngTemplateOutlet="cabecalho; context: {
                 recurso: 'vida', titulo: 'Vida', atual: e.vidaAtual, total: e.vidaTotal,
                 outro: !somenteLeitura() && !celular()
@@ -247,8 +359,13 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
               }
             </section>
 
+            <!-- no DOM, e não por "order": a tela e o leitor seguem a mesma ordem -->
+            @if (celular()) {
+              <ng-container *ngTemplateOutlet="paraRolar" />
+            }
+
             @if (temEssencia()) {
-              <section class="cartao" aria-labelledby="sessao-essencia">
+              <section #cartaoEssencia class="cartao" aria-labelledby="sessao-essencia">
                 <ng-container *ngTemplateOutlet="cabecalho; context: {
                   recurso: 'essencia', titulo: 'Essência', atual: e.essenciaAtual, total: e.essenciaTotal,
                   outro: !somenteLeitura() && !celular()
@@ -370,7 +487,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                   Restaurar tudo
                 </button>
               }
-              @if (podeAdicionar() && !condicoes().length) {
+              @if (podeAdicionar()) {
                 <button pButton type="button" class="alvo align-self-start" severity="secondary" [outlined]="true"
                   (click)="abrirCondicoes()">
                   Adicionar condição
@@ -380,37 +497,9 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
           </div>
 
           <div class="col-12 lg:col-6 p-0 lg:pl-2 flex flex-column gap-3">
-            <section class="cartao" aria-labelledby="sessao-rolar">
-              <div class="flex align-items-center gap-1">
-                <h3 id="sessao-rolar" class="titulo">Para rolar</h3>
-                <app-ajuda chave="sessao.combate" />
-              </div>
-              @if (bonus().length) {
-                <dl class="para-rolar">
-                  @for (b of bonus(); track b.nome) {
-                    <div><dd [class.negativo]="b.valor < 0">@if (origensDosBonus().has(b.nome)) {<button type="button" class="tocavel"
-                      [attr.aria-label]="b.nome + ': ' + b.texto + '. Ver de onde vem'" (click)="bonusAberto.set(b.nome)">{{ b.texto }}</button>} @else {{{ b.texto }}}</dd><dt>{{ b.nome }}</dt></div>
-                  }
-                </dl>
-              }
-              <button type="button" class="abre" [attr.aria-expanded]="impetosAbertos()" (click)="alternarImpetos()">
-                <i [class]="impetosAbertos() ? 'pi pi-chevron-down' : 'pi pi-chevron-right'" aria-hidden="true"></i>
-                <span>Ímpetos</span>
-              </button>
-              @if (impetosAbertos()) {
-                <dl class="impetos">
-                  @for (a of atributos(); track a.id) {
-                    <div><dt>Ímpeto de {{ a.atributoNome }} ({{ a.atributoAbreviacao }})</dt>
-                      <dd>{{ menos(a.impeto.toLocaleString('pt-BR')) }}</dd></div>
-                  }
-                </dl>
-                @if (erroAtributos()) {
-                  <button pButton type="button" class="alvo align-self-start" severity="secondary" (click)="carregarAtributos()">
-                    Tentar novamente
-                  </button>
-                }
-              }
-            </section>
+            @if (!celular()) {
+              <ng-container *ngTemplateOutlet="paraRolar" />
+            }
 
             @if (usaMembros()) {
               @if (e.membros.length) {
@@ -419,8 +508,11 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                     <h3 id="sessao-membros" class="titulo">Membros do corpo</h3>
                     <app-ajuda chave="sessao.membros" />
                   </div>
+                  @if (celular() && !todosOsMembros() && !membrosVisiveis().length) {
+                    <p class="aviso">Nenhum membro ferido.</p>
+                  }
                   <ul class="lista">
-                    @for (m of e.membros; track m.membroCorpoConfigId) {
+                    @for (m of membrosVisiveis(); track m.membroCorpoConfigId) {
                       <li>
                         <button type="button" class="membro" [class.perdido]="m.perdido"
                           [disabled]="somenteLeitura() || parado()" (click)="abrirMembro(m)">
@@ -438,7 +530,14 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                       </li>
                     }
                   </ul>
-                  @if (motivoDosMembrosZerados(); as motivo) {
+                  @if (celular()) {
+                    <button #verMembros pButton type="button" class="alvo align-self-start" severity="secondary" [text]="true"
+                      [attr.aria-expanded]="todosOsMembros()" (click)="todosOsMembros.set(!todosOsMembros())">
+                      {{ todosOsMembros() ? 'Ver só os feridos'
+                        : e.membros.length === 1 ? 'Ver o membro' : 'Ver os ' + e.membros.length + ' membros' }}
+                    </button>
+                  }
+                  @if ((!celular() || todosOsMembros()) && motivoDosMembrosZerados(); as motivo) {
                     <p class="aviso">{{ motivo }}</p>
                   }
                 </section>
@@ -459,13 +558,18 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
           <app-barra-acoes [principal]="aplicarDano()" [secundaria]="curar()" [mais]="mais()"
             rotulo="Ações da sessão">
             <div estado class="linha">
+              <!-- invisível, e não removido: a linha não muda de altura nem o resto de lugar -->
               <span class="resumo">
-                <i class="pi pi-heart" aria-hidden="true"></i><span class="so-leitor">Vida</span> {{ e.vidaAtual }}/{{ e.vidaTotal }}
+                <span [class.no-cartao]="vidaAVista()">
+                  <i class="pi pi-heart" aria-hidden="true"></i><span class="so-leitor">Vida</span> {{ e.vidaAtual }}/{{ e.vidaTotal }}
+                </span>
                 @if (temEssencia()) {
-                  <i class="pi pi-bolt ml-2" aria-hidden="true"></i><span class="so-leitor">Essência</span> {{ e.essenciaAtual }}/{{ e.essenciaTotal }}
+                  <span [class.no-cartao]="essenciaAVista()">
+                    <i class="pi pi-bolt ml-2" aria-hidden="true"></i><span class="so-leitor">Essência</span> {{ e.essenciaAtual }}/{{ e.essenciaTotal }}
+                  </span>
                 }
               </span>
-              <span class="mensagem" aria-live="polite">{{ aviso() ? '' : textoCurto() }}</span>
+              <span class="mensagem" [class.inteira]="usado()" aria-live="polite">{{ aviso() ? '' : textoCurto() }}</span>
               <ng-container *ngTemplateOutlet="acoesDeEstado; context: { curto: true }" />
             </div>
           </app-barra-acoes>
@@ -514,7 +618,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
       <p-drawer position="bottom" appendTo="body" ariaCloseLabel="Fechar"
         [header]="membroNaGaveta()?.nome ?? ''" [style]="{ height: 'auto', maxHeight: '80dvh' }"
         [modal]="true" [dismissible]="true" [blockScroll]="true"
-        [visible]="!!membroNaGaveta()" (visibleChange)="$event || membroAberto.set(null)">
+        [visible]="!!membroNaGaveta()" (visibleChange)="$event || fecharMembro()">
         <ng-template #content>
           @if (membroNaGaveta(); as m) {
             <div class="flex flex-column gap-2">
@@ -524,22 +628,26 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                   <p-tag severity="danger" icon="pi pi-times-circle" value="Perdido" class="ml-2" />
                 }
               </p>
-              @if (afetaVida()) {
-                <p class="m-0">Vida total {{ e.vidaAtual }} / {{ e.vidaTotal }}</p>
+              @if (m.vida <= 0) {
+                <p class="m-0 aviso">{{ motivoDosMembrosZerados() }}</p>
+              } @else {
+                @if (afetaVida()) {
+                  <p class="m-0">Vida total {{ e.vidaAtual }} / {{ e.vidaTotal }}</p>
+                }
+                <div class="passos tres">
+                  <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(1)">Dano 1</button>
+                  <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(5)">Dano 5</button>
+                  <button pButton type="button" class="alvo" severity="secondary" [outlined]="true" (click)="abrirDoMembro(m)">Outro…</button>
+                  <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-1)">Curar 1</button>
+                  <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-5)">Curar 5</button>
+                  <button pButton type="button" class="alvo" severity="success" [outlined]="true" [disabled]="!m.danoRecebido" (click)="aplicarNoMembro(-m.danoRecebido)">
+                    Curar o membro
+                  </button>
+                </div>
+                <p class="m-0 aviso">
+                  {{ afetaVida() ? 'Dano aqui também sai da vida total.' : 'Neste jogo, dano no membro não sai da vida total.' }}
+                </p>
               }
-              <div class="passos tres">
-                <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(1)">Dano 1</button>
-                <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(5)">Dano 5</button>
-                <button pButton type="button" class="alvo" severity="secondary" [outlined]="true" (click)="abrirDoMembro(m)">Outro…</button>
-                <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-1)">Curar 1</button>
-                <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-5)">Curar 5</button>
-                <button pButton type="button" class="alvo" severity="success" [outlined]="true" [disabled]="!m.danoRecebido" (click)="aplicarNoMembro(-m.danoRecebido)">
-                  Curar o membro
-                </button>
-              </div>
-              <p class="m-0 aviso">
-                {{ afetaVida() ? 'Dano aqui também sai da vida total.' : 'Neste jogo, dano no membro não sai da vida total.' }}
-              </p>
               <div class="linha">
                 <span aria-live="polite">{{ textoEstado() }}</span>
                 <ng-container *ngTemplateOutlet="acoesDeEstado; context: { curto: false }" />
@@ -571,7 +679,13 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 
       <p-confirmdialog [style]="{ width: '24rem' }" />
 
-      <app-gaveta-da-conta [conta]="bonusNaGaveta()" [daFicha]="daFicha()" (fechar)="bonusAberto.set(null)" />
+      <app-gaveta-da-conta [conta]="contaNaGaveta()" [dado]="faces()"
+        [daFicha]="daFicha()" (fechar)="fecharConta()" />
+
+      @if (aptidoes().length) {
+        <app-gaveta-de-testes titulo="Aptidões" [resumo]="resumo()" [jogoId]="jogoDaFicha()!" [aberta]="testesAbertos()"
+          (usou)="usarAptidao($event)" (fechar)="fecharTestes()" />
+      }
     } @else if (fila()?.erroLeitura()) {
       <div class="sessao">
         <p-message severity="error">Não foi possível carregar vida e essência.</p-message>
@@ -590,7 +704,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     <ng-template #cabecalho let-recurso="recurso" let-titulo="titulo" let-atual="atual" let-total="total" let-outro="outro">
       <div class="flex align-items-center justify-content-between gap-2">
         <div class="flex align-items-center gap-1 nome-recurso">
-          <h3 class="titulo" [id]="'sessao-' + recurso">{{ titulo }}</h3>
+          <h3 class="titulo" tabindex="-1" [id]="'sessao-' + recurso">{{ titulo }}</h3>
           @if (atualizando()) {
             <small class="atualizando">Atualizando…</small>
           }
@@ -637,7 +751,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
           <button pButton type="button" class="alvo desfazer" severity="secondary" [outlined]="true"
             [attr.aria-label]="'Desfazer ' + d.longo" (click)="desfazer()">
             <i class="pi pi-undo" aria-hidden="true"></i>
-            <span>{{ curto ? d.curto : 'Desfazer ' + d.longo }}</span>
+            <span class="o-que">{{ curto ? d.curto : 'Desfazer ' + d.longo }}</span>
           </button>
           @if (d.porque) {
             <span class="w-full text-sm text-color-secondary">{{ d.porque }}</span>
@@ -712,7 +826,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .membro .numeros { white-space: nowrap; }
     .abre { align-self: flex-start; padding: 0; }
 
-    .para-rolar { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; text-align: center; }
+    .para-rolar { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 0.5rem; text-align: center; }
     .para-rolar dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
     .para-rolar dt { font-size: 0.875rem; overflow-wrap: anywhere; }
     .para-rolar .negativo { color: var(--app-perda); }
@@ -723,6 +837,10 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .consumivel { display: flex; align-items: center; gap: 0.5rem; }
     .consumivel .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
     .consumivel .quantos { font-size: 1.5rem; min-width: 3ch; text-align: right; }
+    .subtitulo { margin: 0.5rem 0 0; font-size: 1rem; font-weight: 600; }
+    .aptidao { display: flex; align-items: center; gap: 0.5rem; min-height: 56px; }
+    .aptidao .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .aptidao app-numero-de-teste { flex: none; width: 92px; }
     .habilidade {
       display: flex;
       align-items: flex-start;
@@ -746,6 +864,16 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .condicao:last-child { border-bottom: 0; }
     .condicao .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
     /* O contorno mantém o quadrado visível em qualquer cor e tema */
+    .cortado { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .curta { display: flex; flex-direction: column; border-bottom: 1px solid var(--p-content-border-color); }
+    .curta:last-child { border-bottom: 0; }
+    .abre-condicao {
+      display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 44px; padding: 0;
+      border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+    }
+    .abre-condicao.parada { cursor: default; }
+    .abre-condicao .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .curta .efeitos { font-size: 0.875rem; }
     .quadrado { width: 12px; height: 12px; flex: none; border: 1px solid var(--p-text-color); }
     .efeitos { display: flex; flex-wrap: wrap; column-gap: 0.75rem; font-weight: 600; font-size: 1.125rem; }
     .perda { color: var(--app-perda); }
@@ -756,12 +884,20 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .dados dd { margin: 0; font-size: 1.5rem; font-weight: 700; text-align: right; }
 
     .linha { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 0.5rem; width: 100%; min-height: 44px; }
-    .linha .desfazer { margin-left: auto; }
+    .linha .desfazer { margin-left: auto; min-width: 0; max-width: 60%; }
+    .desfazer .o-que { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .linha .resumo { white-space: nowrap; font-weight: 700; }
     .linha .mensagem { flex: 1 1 0; min-width: 6rem; font-size: 0.875rem; color: var(--app-text-secondary); }
 
     .linha-fixa { position: sticky; bottom: 0; }
     .linha-fixa:has(button, span:not(:empty)) { background: var(--app-bg-solid); }
+
+    .no-cartao { visibility: hidden; }
+
+    /* O contorno do Aura some nos temas de primária clara; a cor do texto já é legível em todos */
+    :host ::ng-deep app-barra-acoes .secundaria { border-color: currentColor; }
+
+    .linha .mensagem.inteira { flex-basis: 100%; }
 
     .so-leitor {
       position: absolute;
@@ -788,6 +924,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 export class FichaSessaoTabComponent {
   protected readonly menos = menos;
   private readonly configuracao = inject(FichaBusinessService);
+  private readonly injector = inject(Injector);
   /** A configuração abre no jogo do topo, que pode não ser o da ficha */
   protected irParaOJogoDaFicha(): void {
     const jogo = this.jogoId();
@@ -882,6 +1019,32 @@ export class FichaSessaoTabComponent {
       .map((c) => c.nome)
       .join(', ');
   });
+  protected focoNasCondicoes = false;
+  private condicoesVistas: number[] = [];
+
+  protected aoSairDasCondicoes(evento: FocusEvent): void {
+    const para = evento.relatedTarget as Node | null;
+    if (para && !(evento.currentTarget as Node).contains(para)) this.focoNasCondicoes = false;
+  }
+
+  /** O botão que tinha o foco saiu com a condição: vai para o título, ou para o da Vida */
+  private devolverFocoDasCondicoes(): void {
+    const ativo = document.activeElement;
+    if (ativo && ativo !== document.body) return;
+    const titulo = this.elemento.nativeElement.querySelector<HTMLElement>('#sessao-condicoes')
+      ?? this.elemento.nativeElement.querySelector<HTMLElement>('#sessao-vida');
+    titulo?.focus({ preventScroll: true });
+  }
+
+  protected readonly descricoesAbertas = signal<ReadonlySet<number>>(new Set());
+  protected alternarDescricao(id: number): void {
+    this.descricoesAbertas.update((abertas) => {
+      const novas = new Set(abertas);
+      if (!novas.delete(id)) novas.add(id);
+      return novas;
+    });
+  }
+
   protected readonly escolhendoCondicao = signal(false);
   protected readonly enviandoCondicao = signal(false);
   protected readonly erroCondicao = signal('');
@@ -915,7 +1078,8 @@ export class FichaSessaoTabComponent {
       essencia: this.temEssencia() ? oQueVolta(efeito.essencia, efeito.essenciaGuardada) : 0,
     };
     if (!(visivel.vida || visivel.essencia || visivel.membro || visivel.item)) return null;
-    const porque = porqueDaPenalidade(estado.vidaAtual, estado.vidaTotal, efeito.vida, efeito.vidaGuardada)
+    // Só sobre o que se acabou de fazer: some na ação seguinte e não volta ao recarregar
+    const porque = !this.acabouDeAgir() ? '' : porqueDaPenalidade(estado.vidaAtual, estado.vidaTotal, efeito.vida, efeito.vidaGuardada)
       || (this.temEssencia()
         ? porqueDaPenalidade(estado.essenciaAtual!, estado.essenciaTotal!, efeito.essencia, efeito.essenciaGuardada)
         : '');
@@ -935,6 +1099,13 @@ export class FichaSessaoTabComponent {
   protected readonly impetosAbertos = signal(false);
   protected readonly atributos = signal<FichaAtributoResponse[]>([]);
   protected readonly erroAtributos = signal(false);
+
+  protected readonly todosOsMembros = signal(false);
+  /** No celular, fechada, só quem tem dano ou está perdido */
+  protected readonly membrosVisiveis = computed(() => {
+    const membros = this.estado()?.membros ?? [];
+    return this.celular() && !this.todosOsMembros() ? membros.filter((m) => m.danoRecebido > 0 || m.perdido) : membros;
+  });
 
   protected readonly membroNaGaveta = computed(() =>
     this.usaMembros()
@@ -956,13 +1127,75 @@ export class FichaSessaoTabComponent {
     () => new Map((this.resumo().origens?.bonus ?? []).map((b) => [b.nome, b])));
   protected readonly bonusAberto = signal<string | null>(null);
   protected readonly bonusNaGaveta = computed(() => {
-    const bonus = this.origensDosBonus().get(this.bonusAberto() ?? '');
-    return bonus ? contaDoNumero(bonus) : null;
+    // O total é o que está no botão, nunca outro
+    const tocado = this.bonus().find((b) => b.nome === this.bonusAberto());
+    if (!tocado) return null;
+    const bonus = this.origensDosBonus().get(tocado.nome);
+    if (bonus) {
+      return contaDoNumero({ ...bonus, total: tocado.valor }, () =>
+        regraDoBonus(this.injector.get(RegrasJogoService), this.fila()?.ficha()?.jogoId, bonus.configId, this.resumo()));
+    }
+    // Sem origem no servidor só há o que mostrar com o dado
+    return this.faces() ? { nome: tocado.nome, total: tocado.valor, parcelas: null } : null;
   });
   protected readonly daFicha = computed(() => {
     const jogoId = this.jogoId();
     return dadoDaFicha(this.resumo(), !!jogoId && this.partes.ligada('PROSPECCAO', jogoId));
   });
+  // ---- aptidões à mão ----
+  private readonly ultimasUsadas = inject(UltimasAptidoesService);
+  protected readonly jogoDaFicha = computed(() => this.fila()?.ficha()?.jogoId ?? null);
+  /** O jogo é o da ficha: antes de ela chegar não há dado, nem o do jogo do topo */
+  protected readonly faces = computed(() => {
+    const jogoId = this.jogoDaFicha();
+    return jogoId ? this.partes.dadoDosTestes(jogoId) : null;
+  });
+  protected readonly aptidoes = computed<OrigensDeUmNumero[]>(() => {
+    const jogoId = this.jogoDaFicha();
+    return jogoId && this.partes.ligada('APTIDOES', jogoId) ? (this.resumo().origens?.aptidoes ?? []) : [];
+  });
+  private readonly porTotal = computed(() =>
+    [...this.aptidoes()].sort((a, b) => b.total - a.total).map((a) => a.configId!));
+
+  /** No celular duas, para a Essência não descer tanto */
+  private readonly lugaresDeAptidao = computed(() => (this.celular() ? 2 : 4));
+
+  /** As linhas só mudam depois que a gaveta fecha */
+  private readonly usos = signal(0);
+  protected readonly ultimas = computed(() => {
+    this.usos();
+    const porId = new Map(this.aptidoes().map((a) => [a.configId, a]));
+    return this.ultimasUsadas.ids(this.fichaId(), this.porTotal(), this.lugaresDeAptidao()).map((id) => porId.get(id)!);
+  });
+
+  protected readonly testesAbertos = signal(false);
+  protected readonly aptidaoAberta = signal<number | null>(null);
+  protected readonly contaNaGaveta = computed(() => {
+    if (this.aptidaoAberta() === null) return this.bonusNaGaveta();
+    const aptidao = this.aptidoes().find((a) => a.configId === this.aptidaoAberta());
+    return aptidao ? contaDoNumero(aptidao) : null;
+  });
+
+  protected usarAptidao(id: number): void {
+    this.ultimasUsadas.usar(this.fichaId(), id, this.porTotal(), this.lugaresDeAptidao());
+  }
+
+  protected abrirAptidao(id: number): void {
+    this.usarAptidao(id);
+    this.aptidaoAberta.set(id);
+  }
+
+  protected fecharConta(): void {
+    this.bonusAberto.set(null);
+    this.aptidaoAberta.set(null);
+    this.usos.update((n) => n + 1);
+  }
+
+  protected fecharTestes(): void {
+    this.testesAbertos.set(false);
+    this.usos.update((n) => n + 1);
+  }
+
   /** Só a conta que fecha com o total que está na tela */
   protected readonly contaDaVida = computed(() => {
     const vida = this.resumo().origens?.vida;
@@ -978,8 +1211,15 @@ export class FichaSessaoTabComponent {
     return `${juntar(zerados.map((m) => m.nome))}: cada membro aguenta uma parte da vida máxima (${estado!.vidaTotal}), arredondada para baixo. Aqui a parte dá menos de 1.`;
   });
 
-  protected readonly textoEstado = computed(() => this.texto(false));
-  protected readonly textoCurto = computed(() => this.texto(true));
+  protected readonly textoEstado = computed(() => this.comUsado(this.texto(false)));
+  protected readonly textoCurto = computed(() => this.comUsado(this.texto(true)));
+
+  /** O item usado toma o lugar do "Salvo"; um problema de envio continua dito ao lado */
+  private comUsado(estado: string): string {
+    const usado = this.usado();
+    if (!usado) return estado;
+    return ['sem-conexao', 'falhou', 'recusada'].includes(this.situacao()) ? `${usado} ${estado}` : usado;
+  }
 
   // ---- barra do celular ----
   protected readonly aplicarDano = computed<AcaoBarra>(() => ({
@@ -998,7 +1238,7 @@ export class FichaSessaoTabComponent {
     return undefined;
   });
   protected readonly mais = computed<AcaoBarra[]>(() => {
-    const condicao: AcaoBarra[] = this.podeAdicionar() && !this.condicoes().length
+    const condicao: AcaoBarra[] = this.podeAdicionar()
       ? [{ id: 'condicao', rotulo: 'Adicionar condição', icone: 'pi pi-exclamation-circle', executar: () => this.abrirCondicoes() }]
       : [];
     const acoes: AcaoBarra[] = !this.temEssencia() ? [] : [
@@ -1017,6 +1257,48 @@ export class FichaSessaoTabComponent {
     return acoes;
   });
 
+  // ---- o que a linha de baixo repete ----
+  private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly cartaoDaVida = signal<Element | undefined>(undefined);
+  private readonly cartaoDaEssencia = signal<Element | undefined>(undefined);
+  @ViewChild('cartaoVida') set aoDesenharVida(ref: ElementRef<Element> | undefined) {
+    this.cartaoDaVida.set(ref?.nativeElement);
+  }
+  @ViewChild('cartaoEssencia') set aoDesenharEssencia(ref: ElementRef<Element> | undefined) {
+    this.cartaoDaEssencia.set(ref?.nativeElement);
+  }
+  private readonly redimensoes = signal(0);
+  protected readonly vidaAVista = signal(false);
+  protected readonly essenciaAVista = signal(false);
+
+  /** Sem o observador, a linha mostra sempre os dois */
+  private observarCartoes(aoSair: (limpar: () => void) => void): void {
+    // A barra nasce e morre com a só leitura, e a altura coberta muda junto
+    this.somenteLeitura();
+    this.redimensoes();
+    // O número, e não o cartão: com só os botões na tela ele não estaria em lugar nenhum
+    const vida = this.cartaoDaVida()?.querySelector('.grande');
+    const essencia = this.cartaoDaEssencia()?.querySelector('.grande');
+    if (typeof IntersectionObserver !== 'function' || !this.celular() || !this.ativa() || !vida) return;
+    // O que o rodapé cobre não conta como à vista
+    const barra = this.elemento.nativeElement.querySelector('app-barra-acoes .barra, app-barra-acoes > div');
+    const coberto = barra ? Math.max(0, Math.round(window.innerHeight - barra.getBoundingClientRect().top)) : 0;
+    const observador = new IntersectionObserver((entradas) => {
+      for (const entrada of entradas) {
+        // Cortado pela metade não se lê: só conta inteiro
+        (entrada.target === vida ? this.vidaAVista : this.essenciaAVista).set(entrada.intersectionRatio >= 0.99);
+      }
+    }, { rootMargin: `0px 0px -${coberto}px 0px`, threshold: 0.99 });
+    observador.observe(vida);
+    if (essencia) observador.observe(essencia);
+    const refazer = () => this.redimensoes.update((n) => n + 1);
+    window.addEventListener('resize', refazer);
+    aoSair(() => {
+      observador.disconnect();
+      window.removeEventListener('resize', refazer);
+    });
+  }
+
   private versaoVista = 0;
   private fichaLida = false;
 
@@ -1024,6 +1306,14 @@ export class FichaSessaoTabComponent {
 
   constructor() {
     this.ouvirCanal();
+    // Retirada aqui ou por outra pessoa: o foco não fica no corpo da página
+    effect(() => {
+      const ids = this.condicoes().map((c) => c.id);
+      const saiu = this.condicoesVistas.some((id) => !ids.includes(id));
+      this.condicoesVistas = ids;
+      if (saiu && this.focoNasCondicoes) setTimeout(() => this.devolverFocoDasCondicoes());
+    });
+    afterRenderEffect((aoSair) => this.observarCartoes(aoSair));
 
     effect(() => {
       const id = this.fichaId();
@@ -1112,6 +1402,12 @@ export class FichaSessaoTabComponent {
     this.membroAberto.set(null);
     this.impetosAbertos.set(false);
     this.verTodos.set(false);
+    this.todosOsMembros.set(false);
+    this.descricoesAbertas.set(new Set());
+    this.novaAcao(false);
+    this.focoNasCondicoes = false;
+    this.testesAbertos.set(false);
+    this.aptidaoAberta.set(null);
     this.habilidadeAberta.set(null);
     this.escolhendoCondicao.set(false);
     this.enviandoCondicao.set(false);
@@ -1207,18 +1503,31 @@ export class FichaSessaoTabComponent {
     return curto ? '✓ Salvo' : `✓ Salvo às ${hora(salvo)}`;
   }
 
-  protected tocar(recurso: Recurso, delta: number): void {
+  /** O topo da pilha é desta visita à tela, e não de antes nem de um desfazer */
+  private readonly acabouDeAgir = signal(false);
+  /** O que o último "Usar" de item fez */
+  protected readonly usado = signal('');
+
+  private novaAcao(agiu = true): void {
     this.aviso.set('');
+    this.usado.set('');
+    this.acabouDeAgir.set(agiu);
+  }
+
+  protected tocar(recurso: Recurso, delta: number): void {
+    this.novaAcao();
     this.fila()?.aplicar({ [recurso]: delta });
   }
 
   protected usar(id: number): void {
-    this.aviso.set('');
+    this.novaAcao();
+    const item = this.itens().find((i) => i.id === id);
     this.fila()?.aplicar({ item: { id, quantidade: -1 } });
+    if (item && !this.parado()) this.usado.set(`Usou 1 ${item.nome}. O efeito não é aplicado sozinho.`);
   }
 
   protected usarHabilidade(id: number): void {
-    this.aviso.set('');
+    this.novaAcao();
     this.fila()?.aplicar({ habilidade: { id } });
   }
 
@@ -1233,10 +1542,12 @@ export class FichaSessaoTabComponent {
 
   /** Fora da fila de vida: sem rede mostra o erro e não repete sozinho */
   protected aplicarCondicao(condicaoId: number): void {
+    this.novaAcao(false);
     this.mudarCondicao(this.fichasApi.aplicarCondicao(this.fichaId(), { condicaoId }));
   }
 
   protected retirarCondicao(id: number): void {
+    this.novaAcao(false);
     this.mudarCondicao(this.fichasApi.retirarCondicao(this.fichaId(), id));
   }
 
@@ -1264,12 +1575,25 @@ export class FichaSessaoTabComponent {
   }
 
   protected desfazer(): void {
-    this.aviso.set('');
+    this.novaAcao(false);
     this.fila()?.desfazer();
   }
 
   protected abrirMembro(membro: MembroEstado): void {
     this.membroAberto.set(membro.membroCorpoConfigId);
+  }
+
+  @ViewChild('verMembros') private verMembros?: ElementRef<HTMLButtonElement>;
+
+  protected fecharMembro(): void {
+    const id = this.membroAberto();
+    this.membroAberto.set(null);
+    this.guardarFoco(id);
+  }
+
+  /** Curado com a lista fechada, o botão do membro some: o foco vai para o "Ver os membros" */
+  private guardarFoco(id: number | null): void {
+    if (id && !this.membrosVisiveis().some((m) => m.membroCorpoConfigId === id)) this.verMembros?.nativeElement.focus();
   }
 
   protected aplicarNoMembro(dano: number): void {
@@ -1284,7 +1608,7 @@ export class FichaSessaoTabComponent {
   }
 
   private ferir(id: number, dano: number): void {
-    this.aviso.set('');
+    this.novaAcao();
     const perdido = this.fila()?.aplicar({ membro: { id, dano } });
     if (perdido) this.aviso.set(`${perdido} perdido.`);
   }
@@ -1300,9 +1624,12 @@ export class FichaSessaoTabComponent {
     const valor = this.valor();
     if (!dialogo || !valor || valor < 1) return;
     const delta = somar ? valor : -valor;
-    if (dialogo.recurso === 'vida' && this.usaMembros() && this.onde()) this.ferir(this.onde(), -delta);
+    const membro = dialogo.recurso === 'vida' && this.usaMembros() ? this.onde() : 0;
+    if (membro) this.ferir(membro, -delta);
     else this.tocar(dialogo.recurso, delta);
     this.dialogo.set(null);
+    // Depois de o diálogo sair, que leva o foco junto
+    if (membro) setTimeout(() => this.guardarFoco(membro));
   }
 
   protected pedirRestauracao(): void {

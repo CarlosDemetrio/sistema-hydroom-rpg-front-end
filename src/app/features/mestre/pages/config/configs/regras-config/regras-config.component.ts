@@ -21,6 +21,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FaixaComponent } from '@shared/components/tema/faixa.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { EscadaComponent } from './escada.component';
 import { FaixasCargaComponent } from './faixas-carga.component';
 
 const AFETA = 'AFETA';
@@ -30,7 +31,8 @@ const RECUPERA = 'RECUPERA';
 const DESLIGADA: Record<Parte, string> = {
   ESSENCIA: 'desligada', DANO_MEMBRO: 'desligado', AMEACA: 'desligada', CONDICOES: 'desligadas',
   PROSPECCAO: 'desligados', APTIDOES: 'desligadas', HABILIDADES: 'desligadas',
-  PESO_CARGA: 'desligados', DURABILIDADE: 'desligado', ROLAR_DADOS: 'desligado', DADO_TESTE: 'desligado',
+  PESO_CARGA: 'desligados', DURABILIDADE: 'desligado', ROLAR_DADOS: 'desligado', RENASCIMENTO: 'desligados',
+  DADO_TESTE: 'desligado',
 };
 
 /** Qual atributo entra em cada conta da ficha */
@@ -57,7 +59,7 @@ const PAPEIS = [
 
 type Papel = (typeof PAPEIS)[number];
 type Papeis = Record<Papel['chave'], number | null>;
-type Chave = Parte | typeof AFETA | typeof RECUPERA | 'CUSTO' | 'ENTRADA' | Papel['chave'];
+type Chave = Parte | typeof AFETA | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | Papel['chave'];
 
 /** A mesma fórmula fixa nos dois modos, para comparar */
 const comQuatro = (modo: ModoCusto) =>
@@ -78,6 +80,7 @@ const comQuatro = (modo: ModoCusto) =>
     EmptyStateComponent,
     FaixaComponent,
     FaixasCargaComponent,
+    EscadaComponent,
     RadioButtonModule,
     AjudaComponent,
     SelectModule,
@@ -120,6 +123,19 @@ const comQuatro = (modo: ModoCusto) =>
                 @if (item.chave === 'PESO_CARGA' && valores().PESO_CARGA && !gravando().has('PESO_CARGA')) {
                   <li class="pl-4 border-bottom-1 surface-border">
                     <app-faixas-carga />
+                  </li>
+                }
+                @if (item.chave === 'RENASCIMENTO' && valores().RENASCIMENTO && !gravando().has('RENASCIMENTO')) {
+                  <li class="pl-4 border-bottom-1 surface-border">
+                    <app-escada />
+                  </li>
+                }
+                @if (item.chave === 'DADO_TESTE' && valores().DADO_TESTE && dadoTeste() !== null) {
+                  <li class="flex align-items-center gap-3 pl-4 border-bottom-1 surface-border">
+                    <span id="dado-teste-rotulo" class="linha flex-1 min-w-0 py-2 text-base font-semibold">Dado do teste</span>
+                    <p-select [options]="opcoesDeDado" optionLabel="nome" optionValue="faces" ariaLabelledBy="dado-teste-rotulo"
+                      appendTo="body" [ngModel]="dadoTeste()" (ngModelChange)="trocarDado($event)"
+                      [disabled]="gravando().has('DADO') || !!perguntando()" />
                   </li>
                 }
                 @if (item.chave === 'DANO_MEMBRO' && valores().DANO_MEMBRO) {
@@ -240,6 +256,9 @@ export class RegrasConfigComponent {
     { modo: 'TOTAL' as const, nome: 'O número é o custo total', exemplo: comQuatro('TOTAL') },
     { modo: 'POR_NIVEL' as const, nome: 'Cada nível é pago à parte', exemplo: comQuatro('POR_NIVEL') },
   ];
+  /** Nulo com servidor sem o campo: a linha não aparece */
+  protected readonly dadoTeste = signal<number | null>(null);
+  protected readonly opcoesDeDado = [4, 6, 8, 10, 12, 20].map((faces) => ({ faces, nome: `d${faces}` }));
   /** Sem peso, o atributo da carga não entra em conta nenhuma */
   protected readonly opcoesDePapel = computed(() =>
     PAPEIS.filter((p) => p.chave !== 'atributoCargaId' || this.valores().PESO_CARGA !== false));
@@ -288,6 +307,7 @@ export class RegrasConfigComponent {
           ...(r.entradaComAprovacao === undefined ? {} : { ENTRADA: r.entradaComAprovacao === true }),
         });
         this.modoCusto.set(r.modoCustoVantagem ?? null);
+        this.dadoTeste.set(r.dadoTeste ?? null);
         this.carregando.set(false);
       },
       error: () => {
@@ -363,6 +383,21 @@ export class RegrasConfigComponent {
       error: (e: { error?: { message?: string } }) => {
         this.modoCusto.set(antes);
         this.terminar('CUSTO');
+        this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
+      },
+    });
+  }
+
+  protected trocarDado(faces: number): void {
+    const antes = this.dadoTeste();
+    if (faces === antes || this.perguntando() || this.gravando().has('DADO')) return;
+    this.dadoTeste.set(faces);
+    this.gravando.update((g) => new Set(g).add('DADO'));
+    this.partes.salvar(this.jogoId, { dadoTeste: faces }).subscribe({
+      next: () => this.terminar('DADO'),
+      error: (e: { error?: { message?: string } }) => {
+        this.dadoTeste.set(antes);
+        this.terminar('DADO');
         this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
       },
     });

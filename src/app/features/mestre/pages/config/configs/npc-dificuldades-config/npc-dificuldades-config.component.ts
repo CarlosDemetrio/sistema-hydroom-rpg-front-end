@@ -12,11 +12,12 @@ import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
 import { TextareaModule } from 'primeng/textarea';
 import { Observable, catchError, debounceTime, filter, forkJoin, of, tap } from 'rxjs';
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
+import { FOCOS } from '@shared/components/detalhe/detalhe-npc-dificuldade';
 
 import { AtributoConfig } from '@core/models';
 import {
   CreateNpcDificuldadeDto,
-  FocoNpc,
   NpcDificuldadeConfig,
 } from '@core/models/npc-dificuldade-config.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -33,11 +34,6 @@ import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simp
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { DIALOGO_SIMPLES, ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
-
-const FOCOS: { valor: FocoNpc; rotulo: string }[] = [
-  { valor: 'FISICO', rotulo: 'Físico' },
-  { valor: 'MAGICO', rotulo: 'Mágico' },
-];
 
 /** O que muda na tela quando outra pessoa mexe: itens e atributos, sem depender da ordem */
 function assinatura(itens: NpcDificuldadeConfig[], atributos: AtributoConfig[]): string {
@@ -65,6 +61,7 @@ function assinatura(itens: NpcDificuldadeConfig[], atributos: AtributoConfig[]):
     SelectModule,
     TextareaModule,
     BaseConfigTableComponent,
+    DetalheGavetaComponent,
     CampoOrdemComponent,
     RodapeDialogoComponent,
   ],
@@ -86,7 +83,11 @@ function assinatura(itens: NpcDificuldadeConfig[], atributos: AtributoConfig[]):
       </p-message>
     }
 
+    <div class="flex align-items-start">
     <app-base-config-table
+      [comDetalhe]="true"
+      [abertoId]="detalheId()"
+      (onDetalhe)="abrirDetalhe($event)"
       titulo="Dificuldades de NPC"
       ajuda="config.npcDificuldade.tela"
       subtitulo="Dificuldades preenchem os atributos de um NPC novo com um clique."
@@ -100,6 +101,21 @@ function assinatura(itens: NpcDificuldadeConfig[], atributos: AtributoConfig[]):
       (onDelete)="confirmDelete($event.id!)"
       (onSearch)="searchQuery.set($event)"
     />
+
+    <app-detalhe-gaveta
+      [editando]="drawerVisible()"
+      tipo="npcDificuldade"
+      [jogoId]="currentGameId()"
+      [linhas]="detalheAberto()?.linhas ?? []"
+      [itens]="items()"
+      [daTela]="{ atributos: atributosEmOrdem() }"
+      [indice]="detalheAberto()?.indice ?? null"
+      [podeEditar]="true"
+      (indiceMudou)="irNoDetalhe($event)"
+      (editar)="openDrawer($event)"
+      (fechou)="fecharDetalhe()"
+    />
+    </div>
 
     <p-dialog
       [visible]="drawerVisible()"
@@ -223,6 +239,11 @@ export class NpcDificuldadesConfigComponent extends ConfigSimplesBase<
           .join(', '),
       }));
   });
+
+  /** Para o detalhe: os atributos na ordem do jogo */
+  protected readonly atributosEmOrdem = computed(() =>
+    [...this.atributos()].sort((a, b) => a.ordemExibicao - b.ordemExibicao),
+  );
 
   protected readonly excluidos = computed(() => {
     if (!this.atributosCarregados()) return [];

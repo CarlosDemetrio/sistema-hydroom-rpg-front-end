@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProspeccaoUsoResponse } from '@core/models/ficha.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { EscadaApiService } from '@core/services/api/escada-api.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ProspeccaoApiService, ProspeccaoSaldo } from '@core/services/api/prospeccao.api.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
@@ -55,6 +56,7 @@ describe('ProspeccaoComponent', () => {
     confirmar: vi.fn(), reverter: vi.fn(),
   };
   const config = { listDadosProspeccao: vi.fn() };
+  const escada = { buscar: vi.fn() };
 
   function rede(online: boolean): void {
     Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
@@ -83,6 +85,7 @@ describe('ProspeccaoComponent', () => {
         { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: () => {} } },
         { provide: ProspeccaoApiService, useValue: api },
         { provide: ConfigApiService, useValue: config },
+        { provide: EscadaApiService, useValue: escada },
         { provide: ToastService, useValue: toast },
         { provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } },
       ],
@@ -312,5 +315,171 @@ describe('ProspeccaoComponent', () => {
     t.atualizar();
     expect(t.texto()).toContain('Não foi possível atualizar');
     expect(t.texto()).toContain('Dado de sorte');
+  });
+
+  describe('o 20 e o erro crítico', () => {
+    const vinte = (ganhas: number, p: Partial<ProspeccaoSaldo> = {}): ProspeccaoSaldo =>
+      ({ ...d6(ganhas), dadoNome: 'd6', daSessao: ganhas, ganhasNaSessao: ganhas, maximoNaSessao: 6, ...p });
+    const ganho = (id: number, desfeito = false) => ({ id, dadoNome: 'd6', criadoEm: '2026-12-25T21:10:00', desfeito });
+    const d12 = { id: 12, nome: 'd12', faces: 12 };
+    const etapa = (ascensoes: number) => ({
+      renascimentos: 5, ascensoes, limiteRenascimentos: 5, limiteAscensoes: 5, dadoProspeccao: d12,
+    });
+    const extras = { vinte: vi.fn(), ganhos: vi.fn(), desfazerGanho: vi.fn() };
+
+    beforeEach(() => {
+      Object.assign(api, extras);
+      extras.ganhos.mockReturnValue(of([]));
+      escada.buscar.mockReturnValue(of({ perdeNoFim: true }));
+    });
+    afterEach(() => {
+      for (const chave of Object.keys(extras)) delete (api as Record<string, unknown>)[chave];
+    });
+
+    function comVinte(): void {
+      extras.vinte.mockReturnValue(of([vinte(1)]));
+      extras.ganhos.mockImplementation(() => of(extras.vinte.mock.calls.length ? [ganho(7)] : []));
+    }
+
+    it('0 de 6: "Tirei 20" envia uma chave e mostra 1 de 6 e "Desfazer"', async () => {
+      comVinte();
+      const t = await montar({ saldo: [vinte(0)] });
+      expect(t.texto()).toContain('0 de 6 ganhas nesta sessão');
+      t.clicar('Tirei 20');
+
+      expect(extras.vinte).toHaveBeenCalledTimes(1);
+      expect(extras.vinte.mock.calls[0][0]).toBe(3);
+      expect(extras.vinte.mock.calls[0][1]).toBeTruthy();
+      expect(t.texto()).toContain('1 de 6 ganhas nesta sessão');
+      expect(screen.getByRole('status').textContent).toContain('Ganhou 1 d6.');
+      expect(t.botao('Desfazer')).toBeTruthy();
+    });
+
+    it('a leitura dos ganhos falha depois do 20: sem "Desfazer", para não tirar um antigo', async () => {
+      extras.vinte.mockReturnValue(of([vinte(2)]));
+      extras.ganhos.mockReturnValueOnce(of([ganho(3)])).mockReturnValue(throwError(() => ({ status: 500 })));
+      const t = await montar({ saldo: [vinte(1)] });
+      t.clicar('Tirei 20');
+
+      expect(screen.getByRole('status').textContent).toContain('Ganhou 1 d6.');
+      expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull();
+    });
+
+    it('rascunho, morta e abandonada não mostram "Tirei 20"', async () => {
+      const t = await montar({ saldo: [vinte(0)] });
+      for (const status of ['RASCUNHO', 'MORTA', 'ABANDONADA']) {
+        setSignalInput(t.component, 'status', status);
+        t.atualizar();
+        expect(screen.queryByRole('button', { name: 'Tirei 20' })).toBeNull();
+      }
+      setSignalInput(t.component, 'status', 'ATIVA');
+      t.atualizar();
+      expect(t.botao('Tirei 20')).toBeTruthy();
+    });
+
+    it('companheiro não mostra "Tirei 20" (FE-169)', async () => {
+      const t = await montar({ saldo: [vinte(0)] });
+      setSignalInput(t.component, 'companheiro', true);
+      t.atualizar();
+      expect(screen.queryByRole('button', { name: 'Tirei 20' })).toBeNull();
+    });
+
+    it('sem resposta: tentar de novo usa a mesma chave', async () => {
+      extras.vinte.mockReturnValueOnce(throwError(() => ({ status: 0 }))).mockReturnValue(of([vinte(1)]));
+      const t = await montar({ saldo: [vinte(0)] });
+      t.clicar('Tirei 20');
+      expect(t.texto()).toContain('Não deu para confirmar.');
+      t.clicar('Tentar de novo');
+      expect(extras.vinte.mock.calls[1][1]).toBe(extras.vinte.mock.calls[0][1]);
+      expect(t.texto()).toContain('1 de 6 ganhas nesta sessão');
+    });
+
+    it('toque duplo envia uma vez, e o botão espera a resposta', async () => {
+      extras.vinte.mockReturnValue(new Subject());
+      const t = await montar({ saldo: [vinte(0)] });
+      t.component['tirouVinte']();
+      t.component['tirouVinte']();
+      t.atualizar();
+      expect(extras.vinte).toHaveBeenCalledTimes(1);
+      expect(t.botao('Tirei 20').disabled).toBe(true);
+    });
+
+    it('no máximo: desligado e diz por quê; o Mestre tem o nome no botão', async () => {
+      const t = await montar({ isMestre: true, saldo: [vinte(6)] });
+      setSignalInput(t.component, 'nome', 'Kael');
+      t.atualizar();
+      expect(t.botao('Registrar um 20 de Kael').disabled).toBe(true);
+      expect(t.texto()).toContain('Você já ganhou as 6 desta sessão.');
+    });
+
+    it('sem conexão: desligado', async () => {
+      const t = await montar({ saldo: [vinte(0)] });
+      rede(false);
+      api.listarSaldo.mockReturnValue(of([vinte(0)]));
+      t.atualizar();
+      expect(t.botao('Tirei 20').disabled).toBe(true);
+      expect(t.texto()).toContain('Sem conexão');
+    });
+
+    it('recusa ao desfazer aparece na tela', async () => {
+      extras.ganhos.mockReturnValue(of([ganho(7)]));
+      extras.desfazerGanho.mockReturnValue(
+        throwError(() => ({ status: 422, error: { message: 'Essa sessão já acabou.' } })));
+      const t = await montar({ saldo: [vinte(1)] });
+      // O histórico abre recolhido
+      fireEvent.click(document.querySelector('[aria-label^="Desfazer o 20"]')!);
+      t.atualizar();
+      expect(extras.desfazerGanho).toHaveBeenCalledWith(3, 7);
+      expect(t.texto()).toContain('Essa sessão já acabou.');
+    });
+
+    it('dado do Mestre junto; outro dado da sessão avisa que some', async () => {
+      const t = await montar({
+        saldo: [{ ...d20(1), daSessao: 1 }, vinte(2, { quantidade: 3 })],
+      });
+      expect(t.texto()).toContain('3 disponíveis, 1 do Mestre');
+      expect(t.texto()).toContain('somem no fim da sessão');
+      expect(t.texto().indexOf('d6')).toBeLessThan(t.texto().indexOf('D20'));
+    });
+
+    it('com ascensão: anular gasta o dado da etapa com anulaErro', async () => {
+      api.usar.mockReturnValue(of({}));
+      const t = await montar({ saldo: [{ ...vinte(1), dadoProspeccaoConfigId: 12, dadoNome: 'd12', numeroFaces: 12 }] });
+      setSignalInput(t.component, 'renascimento', etapa(1));
+      t.atualizar();
+      t.clicar('Anular erro crítico');
+      expect(t.pergunta.atual!.message).toBe('Gastar 1 d12 para anular o erro crítico? Só o Mestre pode devolver.');
+      t.pergunta.atual!.accept!();
+      expect(api.usar).toHaveBeenCalledWith(3, { dadoProspeccaoConfigId: 12, anulaErro: true });
+      expect(toast.info).toHaveBeenCalledWith('Erro crítico anulado. Aguardando o Mestre.');
+    });
+
+    it('sem saldo o botão fica desligado; sem ascensão não aparece', async () => {
+      const t = await montar({ saldo: [] });
+      setSignalInput(t.component, 'renascimento', etapa(1));
+      t.atualizar();
+      expect(t.botao('Anular erro crítico').disabled).toBe(true);
+      expect(t.texto()).toContain('Sem d12 disponível: o erro crítico vale.');
+
+      setSignalInput(t.component, 'renascimento', etapa(0));
+      t.atualizar();
+      expect(screen.queryByRole('button', { name: 'Anular erro crítico' })).toBeNull();
+    });
+
+    it('histórico diz o erro anulado; reverter com devolve falso avisa antes e não diz "devolvido"', async () => {
+      api.reverter.mockReturnValue(of({}));
+      const t = await montar({ isMestre: true, usos: [uso({ anulaErro: true, devolve: false })] });
+      expect(t.texto()).toContain('anulou um erro crítico');
+      expect(t.texto()).toContain('A sessão desse dado já acabou: ele não volta.');
+      t.clicar('Reverter');
+      expect(toast.success).toHaveBeenCalledWith('Uso revertido.');
+    });
+
+    it('servidor antigo não pede os ganhos nem a escada', async () => {
+      const t = await montar({ saldo: [d6(2)] });
+      expect(extras.ganhos).not.toHaveBeenCalled();
+      expect(escada.buscar).not.toHaveBeenCalled();
+      expect(t.texto()).not.toContain('Tirei 20');
+    });
   });
 });

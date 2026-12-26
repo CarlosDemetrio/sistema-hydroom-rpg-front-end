@@ -1,0 +1,66 @@
+import { HttpClient, HttpContext } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { environment } from '@env/environment';
+
+export interface DadoEtapa {
+  id: number;
+  nome: string;
+  faces: number;
+}
+
+export interface Etapa {
+  dado: DadoEtapa | null;
+  maximo: number | null;
+}
+
+export interface Escada {
+  renascimento: Etapa[];
+  ascensao: Etapa[];
+  padrao: boolean;
+  gloriaPorCiclo: number;
+  gloriaParaAscender: number;
+  ganhaCom20: boolean;
+  perdeNoFim: boolean;
+}
+
+export interface EtapaPedida {
+  dadoId: number | null;
+  /** Nulo: o número de faces do dado */
+  maximo: number | null;
+}
+
+/** Campo ausente fica como está */
+export interface MudancaEscada {
+  renascimento?: EtapaPedida[];
+  ascensao?: EtapaPedida[];
+  gloriaPorCiclo?: number;
+  gloriaParaAscender?: number;
+  ganhaCom20?: boolean;
+  perdeNoFim?: boolean;
+  voltarAoPadrao?: boolean;
+}
+
+/** A escada de renascimento e ascensão do jogo. O erro é de quem chama. */
+@Injectable({ providedIn: 'root' })
+export class EscadaApiService {
+  private readonly http = inject(HttpClient);
+
+  buscar(jogoId: number): Observable<Escada> {
+    return this.http.get<Escada>(this.url(jogoId), this.silencioso());
+  }
+
+  salvar(jogoId: number, mudanca: MudancaEscada): Observable<Escada> {
+    return this.http.put<Escada>(this.url(jogoId), mudanca, this.silencioso());
+  }
+
+  private url(jogoId: number): string {
+    return `${environment.apiUrl}/jogos/${jogoId}/regras/escada`;
+  }
+
+  private silencioso() {
+    return { context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true) };
+  }
+}

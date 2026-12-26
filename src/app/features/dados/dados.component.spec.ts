@@ -167,4 +167,34 @@ describe('DadosComponent', () => {
 
     expect(servico.ultimas()).toHaveLength(1);
   });
+
+  it('"Cor dos dados" abre os modelos sem sortear nem mexer no total', async () => {
+    const previa = vi.spyOn(MesaDeDadosComponent.prototype, 'previa');
+    const { tocar, total, servico, esperar } = await abrir();
+    await tocar('Juntar um d6');
+    await tocar('Rolar 1d6');
+    await vi.waitFor(async () => { await esperar(); expect(total()).toContain('Total'); });
+    const antes = total();
+    const sorteio = vi.spyOn(crypto, 'getRandomValues');
+
+    await tocar('Cor dos dados');
+    await vi.waitFor(async () => { await esperar(); expect(screen.getByRole('radio', { name: 'Osso' })).toBeTruthy(); });
+
+    expect(previa).toHaveBeenCalledWith(true);
+    expect(sorteio).not.toHaveBeenCalled();
+    expect(total()).toBe(antes);
+    expect(servico.ultimas()).toHaveLength(1);
+  });
+
+  it.each([[347, '300 + 40 + 7 = 347'], [5, '0 + 0 + 5 = 5'], [1000, '000 vale 1000']])(
+    'o d1000 mostra a conta das três casas: %i', async (valor, conta) => {
+      vi.spyOn(crypto, 'getRandomValues').mockImplementation((b) => { (b as Uint32Array)[0] = valor - 1; return b; });
+      const { tocar, esperar } = await abrir();
+      await tocar('Outro dado');
+      fireEvent.input(screen.getByLabelText('Quantos lados'), { target: { value: '1000' } });
+      await esperar();
+      await tocar('Juntar');
+      await tocar('Rolar 1d1000');
+      await vi.waitFor(async () => { await esperar(); expect(screen.getByText(conta)).toBeTruthy(); });
+    });
 });

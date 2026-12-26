@@ -8,6 +8,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { MessageModule } from 'primeng/message';
 import { TagModule } from 'primeng/tag';
 
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
 import {
@@ -40,6 +41,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
     MessageModule,
     TagModule,
     BaseConfigTableComponent,
+    DetalheGavetaComponent,
     RodapeDialogoComponent,
   ],
   providers: [ConfirmationService],
@@ -61,7 +63,11 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
         />
       }
 
+      <div class="flex align-items-start">
       <app-base-config-table
+        [comDetalhe]="true"
+        [abertoId]="detalheId()"
+        (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Níveis'"
         [subtitulo]="'XP de cada nível e o que o personagem ganha ao chegar nele.'"
         [labelNovo]="'Novo Nível'"
@@ -82,6 +88,20 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
           }
         </ng-template>
       </app-base-config-table>
+
+      <app-detalhe-gaveta
+        [editando]="drawerVisible()"
+        tipo="nivel"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDrawer($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
 
     <!-- DIALOG -->

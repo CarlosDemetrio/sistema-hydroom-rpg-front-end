@@ -14,6 +14,7 @@ import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
 import { TooltipModule } from 'primeng/tooltip';
 
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { ConfigLoadState } from '@shared/components/base-config/config-load-state.service';
 import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simples.base';
@@ -65,6 +66,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     TextareaModule,
     TooltipModule,
     BaseConfigTableComponent,
+    DetalheGavetaComponent,
     RodapeDialogoComponent,
     CampoOrdemComponent,
     FormulaEditorComponent,
@@ -92,7 +94,11 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         </p-message>
       }
 
+      <div class="flex align-items-start">
       <app-base-config-table
+        [comDetalhe]="true"
+        [abertoId]="detalheId()"
+        (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Bônus'"
         [subtitulo]="'Valores que o sistema calcula sozinho a partir dos atributos.'"
         [labelNovo]="'Novo Bônus'"
@@ -117,6 +123,20 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           }
         </ng-template>
       </app-base-config-table>
+
+      <app-detalhe-gaveta
+        [editando]="drawerVisible()"
+        tipo="bonus"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDrawer($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
 
     <!-- DIALOG -->
