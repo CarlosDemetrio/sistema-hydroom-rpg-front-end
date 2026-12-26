@@ -420,6 +420,31 @@ describe('CompanheiroDialogo — a partir de um modelo (FE-144)', () => {
     expect(enviado(t)).toEqual({ nome: 'Presa', tipo: 'Águia' });
   });
 
+  it('(FE-171) o tipo digitado à mão fica, ao escolher o modelo e ao voltar a "Do zero"', async () => {
+    const t = await montar({ modelos: [LOBO, URSO] });
+    await t.escrever('companheiro-nome', 'Íris');
+    await t.escrever('companheiro-tipo', 'Águia');
+    await escolher(t, 4);
+    expect(campo(t, 'companheiro-tipo')).toBe('Águia');
+    await escolher(t, 8);
+    expect(campo(t, 'companheiro-tipo')).toBe('Águia');
+    await escolher(t, null);
+    expect(campo(t, 'companheiro-tipo')).toBe('Águia');
+    await escolher(t, 4);
+    await t.tocar('Criar companheiro');
+    expect(enviado(t)).toEqual({ nome: 'Íris', modeloId: 4, tipo: 'Águia' });
+  });
+
+  it('(FE-171) o tipo que veio de um modelo é trocado pelo do outro; apagado, o modelo preenche', async () => {
+    const t = await montar({ modelos: [LOBO, URSO] });
+    await escolher(t, 4);
+    await escolher(t, 8);
+    expect(campo(t, 'companheiro-tipo')).toBe('Urso');
+    await t.escrever('companheiro-tipo', '');
+    await escolher(t, 4);
+    expect(campo(t, 'companheiro-tipo')).toBe('Lobo');
+  });
+
   it('a leitura dos modelos falhou: o diálogo segue "Do zero"', async () => {
     const t = await montar({ modelos: 'falha' });
 

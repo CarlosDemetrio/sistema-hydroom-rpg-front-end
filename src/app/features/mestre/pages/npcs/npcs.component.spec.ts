@@ -30,6 +30,9 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { EmblemaComponent } from '@shared/components/tema/emblema.component';
 
+import { By } from '@angular/platform-browser';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 registrarInputs(EmblemaComponent, ['chave', 'nome', 'foto', 'tamanho']);
 registrarTags();
 
@@ -269,10 +272,23 @@ Output()(NumeroDeTesteComponent.prototype, 'abrir');
 
 // JIT não descobre signal inputs: sem isto "Atlas dá:" não recebe a raça
 registrarInputs(EfeitosEscolhaComponent, ['raca', 'classe', 'nivelFicha']);
+registrarInputs(GavetaDaContaComponent, ['conta', 'dado', 'de', 'daFicha', 'jogoId', 'comLigacao']);
+registrarOutputs(GavetaDaContaComponent, ['fechar']);
 
 describe('NpcsComponent', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
+  });
+
+  it.each([true, false])('(FE-171) a gaveta do bônus recebe se é Mestre do jogo: %s', async (mestre) => {
+    const ligaNaConfiguracao = vi.fn(() => mestre);
+    const t = await renderNpcsComponent({ fichaServiceOverride: { ligaNaConfiguracao } as never });
+    t.fixture.componentInstance['bonus'].abrirConta(10, { id: 1, nome: 'Goblin' }, { tipo: 'BONUS', nome: 'Bloqueio', total: 5, origens: [] });
+    t.fixture.detectChanges();
+
+    const gaveta = t.fixture.debugElement.query(By.directive(GavetaDaContaComponent)).componentInstance as GavetaDaContaComponent;
+    expect(gaveta.comLigacao()).toBe(mestre);
+    expect(ligaNaConfiguracao).toHaveBeenCalledWith(10);
   });
 
   describe('renderização inicial', () => {

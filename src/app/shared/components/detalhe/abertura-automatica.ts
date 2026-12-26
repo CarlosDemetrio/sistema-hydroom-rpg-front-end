@@ -91,6 +91,17 @@ export function detalheAutomatico(lista: Lista) {
       abertura.sozinho.set(false);
       abertura.toques.update((n) => n + 1);
     },
+    /** Com o detalhe ao lado, trocar de página leva o painel ao primeiro da nova */
+    mudouDePagina(primeira: number, porPagina: number): void {
+      const aberto = lista.abertoId();
+      if (!tela.larga() || aberto === null) return;
+      const registros = lista.registros();
+      const posicao = registros.findIndex((r) => r.id === aberto);
+      if (posicao >= primeira && posicao < primeira + porPagina) return;
+      // O foco fica na paginação
+      abertura.semFoco = true;
+      lista.abrir({ linhas: [...registros], indice: primeira });
+    },
     excluindo(id: number | null | undefined): void {
       excluido = id ?? null;
     },

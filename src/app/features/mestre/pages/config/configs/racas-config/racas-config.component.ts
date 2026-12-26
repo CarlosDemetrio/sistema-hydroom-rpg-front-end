@@ -668,7 +668,10 @@ export class RacasConfigComponent extends BaseConfigComponent<
       ...r,
       resumo: [
         resumir(
-          (r.bonusAtributos ?? []).map((b) => `${comSinal(b.bonus)} ${b.atributoNome || '(excluído)'}`),
+          // Ordem fixa, como nas etiquetas do NPC: o servidor não garante nenhuma
+          [...(r.bonusAtributos ?? [])]
+            .sort((a, b) => b.bonus - a.bonus || (a.atributoNome ?? '').localeCompare(b.atributoNome ?? '', 'pt-BR'))
+            .map((b) => `${comSinal(b.bonus)} ${b.atributoNome || '(excluído)'}`),
         ),
         r.classesPermitidas?.length
           ? `${r.classesPermitidas.length} ${r.classesPermitidas.length === 1 ? 'classe' : 'classes'}`

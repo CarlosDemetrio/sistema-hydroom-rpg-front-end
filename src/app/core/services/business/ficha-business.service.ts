@@ -347,6 +347,13 @@ export class FichaBusinessService {
       .some(o => o.type === 'ADMIN' || o.key === `${jogoId}-MESTRE`);
   }
 
+  /**
+   * As telas de configuração abrem no jogo do seletor: ligar a ficha de outro jogo levaria à regra errada.
+   */
+  ligaNaConfiguracao(jogoId: number): boolean {
+    return jogoId === this.currentGameService.currentGameId() && this.ehMestreNoJogo(jogoId);
+  }
+
   /** Antes de abrir a configuração: o jogo da ficha, como Mestre */
   irParaConfiguracaoDoJogo(jogoId: number): void {
     const mestre = this.contextService.contextOptions().find((o) => o.key === `${jogoId}-MESTRE`);
