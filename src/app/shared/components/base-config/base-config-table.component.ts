@@ -17,6 +17,7 @@ import {
   TemplateRef,
   InputSignal,
   OutputEmitterRef,
+  OnInit,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -42,6 +43,7 @@ import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { detalheAutomatico } from '../detalhe/abertura-automatica';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { buscaDoEndereco } from './busca-do-endereco';
 
 /** Ordem aplicada na tela e ainda não refletida em `items()` */
 interface OrdemNaTela {
@@ -434,7 +436,7 @@ export interface ConfigTableColumn {
     }
   `,
 })
-export class BaseConfigTableComponent {
+export class BaseConfigTableComponent implements OnInit {
   // ----------------------------------------------------------------
   // Inputs
   // ----------------------------------------------------------------
@@ -510,6 +512,7 @@ export class BaseConfigTableComponent {
   // Estado interno
   // ----------------------------------------------------------------
 
+  private readonly endereco = buscaDoEndereco();
   protected searchTerm = signal('');
   protected estadoCarga = inject(ConfigLoadState);
 
@@ -612,6 +615,14 @@ export class BaseConfigTableComponent {
       const semMovimento = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       linha.scrollIntoView?.({ block: 'center', behavior: semMovimento ? 'auto' : 'smooth' });
     });
+  }
+
+  /** Quem veio por um link com `?busca=` já chega filtrando; no `ngOnInit`, o pai já escuta */
+  ngOnInit(): void {
+    const termo = this.endereco.termo();
+    if (!termo) return;
+    this.searchTerm.set(termo);
+    this.onSearch.emit(termo);
   }
 
   /** Um único id nunca visto, depois da primeira carga, é o item que acabou de ser criado */
@@ -740,6 +751,7 @@ export class BaseConfigTableComponent {
   // ----------------------------------------------------------------
 
   protected onSearchChange(term: string): void {
+    this.endereco.mudou(term);
     this.onSearch.emit(term);
   }
 

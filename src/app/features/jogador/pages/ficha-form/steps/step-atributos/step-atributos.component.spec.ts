@@ -15,7 +15,7 @@ import { registrarInputs, registrarOutputs, setInput } from '@shared/components/
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarInputs(BarraSaldoComponent, ['restantes', 'total', 'rotulo', 'vitais', 'semLimite', 'titulo', 'teto']);
 registrarInputs(EmblemaComponent, ['chave', 'nome', 'foto', 'tamanho']);
-registrarInputs(ParcelasComponent, ['parcelas', 'total']);
+registrarInputs(ParcelasComponent, ['parcelas', 'total', 'numero', 'comLigacao']);
 registrarInputs(DistribuidorPontosComponent, ['itens', 'restantes', 'teto', 'semLimite']);
 registrarOutputs(DistribuidorPontosComponent, ['mudou']);
 

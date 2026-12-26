@@ -335,6 +335,7 @@ const SECOES_DO_DIARIO = [
                               </div>
                             } @else {
                               <app-ficha-atributos-tab
+                                [isMestre]="isMestre()"
                                 [atributos]="atributos()"
                                 [origens]="resumo()!.origens?.atributos"
                                 [limitadorAtributo]="nivelAtual()?.limitadorAtributo ?? 0"

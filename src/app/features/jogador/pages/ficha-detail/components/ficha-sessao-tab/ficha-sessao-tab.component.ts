@@ -689,11 +689,11 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 
       <p-confirmdialog [style]="{ width: '24rem' }" />
 
-      <app-gaveta-da-conta [conta]="contaNaGaveta()" [dado]="faces()"
+      <app-gaveta-da-conta [comLigacao]="isMestre()" [conta]="contaNaGaveta()" [dado]="faces()"
         [daFicha]="daFicha()" [jogoId]="jogoDaFicha() ?? null" (fechar)="fecharConta()" />
 
       @if (aptidoes().length) {
-        <app-gaveta-de-testes titulo="Aptidões" [resumo]="resumo()" [jogoId]="jogoDaFicha()!" [aberta]="testesAbertos()"
+        <app-gaveta-de-testes [comLigacao]="isMestre()" titulo="Aptidões" [resumo]="resumo()" [jogoId]="jogoDaFicha()!" [aberta]="testesAbertos()"
           (usou)="usarAptidao($event)" (fechar)="fecharTestes()" />
       }
     } @else if (fila()?.erroLeitura()) {
@@ -719,7 +719,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
             <small class="atualizando">Atualizando…</small>
           }
           @if (recurso === 'vida') {
-            <app-ajuda chave="sessao.vida" [valores]="valoresAjuda()" [conta]="contaDaVida()" />
+            <app-ajuda chave="sessao.vida" [valores]="valoresAjuda()" [conta]="contaDaVida()" [comLigacao]="isMestre()" />
           } @else {
             <app-ajuda chave="sessao.essencia" />
           }

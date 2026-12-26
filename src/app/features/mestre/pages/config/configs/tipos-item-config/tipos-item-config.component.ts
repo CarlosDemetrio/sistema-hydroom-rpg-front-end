@@ -1,3 +1,4 @@
+import { buscaDoEndereco } from '@shared/components/base-config/busca-do-endereco';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -137,7 +138,7 @@ interface SelectOption<T> {
               type="text"
               placeholder="Buscar tipos de item..."
               [(ngModel)]="searchTermLocal"
-              (ngModelChange)="searchQuery.set($event)"
+              (ngModelChange)="buscar($event)"
               aria-label="Buscar tipos de item"
               class="w-full md:w-14rem"
             />
@@ -457,8 +458,14 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
 
   // ---- Estado específico desta tela ----
   protected readonly loading = signal(false);
-  protected readonly searchQuery = signal('');
-  protected searchTermLocal = '';
+  private readonly endereco = buscaDoEndereco();
+  protected readonly searchQuery = signal(this.endereco.termo());
+  protected searchTermLocal = this.endereco.termo();
+
+  protected buscar(termo: string): void {
+    this.endereco.mudou(termo);
+    this.searchQuery.set(termo);
+  }
 
   protected readonly linhasPorPagina = signal(10);
   protected readonly primeiraLinha = signal(0);

@@ -25,7 +25,7 @@ describe('contaDoNumero com atributo que dá zero (FE-145)', () => {
 
   it('mostra a fórmula com os valores, também ao lado do item', () => {
     expect(contaDoNumero(defesa(0), regra).parcelas).toEqual([
-      { rotulo: 'Atributos', valor: 0, conta: '(VIG + SAB) / 5 = (1 + 0) / 5' },
+      { rotulo: 'Atributos', valor: 0, conta: '(VIG + SAB) / 5 = (1 + 0) / 5', origem: 'FORMULA', nomeDaOrigem: 'Fórmula' },
     ]);
     expect(contaDoNumero(defesa(1, [item]), regra).parcelas!.map((p) => p.rotulo)).toEqual(['Atributos', 'Equipamento: Gibão']);
   });
