@@ -178,7 +178,8 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
             @if (bonus().length) {
               <dl class="para-rolar">
                 @for (b of bonus(); track b.nome) {
-                  <div><dd [class.negativo]="b.valor < 0">@if (origensDosBonus().has(b.nome)) {<button type="button" class="tocavel"
+                  <div><dd [class.negativo]="b.valor < 0">@if (faces()) {<app-numero-de-teste [nome]="b.nome" [valor]="b.valor"
+                      [dado]="faces()" (abrir)="bonusAberto.set(b.nome)" />} @else if (origensDosBonus().has(b.nome)) {<button type="button" class="tocavel"
                     [attr.aria-label]="b.nome + ': ' + b.texto + '. Ver de onde vem'" (click)="bonusAberto.set(b.nome)">{{ b.texto }}</button>} @else {{{ b.texto }}}</dd><dt>{{ b.nome }}</dt></div>
                 }
               </dl>
@@ -678,7 +679,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 
       <p-confirmdialog [style]="{ width: '24rem' }" />
 
-      <app-gaveta-da-conta [conta]="contaNaGaveta()" [dado]="aptidaoAberta() !== null ? faces() : null"
+      <app-gaveta-da-conta [conta]="contaNaGaveta()" [dado]="faces()"
         [daFicha]="daFicha()" (fechar)="fecharConta()" />
 
       @if (aptidoes().length) {
@@ -825,7 +826,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .membro .numeros { white-space: nowrap; }
     .abre { align-self: flex-start; padding: 0; }
 
-    .para-rolar { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; text-align: center; }
+    .para-rolar { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 0.5rem; text-align: center; }
     .para-rolar dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
     .para-rolar dt { font-size: 0.875rem; overflow-wrap: anywhere; }
     .para-rolar .negativo { color: var(--app-perda); }
@@ -1126,11 +1127,16 @@ export class FichaSessaoTabComponent {
     () => new Map((this.resumo().origens?.bonus ?? []).map((b) => [b.nome, b])));
   protected readonly bonusAberto = signal<string | null>(null);
   protected readonly bonusNaGaveta = computed(() => {
-    const bonus = this.origensDosBonus().get(this.bonusAberto() ?? '');
-    return bonus
-      ? contaDoNumero(bonus, () =>
-          regraDoBonus(this.injector.get(RegrasJogoService), this.fila()?.ficha()?.jogoId, bonus.configId, this.resumo()))
-      : null;
+    // O total é o que está no botão, nunca outro
+    const tocado = this.bonus().find((b) => b.nome === this.bonusAberto());
+    if (!tocado) return null;
+    const bonus = this.origensDosBonus().get(tocado.nome);
+    if (bonus) {
+      return contaDoNumero({ ...bonus, total: tocado.valor }, () =>
+        regraDoBonus(this.injector.get(RegrasJogoService), this.fila()?.ficha()?.jogoId, bonus.configId, this.resumo()));
+    }
+    // Sem origem no servidor só há o que mostrar com o dado
+    return this.faces() ? { nome: tocado.nome, total: tocado.valor, parcelas: null } : null;
   });
   protected readonly daFicha = computed(() => {
     const jogoId = this.jogoId();
@@ -1139,7 +1145,11 @@ export class FichaSessaoTabComponent {
   // ---- aptidões à mão ----
   private readonly ultimasUsadas = inject(UltimasAptidoesService);
   protected readonly jogoDaFicha = computed(() => this.fila()?.ficha()?.jogoId ?? null);
-  protected readonly faces = computed(() => this.partes.dadoDosTestes(this.jogoDaFicha()));
+  /** O jogo é o da ficha: antes de ela chegar não há dado, nem o do jogo do topo */
+  protected readonly faces = computed(() => {
+    const jogoId = this.jogoDaFicha();
+    return jogoId ? this.partes.dadoDosTestes(jogoId) : null;
+  });
   protected readonly aptidoes = computed<OrigensDeUmNumero[]>(() => {
     const jogoId = this.jogoDaFicha();
     return jogoId && this.partes.ligada('APTIDOES', jogoId) ? (this.resumo().origens?.aptidoes ?? []) : [];

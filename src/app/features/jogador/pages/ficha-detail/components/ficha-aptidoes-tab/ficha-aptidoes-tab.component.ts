@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked, Injector } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ButtonDirective, ButtonModule } from 'primeng/button';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -6,7 +6,10 @@ import { InputTextModule } from 'primeng/inputtext';
 
 import { FichaAptidaoResponse, OrigensDeUmNumero } from '@models/ficha.model';
 import { parcelasDe } from '@shared/components/parcelas/parcelas';
-import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
+import { DadoDaFicha } from '@shared/components/parcelas/dado-da-ficha';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { AjudaComponent } from '@shared/ajuda';
@@ -25,7 +28,7 @@ const semAcento = (texto: string) =>
   imports: [
     VOLTAR_FECHA,
     AjudaComponent, ButtonDirective, ButtonModule, FormsModule, GAVETA, InputNumberModule, InputTextModule,
-    ParcelasComponent,
+    GavetaDaContaComponent, NumeroDeTesteComponent,
   ],
   template: `
     <div class="p-3 flex flex-column gap-2">
@@ -64,9 +67,14 @@ const semAcento = (texto: string) =>
                     <button pButton type="button" class="sorte" severity="secondary" [text]="true"
                       [attr.aria-label]="'Sorte de ' + a.aptidaoNome" (click)="abrirSorte(a)"><i class="pi pi-pencil" aria-hidden="true"></i>Sorte</button>
                   }
-                  <button type="button" class="total tocavel"
-                    [attr.aria-label]="a.aptidaoNome + ': total ' + a.total + '. Ver de onde vem'"
-                    (click)="aberta.set(a.aptidaoConfigId)">{{ menos(a.total) }}</button>
+                  @if (faces()) {
+                    <app-numero-de-teste class="do-teste" [nome]="a.aptidaoNome" [valor]="a.total" [dado]="faces()"
+                      [compacto]="true" (abrir)="aberta.set(a.aptidaoConfigId)" />
+                  } @else {
+                    <button type="button" class="total tocavel"
+                      [attr.aria-label]="a.aptidaoNome + ': total ' + a.total + '. Ver de onde vem'"
+                      (click)="aberta.set(a.aptidaoConfigId)">{{ menos(a.total) }}</button>
+                  }
                 </li>
               } @else {
                 <li class="linha">
@@ -96,19 +104,7 @@ const semAcento = (texto: string) =>
       }
     </div>
 
-    <p-drawer
-      [position]="tela.celular() ? 'bottom' : 'right'"
-      [header]="conta()?.nome ?? ''"
-      ariaCloseLabel="Fechar"
-      appendTo="body"
-      [style]="tela.celular() ? { height: 'auto', maxHeight: '85dvh' } : { width: '448px' }"
-      [visible]="!!conta()"
-      (visibleChange)="$event || aberta.set(null)"
-    >
-      @if (conta(); as c) {
-        <app-parcelas [parcelas]="c.parcelas" [total]="c.total" />
-      }
-    </p-drawer>
+    <app-gaveta-da-conta [conta]="conta()" [dado]="faces()" [daFicha]="daFicha()" (fechar)="aberta.set(null)" />
 
     @if (podeDarSorte()) {
       <p-drawer
@@ -179,6 +175,11 @@ const semAcento = (texto: string) =>
       min-height: 44px;
     }
 
+    .do-teste {
+      flex: none;
+      width: 92px;
+    }
+
     .tocavel {
       min-width: 44px;
       min-height: 44px;
@@ -213,6 +214,15 @@ export class FichaAptidoesTabComponent {
   aptidoesAlteradas = output<void>();
   /** De onde vem cada total; sem isso o número não abre */
   origens = input<OrigensDeUmNumero[] | undefined>(undefined);
+
+  /** O jogo da ficha, não o do topo; sem ele, não há dado */
+  readonly jogoId = input<number>();
+  readonly daFicha = input<DadoDaFicha | null>(null);
+  private readonly injector = inject(Injector);
+  protected readonly faces = computed(() => {
+    const jogoId = this.jogoId();
+    return jogoId ? this.injector.get(PartesJogoService).dadoDosTestes(jogoId) : null;
+  });
 
   protected readonly aberta = signal<number | null>(null);
   protected readonly conta = computed(() => {
