@@ -448,8 +448,10 @@ export class AdminUsuariosComponent implements OnInit {
       }
       this.totalRecords.set(page.totalElements);
       // A lista encolheu e a página pedida deixou de existir: pede a última que existe
-      if (!page.content.length && this.primeiro() > 0) {
-        this.primeiro.set(ultimaPagina(page.totalElements, this.linhas()) * this.linhas());
+      const ultima = ultimaPagina(page.totalElements, this.linhas()) * this.linhas();
+      // Só recua: pedir de novo a mesma página entraria em laço
+      if (!page.content.length && ultima < this.primeiro()) {
+        this.primeiro.set(ultima);
         this.loading.set(true);
         this.consulta$.next();
         return;

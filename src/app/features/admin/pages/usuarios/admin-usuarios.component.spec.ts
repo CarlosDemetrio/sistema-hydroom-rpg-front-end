@@ -759,4 +759,25 @@ describe('AdminUsuariosComponent: página válida (FE-178)', () => {
     expect(t.atual()).toBe('2');
     expect(t.ver()[0]).toBe('Pessoa 11');
   });
+
+  it('página vazia sem página anterior a pedir não entra em laço', async () => {
+    let pedidos = 0;
+    // Exclusão entre a contagem e a leitura: o total diz 40 e a página vem vazia. O teto evita prender o teste
+    const listar = vi.fn(() => of({ ...pageStub, totalElements: 40, content: ++pedidos > 10 ? [usuarioNormalStub] : [] }));
+    const { fixture } = await render(AdminUsuariosComponent, {
+      providers: [
+        { provide: AdminApiService, useValue: { ...criarAdminApiMock(), listar } },
+        { provide: AuthService, useValue: criarAuthServiceMock() },
+      ],
+      configureTestBed: (tb) => {
+        tb.overrideTemplate(AdminUsuariosComponent, TEMPLATE_STUB);
+      },
+    });
+    pedidos = 0;
+    listar.mockClear();
+
+    fixture.componentInstance.onLazyLoad({ first: 20, rows: 20 });
+
+    expect(listar).toHaveBeenCalledTimes(1);
+  });
 });
