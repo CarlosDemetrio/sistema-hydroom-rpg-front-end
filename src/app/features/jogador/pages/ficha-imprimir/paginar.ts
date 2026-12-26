@@ -8,7 +8,8 @@
  *   data-uma-vez     não se repete na continuação
  *   data-prende      subtítulo: não fica sozinho no pé da folha e se repete na continuação
  *   data-parte-se    linha de texto que pode continuar na outra folha; data-nome se repete nela
- *   data-preenche    linhas de anotar até o fim da folha, se sobrar espaço; "primeira", só na primeira folha
+ *   data-preenche    linhas de anotar até o fim da folha, se sobrar espaço; "primeira", só na primeira folha;
+ *                    "sempre" abre outra folha quando não sobra
  */
 const LINHA_DE_ANOTAR = 34;
 const MINIMO_DE_LINHAS = 4;
@@ -34,7 +35,12 @@ export function paginar(molde: HTMLElement, bancada: HTMLElement, abrirFolha: (p
 
   for (const bloco of Array.from(molde.children) as HTMLElement[]) {
     if ('preenche' in bloco.dataset) {
-      if (bloco.dataset['preenche'] !== 'primeira' || folhas.length === 1) preencher(bloco, corpo);
+      const quando = bloco.dataset['preenche'];
+      if (quando === 'primeira' && folhas.length > 1) continue;
+      if (!preencher(bloco, corpo) && quando === 'sempre') {
+        nova();
+        preencher(bloco, corpo, true);
+      }
       continue;
     }
     if ('novaFolha' in bloco.dataset && folhas.length === 1) nova();
@@ -113,21 +119,23 @@ function continuar(parte: HTMLElement): void {
   titulo.append(aviso);
 }
 
-function preencher(bloco: HTMLElement, corpo: HTMLElement): void {
-  if (!corpo.childElementCount) return;
+/** Devolve se coube */
+function preencher(bloco: HTMLElement, corpo: HTMLElement, folhaNova = false): boolean {
+  if (!corpo.childElementCount && !folhaNova) return false;
   const parte = copiar(bloco);
   corpo.append(parte);
   const sobra = corpo.getBoundingClientRect().bottom - parte.getBoundingClientRect().bottom;
   const quantas = Math.floor((sobra - LINHA_DE_ANOTAR / 3) / LINHA_DE_ANOTAR);
   if (quantas < MINIMO_DE_LINHAS) {
     parte.remove();
-    return;
+    return false;
   }
   for (let i = 0; i < quantas; i++) {
     const linha = document.createElement('div');
     linha.style.cssText = `height:${LINHA_DE_ANOTAR}px;border-bottom:1px solid var(--papel-linha)`;
     parte.append(linha);
   }
+  return true;
 }
 
 function valePartir(linha: HTMLElement, corpo: HTMLElement): boolean {

@@ -17,6 +17,7 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
+import { BaixarFichaVaziaComponent } from '@shared/components/baixar-ficha-vazia.component';
 import { HttpContext } from '@angular/common/http';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
@@ -143,6 +144,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    BaixarFichaVaziaComponent,
     RouterLink,
     NgTemplateOutlet,
     ReactiveFormsModule,
@@ -199,6 +201,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
       <app-page-header title="NPCs" ajuda="npc.tela" backRoute="/mestre/jogos" class="-mx-3 -mt-3 md:-mx-4 md:-mt-4 mb-3">
         <p-button acoes label="Buscar anotações" icon="pi pi-search" severity="secondary" [outlined]="true"
           routerLink="/mestre/anotacoes" [disabled]="!hasGame()" />
+        <app-baixar-ficha-vazia acoes class="hidden md:block" />
         <p-button
           acoes
           label="Novo NPC"
@@ -229,6 +232,8 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
           }
         </div>
       }
+
+      <app-baixar-ficha-vazia class="block md:hidden mb-3" />
 
       @if (!hasGame()) {
         <p-message severity="warn">

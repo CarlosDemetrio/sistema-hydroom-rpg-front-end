@@ -350,6 +350,29 @@ describe('FichaImprimirComponent', () => {
       expect(t.bloco('anotacoes')).not.toContain('É o irmão');
     });
 
+    it('anotação que o jogador não vê começa desligada em cada ficha, mesmo com o valor antigo no aparelho', async () => {
+      localStorage.setItem('imprimir-ficha', JSON.stringify({ tinta: false, partes: { segredos: true, itens: false } }));
+      const guardado = () => JSON.parse(localStorage.getItem('imprimir-ficha')!).partes;
+      const t = await montar();
+      expect(t.texto()).not.toContain('É o irmão');
+      expect(t.blocos()).not.toContain('itens');
+
+      marcar('Anotações que o jogador não vê');
+      t.fixture.detectChanges();
+      expect(t.blocos()).toContain('segredos');
+      expect(guardado()).not.toHaveProperty('segredos');
+      fireEvent.click(screen.getByRole('switch'));
+      t.fixture.detectChanges();
+      expect(guardado()).not.toHaveProperty('segredos');
+      expect(guardado().itens).toBe(false);
+      t.fixture.destroy();
+      TestBed.resetTestingModule();
+
+      const outra = await montar();
+      expect(outra.blocos()).not.toContain('segredos');
+      expect(outra.blocos()).not.toContain('itens');
+    });
+
     it('escolha guardada com defeito não derruba a tela', async () => {
       localStorage.setItem('imprimir-ficha', '{quebrado');
       const t = await montar();

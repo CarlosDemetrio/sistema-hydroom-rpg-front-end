@@ -42,6 +42,8 @@ export const ESTILO_DA_FOLHA = `
   }
   .papel .rodape span:first-child { min-width: 0; overflow-wrap: anywhere; }
   .papel .rodape span:last-child { flex: none; }
+  /* O número só entra depois de medir: sem isto o rodapé vazio mediria menos do que ocupa */
+  .papel .rodape span:last-child::before { content: '\\200b'; }
 
   /* Topo da primeira folha e das outras */
   .papel .topo { flex: none; background: var(--papel-faixa); color: var(--papel-faixa-texto); }

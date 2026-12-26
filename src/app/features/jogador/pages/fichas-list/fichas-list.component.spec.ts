@@ -381,7 +381,9 @@ describe('FichasListComponent', () => {
 
     const faixa = container.querySelector('app-faixa')!;
     expect(faixa.querySelector('h1')!.textContent?.trim()).toBe('Minhas fichas');
-    expect(faixa.querySelector('[acoes] button')!.textContent?.trim()).toBe('Nova ficha');
+    const botoes = [...faixa.querySelectorAll('[acoes] button')].map((b) => b.textContent?.trim());
+    expect(botoes).toContain('Baixar ficha vazia');
+    expect(botoes.at(-1)).toBe('Nova ficha');
   });
 
   it('mostra a miniatura do avatar e, sem avatar, a inicial do nome', async () => {

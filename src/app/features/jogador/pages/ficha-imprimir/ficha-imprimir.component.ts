@@ -1,16 +1,11 @@
-import {
-  afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, OnInit, signal,
-  untracked, ViewChild, ViewEncapsulation,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal, ViewEncapsulation } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { DrawerModule } from 'primeng/drawer';
-import { MessageModule } from 'primeng/message';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { catchError, forkJoin, map, of, switchMap, throwError } from 'rxjs';
 
@@ -23,44 +18,18 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ContextService } from '@core/services/context.service';
-import { aparelho, InstalarService } from '@core/services/instalar.service';
 import { Parte, PartesJogoService } from '@core/services/regras/partes-jogo.service';
-import { ThemeService } from '@services/theme.service';
 import { BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
-import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { BeiraComponent } from '@shared/components/tema/beira.component';
 import { desenhos } from '@shared/components/tema/desenhos';
 import { TracoTituloComponent } from '@shared/components/tema/traco-titulo.component';
 import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
-import { coresDoPapel } from './cores-do-papel';
 import { ESTILO_DA_FOLHA } from './folha.estilo';
 import { Leituras, montarFolha, ParteDaFolha, partesCom } from './folha';
-import { paginar } from './paginar';
-import { guardarPreferencias, lerPreferencias } from './preferencias';
-
-/** Largura do A4 em px do CSS */
-const LARGURA_DA_FOLHA = 794;
-/** Imagem lenta não segura a folha */
-const ESPERA_PELO_RETRATO_MS = 3000;
-/** Quem abre a janela de impressão avisa bem antes disto */
-const ESPERA_PELA_IMPRESSAO_MS = 1500;
-
-const COMO_IMPRIMIR = {
-  iphone: {
-    pdf: 'Para salvar em PDF: na tela de impressão, toque em Compartilhar e em Salvar em Arquivos.',
-    falhou: 'Não abriu? Abra esta página no Safari, toque em Compartilhar e em Imprimir.',
-  },
-  android: {
-    pdf: 'Para salvar em PDF: na tela de impressão, troque a impressora por Salvar como PDF.',
-    falhou: 'Não abriu? Abra esta página no Chrome, toque nos três pontos, em Compartilhar e em Imprimir.',
-  },
-  computador: {
-    pdf: 'Para salvar em PDF, escolha Salvar como PDF no lugar da impressora.',
-    falhou: 'A janela de impressão não abriu. Use Ctrl+P no Windows ou Cmd+P no Mac.',
-  },
-};
+import { guardarPreferencias } from './preferencias';
+import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './previa-impressao';
 
 /**
  * A ficha em folhas A4: a prévia na tela é o que sai no papel. O molde tem a ficha inteira, fora da
@@ -73,8 +42,8 @@ const COMO_IMPRIMIR = {
   // As folhas são cópias do molde e trazem texto do editor: nada disso recebe o escopo do Angular
   encapsulation: ViewEncapsulation.None,
   imports: [
-    VOLTAR_FECHA, NgTemplateOutlet, FormsModule, ButtonModule, CheckboxModule, DrawerModule, MessageModule, ToggleSwitchModule,
-    BarraAcoesComponent, BeiraComponent, EmptyStateComponent, MarkdownPipe, TracoTituloComponent,
+    VOLTAR_FECHA, NgTemplateOutlet, FormsModule, ButtonModule, CheckboxModule, DrawerModule, ToggleSwitchModule,
+    BarraAcoesComponent, BeiraComponent, ComoImprimirComponent, EmptyStateComponent, MarkdownPipe, TracoTituloComponent,
   ],
   template: `
     <header class="topo-da-tela">
@@ -93,18 +62,7 @@ const COMO_IMPRIMIR = {
       }
     </header>
 
-    @if (ajuda(); as texto) {
-      <div class="recado" role="status">
-        <p-message severity="secondary" icon="pi pi-print">
-          <span class="block">{{ texto.pdf }}</span>
-          <span class="block">{{ texto.falhou }}</span>
-          @if (instalado) {
-            <p-button [label]="copiado() ? 'Endereço copiado' : 'Copiar o endereço desta página'" icon="pi pi-copy" severity="secondary"
-              [text]="true" (onClick)="copiarEndereco()" />
-          }
-        </p-message>
-      </div>
-    }
+    <app-como-imprimir [texto]="ajuda()" />
 
     @if (erro(); as falha) {
       <div role="alert" class="aviso">
@@ -138,6 +96,7 @@ const COMO_IMPRIMIR = {
             </label>
           }
         </fieldset>
+        <p-button label="Baixar ficha vazia" icon="pi pi-file" severity="secondary" [outlined]="true" (onClick)="baixarVazia()" />
       </div>
     </ng-template>
 
@@ -501,54 +460,10 @@ const COMO_IMPRIMIR = {
       </p-drawer>
     }
   `,
-  styles: [ESTILO_DA_FOLHA, `
-    /* A folha já traz a própria margem; sem a do navegador, ele também não imprime endereço nem data */
-    @page { size: A4; margin: 0; }
-
-    app-ficha-imprimir { display: block; min-height: 100dvh; background: var(--app-fundo); color: var(--app-texto); }
-    app-ficha-imprimir .topo-da-tela {
-      position: sticky; top: 0; z-index: 2;
-      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
-      padding: max(8px, env(safe-area-inset-top)) 14px 8px;
-      background: var(--app-cartao); border-bottom: 1px solid var(--app-linha);
-    }
-    app-ficha-imprimir .topo-da-tela .total { margin-left: auto; color: var(--app-apagado); }
-    app-ficha-imprimir .topo-da-tela .p-button { min-height: 44px; }
-    app-ficha-imprimir :is(.recado, .aviso) { max-width: 736px; margin: 0 auto; padding: 14px; }
-    app-ficha-imprimir .opcao, .p-drawer .opcao { min-height: 44px; cursor: pointer; }
-    app-ficha-imprimir .mesa { display: flex; align-items: flex-start; justify-content: center; gap: 21px; padding: 21px 14px; }
-    app-ficha-imprimir aside.opcoes {
-      flex: 0 0 18rem; position: sticky; top: 82px; padding: 14px;
-      background: var(--app-cartao); border-radius: var(--p-content-border-radius);
-    }
-    app-ficha-imprimir .area { flex: 0 1 794px; min-width: 0; }
-    app-ficha-imprimir .folhas .a4 { margin-bottom: 21px; box-shadow: 0 1px 6px rgb(0 0 0 / .3); }
-    /* Fora da vista, mas com tamanho: é aqui que se mede o que cabe */
-    app-ficha-imprimir .molde { position: absolute; top: 0; left: -300mm; width: 210mm; visibility: hidden; }
-    @media (max-width: 767.98px) {
-      app-ficha-imprimir .mesa { padding: 14px 14px 96px; }
-    }
-
-    @media print {
-      app-ficha-imprimir { min-height: 0; background: #fff; }
-      app-ficha-imprimir :is(.topo-da-tela, .recado, .aviso, aside, .molde, app-barra-acoes, p-drawer), body > .p-drawer-mask, body > .p-drawer { display: none !important; }
-      app-ficha-imprimir .mesa { display: block; padding: 0; }
-      app-ficha-imprimir .folhas { zoom: 1 !important; }
-      /* Um milímetro a menos: arredondada para cima, a folha abriria outra em branco */
-      app-ficha-imprimir .folhas .a4 { height: 296mm; margin: 0; box-shadow: none; break-after: page; break-inside: avoid; }
-      app-ficha-imprimir .folhas .a4:last-child { break-after: auto; }
-
-      /* A altura e o corte do app não podem valer no papel, senão some o que passa da primeira folha */
-      html:has(app-ficha-imprimir), html:has(app-ficha-imprimir) :is(body, app-root) {
-        min-height: 0; height: auto; overflow: visible; background: #fff;
-        padding: 0 !important; margin: 0 !important; /* a folga da barra de ações abriria uma folha em branco */
-        color-scheme: light !important; /* sem ele a margem do papel sai escura no tema escuro */
-      }
-      html:has(app-ficha-imprimir) :is(p-toast, app-aviso-acordando, app-aviso-versao, app-passos-instalar) { display: none; }
-    }
-  `],
+  styles: [ESTILO_DA_FOLHA, ESTILO_DA_PREVIA],
+  host: { class: 'previa-impressao' },
 })
-export class FichaImprimirComponent implements OnInit {
+export class FichaImprimirComponent extends PreviaImpressao implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly api = inject(FichasApiService);
@@ -560,19 +475,6 @@ export class FichaImprimirComponent implements OnInit {
   private readonly fichas = inject(FichaBusinessService);
   private readonly contexto = inject(ContextService);
   private readonly partes = inject(PartesJogoService);
-  private readonly tema = inject(ThemeService);
-  private readonly destroyRef = inject(DestroyRef);
-  protected readonly tela = inject(TelaCelular);
-  protected readonly instalado = inject(InstalarService).instalado();
-  protected readonly desenho = desenhos;
-
-  @ViewChild('molde') private molde?: ElementRef<HTMLElement>;
-  @ViewChild('bancada') private bancada?: ElementRef<HTMLElement>;
-  @ViewChild('folhas') private folhas?: ElementRef<HTMLElement>;
-  @ViewChild('area') private area?: ElementRef<HTMLElement>;
-  @ViewChild('capa') private capa?: ElementRef<HTMLElement>;
-  @ViewChild('outra') private outra?: ElementRef<HTMLElement>;
-
   private readonly id = Number(this.route.snapshot.paramMap.get('id'));
   private readonly lidas = signal<Leituras | null>(null);
   protected readonly erro = signal<'sem-acesso' | 'falha' | null>(null);
@@ -585,8 +487,6 @@ export class FichaImprimirComponent implements OnInit {
     return montarFolha(l, jogo, (parte) => this.partes.ligada(parte, jogoId));
   });
 
-  private readonly preferidas = lerPreferencias();
-  protected readonly tinta = signal(this.preferidas.tinta);
   protected readonly partesLigadas = signal(this.preferidas.partes);
   protected readonly oferecidas = computed(() => {
     const f = this.folha();
@@ -595,49 +495,17 @@ export class FichaImprimirComponent implements OnInit {
   private readonly saem = computed(
     () => new Set(this.oferecidas().map((p) => p.chave).filter((chave) => this.partesLigadas()[chave])),
   );
-  protected readonly cores = computed(() => {
-    this.tema.temaId();
-    return coresDoPapel(this.tinta());
-  });
-  protected readonly recorte = computed(() => `path('${desenhos().forma}')`);
   protected readonly inicial = computed(() => {
     const nome = this.folha()?.nome ?? '';
     return desenhos().letra?.(nome) || nome.trim().charAt(0).toUpperCase();
   });
 
-  /** Quantas folhas a prévia tem; zero enquanto não ficou pronta */
-  protected readonly total = signal(0);
-  protected readonly pronta = computed(() => !!this.folha() && this.total() > 0);
-  protected readonly zoom = signal(1);
-  protected readonly opcoesAbertas = signal(false);
-  protected readonly ajuda = signal<(typeof COMO_IMPRIMIR)['iphone'] | null>(null);
-  protected readonly copiado = signal(false);
-  protected readonly acaoImprimir = computed(() => ({
-    id: 'imprimir',
-    rotulo: 'Imprimir ou salvar em PDF',
-    icone: 'pi pi-print',
-    carregando: !this.pronta(),
-    executar: () => this.imprimir(),
-  }));
+  protected readonly nomeDoPdf = computed(() => this.lidas()?.ficha.nome ?? null);
 
-  private montagem = 0;
-  private observador?: ResizeObserver;
-
-  constructor() {
-    afterRenderEffect(() => {
-      const folha = this.folha();
-      this.saem();
-      this.cores();
-      this.inicial();
-      untracked(() => (folha ? void this.montar() : this.desmontar()));
-    });
-    this.destroyRef.onDestroy(() => this.desmontar());
-
-    // O navegador dá ao PDF o nome da página: aqui, o do personagem
-    const titulo = inject(Title);
-    const doApp = titulo.getTitle();
-    effect(() => titulo.setTitle(this.lidas()?.ficha.nome ?? doApp));
-    this.destroyRef.onDestroy(() => titulo.setTitle(doApp));
+  protected conteudo(): unknown {
+    this.saem();
+    this.inicial();
+    return this.folha();
   }
 
   ngOnInit(): void {
@@ -704,80 +572,13 @@ export class FichaImprimirComponent implements OnInit {
     return total.length > 4 ? 16 : total.length > 3 ? 20 : 25;
   }
 
-  protected mudarTinta(tinta: boolean): void {
-    this.tinta.set(tinta);
-    this.guardar();
-  }
-
   protected mudarParte(parte: ParteDaFolha, ligada: boolean): void {
     this.partesLigadas.update((partes) => ({ ...partes, [parte]: ligada }));
-    this.guardar();
-  }
-
-  private guardar(): void {
     guardarPreferencias({ tinta: this.tinta(), partes: this.partesLigadas() });
   }
 
-  /** As medidas só valem com a letra do tema e a imagem já carregadas */
-  private async montar(): Promise<void> {
-    const montagem = ++this.montagem;
-    this.acompanharLargura();
-    const esperas: Promise<unknown>[] = [];
-    if (document.fonts) esperas.push(document.fonts.ready);
-    const retrato = this.capa?.nativeElement.querySelector('img');
-    if (retrato && !retrato.complete && retrato.decode) {
-      esperas.push(Promise.race([
-        retrato.decode().catch(() => undefined),
-        new Promise((segue) => setTimeout(segue, ESPERA_PELO_RETRATO_MS)),
-      ]));
-    }
-    if (esperas.length) await Promise.all(esperas);
-    if (montagem !== this.montagem || !this.molde || !this.bancada || !this.folhas) return;
-
-    const folhas = paginar(this.molde.nativeElement, this.bancada.nativeElement, (primeira) =>
-      (primeira ? this.capa! : this.outra!).nativeElement.cloneNode(true) as HTMLElement);
-    this.folhas.nativeElement.replaceChildren(...folhas);
-    this.total.set(folhas.length);
-  }
-
-  private desmontar(): void {
-    this.montagem++;
-    this.observador?.disconnect();
-    this.observador = undefined;
-    this.total.set(0);
-  }
-
-  /** No celular a folha inteira aparece, reduzida para a largura da tela */
-  private acompanharLargura(): void {
-    if (this.observador || !this.area || typeof ResizeObserver === 'undefined') return;
-    this.observador = new ResizeObserver(([area]) => {
-      if (area.contentRect.width) this.zoom.set(Math.min(1, area.contentRect.width / LARGURA_DA_FOLHA));
-    });
-    this.observador.observe(this.area.nativeElement);
-  }
-
-  protected imprimir(): void {
-    const modo = aparelho();
-    let abriu = false;
-    const avisar = () => (abriu = true);
-    window.addEventListener('beforeprint', avisar, { once: true });
-    window.print();
-    // No celular nem todo navegador avisa que abriu: a explicação fica à vista de qualquer jeito
-    if (modo !== 'computador') this.ajuda.set(COMO_IMPRIMIR[modo]);
-    const espera = setTimeout(() => {
-      window.removeEventListener('beforeprint', avisar);
-      if (!abriu) this.ajuda.set(COMO_IMPRIMIR[modo]);
-    }, ESPERA_PELA_IMPRESSAO_MS);
-    this.destroyRef.onDestroy(() => clearTimeout(espera));
-  }
-
-  protected async copiarEndereco(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(location.href);
-      this.copiado.set(true);
-    } catch {
-      this.copiado.set(false);
-    }
+  protected baixarVazia(): void {
+    this.router.navigate(['/fichas/vazia'], { state: { imprimir: true } });
   }
 
   protected voltar(): void {
