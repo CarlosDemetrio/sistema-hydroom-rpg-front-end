@@ -31,7 +31,7 @@ export const GRUPOS_CONFIG: { nome: string; itens: ItemConfig[] }[] = [
   {
     nome: 'Jogo',
     itens: [
-      { rota: 'regras', palavras: ['peso', 'carga', 'essência', 'desligar', 'ligar', 'custo das vantagens', 'durabilidade', 'desgaste'], label: 'Regras do jogo', descricao: 'O que vale neste jogo', icon: 'pi pi-sliders-h' },
+      { rota: 'regras', palavras: ['peso', 'carga', 'essência', 'desligar', 'ligar', 'custo das vantagens', 'durabilidade', 'desgaste', 'renascimento', 'ascensão', 'sessão', 'glória'], label: 'Regras do jogo', descricao: 'O que vale neste jogo', icon: 'pi pi-sliders-h' },
     ],
   },
   {

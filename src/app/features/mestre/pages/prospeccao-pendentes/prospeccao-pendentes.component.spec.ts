@@ -554,4 +554,18 @@ describe('ProspeccaoPendentesComponent', () => {
       expect(container.textContent).toContain('Aldric');
     });
   });
+
+  it('dado de sessão encerrada: avisa antes de reverter e não diz que restaurou', async () => {
+    const uso = { ...usosPendentes[0], devolve: false };
+    const { fixture, toastService, container } = await renderComponent({
+      prospeccaoApiOverride: { listarPendentesJogo: vi.fn().mockReturnValue(of([uso])) },
+    });
+    fixture.detectChanges();
+    expect(container.textContent).toContain('A sessão desse dado já acabou: ele não volta.');
+
+    (fixture.componentInstance as unknown as { reverter(u: ProspeccaoUsoResponse): void }).reverter(uso);
+    await fixture.whenStable();
+
+    expect(toastService.success).toHaveBeenCalledWith('Uso revertido.', 'Uso revertido');
+  });
 });

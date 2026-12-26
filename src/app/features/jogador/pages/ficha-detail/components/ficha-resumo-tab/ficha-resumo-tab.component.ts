@@ -20,6 +20,7 @@ import { ConfigStore } from '@core/stores/config.store';
 import { AjudaComponent } from '@shared/ajuda';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { contaDoNumero } from '@shared/components/parcelas/parcelas';
+import { fraseDaEtapa } from '../../frase-etapa';
 
 const numero = (n: number) => menos(n.toLocaleString('pt-BR'));
 const comSinal = (n: number) => (n >= 0 ? `+${numero(n)}` : numero(n));
@@ -71,6 +72,9 @@ import { menos } from '@shared/sinal-de-menos';
           <span class="font-semibold">Nível {{ resumo().nivel }} · {{ xp() }} XP</span>
           <app-ajuda chave="ficha.nivel" [valores]="valoresXp()" />
         </div>
+        @if (etapaEmTexto(); as frase) {
+          <p class="m-0">{{ frase }}</p>
+        }
 
         @if (progresso(); as p) {
           <p-progressbar
@@ -178,6 +182,8 @@ import { menos } from '@shared/sinal-de-menos';
           [alvos]="alvos()"
           [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
           [recarregar]="recarregar()"
+          [gloria]="resumo().gloria ?? null"
+          [etapa]="resumo().renascimento ?? null"
           (ajustesAlterados)="ajustesAlterados.emit()"
         />
       }
@@ -374,6 +380,8 @@ export class FichaResumoTabComponent {
     if (this.niveis().length) return this.niveis();
     return this.regrasDaFicha() ? this.store.niveis() : [];
   });
+
+  protected readonly etapaEmTexto = computed(() => fraseDaEtapa(this.resumo().renascimento));
 
   protected progresso = computed<Progresso | null>(() => {
     const { nivel, xp } = this.resumo();

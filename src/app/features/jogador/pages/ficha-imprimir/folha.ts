@@ -21,6 +21,7 @@ import { Parte } from '@core/services/regras/partes-jogo.service';
 import { descricaoAlemDaConta, efeitosEmTexto } from '@shared/components/desvantagem/desvantagem';
 import { comSinal } from '@shared/components/parcelas/parcelas.component';
 import { menos } from '@shared/sinal-de-menos';
+import { fraseDaEtapa } from '../ficha-detail/frase-etapa';
 
 export interface Leituras {
   ficha: Ficha;
@@ -88,6 +89,7 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
       ['Presença', ficha.presencaNome],
       ['Nível', numero(resumo.nivel)],
       ['XP', numero(resumo.xp)],
+      ['Renascimento', fraseDaEtapa(resumo.renascimento)],
       ['Ameaça', ligada('AMEACA') && resumo.ameacaTotal !== null ? numero(resumo.ameacaTotal) : null],
       ['Altura', a.altura === null ? null : escrever(a.altura, 'm')],
       ['Idade', a.idade === null ? null : idadeEmTexto(a.idade)],
