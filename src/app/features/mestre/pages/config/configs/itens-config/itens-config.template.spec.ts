@@ -13,6 +13,7 @@ import { vi } from 'vitest';
 
 import { ItensConfigComponent } from './itens-config.component';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
+import { KitsLidosService } from '@core/services/regras/kits-lidos.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
 import { registrarTags } from '@shared/tags/tags.testing';
@@ -171,6 +172,61 @@ describe('ItensConfigComponent — tela', () => {
     comp.save();
     expect(updateItem).not.toHaveBeenCalled();
     expect(screen.getByText(/O preço máximo é 214 Joia/)).toBeTruthy();
+  });
+
+  describe('atalho para Kits', () => {
+    const atalho = () => screen.getByRole('link', { name: /Kits de aventureiro/ });
+    const buscar = async (t: Awaited<ReturnType<typeof abrir>>, texto: string) => {
+      t.comp.filtroBusca = texto;
+      t.comp.aplicarFiltros();
+      await t.atualizar();
+    };
+    const vazio = () => document.querySelector('.rpg-empty-state')?.textContent?.replace(/\s+/g, ' ') ?? '';
+
+    it('sempre à vista, com a quantidade só quando os kits deste jogo já foram lidos', async () => {
+      const t = await abrir(vi.fn().mockReturnValue(of([item])));
+      expect(atalho().getAttribute('href')).toBe('/mestre/config/kits');
+      expect(atalho().textContent).not.toContain('(');
+
+      const lidos = TestBed.inject(KitsLidosService);
+      lidos.guardar(99, ['De outro jogo']);
+      await t.atualizar();
+      expect(atalho().textContent).not.toContain('(');
+
+      lidos.guardar(10, ['Kit do Viajante', 'Mochileiro']);
+      await t.atualizar();
+      expect(atalho().textContent).toContain('Kits de aventureiro (2)');
+    });
+
+    it('sem jogo não há atalho', async () => {
+      await abrir(undefined, [], false, false);
+      expect(screen.queryByRole('link', { name: /Kits de aventureiro/ })).toBeNull();
+    });
+
+    it.each(['kit', 'Kits', 'kit de cura'])('buscar "%s" sem achar item leva aos kits', async (busca) => {
+      const t = await abrir(vi.fn().mockReturnValue(of([item])));
+      await buscar(t, busca);
+      expect(vazio()).toContain('Os kits ficam em outra tela.');
+      expect(screen.getByRole('button', { name: 'Ver kits' })).toBeTruthy();
+    });
+
+    it('nome que só existe em kit diz qual e leva a busca junto', async () => {
+      const t = await abrir(vi.fn().mockReturnValue(of([item])));
+      TestBed.inject(KitsLidosService).guardar(10, ['Mochileiro', 'Kit do Caçador']);
+      await buscar(t, 'cacador');
+      expect(vazio()).toContain('Há um kit com esse nome: Kit do Caçador.');
+      expect(t.comp.kitsNoVazio().endereco).toEqual({ busca: 'cacador' });
+    });
+
+    it('achou item, ou nada combina: a tela fica como era', async () => {
+      const t = await abrir(vi.fn().mockReturnValue(of([{ ...item, nome: 'Kit de costura' }])));
+      TestBed.inject(KitsLidosService).guardar(10, ['Kit do Viajante']);
+      await buscar(t, 'kit');
+      expect(vazio()).toBe('');
+      await buscar(t, 'xyz');
+      expect(vazio()).toContain('Nenhum item encontrado com os filtros aplicados');
+      expect(screen.queryByRole('button', { name: 'Ver kits' })).toBeNull();
+    });
   });
 
   it('o "?" da tela abre o texto pelo toque', async () => {

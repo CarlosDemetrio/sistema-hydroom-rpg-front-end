@@ -44,6 +44,9 @@ import { TrazerItensPadraoComponent } from './trazer-itens-padrao/trazer-itens-p
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { CampoPrecoComponent } from '@shared/preco/campo-preco.component';
 import { PrecoComponent } from '@shared/preco/preco.component';
+import { comparavel } from '@core/calculo/aparencia';
+import { KitsLidosService } from '@core/services/regras/kits-lidos.service';
+import { TELAS_CONFIG } from '../../config-telas';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import {
@@ -184,6 +187,13 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
             <app-ajuda chave="config.item.tela" />
           </div>
           <p class="text-sm text-color-secondary m-0">Os equipamentos que os personagens podem carregar</p>
+          @if (hasGame() && comKits()) {
+            <a routerLink="/mestre/config/kits" class="inline-flex align-items-center gap-2 font-semibold text-color no-underline" style="min-height: 44px">
+              <i class="pi pi-briefcase" aria-hidden="true"></i>
+              <span class="underline">Kits de aventureiro{{ nomesDosKits() ? ' (' + nomesDosKits()!.length + ')' : '' }}</span>
+              <i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
+            </a>
+          }
         </div>
         @if (hasGame()) {
           @if (!tela.celular()) {
@@ -402,7 +412,12 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
               <td colspan="7">
                 <div class="rpg-empty-state">
                   <i class="pi pi-inbox rpg-empty-state__icon"></i>
-                  @if (filtroAtivo()) {
+                  @if (kitsNoVazio(); as kits) {
+                    <p class="rpg-empty-state__title">Nenhum item com “{{ filtrosAplicados().busca }}”</p>
+                    <p class="rpg-empty-state__subtitle">{{ kits.frase }}</p>
+                    <p-button label="Ver kits" icon="pi pi-briefcase" routerLink="/mestre/config/kits" [queryParams]="kits.endereco" />
+                    <p-button label="Limpar filtros" severity="secondary" [outlined]="true" (onClick)="limparFiltros()" />
+                  } @else if (filtroAtivo()) {
                     <p class="rpg-empty-state__title">Nenhum item encontrado com os filtros aplicados</p>
                     <p-button label="Limpar filtros" icon="pi pi-times" (onClick)="limparFiltros()" />
                   } @else {
@@ -1236,6 +1251,29 @@ export class ItensConfigComponent extends BaseConfigComponent<
       if (!temTodas(item, f.tags)) return false;
       return true;
     });
+  });
+
+  private readonly kitsLidos = inject(KitsLidosService);
+  /** O atalho aparece quando a tela de Kits aparece no menu */
+  protected readonly comKits = computed(() => {
+    const tela = TELAS_CONFIG.find((t) => t.rota === 'kits');
+    return !!tela && (!tela.parte || this.partes.ligada(tela.parte, this.currentGameId()));
+  });
+  protected readonly nomesDosKits = computed(() => this.kitsLidos.nomes(this.currentGameId()));
+
+  /** A busca não achou item, mas a pessoa pode estar atrás de um kit */
+  protected readonly kitsNoVazio = computed(() => {
+    const busca = comparavel(this.filtrosAplicados().busca);
+    if (!busca || !this.comKits() || this.itensFiltrados().length) return null;
+    const pediuKit = /\bkits?\b/.test(busca);
+    // "kits" não está em "Kit do Viajante": quem digitou só a palavra vê todos
+    const achados = /^kits?$/.test(busca) ? [] : (this.nomesDosKits() ?? []).filter((n) => comparavel(n).includes(busca));
+    if (!achados.length) return pediuKit ? { frase: 'Os kits ficam em outra tela.', endereco: {} } : null;
+    const nomes = achados.slice(0, 3).join(', ') + (achados.length > 3 ? ` e mais ${achados.length - 3}` : '');
+    return {
+      frase: `${achados.length === 1 ? 'Há um kit com esse nome' : 'Há kits com esse nome'}: ${nomes}.`,
+      endereco: { busca: this.filtrosAplicados().busca.trim() },
+    };
   });
 
   protected readonly trilhaDaLinha = trilhaDaLinha;
