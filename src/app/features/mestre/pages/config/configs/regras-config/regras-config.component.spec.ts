@@ -612,7 +612,7 @@ describe('RegrasConfigComponent: abre com o guardado', () => {
       fixture.detectChanges();
     };
     await assentar();
-    return { partes, conferido, chave, assentar };
+    return { partes, conferido, gravacao, chave, assentar, c: fixture.componentInstance as any };
   }
 
   it('mostra o guardado na hora e troca pelo conferido', async () => {
@@ -636,5 +636,15 @@ describe('RegrasConfigComponent: abre com o guardado', () => {
     await t.assentar();
 
     expect(t.chave().checked).toBe(true);
+  });
+
+  it('gravou outra regra: aparece o conferido que chegou no meio', async () => {
+    const t = await abrir();
+    t.c.trocarAfeta(false); await t.assentar();
+    const novo = { ...TUDO, danoMembroAfetaVidaTotal: false, partes: { ...TUDO.partes, ESSENCIA: false } };
+    t.conferido.next(novo); t.conferido.complete(); await t.assentar();
+    t.gravacao.next(novo); t.gravacao.complete(); await t.assentar();
+    expect(t.partes.aplicar).toHaveBeenCalledTimes(1);
+    expect(t.chave().checked).toBe(false);
   });
 });

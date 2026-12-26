@@ -233,7 +233,11 @@ export class FaixasCargaComponent {
     const conferidas = peloPacote(this.injetor, this.jogoId, 'faixasCarga', () => this.api.listar(this.jogoId));
     comGuardado(this.injetor, this.jogoId, 'faixasCarga', conferidas)
       // A edição aponta para a faixa pela posição: a lista não troca por baixo dela
-      .pipe(filter(() => !this.faixas() || (!this.edicao() && !this.gravando())))
+      .pipe(filter((faixas) => {
+        if (!this.faixas() || (!this.edicao() && !this.gravando())) return true;
+        this.adiada = faixas;
+        return false;
+      }))
       .subscribe({
       next: (faixas) => this.faixas.set(faixas),
       error: () => this.falhou.set(true),
@@ -260,7 +264,16 @@ export class FaixasCargaComponent {
 
   protected fechar(): void {
     this.edicao.set(null);
+    this.aplicarAdiada();
     this.recarregarAtrasada();
+  }
+
+  /** O conferido que chegou durante uma edição ou gravação */
+  private adiada: FaixaCarga[] | null = null;
+
+  private aplicarAdiada(): void {
+    if (this.adiada && !this.edicao()) this.faixas.set(this.adiada);
+    this.adiada = null;
   }
 
   /** Recusado por mudança de outro: a lista nova entra quando não há faixa aberta */
@@ -365,11 +378,14 @@ export class FaixasCargaComponent {
         }
         this.gravando.set(false);
         this.faixas.set(gravadas);
+        // O gravado é mais novo que o que ficou esperando
+        this.adiada = null;
         aoGravar();
       },
       error: (erro: HttpErrorResponse) => {
         this.gravando.set(false);
         aoFalhar(erro);
+        if (!this.edicao()) this.aplicarAdiada();
       },
     });
   }

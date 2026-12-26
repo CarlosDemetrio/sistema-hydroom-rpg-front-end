@@ -279,4 +279,12 @@ describe('FaixasCargaComponent: abre com o guardado', () => {
 
     expect(t.texto()).toContain('Acima de 150% do limite');
   });
+
+  it('cancelou a edição: aparece o conferido que chegou no meio', async () => {
+    const t = await abrir();
+    t.c.abrir(1); await t.assentar();
+    t.conferido.next([PADRAO[0]]); t.conferido.complete(); await t.assentar();
+    t.c.fechar(); await t.assentar();
+    expect(t.texto()).not.toContain('Acima de 150% do limite');
+  });
 });
