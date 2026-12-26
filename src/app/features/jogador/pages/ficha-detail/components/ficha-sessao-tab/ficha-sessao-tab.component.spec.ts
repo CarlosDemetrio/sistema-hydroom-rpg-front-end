@@ -432,6 +432,55 @@ describe('FichaSessaoTabComponent', () => {
     expect(t.texto()).not.toContain('Só o Mestre retira.');
   });
 
+  describe('(FE-121) linha de baixo', () => {
+    let avisar: (vista: Record<string, boolean>) => void;
+    const margens: (string | undefined)[] = [];
+
+    function comObservador() {
+      vi.stubGlobal('IntersectionObserver', class {
+        private readonly alvos: Element[] = [];
+        constructor(aoMudar: IntersectionObserverCallback, opcoes?: IntersectionObserverInit) {
+          margens.push(opcoes?.rootMargin);
+          avisar = (vista) => aoMudar(this.alvos.map((target) => ({
+            target, isIntersecting: vista[target.getAttribute('aria-labelledby')!],
+          })) as IntersectionObserverEntry[], this as unknown as IntersectionObserver);
+        }
+        observe(alvo: Element) { this.alvos.push(alvo); }
+        disconnect() { this.alvos.length = 0; }
+      });
+    }
+
+    const escondidos = (container: Element) => Array.from(container.querySelectorAll('.resumo > span'))
+      .map((s) => s.classList.contains('no-cartao'));
+
+    it('repete só o que saiu da vista, sem tirar nada do lugar', async () => {
+      comObservador();
+      const t = await montar({ celular: true });
+      avisar({ 'sessao-vida': true, 'sessao-essencia': true });
+      t.atualizar();
+      expect(escondidos(t.container)).toEqual([true, true]);
+      avisar({ 'sessao-vida': false, 'sessao-essencia': true });
+      t.atualizar();
+      expect(escondidos(t.container)).toEqual([false, true]);
+      expect(t.container.querySelector('.resumo')!.textContent).toContain('4/4');
+      expect(margens.at(-1)).toMatch(/^0px 0px -\d+px 0px$/);
+    });
+
+    it('sem IntersectionObserver mostra sempre os dois', async () => {
+      const t = await montar({ celular: true });
+      expect(escondidos(t.container)).toEqual([false, false]);
+    });
+
+    it('jogo sem essência: só a vida', async () => {
+      comObservador();
+      const t = await montar({ celular: true, inicial: estado({ essenciaAtual: null, essenciaTotal: null }) });
+      expect(escondidos(t.container)).toEqual([false]);
+      avisar({ 'sessao-vida': true });
+      t.atualizar();
+      expect(escondidos(t.container)).toEqual([true]);
+    });
+  });
+
   async function montar(opcoes: Opcoes = {}) {
     const { inicial = estado(), isMestre = false, celular = false, deitado = false, status = 'ATIVA', regras, jogoId, semCatalogo = [] } = opcoes;
     const ehCelular = signal(celular);

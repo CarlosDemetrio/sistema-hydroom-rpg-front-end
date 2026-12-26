@@ -3,8 +3,10 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { filter, map, merge, switchMap } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   computed,
   effect,
   inject,
@@ -12,6 +14,7 @@ import {
   output,
   signal,
   untracked,
+  ViewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -257,7 +260,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
               </section>
             }
 
-            <section class="cartao" aria-labelledby="sessao-vida">
+            <section #cartaoVida class="cartao" aria-labelledby="sessao-vida">
               <ng-container *ngTemplateOutlet="cabecalho; context: {
                 recurso: 'vida', titulo: 'Vida', atual: e.vidaAtual, total: e.vidaTotal,
                 outro: !somenteLeitura() && !celular()
@@ -294,7 +297,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
             </section>
 
             @if (temEssencia()) {
-              <section class="cartao" aria-labelledby="sessao-essencia">
+              <section #cartaoEssencia class="cartao" aria-labelledby="sessao-essencia">
                 <ng-container *ngTemplateOutlet="cabecalho; context: {
                   recurso: 'essencia', titulo: 'Essência', atual: e.essenciaAtual, total: e.essenciaTotal,
                   outro: !somenteLeitura() && !celular()
@@ -492,10 +495,15 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
           <app-barra-acoes [principal]="aplicarDano()" [secundaria]="curar()" [mais]="mais()"
             rotulo="Ações da sessão">
             <div estado class="linha">
+              <!-- invisível, e não removido: a linha não muda de altura nem o resto de lugar -->
               <span class="resumo">
-                <i class="pi pi-heart" aria-hidden="true"></i><span class="so-leitor">Vida</span> {{ e.vidaAtual }}/{{ e.vidaTotal }}
+                <span [class.no-cartao]="vidaAVista()">
+                  <i class="pi pi-heart" aria-hidden="true"></i><span class="so-leitor">Vida</span> {{ e.vidaAtual }}/{{ e.vidaTotal }}
+                </span>
                 @if (temEssencia()) {
-                  <i class="pi pi-bolt ml-2" aria-hidden="true"></i><span class="so-leitor">Essência</span> {{ e.essenciaAtual }}/{{ e.essenciaTotal }}
+                  <span [class.no-cartao]="essenciaAVista()">
+                    <i class="pi pi-bolt ml-2" aria-hidden="true"></i><span class="so-leitor">Essência</span> {{ e.essenciaAtual }}/{{ e.essenciaTotal }}
+                  </span>
                 }
               </span>
               <span class="mensagem" aria-live="polite">{{ aviso() ? '' : textoCurto() }}</span>
@@ -797,6 +805,8 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .linha-fixa { position: sticky; bottom: 0; }
     .linha-fixa:has(button, span:not(:empty)) { background: var(--app-bg-solid); }
 
+    .no-cartao { visibility: hidden; }
+
     .so-leitor {
       position: absolute;
       width: 1px;
@@ -1067,6 +1077,37 @@ export class FichaSessaoTabComponent {
     return acoes;
   });
 
+  // ---- o que a linha de baixo repete ----
+  private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly cartaoDaVida = signal<Element | undefined>(undefined);
+  private readonly cartaoDaEssencia = signal<Element | undefined>(undefined);
+  @ViewChild('cartaoVida') set aoDesenharVida(ref: ElementRef<Element> | undefined) {
+    this.cartaoDaVida.set(ref?.nativeElement);
+  }
+  @ViewChild('cartaoEssencia') set aoDesenharEssencia(ref: ElementRef<Element> | undefined) {
+    this.cartaoDaEssencia.set(ref?.nativeElement);
+  }
+  protected readonly vidaAVista = signal(false);
+  protected readonly essenciaAVista = signal(false);
+
+  /** Sem o observador, a linha mostra sempre os dois */
+  private observarCartoes(aoSair: (limpar: () => void) => void): void {
+    const vida = this.cartaoDaVida();
+    const essencia = this.cartaoDaEssencia();
+    if (typeof IntersectionObserver !== 'function' || !this.celular() || !this.ativa() || !vida) return;
+    // O que o rodapé cobre não conta como à vista
+    const barra = this.elemento.nativeElement.querySelector('app-barra-acoes .barra, app-barra-acoes > div');
+    const coberto = barra ? Math.max(0, Math.round(window.innerHeight - barra.getBoundingClientRect().top)) : 0;
+    const observador = new IntersectionObserver((entradas) => {
+      for (const entrada of entradas) {
+        (entrada.target === vida ? this.vidaAVista : this.essenciaAVista).set(entrada.isIntersecting);
+      }
+    }, { rootMargin: `0px 0px -${coberto}px 0px` });
+    observador.observe(vida);
+    if (essencia) observador.observe(essencia);
+    aoSair(() => observador.disconnect());
+  }
+
   private versaoVista = 0;
   private fichaLida = false;
 
@@ -1074,6 +1115,7 @@ export class FichaSessaoTabComponent {
 
   constructor() {
     this.ouvirCanal();
+    afterRenderEffect((aoSair) => this.observarCartoes(aoSair));
 
     effect(() => {
       const id = this.fichaId();
