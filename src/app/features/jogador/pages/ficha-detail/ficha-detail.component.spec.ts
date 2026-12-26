@@ -13,6 +13,8 @@ import { ConfirmationService } from 'primeng/api';
 import { vi } from 'vitest';
 
 import { FichaDetailComponent } from './ficha-detail.component';
+import { RolagensService } from '@core/services/rolagens.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
@@ -852,5 +854,51 @@ describe('FichaDetailComponent: tags do NPC', () => {
   it('Jogador não tem o painel do NPC', () => {
     const t = montar({ ficha: { isNpc: true } });
     expect(t.tela['mostrarPainelNpc']()).toBe(false);
+  });
+});
+
+describe('FichaDetailComponent: atalho dos dados', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+  });
+
+  const ascendido = {
+    renascimento: {
+      renascimentos: 5, ascensoes: 1, limiteRenascimentos: 5, limiteAscensoes: 5,
+      dadoProspeccao: null, dadoAscensao: { id: 1, nome: 'd4', faces: 4 },
+    },
+  };
+  const atalho = () => {
+    TestBed.tick();
+    return TestBed.inject(RolagensService).atalho();
+  };
+
+  it('grava o personagem que tem dado da ficha', () => {
+    montar({ resumo: ascendido });
+    expect(atalho()).toMatchObject({ fichaId: 1, nome: 'Aldric', dado: 20, daFicha: { ascensao: { faces: 4 } } });
+  });
+
+  it.each<[string, Opcoes]>([
+    ['NPC', { resumo: ascendido, ficha: { isNpc: true }, mestreEm: [10] }],
+    ['companheiro', { resumo: ascendido, ficha: { donoFichaId: 8 } }],
+    ['sem ascensão nem sorte', {}],
+  ])('não grava: %s', (_nome, opcoes) => {
+    montar(opcoes);
+    expect(atalho()).toBeNull();
+  });
+
+  it('não grava com o dado nos testes desligado', () => {
+    vi.spyOn(PartesJogoService.prototype, 'dadoDosTestes').mockReturnValue(null);
+    montar({ resumo: ascendido });
+    expect(atalho()).toBeNull();
+  });
+
+  it('ficha sem o dado não apaga o que outra gravou', () => {
+    montar({});
+    TestBed.inject(RolagensService).guardarAtalho({
+      fichaId: 7, nome: 'Outro', dado: 20, daFicha: { ascensao: null, anulaCom: null, sorte: 3 },
+    });
+    expect(atalho()?.nome).toBe('Outro');
   });
 });

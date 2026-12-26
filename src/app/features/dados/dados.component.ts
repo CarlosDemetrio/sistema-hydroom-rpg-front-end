@@ -61,6 +61,7 @@ function casas({ dados }: Rolagem): string[] {
     .dadinhos p-button:last-child { grid-column: span 2; }
     .dadinho { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; }
     .linha { min-height: 56px; }
+    :host ::ng-deep .atalho button { min-height: 44px; }
     @media (min-width: 992px) {
       .tela { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px 28px; align-items: start; }
       .montar { grid-column: 2; grid-row: 1 / span 3; }
@@ -92,11 +93,15 @@ function casas({ dados }: Rolagem): string[] {
                 <div class="text-lg">{{ linha }}</div>
               }
             }
+            <div aria-live="polite" class="font-semibold">{{ milagre() }}</div>
           </div>
           <p class="m-0 text-center text-sm text-color-secondary">Só para brincar: o resultado não muda nada na ficha.</p>
         </section>
 
         <section class="montar flex flex-column gap-3" aria-label="Montar">
+          @if (atalho(); as a) {
+            <p-button class="atalho" [label]="a.rotulo" severity="secondary" [outlined]="true" [fluid]="true" (onClick)="mudar(a.mao)" />
+          }
           <div class="dadinhos">
             @for (faces of tipos; track faces) {
               <p-button severity="secondary" [outlined]="true" [fluid]="true"
@@ -221,6 +226,31 @@ export class DadosComponent {
     if (!ultima || this.animando()) return null;
     return { total: menos(ultima.rolagem.total), conta: conta(ultima.rolagem), casas: casas(ultima.rolagem) };
   });
+  /** A mão do personagem da ficha que foi aberta */
+  protected readonly atalho = computed(() => {
+    const a = this.rolagens.atalho();
+    if (!a) return null;
+    const ascensao = a.daFicha.ascensao?.faces;
+    const dados = ascensao ? [a.dado, ascensao] : [a.dado];
+    const grupos = [...new Set(dados)].sort((x, y) => x - y)
+      .map((faces) => ({ faces, quantos: dados.filter((d) => d === faces).length }));
+    return {
+      rotulo: `${dados.map((d) => `d${d}`).join(' + ')} · ${a.nome}`,
+      mao: { grupos, soma: 0, vale: 'todos' } as Mao,
+    };
+  });
+  /** Só para a mão exata do atalho; com dois dados iguais não se sabe qual é o do teste */
+  protected readonly milagre = computed(() => {
+    const a = this.rolagens.atalho();
+    const ultima = this.rolagens.ultima();
+    if (!a || !ultima || this.animando()) return '';
+    const ascensao = a.daFicha.ascensao?.faces;
+    const { dados, soma } = ultima.rolagem;
+    const saiu = dados.map((d) => d.faces).sort((x, y) => x - y).join();
+    const esperado = (ascensao ? [a.dado, ascensao] : [a.dado]).sort((x, y) => x - y).join();
+    if (ascensao === a.dado || soma || saiu !== esperado || dados.some((d) => d.fora)) return '';
+    return dados.find((d) => d.faces === a.dado)!.valor === a.daFicha.sorte ? `Número da sorte de ${a.nome}!` : '';
+  });
   protected readonly ultimas = computed(() => this.rolagens.ultimas().map((entrada) => ({
     entrada,
     total: menos(entrada.rolagem.total),
@@ -299,7 +329,7 @@ export class DadosComponent {
     this.juntar(faces);
   }
 
-  private mudar(parte: Partial<Mao>): void {
+  protected mudar(parte: Partial<Mao>): void {
     this.mesa.pular();
     this.erro.set('');
     this.rolagens.mao.update((mao) => ({ ...mao, ...parte }));
