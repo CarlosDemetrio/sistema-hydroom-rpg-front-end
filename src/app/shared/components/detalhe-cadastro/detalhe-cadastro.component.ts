@@ -9,7 +9,7 @@ import { ImagemCadastro } from '@core/models/imagem-cadastro.model';
   host: { '[style.display]': "urlVisivel() || descricao() ? null : 'none'" },
   styles: `
     :host { display: block; }
-    img { display: block; max-width: 100%; max-height: 40dvh; object-fit: contain; }
+    img { display: block; max-width: 100%; max-height: 40dvh; object-fit: contain; margin-inline: auto; }
     p { white-space: pre-line; overflow-wrap: anywhere; }
   `,
   template: `

@@ -95,6 +95,8 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
   styles: `
     :host { display: contents; }
     /* Cresce só com o que a lista não usa (ela tem prioridade no flex): sem buraco entre as duas */
+    /* Ao lado da lista a imagem acompanha o texto; nos outros lugares continua centrada */
+    .painel ::ng-deep app-detalhe-cadastro img { margin-inline: 0; }
     .painel {
       flex: 1 0 448px;
       min-width: 0;
@@ -112,6 +114,8 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
   `,
   template: `
     @if (!tela.larga()) {
+      <!-- Encolheu com o que abriu sozinho: fecha sem passar pela gaveta -->
+      @if (!abertura.sozinho()) {
       <p-drawer
         [position]="tela.celular() ? 'bottom' : 'right'"
         [style]="tela.celular() ? { height: 'auto', maxHeight: '85dvh' } : { width: '448px' }"
@@ -125,6 +129,7 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
         <ng-container *ngTemplateOutlet="corpo" />
         <ng-template #footer><ng-container *ngTemplateOutlet="rodape" /></ng-template>
       </p-drawer>
+      }
     } @else if (aberta()) {
       <aside class="painel flex flex-column ml-3 px-3 border-1 surface-border border-round" aria-label="Detalhe">
         <div class="flex align-items-start gap-2 py-3">
@@ -218,7 +223,7 @@ export class DetalheGavetaComponent {
   fechou = output<void>();
 
   protected readonly tela = inject(TelaCelular);
-  private readonly abertura = inject(AberturaDoDetalhe);
+  protected readonly abertura = inject(AberturaDoDetalhe);
   private readonly document = inject(DOCUMENT);
   private readonly fonte = inject(FonteDetalheService);
   private readonly partes = inject(PartesJogoService);
@@ -287,6 +292,7 @@ export class DetalheGavetaComponent {
   private readonly cabeca = viewChild<ElementRef<HTMLElement>>('cabeca');
   private readonly miolo = viewChild<ElementRef<HTMLElement>>('miolo');
   private mostrado = '';
+  private toqueAtendido = 0;
 
   constructor() {
     // Cada abertura relê: o guardado fica velho logo depois de uma edição
@@ -352,11 +358,14 @@ export class DetalheGavetaComponent {
         ? [this.idDaLinha(), ...this.pilha().map((l) => `${l.tipo}:${l.id}`)].join('/')
         : '';
       const cabeca = this.cabeca()?.nativeElement;
-      if (chave === this.mostrado || (chave && !cabeca)) return;
+      const toque = this.abertura.toques();
+      const mesmo = chave === this.mostrado;
+      if ((mesmo && toque === this.toqueAtendido) || (chave && !cabeca)) return;
       this.mostrado = chave;
+      this.toqueAtendido = toque;
       if (!chave) return;
       const rolagem = this.miolo()?.nativeElement.closest('.p-drawer-content, .rolagem-detalhe');
-      if (rolagem) rolagem.scrollTop = 0;
+      if (rolagem && !mesmo) rolagem.scrollTop = 0;
       if (this.abertura.semFoco) {
         this.abertura.semFoco = false;
         return;

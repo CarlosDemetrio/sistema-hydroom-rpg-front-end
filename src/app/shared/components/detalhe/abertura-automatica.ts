@@ -1,11 +1,16 @@
-import { Injectable, effect, inject, untracked } from '@angular/core';
+import { DestroyRef, Injectable, effect, inject, signal, untracked } from '@angular/core';
 
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
 
-/** Recado da lista ao detalhe: o que abriu sozinho não leva o foco */
+/** Recados da lista ao detalhe */
 @Injectable({ providedIn: 'root' })
 export class AberturaDoDetalhe {
+  /** O que abriu sozinho não leva o foco */
   semFoco = false;
+  /** O aberto foi a lista que abriu: não vira gaveta */
+  readonly sozinho = signal(false);
+  /** Cada toque num nome, mesmo no já aberto */
+  readonly toques = signal(0);
 }
 
 interface Lista {
@@ -32,6 +37,7 @@ export function detalheAutomatico(lista: Lista) {
   let posicao = 0;
   let mostrados = '';
   let excluido: number | null = null;
+  inject(DestroyRef).onDestroy(() => abertura.sozinho.set(false));
 
   effect(() => {
     if (!lista.temDetalhe()) return;
@@ -46,6 +52,8 @@ export function detalheAutomatico(lista: Lista) {
       if (!larga) {
         if (sozinho) fechar();
         sozinho = false;
+        // Fechado: daqui em diante a gaveta volta a valer
+        if (aberto === null) abertura.sozinho.set(false);
         return;
       }
       if (!muitoLarga || !pronta) return;
@@ -65,6 +73,7 @@ export function detalheAutomatico(lista: Lista) {
         indice = ultimo !== null && ultimo === excluido ? Math.min(posicao, registros.length - 1) : 0;
         sozinho = true;
         abertura.semFoco = true;
+        abertura.sozinho.set(true);
       }
       mostrados = agora;
       posicao = indice;
@@ -79,6 +88,8 @@ export function detalheAutomatico(lista: Lista) {
     tocou(): void {
       sozinho = false;
       abertura.semFoco = false;
+      abertura.sozinho.set(false);
+      abertura.toques.update((n) => n + 1);
     },
     excluindo(id: number | null | undefined): void {
       excluido = id ?? null;

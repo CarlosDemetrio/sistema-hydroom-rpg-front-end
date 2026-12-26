@@ -1155,6 +1155,16 @@ describe('BaseConfigTableComponent: detalhe pelo nome', () => {
       expect(TestBed.inject(AberturaDoDetalhe).semFoco).toBe(true);
     });
 
+    it('tocar no nome já aberto pede o foco para o painel', () => {
+      const t = abrir();
+      const abertura = TestBed.inject(AberturaDoDetalhe);
+      const antes = abertura.toques();
+      t.botoes()[0].click();
+      expect(abertura.toques()).toBe(antes + 1);
+      expect(abertura.semFoco).toBe(false);
+      expect(abertura.sozinho()).toBe(false);
+    });
+
     it('filtrar mantém o aberto; filtrado para fora vai ao primeiro; zero resultados esconde', () => {
       const t = abrir();
       t.botoes()[1].click();
