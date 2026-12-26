@@ -246,82 +246,84 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
           }
         </div>
       } @else {
-        <p-table
-          [value]="linhas()"
-          [rowTrackBy]="trilhaDaLinha"
-          [rowHover]="true"
-          [paginator]="!agrupado() && npcsFiltrados().length > 10"
-          [rows]="10"
-          [first]="primeiro()"
-          (onPage)="primeiro.set($event.first)"
-          dataKey="id"
-          [expandedRowKeys]="expandidas()"
-        >
-          <ng-template #header>
-            <tr>
-              <th>Nome</th>
-              <th>Raça e classe</th>
-              <th>Situação</th>
-              <th class="text-right">Ações</th>
-            </tr>
-          </ng-template>
-          <ng-template #body let-npc>
-            @if (ehGrupo(npc)) {
+        <div style="max-width: 60rem">
+          <p-table
+            [value]="linhas()"
+            [rowTrackBy]="trilhaDaLinha"
+            [rowHover]="true"
+            [paginator]="!agrupado() && npcsFiltrados().length > 10"
+            [rows]="10"
+            [first]="primeiro()"
+            (onPage)="primeiro.set($event.first)"
+            dataKey="id"
+            [expandedRowKeys]="expandidas()"
+          >
+            <ng-template #header>
               <tr>
-                <td colspan="4">
-                  <app-cabecalho-grupo [grupo]="npc" (alternar)="agrupamento.alternar($event)" />
+                <th>Nome</th>
+                <th>Raça e classe</th>
+                <th>Situação</th>
+                <th class="text-right">Ações</th>
+              </tr>
+            </ng-template>
+            <ng-template #body let-npc>
+              @if (ehGrupo(npc)) {
+                <tr>
+                  <td colspan="4">
+                    <app-cabecalho-grupo [grupo]="npc" (alternar)="agrupamento.alternar($event)" />
+                  </td>
+                </tr>
+              } @else {
+              <tr>
+                <td class="font-semibold">
+                  <div class="flex align-items-center gap-2">
+                    <app-emblema [nome]="npc.nome" [foto]="foto(npc)" />
+                    <span class="flex flex-column" style="overflow-wrap: anywhere">
+                      <span>{{ npc.nome }}</span>
+                      @if (npc.titulo) {
+                        <span class="text-sm font-normal text-color-secondary">{{ npc.titulo }}</span>
+                      }
+                      @if (npc.tags?.length) {
+                        <span class="text-sm font-normal text-color-secondary">{{ textoDasTags(npc.tags) }}</span>
+                      }
+                    </span>
+                  </div>
+                </td>
+                <td>{{ resumoNpc(npc) }}</td>
+                <td>
+                  @if (npc.status === 'RASCUNHO') {
+                    <p-tag value="Rascunho" severity="warn" />
+                  }
+                </td>
+                <td>
+                  <div class="flex justify-content-end gap-2">
+                    @if (npc.status === 'RASCUNHO') {
+                      <p-button label="Continuar" icon="pi pi-pencil" [text]="true" (onClick)="continuar(npc.id)" />
+                    }
+                    <app-bonus-botao [ficha]="npc" [jogoId]="currentGameId()!" />
+                    <p-button label="Ver ficha" icon="pi pi-eye" [text]="true" (onClick)="verFicha(npc.id)" />
+                    <p-button
+                      icon="pi pi-trash"
+                      [text]="true"
+                      severity="danger"
+                      [ariaLabel]="'Excluir NPC ' + npc.nome"
+                      (onClick)="confirmarExclusao(npc)"
+                    />
+                  </div>
                 </td>
               </tr>
-            } @else {
-            <tr>
-              <td class="font-semibold">
-                <div class="flex align-items-center gap-2">
-                  <app-emblema [nome]="npc.nome" [foto]="foto(npc)" />
-                  <span class="flex flex-column" style="overflow-wrap: anywhere">
-                    <span>{{ npc.nome }}</span>
-                    @if (npc.titulo) {
-                      <span class="text-sm font-normal text-color-secondary">{{ npc.titulo }}</span>
-                    }
-                    @if (npc.tags?.length) {
-                      <span class="text-sm font-normal text-color-secondary">{{ textoDasTags(npc.tags) }}</span>
-                    }
-                  </span>
-                </div>
-              </td>
-              <td>{{ resumoNpc(npc) }}</td>
-              <td>
-                @if (npc.status === 'RASCUNHO') {
-                  <p-tag value="Rascunho" severity="warn" />
-                }
-              </td>
-              <td>
-                <div class="flex justify-content-end gap-2">
-                  @if (npc.status === 'RASCUNHO') {
-                    <p-button label="Continuar" icon="pi pi-pencil" [text]="true" (onClick)="continuar(npc.id)" />
-                  }
-                  <app-bonus-botao [ficha]="npc" [jogoId]="currentGameId()!" />
-                  <p-button label="Ver ficha" icon="pi pi-eye" [text]="true" (onClick)="verFicha(npc.id)" />
-                  <p-button
-                    icon="pi pi-trash"
-                    [text]="true"
-                    severity="danger"
-                    [ariaLabel]="'Excluir NPC ' + npc.nome"
-                    (onClick)="confirmarExclusao(npc)"
-                  />
-                </div>
-              </td>
-            </tr>
-            }
-          </ng-template>
-          <ng-template #expandedrow let-npc>
-            <tr>
-              <td colspan="4" [id]="'painel-bonus-' + npc.id">
-                <app-bonus-aberto [ficha]="npc" [jogoId]="currentGameId()!" [resumo]="bonus.resumos()[npc.id]?.resumo"
-                  [falhou]="!!bonus.resumos()[npc.id]?.falhou" />
-              </td>
-            </tr>
-          </ng-template>
-        </p-table>
+              }
+            </ng-template>
+            <ng-template #expandedrow let-npc>
+              <tr>
+                <td colspan="4" [id]="'painel-bonus-' + npc.id">
+                  <app-bonus-aberto [ficha]="npc" [jogoId]="currentGameId()!" [resumo]="bonus.resumos()[npc.id]?.resumo"
+                    [falhou]="!!bonus.resumos()[npc.id]?.falhou" />
+                </td>
+              </tr>
+            </ng-template>
+          </p-table>
+        </div>
       }
     </div>
 
