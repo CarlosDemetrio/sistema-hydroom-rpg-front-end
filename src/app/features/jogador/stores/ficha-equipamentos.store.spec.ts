@@ -83,6 +83,8 @@ describe('FichaEquipamentosStore', () => {
   const toast = { error: vi.fn(), warning: vi.fn() };
 
   beforeEach(() => {
+    toast.error.mockClear();
+    toast.warning.mockClear();
     mockService = {
       listarInventario: vi.fn(),
       equipar: vi.fn(),
@@ -335,6 +337,42 @@ describe('FichaEquipamentosStore', () => {
       store.adicionarKit(10, 4, vi.fn());
       expect(store.dialogAdicionarAberto()).toBe(true);
       expect(store.salvando()).toBe(false);
+    });
+
+    it('resposta perdida: relê a mochila antes de liberar o botão', () => {
+      const releitura = new Subject<FichaInventarioResponse>();
+      mockService.adicionarKit.mockReturnValue(throwError(() => ({ status: 0 })));
+      mockService.listarInventario.mockReturnValue(releitura);
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, vi.fn());
+      expect(store.salvando()).toBe(true);
+      expect(toast.warning).not.toHaveBeenCalled();
+
+      releitura.next(inventarioMock);
+
+      expect(store.salvando()).toBe(false);
+      expect(toast.warning).toHaveBeenCalledWith('A resposta não chegou. Confira a mochila antes de repetir.');
+    });
+
+    it('item avulso com o servidor fora: relê e pede para conferir', () => {
+      mockService.adicionar.mockReturnValue(throwError(() => ({ status: 503 })));
+      mockService.listarInventario.mockReturnValue(of(inventarioMock));
+      store.abrirDialogAdicionar();
+      store.adicionar(10, { itemConfigId: 1, quantidade: 1 }, vi.fn());
+      expect(mockService.listarInventario).toHaveBeenCalledWith(10);
+      expect(store.salvando()).toBe(false);
+      expect(toast.warning).toHaveBeenCalledWith('A resposta não chegou. Confira a mochila antes de repetir.');
+    });
+
+    it('fechar e reabrir com o envio no ar não manda outro', () => {
+      mockService.adicionarKit.mockReturnValue(NEVER);
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, vi.fn());
+      store.fecharDialogAdicionar();
+      store.abrirDialogAdicionar();
+      store.adicionarKit(10, 4, vi.fn());
+      expect(mockService.adicionarKit).toHaveBeenCalledTimes(1);
+      expect(store.salvando()).toBe(true);
     });
   });
 

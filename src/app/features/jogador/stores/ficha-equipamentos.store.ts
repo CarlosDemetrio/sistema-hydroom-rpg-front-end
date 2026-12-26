@@ -262,7 +262,7 @@ export const FichaEquipamentosStore = signalStore(
     const semItem = (lista: FichaItemResponse[], itemId: number) =>
       lista.filter((i) => i.id !== itemId);
 
-    /** Item novo do catálogo ou próprio: o diálogo só fecha quando a gravação dá certo. */
+    /** Item novo do catálogo, próprio ou kit: o diálogo só fecha quando a gravação dá certo. */
     function incluir(
       fichaId: number,
       /** O item novo; o kit devolve vários, alguns somados, e a releitura é que mostra */
@@ -275,16 +275,23 @@ export const FichaEquipamentosStore = signalStore(
       pedido().subscribe({
         next: (novoItem) => {
           patchState(store, {
+            salvando: false,
             ...(Array.isArray(novoItem) ? {} : { inventario: [...store.inventario(), novoItem] }),
-            ...(store.abertura() === abertura
-              ? { dialogAdicionarAberto: false, salvando: false }
-              : {}),
+            ...(store.abertura() === abertura ? { dialogAdicionarAberto: false } : {}),
           });
           onSuccess();
           ler(fichaId, true);
         },
-        error: () => {
-          if (store.abertura() === abertura) patchState(store, { salvando: false });
+        error: (erro: unknown) => {
+          const status = (erro as { status?: number }).status ?? -1;
+          const liberar = () => patchState(store, { salvando: false });
+          // Os outros erros o interceptor já avisou, e nada foi gravado
+          if (status !== 0 && !servidorFora(status)) return liberar();
+          // Pode ter sido gravado: relê antes de liberar, para ninguém repetir sem ver
+          ler(fichaId, true, () => {
+            liberar();
+            injector.get(ToastService).warning('A resposta não chegou. Confira a mochila antes de repetir.');
+          });
         },
       });
     }
@@ -416,7 +423,6 @@ export const FichaEquipamentosStore = signalStore(
       abrirDialogAdicionar(): void {
         patchState(store, {
           dialogAdicionarAberto: true,
-          salvando: false,
           abertura: store.abertura() + 1,
         });
       },
@@ -424,7 +430,6 @@ export const FichaEquipamentosStore = signalStore(
       fecharDialogAdicionar(): void {
         patchState(store, {
           dialogAdicionarAberto: false,
-          salvando: false,
           abertura: store.abertura() + 1,
         });
       },
