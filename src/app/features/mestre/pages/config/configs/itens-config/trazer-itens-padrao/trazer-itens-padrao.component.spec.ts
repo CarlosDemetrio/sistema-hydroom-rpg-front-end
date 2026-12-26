@@ -1,7 +1,7 @@
 /** "Trazer itens do padrão" (FE-166) */
 import { TestBed } from '@angular/core/testing';
 import { ɵSIGNAL as SIGNAL } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
@@ -124,5 +124,25 @@ describe('TrazerItensPadraoComponent', () => {
 
     expect(texto()).toContain('Seu jogo já tem todos os itens do padrão.');
     expect(botao('Trazer')).toBeUndefined();
+  });
+
+  it('enviando, não deixa fechar; a resposta chega e a lista é relida', async () => {
+    const t = await montar();
+    const resposta = new Subject<unknown>();
+    t.api.trazerItensPadrao.mockReturnValue(resposta);
+    const recarregar = vi.fn();
+    t.comp.trazidos.subscribe(recarregar);
+    t.comp.marcar('Tocha', true);
+    t.comp.trazer();
+    await t.atualizar();
+
+    expect(botao('Cancelar').disabled).toBe(true);
+    expect(document.querySelector('.p-dialog-close-button')).toBeNull();
+
+    resposta.next({ criados: 1, restaurados: 0, ignorados: 0, avisos: [] });
+    await t.atualizar();
+
+    expect(recarregar).toHaveBeenCalledTimes(1);
+    expect(botao('Fechar').disabled).toBe(false);
   });
 });

@@ -49,6 +49,8 @@ const quantos = (n: number) => `${n} ${n === 1 ? 'item' : 'itens'}`;
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
+      [closable]="!enviando()"
+      [closeOnEscape]="!enviando()"
       [style]="{ width: '38rem', maxWidth: '95vw' }"
     >
       <div class="flex flex-column gap-3">
@@ -126,7 +128,7 @@ const quantos = (n: number) => `${n} ${n === 1 ? 'item' : 'itens'}`;
             <p-message severity="error" icon="pi pi-exclamation-circle">{{ motivo }}</p-message>
           }
           <div class="flex flex-wrap justify-content-end gap-2">
-            <button pButton type="button" severity="secondary" [text]="true" (click)="visivel.set(false)">
+            <button pButton type="button" severity="secondary" [text]="true" [disabled]="enviando()" (click)="visivel.set(false)">
               <span pButtonLabel>{{ resultado() || !faltando().length ? 'Fechar' : 'Cancelar' }}</span>
             </button>
             @if (!resultado() && faltando().length) {
