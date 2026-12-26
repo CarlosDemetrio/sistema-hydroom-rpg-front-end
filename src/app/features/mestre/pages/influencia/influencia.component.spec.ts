@@ -175,4 +175,19 @@ describe('InfluenciaComponent', () => {
     expect(t.texto()).toContain('Não foi possível desfazer');
     expect(t.texto()).toContain('Grupo: nível 6');
   });
+
+  it('desmarcar tudo numa data já fechada vai ao servidor', async () => {
+    api.painel.mockReturnValue(of({ ...painel, lancamentos: [{ ...painel.lancamentos[0], data: hoje() }] }));
+    api.fecharSessao.mockReturnValue(of(painel));
+    const t = await montar();
+    await t.clicar('Fechar sessão');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Participação ativa/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Participou/ }));
+    await t.atualizar();
+    await t.clicar('Salvar sessão');
+
+    expect(api.fecharSessao).toHaveBeenCalledWith(10, {
+      data: hoje(), personagens: [{ fichaId: 1, acoes: [], participou: false }],
+    });
+  });
 });

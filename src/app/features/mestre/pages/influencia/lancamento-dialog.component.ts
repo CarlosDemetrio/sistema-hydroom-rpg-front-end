@@ -214,15 +214,19 @@ export class LancamentoDialogComponent {
       return;
     }
     const l = this.lancamento;
+    // Quem já tem lançamento no dia vai sempre: é assim que desmarcar tudo chega ao servidor
+    const jaLancados = new Set(this.atual?.lancamentos
+      .filter((x) => !x.desfeito && x.data === this.data())
+      .map((x) => x.fichaId));
     const pedido: Observable<PainelInfluencia> = l
       ? this.api.corrigir(this.jogoId, l.id, {
           acoes: this.linhas()[0].marcadas, participou: this.linhas()[0].participou,
         })
       : this.api.fecharSessao(this.jogoId, {
           data: this.data(),
-          // Quem não veio e não teve nada marcado fica fora
+          // Sem lançamento no dia, quem não veio e não teve nada marcado fica fora
           personagens: this.linhas()
-            .filter((x) => x.participou || x.marcadas.length)
+            .filter((x) => x.participou || x.marcadas.length || jaLancados.has(x.fichaId))
             .map((x) => ({ fichaId: x.fichaId, acoes: x.marcadas, participou: x.participou })),
         });
     this.salvando.set(true);
