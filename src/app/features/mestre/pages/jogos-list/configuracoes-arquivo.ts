@@ -32,10 +32,11 @@ const NOMES: [string, string, string][] = [
 
 export interface ArquivoLido {
   conteudo: Record<string, unknown>;
-  /** "64 vantagens", "1 moeda": só o que o arquivo traz */
-  entram: string[];
-  regras: boolean;
-  moedas: boolean;
+  /** Há o que perguntar: o arquivo traz regras do jogo ou moedas */
+  regrasOuMoedas: boolean;
+  itensComPreco: boolean;
+  /** Classe ou raça que começa com dinheiro: cita moedas pelo nome */
+  dinheiroInicial: boolean;
 }
 
 /** Nulo quando o texto não é uma exportação de configurações */
@@ -47,12 +48,27 @@ export function lerConfiguracoes(texto: string): ArquivoLido | null {
     return null;
   }
   if (!OBRIGATORIAS.every((campo) => Array.isArray(conteudo?.[campo]))) return null;
-  const quantos = (campo: string) => (Array.isArray(conteudo[campo]) ? (conteudo[campo] as unknown[]).length : 0);
+  const lista = (campo: string) =>
+    (Array.isArray(conteudo[campo]) ? conteudo[campo] : []) as Record<string, unknown>[];
   return {
     conteudo,
-    entram: NOMES.filter(([campo]) => quantos(campo))
-      .map(([campo, um, varios]) => `${quantos(campo)} ${quantos(campo) === 1 ? um : varios}`),
-    regras: !!conteudo['regras'],
-    moedas: quantos('moedas') > 0,
+    regrasOuMoedas: !!conteudo['regras'] || lista('moedas').length > 0,
+    itensComPreco: lista('itens').some((item) => item?.['valor'] != null),
+    dinheiroInicial: [...lista('classes'), ...lista('racas')]
+      .some((x) => (x?.['dinheiroInicial'] as unknown[] | undefined)?.length),
   };
+}
+
+/** O que vai no pedido: bloco ausente o servidor não mexe */
+export function paraEnviar(a: ArquivoLido, completo: boolean): Record<string, unknown> {
+  if (completo) return a.conteudo;
+  return Object.fromEntries(Object.entries(a.conteudo).filter(([campo]) => campo !== 'regras' && campo !== 'moedas'));
+}
+
+/** "64 vantagens", "1 moeda": só o que o pedido traz */
+export function oQueEntra(pedido: Record<string, unknown>): string[] {
+  return NOMES.flatMap(([campo, um, varios]) => {
+    const quantos = Array.isArray(pedido[campo]) ? (pedido[campo] as unknown[]).length : 0;
+    return quantos ? [`${quantos} ${quantos === 1 ? um : varios}`] : [];
+  });
 }

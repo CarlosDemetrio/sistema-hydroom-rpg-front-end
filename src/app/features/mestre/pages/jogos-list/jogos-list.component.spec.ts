@@ -215,22 +215,55 @@ describe('JogosListComponent', () => {
     clicado.mockRestore();
   });
 
-  it('mostra o que vai entrar antes de importar e só então envia o arquivo', async () => {
+  const comRegras = () => exportacao({
+    regras: { dadoTeste: 20 }, moedas: [{ nome: 'Ouro' }], itens: [{ nome: 'Corda', valor: 5 }],
+  });
+  const opcao = () => screen.getByRole('checkbox', { name: 'Trazer também as regras do jogo e as moedas' });
+
+  it('por padrão traz só os cadastros: o arquivo vai sem as regras e sem as moedas', async () => {
     const { api, fixture, toast } = await renderizar();
-    const arquivo = exportacao({ regras: {}, moedas: [{ nome: 'Ouro' }] });
-    await escolher(JSON.stringify(arquivo));
+    await escolher(JSON.stringify(comRegras()));
     fixture.detectChanges();
     expect(texto()).toContain('2 vantagens');
-    expect(texto()).toContain('1 moeda');
+    expect(texto()).toContain('1 item');
+    expect(texto()).not.toContain('1 moeda');
     expect(texto()).not.toContain('0 atributos');
     expect(texto()).toContain('Cadastros que já existem não são apagados');
-    expect(texto()).toContain('As regras do jogo passam a ser as do arquivo');
-    expect(texto()).toContain('preços dos itens podem ser convertidos');
+    expect((opcao() as HTMLInputElement).checked).toBe(false);
+    expect(texto()).toContain('Substitui as regras deste jogo');
+    expect(texto()).toContain('mesmo número do arquivo, sem conversão');
     expect(api.importarConfig).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Importar neste jogo' }));
-    expect(api.importarConfig).toHaveBeenCalledExactlyOnceWith(1, arquivo);
+    const cadastros: Record<string, unknown> = comRegras();
+    delete cadastros['regras'];
+    delete cadastros['moedas'];
+    expect(api.importarConfig).toHaveBeenCalledExactlyOnceWith(1, cadastros);
     expect(toast.success).toHaveBeenCalledWith('Configurações importadas');
+  });
+
+  it('com a opção ligada conta as moedas e envia o arquivo inteiro', async () => {
+    const { api, fixture } = await renderizar();
+    await escolher(JSON.stringify(comRegras()));
+    fixture.detectChanges();
+    fireEvent.click(opcao());
+    fixture.detectChanges();
+    expect(texto()).toContain('1 moeda');
+    expect(texto()).not.toContain('sem conversão');
+    fireEvent.click(screen.getByRole('button', { name: 'Importar neste jogo' }));
+    expect(api.importarConfig).toHaveBeenCalledExactlyOnceWith(1, comRegras());
+  });
+
+  it('arquivo escolhido de novo volta com a opção desligada', async () => {
+    const { fixture } = await renderizar();
+    await escolher(JSON.stringify(comRegras()));
+    fixture.detectChanges();
+    fireEvent.click(opcao());
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    fixture.detectChanges();
+    await escolher(JSON.stringify(comRegras()));
+    fixture.detectChanges();
+    expect((opcao() as HTMLInputElement).checked).toBe(false);
   });
 
   it('mostra os avisos do servidor depois de importar', async () => {
@@ -238,7 +271,7 @@ describe('JogosListComponent', () => {
     api.importarConfig.mockReturnValue(of({ avisos: ['Preços convertidos.'] }));
     await escolher(JSON.stringify(exportacao()));
     fixture.detectChanges();
-    expect(texto()).not.toContain('As regras do jogo passam a ser');
+    expect(screen.queryByRole('checkbox')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Importar neste jogo' }));
     fixture.detectChanges();
     expect(texto()).toContain('Preços convertidos.');

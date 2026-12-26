@@ -5,8 +5,10 @@ import { NgTemplateOutlet } from '@angular/common';
 import { finalize } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
+import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
+import { MessageModule } from 'primeng/message';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
@@ -21,7 +23,7 @@ import { ToastService } from '@services/toast.service';
 import { JogoManagementFacadeService } from '@features/mestre/services/jogo-management-facade.service';
 import { JogoResumo } from '@core/models/jogo.model';
 import { JogosApiService } from '@core/services/api/jogos-api.service';
-import { ArquivoLido, lerConfiguracoes } from './configuracoes-arquivo';
+import { ArquivoLido, lerConfiguracoes, oQueEntra, paraEnviar } from './configuracoes-arquivo';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 type Jogo = JogoResumo;
 
@@ -44,8 +46,10 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   imports: [VOLTAR_FECHA, FaixaComponent, 
     FormsModule,
     ButtonModule,
+    CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
+    MessageModule,
     IconFieldModule,
     InputIconModule,
     InputTextModule,
@@ -182,15 +186,25 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             <h2 class="text-2xl font-semibold m-0">O que vai entrar</h2>
             <p class="m-0 text-sm text-color-secondary">{{ nomeDoArquivo() }}</p>
             <ul class="m-0 pl-3 flex flex-column gap-2">
-              @for (linha of a.entram; track linha) { <li>{{ linha }}</li> } @empty { <li>Nenhum cadastro.</li> }
+              @for (linha of entram(); track linha) { <li>{{ linha }}</li> } @empty { <li>Nenhum cadastro.</li> }
             </ul>
             <p class="m-0">Cadastros que já existem não são apagados. O que tem o mesmo nome fica como está, e o que você
               tinha excluído e está no arquivo volta.</p>
-            @if (a.regras) {
-              <p class="m-0 font-semibold">As regras do jogo passam a ser as do arquivo, no lugar das atuais.</p>
+            @if (a.regrasOuMoedas) {
+              <div class="flex align-items-center gap-2" style="min-height: 44px">
+                <p-checkbox inputId="importar-completo" [binary]="true" [disabled]="enviando()"
+                  [ngModel]="completo()" (ngModelChange)="completo.set($event)" />
+                <label for="importar-completo" class="flex-1 cursor-pointer py-2">Trazer também as regras do jogo e as moedas</label>
+              </div>
+              <p class="m-0 text-sm text-color-secondary">Substitui as regras deste jogo (partes ligadas, renascimento, carga,
+                tabela de NPC e influência) pelas do arquivo. As moedas padrão que você não mudou podem dar lugar às do
+                arquivo, e os preços dos itens podem ser convertidos.</p>
             }
-            @if (a.moedas) {
-              <p class="m-0">As moedas padrão que você não mudou podem dar lugar às do arquivo, e os preços dos itens podem ser convertidos.</p>
+            @if (!completo() && a.itensComPreco) {
+              <p-message severity="warn" icon="pi pi-exclamation-triangle">Os itens novos entram com o mesmo número do arquivo, sem conversão. Se as moedas deste jogo forem outras, confira os preços.</p-message>
+            }
+            @if (!completo() && a.dinheiroInicial) {
+              <p-message severity="warn" icon="pi pi-exclamation-triangle">No dinheiro inicial de classes e raças novas, moeda que este jogo não tem fica de fora.</p-message>
             }
           }
         }
@@ -264,6 +278,13 @@ export class JogosListComponent {
   protected readonly nomeDoArquivo = signal('');
   protected readonly enviando = signal(false);
   protected readonly avisos = signal<string[]>([]);
+  /** Desligado: o uso de todo dia é levar cadastros novos a um jogo em andamento */
+  protected readonly completo = signal(false);
+  private readonly pedido = computed(() => {
+    const arquivo = this.arquivo();
+    return arquivo ? paraEnviar(arquivo, this.completo()) : null;
+  });
+  protected readonly entram = computed(() => oQueEntra(this.pedido() ?? {}));
 
   searchTerm = signal('');
   erroCarga = signal(false);
@@ -355,6 +376,7 @@ export class JogosListComponent {
   }
 
   private abrirImportacao(jogo: Jogo): void {
+    this.completo.set(false);
     this.arquivo.set(null);
     this.arquivoRecusado.set(false);
     this.avisos.set([]);
@@ -372,6 +394,7 @@ export class JogosListComponent {
     const lido = lerConfiguracoes(await escolhido.text());
     // Escolher o mesmo arquivo de novo, já corrigido, precisa disparar outra vez
     campo.value = '';
+    this.completo.set(false);
     this.nomeDoArquivo.set(escolhido.name);
     this.arquivo.set(lido);
     this.arquivoRecusado.set(!lido);
@@ -379,10 +402,10 @@ export class JogosListComponent {
 
   protected importar(): void {
     const jogo = this.importando();
-    const arquivo = this.arquivo();
-    if (!jogo || !arquivo || this.enviando()) return;
+    const pedido = this.pedido();
+    if (!jogo || !pedido || this.enviando()) return;
     this.enviando.set(true);
-    this.jogosApi.importarConfig(jogo.id, arquivo.conteudo).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.jogosApi.importarConfig(jogo.id, pedido).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (resposta) => {
         this.enviando.set(false);
         this.toastService.success('Configurações importadas');
