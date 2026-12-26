@@ -1326,11 +1326,17 @@ export class FichaDetailComponent implements OnInit {
     this.conferenciaDeSumico = conferencia;
     const soltar = () => {
       this.conferenciaDeSumico = null;
-      conferencia.avisos.forEach((a) => a());
+      conferencia.avisos.splice(0).forEach((a) => a());
     };
+    // Saindo da tela a conferência é cortada sem resposta: o que esperava por ela sai
+    const esquecer = this.destroyRef.onDestroy(soltar);
     this.fichasApiService.sondarFicha(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: soltar,
+      next: () => {
+        esquecer();
+        soltar();
+      },
       error: (erro: { status?: number }) => {
+        esquecer();
         if (id !== this.fichaId() || erro.status !== 404) return soltar();
         this.conferenciaDeSumico = null;
         // A própria abertura da ficha pode já ter mostrado a tela

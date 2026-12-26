@@ -458,6 +458,14 @@ describe('FichaDetailComponent', () => {
       expect(t.tela['erro']()).toBe('sem-acesso');
     });
 
+    it('sair da tela com a conferência no ar solta os avisos segurados, uma vez', () => {
+      const t = montar();
+      t.api.sondarFicha.mockReturnValue(new Subject<never>());
+      const avisos = [leitura(), leitura()];
+      t.fixture.destroy();
+      avisos.forEach((a) => expect(a).toHaveBeenCalledTimes(1));
+    });
+
     it('texto do Diário em edição continua à vista', () => {
       const t = montar({ aba: 'diario' });
       t.tela['diario'] = () => ({ textoNaoSalvo: () => 'A chave está no poço' });
