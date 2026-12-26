@@ -17,13 +17,16 @@ export function partesDoPreco(valor: number, moedas: MoedaConfig[]): ParteDoPrec
   if (!marcada?.valorBase) return [{ quantidade: valor, moeda: marcada }];
 
   const comValor = moedas.filter((m) => !!m.valorBase).sort((a, b) => b.valorBase! - a.valorBase!);
-  // Em centésimos: a sobra de um preço quebrado não se perde na conta
-  let resto = Math.round(valor * marcada.valorBase * 100);
+  // Em centésimos, para a sobra de um preço quebrado não se perder; em BigInt, porque com
+  // moedas de valor alto a conta passa do que o number guarda exato
+  let resto = BigInt(Math.round(valor * 100)) * BigInt(marcada.valorBase);
   const partes: ParteDoPreco[] = [];
   comValor.forEach((moeda, i) => {
-    const unidade = moeda.valorBase! * 100;
-    const quantidade = i === comValor.length - 1 ? resto / unidade : Math.floor(resto / unidade);
-    resto -= quantidade * unidade;
+    const unidade = BigInt(moeda.valorBase!) * 100n;
+    const inteiras = Number(resto / unidade);
+    resto %= unidade;
+    // Na menor fica também a fração
+    const quantidade = i === comValor.length - 1 ? inteiras + Number(resto) / Number(unidade) : inteiras;
     if (quantidade > 0) partes.push({ quantidade, moeda });
   });
   return partes;
