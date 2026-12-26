@@ -4,11 +4,14 @@ import {
 
 import type { DadoRolado } from '@core/calculo/sorteio';
 import { ThemeService } from '@services/theme.service';
+import { AparenciaDoDado, desenhoDe } from './aparencia-do-dado';
 import type { MesaA } from './desenho-dados';
 
 const PRAZO_MS = 4000;
 const PECAS_MAXIMAS = 12;
 const DESENHAVEIS = [2, 4, 6, 8, 10, 12, 20, 100];
+/** Para ver a cor escolhida: nada disto é sorteio */
+const AMOSTRA: DadoRolado[] = [{ faces: 20, valor: 20, fora: false }];
 
 /** Ou a jogada inteira cabe na mesa, ou nada: nunca só parte dos dados. O d100 são duas peças. */
 function cabe(dados: DadoRolado[]): boolean {
@@ -38,6 +41,7 @@ interface Lance { dados: DadoRolado[]; direto: boolean }
 export class MesaDeDadosComponent implements OnInit, OnDestroy {
   private readonly tema = inject(ThemeService);
   private readonly zona = inject(NgZone);
+  private readonly aparencia = inject(AparenciaDoDado);
   @ViewChild('palco', { static: true }) private palco!: ElementRef<HTMLElement>;
 
   private carregando?: Promise<MesaA | null>;
@@ -45,6 +49,8 @@ export class MesaDeDadosComponent implements OnInit, OnDestroy {
   private lance?: Lance;
   private acabar: (() => void) | null = null;
   private naMesa?: DadoRolado[];
+  private emPrevia = false;
+  private antesDaPrevia?: DadoRolado[];
   private tamanho = '';
   private observador?: ResizeObserver;
   private morta = false;
@@ -53,6 +59,7 @@ export class MesaDeDadosComponent implements OnInit, OnDestroy {
     effect(() => {
       this.tema.temaId();
       this.tema.isDarkMode();
+      this.aparencia.escolha();
       untracked(() => this.redesenhar());
     });
   }
@@ -72,6 +79,7 @@ export class MesaDeDadosComponent implements OnInit, OnDestroy {
 
   rolar(dados: DadoRolado[]): Promise<void> {
     this.pular();
+    this.emPrevia = false;
     const el = this.palco.nativeElement;
     this.tamanho = `${el.clientWidth}x${el.clientHeight}`;
     const lance = (this.lance = {
@@ -105,6 +113,23 @@ export class MesaDeDadosComponent implements OnInit, OnDestroy {
     acabar();
   }
 
+  /** Um d20 parado enquanto a cor é escolhida; ao sair, volta o que estava na mesa. */
+  previa(ligada: boolean): void {
+    if (ligada === this.emPrevia) return;
+    this.pular();
+    this.emPrevia = ligada;
+    if (ligada) {
+      this.antesDaPrevia = this.naMesa;
+      this.parado(AMOSTRA);
+    } else if (this.antesDaPrevia) {
+      this.parado(this.antesDaPrevia);
+    } else {
+      this.naMesa = undefined;
+      this.lance = undefined;
+      this.mesa?.fecha();
+    }
+  }
+
   protected aoEsconder(): void {
     if (document.hidden) this.pular();
   }
@@ -125,7 +150,7 @@ export class MesaDeDadosComponent implements OnInit, OnDestroy {
     const mesa = await this.carregar();
     if (!mesa || this.morta || lance !== this.lance) return false;
     this.naMesa = lance.dados;
-    await mesa.rolar(lance.dados, this.tema.temaId(), lance.direto);
+    await mesa.rolar(lance.dados, this.tema.temaId(), lance.direto, desenhoDe(this.aparencia.escolha()));
     return true;
   }
 
@@ -146,6 +171,10 @@ export class MesaDeDadosComponent implements OnInit, OnDestroy {
     const dados = this.naMesa;
     if (!dados || this.morta) return;
     this.pular();
+    this.parado(dados);
+  }
+
+  private parado(dados: DadoRolado[]): void {
     const lance = (this.lance = { dados, direto: true });
     this.zona.runOutsideAngular(() => this.desenhar(lance)).catch(() => undefined);
   }

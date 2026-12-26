@@ -167,4 +167,22 @@ describe('DadosComponent', () => {
 
     expect(servico.ultimas()).toHaveLength(1);
   });
+
+  it('"Cor dos dados" abre os modelos sem sortear nem mexer no total', async () => {
+    const previa = vi.spyOn(MesaDeDadosComponent.prototype, 'previa');
+    const { tocar, total, servico, esperar } = await abrir();
+    await tocar('Juntar um d6');
+    await tocar('Rolar 1d6');
+    await vi.waitFor(async () => { await esperar(); expect(total()).toContain('Total'); });
+    const antes = total();
+    const sorteio = vi.spyOn(crypto, 'getRandomValues');
+
+    await tocar('Cor dos dados');
+    await vi.waitFor(async () => { await esperar(); expect(screen.getByRole('radio', { name: 'Osso' })).toBeTruthy(); });
+
+    expect(previa).toHaveBeenCalledWith(true);
+    expect(sorteio).not.toHaveBeenCalled();
+    expect(total()).toBe(antes);
+    expect(servico.ultimas()).toHaveLength(1);
+  });
 });
