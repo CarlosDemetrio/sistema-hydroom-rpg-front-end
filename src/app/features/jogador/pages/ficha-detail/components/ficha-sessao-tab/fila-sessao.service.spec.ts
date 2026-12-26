@@ -1280,4 +1280,37 @@ describe('(FE-192) dano por parte do corpo', () => {
     expect(vida(fila)).toBe(0);
     expect(dano(fila, 2)).toBe(0);
   });
+
+  it('depois da resposta, desfaz pelo quanto o servidor mudou o dano guardado', () => {
+    const fila = aberta(corpo(20, 100));
+    fila.aplicar({ membro: { id: 2, dano: -5 } });
+    const req = enviar();
+    const { id } = req.request.body.acoes[0];
+    req.flush({ estado: corpo(25, 5), resultados: [
+      { id, vida: 5, essencia: 0, membroId: 2, membro: 5, membroGuardado: 95, motivo: null },
+    ] });
+    fila.desfazer();
+    expect(vida(fila)).toBe(20);
+    expect(dano(fila, 2)).toBe(100);
+  });
+
+  it('CURAR_TUDO desfeito antes da resposta continua "curar tudo" e volta depois de confirmado', () => {
+    const fila = aberta(corpo(40, 10));
+    fila.aplicar({ curarTudo: true });
+    const req = enviar();
+    const { id } = req.request.body.acoes[0];
+    fila.desfazer();
+    req.flush({ estado: corpo(100, 0), resultados: [
+      { id, vida: 60, essencia: 0, membroId: null, membro: 0, motivo: null, membros: [{ membroId: 2, valor: 10 }] },
+    ] });
+    expect(vida(fila)).toBe(40);
+    expect(dano(fila, 2)).toBe(10);
+  });
+
+  it('lê a regra "continua" do jogo', () => {
+    const fila = aberta();
+    fila.lerRegras(1);
+    http.expectOne(URL_REGRAS).flush({ danoExcedenteContinua: true });
+    expect(fila.regras().danoExcedenteContinua).toBe(true);
+  });
 });
