@@ -95,9 +95,9 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
   imports: [VOLTAR_FECHA, GAVETA, ButtonModule, NgTemplateOutlet, DetalheConteudoComponent],
   styles: `
     :host { display: contents; }
-    /* Cresce só com o que a lista não usa (ela tem prioridade no flex): sem buraco entre as duas */
     /* Ao lado da lista a imagem acompanha o texto; nos outros lugares continua centrada */
     .painel ::ng-deep app-detalhe-cadastro img { margin-inline: 0; }
+    /* Cresce só com o que a lista não usa (ela tem prioridade no flex): sem buraco entre as duas */
     .painel {
       flex: 1 0 448px;
       min-width: 0;
