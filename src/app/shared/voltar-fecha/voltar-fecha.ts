@@ -1,4 +1,4 @@
-import { Directive, DoCheck, ElementRef, OnDestroy, inject } from '@angular/core';
+import { DOCUMENT, Directive, DoCheck, ElementRef, OnDestroy, inject } from '@angular/core';
 import { MenuItem } from 'primeng/api';
 import { AutoComplete } from 'primeng/autocomplete';
 import { ColorPicker } from 'primeng/colorpicker';
@@ -62,6 +62,7 @@ export class VoltarFechaDialogo extends VoltarFecha {
   selector: 'p-drawer',
 })
 export class VoltarFechaGaveta extends VoltarFecha {
+  private readonly documento = inject(DOCUMENT);
   private readonly gaveta = inject(Drawer, { self: true });
 
   aberta(): boolean {
@@ -71,10 +72,14 @@ export class VoltarFechaGaveta extends VoltarFecha {
   /**
    * O fundo é posto no `body` e só sai no fim da animação. Tela destruída no meio dela deixava o
    * fundo, transparente, cobrindo a seguinte: o PrimeNG só o tira se a gaveta ainda está visível.
+   * A limpeza mora aqui porque esta é a diretiva que toda `p-drawer` tem.
    */
   override ngOnDestroy(): void {
     super.ngOnDestroy();
-    if (this.gaveta.mask) this.gaveta.destroyModal();
+    if (this.gaveta.visible || !this.gaveta.mask) return;
+    // Um diálogo aberto também trava a rolagem, e é ele quem a solta
+    if (this.documento.querySelector('[data-p-scrollblocker-active="true"]')) this.gaveta.blockScroll = false;
+    this.gaveta.destroyModal();
   }
 
   fechar(): void {

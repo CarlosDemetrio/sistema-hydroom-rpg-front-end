@@ -1,11 +1,14 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { Component, signal } from '@angular/core';
 import { SelectModule } from 'primeng/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { VOLTAR_FECHA } from '../voltar-fecha/voltar-fecha';
 import { GAVETA } from './gaveta';
 
 @Component({
-  imports: [GAVETA, SelectModule],
+  // Como nas telas: as duas diretivas na mesma gaveta, nesta ordem
+  imports: [VOLTAR_FECHA, GAVETA, SelectModule],
   template: `
     <main id="conteudo"></main>
     @if (botao()) {
@@ -30,6 +33,7 @@ describe('GAVETA', () => {
   const travada = () => document.body.classList.contains('p-overflow-hidden');
 
   beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   });
   afterEach(() => {
