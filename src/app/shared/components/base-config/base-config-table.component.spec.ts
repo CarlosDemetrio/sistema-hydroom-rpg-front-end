@@ -1,3 +1,4 @@
+import { AberturaDoDetalhe } from '../detalhe/abertura-automatica';
 /**
  * BaseConfigTableComponent — Spec
  *
@@ -1106,7 +1107,7 @@ describe('BaseConfigTableComponent: detalhe pelo nome', () => {
     ['abaixo de 1440 px a gaveta não muda nada', 3, false, 3, '1280px', ''],
   ])('%s', (_, colunas: number, larga: boolean, aberto: number | null, teto, margem) => {
     TestBed.overrideProvider(TelaCelular, {
-      useValue: { celular: signal(false), deitado: signal(false), larga: signal(larga) },
+      useValue: { celular: signal(false), deitado: signal(false), larga: signal(larga), muitoLarga: signal(false) },
     });
     const t = montar(true);
     setInput(t.fixture.componentInstance, 'columns',
@@ -1118,6 +1119,100 @@ describe('BaseConfigTableComponent: detalhe pelo nome', () => {
     expect(raiz.style.maxWidth).toBe(teto);
     expect((raiz.firstElementChild as HTMLElement).style.maxWidth).toBe(teto);
     expect(raiz.style.marginLeft).toBe(margem);
+  });
+
+  describe('monitor grande: abre sozinho', () => {
+    const larga = signal(true);
+    const muitoLarga = signal(true);
+    const tres = [{ id: 1, nome: 'Alfa' }, { id: 2, nome: 'Beta' }, { id: 3, nome: 'Gama' }];
+
+    function abrir() {
+      TestBed.overrideProvider(TelaCelular, {
+        useValue: { celular: signal(false), deitado: signal(false), larga, muitoLarga },
+      });
+      const t = montar(true);
+      const comp = t.fixture.componentInstance;
+      const passos: (number | null)[] = [];
+      // O papel da tela: guardar o que a tabela pede e devolver o id aberto
+      comp.onDetalhe.subscribe((e: { linhas: { id: number }[]; indice: number }) => {
+        const id = e.linhas[e.indice]?.id ?? null;
+        passos.push(id);
+        setSignalInput(comp, 'abertoId', id);
+      });
+      const atualizar = () => { t.fixture.detectChanges(); TestBed.tick(); t.fixture.detectChanges(); };
+      const itens = (lista: typeof tres) => { setInput(comp, 'items', lista); atualizar(); };
+      itens(tres);
+      return { ...t, comp, passos, atualizar, itens };
+    }
+
+    beforeEach(() => { larga.set(true); muitoLarga.set(true); });
+
+    it('abre no primeiro, sem mover o foco', () => {
+      const foco = document.activeElement;
+      const t = abrir();
+      expect(t.passos.at(-1)).toBe(1);
+      expect(document.activeElement).toBe(foco);
+      expect(TestBed.inject(AberturaDoDetalhe).semFoco).toBe(true);
+    });
+
+    it('filtrar mantém o aberto; filtrado para fora vai ao primeiro; zero resultados esconde', () => {
+      const t = abrir();
+      t.botoes()[1].click();
+      t.atualizar();
+      t.itens([tres[1], tres[2]]);
+      expect(t.passos.at(-1)).toBe(2);
+      t.itens([tres[2]]);
+      expect(t.passos.at(-1)).toBe(3);
+      t.itens([]);
+      expect(t.passos.at(-1)).toBeNull();
+    });
+
+    it('excluir o aberto vai ao seguinte', () => {
+      const t = abrir();
+      t.botoes()[1].click();
+      t.atualizar();
+      t.comp.excluindo(tres[1]);
+      t.itens([tres[0], tres[2]]);
+      expect(t.passos.at(-1)).toBe(3);
+    });
+
+    it('entre 1440 e 1599 não abre sozinho, e ao cruzar 1600 abre; voltando, fica', () => {
+      muitoLarga.set(false);
+      const t = abrir();
+      expect(t.passos).toEqual([]);
+      muitoLarga.set(true);
+      t.atualizar();
+      expect(t.passos.at(-1)).toBe(1);
+      muitoLarga.set(false);
+      t.atualizar();
+      expect(t.passos.at(-1)).toBe(1);
+    });
+
+    it('abaixo de 1440 o que abriu sozinho fecha; o tocado continua', () => {
+      const t = abrir();
+      larga.set(false);
+      muitoLarga.set(false);
+      t.atualizar();
+      expect(t.passos.at(-1)).toBeNull();
+      t.botoes()[2].click();
+      t.atualizar();
+      expect(t.passos.at(-1)).toBe(3);
+    });
+
+    it('entre 1440 e 1599 a coluna Resumo some com o painel aberto e volta ao fechar', () => {
+      muitoLarga.set(false);
+      const t = abrir();
+      setInput(t.comp, 'columns', [{ field: 'nome', header: 'Nome' }, { field: 'resumo', header: 'Resumo' }]);
+      t.atualizar();
+      const titulos = () => [...(t.fixture.nativeElement as HTMLElement).querySelectorAll('th')].map((h) => h.textContent!.trim());
+      expect(titulos()).toContain('Resumo');
+      setSignalInput(t.comp, 'abertoId', 2);
+      t.atualizar();
+      expect(titulos()).not.toContain('Resumo');
+      setSignalInput(t.comp, 'abertoId', null);
+      t.atualizar();
+      expect(titulos()).toContain('Resumo');
+    });
   });
 });
 

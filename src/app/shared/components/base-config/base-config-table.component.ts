@@ -40,6 +40,7 @@ import { AjudaChave, AjudaValores } from '../../ajuda/ajuda.textos';
 import { AcaoBarra, BarraAcoesComponent } from '../barra-acoes/barra-acoes.component';
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { detalheAutomatico } from '../detalhe/abertura-automatica';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Ordem aplicada na tela e ainda não refletida em `items()` */
@@ -566,6 +567,23 @@ export class BaseConfigTableComponent {
   private idRolado: number | null = null;
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
+  private readonly automatico = detalheAutomatico({
+    temDetalhe: () => this.comDetalhe(),
+    pronta: () => !this.carregando() && !this.estadoCarga.erroItens(),
+    registros: () => {
+      const grupos = this.grupos();
+      return grupos ? registrosNaTela<any>(grupos) : this.linhas();
+    },
+    abertoId: () => this.abertoId(),
+    abrir: (detalhe) => this.onDetalhe.emit(detalhe),
+  });
+
+  /** Quem a pessoa mandou excluir: aberto, o detalhe passa ao seguinte */
+  excluindo(item: { id?: number | null }): void {
+    this.automatico.excluindo(item.id);
+    this.onDelete.emit(item);
+  }
+
   constructor() {
     effect(() => {
       const itens = this.items();
@@ -628,7 +646,12 @@ export class BaseConfigTableComponent {
     .map((palavra) => (/\p{Lu}.*\p{Lu}/u.test(palavra) ? palavra : palavra.toLowerCase()))
     .join(' '));
 
-  protected colunas = computed(() => this.columns().filter((c) => c.field !== 'ordemExibicao'));
+  private todasColunas = computed(() => this.columns().filter((c) => c.field !== 'ordemExibicao'));
+  /** De 1440 a 1599 px o painel já diz o que o Resumo diria */
+  protected colunas = computed(() =>
+    this.aoLado() && !this.tela.muitoLarga()
+      ? this.todasColunas().filter((c) => c.header !== 'Resumo')
+      : this.todasColunas());
   protected colunaTitulo = computed(
     () => this.colunas().find((c) => c.field === 'nome') ?? this.colunas()[0],
   );
@@ -637,7 +660,7 @@ export class BaseConfigTableComponent {
   /** Com poucas colunas, a tela não se estica e deixa um vazio no meio */
   private larguraMaxima = computed(() => (this.estreita() ? '720px' : '1280px'));
   private aoLado = computed(() => this.comDetalhe() && this.abertoId() !== null && this.tela.larga());
-  private estreita = computed(() => this.colunas().length <= 2);
+  private estreita = computed(() => this.todasColunas().length <= 2);
   /** Com o detalhe ao lado, a lista larga ocupa o que sobra; a estreita mantém o teto para não abrir vão */
   protected teto = computed(() => (this.aoLado() && !this.estreita() ? null : this.larguraMaxima()));
   /** A sobra da estreita se divide: metade antes dela, metade depois do painel */
@@ -675,6 +698,7 @@ export class BaseConfigTableComponent {
   }
 
   protected abrirDetalhe(item: any): void {
+    this.automatico.tocou();
     const grupos = this.grupos();
     const linhas = grupos ? registrosNaTela<any>(grupos) : [...this.linhas()];
     this.onDetalhe.emit({ linhas, indice: linhas.findIndex((linha) => linha.id === item.id) });
@@ -701,7 +725,7 @@ export class BaseConfigTableComponent {
       { label: 'Editar', icon: 'pi pi-pencil', command: () => this.onEdit.emit(item) },
       ...mover,
       { separator: true },
-      { label: 'Excluir', icon: 'pi pi-trash', command: () => this.onDelete.emit(item) },
+      { label: 'Excluir', icon: 'pi pi-trash', command: () => this.excluindo(item) },
     ]);
     menu.toggle(evento);
   }

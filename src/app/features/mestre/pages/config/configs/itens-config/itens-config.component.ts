@@ -83,6 +83,7 @@ interface SelectOption {
  *
  * Endpoint: /api/v1/configuracoes/itens
  */
+import { detalheAutomatico } from '@shared/components/detalhe/abertura-automatica';
 import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 
 @Component({
@@ -1313,7 +1314,16 @@ export class ItensConfigComponent extends BaseConfigComponent<
     if (posicao >= 0) this.primeiraLinha.set(posicao - (posicao % this.linhasPorPagina()));
   }
 
+  private readonly automatico = detalheAutomatico({
+    temDetalhe: () => true,
+    pronta: () => !this.loadingTable() && !this.carga.carregando() && !this.carga.erro(),
+    registros: () => this.agrupado() ? registrosNaTela<ItemConfigResumo>(this.linhas()) : this.itensFiltrados(),
+    abertoId: () => this.detalheId(),
+    abrir: (detalhe) => this.abrirDetalhe(detalhe),
+  });
+
   protected abrirDetalheDoItem(item: ItemConfigResumo): void {
+    this.automatico.tocou();
     const linhas = this.agrupado() ? registrosNaTela<ItemConfigResumo>(this.linhas()) : [...this.itensFiltrados()];
     this.abrirDetalhe({ linhas, indice: linhas.findIndex((linha) => linha.id === item.id) });
   }
@@ -1406,6 +1416,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   // ---- Sobrescreve confirmDelete para usar ConfirmationService ----
 
   override confirmDelete(id: number): void {
+    this.automatico.excluindo(id);
     this.confirmationService.confirm({
       message: 'Tem certeza que deseja excluir este Item? Esta ação não pode ser desfeita.',
       header: 'Confirmar Exclusão',

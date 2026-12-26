@@ -25,6 +25,7 @@ const itens = [vantagem(1, 'Visão', [2, 'Fúria']), vantagem(2, 'Fúria', [1, '
 describe('DetalheGavetaComponent', () => {
   let fixture: ComponentFixture<DetalheGavetaComponent>;
   const larga = signal(true);
+  const muitoLarga = signal(false);
 
   function abrir(indice: number, podeEditar = true) {
     fixture = TestBed.createComponent(DetalheGavetaComponent);
@@ -46,9 +47,10 @@ describe('DetalheGavetaComponent', () => {
 
   beforeEach(() => {
     larga.set(true);
+    muitoLarga.set(false);
     TestBed.configureTestingModule({
       providers: [
-        { provide: TelaCelular, useValue: { celular: signal(false), larga } },
+        { provide: TelaCelular, useValue: { celular: signal(false), larga, muitoLarga } },
         { provide: PartesJogoService, useValue: { modoCusto: () => 'TOTAL', ligada: () => true } },
         { provide: FonteDetalheService, useValue: { regras: () => of({ vantagens: itens }) } },
       ],
@@ -124,5 +126,13 @@ describe('DetalheGavetaComponent', () => {
     setInput(fixture.componentInstance, 'itens', itens.slice(0, 2));
     atualizar();
     expect(fechou).toHaveBeenCalled();
+  });
+
+  it('de 1600 px em diante não há "Fechar": ele reabriria sozinho', () => {
+    abrir(0);
+    expect(botao('Fechar')).toBeDefined();
+    muitoLarga.set(true);
+    atualizar();
+    expect(botao('Fechar')).toBeUndefined();
   });
 });

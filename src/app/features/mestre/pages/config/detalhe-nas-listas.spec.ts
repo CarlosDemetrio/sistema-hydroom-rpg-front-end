@@ -62,7 +62,7 @@ async function abrir(tela: Type<unknown>, servico: Type<unknown>, registros: obj
         currentGameId: () => 1, hasCurrentGame: () => true, currentGame: () => ({ nome: 'Campanha' }),
       } },
       { provide: ConfigApiService, useValue: new Proxy({}, { get: (_, k) => (k === 'then' ? undefined : vazio) }) },
-      { provide: TelaCelular, useValue: { celular: signal(false), deitado: signal(false), larga: signal(true) } },
+      { provide: TelaCelular, useValue: { celular: signal(false), deitado: signal(false), larga: signal(true), muitoLarga: signal(false) } },
       { provide: PartesJogoService, useValue: { modoCusto: () => 'TOTAL', ligada: () => true } },
       { provide: TempoRealService, useValue: { versoesDasRegras: () => new Subject() } },
       { provide: FonteDetalheService, useValue: { regras: () => of({}) } },
