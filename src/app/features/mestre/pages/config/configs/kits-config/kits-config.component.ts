@@ -19,6 +19,7 @@ import { MoedaConfig } from '@core/models/moeda-config.model';
 import { RaridadeItemConfig } from '@core/models/raridade-item-config.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
+import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
 import { KitConfigService } from '@core/services/business/config/kit-config.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
@@ -410,12 +411,14 @@ export class KitsConfigComponent extends ConfigSimplesBase<KitConfig, KitConfigS
     this.erroSalvar.set(null);
     const contexto = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true).set(LOGIN_NO_401, true);
     const dto = dados as unknown as CreateKitDto;
-    return this.editMode()
-      ? this.configApi.updateKit(this.currentEditId()!, dto, contexto)
-      : this.configApi.createKit({ ...dto, jogoId: this.currentGameId()! }, contexto);
+    if (!this.editMode()) return this.configApi.createKit({ ...dto, jogoId: this.currentGameId()! }, contexto);
+    const id = this.currentEditId()!;
+    return this.service.conferindo(id, dados, () => this.configApi.updateKit(id, dto, contexto));
   }
 
   protected override aoFalhar(erro: unknown, noDialogo: boolean): void {
+    // Quem conferiu já avisou
+    if (erro instanceof EdicaoAtrasada) return;
     const mensagem = (erro as HttpErrorResponse)?.error?.message ?? 'Não foi possível salvar o kit. Tente de novo.';
     if (noDialogo) this.erroSalvar.set(mensagem);
     else this.toastService.error(mensagem, 'Erro ao salvar');

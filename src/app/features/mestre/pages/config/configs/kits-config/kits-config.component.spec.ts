@@ -1,9 +1,10 @@
 /** Kits de aventureiro (FE-167) */
 import { HttpContext } from '@angular/common/http';
-import { Observable, of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
+import { EdicaoAtrasada, mudouPorOutro } from '@core/services/business/config/edicao-atrasada';
 import { KitConfigService } from '@core/services/business/config/kit-config.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { montarTela, principal, texto } from '@shared/components/config-dialogo/tela.spec-helper';
@@ -38,7 +39,18 @@ async function montar({ itens = [] as unknown[], formula = 'total * 8', pesoLiga
   const catalogo = { loadItems: vi.fn(() => of(CATALOGO)) };
   vi.spyOn(PartesJogoService.prototype, 'ler').mockReturnValue(of({ atributoCargaId: 3 }));
   TestBed.overrideProvider(ItemConfigService, { useValue: catalogo });
-  return { ...(await montarTela(KitsConfigComponent, KitConfigService, { itens, api })), api };
+  const tela = await montarTela(KitsConfigComponent, KitConfigService, { itens, api });
+  // O dublê do serviço confere como o de verdade: compara o aberto, o de agora e o que vai no envio
+  const agora = { kit: null as object | null };
+  let aberto: object | null = null;
+  Object.assign(tela.service, {
+    abrirEdicao: (kitAberto: object) => (aberto = kitAberto),
+    conferindo: (_id: number, dados: object, gravar: () => Observable<unknown>) =>
+      agora.kit && mudouPorOutro(aberto!, agora.kit, dados)
+        ? throwError(() => new EdicaoAtrasada('mudou'))
+        : gravar(),
+  });
+  return { ...tela, api, agora };
 }
 
 describe('KitsConfigComponent', () => {
@@ -160,5 +172,27 @@ describe('KitsConfigComponent', () => {
     expect(texto()).toContain('Preço: 1 Ouro');
     expect(texto()).not.toContain('Cabe em quem');
     expect(texto()).not.toContain('Peso:');
+  });
+
+  it('peça incluída por outro Mestre: não sobrescreve e não mostra erro de gravação', async () => {
+    const t = await montar({ itens: [kit()] });
+    await t.abrir(kit());
+    t.agora.kit = kit({ pecas: [...kit().pecas, { itemConfigId: 4, nome: 'Mapa', quantidade: 1, peso: 1, valor: null }] });
+    t.comp.form.patchValue({ nome: 'Andarilho' });
+    principal()!.click();
+    await t.atualizar();
+
+    expect(t.api.updateKit).not.toHaveBeenCalled();
+    expect(texto()).not.toContain('Não foi possível salvar o kit');
+  });
+
+  it('nome ou preço de peça mudado no catálogo não é conflito', async () => {
+    const t = await montar({ itens: [kit()] });
+    await t.abrir(kit());
+    t.agora.kit = kit({ pecas: kit().pecas.map((p) => ({ ...p, nome: `${p.nome} nova`, valor: 999 })) });
+    t.comp.form.patchValue({ nome: 'Andarilho' });
+    principal()!.click();
+
+    expect(t.api.updateKit).toHaveBeenCalledTimes(1);
   });
 });
