@@ -2543,7 +2543,7 @@ export class FichaWizardComponent implements OnInit {
       .subscribe({
         next: ({ resumo, atributos, vantagens, antes, depois }) => {
           const f = this.formPasso1();
-          if (f.racaId !== racaId || f.classeId !== classeId) return;
+          if (f.racaId !== racaId || f.classeId !== classeId || !this.trocouPerfil()) return;
           const nivel = resumo.nivel ?? this.nivelFicha();
           const soma = (listas: typeof antes, campo: 'pontosAtributo' | 'pontosVantagem') =>
             listas.flat().filter((p) => p.nivel <= nivel).reduce((s, p) => s + (p[campo] ?? 0), 0);

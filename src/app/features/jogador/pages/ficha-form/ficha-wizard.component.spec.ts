@@ -2048,3 +2048,23 @@ describe('equipar tudo de uma vez (FE-123)', () => {
     expect(dto.equipados.map((i) => i.equipamentoId)).toEqual([1, 2, 3]);
   });
 });
+
+describe('aviso de pontos da troca (FE-145)', () => {
+  beforeEach(() => sessionStorage.clear());
+  const pts = (n: number) => [{ nivel: 1, pontosAtributo: n, pontosVantagem: 0 }];
+
+  it('previa que responde depois de gravar nao traz o aviso de volta', () => {
+    const lenta = new Subject<unknown>();
+    TestBed.overrideProvider(ConfigApiService, { useValue: {
+      listRacaPontosConfig: () => of(pts(0)), listClassePontosConfig: (id: number) => of(id === 1 ? pts(1) : pts(0)),
+      listEquipamentosIniciais: () => of([]), getDinheiroInicial: () => of([]),
+    } });
+    const t = montar({ id: '7', query: { passo: '1' }, api: { getFichaResumo: () => lenta } });
+    t.c.aoMudarPasso1({ ...t.c.formPasso1(), racaId: 2, classeId: 2 });
+    t.c.avancar();
+    expect(t.api.updateFicha).toHaveBeenCalled();
+    t.toast.warning.mockClear();
+    lenta.next({ nivel: 1, pontosAtributoDisponiveis: 0, pontosAptidaoDisponiveis: 0, pontosVantagemDisponiveis: 0 }); lenta.complete();
+    expect({ aviso: t.c.pontosDaTroca(), toast: t.toast.warning.mock.calls }).toEqual({ aviso: null, toast: [] });
+  });
+});
