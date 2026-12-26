@@ -228,8 +228,20 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                         @if (c.danoPorRodada) {
                           <span class="block font-semibold perda">{{ c.danoPorRodada }} de dano por rodada</span>
                         }
-                        @if (!c.efeitos.length && !c.danoPorRodada && c.descricao) {
-                          <span class="block text-sm text-color-secondary">{{ c.descricao }}</span>
+                        @if (c.descricao) {
+                          @let longa = c.descricao.length > 90;
+                          @let aberta = descricoesAbertas().has(c.id);
+                          <p class="m-0 text-sm text-color-secondary" [class.cortado]="longa && !aberta">{{ c.descricao }}</p>
+                          @if (longa) {
+                            <button pButton type="button" class="alvo" severity="secondary" [text]="true"
+                              [attr.aria-expanded]="aberta" [attr.aria-label]="(aberta ? 'Ler menos sobre ' : 'Ler tudo sobre ') + c.nome"
+                              (click)="alternarDescricao(c.id)">
+                              {{ aberta ? 'Ler menos' : 'Ler tudo' }}
+                            </button>
+                          }
+                        }
+                        @if (!c.podeRemover && !somenteLeitura()) {
+                          <span class="block text-sm text-color-secondary">Só o Mestre retira.</span>
                         }
                       </div>
                       @if (c.podeRemover) {
@@ -767,6 +779,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .condicao:last-child { border-bottom: 0; }
     .condicao .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
     /* O contorno mantém o quadrado visível em qualquer cor e tema */
+    .cortado { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .quadrado { width: 12px; height: 12px; flex: none; border: 1px solid var(--p-text-color); }
     .efeitos { display: flex; flex-wrap: wrap; column-gap: 0.75rem; font-weight: 600; font-size: 1.125rem; }
     .perda { color: var(--app-perda); }
@@ -903,6 +916,15 @@ export class FichaSessaoTabComponent {
       .map((c) => c.nome)
       .join(', ');
   });
+  protected readonly descricoesAbertas = signal<ReadonlySet<number>>(new Set());
+  protected alternarDescricao(id: number): void {
+    this.descricoesAbertas.update((abertas) => {
+      const novas = new Set(abertas);
+      if (!novas.delete(id)) novas.add(id);
+      return novas;
+    });
+  }
+
   protected readonly escolhendoCondicao = signal(false);
   protected readonly enviandoCondicao = signal(false);
   protected readonly erroCondicao = signal('');
@@ -1141,6 +1163,7 @@ export class FichaSessaoTabComponent {
     this.impetosAbertos.set(false);
     this.verTodos.set(false);
     this.todosOsMembros.set(false);
+    this.descricoesAbertas.set(new Set());
     this.habilidadeAberta.set(null);
     this.escolhendoCondicao.set(false);
     this.enviandoCondicao.set(false);

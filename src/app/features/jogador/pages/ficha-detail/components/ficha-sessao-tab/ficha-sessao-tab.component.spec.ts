@@ -402,6 +402,36 @@ describe('FichaSessaoTabComponent', () => {
     expect(t.texto()).toContain('cada membro aguenta');
   });
 
+  it('(FE-121) a descrição aparece mesmo com efeitos e dano; curta, sem "Ler tudo"', async () => {
+    const t = await montar({ inicial: estado({ condicoes: [envenenado] }) });
+    expect(t.texto()).toContain('O veneno corrói o vigor.');
+    expect(screen.queryByRole('button', { name: /^Ler tudo/ })).toBeNull();
+    expect(t.texto()).not.toContain('Só o Mestre retira.');
+  });
+
+  it('(FE-121) descrição longa vem em duas linhas e abre', async () => {
+    const descricao = 'Veneno. '.repeat(20).trim();
+    const t = await montar({ inicial: estado({ condicoes: [{ ...envenenado, descricao }] }) });
+    const texto = () => screen.getByText(descricao);
+    expect(texto().classList).toContain('cortado');
+    t.clicar('Ler tudo sobre Envenenado');
+    expect(texto().classList).not.toContain('cortado');
+    t.clicar('Ler menos sobre Envenenado');
+    expect(texto().classList).toContain('cortado');
+  });
+
+  it('(FE-121) condição do Mestre: sem "Retirar" e com a frase', async () => {
+    const t = await montar({ inicial: estado({ condicoes: [{ ...envenenado, podeRemover: false }] }) });
+    expect(screen.queryByRole('button', { name: 'Retirar Envenenado' })).toBeNull();
+    expect(t.texto()).toContain('Só o Mestre retira.');
+  });
+
+  it('(FE-121) ficha encerrada não diz quem retira', async () => {
+    const t = await montar({ status: 'MORTA', inicial: estado({ podeEditar: false, condicoes: [{ ...envenenado, podeRemover: false }] }) });
+    expect(t.texto()).toContain('Envenenado');
+    expect(t.texto()).not.toContain('Só o Mestre retira.');
+  });
+
   async function montar(opcoes: Opcoes = {}) {
     const { inicial = estado(), isMestre = false, celular = false, deitado = false, status = 'ATIVA', regras, jogoId, semCatalogo = [] } = opcoes;
     const ehCelular = signal(celular);
