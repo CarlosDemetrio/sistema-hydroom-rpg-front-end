@@ -879,4 +879,18 @@ describe('FichaSessaoTabComponent', () => {
 
     expect(t.texto()).toContain('Braço direito: cada membro aguenta uma parte da vida máxima (8), arredondada para baixo.');
   });
+
+  it('gaveta do membro 0 / 0 repete o motivo e não oferece Dano nem Curar (FE-145)', async () => {
+    const braco = { membroCorpoConfigId: 2, nome: 'Braço direito', vida: 0, danoRecebido: 0, vidaRestante: 0 };
+    const t = await montar({ inicial: estado({ vidaAtual: 8, vidaTotal: 8, membros: [braco] }) });
+
+    t.component['membroAberto'].set(2);
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+
+    const gaveta = document.querySelector('.p-drawer')?.textContent ?? '';
+    expect(gaveta).toContain('arredondada para baixo');
+    expect(gaveta).not.toContain('Dano 1');
+    expect(gaveta).not.toContain('Curar');
+  });
 });

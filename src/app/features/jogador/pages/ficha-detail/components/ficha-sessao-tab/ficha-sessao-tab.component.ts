@@ -3,6 +3,7 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { filter, map, merge, switchMap } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import {
+  Injector,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -37,6 +38,8 @@ import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { contaDoNumero } from '@shared/components/parcelas/parcelas';
+import { regraDoBonus } from '../regra-do-bonus';
+import { RegrasJogoService } from '@core/services/regras/regras-jogo.service';
 import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -524,22 +527,26 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                   <p-tag severity="danger" icon="pi pi-times-circle" value="Perdido" class="ml-2" />
                 }
               </p>
-              @if (afetaVida()) {
-                <p class="m-0">Vida total {{ e.vidaAtual }} / {{ e.vidaTotal }}</p>
+              @if (m.vida <= 0) {
+                <p class="m-0 aviso">{{ motivoDosMembrosZerados() }}</p>
+              } @else {
+                @if (afetaVida()) {
+                  <p class="m-0">Vida total {{ e.vidaAtual }} / {{ e.vidaTotal }}</p>
+                }
+                <div class="passos tres">
+                  <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(1)">Dano 1</button>
+                  <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(5)">Dano 5</button>
+                  <button pButton type="button" class="alvo" severity="secondary" [outlined]="true" (click)="abrirDoMembro(m)">Outro…</button>
+                  <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-1)">Curar 1</button>
+                  <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-5)">Curar 5</button>
+                  <button pButton type="button" class="alvo" severity="success" [outlined]="true" [disabled]="!m.danoRecebido" (click)="aplicarNoMembro(-m.danoRecebido)">
+                    Curar o membro
+                  </button>
+                </div>
+                <p class="m-0 aviso">
+                  {{ afetaVida() ? 'Dano aqui também sai da vida total.' : 'Neste jogo, dano no membro não sai da vida total.' }}
+                </p>
               }
-              <div class="passos tres">
-                <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(1)">Dano 1</button>
-                <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(5)">Dano 5</button>
-                <button pButton type="button" class="alvo" severity="secondary" [outlined]="true" (click)="abrirDoMembro(m)">Outro…</button>
-                <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-1)">Curar 1</button>
-                <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-5)">Curar 5</button>
-                <button pButton type="button" class="alvo" severity="success" [outlined]="true" [disabled]="!m.danoRecebido" (click)="aplicarNoMembro(-m.danoRecebido)">
-                  Curar o membro
-                </button>
-              </div>
-              <p class="m-0 aviso">
-                {{ afetaVida() ? 'Dano aqui também sai da vida total.' : 'Neste jogo, dano no membro não sai da vida total.' }}
-              </p>
               <div class="linha">
                 <span aria-live="polite">{{ textoEstado() }}</span>
                 <ng-container *ngTemplateOutlet="acoesDeEstado; context: { curto: false }" />
@@ -788,6 +795,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 export class FichaSessaoTabComponent {
   protected readonly menos = menos;
   private readonly configuracao = inject(FichaBusinessService);
+  private readonly injector = inject(Injector);
   /** A configuração abre no jogo do topo, que pode não ser o da ficha */
   protected irParaOJogoDaFicha(): void {
     const jogo = this.jogoId();
@@ -957,7 +965,10 @@ export class FichaSessaoTabComponent {
   protected readonly bonusAberto = signal<string | null>(null);
   protected readonly bonusNaGaveta = computed(() => {
     const bonus = this.origensDosBonus().get(this.bonusAberto() ?? '');
-    return bonus ? contaDoNumero(bonus) : null;
+    return bonus
+      ? contaDoNumero(bonus, () =>
+          regraDoBonus(this.injector.get(RegrasJogoService), this.fila()?.ficha()?.jogoId, bonus.configId, this.resumo()))
+      : null;
   });
   protected readonly daFicha = computed(() => {
     const jogoId = this.jogoId();

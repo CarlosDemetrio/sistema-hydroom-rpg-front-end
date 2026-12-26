@@ -8,6 +8,13 @@ export function itensDoPersonagem(kit: KitInicial): ItemDoKit[] {
   return [...kit.fixos, ...escolhidos];
 }
 
+/** Os entregues que dá para vestir agora e ainda estão na mochila */
+export function itensParaEquipar(kit: KitInicial): ItemDoKit[] {
+  return itensDoPersonagem(kit).filter(
+    (i) => i.fichaItemId !== null && i.equipavel && i.podeEquipar && !i.equipado,
+  );
+}
+
 export function dtoDoKit(kit: KitInicial): SalvarKitDto {
   const curto = ({ origem, equipamentoId }: ItemDoKit) => ({ origem, equipamentoId });
   return {

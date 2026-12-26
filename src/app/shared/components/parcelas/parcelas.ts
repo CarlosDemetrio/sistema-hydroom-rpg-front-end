@@ -1,3 +1,4 @@
+import { baseDoBonus } from '@core/calculo/calculo-ficha';
 import { OrigemValor, OrigensDeUmNumero } from '@core/models/ficha.model';
 
 export interface Parcela {
@@ -85,8 +86,30 @@ export function parcelasDe({ origens, total, pontos, nivel, formula, trocar }: E
 }
 
 /** A conta de um número do resumo, pronta para a gaveta */
-export const contaDoNumero = (n: Pick<OrigensDeUmNumero, 'nome' | 'total' | 'origens'>) => ({
-  nome: n.nome,
-  total: n.total,
-  parcelas: parcelasDe({ origens: n.origens, total: n.total, trocar: true }),
-});
+export function contaDoNumero(
+  n: Pick<OrigensDeUmNumero, 'nome' | 'total' | 'origens'>,
+  regra?: () => RegraDoBonus | null,
+) {
+  return {
+    nome: n.nome,
+    total: n.total,
+    parcelas: parcelasDe({ origens: comFormulaZerada(n.origens, regra), total: n.total, trocar: true }),
+  };
+}
+
+export interface RegraDoBonus {
+  formula: string | null | undefined;
+  valores: Record<string, number>;
+}
+
+/**
+ * O servidor não manda parcela zerada. A fórmula que dá zero entra pela regra do jogo, para o
+ * jogador ver por quê; como soma zero, a conta continua fechando com o total.
+ */
+function comFormulaZerada(origens: OrigemValor[], regra?: () => RegraDoBonus | null): OrigemValor[] {
+  if (origens.some((o) => o.origem === 'FORMULA')) return origens;
+  const { formula, valores } = regra?.() ?? {};
+  if (!formula || !valores || baseDoBonus(formula, valores) !== 0) return origens;
+  const zerada: OrigemValor = { origem: 'FORMULA', nome: 'Fórmula', valor: 0, insolitus: false, formula, atributos: valores };
+  return [zerada, ...origens];
+}
