@@ -29,6 +29,11 @@ export class PainelLeituraService {
     return this.ler(`/jogos/${jogoId}/npcs`);
   }
 
+  /** Também fora da lista de fichas */
+  listCompanheiros(jogoId: number): Observable<Ficha[]> {
+    return this.ler(`/jogos/${jogoId}/companheiros`);
+  }
+
   getFichaResumo(fichaId: number): Observable<FichaResumo> {
     return this.ler(`/fichas/${fichaId}/resumo`);
   }

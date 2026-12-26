@@ -1,4 +1,5 @@
 import { Subject, filter, map } from 'rxjs';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { MuralNovosService } from '@core/services/business/mural-novos.service';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 /** FichasListComponent: renderiza o template de verdade. */
@@ -60,7 +61,8 @@ const base: Ficha = {
 function canal() {
   const eventos = new Subject<string>();
   const de = (...tipos: string[]) => eventos.pipe(filter((t) => tipos.includes(t)), map(() => undefined));
-  return { eventos, doJogo: (tipo: string) => de(tipo), fichasDoJogo: () => de('ficha', 'fichas') };
+  return { eventos, doJogo: (tipo: string) => de(tipo), fichasDoJogo: () => de('ficha', 'fichas'),
+    versoesDasRegras: () => new Subject() };
 }
 
 interface Opcoes {
@@ -446,6 +448,15 @@ describe('título de NPC ao vivo', () => {
       expect(linha.style.minHeight).toBe('44px');
       tela.tocar('Íris · Águia');
       expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas', 30]);
+    });
+
+    it('(FE-143) parte desligada: nenhuma linha e a lista nem é pedida', async () => {
+      const ligada = vi.spyOn(PartesJogoService.prototype, 'ligada').mockImplementation((p) => p !== 'COMPANHEIROS');
+      const tela = await montar({ companheiros: dois });
+
+      expect(tela.api.listCompanheiros).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: 'Íris · Águia' })).toBeNull();
+      ligada.mockRestore();
     });
 
     it('com 2 companheiros continua 1 personagem: um cartão e nenhum a mais', async () => {

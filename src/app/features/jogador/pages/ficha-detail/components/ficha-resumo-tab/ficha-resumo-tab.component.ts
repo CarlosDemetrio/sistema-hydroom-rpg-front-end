@@ -125,7 +125,7 @@ import { menos } from '@shared/sinal-de-menos';
         }
       </section>
 
-      @if (isMestre() && !companheiro()) {
+      @if (isMestre() && !xpDoDono()) {
         <div class="acoes">
           <p-button
             label="Conceder XP"
@@ -140,7 +140,7 @@ import { menos } from '@shared/sinal-de-menos';
       @if (ficha() && !npcDeOutro()) {
         <app-ficha-historico-xp
           [fichaId]="ficha()!.id"
-          [isMestre]="isMestre() && !companheiro()"
+          [isMestre]="isMestre() && !xpDoDono()"
           [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
           [recarregar]="recarregar()"
           (xpCorrigido)="xpCorrigido.emit()"
@@ -389,6 +389,8 @@ export class FichaResumoTabComponent {
 
   /** O XP dele vem do dono */
   protected companheiro = computed(() => ehCompanheiro(this.ficha()));
+  protected xpDoDono = computed(() => this.companheiro()
+    && this.injector.get(PartesJogoService).evolucaoCompanheiro(this.ficha()?.jogoId) !== 'XP_PROPRIO');
   /** Jogador vendo NPC liberado: só o resumo, sem pedir mais nada ao servidor. */
   protected npcDeOutro = computed(() => !!this.ficha()?.isNpc && !this.isMestre());
 

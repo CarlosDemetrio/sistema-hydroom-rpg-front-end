@@ -18,6 +18,8 @@ import { Parte } from './partes.catalogo';
 
 export type { Parte } from './partes.catalogo';
 
+export type EvolucaoCompanheiro = 'NIVEL_DO_DONO' | 'XP_PROPRIO';
+
 export interface RegrasDoJogo {
   usaDanoPorMembro?: boolean;
   danoMembroAfetaVidaTotal?: boolean;
@@ -30,6 +32,10 @@ export interface RegrasDoJogo {
   /** Subir de nível enche vida e essência; servidor antigo não manda */
   subirNivelRecupera?: boolean;
   dadoTeste?: number | null;
+  /** Servidor antigo não manda os dois */
+  evolucaoCompanheiro?: EvolucaoCompanheiro;
+  /** Nulo é sem limite; no PUT, 0 tira o limite */
+  limiteCompanheiros?: number | null;
   /** Ligado, o Mestre aprova quem entra; ausente em servidor antigo */
   entradaComAprovacao?: boolean;
 }
@@ -46,6 +52,8 @@ interface Guardado {
   porNivel?: boolean;
   recupera?: boolean;
   dado?: number;
+  xpProprio?: boolean;
+  limite?: number;
 }
 
 const PREFIXO = 'regras:';
@@ -107,6 +115,16 @@ export class PartesJogoService {
   /** Faces do dado dos testes; nulo com a parte desligada. Sem resposta, d20 */
   dadoDosTestes(jogoId?: number | null): number | null {
     return this.ligada('DADO_TESTE', jogoId) ? (this.doJogo(jogoId).dado ?? 20) : null;
+  }
+
+  /** Sem resposta, o companheiro acompanha o dono */
+  evolucaoCompanheiro(jogoId?: number | null): EvolucaoCompanheiro {
+    return this.doJogo(jogoId).xpProprio ? 'XP_PROPRIO' : 'NIVEL_DO_DONO';
+  }
+
+  /** Companheiros por personagem; nulo é sem limite */
+  limiteCompanheiros(jogoId?: number | null): number | null {
+    return this.doJogo(jogoId).limite ?? null;
   }
 
   carregar(jogoId: number): Observable<void> {
@@ -201,6 +219,8 @@ export class PartesJogoService {
       porNivel: r.modoCustoVantagem === 'POR_NIVEL',
       recupera: r.subirNivelRecupera === true,
       dado: r.dadoTeste ?? undefined,
+      xpProprio: r.evolucaoCompanheiro === 'XP_PROPRIO',
+      limite: r.limiteCompanheiros ?? undefined,
     };
     this.lidas.update((antes) => ({ ...antes, [jogoId]: guardado }));
     try {

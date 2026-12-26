@@ -2,9 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormsModule } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { RadioButtonModule } from 'primeng/radiobutton';
 import { SelectModule } from 'primeng/select';
+import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { map, of, switchMap } from 'rxjs';
@@ -13,7 +15,7 @@ import { ModoCusto, custoVantagem } from '@core/calculo/calculo-ficha';
 import { AtributoConfig } from '@core/models/atributo-config.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
-import { PartesJogoService, RegrasDoJogo } from '@core/services/regras/partes-jogo.service';
+import { EvolucaoCompanheiro, PartesJogoService, RegrasDoJogo } from '@core/services/regras/partes-jogo.service';
 import { ItemCatalogo, PARTES, Parte } from '@core/services/regras/partes.catalogo';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
@@ -32,7 +34,7 @@ const DESLIGADA: Record<Parte, string> = {
   ESSENCIA: 'desligada', DANO_MEMBRO: 'desligado', AMEACA: 'desligada', CONDICOES: 'desligadas',
   PROSPECCAO: 'desligados', APTIDOES: 'desligadas', HABILIDADES: 'desligadas',
   PESO_CARGA: 'desligados', DURABILIDADE: 'desligado', ROLAR_DADOS: 'desligado', RENASCIMENTO: 'desligados',
-  DADO_TESTE: 'desligado',
+  DADO_TESTE: 'desligado', COMPANHEIROS: 'desligados',
 };
 
 /** Qual atributo entra em cada conta da ficha */
@@ -59,7 +61,7 @@ const PAPEIS = [
 
 type Papel = (typeof PAPEIS)[number];
 type Papeis = Record<Papel['chave'], number | null>;
-type Chave = Parte | typeof AFETA | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | Papel['chave'];
+type Chave = Parte | typeof AFETA | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | 'EVOLUCAO' | 'LIMITE' | Papel['chave'];
 
 /** A mesma fórmula fixa nos dois modos, para comparar */
 const comQuatro = (modo: ModoCusto) =>
@@ -84,6 +86,8 @@ const comQuatro = (modo: ModoCusto) =>
     RadioButtonModule,
     AjudaComponent,
     SelectModule,
+    SelectButtonModule,
+    InputTextModule,
     MessageModule,
   ],
   template: `
@@ -128,6 +132,29 @@ const comQuatro = (modo: ModoCusto) =>
                 @if (item.chave === 'RENASCIMENTO' && valores().RENASCIMENTO && !gravando().has('RENASCIMENTO')) {
                   <li class="pl-4 border-bottom-1 surface-border">
                     <app-escada />
+                  </li>
+                }
+                @if (item.chave === 'COMPANHEIROS' && valores().COMPANHEIROS && !gravando().has('COMPANHEIROS')
+                    && evolucao(); as modoDoBicho) {
+                  <li class="flex flex-column gap-2 pl-4 py-2 border-bottom-1 surface-border">
+                    <span id="evolucao-rotulo" class="text-base font-semibold">Como evoluem</span>
+                    <p-selectbutton [options]="opcoesDeEvolucao" optionLabel="nome" optionValue="valor"
+                      ariaLabelledBy="evolucao-rotulo" [allowEmpty]="false" [ngModel]="modoDoBicho"
+                      (ngModelChange)="trocarEvolucao($event)"
+                      [disabled]="gravando().has('EVOLUCAO') || !!perguntando()" />
+                    <span class="text-sm text-color-secondary">{{ modoDoBicho === 'XP_PROPRIO'
+                      ? 'XP próprio: só cresce com o XP que você der.' : 'Junto com o dono: sobe quando ele sobe.' }}</span>
+                  </li>
+                  <li class="flex flex-column gap-2 pl-4 py-2 border-bottom-1 surface-border">
+                    <label for="limite-companheiros" class="text-base font-semibold">Limite por personagem</label>
+                    <input pInputText id="limite-companheiros" type="number" inputmode="numeric" min="1" max="20" step="1"
+                      class="w-8rem" style="min-height: 44px" aria-describedby="limite-apoio"
+                      [attr.aria-invalid]="limiteInvalido()" [value]="limite() ?? ''"
+                      (change)="trocarLimite($event)" [disabled]="gravando().has('LIMITE') || !!perguntando()" />
+                    <span id="limite-apoio" class="text-sm text-color-secondary">Vazio: sem limite. Mortos não contam.</span>
+                    @if (limiteInvalido()) {
+                      <small class="p-error" role="alert">Escolha um número de 1 a 20.</small>
+                    }
                   </li>
                 }
                 @if (item.chave === 'DADO_TESTE' && valores().DADO_TESTE && dadoTeste() !== null) {
@@ -268,6 +295,14 @@ export class RegrasConfigComponent {
   /** Nulo com servidor sem o campo: a linha não aparece */
   protected readonly dadoTeste = signal<number | null>(null);
   protected readonly opcoesDeDado = [4, 6, 8, 10, 12, 20].map((faces) => ({ faces, nome: `d${faces}` }));
+  /** Nulo com servidor sem o campo: as duas opções não aparecem */
+  protected readonly evolucao = signal<EvolucaoCompanheiro | null>(null);
+  protected readonly limite = signal<number | null>(null);
+  protected readonly limiteInvalido = signal(false);
+  protected readonly opcoesDeEvolucao = [
+    { valor: 'NIVEL_DO_DONO', nome: 'Junto com o dono' },
+    { valor: 'XP_PROPRIO', nome: 'XP próprio' },
+  ];
   /** Sem peso, o atributo da carga não entra em conta nenhuma */
   protected readonly opcoesDePapel = computed(() =>
     PAPEIS.filter((p) => (p.chave !== 'atributoCargaId' || this.valores().PESO_CARGA !== false)
@@ -318,6 +353,8 @@ export class RegrasConfigComponent {
         });
         this.modoCusto.set(r.modoCustoVantagem ?? null);
         this.dadoTeste.set(r.dadoTeste ?? null);
+        this.evolucao.set(r.evolucaoCompanheiro ?? null);
+        this.limite.set(r.limiteCompanheiros ?? null);
         this.carregando.set(false);
       },
       error: () => {
@@ -408,6 +445,66 @@ export class RegrasConfigComponent {
       error: (e: { error?: { message?: string } }) => {
         this.dadoTeste.set(antes);
         this.terminar('DADO');
+        this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
+      },
+    });
+  }
+
+  /** Voltar ao nível do dono apaga o XP próprio: pergunta antes */
+  protected trocarEvolucao(modo: EvolucaoCompanheiro): void {
+    const antes = this.evolucao();
+    if (modo === antes || this.perguntando() || this.gravando().has('EVOLUCAO')) return;
+    this.evolucao.set(modo);
+    const gravar = () => {
+      this.perguntando.set(null);
+      this.gravando.update((g) => new Set(g).add('EVOLUCAO'));
+      this.partes.salvar(this.jogoId, { evolucaoCompanheiro: modo }).subscribe({
+        next: () => this.terminar('EVOLUCAO'),
+        error: (e: { error?: { message?: string } }) => {
+          this.evolucao.set(antes);
+          this.terminar('EVOLUCAO');
+          this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
+        },
+      });
+    };
+    if (modo === 'XP_PROPRIO') {
+      gravar();
+      return;
+    }
+    this.perguntando.set('EVOLUCAO');
+    this.confirmacao.confirm({
+      header: 'Junto com o dono?',
+      message: 'Os companheiros voltam ao nível do dono e perdem o XP próprio. Não dá para desfazer.',
+      acceptLabel: 'Voltar ao nível do dono',
+      rejectLabel: 'Manter XP próprio',
+      rejectButtonProps: { severity: 'secondary', outlined: true },
+      closable: false,
+      closeOnEscape: false,
+      accept: gravar,
+      reject: () => {
+        this.perguntando.set(null);
+        this.evolucao.set(antes);
+      },
+    });
+  }
+
+  /** Vazio tira o limite (vai 0); fora de 1 a 20 não sai da tela */
+  protected trocarLimite(evento: Event): void {
+    const campo = evento.target as HTMLInputElement;
+    const numero = campo.value === '' ? null : Number(campo.value);
+    const invalido = campo.validity.badInput
+      || (numero !== null && !(Number.isInteger(numero) && numero >= 1 && numero <= 20));
+    this.limiteInvalido.set(invalido);
+    const antes = this.limite();
+    if (invalido || numero === antes || this.perguntando()) return;
+    this.limite.set(numero);
+    this.gravando.update((g) => new Set(g).add('LIMITE'));
+    this.partes.salvar(this.jogoId, { limiteCompanheiros: numero ?? 0 }).subscribe({
+      next: () => this.terminar('LIMITE'),
+      error: (e: { error?: { message?: string } }) => {
+        this.limite.set(antes);
+        campo.value = String(antes ?? '');
+        this.terminar('LIMITE');
         this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
       },
     });

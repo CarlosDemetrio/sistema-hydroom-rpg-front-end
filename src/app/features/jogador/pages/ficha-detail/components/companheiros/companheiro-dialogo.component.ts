@@ -75,6 +75,9 @@ const preenchido = (controle: { value: string }) => (controle.value.trim() ? nul
           </p>
         }
 
+        @if (maximo(); as limite) {
+          <p class="m-0" role="status">{{ donoNome }} já tem o máximo de companheiros ({{ limite }}).</p>
+        } @else {
         <div class="flex flex-column gap-2">
           <label for="companheiro-nome" class="font-semibold">Nome *</label>
           <input pInputText id="companheiro-nome" formControlName="nome" maxlength="100" autocomplete="off" class="w-full" (keydown.enter)="$event.preventDefault(); enviar()"
@@ -148,11 +151,15 @@ const preenchido = (controle: { value: string }) => (controle.value.trim() ? nul
         @if (!ficha) {
           <p class="m-0 text-color-secondary">Nasce no nível {{ nivel }}, o mesmo de {{ donoNome }}, com a vida cheia.</p>
         }
+        }
       </form>
       <ng-template #footer>
-        <p-button label="Cancelar" severity="secondary" [outlined]="true" [disabled]="enviando()" (onClick)="fechar()" />
-        <p-button [label]="ficha ? 'Salvar' : 'Criar companheiro'" [loading]="enviando()"
-                  (onClick)="enviar()" />
+        <p-button [label]="maximo() ? 'Fechar' : 'Cancelar'" severity="secondary" [outlined]="true"
+                  [disabled]="enviando()" (onClick)="fechar()" />
+        @if (!maximo()) {
+          <p-button [label]="ficha ? 'Salvar' : 'Criar companheiro'" [loading]="enviando()"
+                    (onClick)="enviar()" />
+        }
       </ng-template>
     </p-dialog>
   `,
@@ -194,6 +201,8 @@ export class CompanheiroDialogoComponent implements OnInit {
     aptidoes: this.aptidoes,
   });
 
+  /** Preenchido quando o dono já está no limite: não há o que preencher */
+  protected maximo = signal<number | null>(null);
   protected lista = signal<Atributo[]>([]);
   protected enviando = signal(false);
   protected tentou = signal(false);
@@ -222,9 +231,26 @@ export class CompanheiroDialogoComponent implements OnInit {
         descricao: this.ficha.descricao ?? '',
       });
     }
+    if (!this.ficha) this.conferirLimite();
     if (this.mestre) this.carregarAtributos();
     this.comAptidoes = !!this.ficha && this.mestre && this.partes.ligada('APTIDOES', this.jogoId);
     if (this.comAptidoes) this.carregarAptidoes();
+  }
+
+  /** Mortos e abandonados não contam. Se a leitura falhar, quem recusa é o servidor. */
+  private conferirLimite(): void {
+    const limite = this.partes.limiteCompanheiros(this.jogoId);
+    if (limite === null) return;
+    this.api
+      .listCompanheiros(this.jogoId, this.donoId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (lista) => {
+          const vivos = lista.filter((c) => c.status !== 'MORTA' && c.status !== 'ABANDONADA').length;
+          if (vivos >= limite) this.maximo.set(limite);
+        },
+        error: () => undefined,
+      });
   }
 
   protected carregarAptidoes(): void {
@@ -277,7 +303,7 @@ export class CompanheiroDialogoComponent implements OnInit {
 
   protected enviar(): void {
     // Marcado na hora: o segundo toque de um toque duplo chega antes de a tela redesenhar
-    if (this.enviando()) return;
+    if (this.enviando() || this.maximo()) return;
     this.tentou.set(true);
     if (!this.metadeSalva() && this.form.invalid) {
       document.getElementById(this.form.controls.nome.invalid ? 'companheiro-nome' : 'companheiro-tipo')?.focus();
