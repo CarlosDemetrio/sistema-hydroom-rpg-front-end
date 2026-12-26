@@ -120,6 +120,30 @@ describe('TrazerItensPadraoComponent', () => {
     expect(recarregar).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [['Corda: Preço arredondado para 1250 Prata.'], '1 preço arredondado para cima'],
+    [['Corda: Preço arredondado para 1250 Prata.', 'Tocha: Preço arredondado para 2 Prata.'], '2 preços arredondados para cima'],
+  ])('o resumo conta os preços arredondados e guarda a lista recolhida', async (arredondados, contagem) => {
+    const t = await montar();
+    t.api.trazerItensPadrao.mockReturnValue(
+      of({ criados: 2, restaurados: 0, ignorados: 0, avisos: [...arredondados, 'Mapa: sem efeito.'] }),
+    );
+    t.comp.marcar('Tocha', true);
+    t.comp.trazer();
+    await t.atualizar();
+
+    expect(texto()).toContain(contagem);
+    expect(texto()).toContain('Mapa: sem efeito.');
+    expect(texto()).not.toContain('Corda:');
+    expect(botao('Ver os preços').getAttribute('aria-expanded')).toBe('false');
+
+    botao('Ver os preços').click();
+    await t.atualizar();
+
+    expect(texto()).toContain('Corda: Preço arredondado para 12 Ouro e 50 Prata.');
+    expect(botao('Esconder os preços').getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('jogo com tudo: diz que já tem todos os itens', async () => {
     await montar([item('Espada', 'JA_EXISTE')]);
 

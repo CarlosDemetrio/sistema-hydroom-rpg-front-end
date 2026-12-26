@@ -61,12 +61,27 @@ const PRECO_ARREDONDADO = /Preço arredondado para (\d+) .*\.$/;
       <div class="flex flex-column gap-3">
         @if (resultado(); as r) {
           <p class="m-0 text-xl font-semibold" role="status">{{ frase(r) }}</p>
-          @if (r.avisos.length) {
+          @if (avisos().outros.length) {
             <ul class="m-0 pl-3">
-              @for (aviso of r.avisos; track $index) {
+              @for (aviso of avisos().outros; track $index) {
                 <li>{{ legivel(aviso) }}</li>
               }
             </ul>
+          }
+          @if (avisos().precos.length; as n) {
+            <p class="m-0">{{ n === 1 ? '1 preço arredondado para cima' : n + ' preços arredondados para cima' }}</p>
+            <button pButton type="button" class="align-self-start" [text]="true"
+              [attr.aria-expanded]="verPrecos()" (click)="verPrecos.set(!verPrecos())">
+              <i pButtonIcon [class]="verPrecos() ? 'pi pi-chevron-up' : 'pi pi-chevron-down'" aria-hidden="true"></i>
+              <span pButtonLabel>{{ verPrecos() ? 'Esconder os preços' : 'Ver os preços' }}</span>
+            </button>
+            @if (verPrecos()) {
+              <ul class="m-0 pl-3">
+                @for (aviso of avisos().precos; track $index) {
+                  <li>{{ legivel(aviso) }}</li>
+                }
+              </ul>
+            }
           }
         } @else if (carregando()) {
           @for (_ of [1, 2, 3]; track $index) {
@@ -176,6 +191,16 @@ export class TrazerItensPadraoComponent implements OnInit {
   protected readonly preso = computed(() => this.enviando() && !this.demorou());
   protected readonly erroAoTrazer = signal<string | null>(null);
   protected readonly resultado = signal<ItensDoPadraoResultado | null>(null);
+
+  protected readonly verPrecos = signal(false);
+  /** Os de preço são dezenas e iguais: vão contados, à parte dos demais */
+  protected readonly avisos = computed(() => {
+    const todos = this.resultado()?.avisos ?? [];
+    return {
+      precos: todos.filter((a) => PRECO_ARREDONDADO.test(a)),
+      outros: todos.filter((a) => !PRECO_ARREDONDADO.test(a)),
+    };
+  });
 
   protected readonly faltando = computed(() => this.itens().filter((i) => i.situacao !== 'JA_EXISTE'));
   protected readonly jaExistem = computed(() => this.itens().length - this.faltando().length);
