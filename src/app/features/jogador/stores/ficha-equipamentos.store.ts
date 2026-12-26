@@ -1,6 +1,6 @@
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { Injector, computed, inject } from '@angular/core';
-import { Observable, timeout } from 'rxjs';
+import { Observable, map, timeout } from 'rxjs';
 import {
   signalStore,
   withState,
@@ -34,6 +34,8 @@ export interface UsoItem {
   texto: string;
   /** Quantidade que o aviso diz; mudando por fora, ele fica velho */
   restam?: number;
+  /** Só no gasto feito: é por ele que se desfaz */
+  movimentoId?: number;
 }
 
 /** A mesma intenção: usar ou repor a mesma quantia do mesmo item */
@@ -42,7 +44,16 @@ const intencao = (itemId: number, valor: number) => `${itemId}:${valor}`;
 function textoDoUso(acao: AcaoSessao, nome: string, delta: number, restam: number): string {
   const sobrou = `${restam === 1 ? 'Resta' : 'Restam'} ${restam}.`;
   if (acao.tipo === 'DESFAZER') return `Desfeito. ${sobrou}`;
-  return `${delta < 0 ? 'Usou' : 'Repôs'} ${Math.abs(delta)} ${nome}. ${sobrou}`;
+  const fim = delta < 0 && restam === 0 ? 'Acabou e saiu da mochila.' : sobrou;
+  return `${delta < 0 ? 'Usou' : 'Repôs'} ${Math.abs(delta)} ${nome}. ${fim}`;
+}
+
+/** O que volta do gasto ou da ação da sessão */
+interface Resultado {
+  motivo?: string;
+  delta: number;
+  restam: number;
+  movimentoId?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -138,7 +149,8 @@ export const FichaEquipamentosStore = signalStore(
             ? ([...resp.equipados, ...resp.inventario].find((i) => i.id === aberto.id) ?? null)
             : null;
           const uso = store.uso();
-          const agora = uso && [...resp.equipados, ...resp.inventario].find((i) => i.id === uso.itemId)?.quantidade;
+          // Linha que saiu da mochila tem zero
+          const agora = uso && ([...resp.equipados, ...resp.inventario].find((i) => i.id === uso.itemId)?.quantidade ?? 0);
           patchState(store, {
             ...(uso?.situacao === 'feito' && agora !== uso.restam ? { uso: null } : {}),
             equipados: resp.equipados,
@@ -222,29 +234,41 @@ export const FichaEquipamentosStore = signalStore(
       if (store.ocupados().includes(itemId)) return;
       patchState(store, { ocupados: [...store.ocupados(), itemId], uso: null });
       const antes = [...store.equipados(), ...store.inventario()].find((i) => i.id === itemId)?.quantidade ?? 0;
-      const terminar = (situacao: UsoItem['situacao'], texto: string, restam?: number) =>
+      const terminar = (situacao: UsoItem['situacao'], texto: string, restam?: number, movimentoId?: number) =>
         patchState(store, {
           ocupados: store.ocupados().filter((id) => id !== itemId),
-          uso: { itemId, nome, acao, situacao, texto, restam },
+          uso: { itemId, nome, acao, situacao, texto, restam, movimentoId },
         });
+      // Usar é gasto (a linha sai ao zerar); repor e desfazer a reposição seguem na ação da sessão
+      const gasta = acao.tipo === 'ITEM' && acao.valor! < 0;
+      const pedido: Observable<Resultado> = gasta
+        ? service.gastar(fichaId, itemId, -acao.valor!, acao.id).pipe(
+          map((g) => ({ delta: acao.valor!, restam: g.restante, movimentoId: g.movimentoId })))
+        : service.agir(fichaId, acao).pipe(map((resposta) => {
+          const resultado = resposta.resultados[0];
+          const delta = resultado?.item ?? 0;
+          const restam = resposta.estado.itens?.find((i) => i.id === itemId)?.quantidade ?? antes + delta;
+          return { motivo: resultado?.motivo ?? undefined, delta, restam };
+        }));
       const chave = acao.tipo === 'ITEM' ? intencao(itemId, acao.valor!) : null;
       // Pendurado vira "sem resposta": libera o botão e guarda o id
-      service.agir(fichaId, acao).pipe(timeout(15_000)).subscribe({
-        next: (resposta) => {
-          const resultado = resposta.resultados[0];
+      pedido.pipe(timeout(15_000)).subscribe({
+        next: ({ motivo, delta, restam, movimentoId }) => {
           // Qualquer resposta do item encerra o que ficou pendente: o próximo toque é outro
           for (const k of semResposta.keys()) if (k.startsWith(`${itemId}:`)) semResposta.delete(k);
-          if (resultado?.motivo) {
-            terminar('recusado', resultado.motivo);
+          if (motivo) {
+            terminar('recusado', motivo);
           } else {
-            const delta = resultado?.item ?? 0;
-            const restam = resposta.estado.itens?.find((i) => i.id === itemId)?.quantidade ?? antes + delta;
+            const saiu = gasta && restam === 0;
             const trocar = (i: FichaItemResponse) => (i.id === itemId ? { ...i, quantidade: restam } : i);
+            const aplicar = (lista: FichaItemResponse[]) => saiu ? semItem(lista, itemId) : lista.map(trocar);
             patchState(store, {
-              equipados: store.equipados().map(trocar),
-              inventario: store.inventario().map(trocar),
+              equipados: aplicar(store.equipados()),
+              inventario: aplicar(store.inventario()),
+              ...(saiu && store.itemDetalhado()?.id === itemId
+                ? { drawerDetalheAberto: false, itemDetalhado: null } : {}),
             });
-            terminar('feito', textoDoUso(acao, nome, delta, restam), restam);
+            terminar('feito', textoDoUso(acao, nome, delta, restam), restam, movimentoId);
             onSuccess();
           }
           ler(fichaId, true);
@@ -252,8 +276,43 @@ export const FichaEquipamentosStore = signalStore(
         error: (erro: unknown) => {
           const recusa = erro instanceof HttpErrorResponse && erro.status >= 400 && erro.status < 500
             ? (erro.error?.message as string | undefined) : undefined;
-          if (chave) semResposta.set(chave, acao);
-          terminar('falhou', recusa ?? `Não foi possível confirmar (${nome}). Confira a conexão.`);
+          // O gasto recusado não volta a ser tentado
+          if (gasta && recusa) {
+            terminar('recusado', recusa);
+          } else {
+            if (chave) semResposta.set(chave, acao);
+            terminar('falhou', recusa ?? `Não foi possível confirmar (${nome}). Confira a conexão.`);
+          }
+          ler(fichaId, true);
+        },
+      });
+    }
+
+    function desfazerGasto(fichaId: number, uso: UsoItem, movimentoId: number, onSuccess: () => void): void {
+      const { itemId, nome } = uso;
+      if (store.ocupados().includes(itemId)) return;
+      patchState(store, { ocupados: [...store.ocupados(), itemId], uso: null });
+      const liberar = () => store.ocupados().filter((id) => id !== itemId);
+      service.desfazerGasto(fichaId, movimentoId).pipe(timeout(15_000)).subscribe({
+        next: ({ restante }) => {
+          const acao: AcaoSessao = { id: novoId(), tipo: 'DESFAZER', alvo: uso.acao.id };
+          patchState(store, {
+            ocupados: liberar(),
+            uso: { itemId, nome, acao, situacao: 'feito', restam: restante,
+              texto: textoDoUso(acao, nome, 0, restante) },
+          });
+          onSuccess();
+          ler(fichaId, true);
+        },
+        error: (erro: unknown) => {
+          const recusa = erro instanceof HttpErrorResponse && erro.status >= 400 && erro.status < 500
+            ? (erro.error?.message as string | undefined) : undefined;
+          // Volta o aviso com o "Desfazer": o servidor recusa o segundo desfazer
+          patchState(store, {
+            ocupados: liberar(),
+            uso: recusa ? { ...uso, situacao: 'recusado', texto: recusa } : uso,
+          });
+          if (!recusa) injector.get(ToastService).warning('Não foi possível desfazer. Confira a conexão.');
           ler(fichaId, true);
         },
       });
@@ -415,6 +474,7 @@ export const FichaEquipamentosStore = signalStore(
       desfazerUso(fichaId: number, onSuccess: () => void): void {
         const uso = store.uso();
         if (!uso) return;
+        if (uso.movimentoId) return desfazerGasto(fichaId, uso, uso.movimentoId, onSuccess);
         const desfazer: AcaoSessao = { id: novoId(), tipo: 'DESFAZER', alvo: uso.acao.id };
         enviarUso(fichaId, uso.itemId, uso.nome, desfazer, onSuccess);
       },

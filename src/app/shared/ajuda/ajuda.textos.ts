@@ -414,6 +414,11 @@ export const AJUDA = {
     texto: 'Ligado, cada pessoa pede para entrar e você aprova. Desligado, qualquer conta liberada pelo administrador entra direto.',
     exemplo: 'desligado, quem tocar em "Entrar no jogo" já aparece nos participantes.',
   },
+  'config.regras.jogadoresPassamItens': {
+    titulo: 'Jogadores passam itens',
+    texto: 'Ligado, cada jogador passa o que é seu para personagem ou companheiro do jogo, sem aprovação. Desligado, só o Mestre passa.',
+    exemplo: 'ligado, quem tem 10 flechas passa 3 para o arqueiro.',
+  },
   'config.regras.atributoVida': {
     titulo: 'Atributo da vida',
     texto: 'O total dele entra na vida de cada personagem. Também entra na essência, na média com o atributo da essência.',
@@ -734,6 +739,16 @@ export const AJUDA = {
     titulo: 'Equipados',
     texto: 'Só itens equipados dão bônus.',
     exemplo: 'espada guardada soma 0; equipada com +1 soma 1.',
+  },
+  'mochila.passar': {
+    titulo: 'Passar item',
+    texto: 'O item vai para a outra ficha desequipado, com o desgaste, as notas e os efeitos dele.',
+    exemplo: 'passar 3 de 10 flechas deixa 7 com você.',
+  },
+  'mochila.registro': {
+    titulo: 'Registro de itens',
+    texto: 'O que foi passado, recebido e gasto nesta ficha. O gasto pode ser desfeito.',
+    exemplo: 'gastou uma poção por engano: toque em Desfazer.',
   },
   'mochila.durabilidade': {
     titulo: 'Durabilidade',

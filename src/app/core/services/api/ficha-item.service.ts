@@ -9,6 +9,9 @@ import {
   AlterarDurabilidadeRequest,
   ItemEfeitoProprio,
   ItemEfeitoProprioDto,
+  DestinosDeItem,
+  GastoDeItem,
+  MovimentoDeItem,
 } from '@core/models/ficha-item.model';
 import { AcaoSessao, AcoesSessaoResposta } from '@core/models/ficha.model';
 import { LOGIN_NO_401, SEM_AVISO_DE_REDE, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
@@ -110,6 +113,29 @@ export class FichaItemService {
    */
   remover(fichaId: number, itemId: number): Observable<void> {
     return this.http.delete<void>(`${this.base(fichaId)}/${itemId}`);
+  }
+
+  destinos(fichaId: number): Observable<DestinosDeItem> {
+    return this.http.get<DestinosDeItem>(`${this.base(fichaId)}/destinos`, this.semAviso());
+  }
+
+  transferir(fichaId: number, itemId: number, fichaDestinoId: number, quantidade: number): Observable<void> {
+    return this.http.post<void>(
+      `${this.base(fichaId)}/${itemId}/transferir`, { fichaDestinoId, quantidade }, this.semAviso());
+  }
+
+  /** `chave` repetida não gasta de novo */
+  gastar(fichaId: number, itemId: number, quantidade: number, chave: string): Observable<GastoDeItem> {
+    return this.http.post<GastoDeItem>(
+      `${this.base(fichaId)}/${itemId}/gastar`, { quantidade, chave }, this.semAviso());
+  }
+
+  desfazerGasto(fichaId: number, movimentoId: number): Observable<GastoDeItem> {
+    return this.http.post<GastoDeItem>(`${this.base(fichaId)}/gastos/${movimentoId}/desfazer`, {}, this.semAviso());
+  }
+
+  movimentos(fichaId: number): Observable<MovimentoDeItem[]> {
+    return this.http.get<MovimentoDeItem[]>(`${this.base(fichaId)}/movimentos`, this.semAviso());
   }
 
   /** Usar, repor e desfazer da mochila; quem chama mostra o erro no lugar */
