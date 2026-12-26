@@ -119,6 +119,11 @@ export const AJUDA = {
     texto: 'É o menor valor do atributo de carga que aguenta o peso do kit com a mochila vazia. O que o personagem já leva conta à parte.',
     exemplo: 'com 8 kg por ponto de Força, um kit de 15 kg cabe em quem tem Força 2.',
   },
+  'config.moeda.tela': {
+    titulo: 'Moedas',
+    texto: 'São o dinheiro dos personagens e a medida do preço dos itens. Cada moeda vale uma quantidade da anterior na lista.',
+    exemplo: 'com 100 Bronze por Prata, 250 Bronze são 2 Prata e 50 Bronze.',
+  },
   'config.companheiroModelo.tela': {
     titulo: 'Modelos de companheiro',
     texto: 'Cadastre um animal ou capanga uma vez e crie quantos quiser. Mudar o modelo vale para os próximos.',

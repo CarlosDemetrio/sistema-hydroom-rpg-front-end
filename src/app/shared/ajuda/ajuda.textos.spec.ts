@@ -37,6 +37,7 @@ const CHAVES_DO_AJUDA_MD = [
   'config.kit.tela',
   'config.membro.porcentagem',
   'config.membro.tela',
+  'config.moeda.tela',
   'config.nivel.limitador',
   'config.nivel.numero',
   'config.nivel.pontosAptidao',
