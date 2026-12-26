@@ -1,0 +1,242 @@
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, model, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
+import { CheckboxModule } from 'primeng/checkbox';
+import { DialogModule } from 'primeng/dialog';
+import { InputTextModule } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
+import { SkeletonModule } from 'primeng/skeleton';
+import { ItemDoPadrao, ItensDoPadraoResultado } from '@core/models/item-config.model';
+import { MoedaConfig } from '@core/models/moeda-config.model';
+import { ConfigApiService } from '@core/services/api/config-api.service';
+import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
+import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+
+const semAviso = () => new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
+const doServidor = (erro: unknown, sem: string) => (erro as HttpErrorResponse)?.error?.message ?? sem;
+const quantos = (n: number) => `${n} ${n === 1 ? 'item' : 'itens'}`;
+
+/** O Mestre escolhe itens do catálogo padrão que faltam no jogo. Nada vem marcado. */
+@Component({
+  selector: 'app-trazer-itens-padrao',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    VOLTAR_FECHA,
+    FormsModule,
+    ButtonDirective,
+    ButtonIcon,
+    ButtonLabel,
+    CheckboxModule,
+    DialogModule,
+    InputTextModule,
+    MessageModule,
+    SkeletonModule,
+    IconeItemComponent,
+  ],
+  styles: `
+    button[pButton] { min-height: 44px; }
+    .linha { min-height: 64px; cursor: pointer; overflow-wrap: anywhere; }
+  `,
+  template: `
+    <p-dialog
+      header="Trazer itens do padrão"
+      [visible]="visivel()"
+      (visibleChange)="visivel.set($event)"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      [style]="{ width: '38rem', maxWidth: '95vw' }"
+    >
+      <div class="flex flex-column gap-3">
+        @if (resultado(); as r) {
+          <p class="m-0 text-xl font-semibold" role="status">{{ frase(r) }}</p>
+          @if (r.avisos.length) {
+            <ul class="m-0 pl-3">
+              @for (aviso of r.avisos; track $index) {
+                <li>{{ aviso }}</li>
+              }
+            </ul>
+          }
+        } @else if (carregando()) {
+          @for (_ of [1, 2, 3]; track $index) {
+            <p-skeleton height="4rem" />
+          }
+        } @else if (falha(); as motivo) {
+          <p class="m-0" role="alert">{{ motivo }}</p>
+          <button pButton type="button" class="align-self-start" [outlined]="true" (click)="carregar()">
+            <i pButtonIcon class="pi pi-refresh" aria-hidden="true"></i>
+            <span pButtonLabel>Tentar de novo</span>
+          </button>
+        } @else {
+          @if (jaExistem(); as n) {
+            @if (faltando().length) {
+              <p class="m-0 text-sm text-color-secondary">
+                {{ n === 1 ? '1 item com o mesmo nome já está no jogo e não muda.' : n + ' itens com o mesmo nome já estão no jogo e não mudam.' }}
+              </p>
+            }
+          }
+          @if (!faltando().length) {
+            <p class="m-0">Seu jogo já tem todos os itens do padrão.</p>
+          } @else {
+            <input pInputText type="search" class="w-full" placeholder="Buscar pelo nome"
+              aria-label="Buscar item do padrão pelo nome" [ngModel]="busca()" (ngModelChange)="busca.set($event)" />
+            <button pButton type="button" class="align-self-start" severity="secondary" [outlined]="true"
+              (click)="marcarNovos()">
+              <span pButtonLabel>Marcar todos os novos</span>
+            </button>
+            @for (grupo of grupos(); track grupo.tipo) {
+              <section>
+                <h3 class="text-xl font-semibold m-0">{{ grupo.tipo }}</h3>
+                <ul class="list-none p-0 m-0">
+                  @for (item of grupo.itens; track item.nome; let i = $index) {
+                    <li class="border-bottom-1 surface-border">
+                      <label class="linha flex align-items-center gap-3 py-2" [for]="'padrao-' + grupo.tipo + i">
+                        <p-checkbox [binary]="true" [inputId]="'padrao-' + grupo.tipo + i"
+                          [ngModel]="marcados().has(item.nome)" (ngModelChange)="marcar(item.nome, $event)" />
+                        <app-icone-item [icone]="item.icone" />
+                        <span class="flex flex-column flex-1 min-w-0">
+                          <span class="font-semibold">{{ item.nome }}</span>
+                          <span class="text-sm text-color-secondary">{{ apoio(item) }}</span>
+                          @if (item.situacao === 'APAGADO') {
+                            <span class="text-sm">Você apagou este. Marcar traz de volta como estava.</span>
+                          }
+                          @for (aviso of item.avisos; track $index) {
+                            <span class="text-sm"><i class="pi pi-info-circle" aria-hidden="true"></i> {{ aviso }}</span>
+                          }
+                        </span>
+                      </label>
+                    </li>
+                  }
+                </ul>
+              </section>
+            } @empty {
+              <p class="m-0">Nenhum item com “{{ busca() }}”.</p>
+            }
+          }
+        }
+      </div>
+
+      <ng-template #footer>
+        <div class="flex flex-column gap-2 w-full">
+          @if (erroAoTrazer(); as motivo) {
+            <p-message severity="error" icon="pi pi-exclamation-circle">{{ motivo }}</p-message>
+          }
+          <div class="flex flex-wrap justify-content-end gap-2">
+            <button pButton type="button" severity="secondary" [text]="true" (click)="visivel.set(false)">
+              <span pButtonLabel>{{ resultado() || !faltando().length ? 'Fechar' : 'Cancelar' }}</span>
+            </button>
+            @if (!resultado() && faltando().length) {
+              <button pButton type="button" [disabled]="!marcados().size || enviando()" (click)="trazer()">
+                <i pButtonIcon [class]="enviando() ? 'pi pi-spin pi-spinner' : 'pi pi-download'" aria-hidden="true"></i>
+                <span pButtonLabel>{{ rotulo() }}</span>
+              </button>
+            }
+          </div>
+        </div>
+      </ng-template>
+    </p-dialog>
+  `,
+})
+export class TrazerItensPadraoComponent implements OnInit {
+  visivel = model.required<boolean>();
+  jogoId = input.required<number>();
+  moedas = input<MoedaConfig[]>([]);
+  /** Entrou ou voltou alguma coisa: a tela relê */
+  trazidos = output<void>();
+
+  private readonly api = inject(ConfigApiService);
+
+  protected readonly itens = signal<ItemDoPadrao[]>([]);
+  protected readonly carregando = signal(false);
+  protected readonly falha = signal<string | null>(null);
+  protected readonly busca = signal('');
+  /** Por nome: a busca esconde, não desmarca */
+  protected readonly marcados = signal<ReadonlySet<string>>(new Set());
+  protected readonly enviando = signal(false);
+  protected readonly erroAoTrazer = signal<string | null>(null);
+  protected readonly resultado = signal<ItensDoPadraoResultado | null>(null);
+
+  protected readonly faltando = computed(() => this.itens().filter((i) => i.situacao !== 'JA_EXISTE'));
+  protected readonly jaExistem = computed(() => this.itens().length - this.faltando().length);
+
+  private readonly visiveis = computed(() => {
+    const busca = this.busca().toLowerCase().trim();
+    return this.faltando().filter((i) => !busca || i.nome.toLowerCase().includes(busca));
+  });
+
+  protected readonly grupos = computed(() => {
+    const porTipo = new Map<string, ItemDoPadrao[]>();
+    for (const item of this.visiveis()) porTipo.set(item.tipo, [...(porTipo.get(item.tipo) ?? []), item]);
+    return [...porTipo].map(([tipo, itens]) => ({ tipo, itens }));
+  });
+
+  protected readonly rotulo = computed(() => {
+    const n = this.marcados().size;
+    return n ? `Trazer ${quantos(n)}` : 'Trazer itens';
+  });
+
+  ngOnInit(): void {
+    this.carregar();
+  }
+
+  protected carregar(): void {
+    this.carregando.set(true);
+    this.falha.set(null);
+    this.api.listItensPadrao(this.jogoId(), semAviso()).subscribe({
+      next: (itens) => {
+        this.itens.set(itens);
+        this.carregando.set(false);
+      },
+      error: (erro) => {
+        this.falha.set(doServidor(erro, 'Não foi possível carregar os itens do padrão. Confira a conexão.'));
+        this.carregando.set(false);
+      },
+    });
+  }
+
+  protected apoio(item: ItemDoPadrao): string {
+    const preco = item.preco === null ? '' : precoEmMoedas(item.preco, this.moedas());
+    return [item.tipo, item.raridade, preco].filter(Boolean).join(' · ');
+  }
+
+  protected marcar(nome: string, sim: boolean): void {
+    this.marcados.update((antes) => {
+      const depois = new Set(antes);
+      if (sim) depois.add(nome);
+      else depois.delete(nome);
+      return depois;
+    });
+  }
+
+  /** Só os novos que a busca mostra: o que o Mestre apagou só volta marcado um a um */
+  protected marcarNovos(): void {
+    const novos = this.visiveis().filter((i) => i.situacao === 'NOVO').map((i) => i.nome);
+    this.marcados.update((antes) => new Set([...antes, ...novos]));
+  }
+
+  protected frase({ criados, restaurados }: ItensDoPadraoResultado): string {
+    const n = criados + restaurados;
+    return `${quantos(n)} ${n === 1 ? 'trazido' : 'trazidos'}.`;
+  }
+
+  protected trazer(): void {
+    if (this.enviando() || !this.marcados().size) return;
+    this.enviando.set(true);
+    this.erroAoTrazer.set(null);
+    this.api.trazerItensPadrao(this.jogoId(), [...this.marcados()], semAviso()).subscribe({
+      next: (resultado) => {
+        this.enviando.set(false);
+        this.resultado.set(resultado);
+        this.trazidos.emit();
+      },
+      error: (erro) => {
+        this.enviando.set(false);
+        this.erroAoTrazer.set(doServidor(erro, 'Não foi possível trazer os itens. Confira a conexão e tente de novo.'));
+      },
+    });
+  }
+}

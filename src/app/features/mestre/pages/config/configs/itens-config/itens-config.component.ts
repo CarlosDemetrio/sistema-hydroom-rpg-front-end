@@ -38,6 +38,7 @@ import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
 import { achaPorTag, tagsUsadas, temTodas, textoDasTags } from '@shared/tags/tags';
 import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
 import { ImagemCadastro } from '@core/models/imagem-cadastro.model';
+import { TrazerItensPadraoComponent } from './trazer-itens-padrao/trazer-itens-padrao.component';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -117,6 +118,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
     RouterLink,
     CampoImagemComponent,
     IconeItemComponent,
+    TrazerItensPadraoComponent,
     CampoTagsComponent,
     FiltroTagsComponent,
     CabecalhoGrupoComponent,
@@ -175,14 +177,32 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
         </div>
         @if (hasGame()) {
           @if (!tela.celular()) {
-            <p-button
-              label="Novo Item"
-              icon="pi pi-plus"
-              (onClick)="openDialog()"
-            />
+            <div class="flex flex-wrap gap-2">
+              <p-button
+                label="Trazer itens do padrão"
+                severity="secondary"
+                [outlined]="true"
+                (onClick)="trazendo.set(true)"
+              />
+              <p-button
+                label="Novo Item"
+                icon="pi pi-plus"
+                (onClick)="openDialog()"
+              />
+            </div>
           }
         }
       </div>
+
+      @if (trazendo() && currentGameId(); as jogoId) {
+        <app-trazer-itens-padrao
+          [visivel]="true"
+          (visivelChange)="trazendo.set($event)"
+          [jogoId]="jogoId"
+          [moedas]="moedas()"
+          (trazidos)="aoTrazerItens()"
+        />
+      }
 
       <!-- Filtros -->
       @if (hasGame()) {
@@ -1004,11 +1024,23 @@ export class ItensConfigComponent extends BaseConfigComponent<
     executar: () => this.openDialog(),
   };
 
-  protected readonly maisAcoes = computed<AcaoBarra[]>(() =>
-    this.filtroAtivo()
+  /** "Trazer itens do padrão" aberto */
+  protected readonly trazendo = signal(false);
+
+  protected readonly maisAcoes = computed<AcaoBarra[]>(() => [
+    { id: 'trazer-padrao', rotulo: 'Trazer itens do padrão', icone: 'pi pi-download', executar: () => this.trazendo.set(true) },
+    ...(this.filtroAtivo()
       ? [{ id: 'limpar-filtros', rotulo: 'Limpar filtros', icone: 'pi pi-times', executar: () => this.limparFiltros() }]
-      : [],
-  );
+      : []),
+  ]);
+
+  /** Vieram itens e, com eles, talvez tipos e raridades */
+  protected aoTrazerItens(): void {
+    const jogoId = this.currentGameId();
+    if (!jogoId) return;
+    this.loadData();
+    this.dadosDeApoio(jogoId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => undefined });
+  }
   private edicaoEmCurso?: Subscription;
 
   // ---- Estado local de loading da tabela ----
@@ -1274,6 +1306,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   }
 
   protected override limparDadosDeApoio(): void {
+    this.trazendo.set(false);
     this.edicaoEmCurso?.unsubscribe();
     this.loadingTable.set(false);
     this.apoioCarregado.set(false);

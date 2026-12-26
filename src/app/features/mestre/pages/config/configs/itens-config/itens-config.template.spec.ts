@@ -301,7 +301,7 @@ describe('ItensConfigComponent — tela', () => {
     expect(barras(fixture)).toHaveLength(1);
     const barra: BarraStub = barras(fixture)[0].componentInstance;
     expect(barra.principal.rotulo).toBe('Novo Item');
-    expect(barra.mais).toEqual([]);
+    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Trazer itens do padrão']);
     barra.principal.executar();
     fixture.detectChanges();
     expect((fixture.componentInstance as any).dialogVisible()).toBe(true);
@@ -316,10 +316,10 @@ describe('ItensConfigComponent — tela', () => {
     const noVazio = screen.getByRole('button', { name: /Limpar filtros/ });
     expect(noVazio.closest('.rpg-empty-state')).toBeTruthy();
     const barra: BarraStub = barras(fixture)[0].componentInstance;
-    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Limpar filtros']);
-    barra.mais[0].executar();
+    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Trazer itens do padrão', 'Limpar filtros']);
+    barra.mais[1].executar();
     fixture.detectChanges();
-    expect(barra.mais).toEqual([]);
+    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Trazer itens do padrão']);
   });
 
   it.each([
