@@ -11,12 +11,13 @@ registrarTags();
   standalone: true,
   imports: [ReactiveFormsModule, CampoTagsComponent],
   template: `<form (submit)="enviar($event)">
-    <app-campo-tags inputId="t" [formControl]="tags" [sugestoes]="sugestoes" ajudaTexto="Só o Mestre vê." />
+    <app-campo-tags inputId="t" [formControl]="tags" [sugestoes]="sugestoes" [exemplos]="exemplos" ajudaTexto="Só o Mestre vê." />
   </form>`,
 })
 class Hospedeiro {
   tags = new FormControl<string[]>([], { nonNullable: true });
   sugestoes = ['Cidade X', 'Porto'];
+  exemplos = 'Cidade de Pedravale, Clã do Norte.';
   enviar = vi.fn((e: Event) => e.preventDefault());
 }
 
@@ -79,6 +80,19 @@ describe('CampoTagsComponent', () => {
     expect(t.host.tags.value).toEqual(['Cidade X']);
     expect(t.input().value).toBe('');
     expect(t.sugestoes()).toEqual(['Porto']);
+  });
+
+  it('os exemplos ficam à vista, também com texto e tags no campo, e não criam tag', async () => {
+    const t = await montar(['Porto']);
+    await t.digitar('cid');
+    const linhas = [...t.el.querySelectorAll('small')].map((s) => s.textContent!.trim());
+    expect(linhas.slice(0, 2)).toEqual(['Ex.: Cidade de Pedravale, Clã do Norte.', 'Só o Mestre vê.']);
+    expect(t.host.tags.value).toEqual(['Porto']);
+  });
+
+  it('sem exemplos, não sobra "Ex.:" vazio', async () => {
+    const r = await render('<app-campo-tags />', { imports: [CampoTagsComponent] });
+    expect(r.fixture.nativeElement.textContent).not.toContain('Ex.:');
   });
 
   it('a 21ª não entra e avisa', async () => {

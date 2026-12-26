@@ -165,6 +165,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
           <app-filtro-tags class="w-full md:w-30rem" [opcoes]="tagsDoJogo()" [selecionadas]="tagsEscolhidas()"
             (mudou)="filtrarPorTags($event)" [agrupado]="agrupado()" [total]="npcsFiltrados().length"
             (agrupar)="agrupamento.ligar($event)" />
+          @if (!tagsDoJogo().length) {
+            <small class="w-full text-color-secondary">Tags ajudam a achar NPCs por cidade, clã ou família.</small>
+          }
         </div>
       }
 
@@ -419,7 +422,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
 
             <div class="flex flex-column gap-2">
               <app-campo-tags inputId="npc-tags" formControlName="tags" [sugestoes]="tagsDoJogo()"
-                ajudaTexto="Só o Mestre vê." />
+                exemplos="Cidade de Pedravale, Clã do Norte, Família Dorn." ajudaTexto="Só o Mestre vê." />
               @if (erroCampos()['tags']; as mensagem) {
                 <small class="text-red-500">{{ mensagem }}</small>
               }

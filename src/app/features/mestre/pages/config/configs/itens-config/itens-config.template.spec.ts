@@ -620,6 +620,7 @@ describe('ItensConfigComponent — tags', () => {
   it('abrir traz as tags e salvar sem mexer manda as mesmas', async () => {
     const t = await editar(['Cidade X', 'Arma']);
     expect(document.querySelector('app-campo-tags')?.textContent).toContain('Cidade X');
+    expect(document.querySelector('app-campo-tags')?.textContent).toContain('Ex.: Loja de Pedravale, Tesouro do dragão, Clã do Norte.');
     expect(document.querySelector('app-campo-tags')?.textContent).toContain('Os jogadores também veem. Não escreva segredos.');
     t.comp.save();
     expect(t.updateItem.mock.calls[0][1].tags).toEqual(['Cidade X', 'Arma']);

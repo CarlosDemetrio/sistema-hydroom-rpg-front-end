@@ -5,7 +5,7 @@ import { FiltroTagsComponent } from './filtro-tags.component';
 
 /** Só para specs que renderizam uma tela com tags: o JIT não liga input() do filho. */
 export function registrarTags(): void {
-  registrarInputs(CampoTagsComponent, ['inputId', 'sugestoes', 'ajudaTexto']);
+  registrarInputs(CampoTagsComponent, ['inputId', 'sugestoes', 'exemplos', 'ajudaTexto']);
   registrarInputs(FiltroTagsComponent, ['opcoes', 'selecionadas', 'agrupado', 'total']);
   registrarInputs(CabecalhoGrupoComponent, ['grupo']);
   registrarOutputs(CabecalhoGrupoComponent, ['alternar']);

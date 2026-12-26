@@ -1288,6 +1288,15 @@ describe('NpcsComponent: tags', () => {
     expect(t.comp.tagsEscolhidas()).toEqual([]);
   });
 
+  it('sem nenhuma tag no jogo, uma linha diz para que servem; com a primeira, dá lugar ao filtro', async () => {
+    const DICA = 'Tags ajudam a achar NPCs por cidade, clã ou família.';
+    const t = await montar({ npcs: [npcMock, npcMock2] });
+    expect(t.el.textContent).toContain(DICA);
+    t.comp.npcs.set([chefe, npcMock2]);
+    await t.atualizar();
+    expect(t.el.textContent).not.toContain(DICA);
+  });
+
   it('a busca só aparece com mais de 8 NPCs ou com texto', async () => {
     const t = await montar();
     expect(t.el.querySelector('input[type="search"]')).toBeNull();
@@ -1300,6 +1309,7 @@ describe('NpcsComponent: tags', () => {
     const t = await montar();
     t.comp.abrirDrawer();
     await t.atualizar();
+    expect(document.body.textContent).toContain('Ex.: Cidade de Pedravale, Clã do Norte, Família Dorn.');
     expect(document.body.textContent).toContain('Só o Mestre vê.');
     t.comp.form.controls.tags.setValue(['Cidade X']);
     t.comp.salvar();
