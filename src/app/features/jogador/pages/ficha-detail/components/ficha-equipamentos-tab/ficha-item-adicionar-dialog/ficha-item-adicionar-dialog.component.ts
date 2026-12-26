@@ -179,10 +179,10 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
             <i pButtonIcon class="pi pi-refresh" aria-hidden="true"></i>
             <span pButtonLabel>Tentar novamente</span>
           </button>
-        } @else if (itemSelecionado(); as item) {
+        } @else if (itemNaTela(); as item) {
           <button pButton type="button" class="align-self-start" [text]="true" (click)="voltarALista()">
             <i pButtonIcon class="pi pi-arrow-left" aria-hidden="true"></i>
-            <span pButtonLabel>Outro item</span>
+            <span pButtonLabel>{{ itemSelecionado() ? 'Outro item' : 'Voltar para ' + pecaVista()!.kit }}</span>
           </button>
           <div class="flex flex-column gap-2">
             <span class="font-semibold text-xl">{{ item.nome }}</span>
@@ -194,13 +194,14 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
           <app-detalhe-conteudo [detalhe]="detalhe()" />
           @if (itemCompleto() === null) {
             <div class="flex flex-column align-items-start gap-2" role="alert">
-              <span class="text-sm">Não foi possível carregar o que o item faz. Dá para adicionar mesmo assim.</span>
+              <span class="text-sm">Não foi possível carregar o que o item faz.@if (itemSelecionado()) { Dá para adicionar mesmo assim. }</span>
               <button pButton type="button" [outlined]="true" (click)="carregarDetalhe(item.id)">
                 <i pButtonIcon class="pi pi-refresh" aria-hidden="true"></i>
                 <span pButtonLabel>Tentar de novo</span>
               </button>
             </div>
           }
+          @if (itemSelecionado()) {
           <div class="flex flex-column gap-2">
             <label for="quantidadeItem" class="font-semibold">Quantidade</label>
             <p-inputnumber
@@ -230,6 +231,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
               (ngModelChange)="notas.set($event)"
             />
           </div>
+          }
         } @else if (proprio()) {
           <button pButton type="button" class="align-self-start" [text]="true" (click)="voltarALista()">
             <i pButtonIcon class="pi pi-arrow-left" aria-hidden="true"></i>
@@ -355,10 +357,20 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
                     <div class="flex flex-column gap-2 pb-3">
                       <ul class="list-none p-0 m-0">
                         @for (peca of kit.pecas; track peca.itemConfigId) {
-                          <li class="flex align-items-center gap-2 py-1">
-                            <app-icone-item [imagem]="peca.imagem" [icone]="peca.icone" />
-                            <span class="flex-1 min-w-0">{{ peca.nome }}</span>
-                            <span class="white-space-nowrap">{{ peca.quantidade }}×</span>
+                          <li>
+                            @if (peca.item; as item) {
+                              <button type="button" class="kit flex align-items-center gap-2 w-full text-color"
+                                (click)="verPeca(item, kit.nome, $event)">
+                                <app-icone-item [imagem]="peca.imagem" [icone]="peca.icone" />
+                                <span class="flex-1 min-w-0">{{ peca.quantidade }}× {{ peca.nome }}</span>
+                                <i class="pi pi-angle-right" aria-hidden="true"></i>
+                              </button>
+                            } @else {
+                              <span class="flex align-items-center gap-2 py-1">
+                                <app-icone-item [imagem]="peca.imagem" [icone]="peca.icone" />
+                                <span class="flex-1 min-w-0">{{ peca.quantidade }}× {{ peca.nome }}</span>
+                              </span>
+                            }
                           </li>
                         }
                       </ul>
@@ -535,7 +547,8 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
       const motivo = this.isMestre() || kit.jogadorPodeAbrir
         ? ''
         : trancada ? `Só o Mestre: ${trancada.nome} é ${trancada.raridadeNome}.` : 'Só o Mestre pode entregar este kit.';
-      return { ...kit, motivo, ...this.contaDoPeso(kit.pesoTotal) };
+      const pecas = kit.pecas.map((p) => ({ ...p, item: porId.get(p.itemConfigId) }));
+      return { ...kit, pecas, motivo, ...this.contaDoPeso(kit.pesoTotal) };
     });
   });
 
@@ -607,6 +620,9 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   protected filtroTipo = signal<string | null>(null);
 
   protected itemSelecionado = signal<ItemConfigResumo | null>(null);
+  /** Peça de um kit aberta só para ler */
+  protected pecaVista = signal<{ item: ItemConfigResumo; kit: string } | null>(null);
+  protected itemNaTela = computed(() => this.itemSelecionado() ?? this.pecaVista()?.item ?? null);
   protected quantidade = signal(1);
   protected notas = signal('');
 
@@ -627,7 +643,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
 
   /** O que o item faz, o que exige e quanto custa, antes de adicionar */
   protected detalhe = computed(() => {
-    const item = this.itemSelecionado();
+    const item = this.itemNaTela();
     if (!item) return null;
     return detalheItem(item, {
       dados: this.dadosDoJogo(),
@@ -733,6 +749,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   protected voltarALista(): void {
     this.deixarEnvioParaTras();
     this.itemSelecionado.set(null);
+    this.pecaVista.set(null);
     this.proprio.set(false);
     afterNextRender(
       () => {
@@ -753,6 +770,13 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     this.quantidade.set(1);
     this.notas.set('');
     this.carregarApoioDoDetalhe();
+    this.carregarDetalhe(item.id);
+  }
+
+  protected verPeca(item: ItemConfigResumo, kit: string, toque: Event): void {
+    this.deixarEnvioParaTras();
+    this.guardarRolagem(toque);
+    this.pecaVista.set({ item, kit });
     this.carregarDetalhe(item.id);
   }
 
