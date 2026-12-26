@@ -340,6 +340,13 @@ interface TipoUsuarioOption {
             </div>
           }
 
+          @if (perdeChavesDeIa()) {
+            <p-message
+              severity="warn"
+              text="As chaves de IA desta conta são canceladas de vez. Para usar de novo, será preciso criar outras."
+            ></p-message>
+          }
+
         </div>
       }
       <ng-template #footer>
@@ -498,6 +505,15 @@ export class AdminUsuariosComponent implements OnInit {
     this.novaRoleSelecionada = null;
   }
 
+  /** Rebaixar cancela as chaves no servidor: Administrador, Mestre e Jogador, nesta ordem. */
+  perdeChavesDeIa(): boolean {
+    const usuario = this.usuarioSelecionado();
+    if (!usuario) return false;
+    const altura = (tipo: string | null | undefined, role: string | null | undefined) =>
+      (tipo === 'ADMIN' ? 2 : role === 'MESTRE' ? 1 : 0);
+    return altura(this.novoTipoSelecionado, this.novaRoleSelecionada) < altura(usuario.tipoUsuario, usuario.role);
+  }
+
   confirmarAlterarTipo(): void {
     const usuario = this.usuarioSelecionado();
     if (!usuario || !this.novoTipoSelecionado) return;
@@ -532,7 +548,7 @@ export class AdminUsuariosComponent implements OnInit {
 
   confirmarBanir(usuario: UsuarioAdmin): void {
     this.confirmationService.confirm({
-      message: `Deseja banir o usuário "${usuario.nome}"? Ele não poderá acessar a plataforma.`,
+      message: `Deseja banir o usuário "${usuario.nome}"? Ele não poderá acessar a plataforma. As chaves de IA da conta são canceladas de vez, mesmo que ele seja desbanido depois.`,
       header: 'Confirmar banimento',
       icon: 'pi pi-ban',
       acceptButtonProps: { label: 'Banir', severity: 'danger' },

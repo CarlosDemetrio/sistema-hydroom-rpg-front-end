@@ -9,7 +9,7 @@ describe('config-telas', () => {
     const doRoteador = CONFIG_ROUTES.map(r => r.path).filter(Boolean).sort();
 
     expect(doRoteador).toHaveLength(23);
-    expect(GRUPOS_CONFIG.flatMap(g => g.itens.map(i => i.rota)).sort()).toEqual(doRoteador);
+    expect(GRUPOS_CONFIG.flatMap(g => g.itens.filter(i => !i.endereco).map(i => i.rota)).sort()).toEqual(doRoteador);
   });
 
   it.each([['peso', 'regras'], ['raca', 'racas'], ['RAÇA', 'racas'], ['dinheiro', 'moedas'], ['veneno', 'condicoes']])(

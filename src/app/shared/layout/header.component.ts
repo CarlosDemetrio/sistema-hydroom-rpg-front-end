@@ -1,7 +1,7 @@
 import { ConfirmationService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { confirmarSaida } from '@shared/confirmar-saida';
-import { Component, computed, inject, input, OnInit, output, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, computed, effect, inject, input, OnInit, output, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -16,6 +16,7 @@ import { MenuItem } from 'primeng/api';
 import { AparenciaComponent } from '@shared/components/aparencia/aparencia.component';
 import { AuthService } from '@services/auth.service';
 import { AdminApiService } from '@core/services/api/admin-api.service';
+import { IaApiService } from '@core/services/api/ia-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ContextService, ContextOption } from '@core/services/context.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
@@ -268,6 +269,7 @@ export class HeaderComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly guia = inject(GuiaService);
   private readonly adminApi = inject(AdminApiService);
+  private readonly iaApi = inject(IaApiService);
 
   readonly mostrarMenu = input(true);
   readonly menuToggle = output<void>();
@@ -295,6 +297,9 @@ export class HeaderComponent implements OnInit {
     return usuario?.role === 'MESTRE' || usuario?.tipoUsuario === 'ADMIN';
   });
 
+  /** Em qualquer jogo, não só no atual. */
+  private readonly ehMestreDeAlgum = computed(() => this.contextService.contextOptions().some(o => o.type === 'MESTRE'));
+
   protected readonly userMenuItems = computed<MenuItem[]>(() => [
     {
       label: 'Perfil',
@@ -306,6 +311,11 @@ export class HeaderComponent implements OnInit {
       icon: 'pi pi-palette',
       command: () => this.aparenciaAberta.set(true)
     },
+    ...(this.ehMestreDeAlgum() && this.iaApi.ligada() ? [{
+      label: 'IAs conectadas',
+      icon: 'pi pi-sparkles',
+      command: () => this.router.navigate(['/ia/conectadas'])
+    }] : []),
     ...(this.authService.currentUser()?.tipoUsuario === 'ADMIN' ? [
       { separator: true },
       {
@@ -330,6 +340,10 @@ export class HeaderComponent implements OnInit {
   ]);
 
   constructor() {
+    effect(() => {
+      if (this.ehMestreDeAlgum()) untracked(() => this.iaApi.atualizarEstado());
+    });
+
     // Sair da tela com o guia aberto o fecha; a home tem o próprio diálogo.
     this.router.events.pipe(
       filter(e => e instanceof NavigationStart && this.guiaAqui()),

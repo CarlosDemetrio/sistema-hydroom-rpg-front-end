@@ -332,7 +332,7 @@ describe('navegação dentro do app', () => {
       sessionStorage.setItem('REDIRECT_URL', JSON.stringify({ destino, usuario }));
     beforeEach(() => localStorage.setItem('guia-visto-1-mestre', '1'));
 
-    it.each(['/mestre/npcs', '/mestre/config/racas', '/mestre/jogos/1?aba=fichas'])('entrar pela raiz abre %s, uma vez só', async (destino) => {
+    it.each(['/mestre/npcs', '/mestre/config/racas', '/mestre/jogos/1?aba=fichas', '/ia/propostas/12'])('entrar pela raiz abre %s, uma vez só', async (destino) => {
       guardar(destino);
       sessao = mestreNoCadastro(participacao(1, 'MESTRE'));
       const { router } = await abrir('/');
@@ -343,6 +343,18 @@ describe('navegação dentro do app', () => {
       await router.navigateByUrl('/');
       await chegar('/mestre/dashboard');
       expect(router.url).toBe('/mestre/dashboard');
+    });
+
+    it('o link da IA aberto sem sessão volta à proposta depois do login, mesmo sem jogo atual', async () => {
+      sessao = null;
+      const { router } = await abrir('/ia/propostas/12');
+      await chegar('/login');
+
+      sessao = mestreNoCadastro(participacao(1, 'MESTRE'), participacao(2, 'MESTRE'));
+      await router.navigateByUrl('/');
+      await chegar('/ia/propostas/12');
+      expect(guardado()).toBeNull();
+      expect(TestBed.inject(CurrentGameService).currentGameId()).toBeNull();
     });
 
     it('o destino passa pelos guards', async () => {
