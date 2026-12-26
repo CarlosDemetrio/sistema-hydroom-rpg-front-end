@@ -109,4 +109,23 @@ describe('EditorRequisitosComponent', () => {
     expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Adicionar exigência' })).toBeNull();
   });
+
+  it('renascimento e ascensão entram sem alvo, contados de 1 a 20; com a parte desligada não se oferecem', async () => {
+    const t = await montar();
+    const opcoes = () => (t.comp as unknown as { tipos(): { valor: string }[] }).tipos().map((o) => o.valor);
+    expect(opcoes()).toEqual(expect.arrayContaining(['RENASCIMENTO', 'ASCENSAO']));
+    t.campos.abrir(null);
+    t.campos.trocarTipo('RENASCIMENTO');
+    t.campos.valor.set(21);
+    t.campos.adicionar();
+    expect(t.comp.requisitos()).toEqual([]);
+    t.campos.valor.set(2);
+    t.campos.adicionar();
+    expect(t.comp.requisitos()).toEqual([{ grupo: 1, tipo: 'RENASCIMENTO', valorMinimo: 2 }]);
+
+    setInput(t.comp, 'comRenascimento', false);
+    expect(opcoes()).not.toContain('RENASCIMENTO');
+    expect(opcoes()).not.toContain('ASCENSAO');
+    expect(t.comp.requisitos()).toHaveLength(1);
+  });
 });

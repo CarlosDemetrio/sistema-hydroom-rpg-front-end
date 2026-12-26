@@ -558,12 +558,12 @@ import { menos } from '@shared/sinal-de-menos';
                       @if (pedeValor()) {
                         <div class="col-12 md:col-8 flex flex-column gap-1 p-0 mt-2" [attr.data-testid]="novoPreRequisitoTipo() === 'NIVEL' ? 'campos-tipo-NIVEL' : null">
                           <label for="pr-valor" class="text-sm font-semibold">
-                            {{ novoPreRequisitoTipo() === 'NIVEL' ? 'Nível mínimo do personagem' : 'Valor mínimo' }}
+                            {{ rotuloDoValor() }}
                           </label>
                           <p-inputnumber inputId="pr-valor" [ngModel]="novoPreRequisitoValorMinimo()"
                             (ngModelChange)="novoPreRequisitoValorMinimo.set($event)" [showButtons]="true"
                             buttonLayout="horizontal" incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus"
-                            [min]="1" styleClass="w-full" inputStyleClass="w-full text-center" />
+                            [min]="1" [max]="contaVidas() ? 20 : 999999" styleClass="w-full" inputStyleClass="w-full text-center" />
                         </div>
                       }
                     </div>
@@ -720,9 +720,15 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     { label: 'Atributo',  value: 'ATRIBUTO'  },
     { label: 'Nível',     value: 'NIVEL'     },
     { label: 'Aptidão',   value: 'APTIDAO'   },
+    { label: 'Renascimento', value: 'RENASCIMENTO' },
+    { label: 'Ascensão',     value: 'ASCENSAO'     },
   ];
   private readonly preRequisitosDoJogo = computed(() => this.todosPreRequisitos.filter(
-    (t) => t.value !== 'APTIDAO' || this.partes.ligada('APTIDOES', this.currentGameId())));
+    (t) => {
+      const parte = t.value === 'APTIDAO' ? 'APTIDOES'
+        : t.value === 'RENASCIMENTO' || t.value === 'ASCENSAO' ? 'RENASCIMENTO' : null;
+      return !parte || this.partes.ligada(parte, this.currentGameId());
+    }));
   get tiposPreRequisito(): TipoPreRequisitoOpcao[] {
     return this.preRequisitosDoJogo();
   }
@@ -842,8 +848,19 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   );
 
   protected pedeValor = computed(() =>
-    ['ATRIBUTO', 'APTIDAO', 'NIVEL'].includes(this.novoPreRequisitoTipo() ?? ''),
+    ['ATRIBUTO', 'APTIDAO', 'NIVEL', 'RENASCIMENTO', 'ASCENSAO'].includes(this.novoPreRequisitoTipo() ?? ''),
   );
+
+  /** Renascimentos e ascensões se contam: de 1 a 20 */
+  protected contaVidas = computed(() => ['RENASCIMENTO', 'ASCENSAO'].includes(this.novoPreRequisitoTipo() ?? ''));
+  protected rotuloDoValor = computed(() => {
+    switch (this.novoPreRequisitoTipo()) {
+      case 'NIVEL': return 'Nível mínimo do personagem';
+      case 'RENASCIMENTO': return 'Quantos';
+      case 'ASCENSAO': return 'Quantas';
+      default: return 'Valor mínimo';
+    }
+  });
 
   protected vantagensDisponiveis = computed(() => {
     const self = this.selectedVantagem()?.id;
@@ -863,6 +880,11 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       case 'VANTAGEM':  return this.novoPreRequisitoVantagemId() != null;
       case 'ATRIBUTO':  return this.novoPreRequisitoAtributoId() != null && this.novoPreRequisitoValorMinimo() != null;
       case 'NIVEL':     return this.novoPreRequisitoValorMinimo() != null;
+      case 'RENASCIMENTO':
+      case 'ASCENSAO': {
+        const n = this.novoPreRequisitoValorMinimo();
+        return n != null && n >= 1 && n <= 20;
+      }
       case 'APTIDAO':   return this.novoPreRequisitoAptidaoId() != null && this.novoPreRequisitoValorMinimo() != null;
       default:          return false;
     }
@@ -1212,7 +1234,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     this.novoPreRequisitoNivelMinimo.set(1);
     this.novoPreRequisitoAtributoId.set(null);
     this.novoPreRequisitoAptidaoId.set(null);
-    this.novoPreRequisitoValorMinimo.set(null);
+    this.novoPreRequisitoValorMinimo.set(this.contaVidas() ? 1 : null);
   }
 
   addPreRequisito(): void {
@@ -1232,6 +1254,8 @@ export class VantagensConfigComponent extends BaseConfigComponent<
         dto.valorMinimo  = this.novoPreRequisitoValorMinimo()!;
         break;
       case 'NIVEL':
+      case 'RENASCIMENTO':
+      case 'ASCENSAO':
         dto.valorMinimo = this.novoPreRequisitoValorMinimo()!;
         break;
       case 'APTIDAO':

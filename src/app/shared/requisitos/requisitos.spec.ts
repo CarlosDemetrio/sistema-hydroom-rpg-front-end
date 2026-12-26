@@ -1,6 +1,6 @@
 import { AptidaoRequisito } from '@core/models/aptidao-config.model';
 import { RequisitoDaFicha } from '@core/models/ficha.model';
-import { faltando, fraseCurta, fraseDosRequisitos, gruposDe, nomeDoRequisito, travaDe } from './requisitos';
+import { alvoExcluido, faltando, fraseCurta, fraseDosRequisitos, gruposDe, nomeDoRequisito, travaDe } from './requisitos';
 
 const agilidade: AptidaoRequisito = { grupo: 2, tipo: 'ATRIBUTO', atributoId: 1, atributoNome: 'Agilidade', valorMinimo: 10 };
 const maos: AptidaoRequisito = { grupo: 1, tipo: 'VANTAGEM', requisitoId: 3, requisitoNome: 'Mãos Leves', nivelMinimo: 1 };
@@ -94,5 +94,17 @@ describe('faltando: vantagem que a ficha não tem', () => {
   it('atributo zerado e vantagem em nível baixo continuam dizendo quanto há', () => {
     expect(faltando(uma('Agilidade 10', 0))).toEqual(['Requer Agilidade 10 (tem 0)']);
     expect(faltando(uma('Mãos Leves nível 3', 1))).toEqual(['Requer Mãos Leves nível 3 (tem 1)']);
+  });
+
+  it('renascimento e ascensão: contados, sem alvo que se exclua, e com o quanto a ficha tem', () => {
+    const renascer: AptidaoRequisito = { grupo: 1, tipo: 'RENASCIMENTO', valorMinimo: 2 };
+    const ascender: AptidaoRequisito = { grupo: 1, tipo: 'ASCENSAO', valorMinimo: 1 };
+    expect(fraseCurta([renascer, ascender])).toBe('2 renascimentos ou 1 ascensão');
+    expect(alvoExcluido(renascer)).toBe(false);
+    expect(alvoExcluido(ascender, { vantagens: [], atributos: [], aptidoes: [], racas: [], classes: [] })).toBe(false);
+    for (const texto of ['1 renascimento', '2 ascensões']) {
+      expect(faltando([{ alternativas: [{ texto, tem: 0, atendido: false, aptidaoConfigId: null, minimo: null }] }]))
+        .toEqual([`Requer ${texto} (tem 0)`]);
+    }
   });
 });
