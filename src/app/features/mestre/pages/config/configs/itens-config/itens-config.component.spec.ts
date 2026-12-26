@@ -11,7 +11,7 @@ import { signal } from '@angular/core';
 import { of, throwError, Subject } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { vi } from 'vitest';
-import { ConfirmationService } from 'primeng/api';
+import { Confirmation, ConfirmationService } from 'primeng/api';
 
 import { ItensConfigComponent } from './itens-config.component';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
@@ -640,8 +640,9 @@ describe('ItensConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
 
-      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }: { accept?: () => void }) => {
-        accept?.();
+      vi.spyOn(confirmationService, 'confirm').mockImplementation((pedido: Confirmation) => {
+        pedido.accept?.();
+        return confirmationService;
       });
 
       comp.confirmDelete(1);
@@ -655,8 +656,9 @@ describe('ItensConfigComponent', () => {
       const comp = fixture.componentInstance as any;
       const callCountBefore = itemServiceMock.loadItems.mock.calls.length;
 
-      vi.spyOn(confirmationService, 'confirm').mockImplementation(({ accept }: { accept?: () => void }) => {
-        accept?.();
+      vi.spyOn(confirmationService, 'confirm').mockImplementation((pedido: Confirmation) => {
+        pedido.accept?.();
+        return confirmationService;
       });
 
       comp.confirmDelete(1);

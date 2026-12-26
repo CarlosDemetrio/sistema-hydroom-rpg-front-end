@@ -61,7 +61,7 @@ class Tela {
   comLista = signal(false);
   /** Entradas de sobreposição no histórico na hora em que o comando rodou */
   comandos: number[] = [];
-  itens = [{ label: 'Item', command: () => this.comandos.push(window.history.state?.sobreposto ?? 0) }];
+  itens = [{ label: 'Item', command: (): void => void this.comandos.push(window.history.state?.sobreposto ?? 0) }];
   pedidos = 0;
   recusas = 0;
 

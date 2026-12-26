@@ -187,7 +187,10 @@ describe('Saída da criação (Router e interceptor de verdade)', () => {
     c.formPasso1.set({
       nome: 'Aria', racaId: 1, classeId: 1, generoId: 1, indoleId: 1, presencaId: 1,
       isNpc: false, descricao: null,
-      aparencia: normalizarAparencia({ altura: 170, idade: 20, olhos: 'verdes', cabelo: 'preto' }),
+      aparencia: normalizarAparencia({
+        altura: 170, idade: 20, olhos: 'verdes', cabelo: 'preto',
+        peso: null, pele: null, origem: null, foraDaRacaLiberado: false,
+      }),
     });
     c.avancar();
     http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/fichas')).flush(ficha);

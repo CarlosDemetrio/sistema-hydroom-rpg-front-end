@@ -49,11 +49,11 @@ const item = (id: number, nome: string, extra: Record<string, unknown> = {}) => 
   ordemExibicao: id,
   ...extra,
 });
-const raca = (id: number, nome: string, permitidas: number[] = []) =>
-  item(id, nome, {
-    bonusAtributos: [],
-    classesPermitidas: permitidas.map((classeId) => ({ classeId, classeNome: `C${classeId}` })),
-  });
+const raca = (id: number, nome: string, permitidas: number[] = []) => ({
+  ...item(id, nome),
+  bonusAtributos: [],
+  classesPermitidas: permitidas.map((classeId) => ({ classeId, classeNome: `C${classeId}` })),
+});
 const classe = (id: number, nome: string) => item(id, nome, { bonusConfig: [], aptidaoBonus: [] });
 
 const racas = [raca(1, 'Humano'), raca(2, 'Elfo', [3, 4]), raca(3, 'Anão', [1])];
@@ -331,9 +331,7 @@ class PaiComponent {
   readonly racaId = signal<number | null>(null);
   emissoes = 0;
   readonly filtradas = computed(() => {
-    const ids = racas.find((r) => r.id === this.racaId())?.['classesPermitidas'] as
-      | { classeId: number }[]
-      | undefined;
+    const ids = racas.find((r) => r.id === this.racaId())?.classesPermitidas;
     return ids?.length ? classes.filter((c) => ids.some((p) => p.classeId === c.id)) : classes;
   });
 }
