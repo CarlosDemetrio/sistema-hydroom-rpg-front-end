@@ -938,7 +938,10 @@ export class DashboardMestreComponent {
     const npcs = this.grupos().find((g) => g.id === 'npcs')?.fichas ?? [];
     const busca = semAcento(this.buscaNpc().trim());
     // Com 8 ou menos o campo some, e o que ficou escrito não pode esconder ninguém
-    return npcs.length > 8 && busca ? npcs.filter((f) => semAcento(f.nome).includes(busca)) : npcs;
+    if (npcs.length <= 8 || !busca) return npcs;
+    // Achar o companheiro é achar o dono: ele vem embaixo da linha
+    return npcs.filter((f) => [f, ...(this.companheirosDe().get(f.id) ?? [])]
+      .some((x) => semAcento(x.nome).includes(busca)));
   });
   protected readonly linhasDeNpc = computed(() => {
     const grupo = this.grupos().find((g) => g.id === 'npcs');
@@ -1119,10 +1122,14 @@ export class DashboardMestreComponent {
   }
 
   /** Quem a rodada muda: condição contada em rodadas ou com dano a avisar */
-  private readonly naRodada = computed(() =>
-    Object.entries(this.ativas())
-      .filter(([, condicoes]) => condicoes.some((c) => c.duracaoTipo === 'RODADAS' || !!c.danoPorRodada))
-      .map(([id]) => Number(id)));
+  private readonly naRodada = computed(() => {
+    // As condições vêm de todos em jogo; quem está escondido (parte desligada) não entra
+    const naTela = new Set(this.todas().map((f) => f.id));
+    return Object.entries(this.ativas())
+      .filter(([id, condicoes]) => naTela.has(Number(id))
+        && condicoes.some((c) => c.duracaoTipo === 'RODADAS' || !!c.danoPorRodada))
+      .map(([id]) => Number(id));
+  });
 
   protected readonly acaoRodada = computed<AcaoBarra | null>(() => {
     const alvos = this.naRodada();
@@ -1492,6 +1499,11 @@ export class DashboardMestreComponent {
   }
 
   private mudarLinha(fichaId: number, mudanca: Linha): void {
+    const nivelAntes = this.linhas()[fichaId]?.resumo?.nivel;
+    // O companheiro sobe junto: sem reler, mostraria o nível velho até o próximo ciclo
+    if (mudanca.resumo && nivelAntes !== undefined && mudanca.resumo.nivel !== nivelAntes) {
+      this.companheirosDe().get(fichaId)?.forEach((c) => this.lerLinha(c.id));
+    }
     this.linhas.update((l) => ({ ...l, [fichaId]: { ...l[fichaId], ...mudanca } }));
     if (mudanca.resumo) this.conferirEnvio(fichaId, mudanca.resumo);
   }

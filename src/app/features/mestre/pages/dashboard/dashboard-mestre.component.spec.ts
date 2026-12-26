@@ -1447,6 +1447,37 @@ describe('Painel do Mestre: companheiros (FE-142)', () => {
     expect(t.linha('Kael')).toBeTruthy();
   });
 
+  it('parte desligada: condição de quem está escondido não traz "Avançar rodada"', async () => {
+    await montar({ fichas: [kael], desligadas: ['COMPANHEIROS'], ativas: [{ fichaId: 9, condicoes: [{
+      id: 1, condicaoId: 1, nome: 'Envenenado', cor: '#2E7D32', duracaoTipo: 'RODADAS', rodadasRestantes: 2,
+      acumulos: 1, efeitos: [], danoPorRodada: 1, podeRemover: true,
+    }] }] });
+    expect(botao('Avançar rodada')).toBeNull();
+  });
+
+  it('o dono sobe de nível: o companheiro é relido na hora', async () => {
+    const t = await com();
+    t.fixture.componentInstance['lerLinha'](1);
+    t.fixture.componentInstance['lerLinha'](9);
+    await t.assentar();
+    t.servidor.set(9, resumo(9, { nivel: 3 }));
+    await t.tocar('Dar XP ao grupo');
+    await t.darXp(100);
+    expect(t.linha('Kael').textContent).toContain('Nv 3');
+    expect(t.linha('Íris').textContent).not.toContain('Nv 2');
+  });
+
+  it('com mais de 8 NPCs, buscar o companheiro acha o dono com ele embaixo', async () => {
+    const npcs = Array.from({ length: 9 }, (_, i) => ficha(20 + i, `Goblin ${i}`, { isNpc: true, jogadorId: null }));
+    const t = await com({ npcs, companheiros: [companheiro(8, 'Fenrir', 20, { isNpc: true })] });
+    await t.tocar('NPCs (9)');
+    t.fixture.componentInstance['buscaNpc'].set('fenrir');
+    await t.assentar();
+    expect(itens('Fenrir')).toHaveLength(1);
+    expect(t.linha('Goblin 0').contains(t.linha('Fenrir'))).toBe(true);
+    expect(itens('Goblin 1')).toHaveLength(0);
+  });
+
   it('trocar de jogo limpa', async () => {
     const t = await com();
     t.fichasApi.listFichas.mockReturnValue(of([ficha(3, 'Outra')]));
