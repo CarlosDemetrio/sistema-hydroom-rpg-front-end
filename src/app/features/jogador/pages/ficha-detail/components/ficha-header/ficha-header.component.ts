@@ -223,7 +223,7 @@ export class FichaHeaderComponent {
       { visible: this.podeEditar(), label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarClick.emit() },
       // podeEditar é o dono ou o Mestre do jogo, os mesmos que podem imprimir
       { visible: this.podeEditar(), label: 'Imprimir ou salvar em PDF', icon: 'pi pi-print', command: () => this.router.navigate(['/fichas', this.ficha().id, 'imprimir']) },
-      { visible: personagem && this.podeDuplicar(), label: 'Duplicar', icon: 'pi pi-copy', command: () => this.duplicarClick.emit() },
+      { visible: this.podeDuplicar(), label: 'Duplicar', icon: 'pi pi-copy', command: () => this.duplicarClick.emit() },
       { visible: this.podeCriarCompanheiro(), label: 'Novo companheiro', icon: 'pi pi-user-plus', command: () => this.novoCompanheiroClick.emit() },
       { visible: personagem && this.podeConcederXp(), label: 'Conceder XP', icon: 'pi pi-plus', command: () => this.concederXpClick.emit() },
       { visible: this.podeConcederXp() && !!this.resumo().renascimento && !this.ficha().donoFichaId && ['ATIVA', 'RASCUNHO'].includes(this.ficha().status), label: 'Renascimento e ascensão', icon: 'pi pi-star', command: () => this.renascimentoClick.emit() },

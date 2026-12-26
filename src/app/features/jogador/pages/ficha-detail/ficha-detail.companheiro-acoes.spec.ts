@@ -1,4 +1,4 @@
-/** Criar e editar (FE-141): o que a ficha faz por um companheiro. */
+/** Criar, editar, duplicar, excluir e marcar (FE-141): o que a ficha faz por um companheiro. */
 import { NgTemplateOutlet } from '@angular/common';
 import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -6,7 +6,8 @@ import { FormsModule } from '@angular/forms';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, of, throwError } from 'rxjs';
+import { ConfirmationService } from 'primeng/api';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectButtonModule } from 'primeng/selectbutton';
@@ -33,6 +34,7 @@ interface Opcoes {
   celular?: boolean;
   resumo?: Record<string, unknown>;
   aba?: string;
+  companheiros?: Record<string, unknown>[] | 'falha';
 }
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
@@ -43,6 +45,9 @@ async function montar(o: Opcoes = {}) {
   const api = {
     getAparencia: vi.fn(() => of({})),
     getFichaResumo: vi.fn(() => of(resumo)),
+    listCompanheiros: vi.fn(() => o.companheiros === 'falha'
+      ? throwError(() => ({ status: 500 }))
+      : of(o.companheiros ?? [])),
   };
 
   TestBed.overrideComponent(FichaDetailComponent, {
@@ -93,14 +98,18 @@ async function montar(o: Opcoes = {}) {
   return { fixture, el, api, navegar, filho, atributos };
 }
 
-const iris = { nome: 'Íris', donoFichaId: 7, donoNome: 'Kael', tipoCompanheiro: 'Águia' };
 const IRIS = { nome: 'Íris', donoFichaId: 7, donoNome: 'Kael', tipoCompanheiro: 'Águia' };
+const FENRIR = { id: 8, nome: 'Fenrir', tipoCompanheiro: 'Lobo', donoFichaId: 1, status: 'ATIVA' };
 
 async function acoes(o: Opcoes = {}) {
   const t = await montar(o);
   const tela = t.fixture.componentInstance;
+  const confirmacao = t.fixture.debugElement.injector.get(ConfirmationService);
+  const confirm = vi.spyOn(confirmacao, 'confirm').mockImplementation((() => confirmacao) as never);
+  const pergunta = () => (confirm.mock.calls.at(-1)![0] as { message: string }).message;
   const cabecalho = () => t.filho('app-ficha-header');
-  return { ...t, tela, cabecalho };
+  const texto = () => t.el.textContent ?? '';
+  return { ...t, tela, pergunta, confirm, cabecalho, texto };
 }
 
 describe('Novo companheiro e Editar (FE-141)', () => {
@@ -141,5 +150,72 @@ describe('Novo companheiro e Editar (FE-141)', () => {
     t.tela['companheiroCriado'](9);
     expect(t.navegar).toHaveBeenLastCalledWith(['/mestre', 'fichas', 9]);
     expect(t.tela['dialogoCompanheiro']()).toBeNull();
+  });
+});
+
+describe('Duplicar (FE-141)', () => {
+  it('só o Mestre duplica um companheiro, com o nome sugerido "Íris 2"', async () => {
+    expect((await acoes({ mestre: false, ficha: IRIS })).cabecalho()['podeDuplicar']).toBe(false);
+    TestBed.resetTestingModule();
+    const t = await acoes({ mestre: true, ficha: IRIS });
+    expect(t.cabecalho()['podeDuplicar']).toBe(true);
+    t.tela['abrirDuplicar']();
+    expect(t.tela['novoNomeDuplicar']()).toBe('Íris 2');
+  });
+
+  it('num personagem com companheiros a janela avisa que eles não vão', async () => {
+    const t = await acoes({ mestre: true, companheiros: [FENRIR] });
+    t.tela['abrirDuplicar']();
+    t.fixture.detectChanges();
+    expect(t.tela['novoNomeDuplicar']()).toBe('');
+    expect(t.api.listCompanheiros).toHaveBeenCalledWith(10, 1);
+    expect(t.texto()).toContain('Os companheiros não vão na cópia.');
+  });
+
+  it('sem companheiro, a janela fica como era', async () => {
+    const t = await acoes({ mestre: true });
+    t.tela['abrirDuplicar']();
+    t.fixture.detectChanges();
+    expect(t.texto()).not.toContain('Os companheiros não vão na cópia.');
+  });
+});
+
+describe('Excluir NPC (FE-141)', () => {
+  const npc = { isNpc: true, nome: 'Ogro' };
+
+  it('com companheiros, a pergunta cita os nomes', async () => {
+    const t = await acoes({ mestre: true, ficha: npc, companheiros: [FENRIR] });
+    t.tela['abrirConfirmacaoDeletar']();
+    expect(t.pergunta()).toBe('Excluir Ogro e os companheiros dele (Fenrir)? Não dá para desfazer.');
+  });
+
+  it('sem companheiro, a pergunta continua a mesma', async () => {
+    const t = await acoes({ mestre: true, ficha: npc });
+    t.tela['abrirConfirmacaoDeletar']();
+    expect(t.pergunta()).toBe('Excluir a ficha "Ogro"? Não dá para desfazer.');
+  });
+
+  it('se a lista não carrega, avisa que pode haver', async () => {
+    const t = await acoes({ mestre: true, ficha: npc, companheiros: 'falha' });
+    t.tela['abrirConfirmacaoDeletar']();
+    expect(t.pergunta()).toBe('Excluir Ogro e os companheiros dele, se houver? Não dá para desfazer.');
+  });
+});
+
+describe('Marcar como morto (FE-141)', () => {
+  it('no dono com companheiros em jogo, avisa que eles continuam', async () => {
+    const t = await acoes({ mestre: true, companheiros: [FENRIR] });
+    t.tela['abrirConfirmacaoStatus']('MORTA');
+    expect(t.pergunta()).toContain('Os companheiros dele continuam em jogo.');
+  });
+
+  it.each([
+    ['sem companheiro', { mestre: true }],
+    ['só com companheiro morto', { mestre: true, companheiros: [{ ...FENRIR, status: 'MORTA' }] }],
+    ['num companheiro', { mestre: true, ficha: IRIS }],
+  ])('a pergunta de sempre: %s', async (_caso, opcoes) => {
+    const t = await acoes(opcoes);
+    t.tela['abrirConfirmacaoStatus']('MORTA');
+    expect(t.pergunta()).toMatch(/A ficha continua guardada\.$/);
   });
 });

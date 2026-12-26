@@ -44,7 +44,7 @@ import { AvisoMudouForaComponent } from '@shared/components/aviso-mudou-fora/avi
 import { aoMudarFora } from '@core/services/tempo-real/quando-livre';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { guardarUltimaTela } from '@core/services/ultima-tela';
-import { EMPTY, filter, identity, merge, switchMap, map } from 'rxjs';
+import { EMPTY, catchError, filter, identity, merge, of, switchMap, map } from 'rxjs';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
@@ -84,6 +84,7 @@ import { AnotarRenascimentoDialogComponent } from './components/anotar-renascime
 import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-dialog.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { CompanheiroDialogoComponent } from './components/companheiros/companheiro-dialogo.component';
+import { perguntaComCompanheiros } from './components/companheiros/companheiros.textos';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { dadoDaFicha } from '@shared/components/parcelas/dado-da-ficha';
 
@@ -208,7 +209,7 @@ const SECOES_DO_DIARIO = [
         (vidaClick)="onTabChange('sessao')"
         (editarClick)="irParaEdicao()"
         (deletarClick)="abrirConfirmacaoDeletar()"
-        (duplicarClick)="showDuplicarDialog.set(true)"
+        (duplicarClick)="abrirDuplicar()"
         [podeCriarCompanheiro]="podeCriarCompanheiro()"
         (novoCompanheiroClick)="dialogoCompanheiro.set('novo')"
         (visibilidadeClick)="drawerVisibilidadeAberto.set(true)"
@@ -645,8 +646,15 @@ const SECOES_DO_DIARIO = [
     >
       <div class="flex flex-column gap-3">
         <p class="text-color-secondary m-0">
-          Cria uma cópia desta ficha com atributos{{ comAptidoes() ? ', aptidões' : '' }} e vantagens. A cópia começa como rascunho.
+          @if (companheiro()) {
+            Cria outro companheiro igual, do mesmo dono.
+          } @else {
+            Cria uma cópia desta ficha com atributos{{ comAptidoes() ? ', aptidões' : '' }} e vantagens. A cópia começa como rascunho.
+          }
         </p>
+        @if (companheirosFicamDeFora()) {
+          <p class="m-0">Os companheiros não vão na cópia.</p>
+        }
         <div class="flex flex-column gap-2">
           <label for="novoNomeDuplicar" class="font-semibold">Nome da nova ficha</label>
           <input
@@ -900,7 +908,9 @@ export class FichaDetailComponent implements OnInit {
   protected drawerVisibilidadeAberto = signal(false);
   protected dialogTagsAberto = signal(false);
   protected showDuplicarDialog = signal(false);
+  protected companheirosFicamDeFora = signal(false);
   protected dialogoCompanheiro = signal<'novo' | 'editar' | null>(null);
+  private conferindoCompanheiros = false;
   protected novoNomeDuplicar = signal('');
   protected duplicando = signal(false);
   protected resetando = signal(false);
@@ -930,7 +940,8 @@ export class FichaDetailComponent implements OnInit {
   protected numerosSoDoMestre = computed(() => this.companheiro() && !this.isMestre());
   /** O servidor só apaga NPC */
   protected podeDeletar = computed(() => this.isMestre() && !!this.ficha()?.isNpc);
-  protected podeDuplicar = computed(() => this.isMestre() || this.podeEditar());
+  /** Companheiro, só o Mestre duplica */
+  protected podeDuplicar = computed(() => this.isMestre() || (this.podeEditar() && !this.companheiro()));
   protected podeCriarCompanheiro = computed(
     () => this.isMestre() && this.ficha()?.status === 'ATIVA' && !this.companheiro());
   protected podeResetar = computed(() => this.isMestre());
@@ -1193,6 +1204,7 @@ export class FichaDetailComponent implements OnInit {
     this.dialogTagsAberto.set(false);
     this.showDuplicarDialog.set(false);
     this.dialogoCompanheiro.set(null);
+    this.conferindoCompanheiros = false;
     this.duplicando.set(false);
     this.novoNomeDuplicar.set('');
   }
@@ -1638,6 +1650,33 @@ export class FichaDetailComponent implements OnInit {
     this.atualizarTudo();
   }
 
+  protected abrirDuplicar(): void {
+    this.companheirosFicamDeFora.set(false);
+    if (this.companheiro()) this.novoNomeDuplicar.set(`${this.ficha()?.nome} 2`);
+    this.showDuplicarDialog.set(true);
+    this.lerCompanheirosDaFicha((lista) => this.companheirosFicamDeFora.set(!!lista?.length));
+  }
+
+  /** `null`: não deu para saber. Um companheiro não tem os seus. */
+  private lerCompanheirosDaFicha(usar: (lista: Ficha[] | null) => void): void {
+    const ficha = this.ficha();
+    if (!ficha) return;
+    if (ehCompanheiro(ficha)) {
+      usar([]);
+      return;
+    }
+    // Um segundo toque enquanto a lista vem repetiria a pergunta
+    if (this.conferindoCompanheiros) return;
+    this.conferindoCompanheiros = true;
+    this.fichasApiService
+      .listCompanheiros(ficha.jogoId, ficha.id)
+      .pipe(catchError(() => of(null)), takeUntilDestroyed(this.destroyRef))
+      .subscribe((lista) => {
+        this.conferindoCompanheiros = false;
+        if (ficha.id === this.fichaId()) usar(lista);
+      });
+  }
+
   protected continuarNoAssistente(): void {
     const id = this.fichaId();
     if (!id) return;
@@ -1646,9 +1685,18 @@ export class FichaDetailComponent implements OnInit {
   }
 
   protected abrirConfirmacaoDeletar(): void {
+    this.lerCompanheirosDaFicha((lista) => {
+      const nome = this.ficha()?.nome ?? '';
+      this.perguntarExclusao(
+        perguntaComCompanheiros(nome, lista?.map((c) => c.nome) ?? null)
+          ?? `Excluir a ficha "${nome}"? Não dá para desfazer.`);
+    });
+  }
+
+  private perguntarExclusao(message: string): void {
     this.confirmationService.confirm({
       header: 'Excluir ficha',
-      message: `Excluir a ficha "${this.ficha()?.nome}"? Não dá para desfazer.`,
+      message,
       icon: 'pi pi-exclamation-triangle',
       acceptButtonProps: { label: 'Excluir ficha', severity: 'danger' },
       rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
@@ -1678,10 +1726,19 @@ export class FichaDetailComponent implements OnInit {
   }
 
   protected abrirConfirmacaoStatus(status: 'MORTA' | 'ABANDONADA'): void {
+    if (status === 'ABANDONADA') {
+      this.perguntarStatus(status, '');
+      return;
+    }
+    this.lerCompanheirosDaFicha((lista) => this.perguntarStatus(status,
+      lista?.some((c) => c.status === 'ATIVA') ? ' Os companheiros dele continuam em jogo.' : ''));
+  }
+
+  private perguntarStatus(status: 'MORTA' | 'ABANDONADA', aviso: string): void {
     const palavra = status === 'MORTA' ? 'morto' : 'abandonado';
     this.confirmationService.confirm({
       header: `Marcar como ${palavra}`,
-      message: `Marcar "${this.ficha()?.nome}" como ${palavra}? A ficha continua guardada.`,
+      message: `Marcar "${this.ficha()?.nome}" como ${palavra}? A ficha continua guardada.${aviso}`,
       icon: 'pi pi-exclamation-triangle',
       acceptButtonProps: { label: `Marcar como ${palavra}`, severity: 'danger' },
       rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
@@ -1739,7 +1796,9 @@ export class FichaDetailComponent implements OnInit {
     this.duplicando.set(true);
     this.fichaBusinessService.duplicarFicha(id, dto).subscribe({
       next: (copia) => {
-        this.toastService.success(`Ficha "${copia.nome}" criada como rascunho.`);
+        this.toastService.success(this.companheiro()
+          ? `${copia.nome} criado.`
+          : `Ficha "${copia.nome}" criada como rascunho.`);
         this.showDuplicarDialog.set(false);
         this.novoNomeDuplicar.set('');
         this.duplicando.set(false);
