@@ -8,7 +8,7 @@ import { ClassePontosConfig, ClassePontosConfigRequest } from '@core/models/clas
 import { ClasseVantagemPreDefinida, ClasseVantagemPreDefinidaRequest } from '@core/models/classe-vantagem-predefinida.model';
 import { BadalarConfig } from '@core/models/badalar-config.model';
 import { CondicaoConfig } from '@core/models/condicao.model';
-import { HabilidadeConfig, CreateHabilidadeConfigDto, UpdateHabilidadeConfigDto } from '@core/models/habilidade-config.model';
+import { HabilidadeConfig, CreateHabilidadeConfigDto, HabilidadesProntas, UpdateHabilidadeConfigDto } from '@core/models/habilidade-config.model';
 import { Injectable, Injector, inject } from '@angular/core';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Observable, defer, map, tap } from 'rxjs';
@@ -673,11 +673,11 @@ export class ConfigApiService {
     return this.http.get<MembroCorpoConfig>(`${this.configUrl}/membros-corpo/${id}`);
   }
 
-  createMembroCorpo(dto: { jogoId: number; nome: string; porcentagemVida: number }): Observable<MembroCorpoConfig> {
+  createMembroCorpo(dto: { jogoId: number; nome: string; porcentagemVida: number; posicao?: string | null }): Observable<MembroCorpoConfig> {
     return this.http.post<MembroCorpoConfig>(`${this.configUrl}/membros-corpo`, dto);
   }
 
-  updateMembroCorpo(id: number, dto: { nome?: string; porcentagemVida?: number }): Observable<MembroCorpoConfig> {
+  updateMembroCorpo(id: number, dto: { nome?: string; porcentagemVida?: number; posicao?: string | null }): Observable<MembroCorpoConfig> {
     return this.http.put<MembroCorpoConfig>(`${this.configUrl}/membros-corpo/${id}`, dto);
   }
 
@@ -1090,6 +1090,14 @@ export class ConfigApiService {
 
   deleteHabilidade(jogoId: number, id: number): Observable<void> {
     return this.http.delete<void>(`${this.jogosUrl}/${jogoId}/config/habilidades/${id}`);
+  }
+
+  habilidadesPadrao(jogoId: number): Observable<HabilidadesProntas[]> {
+    return this.http.get<HabilidadesProntas[]>(`${this.jogosUrl}/${jogoId}/config/habilidades/padrao`);
+  }
+
+  criarHabilidadesPadrao(jogoId: number, classeIds: number[]): Observable<HabilidadeConfig[]> {
+    return this.http.post<HabilidadeConfig[]>(`${this.jogosUrl}/${jogoId}/config/habilidades/padrao`, { classeIds });
   }
 
   // ===== Condições =====

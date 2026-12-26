@@ -15,6 +15,7 @@ import { ModoCusto, custoVantagem } from '@core/calculo/calculo-ficha';
 import { AtributoConfig } from '@core/models/atributo-config.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { EntregaHabilidade } from '@core/models/ficha-habilidade.model';
 import { EvolucaoCompanheiro, PartesJogoService, RegrasDoJogo } from '@core/services/regras/partes-jogo.service';
 import { ItemCatalogo, PARTES, Parte } from '@core/services/regras/partes.catalogo';
 import { comGuardado, peloPacote } from '@core/services/regras/regras-jogo.service';
@@ -30,6 +31,7 @@ import { FaixasCargaComponent } from './faixas-carga.component';
 type Lido = { r: RegrasDoJogo; atributos: AtributoConfig[] | null };
 
 const AFETA = 'AFETA';
+const EXCEDE = 'EXCEDE';
 const RECUPERA = 'RECUPERA';
 
 /** "desligado", no gênero e número do nome de cada parte */
@@ -64,7 +66,7 @@ const PAPEIS = [
 
 type Papel = (typeof PAPEIS)[number];
 type Papeis = Record<Papel['chave'], number | null>;
-type Chave = Parte | typeof AFETA | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | 'EVOLUCAO' | 'LIMITE' | Papel['chave'];
+type Chave = Parte | typeof AFETA | typeof EXCEDE | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | 'ENTREGA' | 'EVOLUCAO' | 'LIMITE' | Papel['chave'];
 
 /** A mesma fórmula fixa nos dois modos, para comparar */
 const comQuatro = (modo: ModoCusto) =>
@@ -160,6 +162,16 @@ const comQuatro = (modo: ModoCusto) =>
                     }
                   </li>
                 }
+                @if (item.chave === 'HABILIDADES' && valores().HABILIDADES && !gravando().has('HABILIDADES')
+                    && entrega(); as quem) {
+                  <li class="flex flex-column gap-2 pl-4 py-2 border-bottom-1 surface-border">
+                    <span id="entrega-rotulo" class="text-base font-semibold">Quem põe na ficha</span>
+                    <p-select class="w-full" [options]="opcoesDeEntrega" optionLabel="nome" optionValue="valor"
+                      ariaLabelledBy="entrega-rotulo" appendTo="body" [ngModel]="quem"
+                      (ngModelChange)="trocarEntrega($event)" [disabled]="gravando().has('ENTREGA') || !!perguntando()" />
+                    <span class="text-sm text-color-secondary">{{ apoioDaEntrega() }}</span>
+                  </li>
+                }
                 @if (item.chave === 'DADO_TESTE' && valores().DADO_TESTE && dadoTeste() !== null) {
                   <li class="flex align-items-center gap-3 pl-4 border-bottom-1 surface-border">
                     <span id="dado-teste-rotulo" class="linha flex-1 min-w-0 py-2 text-base font-semibold">Dado do teste</span>
@@ -177,6 +189,16 @@ const comQuatro = (modo: ModoCusto) =>
                     <p-toggleswitch inputId="parte-AFETA" [ngModel]="valores().AFETA"
                       (ngModelChange)="trocarAfeta($event)" [disabled]="gravando().has('AFETA') || !!perguntando()" />
                   </li>
+                  @if (valores().AFETA && valores().EXCEDE !== undefined) {
+                    <li class="flex align-items-center gap-3 pl-4 border-bottom-1 surface-border">
+                      <label for="parte-EXCEDE" class="linha flex-1 min-w-0 py-2 cursor-pointer">
+                        <span class="text-base font-semibold">O dano que passa do membro continua na vida</span>
+                        <span class="text-sm text-color-secondary">Desligado: 100 num braço de 10 tiram 10, e o resto se perde.</span>
+                      </label>
+                      <p-toggleswitch inputId="parte-EXCEDE" [ngModel]="valores().EXCEDE"
+                        (ngModelChange)="trocarExcede($event)" [disabled]="gravando().has('EXCEDE') || !!perguntando()" />
+                    </li>
+                  }
                 }
               }
               @if (grupo.nome === 'Na mesa' && valores().RECUPERA !== undefined) {
@@ -299,6 +321,15 @@ export class RegrasConfigComponent {
   /** Nulo com servidor sem o campo: a linha não aparece */
   protected readonly dadoTeste = signal<number | null>(null);
   protected readonly opcoesDeDado = [4, 6, 8, 10, 12, 20].map((faces) => ({ faces, nome: `d${faces}` }));
+  /** Nulo com servidor sem o campo: a opção não aparece */
+  protected readonly entrega = signal<EntregaHabilidade | null>(null);
+  protected readonly opcoesDeEntrega: { valor: EntregaHabilidade; nome: string; apoio: string }[] = [
+    { valor: 'JOGADOR_ADICIONA', nome: 'O jogador escolhe', apoio: 'Ele vê a que alcançou e adiciona, sem gastar pontos.' },
+    { valor: 'SOZINHA', nome: 'Entra sozinha ao subir de nível', apoio: 'Vale a partir do próximo nível de cada personagem.' },
+    { valor: 'MESTRE_ENTREGA', nome: 'O Mestre entrega', apoio: 'O jogador vê o que vem, mas só você adiciona.' },
+  ];
+  protected readonly apoioDaEntrega = computed(() =>
+    this.opcoesDeEntrega.find((o) => o.valor === this.entrega())?.apoio ?? '');
   /** Nulo com servidor sem o campo: as duas opções não aparecem */
   protected readonly evolucao = signal<EvolucaoCompanheiro | null>(null);
   protected readonly limite = signal<number | null>(null);
@@ -381,6 +412,7 @@ export class RegrasConfigComponent {
     this.valores.set({
       ...r.partes,
       AFETA: r.danoMembroAfetaVidaTotal !== false,
+      ...(r.danoExcedenteContinua === undefined ? {} : { EXCEDE: r.danoExcedenteContinua === true }),
       // Servidor antigo não tem a regra: o interruptor não aparece
       ...(r.subirNivelRecupera === undefined ? {} : { RECUPERA: r.subirNivelRecupera }),
       // Servidor antigo não manda o campo: a seção não aparece
@@ -388,6 +420,7 @@ export class RegrasConfigComponent {
     });
     this.modoCusto.set(r.modoCustoVantagem ?? null);
     this.dadoTeste.set(r.dadoTeste ?? null);
+    this.entrega.set(r.entregaHabilidade ?? null);
     this.evolucao.set(r.evolucaoCompanheiro ?? null);
     this.limite.set(r.limiteCompanheiros ?? null);
     this.carregando.set(false);
@@ -441,6 +474,10 @@ export class RegrasConfigComponent {
     if (this.comecar(AFETA, ligar)) this.gravar(AFETA, ligar, { danoMembroAfetaVidaTotal: ligar });
   }
 
+  protected trocarExcede(ligar: boolean): void {
+    if (this.comecar(EXCEDE, ligar)) this.gravar(EXCEDE, ligar, { danoExcedenteContinua: ligar });
+  }
+
   protected trocarRecupera(ligar: boolean): void {
     if (this.comecar(RECUPERA, ligar)) this.gravar(RECUPERA, ligar, { subirNivelRecupera: ligar });
   }
@@ -474,6 +511,22 @@ export class RegrasConfigComponent {
       error: (e: { error?: { message?: string } }) => {
         this.dadoTeste.set(antes);
         this.terminar('DADO');
+        this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
+      },
+    });
+  }
+
+  /** Não mexe em ficha nenhuma: grava sem perguntar */
+  protected trocarEntrega(modo: EntregaHabilidade): void {
+    const antes = this.entrega();
+    if (modo === antes || this.perguntando() || this.gravando().has('ENTREGA')) return;
+    this.entrega.set(modo);
+    this.gravando.update((g) => new Set(g).add('ENTREGA'));
+    this.partes.salvar(this.jogoId, { entregaHabilidade: modo }).subscribe({
+      next: (r) => this.terminar('ENTREGA', r),
+      error: (e: { error?: { message?: string } }) => {
+        this.entrega.set(antes);
+        this.terminar('ENTREGA');
         this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
       },
     });

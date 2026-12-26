@@ -6,6 +6,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
   viewChild,
@@ -25,7 +26,8 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TextareaModule } from 'primeng/textarea';
 
-import { FichaHabilidade, HabilidadePropriaDto } from '@core/models/ficha-habilidade.model';
+import { FichaHabilidade, HabilidadePropriaDto, ProgressaoHabilidades } from '@core/models/ficha-habilidade.model';
+import { classesDe, escadaDe } from '@core/calculo/escada-habilidade';
 import { HabilidadeConfig } from '@core/models/habilidade-config.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichaHabilidadeService } from '@core/services/api/ficha-habilidade.service';
@@ -34,6 +36,7 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { EscadaHabilidadeComponent } from '@shared/components/progressao/escada-habilidade.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 type Modo = 'lista' | 'criar';
@@ -47,7 +50,7 @@ type Modo = 'lista' | 'criar';
     VOLTAR_FECHA,
     FormsModule, AjudaComponent, ButtonModule, ConfirmDialogModule, DialogModule, EmptyStateComponent,
     InputNumberModule, InputTextModule, MenuModule, MessageModule, SelectModule, SelectButtonModule,
-    SkeletonModule, TextareaModule,
+    SkeletonModule, TextareaModule, EscadaHabilidadeComponent,
   ],
   providers: [ConfirmationService],
   template: `
@@ -69,12 +72,71 @@ type Modo = 'lista' | 'criar';
         } @else if (habilidades() === null) {
           <div aria-busy="true"><p-skeleton height="4rem" /></div>
         } @else {
+          @if (novas().length) {
+            <section class="flex flex-column gap-2" aria-label="Habilidade nova disponível">
+              <h4 class="text-xl font-semibold m-0">Habilidade nova disponível</h4>
+              <ul class="list-none m-0 p-0">
+                @for (n of novas(); track n.habilidade.id) {
+                  <li class="flex flex-column gap-2 py-2 border-bottom-1 surface-border quebra">
+                    <div>
+                      <span class="block text-xl font-semibold">{{ n.habilidade.nome }}</span>
+                      @if (n.habilidade.danoEfeito || custoDo(n.habilidade)) {
+                        <span class="block">
+                          {{ n.habilidade.danoEfeito }}@if (n.habilidade.danoEfeito && custoDo(n.habilidade)) { · }@if (custoDo(n.habilidade)) {
+                            <i class="pi pi-bolt custo" aria-hidden="true"></i> {{ custoDo(n.habilidade) }} de essência
+                          }
+                        </span>
+                      }
+                      @if (n.habilidade.descricao) {
+                        <span class="block text-sm text-color-secondary descricao">{{ n.habilidade.descricao }}</span>
+                      }
+                      @if (n.habilidade.nivelMinimo) {
+                        <span class="block text-sm text-color-secondary">Chegou no nível {{ n.habilidade.nivelMinimo }}</span>
+                      }
+                      @if (n.substitui) {
+                        <span class="block">Entra no lugar de {{ n.substitui }}.</span>
+                      }
+                    </div>
+                    @if (podeEditar() && progressao()!.podeAdicionar && todas()) {
+                      <p-button class="align-self-start" [label]="n.substitui ? 'Evoluir' : 'Pôr na ficha'"
+                        [ariaLabel]="(n.substitui ? 'Evoluir para ' : 'Pôr na ficha ') + n.habilidade.nome"
+                        [loading]="pondo() === n.habilidade.id" [disabled]="pondo() !== null"
+                        (onClick)="por(n.habilidade, n.substitui)" />
+                    }
+                  </li>
+                }
+              </ul>
+              @if (podeEditar() && !progressao()!.podeAdicionar) {
+                <p class="m-0 text-sm text-color-secondary">O Mestre entrega as habilidades neste jogo.</p>
+              }
+              @if (erroDasTodas()) {
+                <div role="alert" class="flex flex-column align-items-start gap-2">
+                  <span>Não foi possível carregar as habilidades do jogo.</span>
+                  <p-button label="Tentar novamente" severity="secondary" [outlined]="true" (onClick)="lerTodas()" />
+                </div>
+              }
+              @if (erroAoPor()) {
+                <p-message severity="error" icon="pi pi-exclamation-circle">{{ erroAoPor() }}</p-message>
+              }
+            </section>
+          }
+          @if (foraDaClasse(); as aviso) {
+            <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ aviso }}</p-message>
+          }
           @if (habilidades()!.length) {
             <ul class="list-none m-0 p-0">
               @for (h of habilidades(); track h.id) {
                 <li class="flex align-items-center gap-3 py-2 border-bottom-1 surface-border linha">
                   <div class="flex-1 min-w-0 quebra">
-                    <span class="block text-xl font-semibold">{{ h.nome }}</span>
+                    @if (h.habilidadeConfigId !== null) {
+                      <button type="button" class="nome text-xl font-semibold" [attr.aria-label]="'Detalhes de ' + h.nome"
+                        (click)="detalhar(h.habilidadeConfigId!)">{{ h.nome }}</button>
+                    } @else {
+                      <span class="block text-xl font-semibold">{{ h.nome }}</span>
+                    }
+                    @if (h.anteriores?.length) {
+                      <span class="block text-sm text-color-secondary">Antes: {{ h.anteriores!.join(', ') }}</span>
+                    }
                     @if (h.danoEfeito || custoDe(h)) {
                       <span class="block">
                         {{ h.danoEfeito }}@if (h.danoEfeito && custoDe(h)) { · }@if (custoDe(h)) {
@@ -100,6 +162,28 @@ type Modo = 'lista' | 'criar';
           } @else {
             <app-empty-state icon="pi pi-bolt" message="Nenhuma habilidade"
               description="Ataques, técnicas e manobras do personagem aparecem aqui." />
+          }
+          @if (proximas().length) {
+            <section class="flex flex-column gap-2" aria-label="Próximas habilidades">
+              <h4 class="text-xl font-semibold m-0">Próximas</h4>
+              <ul class="list-none m-0 p-0">
+                @for (p of proximasAVista(); track p.id) {
+                  <li class="py-2 border-bottom-1 surface-border quebra">
+                    <button type="button" class="nome" [attr.aria-label]="'Detalhes de ' + p.nome" (click)="detalhar(p.id)">
+                      Nível {{ p.nivelMinimo }} · {{ p.nome }}
+                    </button>
+                    @if (p.danoEfeito) {
+                      <span class="block text-sm text-color-secondary">{{ p.danoEfeito }}</span>
+                    }
+                  </li>
+                }
+              </ul>
+              @if (proximas().length > 3) {
+                <p-button class="align-self-start" severity="secondary" [text]="true"
+                  [label]="verTodas() ? 'Ver menos' : 'Ver todas (' + proximas().length + ')'"
+                  (onClick)="verTodas.set(!verTodas())" />
+              }
+            </section>
           }
           @if (podeEditar()) {
             <p-button class="align-self-start" label="Adicionar habilidade" icon="pi pi-plus" severity="secondary"
@@ -134,7 +218,16 @@ type Modo = 'lista' | 'criar';
                 <p-select inputId="habilidade-do-jogo" class="w-full" [options]="disponiveis()" optionLabel="nome"
                   optionValue="id" placeholder="Escolha" appendTo="body" [filter]="true" filterBy="nome"
                   [loading]="catalogo() === null" emptyMessage="Este personagem já tem todas as do jogo"
-                  [ngModel]="escolhidoId()" (ngModelChange)="escolhidoId.set($event)" />
+                  [ngModel]="escolhidoId()" (ngModelChange)="escolhidoId.set($event)">
+                  <ng-template let-o pTemplate="item">
+                    <div class="quebra">
+                      <span class="block">{{ o.nome }}</span>
+                      @if (isMestre() && deQuem(o); as apoio) {
+                        <span class="block text-sm text-color-secondary">{{ apoio }}</span>
+                      }
+                    </div>
+                  </ng-template>
+                </p-select>
               </div>
               @if (escolhida(); as h) {
                 <div class="flex flex-wrap gap-3">
@@ -204,6 +297,24 @@ type Modo = 'lista' | 'criar';
       </ng-template>
     </p-dialog>
 
+    <p-dialog header="Detalhes" [visible]="detalheId() !== null" (visibleChange)="$event || detalheId.set(null)"
+      [modal]="true" [draggable]="false" [resizable]="false" [style]="{ width: '30rem', maxWidth: '95vw' }" appendTo="body">
+      @if (detalheId() !== null) {
+        @if (erroDasTodas()) {
+          <div role="alert" class="flex flex-column align-items-start gap-2">
+            <span>Não foi possível carregar as habilidades do jogo.</span>
+            <p-button label="Tentar novamente" severity="secondary" [outlined]="true" (onClick)="lerTodas()" />
+          </div>
+        } @else if (todas() === null) {
+          <p-skeleton height="6rem" />
+        } @else if (degraus().length) {
+          <app-escada-habilidade [degraus]="degraus()" [atualId]="degrauAtual()" [comEssencia]="comEssencia()" />
+        } @else {
+          <p class="m-0">Esta habilidade saiu da lista do jogo.</p>
+        }
+      }
+    </p-dialog>
+
     <p-confirmdialog key="habilidades" [style]="{ width: 'min(28rem, 92vw)', overflowWrap: 'anywhere' }"
       [position]="tela.celular() ? 'bottom' : 'center'" />
   `,
@@ -213,6 +324,9 @@ type Modo = 'lista' | 'criar';
     .descricao { white-space: pre-line; overflow-wrap: anywhere; }
     .linha { min-height: 64px; }
     .custo { color: var(--app-essencia); }
+    .nome { display: block; min-height: 44px; padding: 0; border: 0; background: none; color: inherit;
+      font-family: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+    button.nome:not(.text-xl) { font-size: 1rem; }
     :host ::ng-deep .p-button { min-height: 44px; }
   `,
 })
@@ -232,6 +346,14 @@ export class FichaHabilidadesComponent {
   podeEditar = input(false);
   /** Muda quando outra pessoa mexe na ficha */
   recarregar = input(0);
+  /** A ficha lê e entrega; nulo (servidor antigo ou falha) deixa a aba sem os blocos de progressão */
+  progressao = input<ProgressaoHabilidades | null>(null);
+  classe = input('');
+  classeId = input<number | null>(null);
+  nivel = input(0);
+  isMestre = input(false);
+  /** A lista mudou por aqui: a progressão precisa ser relida */
+  mudou = output<void>();
 
   protected readonly ligada = computed(() => this.partes.ligada('HABILIDADES', this.jogoId()));
   protected readonly comEssencia = computed(() => this.partes.ligada('ESSENCIA', this.jogoId()));
@@ -260,10 +382,73 @@ export class FichaHabilidadesComponent {
   protected readonly erroServidor = signal('');
   private readonly dialogo = viewChild(Dialog);
 
-  /** As do jogo que o personagem ainda não tem */
+  /** Todas as do jogo, para a escada: só lidas quando a tela precisa delas */
+  protected readonly todas = signal<HabilidadeConfig[] | null>(null);
+  protected readonly erroDasTodas = signal(false);
+  protected readonly detalheId = signal<number | null>(null);
+  protected readonly pondo = signal<number | null>(null);
+  protected readonly erroAoPor = signal('');
+  protected readonly verTodas = signal(false);
+  private readonly classes = signal<ReadonlyMap<number, string>>(new Map());
+  private lendoTodas = false;
+
+  private readonly naFicha = computed(() =>
+    new Map((this.habilidades() ?? []).filter((h) => h.habilidadeConfigId !== null)
+      .map((h) => [h.habilidadeConfigId!, h.nome])));
+
+  protected readonly novas = computed(() => {
+    const tem = this.naFicha();
+    const porId = new Map((this.todas() ?? []).map((h) => [h.id, h]));
+    return (this.progressao()?.disponiveis ?? []).filter((h) => !tem.has(h.id)).map((habilidade) => {
+      const nomes: string[] = [];
+      const vistos = new Set([habilidade.id]);
+      for (let id = habilidade.evoluiDeId; id && !vistos.has(id); id = porId.get(id)?.evoluiDeId) {
+        vistos.add(id);
+        const nome = tem.get(id);
+        if (nome) nomes.push(nome);
+      }
+      return { habilidade, substitui: nomes.join(' e ') };
+    });
+  });
+
+  protected readonly proximas = computed(() =>
+    (this.progressao()?.proximas ?? []).filter((h) => !this.naFicha().has(h.id)));
+  protected readonly proximasAVista = computed(() =>
+    this.verTodas() ? this.proximas() : this.proximas().slice(0, 3));
+
+  protected readonly degraus = computed(() => escadaDe(this.detalheId() ?? 0, this.todas() ?? []));
+  protected readonly degrauAtual = computed(() =>
+    this.degraus().filter((d) => this.naFicha().has(d.id)).at(-1)?.id ?? null);
+
+  protected readonly foraDaClasse = computed(() => {
+    const nomes = (this.habilidades() ?? []).filter((h) => h.daClasse === false).map((h) => h.nome);
+    if (!nomes.length) return '';
+    const classe = this.classe() || 'do personagem';
+    const lista = nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : nomes[0];
+    return nomes.length > 1
+      ? `Não são da classe ${classe}: ${lista}. Continuam na ficha até alguém tirar.`
+      : `Não é da classe ${classe}: ${lista}. Continua na ficha até alguém tirar.`;
+  });
+
+  /** As do jogo que o personagem ainda não tem; quem não é Mestre só vê a que pode pôr */
   protected readonly disponiveis = computed(() => {
-    const tem = new Set((this.habilidades() ?? []).map((h) => h.habilidadeConfigId));
-    return (this.catalogo() ?? []).filter((c) => !tem.has(c.id));
+    const tem = this.naFicha();
+    const catalogo = this.catalogo() ?? [];
+    const livres = catalogo.filter((c) => !tem.has(c.id));
+    if (this.isMestre()) return livres;
+    const porId = new Map(catalogo.map((c) => [c.id, c]));
+    // Quem já tem um degrau adiante não volta aos de trás
+    const passadas = new Set<number>();
+    for (const id of tem.keys()) {
+      for (let h = porId.get(porId.get(id)?.evoluiDeId ?? 0); h && !passadas.has(h.id); h = porId.get(h.evoluiDeId ?? 0)) {
+        passadas.add(h.id);
+      }
+    }
+    const podeDeNivel = this.progressao()?.podeAdicionar !== false;
+    return livres.filter((c) =>
+      !passadas.has(c.id)
+      && (!c.classeIds?.length || c.classeIds.includes(this.classeId()!))
+      && (!c.nivelMinimo || (podeDeNivel && c.nivelMinimo <= this.nivel())));
   });
   protected readonly escolhida = computed(() =>
     this.disponiveis().find((c) => c.id === this.escolhidoId()) ?? null);
@@ -297,11 +482,92 @@ export class FichaHabilidadesComponent {
           this.fichaCarregada = id;
           this.habilidades.set(null);
           this.tirando.set(null);
+          this.pondo.set(null);
+          this.erroAoPor.set('');
+          this.detalheId.set(null);
+          this.verTodas.set(false);
+          this.todas.set(null);
+          this.lendoTodas = false;
           this.descartar();
         }
         this.carregar();
       });
     });
+    effect(() => {
+      const precisa = !!this.progressao()?.disponiveis.length;
+      untracked(() => {
+        if (precisa && this.todas() === null) this.lerTodas();
+      });
+    });
+  }
+
+  protected lerTodas(): void {
+    if (this.lendoTodas) return;
+    this.lendoTodas = true;
+    this.erroDasTodas.set(false);
+    const fichaId = this.fichaId();
+    this.configApi.listHabilidades(this.jogoId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (lista) => {
+        if (fichaId !== this.fichaId()) return;
+        this.lendoTodas = false;
+        this.todas.set(lista);
+      },
+      error: () => {
+        if (fichaId !== this.fichaId()) return;
+        this.lendoTodas = false;
+        this.erroDasTodas.set(true);
+      },
+    });
+  }
+
+  protected detalhar(id: number): void {
+    this.detalheId.set(id);
+    // Relê: o Mestre pode ter mexido desde a última vez
+    this.lerTodas();
+  }
+
+  protected por(h: HabilidadeConfig, substitui: string): void {
+    if (this.pondo() !== null) return;
+    const fichaId = this.fichaId();
+    const enviar = () => {
+      if (fichaId !== this.fichaId()) return;
+      this.pondo.set(h.id);
+      this.erroAoPor.set('');
+      this.api.criar(fichaId, { habilidadeConfigId: h.id }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => {
+          if (fichaId !== this.fichaId()) return;
+          this.pondo.set(null);
+          this.aoMudarLista();
+        },
+        error: (erro: { error?: { message?: string } }) => {
+          if (fichaId !== this.fichaId()) return;
+          this.pondo.set(null);
+          this.erroAoPor.set(erro.error?.message ?? 'Não foi possível salvar. Confira a conexão e tente de novo.');
+        },
+      });
+    };
+    if (!substitui) return enviar();
+    this.confirmacao.confirm({
+      key: 'habilidades',
+      header: 'Evoluir habilidade',
+      message: `${substitui} sai e ${h.nome} entra.`,
+      acceptButtonProps: { label: 'Evoluir' },
+      rejectButtonProps: { label: 'Manter a atual', severity: 'secondary', outlined: true },
+      accept: enviar,
+    });
+  }
+
+  private aoMudarLista(): void {
+    this.carregar();
+    this.mudou.emit();
+  }
+
+  protected deQuem(h: HabilidadeConfig): string {
+    return [classesDe(h.classeIds, this.classes()), h.nivelMinimo && `nível ${h.nivelMinimo}`].filter(Boolean).join(' · ');
+  }
+
+  protected custoDo(h: HabilidadeConfig): number {
+    return this.comEssencia() ? (h.custoEssencia ?? 0) : 0;
   }
 
   protected carregar(): void {
@@ -342,6 +608,13 @@ export class FichaHabilidadesComponent {
   protected abrir(): void {
     this.preparar(null, 'lista', null);
     this.lerCatalogo();
+    if (this.isMestre()) {
+      this.configApi.listClasses(this.jogoId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (classes) => this.classes.set(new Map(classes.map((c) => [c.id!, c.nome]))),
+        // Sem os nomes, a lista continua valendo
+        error: () => {},
+      });
+    }
   }
 
   protected editar(h: FichaHabilidade): void {
@@ -405,7 +678,7 @@ export class FichaHabilidadesComponent {
       next: () => {
         if (fichaId !== this.fichaId()) return;
         if (sessao === this.sessao) this.descartar();
-        this.carregar();
+        this.aoMudarLista();
       },
       error: (erro: { error?: { message?: string } }) => {
         if (sessao !== this.sessao) return;
@@ -468,7 +741,7 @@ export class FichaHabilidadesComponent {
     this.api.remover(fichaId, id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         fim();
-        if (fichaId === this.fichaId()) this.carregar();
+        if (fichaId === this.fichaId()) this.aoMudarLista();
       },
       error: fim,
     });

@@ -231,6 +231,21 @@ export function membroPerdido(vida: number, dano: number): boolean {
   return vida > 0 && dano >= vida;
 }
 
+/**
+ * Golpe (negativo) ou cura (positivo) numa parte, como o golpeNoMembro do back: o que mudou nela,
+ * o dano a gravar e o que vai para a vida.
+ */
+export function golpeNoMembro(vida: number, dano: number, valor: number, continua: boolean) {
+  const cheia = Math.max(0, vida);
+  const efetivo = Math.min(Math.max(0, dano), cheia);
+  if (valor < 0) {
+    const entra = Math.min(-valor, cheia - efetivo);
+    return { membro: entra ? -entra : 0, danoNovo: dano + entra, naVida: continua ? valor : entra ? -entra : 0 };
+  }
+  const volta = Math.min(valor, efetivo);
+  return { membro: volta, danoNovo: volta ? efetivo - volta : dano, naVida: volta };
+}
+
 /** Vida ou essência atual depois que o total muda, como o ajustarAtual do back. */
 function ajustarAtual(rascunho: boolean, atual: number, antes: number, depois: number): number {
   if (!rascunho) return Math.min(atual, depois);

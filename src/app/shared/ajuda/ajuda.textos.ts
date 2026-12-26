@@ -37,7 +37,7 @@ export const AJUDA = {
   },
   'config.membro.tela': {
     titulo: 'Membros do corpo',
-    texto: 'Permitem anotar o dano em uma parte específica. Cada parte aguenta uma porcentagem da vida total.',
+    texto: 'Permitem anotar o dano em uma parte específica. Cada parte aguenta uma porcentagem da vida total. O golpe tira no máximo o que resta na parte; fogo, queda e veneno vão em Corpo todo.',
     exemplo: 'vida 40 e braço com 25% dão 10 ao braço.',
   },
   'config.genero.tela': {
@@ -91,7 +91,7 @@ export const AJUDA = {
   },
   'config.habilidade.tela': {
     titulo: 'Habilidades',
-    texto: 'É a lista de habilidades do jogo. Cada personagem põe as suas na ficha.',
+    texto: 'É a lista de habilidades do jogo. Diga de que classe é, em que nível chega e de qual evolui; sem nível, ela fica fora da progressão.',
     exemplo: '"Golpe giratório", dano "2d6".',
   },
   'config.badalar.tela': {
@@ -173,6 +173,11 @@ export const AJUDA = {
     titulo: 'Fórmula do bônus',
     texto: 'Calcula o bônus usando as siglas dos atributos do jogo. O resultado é arredondado para o número inteiro mais próximo.',
     exemplo: '"(FOR + AGI) / 3" com 15 e 13 dá 9.',
+  },
+  'config.membro.posicao': {
+    titulo: 'Onde fica no corpo',
+    texto: 'Diz em que lugar do corpo desenhado a parte aparece. Fora do desenho, ela fica só na lista.',
+    exemplo: 'sangue fica fora do desenho; braço esquerdo, no desenho.',
   },
   'config.membro.porcentagem': {
     titulo: 'Porcentagem da vida',
@@ -509,7 +514,7 @@ export const AJUDA = {
   },
   'criacao.aparencia': {
     titulo: 'Aparência e origem',
-    texto: 'Como o personagem é e de onde veio. A raça pode limitar altura, idade, peso e cores. Altura, idade, olhos e cabelo são pedidos para concluir.',
+    texto: 'Como o personagem é e de onde veio. A raça pode limitar altura, idade, peso e cores. Altura, idade, olhos e cabelo são pedidos para finalizar.',
     exemplo: '1,72 m, 25 anos, olhos verdes e cabelo preto.',
   },
   'criacao.atributos': {
@@ -529,7 +534,7 @@ export const AJUDA = {
   },
   'criacao.vantagens': {
     titulo: 'Vantagens',
-    texto: 'Compre poderes com os pontos de vantagem. O que sobrar fica guardado, e só o Mestre desfaz uma compra.',
+    texto: 'Compre poderes com os pontos de vantagem. Até finalizar o personagem, dá para baixar o nível ou retirar. Depois, só o Mestre desfaz.',
     exemplo: 'com 6 pontos, uma de 4 deixa 2.',
   },
   'criacao.equipamentos': {
@@ -539,8 +544,8 @@ export const AJUDA = {
   },
   'criacao.revisao': {
     titulo: 'Revisão',
-    texto: 'Confira tudo antes de concluir. O personagem sai do rascunho e fica pronto para jogar.',
-    exemplo: '2 pontos sobrando não impedem concluir.',
+    texto: 'Confira tudo antes de finalizar. O personagem sai do rascunho e fica pronto para jogar.',
+    exemplo: '2 pontos sobrando não impedem finalizar.',
   },
   'criacao.saldo': {
     titulo: 'Seus pontos',
@@ -554,7 +559,7 @@ export const AJUDA = {
   },
   'ficha.habilidades': {
     titulo: 'Habilidades',
-    texto: 'Habilidade é o que o personagem faz na vez dele; pode gastar essência. Vantagem é comprada com pontos e muda os números.',
+    texto: 'Habilidade é o que o personagem faz na vez dele; pode gastar essência. Novas chegam com o nível, sem gastar pontos, e a que evolui entra no lugar da anterior.',
     exemplo: '"Golpe giratório", dano "2D6+FOR".',
   },
   'ficha.titulos': {
@@ -647,7 +652,7 @@ export const AJUDA = {
   },
   'sessao.membros': {
     titulo: 'Membros do corpo',
-    texto: 'Toque na parte atingida para anotar o dano. Com dano igual ou maior que a vida dela, o membro fica perdido.',
+    texto: 'Toque na parte atingida para anotar o dano. Com dano igual ou maior que a vida dela, o membro fica perdido. O golpe tira no máximo o que resta na parte; fogo, queda e veneno vão em Corpo todo.',
     exemplo: 'braço com 9 e 9 de dano: perdido.',
   },
   'sessao.prospeccao': {

@@ -867,7 +867,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     }
 
     @if (jogoId()) {
-      <app-painel-vida [jogoId]="jogoId()!" (mudou)="lerLinha($event)" />
+      <app-painel-vida [jogoId]="jogoId()!" [mestre]="true" (mudou)="lerLinha($event)" />
     }
 
     <!-- Preso só ao jogo: se a ação piscar numa releitura, o diálogo e o "Desfazer" ficam -->

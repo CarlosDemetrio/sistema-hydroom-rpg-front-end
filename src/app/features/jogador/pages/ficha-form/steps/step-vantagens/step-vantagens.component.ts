@@ -1,8 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  afterNextRender,
   computed,
   DestroyRef,
+  Injector,
   inject,
   input,
   linkedSignal,
@@ -15,7 +17,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { catchError, forkJoin, of } from 'rxjs';
+import { catchError, forkJoin, Observable, of, Subscription } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { AccordionModule } from 'primeng/accordion';
 import { ButtonModule } from 'primeng/button';
@@ -31,7 +33,11 @@ import { TagModule } from 'primeng/tag';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { VantagemConfig, VantagemPreRequisito } from '@core/models/vantagem-config.model';
-import { FichaVantagemResponse, VantagemDisponivel, ehCompanheiro } from '@core/models/ficha.model';
+import { Ficha, FichaResumo, FichaVantagemResponse, VantagemDisponivel, ehCompanheiro } from '@core/models/ficha.model';
+import { DadosDoJogo, Outra } from '@core/calculo/progressao-vantagem';
+import { LeituraProgressao, ProgressaoVantagemService } from '@core/services/business/progressao-vantagem.service';
+import { cartaoDe, devolverFoco } from '@shared/components/progressao/devolver-foco';
+import { ProgressaoNivelComponent } from '@shared/components/progressao/progressao-nivel.component';
 import { AuthService } from '@services/auth.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
@@ -44,6 +50,7 @@ import { quantasVidas } from '@shared/components/detalhe/pre-requisito';
 import { Doadores, lerDoadores, quemDeu } from '../../../quem-deu';
 
 type Aba = 'comprar' | 'aindaNao' | 'minhas';
+type Acao = 'mais' | 'menos' | 'retirar';
 
 /** Uma vantagem do jogo com a situação dela nesta ficha */
 interface Item {
@@ -125,6 +132,7 @@ const ORIGENS: Record<string, string> = {
     SkeletonModule,
     TagModule,
     AjudaComponent,
+    ProgressaoNivelComponent,
   ],
   providers: [ConfirmationService],
   styles: `
@@ -160,6 +168,10 @@ const ORIGENS: Record<string, string> = {
 
     .quebra {
       overflow-wrap: anywhere;
+    }
+
+    :host ::ng-deep .nivel .p-button {
+      min-width: 44px;
     }
   `,
   template: `
@@ -326,13 +338,15 @@ const ORIGENS: Record<string, string> = {
     </div>
 
     <ng-template #desvantagem let-item>
-      <article class="h-full flex flex-column gap-2 quebra">
+      <article class="h-full flex flex-column gap-2 quebra" tabindex="-1">
         <span class="text-xl font-semibold">{{ item.nome }}</span>
         @if (item.minha; as minha) {
           <span class="text-sm text-color-secondary">
-            Nível {{ minha.nivelAtual }} de {{ minha.nivelMaximo }}
+            @if (!comControles(item)) {
+              Nível {{ minha.nivelAtual }} de {{ minha.nivelMaximo }}{{ minha.pontosDevolvidos ? ' ·' : '' }}
+            }
             @if (minha.pontosDevolvidos) {
-              · Devolveu {{ emPontos(minha.pontosDevolvidos) }}
+              Devolveu {{ emPontos(minha.pontosDevolvidos) }}
             }
           </span>
         } @else if (item.config.pontosDevolvidos) {
@@ -342,6 +356,16 @@ const ORIGENS: Record<string, string> = {
         }
         @for (efeito of efeitos(item); track $index) {
           <span class="font-semibold" [style.color]="efeito.penalidade ? 'var(--app-perda)' : null">{{ efeito.texto }}</span>
+        }
+        @if (item.minha && item.config.nivelMaximo > 1) {
+          <app-progressao-nivel
+            [config]="item.config"
+            [nivelAtual]="item.minha.nivelAtual"
+            [origem]="item.minha.origem"
+            [leitura]="leitura()"
+            [dadosDoJogo]="dadosDoJogo()"
+            [outras]="vantagensDaFicha()"
+          />
         }
         @if (textos().get(item.id); as t) {
           @if (t.descricao) {
@@ -376,25 +400,18 @@ const ORIGENS: Record<string, string> = {
           </p-message>
         }
 
-        <div class="flex flex-wrap gap-2 mt-auto pt-1">
-          @if (!item.minha && podeAgir(item)) {
+        <div class="flex flex-wrap align-items-center gap-2 mt-auto pt-1">
+          @if (comControles(item)) {
+            <ng-container *ngTemplateOutlet="controles; context: { $implicit: item }" />
+          } @else if (!item.minha && podeAgir(item)) {
             <p-button
               label="Assumir"
+              data-acao="mais"
               [ariaLabel]="'Assumir ' + item.nome"
               [outlined]="true"
               [loading]="emAndamento() === item.id"
               [disabled]="emAndamento() !== null"
-              (onClick)="pedirConfirmacao(item)"
-            />
-          }
-          @if (podeRetirar(item)) {
-            <p-button
-              label="Retirar"
-              severity="secondary"
-              [text]="true"
-              [ariaLabel]="'Retirar ' + item.nome"
-              [disabled]="emAndamento() !== null"
-              (onClick)="pedirRetirada(item)"
+              (onClick)="pedirConfirmacao(item, $event)"
             />
           }
         </div>
@@ -411,8 +428,49 @@ const ORIGENS: Record<string, string> = {
       </div>
     </ng-template>
 
+    <ng-template #controles let-item>
+      @if (item.minha; as minha) {
+        <div class="nivel flex align-items-center gap-2">
+          @if (podeBaixar(item)) {
+            <p-button
+              icon="pi pi-minus"
+              data-acao="menos"
+              severity="secondary"
+              [outlined]="true"
+              [ariaLabel]="'Baixar ' + item.nome + (minha.nivelAtual > 1 ? ' para o nível ' + (minha.nivelAtual - 1) : '')"
+              [loading]="fazendo(item, 'menos')"
+              [disabled]="emAndamento() !== null || desatualizado() || minha.nivelAtual <= 1"
+              (onClick)="baixar(item, $event)"
+            />
+          }
+          <span class="font-semibold white-space-nowrap">Nível {{ minha.nivelAtual }} de {{ minha.nivelMaximo }}</span>
+          <p-button
+            icon="pi pi-plus"
+            data-acao="mais"
+            [outlined]="true"
+            [ariaLabel]="'Subir ' + item.nome + ' para o nível ' + (minha.nivelAtual + 1)"
+            [loading]="fazendo(item, 'mais')"
+            [disabled]="emAndamento() !== null || !podeAgir(item)"
+            (onClick)="pedirConfirmacao(item, $event)"
+          />
+        </div>
+        @if (podeRetirar(item)) {
+          <p-button
+            label="Retirar"
+            data-acao="retirar"
+            severity="secondary"
+            [text]="true"
+            [ariaLabel]="'Retirar ' + item.nome"
+            [loading]="fazendo(item, 'retirar')"
+            [disabled]="emAndamento() !== null"
+            (onClick)="retirar(item, $event)"
+          />
+        }
+      }
+    </ng-template>
+
     <ng-template #cartao let-item>
-      <article class="h-full flex flex-column gap-2 quebra">
+      <article class="h-full flex flex-column gap-2 quebra" tabindex="-1">
         <div class="flex align-items-start justify-content-between gap-2">
           <span class="text-xl font-semibold">{{ item.nome }}</span>
           @if (!item.minha && !soDoMestre(item)) {
@@ -429,7 +487,10 @@ const ORIGENS: Record<string, string> = {
 
         @if (item.minha; as minha) {
           <span class="text-sm text-color-secondary">
-            Nível {{ minha.nivelAtual }} de {{ minha.nivelMaximo }} · {{ pontosGastos(minha.custoPago) }}
+            @if (!comControles(item)) {
+              Nível {{ minha.nivelAtual }} de {{ minha.nivelMaximo }} ·
+            }
+            {{ pontosGastos(minha.custoPago) }}
             @if (origem(item); as de) {
               · {{ de }}
             }
@@ -450,11 +511,20 @@ const ORIGENS: Record<string, string> = {
               </div>
             }
           }
-          @if (t.efeito) {
-            <div class="text-sm">
-              <span class="block text-color-secondary">O que dá</span>
-              <span class="font-semibold">{{ t.efeito }}</span>
-            </div>
+        }
+
+        <app-progressao-nivel
+          [config]="item.config"
+          [nivelAtual]="item.minha?.nivelAtual ?? 0"
+          [origem]="item.minha?.origem"
+          [custoProximo]="item.situacao?.custoProximoNivel"
+          [leitura]="leitura()"
+          [dadosDoJogo]="dadosDoJogo()"
+          [outras]="vantagensDaFicha()"
+        />
+        @if (textos().get(item.id)?.efeito; as efeito) {
+          @if (descricaoDaConta(item, efeito); as doMestre) {
+            <p class="m-0 text-sm">{{ doMestre }}</p>
           }
         }
 
@@ -481,16 +551,19 @@ const ORIGENS: Record<string, string> = {
           </p-message>
         }
 
-        <div class="flex flex-wrap gap-2 mt-auto pt-1">
-          @if (podeAgir(item)) {
+        <div class="flex flex-wrap align-items-center gap-2 mt-auto pt-1">
+          @if (comControles(item)) {
+            <ng-container *ngTemplateOutlet="controles; context: { $implicit: item }" />
+          } @else if (podeAgir(item)) {
             <p-button
               [label]="item.minha ? 'Subir (' + rotuloCusto(item) + ')' : 'Comprar'"
               [ariaLabel]="item.minha ? 'Subir ' + item.nome + ' de nível' : 'Comprar ' + item.nome"
               [icon]="item.minha ? 'pi pi-arrow-up' : 'pi pi-plus'"
+              data-acao="mais"
               [outlined]="true"
               [loading]="emAndamento() === item.id"
               [disabled]="emAndamento() !== null"
-              (onClick)="pedirConfirmacao(item)"
+              (onClick)="pedirConfirmacao(item, $event)"
             />
           }
           <p-button
@@ -535,6 +608,18 @@ const ORIGENS: Record<string, string> = {
           @if (item.config.descricao) {
             <p class="m-0 line-height-3">{{ item.config.descricao }}</p>
           }
+          <app-progressao-nivel
+            [config]="item.config"
+            [nivelAtual]="item.minha?.nivelAtual ?? 0"
+            [custoPago]="item.minha?.custoPago ?? 0"
+            [origem]="item.minha?.origem"
+            [custoProximo]="item.situacao?.custoProximoNivel"
+            [leitura]="leitura()"
+            [dadosDoJogo]="dadosDoJogo()"
+            [modo]="modoCusto()"
+            [outras]="vantagensDaFicha()"
+            [comEscada]="true"
+          />
           @if (item.config.descricaoEfeito) {
             <div>
               <h4 class="text-sm font-semibold m-0 mb-1">O que dá</h4>
@@ -602,6 +687,26 @@ export class StepVantagensComponent implements OnInit {
       : ('vantagens.custo' as const),
   );
 
+  private readonly progressao = inject(ProgressaoVantagemService);
+  /** Retrato da ficha para o "de → para"; sem ele a tela mostra só o que o nível soma */
+  protected readonly leitura = signal<LeituraProgressao | null>(null);
+  private lendoProgressao?: Subscription;
+  private ficha: Ficha | null = null;
+  protected readonly modoCusto = computed(() => this.regrasDoJogo.modoCusto(this.jogoId()));
+  protected readonly dadosDoJogo = computed<DadosDoJogo>(
+    () => this.leitura()?.dadosDoJogo ?? {
+      dadosProspeccao: [],
+      ligada: (parte) => this.regrasDoJogo.ligada(parte, this.jogoId()),
+    },
+  );
+  protected readonly vantagensDaFicha = computed<Outra[]>(() => {
+    const configs = new Map(this.configs().map((c) => [c.id, c]));
+    return this.compradas().flatMap((v) => {
+      const config = configs.get(v.vantagemConfigId);
+      return config ? [{ config, nivel: v.nivelAtual }] : [];
+    });
+  });
+
   pontosAtualizados = output<number>();
   /** O assistente só avança depois que a compra em andamento termina */
   comprando = output<boolean>();
@@ -635,6 +740,8 @@ export class StepVantagensComponent implements OnInit {
   private readonly npc = signal(false);
   protected readonly companheiro = signal(false);
   private readonly rascunho = signal(false);
+  private readonly acao = signal<Acao>('mais');
+  private readonly injector = inject(Injector);
   private readonly desvantagensNoToque = signal<string[]>([]);
   private readonly doadores = signal<Doadores | null>(null);
   /** A recarga depois da compra falhou: os custos na tela podem ser os antigos */
@@ -699,8 +806,10 @@ export class StepVantagensComponent implements OnInit {
   private readonly porAba = computed<Record<Aba, Item[]>>(() => {
     const novas = this.semDesvantagens().filter((i) => !i.minha && !i.situacao?.foraDoPerfil);
     const compravel = (i: Item) => !this.soDoMestre(i) && i.situacao?.podeComprar === true;
+    // Na criação a comprada não some da lista: é ali que se sobe, baixa e retira
+    const escolhida = (i: Item) => this.rascunho() && i.minha?.origem === 'JOGADOR' && i.config.tipoVantagem !== 'INSOLITUS';
     return {
-      comprar: novas.filter(compravel),
+      comprar: this.semDesvantagens().filter((i) => escolhida(i) || (!i.minha && !i.situacao?.foraDoPerfil && compravel(i))),
       aindaNao: novas.filter((i) => !compravel(i)),
       minhas: this.semDesvantagens().filter((i) => i.minha),
     };
@@ -844,6 +953,8 @@ export class StepVantagensComponent implements OnInit {
           this.compradas.set(compradas);
           this.disponiveis.set(disponiveis);
           this.carregando.set(false);
+          this.ficha = ficha;
+          this.lerProgressao(resumo);
           if (compradas.some((v) => (v as { origem?: string | null }).origem === 'SISTEMA')) {
             lerDoadores(this.configApi, ficha)
               .pipe(takeUntilDestroyed(this.destroyRef))
@@ -911,38 +1022,52 @@ export class StepVantagensComponent implements OnInit {
     return item.minha?.origem === 'JOGADOR' && this.rascunho() && !this.desatualizado();
   }
 
+  /** Na criação, quem já tem a vantagem sobe, baixa e retira no próprio cartão */
+  protected comControles(item: Item): boolean {
+    return this.rascunho() && !!item.minha && item.config.tipoVantagem !== 'INSOLITUS';
+  }
+
+  /**
+   * Baixa o que comprou ou o que subiu do que a classe ou raça deu. A desvantagem da
+   * classe ou raça só o Mestre baixa, pela ficha.
+   */
+  protected podeBaixar(item: Item): boolean {
+    return item.minha?.origem === 'JOGADOR' || (item.minha?.origem === 'SISTEMA' && !this.ehDesvantagem(item));
+  }
+
+  protected fazendo(item: Item, acao: Acao): boolean {
+    return this.emAndamento() === item.id && this.acao() === acao;
+  }
+
   protected aoAbrirDesvantagens(valor: unknown): void {
     this.desvantagensNoToque.set(([] as unknown[]).concat(valor ?? []).map(String));
   }
 
-  protected pedirRetirada(item: Item): void {
-    const devolvidos = item.minha?.pontosDevolvidos ?? 0;
-    this.confirmationService.confirm({
-      key: 'vantagens',
-      header: 'Retirar desvantagem',
-      message: `Retirar ${item.nome}?${devolvidos ? ` Você perde ${pontosTexto(devolvidos)} que ela devolveu.` : ''}`,
-      acceptLabel: 'Retirar',
-      rejectLabel: 'Agora não',
-      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
-      accept: () => this.retirar(item),
-    });
+  protected baixar(item: Item, evento?: Event): void {
+    const id = item.minha?.id;
+    if (id === undefined) return;
+    this.desfazer(item, 'menos', () => this.fichasApi.baixarNivelVantagem(this.fichaId(), id), evento);
   }
 
-  private retirar(item: Item): void {
-    if (this.emAndamento() !== null || !item.minha) return;
+  protected retirar(item: Item, evento?: Event): void {
+    const id = item.minha?.id;
+    if (id === undefined) return;
+    this.desfazer(item, 'retirar', () => this.fichasApi.revogarVantagem(this.fichaId(), id), evento);
+  }
+
+  private desfazer(item: Item, acao: Acao, pedido: () => Observable<unknown>, evento?: Event): void {
+    if (this.emAndamento() !== null) return;
+    this.acao.set(acao);
     this.emAndamento.set(item.id);
     this.comprando.emit(true);
-    this.fichasApi
-      .revogarVantagem(this.fichaId(), item.minha.id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => {
-          this.toastService.success(`${item.nome} foi retirada.`);
-          this.recarregar(null);
-        },
-        // A recusa vem com a mensagem do servidor, pelo interceptor
-        error: () => this.recarregar(null),
-      });
+    const cartao = cartaoDe(evento);
+    // O saldo é o que o servidor disser; a recusa vem com a mensagem dele, pelo interceptor
+    const depois = () => this.recarregar(null, () => this.devolverFoco(cartao, acao));
+    pedido().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: depois, error: depois });
+  }
+
+  private devolverFoco(cartao: HTMLElement | null, acao: Acao): void {
+    afterNextRender(() => devolverFoco(cartao, acao), { injector: this.injector });
   }
 
   protected soDoMestre(item: Item): boolean {
@@ -1044,7 +1169,13 @@ export class StepVantagensComponent implements OnInit {
     }
   }
 
-  protected pedirConfirmacao(item: Item): void {
+  protected pedirConfirmacao(item: Item, evento?: Event): void {
+    // Na criação tudo se desfaz: age no toque
+    if (this.rascunho()) {
+      this.fecharDetalhes();
+      this.comprar(item, evento);
+      return;
+    }
     const custo = item.situacao?.custoProximoNivel ?? 0;
     const depois = this.saldo() - custo;
     const preco = custo === 0 ? 'sem gastar pontos' : `por ${pontos(custo)}`;
@@ -1069,8 +1200,10 @@ export class StepVantagensComponent implements OnInit {
     });
   }
 
-  private comprar(item: Item): void {
+  private comprar(item: Item, evento?: Event): void {
     if (this.emAndamento() !== null) return;
+    const cartao = cartaoDe(evento);
+    this.acao.set('mais');
     const custo = item.situacao?.custoProximoNivel ?? 0;
     this.emAndamento.set(item.id);
     this.pendente.set(custo);
@@ -1082,6 +1215,12 @@ export class StepVantagensComponent implements OnInit {
 
     pedido.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
+        if (this.rascunho()) {
+          // O saldo e o nível na tela são a resposta
+          this.recarregar(this.ehDesvantagem(item) ? null : this.saldoConfirmado() - custo,
+            () => this.devolverFoco(cartao, 'mais'));
+          return;
+        }
         // Compra feita: a lista volta às categorias
         this.busca.set('');
         if (this.ehDesvantagem(item)) {
@@ -1104,7 +1243,7 @@ export class StepVantagensComponent implements OnInit {
   }
 
   /** Depois de comprar (ou de uma recusa), o que dá para comprar muda: pergunta de novo */
-  private recarregar(saldoEsperado: number | null): void {
+  private recarregar(saldoEsperado: number | null, depois?: () => void): void {
     forkJoin({
       compradas: this.fichasApi.listVantagens(this.fichaId()).pipe(catchError(() => of(null))),
       disponiveis: this.fichasApi.listarVantagensDisponiveis(this.fichaId()).pipe(catchError(() => of(null))),
@@ -1124,7 +1263,22 @@ export class StepVantagensComponent implements OnInit {
         }
         this.emAndamento.set(null);
         this.comprando.emit(false);
+        this.lerProgressao(resumo);
+        depois?.();
       });
+  }
+
+  /** À parte: a compra nunca espera por isto */
+  private lerProgressao(resumo: FichaResumo | null): void {
+    this.lendoProgressao?.unsubscribe();
+    if (!this.ficha || !resumo) {
+      this.leitura.set(null);
+      return;
+    }
+    this.lendoProgressao = this.progressao
+      .ler(this.fichaId(), this.jogoId(), this.ficha, resumo)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((leitura) => this.leitura.set(leitura));
   }
 
   private filtrados(itens: Item[]): Item[] {

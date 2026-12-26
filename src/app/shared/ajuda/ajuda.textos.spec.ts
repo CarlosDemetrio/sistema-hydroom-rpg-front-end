@@ -38,6 +38,7 @@ const CHAVES_DO_AJUDA_MD = [
   'config.kit.forca',
   'config.kit.tela',
   'config.membro.porcentagem',
+  'config.membro.posicao',
   'config.membro.tela',
   'config.moeda.tela',
   'config.nivel.limitador',
@@ -188,6 +189,12 @@ describe('AJUDA', () => {
       const { texto, exemplo } = AJUDA[chave] as AjudaTexto;
       const tudo = `${preencher(texto, valores)} ${preencher(exemplo ?? '', valores)}`;
       expect(tudo, chave).not.toMatch(/[Aa]ptid|[Ee]ssência|membro|[{}]/);
+    }
+  });
+
+  it('(FE-192) as duas ajudas do corpo dizem até onde o golpe tira', () => {
+    for (const chave of ['config.membro.tela', 'sessao.membros'] as const) {
+      expect((AJUDA[chave] as AjudaTexto).texto).toContain('tira no máximo o que resta na parte');
     }
   });
 });

@@ -136,6 +136,15 @@ describe('FichaHeaderComponent', () => {
     expect(t.rotulos()).toEqual(['Editar', 'Imprimir ou salvar em PDF', '—', 'Marcar como morto', 'Marcar como abandonado', 'Excluir ficha']);
   });
 
+  it('"Reabrir criação" vem depois de "Editar" e avisa quem pediu', async () => {
+    const t = await renderComponent({ podeEditar: true, podeReabrir: true });
+    expect(t.rotulos().slice(0, 2)).toEqual(['Editar', 'Reabrir criação']);
+    const pedir = vi.spyOn(t.component.reabrirClick, 'emit');
+    (t.component as unknown as { itens(): { label?: string; command?: (e: unknown) => void }[] })
+      .itens().find((i) => i.label === 'Reabrir criação')!.command!({});
+    expect(pedir).toHaveBeenCalledOnce();
+  });
+
   it('imprimir é do dono e do Mestre: leva à folha; quem só vê o NPC não tem o item', async () => {
     const t = await renderComponent({ podeEditar: true });
     const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -286,5 +295,44 @@ describe('FichaHeaderComponent: companheiro (FE-169)', () => {
     });
     const rotulos = component['itens']().map((i) => i.label);
     expect(rotulos.includes('Renascimento e ascensão')).toBe(oferece);
+  });
+});
+
+describe('FichaHeaderComponent: Glória (FE-199)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const com = (noCiclo: number) => criarResumo({ gloria: { noCiclo, maximo: 10, paraAscender: 0, total: noCiclo } });
+  const botao = (t: { container: Element }) => t.container.querySelector<HTMLButtonElement>('.gloria');
+
+  it.each([false, true])('celular = %s: mostra "Glória 0 de 10" também sem nada anotado', async (celular) => {
+    const t = await renderComponent({ resumo: com(0) }, celular);
+    expect(botao(t)!.textContent!.replace(/\s+/g, ' ')).toContain('Glória 0 de 10');
+    expect(botao(t)!.textContent).not.toContain('completa');
+  });
+
+  it('ciclo completo se diz em palavra, não só na cor', async () => {
+    const t = await renderComponent({ resumo: com(10) }, true);
+    expect(botao(t)!.textContent!.replace(/\s+/g, ' ')).toContain('Glória 10 de 10, completa');
+  });
+
+  it('jogo sem renascimento (sem Glória no resumo) e companheiro não têm', async () => {
+    expect(botao(await renderComponent({ resumo: criarResumo({ gloria: null }) }))).toBeNull();
+    TestBed.resetTestingModule();
+    expect(botao(await renderComponent({ ficha: { ...fichaMock, donoFichaId: 8 }, resumo: com(3) }))).toBeNull();
+  });
+
+  it('no celular vem depois da vida, e continua na aba Sessão', async () => {
+    const t = await renderComponent({ resumo: com(7) }, true);
+    const linha = t.container.querySelector('.linha-vida')!;
+    expect(linha.compareDocumentPosition(botao(t)!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    TestBed.resetTestingModule();
+    expect(botao(await renderComponent({ resumo: com(7), mostrarVida: false }, true))).not.toBeNull();
+  });
+
+  it('tocar pede os feitos', async () => {
+    const t = await renderComponent({ resumo: com(7) });
+    const pedir = vi.spyOn(t.component.gloriaClick, 'emit');
+    fireEvent.click(botao(t)!);
+    expect(pedir).toHaveBeenCalledOnce();
   });
 });

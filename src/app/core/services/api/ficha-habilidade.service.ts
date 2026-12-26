@@ -2,7 +2,7 @@ import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { CriarFichaHabilidadeDto, FichaHabilidade, HabilidadePropriaDto } from '@core/models/ficha-habilidade.model';
+import { CriarFichaHabilidadeDto, FichaHabilidade, HabilidadePropriaDto, ProgressaoHabilidades } from '@core/models/ficha-habilidade.model';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
 
@@ -21,6 +21,10 @@ export class FichaHabilidadeService {
 
   listar(fichaId: number): Observable<FichaHabilidade[]> {
     return this.http.get<FichaHabilidade[]>(this.url(fichaId));
+  }
+
+  progressao(fichaId: number): Observable<ProgressaoHabilidades> {
+    return this.http.get<ProgressaoHabilidades>(`${this.url(fichaId)}/progressao`, this.semAviso());
   }
 
   criar(fichaId: number, dto: CriarFichaHabilidadeDto): Observable<FichaHabilidade> {

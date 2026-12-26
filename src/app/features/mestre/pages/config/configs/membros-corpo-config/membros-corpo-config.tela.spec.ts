@@ -38,4 +38,26 @@ describe('Tela de Membros do corpo', () => {
 
     expect(service.updateItem).toHaveBeenCalledWith(1, expect.objectContaining({ porcentagemVida: 0.25 }));
   });
+
+  it('(FE-192) criando começa em "Descobrir pelo nome" e envia nulo', async () => {
+    const { abrir, comp, service } = await montar();
+    await abrir();
+
+    expect(document.body.textContent).toContain('Descobrir pelo nome');
+    comp.form.patchValue({ nome: 'Cabeça' });
+    comp.save();
+
+    expect(service.createItem).toHaveBeenCalledWith(expect.objectContaining({ posicao: null }));
+  });
+
+  it('(FE-192) editando vem o que vale e a lista mostra onde fica', async () => {
+    const { abrir, comp, service } = await montar();
+    await abrir({ ...braco, posicao: 'BRACO_ESQUERDO' } as never);
+    expect(comp.form.get('posicao').value).toBe('BRACO_ESQUERDO');
+    expect(comp.columns.map((c: { header: string }) => c.header)).toContain('Onde fica');
+
+    comp.save();
+
+    expect(service.updateItem).toHaveBeenCalledWith(1, expect.objectContaining({ posicao: 'BRACO_ESQUERDO' }));
+  });
 });

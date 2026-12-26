@@ -1137,3 +1137,180 @@ describe('FilaSessaoService', () => {
     });
   });
 });
+
+describe('(FE-192) dano por parte do corpo', () => {
+  let http: HttpTestingController;
+  let guardado: Storage;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    guardado = armazenamento();
+    vi.stubGlobal('localStorage', guardado);
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: RECARREGAR, useValue: vi.fn() },
+        { provide: SERVIDOR_RESPONDE, useValue: () => Promise.resolve(true) },
+        { provide: AuthService, useValue: { currentUser: () => ({ id: 3 }), expirarSessao: vi.fn(), bloqueada: () => false } },
+        { provide: ToastService, useValue: { info: vi.fn(), error: vi.fn(), success: vi.fn() } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const parte = (id: number, nome: string, vida: number, dano = 0) =>
+    ({ membroCorpoConfigId: id, nome, vida, danoRecebido: dano, vidaRestante: Math.max(0, vida - dano) });
+  const corpo = (vidaAtual = 100, braco = 0): FichaEstadoCombate => ({
+    vidaAtual, vidaTotal: 100, essenciaAtual: 4, essenciaTotal: 4, podeEditar: true,
+    membros: [parte(1, 'Cabeça', 75), parte(2, 'Braço direito', 10, braco), parte(3, 'Tronco', 35)],
+  });
+
+  function aberta(inicial = corpo(), regras: Partial<{ usaDanoPorMembro: boolean; danoExcedenteContinua: boolean }> = {}) {
+    const fila = TestBed.inject(FilaSessaoService).abrir(7);
+    fila.definirRegras({ usaDanoPorMembro: true, danoMembroAfetaVidaTotal: true, ...regras });
+    fila.ler();
+    http.expectOne(URL_ESTADO).flush(inicial);
+    return fila;
+  }
+
+  const vida = (f: FilaFicha) => f.estado()!.vidaAtual;
+  const dano = (f: FilaFicha, id: number) => f.estado()!.membros.find((m) => m.membroCorpoConfigId === id)!.danoRecebido;
+  const enviar = () => {
+    vi.advanceTimersByTime(800);
+    return http.expectOne(URL_ACOES);
+  };
+
+  it('golpe de 100 no braço de 10: mostra 90, braço perdido, envia -100 e desfaz antes da resposta', () => {
+    const fila = aberta();
+    expect(fila.aplicar({ membro: { id: 2, dano: 100 } })).toBe('Braço direito');
+    expect(vida(fila)).toBe(90);
+    expect(dano(fila, 2)).toBe(10);
+    fila.desfazer();
+    expect(vida(fila)).toBe(100);
+    expect(dano(fila, 2)).toBe(0);
+    expect(enviar().request.body.acoes[0]).toEqual(expect.objectContaining({ tipo: 'MEMBRO', valor: -100, membroId: 2 }));
+  });
+
+  it('desfazer depois da resposta volta a 100', () => {
+    const fila = aberta();
+    fila.aplicar({ membro: { id: 2, dano: 100 } });
+    const req = enviar();
+    req.flush({ estado: corpo(90, 10), resultados: [{ id: req.request.body.acoes[0].id, vida: -10, essencia: 0, membroId: 2, membro: -10, motivo: null }] });
+    fila.desfazer();
+    expect(vida(fila)).toBe(100);
+    expect(dano(fila, 2)).toBe(0);
+  });
+
+  it('segundo golpe no braço perdido não entra na fila', () => {
+    const fila = aberta();
+    fila.aplicar({ membro: { id: 2, dano: 100 } });
+    expect(fila.aplicar({ membro: { id: 2, dano: 5 } })).toBeNull();
+    expect(fila.pendentes()).toBe(1);
+    expect(vida(fila)).toBe(90);
+  });
+
+  it('regra "continua": o que passa do membro leva a vida a 0, e desfazer devolve', () => {
+    const fila = aberta(corpo(), { danoExcedenteContinua: true });
+    fila.aplicar({ membro: { id: 2, dano: 100 } });
+    expect(vida(fila)).toBe(0);
+    expect(dano(fila, 2)).toBe(10);
+    fila.desfazer();
+    expect(vida(fila)).toBe(100);
+    expect(dano(fila, 2)).toBe(0);
+  });
+
+  it('cabeça 75 e tronco 35 dão 0 e desfazem até 100', () => {
+    const fila = aberta();
+    fila.aplicar({ membro: { id: 1, dano: 75 } });
+    fila.aplicar({ membro: { id: 3, dano: 35 } });
+    expect(vida(fila)).toBe(0);
+    expect(dano(fila, 3)).toBe(35);
+    fila.desfazer();
+    fila.desfazer();
+    expect(vida(fila)).toBe(100);
+    expect(dano(fila, 1) + dano(fila, 3)).toBe(0);
+  });
+
+  it('cura de 30 com 10 de dano devolve 10', () => {
+    const fila = aberta(corpo(50, 10));
+    fila.aplicar({ membro: { id: 2, dano: -30 } });
+    expect(vida(fila)).toBe(60);
+    expect(dano(fila, 2)).toBe(0);
+  });
+
+  it('dano antigo 100 num braço de 10: curar 5 e desfazer volta a 100', () => {
+    const fila = aberta(corpo(20, 100));
+    fila.aplicar({ membro: { id: 2, dano: -5 } });
+    expect(vida(fila)).toBe(25);
+    expect(dano(fila, 2)).toBe(5);
+    fila.desfazer();
+    expect(vida(fila)).toBe(20);
+    expect(dano(fila, 2)).toBe(100);
+  });
+
+  it('CURAR_TUDO enche a vida e as partes, não muda essência, envia só id e tipo, e desfaz', () => {
+    const fila = aberta({ ...corpo(40, 10), essenciaAtual: 1 });
+    fila.aplicar({ curarTudo: true });
+    expect(vida(fila)).toBe(100);
+    expect(dano(fila, 2)).toBe(0);
+    expect(fila.estado()!.essenciaAtual).toBe(1);
+    expect(fila.proximoDesfazer()?.curarTudo).toBe(true);
+    const req = enviar();
+    const { id } = req.request.body.acoes[0];
+    expect(req.request.body.acoes[0]).toEqual({ id, tipo: 'CURAR_TUDO' });
+    req.flush({ estado: { ...corpo(100, 0), essenciaAtual: 1 }, resultados: [
+      { id, vida: 60, essencia: 0, membroId: null, membro: 0, motivo: null, membros: [{ membroId: 2, valor: 10 }] },
+    ] });
+    expect(fila.proximoDesfazer()?.curarTudo).toBe(true);
+    fila.desfazer();
+    expect(vida(fila)).toBe(40);
+    expect(dano(fila, 2)).toBe(10);
+    expect(fila.estado()!.essenciaAtual).toBe(1);
+  });
+
+  it('dano por membro desligado: como antes, só a vida', () => {
+    const fila = aberta(corpo(), { usaDanoPorMembro: false });
+    fila.aplicar({ membro: { id: 2, dano: 100 } });
+    expect(vida(fila)).toBe(0);
+    expect(dano(fila, 2)).toBe(0);
+  });
+
+  it('depois da resposta, desfaz pelo quanto o servidor mudou o dano guardado', () => {
+    const fila = aberta(corpo(20, 100));
+    fila.aplicar({ membro: { id: 2, dano: -5 } });
+    const req = enviar();
+    const { id } = req.request.body.acoes[0];
+    req.flush({ estado: corpo(25, 5), resultados: [
+      { id, vida: 5, essencia: 0, membroId: 2, membro: 5, membroGuardado: 95, motivo: null },
+    ] });
+    fila.desfazer();
+    expect(vida(fila)).toBe(20);
+    expect(dano(fila, 2)).toBe(100);
+  });
+
+  it('CURAR_TUDO desfeito antes da resposta continua "curar tudo" e volta depois de confirmado', () => {
+    const fila = aberta(corpo(40, 10));
+    fila.aplicar({ curarTudo: true });
+    const req = enviar();
+    const { id } = req.request.body.acoes[0];
+    fila.desfazer();
+    req.flush({ estado: corpo(100, 0), resultados: [
+      { id, vida: 60, essencia: 0, membroId: null, membro: 0, motivo: null, membros: [{ membroId: 2, valor: 10 }] },
+    ] });
+    expect(vida(fila)).toBe(40);
+    expect(dano(fila, 2)).toBe(10);
+  });
+
+  it('lê a regra "continua" do jogo', () => {
+    const fila = aberta();
+    fila.lerRegras(1);
+    http.expectOne(URL_REGRAS).flush({ danoExcedenteContinua: true });
+    expect(fila.regras().danoExcedenteContinua).toBe(true);
+  });
+});

@@ -6,6 +6,7 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
+import { SelectModule } from 'primeng/select';
 
 import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { porcentagemDeVida } from '@shared/components/detalhe/detalhe-membro';
@@ -24,6 +25,7 @@ import {
   ESTILOS_FORMULARIO,
 } from '@shared/components/config-dialogo/formulario-config';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { POSICOES, nomeDaPosicao } from '@shared/components/corpo/posicoes';
 
 @Component({
   selector: 'app-membros-corpo-config',
@@ -37,6 +39,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     InputNumberModule,
     InputTextModule,
     MessageModule,
+    SelectModule,
     BaseConfigTableComponent,
     DetalheGavetaComponent,
     RodapeDialogoComponent,
@@ -136,6 +139,15 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             }
           </div>
 
+          <div class="flex flex-column gap-2">
+            <div class="flex align-items-center gap-1">
+              <label for="posicao" class="font-semibold">Onde fica no corpo</label>
+              <app-ajuda chave="config.membro.posicao" />
+            </div>
+            <p-select inputId="posicao" formControlName="posicao" [options]="editMode() ? posicoes : posicoesAoCriar"
+              optionLabel="nome" optionValue="valor" appendTo="body" [fluid]="true" />
+          </div>
+
           <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" [editando]="editMode()" />
 
         </div>
@@ -160,7 +172,12 @@ export class MembrosCorpoConfigComponent extends ConfigSimplesBase<MembroCorpoCo
   readonly columns: ConfigTableColumn[] = [
     { field: 'nome',                 header: 'Nome' },
     { field: 'porcentagemFormatada', header: 'Vida', width: '10rem' },
+    { field: 'posicaoFormatada',     header: 'Onde fica', width: '12rem' },
   ];
+
+  protected readonly posicoes = POSICOES;
+  /** Vazio: o servidor descobre pelo nome */
+  protected readonly posicoesAoCriar = [{ valor: '', nome: 'Descobrir pelo nome' }, ...POSICOES];
 
   /** Items com porcentagem formatada para exibição na tabela */
   protected filteredItemsFormatted = computed(() => {
@@ -168,6 +185,7 @@ export class MembrosCorpoConfigComponent extends ConfigSimplesBase<MembroCorpoCo
     const mapped = this.items().map((m) => ({
       ...m,
       porcentagemFormatada: porcentagemDeVida(m.porcentagemVida) || '—',
+      posicaoFormatada: nomeDaPosicao(m.posicao) || '—',
     }));
     if (!q) return mapped;
     return mapped.filter((m) => m.nome?.toLowerCase().includes(q));
@@ -180,6 +198,7 @@ export class MembrosCorpoConfigComponent extends ConfigSimplesBase<MembroCorpoCo
     return this.fb.group({
       nome:              ['', [Validators.required, Validators.maxLength(50)]],
       porcentagemVida:   [75, [Validators.required, Validators.min(1), Validators.max(100)]],
+      posicao:           [''],
       ordemExibicao:     [null, [Validators.min(1)]],
     });
   }
@@ -187,6 +206,8 @@ export class MembrosCorpoConfigComponent extends ConfigSimplesBase<MembroCorpoCo
   /** O servidor guarda de 0 a 1; o campo é de 0 a 100 */
   override openDialog(item?: MembroCorpoConfig): void {
     super.openDialog(item);
+    // Editando vem o que vale; servidor antigo não manda e vale "fora do desenho"
+    this.form.patchValue({ posicao: item ? (item.posicao ?? 'FORA') : '' });
     if (item?.porcentagemVida != null) {
       this.form.patchValue({ porcentagemVida: Math.round(item.porcentagemVida * 100) });
     }
@@ -206,7 +227,11 @@ export class MembrosCorpoConfigComponent extends ConfigSimplesBase<MembroCorpoCo
   /** O campo é de 0 a 100; o servidor guarda de 0 a 1 */
   protected override montarDados(): Record<string, unknown> {
     const dados = super.montarDados();
-    return { ...dados, porcentagemVida: (dados['porcentagemVida'] as number) / 100 };
+    return {
+      ...dados,
+      porcentagemVida: (dados['porcentagemVida'] as number) / 100,
+      posicao: dados['posicao'] || null,
+    };
   }
 
 
