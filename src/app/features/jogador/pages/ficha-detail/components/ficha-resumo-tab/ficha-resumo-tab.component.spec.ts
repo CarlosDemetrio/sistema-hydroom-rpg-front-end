@@ -126,6 +126,7 @@ async function montar(o: Opcoes = {}) {
       provideRouter([]),
       { provide: PartesJogoService, useValue: {
         dadoDosTestes: (jogoId: number) => (jogoId === 10 ? (o.dado ?? null) : null), ligada: () => false,
+        evolucaoCompanheiro: () => 'SEGUE_DONO',
       } },
       { provide: ConfigLoaderService, useValue: { carregar } },
       { provide: RegrasJogoService, useValue: { regrasDeCalculo: () => ({ formulasBonus: { 3: '(VIG + SAB) / 5' } }) } },
@@ -448,5 +449,19 @@ describe('FichaResumoTabComponent: regra ligada depois', () => {
     const t = await montar({ resumo: resumo({ nivel: 2, xp: 3000, xpNivelAtual: 4500, xpProximoNivel: 9000 }) });
     expect(barra(t.container)).toBe('0');
     expect(t.texto()).toContain('Faltam 6.000 XP para o nível 3');
+  });
+});
+
+describe('FichaResumoTabComponent: barra de XP', () => {
+  it('XP acima do que o próximo nível pede: barra em 100%', async () => {
+    const t = await montar({ resumo: resumo({ nivel: 2, xp: 20000, xpNivelAtual: 4500, xpProximoNivel: 9000 }) });
+    expect(barra(t.container)).toBe('100');
+  });
+
+  it('companheiro que segue o dono não mostra barra, quanto falta nem "nível máximo"', async () => {
+    const t = await montar({ ficha: { ...ficha, donoFichaId: 99 } as typeof ficha });
+    expect(barra(t.container)).toBeUndefined();
+    expect(t.texto()).not.toContain('Faltam');
+    expect(t.texto()).not.toContain('Nível máximo');
   });
 });

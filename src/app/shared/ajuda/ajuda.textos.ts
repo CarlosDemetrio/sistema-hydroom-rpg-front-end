@@ -421,7 +421,7 @@ export const AJUDA = {
   },
   'config.regras.escada': {
     titulo: 'Renascimento e ascensão',
-    texto: 'Cada renascimento troca o dado de prospecção por um maior. Depois do último vêm as ascensões, que só avançam com a Glória do ciclo.',
+    texto: 'Cada renascimento troca o dado de prospecção por um maior. Depois do último vêm as ascensões, que só avançam com a Glória do ciclo. Quem já pôs na tabela de níveis os pontos de vantagem do renascimento recebe em dobro.',
     exemplo: '2º renascimento: até 6 prospecções de d6 por sessão.',
   },
   'config.regras.modoCusto': {
