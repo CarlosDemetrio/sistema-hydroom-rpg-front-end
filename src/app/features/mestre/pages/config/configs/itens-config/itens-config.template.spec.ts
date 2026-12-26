@@ -1,4 +1,7 @@
 /** Template de verdade: o spec principal usa um stub e não enxerga a tela. */
+import { registerLocaleData } from '@angular/common';
+import localePt from '@angular/common/locales/pt';
+import { LOCALE_ID } from '@angular/core';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Component, Input, Type, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -47,6 +50,8 @@ const item = {
   efeitos: [], requisitos: [],
 };
 
+registerLocaleData(localePt, 'pt-BR');
+
 async function abrir(
   loadItems = vi.fn().mockReturnValue(of([])),
   raridades: unknown[] = [],
@@ -61,6 +66,7 @@ async function abrir(
     configureTestBed: extra?.configureTestBed,
     providers: [
       ...(extra?.providers ?? []),
+      { provide: LOCALE_ID, useValue: 'pt-BR' },
       provideRouter([]),
       {
         provide: ItemConfigService,
