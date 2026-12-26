@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormGroup, FormsModule, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { HttpContext } from '@angular/common/http';
@@ -31,6 +31,7 @@ import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simp
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { comparavel } from '@core/calculo/aparencia';
 import { AuthService } from '@services/auth.service';
+import { ConfigLoadState } from '@shared/components/base-config/config-load-state.service';
 import { Agrupamento } from '@shared/tags/agrupar';
 import { CampoTagsComponent } from '@shared/tags/campo-tags.component';
 import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
@@ -92,6 +93,7 @@ import { Montagem, montagem, MontarBadalaresComponent } from './montar-badalares
         </p-message>
       }
 
+      @if (!novaNaClasse()) {
       <div class="flex align-items-start">
       <app-base-config-table
         [comDetalhe]="true"
@@ -152,6 +154,7 @@ import { Montagem, montagem, MontarBadalaresComponent } from './montar-badalares
         (fechou)="fecharDetalhe()"
       />
       </div>
+      }
 
     <p-dialog
       [visible]="drawerVisible()"
@@ -160,6 +163,7 @@ import { Montagem, montagem, MontarBadalaresComponent } from './montar-badalares
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
+      [appendTo]="novaNaClasse() ? 'body' : 'self'"
       [style]="{ width: '32rem', maxWidth: '95vw' }"
     >
       <form [formGroup]="form" (ngSubmit)="save()">
@@ -296,6 +300,11 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
   HabilidadeConfigService
 > {
   protected override service = inject(HabilidadeConfigService);
+  /** Só o formulário de habilidade nova, já com a classe e o nível (tela de Classes) */
+  readonly novaNaClasse = input<{ classeId: number; nivel: number | null } | null>(null);
+  readonly concluiu = output<void>();
+  private readonly carga = inject(ConfigLoadState);
+  private jaAbriu = false;
   private readonly configApi = inject(ConfigApiService);
   private readonly partes = inject(PartesJogoService);
   private readonly authService = inject(AuthService);
@@ -319,6 +328,37 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
   protected readonly badalares = signal<BadalarConfig[]>([]);
   /** O texto que a última montagem escreveu: montar de novo troca só ele */
   private textoMontado = '';
+
+  constructor() {
+    super();
+    effect(() => {
+      if (!this.novaNaClasse() || this.jaAbriu) return;
+      // Sem a lista, a ordem sugerida repetiria um número
+      const pronta = this.listaCarregada();
+      const falhou = this.carga.erroItens();
+      if (!pronta && !falhou) return;
+      this.jaAbriu = true;
+      untracked(() => {
+        if (!pronta) return this.concluiu.emit();
+        this.openDrawer();
+        this.preencherDaClasse();
+      });
+    });
+  }
+
+  private preencherDaClasse(): void {
+    const pedido = this.novaNaClasse();
+    if (pedido) this.form.patchValue({ classeIds: [pedido.classeId], nivelMinimo: pedido.nivel });
+  }
+
+  protected override aoPrepararProximo(): void {
+    this.preencherDaClasse();
+  }
+
+  override closeDrawer(): void {
+    super.closeDrawer();
+    if (this.novaNaClasse()) this.concluiu.emit();
+  }
 
   protected override dadosDeApoio(jogoId: number) {
     const atributos = this.configApi

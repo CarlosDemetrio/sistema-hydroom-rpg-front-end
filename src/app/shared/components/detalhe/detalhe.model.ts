@@ -14,6 +14,8 @@ export interface Ligacao { tipo: TipoDetalhe; id: number; }
 export interface LinhaDetalhe {
   texto: string;
   ligacao?: Ligacao;
+  /** Subtítulo de um grupo de linhas */
+  titulo?: boolean;
   /** Antes do texto */
   desenho?: { icone?: string | null; imagem?: ImagemCadastro | null };
   /** Desenhado por moeda depois do rótulo, no lugar do `texto` */

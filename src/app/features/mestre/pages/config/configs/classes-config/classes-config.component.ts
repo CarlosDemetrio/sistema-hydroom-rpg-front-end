@@ -35,6 +35,7 @@ import { ClasseEquipInicialComponent } from './classe-equipamento-inicial/classe
 import { PontosNivelComponent, SalvarPontosDoNivel } from './pontos-nivel/pontos-nivel.component';
 import { DinheiroInicialComponent } from '../dinheiro-inicial/dinheiro-inicial.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { ClasseHabilidadesComponent } from './classe-habilidades/classe-habilidades.component';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 
@@ -64,6 +65,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
     BaseConfigTableComponent,
     ClasseEquipInicialComponent,
     PontosNivelComponent,
+    ClasseHabilidadesComponent,
   ],
   providers: [ConfirmationService],
   styles: `
@@ -167,6 +169,17 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
           <!-- Enter no teclado salva: os botões visíveis ficam no rodapé -->
           <button type="submit" hidden></button>
         </form>
+
+        @if (comHabilidades()) {
+          <p-fieldset [toggleable]="true" [legend]="legendaHabilidades()" [collapsed]="!aberta('habilidades')"
+            (collapsedChange)="alternarSecao('habilidades', !$event)">
+            <!-- Fica montado com a seção fechada: a contagem vem daqui -->
+            @if (drawerVisible()) {
+              <app-classe-habilidades [classeId]="selectedClasse()?.id ?? null" [jogoId]="currentGameId()!"
+                [classes]="items()" (totalMudou)="totalHabilidades.set($event)" />
+            }
+          </p-fieldset>
+        }
 
         @if (editMode()) {
             <p-fieldset [toggleable]="true" [legend]="legendaBonus()" [collapsed]="!aberta('bonus')"
@@ -446,6 +459,13 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   private abertura = 0;
   @ViewChild(DinheiroInicialComponent) private dinheiroInicial?: DinheiroInicialComponent;
   @ViewChild(PontosNivelComponent) private pontosNivel?: PontosNivelComponent;
+  @ViewChild(ClasseHabilidadesComponent) private habilidadesDaClasse?: ClasseHabilidadesComponent;
+  protected comHabilidades = computed(() => this.partes.ligada('HABILIDADES', this.currentGameId()));
+  protected totalHabilidades = signal<number | null>(null);
+  protected legendaHabilidades = computed(() => {
+    const total = this.totalHabilidades();
+    return total === null ? 'Habilidades' : legendaDaSecao('Habilidades', total, 'nenhuma só desta classe');
+  });
   protected loading = signal(false);
   protected searchQuery = signal('');
   /** Seções abertas do formulário: todas começam recolhidas */
@@ -562,6 +582,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       (this.selectedVantagemId() !== null || mudou(this.novoNivelVantagem(), 1)) &&
         { secao: 'vantagens', nome: 'Vantagens iniciais' },
       this.dinheiroInicial?.temPendencia() && { secao: 'dinheiro', nome: 'Dinheiro inicial' },
+      this.habilidadesDaClasse?.temPendencia() && { secao: 'habilidades', nome: 'Habilidades' },
     ].filter((p): p is Pendencia => !!p);
   }
 
@@ -658,6 +679,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     this.pontosConfig.set([]);
     this.totalEquipamentos.set(null);
     this.totalMoedas.set(null);
+    this.totalHabilidades.set(null);
     this.vantagensPreDefinidas.set([]);
     this.erroPontos.set(false);
     this.erroVantagens.set(false);

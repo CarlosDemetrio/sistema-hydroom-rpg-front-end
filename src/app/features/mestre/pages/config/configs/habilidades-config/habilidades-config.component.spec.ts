@@ -17,6 +17,7 @@ import { vi } from 'vitest';
 import { ConfirmationService } from 'primeng/api';
 
 import { registrarTags } from '@shared/tags/tags.testing';
+import { registrarInputs, registrarOutputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { HabilidadesConfigComponent } from './habilidades-config.component';
 import { HabilidadeConfigService } from '@core/services/business/config/habilidade-config.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -849,5 +850,55 @@ describe('HabilidadesConfigComponent: classe, nível e evolução', () => {
     expect((t.configApiMock as any).criarHabilidadesPadrao).toHaveBeenCalledWith(10, [2]);
     expect(t.toastServiceMock.success).toHaveBeenCalledWith('2 habilidades trazidas', 'Sucesso');
     expect(t.habilidadeServiceMock.loadItems.mock.calls.length).toBeGreaterThan(antes);
+  });
+});
+
+describe('só o formulário, chamado de dentro da classe', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  async function montar() {
+    registrarInputs(HabilidadesConfigComponent, ['novaNaClasse']);
+    registrarOutputs(HabilidadesConfigComponent, ['concluiu']);
+    const service = criarHabilidadeServiceMock([golpeBrutalMock]);
+    const api = criarConfigApiMock([golpeBrutalMock]);
+    const concluiu = vi.fn();
+    const result = await render(HabilidadesConfigComponent, {
+      configureTestBed: semFilhosDeSignal,
+      detectChangesOnRender: false,
+      providers: [
+        { provide: HabilidadeConfigService, useValue: service },
+        { provide: ConfigApiService, useValue: api },
+        { provide: CurrentGameService, useValue: criarCurrentGameServiceMock(true) },
+        { provide: AuthService, useValue: { currentUser: () => ({ id: '1' }) } },
+        { provide: ToastService, useValue: criarToastServiceMock() },
+        MessageService,
+        ConfirmationService,
+      ],
+    });
+    setInput(result.fixture.componentInstance, 'novaNaClasse', { classeId: 3, nivel: 7 });
+    result.fixture.componentInstance.concluiu.subscribe(concluiu);
+    result.fixture.detectChanges();
+    await result.fixture.whenStable();
+    result.fixture.detectChanges();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return { ...result, c: result.fixture.componentInstance as any, concluiu };
+  }
+
+  it('abre o diálogo com a classe e o nível preenchidos, sem a lista', async () => {
+    const t = await montar();
+
+    expect(t.c.drawerVisible()).toBe(true);
+    expect(t.c.editMode()).toBe(false);
+    expect(t.c.form.value).toMatchObject({ classeIds: [3], nivelMinimo: 7, ordemExibicao: 2 });
+    expect(t.container.querySelector('app-base-config-table')).toBeNull();
+  });
+
+  it('fechar avisa quem chamou', async () => {
+    const t = await montar();
+    t.c.closeDrawer();
+
+    expect(t.concluiu).toHaveBeenCalledTimes(1);
   });
 });

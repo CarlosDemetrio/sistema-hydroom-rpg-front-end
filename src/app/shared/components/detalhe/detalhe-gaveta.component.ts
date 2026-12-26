@@ -90,6 +90,7 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
     aptidao: dados?.aptidoes,
     tipoAptidao: dados?.tiposAptidao,
     item: dados?.itens as ItemConfigResumo[] | undefined,
+    habilidade: dados?.habilidades as HabilidadeConfig[] | undefined,
   };
   const lista = listas[tipo];
   return lista?.find((r) => r.id === id);
