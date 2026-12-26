@@ -2,7 +2,9 @@ import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, tap } from 'rxjs';
 import { environment } from '@env/environment';
-import { ChaveIa, ConexaoIa, CriarChaveIa, EstadoIa } from '@core/models/ia.model';
+import {
+  ChaveIa, ConexaoIa, CriarChaveIa, EscolhaAutorizacaoIa, EstadoIa, PedidoAutorizacaoIa,
+} from '@core/models/ia.model';
 import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
 /** A tela mostra o erro no lugar dele; sessão vencida continua levando ao login. */
@@ -41,6 +43,17 @@ export class IaApiService {
 
   desconectar(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/ia/conexoes/${id}`);
+  }
+
+  verPedido(clienteId: string, state: string): Observable<PedidoAutorizacaoIa> {
+    return this.http.get<PedidoAutorizacaoIa>(`${this.base}/ia/autorizacoes`, {
+      ...erroNaTela(), params: { client_id: clienteId, state },
+    });
+  }
+
+  /** Só guarda a escolha. Quem conclui é o formulário para /oauth2/authorize. */
+  escolherNoPedido(escolha: EscolhaAutorizacaoIa): Observable<void> {
+    return this.http.post<void>(`${this.base}/ia/autorizacoes`, escolha, erroNaTela());
   }
 
   verInterruptor(): Observable<EstadoIa> {

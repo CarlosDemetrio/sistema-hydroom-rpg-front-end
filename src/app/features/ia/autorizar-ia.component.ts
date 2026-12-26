@@ -1,0 +1,297 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { of, switchMap } from 'rxjs';
+import { ButtonModule } from 'primeng/button';
+import { MessageModule } from 'primeng/message';
+import { RadioButtonModule } from 'primeng/radiobutton';
+import { SelectModule } from 'primeng/select';
+import { SkeletonModule } from 'primeng/skeleton';
+import { environment } from '@env/environment';
+import { NivelConexaoIa, PedidoAutorizacaoIa } from '@core/models/ia.model';
+import { IaApiService } from '@core/services/api/ia-api.service';
+import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { FaixaComponent } from '@shared/components/tema/faixa.component';
+import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+
+type Situacao = 'carregando' | 'pronto' | 'erro' | 'desligado' | 'vencido';
+
+/**
+ * Consentimento de uma IA que se conecta pelo login. Da URL só valem `client_id` e `state`, que
+ * identificam o pedido: nome, retorno e escopos são os que o servidor devolve.
+ */
+@Component({
+  selector: 'app-autorizar-ia',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    VOLTAR_FECHA, FormsModule, ButtonModule, MessageModule, RadioButtonModule, SelectModule, SkeletonModule,
+    EmptyStateComponent, FaixaComponent,
+  ],
+  host: { '(window:pageshow)': 'aoVoltar($event)' },
+  template: `
+    <main class="surface-ground text-color" style="min-height: 100dvh">
+      <app-faixa>
+        @if (situacao() === 'pronto' && pedido(); as p) {
+          <div titulo>
+            <!-- bdi: um nome com sinais de escrita invertida não embaralha a frase -->
+            <h1><bdi>{{ p.nome }}</bdi> quer acessar um jogo seu</h1>
+            <p class="resumo">Este nome foi informado por ela, não conferido por nós.</p>
+          </div>
+        } @else {
+          <h1 titulo>Conectar uma IA</h1>
+        }
+      </app-faixa>
+
+      <div class="p-3 md:p-4 mx-auto" style="max-width: 38rem">
+        @switch (situacao()) {
+          @case ('carregando') {
+            <div class="flex flex-column gap-3" aria-busy="true" aria-label="Carregando o pedido">
+              @for (altura of ['4rem', '5rem', '7rem', '9rem']; track altura) { <p-skeleton [height]="altura" /> }
+            </div>
+          }
+          @case ('erro') {
+            <div role="alert">
+              <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar o pedido"
+                description="Confira a conexão e tente de novo." actionLabel="Tentar novamente" (action)="carregar()" />
+            </div>
+          }
+          @case ('desligado') {
+            <app-empty-state icon="pi pi-power-off" message="As conexões de IA estão desligadas"
+              description="O administrador desligou para todos. Quando voltar, comece de novo na sua IA."
+              actionLabel="Ir para o início" (action)="irParaOInicio()" />
+          }
+          @case ('vencido') {
+            <app-empty-state icon="pi pi-clock" message="Este pedido não vale mais"
+              description="Ele venceu, já foi usado ou é de outra conta. Comece de novo na sua IA."
+              actionLabel="Ir para o início" (action)="irParaOInicio()" />
+          }
+          @case ('pronto') {
+            @if (pedido()!.jogos.length === 0) {
+              <app-empty-state icon="pi pi-book" message="Você não é Mestre de nenhum jogo"
+                description="Só o Mestre de um jogo conecta uma IA a ele."
+                actionLabel="Cancelar e voltar" (action)="cancelar()" />
+            } @else {
+              <div class="flex flex-column gap-4">
+                @if (pedido()!.local) {
+                  <p-message severity="warn" icon="pi pi-desktop">
+                    É um programa neste computador. Só continue se foi você que começou.
+                  </p-message>
+                } @else {
+                  <p class="m-0">
+                    Depois de autorizar, você volta para
+                    <strong class="block text-2xl font-semibold" style="overflow-wrap: anywhere">{{ dominio() }}</strong>
+                  </p>
+                }
+
+                <div class="flex flex-column gap-2">
+                  <label for="autorizar-jogo" class="font-semibold">Jogo</label>
+                  <p-select inputId="autorizar-jogo" [options]="pedido()!.jogos" optionLabel="nome" optionValue="id"
+                    placeholder="Escolha o jogo" [fluid]="true" [disabled]="enviando()"
+                    [ngModel]="jogoId()" (ngModelChange)="jogoId.set($event)" />
+                </div>
+
+                @if (podePropor()) {
+                  <div class="flex flex-column gap-2" role="radiogroup" aria-labelledby="autorizar-nivel">
+                    <span id="autorizar-nivel" class="font-semibold">O que ela pode fazer</span>
+                    @for (opcao of niveis; track opcao.valor) {
+                      <label class="flex align-items-center gap-3 cursor-pointer" style="min-height: 44px"
+                        [for]="'autorizar-' + opcao.valor">
+                        <p-radiobutton name="nivel" [inputId]="'autorizar-' + opcao.valor" [value]="opcao.valor"
+                          [disabled]="enviando()" [ngModel]="nivel()" (ngModelChange)="nivel.set($event)" />
+                        <span class="flex flex-column">
+                          <span>{{ opcao.nome }}</span>
+                          <span class="text-sm text-color-secondary">{{ opcao.faz }}</span>
+                        </span>
+                      </label>
+                    }
+                  </div>
+                } @else {
+                  <div class="flex flex-column gap-2">
+                    <span class="font-semibold">O que ela pode fazer</span>
+                    <span>{{ niveis[0].nome }}</span>
+                    <span class="text-sm text-color-secondary">{{ niveis[0].faz }}</span>
+                  </div>
+                }
+
+                <div class="flex flex-column gap-2">
+                  <h2 class="text-xl font-semibold m-0">Ela nunca</h2>
+                  <ul class="list-none p-0 m-0 flex flex-column gap-2">
+                    @for (limite of limites; track limite) {
+                      <li class="flex gap-2">
+                        <i class="pi pi-times text-color-secondary mt-1" aria-hidden="true"></i><span>{{ limite }}</span>
+                      </li>
+                    }
+                  </ul>
+                </div>
+
+                <p class="text-sm text-color-secondary m-0">
+                  Se esta IA já estava conectada, esta será mais uma conexão.
+                  Você pode desconectar as antigas em IAs conectadas.
+                </p>
+
+                @if (recusa(); as motivo) {
+                  <div class="flex flex-column align-items-start gap-2">
+                    <p-message severity="error" icon="pi pi-times-circle">{{ motivo }}</p-message>
+                    @if (cheio()) {
+                      <a href="/ia/conectadas" target="_blank" class="flex align-items-center text-color" style="min-height: 44px">
+                        Abrir IAs conectadas em outra aba
+                      </a>
+                    }
+                  </div>
+                }
+
+                <div class="flex flex-column gap-2">
+                  @if (jogoId() === null) {
+                    <span id="autorizar-falta" class="text-sm text-color-secondary">Escolha o jogo para autorizar.</span>
+                  }
+                  <div class="flex flex-column md:flex-row-reverse gap-2">
+                    <p-button label="Autorizar" class="md:flex-1" [fluid]="true" [style]="{ minHeight: '44px' }"
+                      [disabled]="jogoId() === null" [loading]="enviando()" (onClick)="autorizar()" />
+                    <p-button label="Cancelar" class="md:flex-1" severity="secondary" [outlined]="true" [fluid]="true"
+                      [style]="{ minHeight: '44px' }" [disabled]="enviando()" (onClick)="cancelar()" />
+                  </div>
+                </div>
+              </div>
+            }
+          }
+        }
+      </div>
+    </main>
+  `,
+})
+export class AutorizarIaComponent {
+  private readonly api = inject(IaApiService);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly naUrl = inject(ActivatedRoute).snapshot.queryParamMap;
+  private readonly clienteId = this.naUrl.get('client_id') ?? '';
+  private readonly state = this.naUrl.get('state') ?? '';
+
+  protected readonly niveis: { valor: NivelConexaoIa; nome: string; faz: string }[] = [
+    { valor: 'LEITURA', nome: 'Só lê', faz: 'Consulta as regras do jogo e tira dúvidas' },
+    { valor: 'PROPOR', nome: 'Lê e propõe', faz: 'Também monta mudanças; só você aplica, aqui no site' },
+  ];
+  protected readonly limites = ['Aplica mudanças no jogo', 'Vê fichas de jogador', 'Vê contas ou seus outros jogos'];
+
+  protected readonly situacao = signal<Situacao>('carregando');
+  protected readonly pedido = signal<PedidoAutorizacaoIa | null>(null);
+  protected readonly jogoId = signal<number | null>(null);
+  protected readonly nivel = signal<NivelConexaoIa>('LEITURA');
+  /** Continua ligado depois do envio: a página está saindo, e outro toque repetiria o pedido. */
+  protected readonly enviando = signal(false);
+  protected readonly recusa = signal('');
+  protected readonly cheio = signal(false);
+
+  protected readonly podePropor = computed(() => !!this.pedido()?.escopos.includes('jogo:propor'));
+  /** Pelo URL, e não por recorte do texto: em https://claude.ai@outro.site o destino é outro.site. */
+  protected readonly dominio = computed(() => new URL(this.pedido()!.retorno).host);
+
+  constructor() {
+    this.carregar();
+  }
+
+  protected carregar(): void {
+    if (!this.clienteId || !this.state) {
+      this.situacao.set('vencido');
+      return;
+    }
+    this.situacao.set('carregando');
+    this.api.verEstado().pipe(
+      switchMap((estado) => (estado.ligada ? this.api.verPedido(this.clienteId, this.state) : of(null))),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: (pedido) => {
+        this.pedido.set(pedido);
+        this.jogoId.set(pedido?.jogos.length === 1 ? pedido.jogos[0].id : null);
+        this.situacao.set(pedido ? 'pronto' : 'desligado');
+      },
+      error: (e: HttpErrorResponse) => this.situacao.set(e.status === 404 ? 'vencido' : 'erro'),
+    });
+  }
+
+  protected autorizar(): void {
+    const jogoId = this.jogoId();
+    if (this.enviando() || jogoId === null) return;
+    this.enviando.set(true);
+    this.recusa.set('');
+    this.cheio.set(false);
+    this.api.escolherNoPedido({ state: this.state, jogoId, nivel: this.nivel() })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.enviar(this.pedido()!.escopos),
+        error: (e: HttpErrorResponse) => this.recusar(e),
+      });
+  }
+
+  /** Sem escopo, o servidor devolve a recusa à IA. */
+  protected cancelar(): void {
+    if (this.enviando()) return;
+    this.enviando.set(true);
+    this.enviar([]);
+  }
+
+  protected irParaOInicio(): void {
+    this.router.navigateByUrl('/dashboard');
+  }
+
+  /** O navegador pode trazer a página como estava ao sair, com os botões presos e o pedido já usado. */
+  protected aoVoltar(evento: PageTransitionEvent): void {
+    if (!evento.persisted) return;
+    this.enviando.set(false);
+    this.carregar();
+  }
+
+  private recusar(e: HttpErrorResponse): void {
+    this.enviando.set(false);
+    switch (e.status) {
+      case 400:
+        this.recusa.set('Esta IA pediu só para ler. Escolha “Só lê”.');
+        break;
+      case 403:
+        this.recusa.set('Você não é mais Mestre deste jogo. Escolha outro.');
+        break;
+      case 404:
+        this.situacao.set('vencido');
+        break;
+      case 409:
+        this.conferirConflito(e.error?.message);
+        break;
+      default:
+        this.recusa.set('Não deu para autorizar agora. Tente de novo.');
+    }
+  }
+
+  /** O 409 vale para dois casos: desligaram agora, ou a pessoa já tem o máximo de conexões. */
+  private conferirConflito(mensagem?: string): void {
+    const cheio = () => {
+      this.cheio.set(true);
+      this.recusa.set(mensagem ?? 'Você já tem o máximo de IAs conectadas. Desconecte uma para conectar outra.');
+    };
+    this.api.verEstado().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (estado) => (estado.ligada ? cheio() : this.situacao.set('desligado')),
+      error: cheio,
+    });
+  }
+
+  /** Formulário de verdade: a resposta é uma ida ao endereço da IA, que uma chamada comum não segue. */
+  private enviar(escopos: string[]): void {
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.action = `${environment.backendUrl}/oauth2/authorize`;
+    form.hidden = true;
+    const campos = [['client_id', this.clienteId], ['state', this.state], ...escopos.map((e) => ['scope', e])];
+    for (const [nome, valor] of campos) {
+      const campo = document.createElement('input');
+      campo.type = 'hidden';
+      campo.name = nome;
+      campo.value = valor;
+      form.append(campo);
+    }
+    document.body.append(form);
+    form.submit();
+    form.remove();
+  }
+}

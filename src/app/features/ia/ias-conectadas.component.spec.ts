@@ -13,7 +13,7 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { AuthService } from '@services/auth.service';
 import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
-import { GUIAS, caminhosDe } from './guias-ia';
+import { GUIAS, caminhoPorLogin, caminhosDe } from './guias-ia';
 import { IasConectadasComponent } from './ias-conectadas.component';
 
 const CHAVE = 'hyd_segredo-que-nao-pode-ficar-ab12';
@@ -158,6 +158,28 @@ describe('IAs conectadas', () => {
     }
   });
 
+  it('com login, vai direto aos passos: nenhuma chave é criada, e com chave continua como era', async () => {
+    const tela = await abrir({ jogos: 2 });
+    fireEvent.click(screen.getByRole('button', { name: 'Conectar IA' }));
+    await estabilizar(tela.fixture);
+    fireEvent.click(await screen.findByLabelText(/ChatGPT/));
+    await estabilizar(tela.fixture);
+    expect(screen.queryByText('A chave vale por')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver os passos' }));
+    await estabilizar(tela.fixture);
+    tela.http.expectNone((r) => r.method === 'POST');
+    expect(screen.queryByText('Sua chave')).toBeNull();
+    expect(screen.getByText(ENDERECO)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    await estabilizar(tela.fixture);
+    fireEvent.click(await screen.findByText('Com chave'));
+    await estabilizar(tela.fixture);
+    expect(screen.getByRole('button', { name: 'Criar chave' })).toBeTruthy();
+    expect(screen.getByText('A chave vale por')).toBeTruthy();
+  });
+
   it('com mais de um jogo, pede a escolha antes de criar', async () => {
     const tela = await abrir({ jogos: 2 });
     fireEvent.click(screen.getByRole('button', { name: 'Conectar IA' }));
@@ -229,6 +251,10 @@ describe('Guias das IAs', () => {
         expect(texto).toContain(ENDERECO);
       });
     }
+  });
+
+  it('ChatGPT, Gemini e Muse têm o caminho por login liberado', () => {
+    expect(GUIAS.filter((g) => caminhoPorLogin(g)).map((g) => g.id)).toEqual(['chatgpt', 'gemini', 'muse']);
   });
 
   it('o caminho por login nunca leva a chave: a mensagem ao Muse vai numa conversa', () => {
