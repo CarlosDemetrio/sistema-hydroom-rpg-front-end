@@ -160,6 +160,11 @@ export class RegrasJogoService {
     });
   }
 
+  pedirDeNovo(jogoId: number): void {
+    this.pedidoApos.delete(this.chave(jogoId));
+    this.descartarAdiantado();
+  }
+
   /** Depois de qualquer gravação de configuração. */
   sujar(): void {
     this.gravacoes++;
@@ -185,6 +190,7 @@ export class RegrasJogoService {
       const chave = this.chave(jogoId);
       const noAr = this.pedidos.get(chave);
       const serve = noAr && this.pedidoApos.get(chave) === this.gravacoes;
+      if (serve) this.caladas.add(chave);
       return (serve ? noAr : this.conferir(jogoId, true)).pipe(
         switchMap(() => {
           // Trocou de conta no meio: nada para entregar
@@ -491,7 +497,7 @@ export class RegrasJogoService {
   }
 }
 
-const semServidor = ({ status }: { status?: number }) => status === 0 || status === 429 || (status ?? 0) >= 500;
+const semServidor = ({ status }: { status?: number }) => ![401, 403, 404].includes(status ?? 0);
 
 /** O serviço de regras, só quando há jogo carregado e é o pedido. */
 function regrasDoJogo(injetor: Injector, jogoId: number): RegrasJogoService | null {
@@ -505,7 +511,7 @@ export function peloPacote<T>(injetor: Injector, jogoId: number, nome: keyof Dad
 
 /** A próxima lista pede de novo, mesmo com uma conferência no ar (saiu antes do clique). */
 export function pedirDeNovo(injetor: Injector, jogoId: number): void {
-  regrasDoJogo(injetor, jogoId)?.sujar();
+  regrasDoJogo(injetor, jogoId)?.pedirDeNovo(jogoId);
 }
 
 /**

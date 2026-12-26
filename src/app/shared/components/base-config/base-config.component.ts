@@ -191,7 +191,10 @@ export abstract class BaseConfigComponent<
         next: (itens) => {
           if (this.currentGameId() === jogoId) this.items.set(itens);
         },
-        error: (erro) => this.esvaziarSemAcesso(erro),
+        error: (erro) => {
+          this.esvaziarSemAcesso(erro);
+          if (!this.listaCarregada()) this.estadoCarga.falhou(() => this.loadData());
+        },
       });
   }
 

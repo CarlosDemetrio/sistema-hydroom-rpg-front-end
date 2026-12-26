@@ -16,17 +16,21 @@ import { regrasMudaramInterceptor } from '@core/services/regras/regras-mudaram.i
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
+import { ConfigLoadState } from '@shared/components/base-config/config-load-state.service';
 import { ConfigSimplesBase } from './config-simples.base';
 
 type P = { id: number; jogoId: number; nome: string; descricao: string | null; ordemExibicao: number };
 // O servidor de mentira: guarda o estado, responde o pacote com selo e as rotas
 let banco: P[]; let versao: number; let selo: boolean; let negar: boolean;
 let puts: string[]; let perder: boolean; let segurar: ((url: string, metodo: string) => boolean) | null;
-let presos: (() => void)[];
+let presos: (() => void)[]; let semRede: boolean; let pedidos: string[]; let mudo: boolean;
 
 const servidor: HttpInterceptorFn = (req) => {
   let r: Observable<HttpResponse<unknown>>;
+  pedidos.push(`${req.method} ${req.url.split('/').at(-1)}`);
   const copia = () => structuredClone(banco);
+  if (semRede) return throwError(() => new HttpErrorResponse({ status: 0 }));
+  if (mudo) return throwError(() => new Error('Timeout has occurred'));
   if (negar) r = throwError(() => new HttpErrorResponse({ status: 403 }));
   else if (req.method === 'PUT') {
     const id = Number(req.url.split('/').at(-1));
@@ -67,7 +71,7 @@ describe('Dois Mestres na tela (FE-89)', () => {
   beforeEach(() => {
     localStorage.clear();
     banco = [1, 2].map((id) => ({ id, jogoId: 7, nome: `P${id}`, descricao: null, ordemExibicao: id }));
-    versao = 1; selo = true; negar = false; puts = []; perder = false; segurar = null; presos = []; aviso = vi.fn();
+    versao = 1; selo = true; negar = false; puts = []; semRede = false; mudo = false; pedidos = []; perder = false; segurar = null; presos = []; aviso = vi.fn();
     TestBed.configureTestingModule({ providers: [
       ConfirmationService,
       provideHttpClient(withInterceptors([regrasMudaramInterceptor, servidor])),
@@ -189,9 +193,51 @@ describe('Dois Mestres na tela (FE-89)', () => {
     const r = (atributoNome: string) => ({ requisitos: [{ id: 1, tipo: 'ATRIBUTO', atributoId: 3, atributoNome, valorMinimo: 5 }] });
     expect(mudouPorOutro(r('Força'), r('Vigor'), { requisitos: [] })).toBe(false);
   });
-
   it('A7: vazio e nulo são a mesma coisa', () => {
     expect(mudouPorOutro({ descricao: null }, { descricao: '' }, { descricao: 'x' })).toBe(false);
   });
 
+  const direto = () => {
+    TestBed.inject(RegrasJogoService).preparar(7).subscribe();
+    const t = TestBed.runInInjectionContext(() => new Tela());
+    t.ngOnInit();
+    return t;
+  };
+  const jaVisitou = () => { TestBed.inject(RegrasJogoService).preparar(7).subscribe(); pedidos = []; };
+
+  it('N5: tentou salvar sem rede; a próxima tela ainda abre com o guardado', () => {
+    const t = abrirTela();
+    t.openDrawer(item(t, 2)); t.form.patchValue({ descricao: 'x' });
+    semRede = true; t.save(); t.closeDrawer(); TestBed.tick();
+    const outra = TestBed.runInInjectionContext(() => new Tela());
+    outra.ngOnInit();
+    expect(outra.items().length).toBe(2);
+  });
+
+  it('N6: 403 na entrada direta avisa uma vez só', () => {
+    jaVisitou(); negar = true; segurar = () => true;
+    const erro = TestBed.inject(ToastService).error as ReturnType<typeof vi.fn>;
+    const t = direto();
+    segurar = null; presos.splice(0).forEach((s) => s());
+    expect.soft(t.items()).toEqual([]);
+    expect.soft(pedidos).toEqual(['GET pacote-regras', 'GET presencas']);
+    // o aviso da rota vem do interceptor, que aqui não está: o do serviço seria o segundo
+    expect(erro).not.toHaveBeenCalled();
+  });
+
+  it('N7: falha sem status (prazo, resposta ilegivel) mantem o guardado', () => {
+    jaVisitou(); mudo = true;
+    let erros = 0; const vistos: unknown[] = [];
+    TestBed.inject(PresencaConfigService).loadItems().subscribe({ next: (l) => vistos.push(l), error: () => erros++ });
+    expect(vistos.length).toBe(1);
+    expect(erros).toBe(0);
+  });
+
+  it('N9: perdeu o acesso na releitura calada: erro de carga, e não lista vazia', () => {
+    const t = abrirTela();
+    negar = true;
+    deFora.next({ tipo: 'regras', jogoId: 7, v: 9 }); TestBed.tick();
+    expect.soft(t.items()).toEqual([]);
+    expect(TestBed.inject(ConfigLoadState).erroItens()).toBe(true);
+  });
 });
