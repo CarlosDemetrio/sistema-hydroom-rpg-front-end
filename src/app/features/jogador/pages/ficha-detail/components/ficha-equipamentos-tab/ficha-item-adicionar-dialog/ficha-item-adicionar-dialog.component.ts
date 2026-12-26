@@ -179,7 +179,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
             <span pButtonLabel>Tentar novamente</span>
           </button>
         } @else if (itemSelecionado(); as item) {
-          <button pButton type="button" class="align-self-start" [text]="true" (click)="itemSelecionado.set(null)">
+          <button pButton type="button" class="align-self-start" [text]="true" (click)="voltarALista()">
             <i pButtonIcon class="pi pi-arrow-left" aria-hidden="true"></i>
             <span pButtonLabel>Outro item</span>
           </button>
@@ -230,7 +230,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
             />
           </div>
         } @else if (proprio()) {
-          <button pButton type="button" class="align-self-start" [text]="true" (click)="proprio.set(false)">
+          <button pButton type="button" class="align-self-start" [text]="true" (click)="voltarALista()">
             <i pButtonIcon class="pi pi-arrow-left" aria-hidden="true"></i>
             <span pButtonLabel>Outro item</span>
           </button>
@@ -373,7 +373,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
             </ul>
           } @else {
           @if (isMestre()) {
-            <button pButton type="button" class="align-self-start" [text]="true" (click)="abrirProprio()">
+            <button pButton type="button" class="align-self-start" [text]="true" (click)="abrirProprio($event)">
               <i pButtonIcon class="pi pi-pencil" aria-hidden="true"></i>
               <span pButtonLabel>Criar item só para esta ficha</span>
             </button>
@@ -718,13 +718,15 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   private lista: Element | null = null;
   private rolagemDaLista = 0;
 
-  /** Na confirmação de um item, volta à lista; no resto, fecha a janela */
+  /** Na confirmação de um item e no item próprio, volta à lista; na lista, fecha a janela */
   protected cancelar(): void {
-    if (!this.itemSelecionado()) {
-      this.visivel.set(false);
-      return;
-    }
+    if (this.itemSelecionado() || this.proprio()) this.voltarALista();
+    else this.visivel.set(false);
+  }
+
+  protected voltarALista(): void {
     this.itemSelecionado.set(null);
+    this.proprio.set(false);
     afterNextRender(
       () => {
         if (this.lista) this.lista.scrollTop = this.rolagemDaLista;
@@ -733,9 +735,13 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     );
   }
 
-  protected selecionarItem(item: ItemConfigResumo, toque: Event): void {
-    this.lista = (toque.target as Element).closest('.p-dialog-content');
+  private guardarRolagem(toque?: Event): void {
+    this.lista = (toque?.target as Element | undefined)?.closest('.p-dialog-content') ?? null;
     this.rolagemDaLista = this.lista?.scrollTop ?? 0;
+  }
+
+  protected selecionarItem(item: ItemConfigResumo, toque: Event): void {
+    this.guardarRolagem(toque);
     this.itemSelecionado.set(item);
     this.quantidade.set(1);
     this.notas.set('');
@@ -759,7 +765,8 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     this.fonte.regras(this.jogoId()).subscribe((dados) => this.dadosDoJogo.set(dados));
   }
 
-  protected abrirProprio(): void {
+  protected abrirProprio(toque?: Event): void {
+    this.guardarRolagem(toque);
     this.proprio.set(true);
     this.quantidade.set(1);
     this.notas.set('');

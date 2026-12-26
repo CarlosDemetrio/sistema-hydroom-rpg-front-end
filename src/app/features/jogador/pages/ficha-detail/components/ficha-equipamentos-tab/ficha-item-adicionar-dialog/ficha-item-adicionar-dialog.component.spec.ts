@@ -213,6 +213,41 @@ describe('FichaItemAdicionarDialogComponent', () => {
     expect(comp.visivel()).toBe(false);
   });
 
+  const doze = () => vi.fn(() => of({
+    content: Array.from({ length: 12 }, (_, i) => item(i + 1, `Item ${i + 1}`)),
+    totalElements: 12,
+  }));
+
+  it('"Outro item" volta com a rolagem como estava (FE-175)', async () => {
+    api.listItens = doze();
+    const { atualizar } = await montar();
+    conteudo().scrollTop = 120;
+    opcao('Item 11').click();
+    await atualizar();
+    conteudo().scrollTop = 0;
+
+    botao('Outro item', conteudo())!.click();
+    await atualizar();
+
+    expect(conteudo().scrollTop).toBe(120);
+  });
+
+  it.each(['Cancelar', 'Outro item'])('item próprio: "%s" volta à lista, com a rolagem (FE-175)', async (rotulo) => {
+    api.listItens = doze();
+    const { fixture, atualizar } = await montar(true);
+    conteudo().scrollTop = 40;
+    botao('Criar item só para esta ficha')!.click();
+    await atualizar();
+    conteudo().scrollTop = 0;
+
+    botao(rotulo)!.click();
+    await atualizar();
+
+    expect((fixture.componentInstance as any).visivel()).toBe(true);
+    expect(opcao('Item 11')).toBeTruthy();
+    expect(conteudo().scrollTop).toBe(40);
+  });
+
   it('confirmar envia o pedido e não descarta a escolha antes da resposta', async () => {
     const { fixture, atualizar } = await montar();
     const spy = vi.fn();
