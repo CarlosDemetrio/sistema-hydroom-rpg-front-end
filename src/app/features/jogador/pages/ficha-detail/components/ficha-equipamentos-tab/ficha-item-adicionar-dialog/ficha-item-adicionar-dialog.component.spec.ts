@@ -493,10 +493,10 @@ describe('FichaItemAdicionarDialogComponent: kits', () => {
     expect(textoDe(conteudo())).not.toContain('−3');
   });
 
-  it('limite 0 aparece, sem aviso: o servidor não penaliza (FE-175)', async () => {
+  it('limite 0 é sem limite: não aparece na conta (FE-175)', async () => {
     await nosKits(false, { ...carga, peso: 14.4, limite: 0, temFaixas: true });
-    expect(textoDe(conteudo())).toContain('Mochila: 14,4 de 0 kg. Com o kit:');
-    expect(conteudo().querySelector('p-message')).toBeNull();
+    expect(textoDe(conteudo())).toContain('Mochila: 14,4 kg. Com o kit: 18,6 kg.');
+    expect(textoDe(conteudo())).not.toContain('de 0');
   });
 
   it('com Peso e carga desligada a conta some', async () => {
