@@ -92,6 +92,9 @@ async function abrir(
           listAtributos: vazio,
           listAptidoes: vazio,
           listBonus: vazio,
+          listRacas: vazio,
+          listClasses: vazio,
+          listVantagens: vazio,
           listMoedas: vi.fn().mockReturnValue(of(moedas)),
         },
       },
@@ -729,4 +732,22 @@ describe('ItensConfigComponent — agrupar por tag', () => {
     expect(linhas.map((l) => l.id)).toEqual([7, 8]);
     expect(indice).toBe(1);
   });
+
+  it('item novo abre com Efeitos e Requisitos liberados, e o Criar Item aparece neles', async () => {
+    const { comp, atualizar } = await abrir();
+    comp.openDialog();
+    await atualizar();
+    for (const nome of [/Efeitos/, /Requisitos/]) {
+      const aba = screen.getByRole('tab', { name: nome });
+      expect(aba.getAttribute('aria-disabled')).not.toBe('true');
+      expect(aba.hasAttribute('disabled')).toBe(false);
+    }
+    comp.activeTab.set('requisitos');
+    comp.mudarTipoRequisito('RACA');
+    await atualizar();
+    expect(screen.getByText(/valem como "uma destas"/)).toBeTruthy();
+    expect(screen.getByText('Escolha a raça.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Criar Item/ })).toBeTruthy();
+  });
 });
+
