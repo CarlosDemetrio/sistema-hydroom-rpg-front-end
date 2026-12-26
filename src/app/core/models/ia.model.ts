@@ -26,6 +26,23 @@ export interface ChaveIa {
   chave: string;
 }
 
+/** O pedido de uma IA para se conectar pelo login. O nome é o que ela informou; o retorno é o que será usado. */
+export interface PedidoAutorizacaoIa {
+  nome: string;
+  retorno: string;
+  /** O retorno é um programa neste computador. */
+  local: boolean;
+  escopos: string[];
+  /** Só os jogos em que a pessoa é Mestre. */
+  jogos: { id: number; nome: string }[];
+}
+
+export interface EscolhaAutorizacaoIa {
+  state: string;
+  jogoId: number;
+  nivel: NivelConexaoIa;
+}
+
 export interface EstadoIa {
   ligada: boolean;
   /** O que o Mestre cola na IA dele. */
