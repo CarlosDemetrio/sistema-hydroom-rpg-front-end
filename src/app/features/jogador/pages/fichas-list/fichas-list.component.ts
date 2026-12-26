@@ -30,7 +30,8 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { CurrentGameService } from '@core/services/current-game.service';
 import { AuthService } from '@services/auth.service';
 import { Ficha } from '@core/models';
-import { miniaturaDoAvatar, npcTravado } from '@core/models/ficha.model';
+import { ehCompanheiro, miniaturaDoAvatar, npcTravado } from '@core/models/ficha.model';
+import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
@@ -155,6 +156,20 @@ const MINIMO_PARA_BUSCA = 6;
                   }
                 </div>
 
+                @if (!bloqueada(ficha)) {
+                  @for (c of companheirosDe().get(ficha.id); track c.id) {
+                    <button
+                      type="button"
+                      class="w-full flex align-items-center gap-2 p-0 border-none border-top-1 surface-border bg-transparent text-color text-left cursor-pointer mt-2"
+                      style="font: inherit; min-height: 44px"
+                      (click)="verFicha(c.id)"
+                    >
+                      <span class="flex-1 min-w-0" style="overflow-wrap: anywhere">{{ c.nome }} · {{ c.tipoCompanheiro }}</span>
+                      <i class="pi pi-chevron-right text-color-secondary" aria-hidden="true"></i>
+                    </button>
+                  }
+                }
+
                 @if (ficha.status === 'RASCUNHO' && !ficha.isNpc) {
                   <div class="flex align-items-center justify-content-between gap-3 mt-3">
                     <span class="text-sm text-color-secondary">Falta concluir</span>
@@ -234,6 +249,19 @@ export class FichasListComponent {
   protected erro = signal(false);
   protected opcoes = signal<MenuItem[]>([]);
   private carga?: Subscription;
+  private readonly fichasApi = inject(FichasApiService);
+  private cargaDosCompanheiros?: Subscription;
+  private readonly companheiros = signal<Ficha[]>([]);
+  /** Só os que estão em jogo, pelo dono */
+  protected readonly companheirosDe = computed(() => {
+    const jogoId = this.currentGameService.currentGameId();
+    const porDono = new Map<number, Ficha[]>();
+    for (const c of this.companheiros()) {
+      if (c.jogoId !== jogoId || c.status !== 'ATIVA') continue;
+      porDono.set(c.donoFichaId!, [...(porDono.get(c.donoFichaId!) ?? []), c]);
+    }
+    return porDono;
+  });
 
   currentGame = this.currentGameService.currentGame;
   hasGame = this.currentGameService.hasCurrentGame;
@@ -245,7 +273,7 @@ export class FichasListComponent {
     if (!gameId || !userId) return [];
     return this.fichaService
       .fichas()
-      .filter((f) => f.jogoId === gameId && (f.isNpc || f.jogadorId === Number(userId)))
+      .filter((f) => f.jogoId === gameId && !ehCompanheiro(f) && (f.isNpc || f.jogadorId === Number(userId)))
       .sort((a, b) => Number(!this.canEdit(a)) - Number(!this.canEdit(b)));
   });
 
@@ -267,7 +295,9 @@ export class FichasListComponent {
     const fichas = this.fichasDoJogo();
     const search = this.searchTerm().toLocaleLowerCase('pt-BR').trim();
     if (!search) return fichas;
-    return fichas.filter((f) => f.nome.toLocaleLowerCase('pt-BR').includes(search));
+    const casa = (f: Ficha) => f.nome.toLocaleLowerCase('pt-BR').includes(search);
+    // Buscando o companheiro, aparece o cartão do dono
+    return fichas.filter((f) => casa(f) || this.companheirosDe().get(f.id)?.some(casa));
   });
 
   constructor() {
@@ -297,7 +327,13 @@ export class FichasListComponent {
     const gameId = this.currentGameService.currentGameId();
     // A resposta atrasada do jogo anterior não pode substituir a lista do novo
     this.carga?.unsubscribe();
+    this.cargaDosCompanheiros?.unsubscribe();
     if (!gameId) return;
+    // À parte: falhar aqui não derruba a lista, e o que já estava na tela fica
+    this.cargaDosCompanheiros = this.fichasApi
+      .listCompanheiros(gameId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: (lidos) => this.companheiros.set(lidos), error: () => {} });
     this.mural.carregar(gameId);
     if (!silenciosa) {
       this.carregando.set(true);
@@ -315,7 +351,10 @@ export class FichasListComponent {
         error: (erro: { status?: number }) => {
           // Perdeu o acesso: a lista na tela não é mais da pessoa
           const semAcesso = erro.status === 403 || erro.status === 404;
-          if (semAcesso) this.fichaService.esquecerFichas();
+          if (semAcesso) {
+            this.fichaService.esquecerFichas();
+            this.companheiros.set([]);
+          }
           const calado = silenciosa && !semAcesso && !this.carregando();
           this.carregando.set(false);
           if (!calado) this.erro.set(true);
