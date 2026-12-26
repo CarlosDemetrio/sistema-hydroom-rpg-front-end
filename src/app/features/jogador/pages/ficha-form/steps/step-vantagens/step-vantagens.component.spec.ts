@@ -301,13 +301,72 @@ describe('StepVantagensComponent', () => {
   it('vantagem irregular avisa o que fazer', async () => {
     const t = await montar({
       compradas: [comprada(1, 'Combate Ofensivo')],
-      disponiveis: [disponivel(1, { nivelAtual: 1, irregular: true, podeComprar: false, motivos: ['Exclusiva da raça Elfo (a ficha é Humano)'] })],
+      disponiveis: [disponivel(1, { nivelAtual: 1, irregular: true, foraDoPerfil: true, podeComprar: false, motivos: ['Exclusiva da raça Elfo (a ficha é Humano)'] })],
     });
 
     await t.clicar(/Minhas/);
 
     expect(t.texto()).toContain('Peça ao Mestre');
     expect(t.texto()).toContain('Exclusiva da raça Elfo');
+  });
+
+  it('irregular por requisito diz o que falta, sem falar em concluir nem em remover', async () => {
+    const t = await montar({
+      compradas: [comprada(1, 'Combate Ofensivo')],
+      disponiveis: [disponivel(1, { nivelAtual: 1, irregular: true, podeComprar: false,
+        motivos: ['Requer 1 renascimento (você tem 0)', 'Faltam 2 pontos'] })],
+    });
+
+    await t.clicar(/Minhas/);
+
+    expect(t.texto()).toContain('Requer 1 renascimento (você tem 0). Você continua com ela, mas não sobe de nível até cumprir.');
+    expect(t.texto()).not.toContain('impede a conclusão');
+    expect(t.texto()).not.toContain('removê-la');
+    expect(t.texto()).not.toContain('Saiu do perfil');
+  });
+
+  it('a busca acha a vantagem de outra aba; limpa, volta para a aba de antes', async () => {
+    const t = await montar();
+    const busca = screen.getByRole('textbox', { name: 'Buscar vantagem' });
+
+    fireEvent.input(busca, { target: { value: 'poderoso' } });
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Ataque Poderoso');
+    expect(t.texto()).toContain('Requer Força 5 (você tem 3)');
+    expect(t.fixture.nativeElement.querySelector('p-accordion-header[aria-expanded="false"]')).toBeNull();
+
+    fireEvent.input(busca, { target: { value: '' } });
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Combate Ofensivo');
+    expect(t.texto()).not.toContain('Ataque Poderoso');
+  });
+
+  it('a busca mostra a bloqueada por raça ou classe sem o botão "Ver as de outras"', async () => {
+    const t = await montar({
+      disponiveis: [disponivel(1), disponivel(2, { podeComprar: false, foraDoPerfil: true, motivos: ['Exclusiva da classe Mago (a ficha é Guerreiro)'] })],
+    });
+
+    fireEvent.input(screen.getByRole('textbox', { name: 'Buscar vantagem' }), { target: { value: 'poderoso' } });
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Ataque Poderoso');
+  });
+
+  it('com resultado na aba aberta, a busca não troca de aba', async () => {
+    const t = await montar({ configs: [config(1, 'Ataque Ofensivo'), config(2, 'Ataque Poderoso')] });
+
+    fireEvent.input(screen.getByRole('textbox', { name: 'Buscar vantagem' }), { target: { value: 'ataque' } });
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Ataque Ofensivo');
+    expect(t.texto()).not.toContain('Ataque Poderoso');
+
+    await t.clicar(aba);
+
+    expect(t.texto()).toContain('Ataque Poderoso');
+    expect(t.texto()).not.toContain('Ataque Ofensivo');
   });
 
   it('as exclusivas do personagem vêm primeiro e com etiqueta', async () => {

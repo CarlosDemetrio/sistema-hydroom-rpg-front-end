@@ -1,3 +1,6 @@
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { of } from 'rxjs';
+import { fireEvent } from '@testing-library/angular';
 import { AberturaDoDetalhe } from '../detalhe/abertura-automatica';
 /**
  * BaseConfigTableComponent — Spec
@@ -1273,5 +1276,56 @@ describe('BaseConfigTableComponent: apoio lido junto do nome no celular', () => 
     const ids = [...el.querySelectorAll('.abrir-detalhe')].map((b) => b.getAttribute('aria-describedby'));
     expect(new Set(ids).size).toBe(2);
     for (const id of ids) expect(el.querySelector(`[id="${id}"]`)?.textContent).toContain('XYZ');
+  });
+});
+
+describe('BaseConfigTableComponent: ?busca= no endereço (FE-99)', () => {
+  async function montar(url: Record<string, string>) {
+    const snapshot = { queryParamMap: convertToParamMap(url) };
+    const navegar = vi.fn().mockResolvedValue(true);
+    const { fixture } = await render(BaseConfigTableComponent, {
+      detectChangesOnRender: false,
+      providers: [
+        MessageService,
+        { provide: ActivatedRoute, useValue: { snapshot } },
+        { provide: Router, useValue: { navigate: navegar, events: of() } },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    });
+    const comp = fixture.componentInstance;
+    setSignalInput(comp, 'titulo', 'Raças');
+    setSignalInput(comp, 'items', itensMock);
+    setSignalInput(comp, 'columns', colunasPadrao);
+    const emitido = vi.fn();
+    comp.onSearch.subscribe(emitido);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const campo = () => fixture.nativeElement.querySelector('input[aria-label="Buscar raças"]') as HTMLInputElement | null;
+    return { fixture, emitido, navegar, campo };
+  }
+
+  it('chega filtrando, com o campo à vista mesmo numa lista curta', async () => {
+    const t = await montar({ busca: 'Serra' });
+
+    expect(t.emitido).toHaveBeenCalledExactlyOnceWith('Serra');
+    expect(t.campo()?.value).toBe('Serra');
+  });
+
+  it('limpar tira o parâmetro do endereço, sem entrada nova no histórico', async () => {
+    const t = await montar({ busca: 'Serra' });
+
+    fireEvent.input(t.campo()!, { target: { value: '' } });
+
+    expect(t.emitido).toHaveBeenLastCalledWith('');
+    expect(t.navegar).toHaveBeenCalledWith([], expect.objectContaining({
+      queryParams: { busca: null }, queryParamsHandling: 'merge', replaceUrl: true,
+    }));
+  });
+
+  it('sem o parâmetro nada é emitido nem navegado', async () => {
+    const t = await montar({});
+
+    expect(t.emitido).not.toHaveBeenCalled();
+    expect(t.navegar).not.toHaveBeenCalled();
   });
 });

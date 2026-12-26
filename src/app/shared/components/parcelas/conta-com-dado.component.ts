@@ -82,7 +82,7 @@ interface Lido {
       </div>
       <h3 class="mt-4 mb-2 text-xl font-semibold">De onde vem o {{ sinal(conta().total) }}</h3>
     }
-    <app-parcelas [parcelas]="conta().parcelas" [total]="conta().total" />
+    <app-parcelas [parcelas]="conta().parcelas" [total]="conta().total" [numero]="conta().nome" [comLigacao]="comLigacao()" />
   `,
 })
 export class ContaComDadoComponent implements OnDestroy {
@@ -92,6 +92,7 @@ export class ContaComDadoComponent implements OnDestroy {
   readonly daFicha = input<DadoDaFicha | null>(null);
   /** O jogo da ficha: sem ele, ou com ROLAR_DADOS desligada, não há botão */
   readonly jogoId = input<number | null>(null);
+  readonly comLigacao = input(false);
   protected readonly sinal = comSinal;
   protected readonly quem = computed(() => JSON.stringify([this.de(), this.conta().nome]));
 
