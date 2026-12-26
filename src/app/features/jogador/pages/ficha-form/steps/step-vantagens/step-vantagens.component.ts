@@ -39,6 +39,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { descricaoAlemDaConta, efeitosEmTexto, pontosTexto } from '@shared/components/desvantagem/desvantagem';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { quantasVidas } from '@shared/components/detalhe/pre-requisito';
 import { Doadores, lerDoadores, quemDeu } from '../../../quem-deu';
 
 type Aba = 'comprar' | 'aindaNao' | 'minhas';
@@ -1008,6 +1009,9 @@ export class StepVantagensComponent implements OnInit {
         return `${r.aptidaoNome} ${r.valorMinimo}`;
       case 'NIVEL':
         return `Nível ${r.valorMinimo} do personagem`;
+      case 'RENASCIMENTO':
+      case 'ASCENSAO':
+        return quantasVidas(r.tipo, r.valorMinimo);
     }
   }
 

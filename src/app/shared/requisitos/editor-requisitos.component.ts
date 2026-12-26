@@ -11,7 +11,7 @@ import { TipoPreRequisito } from '@core/models/vantagem-config.model';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import {
-  AlvosDoJogo, CAMPOS_DO_ALVO, alvoExcluido, fraseDosRequisitos, gruposDe, nomeDoRequisito,
+  AlvosDoJogo, CAMPOS_DO_ALVO, alvoExcluido, fraseDosRequisitos, gruposDe, nomeDoRequisito, temAlvo,
 } from './requisitos';
 
 type Opcao = { id: number; nome: string };
@@ -23,7 +23,11 @@ const TIPOS: { valor: TipoPreRequisito; rotulo: string; alvo?: string; falta?: s
   { valor: 'NIVEL', rotulo: 'Nível do personagem' },
   { valor: 'RACA', rotulo: 'Raça', alvo: 'Raça', falta: 'Escolha a raça.' },
   { valor: 'CLASSE', rotulo: 'Classe', alvo: 'Classe', falta: 'Escolha a classe.' },
+  { valor: 'RENASCIMENTO', rotulo: 'Renascimento' },
+  { valor: 'ASCENSAO', rotulo: 'Ascensão' },
 ];
+
+const contaVidas = (tipo: TipoPreRequisito | null) => tipo === 'RENASCIMENTO' || tipo === 'ASCENSAO';
 
 let proximoId = 0;
 
@@ -92,7 +96,7 @@ let proximoId = 0;
       <div class="flex flex-column gap-3 py-2" (keydown.enter)="aoTeclarEnter($event)">
         <div class="flex flex-column gap-1">
           <label [for]="id + '-tipo'" class="font-semibold">O que exigir</label>
-          <p-select [inputId]="id + '-tipo'" [options]="tipos" optionLabel="rotulo" optionValue="valor"
+          <p-select [inputId]="id + '-tipo'" [options]="tipos()" optionLabel="rotulo" optionValue="valor"
             placeholder="O quê?" appendTo="body" styleClass="w-full"
             [ngModel]="tipo()" (ngModelChange)="trocarTipo($event)" />
         </div>
@@ -110,7 +114,7 @@ let proximoId = 0;
               <label [for]="id + '-valor'" class="font-semibold">{{ rotuloDoValor() }}</label>
               <p-inputnumber [inputId]="id + '-valor'" [showButtons]="true" buttonLayout="horizontal"
                 incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus" [min]="1"
-                [max]="t.valor === 'NIVEL' ? nivelMaximo() : 999" styleClass="w-full" inputStyleClass="w-full text-center"
+                [max]="maximoDoValor()" styleClass="w-full" inputStyleClass="w-full text-center"
                 [ngModel]="valor()" (ngModelChange)="valor.set($event)" (onInput)="valor.set($any($event.value))" />
             </div>
           }
@@ -135,6 +139,8 @@ export class EditorRequisitosComponent {
   racas = input<Opcao[]>([]);
   classes = input<Opcao[]>([]);
   nivelMaximo = input(999);
+  /** A parte desligada não se oferece; o que já existe continua à vista */
+  comRenascimento = input(true);
   carregado = input(false);
   falhou = input(false);
 
@@ -142,7 +148,7 @@ export class EditorRequisitosComponent {
   tentarNovamente = output<void>();
 
   protected readonly id = `editor-requisitos-${proximoId++}`;
-  protected readonly tipos = TIPOS;
+  protected readonly tipos = computed(() => TIPOS.filter((t) => this.comRenascimento() || !contaVidas(t.valor)));
   /** undefined: campos fechados; null: exigência nova; número: outra opção dela */
   protected readonly aberto = signal<number | null | undefined>(undefined);
   protected readonly tipo = signal<TipoPreRequisito | null>(null);
@@ -177,7 +183,7 @@ export class EditorRequisitosComponent {
   protected readonly opcoes = computed<Opcao[]>(() => {
     const tipo = this.tipo();
     const alvos = this.alvos();
-    if (!tipo || tipo === 'NIVEL' || !alvos) return [];
+    if (!tipo || !temAlvo(tipo) || !alvos) return [];
     const [campoId] = CAMPOS_DO_ALVO[tipo];
     const usados = new Set(
       this.requisitos().filter((r) => r.grupo === this.aberto() && r.tipo === tipo).map((r) => r[campoId]),
@@ -188,7 +194,14 @@ export class EditorRequisitosComponent {
 
   protected readonly rotuloDoValor = computed(() => {
     if (this.tipo() === 'VANTAGEM') return 'Nível mínimo dela';
+    if (this.tipo() === 'RENASCIMENTO') return 'Quantos';
+    if (this.tipo() === 'ASCENSAO') return 'Quantas';
     return this.tipo() === 'NIVEL' ? 'Nível mínimo do personagem' : 'Valor mínimo';
+  });
+
+  protected readonly maximoDoValor = computed(() => {
+    if (contaVidas(this.tipo())) return 20;
+    return this.tipo() === 'NIVEL' ? this.nivelMaximo() : 999;
   });
 
   /** Por que "Adicionar" está desligado */
@@ -197,6 +210,7 @@ export class EditorRequisitosComponent {
     if (!t) return 'Escolha o que exigir.';
     if (t.alvo && this.alvoId() === null) return t.falta!;
     if (t.valor !== 'RACA' && t.valor !== 'CLASSE' && !this.valor()) return 'Informe o valor.';
+    if (contaVidas(t.valor) && this.valor()! > 20) return 'No máximo 20.';
     return '';
   });
 
@@ -229,7 +243,7 @@ export class EditorRequisitosComponent {
     if (!tipo || aberto === undefined || this.motivo()) return;
     const grupo = aberto ?? Math.max(0, ...this.requisitos().map((r) => r.grupo)) + 1;
     const novo: AptidaoRequisito = { grupo, tipo };
-    if (tipo !== 'NIVEL') {
+    if (temAlvo(tipo)) {
       const [campoId, campoNome] = CAMPOS_DO_ALVO[tipo];
       Object.assign(novo, { [campoId]: this.alvoId(), [campoNome]: this.opcoes().find((o) => o.id === this.alvoId())?.nome });
     }

@@ -1,5 +1,6 @@
 import { AptidaoRequisito } from '@core/models/aptidao-config.model';
 import { RequisitoDaFicha } from '@core/models/ficha.model';
+import { quantasVidas } from '@shared/components/detalhe/pre-requisito';
 
 const EXCLUIDO = '(excluído)';
 
@@ -15,6 +16,8 @@ export function nomeDoRequisito(r: AptidaoRequisito): string {
     case 'NIVEL': return `nível ${r.valorMinimo}`;
     case 'RACA': return com(r.racaNome, (n) => `raça ${n}`);
     case 'CLASSE': return com(r.classeNome, (n) => `classe ${n}`);
+    case 'RENASCIMENTO':
+    case 'ASCENSAO': return quantasVidas(r.tipo, r.valorMinimo ?? undefined);
   }
 }
 
@@ -47,7 +50,8 @@ export function fraseDosRequisitos(requisitos: readonly AptidaoRequisito[] | und
  * que não aponta para aptidão e não termina em número, ou termina em "nível N".
  */
 const semAVantagem = (a: { tem: number | null; texto: string; aptidaoConfigId: number | null }) =>
-  a.tem === 0 && a.aptidaoConfigId === null && (!/ \d+$/.test(a.texto) || / nível \d+$/.test(a.texto));
+  a.tem === 0 && a.aptidaoConfigId === null && !/^\d+ (renascimento|ascens)/.test(a.texto)
+  && (!/ \d+$/.test(a.texto) || / nível \d+$/.test(a.texto));
 
 /**
  * Uma frase por exigência não cumprida. A opção que é outra aptidão vale pela base que está
@@ -98,6 +102,9 @@ export const CAMPOS_DO_ALVO = {
   CLASSE: ['classeId', 'classeNome'],
 } as const;
 
+/** Nível, renascimento e ascensão são só um número */
+export const temAlvo = (tipo: AptidaoRequisito['tipo']): tipo is keyof typeof CAMPOS_DO_ALVO => tipo in CAMPOS_DO_ALVO;
+
 export interface AlvosDoJogo {
   vantagens: { id: number; nome: string }[];
   atributos: { id: number; nome: string }[];
@@ -112,7 +119,7 @@ const LISTA_DO_TIPO = {
 
 /** O alvo não existe mais. Sem as listas, vale o que veio na aptidão */
 export function alvoExcluido(r: AptidaoRequisito, alvos?: AlvosDoJogo | null): boolean {
-  if (r.secreto || r.tipo === 'NIVEL') return false;
+  if (r.secreto || !temAlvo(r.tipo)) return false;
   const [campoId] = CAMPOS_DO_ALVO[r.tipo];
   if (alvos) return !alvos[LISTA_DO_TIPO[r.tipo]].some((a) => a.id === r[campoId]);
   return nomeDoRequisito(r) === EXCLUIDO;
