@@ -1864,6 +1864,22 @@ describe('NpcsComponent: valores pela tabela (FE-179)', () => {
     );
   });
 
+  it('nível apagado volta a 1 ao sair do campo e a tabela responde', async () => {
+    const t = await abrir();
+    t.escolher(20, '5:3');
+    const campo = document.getElementById('npc-nivel') as HTMLInputElement;
+
+    campo.value = '';
+    t.mudarNivel(null as never);
+    fireEvent.blur(campo);
+    vi.advanceTimersByTime(300);
+    t.ver();
+
+    expect(t.valor('nivel')).toBe(1);
+    expect(campo.value).toBe('1');
+    expect(t.tabelaApi['valores']).toHaveBeenLastCalledWith(10, expect.objectContaining({ nivel: 1 }));
+  });
+
   it.each([
     ['já gravado não soma de novo', 19000, []],
     ['gravado pela metade manda o que falta', 9000, [10000]],

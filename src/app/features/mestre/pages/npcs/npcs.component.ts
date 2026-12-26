@@ -440,6 +440,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   <p-inputnumber
                     inputId="npc-nivel"
                     formControlName="nivel"
+                    (onBlur)="nivelVazioVoltaAoUm()"
                     class="w-full"
                     [min]="1"
                     [max]="ultimoNivel()"
@@ -1282,7 +1283,7 @@ export class NpcsComponent implements OnInit {
       this.esquecerValores();
       return;
     }
-    // Campo vazio ou fora da faixa: o p-inputnumber corrige ao perder o foco
+    // Vazio ou fora da faixa: espera o campo perder o foco
     if (this.form.controls['nivel'].value !== this.nivelEscolhido()) return;
     const pedido = { nivel: this.nivelEscolhido(), ...this.etapaEscolhida(), dificuldadeId: dificuldade.id };
     const chave = JSON.stringify(pedido);
@@ -1291,6 +1292,11 @@ export class NpcsComponent implements OnInit {
     this.buscandoValores.set(true);
     this.erroValores.set(false);
     this.pedidos.next(pedido);
+  }
+
+  /** O p-inputnumber corrige o que passa da faixa, mas deixa vazio o que foi apagado */
+  protected nivelVazioVoltaAoUm(): void {
+    if (this.form.controls['nivel'].value == null) this.form.controls['nivel'].setValue(1);
   }
 
   private receber(pedido: EscolhaNpc, resposta: ValoresNpc | null): void {
