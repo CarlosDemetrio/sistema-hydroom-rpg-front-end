@@ -173,6 +173,21 @@ describe('StepEquipamentosComponent: equipar tudo (FE-123)', () => {
     expect(emitido).toHaveBeenCalledTimes(1);
   });
 
+  it('só conta o que se veste ou empunha, pela categoria (FE-175)', async () => {
+    const t = await montar(kitDeGuerreiro({
+      fixos: [
+        itemDoKit(1, 'Escudo', { categoria: 'ARMADURA' }),
+        itemDoKit(2, 'Anel', { categoria: 'ACESSORIO' }),
+        itemDoKit(3, 'Cantil', { categoria: 'AVENTURA' }),
+        itemDoKit(6, 'Gazua', { categoria: 'FERRAMENTA' }),
+      ],
+      grupos: grupo(4),
+    }));
+
+    expect(botao()!.textContent).toContain('Equipar tudo o que dá (3)');
+    expect(t).toBeTruthy();
+  });
+
   it('com menos de 2 some', async () => {
     await montar(kitDeGuerreiro({ fixos, grupos: grupo(null) }));
 

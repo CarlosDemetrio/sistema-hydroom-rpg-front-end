@@ -8,10 +8,15 @@ export function itensDoPersonagem(kit: KitInicial): ItemDoKit[] {
   return [...kit.fixos, ...escolhidos];
 }
 
-/** Os entregues que dá para vestir agora e ainda estão na mochila */
+/** O que se veste ou se empunha; o resto o servidor deixa equipar, mas só um a um */
+const DE_VESTIR_OU_EMPUNHAR = ['ARMA', 'ARMADURA', 'ACESSORIO'];
+
+/** Os entregues que dá para vestir ou empunhar agora e ainda estão na mochila */
 export function itensParaEquipar(kit: KitInicial): ItemDoKit[] {
   return itensDoPersonagem(kit).filter(
-    (i) => i.fichaItemId !== null && i.equipavel && i.podeEquipar && !i.equipado,
+    (i) =>
+      i.fichaItemId !== null && i.equipavel && i.podeEquipar && !i.equipado &&
+      DE_VESTIR_OU_EMPUNHAR.includes(i.categoria ?? ''),
   );
 }
 
