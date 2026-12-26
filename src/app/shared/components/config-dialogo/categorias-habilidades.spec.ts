@@ -49,7 +49,7 @@ describe('Categorias: vantagens de cada uma', () => {
 describe('Habilidades: exemplo de dano', () => {
   const montar = async (atributos: unknown[]) => {
     const t = await montarTela(HabilidadesConfigComponent, HabilidadeConfigService, {
-      api: { listAtributos: () => of(atributos) },
+      api: { listClasses: () => of([]), listAtributos: () => of(atributos) },
     });
     await t.abrir();
     return document.getElementById('danoEfeito')!.getAttribute('placeholder');
@@ -71,7 +71,7 @@ describe.each([
   const montar = async () => {
     const createHabilidade = vi.fn(() => of({ id: 99, jogoId: 10, nome: 'Novo', ordemExibicao: 1 }));
     const t = await montarTela(tela as typeof HabilidadesConfigComponent, servico, {
-      api: { listAtributos: () => of([]), listVantagens: () => of([]), createHabilidade },
+      api: { listAtributos: () => of([]), listVantagens: () => of([]), listClasses: () => of([]), createHabilidade },
     });
     const criar = gravacao === 'createItem' ? t.service.createItem : createHabilidade;
     return { ...t, criar };
