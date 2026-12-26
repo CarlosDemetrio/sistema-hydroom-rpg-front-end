@@ -1,7 +1,7 @@
 import { HttpClient, HttpContext, HttpErrorResponse, HttpParams, HttpResponse } from '@angular/common/http';
 import { Injectable, Injector, effect, inject, untracked } from '@angular/core';
 import { Router } from '@angular/router';
-import { AsyncSubject, EMPTY, Observable, Subscription, catchError, defer, finalize, map, of, shareReplay, startWith, switchMap, tap } from 'rxjs';
+import { AsyncSubject, EMPTY, Observable, Subscription, catchError, defer, finalize, map, of, shareReplay, startWith, switchMap, tap, throwError } from 'rxjs';
 
 import { ModoCusto, RegrasCalculo } from '@core/calculo/calculo-ficha';
 import { ClassePontosConfig } from '@core/models/classe-pontos-config.model';
@@ -491,6 +491,8 @@ export class RegrasJogoService {
   }
 }
 
+const semServidor = ({ status }: { status?: number }) => status === 0 || status === 429 || (status ?? 0) >= 500;
+
 /** O serviço de regras, só quando há jogo carregado e é o pedido. */
 function regrasDoJogo(injetor: Injector, jogoId: number): RegrasJogoService | null {
   return injetor.get(ConfigStore).jogoId() === jogoId ? injetor.get(RegrasJogoService) : null;
@@ -508,6 +510,10 @@ export function peloPacote<T>(injetor: Injector, jogoId: number, nome: keyof Dad
 export function comGuardado<T>(injetor: Injector, jogoId: number, nome: keyof DadosRegras, conferido: Observable<T>): Observable<T> {
   return defer(() => {
     const guardado = regrasDoJogo(injetor, jogoId)?.guardada<T>(jogoId, nome) ?? null;
-    return guardado === null ? conferido : conferido.pipe(startWith(guardado), catchError(() => EMPTY));
+    return guardado === null ? conferido : conferido.pipe(
+      startWith(guardado),
+      // Só rede e servidor: sem acesso, ou excluído, a tela não fica com o guardado
+      catchError((erro: { status?: number }) => (semServidor(erro) ? EMPTY : throwError(() => erro))),
+    );
   });
 }

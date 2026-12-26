@@ -119,6 +119,15 @@ describe('Dois Mestres na tela (FE-89)', () => {
     expect(aviso).not.toHaveBeenCalled();
   });
 
+  it('A4: 403 com guardado: a lista sai da tela', () => {
+    TestBed.inject(RegrasJogoService).carregar(7).subscribe();
+    negar = true;
+    const t = TestBed.runInInjectionContext(() => new Tela());
+    t.ngOnInit();
+    expect.soft(localStorage.getItem('regras:3:7')).toBeNull();
+    expect(t.items()).toEqual([]);
+  });
+
   it('controle A2: com o aviso em tempo real, fechar e abrir mostra o novo e salva', () => {
     const t = abrirTela();
     t.openDrawer(item(t, 2)); outroMestre(2, { nome: 'Do outro' });

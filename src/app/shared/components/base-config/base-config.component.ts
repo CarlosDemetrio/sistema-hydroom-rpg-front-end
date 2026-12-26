@@ -189,8 +189,16 @@ export abstract class BaseConfigComponent<
         next: (itens) => {
           if (this.currentGameId() === jogoId) this.items.set(itens);
         },
-        error: () => undefined,
+        error: (erro) => this.esvaziarSemAcesso(erro),
       });
+  }
+
+  /** Perdeu o acesso: o que estava na tela sai */
+  private esvaziarSemAcesso(erro: { status?: number } | null | undefined): void {
+    if (![401, 403, 404].includes(erro?.status ?? 0)) return;
+    this.items.set([]);
+    this.listaCarregada.set(false);
+    this.fecharDetalhe();
   }
 
   private observarTrocaDeJogo(): void {
@@ -254,7 +262,8 @@ export abstract class BaseConfigComponent<
           this.listaCarregada.set(true);
           this.estadoCarga.terminou();
         },
-        error: () => {
+        error: (erro) => {
+          this.esvaziarSemAcesso(erro);
           this.estadoCarga.falhou(() => this.loadData());
         },
       });
