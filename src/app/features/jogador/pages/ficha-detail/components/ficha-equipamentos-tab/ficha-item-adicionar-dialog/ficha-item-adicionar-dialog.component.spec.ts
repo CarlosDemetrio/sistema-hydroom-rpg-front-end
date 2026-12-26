@@ -17,6 +17,9 @@ import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/de
 import { DetalheConteudoComponent } from '@shared/components/detalhe/detalhe-conteudo.component';
 import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
 import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
 
 registrarInputs(DetalheCadastroComponent, ['nome', 'imagem', 'descricao']);
 registrarInputs(DetalheConteudoComponent, ['detalhe', 'comLigacoes']);
@@ -558,6 +561,35 @@ describe('FichaItemAdicionarDialogComponent: kits', () => {
     await nosKits(true);
     expect(botao('Adicionar kit')!.disabled).toBe(false);
     expect(textoDe(conteudo())).not.toContain('Só o Mestre:');
+  });
+
+  it('tocar numa peça mostra o detalhe do item, e voltar deixa o kit aberto', async () => {
+    const pedidos = vi.fn();
+    const { fixture, atualizar } = await nosKits();
+    fixture.componentInstance.adicionarItem.subscribe(pedidos);
+    api.listItens.mockClear();
+    botao('Lâmina antiga')!.click();
+    await atualizar();
+    expect(textoDe(conteudo())).toContain('Lâmina antiga');
+    expect(textoDe(conteudo())).toContain('Rara');
+    expect(fonte.item).toHaveBeenLastCalledWith(1, 2);
+    expect(document.querySelector('app-detalhe-conteudo')).not.toBeNull();
+    // Só para ver: nada aqui adiciona a peça solta
+    expect(document.querySelector('#quantidadeItem')).toBeNull();
+    expect(botao('Adicionar à mochila')).toBeUndefined();
+
+    botao('Voltar para Kit do Viajante')!.click();
+    await atualizar();
+    expect(botao('Adicionar kit')).toBeDefined();
+    expect(pedidos).not.toHaveBeenCalled();
+  });
+
+  it('peça que não carregou no catálogo aparece, mas não vira botão', async () => {
+    api.listItens = vi.fn(() => of({ content: [item(1, 'Espada longa')], totalElements: 1 }));
+    await nosKits();
+    expect(textoDe(conteudo())).toContain('Lâmina antiga');
+    expect(botao('Lâmina antiga')).toBeUndefined();
+    expect(botao('Espada longa')).toBeDefined();
   });
 
   it('mostra a conta do peso; passar do limite avisa e deixa seguir', async () => {

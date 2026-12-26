@@ -43,7 +43,12 @@ import { ImagemCadastro } from '@core/models/imagem-cadastro.model';
 import { DecimalPipe } from '@angular/common';
 import { TrazerItensPadraoComponent } from './trazer-itens-padrao/trazer-itens-padrao.component';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
-import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
+import { CampoPrecoComponent } from '@shared/preco/campo-preco.component';
+import { PrecoComponent } from '@shared/preco/preco.component';
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
+import { comparavel } from '@core/calculo/aparencia';
+import { KitsLidosService } from '@core/services/regras/kits-lidos.service';
+import { TELAS_CONFIG } from '../../config-telas';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import {
@@ -72,7 +77,6 @@ import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { BonusConfig } from '@core/models/config.models';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
-import { CampoQuantiaComponent } from '@shared/components/campo-quantia/campo-quantia.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { menos } from '@shared/sinal-de-menos';
@@ -106,7 +110,8 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
     ReactiveFormsModule,
     BarraAcoesComponent,
     ButtonModule,
-    CampoQuantiaComponent,
+    CampoPrecoComponent,
+    PrecoComponent,
     CheckboxModule,
     ConfirmDialogModule,
     DialogModule,
@@ -150,6 +155,11 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       :host ::ng-deep .p-datatable-tbody > tr > td {
         text-align: left;
       }
+
+      /* O preço quebra entre moedas; o rótulo dele fica inteiro */
+      :host ::ng-deep .p-datatable-tbody > tr > td[data-label='Valor']::before {
+        flex-shrink: 0;
+      }
     }
   `,
   ],
@@ -179,6 +189,13 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
             <app-ajuda chave="config.item.tela" />
           </div>
           <p class="text-sm text-color-secondary m-0">Os equipamentos que os personagens podem carregar</p>
+          @if (hasGame() && comKits()) {
+            <a routerLink="/mestre/config/kits" class="inline-flex align-items-center gap-2 font-semibold text-color no-underline" style="min-height: 44px">
+              <i class="pi pi-briefcase" aria-hidden="true"></i>
+              <span class="underline">Kits de aventureiro{{ nomesDosKits() ? ' (' + nomesDosKits()!.length + ')' : '' }}</span>
+              <i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
+            </a>
+          }
         </div>
         @if (hasGame()) {
           @if (!tela.celular()) {
@@ -301,12 +318,12 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
           <ng-template #header>
             <tr>
               <th>Raridade</th>
-              <th>Nome</th>
+              <th style="min-width: 8rem">Nome</th>
               <th>Tipo</th>
               @if (comPeso()) {
                 <th style="width: 6rem">Peso</th>
               }
-              <th style="width: 6rem">Valor</th>
+              <th [style.width]="detalheId() !== null && tela.larga() ? '6rem' : '26%'">Valor</th>
               <th style="width: 6rem">Nível mín.</th>
               <th style="width: 8rem">Ações</th>
             </tr>
@@ -357,8 +374,12 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
               @if (comPeso()) {
                 <td class="text-sm" data-label="Peso">{{ item.peso | number: '1.0-2' }} kg</td>
               }
-              <td class="text-sm text-color-secondary" data-label="Valor">
-                {{ item.valor !== null && item.valor !== undefined ? preco(item.valor) : '—' }}
+              <td class="text-sm" data-label="Valor">
+                @if (item.valor !== null && item.valor !== undefined) {
+                  <app-preco [valor]="item.valor" [moedas]="moedas()" />
+                } @else {
+                  —
+                }
               </td>
               <td class="text-sm" data-label="Nível mín.">{{ item.nivelMinimo }}</td>
               <td>
@@ -393,7 +414,12 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
               <td colspan="7">
                 <div class="rpg-empty-state">
                   <i class="pi pi-inbox rpg-empty-state__icon"></i>
-                  @if (filtroAtivo()) {
+                  @if (kitsNoVazio(); as kits) {
+                    <p class="rpg-empty-state__title">Nenhum item com “{{ filtrosAplicados().busca }}”</p>
+                    <p class="rpg-empty-state__subtitle">{{ kits.frase }}</p>
+                    <p-button label="Ver kits" icon="pi pi-briefcase" routerLink="/mestre/config/kits" [queryParams]="kits.endereco" />
+                    <p-button label="Limpar filtros" severity="secondary" [outlined]="true" (onClick)="limparFiltros()" />
+                  } @else if (filtroAtivo()) {
                     <p class="rpg-empty-state__title">Nenhum item encontrado com os filtros aplicados</p>
                     <p-button label="Limpar filtros" icon="pi pi-times" (onClick)="limparFiltros()" />
                   } @else {
@@ -582,7 +608,9 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                   </div>
                 </div>
 
-                <!-- Linha: Peso + Valor -->
+                <app-campo-preco inputId="item-valor" [moedas]="moedas()" formControlName="valor" />
+
+                <!-- Peso, durabilidade e ordem -->
                 <div class="grid">
                   @if (comPeso()) {
                     <div class="col-12 md:col-6">
@@ -606,16 +634,6 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                       </div>
                     </div>
                   }
-                  <div class="col-12 md:col-6">
-                    <div class="flex flex-column gap-2">
-                      <label for="item-valor" class="font-semibold">{{ nomeMoeda() ? 'Valor (' + nomeMoeda() + ')' : 'Valor' }}</label>
-                      <app-campo-quantia inputId="item-valor" formControlName="valor" />
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Linha: Durabilidade + Ordem -->
-                <div class="grid">
                   @if (comDesgaste()) {
                     <div class="col-12 md:col-6">
                       <div class="flex flex-column gap-2">
@@ -1073,12 +1091,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected readonly aptidoes = signal<AptidaoConfig[]>([]);
   protected readonly bonusConfigs = signal<BonusConfig[]>([]);
   protected readonly moedas = signal<MoedaConfig[]>([]);
-  /** Vazio quando o jogo não diz em que moeda está o preço */
-  protected readonly nomeMoeda = computed(() => this.moedas().find((m) => m.precoCatalogo)?.nome ?? '');
-
-  protected preco(valor: number): string {
-    return precoEmMoedas(valor, this.moedas());
-  }
+  private leituraDasMoedas?: Subscription;
 
   /** Só depois da resposta dá para afirmar que um cadastro está vazio */
   private readonly apoioCarregado = signal(false);
@@ -1243,6 +1256,29 @@ export class ItensConfigComponent extends BaseConfigComponent<
     });
   });
 
+  private readonly kitsLidos = inject(KitsLidosService);
+  /** O atalho aparece quando a tela de Kits aparece no menu */
+  protected readonly comKits = computed(() => {
+    const tela = TELAS_CONFIG.find((t) => t.rota === 'kits');
+    return !!tela && (!tela.parte || this.partes.ligada(tela.parte, this.currentGameId()));
+  });
+  protected readonly nomesDosKits = computed(() => this.kitsLidos.nomes(this.currentGameId()));
+
+  /** A busca não achou item, mas a pessoa pode estar atrás de um kit */
+  protected readonly kitsNoVazio = computed(() => {
+    const busca = comparavel(this.filtrosAplicados().busca);
+    if (!busca || !this.comKits() || this.itensFiltrados().length) return null;
+    const pediuKit = /\bkits?\b/.test(busca);
+    // "kits" não está em "Kit do Viajante": quem digitou só a palavra vê todos
+    const achados = /^kits?$/.test(busca) ? [] : (this.nomesDosKits() ?? []).filter((n) => comparavel(n).includes(busca));
+    if (!achados.length) return pediuKit ? { frase: 'Os kits ficam em outra tela.', endereco: {} } : null;
+    const nomes = achados.slice(0, 3).join(', ') + (achados.length > 3 ? ` e mais ${achados.length - 3}` : '');
+    return {
+      frase: `${achados.length === 1 ? 'Há um kit com esse nome' : 'Há kits com esse nome'}: ${nomes}.`,
+      endereco: { busca: this.filtrosAplicados().busca.trim() },
+    };
+  });
+
   protected readonly trilhaDaLinha = trilhaDaLinha;
   protected readonly agrupado = computed(() => this.agrupamento.ligado() && this.tagsDoJogo().length > 0);
   protected readonly linhas = computed(() =>
@@ -1317,7 +1353,23 @@ export class ItensConfigComponent extends BaseConfigComponent<
     );
   }
 
+  /** Ao abrir o formulário: a relação antiga gravaria outro preço. Sem resposta, fica a que está. */
+  private relerMoedas(): void {
+    const jogoId = this.currentGameId();
+    if (!jogoId) return;
+    this.leituraDasMoedas?.unsubscribe();
+    this.leituraDasMoedas = this.configApi.listMoedas(jogoId)
+      .pipe(emSilencio(), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (moedas) => {
+          if (JSON.stringify(moedas) !== JSON.stringify(this.moedas())) this.moedas.set(moedas);
+        },
+        error: () => undefined,
+      });
+  }
+
   protected override limparDadosDeApoio(): void {
+    this.leituraDasMoedas?.unsubscribe();
     this.trazendo.set(false);
     this.edicaoEmCurso?.unsubscribe();
     this.loadingTable.set(false);
@@ -1350,6 +1402,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   // ---- openDialog ----
 
   override openDialog(): void {
+    this.relerMoedas();
     this.service.abrirEdicao?.(null);
     this.form = this.buildForm();
     this.editMode.set(false);
@@ -1394,6 +1447,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
 
   protected editItem(item: ItemConfigResumo): void {
     this.loadingTable.set(true);
+    this.relerMoedas();
     this.edicaoEmCurso?.unsubscribe();
     this.edicaoEmCurso = this.service.getItem(item.id)
       .pipe(takeUntilDestroyed(this.destroyRef))

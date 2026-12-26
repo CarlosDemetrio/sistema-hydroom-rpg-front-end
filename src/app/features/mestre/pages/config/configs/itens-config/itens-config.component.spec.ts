@@ -37,6 +37,7 @@ import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
 import { CabecalhoGrupoComponent } from '@shared/tags/cabecalho-grupo.component';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { paginador } from '@shared/paginacao/paginador.testing';
+import { registrarPreco } from '@shared/preco/moedas.testing';
 import { AuthService } from '@services/auth.service';
 
 // ============================================================
@@ -1012,6 +1013,8 @@ describe('ItensConfigComponent: depois de trazer itens do padrão', () => {
     expect(toastServiceMock.success).toHaveBeenCalledWith('Catálogo atualizado.');
   });
 });
+
+registrarPreco();
 
 describe('ItensConfigComponent: página válida (FE-178)', () => {
   const muitos = (quantos: number) =>

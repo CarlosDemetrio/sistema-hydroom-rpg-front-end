@@ -13,6 +13,7 @@ import { vi } from 'vitest';
 
 import { ItensConfigComponent } from './itens-config.component';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
+import { KitsLidosService } from '@core/services/regras/kits-lidos.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
 import { registrarTags } from '@shared/tags/tags.testing';
@@ -23,6 +24,9 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
 import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { AuthService } from '@services/auth.service';
+import { doJogo, registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
 
 registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem', 'entregarDepois']);
 registrarOutputs(CampoImagemComponent, ['mudou']);
@@ -133,11 +137,123 @@ describe('ItensConfigComponent — tela', () => {
       [], false, true, moedas,
     );
     await atualizar();
-    expect(document.querySelector('td[data-label="Valor"]')?.textContent?.trim()).toBe(preco);
+    expect(document.querySelector('td[data-label="Valor"]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(preco);
 
     comp.openDialog();
     await atualizar();
     expect(document.querySelector('label[for="item-valor"]')?.textContent?.trim()).toBe(rotulo);
+  });
+
+  it('preço por moeda no formulário: salvar sem mexer grava o mesmo número, e digitar soma', async () => {
+    const { comp, atualizar, updateItem } = await abrir(undefined, [], false, true, doJogo('Ouro'));
+    comp.editItem({ ...item, valor: 50 });
+    await atualizar();
+    const campo = (nome: string) => screen.queryByLabelText(nome) as HTMLInputElement;
+    expect(campo('Ouro').value).toBe('50');
+    expect(campo('Prata')).toBeNull();
+    comp.save();
+    await atualizar();
+    expect(updateItem).toHaveBeenLastCalledWith(7, expect.objectContaining({ valor: 50 }));
+
+    comp.editItem(item);
+    await atualizar();
+    fireEvent.input(campo('Joia'), { target: { value: '2' } });
+    await atualizar();
+    comp.save();
+    expect(updateItem).toHaveBeenLastCalledWith(7, expect.objectContaining({ valor: 2050 }));
+  });
+
+  it('preço acima do limite não é enviado', async () => {
+    const { comp, atualizar, updateItem } = await abrir(undefined, [], false, true, doJogo('Bronze'));
+    comp.editItem(item);
+    await atualizar();
+    fireEvent.input(screen.getByLabelText('Joia'), { target: { value: '300' } });
+    await atualizar();
+    comp.save();
+    expect(updateItem).not.toHaveBeenCalled();
+    expect(screen.getByText(/O preço máximo é 214 Joia/)).toBeTruthy();
+  });
+
+  describe('moedas relidas ao abrir o formulário', () => {
+    const moedas = (ouro: number) => [
+      { id: 1, nome: 'Prata', cor: '#c0c0c0', valorBase: 1, precoCatalogo: true },
+      { id: 2, nome: 'Ouro', cor: '#d4af37', valorBase: ouro },
+    ];
+    const ouro = () => document.querySelector<HTMLInputElement>('#item-valor-2')!;
+
+    // Editando, os 50 Prata gravados continuam no campo deles
+    it.each([['criar', 'openDialog', 2000], ['editar', 'editItem', 2050]])('%s lê as moedas de novo', async (_nome, metodo, esperado) => {
+      const t = await abrir(vi.fn().mockReturnValue(of([item])), [], false, true, moedas(100));
+      TestBed.inject(ConfigApiService).listMoedas = vi.fn(() => of(moedas(1000))) as never;
+      t.comp[metodo](item);
+      await t.atualizar();
+      fireEvent.input(ouro(), { target: { value: '2' } });
+      expect(t.comp.form.value.valor).toBe(esperado);
+    });
+
+    it('se a releitura falhar, o formulário abre com as moedas de antes', async () => {
+      const t = await abrir(vi.fn().mockReturnValue(of([item])), [], false, true, moedas(100));
+      TestBed.inject(ConfigApiService).listMoedas = vi.fn(() => throwError(() => ({ status: 0 }))) as never;
+      t.comp.openDialog();
+      await t.atualizar();
+      fireEvent.input(ouro(), { target: { value: '2' } });
+      expect(t.comp.form.value.valor).toBe(200);
+    });
+  });
+
+  describe('atalho para Kits', () => {
+    const atalho = () => screen.getByRole('link', { name: /Kits de aventureiro/ });
+    const buscar = async (t: Awaited<ReturnType<typeof abrir>>, texto: string) => {
+      t.comp.filtroBusca = texto;
+      t.comp.aplicarFiltros();
+      await t.atualizar();
+    };
+    const vazio = () => document.querySelector('.rpg-empty-state')?.textContent?.replace(/\s+/g, ' ') ?? '';
+
+    it('sempre à vista, com a quantidade só quando os kits deste jogo já foram lidos', async () => {
+      const t = await abrir(vi.fn().mockReturnValue(of([item])));
+      expect(atalho().getAttribute('href')).toBe('/mestre/config/kits');
+      expect(atalho().textContent).not.toContain('(');
+
+      const lidos = TestBed.inject(KitsLidosService);
+      lidos.guardar(99, ['De outro jogo']);
+      await t.atualizar();
+      expect(atalho().textContent).not.toContain('(');
+
+      lidos.guardar(10, ['Kit do Viajante', 'Mochileiro']);
+      await t.atualizar();
+      expect(atalho().textContent).toContain('Kits de aventureiro (2)');
+    });
+
+    it('sem jogo não há atalho', async () => {
+      await abrir(undefined, [], false, false);
+      expect(screen.queryByRole('link', { name: /Kits de aventureiro/ })).toBeNull();
+    });
+
+    it.each(['kit', 'Kits', 'kit de cura'])('buscar "%s" sem achar item leva aos kits', async (busca) => {
+      const t = await abrir(vi.fn().mockReturnValue(of([item])));
+      await buscar(t, busca);
+      expect(vazio()).toContain('Os kits ficam em outra tela.');
+      expect(screen.getByRole('button', { name: 'Ver kits' })).toBeTruthy();
+    });
+
+    it('nome que só existe em kit diz qual e leva a busca junto', async () => {
+      const t = await abrir(vi.fn().mockReturnValue(of([item])));
+      TestBed.inject(KitsLidosService).guardar(10, ['Mochileiro', 'Kit do Caçador']);
+      await buscar(t, 'cacador');
+      expect(vazio()).toContain('Há um kit com esse nome: Kit do Caçador.');
+      expect(t.comp.kitsNoVazio().endereco).toEqual({ busca: 'cacador' });
+    });
+
+    it('achou item, ou nada combina: a tela fica como era', async () => {
+      const t = await abrir(vi.fn().mockReturnValue(of([{ ...item, nome: 'Kit de costura' }])));
+      TestBed.inject(KitsLidosService).guardar(10, ['Kit do Viajante']);
+      await buscar(t, 'kit');
+      expect(vazio()).toBe('');
+      await buscar(t, 'xyz');
+      expect(vazio()).toContain('Nenhum item encontrado com os filtros aplicados');
+      expect(screen.queryByRole('button', { name: 'Ver kits' })).toBeNull();
+    });
   });
 
   it('o "?" da tela abre o texto pelo toque', async () => {

@@ -8,9 +8,16 @@ export type TipoDetalhe =
   | 'vantagem' | 'raca' | 'classe' | 'item' | 'habilidade'
   | 'atributo' | 'aptidao' | 'tipoAptidao' | 'bonus' | 'nivel' | 'pontosVantagem' | 'categoria' | 'membro'
   | 'prospeccao' | 'genero' | 'indole' | 'presenca'
-  | 'condicao' | 'moeda' | 'npcDificuldade' | 'companheiroModelo' | 'raridade' | 'tipoItem';
+  | 'kit' | 'condicao' | 'moeda' | 'npcDificuldade' | 'companheiroModelo' | 'raridade' | 'tipoItem';
 export interface Ligacao { tipo: TipoDetalhe; id: number; }
-export interface LinhaDetalhe { texto: string; ligacao?: Ligacao; }
+export interface LinhaDetalhe {
+  texto: string;
+  ligacao?: Ligacao;
+  /** Antes do texto */
+  desenho?: { icone?: string | null; imagem?: ImagemCadastro | null };
+  /** Desenhado por moeda depois do rótulo, no lugar do `texto` */
+  preco?: { rotulo: string; valor: number; moedas: MoedaConfig[] };
+}
 export interface SecaoDetalhe {
   titulo: string;
   linhas?: LinhaDetalhe[];
@@ -34,6 +41,8 @@ export type DadosDetalhe = DadosRegras;
 /** O que só a tela carregou e o pacote de regras não traz */
 export interface DadosDaTela {
   atributos?: { id: number; nome: string }[];
+  /** O atributo que diz quanto se carrega */
+  atributoCarga?: { nome: string; formulaImpeto?: string | null } | null;
   listas?: Record<'ATRIBUTO' | 'APTIDAO' | 'BONUS', { id: number; nome: string }[]>;
 }
 

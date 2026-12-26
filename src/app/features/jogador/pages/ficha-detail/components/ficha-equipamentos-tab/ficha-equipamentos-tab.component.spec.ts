@@ -33,6 +33,9 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
 import { DetalheConteudoComponent } from '@shared/components/detalhe/detalhe-conteudo.component';
 import { FichaItemAdicionarDialogComponent } from './ficha-item-adicionar-dialog/ficha-item-adicionar-dialog.component';
+import { registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
 
 const ligar = (classe: { prototype: object }, entradas: string[], saidas: string[] = []) => {
   for (const nome of entradas) Input({ isSignal: true, alias: nome } as Input)(classe.prototype, nome);

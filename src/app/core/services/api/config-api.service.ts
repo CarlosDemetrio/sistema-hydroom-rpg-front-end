@@ -1,3 +1,4 @@
+import { KitsLidosService } from '@core/services/regras/kits-lidos.service';
 import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { ItemDoPadrao, ItensDoPadraoResultado } from '@core/models/item-config.model';
 import { CreateKitDto, KitConfig, UpdateKitDto } from '@core/models/kit-config.model';
@@ -9,7 +10,7 @@ import { CondicaoConfig } from '@core/models/condicao.model';
 import { HabilidadeConfig, CreateHabilidadeConfigDto, UpdateHabilidadeConfigDto } from '@core/models/habilidade-config.model';
 import { Injectable, Injector, inject } from '@angular/core';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
-import { Observable, defer, map } from 'rxjs';
+import { Observable, defer, map, tap } from 'rxjs';
 import { DadosRegras, RegrasJogoService } from '@core/services/regras/regras-jogo.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { RaridadeItemConfig, CreateRaridadeItemDto, UpdateRaridadeItemDto } from '@core/models/raridade-item-config.model';
@@ -98,6 +99,7 @@ export class ConfigApiService {
 
   private readonly store = inject(ConfigStore);
   private readonly injector = inject(Injector);
+  private readonly kitsLidos = inject(KitsLidosService);
 
   /**
    * Lista sem filtro do jogo que está no ConfigStore sai do pacote conferido; o resto, da rota.
@@ -1017,7 +1019,9 @@ export class ConfigApiService {
 
   listKits(jogoId: number, context?: HttpContext): Observable<KitConfig[]> {
     const params = new HttpParams().set('jogoId', jogoId.toString());
-    return this.http.get<KitConfig[]>(`${this.configUrl}/kits`, { params, context });
+    return this.http.get<KitConfig[]>(`${this.configUrl}/kits`, { params, context }).pipe(
+      tap((kits) => this.kitsLidos.guardar(jogoId, kits.map((k) => k.nome))),
+    );
   }
 
   createKit(dto: CreateKitDto, context?: HttpContext): Observable<KitConfig> {
