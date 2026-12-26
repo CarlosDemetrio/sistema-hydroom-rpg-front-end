@@ -44,6 +44,7 @@ export abstract class BaseConfigComponent<
   private estadoCarga = inject(ConfigLoadState);
   private cargaAtual?: Subscription;
   private apoioAtual?: Subscription;
+  private releitura?: Subscription;
 
   // Service específico (cada subclasse injeta o seu)
   protected abstract service: S;
@@ -183,7 +184,8 @@ export abstract class BaseConfigComponent<
   private atualizarCalado(): void {
     const jogoId = this.currentGameId();
     if (!jogoId || !this.listaCarregada()) return;
-    this.service.loadItems()
+    this.releitura?.unsubscribe();
+    this.releitura = this.service.loadItems()
       .pipe(emSilencio(), last(), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (itens) => {
@@ -212,6 +214,7 @@ export abstract class BaseConfigComponent<
       .subscribe((jogoId) => {
         // Nada do jogo anterior pode sobrar na tela: um "Salvar" gravaria no jogo errado
         this.cargaAtual?.unsubscribe();
+        this.releitura?.unsubscribe();
         this.closeDialog();
         this.fecharGaveta();
         this.fecharDetalhe();
@@ -253,6 +256,8 @@ export abstract class BaseConfigComponent<
    */
   loadData(): void {
     this.cargaAtual?.unsubscribe();
+    // A releitura calada saiu antes: não passa por cima desta
+    this.releitura?.unsubscribe();
     this.estadoCarga.iniciou();
     this.cargaAtual = this.service.loadItems()
       .pipe(takeUntilDestroyed(this.destroyRef))

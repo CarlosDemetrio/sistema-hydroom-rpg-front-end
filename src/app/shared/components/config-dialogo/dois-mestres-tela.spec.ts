@@ -128,6 +128,21 @@ describe('Dois Mestres na tela (FE-89)', () => {
     expect(t.items()).toEqual([]);
   });
 
+  it.each([false])('A5: releitura calada atrasada não passa por cima do que foi salvo (selo=%s)', (comSelo) => {
+    selo = comSelo;
+    const t = abrirTela();
+    segurar = (_u, m) => m === 'GET';
+    deFora.next({ tipo: 'regras', jogoId: 7, v: 9 }); TestBed.tick();
+    segurar = null;
+    // a resposta velha foi montada antes de salvar
+    const velha = presos.splice(0);
+    const antes = banco;
+    t.openDrawer(item(t, 2)); t.form.patchValue({ nome: 'Salvo' }); t.save();
+    expect(nome(t, 2)).toBe('Salvo');
+    const depois = banco; banco = antes; velha.forEach((s) => s()); banco = depois;
+    expect(nome(t, 2)).toBe('Salvo');
+  });
+
   it('controle A2: com o aviso em tempo real, fechar e abrir mostra o novo e salva', () => {
     const t = abrirTela();
     t.openDrawer(item(t, 2)); outroMestre(2, { nome: 'Do outro' });
