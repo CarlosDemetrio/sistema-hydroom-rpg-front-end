@@ -23,6 +23,9 @@ export const IR_PARA = new InjectionToken<(destino: string) => void>('IR_PARA', 
   factory: () => (destino) => window.location.assign(destino),
 });
 
+/** As que o Unicode chama de aspas e as que só parecem: plicas duplas, gershayim e as ornamentais. */
+const ASPAS = /[\p{Quotation_Mark}\u02BA\u02EE\u05F4\u2033-\u2037\u275B-\u2760\u{1F676}-\u{1F678}]/gu;
+
 const NESTE_COMPUTADOR = ['localhost', '127.0.0.1', '[::1]'];
 
 /** Só https, ou http neste computador. O resto (javascript:, data:, caminho solto) nunca é aberto. */
@@ -111,7 +114,7 @@ export function destinoAceito(destino: unknown): destino is string {
                   <!-- Aspas: o nome pode ser uma frase, e não pode parecer nossa.
                        bdi: um nome com sinais de escrita invertida não embaralha o resto -->
                   <p class="m-0" style="overflow-wrap: anywhere">
-                    Ela diz se chamar <bdi>“{{ pedido()!.nome }}”</bdi> e quer acessar um jogo seu.
+                    Ela diz se chamar <bdi>“{{ nome() }}”</bdi> e quer acessar um jogo seu.
                   </p>
                   <p class="m-0 text-sm text-color-secondary">Este nome foi informado por ela, não conferido por nós.</p>
                 </div>
@@ -222,6 +225,8 @@ export class AutorizarIaComponent {
   protected readonly recusa = signal('');
   protected readonly cheio = signal(false);
 
+  /** Sem aspas próprias, que fechariam a citação e deixariam o resto do nome parecer frase nossa. */
+  protected readonly nome = computed(() => this.pedido()!.nome.replace(ASPAS, "'"));
   protected readonly podePropor = computed(() => !!this.pedido()?.escopos.includes('jogo:propor'));
   /** Pelo URL, e não por recorte do texto: em https://claude.ai@outro.site o destino é outro.site. */
   protected readonly partesDoDominio = computed(() => new URL(this.pedido()!.retorno).host.split(/(?<=\.)/));

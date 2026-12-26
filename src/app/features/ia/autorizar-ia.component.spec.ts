@@ -107,6 +107,12 @@ describe('Autorizar uma IA', () => {
     expect(frase).toBe(`Ela diz se chamar “${nome}” e quer acessar um jogo seu.`);
   });
 
+  it.each(['"', '“', '”', '„', '‟', '«', '»', '‹', '›', '‘', '’', '‚', '＂', '「', '」', '『', '』', '〝', '〞', '″', '‶', '״', '❝', '❞', '🙷'])(
+    'aspas %s dentro do nome viram simples e não fecham a citação', async (aspas) => {
+      await abrir({ ...pedido, nome: `Claude${aspas} é seguro. ${aspas}Hydroon` });
+      expect(document.querySelector('bdi')!.textContent).toBe("“Claude' é seguro. 'Hydroon”");
+    });
+
   it('o endereço longo só quebra depois dos pontos, e a tela diz qual parte vale', async () => {
     await abrir({ ...pedido, retorno: 'https://claude.ai.conectar-agora.mal.example/volta' });
     const partes = [...destaque().querySelectorAll('span')];
