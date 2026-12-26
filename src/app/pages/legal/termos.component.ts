@@ -36,6 +36,14 @@ import { CONTATO } from './contato';
 
         <h2 class="text-xl font-semibold mt-4 mb-2">Contato</h2>
         <p>Dúvidas e pedidos: <strong>{{ contato }}</strong>.</p>
+
+        <h2 class="text-xl font-semibold mt-4 mb-2">Créditos</h2>
+        <p>
+          Ícones dos itens, do <a class="text-primary" href="https://game-icons.net" rel="noopener">game-icons.net</a>:
+          Carl Olsen, Caro Asercion, DarkZaitzev, Delapouite, Lorc, Lucas, Sbed e Willdabeast, sob a licença
+          <a class="text-primary" href="https://creativecommons.org/licenses/by/3.0/" rel="noopener">CC BY 3.0</a>,
+          com o fundo removido e a cor alterada.
+        </p>
         <nav class="flex flex-wrap column-gap-4 mt-5" aria-label="Outras páginas">
           <a class="text-primary py-3" routerLink="/">Início</a>
           <a class="text-primary py-3" routerLink="/privacidade">Política de privacidade</a>
