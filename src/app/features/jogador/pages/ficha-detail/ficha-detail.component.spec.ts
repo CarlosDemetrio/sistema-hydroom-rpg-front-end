@@ -397,6 +397,45 @@ describe('FichaDetailComponent', () => {
       expect(t.tela['ficha']()).not.toBeNull();
     });
 
+    const leitura = (fichaId = 1) => {
+      const avisar = vi.fn();
+      TestBed.inject(AcessoNegadoService).fichaNaoAchada(fichaId, avisar);
+      return avisar;
+    };
+
+    it('leitura dela com 404: a tela diz, o aviso não sai por cima', () => {
+      const t = montar();
+      t.api.sondarFicha.mockReturnValue(sumiu());
+      const avisar = leitura();
+      const atrasada = leitura();
+      expect(t.tela['erro']()).toBe('sem-acesso');
+      expect(avisar).not.toHaveBeenCalled();
+      expect(atrasada).not.toHaveBeenCalled();
+    });
+
+    it('leituras que chegam antes da resposta da conferência também esperam', () => {
+      const t = montar();
+      const sonda = new Subject<never>();
+      t.api.sondarFicha.mockReturnValue(sonda);
+      const avisos = [leitura(), leitura()];
+      avisos.forEach((a) => expect(a).not.toHaveBeenCalled());
+      sonda.error({ status: 404 });
+      avisos.forEach((a) => expect(a).not.toHaveBeenCalled());
+      expect(t.api.sondarFicha).toHaveBeenCalledTimes(1);
+    });
+
+    it('404 de outra coisa dentro da ficha: avisa como sempre', () => {
+      montar();
+      expect(leitura()).toHaveBeenCalledTimes(1);
+    });
+
+    it('404 de outra ficha continua avisando, mesmo com esta indisponível', () => {
+      const t = montar();
+      t.api.sondarFicha.mockReturnValue(sumiu());
+      leitura();
+      expect(leitura(2)).toHaveBeenCalledTimes(1);
+    });
+
     it('texto do Diário em edição continua à vista', () => {
       const t = montar({ aba: 'diario' });
       t.tela['diario'] = () => ({ textoNaoSalvo: () => 'A chave está no poço' });

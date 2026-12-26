@@ -11,6 +11,7 @@ type Ouvinte = (avisar: () => void) => void;
 export class AcessoNegadoService {
   private ouvinte: Ouvinte | null = null;
   private doSumico: (() => void) | null = null;
+  private daFicha: ((fichaId: number, avisar: () => void) => void) | null = null;
 
   /** Devolve como parar de ouvir */
   ouvir(ouvinte: Ouvinte): () => void {
@@ -30,6 +31,19 @@ export class AcessoNegadoService {
 
   naoAchado(): void {
     this.doSumico?.();
+  }
+
+  /** O aviso de 404 de uma ficha: a tela que a mostra decide se ele ainda diz algo */
+  ouvirFichaNaoAchada(ouvinte: (fichaId: number, avisar: () => void) => void): () => void {
+    this.daFicha = ouvinte;
+    return () => {
+      if (this.daFicha === ouvinte) this.daFicha = null;
+    };
+  }
+
+  fichaNaoAchada(fichaId: number, avisar: () => void): void {
+    if (this.daFicha) this.daFicha(fichaId, avisar);
+    else avisar();
   }
 
   negado(avisar: () => void): void {

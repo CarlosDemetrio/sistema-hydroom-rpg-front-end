@@ -274,6 +274,23 @@ describe('errorInterceptor', () => {
       expect(toastService.warning).toHaveBeenCalledExactlyOnceWith('Jogo não encontrado');
     });
 
+    it('o aviso de 404 de uma ficha passa pela tela aberta; o de outra coisa sai direto', () => {
+      const ouvinte = vi.fn();
+      TestBed.inject(AcessoNegadoService).ouvirFichaNaoAchada(ouvinte);
+      const nada = { status: 404, statusText: 'Not Found' };
+      http.get('/api/v1/fichas/64/prospeccao/usos').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/fichas/64/prospeccao/usos').flush({ message: 'Ficha não encontrada: 64' }, nada);
+      expect(ouvinte).toHaveBeenCalledExactlyOnceWith(64, expect.any(Function));
+      expect(toastService.warning).not.toHaveBeenCalled();
+      ouvinte.mock.lastCall![1]();
+      expect(toastService.warning).toHaveBeenCalledExactlyOnceWith('Ficha não encontrada');
+
+      http.get('/api/v1/jogos/999').subscribe({ error: () => {} });
+      httpMock.expectOne('/api/v1/jogos/999').flush(null, nada);
+      expect(ouvinte).toHaveBeenCalledTimes(1);
+      expect(toastService.warning).toHaveBeenCalledTimes(2);
+    });
+
     it('o número interno não chega a quem lê, nem pela mensagem devolvida à tela', () => {
       let lida = '';
       http.get('/api/v1/fichas/64').subscribe({ error: (e) => { lida = e.error.message; } });

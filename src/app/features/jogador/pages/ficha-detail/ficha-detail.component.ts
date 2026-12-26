@@ -1085,6 +1085,7 @@ export class FichaDetailComponent implements OnInit {
 
   private readonly filas = inject(FilaSessaoService);
   private readonly participantes = inject(ParticipanteBusinessService);
+  private conferenciaDeSumico: { id: number; avisos: (() => void)[] } | null = null;
   /** Avisos de 403 à espera de saber se a pessoa saiu do jogo */
   private avisosSegurados: (() => void)[] = [];
   private sondando = false;
@@ -1188,6 +1189,8 @@ export class FichaDetailComponent implements OnInit {
     const acesso = inject(AcessoNegadoService);
     this.destroyRef.onDestroy(acesso.ouvir((avisar) => this.conferirAcesso(avisar)));
     this.destroyRef.onDestroy(acesso.ouvirSumico(() => this.conferirSumico()));
+    this.destroyRef.onDestroy(acesso.ouvirFichaNaoAchada(
+      (fichaId, avisar) => (fichaId === this.fichaId() ? this.conferirSumico(avisar) : avisar())));
   }
 
   ngOnInit(): void {
@@ -1307,13 +1310,31 @@ export class FichaDetailComponent implements OnInit {
     });
   }
 
-  /** Uma gravação voltou 404: se foi a ficha que deixou de existir, a tela é a de quem abre o endereço */
-  private conferirSumico(): void {
+  /**
+   * Gravação ou leitura da ficha voltou 404: se ela deixou de existir, a tela é a de quem abre o
+   * endereço, e os avisos de "não encontrada" não saem por cima. Se existe, saem como sempre.
+   */
+  private conferirSumico(avisar?: () => void): void {
     const id = this.fichaId();
-    if (!id || this.erro()) return;
+    // A tela já diz que ela não está disponível
+    if (this.erro() === 'sem-acesso') return;
+    if (!id || this.erro()) return avisar?.();
+    const noAr = this.conferenciaDeSumico?.id === id;
+    const conferencia = noAr ? this.conferenciaDeSumico! : { id, avisos: [] as (() => void)[] };
+    if (avisar) conferencia.avisos.push(avisar);
+    if (noAr) return;
+    this.conferenciaDeSumico = conferencia;
+    const soltar = () => {
+      this.conferenciaDeSumico = null;
+      conferencia.avisos.forEach((a) => a());
+    };
     this.fichasApiService.sondarFicha(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: soltar,
       error: (erro: { status?: number }) => {
-        if (id !== this.fichaId() || erro.status !== 404 || this.erro()) return;
+        if (id !== this.fichaId() || erro.status !== 404) return soltar();
+        this.conferenciaDeSumico = null;
+        // A própria abertura da ficha pode já ter mostrado a tela
+        if (this.erro()) return;
         // O que esperava envio não tem mais onde entrar; as filas das outras fichas ficam
         this.filas.abrir(id).descartar();
         this.textoPerdido.set(this.diario()?.textoNaoSalvo() ?? null);
