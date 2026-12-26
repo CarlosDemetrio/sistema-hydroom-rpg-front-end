@@ -603,3 +603,19 @@ describe('FichaAjustesComponent: Glória do ciclo', () => {
     expect(caixa()).toBeNull();
   });
 });
+
+describe('FichaAjustesComponent: companheiro (FE-169)', () => {
+  beforeAll(prepararAjuda);
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('não oferece Glória', async () => {
+    const t = await montar({ mestre: true, alvos: { ...ALVOS, bonus: [{ id: 1, nome: 'B.B.A' }] } });
+    expect(t.texto()).toContain('Anotar Glória');
+
+    setSignalInput(t.comp, 'companheiro', true);
+    await t.atualizar();
+
+    expect(t.texto()).not.toContain('Anotar Glória');
+    expect(t.comp.categorias().map((c: { id: string }) => c.id)).not.toContain('GLORIA');
+  });
+});

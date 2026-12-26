@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
-import { DrawerModule } from 'primeng/drawer';
 
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { GAVETA } from '@shared/gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { DadoDaFicha } from './dado-da-ficha';
 import { ContaAberta, ContaComDadoComponent } from './conta-com-dado.component';
@@ -14,7 +14,7 @@ export type { ContaAberta } from './conta-com-dado.component';
   selector: 'app-gaveta-da-conta',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VOLTAR_FECHA, DrawerModule, ContaComDadoComponent],
+  imports: [VOLTAR_FECHA, GAVETA, ContaComDadoComponent],
   template: `
     <p-drawer
       [position]="tela.celular() ? 'bottom' : 'right'"

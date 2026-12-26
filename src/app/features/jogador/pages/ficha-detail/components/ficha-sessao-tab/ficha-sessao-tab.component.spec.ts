@@ -714,6 +714,13 @@ describe('FichaSessaoTabComponent', () => {
     });
   });
 
+  it('o bônus de "Para rolar" abre a tabela do dado, com o total do botão', async () => {
+    const t = await montar();
+    t.clicar('BBA: +6. Ver com o dado');
+    expect(document.body.textContent).toContain('Ache o número do d20');
+    expect(document.body.textContent).toContain('BBA +6');
+  });
+
   async function montar(opcoes: Opcoes = {}) {
     const { inicial = estado(), isMestre = false, celular = false, deitado = false, status = 'ATIVA', regras, jogoId, semCatalogo = [] } = opcoes;
     const ehCelular = signal(celular);
