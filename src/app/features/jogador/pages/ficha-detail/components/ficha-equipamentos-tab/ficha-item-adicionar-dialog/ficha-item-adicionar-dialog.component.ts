@@ -538,8 +538,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     if (!carga || !this.comPeso()) return { mochila: '', aviso: '' };
     const { limite, temFaixas } = carga;
     const peso = Math.round((carga.peso + pesoDoKit) * 100) / 100;
-    const de = limite > 0 ? ` de ${KG.format(limite)}` : '';
-    const mochila = `Mochila: ${KG.format(carga.peso)}${de} kg. Com o kit: ${KG.format(peso)} kg.`;
+    const mochila = `Mochila: ${KG.format(carga.peso)} de ${KG.format(limite)} kg. Com o kit: ${KG.format(peso)} kg.`;
     if (limite <= 0 || peso <= limite) return { mochila, aviso: '' };
 
     const faixas = this.dadosDoJogo()?.['faixasCarga'] as FaixaCarga[] | undefined;

@@ -467,6 +467,12 @@ describe('FichaItemAdicionarDialogComponent: kits', () => {
     expect(textoDe(conteudo())).not.toContain('−3');
   });
 
+  it('limite 0 aparece, sem aviso: o servidor não penaliza (FE-175)', async () => {
+    await nosKits(false, { ...carga, peso: 14.4, limite: 0, temFaixas: true });
+    expect(textoDe(conteudo())).toContain('Mochila: 14,4 de 0 kg. Com o kit:');
+    expect(conteudo().querySelector('p-message')).toBeNull();
+  });
+
   it('com Peso e carga desligada a conta some', async () => {
     localStorage.setItem('regras:1', JSON.stringify({ desligadas: ['PESO_CARGA'], afetaVida: true }));
     await nosKits(false, null);
