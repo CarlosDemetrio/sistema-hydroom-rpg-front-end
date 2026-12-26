@@ -37,7 +37,12 @@ import {
   timer,
   toArray,
 } from 'rxjs';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService, MenuItem } from 'primeng/api';
+import { MenuModule } from 'primeng/menu';
+import { Cena } from '@core/models/cena.model';
+import { CenaApiService } from '@core/services/api/cena-api.service';
+import { EscolherNpcsComponent } from '../../components/cena/escolher-npcs.component';
+import { erroDaCena } from '../../components/cena/erro-da-cena';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -142,6 +147,8 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    MenuModule,
+    EscolherNpcsComponent,
     VOLTAR_FECHA,
     RouterLink,
     NgTemplateOutlet,
@@ -199,6 +206,10 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
       <app-page-header title="NPCs" ajuda="npc.tela" backRoute="/mestre/jogos" class="-mx-3 -mt-3 md:-mx-4 md:-mt-4 mb-3">
         <p-button acoes label="Buscar anotações" icon="pi pi-search" severity="secondary" [outlined]="true"
           routerLink="/mestre/anotacoes" [disabled]="!hasGame()" />
+        @if (cena()) {
+          <p-button acoes label="Grupos" icon="pi pi-users" severity="secondary" [outlined]="true"
+            (onClick)="gruposAbertos.set(true)" />
+        }
         <p-button
           acoes
           label="Novo NPC"
@@ -274,6 +285,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                 @if (npc.status === 'RASCUNHO') {
                   <p-tag value="Rascunho" severity="warn" />
                 }
+                @if (emCena().has(npc.id)) {
+                  <p-tag value="Em cena" severity="secondary" />
+                }
               </div>
               @if (npc.titulo) {
               <span class="text-sm" style="overflow-wrap: anywhere">{{ npc.titulo }}</span>
@@ -287,6 +301,10 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                 <app-bonus-botao [ficha]="npc" [jogoId]="currentGameId()!" />
                 @if (npc.status === 'RASCUNHO') {
                   <p-button label="Continuar" icon="pi pi-pencil" (onClick)="continuar(npc.id)" />
+                }
+                @if (cena()) {
+                  <p-button icon="pi pi-ellipsis-v" severity="secondary" [text]="true" [ariaLabel]="'Ações de ' + npc.nome"
+                    [style]="{ 'min-width': '44px', 'min-height': '44px' }" (onClick)="abrirMenu($event, npc, menu)" />
                 }
                 <p-button
                   label="Excluir"
@@ -359,6 +377,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   @if (npc.status === 'RASCUNHO') {
                     <p-tag value="Rascunho" severity="warn" />
                   }
+                  @if (emCena().has(npc.id)) {
+                    <p-tag value="Em cena" severity="secondary" />
+                  }
                 </td>
                 <td>
                   <div class="flex justify-content-end gap-2">
@@ -367,6 +388,10 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                     }
                     <app-bonus-botao [ficha]="npc" [jogoId]="currentGameId()!" />
                     <p-button label="Ver ficha" icon="pi pi-eye" [text]="true" (onClick)="verFicha(npc.id)" />
+                    @if (cena()) {
+                      <p-button icon="pi pi-ellipsis-v" [text]="true" severity="secondary"
+                        [ariaLabel]="'Ações de ' + npc.nome" (onClick)="abrirMenu($event, npc, menu)" />
+                    }
                     <p-button
                       icon="pi pi-trash"
                       [text]="true"
@@ -393,6 +418,12 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
     </div>
 
     <p-confirmDialog />
+
+    <p-menu #menu [popup]="true" appendTo="body" [model]="itensDoMenu()" />
+    @if (gruposAbertos() && cena()) {
+      <app-escolher-npcs [jogoId]="currentGameId()!" [npcs]="npcs()" [cena]="cena()!" abaInicial="GRUPOS"
+        (mudou)="cena.set($event)" (fechar)="gruposAbertos.set(false)" />
+    }
 
     @if (bonus.jaAbriu()) {
       <app-gaveta-da-conta [comLigacao]="bonus.comLigacao()" [conta]="bonus.conta()" [dado]="bonus.dado()" [de]="bonus.de()" [daFicha]="bonus.daFicha()" [jogoId]="bonus.jogoId()" (fechar)="bonus.fecharConta()" />
@@ -859,6 +890,40 @@ export class NpcsComponent implements OnInit {
   erroSalvar = signal<string | null>(null);
   pendencia = signal<Pendencia | null>(null);
   private conferindoExclusao = false;
+  private readonly cenaApi = inject(CenaApiService);
+  /** Nulo: ainda lendo ou falhou; a lista abre igual, sem a etiqueta nem as ações */
+  readonly cena = signal<Cena | null>(null);
+  protected readonly emCena = computed(() => new Set(this.cena()?.npcs.map((n) => n.fichaId) ?? []));
+  protected readonly gruposAbertos = signal(false);
+  protected readonly itensDoMenu = signal<MenuItem[]>([]);
+
+  private lerCena(): void {
+    const jogoId = this.currentGameId();
+    if (!jogoId) return;
+    this.cenaApi.ler(jogoId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (cena) => jogoId === this.currentGameId() && this.cena.set(cena),
+      error: () => {},
+    });
+  }
+
+  protected abrirMenu(evento: Event, npc: Ficha, menu: { toggle: (e: Event) => void }): void {
+    const entra = !this.emCena().has(npc.id);
+    this.itensDoMenu.set([{
+      label: entra ? 'Pôr em cena' : 'Tirar de cena',
+      icon: entra ? 'pi pi-eye' : 'pi pi-eye-slash',
+      command: () => this.porEmCena(npc.id, entra),
+    }]);
+    menu.toggle(evento);
+  }
+
+  porEmCena(fichaId: number, entra: boolean): void {
+    const jogoId = this.currentGameId()!;
+    this.cenaApi.porNpcs(jogoId, [fichaId], entra).subscribe({
+      next: (cena) => jogoId === this.currentGameId() && this.cena.set(cena),
+      error: (falha) => this.toastService.error(erroDaCena(falha)),
+    });
+  }
+
   atributosRecolhidos = signal(false);
   detalhesRecolhidos = signal(true);
   /** Erros do servidor que têm um campo certo na tela */
@@ -1142,6 +1207,7 @@ export class NpcsComponent implements OnInit {
     const jogoId = this.currentGameId();
     if (!jogoId) return;
 
+    this.lerCena();
     this.isLoading.set(true);
     this.erroLista.set(false);
     this.fichaService

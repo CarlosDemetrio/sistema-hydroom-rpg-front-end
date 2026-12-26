@@ -6,7 +6,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
@@ -1049,5 +1049,23 @@ describe('FichaDetailComponent: atalho dos dados', () => {
       fichaId: 7, nome: 'Outro', dado: 20, daFicha: { ascensao: null, anulaCom: null, sorte: 3 },
     });
     expect(atalho()?.nome).toBe('Outro');
+  });
+});
+
+describe('FichaDetailComponent: cena (FE-193)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+  const daCena = () => TestBed.inject(HttpTestingController).match((r) => r.url.endsWith('/jogos/10/cena'));
+
+  it('jogador nunca chama a rota da cena', () => {
+    montar({ ficha: { isNpc: true }, jogadorEm: [10] });
+    TestBed.tick();
+    expect(daCena()).toHaveLength(0);
+  });
+
+  it('Mestre olhando um NPC lê se ele está em cena', () => {
+    const t = montar({ ficha: { isNpc: true }, mestreEm: [10] });
+    TestBed.tick();
+    daCena()[0].flush({ npcs: [{ fichaId: 1 }], grupos: [] });
+    expect(t.tela['emCena']()).toBe(true);
   });
 });

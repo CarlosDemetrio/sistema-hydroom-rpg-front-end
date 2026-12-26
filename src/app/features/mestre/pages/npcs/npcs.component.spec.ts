@@ -11,6 +11,7 @@ import { ConfirmationService } from 'primeng/api';
 
 import { registrarTags } from '@shared/tags/tags.testing';
 import { PainelLeituraService } from '../dashboard/painel-leitura.service';
+import { CenaApiService } from '@core/services/api/cena-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { BonusDaFichaComponent } from '@shared/components/parcelas/bonus-da-ficha.component';
 import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
@@ -208,6 +209,7 @@ async function renderNpcsComponent(overrides: {
   /** Sem isto, o servidor é o antigo: a tabela responde 404 e a tela fica como antes */
   tabelaApi?: Record<string, ReturnType<typeof vi.fn>>;
   partesLigadas?: (parte: string) => boolean;
+  cenaApi?: Record<string, ReturnType<typeof vi.fn>>;
 } = {}) {
   const {
     temJogo = true,
@@ -232,6 +234,7 @@ async function renderNpcsComponent(overrides: {
     ...fichasApiOverride,
   };
 
+  const cenaApi = overrides.cenaApi ?? { ler: vi.fn(() => of({ npcs: [], grupos: [] })), porNpcs: vi.fn() };
   const expirarSessao = vi.fn();
   const leitura = {
     getFichaResumo: vi.fn().mockReturnValue(of({ bonusTotais: { Bloqueio: 5 } })),
@@ -247,6 +250,7 @@ async function renderNpcsComponent(overrides: {
       });
     },
     providers: [
+      { provide: CenaApiService, useValue: cenaApi },
       provideRouter([]),
       { provide: FichaBusinessService, useValue: fichaService },
       { provide: ConfigApiService,     useValue: configApiService },
@@ -1997,5 +2001,34 @@ describe('NpcsComponent — chegar à ficha e ajuda', () => {
     const { fixture } = await renderNpcsComponent();
     const cabecalho = fixture.debugElement.query(By.directive(PageHeaderStubComponent)).componentInstance;
     expect(cabecalho.ajuda).toBe('npc.tela');
+  });
+});
+
+describe('NpcsComponent: cena (FE-193)', () => {
+  const emCena = () => ({ ler: vi.fn(() => of({ npcs: [{ fichaId: 1 }], grupos: [] })), porNpcs: vi.fn(() => of({ npcs: [], grupos: [] })) });
+
+  it('marca quem está em cena e oferece tirar ou pôr, sem sumir ninguém', async () => {
+    const api = emCena();
+    const t = await renderNpcsComponent({ npcs: [npcMock, npcMock2], cenaApi: api });
+    const c = t.fixture.componentInstance as any;
+    expect(screen.getAllByText('Em cena')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Grupos' })).toBeTruthy();
+    const menu = { toggle: vi.fn() };
+    c.abrirMenu(new Event('click'), npcMock, menu);
+    expect(c.itensDoMenu()[0].label).toBe('Tirar de cena');
+    c.abrirMenu(new Event('click'), npcMock2, menu);
+    expect(c.itensDoMenu()[0].label).toBe('Pôr em cena');
+    c.itensDoMenu()[0].command();
+    expect(api.porNpcs).toHaveBeenCalledWith(10, [2], true);
+  });
+
+  it('com a cena em falha a lista abre igual, sem etiqueta nem ações', async () => {
+    await renderNpcsComponent({
+      npcs: [npcMock], cenaApi: { ler: vi.fn(() => throwError(() => ({ status: 500 }))), porNpcs: vi.fn() },
+    });
+    expect(screen.getAllByText('Goblin Chefe').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Em cena')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Grupos' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ações de Goblin Chefe' })).toBeNull();
   });
 });

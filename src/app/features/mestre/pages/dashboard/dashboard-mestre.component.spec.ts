@@ -9,6 +9,8 @@ import { EMPTY, of, Subject, throwError, Observable } from 'rxjs';
 import { vi } from 'vitest';
 
 import { SessaoApiService } from '@core/services/api/sessao-api.service';
+import { CenaApiService } from '@core/services/api/cena-api.service';
+import { Cena, GrupoNpc } from '@core/models/cena.model';
 import { DashboardMestreComponent } from './dashboard-mestre.component';
 import { PainelLeituraService } from './painel-leitura.service';
 import { FilaSessaoService } from '../../../jogador/pages/ficha-detail/components/ficha-sessao-tab/fila-sessao.service';
@@ -151,6 +153,10 @@ interface Opcoes {
   ativas?: { fichaId: number; condicoes: object[] }[];
   semCondicoes?: boolean;
   recupera?: boolean;
+  /** NPCs em cena; sem isto, todos */
+  emCena?: number[];
+  grupos?: GrupoNpc[];
+  erroCena?: boolean;
 }
 
 async function montar(opcoes: Opcoes = {}) {
@@ -220,6 +226,20 @@ async function montar(opcoes: Opcoes = {}) {
     agir: vi.fn((_ficha: number, _acao: unknown) => of({ estado: { membros: [] }, resultados: [] })),
   };
 
+  const montarCena = (ids: number[]): Cena => ({
+    npcs: npcs.filter((n) => ids.includes(n.id)).map((n) => ({
+      fichaId: n.id, nome: n.nome, vidaAtual: 10, vidaTotal: 20, dePe: true,
+    })),
+    grupos: opcoes.grupos ?? [],
+  });
+  const naCena = opcoes.emCena ?? npcs.map((n) => n.id);
+  const cenaApi = {
+    ler: vi.fn((): Observable<Cena> => (opcoes.erroCena ? erro(500) : of(montarCena(naCena)))),
+    porNpcs: vi.fn((_jogo: number, ids: number[], entra: boolean) =>
+      of(montarCena(entra ? [...naCena, ...ids] : naCena.filter((id) => !ids.includes(id))))),
+    porGrupo: vi.fn(() => of(montarCena([]))),
+  };
+
   const sessaoApi = { buscar: vi.fn(() => opcoes.sessao ?? of({})), encerrar: vi.fn(), reabrir: vi.fn() };
 
   const tela = await render(DashboardMestreComponent, {
@@ -259,6 +279,7 @@ async function montar(opcoes: Opcoes = {}) {
       { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn(), messageObserver: EMPTY, clearObserver: EMPTY } },
       { provide: FichaItemService, useValue: fichaItens },
       { provide: SessaoApiService, useValue: sessaoApi },
+      { provide: CenaApiService, useValue: cenaApi },
       { provide: FichaBusinessService, useValue: { ligaNaConfiguracao: () => opcoes.mestre ?? true } },
     ],
   });
@@ -284,7 +305,7 @@ async function montar(opcoes: Opcoes = {}) {
   };
   const linha = (nome: string) => screen.getByRole('listitem', { name: nome });
 
-  return { ...tela, sessaoApi, fichaItens, fila, filas, fichasApi, jogosApi, prospeccaoApi, servidor, somar, assentar, barra, tocar, darXp, marcar, linha, jogoId };
+  return { ...tela, cenaApi, sessaoApi, fichaItens, fila, filas, fichasApi, jogosApi, prospeccaoApi, servidor, somar, assentar, barra, tocar, darXp, marcar, linha, jogoId };
 }
 
 describe('DashboardMestreComponent', () => {
@@ -693,7 +714,7 @@ describe('DashboardMestreComponent', () => {
     await t.assentar();
 
     expect(t.linha('Aria')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /NPCs/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^NPCs/ })).toBeNull();
   });
 
   it.each([403, 404])('sem acesso aos NPCs (%i), eles saem da tela', async (status) => {
@@ -704,7 +725,7 @@ describe('DashboardMestreComponent', () => {
     await t.assentar();
 
     expect(t.linha('Aria')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /NPCs/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^NPCs/ })).toBeNull();
   });
 
   it('sem acesso ao jogo, apaga personagens e NPCs', async () => {
@@ -715,7 +736,7 @@ describe('DashboardMestreComponent', () => {
     t.fixture.componentInstance['atualizar']();
     await t.assentar();
 
-    expect(screen.queryByRole('button', { name: /NPCs/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^NPCs/ })).toBeNull();
     expect(screen.queryByRole('listitem', { name: 'Aria' })).toBeNull();
   });
 
@@ -1123,12 +1144,12 @@ describe('Painel do Mestre: espaço e estados da linha', () => {
 
   it('busca por nome nos NPCs só com mais de 8, sem acento nem caixa', async () => {
     const poucos = await montar({ npcs: goblins(8) });
-    await poucos.tocar(/NPCs/);
+    await poucos.tocar(/^NPCs/);
     expect(screen.queryByRole('searchbox', { name: 'Buscar NPC' })).toBeNull();
 
     TestBed.resetTestingModule();
     const t = await montar({ npcs: [...goblins(8), ficha(200, 'Capitão', { isNpc: true })] });
-    await t.tocar(/NPCs/);
+    await t.tocar(/^NPCs/);
     const busca = async (valor: string) => {
       fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar NPC' }), { target: { value: valor } });
       await t.assentar();
@@ -1145,7 +1166,7 @@ describe('Painel do Mestre: espaço e estados da linha', () => {
 
   it('grupo de até 4 numa lista; mais que isso, metade em cada uma', async () => {
     const t = await montar({ fichas: [1, 2, 3, 4].map((i) => ficha(i, `P${i}`)), npcs: goblins(5) });
-    await t.tocar(/NPCs/);
+    await t.tocar(/^NPCs/);
     const tamanhos = [...t.container.querySelectorAll('ul.lista')].map((ul) => ul.children.length);
     expect(tamanhos).toEqual([4, 3, 2]);
   });
@@ -1179,7 +1200,7 @@ describe('Painel do Mestre: espaço e estados da linha', () => {
       npcs: goblins(1),
       moedas: [{ id: 3, nome: 'Ouro', cor: '#fc0', ordemExibicao: 1 }],
     });
-    await t.tocar(/NPCs/);
+    await t.tocar(/^NPCs/);
     await t.marcar('Selecionar Goblin 1');
     expect(document.body.textContent).toContain('NPC não entra');
 
@@ -1195,7 +1216,7 @@ describe('Painel do Mestre: bônus na linha', () => {
   const comBonus = async () => {
     const t = await montar({ npcs: [ficha(100, 'Goblin', { isNpc: true })] });
     t.servidor.set(100, resumo(100, { bonusTotais: { Bloqueio: 5 } }));
-    await t.tocar(/NPCs/);
+    await t.tocar(/^NPCs/);
     t.fixture.componentInstance['lerLinha'](100);
     await t.assentar();
     return t;
@@ -1242,7 +1263,7 @@ describe('Painel do Mestre: bônus na linha', () => {
 
     t.jogoId.set(11);
     await t.assentar();
-    await t.tocar(/NPCs/);
+    await t.tocar(/^NPCs/);
     expect(botao().getAttribute('aria-expanded')).toBe('false');
   });
 
@@ -1519,5 +1540,127 @@ describe('Painel do Mestre: companheiros (FE-142)', () => {
     t.jogoId.set(11);
     await t.assentar();
     expect(itens('Íris')).toHaveLength(0);
+  });
+});
+
+describe('Painel do Mestre: cena e grupos de NPC (FE-193)', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const npcs = [ficha(10, 'Orc', { isNpc: true }), ficha(11, 'Lobo', { isNpc: true }), ficha(12, 'Guarda', { isNpc: true })];
+  const grupo = (id: number, nome: string, fichaIds: number[], extra: Partial<GrupoNpc> = {}): GrupoNpc =>
+    ({ id, nome, cor: '#D32F2F', emCena: true, fichaIds, ...extra });
+  const doisGrupos = [grupo(1, 'Feras', [10, 11]), grupo(2, 'Vigias', [10, 12])];
+
+  const abrir = async (t: { assentar(): Promise<void> }, id: number) => {
+    fireEvent.click(document.getElementById(`faixa-grupo-${id}`)!);
+    await t.assentar();
+  };
+
+  it('cena vazia avisa e não mostra NPC; o botão abre a escolha', async () => {
+    const t = await montar({ npcs, emCena: [] });
+    expect(screen.getByText('Nenhum NPC em cena')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^NPCs \(/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Escolher NPCs' }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('listitem', { name: 'Aria' })).toBeTruthy();
+    expect(t.cenaApi.ler).toHaveBeenCalled();
+  });
+
+  it('NPC em dois grupos aparece nos dois: marcar num marca no outro, com ids diferentes', async () => {
+    const t = await montar({ npcs, grupos: doisGrupos });
+    await abrir(t, 1);
+    await abrir(t, 2);
+    const caixas = screen.getAllByRole('checkbox', { name: 'Selecionar Orc' }) as HTMLInputElement[];
+    expect(caixas).toHaveLength(2);
+    expect(new Set(caixas.map((c) => c.id)).size).toBe(2);
+    fireEvent.click(caixas[0]);
+    await t.assentar();
+    expect(caixas[1].checked).toBe(true);
+  });
+
+  it('sair da vista numa faixa não para a leitura da outra', async () => {
+    const t = await montar({ npcs, grupos: doisGrupos });
+    const tela = t.fixture.componentInstance as any;
+    tela.aVista(10, true, 'grupo-1');
+    tela.aVista(10, true, 'grupo-2');
+    tela.aVista(10, false, 'grupo-1');
+    expect(tela.visiveis.has(10)).toBe(true);
+    tela.aVista(10, false, 'grupo-2');
+    expect(tela.visiveis.has(10)).toBe(false);
+  });
+
+  it('a faixa soma pela cena antes de ler as linhas e pelo resumo depois', async () => {
+    const t = await montar({ npcs, grupos: [grupo(1, 'Feras', [10, 11, 99])] });
+    const faixa = () => document.getElementById('faixa-grupo-1')!.textContent!.replace(/\s+/g, ' ');
+    expect(faixa()).toContain('2 de 2 de pé · Vida 20/40 · 1 fora de cena');
+    await abrir(t, 1);
+    (t.fixture.componentInstance as any).lerLinha(10);
+    await t.assentar();
+    expect(faixa()).toContain('Vida 28/36');
+    // sem grupo sobrando, o nome da outra faixa é "Sem grupo"
+    expect(screen.getByRole('button', { name: 'Sem grupo (1)' })).toBeTruthy();
+  });
+
+  it('marcar o grupo e dar XP manda uma vez por ficha', async () => {
+    const t = await montar({ npcs, grupos: doisGrupos });
+    await abrir(t, 1);
+    await abrir(t, 2);
+    await t.marcar('Marcar todos de Feras');
+    await t.marcar('Marcar todos de Vigias');
+    await t.tocar(/^Dar XP a 3$/);
+    await t.darXp(100);
+    expect(t.fichasApi.concederXp.mock.calls.map((c) => c[0]).sort()).toEqual([10, 11, 12]);
+  });
+
+  it('o atalho abre a faixa e põe o foco nela', async () => {
+    const t = await montar({ npcs, grupos: doisGrupos });
+    const nav = screen.getByRole('navigation', { name: 'Ir para o grupo' });
+    fireEvent.click([...nav.querySelectorAll('button')].find((b) => b.textContent!.includes('Vigias'))!);
+    await t.assentar();
+    const faixa = document.getElementById('faixa-grupo-2')!;
+    expect(faixa.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(faixa);
+  });
+
+  it('cena com erro avisa e os personagens continuam', async () => {
+    await montar({ npcs, erroCena: true });
+    expect(screen.getByText('Não foi possível carregar a cena')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: 'Aria' })).toBeTruthy();
+  });
+
+  it('tirar de cena desmarca quem saiu', async () => {
+    const t = await montar({ npcs });
+    await t.tocar('NPCs (3)');
+    await t.marcar('Selecionar Orc');
+    const tela = t.fixture.componentInstance as any;
+    tela.tirarDeCena(10);
+    await t.assentar();
+    expect(t.cenaApi.porNpcs).toHaveBeenCalledWith(10, [10], false);
+    expect(tela.selecionados().size).toBe(0);
+    expect(screen.queryByRole('listitem', { name: 'Orc' })).toBeNull();
+  });
+
+  it('trocar de jogo limpa a cena', async () => {
+    const t = await montar({ npcs, grupos: doisGrupos });
+    const tela = t.fixture.componentInstance as any;
+    tela.escolhendo.set(true);
+    t.jogoId.set(null);
+    await t.assentar();
+    expect(tela.cena()).toBeNull();
+    expect(tela.escolhendo()).toBe(false);
+  });
+
+  it('"Dano ou cura" só aparece com dois ou mais marcados', async () => {
+    const t = await montar({ npcs });
+    await t.marcar('Selecionar Aria');
+    expect(screen.queryByRole('button', { name: /^Dano ou cura \(/ })).toBeNull();
+    await t.marcar('Selecionar Bruno');
+    await t.tocar('Dano ou cura (2)');
+    expect(document.body.textContent).toContain('Dano ou cura em 2');
   });
 });

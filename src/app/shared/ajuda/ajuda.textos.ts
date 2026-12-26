@@ -488,6 +488,16 @@ export const AJUDA = {
     titulo: 'Encerrar sessão',
     texto: 'Toque aqui quando o jogo do dia acabar. As prospecções ganhas com o 20 valem só até lá.',
   },
+  'painel.cena': {
+    titulo: 'NPCs em cena',
+    texto: 'Só os NPCs em cena aparecem no painel. Tirar de cena não apaga nem muda a ficha.',
+    exemplo: '3 guardas em cena; os outros 20 continuam na lista de NPCs.',
+  },
+  'npc.grupos': {
+    titulo: 'Grupos de NPC',
+    texto: 'Junta NPCs para achar e agir em todos de uma vez. O mesmo NPC pode estar em mais de um grupo. As tags continuam servindo para busca.',
+    exemplo: 'Guardas: 3 NPCs que entram em cena num toque.',
+  },
   'painel.rodada': {
     titulo: 'Avançar rodada',
     texto: 'Cada condição contada em rodadas perde uma, e a que chega a zero sai. O dano por rodada só é avisado: você confirma antes de tirar a vida.',
