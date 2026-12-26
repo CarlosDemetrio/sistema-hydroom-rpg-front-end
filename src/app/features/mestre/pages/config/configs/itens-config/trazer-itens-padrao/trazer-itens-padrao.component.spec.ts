@@ -160,4 +160,78 @@ describe('TrazerItensPadraoComponent', () => {
     expect(texto()).toContain(frase);
     expect(texto()).not.toContain('0 itens trazidos');
   });
+
+  describe('servidor demorando', () => {
+    const DEMORA = 'O servidor está demorando. Você pode fechar e conferir o catálogo depois.';
+    const xis = () => document.querySelector<HTMLButtonElement>('.p-dialog-close-button');
+
+    afterEach(() => vi.useRealTimers());
+
+    async function enviando() {
+      const t = await montar();
+      const resposta = new Subject<unknown>();
+      t.api.trazerItensPadrao.mockReturnValue(resposta);
+      const recarregar = vi.fn();
+      t.comp.trazidos.subscribe(recarregar);
+      t.comp.marcar('Tocha', true);
+      vi.useFakeTimers();
+      t.comp.trazer();
+      const passar = (ms: number) => {
+        vi.advanceTimersByTime(ms);
+        t.fixture.detectChanges();
+      };
+      passar(0);
+      return { ...t, resposta, recarregar, passar };
+    }
+
+    it('só depois de 20 s libera o Fechar e o X, com a frase', async () => {
+      const t = await enviando();
+
+      t.passar(19_999);
+      expect(texto()).not.toContain(DEMORA);
+      expect(botao('Cancelar').disabled).toBe(true);
+      expect(xis()).toBeNull();
+
+      t.passar(1);
+      expect(texto()).toContain(DEMORA);
+      expect(botao('Fechar').disabled).toBe(false);
+      expect(xis()).not.toBeNull();
+      expect(botao('Trazer 1 item').disabled).toBe(true);
+
+      botao('Fechar').click();
+      expect(t.comp.visivel()).toBe(false);
+    });
+
+    it('a resposta que chega com a janela aberta tira a frase e relê a lista', async () => {
+      const t = await enviando();
+      t.passar(20_000);
+
+      t.resposta.next({ criados: 1, restaurados: 0, ignorados: 0, avisos: [] });
+      t.passar(0);
+
+      expect(texto()).not.toContain(DEMORA);
+      expect(texto()).toContain('1 item trazido.');
+      expect(t.recarregar).toHaveBeenCalledTimes(1);
+    });
+
+    it('resposta antes dos 20 s não deixa a frase para depois', async () => {
+      const t = await enviando();
+      t.resposta.error({ status: 500 });
+      t.passar(20_000);
+
+      expect(texto()).not.toContain(DEMORA);
+    });
+
+    it('a resposta que chega depois de fechada é ignorada', async () => {
+      const t = await enviando();
+      const aviso = vi.spyOn(console, 'warn');
+      t.passar(20_000);
+      t.fixture.destroy();
+
+      t.resposta.next({ criados: 1, restaurados: 0, ignorados: 0, avisos: [] });
+      // Sem a guarda o Angular avisa NG0953: emitir numa saída destruída
+      expect(aviso).not.toHaveBeenCalled();
+      aviso.mockRestore();
+    });
+  });
 });

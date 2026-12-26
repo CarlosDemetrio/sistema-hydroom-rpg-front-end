@@ -1,5 +1,5 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, model, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, model, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
@@ -14,6 +14,9 @@ import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+
+/** Passado isto sem resposta, a janela deixa de prender */
+const ESPERA_ANTES_DE_LIBERAR_MS = 20_000;
 
 const semAviso = () => new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
 const doServidor = (erro: unknown, sem: string) => (erro as HttpErrorResponse)?.error?.message ?? sem;
@@ -49,8 +52,8 @@ const quantos = (n: number) => `${n} ${n === 1 ? 'item' : 'itens'}`;
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
-      [closable]="!enviando()"
-      [closeOnEscape]="!enviando()"
+      [closable]="!preso()"
+      [closeOnEscape]="!preso()"
       [style]="{ width: '38rem', maxWidth: '95vw' }"
     >
       <div class="flex flex-column gap-3">
@@ -127,9 +130,14 @@ const quantos = (n: number) => `${n} ${n === 1 ? 'item' : 'itens'}`;
           @if (erroAoTrazer(); as motivo) {
             <p-message severity="error" icon="pi pi-exclamation-circle">{{ motivo }}</p-message>
           }
+          @if (enviando() && demorou()) {
+            <p-message severity="warn" icon="pi pi-clock" role="status">
+              O servidor está demorando. Você pode fechar e conferir o catálogo depois.
+            </p-message>
+          }
           <div class="flex flex-wrap justify-content-end gap-2">
-            <button pButton type="button" severity="secondary" [text]="true" [disabled]="enviando()" (click)="visivel.set(false)">
-              <span pButtonLabel>{{ resultado() || !faltando().length ? 'Fechar' : 'Cancelar' }}</span>
+            <button pButton type="button" severity="secondary" [text]="true" [disabled]="preso()" (click)="visivel.set(false)">
+              <span pButtonLabel>{{ resultado() || !faltando().length || (enviando() && demorou()) ? 'Fechar' : 'Cancelar' }}</span>
             </button>
             @if (!resultado() && faltando().length) {
               <button pButton type="button" [disabled]="!marcados().size || enviando()" (click)="trazer()">
@@ -151,6 +159,8 @@ export class TrazerItensPadraoComponent implements OnInit {
   trazidos = output<void>();
 
   private readonly api = inject(ConfigApiService);
+  private destruida = false;
+  private relogio?: ReturnType<typeof setTimeout>;
 
   protected readonly itens = signal<ItemDoPadrao[]>([]);
   protected readonly carregando = signal(false);
@@ -159,6 +169,9 @@ export class TrazerItensPadraoComponent implements OnInit {
   /** Por nome: a busca esconde, não desmarca */
   protected readonly marcados = signal<ReadonlySet<string>>(new Set());
   protected readonly enviando = signal(false);
+  protected readonly demorou = signal(false);
+  /** Enviando, não fecha: a lista não seria relida e os avisos se perderiam */
+  protected readonly preso = computed(() => this.enviando() && !this.demorou());
   protected readonly erroAoTrazer = signal<string | null>(null);
   protected readonly resultado = signal<ItensDoPadraoResultado | null>(null);
 
@@ -180,6 +193,13 @@ export class TrazerItensPadraoComponent implements OnInit {
     const n = this.marcados().size;
     return n ? `Trazer ${quantos(n)}` : 'Trazer itens';
   });
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.destruida = true;
+      clearTimeout(this.relogio);
+    });
+  }
 
   ngOnInit(): void {
     this.carregar();
@@ -232,13 +252,19 @@ export class TrazerItensPadraoComponent implements OnInit {
     if (this.enviando() || !this.marcados().size) return;
     this.enviando.set(true);
     this.erroAoTrazer.set(null);
+    this.demorou.set(false);
+    this.relogio = setTimeout(() => this.demorou.set(true), ESPERA_ANTES_DE_LIBERAR_MS);
     this.api.trazerItensPadrao(this.jogoId(), [...this.marcados()], semAviso()).subscribe({
       next: (resultado) => {
+        // Fechada pela demora: não há mais quem avisar
+        if (this.destruida) return;
+        clearTimeout(this.relogio);
         this.enviando.set(false);
         this.resultado.set(resultado);
         this.trazidos.emit();
       },
       error: (erro) => {
+        clearTimeout(this.relogio);
         this.enviando.set(false);
         this.erroAoTrazer.set(doServidor(erro, 'Não foi possível trazer os itens. Confira a conexão e tente de novo.'));
       },
