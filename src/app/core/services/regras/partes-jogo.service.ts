@@ -27,6 +27,8 @@ export interface RegrasDoJogo {
   atributoVidaId?: number | null;
   atributoEssenciaId?: number | null;
   atributoCargaId?: number | null;
+  /** Subir de nível enche vida e essência; servidor antigo não manda */
+  subirNivelRecupera?: boolean;
   dadoTeste?: number | null;
   /** Ligado, o Mestre aprova quem entra; ausente em servidor antigo */
   entradaComAprovacao?: boolean;
@@ -42,6 +44,7 @@ interface Guardado {
   desligadas: Parte[];
   afetaVida: boolean;
   porNivel?: boolean;
+  recupera?: boolean;
   dado?: number;
 }
 
@@ -94,6 +97,11 @@ export class PartesJogoService {
   /** Como as vantagens cobram: sem resposta, o custo total */
   modoCusto(jogoId?: number | null): ModoCusto {
     return this.doJogo(jogoId).porNivel ? 'POR_NIVEL' : 'TOTAL';
+  }
+
+  /** Sem resposta, ou no servidor antigo, vale o de antes: não recupera */
+  subirRecupera(jogoId?: number | null): boolean {
+    return this.doJogo(jogoId).recupera === true;
   }
 
   /** Faces do dado dos testes; nulo com a parte desligada. Sem resposta, d20 */
@@ -191,6 +199,7 @@ export class PartesJogoService {
       desligadas,
       afetaVida: r.danoMembroAfetaVidaTotal !== false,
       porNivel: r.modoCustoVantagem === 'POR_NIVEL',
+      recupera: r.subirNivelRecupera === true,
       dado: r.dadoTeste ?? undefined,
     };
     this.lidas.update((antes) => ({ ...antes, [jogoId]: guardado }));

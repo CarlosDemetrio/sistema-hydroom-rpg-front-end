@@ -650,7 +650,7 @@ export const AJUDA = {
   },
   'subirNivel.tela': {
     titulo: 'Você subiu de nível',
-    texto: 'Distribua os pontos novos. O máximo de {maximos|vida e de essência} já subiu; os pontos atuais continuam como estavam. Pode deixar para depois.',
+    texto: 'Distribua os pontos novos. O máximo de {maximos|vida e de essência} já subiu; {atual|os pontos atuais continuam como estavam}. Pode deixar para depois.',
     exemplo: '{pontos|3 de atributo, 3 de aptidão, 2 de vantagem}.',
   },
   'diario.visibilidade': {

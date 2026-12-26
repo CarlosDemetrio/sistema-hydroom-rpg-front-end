@@ -524,6 +524,9 @@ const SECOES_DO_DIARIO = [
           <textarea id="motivoXp" pTextarea class="w-full" rows="3" maxlength="500"
             aria-describedby="motivoXpAjuda" [disabled]="salvandoXp()" [ngModel]="motivoXp()" (ngModelChange)="motivoXp.set($event)"></textarea>
           <small id="motivoXpAjuda" class="text-color-secondary">Aparece no histórico do jogador.</small>
+          @if (recuperaAoSubir()) {
+            <p class="m-0 mt-2">Quem subir de nível recupera vida e essência.</p>
+          }
         </div>
         <ng-template #footer>
           <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fecharDialogXp()" />
@@ -701,6 +704,7 @@ export class FichaDetailComponent implements OnInit {
     return resumo ? alvosDoResumo(resumo) : undefined;
   });
   protected readonly comProspeccao = computed(() => this.partes.ligada('PROSPECCAO', this.ficha()?.jogoId));
+  protected readonly recuperaAoSubir = computed(() => this.partes.subirRecupera(this.ficha()?.jogoId));
   protected readonly comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.ficha()?.jogoId));
   protected readonly valoresPontos = computed(() => ({
     pontos: this.comAptidoes() ? '3 de atributo, 3 de aptidão e 2 de vantagem' : '3 de atributo e 2 de vantagem',

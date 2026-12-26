@@ -123,6 +123,8 @@ export interface FichaResumo {
   /** Totais antes do corte em zero; servidor antigo não manda */
   vidaBruta?: number;
   essenciaBruta?: number | null;
+  /** Os próximos pontos distribuídos entram no atual; servidor antigo não manda */
+  pontosSomamNoAtual?: boolean | null;
   /** Pontos de vantagem disponíveis para gastar. Calculado pelo backend (Spec 012/T5). */
   pontosVantagemDisponiveis: number;
   /** Pontos de atributo disponíveis para distribuir. Calculado pelo backend (Spec 012/T5). */

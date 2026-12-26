@@ -1,5 +1,5 @@
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
-import { Component, input, output } from '@angular/core';
+import { Component, input, output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Confirmation, ConfirmationService, MessageService } from 'primeng/api';
@@ -19,6 +19,8 @@ import {
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ToastService } from '@services/toast.service';
+import { AuthService } from '@services/auth.service';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
@@ -50,6 +52,15 @@ interface Cenario {
   vidaBruta?: number;
   /** Papéis que o servidor devolve em /regras */
   papeis?: { atributoVidaId: number | null; atributoEssenciaId: number | null };
+  /** Regra do jogo "Subir de nível recupera vida e essência" */
+  recupera?: boolean;
+  /** `pontosSomamNoAtual` do resumo; sem informar, acompanha a regra. 'ausente' é o servidor antigo */
+  somam?: boolean | 'ausente';
+  /** Vida e essência que a ficha tem agora, dos máximos 16 e 4 */
+  atual?: [number, number];
+  semEssencia?: boolean;
+  celular?: boolean;
+  mestre?: boolean;
 }
 
 async function montar(cenario: Cenario = {}) {
@@ -71,6 +82,11 @@ async function montar(cenario: Cenario = {}) {
     pontosAptidaoDisponiveis: aptidao,
     pontosVantagemDisponiveis: vantagem,
     vidaBruta: cenario.vidaBruta,
+    vidaTotal: 16,
+    ...(cenario.somam === 'ausente' ? {} : { pontosSomamNoAtual: cenario.somam ?? cenario.recupera ?? false }),
+    vidaAtual: cenario.atual?.[0] ?? 16,
+    essenciaTotal: 4,
+    essenciaAtual: cenario.atual?.[1] ?? 4,
   };
   const erro = () => throwError(() => new Error('falhou'));
   const fichasApi = {
@@ -105,8 +121,11 @@ async function montar(cenario: Cenario = {}) {
   };
   const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   const partes = {
-    ligada: () => true,
-    ler: vi.fn(() => of(cenario.papeis ?? { atributoVidaId: 10, atributoEssenciaId: null })),
+    ligada: (parte: string) => !(cenario.semEssencia && parte === 'ESSENCIA'),
+    ler: vi.fn(() => of({
+      ...(cenario.papeis ?? { atributoVidaId: 10, atributoEssenciaId: null }),
+      subirNivelRecupera: cenario.recupera ?? false,
+    })),
   };
 
   TestBed.overrideComponent(LevelUpDialogComponent, {
@@ -120,6 +139,8 @@ async function montar(cenario: Cenario = {}) {
       { provide: ConfigApiService, useValue: configApi },
       { provide: PartesJogoService, useValue: partes },
       { provide: ToastService, useValue: toast },
+      { provide: AuthService, useValue: { isMestre: () => cenario.mestre ?? false } },
+      { provide: TelaCelular, useValue: { celular: signal(cenario.celular ?? false) } },
       { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn() } },
     ],
   });
@@ -280,13 +301,13 @@ describe('LevelUpDialogComponent', () => {
   it('mostra a vida e a essência mudando', async () => {
     const { clicar } = await montar();
     await clicar('Aumentar Atributo 1');
-    expect(screen.getByTestId('efeito').textContent).toContain('Vida 16 → 17');
+    expect(screen.getByTestId('efeito').textContent).toContain('Vida máxima 16 → 17');
   });
 
   it('com a vida cortada em zero, a prévia parte do bruto do resumo', async () => {
     const { clicar } = await montar({ vidaBruta: -20 });
     await clicar('Aumentar Atributo 1');
-    expect(screen.getByTestId('efeito').textContent).toContain('Vida 0 → 0');
+    expect(screen.getByTestId('efeito').textContent).toContain('Vida máxima 0 → 0');
   });
 
   it('Voltar e "Salvar e avançar" nos atributos grava as aptidões pendentes e não manda lista vazia', async () => {
@@ -396,5 +417,110 @@ describe('LevelUpDialogComponent', () => {
     expect(screen.queryByText('Pontos para distribuir', { exact: false })).toBeNull();
     expect(screen.queryByText('limite por atributo', { exact: false })).toBeNull();
     expect(screen.getByText('NPC não tem limite de pontos.')).toBeTruthy();
+  });
+});
+
+describe('Subir de nível: passos, efeito e recuperação', () => {
+  const efeito = () => screen.getByTestId('efeito').textContent!.trim();
+  const NAO_SOBEM = 'A vida e a essência que você tem agora não sobem junto.';
+
+  it('no celular, "Passo 1 de 2" e barra no lugar do stepper', async () => {
+    const { clicar } = await montar({ celular: true, pontos: [3, 2, 0] });
+    expect(document.querySelector('p-stepper')).toBeNull();
+    expect(screen.getByText('Passo 1 de 2: Atributos (3)')).toBeTruthy();
+    expect(document.querySelector('p-progressbar')?.getAttribute('aria-hidden')).toBe('true');
+    await clicar('Salvar e avançar');
+    expect(screen.getByText('Passo 2 de 2: Aptidões (2)')).toBeTruthy();
+  });
+
+  it('no computador, o stepper como antes', async () => {
+    await montar({ pontos: [3, 2, 0] });
+    expect(document.querySelector('p-stepper')).toBeTruthy();
+    expect(screen.queryByText(/^Passo 1 de/)).toBeNull();
+  });
+
+  it('diz os máximos, e só avisa que o atual não sobe quando algum mudou', async () => {
+    const { clicar } = await montar();
+    expect(efeito()).toBe('Vida máxima 16 → 16 · Essência máxima 4 → 4');
+    expect(screen.queryByText(NAO_SOBEM)).toBeNull();
+    await clicar('Aumentar Atributo 1');
+    expect(screen.getByText(NAO_SOBEM)).toBeTruthy();
+  });
+
+  it('sem essência no jogo, só fala de vida', async () => {
+    const { clicar } = await montar({ semEssencia: true });
+    await clicar('Aumentar Atributo 1');
+    expect(efeito()).toBe('Vida máxima 16 → 17');
+    expect(screen.getByText('A vida que você tem agora não sobe junto.')).toBeTruthy();
+  });
+
+  it('para o Mestre, "que ele tem agora"', async () => {
+    const { clicar } = await montar({ mestre: true });
+    await clicar('Aumentar Atributo 1');
+    expect(screen.getByText('A vida e a essência que ele tem agora não sobem junto.')).toBeTruthy();
+  });
+
+  it('ímpeto com vírgula e sinal de menos', async () => {
+    const { fixture, atualizar } = await montar();
+    const comp = fixture.componentInstance as unknown as {
+      inicio: { update: (f: (i: { snapshot: { atributos: object[] } }) => unknown) => void };
+    };
+    comp.inicio.update((i) => ({
+      ...i,
+      snapshot: { ...i.snapshot, atributos: i.snapshot.atributos.map((a) => ({ ...a, impeto: -0.3 })) },
+    }));
+    await atualizar();
+    expect(efeito()).toContain('Ímpeto de Atributo 1 −0,3 → 0');
+  });
+
+  it('cheio, diz só que encheu, sem a linha "Agora" nem o aviso, também ao distribuir', async () => {
+    const { clicar } = await montar({ recupera: true });
+    expect(screen.getByText('Vida e essência cheias')).toBeTruthy();
+    expect(screen.queryByText(/^Agora:/)).toBeNull();
+    await clicar('Aumentar Atributo 1');
+    expect(screen.getByText('Vida e essência cheias')).toBeTruthy();
+    expect(screen.queryByText(/^Agora:/)).toBeNull();
+    expect(screen.queryByText(NAO_SOBEM)).toBeNull();
+  });
+
+  it('levou dano depois de subir: não diz cheias, e o "Agora" soma o ganho', async () => {
+    const { clicar } = await montar({ recupera: true, atual: [10, 4] });
+    expect(screen.queryByText(/cheias?$/)).toBeNull();
+    await clicar('Aumentar Atributo 1');
+    expect(screen.getByText('Agora: vida 11 de 17 · essência 5 de 5')).toBeTruthy();
+    await clicar('Diminuir Atributo 1');
+    expect(screen.getByText('Agora: vida 10 de 16 · essência 4 de 4')).toBeTruthy();
+  });
+
+  it('com a regra ligada e sem essência, só vida', async () => {
+    await montar({ recupera: true, semEssencia: true });
+    expect(screen.getByText('Vida cheia')).toBeTruthy();
+  });
+
+  it.each([
+    ['o servidor diz que não somam', false as const],
+    ['o servidor antigo não diz', 'ausente' as const],
+  ])('regra ligada, mas %s: não promete, e avisa que o atual não sobe', async (_caso, somam) => {
+    const { clicar } = await montar({ recupera: true, somam });
+    expect(screen.queryByText(/cheias?$/)).toBeNull();
+    await clicar('Aumentar Atributo 1');
+    expect(screen.queryByText(/^Agora:/)).toBeNull();
+    expect(screen.getByText(NAO_SOBEM)).toBeTruthy();
+  });
+
+  it.each([
+    ['atributo', [-2, 0, 0] as [number, number, number]],
+    ['aptidão', [0, -1, 0] as [number, number, number]],
+  ])('com pontos de %s a retirar, não prevê o atual', async (_tipo, pontos) => {
+    await montar({ recupera: true, pontos, atual: [10, 4] });
+    expect(screen.getByTestId('efeito')).toBeTruthy();
+    expect(screen.queryByText(/^Agora:/)).toBeNull();
+    expect(screen.queryByText(/cheias?$/)).toBeNull();
+    expect(screen.queryByText(NAO_SOBEM)).toBeNull();
+  });
+
+  it('nada para distribuir: ainda diz que encheu', async () => {
+    await montar({ recupera: true, pontos: [0, 0, 0] });
+    expect(screen.getByText('Vida e essência cheias')).toBeTruthy();
   });
 });
